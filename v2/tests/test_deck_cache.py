@@ -133,12 +133,9 @@ class CacheRefreshTests(CacheRefreshCase):
 
     def test_json_snapshot_golden_and_warm_cache_after_appends(self):
         clear_queue_env(self)
-        # The host's free disk would raise disk_low (under model.THRESHOLDS["disk_red_gb"]) into the alerts; a fixed
-        # 100 GB keeps the snapshot independent of the machine. test_deck_model's
+        # CacheRefreshCase's setUp fixes free space at 100 GiB (quiet_disk_free), so the host's free disk cannot raise
+        # disk_low (under model.THRESHOLDS["disk_red_gb"]) into the alerts. test_deck_model's
         # test_derive_raises_alerts covers the alert itself.
-        free_gb = patch("codeteam2.deck.collect._team_row._free_gb", return_value=100.0)
-        free_gb.start()
-        self.addCleanup(free_gb.stop)
         agent_path = self.subs / "agent-s1.jsonl"
         mid = self.store.add("general", "Orc-Tessa", "REQUEST", "Coord-a", "a", "check the dialog")
         self.store.db.execute("UPDATE messages SET ts=? WHERE id=?", (iso(NOW - 60), mid))
@@ -148,7 +145,7 @@ class CacheRefreshTests(CacheRefreshCase):
         self.touch(agent_path, NOW - 20)
         snap = self.refresh(NOW, ps_text="  PID ELAPSED ARGS\n")
         # Only volatile values are normalised: temp root is random, took_s is elapsed wall time,
-        # free_gb is host disk space, and started is the filesystem's creation time.
+        # free_gb is the patched 100.0 (the golden holds None), and started is the filesystem's creation time.
         def normalised(snapshot):
             snapshot = copy.deepcopy(snapshot)
             snapshot["took_s"] = 0

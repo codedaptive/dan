@@ -8,8 +8,8 @@ patch on the script reaches these functions, and two loads of the script never s
 doc_fix_crew_refusal.py, is_module_name.py and spec_doc.py read no host. land_files.py (CONSTANTS) holds no function
 and reads no host: it names the [land] v55 files, and bind hands its names to the script with the functions.
 
-The prose on folders, seat commands, landing, orc, guarded positions, review after publish, bisect and the
-validation finding owner is in README.md beside this file. core/ holds bin/codeteam-land's own sections, run in
+The prose on folders, seat commands, landing, orc, guarded positions, review after publish, bisect, the
+validation finding owner and validation load failures is in README.md beside this file. core/ holds bin/codeteam-land's own sections, run in
 its namespace by core's load.
 
 The session/ subfolder holds bin/codeteam's session functions, bound by bin/codeteam with its own bind, not by this one.
@@ -28,20 +28,20 @@ FILES = (
     "remove_joined", "zone_boundary",
     # landing sets (§17)
     "zone_set", "set_member_keys", "restamp_set_member", "cmd_set", "set_join",
-    "cmd_squash", "partner_folders_home", "commit_trees", "cmd_squash_withdraw", "jj_withdraw", "waiting_landing", "save_withdrawal", "drop_squash_review",
-    "approved_commit", "save_approval", "cmd_show", "cmd_fix_folder", "cmd_approve", "rerecord_approval", "cmd_send_back",
+    "cmd_squash", "with_doc_levels", "member_descriptions", "partner_folders_home", "commit_trees", "cmd_squash_withdraw", "jj_withdraw", "waiting_landing", "save_withdrawal", "drop_squash_review",
+    "approved_commit", "save_approval", "drop_approval", "mark_approval_published", "cmd_show", "cmd_fix_folder", "cmd_approve", "rerecord_approval", "cmd_send_back",
     "sent_back_commit", "sent_back_record", "sent_back_records", "sent_back_open", "cmd_would_merge",
     # landing
-    "integration_folder", "zone_squash", "try_exclusive", "code_read_docs", "doc_fix_crew_docs", "doc_fix_crew_refusal",
+    "integration_folder", "zone_squash", "zone_squash_commit", "zone_at_commit", "try_exclusive", "code_read_docs", "doc_fix_crew_docs", "doc_fix_crew_refusal",
     "comment_only_squash", "cmd_land_change",
     "land_under_zit_lock", "integration_onto_base", "check_landing_approval", "refuse_conflicted_landing", "landing_list", "landing_blast",
-    "check_slot_steps", "g7_commands", "g7_owner_zones", "g7_slow_tests",
+    "check_slot_command", "check_slot_steps", "g7_check_step", "cmd_g7_check", "g7_commands", "g7_owner_zones", "g7_slow_tests",
     "landing_members", "batch_queue", "member_set", "land_batch", "wait_for_verdict",
-    "cmd_land_verdict",
-    "reset_batch", "fail_batch", "failing_members", "unowned_failure", "function_ranges", "failing_test_callees",
-    "squash_hunks", "publish_batch",
+    "cmd_land_verdict", "cmd_g7_run",
+    "reset_batch", "fail_batch", "failing_members", "unowned_failure", "g7_fix_forward", "placed_failures",
+    "function_ranges", "failing_test_callees", "squash_hunks", "publish_batch",
     "reset_landing", "fail_landing", "publish_landing", "move_zones_onto", "folderless_failures", "report_moved_zone",
-    "keep_moved_approval", "retry_zone_moves", "moves_record",
+    "keep_moved_approval", "retry_zone_moves", "moves_record", "unmoved_published", "closed_folders",
     "v55_zones", "zone_for_squash", "zone_coordinator", "v54_orc_refusal",
     # review after publish (§9 step 6)
     "published_change", "record_fixes", "close_fixes", "drop_fixes", "ask_review", "change_finding", "change_reviewed",
@@ -50,7 +50,7 @@ FILES = (
     # the --fixes ids land and wo-tag take
     "check_fix_ids",
     # the check slot's tool check (S-54, S-55)
-    "cmd_tool_check", "tm_check_run", "tool_check_key",
+    "cmd_tool_check", "tm_check_run", "tool_check_key", "tool_check_base", "json_or_none", "report_at_top",
     # findings listing (v5.4 and v5.5)
     "findings_key", "filtered_findings", "print_findings", "finding_line", "finding_counts", "cmd_findings_count",
     # guarded positions (S-1), and keep-sync, which moves none of them
@@ -70,7 +70,7 @@ FILES = (
     # findings store
     "append_findings",
     # the approval and its recorded fix (S-3, S-64)
-    "approval_record", "kept_approval", "save_kept_approval",
+    "approval_files", "zone_approvals", "approval_record", "kept_approval", "save_kept_approval",
     # request folder widened on use
     "widen_request_folder", "generated_targets", "cmd_folder_widen",
     # the docs stamp's name (v5.4 and v5.5)
@@ -79,6 +79,9 @@ FILES = (
     "reland_name",
     # the runners' stdout, line-buffered for launchd's log file
     "line_buffered_stdout",
+    # validation load failures (SPEC v5.5 Stage 7 steps 1, 4, 5)
+    "load_history", "changed_since", "touches_test", "rerun_alone", "load_average", "load_log_rows", "append_load_log",
+    "load_fix_request", "sort_failures", "unchanged_since_pass", "skip_validation",
 )
 # The file of names, not functions: the [land] v55 files in the team's land/ folder and the integration folder.
 CONSTANTS = "land_files"

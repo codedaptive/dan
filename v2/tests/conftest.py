@@ -1,11 +1,16 @@
-"""Shared v2 test setup; kept together for pytest and its integration subfolder."""
+"""Shared v2 test setup; kept together for pytest and its integration subfolder.
+
+Past 150 lines: this is the v2/tests folder's one shared setup file (small-files rule 4)."""
 import contextlib
 import json
 import os
+import subprocess
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
+from unittest.mock import patch
 
 import pytest
 
@@ -25,6 +30,30 @@ integration_only = unittest.skipUnless(INTEGRATION, WHY)
 integration_module = pytest.mark.skipif(not INTEGRATION, reason=WHY)
 
 
+@contextlib.contextmanager
+def isolated_git(root: Path):
+    """A git repository at root, made and read with none of the user's git setup.
+
+    For the block's duration the process environment has none of the caller's GIT_* variables (it sets only
+    GIT_CONFIG_GLOBAL, GIT_CONFIG_NOSYSTEM and GIT_TEMPLATE_DIR), HOME and XDG_CONFIG_HOME point at a throwaway
+    folder outside root, the global config is an empty file there, the system config is off and new
+    repositories get an empty template. Code under test that copies os.environ when it runs git (v1.git) or a tool
+    that runs git (cmd_halt's `make zone-clean`) runs under the same isolation, so signing, hooks and log settings
+    in the user's config cannot change or break a test."""
+    with tempfile.TemporaryDirectory() as home:
+        config = Path(home) / "gitconfig"
+        config.write_text("")
+        (Path(home) / "template").mkdir()
+        env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+        env.update(HOME=home, XDG_CONFIG_HOME=home, GIT_CONFIG_GLOBAL=str(config), GIT_CONFIG_NOSYSTEM="1",
+                   GIT_TEMPLATE_DIR=str(Path(home) / "template"))
+        with patch.dict(os.environ, env, clear=True):
+            subprocess.run(["git", "init", "-b", "main", str(root)], check=True, capture_output=True)
+            for key, value in (("user.name", "t"), ("user.email", "t@example.invalid")):
+                subprocess.run(["git", "-C", str(root), "config", key, value], check=True, capture_output=True)
+            yield root
+
+
 class Clock:
     def __init__(self):
         self.t = 1000.0
@@ -39,7 +68,7 @@ class Clock:
 
 
 class FakeHerdr:
-    """Just enough of herdr for Runtime.tick: one workspace, labelled panes, agents with a status."""
+    """A herdr stand-in with one workspace, labelled agents and a readable, interactive screen."""
 
     def __init__(self, agents):
         self.status = dict(agents)          # agent name -> status
@@ -52,10 +81,19 @@ class FakeHerdr:
         self.get_calls = []
         self.pane_calls = []
         self.keys = []                      # (agent, key) of every agent_send_keys
-        self.pane = None                    # an AgentListPane: the keys sent change self.screen as it answers
+        self.pane = None                    # a pane model: keys change self.screen as it answers
+        self.reads = []                     # texts agent_read returns, one per call, before self.screen
+        self.fail_after_1 = None            # "read" or "enter": that herdr call raises once "1" was sent
+
+    def _fails(self, call):
+        if self.fail_after_1 == call and any(k == "1" for _, k in self.keys):
+            from codeteam2.herdr import HerdrError
+            raise HerdrError("pane gone")
 
     def agent_send_keys(self, target, *keys):
         for k in keys:
+            if k == "enter":
+                self._fails("enter")
             self.keys.append((target, k))
             if self.pane:
                 self.screen = self.pane.press(k)
@@ -108,10 +146,14 @@ class FakeHerdr:
     def agent_rename(self, *a):
         return {}
 
-    screen = None                           # what agent_screen shows (None: nothing readable)
+    screen = None                           # agent_screen returns None when nothing is readable
 
     def agent_screen(self, target, lines=40):
         return self.screen
+
+    def agent_read(self, target, lines=60):
+        self._fails("read")
+        return self.reads.pop(0) if self.reads else self.screen or ""
 
     def pane_run(self, pane, command):
         self.runs.append((pane, command))
@@ -321,6 +363,25 @@ class AgentListPane:
         return self.base.replace(row, "❯ " + row[2:], 1)
 
 
+class ExitDialogPane:
+    """A background-work exit dialog whose digit keys close it or leave it unchanged."""
+
+    def __init__(self, selected, mode):
+        self.mode = mode
+        rows = ("1. Exit and stop tasks", "2. Move to background and exit", "3. Stay")
+        choices = "\n".join(f"  {'❯' if i == selected else ' '} {row}" for i, row in enumerate(rows, 1))
+        self.text = ("  Background work is running\n  The following will stop when you exit:\n\n"
+                     "  agent · request-lead …\n\n" + choices + "\n\n  Enter to confirm · Esc to cancel\n")
+
+    def screen(self):
+        return self.text
+
+    def press(self, key):
+        if key in ("1", "2", "3") and self.mode == "close":
+            self.text = "❯ "
+        return self.text
+
+
 def _record(kind, stamp, content=None, **extra):
     """One Claude Code transcript record, with the fields transcript_state reads."""
     r = {"type": kind, "timestamp": stamp, **extra}
@@ -373,6 +434,95 @@ class DiskTeam(Team, FakeTeam):
         return set()
 
 
+@contextlib.contextmanager
+def real_store():
+    """A fresh SQLite store closed before its temporary directory is removed."""
+    from codeteam2.store import Store
+
+    with tempfile.TemporaryDirectory() as d:
+        store = Store(Path(d) / "m.db")
+        try:
+            yield store
+        finally:
+            store.db.close()
+
+
+@pytest.fixture
+def exit_dialog_setup():
+    from codeteam2.scheduler import Runtime
+
+    with real_store() as store:
+        team = DiskTeam(store.path.parent, ["extract"])
+        team.t.home = team.dir
+        herdr = FakeHerdr({"extract": "idle"})
+        logs = []
+        rt = Runtime(team, log=logs.append, herdr=herdr, store=store)
+        yield SimpleNamespace(team=team, herdr=herdr, store=store, rt=rt, logs=logs,
+                              session=team.sessions()[0])
+
+
+def _halt_team(root, v55):
+    """A team at root with lanes alpha and beta and each lane's ledger file; returns it and its zone folders."""
+    root.mkdir()
+    (root / "team.toml").write_text(
+        f'product = "fake"\nrepo = {json.dumps(str(root / "repo"))}\n'
+        f'worktree_root = {json.dumps(str(root))}\nrepo_name = "fixture"\nbase = "main"\n'
+        '[[lanes]]\nname = "alpha"\npath = "."\n[[lanes]]\nname = "beta"\npath = "."\n'
+        f'[land]\nv55 = {str(v55).lower()}\n')
+    team = Team(root / "team.toml")
+    team.poll_s = 0
+    team.t.team_file.write_text(json.dumps({"lanes": {"alpha": {"path": "."}, "beta": {"path": "."}}}))
+    for lane in ("alpha", "beta"):
+        ledger = root / "workcrews" / lane / "ledger" / "orders" / "order.txt"
+        ledger.parent.mkdir(parents=True, exist_ok=True)
+        ledger.write_bytes(b"ledger contents\n")
+    return team, ([root / "workcrews" / lane / f"fixture-exchange-{lane}" for lane in ("alpha", "beta")]
+                  + ([root / "zwt" / lane for lane in ("alpha", "beta")] if v55 else []))
+
+
+def _halt_zone(zone, enclosed):
+    """zone with tracked source.txt and build output. Enclosed: the repo is at the zone's parent, which gets build
+    output too."""
+    zone.mkdir(parents=True)
+    (zone / "source.txt").write_bytes(b"tracked source\n")
+    subprocess.run(["git", "init", "-q"], cwd=zone.parent if enclosed else zone, check=True, capture_output=True)
+    subprocess.run(["git", "add", "source.txt"], cwd=zone, check=True)
+    subprocess.run(["git", "-c", "user.name=Fixture", "-c", "user.email=fixture@local", "commit", "-qm", "source"],
+                   cwd=zone, check=True, capture_output=True)
+    for place in (zone, zone.parent) if enclosed else (zone,):
+        for output in ("cargo-target", "target", ".build"):
+            (place / output).mkdir()
+            (place / output / "artifact").write_bytes(b"build output\n")
+
+
+@pytest.fixture
+def halt_teams(tmp_path, monkeypatch):
+    """build(case, v55): two teams ("halted", "other") with lanes alpha and beta, each lane's ledger file, and in each
+    zone tracked source.txt and build output, each zone its own repo except in not-own-work-tree; the halted team
+    gets a real Runtime with no session in herdr. Git runs under isolated_git for the whole test, its scratch repo
+    beside the team roots. Faked: herdr (FakeHerdr, no agents) and v1._someone_inside (the process table); the store
+    is real."""
+    from codeteam2.scheduler import Runtime
+    from codeteam2.team.load_v1 import v1
+
+    def build(case, v55):
+        roots, teams, zones = [tmp_path / "halted", tmp_path / "other"], [], []
+        for root in roots:
+            team, team_zones = _halt_team(root, v55)
+            teams.append(team)
+            zones.append(team_zones)
+        for zone in [zone for team_zones in zones for zone in team_zones]:
+            # not-own-work-tree: the halted team's first zone sits inside a repo at its lane folder.
+            _halt_zone(zone, case == "not-own-work-tree" and zone == zones[0][0])
+        monkeypatch.setattr(v1, "_someone_inside",
+                            lambda folder: case == "someone-inside" and Path(folder) == zones[0][0])
+        rt = Runtime(teams[0], log=[].append, herdr=FakeHerdr({}), store=store)
+        return SimpleNamespace(roots=roots, teams=teams, zones=zones, rt=rt)
+
+    with isolated_git(tmp_path / "scratch"), real_store() as store:
+        yield build
+
+
 class KilledStartSetup:
     def setUp(self):
         import tempfile
@@ -397,3 +547,27 @@ class KilledStartSetup:
         self.rt.workspace = lambda create=True: "w1"
         self.cmd_up = cli.cmd_up
         self.args = SimpleNamespace(if_was_up=False, loop_only=False, targets=[], resume=False, no_loop=True)
+
+
+def squash_held_test_record(jj, zone, cid, stamp):
+    from urllib.parse import quote
+
+    path = jj / f"codeteam-squash-{quote('zone/' + zone, safe='')}"
+    path.write_text(cid + "\n")
+    os.utime(path, (stamp, stamp))
+    return path
+
+
+def squash_held_test_land_file(land, name, content):
+    path = land / name
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(content)
+
+
+def squash_held_test_no_send_back_line(zone, cid, stamp):
+    import datetime as dt
+
+    rendered = dt.datetime.fromtimestamp(stamp).astimezone().isoformat(timespec="seconds")
+    return (f"{zone}: SQUASH HELD {cid}, out and not approved, untouched since {rendered}: "
+            "waits on Kong's review (no approval or send-back recorded). Find out why; "
+            "codeteam does not ask again.")

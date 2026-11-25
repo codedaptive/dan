@@ -378,9 +378,11 @@ def commit_request(box, name, path, contents):
 
 
 def initial_squash(box):
-    commit_request(box, "feature", "app/a.txt", "reviewed feature\n")
+    tree = commit_request(box, "feature", "app/a.txt", "reviewed feature\n")
     box.land("join", "feature")
-    box.land("folder-remove", "feature")
+    assert not tree.exists()
+    assert box.record("feature", "retired.json")["joined"]
+    assert box.record("feature", "retired.json")["removed_by"] == "join"
     result = box.land("squash", "app", "-m", "reviewed app feature")
     verb, change, commit = result.stdout.split()
     assert verb == "squash"
@@ -405,8 +407,11 @@ def test_join_cli_rebases_real_request_before_join_and_refuses_unsaved_work(sand
     assert (second / "app/unsaved.txt").read_text() == "not committed\n"
     box.jj("commit", "-m", "save remaining work", cwd=second)
 
-    box.land("join", "first")
     first_tip = box.commit_id("@-", cwd=first)
+    box.land("join", "first")
+    assert not first.exists()
+    assert box.record("first", "retired.json")["joined"]
+    assert box.record("first", "retired.json")["removed_by"] == "join"
     assert box.commit_id("zone/app") == first_tip
     moved = box.land("join", "second", expected=3)
     assert moved.stdout == "moved second: rebased onto zone/app; run the request's tests again, then join again\n"
@@ -416,21 +421,26 @@ def test_join_cli_rebases_real_request_before_join_and_refuses_unsaved_work(sand
     assert (second / "app/a.txt").read_text() == "first request\n"
     assert (second / "app/b.txt").read_text() == "second request\n"
     assert box.jj("log", "--no-graph", "-r", f"{first_tip} & ::@-", "-T", "commit_id", cwd=second).stdout == first_tip
+    second_tip = box.commit_id("@-", cwd=second)
     joined = box.land("join", "second")
     assert joined.stdout == "joined second: zone/app\n"
-    assert box.record("second")["joined"]
-    assert box.commit_id("zone/app") == box.commit_id("@-", cwd=second)
+    assert not second.exists()
+    assert box.record("second", "retired.json")["joined"]
+    assert box.record("second", "retired.json")["removed_by"] == "join"
+    assert box.commit_id("zone/app") == second_tip
     assert box.jj("file", "show", "-r", "zone/app", "app/unsaved.txt").stdout == "not committed\n"
     assert box.git("rev-parse", "integration").stdout.strip() == box.seed
 
 
-def test_zit_cli_holds_real_flock_through_steps_and_retires_only_safe_joined_folders(sandbox):
+def test_zit_cli_holds_real_flock_through_steps_and_leaves_unjoined_folders(sandbox):
     box = sandbox
     joined = commit_request(box, "joined", "app/a.txt", "zone outcome\n")
     box.land("join", "joined")
-    dirty = commit_request(box, "dirty", "app/b.txt", "joined but retained\n")
-    box.land("join", "dirty")
-    (dirty / "app/unsaved.txt").write_text("keep this work\n")
+    assert not joined.exists()
+    assert box.record("joined", "retired.json")["joined"]
+    assert box.record("joined", "retired.json")["removed_by"] == "join"
+    assert joined not in box.git_worktrees()
+    assert "rwt-joined:" not in box.jj("workspace", "list").stdout
     waiting = box.cut("not-joined")
     lock = box.repo / ".jj/codeteam-zit-zone%2Fapp.lock"
     receipt = box.root / "zit-receipt.json"
@@ -451,7 +461,6 @@ assert held, "zit did not hold its zone lock during its test step"
 assert pathlib.Path.cwd() == zone
 assert os.environ["CODETEAM_TEST_GROUP"] == "integration"
 assert (zone / "app/a.txt").read_text() == "zone outcome\\n"
-assert (zone / "app/b.txt").read_text() == "joined but retained\\n"
 receipt.write_text(json.dumps({"locked": held, "group": os.environ["CODETEAM_TEST_GROUP"], "cwd": str(zone)}))
 sys.exit(7 if fail.exists() else 0)
 ''')
@@ -463,21 +472,15 @@ sys.exit(7 if fail.exists() else 0)
     failed = box.land("zit", "app", expected=3)
     assert "zit app: FAIL" in failed.stdout
     assert json.loads(receipt.read_text()) == {"locked": True, "group": "integration", "cwd": str(zone)}
-    assert joined.is_dir() and dirty.is_dir() and waiting.is_dir()
-    assert box.record("joined")["joined"]
-    assert not (box.land_dir / "wo/joined.retired.json").exists()
+    assert waiting.is_dir()
+    assert "joined" not in box.record("not-joined")
 
     fail.unlink()
+    receipt.unlink()
     passed = box.land("zit", "app")
     assert "zit app: PASS" in passed.stdout
-    assert "kept dirty: uncommitted changes" in passed.stdout
-    assert not joined.exists()
-    assert joined not in box.git_worktrees()
-    assert "rwt-joined:" not in box.jj("workspace", "list").stdout
-    assert not (box.land_dir / "wo/joined.json").exists()
-    assert box.record("joined", "retired.json")["removed_by"] == "zit"
-    assert dirty.is_dir() and waiting.is_dir()
-    assert (dirty / "app/unsaved.txt").read_text() == "keep this work\n"
+    assert json.loads(receipt.read_text()) == {"locked": True, "group": "integration", "cwd": str(zone)}
+    assert waiting.is_dir()
     assert "joined" not in box.record("not-joined")
     # Lock lifetime ends with the command, including on its earlier failure.
     import fcntl

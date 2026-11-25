@@ -1,11 +1,11 @@
 """The test guards on a job submit: None to go ahead, or the refusal text."""
 import os
 
-from zone_tool._guards_load import _guards_load
-from zone_tool._guards_save import _guards_save
+from zone_tool._guards_load_strict import _guards_load_strict
 from zone_tool._key_env import _key_env
 from zone_tool._key_parts import _key_parts
 from zone_tool._zone_dir import _zone_dir
+from zone_tool.guards_write_back import guards_write_back
 from zone_tool.read_record import read_record
 from zone_tool.run_check import run_check
 from zone_tool.whole_rerun_clears import whole_rerun_clears
@@ -22,23 +22,27 @@ from zone_tool.whole_rerun_clears import whole_rerun_clears
 #      ZONE_CHECK_CMD, means no gate. One result is kept per scope (DIR, plus CODETEAM_OWNS at the root and a group
 #      other than unit) for the current tree hash and check command; only a clean result is reused. A key with no
 #      DIR checks the lane's zone (D354).
-#   2. after a whole-zone FAIL whose last lines or failing_files name an existing path under DIR, the next whole
-#      run of that DIR waits for a passing run of the failing tests (a filter, or one of those named paths), a whole
-#      pass of a wider DIR, or every test file the failure named deleted (whole_rerun_clears, lane_whole_unlocked).
-#      A FAIL that names no existing path under DIR does not lock, since no exact clearing command can be printed.
+#   2. after a whole-zone FAIL whose failure lines (test-one's FAIL, pytest's FAILED and ERROR, read from the run's
+#      whole log and its last lines) or failing_files name an existing path under DIR, the next whole run of that
+#      DIR waits for a passing run of the failing tests (a filter, or one of those named paths), a whole pass of a
+#      wider DIR, or every test file the failure named deleted (whole_rerun_clears, lane_whole_unlocked). A FAIL
+#      with no failure line names every existing path among the words of its last lines and its failing_files. A
+#      FAIL that names no existing path under DIR does not lock, since no exact clearing command can be printed.
 #   3. a request worktree gets ZONE_WHOLE_BUDGET (default 4) whole runs per DIR; past that, refused. The coordinator
 #      can grant more with `zone-tool grant <worktree> <key...> --reason TEXT` (logged).
 
 
 def guard_run(root, key, tree_hash, joined):
-    """None to go ahead, or the refusal text. `joined`: an identical job is already queued (joining it is free)."""
+    """None to go ahead, or the refusal text. `joined`: an identical job is already queued (joining it is free).
+    A joined job, a job the queue is running (CODETEAM_BUILDQ_TICKET) and a landing return None at once.
+    Unless one of those returns first, a damaged guard file raises (_guards_load_strict) before any check runs."""
     if joined or os.environ.get("CODETEAM_BUILDQ_TICKET") or os.environ.get("CODETEAM_LANDING") == "1":
         return None                 # the landing gate (codeteam-land) runs its own type check and bisects by design
-    g = _guards_load(root)
+    g = _guards_load_strict(root)
     _, d, filters = _key_parts(key)
     # A key with no DIR (the zone suite, or a product's own suite key) checks the lane's zone, not the whole repo.
     ok, tail, shown = run_check(root, d if d is not None else _zone_dir(), tree_hash, g)
-    _guards_save(root, g)
+    guards_write_back(root, g)
     if ok is False:
         return ("\n".join([
             f"zone-test: REFUSED: `{shown}` fails on this code, and you asked for a test run anyway.",
@@ -79,5 +83,5 @@ def guard_run(root, key, tree_hash, joined):
                     f"  zone-tool grant {root} '{key}' --reason <why>",
                 ]))
             g["whole"][key] = used + 1
-            _guards_save(root, g)
+            guards_write_back(root, g)
     return None

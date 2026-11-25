@@ -128,6 +128,9 @@ def cmd_test(args):
     t0 = time.monotonic()
     proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, bufsize=1, text=True, errors="replace")
     logf = open(log_path, "w")
+    # The sink bound at the run's start: the pump writes to it, not to whatever sys.stdout is later. A line after the
+    # join (below) still reaches it once; logf is closed by then, so the pump stops at that line's logf.write.
+    out = sys.stdout
     out_of_space = None
     def pump():
         nonlocal out_of_space
@@ -144,7 +147,7 @@ def cmd_test(args):
                         lo = max(0, min(m.start(), len(stripped) - 200))
                         out_of_space = (label, stripped[lo:lo + 200])
                         break
-            sys.stdout.write(line); sys.stdout.flush(); logf.write(line); tail.append(line.rstrip("\n"))
+            out.write(line); out.flush(); logf.write(line); tail.append(line.rstrip("\n"))
     pumper = threading.Thread(target=pump, daemon=True); pumper.start()
     def run_result():
         try:

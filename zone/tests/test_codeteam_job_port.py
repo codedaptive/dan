@@ -40,13 +40,27 @@ def test_job_port(tmp_path, directory, expected):
 
 
 @pytest.mark.parametrize("job, expected", [
-    pytest.param({"key": "lane testing"}, "*", id="lane-is-whole-tree"),
+    pytest.param({"key": "lane testing"}, "lane tests", id="lane-testing"),
+    pytest.param({"key": "lane runtime"}, "lane tests", id="lane-runtime"),
+    pytest.param({"key": "lane runtime test-group=integration"}, "lane tests", id="lane-integration"),
     pytest.param({"key": "validate tests/integration test-group=integration"}, "*", id="validate-is-whole-tree"),
     pytest.param({}, "*", id="missing-key-is-whole-tree"),
     pytest.param({"key": "slot cargo"}, "slot cargo", id="slot-is-its-key"),
 ])
 def test_non_zone_job_port(tmp_path, job, expected):
     assert job_port({"worktree": str(tmp_path), **job}) == expected
+
+
+@pytest.mark.parametrize("key, expected", [
+    pytest.param("repo zone/tests test-group=integration", "zone/tests", id="repo-zone-integration"),
+    pytest.param("repo zone/tests test-group=unit only=a.py,b.py", "zone/tests", id="repo-zone-unit"),
+    pytest.param("repo crates/c test-group=integration", "rust", id="repo-crate-integration"),
+    pytest.param("repo v2/ test-group=unit", "v2", id="repo-v2-unit"),
+])
+def test_repo_job_port(tmp_path, key, expected):
+    for folder, manifest in TREE.items():
+        make(tmp_path, folder, manifest)
+    assert job_port({"key": key, "worktree": str(tmp_path)}) == expected
 
 
 # Each row: the folder "new" before (None: missing; "": a plain folder; else the manifest in it), the port then,

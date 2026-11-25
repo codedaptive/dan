@@ -2,15 +2,16 @@ import shlex
 
 from zone_guard.strip_prefix import strip_prefix
 
-# Prefixes strip_prefix leaves in place: builtin and xargs run the next word as the command, and a lone -i is the
-# flag of a wrapper this hook looks past.
-_MORE = ("builtin", "xargs", "-i")
+# Prefixes strip_prefix leaves in place: builtin runs the next word as the command, and a lone -i is the flag of a
+# wrapper this hook looks past.
+_MORE = ("builtin", "-i")
 
 
 def _bare(words):
     """(words, lines): words without their VAR= and wrapper prefixes, and the command lines a wrapper hands to a
-    shell (env -S, sudo/doas -s, sudo -i) with the words after them. strip_prefix's " cwd" (env -C, sudo -D, -i, -R) is
-    ignored: this hook judges a search by its pattern and paths, not by the folder it runs in."""
+    shell (env -S, sudo/doas -s, sudo -i, bash -c, su -c) or runs (xargs, find -exec, flock, watch, setsid, script, ...)
+    with the words after them. strip_prefix's " cwd" (env -C, sudo -D, -i, -R) is ignored: this hook judges a search by
+    its pattern and paths, not by the folder it runs in."""
     while True:
         envs, words = strip_prefix(words)
         lines = [envs[k] for k in (" split", " shell") if k in envs]

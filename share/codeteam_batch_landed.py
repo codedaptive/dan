@@ -7,7 +7,7 @@ Stage 2 test time ("stage2_tests_s", R-26's measure, D566): the larger of its ow
 queue lock, each entry still ready when read again lands through land_entry in the order queue-run gives (priority,
 then queue order, D575); a Stage 4 conflict sends that entry back and the next goes on, an entry left held after
 a refusal (land_entry holds one whose members' branches moved past their queued tips, lane_hold_moved; a land-hold
-toggle outside the Lock can also set the flag) is skipped and the next goes on, and any other refusal stops the
+outside the Lock can also set the flag) is skipped and the next goes on, and any other refusal stops the
 landing.
 """
 
@@ -25,14 +25,14 @@ def _still_ready(path: Path) -> bool:
 
 def _held(path: Path) -> bool:
     """Read under Lock after a refusal: the entry is still queued and now held. land_entry holds an entry it refuses
-    for a move (lane_hold_moved); a land-hold toggle, which takes no Lock, can also set the flag. Either way the entry
+    for a move (lane_hold_moved); a land-hold, which takes no Lock, can also set the flag. Either way the entry
     is held, so it is skipped and the next goes on."""
     return path.exists() and bool(json.loads(path.read_text()).get("hold"))
 
 
 def batch_landed(team, land, items: list[tuple[Path, dict]], run: dict) -> bool:
     """Record run["rows"] and the larger of "stage2_tests_s" and run["tests_s"] on every member of items, then land
-    each entry still ready; an entry land_entry refuses that is then held (for a move, or by a land-hold toggle) is
+    each entry still ready; an entry land_entry refuses that is then held (for a move, or by a land-hold) is
     skipped. False when land_entry refuses one for anything but a conflict or a hold. `land`: codeteam-land's names."""
     for _, entry in items:
         for wo, _ in land.entry_members(entry):

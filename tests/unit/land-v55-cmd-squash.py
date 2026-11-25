@@ -20,7 +20,8 @@ def unit(monkeypatch):
     made = SimpleNamespace(change_id="change", commit_id="commit", conflicted=False)
     fake = SimpleNamespace(zit_lock=Mock(return_value=nullcontext()),
                            squash_out=Mock(return_value="existing-change"),
-                           rework=Mock(return_value=made), squash=Mock(return_value=made))
+                           rework=Mock(return_value=made), squash=Mock(return_value=made),
+                           _log=Mock(return_value=""), history=Mock(return_value="jj"))
     config = object()
     monkeypatch.setattr(cl, "codeteam_jj", fake)
     monkeypatch.setattr(cl, "require_v55", Mock())
@@ -28,13 +29,21 @@ def unit(monkeypatch):
     monkeypatch.setattr(cl, "jj_config", Mock(return_value=config))
     monkeypatch.setattr(cl, "jj_failures", Mock(return_value=nullcontext()))
     monkeypatch.setattr(cl, "zone_set", Mock(return_value=None))  # the zone is in no landing set
+    monkeypatch.setattr(cl, "record_fixes", Mock())  # these tests are about the message, not the fixes record
     return SimpleNamespace(fake=fake, config=config,
                            team=SimpleNamespace(repo=Path("/no/such/repo"), m={"base": "main"}),
                            args=SimpleNamespace(zone="app", message=None))
 
 
-def test_rework_passes_nonempty_message(unit, capsys):
-    unit.args.message = "relabel wo-x"
+@pytest.mark.parametrize(
+    "message, members, description, expected",
+    [
+        pytest.param("relabel wo-x", "", "", "relabel wo-x", id="relabel"),
+    ],
+)
+def test_rework_passes_nonempty_message(unit, capsys, message, members, description, expected):
+    unit.args.message = message
+    unit.fake._log.side_effect = lambda folder, revset, *args: members if ".." in revset else description
     cl.cmd_squash(unit.team, unit.args)
     unit.fake.squash.assert_not_called()
     assert capsys.readouterr().out == "rework change commit\n"
@@ -42,7 +51,7 @@ def test_rework_passes_nonempty_message(unit, capsys):
     args, kwargs = unit.fake.rework.call_args
     assert args == (Path("/no/such/repo"), Path("/no/such/folder"), "main", "zone/app")
     assert callable(kwargs.pop("lock"))
-    assert kwargs == {"config": unit.config, "message": "relabel wo-x"}
+    assert kwargs == {"config": unit.config, "message": expected}
 
 
 @pytest.mark.parametrize("message", [None, ""], ids=["none", "empty"])
@@ -54,14 +63,22 @@ def test_rework_omits_absent_message(unit, message):
     unit.fake.squash.assert_not_called()
 
 
-def test_first_squash_receives_message_positionally(unit):
+@pytest.mark.parametrize(
+    "history, members, expected",
+    [
+        pytest.param("jj", "", "m", id="jj-no-level"),
+    ],
+)
+def test_first_squash_receives_message_positionally(unit, history, members, expected):
+    unit.fake.history.return_value = history
+    unit.fake._log.side_effect = lambda folder, revset, *args: members if ".." in revset else ""
     unit.fake.squash_out.return_value = None
     unit.args.message = "m"
     cl.cmd_squash(unit.team, unit.args)
     unit.fake.rework.assert_not_called()
     unit.fake.squash.assert_called_once()
     args, kwargs = unit.fake.squash.call_args
-    assert args == (Path("/no/such/repo"), Path("/no/such/folder"), "main", "zone/app", "m")
+    assert args == (Path("/no/such/repo"), Path("/no/such/folder"), "main", "zone/app", expected)
     assert callable(kwargs.pop("lock"))
     assert kwargs == {"config": unit.config}
 

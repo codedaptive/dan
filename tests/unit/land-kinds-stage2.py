@@ -37,14 +37,14 @@ def drive(on, names, current=None):
     with contextlib.ExitStack() as stack:
         for name, kwargs in {
             "entry_path": {"return_value": None}, "put_back_set_merge": {}, "carried_check": {"return_value": None},
-            "check_work_order": {"side_effect": lambda team, rec: ["a/x"] if rec["wo"] == "one" else ["b/x"]},
+            "check_work_order": {"side_effect": lambda team, rec, *_: ["a/x"] if rec["wo"] == "one" else ["b/x"]},
             "no_build_kind": {"return_value": None},
             "current_units": {"side_effect": current or (lambda team, tree, zone, files=(): on)},
             "unit_folders": {"return_value": ["a"]}, "lane_owns_join": {"return_value": "a"},
             "out": {"return_value": "0123456789abcdef"},
             "git": {"return_value": SimpleNamespace(returncode=0)}, "own_base": {"return_value": "base"},
             "changed_files": {"return_value": ["a/x", "b/x"]}, "reach": {"return_value": ["A", "B"]},
-            "duplicate_rulings": {"return_value": []}, "compile_steps": {"return_value": [("compile", "compile cmd")]},
+            "compile_steps": {"return_value": [("compile", "compile cmd")]},
             "repo_test_steps": {"return_value": [("repo unit", "unit cmd")]},
             "zone_steps": {"return_value": [("integration", "integration cmd")]},
             "zone_tests": {"side_effect": zone_tests}, "stage2_steps": {"side_effect": batch},

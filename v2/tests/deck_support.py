@@ -261,7 +261,7 @@ def render_snapshot():
               "warms": [{"state": "held", "worktree": "/t/alpha/wt2", "elapsed_s": 100}],
               "largest": [{"path": "/t/alpha/wt", "part": "cargo-target", "size_gb": 12.0}], "procs": {}}
     alerts = [{"key": "build_output:alpha:/t/alpha/wt", "kind": "build_output", "team": "alpha", "session": None,
-               "text": "/t/alpha/wt build output 12.0 GB", "since": NOW - 60},
+               "text": "/t/alpha/wt build output 12.0 GiB", "since": NOW - 60},
               {"key": "blocked:alpha:Coord-a", "kind": "blocked", "team": "alpha", "session": "Coord-a",
                "text": "Coord-a blocked for 3 min: a dialog is waiting on its screen, answer it or tell Bob, now",
                "since": NOW - 180}]
@@ -852,6 +852,14 @@ def silent_lane_fixture(root, wt):
     return folders
 
 
+def quiet_disk_free(test):
+    """Patches the team row's disk_free_gib to 100.0 GiB for the test's span: the real one runs osascript, a real
+    process a unit test must not start."""
+    patcher = patch("codeteam2.deck.collect._team_row.disk_free_gib", return_value=100.0)
+    patcher.start()
+    test.addCleanup(patcher.stop)
+
+
 class CollectEndToEndCase(unittest.TestCase):
     """collect() over a fixture tree: tessa is a codeteam2 team, bramble is still on v1. test_deck_collect's
     IntegrationTests and test_deck_session_row's SessionRowExistingKeysTests read its snapshot."""
@@ -859,6 +867,7 @@ class CollectEndToEndCase(unittest.TestCase):
     def setUp(self):
         from codeteam2.deck import collect
         from codeteam2.store import Store
+        quiet_disk_free(self)
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         root = Path(tmp.name)
@@ -1041,6 +1050,7 @@ class CollectReaderCase(unittest.TestCase):
     def setUp(self):
         from codeteam2.deck import collect
         self.c = collect
+        quiet_disk_free(self)
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name)
@@ -1071,6 +1081,7 @@ class CacheRefreshCase(unittest.TestCase):
         from codeteam2.deck import collect
         from codeteam2.store import Store
         self.c = collect
+        quiet_disk_free(self)
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         root = Path(tmp.name)

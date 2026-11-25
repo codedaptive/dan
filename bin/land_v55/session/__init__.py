@@ -9,8 +9,9 @@ bin/codeteam's own globals.
 - <name>.py here: the [land] v55 and landing session, role-text, branch-audit, teardown, init (with its tiers,
   worktree plan and refusal of a landing branch's checkout: init_tiers, init_worktrees, refuse_landing_checkout),
   status, preflight-lookup (with its plan record: plan_record_path, record_plan), G1's plan-check (plan_findings,
-  land_module, its load of codeteam-land for filing findings, and plan_check), package-ownership (R-41) and
-  branch-sweep functions (its backup read and its GitHub-copy delete).
+  land_module, its load of codeteam-land for filing findings, own_files (the files a request's own commits changed on
+  jj history, read by shared's codeteam_own_files), and plan_check), package-ownership (R-41) and branch-sweep
+  functions (its backup read and its GitHub-copy delete).
 - rt/, watch_agent/, check_team/, type_all/, question/, continue_tool/, own/, check_manifests/: the functions of
   bin/codeteam-rt, bin/watch-agent, bin/codeteam-check-team, bin/codeteam-type-all, bin/codeteam-question,
   bin/codeteam-continue, bin/codeteam-own and bin/codeteam-check-manifests, one per file; each tool loads its own
@@ -19,8 +20,9 @@ bin/codeteam's own globals.
 
 Host rule, as in land_v55/__init__.py: every FILES file annotates a module global `host`, and its code writes each name
 of bin/codeteam's namespace (functions, classes, constants, imported modules) as `host.<name>`, a call to a function
-of its own file included (landing_promotion_v55, preflight_lookup, unowned_packages, plan_record_path and
-plan_findings read none; record_plan imports its own json and sys); annotations are never evaluated (from __future__ import annotations) and keep bare names. A
+of its own file included (landing_promotion_v55, preflight_lookup, unowned_packages, plan_record_path,
+plan_findings and retire_todo_step read none; record_plan imports its own json and sys); annotations are never
+evaluated (from __future__ import annotations) and keep bare names. A
 global that a function assigns is written as `host.<name> = ...`, which writes the namespace. bind sets each file's
 `host` before the file runs, to an object that reads and writes the namespace it is handed at call time, so a patch on
 bin/codeteam reaches these functions, and two loads of bin/codeteam never share one.
@@ -52,9 +54,9 @@ FILES = ("output/say_line", "output/warn", "git/_git_env", "git/git", "git/out",
          "roles/_constants", "roles/deciders", "roles/ready_recipients", "roles/tier_recipient",
          "roles/base_recipients", "roles/branch_rows", "roles/landing", "roles/landing_branch",
          "roles/lab_lands", "roles/land_role_values", "roles/land_orc_bullets", "roles/landing_promotion",
-         "roles/promotion_text", "roles/folders_section", "roles/sync_lanes", "roles/render_roles",
-         "init/cmd_init", "trust/launch_dirs", "trust/trust_folders", "trust/cmd_trust", "launch/_constants",
-         "launch/reserve_terminal_launch_slot", "launch/transcript_exists", "launch/session_live",
+         "roles/promotion_text", "roles/retire_todo_step", "roles/folders_section", "roles/sync_lanes",
+         "roles/render_roles", "init/cmd_init", "trust/launch_dirs", "trust/trust_folders", "trust/cmd_trust",
+         "launch/_constants", "launch/reserve_terminal_launch_slot", "launch/transcript_exists", "launch/session_live",
          "launch/launch_target", "launch/compaction_point", "launch/default_ctx_window",
          "launch/write_launch_script", "launch/cmd_launch", "launch/osa", "launch/windows_mode",
          "launch/window_for", "launch/tmux", "launch/tmux_setup", "launch/tmux_attached", "launch/tmux_add",
@@ -90,8 +92,8 @@ FILES = ("output/say_line", "output/warn", "git/_git_env", "git/git", "git/out",
          "jj_base_problem", "v55_provision", "preflight_lookup", "codegraph_run", "seed_index_enabled",
          "seed_index", "preflight_lookup_cli", "lane_start", "status_summary", "unowned_packages",
          "refuse_unowned_packages", "sweep_backups", "delete_github_copies", "plan_record_path", "record_plan",
-         "plan_findings", "land_module", "plan_check", "init_tiers", "refuse_landing_checkout",
-         "init_worktrees", "api_resume/branch_leftovers", "api_resume/sweep_landed_branches",
+         "plan_findings", "land_module", "own_files", "plan_check", "init_tiers", "refuse_landing_checkout",
+         "init_worktrees", "v55_wo_finished", "api_resume/branch_leftovers", "api_resume/sweep_landed_branches",
          "api_resume/git_error_line", "api_resume/branches_swept_by_loop", "api_resume/run_elsewhere",
          "api_resume/cmd_sweep_branches", "api_resume/cron_lock", "api_resume/newest_mtime",
          "api_resume/remove_inside", "api_resume/_lane_process", "api_resume/sweep_scratchpads",
@@ -102,7 +104,8 @@ FILES = ("output/say_line", "output/warn", "git/_git_env", "git/git", "git/out",
          "api_resume/_request_branch", "api_resume/_remote_heads", "api_resume/drop_request_branches",
          "api_resume/_ledger_rows_for", "api_resume/drop_approved_request_branches",
          "api_resume/retire_approved", "api_resume/_remove_wt", "api_resume/_zone_zit_free",
-         "api_resume/_remove_merged_unit", "api_resume/sweep_builds_and_units",
+         "api_resume/_merged_idle_unit", "api_resume/_remove_merged_unit",
+         "api_resume/sweep_builds_and_units",
          "api_resume/tm_exclude_team", "api_resume/cmd_sweep", "teardown/wait_for_exit",
          "teardown/cmd_teardown", "main/main")
 

@@ -34,7 +34,8 @@ def unit(tmp_path, monkeypatch):
             events.append("lock exited")
 
     fake = SimpleNamespace(JjError=JjError, FoldersOpen=FoldersOpen, zit_lock=zit_lock,
-                           squash_out=Mock(return_value=None), squash=Mock(), rework=Mock())
+                           squash_out=Mock(return_value=None), squash=Mock(), rework=Mock(),
+                           _log=Mock(return_value=""), history=Mock(return_value="jj"))
     monkeypatch.setattr(cl, "codeteam_jj", fake)
     monkeypatch.setattr(cl, "require_v55", Mock())
     monkeypatch.setattr(cl, "existing_zone_folder", Mock(return_value=tmp_path / "app"))
@@ -42,7 +43,7 @@ def unit(tmp_path, monkeypatch):
     monkeypatch.setattr(cl, "zone_set", Mock(return_value=None))  # the zone is in no landing set
     monkeypatch.setattr(subprocess, "run", Mock(side_effect=AssertionError("unexpected subprocess")))
     return SimpleNamespace(fake=fake, events=events,
-                           team=SimpleNamespace(repo=tmp_path / "repo", m={"base": "main"}),
+                           team=SimpleNamespace(repo=tmp_path / "repo", dir=tmp_path, m={"base": "main"}),
                            args=SimpleNamespace(zone="app", message=None))
 
 

@@ -76,7 +76,7 @@ def test_batch_verdict_dispatch_and_single_slow_flag_for_first_member(setup, cha
         cl.publish_batch.assert_called_once_with(setup, rec, Path("/integration"), Path("/cfg"))
         cl.fail_batch.assert_not_called()
     else:
-        cl.fail_batch.assert_called_once_with(setup, change, rec, Path("/integration"), failures, Path("/cfg"))
+        cl.fail_batch.assert_called_once_with(setup, rec, Path("/integration"), failures, Path("/cfg"))
         cl.publish_batch.assert_not_called()
 
 
@@ -90,6 +90,28 @@ def test_single_verdict_keeps_single_dispatch(setup, verdict):
         cl.publish_landing.assert_called_once_with(setup, "A", rec, Path("/integration"), Path("/cfg"))
     else:
         cl.fail_landing.assert_called_once_with(setup, rec, Path("/integration"), failures, Path("/cfg"))
+
+
+@pytest.mark.parametrize("change, resolved, waits", [
+    pytest.param("B", "OTHER", True, id="change-id"),
+    pytest.param("cb12", "CB", True, id="resolves-to-landed-commit"),
+    pytest.param("cb12", "REWORKED", False, id="resolves-to-another-commit"),
+])
+def test_verdict_names_a_waiting_change_by_id_or_landed_commit(setup, monkeypatch, change, resolved, waits):
+    def die(message, code=cl.REFUSED):
+        raise DieCalled(message, code)
+    monkeypatch.setattr(cl, "die", die)
+    cl.codeteam_jj.resolve_revision.side_effect = lambda repo, revision, config: ("someid", resolved)
+    rec = {"base": "BASE", "batch": [{"change_id": "A", "commit": "CA", "zone": "app"}, {"change_id": "B", "commit": "CB", "zone": "lib"}]}
+    (setup.dir / cl.LANDING_FILE).write_text(json.dumps(rec))
+    if waits:
+        cl.cmd_land_verdict(setup, SimpleNamespace(change=change, verdict="pass", failure=[]))
+        cl.publish_batch.assert_called_once_with(setup, rec, Path("/integration"), Path("/cfg"))
+    else:
+        with pytest.raises(DieCalled) as exc:
+            cl.cmd_land_verdict(setup, SimpleNamespace(change=change, verdict="pass", failure=[]))
+        assert exc.value.args == (f"land-verdict {change}: {change} is not a change waiting (A, B)", cl.REFUSED)
+        cl.publish_batch.assert_not_called()
 
 
 def test_conflict_go_on_notifies_and_returns(setup, monkeypatch, capsys):

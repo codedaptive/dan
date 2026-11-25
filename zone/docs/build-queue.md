@@ -13,9 +13,9 @@ job file in `run/queue/`. A submitter gets a ticket at once and waits in bounded
 job remains queued or running. The runner starts a run job as a detached `zone-tool test` (own session, its class's nice: `land` 0, `full` 2, `pre` and `post` 5, `dev` 10, never below
 the runner's own; the
 submitter's environment, its output to `Q/<ticket>.log`), and marks a slot job `running` so the waiting `codeteam-slot`
-execs its tool.
+execs its tool, or for a gated `xcodebuild` the silence watch, which runs `xcodebuild` (see Known limit).
 
-The runner's code lives in `bin/buildq/runner/`, behind the thin entry `bin/codeteam-buildq` (the watchdog's in `bin/buildq/watchdog/`, `bin/swift-test-xcode`'s in `bin/buildq/xcode/`); `bin/codeteam-slot` stays one file.
+The runner's code lives in `bin/buildq/runner/`, behind the thin entry `bin/codeteam-buildq` (the watchdog's in `bin/buildq/watchdog/`, `bin/swift-test-xcode`'s in `bin/buildq/xcode/`); `bin/codeteam-slot` stays one file, and the `xcodebuild` silence watch it execs lives in `bin/buildq/slot/`.
 
 - **Budget.** CPU units, 6 by default. A job's cost is its expected CPU share (cpu seconds over wall seconds of its last
   5 runs, 1 to the budget; 1 with no history, 4 for a `full` job; `slot_cost` (1) for a slot job). Jobs started by the
@@ -25,9 +25,11 @@ The runner's code lives in `bin/buildq/runner/`, behind the thin entry `bin/code
   team, the oldest submitted there; when several teams qualify, the team whose job was submitted first goes first, and
   each starts in the same decision. It may take the budget over its figure, and the ceilings and reservation do not
   apply to it; it obeys the same holds as a class's next job (priced, not warm-held, not held by swap, and no running
-  job in its worktree with the same port: the port is rust or swift for a zone test in a Cargo or Swift package
-  (rust for a folder with `/rust`, swift for a missing worktree or folder), the folder for any other zone test, the
-  slot key for a slot job, and `*` (the whole tree, matching every port) for any other job). Nothing is kept for a
+  job in its worktree with the same port, per `share/codeteam_job_port.py`: the port is rust or swift for a zone test
+  in a Cargo or Swift package (rust for a folder with `/rust`, swift for a missing worktree or folder), the folder for
+  any other zone test; a repo job gets the port a zone test on its folder gets; every lane job shares one port,
+  `lane tests`, so lane jobs take turns with each other but not with a zone test or repo job; a slot job's port is
+  its key; and any other job's is `*` (the whole tree, matching every port)). Nothing is kept for a
   team with nothing waiting. A job's team is its `team` field, or else the first `team-` folder of its worktree; a job
   with neither is in the shared pool only. Such a start writes
   `guarantee: "team"` into the job file with its `running` mark.
@@ -62,7 +64,7 @@ The runner's code lives in `bin/buildq/runner/`, behind the thin entry `bin/code
 - **Fallback.** The queue never fails a build; each client falls back on exactly these, with one line on stderr:
   - `codeteam-slot`: any exception on the queue path; no runner (none alive after `CODETEAM_BUILDQ_START_WAIT`); a
     heartbeat older than `CODETEAM_BUILDQ_STALE` (60 s) while its job is still queued. It marks its job `running` with
-    `fallback: true` (only while it is still `queued`) and execs the tool.
+    `fallback: true` (only while it is still `queued`) and execs the tool (`xcodebuild` under the silence watch).
   - `zone-tool job submit`: the same three, and the stale heartbeat counts during `--wait` too, while the job is still
     queued. It marks its job `running` with `fallback: true` and `record_mtime` (only while still `queued` and no live
     running job holds its worktree and port, `tree_busy`; port `*` holds the whole tree) and runs `zone-tool test`
@@ -91,11 +93,20 @@ The runner's code lives in `bin/buildq/runner/`, behind the thin entry `bin/code
 
 Files: Q is `run/queue/` (0700, its files 0600); `run/queue.toml` (config, read at every decision), `run/queue-runner.json` (the runner's
 heartbeat and state, with each team's running and waiting count under `teams`), `run/queue-history.jsonl`, `run/buildq.log`.
+The runner writes its heartbeat at the end of each decision, and also rewrites it every `CODETEAM_BUILDQ_TICK` while
+one of the decision's writes waits for `Q/.lock`, so a decision slowed by that wait is not read as a dead runner (one
+slow for another reason beats only at its end). A decision that raises writes no end-of-decision heartbeat, and the
+next decision writes no wait beat, so a runner whose decisions keep raising goes stale.
 
-**Known limit.** The runner cannot see a slot job's output because `codeteam-slot` execs the tool on the caller's
-own stdout. Under the spec's rule (no output AND under 1% CPU), the runner therefore never kills a slot job. A hung
-direct `swift test` or `cargo test` holds its slot until someone stops it. Zone-tool runs, which Stage 1 and land's
-jobs use, are under the full rule in zone-tool and the runner's backstop on run jobs.
+**Known limit.** The runner never kills a slot job: it cannot see the job's output. A hung direct `swift test` or
+`cargo test` holds its slot until someone stops it. A gated `xcodebuild` (an info-flag call execs
+the tool) runs as a child of the silence watch in `bin/buildq/slot/`, which copies its stdout and stderr through and
+passes TERM, HUP, USR1 and USR2 on at once, and INT and QUIT after 2 s if the child still runs. When the child
+prints nothing and its tree is under `CODETEAM_HANG_CPU_PCT` for `CODETEAM_XCODEBUILD_SILENCE` seconds (default 1200,
+above moot's own 900 s idle watch so that fires first), the watch prints one `FAILED: <scheme>: xcodebuild printed
+nothing for <M.m> min (...); last output: <line>` line on stderr, ends the tree (TERM, then KILL of what survives after
+10 s) and exits 124. Zone-tool runs, which Stage 1 and land's jobs use, are under the full rule in zone-tool and the
+runner's backstop on run jobs.
 
 ## Install (Bob, not run here)
 

@@ -1,4 +1,5 @@
-"""One team's box: lanes, mail and cost, the 24h sparkline, then a row per session."""
+"""One team's box: lanes, mail and cost, the 24h sparkline, the landing queue when the team has one, then a row
+per session."""
 from ._bar import _bar
 from ._box import _box
 from ._c import _c
@@ -11,6 +12,7 @@ from ._fit import _fit
 from ._fleet import HEARTBEAT_RED_S
 from ._g import _g
 from ._header import ROLE
+from ._landing_line import _landing_line
 from ._lanes import _lanes
 from ._len import _len
 from ._mail_age import _mail_age
@@ -104,6 +106,8 @@ def _team_box(t, now, current, width, motion, flash):
                     + _c(f"  {_g(messages.get('last_hour'))}/h", "bold"))
     else:
         rows.append(_c("24h ?", "amber"))
+    if isinstance(t.get("landing"), dict):
+        rows.append(_landing_line(t["landing"], width - 4))
     badges = [_badge(s) for s in ss]
     # One name column per box keeps the ages aligned; it narrows so the widest badge shows whole.
     widest = max(map(_len, badges), default=0)

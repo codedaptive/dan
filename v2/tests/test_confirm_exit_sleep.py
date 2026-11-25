@@ -1,4 +1,9 @@
-"""Exit confirmations for voluntary and forced sleep."""
+"""Detect live exit dialogs with either choice selected, but not quoted dialogs or a closed dialog.
+
+confirm_exit presses Stay and holds the exit for non-forced stops while background work runs; with no exit pending it
+does the same. It presses nothing on a halted team with no exit pending, or on a permission prompt. The forced
+("asked") answers and screen_hold's reads are proven for real in integration/test_loop.py
+(test_real_screen_hold_exit_dialog, test_real_confirm_exit)."""
 import sys
 from pathlib import Path
 from types import SimpleNamespace
@@ -8,6 +13,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from codeteam2.scheduler import Runtime  # noqa: E402
+from codeteam2.screen import exit_dialog  # noqa: E402
 
 NOW = 1_000_000.0
 SESSION = SimpleNamespace(key="a", agent="agent-a", display="Coord-a")
@@ -24,13 +30,42 @@ DIALOG = """  Background work is running
 """
 
 
+@pytest.mark.parametrize("screen, expected", [
+    pytest.param(DIALOG, True, id="live-dialog"),
+    pytest.param("""  Background work is running
+  The following will stop when you exit:
+
+  agent · request-lead …
+
+    1. Exit and stop tasks
+  ❯ 2. Move to background and exit
+    3. Stay
+
+  Enter to confirm · Esc to cancel
+""", True, id="move-to-background-selected"),
+    pytest.param("""A previous dialog looked like this:
+```
+Background work is running
+❯ 1. Exit and stop tasks
+Enter to confirm · Esc to cancel
+```
+That was a quote, not a live dialog.
+────────────────────────────────
+❯
+────────────────────────────────
+""", False, id="phrases-in-conversation"),
+    pytest.param("❯ ", False, id="dialog-closed"),
+])
+def test_exit_dialog(screen, expected):
+    assert exit_dialog(screen) is expected
+
+
 @pytest.mark.parametrize("reason, pending, mode, halted, expected_keys, check_hold", [
     ("sleep", True, "close", False, ["3"], True),
     ("idle", True, "close", False, ["3"], True),
     ("swap", True, "close", False, ["3"], True),
     ("agents", True, "close", False, ["3"], True),
     ("sleep", False, "close", False, ["3"], False),
-    ("asked", True, "close", False, ["enter"], False),
     ("sleep", True, "unchanged", False, ["3", "esc"], True),
     ("sleep", True, "selected", False, ["3", "enter"], True),
     ("sleep", False, "close", True, [], False),

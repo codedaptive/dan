@@ -1,10 +1,14 @@
+# Over 150 lines: this is the folder's one setup file (small-files rules 3 and 4).
 import importlib.machinery
 import importlib.util
 import json
 from pathlib import Path
+import pwd
 import shutil
 import subprocess
 import sys
+from types import SimpleNamespace
+from unittest.mock import Mock
 
 import pytest
 
@@ -16,6 +20,8 @@ def tool_environment(tmp_path_factory):
     session = checkout / "bin" / "land_v55" / "session"
     session.mkdir(parents=True)
     source = Path(__file__).resolve().parents[4] / "bin"
+    (checkout / "share").mkdir()
+    shutil.copy2(source.parent / "share" / "codeteam_find_tool.py", checkout / "share")
     shutil.copy2(source / "codeteam-check-team", checkout / "bin")
     shutil.copy2(source / "land_v55" / "session" / "_tool_load.py", session)
     shutil.copytree(source / "land_v55" / "session" / "check_team", session / "check_team",
@@ -70,9 +76,17 @@ def tool_environment(tmp_path_factory):
 
 
 @pytest.fixture
-def tool_module(tool_environment, request, monkeypatch):
+def tool_module(tool_environment, request, monkeypatch, tmp_path):
     checkout, home, root = tool_environment
-    tools = root / request.param
+    scenario = request.param
+    tools = root / ("not-installed" if scenario in ("local-bin", "no-home") else scenario)
+    if scenario == "local-bin":
+        home = tmp_path / "home"
+        local_bin = home / ".local" / "bin"
+        local_bin.mkdir(parents=True)
+        tn = local_bin / "tn"
+        tn.write_text("#!/bin/sh\necho 'tn 0.1.0'\n")
+        tn.chmod(0o755)
     monkeypatch.setenv("HOME", str(home))
     monkeypatch.setenv("PATH", f"{tools}:/usr/bin:/bin")
     monkeypatch.setattr(sys, "dont_write_bytecode", True)
@@ -80,4 +94,59 @@ def tool_module(tool_environment, request, monkeypatch):
     spec = importlib.util.spec_from_loader(loader.name, loader)
     module = importlib.util.module_from_spec(spec)
     loader.exec_module(module)
-    return module, root / "decoy-mortar"
+    if scenario == "no-home":
+        local_bin = tmp_path / "~" / ".local" / "bin"
+        local_bin.mkdir(parents=True)
+        tn = local_bin / "tn"
+        tn.write_text("#!/bin/sh\n: > marker\necho 'tn 0.1.0'\n")
+        tn.chmod(0o755)
+        monkeypatch.chdir(tmp_path)
+        monkeypatch.delenv("HOME")
+        monkeypatch.setattr(pwd, "getpwuid", Mock(side_effect=KeyError))
+    return module, root / "decoy-mortar", home / ".local" / "bin", tmp_path / "marker"
+
+
+@pytest.fixture
+def type_all_module(monkeypatch):
+    monkeypatch.setattr(sys, "dont_write_bytecode", True)
+    monkeypatch.setattr(sys, "path", list(sys.path))
+    loader = importlib.machinery.SourceFileLoader(
+        "codeteam_type_all", str(Path(__file__).resolve().parents[4] / "bin" / "codeteam-type-all")
+    )
+    spec = importlib.util.spec_from_loader(loader.name, loader)
+    module = importlib.util.module_from_spec(spec)
+    loader.exec_module(module)
+    return module
+
+
+@pytest.fixture
+def type_all_run(type_all_module, monkeypatch, tmp_path):
+    """run(statuses, screens, state, extra_argv, command): codeteam-type-all's main() over one team with one session,
+    the agent's statuses and screens read in turn on each pass; returns the herdr Mock once main() exits."""
+    def run(statuses, screens, state, extra_argv, command):
+        (tmp_path / "teams").mkdir()
+        (tmp_path / "teams" / "t1.toml").write_text("")
+        team_dir = tmp_path / "team"
+        team_dir.mkdir()
+        (team_dir / "up").touch()
+        session = SimpleNamespace(key="session-1", display="session-1", agent="agent-1")
+        team = SimpleNamespace(dir=team_dir, halted=lambda: False, product="t1",
+                               sessions=lambda: [session], load_state=lambda: state)
+        herdr = Mock()
+        status_iter, screen_iter = iter(statuses), iter(screens)
+        runtime = SimpleNamespace(
+            workspace=lambda create=False: True,
+            observe=lambda ws: {session.key: (next(status_iter),)},
+            between_turns=lambda *args: False,
+            screen=lambda s: next(screen_iter),
+            herdr=herdr,
+        )
+        monkeypatch.setattr(type_all_module, "HOME", tmp_path)
+        monkeypatch.setattr(type_all_module, "Team", lambda path: team)
+        monkeypatch.setattr(type_all_module, "Runtime", lambda t, log: runtime)
+        monkeypatch.setattr(type_all_module.time, "sleep", lambda seconds: None)
+        monkeypatch.setattr(sys, "argv", ["codeteam-type-all", "--teams", "t1", *extra_argv, command])
+        with pytest.raises(SystemExit):
+            type_all_module.main()
+        return herdr
+    return run

@@ -13,19 +13,19 @@ def pure_module(load_session_module):
     ))
 
 
-@pytest.mark.parametrize(("files", "rc", "output"), [
-    pytest.param(["b.py", "a.py"], 0, "lookup output\n", id="records-0"),
-    pytest.param(["b.py", "a.py"], 2, "lookup output\n", id="records-2"),
-    pytest.param(["b.py", "a.py"], 3, "lookup output\n", id="records-3"),
-    pytest.param([], 2, "no files\n", id="empty-files"),
+@pytest.mark.parametrize(("files", "recorded", "rc", "output", "expected_exit", "expected_stdout"), [
+    pytest.param(["b.py", "a.py"], True, 2, "lookup output\n", 2, "lookup output\n", id="records-2"),
+    pytest.param([], False, 2, "no files\n", 2, "no files\n", id="empty-files"),
+    pytest.param(["b.py", "a.py"], False, 0, "lookup output\n", 1, "lookup output\n", id="not-recorded-0"),
 ])
-def test_preflight_lookup_cli(pure_module, capsys, files, rc, output):
+def test_preflight_lookup_cli(pure_module, capsys, files, recorded, rc, output, expected_exit, expected_stdout):
     module = pure_module
     path = Mock()
     path.resolve.return_value = "/resolved/tree"
     path.exists.return_value = False
     module.host.Path = Mock(return_value=path)
     module.host.preflight_lookup.return_value = (rc, output)
+    module.host.record_plan.return_value = recorded
     manager = Mock()
     manager.attach_mock(module.host.record_plan, "record_plan")
     manager.attach_mock(module.host.preflight_lookup, "preflight_lookup")
@@ -37,8 +37,8 @@ def test_preflight_lookup_cli(pure_module, capsys, files, rc, output):
         "/resolved/tree", files, sentinel.codegraph_run, False, sentinel.seed_index,
     ))
     assert manager.mock_calls == expected
-    assert result == rc
-    assert capsys.readouterr().out == output
+    assert result == expected_exit
+    assert capsys.readouterr().out == expected_stdout
 
 
 def test_files_and_runner_are_passed_through(pure_module):

@@ -11,4 +11,6 @@ LAND_TOOL_ENV = "CODETEAM_LAND_TOOL"
 WARM_DIRS = ("cargo-target", ".build", "node_modules")
 BUILD_OUTPUT_DIRS = ("cargo-target", "target", ".build", "node_modules")
 CONFLICT, GATE, REFUSED = 2, 3, 5
+# The folder under team.dir holding each zone's security findings from joined request folders, filed at its publish.
+SECURITY_HELD_DIR = "security-held"
 NOT_MOVED = "not moved to v5.4: run migrate-v54"

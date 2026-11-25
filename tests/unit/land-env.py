@@ -17,7 +17,6 @@ W = Path(tempfile.mkdtemp(prefix="land-env-"))
 # Restart markers and stage admissions live beside the queue; keep them out of the checkout.
 os.environ["CODETEAM_QUEUE_DIR"] = str(W / "queue")
 
-HOME = Path(__file__).resolve().parents[2]
 cl = setup.load_entry("cl", run={"stdout": "", "stderr": "", "returncode": 0})
 
 

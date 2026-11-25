@@ -101,14 +101,11 @@ class CheckTests(unittest.TestCase):
     disk floor ran. Each part of a pass runs, in order, whichever part fails."""
 
     def test_each_part_runs_in_order_when_one_fails(self):
-        # Each row: the part that raises (none: the state write fails), the state file is a full disk's, and the
-        # failure line logged.
-        rows = {"emergency-fails": (("disk_emergency", FULL), False,
-                                    "disk_emergency failed: OSError: [Errno 28] No space left on device"),
-                "state-write-fails-on-full-disk": (None, True,
-                                                   "check_teams failed: OSError: [Errno 28] No space left on device"),
-                "floor-fails": (("sweep_disk", FULL), False,
-                                "sweep_disk failed: OSError: [Errno 28] No space left on device")}
+        # Each row: the part that raises (none: the state write fails), whether the state file is a full disk's, and
+        # the tokens the pass logs. Free space reads 200 GB, so every part runs.
+        rows = {"emergency-fails": (("disk_emergency", FULL), False, ("disk_emergency failed", "OSError")),
+                "state-write-fails-on-full-disk": (None, True, ("check_teams failed", "OSError")),
+                "floor-fails": (("sweep_disk", FULL), False, ("sweep_disk failed", "OSError"))}
         for name, (fail, full, logged) in rows.items():
             with (self.subTest(name), tempfile.TemporaryDirectory() as tmp, contextlib.ExitStack() as stack):
                 watchdog, _ = SETUP["load_watchdog"]()
@@ -123,7 +120,8 @@ class CheckTests(unittest.TestCase):
                       contextlib.redirect_stdout(out)):
                     watchdog.check()
                 self.assertEqual(ran, ["queue", "emergency", "disk", "stale", "prune", "teams"])
-                self.assertIn(logged, out.getvalue())
+                for token in logged:
+                    self.assertIn(token, out.getvalue())
                 if not full:
                     self.assertEqual(json.loads(state.read_text()), {})
 

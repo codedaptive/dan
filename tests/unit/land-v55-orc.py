@@ -6,7 +6,7 @@ import json
 import sys
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import Mock
+from unittest.mock import Mock, call
 
 import pytest
 
@@ -87,7 +87,7 @@ def test_orc_delivery_conflicted_landing():
 def test_orc_delivery_moved_zone_conflicts(settings, coordinator):
     team = SimpleNamespace(notify=Mock(), c=lambda key, default: settings.get(key, default))
     move = SimpleNamespace(squash=None, conflicts={"c1": ["a.py"]}, squash_commit=None)
-    cl.report_moved_zone(team, "zone/orc", move, "main", None, Path("cfg"))
+    cl.report_moved_zone(team, "zone/orc", move, "main", None, None, Path("cfg"))
     team.notify.assert_called_once_with(coordinator, "REQUEST", "zone/orc has conflicts after the move onto main: c1 a.py")
 
 
@@ -119,7 +119,7 @@ def test_orc_git_land_entry_sets_aside(monkeypatch, capsys):
     monkeypatch.setattr(cl, "merge_chain", Mock(return_value=([("w", "new")], [], None)))
     monkeypatch.setattr(cl, "move_landing", Mock(return_value=False))
     assert cl.land_entry(team, entry) == 5
-    aside.assert_called_once_with(team, entry)
+    aside.assert_called_once_with(team, entry, ORC_REFUSAL.rstrip("\n"))
     holders.assert_not_called()
     assert capsys.readouterr() == ("", ORC_REFUSAL)
 
@@ -185,6 +185,7 @@ def orc_unit(monkeypatch):
     cfg = root / "land" / "config"
     monkeypatch.setattr(cl, "jj_config", Mock(return_value=cfg))
     monkeypatch.setattr(cl, "Lock", lambda team: contextlib.nullcontext())
+    monkeypatch.setattr(cl, "FindingsLock", lambda team: contextlib.nullcontext())
     monkeypatch.setattr(cl, "comment_only_squash", Mock(return_value=False))
     monkeypatch.setattr(cl.codeteam_jj, "zit_lock", Mock(side_effect=lambda *args, **kwargs: contextlib.nullcontext()))
     return SimpleNamespace(team=team, files=files, cfg=cfg)
@@ -209,24 +210,6 @@ def test_orc_step_wo_cut(orc_unit, monkeypatch, capsys):
         "zone": "orc", "paths": ["."], "bookmark": "zone/orc", "zone_folder": "team/zwt/orc"}
 
 
-def test_orc_step_join(orc_unit, monkeypatch, capsys):
-    team, cfg = orc_unit.team, orc_unit.cfg
-    rec = {"wo": "w", "zone": "orc", "tree": "team/wo/orc/w", "workspace": "rwt-w", "bookmark": "zone/orc", "paths": ["."]}
-    team.wo = lambda wo: rec
-    monkeypatch.setattr(cl, "uncommitted", Mock(return_value=""))
-    monkeypatch.setattr(cl, "now", Mock(return_value="joined-time"))
-    join = Mock(return_value=SimpleNamespace(status="joined", conflicts={}))
-    monkeypatch.setattr(cl.codeteam_jj, "join", join)
-    monkeypatch.setattr(cl.codeteam_jj, "_log", Mock(return_value="zone-commit"))
-    cl.cmd_join(team, SimpleNamespace(wo="w"))
-    assert capsys.readouterr() == ("joined w: zone/orc\n", "")
-    assert join.call_args.args == (team.repo, "team/wo/orc/w", "@-", "zone/orc")
-    assert join.call_args.kwargs.keys() == {"config", "lock"} and join.call_args.kwargs["config"] == cfg
-    assert isinstance(join.call_args.kwargs["lock"](team.repo), contextlib.nullcontext)
-    saved = team.save_wo.call_args.args[0]
-    assert (saved["joined"], saved["zone_boundary"]) == ("joined-time", "zone-commit")
-
-
 def test_orc_step_zit(orc_unit, monkeypatch, capsys):
     team, cfg = orc_unit.team, orc_unit.cfg
     rec = {"wo": "w", "zone": "orc", "tree": "team/wo/orc/w", "workspace": "rwt-w", "joined": "earlier"}
@@ -249,6 +232,7 @@ def test_orc_step_zit(orc_unit, monkeypatch, capsys):
 def test_orc_step_squash(orc_unit, monkeypatch, capsys):
     team, cfg = orc_unit.team, orc_unit.cfg
     monkeypatch.setattr(cl.codeteam_jj, "squash_out", Mock(return_value=None))
+    monkeypatch.setattr(cl.codeteam_jj, "_log", Mock(return_value=""))
     squash = Mock(return_value=SimpleNamespace(change_id="chg", commit_id="cmt", conflicted=False))
     monkeypatch.setattr(cl.codeteam_jj, "squash", squash)
     cl.cmd_squash(team, SimpleNamespace(zone="orc", message=None))
@@ -261,6 +245,7 @@ def test_orc_step_squash(orc_unit, monkeypatch, capsys):
 def orc_squash(team, monkeypatch, capsys):
     """Squash zone/orc out of zwt/orc and return the change and commit it prints, for the steps that take a change."""
     monkeypatch.setattr(cl.codeteam_jj, "squash_out", Mock(return_value=None))
+    monkeypatch.setattr(cl.codeteam_jj, "_log", Mock(return_value=""))
     monkeypatch.setattr(cl.codeteam_jj, "squash", Mock(return_value=SimpleNamespace(change_id="chg", commit_id="cmt",
                                                                                      conflicted=False)))
     cl.cmd_squash(team, SimpleNamespace(zone="orc", message=None))
@@ -274,14 +259,16 @@ def test_orc_step_show(orc_unit, monkeypatch, capsys):
     change, _ = orc_squash(team, monkeypatch, capsys)
     show = Mock(return_value="diff line\n")
     monkeypatch.setattr(cl.codeteam_jj, "show", show)
+    monkeypatch.setattr(cl.codeteam_jj, "resolve_revision", Mock(return_value=("chg", "cmt")))
     cl.cmd_show(team, SimpleNamespace(change=change, since_approval=False))
     assert capsys.readouterr() == ("diff line\n", "")
-    show.assert_called_once_with(team.repo, "chg", config=cfg, approved=None)
+    show.assert_called_once_with(team.repo, "cmt", config=cfg, approved=None)
 
 
 def test_orc_step_approve(orc_unit, monkeypatch, capsys):
     team, cfg = orc_unit.team, orc_unit.cfg
     change, commit = orc_squash(team, monkeypatch, capsys)
+    monkeypatch.setattr(cl.codeteam_jj, "squash_out", Mock(side_effect=lambda repo, folder, base, key, **kwargs: "chg" if key == "zone/orc" else None))
     resolve = Mock(return_value=("chg", "cmt"))
     monkeypatch.setattr(cl.codeteam_jj, "resolve_revision", resolve)
     monkeypatch.setattr(cl, "approved_commit", Mock(return_value=None))
@@ -289,8 +276,10 @@ def test_orc_step_approve(orc_unit, monkeypatch, capsys):
     monkeypatch.setattr(cl, "save_approval", save)
     cl.cmd_approve(team, SimpleNamespace(change=change, commit=commit))
     assert capsys.readouterr() == ("approved chg cmt\n", "")
-    resolve.assert_called_once_with(team.repo, "chg", config=cfg)
-    save.assert_called_once_with(team, "chg", "cmt", "review", None)
+    # The change given, then zone/orc's squash out, to find the zone at its commit.
+    assert resolve.call_args_list == [call(team.repo, "chg", config=cfg)] * 2
+    cl.approved_commit.assert_called_once_with(team, "orc", "cmt")
+    save.assert_called_once_with(team, "orc", "cmt", "review", None)
 
 
 def test_orc_step_land_change(orc_unit, monkeypatch, capsys):
@@ -311,13 +300,13 @@ def test_orc_step_land_change(orc_unit, monkeypatch, capsys):
     cl.cmd_land_change(team, SimpleNamespace(change="fullchange"))
     assert capsys.readouterr() == ("landed fullchange on integration at merge1\n", "")
     assert saved.call_args.args[1]["zone"] == "orc"
-    land.assert_called_once_with(team.repo, team.root / "jj-integration", "integration", "fullchange", "land fullchange (zone/orc)", config=cfg)
+    land.assert_called_once_with(team.repo, team.root / "jj-integration", "integration", "commit", "land fullchange (zone/orc)", config=cfg)
 
 
 def test_orc_step_verdict_pass(orc_unit, monkeypatch, capsys):
     monkeypatch.setattr(cl, "reach", Mock(return_value=[]))
     team, cfg = orc_unit.team, orc_unit.cfg
-    orc_unit.files["team/land/v55-landing.json"] = json.dumps({"change_id": "fullchange", "zone": "orc", "base": "baseold", "changed": []})
+    orc_unit.files["team/land/v55-landing.json"] = json.dumps({"change_id": "fullchange", "zone": "orc", "position": "M1", "base": "baseold", "changed": []})
     monkeypatch.setattr(cl, "integration_folder", Mock(return_value=team.root / "jj-integration"))
     monkeypatch.setattr(cl, "recorded_positions", Mock(return_value={"refs/heads/main": "baseold"}))
     monkeypatch.setattr(cl, "record_positions", Mock())
@@ -330,20 +319,29 @@ def test_orc_step_verdict_pass(orc_unit, monkeypatch, capsys):
     cl.cmd_land_verdict(team, SimpleNamespace(change="fullchange", verdict="pass", failure=[]))
     assert capsys.readouterr() == ("published fullchange to main at target1\nzone/app: moved\nzone/orc: moved\n", "")
     publish.assert_called_once_with(team.root / "jj-integration", "main", "integration", "baseold", config=cfg)
-    moves.assert_called_once_with(team.repo, "main", {"zone/app": team.root / "zwt" / "app", "zone/orc": team.root / "zwt" / "orc"}, config=cfg, approved={})
+    moves.assert_called_once_with(team.repo, "main", {"zone/app": team.root / "zwt" / "app", "zone/orc": team.root / "zwt" / "orc"}, config=cfg, approved={},
+                                  published="zone/orc", closed={})
 
 
 def test_orc_step_verdict_fail(orc_unit, monkeypatch, capsys):
     team, cfg = orc_unit.team, orc_unit.cfg
-    orc_unit.files["team/land/v55-landing.json"] = json.dumps({"change_id": "fullchange", "zone": "orc", "base": "baseold"})
+    team.c = lambda key, default: "Orc-Codeteam-jj" if key == "orchestrator" else default
+    orc_unit.files["team/land/v55-landing.json"] = json.dumps({"change_id": "fullchange", "commit": "commit1", "zone": "orc", "base": "baseold", "changed": ["a.py"]})
+    monkeypatch.setattr(cl, "squash_hunks", Mock(return_value={"a.py": [(3, 3)]}), raising=False)
+    monkeypatch.setattr(cl.os.path, "lexists", lambda path: False)
     monkeypatch.setattr(cl, "integration_folder", Mock(return_value=team.root / "jj-integration"))
     monkeypatch.setattr(cl, "record_positions", Mock())
     reset = Mock(return_value="resetcommit")
     monkeypatch.setattr(cl.codeteam_jj, "reset_integration", reset)
     cl.cmd_land_verdict(team, SimpleNamespace(change="fullchange", verdict="fail", failure=["a.py:3 boom"]))
-    assert capsys.readouterr() == ("failed fullchange: integration back on resetcommit; back to zone/orc\n", "")
+    output = capsys.readouterr()
+    assert output.out.splitlines() == [
+        "no CodeGraph index in team/jj-integration: matched on the failure's stack frames alone",
+        "failed fullchange: integration back on resetcommit; back to zone/orc",
+    ]
+    assert not output.err
     reset.assert_called_once_with(team.root / "jj-integration", "integration", "baseold", config=cfg)
-    team.notify.assert_called_once_with("orc", "REQUEST", "fullchange failed: a.py:3 boom; it comes back to the zone with the same change ID to fix and squash again")
+    team.notify.assert_called_once_with("Orc-Codeteam-jj", "REQUEST", "fullchange failed: a.py:3 boom; it comes back to the zone with the same change ID to fix and squash again")
 
 
 if __name__ == "__main__":

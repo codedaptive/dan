@@ -11,6 +11,7 @@ def main(argv):
     p.add_argument("--staff-as-orc", action="store_true")
     p.add_argument("--paths", action="extend", nargs="+", help="[land] v55: the request folder's paths; for orc exactly these (none: the whole tree), for any other zone these (none: the zone's own) plus its deps' paths and root_files")
     p = sp.add_parser("wo-pull"); p.add_argument("wo")
+    p.add_argument("--landing", action="store_true", help="merge the landing branch instead of integration")
     p = sp.add_parser("land"); p.add_argument("wo"); p.add_argument("--with", dest="with_", action="extend", nargs="+")
     p.add_argument("--feature")
     p.add_argument("--fixes", action="append", metavar="ID",
@@ -19,12 +20,13 @@ def main(argv):
     p.add_argument("--doc-level", dest="doc_level", choices=LEVELS, help="the version level of the documents it changes")
     p.add_argument("--doc", help="with --doc-level: that document only (a repo path)")
     p.add_argument("--untested", action="store_true")
-    sp.add_parser("queue")
+    p = sp.add_parser("queue"); p.add_argument("--waiting-on", dest="waiting_on", metavar="NAME")
     p = sp.add_parser("queue-run"); p.add_argument("--once", action="store_true")
     p = sp.add_parser("recheck-run"); p.add_argument("--once", action="store_true")
     p = sp.add_parser("validate-run"); p.add_argument("--once", action="store_true")
     p = sp.add_parser("land-one"); p.add_argument("wo")
     p = sp.add_parser("land-hold"); p.add_argument("wo")
+    g = p.add_mutually_exclusive_group(); g.add_argument("--because"); g.add_argument("--release", action="store_true")
     p = sp.add_parser("land-next"); p.add_argument("wo")
     p = sp.add_parser("wo-tag"); p.add_argument("wo"); p.add_argument("--feature"); p.add_argument("--fixes", action="append")
     p = sp.add_parser("feature-done"); p.add_argument("feature")
@@ -41,6 +43,7 @@ def main(argv):
     p.add_argument("--json", action="store_true")
     p = sp.add_parser("tool-check"); p.add_argument("paths", nargs="*")
     p.add_argument("--wo", help="the work order or change the findings are recorded under")
+    p = sp.add_parser("g7-check"); p.add_argument("folders", nargs="+", metavar="ZONE=FOLDER")
     p = sp.add_parser("finding-drop"); p.add_argument("id"); p.add_argument("--reason", required=True)
     p = sp.add_parser("reviewed"); p.add_argument("feature")
     p = sp.add_parser("doc-fix"); p.add_argument("wo"); p.add_argument("-m", "--message", required=True)
@@ -81,7 +84,9 @@ def main(argv):
     p.add_argument("--all", action="store_true", help="land every approved squash as one batch")
     p = sp.add_parser("land-verdict"); p.add_argument("change", nargs="?")
     p.add_argument("verdict", choices=("pass", "fail"))
-    p.add_argument("--failure", action="append", help="fail: one failure, as <file:line what>")
+    p.add_argument("--failure", action="append", help="fail: one failure, as <file:line what>, or a "
+                   "placeless text, which is filed to orc")
+    sp.add_parser("g7-run")
     p = sp.add_parser("wo-hold"); p.add_argument("wo", nargs="?"); p.add_argument("--because")
     p.add_argument("--release", action="store_true")
     p = sp.add_parser("revert"); p.add_argument("wo")
@@ -95,7 +100,7 @@ def main(argv):
     p = sp.add_parser("alpha-bisect"); p.add_argument("hash")
     p = sp.add_parser("promote"); p.add_argument("hash", nargs="?")
     p = sp.add_parser("service"); p.add_argument("action", choices=("install", "remove", "status"))
-    sp.add_parser("validate-suite")
+    sp.add_parser("validate-suite").add_argument("--only", action="append", dest="only")
     sp.add_parser("migrate-v54")
     p = sp.add_parser("migrate"); p.add_argument("step", choices=("plan", "check", "adopt", "lanes", "requests", "reverts",
                                                                    "retire"))
@@ -111,7 +116,7 @@ def main(argv):
     {"wo-cut": cmd_wo_cut, "wo-pull": cmd_wo_pull, "land": cmd_land, "queue": cmd_queue,
      "queue-run": cmd_queue_run, "recheck-run": cmd_recheck_run, "land-one": cmd_land_one, "land-hold": cmd_land_hold, "land-next": cmd_land_next, "wo-tag": cmd_wo_tag, "feature-done": cmd_feature_done,
      "finding": cmd_finding, "findings": cmd_findings, "findings-count": cmd_findings_count,
-     "tool-check": cmd_tool_check,
+     "tool-check": cmd_tool_check, "g7-check": cmd_g7_check,
      "finding-drop": cmd_finding_drop, "reviewed": cmd_reviewed,
      "doc-fix": cmd_doc_fix,
      "first-time": cmd_first_time, "layers": cmd_layers,
@@ -121,6 +126,7 @@ def main(argv):
      "fix-folder": cmd_fix_folder,
      "send-back": cmd_send_back,
      "would-merge": cmd_would_merge, "land-change": cmd_land_change, "land-verdict": cmd_land_verdict,
+     "g7-run": cmd_g7_run,
      "revert": cmd_revert, "install-hook": cmd_install_hook, "accept-positions": cmd_accept_positions,
      "keep-sync": cmd_keep_sync,
      "alpha-install": cmd_alpha_install,

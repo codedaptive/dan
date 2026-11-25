@@ -29,7 +29,7 @@ def unit(tmp_path, monkeypatch):
     monkeypatch.setattr(cl, "jj_config", Mock(return_value=cfg))
     monkeypatch.setattr(cl, "guard_ledger", Mock(return_value=None))
     monkeypatch.setattr(cl, "v55_zones", Mock(return_value=["missing", "app"]))
-    monkeypatch.setattr(cl, "zone_squash", Mock(return_value=CHANGE))
+    monkeypatch.setattr(cl, "zone_squash_commit", Mock(return_value=COMMIT))
     monkeypatch.setattr(cl, "zone_folder_paths", Mock(return_value=paths))
     monkeypatch.setattr(cl.codeteam_jj, "current_commit", resolve, raising=False)
     monkeypatch.setattr(cl.codeteam_jj, "fix_folder", fix)
@@ -63,7 +63,7 @@ def test_guard_ledger_parent_and_zone_paths_are_used(unit, capsys):
     call(unit, "ytqvnllt")
     assert parent.is_dir()
     unit.resolve.assert_called_once_with(unit.team.repo, "ytqvnllt", config=unit.cfg)
-    cl.zone_squash.assert_called_once_with(unit.team, "app", unit.cfg)
+    cl.zone_squash_commit.assert_called_once_with(unit.team, "app", unit.cfg)
     cl.zone_folder_paths.assert_called_once_with(unit.team, "app")
     unit.fix.assert_called_once_with(unit.team.repo, parent, CHANGE, unit.paths, config=unit.cfg)
     assert capsys.readouterr().out.splitlines() == expected_lines(parent / NAME)
@@ -97,11 +97,11 @@ def test_guard_ledger_expands_home_before_making_parent(unit, tmp_path, monkeypa
 
 
 def test_unowned_change_dies_without_creating_exchange(unit, capsys):
-    cl.zone_squash.return_value = "someotherchange"
+    cl.zone_squash_commit.return_value = "c" * 40
     with pytest.raises(SystemExit) as caught:
         call(unit)
     assert caught.value.code == 5
-    assert f"fix-folder {CHANGE}: no zone's squash record holds {CHANGE}" in capsys.readouterr().err
+    assert f"fix-folder {CHANGE}: no zone's squash out is at {COMMIT}" in capsys.readouterr().err
     assert not (unit.team.root / "exchange").exists()
     unit.fix.assert_not_called()
 

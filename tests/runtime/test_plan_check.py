@@ -1,6 +1,7 @@
 import io
 import json
 import posixpath
+import sys
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock
@@ -16,8 +17,11 @@ Y = {"kind": "unplanned-file", "where": "y", "what": "y is unplanned"}
 
 
 @pytest.fixture
-def env(load_session_module):
-    files = {RECORD: json.dumps({"tree": "/tree", "bookmark": "base", "zone": "cli"})}
+def env(load_session_module, tmp_path, monkeypatch):
+    monkeypatch.setattr(sys, "path", list(sys.path))
+    tree = str(tmp_path)
+    (tmp_path / ".jj").mkdir()
+    files = {RECORD: json.dumps({"tree": tree, "bookmark": "base", "zone": "cli"})}
 
     class FakePath:
         def __init__(self, *parts):
@@ -54,10 +58,11 @@ def env(load_session_module):
         land_v55=Mock(return_value=True), history_mr=Mock(return_value=False), Path=FakePath, json=json,
         subprocess=SimpleNamespace(run=run), datetime=Clock,
         plan_record_path=Mock(return_value=PLAN), plan_findings=rows, land_module=Mock(return_value=land),
-        sys=SimpleNamespace(stdout=out, stderr=err),
+        TOOL_DIR=Path(__file__).resolve().parents[2], sys=SimpleNamespace(stdout=out, stderr=err, path=sys.path),
     )
+    host.own_files = load_session_module("own_files", host).own_files
     module = load_session_module("plan_check", host)
-    return SimpleNamespace(module=module, host=host, files=files, land=land, existing=existing, out=out, err=err,
+    return SimpleNamespace(module=module, host=host, files=files, land=land, existing=existing, out=out, err=err, tree=tree,
                            t=SimpleNamespace(root="/team", product="demo", manifest=Path("/team/m.toml"),
                                              m={"land": {"root_files": ["tensile.toml"]}}))
 
@@ -70,7 +75,9 @@ def test_v54_refused_without_running_jj(env):
     env.host.land_module.assert_not_called()
 
 
-@pytest.mark.parametrize("record", [None, "not json", "[]", "{}", '{"tree": 1, "bookmark": "base"}', '{"tree": "/tree", "bookmark": null}'])
+@pytest.mark.parametrize("record", [
+    None, "not json", "[]", "{}", '{"tree": 1, "bookmark": "base"}', '{"tree": "/tree", "bookmark": null}',
+])
 def test_invalid_request_record_refused(env, record):
     if record is None:
         del env.files[RECORD]
@@ -82,34 +89,49 @@ def test_invalid_request_record_refused(env, record):
     env.host.land_module.assert_not_called()
 
 
+@pytest.mark.parametrize("fields", [
+    pytest.param({"bookmark": "zone/cli|all()", "zone": "cli"}, id="shared-refused-bookmark"),
+    pytest.param({"bookmark": "base", "joined": "yes", "base": "zone/cli|all()"}, id="shared-refused-joined-base"),
+])
+def test_shared_refused_record(env, fields):
+    env.files[RECORD] = json.dumps({"tree": env.tree, **fields})
+    assert env.module.plan_check(env.t, "job") == 2
+    assert len(env.err.getvalue().splitlines()) == 1
+    assert env.err.getvalue().startswith("plan-check: ")
+    env.host.subprocess.run.assert_not_called()
+    env.host.land_module.assert_not_called()
+
+
 def test_jj_failure_reports_first_stderr_line_without_filing(env):
     env.host.subprocess.run.return_value = SimpleNamespace(returncode=7, stdout="", stderr="oops\nmore\n")
     assert env.module.plan_check(env.t, "job") == 2
-    assert env.err.getvalue() == "plan-check: jj diff exited 7: oops\n"
-    env.host.subprocess.run.assert_called_once_with(["jj", "diff", "-R", "/tree", "-r", "base..@", "--name-only"], capture_output=True, text=True, cwd="/tree")
+    assert env.err.getvalue() == "plan-check: jj log exited 7: oops\n"
+    env.host.subprocess.run.assert_called_once()
+    assert env.host.subprocess.run.call_args.args[0][:4] == ["jj", "log", "-R", env.tree]
+    assert env.host.subprocess.run.call_args.kwargs["cwd"] == env.tree
     env.host.plan_findings.assert_not_called()
     env.host.land_module.assert_not_called()
 
 
-def test_jj_that_cannot_start_in_a_gone_tree_exits_2_without_filing(env):
-    env.host.subprocess.run.side_effect = FileNotFoundError("/tree")
+def test_jj_that_cannot_start_exits_2_without_filing(env):
+    env.host.subprocess.run.side_effect = FileNotFoundError("x")
     assert env.module.plan_check(env.t, "job") == 2
-    assert env.err.getvalue() == "plan-check: jj diff could not run in /tree: /tree\n"
+    assert env.err.getvalue() == f"plan-check: jj log could not run in {env.tree}: x\n"
     env.host.land_module.assert_not_called()
 
 
 def test_missing_plan_stores_complete_refused_finding(env):
-    env.host.plan_findings.return_value = [MISSING]
+    env.host.plan_findings.return_value = [{key: value.replace("/tree", env.tree) for key, value in MISSING.items()}]
     assert env.module.plan_check(env.t, "job") == 1
-    env.host.plan_findings.assert_called_once_with(["x"], None, "/tree", ["tensile.toml"])
+    env.host.plan_findings.assert_called_once_with(["x"], None, env.tree, ["tensile.toml"])
     env.host.land_module.assert_called_once_with()
     env.land.Team.assert_called_once_with(Path("/team/m.toml"), create=False)
     env.land.append_findings.assert_called_once()
     team, wo, build = env.land.append_findings.call_args.args
     assert (team.manifest, team.create) == (Path("/team/m.toml"), False)
     assert wo == "job"
-    assert build([]) == [{"id": "job#1", "time": "2026-01-02T03:04:05+00:00", "by": "plan-check", "also": [], "feature": "job", "wos": ["job"], "zone": "cli", "where": "/tree", "severity": 2, "kind": "missing-plan", "what": "Reason: missing-plan no preflight-lookup plan is recorded for /tree; fix: rerun `codeteam preflight-lookup <every file the request changes> -p /tree` on the full file set, then plan-check again", "belongs": None, "fixed_by": None, "state": "refused", "closed": "2026-01-02T03:04:05+00:00", "reason": "refused by plan-check at G1; sent back to the lead"}]
-    assert env.out.getvalue() == "missing-plan /tree: Reason: missing-plan no preflight-lookup plan is recorded for /tree; fix: rerun `codeteam preflight-lookup <every file the request changes> -p /tree` on the full file set, then plan-check again\n"
+    assert build([]) == [{"id": "job#1", "time": "2026-01-02T03:04:05+00:00", "by": "plan-check", "also": [], "feature": "job", "wos": ["job"], "zone": "cli", "where": env.tree, "severity": 2, "kind": "missing-plan", "what": f"Reason: missing-plan no preflight-lookup plan is recorded for {env.tree}; fix: rerun `codeteam preflight-lookup <every file the request changes> -p {env.tree}` on the full file set, then plan-check again", "belongs": None, "fixed_by": None, "state": "refused", "closed": "2026-01-02T03:04:05+00:00", "reason": "refused by plan-check at G1; sent back to the lead"}]
+    assert env.out.getvalue() == f"missing-plan {env.tree}: Reason: missing-plan no preflight-lookup plan is recorded for {env.tree}; fix: rerun `codeteam preflight-lookup <every file the request changes> -p {env.tree}` on the full file set, then plan-check again\n"
 
 
 def test_unplanned_rows_follow_and_preserve_existing_other_writer(env):
@@ -142,7 +164,7 @@ def test_all_planned_reports_count_without_filing(env, manifest, root_files):
     env.files[PLAN] = '{"files": ["x", "y"]}\n'
     env.host.subprocess.run.return_value.stdout = "x\n\ny\n"
     assert env.module.plan_check(env.t, "job") == 0
-    env.host.plan_findings.assert_called_once_with(["x", "y"], {"x", "y"}, "/tree", root_files)
+    env.host.plan_findings.assert_called_once_with(["x", "y"], {"x", "y"}, env.tree, root_files)
     assert env.out.getvalue() == "plan-check job: every changed file is in the plan (2 files)\n"
     env.host.land_module.assert_not_called()
 
@@ -153,7 +175,7 @@ def test_plan_unions_valid_lines_skipping_bad_lines(env):
     assert env.module.plan_check(env.t, "job") == 0
     plan = env.host.plan_findings.call_args.args[1]
     assert "w" in plan
-    env.host.plan_findings.assert_called_once_with(["x"], {"w", "x", "y"}, "/tree", ["tensile.toml"])
+    env.host.plan_findings.assert_called_once_with(["x"], {"w", "x", "y"}, env.tree, ["tensile.toml"])
 
 
 def test_duplicate_rows_are_filed_once(env):

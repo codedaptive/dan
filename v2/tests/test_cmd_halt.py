@@ -1,0 +1,47 @@
+"""Halt cleans only the halted team's disposable zone folders."""
+
+from types import SimpleNamespace
+
+import pytest
+
+from conftest import integration_module
+from codeteam2.cli.cmd_halt import cmd_halt
+
+pytestmark = integration_module
+
+
+@pytest.mark.parametrize(
+    ("case", "v55"),
+    [
+        pytest.param("halted-build-output", False, id="v54-build-output"),
+        pytest.param("source-and-ledger", False, id="source-and-ledger"),
+        pytest.param("other-team", False, id="other-team"),
+        pytest.param("halted-build-output", True, id="v55-build-output"),
+        pytest.param("someone-inside", False, id="someone-inside"),
+        pytest.param("not-own-work-tree", False, id="not-own-work-tree"),
+    ],
+)
+def test_cmd_halt(halt_teams, capsys, case, v55):
+    setup = halt_teams(case, v55)
+    roots, zones = setup.roots, setup.zones
+    cmd_halt(setup.teams[0], setup.rt, SimpleNamespace(reason="test halt", wait=0, grace=0))
+
+    if case == "halted-build-output":
+        assert [str(zone / output) for zone in zones[0] for output in ("cargo-target", "target", ".build")
+                if (zone / output).exists()] == []
+    elif case == "source-and-ledger":
+        assert [(zone / "source.txt").read_bytes() for zone in zones[0]] == [b"tracked source\n"] * 2
+        assert [(roots[0] / "workcrews" / lane / "ledger" / "orders" / "order.txt").read_bytes()
+                for lane in ("alpha", "beta")] == [b"ledger contents\n"] * 2
+    elif case in ("someone-inside", "not-own-work-tree"):
+        kept = {"workcrews/alpha/fixture-exchange-alpha/" + output + "/artifact"
+                for output in ("cargo-target", "target", ".build")}
+        if case == "not-own-work-tree":
+            kept |= {"workcrews/alpha/" + output + "/artifact" for output in ("cargo-target", "target", ".build")}
+        assert {path.relative_to(roots[0]).as_posix() for path in roots[0].rglob("artifact")} == kept
+        if case == "someone-inside":
+            assert [line for line in capsys.readouterr().out.splitlines()
+                    if "left build output" in line and str(zones[0][0]) in line] != []
+    else:
+        assert [(zone / output / "artifact").read_bytes() for zone in zones[1]
+                for output in ("cargo-target", "target", ".build")] == [b"build output\n"] * 6

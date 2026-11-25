@@ -1,17 +1,24 @@
 """The CODETEAM_RIT_SELECTOR hook, shared runtime module loaders, the selector run fixtures, the v5.5 sweep
-test's git team fixture, the zone guard's generated-writes request folder, and the manifest-history checker run."""
+test's git team fixture, the branch audit's team helper and git fixture, the zone guard's generated-writes request
+folder, the plan-check sandbox and the set-member plan-check run on it, the manifest-history checker run, the v5.5
+session-env tests' team, set_manifest, calls, launch and jj_calls, the no-home cwd local-bin fixture, the zone guard's
+`guard` team with `shell_expansion`, the `pinned_git` runner, and the preflight CLI's `fake_codegraph` and
+`preflight_cli_tree`."""
 # Over 150 lines: this is the folder's one setup file (small-files rules 3 and 4).
 import ast
 from contextlib import redirect_stdout
+from functools import partial
 import importlib.machinery
 import importlib.util
 import io
 import json
 import os
 from pathlib import Path
+import pwd
 import shutil
 import subprocess
 import sys
+import tempfile
 import time
 import tomllib
 from types import SimpleNamespace
@@ -60,6 +67,40 @@ def runtime_codeteam():
         os.environ.update(environment)
 
 
+def branch_team(manifest, repo):
+    return SimpleNamespace(
+        m=manifest, repo=repo, base="main", lab=False, exchange="exchange",
+        integration="integration", prefix="lane/", product="codeteam",
+        backup=False, target="exchange",
+    )
+
+
+@pytest.fixture
+def branch_git(runtime_codeteam, monkeypatch):
+    def install(local, heads, backup="", worktrees="", merge_base=None):
+        calls = []
+        responses = {
+            ("worktree", "list", "--porcelain"): worktrees,
+            ("for-each-ref", "--format=%(objectname) %(refname:short)", "refs/heads"): local,
+            ("ls-remote", "--heads", "origin"): heads,
+            ("ls-remote", "origin", "refs/backup/*"): backup,
+        }
+
+        responses.update(merge_base or {})
+
+        def run(argv, **kwargs):
+            calls.append(argv)
+            args = tuple(argv[3:])
+            if args not in responses:
+                pytest.fail(f"unexpected git call: {argv}")
+            return SimpleNamespace(returncode=0, stdout=responses[args])
+
+        monkeypatch.setattr(runtime_codeteam, "subprocess", SimpleNamespace(run=run))
+        return calls
+
+    return install
+
+
 @pytest.fixture
 def load_session_module(monkeypatch):
     def load(name, host):
@@ -70,6 +111,20 @@ def load_session_module(monkeypatch):
         spec.loader.exec_module(module)
         return module
     return load
+
+
+@pytest.fixture
+def no_home_cwd_local_bin(tmp_path, monkeypatch):
+    path_dir = tmp_path / "path"
+    path_dir.mkdir()
+    monkeypatch.setenv("PATH", str(path_dir))
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.delenv("HOME", raising=False)
+    monkeypatch.setattr(pwd, "getpwuid", Mock(side_effect=KeyError))
+    tool = tmp_path / "~" / ".local" / "bin" / "faketool"
+    tool.parent.mkdir(parents=True)
+    tool.write_text("#!/bin/sh\nprintf ran > marker\nprintf 'faketool 1.2.3\\n'\n")
+    tool.chmod(0o755)
 
 
 @pytest.fixture
@@ -226,6 +281,116 @@ def generated_write_folder(tmp_path):
     return home, request, env, run_jj, record, data
 
 
+@pytest.fixture
+def plan_check_sandbox(tmp_path):
+    """An empty `tree` folder with an environment cut off from the caller's: CODETEAM_, HERDR_, GIT_ and JJ_ variables
+    dropped, a tmp HOME, its own jj config and git identity, and no system or global git config. `run(*args)` runs a
+    command in the tree and returns its stdout; `plan_check(files, record, land="")` writes the plan record naming
+    `files`, the work order record (`record` plus the tree), and a v5.5 manifest with `land` added to its [land]
+    table, runs bin/codeteam plan-check on it, and returns (result, team folder)."""
+    tree = tmp_path / "repo"
+    tree.mkdir()
+    home = tmp_path / "home"
+    home.mkdir()
+    config = tmp_path / "jj.toml"
+    config.write_text('[user]\nname = "Test User"\nemail = "test@example.invalid"\n')
+    env = {key: value for key, value in os.environ.items()
+           if not key.startswith(("CODETEAM_", "HERDR_", "GIT_", "JJ_"))}
+    env.update(
+        HOME=str(home), CODETEAM_HOME=str(home / "codeteam"), JJ_CONFIG=str(config),
+        JJ_USER="Test User", JJ_EMAIL="test@example.invalid", SSH_AUTH_SOCK=str(tmp_path / "dummy.sock"),
+        GIT_SSH_COMMAND="codeteam-own timeout -o BatchMode=yes", GIT_CONFIG_NOSYSTEM="1",
+        GIT_CONFIG_GLOBAL=os.devnull, GIT_AUTHOR_NAME="Test User", GIT_AUTHOR_EMAIL="test@example.invalid",
+        GIT_COMMITTER_NAME="Test User", GIT_COMMITTER_EMAIL="test@example.invalid",
+    )
+
+    def run(*args):
+        return subprocess.run(args, cwd=tree, env=env, check=True, capture_output=True, text=True).stdout.strip()
+
+    def plan_check(files, record, land=""):
+        (tree / ".test-record-preflight-plan.jsonl").write_text(
+            json.dumps({"time": "2026-01-02T03:04:05+00:00", "files": files}) + "\n"
+        )
+        team = tmp_path / "team"
+        wo_dir = team / "land/wo"
+        wo_dir.mkdir(parents=True)
+        (wo_dir / "job.json").write_text(json.dumps({"tree": str(tree), **record}))
+        manifest = tmp_path / "team.toml"
+        manifest.write_text(
+            f'product = "test"\nrepo = {json.dumps(str(tree))}\nbase = "base"\n'
+            f'worktree_root = {json.dumps(str(team))}\n[land]\nv55 = true\n' + land
+        )
+        coordinator = tmp_path / "coordinator"
+        coordinator.mkdir()
+        result = subprocess.run(
+            [sys.executable, str(ROOT / "bin/codeteam"), "plan-check", str(manifest), "job"],
+            cwd=coordinator, env=env, capture_output=True, text=True,
+        )
+        return result, team
+
+    return SimpleNamespace(tree=tree, run=run, plan_check=plan_check)
+
+
+@pytest.fixture
+def set_member_plan_check(plan_check_sandbox):
+    tree = plan_check_sandbox.tree
+    jj = partial(plan_check_sandbox.run, "jj")
+
+    def run(shape):
+        jj("git", "init")
+        (tree / ".gitignore").write_text(".test-record-preflight-plan.jsonl\n")
+        jj("commit", "-m", "base")
+        jj("bookmark", "create", "zone/cli", "-r", "@-")
+        zone = jj("log", "--no-graph", "-r", "zone/cli", "-T", "commit_id")
+        record = {"bookmark": "zone/cli", "zone": "cli"}
+        files = ["own.txt"]
+        if shape in ("joined-plain", "joined-old-record"):
+            (tree / "first.txt").write_text("first\n")
+            jj("commit", "-m", "first")
+            jj("bookmark", "set", "zone/cli", "-r", "@-")
+            (tree / "own.txt").write_text("own\n")
+            # A joined record with no zone_boundary takes its base.
+            record.update(joined="2026-01-02T03:04:05+00:00", base=zone)
+            if shape == "joined-plain":
+                record["zone_boundary"] = zone
+            files.insert(0, "first.txt")
+        elif shape == "unjoined-hand-rebased":
+            (tree / "own.txt").write_text("own\n")
+            jj("commit", "-m", "own")
+            own = jj("log", "--no-graph", "-r", "@-", "-T", "change_id")
+            jj("new", zone)
+            (tree / "zone.txt").write_text("zone\n")
+            jj("commit", "-m", "zone moves on")
+            jj("bookmark", "set", "zone/cli", "-r", "@-")
+            jj("rebase", "-r", own, "-d", "zone/cli")
+            jj("new", own)
+            record["zone_boundary"] = zone
+        else:
+            (tree / "partner.txt").write_text("partner\n")
+            jj("commit", "-m", "partner")
+            partner = jj("log", "--no-graph", "-r", "@-", "-T", "commit_id")
+            record["merge_parents"] = [zone, partner]
+            if shape in ("moved", "joined-set-member"):
+                jj("new", zone)
+                (tree / "own.txt").write_text("own\n")
+                jj("commit", "-m", "own")
+                own = jj("log", "--no-graph", "-r", "@-", "-T", "commit_id")
+                if shape == "joined-set-member":
+                    jj("bookmark", "set", "zone/cli", "-r", own)
+                    record.update(joined="2026-01-02T03:04:05+00:00", zone_boundary=zone,
+                                  merge_parents=[own, partner])
+                jj("new", own, partner)
+            else:
+                jj("new", zone, partner)
+                if shape == "in-merge":
+                    (tree / "inmerge.txt").write_text("merge work\n")
+                jj("new")
+                (tree / "own.txt").write_text("own\n")
+        return plan_check_sandbox.plan_check(files, record)
+
+    return run
+
+
 @pytest.fixture(scope="module")
 def manifest_history_check(request, tmp_path_factory):
     """Write one manifest per row of the test module's MANIFEST_HISTORY_CASES ((name, history line, bad); a None
@@ -269,3 +434,178 @@ def manifest_history_check(request, tmp_path_factory):
     finally:
         sys.dont_write_bytecode = dont_write_bytecode
     return code, output.getvalue().splitlines()
+
+
+@pytest.fixture
+def team(tmp_path):
+    """The team object the launch and session-env code reads, rooted in tmp_path with an empty manifest."""
+    (tmp_path / "launch").mkdir()
+    return SimpleNamespace(
+        isolate=False, m={}, home=tmp_path, root=tmp_path,
+        team_file=tmp_path / "team.json", manifest=tmp_path / "team.toml", env={},
+        ledger=lambda n: tmp_path / "ledger" / n, compact_window_of=lambda n: None,
+        effort_of=lambda n: None, lane_dir=lambda n: tmp_path, cmd=lambda v: f"codeteam {v}",
+        expand=lambda v: v, scratchpad=lambda n: tmp_path / "scratch" / n, ex_wt=lambda: tmp_path,
+    )
+
+
+@pytest.fixture
+def set_manifest():
+    """Return set_manifest(team, manifest), which sets team.m and writes the manifest's [land] table to team.manifest."""
+    def write(team, manifest):
+        team.m = manifest
+        land = manifest.get("land")
+        text = "" if land is None else "[land]\n" + "".join(
+            f"{key} = {json.dumps(value)}\n" for key, value in land.items()
+        )
+        team.manifest.write_text(text)
+    return write
+
+
+@pytest.fixture
+def calls(runtime_codeteam, monkeypatch):
+    """Replace codeteam's subprocess.run with one that succeeds and records each argv; return the recorded list."""
+    recorded = []
+
+    def run(argv, **kwargs):
+        recorded.append(argv)
+        return subprocess.CompletedProcess(argv, 0, stdout="", stderr="")
+
+    monkeypatch.setattr(runtime_codeteam.subprocess, "run", run)
+    return recorded
+
+
+@pytest.fixture
+def launch():
+    """Return launch(runtime_codeteam, team), which writes orc's launch script and returns its text."""
+    def write(runtime_codeteam, team):
+        return runtime_codeteam.write_launch_script(
+            team, "orc", team.root, "Orc-Test", "", team.root / "role.md", "", "model", "sid", False,
+        ).read_text()
+    return write
+
+
+@pytest.fixture
+def jj_calls():
+    """Return jj_calls(calls), the recorded argvs that ran the jj-config command."""
+    return lambda calls: [argv for argv in calls if len(argv) >= 3 and argv[-1] == "jj-config"]
+
+
+_GUARD_MODULES = ("lane_walls", "lane_own_owns", "zone_guard_own_name")
+
+
+def _drop_guard_modules(drop):
+    for name in list(sys.modules):
+        if name == "zone_guard" or name.startswith("zone_guard.") or name in _GUARD_MODULES:
+            drop(name)
+
+
+@pytest.fixture
+def guard(monkeypatch, request):
+    """A team-x home with lanes AKit and BKit, the guard's environment for lane AKit, and zone_guard imported fresh
+    (its config reads the environment once, at import). Yields decide, mode_pretool, home, a (AKit's app folder),
+    b (BKit's), outside, allow_file (team/guard-allow.toml, not created) and make_production(), which creates
+    home/devlop/codeteam with an empty .git folder and returns it."""
+    base = tempfile.TemporaryDirectory(prefix="zone-guard-", dir="/private/tmp")
+    request.addfinalizer(base.cleanup)
+    home = Path(base.name).resolve()
+    for key in list(os.environ):
+        if key.startswith(("CODETEAM_", "GIT_")):
+            monkeypatch.delenv(key)
+    monkeypatch.setenv("HOME", str(home))
+    team = home / "devlop/team-x"
+    wt = team / "workcrews/AKit/repo-AKit"
+    team_file = team / "team/team.json"
+    team_file.parent.mkdir(parents=True)
+    team_file.write_text(json.dumps({"lanes": {
+        "AKit": {"path": "packages/kits/AKit"},
+        "BKit": {"path": "packages/kits/BKit"},
+    }}))
+    a = wt / "packages/kits/AKit/app"
+    b = wt / "packages/kits/BKit/app"
+    outside = home / "devlop/outside"
+    for folder in (a, b, outside / "w", outside / "r/sub"):
+        folder.mkdir(parents=True)
+    (outside / "r/package.json").write_text("{}")
+    monkeypatch.setenv("CODETEAM_ZONE", "packages/kits/AKit")
+    monkeypatch.setenv("CODETEAM_SESSION", "AKit")
+    monkeypatch.setenv("CODETEAM_SWT", str(wt))
+    monkeypatch.setenv("CODETEAM_HOME", str(wt))
+    monkeypatch.syspath_prepend(str(ROOT / "share/claude-hooks"))
+    _drop_guard_modules(partial(monkeypatch.delitem, sys.modules))
+
+    def make_production():
+        production = home / "devlop/codeteam"
+        (production / ".git").mkdir(parents=True, exist_ok=True)
+        return production
+
+    yield SimpleNamespace(
+        decide=importlib.import_module("zone_guard.decide").decide,
+        mode_pretool=importlib.import_module("zone_guard.mode_pretool").mode_pretool,
+        home=home, a=a, b=b, outside=outside, allow_file=team / "team/guard-allow.toml",
+        make_production=make_production,
+    )
+    _drop_guard_modules(lambda name: sys.modules.pop(name, None))
+
+
+@pytest.fixture
+def shell_expansion():
+    """Return expand(shell, word): the words `shell` expands `word` to. The caller quotes `word`."""
+    def expand(shell, word):
+        return subprocess.run([shell, "-c", f"echo {word}"], capture_output=True, text=True, check=True).stdout.split()
+    return expand
+
+
+@pytest.fixture
+def pinned_git(tmp_path):
+    """Return git(cwd, *args), which runs git with nothing from the user's or the system's setup and returns its
+    stdout. The environment is built at each call, so a test may change os.environ after asking for the fixture."""
+    pins = tmp_path / "pinned-git"
+    home, xdg, template = pins / "home", pins / "xdg", pins / "template"
+    for folder in (home, xdg, template):
+        folder.mkdir(parents=True)
+
+    def git(cwd, *args):
+        # Every GIT_* goes: GIT_CONFIG_GLOBAL, GIT_CONFIG_COUNT/KEY/VALUE or GIT_DIR from the outer run would
+        # bring the user's signing, hooks or repository in.
+        env = {key: value for key, value in os.environ.items() if not key.startswith("GIT_")}
+        env.update(
+            # ~/.gitconfig and $XDG_CONFIG_HOME/git/config carry commit.gpgsign and core.hooksPath.
+            HOME=str(home), XDG_CONFIG_HOME=str(xdg),
+            # The system gitconfig can set the same.
+            GIT_CONFIG_NOSYSTEM="1",
+            # git init copies hooks from the template folder; an empty one copies none.
+            GIT_TEMPLATE_DIR=str(template),
+            # A fixed identity keeps commits from depending on git's guess from the OS user and host.
+            GIT_AUTHOR_NAME="Test", GIT_AUTHOR_EMAIL="test@example.invalid",
+            GIT_COMMITTER_NAME="Test", GIT_COMMITTER_EMAIL="test@example.invalid",
+        )
+        return subprocess.run(["git", *args], cwd=cwd, check=True, timeout=30, capture_output=True, env=env).stdout
+    return git
+
+
+@pytest.fixture
+def fake_codegraph(monkeypatch, runtime_codeteam):
+    replies = {
+        ("codegraph", "status"): (0, '{"initialized": true, "index": {"state": "complete"}}'),
+        ("codegraph", "node"): (0, "- `alpha` (function) (x) -> int — :4\n"),
+        ("codegraph", "callers"): (0, '{"callers": [{"name": "beta", "filePath": "caller.py", "startLine": 8}]}'),
+        ("codegraph", "impact"): (0, '{"targets": [], "affected": [{"name": "gamma", "filePath": "impact.py", "startLine": 12}]}'),
+        ("codegraph", "affected"): (0, '{"affectedTests": ["tests/test_alpha.py"]}'),
+    }
+
+    def run(argv, **kwargs):
+        code, out = replies[tuple(argv[:2])]
+        return SimpleNamespace(returncode=code, stdout=out, stderr="")
+
+    monkeypatch.setattr(runtime_codeteam, "subprocess", SimpleNamespace(run=run, TimeoutExpired=subprocess.TimeoutExpired))
+    return replies
+
+
+@pytest.fixture
+def preflight_cli_tree(tmp_path):
+    """Return (tree, record): tmp_path/tree with an index file in .codegraph, and the plan record path in it."""
+    tree = tmp_path / "tree"
+    (tree / ".codegraph").mkdir(parents=True)
+    (tree / ".codegraph" / "codegraph.db").touch()
+    return tree, tree / ".test-record-preflight-plan.jsonl"

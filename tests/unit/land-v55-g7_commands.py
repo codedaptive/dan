@@ -1,5 +1,7 @@
 """G7 reach and integration command contracts."""
 import importlib
+import re
+import subprocess
 import sys
 
 import pytest
@@ -9,15 +11,114 @@ from unittest.mock import Mock
 setup = importlib.import_module("land-v55-setup")
 
 cl = setup.load_entry("cl_g7_commands")
+# g7_commands' guide line for failures naming no place, printed after every step list.
+PLACELESS = cl.g7_commands.__globals__["_PLACELESS_GUIDE"]
 
 
 @pytest.fixture(autouse=True)
 def no_checks(monkeypatch):
-    monkeypatch.setattr(cl, "check_slot_steps", Mock(return_value=None), raising=False)
+    monkeypatch.setattr(cl, "g7_check_step", Mock(return_value=None), raising=False)
 
 
 def team_with_check(value=None):
     return SimpleNamespace(c=lambda key, default=None: value if key == "check" else default)
+
+
+@pytest.mark.parametrize("folders,command,output,attribution,call_args,directory,code", [
+    pytest.param(
+        ["a=crates/a", "b=crates/b"], "make check",
+        "error[E0425]: x\n --> crates/b/src/x.rs:3:1\n"
+        + "".join(f"note: filler {i}\n" for i in range(45)),
+        {"G7 check: fails in crates/b (b)"},
+        ["sh", "-c", 'make check "$@"', "zone-check", "crates/a", "crates/b"], ".", 1, id="folder-first-of-many"),
+    pytest.param(
+        ["a=crates/a", "b=crates/b"], "make check",
+        "warning: unused\n --> crates/a/src/w.rs:1:1\nerror[E0425]: x\n --> crates/b/src/x.rs:3:1\n",
+        {"G7 check: fails in crates/b (b)"},
+        ["sh", "-c", 'make check "$@"', "zone-check", "crates/a", "crates/b"], ".", 1, id="warning-not-blamed"),
+    pytest.param(
+        ["a=src", "b=crates/b"], "make check",
+        "error[E0425]: x\n --> crates/b/src/x.rs:3:1\nsrc/a.py:12:3: warning: unused\n --> src/w.py:1:1\n",
+        {"G7 check: fails in crates/b (b)"},
+        ["sh", "-c", 'make check "$@"', "zone-check", "src", "crates/b"], ".", 1,
+        id="place-warning-not-blamed"),
+    pytest.param(
+        ["a=src", "b=crates/b"], "make check",
+        "error[E0425]: x\n --> crates/b/src/x.rs:3:1\nerror_util.py:4:1: warning: unused\n --> src/w.py:1:1\n",
+        {"G7 check: fails in crates/b (b)"},
+        ["sh", "-c", 'make check "$@"', "zone-check", "src", "crates/b"], ".", 1,
+        id="error-named-place-warning-not-blamed"),
+    pytest.param(
+        ["a=crates/a", "b=crates/b"], "make check",
+        "warning: `x` generated 3 warnings\ncrates/a/src/y.rs:7 Reason: rule what (quality)\ntool-check: REFUSED\n",
+        {"G7 check: fails in crates/a (a)"},
+        ["sh", "-c", 'make check "$@"', "zone-check", "crates/a", "crates/b"], ".", 1, id="tm-after-warnings"),
+    pytest.param(
+        ["a=crates/a", "b=crates/a", "c=crates/c"], "make check", "error: x\n --> crates/a/src/x.rs:1:1\n",
+        {"G7 check: fails in crates/a (a, b)"},
+        ["sh", "-c", 'make check "$@"', "zone-check", "crates/a", "crates/c"], ".", 1, id="shared-folder"),
+    pytest.param(
+        ["a=crates/a", "b=crates/b"], "make check", "error: could not compile\n",
+        {"G7 check: the failure names no reached folder: it is the batch's (a, b)"},
+        ["sh", "-c", 'make check "$@"', "zone-check", "crates/a", "crates/b"], ".", 1, id="batch"),
+    pytest.param(
+        ["a=crates/a", "b=crates/b"], "make check",
+        "error[E0425]: x\n --> crates/a/src/x.rs:3:1\nerror[E0425]: y\n --> crates/c/src/y.rs:4:1\n",
+        {"G7 check: fails in crates/a (a)"},
+        ["sh", "-c", 'make check "$@"', "zone-check", "crates/a", "crates/b"], ".", 1,
+        id="mixed-reached-and-unreached"),
+    pytest.param(
+        ["a=crates/a", "b=crates/b"], "make check", "error[E0425]: x\n --> crates/c/src/x.rs:4:1\n",
+        {"G7 check: the failure names no reached folder: it is the batch's (a, b)"},
+        ["sh", "-c", 'make check "$@"', "zone-check", "crates/a", "crates/b"], ".", 1, id="batch-unreached-place"),
+    pytest.param(
+        ["a=crates/a", "b=crates/b"], "make check",
+        "tool-check: REFUSED: the check could not run: tm exited 2\n",
+        {"G7 check: the failure names no reached folder: it is the batch's (a, b)"},
+        ["sh", "-c", 'make check "$@"', "zone-check", "crates/a", "crates/b"], ".", 2,
+        id="could-not-run"),
+    pytest.param(
+        ["a=crates/a"], "make check",
+        "error: x\n --> crates/c/src/x.rs:4:1\n --> crates/b/src/y.rs:8:1\n --> crates/c/src/z.rs:9:1\n",
+        {"G7 check: the failure names no reached folder: it is the batch's (a)"},
+        ["sh", "-c", 'make check "$@"', "zone-check", "crates/a"], "crates/a", 1, id="batch-multiple-owners"),
+    pytest.param(
+        ["a=crates/a"], "make check", "error: x\n --> crates/a/src/x.rs:2:1\n"
+        + "".join(f"note: filler {i}\n" for i in range(45)),
+        {"G7 check: fails in crates/a (a)"},
+        ["sh", "-c", 'make check "$@"', "zone-check", "crates/a"], "crates/a", 1, id="one-folder-long"),
+    pytest.param(
+        ["a=crates/a"], "", "error: x\n --> crates/a/src/x.rs:2:1\n",
+        {"G7 check: fails in crates/a (a)"},
+        ["make", "--no-print-directory", "check"], "crates/a", 1, id="make-only"),
+])
+def test_cmd_g7_check(monkeypatch, capsys, folders, command, output, attribution, call_args, directory,
+                      code):
+    monkeypatch.setenv("ZONE_CHECK_CMD", command)
+    run = Mock(return_value=subprocess.CompletedProcess([], code, stdout=output))
+    monkeypatch.setattr(cl.subprocess, "run", run)
+    team = SimpleNamespace(zones={"a": ["crates/a"], "b": ["crates/b"], "c": ["crates/c"]},
+                           c=lambda key, default=None: "Orchestrator" if key == "orchestrator" else default,
+                           notify=Mock())
+    with pytest.raises(SystemExit) as exit_info:
+        cl.cmd_g7_check(team, SimpleNamespace(folders=folders))
+    assert exit_info.value.code == code
+    printed = capsys.readouterr().out
+    assert printed.startswith(output)
+    lines = printed.splitlines()
+    assert {line for line in lines if line.startswith("G7 check: fails in")
+            or "it is the batch's" in line} == attribution
+    team.notify.assert_not_called()
+    assert not any(line.startswith("G7 check: no squash lies on it") for line in lines)
+    assert re.fullmatch(r"G7 check: wall time \d+\.\d s", lines[-1])
+    assert all(lines.index(line) < len(lines) - 1 for line in attribution)
+    run.assert_called_once()
+    call = run.call_args
+    assert call.args[0] == call_args
+    assert call.kwargs["env"]["DIR"] == directory
+    assert call.kwargs["stdout"] == subprocess.PIPE
+    assert call.kwargs["stderr"] == subprocess.STDOUT
+    assert call.kwargs["text"] is True
 
 
 def test_empty_paths_skip_reach_and_steps(monkeypatch, tmp_path, capsys):
@@ -28,7 +129,7 @@ def test_empty_paths_skip_reach_and_steps(monkeypatch, tmp_path, capsys):
     assert capsys.readouterr().out == "G7: no integration tests reach this landing\n"
     reach.assert_not_called()
     steps.assert_not_called()
-    cl.check_slot_steps.assert_not_called()
+    cl.g7_check_step.assert_not_called()
 
 
 def test_only_reached_root_command_is_prefixed_and_printed(monkeypatch, tmp_path, capsys):
@@ -42,7 +143,8 @@ def test_only_reached_root_command_is_prefixed_and_printed(monkeypatch, tmp_path
     assert capsys.readouterr().out == (f"G7: run these commands in {tmp_path}, and only these:\n"
                                       "--- G7 step 1 of 1: tests app (app) ---\n"
                                       "( export GROUP=integration CODETEAM_TEST_GROUP=integration; make --no-print-directory zone-test-one DIR=app CLASS=land\n)\n"
-                                      "--- end of G7 step 1 ---\n")
+                                      "--- end of G7 step 1 ---\n"
+                                      f"{PLACELESS}\n")
     reach.assert_called_once_with(team, tmp_path, ["app/a.py"], base="base")
     steps.assert_called_once_with(team, tmp_path, ["app"], ["app/a.py"], in_scope=cl.in_scope,
                                   zone_tests=cl.zone_tests, test_folders=cl.test_folders, rit_roots=cl.rit_roots,
@@ -63,7 +165,7 @@ def test_changed_test_file_reaches_as_itself_and_no_steps_prints_none(monkeypatc
 
 def test_check_before_tests_and_guidance(monkeypatch, tmp_path, capsys):
     monkeypatch.setattr(cl, "reach", Mock(return_value=["app"]))
-    monkeypatch.setattr(cl, "check_slot_steps", Mock(return_value=[("check app", "check-command")]))
+    monkeypatch.setattr(cl, "g7_check_step", Mock(return_value=[("check app", "check-command")]), raising=False)
     monkeypatch.setattr(cl, "zone_steps", Mock(return_value=[("test app", "test-command")]))
     assert cl.g7_commands(team_with_check(), tmp_path, "base", ["app/a.py"]) == [
         {"step": "check app", "command": "( export GROUP=integration CODETEAM_TEST_GROUP=integration; check-command\n)"},
@@ -72,13 +174,14 @@ def test_check_before_tests_and_guidance(monkeypatch, tmp_path, capsys):
     output = capsys.readouterr().out
     assert str(tmp_path) in output
     assert output.index("check-command") < output.index("test-command")
-    for token in ("<path>:<line>", "land-verdict fail", "--failure", "the check could not run:"):
+    for token in ("<path>:<line>", "land-verdict fail", "--failure", "the check could not run:",
+                  "files it to orc", "never a warning", "holds the verdict"):
         assert token in output
 
 
 def test_check_only_is_returned(monkeypatch, tmp_path, capsys):
     monkeypatch.setattr(cl, "reach", Mock(return_value=["app"]))
-    monkeypatch.setattr(cl, "check_slot_steps", Mock(return_value=[("check app", "check-command")]))
+    monkeypatch.setattr(cl, "g7_check_step", Mock(return_value=[("check app", "check-command")]), raising=False)
     monkeypatch.setattr(cl, "zone_steps", Mock(return_value=[]))
     assert cl.g7_commands(team_with_check(), tmp_path, "base", ["app/a.py"]) == [
         {"step": "check app", "command": "( export GROUP=integration CODETEAM_TEST_GROUP=integration; check-command\n)"}]
@@ -89,7 +192,7 @@ def test_empty_land_check_disables_check_slot(monkeypatch, tmp_path):
     monkeypatch.setattr(cl, "reach", Mock(return_value=["app"]))
     monkeypatch.setattr(cl, "zone_steps", Mock(return_value=[]))
     assert cl.g7_commands(team_with_check(""), tmp_path, "base", ["app/a.py"]) == []
-    cl.check_slot_steps.assert_not_called()
+    cl.g7_check_step.assert_not_called()
 
 
 def test_code_read_roles_union_original_and_code_view_reach(monkeypatch, tmp_path):
@@ -113,7 +216,7 @@ def test_code_read_roles_union_original_and_code_view_reach(monkeypatch, tmp_pat
     assert folder == tmp_path
     assert zones == ["app", "cli", "zone"]
     assert paths == ["roles/zone-v55.md"]
-    cl.check_slot_steps.assert_called_once_with(team, tmp_path, ["app", "cli", "zone"])
+    cl.g7_check_step.assert_called_once_with(team, tmp_path, ["app", "cli", "zone"])
 
 
 def test_code_read_roles_remove_plain_documents_from_zone_steps(monkeypatch, tmp_path):

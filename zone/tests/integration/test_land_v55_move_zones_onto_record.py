@@ -15,7 +15,8 @@ ZoneMove = cl.codeteam_jj.ZoneMove
 def setup(tmp_path, monkeypatch):
     (tmp_path / "zwt/a").mkdir(parents=True)
     team = SimpleNamespace(root=tmp_path, dir=tmp_path, repo=tmp_path / "repo", notify=Mock(), c=lambda key, default: default)
-    jj = SimpleNamespace(squash_out=Mock(return_value="change"), move_zones=Mock())
+    jj = SimpleNamespace(squash_out=Mock(return_value="change"), resolve_revision=Mock(return_value=("change", "commit")),
+                         JjError=cl.codeteam_jj.JjError, move_zones=Mock())
     monkeypatch.setattr(cl, "codeteam_jj", jj)
     monkeypatch.setattr(cl, "approved_commit", Mock(return_value="approved"))
     return team, jj
@@ -141,7 +142,8 @@ def test_folder_appears_after_snapshot_keeps_failure_without_note(setup, monkeyp
     cl.move_zones_onto(team, "main", ["b"], team.dir / "jj.toml")
 
     assert json.loads(path.read_text()) == {"b": "failed: boom"}
-    jj.move_zones.assert_called_once_with(team.repo, "main", {}, config=team.dir / "jj.toml", approved={})
+    jj.move_zones.assert_called_once_with(team.repo, "main", {}, config=team.dir / "jj.toml", approved={},
+                                          published=None, closed={})
     team.notify.assert_not_called()
     assert len(seen) == 1
 
@@ -156,7 +158,8 @@ def test_folder_vanishes_after_snapshot_move_result_decides_record(setup, monkey
     cl.move_zones_onto(team, "main", ["b"], team.dir / "jj.toml")
 
     jj.move_zones.assert_called_once_with(team.repo, "main", {"zone/b": target},
-                                          config=team.dir / "jj.toml", approved={"zone/b": "approved"})
+                                          config=team.dir / "jj.toml", approved={"zone/b": "approved"},
+                                          published=None, closed={})
     assert json.loads(path.read_text()) == {"b": "later"}
     assert len(seen) == 1
 

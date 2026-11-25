@@ -7,18 +7,20 @@ from zone_guard.config import CT_HOME, ORC_ZONE, SWT
 from zone_guard.deny import deny
 from zone_guard.holds_zone import holds_zone
 from zone_guard.in_lane_scratch import in_lane_scratch
+from zone_guard.lane_session import lane_session
 from zone_guard.manifest import manifest
+from zone_guard.option_aliases import option_aliases
 from zone_guard.orc_only import orc_only
 from zone_guard.path_args import path_args
 from zone_guard.refuses_write import refuses_write
 from zone_guard.resolve import resolve
+from zone_guard.zone_ref_move import zone_ref_move
 
 
 def check_git(args, cwd, envs=None):
     gcwd, i = cwd, 0
     # Folders git may act on besides gcwd: --git-dir/--work-tree and GIT_DIR/GIT_WORK_TREE.
     others = [v for k, v in (envs or {}).items() if k in ("GIT_DIR", "GIT_WORK_TREE")]
-    aliases = {}   # alias.NAME=VALUE from -c, which git applies before the clone's config
     while i < len(args) and args[i].startswith("-"):
         a = args[i]
         if a == "-C" and i + 1 < len(args):
@@ -27,26 +29,26 @@ def check_git(args, cwd, envs=None):
             others.append(args[i + 1]); i += 2; continue
         if a.startswith("--git-dir=") or a.startswith("--work-tree="):
             others.append(a.split("=", 1)[1]); i += 1; continue
-        if a == "-c" and i + 1 < len(args):
-            k, _, v = args[i + 1].partition("=")
-            if k.lower().startswith("alias."):
-                aliases[k[6:].lower()] = v
-            i += 2; continue
-        if a in ("--namespace", "--exec-path", "--config-env", "--attr-source"):
+        if a in ("-c", "--namespace", "--exec-path", "--config-env", "--attr-source"):
             i += 2; continue
         i += 1
     if i >= len(args):
         return
+    # alias.NAME=VALUE from -c and --config-env, which git applies before the clone's config
+    aliases = option_aliases(args[:i], envs or {})[0]
     # Ruling R-1: a lane's work reaches exchange only from its worktree, through
     # push-up. A clone in the lane's scratchpad or ledger is the lane's own to
     # edit, so a commit or push from it would carry edits around the zone.
     # Covered: -C, --git-dir/--work-tree, GIT_DIR/GIT_WORK_TREE set on the command
-    # or by `env` (with env -C), aliases from -c or the clone's config. Accepted
-    # fail-open, like the guard's other checks: a folder from a variable
-    # (`cd $S`, `-C "$S"`), an `export`ed GIT_DIR, git run through xargs or
-    # find -exec. Other ways to make or move commits (merge, cherry-pick,
-    # commit-tree, send-pack, a pull from the clone into the worktree) are
-    # outside R-1's text and not refused here. An unwalled whole-repo lane is not
+    # or by `env` (with env -C), aliases from -c, --config-env or the clone's
+    # config, and git run through a wrapper such as xargs or find -exec, which
+    # strip_prefix unwraps to the git command it runs. Accepted fail-open, like the
+    # guard's other checks: a folder from a variable (`cd $S`, `-C "$S"`), an
+    # `export`ed GIT_DIR. Other ways to make or move
+    # commits (merge, cherry-pick, commit-tree, send-pack, a pull from the clone
+    # into the worktree) are outside R-1's text and not refused here; in a lane
+    # session zone_ref_move still refuses a send-pack (judged as push) that moves
+    # a zone ref. An unwalled whole-repo lane is not
     # checked for R-1, nor is the orchestrator, judged by orc_git_refusal below instead.
     # For the orchestrator SWT is "", so with gcwd None (a variable -C or cd) where[0] is "";
     # the orc_* helpers take gcwd None as an unknown folder and pass, never resolving it.
@@ -56,6 +58,8 @@ def check_git(args, cwd, envs=None):
         if why:
             deny(why)
         return
+    if lane_session():   # a zone ref moved, deleted or repointed (zone_ref_move names its limits); else on to R-1
+        zone_ref_move(args, where[0], aliases, envs or {})
     if not orc_only() and any(in_lane_scratch(w) for w in where):
         sub = args[i]
         if sub == "config":

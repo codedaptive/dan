@@ -10,7 +10,7 @@ def make_team(home, manifest):
         m=manifest, home=home, root=root, repo=root, manifest=Path("/fixture/team.toml"),
         product="example", title="Example", base="main", integration="integration", exchange="exchange",
         general=root / "general", lab=False, builder="Nagatha", guard="Kong", guard_per="push",
-        rulings=root / "rulings.md", target="main", backup=False, batch=0, local_only=False,
+        target="main", backup=False, batch=0, local_only=False,
         assistants={"Designer": {"role": "designer"}}, links=[],
         orc_name=lambda: "Orc-Example", cmd=lambda verb: f"codeteam {verb}",
         int_wt=lambda: root / "integration", ex_wt=lambda: root / "exchange",
@@ -40,7 +40,7 @@ def rendered_roles(runtime_codeteam, tmp_path, monkeypatch, request):
 
 @pytest.mark.parametrize("role,tokens", [
     ("designer", ("current milestone example", "/fixture/tools/bin/codeteam-land /fixture/team.toml queue",
-                  "/fixture/tools/bin/codeteam-land /fixture/team.toml findings --open", "/fixture/team/rulings.md")),
+                  "/fixture/tools/bin/codeteam-land /fixture/team.toml findings --open")),
     ("orc", ("next review example",)),
 ])
 def test_rendered_roles(rendered_roles, role, tokens):

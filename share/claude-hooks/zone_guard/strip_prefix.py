@@ -3,9 +3,11 @@ import re
 import shlex
 
 from zone_guard.long_option import long_option
+from zone_guard.runner_line import runner_line
+from zone_guard.skip_wrapper_options import skip_wrapper_options
 
 _WRAPPERS = {"env", "nice", "time", "timeout", "gtimeout", "nohup", "caffeinate", "command",
-            "exec", "stdbuf", "chronic", "unbuffer"}
+            "exec", "stdbuf", "chronic", "unbuffer", "noglob", "nocorrect", "!"}
 
 # sudo's options that take a value, from its man page source (/usr/share/man/man8/sudo.8, whose BSD-auth sections
 # -a/--auth-type and -c/--login-class the rendered page hides; -r and -t are Linux's), and doas's (its OpenBSD manual:
@@ -31,15 +33,6 @@ def _sudo_long(name):
     return _SUDO_LONG.get(long_option(name, _SUDO_LONG_ALL), "-")
 
 
-def _chdir(envs, new):
-    """env -C: the command's folder under " cwd". Each env starts its command at once, so a relative one is taken
-    from an earlier one in the same prefix (env -C /a env -C ../b runs in /b); an absolute one replaces it; one
-    holding `$` is never replaced."""
-    prev = envs.get(" cwd", "")
-    if "$" not in prev:
-        envs[" cwd"] = os.path.join(prev, new)
-
-
 def _sudo_cwd(seen, letter, val, envs, start):
     """sudo -D/--chdir DIR puts join(start, DIR) under " cwd", start being the folder this sudo began in. The last -D
     is the one judged, a relative one taken from start, never from an earlier -D; sudo 1.9.17 refuses a repeated -D
@@ -53,22 +46,6 @@ def _sudo_cwd(seen, letter, val, envs, start):
     if letter == "D" and val and "$" not in start:
         envs[" cwd"] = os.path.join(start, val)
     return start
-
-
-def _env_option(opt, words, i, envs):
-    """One env option from words[i - 1]; returns the index after its value. -C/--chdir moves the folder the command
-    runs in, -S/--split-string carries a command line; both go back to _check_segment under keys no shell variable
-    can have."""
-    name, eq, val = opt.partition("=")
-    if not eq:
-        if opt not in ("-C", "--chdir", "-S", "--split-string", "-u", "--unset", "-P") or i >= len(words):
-            return i
-        val, i = words[i], i + 1
-    if name in ("-C", "--chdir"):
-        _chdir(envs, val)
-    elif name in ("-S", "--split-string"):
-        envs[" split"] = val
-    return i
 
 
 def _skip_su_options(base, words, i, envs):
@@ -98,10 +75,37 @@ def _skip_su_options(base, words, i, envs):
     return i, shell, edit
 
 
+def _su_command(base, words, i, envs):
+    """sudo, sudoedit or doas (`base`) with its options from words[i]: the index after them, and what strip_prefix
+    returns as the command when they end the prefix: the files to edit after "sudoedit --" (sudoedit, sudo -e), or []
+    when -s/-i hands the rest to a shell; None when the prefix goes on."""
+    i, shell, edit = _skip_su_options(base, words, i, envs)
+    if edit:
+        return i, ["sudoedit", "--", *words[i:]]
+    if not shell:
+        return i, None
+    # sudo -s/-i and doas -s run the words after the options as one shell -c line, which goes under " split" as
+    # env -S's does. sudo escapes each word first, so shlex.join is the line it runs. The raw join, each word read as
+    # shell text, goes under " shell" when it differs and is checked too: `sudo -i 'npm i -g x'` runs a command named
+    # `npm i -g x`, which the raw line refuses as npm: a deliberate over-refusal. Either line refusing refuses the
+    # command.
+    envs[" split"] = shlex.join(words[i:])
+    if " ".join(words[i:]) != envs[" split"]:
+        envs[" shell"] = " ".join(words[i:])
+    return i, []
+
+
 def strip_prefix(words):
     """Drop VAR=val assignments and wrappers (env, timeout 600, caffeinate -i, sudo -u bob, doas, ...). sudo -e and
     sudoedit return their files after "sudoedit --", which the guard judges as writes; the `--` keeps a file
-    starting with `-` from being read as an option when the words are read again."""
+    starting with `-` from being read as an option when the words are read again. A wrapper's options are skipped
+    as skip_wrapper_options reads them. The runners runner_line reads (xargs, find -exec and the rest of a find,
+    arch, flock, watch, ionice, taskset, dash and the other shells, su, setsid, script, xcrun, ...) put the line
+    they run under " split" and return no words, so a `cd` in it moves nothing outside that line; one that runs no
+    command puts an empty line there. Not after an env -S line, whose words after it are that line's arguments.
+    Limits (Orc ruling #16236, fact 2035241d): code in another language is not judged (python -c, perl -e,
+    node -e, awk system(), osascript, vi -c, gdb -ex), nor are the contents of script files (sh do.sh, source x, . x,
+    make -f)."""
     envs, i = {}, 0
     while i < len(words):
         w = words[i]
@@ -114,32 +118,16 @@ def strip_prefix(words):
         if base == "command" and i + 1 < len(words) and words[i + 1] in ("-v", "-V"):
             return envs, []
         if base in _SU:
-            i, shell, edit = _skip_su_options(base, words, i + 1, envs)
-            if edit:
-                return envs, ["sudoedit", "--", *words[i:]]
-            if shell:
-                # sudo -s/-i and doas -s run the words after the options as one shell -c line, which goes under
-                # " split" as env -S's does. sudo escapes each word first, so shlex.join is the line it runs. The
-                # raw join, each word read as shell text, goes under " shell" when it differs and is checked too:
-                # `sudo -i 'npm i -g x'` runs a command named `npm i -g x`, which the raw line refuses as npm: a
-                # deliberate over-refusal. Either line refusing refuses the command.
-                envs[" split"] = shlex.join(words[i:])
-                if " ".join(words[i:]) != envs[" split"]:
-                    envs[" shell"] = " ".join(words[i:])
-                return envs, []
+            i, command = _su_command(base, words, i + 1, envs)
+            if command is not None:
+                return envs, command
             continue
         if base in _WRAPPERS:
-            i += 1
-            while i < len(words) and words[i].startswith("-"):
-                opt = words[i]
-                i += 1
-                if base == "env":
-                    i = _env_option(opt, words, i, envs)
-                    continue
-                if base in ("nice", "timeout", "gtimeout") and opt in ("-n", "-s", "-k", "--adjustment") and i < len(words):
-                    i += 1
-            if base in ("timeout", "gtimeout") and i < len(words) and re.fullmatch(r"[0-9.]+[smhd]?", words[i]):
-                i += 1
+            i = skip_wrapper_options(base, words, i + 1, envs)
             continue
+        line = None if " split" in envs else runner_line(words[i:], envs)
+        if line is not None:
+            envs[" split"] = line
+            return envs, []
         break
     return envs, words[i:]

@@ -9,37 +9,59 @@ host: object  # bin/codeteam-land's namespace, set by land_v55.bind before this 
 # a comment from a `#` inside quotes needs a shell parser. The space after `(` and the newline before `)` keep both as
 # words of their own when the command is split with shlex.
 _IN_ENV = "( export GROUP=integration CODETEAM_TEST_GROUP=integration; {}\n)"
-# A refused check is a G7 failure (SPEC v5.5 §8 step 3, S-54): its finding's <path>:<line> picks the squash that goes
+# A refused check is a G7 failure (SPEC v5.5 §8 step 3, S-54): its error's <path>:<line> picks the squash that goes
 # back, the same attribution as a failing test's. A check that could not run names no line and says nothing about the
-# code, so it sends no squash back: the verdict waits for the orchestrator (lead's ruling from S-54).
-_CHECK_GUIDE = ("G7: a failing check step prints each finding as <path>:<line> ...; give each such line to "
-                "land-verdict fail as a --failure; a check step that prints \"the check could not run:\" names no "
-                "code: hold the verdict and tell the orchestrator")
+# code, so it sends no squash back: the verdict waits for the orchestrator (lead's ruling from S-54). Every error's
+# place goes to land-verdict fail wherever it falls: the verdict sends back the squash of the zone that owns the
+# failing code or, when that zone has no squash in the landing, each squash whose changed lines lie on its path, and
+# when none does, files a fix-forward for the owning zone, and that failure does not fail the landing (SPEC v5.5 §8
+# step 3, Orc #15799). Only an error's place is given: a warning in the output is not what failed.
+# A G7 failure that ran and names no place (a check's or a test step's) lies on no squash: it too goes to
+# land-verdict fail, which files it to orc as a finding on the landing's first change (finding refuses an unpublished
+# change, so the verdict files it, even when every squash goes back); it holds nothing, so with no placed failure
+# nothing goes back and the landing lands through G8 (Orc #15630). The rule covers test steps too, so it prints
+# whenever steps run.
+_CHECK_GUIDE = ("G7: a check step that prints \"the check could not run:\" names no code: hold the verdict and tell "
+                "the orchestrator; otherwise give every error's <path>:<line> (not a warning's) to land-verdict fail "
+                "as a --failure, wherever it falls (\"G7 check: fails in <folder>\" lines name the reached folders "
+                "the errors fall in; \"G7 check: the failure names no reached folder\" says none does): the verdict "
+                "sends back the squash of the zone that owns the failing code or, when that zone has no squash in "
+                "the landing, each squash whose changed lines lie on its path, and when none does, files a "
+                "fix-forward for the zone that owns the failing code (the orchestrator on a tie or with no owner), and that "
+                "failure does not fail the landing (the batch lands through G8)")
+_PLACELESS_GUIDE = ("G7: give every failure that ran (a check's or a test step's, never a warning) to land-verdict "
+                    "fail as a --failure, starting with its <path>:<line> when it has one; a failure that names no "
+                    "place lies on no squash: the verdict files it to orc as a finding on the landing's first change, "
+                    "which holds nothing, so when no failure names a place nothing goes back and the landing lands "
+                    "through G8. A check that could not run is not such a failure: it holds the verdict.")
 
 
 def g7_commands(team: Team, folder: Path, base: str, paths: list[str]) -> list[dict]:
     """The commands G7 runs for a landing that reaches `paths`, printed for Nagatha and returned as
     [{"step", "command"}]. The zones are g7_owner_zones'; when it gives None, production's reach from base,
     joined with the reach of _code_read_view's team and paths when paths hold code-read documents (code_read_docs).
-    The check slot's steps for the zones come first (check_slot_steps, with the team; none when [land] check is ""
-    or the team has no slot), then the integration test steps, production's zone_steps with the arguments the queue run's recheck_steps
-    gives it, but with _code_read_view's team and paths. Each command runs in a subshell
-    that exports GROUP=integration and CODETEAM_TEST_GROUP=integration, so all of it sees them and the shell that runs
-    it keeps neither; the closing `)` is on a line of its own. Each command prints verbatim, with no indent, between a
-    line "--- G7 step <i> of <n>: <step> ---" and a line "--- end of G7 step <i> ---".
-    When there are check steps, one more line says how to give their findings to land-verdict
-    fail, and that a check step that could not run names no code, so the verdict is held and the orchestrator told.
+    The check slot's step comes first (_check_steps, g7_check_step: one g7-check over the folders reached, a g7-check
+    per folder for a make-only team): with owner zones, for those joined with reach over the changed paths that are
+    not documents (the zones holding such a path and every zone whose package depends on one, directly unless [land]
+    reach is "chain"), else for the zones. Then the integration test steps for the zones,
+    production's zone_steps with the arguments the queue run's recheck_steps gives it, but with _code_read_view's
+    team and paths. Each command runs in a subshell that exports GROUP=integration and
+    CODETEAM_TEST_GROUP=integration, so all of it sees them and the shell that runs it keeps neither; the closing
+    `)` is on a line of its own. Each command prints verbatim, with no indent, between a line
+    "--- G7 step <i> of <n>: <step> ---" and a line "--- end of G7 step <i> ---". Then, with check steps, one line on
+    giving their errors' places to land-verdict fail (_CHECK_GUIDE), and always one line on giving every failure to
+    land-verdict fail, a placeless one too, which the verdict files to orc (_PLACELESS_GUIDE).
     No paths, or no steps: one line that no integration tests reach, and []."""
     checks, steps = [], []
     if paths:
         step_team, step_paths = _code_read_view(team, paths)
         zones = host.g7_owner_zones(team, folder, paths)
-        if zones is None:
+        owned = zones is not None
+        if not owned:
             zones = host.reach(team, folder, paths, base=base)
             if step_team is not team:
                 zones = sorted(set(zones) | set(host.reach(step_team, folder, step_paths, base=base)))
-        # [land] check = "" turns the check slot off, as it does in compile_steps.
-        checks = [] if team.c("check", None) == "" else (host.check_slot_steps(team, folder, zones) or [])
+        checks = _check_steps(team, folder, base, paths, zones, owned)
         steps = checks + host.zone_steps(step_team, folder, zones, step_paths, in_scope=host.in_scope,
                                          zone_tests=host.zone_tests, test_folders=host.test_folders,
                                          rit_roots=host.rit_roots, lane_rec=host.lane_rec,
@@ -59,7 +81,23 @@ def g7_commands(team: Team, folder: Path, base: str, paths: list[str]) -> list[d
         print(f"--- end of G7 step {i} ---")
     if checks:
         print(_CHECK_GUIDE)
+    print(_PLACELESS_GUIDE)
     return commands
+
+
+def _check_steps(team: Team, folder: Path, base: str, paths: list[str], zones: list[str], owned: bool) -> list:
+    """g7_check_step for the team's check slot: none when [land] check is "" (as in compile_steps) or the team has
+    no slot. When zones are g7_owner_zones' (owned), the slot gets them joined with reach from base over the changed
+    paths that are not documents (docs_only_suffixes, as g7_owner_zones tells them): the zones holding such a path
+    and every zone whose package depends on one, directly unless [land] reach is "chain" (SPEC v5.5 §8 step 2: the
+    kits that touch the changed kit). Reach runs only then, and only when such a path exists; else the slot gets
+    zones as they are."""
+    if team.c("check", None) == "":
+        return []
+    docs = tuple(team.c("docs_only_suffixes", [".md"]))
+    if owned and (code := [path for path in paths if not path.endswith(docs)]):
+        zones = sorted(set(zones) | set(host.reach(team, folder, code, base=base)))
+    return host.g7_check_step(team, folder, zones) or []
 
 
 def _code_read_view(team: Team, paths: list[str]) -> tuple[object, list[str]]:

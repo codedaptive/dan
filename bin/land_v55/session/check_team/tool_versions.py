@@ -6,7 +6,6 @@ it never changes the exit code. A version the tool does not print, or a repo wit
 It writes nothing and runs nothing but `<tool> --version` and `git tag --list`.
 """
 import re
-import shutil
 import subprocess
 
 host: object  # set by bin/codeteam-check-team before this file runs: its globals, read at call time
@@ -37,8 +36,13 @@ def _report(cmd: str, team: str) -> None:
     if not mpath.exists():
         return host.say(None, f"{cmd}: no manifest {mpath}")
     repo = host.Path(host.tomllib.loads(mpath.read_text())["repo"]).expanduser()
-    if (path := shutil.which(cmd)) is None:
-        return host.say(None, f"{cmd} not installed")
+    share = host._SESSION.parents[2] / "share"
+    if str(share) not in host.sys.path:
+        host.sys.path.insert(0, str(share))
+    from codeteam_find_tool import find_tool
+    path, places = find_tool(cmd)
+    if path is None:
+        return host.say(None, f"{cmd} not installed (not on {places[0]} nor in {places[1]})")
     installed = _installed(path)
     newest = _newest_tag(repo)
     if installed is None:

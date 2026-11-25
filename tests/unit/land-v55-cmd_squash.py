@@ -18,7 +18,8 @@ def unit(tmp_path, monkeypatch):
     class JjError(Exception):
         pass
     made = SimpleNamespace(change_id="fullchange", commit_id="commit", conflicted=False)
-    jj = SimpleNamespace(JjError=JjError, zit_lock=Mock(return_value=contextlib.nullcontext()), squash_out=Mock(return_value=None), squash=Mock(return_value=made), rework=Mock(return_value=made))
+    jj = SimpleNamespace(JjError=JjError, zit_lock=Mock(return_value=contextlib.nullcontext()), squash_out=Mock(return_value=None), squash=Mock(return_value=made), rework=Mock(return_value=made), _log=Mock(return_value=""),
+                         history=Mock(return_value="jj"))
     monkeypatch.setattr(cl, "codeteam_jj", jj)
     monkeypatch.setattr(cl, "require_v55", Mock())
     monkeypatch.setattr(cl, "existing_zone_folder", Mock(return_value=tmp_path))
@@ -44,7 +45,7 @@ def test_invalid_fix_dies_before_jj(unit, finding):
 def test_open_fixes_recorded_for_squash_and_rework(unit, rework):
     unit.jj.squash_out.return_value = "old" if rework else None
     cl.cmd_squash(unit.team, SimpleNamespace(zone="app", message=None, fixes=["f#1", "g#2"]))
-    cl.record_fixes.assert_called_once_with(unit.team, "fullchange", ["f#1", "g#2"])
+    cl.record_fixes.assert_called_once_with(unit.team, "fullchange", ["f#1", "g#2"], "app")
 
 
 def test_namespace_without_fixes_squashes(unit, capsys):

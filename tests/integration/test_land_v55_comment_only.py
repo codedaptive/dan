@@ -36,8 +36,9 @@ def _reviewed_squash(
     (tree / path).write_text(contents)
     box.jj("commit", "-m", name, cwd=tree)
     box.land("join", name)
-    # A request working copy would correctly defer the later Stage 6 zone move.
-    box.land("folder-remove", name)
+    # The join removes the request folder, so no request working copy is left
+    # to defer the later Stage 6 zone move.
+    assert not tree.exists()
     result = box.land("squash", zone, "-m", name)
     verb, change, commit = result.stdout.split()
     assert verb == "squash"

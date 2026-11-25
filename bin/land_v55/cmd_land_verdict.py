@@ -4,14 +4,15 @@ host: object  # bin/codeteam-land's namespace, set by land_v55.bind before this 
 
 
 def cmd_land_verdict(team, a):
-    """G7: Nagatha's verdict on the waiting landing. fail puts integration back on base and sends the squash back to
-    its zone; pass publishes (G8) and runs §9. Either verdict first flags G7 tests that ran over the slow-tests
+    """G7: Nagatha's verdict on the waiting landing. fail, when the squash owns a failure (failing_members), puts
+    integration back on base, drops the squash's approval and sends the squash back to its zone, else publishes it
+    (fail_landing); pass publishes (G8) and runs §9. Either verdict first flags G7 tests that ran over the slow-tests
     limit (g7_slow_tests), which never holds the verdict. Exit 0 done, 2 a fail without failures, 3 publish refused,
     5 refused.
 
-    The change is optional: given, it must be (or resolve to) a change that waits; omitted, the verdict is on whatever
-    waits. On a batch (SPEC v5.5 §8) the verdict covers every member: the slow-tests flag is raised once, naming the
-    first member; fail is fail_batch, pass is publish_batch."""
+    The change is optional: given, it must be a change that waits, or resolve to the commit one landed; omitted, the
+    verdict is on whatever waits. On a batch (SPEC v5.5 §8) the verdict covers every member: the slow-tests flag is
+    raised once, naming the first member; fail is fail_batch, pass is publish_batch."""
     what = "land-verdict" if a.change is None else f"land-verdict {a.change}"
     host.require_v55("land-verdict", team)
     with host.Lock(team):
@@ -29,7 +30,7 @@ def cmd_land_verdict(team, a):
             if "batch" in rec:
                 host.g7_slow_tests(team, folder, {**rec, **host.landing_members(rec)[0]})
                 if a.verdict == "fail":
-                    host.fail_batch(team, a.change, rec, folder, a.failure, cfg)
+                    host.fail_batch(team, rec, folder, a.failure, cfg)
                 else:
                     host.publish_batch(team, rec, folder, cfg)
                 return
@@ -41,8 +42,11 @@ def cmd_land_verdict(team, a):
 
 
 def _check_waits(team: Team, what: str, change: str, rec: dict, cfg: Path) -> None:
-    """Refuse a named change that is not (and does not resolve to) one of the changes waiting."""
-    ids = [member["change_id"] for member in host.landing_members(rec)]
-    if change in ids or host.codeteam_jj.resolve_revision(team.repo, change, config=cfg)[0] in ids:
+    """Refuse a named change that is not one of the changes waiting by its change ID, and does not resolve to the
+    commit one of them landed."""
+    members = host.landing_members(rec)
+    ids = [member["change_id"] for member in members]
+    if change in ids or (host.codeteam_jj.resolve_revision(team.repo, change, config=cfg)[1]
+                         in {member.get("commit") for member in members}):
         return
     host.die(f"{what}: {change} is not {'the change' if len(ids) == 1 else 'a change'} waiting ({', '.join(ids)})")

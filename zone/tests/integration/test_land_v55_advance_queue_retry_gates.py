@@ -48,7 +48,7 @@ def test_open_gates_retry_recorded_moves(setup):
     team, path, move = setup
 
     assert cl.advance_queue(team) is False
-    move.assert_called_once_with(team, "main", ["web"], team.dir / "jj.toml")
+    move.assert_called_once_with(team, "main", ["web"], team.dir / "jj.toml", published=None)
 
 
 if __name__ == "__main__":

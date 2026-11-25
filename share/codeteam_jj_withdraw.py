@@ -5,19 +5,19 @@ host: object  # a live view of share/codeteam_jj.py's namespace, set before this
 
 
 def withdraw(repo, zone_folder, origin, zone, *, config, run=None, lock=None, keep=None) -> host.Squash:
-    """Hand the squash's commit ID to `keep` (when given), then abandon the zone's squash out, move the work made since
-    it onto origin, set the zone bookmark to origin when there is no such work (else it stays on that work), put the
-    folder's @ on a new change and clear the S-2 record (settled S-25); raises FoldersOpen while another folder's
-    working copy sits on the squash or its descendants, and Divergent when the squash's change has more than one
-    visible commit, before `keep` and any write. The returned Squash's `conflicted` is whether any commit of the moved
-    work (`<origin>..<zone>`) is conflicted, not the squash's own state.
+    """Hand the squash's commit ID to `keep` (when given), then retire the squash's change ID by giving its commit a
+    new one, so the squash is no longer out while its content, the zone bookmark and every descendant stay; put the
+    folder's @ on a new change and clear the S-2 record and the commit record (settled S-25). Raises FoldersOpen
+    while another folder's working copy sits on the squash or its descendants, and Divergent when the squash's change
+    has more than one visible commit, before `keep` and any write. The returned Squash's `conflicted` is whether any
+    commit of `<origin>..<zone>`, the squash included, is conflicted.
 
-    `keep` runs once, after the checks and before any write, so the squash's commit is kept before it is abandoned;
+    `keep` runs once, after the checks and before any write, so the squash's commit is kept before it is rewritten;
     an error it raises propagates with nothing written and the squash left in place.
 
     Under history "mr" the squash is the commit at refs/mortar/squash/<name>, where <name> is the zone without its
-    zone/ prefix, and `mr withdraw` deletes that ref and moves no other; zone_folder and origin are not used, and the
-    returned Squash is never conflicted."""
+    zone/ prefix, and `mr withdraw` deletes that ref and moves no other; once it succeeds both records are cleared,
+    zone_folder and origin are not used, and the returned Squash is never conflicted."""
     if not origin:
         raise ValueError("an origin revision is required")
     if not zone:
@@ -36,22 +36,21 @@ def withdraw(repo, zone_folder, origin, zone, *, config, run=None, lock=None, ke
         # A squash already in origin is published, and origin is never rewritten (settled S-1).
         if place in ("gone", "published"):
             raise host.JjError(f"zone {zone} has no squash out to withdraw: {squash_id}")
-        # Abandoning the squash rebases every descendant of it, so a folder on any of them would move under its agent.
+        # metaedit rewrites the squash and so rebases every descendant of it; a folder on any of them would move under
+        # its agent.
         host._refuse_open_folders(zone_folder, f"{squash_id}::", zone, config, run)
         if keep is not None:
             keep(commit)
-        if not host._log(zone_folder, f"{squash_id}..{zone}", host._LIST_COMMITS, config, run).strip():
-            # jj deletes a bookmark on the commit it abandons, so with no work above the squash the zone goes back to
-            # origin first; done before the abandon, a failed abandon leaves the squash out for a rerun to finish.
-            host._jj(["bookmark", "set", zone, "-r", origin, "--allow-backwards"], zone_folder, config, run)
-        # Plain abandon: its children move onto its parent without the squash's content (jj 0.47.1).
-        host._jj(["abandon", squash_id], zone_folder, config, run)
+        # A new change ID for the squash's commit: the squash's change is no longer out, while its content, the zone
+        # bookmark and every descendant stay (jj 0.47.1).
+        host._jj(["metaedit", "--update-change-id", squash_id], zone_folder, config, run)
         host._jj(["new", zone], zone_folder, config, run)
         conflicted = bool(host._log(zone_folder, f"{origin}..{zone}", 'if(conflict, commit_id ++ "\\n")',
                                     config, run).strip())
-        # Cleared last: a record left by a failed step names a squash that either is still out (a rerun finishes the
-        # job) or is abandoned, which already reads as no squash out.
+        # Cleared last, both records: a record left by a failed step names a squash that either is still out (a rerun
+        # finishes the job) or has a new change ID, which already reads as no squash out.
         state.unlink(missing_ok=True)
+        host._zone_file(repo, host.SQUASH_COMMIT_PREFIX, zone).unlink(missing_ok=True)
         return host.Squash(squash_id, commit, conflicted)
 
 
@@ -66,4 +65,6 @@ def _mr_withdraw(repo, zone, config, run, lock, keep):
         if keep is not None:
             keep(commit)
         answer = host.codeteam_mr(["withdraw", name], repo, config=config, run=run)
+        for prefix in (host.SQUASH_PREFIX, host.SQUASH_COMMIT_PREFIX):
+            host._zone_file(repo, prefix, zone).unlink(missing_ok=True)
     return host.Squash(answer["change_id"], commit, False)

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Unit tests for the watchdog's disk emergency (D420; Bob, 2026-11-13, creator #4178: below 20 GB free, delete Time
 Machine's local snapshots, the compile cache's generations other than the newest, and sccache's entries beyond its
-cap, and tell Bob on General each time). Every path is a temp folder and every command a fake: nothing here touches
+cap, and log each action). Every path is a temp folder and every command a fake: nothing here touches
 this machine's snapshots or caches."""
 
 import contextlib
@@ -21,25 +21,22 @@ LISTING = f"Snapshot dates for volume group containing disk /:\n{NEW}\n{OLD}\n"
 SCCACHE = [f"entry{i}" for i in range(5)]       # 100 bytes each, entry0 the oldest
 # Each row: the setup (free GB, tmutil's listing and the dates it refuses to delete, the compile cache's folders and
 # files, sccache's cap with its five entries) and what follows (the snapshot dates deleted, None when tmutil is not
-# asked at all; the lines returned; what stays in the cache and goes to the trash; the sccache entries left; the
-# tokens of the one message to Bob, None when he is told nothing; the notifications).
+# asked at all; the number of lines returned; what stays in the cache and goes to the trash; the sccache entries
+# left; a token every returned line holds).
 ROWS = {
     "at-or-above-20-gb-nothing-is-looked-at": (
         dict(free=20.0, listing=LISTING, folders=["v1.53", "v1.54"]),
         dict(deleted=None, lines=0, left=["v1.53", "v1.54"])),
-    "snapshots-deleted-oldest-first-bob-told-once": (
-        dict(listing=LISTING),
-        dict(deleted=[OLD, NEW], lines=2, said=[OLD, NEW, "12 GB free"])),
-    "a-snapshot-that-will-not-go-is-logged-and-noticed-not-posted": (
-        dict(listing=LISTING, refuse={OLD, NEW}),
-        dict(deleted=[OLD, NEW], lines=2, line_has="not deleted: Failed to delete local snapshot", notified=1)),
+    "snapshots-deleted-oldest-first": (
+        dict(listing=LISTING), dict(deleted=[OLD, NEW], lines=2)),
+    "snapshots-that-will-not-go-are-logged": (
+        dict(listing=LISTING, refuse={OLD, NEW}), dict(deleted=[OLD, NEW], lines=2, line_has="not deleted")),
     "compile-cache-generations-but-the-newest-go-and-nothing-else": (
         dict(folders=["v1.9", "v1.10", "v1.53", "v1.54", "notes"], files=["lock", "v1.validation"]),
-        dict(lines=1, left=["lock", "notes", "v1.54", "v1.validation"], trashed=["v1.10", "v1.53", "v1.9"],
-             said=["v1.9, v1.10, v1.53"])),
+        dict(lines=1, left=["lock", "notes", "v1.54", "v1.validation"], trashed=["v1.10", "v1.53", "v1.9"])),
     "one-generation-alone-is-the-newest-and-stays": (dict(folders=["v1.54"]), dict(left=["v1.54"])),
     "sccache-loses-its-oldest-files-down-to-its-cap": (
-        dict(cap=250), dict(lines=1, sccache=["entry3", "entry4"], said=["removed sccache's 3 oldest files"])),
+        dict(cap=250), dict(lines=1, sccache=["entry3", "entry4"])),
     "sccache-within-its-cap-is-left-alone": (dict(cap=500), dict()),
 }
 
@@ -51,11 +48,11 @@ class Emergency(unittest.TestCase):
                 self.check_row(Path(tmp), {"free": 12.0, "listing": "", "refuse": (), "folders": [], "files": [],
                                            "cap": 10 ** 12, **given},
                                {"deleted": [], "lines": 0, "left": [], "trashed": [], "sccache": SCCACHE,
-                                "said": None, "line_has": "", "notified": 0, **want})
+                                "line_has": "", **want})
 
     def check_row(self, root, given, want):
         wd, _ = SETUP["load_watchdog"]()
-        notified, said, spawned = [], [], []
+        calls, spawned, out = [], [], io.StringIO()
         cache, sccache, trash = root / "moot-compilation-cache" / "builtin", root / "sccache", root / "trash"
         cache.mkdir(parents=True)
         for folder in given["folders"]:
@@ -67,25 +64,30 @@ class Emergency(unittest.TestCase):
             (sccache / str(i % 2) / entry).write_bytes(b"x" * 100)
             os.utime(sccache / str(i % 2) / entry, (1000 + i, 1000 + i))
         tmutil = SETUP["FakeTmutil"](given["listing"], given["refuse"])
-        with (patch.object(SETUP["module"]("disk_emergency"), "notify", lambda title, body: notified.append(body)),
-              contextlib.redirect_stdout(io.StringIO())):
-            lines = wd.disk_emergency(free=lambda: given["free"], run=tmutil, cache=cache, sccache=sccache,
-                                      cap=given["cap"], trash=trash, spawn=lambda argv, **kw: spawned.append(argv),
-                                      say=said.append)
+        def run(argv, **kwargs):
+            calls.append(argv)
+            return tmutil(argv, **kwargs) if argv[0] == "tmutil" else SETUP["done"]()
+
+        def spawn(argv, **kwargs):
+            spawned.append(argv)
+
+        with (patch("subprocess.run", side_effect=run), patch("subprocess.Popen", side_effect=spawn),
+              contextlib.redirect_stdout(out)):
+            lines = wd.disk_emergency(free=lambda: given["free"], run=run, cache=cache, sccache=sccache,
+                                      cap=given["cap"], trash=trash, spawn=spawn)
+        self.assertFalse([argv for argv in calls + spawned if any("herdr" in str(a) or "codeteam2" in str(a)
+                                                                   for a in argv)])
+        self.assertTrue(all(line in out.getvalue() for line in lines))
         self.assertEqual(tmutil.calls[1:], [["tmutil", "deletelocalsnapshots", d] for d in want["deleted"] or []])
         if want["deleted"] is None:
             self.assertEqual(tmutil.calls, [])
         self.assertEqual(len(lines), want["lines"], lines)
-        self.assertTrue(all(want["line_has"] in x for x in lines), lines)
+        self.assertTrue(all(want["line_has"] in line for line in lines), lines)
         self.assertEqual(sorted(p.name for p in cache.iterdir()), want["left"])
         trashed = sorted(p.name.split("-", 2)[2] for p in trash.iterdir()) if trash.exists() else []
         self.assertEqual(trashed, want["trashed"])
         self.assertEqual(spawned, [["sh", "-c", f"rm -rf {trash}/*"]] if want["trashed"] else [])
         self.assertEqual(sorted(p.name for p in sccache.rglob("entry*")), want["sccache"])
-        self.assertEqual(len(said), 0 if want["said"] is None else 1)
-        for token in want["said"] or []:
-            self.assertIn(token, said[0])
-        self.assertEqual(len(notified), want["notified"])
 
 
 class Cap(unittest.TestCase):

@@ -16,10 +16,11 @@ from codeteam_moved_line import moved_line
 
 def _refusal(team, wo: str, entry: dict, land) -> str | None:
     """Why queue_batch would not land this owed entry (its _still_ready test), or None. A held entry whose members
-    moved is told to cancel and land again; any other held entry, to release it with land-hold or wo-hold --release."""
+    moved is told to cancel and land again; any other held entry, to release it with land-hold --release or
+    wo-hold --release."""
     if entry.get("hold"):
         return (moved_line(team, wo, entry, land, "is held")
-                or f"{wo} is held: release it with land-hold {wo} or wo-hold {wo} --release")
+                or f"{wo} is held: release it with land-hold {wo} --release or wo-hold {wo} --release")
     if entry.get("review") != "land":
         return f"{wo}'s review is {entry.get('review')!r}, not 'land': it waits for its review"
     return None

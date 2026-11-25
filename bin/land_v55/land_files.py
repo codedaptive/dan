@@ -7,6 +7,9 @@ STOPPED_FILE = "v55-stopped.json"
 LANDING_FILE = "v55-landing.json"
 PUBLISHED_FILE = "v55-published.jsonl"
 MOVES_FILE = "v55-moves.json"
+# The prefix of a MOVES_FILE value whose zone was published and has not moved since: "published: <value>". mr moves
+# such a zone only when it is named as the published zone, never as a --move.
+PUBLISHED_MARK = "published: "
 # The review after publish (§9 step 6, R-36): the findings each squash out fixes, {change_id: [finding id, ...]}, closed
 # when that change publishes; and one row per review done, {time, change_id, by}.
 FIXES_FILE = "v55-fixes.json"
@@ -17,4 +20,7 @@ BISECT_FILE = "v55-bisect.jsonl"
 # The landing sets (§17 step 1): {name: {"members": [{"zone", "wo"}, ...] in landing order, "named", "g4"}}, written
 # by the set command and cmd_zit's G4 record, read through zone_set.
 SETS_FILE = "v55-sets.json"
+# In the team's land/ folder under v5.4 and v5.5: one line per load failure, real failure, fix request, run counted as
+# passed and skipped run of validation (SPEC v5.5 Stage 7 steps 1, 4, 5, creator #7311).
+LOAD_FAILURES_FILE = "load-failures.jsonl"
 INTEGRATION_FOLDER = "jj-integration"

@@ -81,15 +81,16 @@ class CollectTests(CollectReaderCase):
 
 
 class BroadcastCollectTests(unittest.TestCase):
-    """Waiting broadcasts (a RULING, or a message to `all` in any case) counted apart from mail (DECISIONS 198), in
-    the moot shape made small: a RULING to all fanned out to a, b and c (a's copy held), a NOTE to ALL for b, and
-    for the orchestrator a RULING 90 minutes old and two REQUESTs 30 and 20 minutes old. Ride-alongs to orc, a and
-    d do not count as waiting, whether alongside real mail or alone; they still count in the window and recent log."""
+    """Waiting broadcasts (messages to `all` in any case) are counted apart from mail: a message to all is fanned
+    out to a, b and c (a's copy held), a NOTE to ALL goes to b, and the orchestrator has three messages aged 90,
+    30 and 20 minutes. Ride-alongs to orc, a and d do not count as waiting, whether alongside real mail or alone;
+    they still count in the window and recent log."""
 
     def setUp(self):
         from codeteam2.deck import collect
         from codeteam2.store import Store
         self.c = collect
+        deck_support.quiet_disk_free(self)
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         state = {key: {"status": "working", "state_since": NOW - 600, "sid": f"sid-{key}"}
@@ -110,12 +111,12 @@ class BroadcastCollectTests(unittest.TestCase):
 
         ride_orc = put(NOW - 6 * HOUR, "REQUEST", "Orc-Tessa", "orc", ride=True)
         ride_a = put(NOW - 5 * HOUR, "REQUEST", "Coord-a", "a", ride=True)
-        ride_d = put(NOW - 5 * HOUR, "RULING", "all", "d", state="held", ride=True)
-        put(NOW - 4 * HOUR, "RULING", "all", "c", state="delivered")
+        ride_d = put(NOW - 5 * HOUR, "NOTE", "all", "d", state="held", ride=True)
+        put(NOW - 4 * HOUR, "NOTE", "all", "c", state="delivered")
         for target, state in (("a", "held"), ("b", "queued"), ("c", "queued")):
-            put(NOW - 3 * HOUR, "RULING", "all", target, state=state)
+            put(NOW - 3 * HOUR, "NOTE", "all", target, state=state)
         put(NOW - 2 * HOUR, "NOTE", "ALL", "b")
-        put(NOW - 90 * MIN, "RULING", "Orc-Tessa", "orc")
+        put(NOW - 90 * MIN, "NOTE", "Orc-Tessa", "orc")
         put(NOW - 30 * MIN, "REQUEST", "Orc-Tessa", "orc")
         put(NOW - 20 * MIN, "REQUEST", "Orc-Tessa", "orc")
         ride_delivered = put(NOW - 10 * MIN, "NOTE", "all", "d", state="delivered", ride=True)
@@ -131,10 +132,10 @@ class BroadcastCollectTests(unittest.TestCase):
             ("queued and held", (m["queued"], m["held"]), (6, 1)),
             ("orc waiting", orc["waiting"], 3),
             ("orc oldest waiting", orc["oldest_waiting_ts"], iso(NOW - 90 * MIN)),
-            ("waiting broadcasts", m.get("broadcasts_waiting"), 5),
-            ("orc broadcasts", orc.get("broadcasts"), 1),
+            ("waiting broadcasts", m.get("broadcasts_waiting"), 4),
+            ("orc broadcasts", orc.get("broadcasts"), 0),
             ("b broadcasts", m["by_target"]["b"].get("broadcasts"), 2),
-            ("orc oldest mail", orc.get("oldest_mail_ts"), iso(NOW - 30 * MIN)),
+            ("orc oldest mail", orc.get("oldest_mail_ts"), iso(NOW - 90 * MIN)),
             ("one real and one ride-along", (a["waiting"], a["held"], a["broadcasts"],
                                              a["oldest_waiting_ts"], a["oldest_mail_ts"]),
              (1, 1, 1, iso(NOW - 3 * HOUR), None)),
@@ -161,10 +162,10 @@ class BroadcastCollectTests(unittest.TestCase):
         rows = [
             ("the team's mail waiting is the total", team["mail_waiting"], 7),
             ("the team's held", team["messages"]["held"], 1),
-            ("the team's broadcasts waiting", team.get("broadcasts_waiting"), 5),
+            ("the team's broadcasts waiting", team.get("broadcasts_waiting"), 4),
             ("orc: waiting, held, oldest waiting", (orc["waiting"], orc["held"], orc["oldest_waiting_s"]),
              (3, 0, 90 * MIN)),
-            ("orc: broadcasts and oldest mail", (orc.get("broadcasts"), orc.get("oldest_mail_s")), (1, 30 * MIN)),
+            ("orc: broadcasts and oldest mail", (orc.get("broadcasts"), orc.get("oldest_mail_s")), (0, 90 * MIN)),
             ("one real and one ride-along: waiting, held", (lane["waiting"], lane["held"]), (1, 1)),
             ("lane: broadcasts and no mail", (lane.get("broadcasts"), lane.get("oldest_mail_s")), (1, None)),
             ("only a ride-along waiting", (sessions["d"]["waiting"], sessions["d"]["held"],
@@ -182,6 +183,7 @@ class TeamMessageTargetTests(unittest.TestCase):
         from codeteam2.store import Store
 
         self.c = collect
+        deck_support.quiet_disk_free(self)
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         root = Path(tmp.name)

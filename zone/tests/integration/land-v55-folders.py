@@ -375,7 +375,7 @@ def test_wo_pull_refuses_workspace_record_before_git(capsys):
         rec = folder_record(team, folder_exists=False)
         with patch.object(cl, "git", side_effect=AssertionError("work started")):
             refuse(lambda: cl.wo_pull(team, rec))
-        assert "w is a v5.5 request folder: wo-pull merges integration into git work order trees only" in capsys.readouterr().err.splitlines()
+        assert "w is a v5.5 request folder: wo-pull merges into git work order trees only" in capsys.readouterr().err.splitlines()
         assert calls == []
 
 

@@ -16,9 +16,13 @@ def cmd_squash(team, a):
     that has no G4 pass (with its origin) on record (_require_g4, SPEC v5.5 §17 step 4); a relabel or rework on the
     same origin needs no new pass. A set member then puts back on their own zones only the partner zone folders left
     on a G4 merge, when their ZIT lock is free (partner_folders_home).
+    The message it writes carries the Doc-Level lines of the commits it replaces (origin..zone/<zone>, read once
+    under the lock), one per document at its highest level (with_doc_levels), so the docs pass still sees them; a
+    rework without -m rewrites the description only when that adds a line, and under history "mr" passes no message
+    and adds no member level (mr remakes the squash from its caller text).
     Each --fixes ID must be an open finding, or for a slow#N ID an open slow-tests follow-up, checked before any jj
-    call (exit 1); the squash or rework records them under its change ID (record_fixes), and its publish closes
-    them."""
+    call (exit 1); the squash or rework records them under its change ID (record_fixes), after the IDs its zone holds
+    from a withdrawn squash, and its publish closes them."""
     host.require_v55("squash", team)
     fixes = _open_fixes(team, a)
     folder = host.existing_zone_folder(team, "squash", a.zone)
@@ -35,27 +39,46 @@ def cmd_squash(team, a):
         zone_set = host.zone_set(team, a.zone)
         _require_g4(team, a.zone, zone_set, folder, cfg)
         host.partner_folders_home(team, a.zone, zone_set, cfg)
+        # On the rework path this range holds the squash out and the work since it, read before rework moves them.
+        # member_descriptions reads it from the history the team keeps (git log under "mr", jj log under "jj").
+        members = host.member_descriptions(team, folder, origin, key, cfg)
         try:
-            if host.codeteam_jj.squash_out(team.repo, folder, origin, key, config=cfg):
-                # A message becomes the squash's description; with nothing to fold, rework then relabels instead
-                # of refusing. Only a non-empty -m is passed: rework refuses "" (it would wipe the description),
-                # and an empty -m already means "no message" on the first-squash path below.
-                relabel = {"message": a.message} if a.message else {}
+            if change := host.codeteam_jj.squash_out(team.repo, folder, origin, key, config=cfg):
+                # A message becomes the squash's description, carrying the members' Doc-Level lines; with nothing
+                # to fold, rework then relabels instead of refusing. Only a non-empty message is passed: rework
+                # refuses "" (it would wipe the description), and an empty -m already means "no message" on the
+                # first-squash path below.
+                relabel = _relabel(a.message, members, folder, change, cfg)
                 verb, made = "rework", host.codeteam_jj.rework(team.repo, folder, origin, key, config=cfg,
                                                           lock=lambda path: host.nullcontext(), **relabel)
             else:
                 verb, made = "squash", host.codeteam_jj.squash(team.repo, folder, origin, key,
-                                                          a.message or f"squash {key}", config=cfg,
+                                                          host.with_doc_levels(a.message or f"squash {key}", members),
+                                                          config=cfg,
                                                           lock=lambda path: host.nullcontext())
         except getattr(host.codeteam_jj, "FoldersOpen", ()) as e:
             folders = e.folders
     if folders is not None:
         host.die(f"squash {a.zone} waits: folders open on its work: {', '.join(folders)}; join them first: "
                  "the squash waits until they have joined and zit has passed", host.GATE)
-    host.record_fixes(team, made.change_id, fixes)
+    host.record_fixes(team, made.change_id, fixes, a.zone)
     print(f"{verb} {made.change_id} {made.commit_id}{' conflicted' if made.conflicted else ''}")
     if made.conflicted:
         host.sys.exit(host.CONFLICT)
+
+
+def _relabel(message: str | None, members: str, folder: Path, change: str, cfg: Path) -> dict:
+    """rework's message keyword: a non-empty -m with the members' Doc-Level lines; without one, the squash's current
+    description with them, only when that adds a line, so a rework with no new level to state relabels nothing. The
+    description is read only when the members name a level. Under history "mr", without -m, nothing: no jj
+    change to read, no member level added (mr remakes the squash from its caller text)."""
+    if message:
+        return {"message": host.with_doc_levels(message, members)}
+    if host.codeteam_jj.history() == "mr" or not host.DOC_LEVEL.search(members):
+        return {}
+    description = host.codeteam_jj._log(folder, change, "description", cfg, None)
+    carried = host.with_doc_levels(description, members)
+    return {"message": carried} if carried != description else {}
 
 
 def _require_g4(team: Team, zone: str, zone_set: dict | None, folder: Path, cfg: Path) -> None:

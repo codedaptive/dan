@@ -61,10 +61,10 @@ class StaleTargetsTests(unittest.TestCase):
         self.tz.stop()
         time.tzset()
 
-    def sweep(self, manifests=None):
+    def sweep(self, manifests=None, have_gb=200.0):
         with contextlib.redirect_stdout(self.output):
             return sweep_stale_targets([self.manifest] if manifests is None else manifests, self.queue,
-                                       self.queued, self.runs, 200.0, now=self.NOW, popen=self.popen)
+                                       self.queued, self.runs, have_gb, now=self.NOW, popen=self.popen)
 
     def test_stale_target_is_removed_despite_fresh_tree_and_cargo_output_stays(self):
         result = self.sweep()

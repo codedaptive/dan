@@ -1,4 +1,5 @@
 ORDER = (
+    "tool_path",
     "path_env",
     "constants",
     "bind_v55",
@@ -12,6 +13,10 @@ ORDER = (
     "save_record",
     "open_records",
     "zone_tool",
+    "security_findings",
+    "hold_security_findings",
+    "raise_security_findings",
+    "file_held_findings",
     "team",
     "v54_unmoved",
     "runner_unmoved",

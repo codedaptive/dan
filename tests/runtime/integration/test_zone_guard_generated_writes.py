@@ -95,6 +95,11 @@ def mr_generated_write_folder(tmp_path):
     pytest.param("untracked", 0, id="untracked"),
     pytest.param("unedited", 2, id="unedited"),
     pytest.param("zone-moved", 2, id="zone-moved"),
+    pytest.param("base-joined", 2, id="base-joined"),
+    pytest.param("base-own", 0, id="base-own"),
+    pytest.param("no-base", 0, id="no-base"),
+    pytest.param("bad-base", 2, id="bad-base"),
+    pytest.param("unnamed-base", 2, id="unnamed-base"),
     pytest.param("partner-merge", 2, id="partner-merge"),
     pytest.param("no-record", 2, id="no-record"),
     pytest.param("jj-team", 2, id="jj-team"),
@@ -105,6 +110,24 @@ def test_pretool_mr_generated_writes(mr_generated_write_folder, scenario, exit_c
         (repo / "zone/schema.json").write_text("zone edit\n")
         git(repo, "add", "zone/schema.json")
         git(repo, "commit", "-m", "zone edit")
+    elif scenario in ("base-joined", "base-own", "no-base", "bad-base", "unnamed-base"):
+        base = git(repo, "rev-parse", "HEAD")
+        (repo / "zone/schema.json").write_text("zone edit\n")
+        git(repo, "add", "zone/schema.json")
+        git(repo, "commit", "-m", "zone edit")
+        boundary = git(repo, "rev-parse", "HEAD")
+        git(request, "rebase", "zone/zone")
+        own_path = "zone/schema.json" if scenario in ("base-own", "bad-base", "unnamed-base") else "notes.txt"
+        (request / own_path).write_text("request edit\n")
+        git(request, "add", own_path)
+        git(request, "commit", "-m", "request edit")
+        git(repo, "update-ref", "refs/heads/zone/zone", base)
+        data = json.loads(record.read_text())
+        if scenario == "no-base":
+            del data["base"]
+        else:
+            data["base"] = {"bad-base": "bad", "unnamed-base": "0" * 40}.get(scenario, boundary)
+        record.write_text(json.dumps(data))
     elif scenario == "partner-merge":
         git(repo, "checkout", "-b", "partner")
         (repo / "zone/schema.json").write_text("partner edit\n")
@@ -175,6 +198,11 @@ def test_pretool_generated_writes(generated_write_folder, edited, tool, path, re
     pytest.param("lone-joined", 0, id="lone-joined"),
     pytest.param("partner-joined", 2, id="partner-joined"),
     pytest.param("lone-rebased-joined", 0, id="lone-rebased-joined"),
+    pytest.param("boundary-sibling", 2, id="boundary-sibling"),
+    pytest.param("boundary-own", 0, id="boundary-own"),
+    pytest.param("bad-boundary-own", 2, id="bad-boundary-own"),
+    pytest.param("null-boundary-own", 2, id="null-boundary-own"),
+    pytest.param("no-boundary-sibling", 0, id="no-boundary-sibling"),
 ])
 def test_pretool_generated_writes_own_ancestry(generated_write_folder, scenario, exit_code):
     home, request, env, jj, record, data = generated_write_folder
@@ -186,8 +214,14 @@ def test_pretool_generated_writes_own_ancestry(generated_write_folder, scenario,
         jj("new", data["base"], partner)
         data.update({"v55_set": "set-one", "partners": ["partner"],
                      "merge_parents": [data["base"], partner]})
+    if scenario in ("boundary-sibling", "no-boundary-sibling", "boundary-own"):
+        (request / "zone/schema.json").write_text("sibling edit\n")
+        jj("commit", "-m", "sibling edit")
+        if scenario != "no-boundary-sibling":
+            data["zone_boundary"] = jj("log", "--no-graph", "-r", "@-", "-T", "commit_id")
     if scenario != "partner-only":
-        own_path = "other/unlisted.txt" if scenario == "partner-joined" else "zone/schema.json"
+        own_path = ("other/unlisted.txt" if scenario in
+                    ("partner-joined", "boundary-sibling", "no-boundary-sibling") else "zone/schema.json")
         (request / own_path).write_text("own edit\n")
         jj("commit", "-m", "own edit")
         own = jj("log", "--no-graph", "-r", "@-", "-T", "commit_id")
@@ -210,6 +244,8 @@ def test_pretool_generated_writes_own_ancestry(generated_write_folder, scenario,
             partner = jj("log", "--no-graph", "-r", "@-", "-T", "commit_id")
             jj("new", own, partner)
             data["merge_parents"] = [own, partner]
+    if scenario in ("bad-boundary-own", "null-boundary-own"):
+        data["zone_boundary"] = "bad" if scenario == "bad-boundary-own" else None
     record.write_text(json.dumps(data))
     path = "other/Generated.swift"
     payload = {"tool_name": "Write", "tool_input": {"file_path": str(request / path)}, "cwd": str(request)}

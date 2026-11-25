@@ -149,11 +149,14 @@ def tick(self):
     # plan skips a session recorded in a subagent's view or with a draft when it picks one to stop, and
     # without queued mail it gets no delivery, so nothing else reads its screen: read it here, before plan,
     # so the record follows the screen and clears when someone goes back to its main conversation or sends
-    # or clears the text (DECISIONS 104). When plan delivers to it, deliver reads the screen again in the
-    # same tick.
+    # or clears the text (DECISIONS 104). A session with a pending stop (its /exit not yet confirmed) is read
+    # too: herdr can show it working rather than blocked, and then plan never schedules confirm_exit, so its
+    # exit dialog is answered by this read (screen_hold). When plan delivers to it, deliver reads the screen
+    # again in the same tick.
     for k, s in sessions.items():
         rec = st.get(k, {})
-        if status.get(k) != "absent" and (rec.get("view") or rec.get("draft_since")):
+        if status.get(k) != "absent" and (rec.get("view") or rec.get("draft_since")
+                                          or rec.get("stopping_at") and not rec.get("exit_confirmed")):
             try:
                 self.screen_hold(s, st)
             except HerdrError as e:
@@ -179,8 +182,9 @@ def tick(self):
                 keep_awake=getattr(self.team, "keep_awake", lambda: set())(), between_turns=between)
     if (self.team.dir / "down").exists() or getattr(self.team, "halted", lambda: False)():
         # `codeteam2 down` is ending the team (the loop prompted a lane in the same second down sent it
-        # /exit: plugin smoke run, 2026-10-25), or the user halted it (team/HALTED): start and type
-        # nothing. Mail is still taken in and patrol still records; nothing reaches a session.
+        # /exit: plugin smoke run, 2026-10-25), or the user halted it (team/HALTED): start, prompt and stop
+        # nothing. Claude's exit question is still answered (confirm_exit; the screen pass above answers it
+        # too) and alerts still go. Mail is still taken in and patrol still records; no mail reaches a session.
         acts = [a for a in acts if a[0] in ("confirm_exit", "alert")]
     waited = 0
     for a in acts:
