@@ -9,7 +9,8 @@ def _read_squash(zone_folder, squash_id, config, run):
                      config, run)
     fields = line.split()
     if len(fields) != 3 or fields[2] not in ("conflicted", "clean"):
-        # jj squash has already moved the zone's changes into squash_id (and, for a new squash, the zone bookmark
-        # back to origin, jj-trial-2.log S8), so the error names the commit that now holds them.
+        # squash_id already holds the zone's changes. For a new squash they are folded copies: the zone bookmark and
+        # the zone's own commits are untouched. For a rework they are the zone's own commits, folded in, and the zone
+        # bookmark is already on squash_id.
         raise host.JjError(f"cannot read the squash from {line!r}; the zone's changes were left in {squash_id}")
     return host.Squash(fields[0], fields[1], fields[2] == "conflicted")
