@@ -1,19 +1,14 @@
-"""The stale-target sweep with free space unknown, on a real temporary tree."""
+"""The stale-target sweep with free space unknown, on a real temporary tree found by the real order_trees."""
 import contextlib
 import io
 import os
 from pathlib import Path
-import sys
 import tempfile
 import time
-from types import ModuleType
 import unittest
 from unittest.mock import Mock, patch
 
-tree_module = ModuleType("codeteam_order_trees")
-tree_module.order_trees = Mock()
-with patch.dict(sys.modules, {"codeteam_order_trees": tree_module}):
-    from codeteam_stale_target import sweep_stale_targets
+from codeteam_stale_target import sweep_stale_targets
 
 
 class StaleTargetsDiskTests(unittest.TestCase):
@@ -31,6 +26,7 @@ class StaleTargetsDiskTests(unittest.TestCase):
         deps.mkdir(parents=True)
         (deps / "artifact").write_text("old")
         (self.tree / "cargo-target").mkdir()
+        (self.tree / ".git").mkdir()
         for path in (deps / "artifact", deps, self.target / "debug", self.target):
             os.utime(path, (self.OLD, self.OLD))
         self.manifest = base / "demo.toml"
@@ -38,7 +34,6 @@ class StaleTargetsDiskTests(unittest.TestCase):
         self.queue = base / "queue"
         self.queue.mkdir()
         self.popen = Mock()
-        tree_module.order_trees.return_value = {self.tree}
         tz = patch.dict(os.environ, {"TZ": "UTC"})
         tz.start()
         time.tzset()

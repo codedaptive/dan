@@ -1,6 +1,6 @@
-"""ran_seconds: how long a landing step's tests ran, from zone-tool's output, waits excluded (R-26).
+"""ran_seconds: how long a landing step's tests ran, from zone-tool's output, waits excluded (R-35).
 
-R-26 limits a landing's tests by their run time, not their waiting time. A step's wall-clock seconds include every
+R-35 limits a landing's tests by their run time, not their waiting time. A step's wall-clock seconds include every
 wait before its zone-tool jobs ran: the build queue, and any lock a team's test command takes before it submits a
 job (Tessera's lockf serializes the steps started together, slow#2). zone-tool prints each queue job's own run time
 on the line just before that job's summary (print_done), so the sum of those is the step's run, which includes any

@@ -125,7 +125,7 @@ def queue_batch(team, paths: list[Path], land) -> bool:
     items = [(path, json.loads(path.read_text())) for path in paths]
     run = {}
     label = ", ".join(wo for _, entry in items for wo, _ in land.entry_members(entry))
-    with land.stage_admit("Stage 2", f"integration step of {label}"):
+    with land.stage_admit("Stage 2", f"integration step of {label}", team=str(team.manifest)):
         passed, kept = _tested(team, land, items, run)
         if not kept:
             return not run.get("checkout_failed")

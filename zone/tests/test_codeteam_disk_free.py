@@ -1,28 +1,8 @@
 import subprocess
-from types import SimpleNamespace
 
 import pytest
 
-import codeteam_disk_free
 from codeteam_disk_free import disk_free_gib
-
-
-@pytest.fixture
-def fake_run(monkeypatch):
-    """Installs a fake subprocess.run that answers (returncode, stdout) or raises error; the installer returns the argv list."""
-    calls = []
-
-    def install(returncode, stdout, error=None):
-        def run(argv, *args, **kwargs):
-            calls.append(argv)
-            if error is not None:
-                raise error
-            return SimpleNamespace(returncode=returncode, stdout=stdout)
-
-        monkeypatch.setattr(codeteam_disk_free.subprocess, "run", run)
-        return calls
-
-    return install
 
 
 @pytest.mark.parametrize(

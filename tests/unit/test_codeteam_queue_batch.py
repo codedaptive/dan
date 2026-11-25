@@ -140,6 +140,23 @@ def fixture(tmp_path):
                            landed=landed, runs=runs, state=state)
 
 
+# The batch's stage record names its own team; that another team's record leaves this queue unwaited is land's
+# running_batch_wos, proved by its running-other-team row (tests/unit/land-v55-queue-says-why.py).
+@pytest.mark.parametrize("other_team", [False, True], ids=["this-team", "other-team-manifest"])
+def test_queue_batch_stage_admission_team(fixture, other_team):
+    f = fixture
+    if other_team:
+        f.team.manifest = f.team.manifest.with_name("other-team.toml")
+    f.land.stage_admit = Mock(side_effect=lambda *args, **kwargs: contextlib.nullcontext())
+
+    assert queue_batch(f.team, f.paths, f.land) is True
+    f.land.stage_admit.assert_called_once()
+    args, kwargs = f.land.stage_admit.call_args
+    assert args == ("Stage 2", "integration step of a, a2, b")
+    assert kwargs.get("team") == str(f.team.manifest)
+    assert "holds" not in kwargs
+
+
 def test_whole_batch_passes_and_saves_rows_before_landing_in_order(fixture):
     f = fixture
     f.records["a"]["stage2_tests_s"] = 1200.0
