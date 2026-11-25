@@ -66,9 +66,9 @@ def test_batch_publication_preserves_other_approval_of_member_zone(tmp_path, mon
     cl = importlib.import_module("land-v55-setup").load_entry("cl_batch_approval", env={"SSH_AUTH_SOCK": "/tmp/test-agent.sock"})
     team = SimpleNamespace(dir=tmp_path, m={"base": "main"}, integration="integration")
     approvals = tmp_path / "approvals"
-    approvals.mkdir()
-    (approvals / "A1.json").write_text(json.dumps({"commit_id": "A1", "zone": "app", "how": "review"}))
-    (approvals / "A2.json").write_text(json.dumps({"commit_id": "A2", "zone": "app", "how": "waiting"}))
+    cl.save_approval(team, "app", "A1", "review", None)
+    cl.save_approval(team, "app", "A2", "review", "A1")
+    assert not (approvals / "A1.json").exists()
     rec = {"base": "BASE", "time": "TIME", "batch": [
         {"change_id": "A", "zone": "app", "position": "P1", "commit": "A1"}]}
     monkeypatch.setattr(cl.codeteam_jj, "publish", Mock(return_value="TARGET"))
@@ -78,10 +78,9 @@ def test_batch_publication_preserves_other_approval_of_member_zone(tmp_path, mon
 
     cl.publish_batch(team, rec, tmp_path, tmp_path)
 
-    assert json.loads((approvals / "A1.json").read_text()) == {
-        "commit_id": "A1", "zone": "app", "how": "review", "published": True}
-    assert json.loads((approvals / "A2.json").read_text()) == {
-        "commit_id": "A2", "zone": "app", "how": "waiting"}
+    approval = json.loads((approvals / "A2.json").read_text())
+    assert approval["commit_id"] == "A2"
+    assert approval.get("published") is None
 
 
 if __name__ == "__main__":
