@@ -11,7 +11,7 @@ def publish_landing(team: Team, change: str, rec: dict, folder: Path, cfg: Path,
     in LANDING_FILE with integration on the landed merge and base unmoved, or already on that merge when only the
     read-back after the move failed: `land-verdict <change> pass` retries the publish (when base had moved, it takes
     the refused path above) and `land-verdict <change> fail` puts integration back on the record's base.
-    Published, the zone's approval is marked published (mark_approval_published), so its next squash needs its own,
+    Published, this squash's approval is marked published (mark_approval_published), so its next squash needs its own,
     and the change's PUBLISHED_FILE row names the commit base moved to and the integration commit its own land made
     (`landed`, the record's position): a batch's members share the commit and keep their own lands, which
     bisect_blame searches. Then §9 follows: the findings and slow-tests follow-ups the change fixes are closed, then
@@ -38,7 +38,7 @@ def publish_landing(team: Team, change: str, rec: dict, folder: Path, cfg: Path,
         host.die(f"publish refused: {e}; integration reset to {e.position}; once the orchestrator accepts the moved "
                  f"{base} (accept-positions), land it again from G6: land-change {rec['change_id']}", host.GATE)
     host.record_positions(team, {base_ref: target}, "publish")
-    host.mark_approval_published(team, rec["zone"])
+    host.mark_approval_published(team, rec["zone"], rec["commit"])
     row = {"time": host.now(), "commit": target, "change_id": rec["change_id"], "zone": rec["zone"],
            "landed": rec["position"]}
     if "no_build" in rec:
