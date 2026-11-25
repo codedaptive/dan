@@ -12,38 +12,56 @@ setup = importlib.import_module("land-v55-setup")
 cl = setup.load_entry("cl_v55_cmd_zit")
 
 
-def test_zit_widens_zone_folder_under_lock_before_put(monkeypatch, capsys):
-    team = SimpleNamespace(repo=Path("repo"))
+@pytest.mark.parametrize("owns, glob_files, added, narrow_calls", [
+    (["tests/x/integration/test_*"], ["tests/x/integration/test_a.py"], ("tests/x/integration/test_a.py",),
+     [call.jj(["sparse", "set", "--remove", "tests/x/integration/test_a.py"],
+              Path("zone-folder"), Path("config"), None)]),
+    (["tests/x/integration"], [], (), []),
+])
+def test_zit_widens_zone_folder_under_lock_before_put(monkeypatch, capsys, owns, glob_files, added, narrow_calls):
+    team = SimpleNamespace(repo=Path("repo"), zones={"z": owns})
     folder = Path("zone-folder")
     cfg = Path("config")
     paths = ["crates/app", "Cargo.toml", "Makefile"]
     events = Mock()
     lock = MagicMock()
     events.attach_mock(lock, "lock")
-    widen = Mock(return_value=())
+    widen = Mock(side_effect=[(), added])
     put = Mock()
+    run = Mock(return_value=True)
+
+    def jj(args, *rest):
+        if args[:2] == ["file", "list"]:
+            return SimpleNamespace(stdout="tests/x/integration/test_a.py\ntests/x/integration/other.py\n"
+                                          "tests/x/integration/sub/test_b.py\ntests/y/test_c.py\n")
+
+    jj_command = Mock(side_effect=jj)
     events.attach_mock(widen, "widen")
     events.attach_mock(put, "put")
+    events.attach_mock(run, "run")
+    events.attach_mock(jj_command, "jj")
     monkeypatch.setattr(cl, "require_v55", Mock())
     monkeypatch.setattr(cl, "existing_zone_folder", Mock(return_value=folder))
     monkeypatch.setattr(cl, "zone_set", Mock(return_value=None))  # the zone is in no landing set
     monkeypatch.setattr(cl, "jj_config", Mock(return_value=cfg))
     zone_paths = Mock(return_value=paths)
     monkeypatch.setattr(cl, "zone_folder_paths", zone_paths)
-    monkeypatch.setattr(cl, "zit_passes", Mock(return_value=True))
+    monkeypatch.setattr(cl, "zit_passes", run)
     monkeypatch.setattr(cl, "remove_joined", Mock())
     monkeypatch.setattr(cl.codeteam_jj, "zit_lock", Mock(return_value=lock))
     monkeypatch.setattr(cl.codeteam_jj, "widen_folder", widen, raising=False)
     monkeypatch.setattr(cl.codeteam_jj, "put_folder_on", put)
+    monkeypatch.setattr(cl.codeteam_jj, "_jj", jj_command)
 
     cl.cmd_zit(team, SimpleNamespace(zone="z"))
 
     assert capsys.readouterr() == ("zit z: PASS\n", "")
     zone_paths.assert_called_once_with(team, "z")
-    widen.assert_called_once_with(folder, paths, config=cfg)
-    put.assert_called_once_with(folder, "zone/z", config=cfg)
-    assert events.mock_calls == [call.lock.__enter__(), call.widen(folder, paths, config=cfg),
-                                 call.put(folder, "zone/z", config=cfg), call.lock.__exit__(None, None, None)]
+    calls = [event for event in events.mock_calls if event[0] != "jj" or event.args[0][:2] != ["file", "list"]]
+    assert calls == [call.lock.__enter__(), call.widen(folder, paths, config=cfg),
+                     call.put(folder, "zone/z", config=cfg),
+                     *([call.widen(folder, glob_files, config=cfg)] if glob_files else []),
+                     call.run(team, folder, "z"), *narrow_calls, call.lock.__exit__(None, None, None)]
 
 
 if __name__ == "__main__":
