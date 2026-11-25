@@ -14,7 +14,8 @@ cl = setup.load_entry("cl_v55_cmd_zit")
 
 @pytest.mark.parametrize("owns, glob_files, added, narrow_calls", [
     (["tests/x/integration/test_*"], ["tests/x/integration/test_a.py"], ("tests/x/integration/test_a.py",),
-     [call.jj(["sparse", "set", "--remove", "tests/x/integration/test_a.py"], Path("zone-folder"), Path("config"), None)]),
+     [call.jj(["sparse", "set", "--remove", "tests/x/integration/test_a.py"],
+              Path("zone-folder"), Path("config"), None)]),
     (["tests/x/integration"], [], (), []),
 ])
 def test_zit_widens_zone_folder_under_lock_before_put(monkeypatch, capsys, owns, glob_files, added, narrow_calls):
@@ -28,6 +29,7 @@ def test_zit_widens_zone_folder_under_lock_before_put(monkeypatch, capsys, owns,
     widen = Mock(side_effect=[(), added])
     put = Mock()
     run = Mock(return_value=True)
+
     def jj(args, *rest):
         if args[:2] == ["file", "list"]:
             return SimpleNamespace(stdout="tests/x/integration/test_a.py\ntests/x/integration/other.py\n"
