@@ -6,10 +6,15 @@ host: object  # bin/codeteam-land's namespace, set by land_v55.bind before this 
 def cmd_zit(team, a):
     """Run the zone's integration tests in its folder on the zone's newest commit, holding the zone's ZIT lock so no
     join moves the zone meanwhile (SPEC v5.5 §6, §5.4). The folder is first widened to the zone's paths, its deps' and
-    root_files, so a folder made under an older manifest builds. A zone in a landing set runs them on the merge with
-    its partner zones instead (_zit_on_merge, SPEC v5.5 §17 step 4), and its pass is recorded for the set unless the
-    set has ended meanwhile (_record_g4). On a pass it removes any of the zone's joined
-    request folders whose removal at join failed (remove_joined). Exit 0 pass, 3 fail."""
+    root_files, so a folder made under an older manifest builds. For the run only it is also widened with the literal
+    directory of each of the zone's own owns globs (owns_glob_dirs): the zone's paths list a glob's matches in the main
+    checkout, so an owned test a joined request added on the zone's tip is in that directory but not in the folder
+    until then. After the run, pass or fail, the folder loses exactly the paths that widen added (_narrow), so join
+    and squash see the zone folder as before. Under history "mr" widen_folder ignores the paths (it runs `mr folder
+    refresh`). A zone in a landing set runs them on the merge with its partner zones instead (_zit_on_merge, SPEC
+    v5.5 §17 step 4), and its pass is recorded for the set unless the set has ended meanwhile (_record_g4). On a pass
+    it removes any of the zone's joined request folders whose removal at join failed (remove_joined). Exit 0 pass, 3
+    fail."""
     host.require_v55("zit", team)
     folder = host.existing_zone_folder(team, "zit", a.zone)
     cfg = host.jj_config(team)
@@ -21,7 +26,11 @@ def cmd_zit(team, a):
             passed = _zit_on_merge(team, folder, a.zone, zone_set, cfg)
         else:
             host.codeteam_jj.put_folder_on(folder, key, config=cfg)
-            passed = host.zit_passes(team, folder, a.zone)
+            added = host.codeteam_jj.widen_folder(folder, host.owns_glob_dirs(team.zones.get(a.zone, [])), config=cfg)
+            try:
+                passed = host.zit_passes(team, folder, a.zone)
+            finally:
+                _narrow(folder, added, cfg)
         if not passed:
             print(f"zit {a.zone}: FAIL")
             host.sys.exit(host.GATE)
@@ -30,15 +39,17 @@ def cmd_zit(team, a):
 
 
 def _zit_on_merge(team: Team, folder: Path, zone: str, zone_set: dict, cfg: Path) -> bool:
-    """G4 for a landing set member: widen the folder with each partner zone's paths, put it on a new merge of the
-    zone's and each partner's newest commit, and run the ZITs there. Afterwards, pass or fail, the folder goes back on
+    """G4 for a landing set member: widen the folder with each partner zone's paths and the literal directories of the
+    zone's own owns globs (owns_glob_dirs, for the reason cmd_zit gives), put it on a new merge of the zone's and each
+    partner's newest commit, and run the ZITs there. Afterwards, pass or fail, the folder goes back on
     the zone alone and loses the paths this widen added (paths the zone's own folder already had stay), so the next
     request's join and the zone's squash see the zone folder as before. On a pass the commits the run used, the
     partners' trees and the zone's origin go in the set's "g4" record (_record_g4), which squash checks the partners'
     trees and the origin against."""
     partners = zone_set["partners"]
     added = host.codeteam_jj.widen_folder(
-        folder, [path for partner in partners for path in host.zone_folder_paths(team, partner)], config=cfg)
+        folder, [*(path for partner in partners for path in host.zone_folder_paths(team, partner)),
+                 *host.owns_glob_dirs(team.zones.get(zone, []))], config=cfg)
     try:
         # Read once and merged by commit ID, so the record names exactly the commits the ZITs ran on even when a
         # partner zone moves during the run.
@@ -51,12 +62,17 @@ def _zit_on_merge(team: Team, folder: Path, zone: str, zone_set: dict, cfg: Path
         passed = host.zit_passes(team, folder, zone)
     finally:
         host.codeteam_jj.put_folder_on(folder, f"zone/{zone}", config=cfg)
-        if added:
-            host.codeteam_jj._jj(["sparse", "set", *(arg for path in added for arg in ("--remove", path))], folder,
-                                 cfg, None)
+        _narrow(folder, added, cfg)
     if passed:
         _record_g4(team, zone_set["name"], zone, commits, trees, origin)
     return passed
+
+
+def _narrow(folder: Path, added: tuple[str, ...], cfg: Path) -> None:
+    """Remove from the folder's sparse set exactly the paths a widen added (none: nothing runs)."""
+    if added:
+        host.codeteam_jj._jj(["sparse", "set", *(arg for path in added for arg in ("--remove", path))], folder, cfg,
+                             None)
 
 
 def _record_g4(team: Team, name: str, zone: str, commits: dict, trees: dict, origin: str) -> None:

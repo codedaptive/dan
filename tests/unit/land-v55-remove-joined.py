@@ -21,6 +21,7 @@ class FakeTeam:
     wo = cl.Team.wo
     save_wo = cl.Team.save_wo
     v55 = True
+    zones = {}
 
     def __init__(self, root):
         self.dir = root
