@@ -21,6 +21,7 @@ from ..patrol_landing import patrol_landing  # noqa: F401
 from ..patrol_squash_held import patrol_squash_held  # noqa: F401
 from ..patrol_stalled_waits import patrol_stalled_waits  # noqa: F401
 from ..queue_refusals import queue_refusals  # noqa: F401
+from ..staged_trees import staged_trees  # noqa: F401
 from ..team_idle import team_idle  # noqa: F401
 from ..work_order_records import work_order_records  # noqa: F401
 from .constants import TEXT, WAKES  # noqa: F401

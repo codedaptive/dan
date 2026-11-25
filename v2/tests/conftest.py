@@ -448,6 +448,21 @@ def real_store():
 
 
 @pytest.fixture
+def land_records(tmp_path):
+    land = tmp_path / "land"
+    for folder in ("wo", "queue"):
+        (land / folder).mkdir(parents=True)
+
+    def write_record(path, content):
+        if isinstance(content, bytes):
+            (land / path).write_bytes(content)
+        else:
+            (land / path).write_text(content)
+
+    return land, write_record
+
+
+@pytest.fixture
 def exit_dialog_setup():
     from codeteam2.scheduler import Runtime
 
@@ -682,3 +697,57 @@ def squash_held_test_no_send_back_line(zone, cid, stamp):
     return (f"{zone}: SQUASH HELD {cid}, out and not approved, untouched since {rendered}: "
             "waits on Kong's review (no approval or send-back recorded). Find out why; "
             "codeteam does not ask again.")
+
+
+@pytest.fixture
+def stalled_staged_case(tmp_path, request):
+    stage, ids, tree_name = request.param
+    root = tmp_path / "team"
+    tree = root / "wo" / "alpha" / tree_name
+    tree.parent.mkdir(parents=True)
+    lane_dir = root / "workcrews" / "alpha"
+    lane_dir.mkdir(parents=True)
+    (lane_dir / ".ledger.md").write_text(f"repair · {stage} · {ids}\n")
+    land_dir = root / "land"
+    land_dir.mkdir()
+    team = SimpleNamespace(root=root, m={"land": {"enabled": True}},
+                           lane_dir=lambda name: root / "workcrews" / name, repo=tmp_path / "repo")
+    now = 1_800_000_000
+    date = f"@{now - 120 * 60}"
+    with isolated_git(tree):
+        env = dict(os.environ, GIT_AUTHOR_DATE=date, GIT_COMMITTER_DATE=date)
+        subprocess.run(["git", "-C", str(tree), "commit", "-q", "--allow-empty", "-m", "base"],
+                       env=env, check=True)
+        base = subprocess.run(["git", "-C", str(tree), "rev-parse", "HEAD"],
+                              capture_output=True, text=True, check=True).stdout.strip()
+        subprocess.run(["git", "-C", str(tree), "commit", "-q", "--allow-empty", "-m", "work"],
+                       env=env, check=True)
+        yield SimpleNamespace(team=team, land_dir=land_dir, now=now,
+                              record={"tree": str(tree), "zone": "alpha", "wo": "repair", "base": base})
+
+
+@pytest.fixture
+def staged_wait_case(tmp_path, request, monkeypatch):
+    from codeteam2.team import v1
+
+    zone, wo, ledgers = request.param
+    root = tmp_path / "team"
+    tree = root / "wo" / zone / wo
+    tree.parent.mkdir(parents=True)
+    (root / "land" / "wo").mkdir(parents=True)
+    for lane, text in ledgers.items():
+        directory = root / "workcrews" / lane
+        directory.mkdir(parents=True)
+        (directory / ".ledger.md").write_text(text)
+    team = SimpleNamespace(root=root, m={"land": {"enabled": True}},
+                           lane_dir=lambda name: root / "workcrews" / name, repo=tmp_path / "repo")
+    now = 1_800_000_000
+    old = now - 12 * 3600
+    monkeypatch.setattr(v1, "_CWDS", None)
+    with isolated_git(tree):
+        env = dict(os.environ, GIT_AUTHOR_DATE=f"@{old}", GIT_COMMITTER_DATE=f"@{old}")
+        subprocess.run(["git", "-C", str(tree), "commit", "-q", "--allow-empty", "-m", "work"],
+                       env=env, check=True)
+        os.utime(tree / ".git", (old, old))
+        yield SimpleNamespace(team=team, lanes={lane: {} for lane in ledgers}, now=now,
+                              record={"tree": str(tree), "zone": zone, "wo": wo})

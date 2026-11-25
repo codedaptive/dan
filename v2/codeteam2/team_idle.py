@@ -18,26 +18,37 @@ def _open_work(land_dir, held=frozenset()):
     """(work orders open and not queued, queued landings held by land-hold), from the landing tool's records. The
     landing tool's own docs- and revert- work orders are left out, as stalled_work_orders does, and so is a work order
     whose zone the user holds (team/held/<lane>, D580): that lane is stopped on purpose. A held landing still counts:
-    the landing tool runs it, not the lane."""
+    the landing tool runs it, not the lane. A wo record that cannot be parsed as an object counts as an open work order
+    with no zone, and a queue entry like that is not a hold."""
     land = Path(land_dir)
     orders = 0
-    for f in land.glob("wo/*.json"):
+    for f in sorted(land.glob("wo/*.json")):
         if f.name.endswith((".landed.json", ".retired.json")):
             continue
         try:
-            rec = json.loads(f.read_text())
-        except (OSError, ValueError):
+            rec = _object(f.read_bytes())
+        except OSError:
             continue
         if (not rec.get("queued") and rec.get("zone") not in held
                 and not str(rec.get("wo", f.stem)).startswith(("docs-", "revert-"))):
             orders += 1
     holds = 0
-    for f in land.glob("queue/*.json"):
+    for f in sorted(land.glob("queue/*.json")):
         try:
-            holds += bool(json.loads(f.read_text()).get("hold"))
-        except (OSError, ValueError):
+            holds += bool(_object(f.read_bytes()).get("hold"))
+        except OSError:
             continue
     return orders, holds
+
+
+def _object(data):
+    """The JSON object in a record file's bytes, or an empty one when they cannot be decoded, are not JSON or are not
+    an object."""
+    try:
+        rec = json.loads(data)
+    except ValueError:
+        return {}
+    return rec if isinstance(rec, dict) else {}
 
 
 def team_idle(status, st, now, land_dir, idle_min=IDLE_MIN, held=frozenset()):

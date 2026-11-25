@@ -177,8 +177,8 @@ def test_evidence_named_target_waiting_itself_is_not_stalled(target):
 
 
 def test_evidence_ledger_waiter_is_not_named_as_stalled_target():
-    lines = stalled_waits(RECORDS, {"A": "waits for B", "B": "waits for elsewhere"}, [],
-                          lambda rec: (False, NOW - 5 * 3600, NOW - 5 * 3600), NOW)
+    lines = stalled_waits(RECORDS, {"A": "waits for B"}, [],
+                          lambda rec: (False, NOW - 5 * 3600, NOW - 5 * 3600), NOW, staged=frozenset({"B"}))
 
     assert lines == []
 

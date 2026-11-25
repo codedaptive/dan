@@ -5,7 +5,8 @@ ZUTs (the unit group): TeamIdleTest and PatrolHeldTeamIdleTest run team_idle alo
 folder and sessions that are plain dicts.
 ZIT (integration_only, the integration group; codeteam-jj Nagatha via #4510, D522): TeamIdleRecordTest joins
 team_idle with patrol.record's dedup.
-How patrol carries the line (Runtime.patrol, patrol.findings) is in test_team_idle_patrol.py."""
+How patrol carries the line (Runtime.patrol, patrol.findings) is in test_team_idle_patrol.py; land records that are not
+JSON objects, in test_team_idle_records.py."""
 import json
 import sys
 import tempfile

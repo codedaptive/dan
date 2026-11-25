@@ -103,10 +103,10 @@ def _idle(q: _Q, now: float, hours: float) -> bool:
 
 
 def _named_stalled(by_wo: Mapping[str, Mapping], waits: Mapping[str, str], quiet: _Quiet, now: float,
-                   skip: frozenset, hours: float) -> dict[str, set[str]]:
+                   skip: frozenset, hours: float, staged: frozenset) -> dict[str, set[str]]:
     """target wo -> the ledger rows and held records naming it, for each named target that waits on nothing itself
-    (not a ledger waiter, held or queued), is not skipped and is _idle."""
-    waiting = set(waits) | {wo for wo, r in by_wo.items() if r.get("held") or r.get("queued")}
+    (staged: its tree is staged; held; or queued), is not skipped and is _idle."""
+    waiting = staged | {wo for wo, r in by_wo.items() if r.get("held") or r.get("queued")}
     out: dict[str, set[str]] = {}
     for target, waiters in _named_waits(by_wo, waits).items():
         rec = by_wo[target]
@@ -126,15 +126,16 @@ def _line(rec: Mapping, waiters: set[str], hours: float) -> str:
 
 def stalled_waits(records: Iterable[Mapping], waits: Mapping[str, str],
                   sets: Iterable[tuple[Iterable[str], float, Iterable[str]]], quiet: _Quiet, now: float, *,
-                  skip: frozenset = frozenset(), hours: float = STALLED_WAIT_H) -> list[str]:
+                  skip: frozenset = frozenset(), hours: float = STALLED_WAIT_H,
+                  staged: frozenset = frozenset()) -> list[str]:
     """One line per open work order that others wait for (a ledger row in `waits`, a held record's reason, or the
     ready members of its --with set; `sets` holds (members, requested, the members that owe rework)) and that has
-    been quiet for `hours`. A target that waits itself (a ledger waiter, a held or a queued record) is not judged:
-    its own wait is followed instead (a set member that owes rework is judged even when held). quiet(rec) gives
+    been quiet for `hours`. A target that waits itself (in `staged`, the work orders whose tree a waiting ledger row
+    stages; a held or a queued record) is not judged: its own wait is followed instead (a set member that owes rework
+    is judged even when held). A ledger row's name alone excuses nothing; `waits` only names targets. quiet(rec) gives
     (someone inside, last activity, last commit or None when unknown), or None when the record is not judged at all;
     it is called at most once per record. A named target is stalled when nobody is inside and its last activity is
-    `hours` old, whatever its commit.
-    The line carries no changing number, so patrol.record reports it once."""
+    `hours` old, whatever its commit. The line carries no changing number, so patrol.record reports it once."""
     by_wo = {r["wo"]: r for r in records}
     cache: dict[str, _Q] = {}
 
@@ -143,7 +144,7 @@ def stalled_waits(records: Iterable[Mapping], waits: Mapping[str, str],
             cache[rec["wo"]] = quiet(rec)
         return cache[rec["wo"]]
 
-    found = _named_stalled(by_wo, waits, once, now, skip, hours)
+    found = _named_stalled(by_wo, waits, once, now, skip, hours, staged)
     for target, waiters in _set_waits(by_wo, sets, once, now, skip, hours).items():
         found.setdefault(target, set()).update(waiters)
     return [_line(by_wo[target], found[target], hours) for target in sorted(found)]

@@ -9,6 +9,7 @@ from collections.abc import Callable, Iterable, Mapping
 from pathlib import Path
 from typing import Any, Protocol
 
+from .staged_trees import staged_trees
 from .stalled_waits import stalled_waits
 
 
@@ -114,7 +115,8 @@ def patrol_stalled_waits(t: _Team, lanes: Mapping[str, Any], records: Iterable[M
                          landing: Iterable[str], now: float) -> list[str]:
     """stalled_waits' lines for a team that lands with codeteam-land; [] for any other team, or when the check fails.
     records: the open work-order records read this round; held: the lanes the user holds; landing: work orders a
-    live land names."""
+    live land names. It passes the ledger rows as names, and as `staged` the records whose tree a waiting row of
+    their own lane stages (staged_trees)."""
     from .team import v1
     try:
         land = t.root / "land"
@@ -122,6 +124,8 @@ def patrol_stalled_waits(t: _Team, lanes: Mapping[str, Any], records: Iterable[M
             return []
         records = [r for r in records if r["zone"] not in held]
         sets = _sets(land, {r["wo"] for r in records})
-        return stalled_waits(records, _waits(v1, t, lanes, held), sets, _quiet(v1), now, skip=frozenset(landing))
+        trees = staged_trees(v1, t, lanes, held)
+        return stalled_waits(records, _waits(v1, t, lanes, held), sets, _quiet(v1), now, skip=frozenset(landing),
+                             staged=frozenset(r["wo"] for r in records if Path(r["tree"]) in trees))
     except Exception:      # a patrol never fails on one check
         return []
