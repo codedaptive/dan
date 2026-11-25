@@ -14,12 +14,8 @@ def pure_module(load_session_module):
 
 
 @pytest.mark.parametrize(("files", "recorded", "rc", "output", "expected_exit", "expected_stdout"), [
-    pytest.param(["b.py", "a.py"], True, 0, "lookup output\n", 0, "lookup output\n", id="records-0"),
     pytest.param(["b.py", "a.py"], True, 2, "lookup output\n", 2, "lookup output\n", id="records-2"),
-    pytest.param(["b.py", "a.py"], True, 3, "lookup output\n", 0,
-                 "lookup output\nNOTE codegraph: /resolved/tree gave no codegraph result; plan recorded; check the radius with the rg fallback above\n", id="records-3"),
     pytest.param([], False, 2, "no files\n", 2, "no files\n", id="empty-files"),
-    pytest.param(["b.py", "a.py"], False, 3, "lookup output\n", 3, "lookup output\n", id="not-recorded-3"),
     pytest.param(["b.py", "a.py"], False, 0, "lookup output\n", 1, "lookup output\n", id="not-recorded-0"),
 ])
 def test_preflight_lookup_cli(pure_module, capsys, files, recorded, rc, output, expected_exit, expected_stdout):

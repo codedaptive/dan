@@ -14,7 +14,8 @@ def command_words(words):
     `envs` the variables assigned in front of the program (env's included); `cwd` the folder an `env -C D` or
     `sudo -D D` runs it in, relative to the part's folder, as written (its variables unexpanded; sudo -i's login
     folder is `$HOME`, sudo -R's chroot `$CHROOT`), or None when there is none; `lines` the command lines an
-    `env -S LINE` splits into a command or `sudo -s`/`-i` hands to a shell (strip_prefix's " split" line, and its
+    `env -S LINE` splits into a command, `sudo -s`/`-i` or a shell's -c (bash, su...) hands to a shell, or a runner
+    (xargs, find -exec...) runs (strip_prefix's " split" line, and its
     " shell" line, the words read raw, when that differs)."""
     found, rest = strip_prefix(words)
     envs = {key: value for key, value in found.items() if not key.startswith(" ")}

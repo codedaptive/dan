@@ -18,6 +18,8 @@ pytestmark = pytest.mark.skipif(
 ROOT = Path(__file__).resolve().parents[3]
 isolated_env = setup.isolated_env
 cl = setup.load_entry("cl_g7_rit_env", run=None, env=isolated_env(ROOT / "unused-home"), clear=True, register=True)
+# g7_commands' guide line for failures naming no place, printed after every step list.
+PLACELESS = cl.g7_commands.__globals__["_PLACELESS_GUIDE"]
 
 
 @pytest.fixture
@@ -89,7 +91,8 @@ def test_g7_prints_commands_verbatim_between_markers(commands):
                        "--- end of G7 step 1 ---",
                        "--- G7 step 2 of 2: rits sync (crates/app/tests/sync) ---",
                        "( export GROUP=integration CODETEAM_TEST_GROUP=integration; export CODETEAM_RIT_SELECTOR=rit_; make --no-print-directory zone-test-one DIR=crates/app/tests/sync CLASS=land CARGO_TEST_ARGS=rit_ SWIFT_TEST_ARGS='--filter rit_'", ")",
-                       "--- end of G7 step 2 ---"]
+                       "--- end of G7 step 2 ---",
+                       PLACELESS]
 
 
 @pytest.mark.parametrize("shell", ["/bin/zsh", "/bin/bash", "/bin/sh"])

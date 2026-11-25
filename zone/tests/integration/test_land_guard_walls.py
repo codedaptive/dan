@@ -4,10 +4,16 @@ does (moot #3924, 2026-11-12: mootx01 is apps/* and INSTALLER_INTERFACE.md is it
 its walls with an empty zone and refused the doc).
 Zone integration (rule 11; codeteam-jj Nagatha via #4574, D543): codeteam-land's guard_walls with the real
 lane_walls, both the zone lane's files, on real temp files; and g1_outside_walls' drop of a generated file whose
-input the same change edits (SPEC v5.5 §18) unless the manifest's orchestrator_owns names it."""
-import importlib
+input the same change edits (SPEC v5.5 §18) unless the manifest's orchestrator_owns names it. Stage 2 checks
+partner merges against member walls, and Stage 3 reviews each member's own commits in a real Git landing set. The file
+passes 150 lines to keep the Stage 2 walls tests with the partner-rule rows that share partner_repo."""
+import contextlib
+import importlib.machinery
+import importlib.util
+import io
 import json
 import os
+import shlex
 import subprocess
 import tempfile
 from pathlib import Path
@@ -16,7 +22,9 @@ from unittest.mock import patch
 
 import pytest
 
-setup = importlib.import_module("land-v55-setup")
+_loader = importlib.machinery.SourceFileLoader("land_v55_walls_setup", str(Path(__file__).with_name("land-v55-setup.py")))
+setup = importlib.util.module_from_spec(importlib.util.spec_from_loader(_loader.name, _loader))
+_loader.exec_module(setup)
 
 pytestmark = pytest.mark.skipif(os.environ.get("CODETEAM_TEST_GROUP", "unit") != "integration",
                                 reason="integration group only; run with CODETEAM_TEST_GROUP=integration")
@@ -105,6 +113,86 @@ def test_g1_outside_walls_generated_crossing(tmp_path, files, orchestrator_owns,
     )
     with patch.object(cl, "HERE", home / "bin"):
         assert cl.g1_outside_walls(t, {"zone": "tooling", "tree": str(root)}, files) == expected
+
+
+@pytest.mark.parametrize(
+    "merge_into,names,outside,refused_file",
+    [
+        pytest.param("A", ["wa", "wb"], False, None, id="partner-merged-in-set"),
+        pytest.param("partner-ff", ["wa", "wb"], False, "B/b.txt", id="fast-forward-onto-partner-tip"),
+        pytest.param("A", ["wa"], False, "B/b.txt", id="partner-merged-alone"),
+        pytest.param("B", ["wa", "wb"], True, "B/x.txt", id="own-outside-merged-by-partner"),
+        pytest.param("side", ["wa", "wb"], False, "B/x.txt", id="side-branch-own-edit-partner-merged"),
+        pytest.param("C", ["wa", "wb"], False, "C/c.txt", id="outside-lane-via-partner"),
+        pytest.param("evil", ["wa", "wb"], False, "B/x.txt", id="outside-edit-in-partner-merge"),
+        pytest.param("evil-ff", ["wa", "wb"], False, "C/x.txt", id="fast-forward-onto-evil-merge"),
+    ],
+)
+def test_checked_members_partner_merge_walls(tmp_path, merge_into, names, outside, refused_file):
+    home = tmp_path / "home"
+    home.mkdir()
+    env = setup.environment(home, **setup.COMMITTER, CODETEAM_LAND_TOOL="1")
+    cl = setup.load_entry("cl_set_partner_walls", run=None, env=env, clear=True, register=True)
+
+    with patch.dict(os.environ, env, clear=True):
+        team, trees, _ = setup.partner_repo(cl, tmp_path, merge_into, outside)
+        for zone, name in (("A", "wa"), ("B", "wb")):
+            if name in names:
+                team.save_wo({"wo": name, "zone": zone, "tree": str(trees[zone]), "branch": f"wo/{zone}"})
+
+        stderr = io.StringIO()
+        members = None
+        with contextlib.redirect_stderr(stderr):
+            try:
+                members = cl.checked_members(team, names)
+            except SystemExit:
+                pass
+        assert (members is None) == (refused_file is not None), stderr.getvalue()
+        if refused_file is not None:
+            assert "walls" in stderr.getvalue()
+            assert refused_file in stderr.getvalue()
+        else:
+            assert [rec["wo"] for rec, _ in members] == ["wa", "wb"]
+
+
+@pytest.mark.parametrize(
+    "merge_into,as_set,expected",
+    [
+        pytest.param("A", True, "clean", id="set-clean-partner-merge"),
+        pytest.param("edit", True, "edit", id="set-partner-merge-with-own-edit"),
+        pytest.param("A", False, "lone", id="lone-partner-merge"),
+        pytest.param("ff", True, "ff", id="set-fast-forward-fails-closed"),
+    ],
+)
+def test_stage3_record_partner_ranges(tmp_path, merge_into, as_set, expected):
+    home = tmp_path / "home"
+    home.mkdir()
+    env = setup.environment(home, **setup.COMMITTER, CODETEAM_LAND_TOOL="1")
+    cl = setup.load_entry("cl_stage3_partner_ranges", run=None, env=env, clear=True, register=True)
+    with patch.dict(os.environ, env, clear=True):
+        team, trees, commits = setup.partner_repo(cl, tmp_path, merge_into)
+        records = [{"wo": f"w{zone.lower()}", "zone": zone, "tree": str(trees[zone]),
+                    "tip": setup.git_out(trees[zone], "rev-parse", "HEAD")} for zone in ("A", "B")]
+        row = cl.stage3_record(team, records[0], records if as_set else None)
+        expected_commits = {
+            "clean": {commits["A"]},
+            "edit": {commits["A"], commits["merge"]},
+            "lone": {commits["A"], commits["B"]},
+            "ff": {commits["A"], commits["B"]},
+        }
+        assert set(row["commits"]["Kong"]) == expected_commits[expected]
+        row["recipient"] = "Kong"
+        if as_set:
+            row["with"] = [{key: records[1][key] for key in ("wo", "zone", "tip")}]
+        request = cl.stage3_request(team, [row])
+        command = request.split(f"; codeteam-land {team.manifest} reviewed {row['wo']}", 1)[0].split(": ", 2)[-1]
+        if as_set:
+            args = shlex.split(command)
+            assert args[:5] == ["git", "-C", str(team.repo), "show", "--cc"]
+            assert set(args[5:]) == expected_commits[expected]
+            assert len(args[5:]) == len(expected_commits[expected])
+        else:
+            assert f"log --no-merges -p {records[0]['tip']} --not" in command
 
 
 if __name__ == "__main__":

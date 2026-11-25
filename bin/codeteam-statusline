@@ -8,9 +8,10 @@
 # "Questions: N", exactly the number of questions the user owes an answer to
 # (Bob, 2026-11-09: "the status bar is LAW"). Those are the lines of
 # QUESTIONS_FILE (the team's questions.md) that codeteam-question wrote
-# ("- ID | ..."): a problem, options and a pick. Any other "- " line is not a
-# question and is not counted; it is shown as "+M not in question form" until
-# the team's designer takes it out (codeteam-question MANIFEST check).
+# ("- ID | ..."): a problem with options and a pick when given, or a plain
+# sentence. Any other "- " line is not a question and is not counted; it is
+# shown as "+M not in question form" until the team's designer takes it
+# out (codeteam-question MANIFEST check).
 # Runs as a script: no tokens.
 q="${1:-}"
 input="$(cat)"

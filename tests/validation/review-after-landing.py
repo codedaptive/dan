@@ -153,7 +153,8 @@ r = land("finding", "feat-x", "--zone", "A", "--where", "A/f1.py:1", "--severity
 t("a finding with no work order is refused", r.returncode != 0 and "--wo" in r.stderr + r.stdout, r.stdout + r.stderr)
 r = land("finding", "feat-x", "--wo", "w1", "--zone", "A", "--where", "A/f1.py:1", "--severity", "2", "--kind", "spec",
          "--what", "x", session="Kong")
-t("a work order outside the feature is refused", r.returncode != 0 and "not landed work orders of feature" in r.stderr, r.stderr)
+# w1 landed as its own feature, so the refusal names the finding command for it (review_refusal).
+t("a work order outside the feature is refused", r.returncode != 0 and "finding w1 --wo w1" in r.stderr, r.stderr)
 r = land("finding", "feat-x", "--wo", "f1", "--wo", "f2", "--zone", "A", "--where", "A/f1.py:1", "--severity", "2",
          "--kind", "boundary", "--what", "belongs in a lower kit", "--belongs", "libs/core", session="Kong")
 fid = r.stdout.strip()
@@ -193,7 +194,8 @@ review = json.loads(review_path.read_text()) if review_path.exists() else {}
 t("Kong's Stage 3 review remains recorded; a duplicate is refused", r.returncode == 5 and review.get("state") == "land" and review.get("reviewers") == {"Kong": "pass"}, review)
 t("review creates no docs-kong work order", not (ROOT / "land" / "wo" / "docs-kong-w1.json").exists()
   and not landed("docs-kong-w1"), r.stdout + r.stderr)
-t("the duplicate verdict names Stage 3 and does not requeue", "Stage 3" in r.stderr and land("queue").stdout.strip() == "queue empty", r.stdout + r.stderr)
+t("the duplicate verdict on landed work names its finding command and does not requeue",
+  "finding w1 --wo w1" in r.stderr and land("queue").stdout.strip() == "queue empty", r.stdout + r.stderr)
 
 print("== the layer check")
 def lay(name, files):

@@ -7,6 +7,24 @@ import codeteam_disk_free
 from codeteam_disk_free import disk_free_gib
 
 
+@pytest.fixture
+def fake_run(monkeypatch):
+    """Installs a fake subprocess.run that answers (returncode, stdout) or raises error; the installer returns the argv list."""
+    calls = []
+
+    def install(returncode, stdout, error=None):
+        def run(argv, *args, **kwargs):
+            calls.append(argv)
+            if error is not None:
+                raise error
+            return SimpleNamespace(returncode=returncode, stdout=stdout)
+
+        monkeypatch.setattr(codeteam_disk_free.subprocess, "run", run)
+        return calls
+
+    return install
+
+
 @pytest.mark.parametrize(
     ("returncode", "stdout", "error", "expected"),
     [
@@ -21,28 +39,17 @@ from codeteam_disk_free import disk_free_gib
         ),
     ],
 )
-def test_disk_free_gib(monkeypatch, returncode, stdout, error, expected):
-    def run(*args, **kwargs):
-        if error is not None:
-            raise error
-        return SimpleNamespace(returncode=returncode, stdout=stdout)
-
-    monkeypatch.setattr(codeteam_disk_free.subprocess, "run", run)
+def test_disk_free_gib(fake_run, returncode, stdout, error, expected):
+    fake_run(returncode, stdout, error)
     result = disk_free_gib("/tmp")
     assert result == expected
     if expected is not None:
         assert isinstance(result, float)
 
 
-def test_disk_free_gib_passes_hostile_path_as_argument(monkeypatch):
+def test_disk_free_gib_passes_hostile_path_as_argument(fake_run):
     path = "/tmp/a'b\"c);$.exit(1)//x"
-    calls = []
-
-    def run(argv, *args, **kwargs):
-        calls.append(argv)
-        return SimpleNamespace(returncode=0, stdout="5368709120\n")
-
-    monkeypatch.setattr(codeteam_disk_free.subprocess, "run", run)
+    calls = fake_run(0, "5368709120\n")
     assert disk_free_gib(path) == 5.0
     assert len(calls) == 1
     argv = calls[0]

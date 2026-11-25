@@ -226,6 +226,33 @@ def test_harness_archive_decision(harness, command, cwd, expected):
     assert decision == expected
 
 
+@pytest.mark.parametrize("tool,root,suffix,depth,expected,unreadable", [
+    pytest.param("Edit", "R", "\0x", 0, "deny", True, id="edit-nul"),
+    pytest.param("Bash", "R", "\0x", 0, "deny", True, id="redirect-nul"),
+    pytest.param("Edit", "R", "", 0, "deny", False, id="edit-harness"),
+    pytest.param("Bash", "R", "", 0, "deny", False, id="redirect-harness"),
+    pytest.param("Edit", "S", "", 0, "allow", False, id="edit-outside"),
+    pytest.param("Bash", "S", "", 0, "allow", False, id="redirect-outside"),
+    pytest.param("Bash", "R", "", 400, "deny", True, id="nested-too-deep"),
+])
+def test_harness_unreadable_input(harness, tool, root, suffix, depth, expected, unreadable):
+    paths, env = harness
+    target = str(paths[root] / "file") + suffix
+    tool_input = {"file_path": target} if tool == "Edit" else {
+        "command": ("sudo -s " * depth + "touch " if depth else "echo x > ") + shlex.quote(target),
+    }
+    result = subprocess.run(
+        [sys.executable, str(Path(__file__).resolve().parents[3] / "share/claude-hooks/harness-guard.py")],
+        input=json.dumps({"tool_name": tool, "tool_input": tool_input, "cwd": str(paths["O"])}),
+        capture_output=True, text=True, env=env, timeout=30,
+    )
+    output = json.loads(result.stdout) if result.stdout.strip() else {}
+    hook = output.get("hookSpecificOutput", {})
+    assert hook.get("permissionDecision", "allow") == expected, result.stderr
+    if unreadable:
+        assert "cannot read the" in hook.get("permissionDecisionReason", "")
+
+
 def test_unknown_write_refusal_names_edit(harness):
     paths, env = harness
     result = subprocess.run(
