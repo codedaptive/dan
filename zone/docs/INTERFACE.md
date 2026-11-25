@@ -1039,8 +1039,8 @@ The guard file `<git_dir(folder)>/codeteam-test-guards.json` (`_guards_load_stri
 `reviews` list. Each row is `{unit, review, verdict, security, findings, time}`; `security` is true when the row
 has findings and every one is kind `"security"`. Each finding has `where` (file:line), `reason`, `kind`
 (`"security"`, another kind, or null), `text`, `severity` (1, 2, 3 or null), `owner` (the `zone` the
-caller passes) and `wo` (the work order). The hooks lane's review hook (it lands with the hooks lane's
-review-verdict-record order) is a PostToolUse hook on Agent/Task calls whose `subagent_type` is `change-reviewer` or
+caller passes) and `wo` (the work order). The hooks lane's review hook (share/claude-hooks/review-record.py,
+tested by tests/runtime/integration/test_zone_guard_review_record.py; it lands with the hooks lane's change) is a PostToolUse hook on Agent/Task calls whose `subagent_type` is `change-reviewer` or
 `spec-guard-check`. It passes the unit from the brief's `Unit:` line; the review type `join` or `resume` from a
 `Review:` line, else `counted`; the verdict `PASS` (change-reviewer PASS or PASS WITH FINDINGS, spec-guard-check
 CLEAR) or `FAIL` (FAIL, FINDINGS); every finding parsed from the return on a FAIL, and only its `"security"`-kind findings

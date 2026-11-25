@@ -34,7 +34,8 @@ from zone_tool.whole_rerun_clears import whole_rerun_clears
 
 def guard_run(root, key, tree_hash, joined):
     """None to go ahead, or the refusal text. `joined`: an identical job is already queued (joining it is free).
-    A damaged guard file raises (_guards_load_strict) before any check runs."""
+    A joined job, a job the queue is running (CODETEAM_BUILDQ_TICKET) and a landing return None at once.
+    Unless one of those returns first, a damaged guard file raises (_guards_load_strict) before any check runs."""
     if joined or os.environ.get("CODETEAM_BUILDQ_TICKET") or os.environ.get("CODETEAM_LANDING") == "1":
         return None                 # the landing gate (codeteam-land) runs its own type check and bisects by design
     g = _guards_load_strict(root)

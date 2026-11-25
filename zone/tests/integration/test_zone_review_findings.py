@@ -178,11 +178,13 @@ def test_review_findings_missing_git(tmp_path, repo, monkeypatch, module):
     "operation, content",
     [
         pytest.param("read", b"not json", id="read-invalid-json"),
+        pytest.param("read", b"\xff\xfe{}", id="read-not-utf8"),
         pytest.param("read", b"[]", id="read-not-object"),
         pytest.param("read", b'{"reviews": {}}', id="read-reviews-not-list"),
         pytest.param("read", b'{"reviews": [1]}', id="read-row-not-object"),
         pytest.param("read", b'{"reviews": [{"findings": [1]}]}', id="read-finding-not-object"),
         pytest.param("record", b"not json", id="record-invalid-json"),
+        pytest.param("record", b"\xff\xfe{}", id="record-not-utf8"),
         pytest.param("record", b"[]", id="record-not-object"),
         pytest.param("grant", b"not json", id="grant-invalid-json"),
         pytest.param("grant", b"[]", id="grant-not-object"),
@@ -242,9 +244,9 @@ def test_concurrent_review_writers(repo, module, writer_script):
             if process.poll() is None:
                 process.kill()
                 process.communicate(timeout=300)
-    assert {finding["where"] for finding in module.review_findings(repo)} == {
+    assert sorted(finding["where"] for finding in module.review_findings(repo)) == sorted(
         f"{writer}-{i}" for writer in range(2) for i in range(50)
-    }
+    )
 
 
 def test_review_writer_avoids_fixed_temp_symlink(tmp_path, repo, module):
@@ -258,6 +260,35 @@ def test_review_writer_avoids_fixed_temp_symlink(tmp_path, repo, module):
     guard = repo / ".git" / "codeteam-test-guards.json"
     assert guard.is_file() and not guard.is_symlink()
     assert [finding["where"] for finding in module.review_findings(repo)] == ["symlink-finding"]
+
+
+def test_review_writer_rejects_lock_symlink(tmp_path, repo, module):
+    victim = tmp_path / "missing-victim"
+    (repo / ".git" / "codeteam-test-guards.json.lock").symlink_to(victim)
+    with pytest.raises(OSError):
+        module.record_review(repo, {"unit": "u", "review": "counted", "verdict": "FAIL", "findings": []},
+                             zone="zonetool", wo="agent-abc")
+    assert not victim.exists()
+
+
+def test_review_writer_uses_unique_temps(repo, module, monkeypatch):
+    opened = []
+    real_open = os.open
+
+    def recording_open(path, flags, *args, **kwargs):
+        fd = real_open(path, flags, *args, **kwargs)
+        path = Path(path)
+        if path.parent == repo / ".git" and path.name.endswith(".tmp") and flags & (os.O_WRONLY | os.O_RDWR):
+            opened.append(path)
+        return fd
+
+    monkeypatch.setattr(os, "open", recording_open)
+    for _ in range(2):
+        module.record_review(repo, {"unit": "u", "review": "counted", "verdict": "FAIL", "findings": []},
+                             zone="zonetool", wo="agent-abc")
+    assert len(opened) == 2
+    assert len(set(opened)) == 2
+    assert repo / ".git" / "codeteam-test-guards.tmp" not in opened
 
 
 def test_review_recorded_during_check_survives(repo, module, writer_script):
