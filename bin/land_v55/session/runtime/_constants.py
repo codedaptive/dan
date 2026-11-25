@@ -23,6 +23,8 @@ PATROL_DEAD_MIN = 60       # minimum quiet age for a judged worktree to count as
 # reaches the lane as mail, which stages the row again (Orc-Moot #3978, 2026-11-12: a 'blocked-guard' row was a
 # DEAD LEAD, and so IDLE WITH WORK, every patrol round while it waited for Bob). A row whose lead has handed back
 # ('handed-back', 'accepted') waits on its coordinator, not on a lead (Orc-Moot #3996: a --with set member waiting for
-# the rest of its set); a coordinator idle on it is STALLED WORK ORDER's to report.
+# the rest of its set); a coordinator idle on it is STALLED WORK ORDER's to report; STALLED WORK ORDER skips a row
+# staged this way (staged_trees), and STALLED WAIT reports an idle target named by a waiter only when its tree is not
+# staged, held or queued.
 WAIT_STAGE = host.re.compile(r"(blocked|waits|waiting|held|handed|accepted)\b", host.re.I)
 SWAP_IDLE_MIN = float(host.os.environ.get("CT_SWAP_IDLE_MIN", PATROL_IDLE_MIN))
