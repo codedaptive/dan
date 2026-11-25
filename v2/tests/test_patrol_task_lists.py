@@ -1,49 +1,12 @@
 """Task-list reports ride along through the real patrol and message store."""
-import json
 import os
-import time
-from pathlib import Path
 
 import pytest
 
 from codeteam2.scheduler import Runtime
-from codeteam2.team import Team
-from conftest import FakeHerdr, integration_module, real_store
+from conftest import FakeHerdr, integration_module
 
 pytestmark = integration_module
-
-
-@pytest.fixture
-def patrol_case(tmp_path, monkeypatch):
-    monkeypatch.setenv("HOME", str(tmp_path))
-    monkeypatch.setattr(Path, "home", classmethod(lambda cls: tmp_path))
-    now = time.time()
-    root = tmp_path / "team"
-    manifest = tmp_path / "demo.toml"
-
-    def build(enabled):
-        manifest.write_text(
-            f'product = "demo"\nrepo = {json.dumps(str(tmp_path / "repo"))}\nrepo_name = "demo"\nbase = "main"\n'
-            f'worktree_root = {json.dumps(str(root))}\n'
-            '[[assistants]]\nname = "Designer-Demo"\nrole = "designer"\ntier = "design"\n'
-            '[[lanes]]\nname = "core"\npath = "."\n'
-            f'[v2]\nstatus_lists = {str(enabled).lower()}\npatrol_min = 30\n'
-        )
-        team = Team(manifest)
-        team.t.team_file.write_text(json.dumps({"product": "demo", "lanes": {"core": {"path": "."}}}))
-        return team
-
-    def task(list_name, ident, subject, status, age=0):
-        folder = tmp_path / ".claude" / "tasks" / list_name
-        folder.mkdir(parents=True, exist_ok=True)
-        path = folder / f"{ident}.json"
-        path.write_text(json.dumps({"id": ident, "subject": subject, "description": "", "status": status,
-                                    "blocks": [], "blockedBy": []}))
-        os.utime(path, (now - age, now - age))
-        return path
-
-    with real_store() as store:
-        yield build, task, store, now
 
 
 @pytest.mark.parametrize(("enabled", "subject", "expected"), [

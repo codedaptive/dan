@@ -7,6 +7,7 @@ import os
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
@@ -17,7 +18,8 @@ import pytest
 # Appending preserves the existing search-path precedence used by deck tests.
 sys.path.append(str(Path(__file__).resolve().parent.parent))
 
-# Cases that depend on real processes, timed waits, network, herdr or the build queue belong in integration (D281).
+# A unit test uses for real only pure code; a case that needs anything real beyond the code under test (files,
+# processes, network, timing, herdr, the build queue) belongs in integration (D281, rule 11).
 # This marker skips them unless CODETEAM_TEST_GROUP=integration; zone-tool test-one passes that variable through
 # to its test children (D299). unittest.skipUnless, not a pytest mark, also works when unittest runs the cases.
 INTEGRATION = os.environ.get("CODETEAM_TEST_GROUP", "unit") == "integration"
@@ -751,3 +753,71 @@ def staged_wait_case(tmp_path, request, monkeypatch):
         os.utime(tree / ".git", (old, old))
         yield SimpleNamespace(team=team, lanes={lane: {} for lane in ledgers}, now=now,
                               record={"tree": str(tree), "zone": zone, "wo": wo})
+
+
+@pytest.fixture
+def patrol_case(tmp_path, monkeypatch):
+    """A demo team builder, a task-file writer, a real message store and the current time, under a tmp HOME."""
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setattr(Path, "home", classmethod(lambda cls: tmp_path))
+    now = time.time()
+    root = tmp_path / "team"
+    manifest = tmp_path / "demo.toml"
+
+    def build(enabled):
+        manifest.write_text(
+            f'product = "demo"\nrepo = {json.dumps(str(tmp_path / "repo"))}\nrepo_name = "demo"\nbase = "main"\n'
+            f'worktree_root = {json.dumps(str(root))}\n'
+            '[[assistants]]\nname = "Designer-Demo"\nrole = "designer"\ntier = "design"\n'
+            '[[lanes]]\nname = "core"\npath = "."\n'
+            f'[v2]\nstatus_lists = {str(enabled).lower()}\npatrol_min = 30\n'
+        )
+        team = Team(manifest)
+        team.t.team_file.write_text(json.dumps({"product": "demo", "lanes": {"core": {"path": "."}}}))
+        return team
+
+    def task(list_name, ident, subject, status, age=0):
+        folder = tmp_path / ".claude" / "tasks" / list_name
+        folder.mkdir(parents=True, exist_ok=True)
+        path = folder / f"{ident}.json"
+        path.write_text(json.dumps({"id": ident, "subject": subject, "description": "", "status": status,
+                                    "blocks": [], "blockedBy": []}))
+        os.utime(path, (now - age, now - age))
+        return path
+
+    with real_store() as store:
+        yield build, task, store, now
+
+
+@pytest.fixture
+def lists_case(tmp_path, monkeypatch):
+    """A builder that writes a fixture team manifest and its task lists under a tmp HOME and returns the manifest."""
+    monkeypatch.setenv("HOME", str(tmp_path))
+
+    def build(settings, tasks):
+        manifest = tmp_path / "team.toml"
+        manifest.write_text(
+            'product = "fixture"\n'
+            f'repo = {json.dumps(str(tmp_path / "repo"))}\n'
+            f'worktree_root = {json.dumps(str(tmp_path))}\n'
+            'repo_name = "fixture"\nbase = "main"\n'
+            '[[lanes]]\nname = "alpha"\npath = "."\n'
+            '[[assistants]]\nname = "designer"\nrole = "designer"\ntier = "design"\n'
+            f'[v2]\n{settings}'
+        )
+        team = Team(manifest)
+        team.t.team_file.write_text(json.dumps({"lanes": {"alpha": {"path": "."}}}))
+        for list_name, task_id, subject, status, age_h in tasks:
+            folder = tmp_path / ".claude" / "tasks" / list_name
+            folder.mkdir(parents=True, exist_ok=True)
+            (folder / ".lock").touch()
+            (folder / ".highwatermark").write_text(task_id)
+            task = folder / f"{task_id}.json"
+            task.write_text(json.dumps({"id": task_id, "subject": subject, "description": "",
+                                        "activeForm": "working", "status": status,
+                                        "blocks": [], "blockedBy": []}))
+            timestamp = time.time() - age_h * 3600
+            os.utime(task, (timestamp, timestamp))
+        return manifest
+
+    return build
