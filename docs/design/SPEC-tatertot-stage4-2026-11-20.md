@@ -69,7 +69,8 @@ them ("third FAIL: stop and return the findings to the coordinator").
   review-verdicts) and appends `{unit, review, verdict, security, findings, time}` to the worktree's guard file, the
   one `zone-tool grant` writes (`review` is `counted`, `join` or `resume`). `findings` is each finding of a FAIL as
   the return gives it: its file:line, `Reason:`, `Kind:` when it has one, and its text; a security finding also
-  carries its severity and its owner (the worktree's zone). A return with no verdict is not counted (4.3 marks it).
+  carries its severity and its owner (the worktree's zone). A security finding is recorded under any verdict: a PASS
+  that carries one keeps its verdict and still appends the finding. A return with no verdict is not counted (4.3 marks it).
 - **A security finding is recorded, never counted, never refused** (objective tatertot, "What it must match" 6;
   rule 12). The reviewer marks a security finding with `Kind: security` and `Severity: 1|2|3` beside its `Reason:`
   line (review-verdicts text, team codeteam's, routed with the lead's lines). A FAIL whose findings are all
