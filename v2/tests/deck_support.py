@@ -2,7 +2,8 @@
 (jsonl, manifests, messages, queue jobs, the build queue's files), the fixture snapshots and session rows render and
 the page draw, the fake herdrs, the screen readers (rows, boxes, colours), the screen-table rows (case and its fixture
 tweaks) RenderCase checks, the collect() fixtures and the readers' base cases, the transcript records, the motion
-grid, and the page helpers that run web/js under node. It holds no tests.
+grid, landing collection scenarios and environment, the task-lists team and its fake codeteam2.lists, and the page
+helpers that run web/js under node. It holds no tests.
 Kept as one file well past the 150- and 300-line limits: it is the one setup file the small-files rule gives the
 deck tests' folder (work order Step 1.5).
 """
@@ -13,12 +14,14 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
+from contextlib import contextmanager
 from html.parser import HTMLParser
 from pathlib import Path
-from types import SimpleNamespace
-from unittest.mock import patch
+from types import ModuleType, SimpleNamespace
+from unittest.mock import Mock, patch
 
 from codeteam2.herdr import Herdr
 
@@ -827,6 +830,82 @@ def orc_team(root, repo_name="repo-tessa", state=None):
     (folders["projects"] / "-tessa").mkdir()
     return ({"teams_dir": folders["teams"], "projects_dir": folders["projects"], "metrics_dir": folders["metrics"],
              "queue_dir": queue, "state_dir": root / "empty-state"}, home / "v2", repo)
+
+
+@contextmanager
+def landing_scenario(root, case):
+    """Create the land records and outside-boundary environment for a collect landing case."""
+    dirs, _, _ = orc_team(root)
+    land = root / "team-tessa" / "land"
+    if case == "home":
+        (dirs["teams_dir"] / "tessa.toml").write_text(
+            f'product = "tessa"\nrepo = {json.dumps(str(root / "repo-tessa"))}\nbase = "main"\n')
+        land = root / "devlop" / "team-tessa" / "land"
+    two_teams = case in ("team-scope", "damaged")
+    if two_teams:
+        write_manifest(dirs["teams_dir"] / "alpha.toml", "alpha", root / "team-alpha", root / "repo-alpha")
+        put_file(root / "team-alpha" / "team" / "team.json", json.dumps({"product": "alpha", "lanes": {}}))
+    wo = "fix-docs" if two_teams else "a"
+    lands = [land, root / "team-alpha" / "land"] if two_teams else [land]
+    if case != "absent":
+        for folder in lands:
+            put_file(folder / "queue" / f"{wo}.json", json.dumps({"wos": [wo], "review": "pending",
+                                                                  "queued": "2023-11-14T14:13:20-06:00"}))
+            reviewers = "Kong" if case == "damaged" and folder != land else {"Kong": "pending"}
+            put_file(folder / "reviews" / f"{wo}.json", json.dumps({"reviewers": reviewers,
+                                                                    "requested": "2023-11-14T15:13:20-06:00"}))
+    if case == "records":
+        put_file(land / "queue" / "b.json", json.dumps({"wos": ["b"], "review": "pending", "hold": True}))
+        put_file(land / "queue" / "c.json", json.dumps({"wos": ["c"], "review": "pending",
+                                                       "hold": {"by": "Kong", "at": "2023-11-14T15:13:20-06:00",
+                                                                "because": "review"}}))
+        write_jsonl(land / "landed.log", [{"time": "2023-11-14T16:03:20-06:00", "promote": "abc", "to": "main"}])
+        write_jsonl(land / "v55-published.jsonl", [{"time": "2023-11-14T16:08:20-06:00", "commit": "def"}])
+    elif case == "invalid":
+        put_file(land / "queue" / "broken.json", '{"wos":')
+    elif case == "damaged":
+        put_file(lands[1] / "queue" / "broken.json", json.dumps({"wos": 42, "review": "pending", "hold": True}))
+    if case in ("running", "team-scope"):
+        put_file(root / "run" / "restart" / "stages" / "integration.json",
+                 json.dumps({"name": f"integration step of {wo}", "pid": 4242}))
+    manifest = "alpha" if case == "team-scope" else "tessa"
+    ps = f" 4242 00:10 python3 /elsewhere/bin/codeteam-land /elsewhere/teams/{manifest}.toml queue-run\n"
+    with patch.dict(os.environ, {"HOME": str(root)}), \
+            patch("codeteam2.deck.collect._team_row.disk_free_gib", return_value=100.0):
+        yield dirs, ps
+
+
+def task_lists_team(root, switch):
+    """Team tessa with no lanes; its manifest's `[v2] status_lists` is `switch`, left out when None. Returns the
+    teams folder collect() reads."""
+    teams = root / "teams"
+    teams.mkdir()
+    manifest = teams / "tessa.toml"
+    write_manifest(manifest, "tessa", root / "team-tessa", root / "repo")
+    if switch is not None:
+        append_text(manifest, f"[v2]\nstatus_lists = {str(switch).lower()}\n")
+    (root / "team-tessa" / "team" / "v2" / "launch").mkdir(parents=True)
+    (root / "team-tessa" / "team" / "team.json").write_text(json.dumps({"product": "tessa", "lanes": {}}))
+    return teams
+
+
+def fake_task_lists(monkeypatch, exceptions, summary, failure):
+    """Installs a fake codeteam2.lists package (the loop's, outside the deck) whose exception_lines and
+    milestone_lines return `exceptions` and `summary`. `failure` names the one that raises, or "missing" to leave
+    exception_lines unimportable. Returns the two mocks by name."""
+    package = ModuleType("codeteam2.lists")
+    package.__path__ = []
+    monkeypatch.setitem(sys.modules, "codeteam2.lists", package)
+    calls = {}
+    for name, result in (("exception_lines", exceptions), ("milestone_lines", summary)):
+        module = ModuleType(f"codeteam2.lists.{name}")
+        calls[name] = Mock(return_value=result, side_effect=RuntimeError("unavailable") if failure == name else None)
+        setattr(module, name, calls[name])
+        missing = failure == "missing" and name == "exception_lines"
+        if not missing:
+            setattr(package, name, module)
+        monkeypatch.setitem(sys.modules, module.__name__, None if missing else module)
+    return calls
 
 
 def write_subagent(subs, agent_id, wt, finished, last_write):

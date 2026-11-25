@@ -55,8 +55,9 @@ worktree's warm lock; the milestone task lists and loop's task-list lines; the s
 and of herdr's `pane list` and `agent list`.
 
 It also reads land's record files in each team's land folder (see `landing` under A team row): `queue/*.json`, `reviews/*.json`, `landed.log` and
-`v55-published.jsonl`, and each build queue's `<parent>/restart/stages/*.json` stage records for the integration batch
-running now. It runs none of land's commands or code.
+`v55-published.jsonl`, and each build queue's `<parent>/restart/stages/*.json` stage records for the integration batches
+running now, each assigned to the team whose manifest stem the stage pid's `ps` args name (a record whose pid is not
+in `ps`, or whose args name no `.toml`, is left out). It runs none of land's commands or code.
 
 It takes or tests no flock (the queue runner's included) and runs no `lsof` and no git command. The commands it runs
 are `ps`, herdr's two list commands and, through shared's `disk_free_gib`, `osascript` once per loaded team per pass. It builds a team's codeteam2 `Team` only once `<team home>/v2/launch` exists, so
@@ -119,9 +120,11 @@ messages.db.
   either raises. The key is absent when `[v2] status_lists` is not true (nothing is imported or called) or both lists
   are empty. Read at most every 5 s per team.
 - `landing`: `{"review_waiting", "review_oldest_s", "held", "promoted_age_s"}`, from land's records in its land folder.
-  `review_waiting` counts the landing-queue entries waiting for review: not held, with no work order in the
-  integration batch running now, review `"pending"`, and a review record of one of its work orders with a reviewer
-  still `"pending"` and a `requested` time (land's "waits: <Name>'s review"). `review_oldest_s` is the seconds since
+  `review_waiting` counts the landing-queue entries waiting for review: not held, with no work order in that team's
+  running integration batches (every batch whose stage record's pid is in `ps` with args naming `<stem>.toml`, the
+  team's manifest stem, taken together), review `"pending"`, and a review record of one of its work orders with a reviewer
+  still `"pending"` and a `requested` time (land's "waits: <Name>'s review"). An entry whose "wos" is not a list of strings is damaged: it counts in neither
+  `review_waiting` nor `held`, and a review record whose `reviewers` is not a mapping has no pending reviewer. `review_oldest_s` is the seconds since
   the earliest such request, else None. `held` counts the entries with a hold (`true`, or `{by, at, because}`).
   `promoted_age_s` is the seconds since the newest promote in `landed.log` or publish in `v55-published.jsonl`, else
   None. `review_waiting` and `held` are None when `land/queue` cannot be listed. The land folder is the one land

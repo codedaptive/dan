@@ -1,14 +1,13 @@
 """Tests for team_task_lists (deck/team_task_lists.py) through collect(): a team row's task_lists key."""
-import json
-import sys
-from types import ModuleType
-from unittest.mock import Mock, patch
+from unittest.mock import patch
 
 import pytest
 
-from deck_support import NOW, ReadOnlyHerdr, write_manifest
+from conftest import integration_only
+from deck_support import NOW, ReadOnlyHerdr, fake_task_lists, task_lists_team
 
 
+@integration_only
 @pytest.mark.parametrize(
     "switch,exceptions,summary,failure,expected",
     [
@@ -31,28 +30,8 @@ def test_collect_task_lists(tmp_path, monkeypatch, switch, exceptions, summary, 
     from codeteam2.deck.collect import collect
     from codeteam2.team import Team
 
-    teams = tmp_path / "teams"
-    teams.mkdir()
-    manifest = teams / "tessa.toml"
-    write_manifest(manifest, "tessa", tmp_path / "team-tessa", tmp_path / "repo")
-    if switch is not None:
-        with manifest.open("a") as f:
-            f.write(f"[v2]\nstatus_lists = {str(switch).lower()}\n")
-    (tmp_path / "team-tessa" / "team" / "v2" / "launch").mkdir(parents=True)
-    (tmp_path / "team-tessa" / "team" / "team.json").write_text(json.dumps({"product": "tessa", "lanes": {}}))
-
-    package = ModuleType("codeteam2.lists")
-    package.__path__ = []
-    monkeypatch.setitem(sys.modules, "codeteam2.lists", package)
-    calls = {}
-    for name, result in (("exception_lines", exceptions), ("milestone_lines", summary)):
-        module = ModuleType(f"codeteam2.lists.{name}")
-        calls[name] = Mock(return_value=result, side_effect=RuntimeError("unavailable") if failure == name else None)
-        setattr(module, name, calls[name])
-        missing = failure == "missing" and name == "exception_lines"
-        if not missing:
-            setattr(package, name, module)
-        monkeypatch.setitem(sys.modules, module.__name__, None if missing else module)
+    teams = task_lists_team(tmp_path, switch)
+    calls = fake_task_lists(monkeypatch, exceptions, summary, failure)
     with patch("codeteam2.deck.collect._team_row.disk_free_gib", return_value=100.0):
         row = collect(teams_dir=teams, now=NOW, herdr=ReadOnlyHerdr([], []), ps_text="",
                       queue_dir=tmp_path / "queue", metrics_dir=tmp_path / "metrics",

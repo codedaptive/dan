@@ -20,15 +20,16 @@ def _landing(manifest, running, now):
     return read_landing(root / "land", running, now)
 
 
-def add_landing(ctx, teams, now) -> None:
+def add_landing(ctx, teams, ps, now) -> None:
     """Give each team row that loaded (it has a "root") a "landing" key when its land folder is a folder: read at
-    most every 5 s per manifest, with running the wos of the integration batches the build queues' stage records
-    show running now."""
-    running = read_running_batch([folder for _label, folder in ctx.queue_dirs()], ctx.alive)
+    most every 5 s per manifest, with running the wos of that team's own integration batches the build queues'
+    stage records show running now (read_running_batch, keyed by manifest stem; ps is read_ps's dict or None)."""
+    running = read_running_batch([folder for _label, folder in ctx.queue_dirs()], ps)
     for team in teams:
         if "root" not in team:
             continue
         landing = ctx.cache.every(("landing", team["manifest"]), now, 5,
-                                  partial(_landing, team["manifest"], running, now))
+                                  partial(_landing, team["manifest"],
+                                          running.get(Path(team["manifest"]).stem, set()), now))
         if landing is not None:
             team["landing"] = landing
