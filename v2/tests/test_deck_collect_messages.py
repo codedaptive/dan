@@ -81,16 +81,16 @@ def window_counts(rows, now):
 
 def waiting_counts(rows, by_target):
     """Queued and held non-ride mail of any age, in id order: the totals, and per target its counts, its oldest
-    waiting time and, leaving out broadcasts (RULINGs or messages to all), its oldest mail."""
+    waiting time and, leaving out broadcasts (messages to all, any case), its oldest mail."""
     totals = {"queued": 0, "held": 0, "broadcasts_waiting": 0}
-    for _, ts, _, kind, recipient, name, _, state, _, ride in rows:
+    for _, ts, _, _, recipient, name, _, state, _, ride in rows:
         if ride or state not in ("queued", "held"):
             continue
         entry = target_entry(by_target, name)
         entry["waiting"] += 1
         entry["held"] += state == "held"
         entry["oldest_waiting_ts"] = entry["oldest_waiting_ts"] or ts
-        broadcast = kind == "RULING" or recipient.lower() == "all"
+        broadcast = recipient.lower() == "all"
         entry["broadcasts"] += broadcast
         totals["broadcasts_waiting"] += broadcast
         if not broadcast:
@@ -164,7 +164,7 @@ class CollectTests(CollectReaderCase):
         for step in range(320):
             ctx.now += -4 * HOUR if step == 150 else 11 * MIN
             if step % 2 == 0 or not ids:
-                kind = ("RUNTIME", "RULING", "REQUEST", "NOTE")[step % 8 // 2]
+                kind = ("RUNTIME", "ANSWER", "REQUEST", "NOTE")[step % 8 // 2]
                 mid = store.add("general", rng.choice(("alpha", "beta", "gamma")), kind,
                                 rng.choice(("all", "ALL", "All", "person")),
                                 rng.choice(("a", "b", "c")), f"message {step}\n  body", ride=step % 6 == 2)

@@ -161,7 +161,7 @@ TMUX = shutil.which("tmux") or "/opt/homebrew/bin/tmux"
 TMUX_SOCKET = os.environ.get("CODETEAM_TMUX_SOCKET", "codeteam-ui")
 TMUX_START_WAIT_S = 60   # how long tmux_add waits for a server Terminal starts (D505: 10 s missed at load 54.6)
 CLAUDE_ENTRIES = ("agents", "skills", "rules", "hooks", "commands", "settings.json")
-MESSAGE_TYPES = ("REQUEST", "ANSWER", "NOTE", "STATUS", "BUG", "PUSHED", "DONE", "RULING", "READY")
+MESSAGE_TYPES = ("REQUEST", "ANSWER", "NOTE", "STATUS", "BUG", "PUSHED", "DONE", "READY")
 
 # LIFTED (micro-wormhole.py): Terminal app for launching sessions.
 # Was Ghostty, switched to Terminal.app due to surface-allocator OOM

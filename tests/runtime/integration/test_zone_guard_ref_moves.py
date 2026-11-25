@@ -26,6 +26,10 @@ def _check_pretool(tmp_path, session, command, refused, token, git):
         env.update({"CODETEAM_SWT": str(team / "workcrews/zone/swt"),
                     "CODETEAM_SESSION": "zone", "CODETEAM_ZONE": "zone", "CODETEAM_OWNS": "zone",
                     "CODETEAM_HOME": str(home / "devlop/codeteam")})
+    (request / "packages").mkdir()
+    (request / "packages/fixture").write_text("fixture\n")
+    subprocess.run(["git", "init", "-q", str(request)], env=env, capture_output=True, check=True)
+    subprocess.run(["git", "-C", str(request), "add", "packages"], env=env, capture_output=True, check=True)
     payload = {"tool_name": "Bash", "tool_input": {"command": command}, "cwd": str(request)}
     result = subprocess.run([sys.executable, str(HOOK), "pretool"], input=json.dumps(payload),
                             text=True, capture_output=True, env=env, check=False)
@@ -83,6 +87,24 @@ def _check_pretool(tmp_path, session, command, refused, token, git):
     pytest.param("lane", "git config --global alias.zz 'branch -D zone/x'", True, "zone/x", id="config-alias-global"),
     pytest.param("lane", "git config set alias.zz 'update-ref refs/heads/zone/x HEAD'", True, "refs/heads/zone/x", id="config-set-alias"),
     pytest.param("lane", "git config alias.zz '!git update-ref refs/heads/zone/x HEAD'", True, "refs/heads/zone/x", id="config-alias-shell"),
+    pytest.param("lane", 'git config alias.zz \'!git update-ref refs/heads/"zone"/x HEAD\'', True, "refs/heads/zone/x", id="b1-shell-quoted-ref"),
+    pytest.param("lane", r"git config alias.zz '!git update-ref refs/heads/zo\ne/x HEAD'", True, "refs/heads/zone/x", id="b1-shell-escaped-ref"),
+    pytest.param("lane", "git config alias.zz '!git branch -D $Z'", True, "$Z", id="b2-shell-variable-ref"),
+    pytest.param("lane", 'git -c \'alias.zz=!git update-ref "$1" "$2"\' zz refs/heads/zone/x HEAD', True, "refs/heads/zone/x", id="b2-shell-call-args"),
+    pytest.param("lane", "git config alias.zz '!echo $HOME'", False, None, id="b2-allow-shell-echo-variable"),
+    pytest.param("lane", "rm ../../../f", True, "team-example/f", id="b2-outside-control"),
+    pytest.param("lane", "git config alias.zz update-ref && git zz refs/heads/zone/x HEAD", True, "refs/heads/zone/x", id="b3-same-line-update-ref"),
+    pytest.param("lane", "git config alias.zz '!git branch -D' ; git zz zone/x", True, "zone/x", id="b3-same-line-shell-branch"),
+    pytest.param("lane", "git config alias.zz status && git zz", False, None, id="b3-allow-same-line-status"),
+    pytest.param("lane", "f() { git zz refs/heads/zone/x HEAD; }; git config alias.zz update-ref; f", True, "refs/heads/zone/x", id="rb2-function-before-config"),
+    pytest.param("lane", "for i in 1 2; do git zz refs/heads/zone/x HEAD; git config alias.zz update-ref; done", True, "refs/heads/zone/x", id="rb2-loop-before-config"),
+    pytest.param("lane", "git zz; git config alias.zz status", False, None, id="rb2-allow-status-after-use"),
+    pytest.param("lane", "git -c 'alias.a=-c alias.b=update-ref b' a refs/heads/zone/x HEAD", True, "refs/heads/zone/x", id="b4-alias-expansion-config"),
+    pytest.param("lane", "git config alias.zz '!cat f | xargs git branch -D'", True, "$XARGS_INPUT", id="b2-shell-judged-line"),
+    pytest.param("lane", "git -c 'alias.a=-c include.path={alias_config} zz' a", True, "refs/heads/zone/x", id="b4-alias-expansion-include"),
+    pytest.param("lane", "KONG_ALIAS='branch -f zone/x HEAD' git --config-env=alias.zz=KONG_ALIAS zz", True, "zone/x", id="b5-config-env-zone"),
+    pytest.param("lane", "KONG_ALIAS=status git --config-env=alias.zz=KONG_ALIAS zz", False, None, id="b5-allow-config-env-status"),
+    pytest.param("lane", "git --config-env alias.zz=NOPE zz", True, "NOPE", id="b5-config-env-unknown"),
     pytest.param("lane", "git config alias.zz '!echo zone-free'", False, None, id="allow-config-alias-shell-free"),
     pytest.param("lane", "git config alias.zz '!ls zone/docs'", False, None, id="allow-config-alias-shell-read"),
     pytest.param("lane", "git -c 'alias.zz=!ls zone/docs' zz", False, None, id="allow-shell-alias-read"),
@@ -118,6 +140,21 @@ def _check_pretool(tmp_path, session, command, refused, token, git):
     pytest.param("lane", "git $CMD refs/heads/zone/x HEAD", True, "$CMD", id="subcommand-variable"),
     pytest.param("lane", "git `echo update-ref` refs/heads/zone/x HEAD", True, "`echo", id="subcommand-backtick"),
     pytest.param("lane", "git ${CMD} refs/heads/zone/x HEAD", True, "${CMD}", id="subcommand-brace-variable"),
+    pytest.param("lane", "git branch -D {zone/x,main}", True, "{zone/x,main}", id="rb1-ref-brace-alternatives"),
+    pytest.param("lane", "git branch -D {z,}one/x", True, "{z,}one/x", id="rb1-ref-brace-middle"),
+    pytest.param("lane", "git push origin HEAD@{1}:refs/heads/mine", False, None, id="rb1-allow-reflog-brace"),
+    pytest.param("lane", "git {branch,status} -D zone/x", True, "{branch,status}", id="rb1-subcommand-brace"),
+    pytest.param("lane", "git br* -D zone/x", True, "br*", id="rb1-subcommand-star"),
+    pytest.param("lane", "git br?nch -D zone/x", True, "br?nch", id="rb1-subcommand-question"),
+    pytest.param("lane", "git br[a]nch -D zone/x", True, "br[a]nch", id="rb1-subcommand-bracket"),
+    pytest.param("lane", "git =branch -D zone/x", True, "=branch", id="rb1-subcommand-equals"),
+    pytest.param("lane", "git -c 'alias.zz={branch,status}' zz -D zone/x", True, "{branch,status}", id="rb1-alias-word-brace"),
+    pytest.param("lane", "git -c 'alias.zz=br*' zz -D zone/x", True, "br*", id="rb1-alias-word-star"),
+    pytest.param("lane", "git -c 'alias.zz=br?nch' zz -D zone/x", True, "br?nch", id="rb1-alias-word-question"),
+    pytest.param("lane", "git -c 'alias.zz=br[a]nch' zz -D zone/x", True, "br[a]nch", id="rb1-alias-word-bracket"),
+    pytest.param("lane", "git -c 'alias.zz==branch' zz -D zone/x", True, "=branch", id="rb1-alias-word-equals"),
+    pytest.param("lane", "git config alias.zz '!git branch -D {z,}one/x'", True, "{z,}one/x", id="rb1-shell-ref-brace"),
+    pytest.param("lane", "git config alias.zz '!/usr/bin/gi[t] update-ref refs/heads/zone/x HEAD'", True, "refs/heads/zone/x", id="rb1-shell-command-bracket"),
     pytest.param("lane", "git status", False, None, id="allow-status"),
     pytest.param("lane", "git branch -D '~/zone'", True, "~/zone", id="branch-delete-tilde"),
     pytest.param("lane", "git update-ref refs/heads/mine HEAD~1", False, None, id="allow-update-ref-tilde-value"),
@@ -163,7 +200,7 @@ def test_git_ref_moves(tmp_path, session, command, refused, token):
         subprocess.run(["git", f"--git-dir={bare_repo}", "config", "alias.zz", "update-ref"],
                        env=git_env, capture_output=True, check=True)
         command = command.replace("{bare_repo}", shlex.quote(str(bare_repo)))
-    _check_pretool(tmp_path, session, command, refused, token, True)
+    _check_pretool(tmp_path, session, command, refused, token, not command.startswith("rm "))
 
 
 @pytest.mark.parametrize("session,command,refused,token", [
