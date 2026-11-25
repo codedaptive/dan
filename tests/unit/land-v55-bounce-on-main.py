@@ -24,25 +24,44 @@ def team_at(tmp_path, lab):
     return team
 
 
+def assert_notice(text, present, absent):
+    """Each present token is in the notice and no absent token is, compared lowercased: the notice capitalises its
+    first step, so case must never let a refused step through."""
+    lowered = text.lower()
+    assert all(s.lower() in lowered for s in present), text
+    assert all(s.lower() not in lowered for s in absent), text
+
+
+@pytest.mark.parametrize("text, absent", [
+    pytest.param("w did not land: conflict in A/value. Merge main now (wo-pull w).", ("merge main now",),
+                 id="sentence-initial"),
+    pytest.param("w did not land: conflict in A/value; MERGE LANDING NOW.", ("merge landing now",), id="upper"),
+])
+def test_assert_notice_refuses_any_case(text, absent):
+    with pytest.raises(AssertionError):
+        assert_notice(text, (), absent)
+
+
 @pytest.mark.parametrize("lab, causes, landed, present, absent", [
     pytest.param(True, ["cause"], None, ("conflicts with cause, in its integration run, not landed",
-                                          "until it lands or bounces"),
-                 ("on main", "already", "merge main now"), id="lab-in-run"),
+                                          "until it lands or bounces", "merge main (wo-pull w)"),
+                 ("on main", "already", "merge main now", "--landing"), id="lab-in-run"),
     pytest.param(True, ["older"], {"hash": "X", "wos": ["older"], "range": "B..X"},
-                 ("A/value", "older", "on main already", "merge main now (wo-pull w)"), (), id="lab-on-main"),
+                 ("A/value", "older", "on main already", "merge main now (wo-pull w)"),
+                 ("until it lands", "--landing"), id="lab-on-main"),
     pytest.param(False, ["cause"], None,
                  ("conflicts with cause, in its integration run, not landed", "until it lands or bounces",
                   "merge landing (wo-pull w --landing)"),
-                 ("not merge landing", "promoted", "merge landing now"), id="team-in-run"),
+                 ("not merge landing", "promoted", "merge landing now", "already"), id="team-in-run"),
     pytest.param(False, ["older"], {"hash": "X", "wos": ["older"], "range": "B..X"},
-                 ("A/value", "older", "on landing already", "wo-pull w --landing"),
-                 ("not merge landing", "promoted"), id="team-on-landing"),
+                 ("A/value", "older", "on landing already", "merge it now (wo-pull w --landing)"),
+                 ("not merge landing", "promoted", "until it lands"), id="team-on-landing"),
     pytest.param(False, [], None,
                  ("conflict in A/value; no landed work order that changed these files is recorded: "
                   "merge landing now (wo-pull w --landing)",), ("already",), id="team-none-recorded"),
     pytest.param(True, [], None,
                  ("no landed work order that changed these files is recorded: merge main now (wo-pull w)",),
-                 ("already",), id="lab-none-recorded"),
+                 ("already", "--landing"), id="lab-none-recorded"),
 ])
 def test_landing_conflict_notice(tmp_path, lab, causes, landed, present, absent):
     team = team_at(tmp_path, lab)
@@ -60,8 +79,7 @@ def test_landing_conflict_notice(tmp_path, lab, causes, landed, present, absent)
 
     assert cl.landing_conflict(team, p, [rec], ["A/value"], "w", causes) == cl.CONFLICT == 2
     text = team.notify.call_args.args[2]
-    assert all(s in text for s in present), text
-    assert all(s not in text for s in absent), text
+    assert_notice(text, present, absent)
     assert not p.exists()
     assert (team.dir / "wo" / "w.bounce.txt").read_text() == "A/value\n"
     assert "queued" not in team.wo("w")
@@ -70,9 +88,10 @@ def test_landing_conflict_notice(tmp_path, lab, causes, landed, present, absent)
 @pytest.mark.parametrize("w1_files, present, absent", [
     (["A/value"], ("w1, a member of its own set merged before it in this landing, not landed",
                    "merge w1's branch into this work order's tree", "run land again with the set"),
-     ("already", "merge landing now")),
-    (["A/other"], ("no landed work order that changed these files is recorded",),
-     ("already", "member of its own set")),
+     ("already", "merge landing now", "wo-pull")),
+    (["A/other"], ("no landed work order that changed these files is recorded",
+                   "merge landing now (wo-pull w2 --landing)"),
+     ("already", "of its own set")),
 ], ids=["overlap", "no-overlap"])
 def test_land_entry_conflict_with_own_set(tmp_path, w1_files, present, absent):
     team = team_at(tmp_path, False)
@@ -94,8 +113,7 @@ def test_land_entry_conflict_with_own_set(tmp_path, w1_files, present, absent):
         assert cl.land_entry(team, p) == cl.CONFLICT
     texts = [call.args[2] for call in team.notify.call_args_list if call.args[2].startswith("w2 did not land")]
     assert len(texts) == 1, team.notify.call_args_list
-    assert all(s in texts[0] for s in present), texts[0]
-    assert all(s not in texts[0] for s in absent), texts[0]
+    assert_notice(texts[0], present, absent)
 
 
 if __name__ == "__main__":

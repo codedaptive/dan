@@ -8,8 +8,8 @@ def landing_conflict(team: Team, p: Path, recs: list[dict], files: list[str], co
     (an earlier entry of the same queue-run batch, in its integration run, not landed, may yet bounce): merge the
     branch Stage 4 merges into (landing; in a lab, its integration: the base unless [land].integration names
     another) after it lands; one with a hashed row: merge that branch now, or after a running one lands when one is
-    named too. The branch is called "on it already" only when every
-    named work order is landed and there is one."""
+    named too. The notice says They are on <landing> already only when every named work order is landed and there
+    is one."""
     p.unlink()
     for rec in recs:
         rec.pop("queued", None)
