@@ -8,6 +8,8 @@ from zone_tool.cmd_test_run import cmd_test
 from zone_tool.code_hash import code_hash
 from zone_tool.enqueue import enqueue
 from zone_tool.ensure_runner import ensure_runner
+from zone_tool.git_dir import git_dir
+from zone_tool.guard_file import GUARD_FILE
 from zone_tool.guard_run import guard_run
 from zone_tool.new_job import new_job
 from zone_tool.parse_submit import parse_submit
@@ -25,6 +27,22 @@ from zone_tool.wait_job import wait_job
 REFUSED = 5
 
 
+def _guard_refusal(root, key, tree_hash, joined):
+    """guard_run's refusal, or a refusal naming the guard file when that file cannot be read.
+
+    Only the guard file's own errors are caught: a ValueError _guards_load_strict raises with the path as its prefix,
+    or an OSError on exactly that path (the lock file beside it shares the path as a prefix, so a startswith test on
+    the filename would wrongly match it)."""
+    try:
+        return guard_run(root, key, tree_hash, joined)
+    except (ValueError, OSError) as e:
+        p = git_dir(root) / GUARD_FILE
+        if not (str(e).startswith(f"{p}:") if isinstance(e, ValueError) else e.filename == str(p)):
+            raise
+        return (f"zone-test: REFUSED: the test guards' file {p} cannot be read: {e}\n"
+                "Fix or remove the damaged file; any review findings in it go to the coordinator first.")
+
+
 def cmd_job_submit(args):
     """zone-tool job submit --class C [--wait SECONDS|auto] [--key T] [--salt T] [--scope DIR] [--timeout S]
     [--cached] [--single] -- <command>
@@ -39,7 +57,9 @@ def cmd_job_submit(args):
     A record that answers --cached or --single is printed as `zone-tool test` prints it, with no job.
     Inside a running job (CODETEAM_BUILDQ_TICKET, also set by a fallback run here) the test just runs here. Otherwise a jj request folder is
     widened first (jj_widen_request), so the record and the run see the widened tree.
-    --timeout S and --timeout=S pass through unchanged and have no effect since v5.2."""
+    --timeout S and --timeout=S pass through unchanged and have no effect since v5.2.
+    Exits 5 (REFUSED) on any guard refusal. A damaged or unreadable guard file is one too: the refusal names the file
+    and leaves it unchanged; when the file is found damaged at submit, no check runs."""
     o = parse_submit(args)
     deadline = time.time() + o["wait"] if o["wait"] else None
     test_args = [*o["flags"], "--", *o["cmd"]]
@@ -60,7 +80,7 @@ def cmd_job_submit(args):
     q = queue_dir()
     joined = any(j["kind"] == "run" and j["state"] in ("queued", "running") and j["worktree"] == str(root)
                  and j["key"] == o["key"] and j["command"] == o["cmd"] for j in read_jobs(q)) if q.exists() else False
-    refusal = guard_run(root, o["key"], tree_hash, joined)
+    refusal = _guard_refusal(root, o["key"], tree_hash, joined)
     if refusal:
         print(refusal, flush=True)
         return REFUSED

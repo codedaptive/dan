@@ -1,8 +1,10 @@
 #!/bin/bash
-# zone.mk's targets, run by make against a stub zone-tool that records the arguments make gave it. Each row of ROWS:
+# zone.mk's targets, run by make against a stub zone-tool that records the arguments make gave it (and, when
+# ZONE_CHECK_TARGET is set, its value, unchanged, in $MARK.target). Each row of ROWS:
 # its label, the environment (VAR=value words), make's arguments, and what the stub got: rec (a call), none (no call),
 # has / lacks TEXT, once TEXT (exactly once), warm TEXT (has it, and make exits 0), or plain / suite (the same as
-# zone-test-one DIR=pkg / zone-test with nothing set); or gone DIR, which checks the tree, not the stub: DIR, made
+# zone-test-one DIR=pkg / zone-test with nothing set); target VALUE (make exits 0, the stub got `check pkg`, and
+# ZONE_CHECK_TARGET reached it as exactly VALUE); or gone DIR, which checks the tree, not the stub: DIR, made
 # before make runs, is absent after it.
 # zone-test and zone-test-one record nothing under make -n, -t or -q (GR1, 2026-10-25). 15-17: each submits to the
 # build queue with its class (#1189). 18-19: warm in a tree whose session names no lane worktree and no exchange (an
@@ -10,7 +12,8 @@
 # 20-31: each name in ZONE_TEST_KEY_VARS that is set adds env:NAME=value to zone-test-one's key and zone-test's salt,
 # so a run with it on is never answered by a record made with it off (Orc-Moot #3989, D353). 32-36: a calling zone's
 # RIT step exports CODETEAM_RIT_SELECTOR (D525): a RIT-only run never shares a record with a whole one.
-# 37: zone-clean removes a populated DerivedData folder from the tree root.
+# 37: zone-clean removes a populated DerivedData folder from the tree root. The last two rows: zone-check passes a
+# command-line TARGET to zone-tool unchanged, a single quote in it included.
 set -u
 # A session exports MAKEFILES (the live zone.mk), which make would read before the include below. A caller's CLASS
 # (a runner's own class) would pick the class rows 15 to 17 read. A RIT step exports CODETEAM_RIT_SELECTOR to the
@@ -22,7 +25,7 @@ export -n GROUP CODETEAM_TEST_GROUP
 HERE=$(cd "$(dirname "$0")/../.." && pwd)
 setup() {
   W=$(mktemp -d); trap 'rm -rf "$W"' EXIT
-  printf '#!/bin/bash\necho "$*" >> "$MARK"\n' > "$W/zone-tool"
+  printf '#!/bin/bash\necho "$*" >> "$MARK"\nif [ "${ZONE_CHECK_TARGET+x}" = x ]; then printf "%%s" "$ZONE_CHECK_TARGET" > "$MARK.target"; fi\n' > "$W/zone-tool"
   chmod +x "$W/zone-tool"
   printf 'include %s/zone/zone.mk\ntest-one:\n\t@true\n' "$HERE" > "$W/Makefile"
   printf 'include %s/zone/zone.mk\nZONE_TEST_KEY_VARS = MOOT_X\ntest-one:\n\t@true\n' "$HERE" > "$W/Makefile.decl"
@@ -31,7 +34,7 @@ setup() {
 setup
 mk() {  # $1 the environment, rest: make's arguments; sets rc and got (what the stub got, empty for no call)
   local e=$1; shift
-  rm -f "$MARK"
+  rm -f "$MARK" "$MARK.target"
   env $e make -C "$W" --no-print-directory ZONE_TOOL="$W/zone-tool" ZONE_ROOT="$W" ZONE=z ZONE_TEST=true WARM_BUILD=0 "$@" > /dev/null 2>&1
   rc=$?
   got=$(cat "$MARK" 2>/dev/null)
@@ -52,6 +55,7 @@ while IFS='|' read -r label e args op want _ <&3; do  # a | ends a want that end
     gone) [ ! -e "$W/$want" ] ;;
     plain) [ "$got" = "$plain" ] ;;
     suite) [ "$got" = "$suite" ] ;;
+    target) [ "$rc" = 0 ] && [ "$got" = 'check pkg' ] && [ "$(cat "$MARK.target" 2>/dev/null)" = "$want" ] ;;
   esac && echo "ok   $label" || { echo "FAIL $label: $op [$want], exit $rc, zone-tool got [$got]"; fail=1; }
 done 3<<ROWS
 zone-test-plain||zone-test|rec|
@@ -91,5 +95,7 @@ zone-test-one-s||-s zone-test-one DIR=pkg|rec|
 35 it comes after the kinds word|CODETEAM_RIT_SELECTOR=rit_|zone-test-one DIR=pkg CODETEAM_KINDS_BY_NAME=1|has|env:CODETEAM_KINDS_BY_NAME=1 env:CODETEAM_RIT_SELECTOR=rit_ |
 36 it salts the suite|CODETEAM_RIT_SELECTOR=rit_|zone-test|has|--salt env:CODETEAM_RIT_SELECTOR=rit_ |
 37 zone-clean removes DerivedData||zone-clean|gone|DerivedData
+zone-check-target||zone-check DIR=pkg TARGET=x86_64-unknown-linux-gnu|target|x86_64-unknown-linux-gnu
+zone-check-target-single-quote||zone-check DIR=pkg TARGET=x'y|target|x'y
 ROWS
 exit $fail
