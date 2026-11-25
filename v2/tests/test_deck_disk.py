@@ -111,7 +111,7 @@ class RenderDiskEveryTeamTests(RenderCase):
         self.assertEqual(disk_names(bodies), ["alpha", "beta", "gamma"], bodies)
         self.assertEqual(len(bodies), 3, bodies)
         self.assertEqual([b for b in bodies if "not measured yet" not in b], [], bodies)
-        self.assertInOrder(texts[find_box(texts, "DISK")[0]], "DISK", "300G free", "? ago")
+        self.assertInOrder(texts[find_box(texts, "DISK")[0]], "DISK", "300GiB free", "? ago")
 
     def test_at_a_fixed_height_disk_fits_the_room_left_team_rows_last_and_without_one_every_worktree_shows(self):
         snap = disk_fleet_snapshot()

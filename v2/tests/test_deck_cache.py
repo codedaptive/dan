@@ -145,7 +145,7 @@ class CacheRefreshTests(CacheRefreshCase):
         self.touch(agent_path, NOW - 20)
         snap = self.refresh(NOW, ps_text="  PID ELAPSED ARGS\n")
         # Only volatile values are normalised: temp root is random, took_s is elapsed wall time,
-        # free_gb is host disk space, and started is the filesystem's creation time.
+        # free_gb is the patched 100.0 (the golden holds None), and started is the filesystem's creation time.
         def normalised(snapshot):
             snapshot = copy.deepcopy(snapshot)
             snapshot["took_s"] = 0

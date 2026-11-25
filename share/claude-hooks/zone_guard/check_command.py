@@ -64,12 +64,6 @@ def _check_segment(seg, cwd, packages_only, outer, stdin=None, process=False):
         if "$" in tgt or "`" in tgt or (cwd is None and not os.path.isabs(tgt)):
             return None
         return resolve(tgt, cwd)
-    if cmd in ("bash", "sh", "zsh"):
-        for j, a in enumerate(args):
-            if re.fullmatch(r"-[a-z]*c[a-z]*", a) and j + 1 < len(args):
-                check_command(args[j + 1], cwd, packages_only, _shell_vars(envs), stdin, process)
-                break
-        return cwd
     if active() and not packages_only:
         check_test_route(words)
     if cmd in PACKAGE_MANAGERS:

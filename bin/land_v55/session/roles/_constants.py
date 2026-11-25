@@ -4,8 +4,7 @@ from __future__ import annotations
 
 host: object  # bin/codeteam's namespace, set by bind in land_v55/session/__init__.py before this file runs
 
-__all__ = ('PROCESS_RULE', 'PROCESS_RULE_CODETEAM', 'LAND_ORC_BULLETS', 'LAND_ORC_BULLETS_V55', 'LAB_LAND_ORC_BULLETS',
-           'SETTLED_HEADER',)
+__all__ = ('PROCESS_RULE', 'PROCESS_RULE_CODETEAM', 'LAND_ORC_BULLETS', 'LAND_ORC_BULLETS_V55', 'LAB_LAND_ORC_BULLETS')
 
 PROCESS_RULE = (
     "## Your work, and what is not yours\n\n"
@@ -83,19 +82,3 @@ LAB_LAND_ORC_BULLETS = (
     "- A zone that needs another zone's change asks you; you send it to the owning zone as a work order. Once it "
     "lands (Stage 4) it is on `{base}`, and the waiting zone takes it with `{land} wo-pull <wo>`; the landing tool "
     "sends no notice. No zone ever takes another's unfinished work.")
-SETTLED_HEADER = """# Settled by spec
-
-Decisions the specs, rulings and house rules already settle, so nobody asks the user. One entry per
-decision, numbered S-1, S-2, ... and never renumbered. The orchestrator writes an entry when it
-confirms or amends a coordinator's recommendation; the designer writes one when a question it was
-sent turns out settled. Check this file before asking.
-
-Entry form:
-
-    ## S-<n>. <the decision, one line>
-    - Date / asker / decided by: <date> / <session> / <who> (confirmed | amended)
-    - Question: <one line>
-    - Answer: <one or two lines>
-    - Settled by: <doc:line (section)>, <ruling number>
-    - Gap: none | <doc section, sent to its owner>
-"""
