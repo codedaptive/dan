@@ -26,10 +26,9 @@ def common_values(t):
         "spec_authors": ", ".join(t.spec_authors()),
         "designer": (t.designers() or [t.orc_name()])[0],
         "designer_channel": (t.assistant_channel(t.designers()[0]) if t.designers() else t.general),
-        "rulings": t.rulings, "deciders": ", ".join(host.deciders(t)),
+        "deciders": ", ".join(host.deciders(t)),
         "questions": t.home / "questions.md",
         "question": f"{host.TOOL_DIR / 'bin' / 'codeteam-question'} {t.manifest}",
-        "settled": t.home / "settled.md",
         "open_route": (f"send it to {t.designers()[0]} as a REQUEST on `{t.assistant_channel(t.designers()[0])}`, with the "
                        "coordinator's checks, your own and your recommendation" if t.designers() else
                        f"add one line to `{t.home / 'questions.md'}`, oldest first, starting `- `, with a short id, the "

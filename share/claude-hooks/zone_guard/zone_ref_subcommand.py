@@ -1,10 +1,12 @@
-import os
 import shlex
-import subprocess
 
 from git_globals import git_globals
 from zone_guard.config import GIT_ROUTE
+from zone_guard.config_alias import config_alias
 from zone_guard.deny import deny
+from zone_guard.option_aliases import option_aliases
+from zone_guard.shell_rewrites import shell_rewrites
+from zone_guard.zone_ref_config import zone_ref_config
 from zone_guard.zone_ref_shell import zone_ref_shell
 
 # git's builtins (`git --list-cmds=builtins`, git 2.56): git runs a builtin before it looks for an alias of the
@@ -26,95 +28,116 @@ update-server-info upload-archive upload-archive--writer upload-pack url-parse v
 verify-tag version whatchanged worktree write-tree
 """.split())
 
-# The prefix variables that change which config git reads (`git help config`, ENVIRONMENT; `git help git`):
-# GIT_CONFIG_COUNT/KEY_n/VALUE_n, GIT_CONFIG_PARAMETERS, GIT_CONFIG_GLOBAL, GIT_CONFIG_SYSTEM, GIT_CONFIG_NOSYSTEM
-# (all under GIT_CONFIG), the global file's folders, the repository whose config is read and the common folder
-# whose config a linked worktree shares.
-_CONFIG_PREFIX = "GIT_CONFIG"
-_CONFIG_NAMES = frozenset({"HOME", "XDG_CONFIG_HOME", "GIT_DIR", "GIT_COMMON_DIR"})
-# Text the shell expands in an assignment's value before git sees it ($ and ` substitute; ~ is a home folder),
-# which the hook reads unexpanded.
-_EXPANDED = ("$", "`", "~")
+# The aliases `git config alias.NAME VALUE` set earlier on the command line, NAME lower-cased: the hook judges the
+# whole line before any of it runs, so `git config alias.zz update-ref && git zz ...` finds no alias in git's config
+# yet. One hook process judges one Bash command, so the table holds that command's settings only.
+_SET_ON_LINE = {}
+# The uses earlier on the line of a name that found no alias, NAME lower-cased: each as the (args, folder, aliases,
+# envs) zone_ref_move was given, judged again when a later part sets the alias (_record), since a function body or a
+# loop (`f() { git zz ...; }; git config alias.zz update-ref; f`) runs after the setting it is judged before.
+_UNSET_USES = {}
 
 
-# The `-c` keys whose value says what an alias runs or which config is read (Orc ruling (f), #14847/#14848):
-# include.* and includeIf.* pull in a file; the ruling names remote.* as well. A `-c` of any other key (its name
-# free of `$` and a backtick) is let through.
-_ALIAS_KEYS = ("alias.", "include.", "includeif.", "remote.")
+def _record(words, folder):
+    """When the words `words` are a `git config` setting an alias (zone_ref_config): a shell alias is judged by
+    zone_ref_shell at `folder`, the alias is recorded in _SET_ON_LINE, and each earlier use of its name (_UNSET_USES)
+    is judged again by zone_ref_move with it."""
+    alias = zone_ref_config(words[1:]) if words[:1] == ["config"] else None
+    if not alias:
+        return
+    if alias[1].startswith("!"):
+        zone_ref_shell(*alias, folder)
+    _SET_ON_LINE[alias[0].lower()] = alias[1]
+    from zone_guard.zone_ref_move import zone_ref_move   # here, not at the top: zone_ref_move reaches this module
+    for use in _UNSET_USES.pop(alias[0].lower(), []):
+        zone_ref_move(*use)
 
 
-def _blind_words(given):
-    """The global option words in `given` that hold `$` or a backtick and can change what an alias runs: a `-c`
-    value (`-c K=V` or `-cK=V`) only when its key is one of _ALIAS_KEYS or itself holds `$` or a backtick; any other option word whenever it holds
-    one (-C, --git-dir and --work-tree among them)."""
-    blind, k = [], 0
-    while k < len(given):
-        word = given[k]
-        value = given[k + 1] if word == "-c" and k + 1 < len(given) else word[2:] if word.startswith("-c") else None
-        k += 2 if word == "-c" else 1
-        shell = (value if value is not None else word)
-        if not ("$" in shell or "`" in shell):
-            continue
-        key = value.partition("=")[0] if value is not None else ""
-        # A key the shell makes (`-c "$K=..."`) cannot be shown to be outside _ALIAS_KEYS, so it counts too.
-        if value is None or value.lower().startswith(_ALIAS_KEYS) or "$" in key or "`" in key:
-            blind.append(shell)
-    return blind
-
-
-def _config_alias(name, folder, args, envs):
-    """alias.NAME as the git command `args` reads it: `git -C <folder> <its global options> config --get alias.NAME`,
-    its own -C pairs dropped (`folder` already places them), with `envs` (the command's VAR=value prefix as check_git
-    was given it) laid over the hook's environment; None when it is not set. Refused, since the alias is then one the
-    guard cannot read: a config variable in `envs` (GIT_CONFIG*, HOME, XDG_CONFIG_HOME, GIT_DIR, GIT_COMMON_DIR)
-    whose value holds `$`, a backtick or `~`; a global option word holding `$` or a backtick (_blind_words: a `-c`
-    value only for an alias., include., includeIf. or remote. key); a -C, --git-dir, --work-tree or `-c core.worktree` value starting with `~`."""
-    folders, trees, start, _, _ = git_globals(["git", *args], envs)
-    given = args[:start - 1]
-    unknown = sorted(k for k, v in envs.items()
-                     if (k.startswith(_CONFIG_PREFIX) or k in _CONFIG_NAMES) and any(c in v for c in _EXPANDED))
-    unknown += _blind_words(given) + [v for v in folders + trees if v.startswith("~")]
-    if unknown:
-        deny(GIT_ROUTE + f"git `{name}` with {', '.join(f'`{u}`' for u in unknown)} set from `$`, a backtick or "
-             "`~`: the guard cannot read the alias, and a lane may not move its zone ref (the guard's "
+def _readable(name, unknown):
+    """Refuses (deny) the name `name` about to be looked up as an alias when the shell rewrites it (shell_rewrites:
+    `$`, a backtick, a glob, a brace pair or a leading `=`), or when `unknown` lists --config-env options whose value
+    the guard cannot read (option_aliases)."""
+    if shell_rewrites(name):   # the shell makes the subcommand: the guard cannot know what runs
+        deny(GIT_ROUTE + f"git `{name}`: a subcommand the shell rewrites (`$`, a backtick, a glob, a brace pair or a "
+             "leading `=`) cannot be judged; a lane may not run one that could move its zone ref (the guard's "
              "generated-write check reads the request's base from it)")
-    kept = [w for k, w in enumerate(given) if w != "-C" and (k == 0 or given[k - 1] != "-C")]
-    found = subprocess.run(["git", "-C", str(folder), *kept, "config", "--get", f"alias.{name}"],
-                           capture_output=True, text=True, env={**os.environ, **envs})
-    return found.stdout.strip() if found.returncode == 0 else None
+    if unknown:
+        deny(GIT_ROUTE + f"git `{name}` with {', '.join(f'`{u}`' for u in unknown)}: the variable is not set on "
+             "the command (or is set from `$` or a backtick), so the guard cannot read the alias, and a lane may not "
+             "move its zone ref (the guard's generated-write check reads the request's base from it)")
+
+
+def _config_words(given):
+    """The -c and --config-env options among the global option words `given`, as written (`-c K=V`,
+    `--config-env K=VAR`, `--config-env=K=VAR`)."""
+    found = []
+    for k, word in enumerate(given):
+        if word in ("-c", "--config-env") and k + 1 < len(given):
+            found += [word, given[k + 1]]
+        elif word.startswith("--config-env="):
+            found.append(word)
+    return found
+
+
+def _expansion(name, lookup, folder, args, envs, extra):
+    """The alias `name` expands to: from `lookup`, else one set earlier on the line (_SET_ON_LINE), else git's
+    config with the expansions' config options `extra` (config_alias); config_alias is asked for the line's aliases too, so that it refuses one it cannot read
+    there (a `-C "$D"` may name another repository)."""
+    if name.lower() in lookup:
+        return lookup[name.lower()]
+    configured = config_alias(name, folder, args, envs, extra)
+    return _SET_ON_LINE.get(name.lower(), configured)
 
 
 def zone_ref_subcommand(args, folder, aliases, envs):
-    """The words of the git command `args` (the words after `git`) from its subcommand on, with aliases expanded:
-    a name that is not a builtin is looked up in `aliases` (the command's own `-c alias.NAME=VALUE`, NAME
-    lower-cased) and then in git's config as the command reads it at `folder` (_config_alias), until a builtin or
-    a name with no alias is left; the expansion's words, after any global options it carries, replace the name. A
-    name met twice in one chain is an alias loop, which git refuses to run: the words are returned as they are then.
-    Empty when there is no subcommand or the alias runs a shell command (`!`); a shell alias whose text names a zone ref and may
-    run git is refused (zone_ref_shell), and so is a subcommand word (or alias expansion word) holding `$` or a backtick:
-    the shell makes it, so the hook cannot know what runs.
+    """The words of the git command `args` (the words after `git`) from its subcommand on, with aliases expanded,
+    and the -c and --config-env options those expansions carried (git applies them to the command it runs too):
+    a name that is not a builtin is looked up in `aliases` (the command's own `-c alias.NAME=VALUE` and
+    `--config-env alias.NAME=VAR`, NAME lower-cased) and those an earlier expansion's own global options add
+    (option_aliases; git applies them before its next lookup), then among the aliases `git config` set earlier on
+    the same line, then in git's config as the command reads it at `folder`, with every -c and --config-env the
+    expansions carried (config_alias), until a builtin or a name
+    with no alias is left; the expansion's words, after any global options it carries, replace the name. An
+    expansion's -C, --git-dir or --work-tree is not followed: git refuses to run such an alias (`fatal: alias 'a'
+    changes environment variables`, git 2.56). A name met twice in one chain is an alias loop, which git refuses to
+    run: the words are returned as they are then. A `git config` setting an alias is recorded for later parts of the
+    line (zone_ref_config), a shell alias judged there by zone_ref_shell at `folder`; a name that found no alias is
+    remembered with this call's arguments and judged again by zone_ref_move when a later part of the line sets its
+    alias (a function body or a loop runs after that setting). The words are empty when there
+    is no subcommand or the alias runs a shell command (`!`), whose text, followed by the call-time arguments as git
+    hands them to the shell, goes to zone_ref_shell, judged as run at `folder`. Refused before a lookup: a name the
+    shell rewrites (shell_rewrites: `git {branch,status}`, `git br*`, `git =branch`, an expansion's `br[a]nch`), since
+    the hook cannot know what runs, and a --config-env for an
+    alias., include., includeIf. or remote. key whose variable the command's prefix does not
+    set (or sets from `$` or a backtick). A limit: an unquoted `$` in a global option's value (`-c user.name=$X`, `-C $D`) may word-split into extra
+    words, the subcommand among them, and the guard cannot tell it from a quoted one, so it reads the value as one
+    word (Orc ruling (f) keeps `-c user.name=$X` allowed).
     `envs` is the VAR=value prefix check_tool hands check_git: the prefix of an outer command (`env -C`, `sudo -D`,
     `bash -c`, `eval`) does not reach it (check_command's _check_segment), so an alias from such a prefix is not read."""
-    words = args[git_globals(["git", *args], envs)[2] - 1:]
+    start = git_globals(["git", *args], envs)[2] - 1
+    words, lookup = args[start:], dict(aliases)
+    unknown, extra = option_aliases(args[:start], envs)[1], []
     seen = set()
     while words and words[0] not in _BUILTINS and words[0].lower() not in seen:
         name = words[0]
-        if "$" in name or "`" in name:   # the shell makes the subcommand: the guard cannot know what runs
-            deny(GIT_ROUTE + f"git `{name}`: a subcommand set from `$` or a backtick cannot be judged; a lane may not "
-                 "run one that could move its zone ref (the guard's generated-write check reads the request's base "
-                 "from it)")
+        _readable(name, unknown)
         seen.add(name.lower())
-        expansion = aliases.get(name.lower())
-        if expansion is None:
-            expansion = _config_alias(name, folder, args, envs)
+        expansion = _expansion(name, lookup, folder, args, envs, extra)
         if not expansion:
+            _UNSET_USES.setdefault(name.lower(), []).append((args, folder, aliases, envs))
             break
         if expansion.startswith("!"):
-            zone_ref_shell(name, expansion)
-            return []
+            zone_ref_shell(name, " ".join([expansion, shlex.join(words[1:])]) if words[1:] else expansion, folder)
+            return [], extra
         try:
             expanded = shlex.split(expansion)
         except ValueError:
             break
-        words = expanded[git_globals(["git", *expanded], envs)[2] - 1:] + words[1:]
-    return words
+        start = git_globals(["git", *expanded], envs)[2] - 1
+        added, more = option_aliases(expanded[:start], envs)
+        lookup.update(added)
+        unknown += more
+        extra += _config_words(expanded[:start])
+        words = expanded[start:] + words[1:]
+    _record(words, folder)
+    return words, extra

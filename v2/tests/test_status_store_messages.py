@@ -16,7 +16,7 @@ def test_store_counts_each_matching_target_row_and_excludes_runtime():
     rows = [
         {"ts": "2026-11-18T10:00:00-06:00", "sender": "Orc-Example", "target": "Designer-Example", "kind": "NOTE"},
         {"ts": "2026-11-18T10:00:00-06:00", "sender": "Orc-Example", "target": "cli", "kind": "NOTE"},
-        {"ts": "2026-11-18T10:01:00-06:00", "sender": "Designer-Example", "target": "orc", "kind": "RULING"},
+        {"ts": "2026-11-18T10:01:00-06:00", "sender": "Designer-Example", "target": "orc", "kind": "ANSWER"},
         {"ts": "2026-11-18T10:02:00-06:00", "sender": "Orc-Example", "target": "Designer-Example", "kind": "RUNTIME"},
         {"ts": "2026-11-18T10:03:00-06:00", "sender": "Other", "target": "Designer-Example", "kind": "NOTE"},
     ]

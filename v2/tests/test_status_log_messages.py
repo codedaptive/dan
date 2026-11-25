@@ -17,7 +17,7 @@ def test_log_counts_distinct_lines_with_any_matching_recipient_and_skips_runtime
     lines = [
         "2026-11-18 10:00 | Orc-Example | NOTE cli,Designer-Example | Design review",
         "2026-11-18 10:00 | Orc-Example | NOTE cli,Designer-Example | Design review",
-        "2026-11-18 10:01 | Designer-Example | RULING cli,orc | Approved",
+        "2026-11-18 10:01 | Designer-Example | ANSWER cli,orc | Approved",
         "2026-11-18 10:02 | Orc-Example | RUNTIME Designer-Example | command",
         "2026-11-18 10:03 | Orc-Example | NOTE cli | Not to designer",
         "2026-11-18 10:04 | Other | NOTE Designer-Example | Not from orc",

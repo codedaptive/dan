@@ -97,6 +97,15 @@ def test_cmd_say_delivery(to, kind, text, sender, rows, logged, inbox_count, mar
         assert store.marks[-1][2] == mark
 
 
+@pytest.mark.parametrize("kind", ["RULING", "ruling"])
+def test_cmd_say_refuses_ruling(kind):
+    # No team and no store: the refusal comes before either is touched, so a type that got past it fails here.
+    with pytest.raises(SystemExit) as exc:
+        cli.cmd_say(None, None, SimpleNamespace(type=kind, text=["hello"], channel="general",
+                                                sender="Orc-Codeteam", to="Kong"))
+    assert str(exc.value) == "type must be one of REQUEST, ANSWER, NOTE, STATUS, BUG, PUSHED, DONE, READY"
+
+
 class SayTest(unittest.TestCase):
     def test_a_name_that_would_reach_no_one_is_refused_and_nothing_is_recorded(self):
         # D496: from the orchestrator, a name no session has fell back to the orchestrator itself and was dropped.
