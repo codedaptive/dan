@@ -11,9 +11,9 @@ def publish_landing(team: Team, change: str, rec: dict, folder: Path, cfg: Path,
     in LANDING_FILE with integration on the landed merge and base unmoved, or already on that merge when only the
     read-back after the move failed: `land-verdict <change> pass` retries the publish (when base had moved, it takes
     the refused path above) and `land-verdict <change> fail` puts integration back on the record's base.
-    Published, this squash's approval is marked published (mark_approval_published), so its next squash needs its own,
-    and the change's PUBLISHED_FILE row names the commit base moved to and the integration commit its own land made
-    (`landed`, the record's position): a batch's members share the commit and keep their own lands, which
+    Published, this squash's approval is marked published (mark_approval_published), so the zone's next squash needs
+    its own, and the change's PUBLISHED_FILE row names the commit base moved to and the integration commit its own
+    land made (`landed`, the record's position): a batch's members share the commit and keep their own lands, which
     bisect_blame searches. Then §9 follows: the findings and slow-tests follow-ups the change fixes are closed, then
     those of every earlier published change whose entry is still in FIXES_FILE (_close_fixes; a failure to close is
     one stderr line and the publish goes on), the zone's held security findings are filed on the change as

@@ -77,7 +77,7 @@ def test_approval_record_and_approved_commit(monkeypatch, records, expected):
     pytest.param("A1", [call(FOLDER / "A1.json", {"commit_id": "A1", "zone": "app", "how": "review", "published": True})], id="matching-commit-only"),
     pytest.param("A9", [], id="no-matching-commit"),
 ])
-def test_mark_approval_published_rewrites_the_zones_unpublished_records(monkeypatch, commit, expected):
+def test_mark_approval_published_marks_only_the_record_at_commit(monkeypatch, commit, expected):
     first, second = {"commit_id": "A1", "zone": "app", "how": "review"}, {"commit_id": "A2", "zone": "app"}
     monkeypatch.setattr(cl, "zone_approvals", Mock(return_value=[(FOLDER / "A1.json", first), (FOLDER / "A2.json", second)]))
     monkeypatch.setattr(cl, "save_record", Mock())
