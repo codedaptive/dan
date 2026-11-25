@@ -1,8 +1,9 @@
 """The CODETEAM_RIT_SELECTOR hook, shared runtime module loaders, the selector run fixtures, the v5.5 sweep
-test's git team fixture, the zone guard's generated-writes request folder, the plan-check sandbox and the set-member
-plan-check run on it, the manifest-history checker run, the v5.5 session-env tests' team, set_manifest, calls,
-launch and jj_calls, the no-home cwd local-bin fixture, the zone guard's `guard` team with `shell_expansion`, the
-`pinned_git` runner, and the preflight CLI's `fake_codegraph` and `preflight_cli_tree`."""
+test's git team fixture, the branch audit's team helper and git fixture, the zone guard's generated-writes request
+folder, the plan-check sandbox and the set-member plan-check run on it, the manifest-history checker run, the v5.5
+session-env tests' team, set_manifest, calls, launch and jj_calls, the no-home cwd local-bin fixture, the zone guard's
+`guard` team with `shell_expansion`, the `pinned_git` runner, and the preflight CLI's `fake_codegraph` and
+`preflight_cli_tree`."""
 # Over 150 lines: this is the folder's one setup file (small-files rules 3 and 4).
 import ast
 from contextlib import redirect_stdout
@@ -64,6 +65,40 @@ def runtime_codeteam():
         sys.dont_write_bytecode = dont_write_bytecode
         os.environ.clear()
         os.environ.update(environment)
+
+
+def branch_team(manifest, repo):
+    return SimpleNamespace(
+        m=manifest, repo=repo, base="main", lab=False, exchange="exchange",
+        integration="integration", prefix="lane/", product="codeteam",
+        backup=False, target="exchange",
+    )
+
+
+@pytest.fixture
+def branch_git(runtime_codeteam, monkeypatch):
+    def install(local, heads, backup="", worktrees="", merge_base=None):
+        calls = []
+        responses = {
+            ("worktree", "list", "--porcelain"): worktrees,
+            ("for-each-ref", "--format=%(objectname) %(refname:short)", "refs/heads"): local,
+            ("ls-remote", "--heads", "origin"): heads,
+            ("ls-remote", "origin", "refs/backup/*"): backup,
+        }
+
+        responses.update(merge_base or {})
+
+        def run(argv, **kwargs):
+            calls.append(argv)
+            args = tuple(argv[3:])
+            if args not in responses:
+                pytest.fail(f"unexpected git call: {argv}")
+            return SimpleNamespace(returncode=0, stdout=responses[args])
+
+        monkeypatch.setattr(runtime_codeteam, "subprocess", SimpleNamespace(run=run))
+        return calls
+
+    return install
 
 
 @pytest.fixture

@@ -10,7 +10,10 @@ def cmd_branch_audit(t: Team, args):
     integration, one lane/<lane> per lane (and, under [land] v55, one zone/<zone> per lane
     plus zone/orc), the pins other teams check out (pin/*), and work in progress. Work in
     progress here means a branch that a worktree has checked out, or a name matching the
-    manifest's `branch_allow` globs.
+    manifest's `branch_allow` globs; under [land] v55 the integration and landing branches are
+    allowed too, and a wo/* branch is work in progress until its work order is finished by its
+    retired record (<wo>.retired.json), unless a live record or a held mark says otherwise
+    (v55_wo_finished), checked out or not.
     Lists, never deletes; exits 1 when there is anything to clean up. Under [land] v55 it also lists the
     backups that are behind their local branch (the next push catches them up); those alone do not make it exit 1."""
     extra_local, extra_remote, unmirrored, nlocal, nremote, nallowed, backup_behind = host.branch_leftovers(t, host.load_team(t))
