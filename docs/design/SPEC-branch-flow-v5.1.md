@@ -88,7 +88,7 @@ of its own on the wait for a queued test; the gate's limits are below), `GROUP=u
 
 | Step | What |
 |---|---|
-| numbered entries | first, docs-only batches too: a number that heads two entries of any `DECISIONS.md` (`249. **`) or `RULINGS.md` (`## R-12.`) in the landing tree, outside `_public` and build folders, fails the batch (R-21, D253, D255) |
+| numbered entries | removed 2026-11-24 with the ceremony cuts: the gate no longer checks entry numbers |
 | type check | `[land] check` (`""` turns it off), else the repo's `make check`, else `cargo check --workspace --all-targets`, `swift build --build-tests` or `bin/py-syntax-check`, by what the repo is |
 | reached zones' tests | every zone whose reach contains a changed file, and every consumer of a changed contract file (§5), each by `zone_tests` below, through the build queue's `land` class (first, guaranteed share 2); the unit group only (Three kinds of test, below; D288) |
 | repo gates | `[land] gates`, else `make check-gates BASE=<integration>` when the repo has it; `""` turns them off (codeteam, whose repo gate only repeated the zone tests, D249). moot's is `scripts/push-checks.py --checks bcd` (Bob, D254): checks b, c and d; a, e and h are the document stamp (§7) and the API delta (D231); f and g stay off |
@@ -245,8 +245,8 @@ unit-only run and the records per group. Not built: anything that runs the other
     (`bin/codeteam-land`) to `<git common dir>/info/attributes`, so `wo-pull` and the landing's `merge --squash`
     keep both sides' new entries without a conflict (union-logs). The block runs from a start marker to an end
     marker. `install-hook` rewrites only codeteam's own lines in it and keeps a team's own rules (D253).
-  - A union merge never warns, so two work orders that reuse an entry number merge cleanly. The gate's numbered-entry
-    check (§4) then refuses the batch that would land the second (D253, D255).
+  - A union merge never warns, so two work orders that reuse an entry number merge cleanly; nothing checks
+    entry numbers since the ceremony cuts (2026-11-24).
   - Config hooks need git 2.54+. An older git runs no hook, so the guard does not apply to it, and
     `codeteam-check-team` checks every git on the PATH (D247).
   - git's own `pack-refs`, `gc` or `maintenance` may delete a loose guarded ref when `packed-refs` holds it at the
@@ -344,11 +344,11 @@ After each landing the newest tip is checked in the team's full-suite tier, and 
 | notices | to zones, the orchestrator and Bob: started and not waited for, so a slow one never stops the runner (D246) |
 | serial | one batch holds `land/lock` from stacking to landing |
 | batch (A3) | every waiting entry that needs no review before landing, or whose review is in, up to `batch_max` (8), gated once; a failed batch is bisected to the first failing entry, which is bounced; the rest are gated again. Not while integration itself is red (next row) |
-| red integration | when a batch's first failing step is the type check or the repo gates, those steps run on integration alone, once per integration hash (`land/base-ok` keeps a green one). This does not apply to a docs-only batch, a duplicate-number failure, or a batch holding the fix. If integration fails too, and not by a timeout, the batch stays queued and nobody is blamed. `land/base-red.json` records the failure, the orchestrator is told once, `queue` shows RED, and only entries holding a work order marked `fixes-base` land. Moving integration clears it. Not covered: a red found only by zone tests, which are not rerun on integration alone (D263) |
+| red integration | when a batch's first failing step is the type check or the repo gates, those steps run on integration alone, once per integration hash (`land/base-ok` keeps a green one). This does not apply to a docs-only batch or a batch holding the fix. If integration fails too, and not by a timeout, the batch stays queued and nobody is blamed. `land/base-red.json` records the failure, the orchestrator is told once, `queue` shows RED, and only entries holding a work order marked `fixes-base` land. Moving integration clears it. Not covered: a red found only by zone tests, which are not rerun on integration alone (D263) |
 | fix | `fixes-base <wo> [--off]`: the work order lands while integration is red. Its tree's builds run in build-queue class `pre`, ahead of every `dev` build: `codeteam-class` in its git dir is read by zone-tool `job submit` and codeteam-slot, and its queued dev jobs are moved (D263) |
 | base-clear | `base-clear` forgets a red recorded by mistake; the next failing batch checks integration again (D263) |
 | `--with` (A6) | a set lands together or not at all |
-| order | by file name; `land-next <wo>` moves one to the front (refused for a work order that has landed or has no record, D288), `land-hold <wo>` parks one, and `land-next` refuses a held one; `land-hold` again, or `wo-hold <wo> --release`, releases it (land-hold-release, Coord-land #10815) |
+| order | by file name; `land-next <wo>` moves one to the front (refused for a work order that has landed or has no record, D288), `land-hold <wo> --because <reason>` parks one (a bare `land-hold` is refused), and `land-next` refuses a held one; `land-hold <wo> --release` releases it (land-hold-release, Coord-land #10815) |
 | bounce | back to its lead with the record; queued again, it goes to the back |
 | Kong late | past `review_timeout_min` (30) with a blocking work order unanswered, the orchestrator and Bob are told once; the queue moves on |
 | Kong down | `land-one <wo> --skip-review`, the orchestrator's identity only; the gate still runs |
@@ -456,7 +456,7 @@ Lanes: `path`, `owns`, `test`. Elsewhere: `[root_links]`, `[env]`, `mode`, `base
 | codeteam's gate has no repo gate (`gates = ""`): the zone tests already run what v2's push gate ran | the push gate as a second, serial pass | 249 |
 | a gate step whose zone-test records all passed is a pass, whatever the client's exit (never a timed-out step) | the step's exit alone | 253, 255 |
 | a failing full run on integration is fixed forward: no automatic bisect or revert, no load check (Bob) | bisect and revert the culprit (v5); hold above load 40 (D253) | 280 |
-| a number heading two entries of a DECISIONS.md or RULINGS.md fails the gate, docs-only batches too | union keeps both, silently | 253, 255 |
+| entry numbers are not checked (the duplicate-number check was removed 2026-11-24) | union keeps both, silently | 253, 255 |
 | moot's repo gate is push-checks b, c and d (Bob) | none until scoped (Bob, 11-07); b-d with f and g | 254 |
 | a red integration stops its queue, blames nobody, and lets only its fix land (Bob) | hold the queue by hand; bisect against integration on every failure; tell Bob too | 263 |
 | a review is not stale when only an append-only log moved | every landing resets every waiting review | 263 (restored by 308) |
