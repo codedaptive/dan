@@ -184,6 +184,18 @@ Import by path: put `<CODETEAM_HOME>/share` on `sys.path` and `from codeteam_pid
   when another user owns it. False for a non-int, for 0 or a negative pid (`os.kill` would probe a process group, or
   with -1 every process the caller may signal), and for a process that does not exist.
 
+## share/codeteam_source_mtimes.py: a cloned tree's unchanged files take their source's mtimes
+
+Import by path as above: `from codeteam_source_mtimes import source_mtimes`. Pure stdlib.
+
+- `source_mtimes(source_tree, dest_tree) -> None`: call it once after build output is cloned into a new tree. Each
+  regular file under `dest_tree` whose counterpart at the same relative path in `source_tree` is a regular file with
+  the same bytes takes the source file's mtime (nanoseconds; its own atime is kept), so cargo reads the cloned build
+  output as fresh. Changed files, files missing from `source_tree`, and symlinks keep their mtimes. Folders named
+  `.git`, `.jj`, `cargo-target`, `target`, `DerivedData`, `.build` or `node_modules` are not walked, at any depth
+  below `dest_tree`. Commit times are never used. An OSError on one file skips that file; a `source_tree` that is
+  not a folder changes nothing.
+
 ## share/codeteam_jj.py: the team's jj repository, its folders, join, squash and review, land, publish and the moves after a publish
 
 Import by path: put `<CODETEAM_HOME>/share` on `sys.path` and `import codeteam_jj`. Pure stdlib, Python 3.11;
@@ -750,7 +762,7 @@ passes through, because git reads `XDG_CONFIG_HOME` too), and the same errors, w
   waiting: both its callers hold the landing lock, and `land_under_zit_lock` also the zone's ZIT lock.
 - `ensure_zone_folder` (`bin/land_v55/ensure_zone_folder.py`) seeds `<root>/zwt/<zone>` on every call, after its jj
   folder lock is released and after prepare, with the wait: its caller, v5.5's `wo-cut`, holds no lock. An existing
-  zone folder is first widened to the zone's paths, its deps' and root_files under that folder lock, with the zone's
+  zone folder is first widened to the zone's paths, its deps', root_files and the `conftest.py` files above them under that folder lock, with the zone's
   ZIT lock tried without waiting (held: no widen); best effort, a failure is one stderr line and the cut goes on. Then,
   on every call, made folder or reused, and after that lock is released and before prepare, the manifest's
   `[root_links]` are put beside the folder (in `<root>/zwt/`); a link that already exists is kept, and a target's
@@ -792,8 +804,8 @@ passes through, because git reads `XDG_CONFIG_HOME` too), and the same errors, w
   exit 1. It makes no `land/` folders and takes no lock (the folder is its lead's own, and the widen only adds).
 - **`widen_request_folder(team, rec, cfg) -> tuple[str, ...]`** (`bin/land_v55/widen_request_folder.py`) widens
   `rec["tree"]` to `zone_folder_paths(team, rec["zone"], rec["paths"])` plus `generated_targets(team, rec)`: the record's own paths plus the zone's
-  current deps' paths and root_files (orc: its own as given), so a request folder gains only root_files and deps
-  entries added since its cut, and the generated files its changed inputs give: `generated_targets`
+  current deps' paths, root_files and the `conftest.py` files above its paths (orc: its own as given), so a request
+  folder gains only root_files and deps entries added since its cut, the `conftest.py` files above its paths, and the generated files its changed inputs give: `generated_targets`
   (`bin/land_v55/generated_targets.py`) lists the repo files outside its paths that a changed input of the manifest's
   `[land] generated` table makes, past the zone's walls and not owned by the orchestrator (SPEC v5.5 §18 item 2). It returns the paths added. When the widened paths differ from `rec["paths"]`,
   the record takes them and is saved after the widen returns; a failed widen saves nothing.
@@ -881,7 +893,7 @@ passes through, because git reads `XDG_CONFIG_HOME` too), and the same errors, w
     - clean_idle also runs `make zone-clean` in each zone folder `zwt/<zone>` idle past `[land] idle_hours` (6) that
       holds build output. It takes the zone's ZIT lock without waiting, so it never cleans while ZITs run, and a held
       lock skips the folder until the next pass.
-    - finish_ended_folders takes each live v5.5 request folder that is not joined, not a landing set member and not
+    - finish_ended_folders takes each live v5.5 request folder that is not joined, not carrying `v55_set` (a landing set member, or a request cut in a member zone while its set is open) and not
       held, idle past `idle_hours` (the newer of git's reading and jj's `@`). It leaves a folder it cannot read (git
       cannot read it, or git lists more than 5000 changed paths), printing nothing. "Uncommitted changes" in
       finish_ended_folders, and in remove_finished_v54_trees' own check, never counts an untracked root `.test-record*`
@@ -1004,13 +1016,13 @@ These fields belong to the test record, not the queue job:
 | field | meaning |
 |---|---|
 | `commit` str or null | Full git HEAD commit SHA at the start of the run (in a colocated jj workspace, jj's `@-`, or the first parent when `@` is a merge; the commit landing's Stage 2 reads); null when there is no HEAD |
-| `clean` bool | At the start of the run, HEAD exists, no tracked path has staged or unstaged changes against HEAD (a tracked path whose name starts `.test-record`, at any depth, does not count, in plain git and jj alike), and there are no untracked non-ignored files except bookkeeping names `.test-record.json`, `.ledger.md`, `.ledger-closed`, `.comment-review`, names starting `.test-record`, and paths under `.codegraph/`. In a folder whose root holds `.jj`, the check covers only the git paths jj sees, its sparse paths read with `jj --ignore-working-copy sparse list` (team jj config from `JJ_CONFIG` or `CODETEAM_MANIFEST`, 30 s bound, no snapshot): paths no sparse path covers and untracked paths under `cargo-target/` at the root do not count; in a landing-set member's folder only (SPEC v5.5 §17; land's request record `<team>/land/wo/<folder>.json`, found beside the team jj config, has a non-empty `v55_set` and a `tree` naming the folder), a path changed in the index column only whose path is in the partners' delta (each partner of @, read with `jj --ignore-working-copy log -r @`: a path it changed since its merge base with HEAD that HEAD did not change, and whose index matches it) does not count; a two-parent @ outside a set counts its partner files, and when the record, jj or git cannot answer, nothing is exempted; when jj cannot answer (no config, an error, the bound), the plain git check stands. `ZONE_HASH_IGNORE` does not exempt tracked changes or untracked files from this check |
-| `group` str | `CODETEAM_TEST_GROUP`, stripped; unset or empty means `unit` |
+| `clean` bool | At the start of the run, HEAD exists, no tracked path has staged or unstaged changes against HEAD (a tracked path whose name starts `.test-record`, at any depth, does not count, in plain git and jj alike), and there are no untracked non-ignored files except bookkeeping names `.test-record.json`, `.ledger.md`, `.ledger-closed`, `.comment-review`, names starting `.test-record`, and paths under `.codegraph/`. In a folder whose root holds `.jj`, the check covers only the git paths jj sees, its sparse paths read with `jj --ignore-working-copy sparse list` (team jj config from `JJ_CONFIG` or `CODETEAM_MANIFEST`, 30 s bound, no snapshot): paths no sparse path covers and untracked paths under `cargo-target/` at the root do not count; in a folder whose land request record has a non-empty `v55_set` only (SPEC v5.5 §17; the record `<team>/land/wo/<folder>.json`, found beside the team jj config, has a `tree` naming the folder), a path changed in the index column only whose path is in the partners' delta (each partner of @, read with `jj --ignore-working-copy log -r @`: a path it changed since its merge base with HEAD that HEAD did not change, and whose index matches it) does not count; a two-parent @ outside a set counts its partner files, and when the record, jj or git cannot answer, nothing is exempted; when jj cannot answer (no config, an error, the bound), the plain git check stands. `ZONE_HASH_IGNORE` does not exempt tracked changes or untracked files from this check |
+| `group` str | `test_group()`: `CODETEAM_TEST_GROUP`, else `GROUP`, stripped; unset or empty in both means `unit` |
 | `result` str | `PASS` (exit 0), `NO TESTS` (exit 0 and the whole output says no test ran, each line judged with its terminal colour codes stripped; a no-tests signal is test-one's `no tests`, pytest's `no tests ran`, vitest's `No test files found`, cargo's `0 passed; 0 failed`, a pytest stats line counting skipped tests or a vitest `Test Files` or `Tests` summary counting only skipped and todo; a line showing a test ran is a count above 0 of passed, failed, xfailed or xpassed, `Executed N tests` or Swift Testing's `Test run with N tests`, each with N of 1 or more, or a test-one summary, never a vitest `Test Files` summary. A run with a signal and no such line is NO TESTS, through test-one or not, while some passed and some skipped is a run; errors are not a ran word), `FAIL` (nonzero exit without a fault phrase (`BROKEN` below); or a fresh exit-0 run, recorded with exit 1 and `zone-test: FAIL: <reason>` printed, of group `integration` or `validation` whose `--scope DIR`'s package has a `Package.swift` (the worktree's own `Package.swift` when DIR is at or under the root and no package lies between) declaring a `.testTarget` with `path:` under `Tests/Integration/` (`Tests/Validation/`) and whose whole log, colour codes stripped, shows no test ran by the rule of a line showing a test ran above), `HUNG` (the hang rule stopped the tree, exit 124), or `BROKEN` (nonzero exit and output containing, case-insensitively, a fault phrase: out of space (`no space left on device`, `database or disk is full` or `out of space`), package resolution (`could not resolve package dependencies`) or build database in use (`two concurrent builds running in the same filesystem location`), unless HUNG). Only `PASS` and `FAIL` can answer `--cached` or `--single`, and a `FAIL` of a `one <DIR>` key answers neither a filtered run, nor a `DIR` that is not a folder, nor a whole run that the whole-run guard lets through (a FAIL whose failure lines (test-one's `FAIL`, pytest's `FAILED` and `ERROR`, read from the run's whole log and its last lines) and `failing_files` name no existing path under DIR; with no failure line, its last lines and `failing_files`; a later passing run of the failing tests (a filter, or a narrower DIR the failure named), a later whole pass of a wider DIR, or every test file the failure named deleted), since that rerun must run; `test-status` treats every current result but `PASS` and `NO TESTS`, including records with `TIMEOUT`, as a failure |
 | `failing_files` list of str | `FAIL`: each test file vitest's failure lines name anywhere in the whole log (colour codes stripped, a project label skipped), once, in order of first appearance; `[]` for every other result or a log with no such line |
 | `reason` str or null | `HUNG`: a `hung:` reason naming silent seconds, CPU seconds and the threshold; `BROKEN`: `<fault label>: <first matching output line>` (label `out of space`, `package resolution` or `build database in use`), stripped, cut to at most 200 characters around the matched phrase; for that FAIL, the sentence naming the `Package.swift` and the group's folder; null for other results. This is distinct from the queue job's `reason` |
 
-`share/codeteam_jj_seen_changes.py` `jj_seen_changes(root, sparse, untracked, git)` gives `clean`'s jj check its paths: one `git("status", "--porcelain", "-z", "--no-renames", "--untracked-files=no", cwd=root)`, and returns (tracked, untracked): the status paths and the non-empty given untracked paths that `jj_git_noise` does not call noise for `sparse`, each in input order, less, in a landing-set member's folder (`set_member`), each index-only entry whose path is in the partners' delta (`partner_delta`; @'s parents from `jj_at_parents`, then `git rev-parse HEAD`, `merge-base` and `diff`). With no index-only entry it makes that one git call and no jj call.
+`share/codeteam_jj_seen_changes.py` `jj_seen_changes(root, sparse, untracked, git)` gives `clean`'s jj check its paths: one `git("status", "--porcelain", "-z", "--no-renames", "--untracked-files=no", cwd=root)`, and returns (tracked, untracked): the status paths and the non-empty given untracked paths that `jj_git_noise` does not call noise for `sparse`, each in input order, less, in a folder whose land request record has a non-empty `v55_set` (`set_member`), each index-only entry whose path is in the partners' delta (`partner_delta`; @'s parents from `jj_at_parents`, then `git rev-parse HEAD`, `merge-base` and `diff`). With no index-only entry it makes that one git call and no jj call.
 
 `--timeout N` and `--timeout=N` are accepted and ignored, with no effect since v5.2. There is no absolute runtime
 limit. The hang rule requires both no output line for at least the whole window and CPU used by the root and
@@ -1290,7 +1302,8 @@ decision is seen at the next (one tick later).
 where `BASH_DEFAULT_TIMEOUT_MS` is 1800000, never under 30 s), else 100 s for Claude Code's default 120 s limit. A job
 still waiting then makes make fail with zone-tool's exit 4 (make reports "Error 4") and print
 `WAITING: zone-tool job wait <ticket>`; `ZONE_JOB_WAIT=0` waits until the job is done (gates and scripts).
-`CODETEAM_TEST_GROUP` passes through the queue and zone-tool `test-one` to the tests; its non-unit value adds
+`zone-tool test-one` gives its children `CODETEAM_TEST_GROUP` set to the run's group (`CODETEAM_TEST_GROUP`, else
+`GROUP`, else `unit`), so `GROUP=integration` alone reaches the tests too; `CODETEAM_TEST_GROUP`'s non-unit value adds
 ` test-group=<group>` to the `zone-test-one` record key, separate from `GROUP`'s ` group=<group>` term. Unset or
 `unit` keeps the existing key, and a pass in one group cannot satisfy another group's whole-run retry guard.
 `CODETEAM_KINDS_BY_NAME=1` (exactly `1` after stripping) makes `test-one` run only the tests named the group (D494)
@@ -1477,6 +1490,10 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
   same no-work-order text (`open_recheck_finding.py`).
 - **The recheck finding's REQUEST** (`open_recheck_finding`) asks, on v5.5, for the fix in the zone's next squash
   (`codeteam-land <m> squash <zone> --fixes <finding id>`); v5.4's text, a work order landed with `land --fixes`, is unchanged.
+- **The batch fix finding's REQUEST** (`batch_fix_finding`, `share/codeteam_batch_fix_finding.py`) asks, on v5.5, for the
+  fix in the zone's next squash (`codeteam-land <m> squash <zone> --fixes <fid>`); v5.4 keeps a work order landed with
+  `codeteam-land <m> land <wo> --fixes <fid>`. A step that refused (`the check could not run: <why>`), or the compile batch
+  step, instead gets `Its check did not complete (<cause>), so this is no verdict on the code` with the `finding-drop` way out.
 - **Security findings (rule 12, Bob 2026-11-17).** A security finding never holds work: it is recorded with
   severity, location and owner, raised to the orchestrator, and fixed forward by an order in the owning zone.
   Findings of other kinds hold.
@@ -1909,7 +1926,7 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
     `bin/land_v55/zone_at_commit.py` `zone_at_commit(team, commit, cfg, what)`: the first of `v55_zones` with a
     folder under `zwt/` whose squash out (`zone_squash_commit`) is at the current commit (only those zones are asked,
     since `squash_out` runs jj in the zone's folder); none is refused, exit 5 as in `land-change`, with `fix-folder
-    <CHANGE>: no zone's squash out is at <commit>`. Then it reads the zone's `zone_folder_paths`, whose refusal also exits. Only then does it make the
+    <CHANGE>: no zone's squash out is at <commit>`. Then it reads the zone's `zone_folder_paths` (its paths, deps', root_files and the `conftest.py` files above them), whose refusal also exits. Only then does it make the
     parent folder: the folder holding `guard_ledger`'s ledger, with `~` expanded, else `<root>/exchange/<guard>`. A refusal
     before the workspace is added leaves no fix folder; a failure after it (a failed sparse set, or the read of the
     folder's commit) leaves the folder and its workspace; and `fix_folder` can leave a parent folder this made empty.
@@ -1930,9 +1947,10 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
     `save_approval(team, zone, commit_id, how, previous, reviewed=None, fix=None)` writes the record, then removes the
     zone's other unpublished records and the old-form record at `previous`; a re-record (`re-record`,
     `re-record-fix`, and S-3's re-record after a zone move) carries the replaced record's `reviewed` and `fix`, and a
-    plain `review` clears them. `mark_approval_published(team, zone)` sets `published: true` on the zone's unpublished
-    records when its squash is published (`publish_landing`; `publish_batch` does it for every member zone before any
-    member's publish), so the zone's next squash needs an approval of its own. `drop_approval(team, zone,
+    plain `review` clears them. `mark_approval_published(team, zone, commit)` sets `published: true` only on the zone's
+    unpublished record whose `commit_id` is `commit`, the published squash's commit (`publish_landing` passes the
+    record's commit; `publish_batch` passes each member's commit, for every member before any member's publish), so
+    the zone's next squash needs an approval of its own: a waiting approval of that next squash stays unpublished. `drop_approval(team, zone,
     commit=None)` removes the zone's unpublished records and the old-form record at `commit`; `send-back`,
     `squash-withdraw` (through `drop_squash_review`) and `land-verdict fail` (`fail_landing`; `fail_batch`, for each
     failing member with failures of its own) call it.
@@ -2082,10 +2100,12 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
     <other>; end it first`). **`set NAME --end`** removes it and prints `set NAME: ended`; exit 2 when members are
     given or no set has that name. `bin/land_v55/zone_set.py` `zone_set(team, zone)` reads it: the set holding the
     zone, with its `name` and the zone's `partners` (the other member zones, in set order), or None.
-  - **`wo-cut ZONE WO`** for the work order a set names as ZONE's member (`bin/land_v55/wo_cut_folder.py`): the
-    request folder is cut on a new merge of `zone/ZONE`'s newest commit with each partner's `zone/<P>`, holding the
-    partners' zone folder paths too, and its record adds `v55_set`, `partners` and `merge_parents` (those commits, the
-    zone's first). Every record this cut makes, a set member's too, also holds `zone_boundary`: the zone commit the request's
+  - **`wo-cut ZONE WO`** (`bin/land_v55/wo_cut_folder.py`): while the set holding ZONE is open (named, and not every
+    member zone has published since it was named), every request cut in ZONE is cut on a new merge of `zone/ZONE`'s
+    newest commit with each partner's `zone/<P>`, holding the partners' zone folder paths too, and its record adds
+    `v55_set`, `partners` and `merge_parents` (those commits, the zone's first). A named member cut before its set was
+    named gets the same keys from `restamp_set_member`; no other earlier request does. After the set publishes, a cut
+    in ZONE is on ZONE alone and its record has no `v55_set`. Every record this cut makes, a set member's too, also holds `zone_boundary`: the zone commit the request's
     own commits sit on, so `<zone_boundary>..@-` (less the partner zones' history for a set member) is its own commits
     (`bin/land_v55/zone_boundary.py`). `wo-cut` sets it to `base`. Each `join` records it again from the zone commit read
     under the ZIT lock, through `zone_boundary(rec, zone, cfg)`: the recorded boundary stays when that zone commit is

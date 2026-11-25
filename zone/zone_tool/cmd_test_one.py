@@ -49,8 +49,9 @@ def cmd_test_one(args):
     scripts and .sh files do not run, with one line counting them (_pytest_args). Blank or unset, it changes nothing; one shlex cannot split is refused (exit 2).
     Python is ZONE_PYTHON, default /opt/homebrew/bin/python3. Children drop CODETEAM_* and
     HERDR_* except CODETEAM_HOME, CODETEAM_BUILD_JOBS, CODETEAM_BUILDQ_TICKET,
-    CODETEAM_LANDING, CODETEAM_TEST_GROUP and CODETEAM_RIT_SELECTOR. They also drop MAKEFLAGS, MFLAGS, MAKELEVEL,
-    MAKEOVERRIDES and DIR, so a command-line DIR=x does not reach a test that itself runs make.
+    CODETEAM_LANDING and CODETEAM_RIT_SELECTOR, and get CODETEAM_TEST_GROUP set to the run's group (test_group, so
+    GROUP=integration alone reaches tests that gate on CODETEAM_TEST_GROUP). They also drop MAKEFLAGS, MFLAGS,
+    MAKELEVEL, MAKEOVERRIDES and DIR, so a command-line DIR=x does not reach a test that itself runs make.
     The pytest files planned (a .py given as DIR or owned) run as one pytest process per folder's files, at that folder's
     first file's place, with --continue-on-collection-errors when a process has two or more files; a file whose basename
     is already in its folder's batch runs alone; a folder, script or .sh is a process of its own. Each
@@ -87,6 +88,6 @@ def cmd_test_one(args):
               f"run them with CODETEAM_TEST_GROUP={why}")
     runs, environ, words = _pytest_args(runs, os.environ)
     py = os.environ.get("ZONE_PYTHON") or "/opt/homebrew/bin/python3"
-    pytest, env = child_command(environ, py, group, kinds)
+    pytest, env = child_command({**environ, "CODETEAM_TEST_GROUP": group}, py, group, kinds)
     with lane_run_tmpdir(env) as run_env:
         return run_planned(runs, pytest + words, py, root, run_env, target)

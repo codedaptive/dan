@@ -1,4 +1,4 @@
-"""Real zone-tool test records of runs that ran no test, in a scratch repository."""
+"""Real zone-tool test records of runs that ran no test, and of the group reaching a gated test, in a scratch repository."""
 import json
 import sys
 from pathlib import Path
@@ -36,6 +36,34 @@ def test_record_result(cli_repo, files, command, result, code):
     assert run.returncode == code, run.stdout + run.stderr
     record = json.loads(next(repo.glob(".test-record-*.json")).read_text())
     assert (record["result"], record["exit"]) == (result, code)
+
+
+@pytest.mark.parametrize("variables,command,expected", [
+    pytest.param({"GROUP": "integration"}, [*TEST_ONE, "pkg"], ("PASS", 0), id="group-only"),
+    pytest.param({"CODETEAM_TEST_GROUP": "integration"}, [*TEST_ONE, "pkg"], ("PASS", 0), id="test-group-only"),
+    pytest.param({"GROUP": "integration", "CODETEAM_TEST_GROUP": "integration"}, [*TEST_ONE, "pkg"], ("PASS", 0), id="both"),
+    pytest.param({}, [*TEST_ONE, "pkg"], ("NO TESTS", 0), id="neither"),
+    pytest.param({}, ["make", "--no-print-directory", "test-one", "DIR=pkg", "GROUP=integration"],
+                 ("PASS", 0), id="make-group"),
+])
+def test_integration_group_reaches_pytest(cli_repo, root, variables, command, expected):
+    repo, env, tool, _ = cli_repo
+    env.update(ZONE_PYTHON=sys.executable, PYTEST_DISABLE_PLUGIN_AUTOLOAD="1",
+               MAKEFILES=str(root / "zone/zone.mk"), ZONE_TOOL=str(root / "bin/zone-tool"), **variables)
+    (repo / "pkg/integration").mkdir(parents=True)
+    (repo / "pkg/conftest.py").write_text(
+        "import os\nimport pytest\n"
+        "def pytest_collection_modifyitems(items):\n"
+        "    if os.environ.get('CODETEAM_TEST_GROUP', 'unit') != 'integration':\n"
+        "        for item in items:\n"
+        "            if item.path.parent.name == 'integration':\n"
+        "                item.add_marker(pytest.mark.skip(reason='integration only'))\n"
+    )
+    (repo / "pkg/integration/test_i.py").write_text("def test_i(): pass\n")
+    run = tool("test", "--key", "k", "--", *command)
+    assert run.returncode == 0, run.stdout + run.stderr
+    record = json.loads(next(repo.glob(".test-record-*.json")).read_text())
+    assert (record["result"], record["exit"]) == expected
 
 
 XCTEST_ZERO = "Executed 0 tests, with 0 failures (0 unexpected) in 0.000 (0.000) seconds"
