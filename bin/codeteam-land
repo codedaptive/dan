@@ -14,7 +14,8 @@ runner tick that sees it, since the build queue's runner adopts running jobs (D5
 
   codeteam-land MANIFEST wo-cut ZONE WO          a work order tree from integration's tip (git; warm build clone)
                [--paths P ...]               under [land] v55: a jj request folder from the zone's folder instead,
-                                             holding P plus the zone's deps' paths and [land] root_files
+                                             holding P plus the zone's deps' paths, [land] root_files and the
+                                             conftest.py files above them
                                              (orc: P only; default: the zone folder's paths); a landing set's
                                              member is cut on a merge of its zone with each partner zone, holding
                                              the partners' paths too
@@ -25,7 +26,8 @@ runner tick that sees it, since the build queue's runner adopts running jobs (D5
   codeteam-land MANIFEST folder-remove WO [--force]   [land] v55: remove a request folder and retire its record
   codeteam-land MANIFEST fix-folder CHANGE   [land] v55: Kong's fix folder on the change's current commit
   codeteam-land MANIFEST folder-widen WO --tree PATH   [land] v55: add to WO's request folder at PATH the root_files
-                                             and deps entries added since its cut (else a no-op)
+                                             and deps entries added since its cut and the conftest.py files
+                                             above its paths (else a no-op)
   codeteam-land MANIFEST jj-config               [land] v55: write the team's jj config and print its path (no jj call)
   codeteam-land MANIFEST join WO                 [land] v55: put the request folder's last commit on its zone
                                              (exit 3: rebased onto the moved zone; 2: conflicted); a set member's

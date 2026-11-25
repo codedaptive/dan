@@ -6,10 +6,10 @@ host: object  # bin/codeteam-land's namespace, set by land_v55.bind before this 
 def cmd_zit(team, a):
     """Run the zone's integration tests in its folder on the zone's newest commit, holding the zone's ZIT lock so no
     join moves the zone meanwhile (SPEC v5.5 §6, §5.4). The folder is first widened to the zone's paths, its deps',
-    root_files and the conftest.py files above them, so a folder made under an older manifest builds. A zone in a landing set runs them on the merge with
-    its partner zones instead (_zit_on_merge, SPEC v5.5 §17 step 4), and its pass is recorded for the set unless the
-    set has ended meanwhile (_record_g4). On a pass it removes any of the zone's joined
-    request folders whose removal at join failed (remove_joined). Exit 0 pass, 3 fail."""
+    root_files and the conftest.py files above them, so a folder made under an older manifest builds. A zone in a
+    landing set runs them on the merge with its partner zones instead (_zit_on_merge, SPEC v5.5 §17 step 4), and its
+    pass is recorded for the set unless the set has ended meanwhile (_record_g4). On a pass it removes any of the
+    zone's joined request folders whose removal at join failed (remove_joined). Exit 0 pass, 3 fail."""
     host.require_v55("zit", team)
     folder = host.existing_zone_folder(team, "zit", a.zone)
     cfg = host.jj_config(team)
