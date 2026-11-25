@@ -83,5 +83,5 @@ def generated_write(p: str) -> bool:
     the paths the request changed itself, with p, make p a generated file that crosses."""
     try:
         return _crosses(p)
-    except Exception:   # the guard lets a command through on its own exceptions; here one must refuse
+    except Exception:   # the guard lets a command through on most of its own exceptions; here any one must refuse
         return False

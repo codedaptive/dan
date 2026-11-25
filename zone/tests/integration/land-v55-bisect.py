@@ -61,6 +61,9 @@ def validation(monkeypatch):
                 DEVNULL=subprocess.DEVNULL))
             git = Mock()
             monkeypatch.setattr(cl, "git", git)
+            # These cases are about bisect routing: the load-failure sort's history check (changed_since, a git diff)
+            # answers "unknown", so every failure is real and is filed, and validation itself makes no git call.
+            monkeypatch.setattr(cl, "changed_since", lambda team, P, C: None)
             monkeypatch.setattr(cl, "ssh", lambda *args, **kwargs: SimpleNamespace(returncode=1, stdout="", stderr=""))
             commits, results = [], {}
 

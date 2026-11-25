@@ -7,5 +7,5 @@ const DISK_RED_GB = 50;
 
 export function freeSpace(snap) {
   const gb = fmt.num(fmt.mapping(snap.volume).free_gb);
-  return h.span(`${gb === null ? "?" : gb.toFixed(0)}G free`, gb === null ? "amber" : gb < DISK_RED_GB ? "salmon" : "dim");
+  return h.span(`${gb === null ? "?" : gb.toFixed(0)}GiB free`, gb === null ? "amber" : gb < DISK_RED_GB ? "salmon" : "dim");
 }

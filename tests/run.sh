@@ -175,7 +175,7 @@ check "integration: its checkout, Nagatha and Perkins" "[ \"\$(ls_ $R/integratio
 check "exchange: its checkout and Kong" "[ \"\$(ls_ $R/exchange)\" = 'Kong agent-memory mootx01-ee-integration-exchange ' ]"
 check "session records" "[ \"\$(ls_ $R/integration/Nagatha)\" = 'benchmark-work ledger scratchpad ' ]"
 check "lane worktree name" "[ -d $R/workcrews/AKit/mootx01-ee-exchange-AKit ]"
-check "lane ledger contents" "[ \"\$(ls_ $R/workcrews/AKit/ledger)\" = 'channel.log issues.md memory reports todo.md ' ]"
+check "lane ledger contents" "[ \"\$(ls_ $R/workcrews/AKit/ledger)\" = 'channel.log issues.md memory reports ' ]"
 if [ "$CODETEAM_TEST_GROUP" != validation ]; then
   check "init's Time Machine calls go to the recorder, not the real tmutil" "grep -Fxq -- 'addexclusion $R/workcrews/AKit/scratchpad' '$T/tmutil-calls' && [ \"\$(wc -l < '$T/tmutil-calls' | tr -d ' ')\" = 9 ]"
 else
@@ -471,8 +471,10 @@ done
 # read (owns, the owns load_walls got; orchestrator_owns). Every verdict comes from
 # walls-table.json beside it, a row per fact-set (lane, zone, owns, manifest; "*" matches any). Each load_walls appends
 # the facts it got to walls-calls.log. A fact-set, or a path of one, the table lacks goes to walls-miss.log and gets the
-# refusing answer (others alone has none: it gives []); no row answers a path it does not list. zone-guard.py fails open on any error, so
-# the suite asserts walls-miss.log is empty. The log is found by __file__: the guard's callers clear CODETEAM_*.
+# refusing answer (others alone has none: it gives []); no row answers a path it does not list. zone-guard.py fails
+# open on its own errors, except a ValueError or RecursionError a check raises on its input, which refuses the call
+# (share/claude-hooks/zone-guard.py:121-122, share/claude-hooks/zone_guard/decide.py:20); so the suite asserts
+# walls-miss.log is empty. The log is found by __file__: the guard's callers clear CODETEAM_*.
 cat > "$FZS/lane_walls.py" <<'EOS'
 import json
 from pathlib import Path
@@ -1028,7 +1030,7 @@ ROW refused tooling . "README:bench" "$TLW" kits/AKit/a "$T/moot.toml"
 # S-8: tooling under orc.toml, whose orchestrator_owns names teams: lane_walls gives teams/x.toml to the orchestrator
 ROW refused tooling . "README:bench" "$TLW" teams/x.toml "$T/orc.toml"
 ROW allowed tooling . "README:bench" "$TLW" README "$T/orc.toml"
-check "walls table: lane_walls was asked nothing its table lacks (the guard fails open, so a miss would read as allowed)" "[ ! -s $FZS/walls-miss.log ]"
+check "walls table: lane_walls was asked nothing its table lacks (a miss gets the refusing answer, a verdict the table never gave)" "[ ! -s $FZS/walls-miss.log ]"
 
 # --- gate PATH (R-5, R-6, S-10): a real push-up on this throwaway team, under cron's bare PATH, goes through a gate that
 #     asserts python3 resolves to Homebrew's at 3.11+. The gate asserts on `command -v`, not sys.executable: Homebrew's
@@ -1291,7 +1293,7 @@ cd /; rm -rf "$T"
 # with and without owns, AKit at zone ., and bench) under the manifest the guard derives from its default CODETEAM_HOME.
 cp -p "$(dirname "$CT")/../tests/runtime/tests/zone-guard.sh" "$FZ/tests/runtime/tests/zone-guard.sh"
 step "zone guard self-test (tests/runtime/tests/zone-guard.sh, on the fake lane_walls)" "bash '$FZ/tests/runtime/tests/zone-guard.sh' >/dev/null 2>&1"
-check "zone-guard.sh asked lane_walls nothing its table lacks (the guard fails open, so a miss would read as allowed)" "[ ! -s '$FZS/walls-miss.log' ]"
+check "zone-guard.sh asked lane_walls nothing its table lacks (a miss gets the refusing answer, a verdict the table never gave)" "[ ! -s '$FZS/walls-miss.log' ]"
 rm -rf "$FZ"
 CF="$(cd "$(dirname "$CT")/.." && pwd)/tests/runtime/tests/codegraph-first.sh"
 check "a code-symbol rg/grep asks CodeGraph first (tests/runtime/tests/codegraph-first.sh)" "bash '$CF' >/dev/null 2>&1"

@@ -19,5 +19,5 @@ def recheck_checkout_notice(team: Team, row: dict, result: dict) -> bool:
                 f"Recheck checkout failed at M {row['M'][:10]} for work orders "
                 f"{', '.join(result['set'])}: {' '.join(result['error'].splitlines())}; "
                 "the recheck stays pending and is tried again each poll until the checkout works (git's error above "
-                "names the cause); Stage 6 waits for it.")
+                "names the cause)" + ("." if team.v55 else "; Stage 6 waits for it."))
     return True

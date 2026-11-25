@@ -658,3 +658,27 @@ def seat_transcripts(tmp_path):
         os.utime(transcript, (200, 200))
     return SimpleNamespace(home=home, projects=projects, repo=repo, sibling_seat=sibling_seat,
                            outside_seat=outside_seat)
+
+
+def squash_held_test_record(jj, zone, cid, stamp):
+    from urllib.parse import quote
+
+    path = jj / f"codeteam-squash-{quote('zone/' + zone, safe='')}"
+    path.write_text(cid + "\n")
+    os.utime(path, (stamp, stamp))
+    return path
+
+
+def squash_held_test_land_file(land, name, content):
+    path = land / name
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(content)
+
+
+def squash_held_test_no_send_back_line(zone, cid, stamp):
+    import datetime as dt
+
+    rendered = dt.datetime.fromtimestamp(stamp).astimezone().isoformat(timespec="seconds")
+    return (f"{zone}: SQUASH HELD {cid}, out and not approved, untouched since {rendered}: "
+            "waits on Kong's review (no approval or send-back recorded). Find out why; "
+            "codeteam does not ask again.")

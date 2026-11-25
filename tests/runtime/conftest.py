@@ -1,7 +1,9 @@
 """The CODETEAM_RIT_SELECTOR hook, shared runtime module loaders, the selector run fixtures, the v5.5 sweep
-test's git team fixture, the zone guard's generated-writes request folder, the plan-check sandbox and the set-member
-plan-check run on it, the manifest-history checker run, the v5.5 session-env tests' team, set_manifest, calls,
-launch and jj_calls, and the no-home cwd local-bin fixture."""
+test's git team fixture, the branch audit's team helper and git fixture, the zone guard's generated-writes request
+folder, the plan-check sandbox and the set-member plan-check run on it, the manifest-history checker run, the v5.5
+session-env tests' team, set_manifest, calls, launch and jj_calls, the no-home cwd local-bin fixture, the zone guard's
+`guard` team with `shell_expansion`, the `pinned_git` runner, and the preflight CLI's `fake_codegraph` and
+`preflight_cli_tree`."""
 # Over 150 lines: this is the folder's one setup file (small-files rules 3 and 4).
 import ast
 from contextlib import redirect_stdout
@@ -16,6 +18,7 @@ import pwd
 import shutil
 import subprocess
 import sys
+import tempfile
 import time
 import tomllib
 from types import SimpleNamespace
@@ -62,6 +65,40 @@ def runtime_codeteam():
         sys.dont_write_bytecode = dont_write_bytecode
         os.environ.clear()
         os.environ.update(environment)
+
+
+def branch_team(manifest, repo):
+    return SimpleNamespace(
+        m=manifest, repo=repo, base="main", lab=False, exchange="exchange",
+        integration="integration", prefix="lane/", product="codeteam",
+        backup=False, target="exchange",
+    )
+
+
+@pytest.fixture
+def branch_git(runtime_codeteam, monkeypatch):
+    def install(local, heads, backup="", worktrees="", merge_base=None):
+        calls = []
+        responses = {
+            ("worktree", "list", "--porcelain"): worktrees,
+            ("for-each-ref", "--format=%(objectname) %(refname:short)", "refs/heads"): local,
+            ("ls-remote", "--heads", "origin"): heads,
+            ("ls-remote", "origin", "refs/backup/*"): backup,
+        }
+
+        responses.update(merge_base or {})
+
+        def run(argv, **kwargs):
+            calls.append(argv)
+            args = tuple(argv[3:])
+            if args not in responses:
+                pytest.fail(f"unexpected git call: {argv}")
+            return SimpleNamespace(returncode=0, stdout=responses[args])
+
+        monkeypatch.setattr(runtime_codeteam, "subprocess", SimpleNamespace(run=run))
+        return calls
+
+    return install
 
 
 @pytest.fixture
@@ -452,3 +489,123 @@ def launch():
 def jj_calls():
     """Return jj_calls(calls), the recorded argvs that ran the jj-config command."""
     return lambda calls: [argv for argv in calls if len(argv) >= 3 and argv[-1] == "jj-config"]
+
+
+_GUARD_MODULES = ("lane_walls", "lane_own_owns", "zone_guard_own_name")
+
+
+def _drop_guard_modules(drop):
+    for name in list(sys.modules):
+        if name == "zone_guard" or name.startswith("zone_guard.") or name in _GUARD_MODULES:
+            drop(name)
+
+
+@pytest.fixture
+def guard(monkeypatch, request):
+    """A team-x home with lanes AKit and BKit, the guard's environment for lane AKit, and zone_guard imported fresh
+    (its config reads the environment once, at import). Yields decide, mode_pretool, home, a (AKit's app folder),
+    b (BKit's), outside, allow_file (team/guard-allow.toml, not created) and make_production(), which creates
+    home/devlop/codeteam with an empty .git folder and returns it."""
+    base = tempfile.TemporaryDirectory(prefix="zone-guard-", dir="/private/tmp")
+    request.addfinalizer(base.cleanup)
+    home = Path(base.name).resolve()
+    for key in list(os.environ):
+        if key.startswith(("CODETEAM_", "GIT_")):
+            monkeypatch.delenv(key)
+    monkeypatch.setenv("HOME", str(home))
+    team = home / "devlop/team-x"
+    wt = team / "workcrews/AKit/repo-AKit"
+    team_file = team / "team/team.json"
+    team_file.parent.mkdir(parents=True)
+    team_file.write_text(json.dumps({"lanes": {
+        "AKit": {"path": "packages/kits/AKit"},
+        "BKit": {"path": "packages/kits/BKit"},
+    }}))
+    a = wt / "packages/kits/AKit/app"
+    b = wt / "packages/kits/BKit/app"
+    outside = home / "devlop/outside"
+    for folder in (a, b, outside / "w", outside / "r/sub"):
+        folder.mkdir(parents=True)
+    (outside / "r/package.json").write_text("{}")
+    monkeypatch.setenv("CODETEAM_ZONE", "packages/kits/AKit")
+    monkeypatch.setenv("CODETEAM_SESSION", "AKit")
+    monkeypatch.setenv("CODETEAM_SWT", str(wt))
+    monkeypatch.setenv("CODETEAM_HOME", str(wt))
+    monkeypatch.syspath_prepend(str(ROOT / "share/claude-hooks"))
+    _drop_guard_modules(partial(monkeypatch.delitem, sys.modules))
+
+    def make_production():
+        production = home / "devlop/codeteam"
+        (production / ".git").mkdir(parents=True, exist_ok=True)
+        return production
+
+    yield SimpleNamespace(
+        decide=importlib.import_module("zone_guard.decide").decide,
+        mode_pretool=importlib.import_module("zone_guard.mode_pretool").mode_pretool,
+        home=home, a=a, b=b, outside=outside, allow_file=team / "team/guard-allow.toml",
+        make_production=make_production,
+    )
+    _drop_guard_modules(lambda name: sys.modules.pop(name, None))
+
+
+@pytest.fixture
+def shell_expansion():
+    """Return expand(shell, word): the words `shell` expands `word` to. The caller quotes `word`."""
+    def expand(shell, word):
+        return subprocess.run([shell, "-c", f"echo {word}"], capture_output=True, text=True, check=True).stdout.split()
+    return expand
+
+
+@pytest.fixture
+def pinned_git(tmp_path):
+    """Return git(cwd, *args), which runs git with nothing from the user's or the system's setup and returns its
+    stdout. The environment is built at each call, so a test may change os.environ after asking for the fixture."""
+    pins = tmp_path / "pinned-git"
+    home, xdg, template = pins / "home", pins / "xdg", pins / "template"
+    for folder in (home, xdg, template):
+        folder.mkdir(parents=True)
+
+    def git(cwd, *args):
+        # Every GIT_* goes: GIT_CONFIG_GLOBAL, GIT_CONFIG_COUNT/KEY/VALUE or GIT_DIR from the outer run would
+        # bring the user's signing, hooks or repository in.
+        env = {key: value for key, value in os.environ.items() if not key.startswith("GIT_")}
+        env.update(
+            # ~/.gitconfig and $XDG_CONFIG_HOME/git/config carry commit.gpgsign and core.hooksPath.
+            HOME=str(home), XDG_CONFIG_HOME=str(xdg),
+            # The system gitconfig can set the same.
+            GIT_CONFIG_NOSYSTEM="1",
+            # git init copies hooks from the template folder; an empty one copies none.
+            GIT_TEMPLATE_DIR=str(template),
+            # A fixed identity keeps commits from depending on git's guess from the OS user and host.
+            GIT_AUTHOR_NAME="Test", GIT_AUTHOR_EMAIL="test@example.invalid",
+            GIT_COMMITTER_NAME="Test", GIT_COMMITTER_EMAIL="test@example.invalid",
+        )
+        return subprocess.run(["git", *args], cwd=cwd, check=True, timeout=30, capture_output=True, env=env).stdout
+    return git
+
+
+@pytest.fixture
+def fake_codegraph(monkeypatch, runtime_codeteam):
+    replies = {
+        ("codegraph", "status"): (0, '{"initialized": true, "index": {"state": "complete"}}'),
+        ("codegraph", "node"): (0, "- `alpha` (function) (x) -> int — :4\n"),
+        ("codegraph", "callers"): (0, '{"callers": [{"name": "beta", "filePath": "caller.py", "startLine": 8}]}'),
+        ("codegraph", "impact"): (0, '{"targets": [], "affected": [{"name": "gamma", "filePath": "impact.py", "startLine": 12}]}'),
+        ("codegraph", "affected"): (0, '{"affectedTests": ["tests/test_alpha.py"]}'),
+    }
+
+    def run(argv, **kwargs):
+        code, out = replies[tuple(argv[:2])]
+        return SimpleNamespace(returncode=code, stdout=out, stderr="")
+
+    monkeypatch.setattr(runtime_codeteam, "subprocess", SimpleNamespace(run=run, TimeoutExpired=subprocess.TimeoutExpired))
+    return replies
+
+
+@pytest.fixture
+def preflight_cli_tree(tmp_path):
+    """Return (tree, record): tmp_path/tree with an index file in .codegraph, and the plan record path in it."""
+    tree = tmp_path / "tree"
+    (tree / ".codegraph").mkdir(parents=True)
+    (tree / ".codegraph" / "codegraph.db").touch()
+    return tree, tree / ".test-record-preflight-plan.jsonl"

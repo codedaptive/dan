@@ -2,11 +2,15 @@
 
 def stage3_request(team: Team, items: list[dict]) -> str:
     lines = []
-    landed = landed_refs(team, team.repo)       # the same exclusions as review_range (codeteam-jj #3840)
+    # A lone work order's command and the set's whole-commits line exclude what review_range does (codeteam-jj
+    # #3840); a set member's command shows its own range from stage3_record, without its partners' merged commits.
+    landed = landed_refs(team, team.repo)
     trees = "; ".join(f"{row['wo']}: {row['tree']}" for row in items if row.get("tree"))
     for row in items:
         seen = row["seen"].get(row["recipient"], [])
-        command = shlex.join(["git", "-C", str(team.repo), "log", "--no-merges", "-p", row["tip"], "--not",
+        command = shlex.join(["git", "-C", str(team.repo), "show", "--cc", *row["commits"].get(row["recipient"], [])]
+                             if row.get("with") else
+                             ["git", "-C", str(team.repo), "log", "--no-merges", "-p", row["tip"], "--not",
                               *landed, *seen])
         line = (f"{row['wo']} (zone {row['zone']}, feature {row['feature']}): {command}; "
                 f"codeteam-land {team.manifest} reviewed {row['wo']}")

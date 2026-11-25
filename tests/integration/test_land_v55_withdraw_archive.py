@@ -75,11 +75,12 @@ def test_withdraw_retries_real_git_archive_after_ref_lock_is_removed(locked_arch
     assert record["reason"] == "archive lock cleared"
     assert not (box.land_dir / "approvals" / f"{commit}.json").exists()
     assert not (box.repo / ".jj/codeteam-squash-zone%2Fapp").exists()
-    assert box.commit_id("zone/app") == box.seed
+    assert box.jj("file", "show", "-r", "zone/app", "app/a.txt").stdout == "reviewed feature\n"
+    assert box.commit_id("zone/app-") == box.seed
     assert box.jj("log", "--no-graph", "-r", f"present({change})", "-T", "change_id").stdout == ""
 
 
-def test_withdraw_real_git_ref_holds_final_squash_commit_before_real_jj_abandon(sandbox: TeamSandbox) -> None:
+def test_withdraw_real_git_ref_holds_final_squash_commit_before_real_jj_metaedit(sandbox: TeamSandbox) -> None:
     box = sandbox
     change, first_commit = initial_squash(box)
     box.jj("describe", "-r", change, "-m", "final reviewed squash message")
@@ -91,17 +92,16 @@ def test_withdraw_real_git_ref_holds_final_squash_commit_before_real_jj_abandon(
     real_jj = cl.codeteam_jj._jj
     observed = []
 
-    def observe_abandon(args, cwd, config, run):
-        if args[0] == "abandon":
-            # Observe the actual Git ref before delegating the destructive command;
-            # checking it only after withdrawal would miss a ref written too late.
-            assert args == ["abandon", change]
+    def observe_metaedit(args, cwd, config, run):
+        if args[0] == "metaedit":
+            # The archive must hold the original commit before its change ID is rewritten.
+            assert args == ["metaedit", "--update-change-id", change]
             assert box.git("rev-parse", ref).stdout.strip() == final_commit
             assert box.commit_id(change) == final_commit
             observed.append(final_commit)
         return real_jj(args, cwd, config, run)
 
-    with patch.object(cl.codeteam_jj, "_jj", new=observe_abandon):
+    with patch.object(cl.codeteam_jj, "_jj", new=observe_metaedit):
         result = box.land("squash-withdraw", "app", "--reason", "archive the final review")
 
     assert observed == [final_commit]
@@ -109,7 +109,8 @@ def test_withdraw_real_git_ref_holds_final_squash_commit_before_real_jj_abandon(
     assert box.git("rev-parse", ref).stdout.strip() == final_commit
     assert box.git("show", "-s", "--format=%s", ref).stdout == "final reviewed squash message\n"
     assert box.jj("log", "--no-graph", "-r", f"present({change})", "-T", "change_id").stdout == ""
-    assert box.commit_id("zone/app") == box.seed
+    assert box.jj("file", "show", "-r", "zone/app", "app/a.txt").stdout == "reviewed feature\n"
+    assert box.commit_id("zone/app-") == box.seed
     record = json.loads((box.land_dir / "withdrawn" / f"{change}.json").read_text())
     assert record["change_id"] == change
     assert record["commit_id"] == final_commit

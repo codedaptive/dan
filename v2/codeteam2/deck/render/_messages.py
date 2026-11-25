@@ -10,7 +10,7 @@ from ._pad import _pad
 from ._tag import _tag
 
 KIND = {"REQUEST": "amber", "ANSWER": "blue", "DONE": "green", "PUSHED": "green", "READY": "teal",
-        "NOTE": "purple", "BUG": "salmon", "RULING": "coral"}
+        "NOTE": "purple", "BUG": "salmon"}
 
 
 def _messages(t, width, flash):

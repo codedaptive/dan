@@ -8,7 +8,8 @@ def cmd_folder_remove(team, a):
     removes the folder of a retired record not yet removed, and records that in the retired record. Refused while
     queued, and unless --force for a missing folder, one with changes, or one git cannot read as its own work tree
     (its changes cannot be checked). remove_request_tree removes the folder and dies, recording nothing, if it is
-    still there afterwards."""
+    still there afterwards; it also dies, keeping the folder, when the folder's guard file cannot be read for its
+    security findings, and --force does not pass that."""
     if not team.v55:
         host.die("folder-remove needs [land] v55")
     rec, retired = host.retired_folder_record(team, a.wo)
