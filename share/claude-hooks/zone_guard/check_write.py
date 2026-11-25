@@ -15,8 +15,9 @@ from zone_guard.write_target import write_target
 def check_write(path, cwd, how, literal=False):
     """Refuse a write (the Write and Edit tools, or a shell write) to path, read against cwd. A `literal` path (a tool's
     file_path, which no shell expands) is judged as written. For a shell word, write_target gives the paths to
-    judge: each word its braces expand to, HOME and CODETEAM_* expanded, a pattern read as the files it matches;
-    for a lane it refuses a word it cannot read (an unknown `$`, a backtick, a pattern that matches nothing,
+    judge: each word its braces expand to, HOME and CODETEAM_* expanded, a pattern read as the files it matches, and
+    for a word whose braces expand the word read with its braces kept (literal_paths, judged as it stands, a pattern
+    in it matching nothing not refused); for a lane it refuses a word it cannot read (an unknown `$`, a backtick, a pattern that matches nothing,
     a recursive pattern past glob_matches' cap, braces past brace_words' limit) and a pattern that could name the
     allow list or a folder above it (Orc #15471). Each path is then judged on its own (_check_one): a lane is refused
     a relative one when cwd is unknown (after `cd $VAR`, a cd given several dirs, under sudo -i or sudo -R), since it
@@ -33,7 +34,7 @@ def check_write(path, cwd, how, literal=False):
 
 
 def _check_one(path, cwd, how):
-    """check_write's rules for one known path, brace-free."""
+    """check_write's rules for one known path, whose braces, if any, are literal characters."""
     if cwd is None and not os.path.isabs(os.path.expanduser(path)):
         if ORC_ZONE:
             return

@@ -19,7 +19,7 @@ def write_target(path, cwd, how):
     runs), HOME and CODETEAM_* expanded (expand_target); then, for a word whose braces expand, the word read with its
     braces kept (literal_paths: the guard cannot tell a quoted `'{a,b}/f'` from an unquoted one). [] when there is
     nothing to judge: no path, an option word or a standard stream. The orchestrator's zone (ORC_ZONE: it edits the
-    list) gets the expanded words as they are, a word still unknown left out. A lane is refused the whole target when
+    list) gets the expanded words as they are, a word still unknown left out, then the literal reading's paths. A lane is refused the whole target when
     its braces expand to too many words to judge, or when any one expanded word is refused (_lane_paths, which judges
     every word on its own); a pattern word gives the files it matches."""
     if not path or path.startswith("-") or path in _STREAMS:

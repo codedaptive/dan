@@ -9,8 +9,8 @@ sys.dont_write_bytecode = True          # no __pycache__ beside the hooks in pro
 def shell_value(word, variables):
     """`word` with each $NAME and ${NAME} that the mapping `variables` holds replaced by its value; None when what is
     left still holds `$` or a backtick: a name `variables` does not hold, `$(...)`, `${X:-y}`, `$1`, a command in
-    backticks. The quotes are gone by then (segments.py drops them), so a single-quoted `$X`, which the shell keeps
-    as written, is expanded too. It is decided on the word as expanded, before any `..` in it is normalised, so
+    backticks. The zone guard's words have lost their quotes (tokens.py), so a single-quoted `$X`, which the shell keeps
+    as written, is expanded there too; the harness guard has it protected as a stand-in first (quoted_literal.py). It is decided on the word as expanded, before any `..` in it is normalised, so
     `$X/..` stays unknown. Given no variables, it says whether a word the caller has already expanded is known."""
     value = Template(word).safe_substitute(variables)
     return None if "$" in value or "`" in value else value

@@ -24,7 +24,9 @@ from shell_value import shell_value
 from tar_targets import tar_targets
 
 # A write verb at the start of a word. Redirects are not among them: redirects() reads a word that starts with a
-# redirect operator (after an optional fd number or `&`); a `>` later in a word is not read as a redirect.
+# redirect operator (after an optional fd number or `&`); a `>` later in a word is not read as a redirect. The sed and
+# perl alternatives match only a bare `-i` word (sed, after letter-only option words) or a cluster of lower-case letters
+# ending in `i` (perl); any other in-place edit (`sed -Ei`, `sed -i.bak`, `perl -pi.bak`) is found by edit_script.
 _WRITES = re.compile(r"(?<![^\s;&|(])(?:(?P<ln>ln)|tee|cp|mv|rm|rmdir|install|touch|mkdir|chmod|truncate|"
                      r"sudoedit|sed\s+(?:-[a-zA-Z]*\s+)*-i|perl\s+-[a-z]*i)(?=\s|$)")
 # The git subcommands that write in the repository git runs on.
@@ -47,7 +49,8 @@ def part_target(words, folder, roots, exported):
     its variables being its VAR=value prefixes over `exported`. A redirect's file, a write verb's word, a tar's folder
     or a git archive's output that cannot be known (unknown) refuses the write, and in a folder the guard cannot
     know every write it reads is refused. The words of a codeteam tool or of make (_TOOLS) are how a team uses the
-    harness, never writes. A stdout write redirect makes a part other than git's a write; git is judged by its own
+    harness, never writes, and neither are those of echo or printf (echo_only), which write only their redirects. A stdout
+    write redirect makes a part other than git's and echo's or printf's a write; git is judged by its own
     outputs: a `git archive`'s -o/--output file, and for a git write (commit, add, push...) the folder it runs in (its
     -C, git_folder) and the trees git_globals finds, one that cannot be known refusing the write as that word. The
     program a part runs is not what it writes: `uv pip install --python <venv>/bin/python` writes into the venv
