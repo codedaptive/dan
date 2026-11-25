@@ -12,7 +12,7 @@ The --into values are read the way jj 0.47.1 parses them: `--into V`, `--into=V`
 alias) and `-t` alone or inside a short cluster (`-it V`, `-itV`, `-it=V`; `-t=` gives the empty
 value). The values of other options (`-f`/`--from`, `--tool`, `-R`, jj's global options) and the
 words after `--` are not --into values. Pure stdlib; a bad record is refused here rather than raised, because the guard
-lets a command through on its own exceptions.
+lets a command through on its own exceptions other than a ValueError or RecursionError.
 """
 import sys
 from pathlib import Path

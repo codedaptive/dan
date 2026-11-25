@@ -25,8 +25,8 @@ What is checked:
 - IN: any write or removal that would change a file inside a code package folder, including
   removing a folder that contains a package. A pathspec file is not read: a git command that
   writes the worktree from --pathspec-from-file is judged by the whole repository top.
-- OUT (accepted limits): the guard's existing fail-open forms (`cd $VAR`, xargs, find -exec and
-  similar), interpreter writes (python -c, perl -e), git aliases, git merge (it brings
+- OUT (accepted limits): the guard's existing fail-open forms (`cd $VAR`, the words xargs reads
+  from stdin, find's `{}` and similar), interpreter writes (python -c, perl -e), git aliases, git merge (it brings
   reviewed content, and the orchestrator's merges need it; D587), git add (staging writes no
   file), a branch switch (git switch; git checkout <branch>, whose name is judged as a path and
   passes unless it names a package folder), and exclude pathspecs (`:!`, `:^`,

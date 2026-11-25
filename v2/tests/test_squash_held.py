@@ -13,6 +13,8 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from codeteam2 import patrol  # noqa: E402
 from codeteam2 import squash_held as sh  # noqa: E402
+from conftest import (squash_held_test_land_file, squash_held_test_no_send_back_line,
+                      squash_held_test_record)  # noqa: E402
 
 
 @pytest.mark.parametrize("folder", ["approvals", "withdrawn"])
@@ -43,16 +45,10 @@ class SquashHeldTest(unittest.TestCase):
         self.old = dt.datetime.fromisoformat("2026-11-15T04:00:00+00:00").timestamp()
 
     def record(self, zone="cli", cid="abc123", touched=None):
-        path = self.jj / f"codeteam-squash-{quote('zone/' + zone, safe='')}"
-        path.write_text(cid + "\n")
-        stamp = self.old if touched is None else touched
-        os.utime(path, (stamp, stamp))
-        return path
+        return squash_held_test_record(self.jj, zone, cid, self.old if touched is None else touched)
 
     def land_file(self, name, content):
-        path = self.land / name
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(content)
+        squash_held_test_land_file(self.land, name, content)
 
     def send_back(self, when, findings=None, cid="abc123"):
         self.land_file(f"sent-back/{cid}.json", json.dumps({
@@ -62,30 +58,13 @@ class SquashHeldTest(unittest.TestCase):
         }))
 
     def no_send_back_line(self, zone="cli", cid="abc123", touched=None):
-        stamp = self.old if touched is None else touched
-        rendered = dt.datetime.fromtimestamp(stamp).astimezone().isoformat(timespec="seconds")
-        return (f"{zone}: SQUASH HELD {cid}, out and not approved, untouched since {rendered}: "
-                "waits on Kong's review (no approval or send-back recorded). Find out why; "
-                "codeteam does not ask again.")
+        return squash_held_test_no_send_back_line(zone, cid, self.old if touched is None else touched)
 
     def sent_back_line(self, touched, when, count):
         rendered = dt.datetime.fromtimestamp(touched).astimezone().isoformat(timespec="seconds")
         return (f"cli: SQUASH HELD abc123, out and not approved, untouched since {rendered}: "
                 f"sent back by Kong at {when} with {count} finding(s); waits on the zone to fix them "
                 "and squash again. Find out why; codeteam does not ask again.")
-
-    def test_approval_by_zone_excludes_only_unpublished_squash(self):
-        self.record()
-        for zone, published, expected in [("cli", False, []), ("cli", True, [self.no_send_back_line()]),
-                                          ("zeta", False, [self.no_send_back_line()])]:
-            with self.subTest(zone=zone, published=published):
-                approval = {"commit_id": "def456", "zone": zone,
-                            "approved": "2026-11-15T05:00:00+00:00",
-                            "how": "review", "previous": None}
-                if published:
-                    approval["published"] = True
-                self.land_file("approvals/def456.json", json.dumps(approval))
-                self.assertEqual(sh.squash_held(self.land, self.jj, self.now), expected)
 
     def test_held_squash_is_reported_with_exact_line(self):
         self.record()

@@ -8,6 +8,7 @@
 REMOTE_CHECK = r"""#!/bin/sh
 # codeteam land-check (installed by codeteam-land alpha-install): validation on one landing hash.
 # usage: land-check <hash> <suite command> <toolchain-fingerprint-command> <expected fingerprint>
+# LAND_LOG, when set, names the log instead of the hash: a load-failure rerun at the same hash keeps the run's log.
 h=$1; suite=$2; fp_cmd=$3; want=$4
 # Slow-compile survey (Bob, 2026-11-07): Swift warns for each function or expression over the limit, in the log.
 [ -f "$HOME/land-slow.xcconfig" ] && export XCODE_XCCONFIG_FILE="$HOME/land-slow.xcconfig"
@@ -29,7 +30,7 @@ git checkout -q -f --detach "$h" && git clean -q -fd $build $keep &&
   printf '{"hash":"%s","result":"error","detail":"checkout failed"}\n' "$h"; exit 2; }
 t0=$(date +%s)
 mkdir -p "$HOME/land-check-logs"
-log="$HOME/land-check-logs/$h.log"
+log="$HOME/land-check-logs/${LAND_LOG:-$h}.log"
 hung=$(mktemp)
 sh -c "$suite" > "$log" 2>&1 & pid=$!
 python3 - "$pid" "$log" "$hung" <<'PY' &

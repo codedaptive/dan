@@ -29,7 +29,9 @@ ignored (walls come only from the manifest's `owns`, Orc #14213).
   also lets through a generated file outside the zone whose input the same change edits, unless `orchestrator_owns` names it
   (`g1_outside_walls`, SPEC v5.5 §18 item 3). For a member of a `codeteam-land <m> land WO --with WO2 ...` set, its own
   files leave out each commit on another member's own first-parent chain that is not on its own (`work_order_files`,
-  `bin/land_v55/core/queue/work_order_files.py`), since that member's check walls them; a member that fast-forwards onto
+  `bin/land_v55/core/queue/work_order_files.py`), since that member's check walls them; a merge commit of its own that carries edits of its own (a file that differs
+  from every parent, such as an edit made while merging a partner) stays its own, with those files (`own_commits`,
+  `bin/land_v55/core/review/own_commits.py`); a member that fast-forwards onto
   a partner's tip has the partner's commits on its own first-parent chain, so they stay its own and it is refused for
   the partner's files outside its zone, as a lone work order would be: merge partners with `--no-ff`.
 - `load_walls(*, lane, zone, owns, team_json, codeteam_home, manifest=None) -> Walls`: strips whitespace and `/` from `zone` and
@@ -62,11 +64,20 @@ ignored (walls come only from the manifest's `owns`, Orc #14213).
   `.jj` whose record `land/wo/<name>.json` is good), the manifest's `[land] generated` table is not empty,
   `generated_crossing` (`share/codeteam_generated_crossing.py`) lets the path cross given the request's changed paths
   plus the path, and the path is not orchestrator-owned. The changed paths: under mr, git's working tree against the
-  merge-base with `refs/heads/zone/<lane>`, plus untracked files; under jj, `jj log` of the commits no reference commit
-  reaches (the zone bookmark, after a join the record's cut commit `base`, and partner commits). Under jj, a bad
-  record, a jj failure or its 10-second bound refuses; under mr, a git failure, a merge commit between the base and
-  HEAD, or the 10-second bound refuses. Under mr, a zone ref
-  moved back is not detected yet: the base moves with it and the zone's later changes count as the request's own. `git add`, `git rm` and `git mv` of such a path stay refused; shell commands that write, move or delete it are judged like
+  base, the newer of the merge-base with `refs/heads/zone/<lane>` and, when the Mortar record has a `base` key, the
+  merge-base with it, which must be a lowercase 40-hex commit id, else it refuses; with no `base` key, the zone merge-base
+  alone; plus untracked files; under jj, `jj log` of the commits no reference commit
+  reaches (with no `joined` key in the record, the zone bookmark and the record's `merge_parents`; with one, which a
+  join writes only when it moved the zone bookmark onto the request, its `zone_boundary` or, without one, its cut
+  commit `base`, and `merge_parents` past the first, the partner commits). Under jj, a bad
+  record, a jj failure or its 10-second bound refuses; under mr, an unreadable record or one that is not a JSON object,
+  a git failure, a merge commit between the base and HEAD, two merge-bases not in line, or the 10-second bound
+  refuses. Under mr, a zone ref moved back never takes the base below the merge-base with the record's `base`; a
+  record with no `base` key reads the zone merge-base alone; a `base` that is not a lowercase 40-hex commit id, or names no
+  commit, refuses. Mortar's join and resolve rewrite that `base` when they replay a request whose record names
+  partners; its join of a request with no partners, and a plain rebase, leave it as it was, so after either a zone ref
+  moved back makes the zone commits above the old `base` count as the request's own.
+  `git add`, `git rm` and `git mv` of such a path stay refused; shell commands that write, move or delete it are judged like
   the Write and Edit tools. Because a regenerator may replace a file by `mv` or remove it first (Orc #10273), shell `rm`, `unlink`
   and `mv` count as writes under §18 item 2: the guard lets them through only for generated globs whose inputs the request
   changes, and G1 (§18 item 3) checks the same rule at landing.
@@ -113,9 +124,10 @@ second is `git add`, `git rm` and `git mv` (for `git mv`, the source and the des
 `-A`, `:`-magic pathspecs, `$`-paths, a relative path after a `cd $VAR` or under `sudo -i` or `sudo -R` (the folder is unknown unless git's `-C` names one without `$`), and folders that hold the zone or its docs (the repo root, `docs`, the reference
 folders and their parents). `git restore`, `git checkout`, `git commit`, `git push` and other subcommands are not checked
 for that lane, and the R-1 scratch-clone refusal does not apply to it. Push-up's walls check still refuses a push that
-changes such a path. Nothing else is refused for that lane but the package-manager cases below: no zone fence, no test-route, make or build refusal. The
-write and git refusal names the orchestrator (`Orc-<Product>`) and the manifest's `orchestrator_owns`. Without the key, or with it empty, the pretool hook judges for such a lane only a Bash command's package managers (other tools pass).
-The package-manager cases (`check_package_manager.py`): a global install (`-g` or `--global` with any value but false, short flags run together carrying `g`, `--location global`, yarn's `global`, `npm_config_global`, `npm_config_location=global`); a project root that cannot be known, is not found or is outside the walls (the start folder can come from `--dir`, `-C`, `--prefix` or `--cwd`; an `npm_config_prefix` in the command's environment does not move it, but the root found from it is judged as well, so it can only add a refusal); a workspace file (`pnpm-workspace.yaml`, or `package.json` with `workspaces`, or one that cannot be read or is not a JSON object) in a folder above the root that is outside the walls (`outside_workspace_file.py`); a `--workspace`, `-w`, `--filter` or `-F` target naming a folder outside the walls, or one unknown (`$`/backtick); `corepack enable` without an `--install-directory` inside the walls. Zoned and walled lanes are refused the same cases. A manager behind a wrapper the guard does not read, such as `xargs` or `su -c`, is not seen.
+changes such a path. Nothing else is refused for that lane but `du` and `df`, the package-manager cases and the unreadable-input refusal below: no zone fence, no test-route, make or build refusal. The
+write and git refusal names the orchestrator (`Orc-<Product>`) and the manifest's `orchestrator_owns`. Without the key, or with it empty, the pretool hook judges for such a lane only a Bash command's package managers, `du` and `df`, and a command whose check raises a ValueError or RecursionError (below); other tools pass.
+The package-manager cases (`check_package_manager.py`): a global install (`-g` or `--global` with any value but false, short flags run together carrying `g`, `--location global`, yarn's `global`, `npm_config_global`, `npm_config_location=global`); a project root that cannot be known, is not found or is outside the walls (the start folder can come from `--dir`, `-C`, `--prefix` or `--cwd`; an `npm_config_prefix` in the command's environment does not move it, but the root found from it is judged as well, so it can only add a refusal); a workspace file (`pnpm-workspace.yaml`, or `package.json` with `workspaces`, or one that cannot be read, is too deeply nested to parse, or is not a JSON object) in a folder above the root that is outside the walls (`outside_workspace_file.py`); a `--workspace`, `-w`, `--filter` or `-F` target naming a folder outside the walls, or one unknown (`$`/backtick); `corepack enable` without an `--install-directory` inside the walls. Zoned and walled lanes are refused the same cases. A manager behind a wrapper the guard does not read, such as `xargs` or `su -c`, is not seen.
+In both the full check and the package-managers-only one, a ValueError or RecursionError that escapes a check (a path or command word holding a NUL byte, say, or a command nested too deep) refuses the call: the guard cannot read the input (`unreadable_input.py`). A command line the tokenizer cannot read still fails open, unless, outside the package-managers-only check, it holds a `#` that may start a comment or a substitution the guard cannot read.
 The orchestrator's own session (`CODETEAM_SESSION` `orc`, no `CODETEAM_SWT`, `CODETEAM_MANIFEST` set) is checked
 differently: its writes, `git rm` and `git mv`, and the git forms that rewrite the worktree are refused only in or on a
 code package folder, naming the lane whose area covers it or saying it has none (D587, `orc_package_refusal.py`);
@@ -388,8 +400,7 @@ Under `[land] history = "mr"` these functions start no jj:
   share/codeteam_jj_record_commit.py: a temp file whose name starts with `.` in the same folder, then `os.replace`). It
   is written by `squash` (jj and mr), by `rework` (both paths; the S-2 record is never rewritten), and by `move_zones`
   under jj when a squash is still out after the move (under mr through `rework`'s re-squash); `codeteam_jj.withdraw` clears it
-  with the S-2 record; `bin/land_v55/jj_withdraw.py` (below) clears only the S-2 record, so a commit record can outlive a
-  withdrawal there (readers match it by change ID).
+  with the S-2 record, and so does `bin/land_v55/jj_withdraw.py` (below), through `withdraw`.
 - `squash_out(repo, zone_folder, origin, zone, *, config, run=None) -> str | None`: whether the zone has a squash
   out, and which (S-2, team/settled.md), by the same rule `squash` refuses on. `zone` is the zone bookmark name, the
   same string given to `squash`, `rework` and `jj_withdraw` (bin/land_v55/jj_withdraw.py; codeteam-land passes `zone/<zone>`); it names the record
@@ -409,8 +420,9 @@ Under `[land] history = "mr"` these functions start no jj:
   `refs/mortar/squash/<zone without "zone/">` in `repo`, returning that commit's `Mortar-Change-Id` trailer, or None
   when the ref lists nothing; `zone_folder` and `origin` are not used (`origin` only checked non-empty), and no `require_version`.
 - `withdraw(repo, zone_folder, origin, zone, *, config, run=None, lock=None, keep=None) -> Squash`
-  (share/codeteam_jj_withdraw.py): takes the zone's squash back out of review (S-25). With jj it runs the steps
-  described for `jj_withdraw` (`bin/land_v55/jj_withdraw.py`, below), and itself also clears the commit record (`jj_withdraw` does not). Under `[land] history = "mr"`, after the
+  (share/codeteam_jj_withdraw.py): takes the zone's squash back out of review (S-25). With jj it retires the squash's change ID with
+  `metaedit --update-change-id <squash>` and keeps its content, the zone bookmark and the commits above it, running the steps
+  described for `jj_withdraw` (`bin/land_v55/jj_withdraw.py`, below), and clears the S-2 and commit records (`jj_withdraw` does too, through it). Under `[land] history = "mr"`, after the
   `ValueError`s for an empty `origin` or `zone`: under `zit_lock(repo, zone)`, `git rev-parse
   refs/mortar/squash/<zone without "zone/">` in `repo` (failing: `JjError("zone <zone> has no squash to withdraw")`),
   `keep(<that commit>)` when given, then `mr withdraw <zone without "zone/">` in `repo`, after which it clears the S-2 and commit records. Returns `Squash(<mr's
@@ -685,8 +697,7 @@ passes through, because git reads `XDG_CONFIG_HOME` too), and the same errors, w
 ## bin/land_v55/jj_withdraw.py: withdrawing a squash (settled S-25)
 
 - `jj_withdraw(repo, zone_folder, origin, zone, *, config, run=None, lock=None, keep=None) -> Squash`: takes the zone's squash
-  out of review (S-25): abandons the squash, moves the work made since it onto the squash's parent (origin when the squash sits on origin, an older base when it is behind), sets the zone bookmark on that
-  work or on origin when there is none, puts the folder's working copy on a new change and clears the S-2 record.
+  out of review (S-25) and keeps its work: retires the squash's change ID with `metaedit --update-change-id`, so its content, description, the zone bookmark and the commits above it stay and the zone's next squash is a new change; puts the folder's working copy on a new change and clears the S-2 and commit records.
   It calls `codeteam_jj.withdraw` (share/codeteam_jj_withdraw.py), which codeteam-land gives it as `host.codeteam_jj`,
   with the same arguments; what follows is `withdraw` under jj. Raises `ValueError("an origin revision is required")` for an empty `origin`, `ValueError("a zone name is
   required")` for an empty `zone`, and `JjError("no jj repository at <repo>")` for a missing `repo/.jj`, before any
@@ -699,17 +710,13 @@ passes through, because git reads `XDG_CONFIG_HOME` too), and the same errors, w
   `JjError("zone <zone> has no squash out to withdraw: <squash>")`, since origin is never rewritten; more than one
   line, the squash divergent: `Divergent` with no further call; a line that is not `<commit> <place>` with a known
   place: `JjError("cannot read the squash's place from <line, repr>")`; `current` or `behind` goes on); `log --no-graph -r '<squash>:: & working_copies() ~ @' -T 'working_copies.map(|w| w.name()).join("\n")
-  ++ "\n"'`, refusing with `FoldersOpen` as `rework` does; when `keep` is given, `keep(<the squash's commit ID>)`
-  once, before any jj write (`bookmark set`, `abandon`, `new`), and an exception from it propagates with no jj write
-  and the record left; `log --no-graph -r <squash>..<zone> -T 'commit_id ++
-  "\n"'`, and when that is empty (no work since the squash) `bookmark set <zone> -r <origin> --allow-backwards`,
-  before the abandon, since jj deletes a bookmark on the commit it abandons and a failed abandon then leaves the
-  squash out for a second `jj_withdraw` to finish; `abandon <squash>` (its children move onto its parent without its
-  content); `new <zone>`; `log --no-graph -r <origin>..<zone> -T 'if(conflict, commit_id ++ "\n")'`. The record is
-  removed only after every jj step succeeded; a failing step raises its `JjError` and leaves the record, which, once
-  the squash is abandoned, reads as no squash out. A refusal makes no jj write. Returns `Squash` with the squash's
-  change ID as recorded and its commit ID as read before the abandon and `conflicted` True when any commit of the moved work
-  (`<origin>..<zone>`) is conflicted, not the squash's own state.
+  ++ "\n"'`, refusing with `FoldersOpen` as `rework` does (the `metaedit` rewrites the squash and rebases the commits above it, so a folder on any of them would move under its agent); when `keep` is given, `keep(<the squash's commit ID>)`
+  once, before any jj write (`metaedit`, `new`), and an exception from it propagates with no jj write
+  and the record left; `metaedit --update-change-id <squash>`; `new <zone>`; `log --no-graph -r <origin>..<zone> -T 'if(conflict, commit_id ++ "\n")'`. Both records are
+  removed last, after every jj step succeeded; a failing step raises its `JjError` and leaves them, and the S-2 record, once
+  its change ID is retired (the recorded ID names no commit), reads as no squash out. A refusal makes no jj write. Returns `Squash` with the squash's
+  change ID as recorded and its commit ID as read before the `metaedit` and `conflicted` True when any commit of the zone's work
+  (`<origin>..<zone>`, which includes the squash) is conflicted.
 - Under `[land] history = "mr"`, after the same `ValueError`s, `withdraw(repo, zone_folder, origin, zone, *, config,
   run=None, lock=None, keep=None) -> Squash` runs: under
   `zit_lock(repo, zone)`, `git rev-parse refs/mortar/squash/<zone without "zone/">` in `repo` (failing:
@@ -717,7 +724,7 @@ passes through, because git reads `XDG_CONFIG_HOME` too), and the same errors, w
   without "zone/">` in `repo`. Returns `Squash(<mr's change_id>, <that commit>, False)`; `zone_folder` is not
   used and `origin` only checked non-empty.
 - codeteam-land's `squash-withdraw` passes a `keep` that writes `refs/archive/squash/<change ID>` (`git update-ref`),
-  so the squash's commit is kept before the abandon. A failed update-ref exits 1 with `squash-withdraw <zone>: could
+  so the squash's commit is kept before the `metaedit` rewrites it (the withdrawn commit stays reachable under that ref). A failed update-ref exits 1 with `squash-withdraw <zone>: could
   not keep <commit> as <ref>: <git stderr>; nothing is withdrawn: <change ID> is still out and its review stands;
   withdraw again`, leaving the squash out and its approval; a rerun finishes.
 
@@ -808,6 +815,22 @@ passes through, because git reads `XDG_CONFIG_HOME` too), and the same errors, w
   a symbolic local `branch_keep` ref is refused, with the base, the ref and `v55-positions.json` unchanged; a stale
   guard is rewritten).
 
+## bin/codeteam-land wo-pull: merge integration or landing into a work order tree
+
+- **`codeteam-land MANIFEST wo-pull WO [--landing]`** (`bin/land_v55/core/wo_trees/cmd_wo_pull.py`, `wo_pull.py`)
+  merges integration into the work order tree, or with `--landing` the team's landing branch (`[land].landing`,
+  default `landing`; in a lab integration again, which is the base unless `[land].integration` names another).
+  Exit 0 clean. Exit 2 when the merge fails: `<wo>: merging <branch> conflicts in:` and the conflicted files, the
+  tree left mid-merge, or, when git refused to start the merge, git's own words and no conflicted file; either way
+  followed by `Resolve it in the work order tree and commit, then queue it again.` Exit 5, nothing merged: an
+  unknown work order, a v5.5 request folder (`wo-pull merges into git work order trees only`), or a tree with
+  uncommitted changes to tracked files.
+- The Stage 4 conflict notice (`bin/land_v55/core/review/landing_conflict.py`, `_conflict_text`) on a non-lab team
+  names `wo-pull <wo> --landing`: to merge landing now when the work it conflicts with is landed, or, when that work is
+  an earlier entry of the same queue-run batch still in its integration run (`share/codeteam_queue_batch.py`,
+  `share/codeteam_batch_causes.py`), to wait until it lands or bounces, and merge landing only if it lands; in a lab
+  it still names `wo-pull <wo>`.
+
 ## bin/codeteam-land: a queued work order whose branch moved (v5.4 Stage 4, `land`, `finding`)
 
 - `land` queues each member's tip, its branch head at that moment. Stage 4 merges those tips, so a commit made after
@@ -843,8 +866,9 @@ passes through, because git reads `XDG_CONFIG_HOME` too), and the same errors, w
       lock skips the folder until the next pass.
     - finish_ended_folders takes each live v5.5 request folder that is not joined, not a landing set member and not
       held, idle past `idle_hours` (the newer of git's reading and jj's `@`). It leaves a folder it cannot read (git
-      cannot read it, or git lists more than 5000 changed paths), printing nothing. "Uncommitted changes" below never
-      counts an untracked root `.test-record*` file (the zone tool's test records). A folder with a commit of its own
+      cannot read it, or git lists more than 5000 changed paths), printing nothing. "Uncommitted changes" in
+      finish_ended_folders, and in remove_finished_v54_trees' own check, never counts an untracked root `.test-record*`
+      file (the zone tool's test records). A folder with a commit of its own
       past its zone and no uncommitted changes is joined; while the zone's ZIT lock is held it is skipped silently
       until the next pass. A join that exits prints `kept WO: join exit N`; exit 3 (rebased onto a moved zone) also
       marks the record "finish_moved", and every later pass then prints `kept WO: rebased onto its zone; its tests run
@@ -862,14 +886,32 @@ passes through, because git reads `XDG_CONFIG_HOME` too), and the same errors, w
       changes in TREE`; one with uncommitted changes other than untracked root test records is kept with `kept WO:
       uncommitted changes in TREE`; kept trees get no "tree_removed". A live record that is not queued, idle past
       `idle_hours`, has a commit at or after its cut, and has none of its commits off landing is retired as `wo-retire
-      WO --reason carried` (without --force); a dirty tree is kept with `kept WO: wo-retire exit N`, a file-system
-      error with `kept WO: <error>`.
+      WO --reason carried` (without --force). wo-retire's dirty check
+      (`git status --porcelain --untracked-files=normal`) counts an untracked root test record unless git ignores it,
+      so such a tree, like any dirty tree, is kept with `kept WO: wo-retire exit N`; a file-system error with
+      `kept WO: <error>`.
 - **`land <wo>` on a queued work order** still exits 5 with `<wo> is already queued`. For each member of its entry
   whose branch moved, it adds `; <member>'s branch moved past the queued tip (<tip 10> -> <head 10>): land-cancel
   <wo>, then land <wo>`.
 - **`finding <feature> --wo <wo> ...`** refused with `feature <feature> has no work orders under review (...)` adds
   `; <wo> is under review in feature <G>` for each `--wo` whose Stage 3 review is pending under another feature
   (`share/lane_review_features.py`).
+- **`reviewed <wo>` and `finding <feature> --wo <wo>`** (v5.4) name the state when they refuse (exit 5), from
+  `bin/land_v55/core/review/review_refusal.py`: `<wo> landed at <time>: file the finding against the landed work with
+  finding <feature> --wo <wo>` (`<time>` is `an unrecorded time` when the record has none); `<wo> was sent back at
+  <time> and has not been queued again: nothing to record` (the row's `sent_back`, else its file's modification time);
+  `<wo> is a member of the set <wo> + <partners>, which holds its verdict already` (a set member whose review is not
+  pending). `finding` gives these lines, joined by `; `, for a `--wo` outside the feature's review, before the `has no
+  work orders under review` refusal; a backlog or `--kind security` finding is not checked. `reviewed` on a pass by the
+  reviewer already recorded at the row's tip, not sent back and not landed, writes nothing and exits 0 with `<wo>: pass
+  by <R> already recorded at <tip 10>; nothing to record`. `finding` takes a set partner from the review rows' `with`,
+  not the queue, while the filer owes a pending verdict on one member; a lone work order (no `with`) of the feature that
+  the filer passed at its tip counts too; its finding is routed at once unless its review is still pending. `--kind
+  security` takes any `--wo` with a review row of the feature or a landed record of the feature, whatever its review
+  state. A work order in none of these states keeps its refusal: `reviewed` says `<wo> is not waiting for a Stage 3
+  review by <R>`; `finding` says `<wo>: not landed work orders of feature <feature> (...)`, or `feature <feature> has no
+  work orders under review (...)` when no work order of the feature is landed, under review, or a lone one the filer
+  passed at its tip and that has not landed.
 - Tests: `zone/tests/integration/land-moved-tip.py`, `zone/tests/integration/test_lane_branch_head.py` and
   `zone/tests/integration/test_lane_hold_moved.py`; the other helpers named above are tested by their
   `tests/unit/test_lane_*.py` file.
@@ -994,16 +1036,26 @@ filtered run alone is not proof of the whole zone's unit run.
 The guard file `<git_dir(folder)>/codeteam-test-guards.json` (`_guards_load_strict`/`_guards_save`) holds a
 `reviews` list. Each row is `{unit, review, verdict, security, findings, time}`; `security` is true when the row
 has findings and every one is kind `"security"`. Each finding has `where` (file:line), `reason`, `kind`
-(`"security"`, another kind, or null), `text`, `severity` (1, 2, 3 or null), `owner` (the folder's zone) and `wo`
-(the work order). The review hook (hooks lane) is to pass each review's review type (`counted`, `join` or `resume`),
-verdict (`PASS` or `FAIL`) and, for a PASS, `findings: []`. record_review stores the unit, the review type (`review`),
-the verdict and the findings (rebuilt with `owner` and `wo`); it checks none of them.
+(`"security"`, another kind, or null), `text`, `severity` (1, 2, 3 or null), `owner` (the `zone` the
+caller passes) and `wo` (the work order). The hooks lane's review hook (share/claude-hooks/review-record.py, tested by
+tests/runtime/integration/test_zone_guard_review_record.py; it lands with the hooks lane's change) is a PostToolUse hook
+on Agent/Task calls whose `subagent_type` is `change-reviewer` or `spec-guard-check`. It passes the unit from the
+brief's `Unit:` line; the review type `join` or `resume` from a `Review:` line, else `counted`; the verdict `PASS`
+(change-reviewer PASS or PASS WITH FINDINGS, spec-guard-check CLEAR) or `FAIL` (FAIL, FINDINGS); every finding parsed
+from the return on a FAIL, and only its `"security"`-kind findings otherwise; zone = `$CODETEAM_SESSION` (or `"?"`); and
+wo = the worktree folder's name. When record_review raises, the hook tells the lead the review was not recorded and
+never fails the tool call. record_review stores the unit, the review type (`review`), the verdict and the findings
+(rebuilt with `owner` and `wo`); it checks none of them.
 
 The writer is `record_review(folder, review, *, zone, wo) -> dict` (zone/zone_tool/record_review.py, re-exported by
-bin/zone-tool), for the review hook (the PostToolUse hook on change-reviewer calls, hooks lane) to call. `review` is
+bin/zone-tool), for the hooks lane's review hook to call. `review` is
 `{unit, review, verdict, findings}`, each finding `{where, reason, kind, text, severity}`. It collapses the unit's
 whitespace, adds `owner` = zone and `wo` = wo to each finding, sets `security` and `time`, appends the row (re-read,
-then atomic replace) and returns it. A guard file that cannot be read or parsed raises rather than being replaced.
+append, then atomic replace through a temp name unique to the write, all under the guard file's lock
+`<git_dir>/codeteam-test-guards.json.lock`) and returns it. A guard file that cannot be read or parsed raises rather
+than being replaced. zone-tool's other guard-file writers (the test guards, `zone-tool check`, `zone-tool grant`)
+take the `reviews` rows on disk when they save, under the same lock, so a review recorded meanwhile is kept; they
+too raise on a guard file that cannot be read or parsed rather than replacing it.
 
 The read is `review_findings(folder) -> list[dict]` (zone/zone_tool/review_findings.py, re-exported by bin/zone-tool;
 load it as land does, `importlib.machinery.SourceFileLoader("zone_tool", <bin/zone-tool>)`): every finding of every
@@ -1012,9 +1064,9 @@ that is gone, or where git's English message says it is not a git repository (an
 git, raises), returns `[]`, as does one with no guard file or whose guard file has no `reviews`; a row with no
 `findings` has none. A folder inside a worktree reads that worktree's guard file. Anything else that could hide a
 finding raises rather than reading as none: git missing from PATH, a guard file that cannot be read or is not valid
-JSON, and a damaged one whose `reviews` is not a list, or holds a row that is not an object, a row whose `findings`
-is not a list, or a finding that is not an object (ValueError naming the guard file). Land's removal hold is to call
-it on a request folder before any command removes it (on v5.5 the join, a close, a withdraw, or the cleanup of a
+UTF-8 or JSON, and a damaged one whose `reviews` is not a list, or holds a row that is not an object, a row whose
+`findings` is not a list, or a finding that is not an object (ValueError naming the guard file). Land's removal hold is
+to call it on a request folder before any command removes it (on v5.5 the join, a close, a withdraw, or the cleanup of a
 folder whose lead ended without joining; SPEC-tatertot-stage4 §4.2) and keep the findings with `kind == "security"`.
 
 ## The build queue: job files, the runner's state, and `zone-tool job` (settled S-16)
@@ -1221,12 +1273,16 @@ submission guard. The guard skips it for joined jobs, build-queue tickets and la
 It uses the manifest's `ZONE_CHECK_CMD` if set, else the product Makefile's `check` target if present, else no check.
 `ZONE_CHECK=0` turns it off.
 
-A `TARGET=<rustup triple>` on the command line (`make zone-check DIR=<crate> TARGET=x86_64-unknown-linux-gnu`), with
-`DIR` a crate, makes that call a cross check: `<zone-tool's checkout>/bin/cargo check --manifest-path <DIR>/Cargo.toml
---all-targets --target <triple>`, run at the repo root through the build queue (`bin/cargo` execs `codeteam-slot`).
+A `TARGET=<rustup triple>` on the make command line (`make zone-check DIR=<crate> TARGET=x86_64-unknown-linux-gnu`),
+with `DIR` a crate, makes that call a cross check: `<zone-tool's checkout>/bin/cargo check
+--manifest-path <DIR>/Cargo.toml --all-targets --target <triple>`, run at the repo root through the build queue
+(`bin/cargo` execs `codeteam-slot`).
 It replaces `ZONE_CHECK_CMD` and `make check` for that call, with no `CODETEAM_OWNS` path expansion; `ZONE_CHECK=0`
 still turns it off. Its stored result's scope gains ` target=<triple>` after any ` group=` part, so a cross check's
-clean result never answers a native check or another triple. The pre-test check in `job submit` never uses `TARGET`.
+clean result never answers a native check or another triple. Only a command-line `TARGET` counts: zone.mk passes it
+to `zone-tool check` as `ZONE_CHECK_TARGET` (empty otherwise), and `zone-tool check` reads only `ZONE_CHECK_TARGET`,
+never the environment's `TARGET`, so a `TARGET` in the environment (one land's, or any process's) changes nothing.
+The pre-test check in `job submit` never uses `TARGET`.
 
 **Request folder widen.** Before the check, and before `job submit` queues its test, a jj request folder (or a git one, under `[land] history = "mr"`) is widened:
 `share/codeteam_jj_widen_request.py` `jj_widen_request` runs `codeteam-land <CODETEAM_MANIFEST> folder-widen <folder
@@ -1237,16 +1293,16 @@ line and the check or submit goes on. An unknown `[land] history` in the manifes
 `JjError` before the widen starts, not a stderr line.
 
 With `ZONE_CHECK_CMD`, DIR's paths are separate arguments: the command runs as
-`sh -c '<ZONE_CHECK_CMD> "$@"' zone-check <paths...>`. `ZONE_CHECK_CMD` must accept a list of path arguments after
-it; `bin/py-syntax-check` takes paths. Paths are never pasted into the command string. A `DIR` resolving to the repo
-root (`.` or `./`) means the lane's owned paths: each `CODETEAM_OWNS` entry glob-expanded from the root, as for
-`test-one`. With no non-empty `CODETEAM_OWNS` entries the command gets no arguments; `bin/py-syntax-check` then checks
-the whole repo. When non-empty entries match nothing, the check is clean without running. Any other `DIR` is passed as
-given. The `make check` fallback gets no argument, since make would treat it as a target; it sees `DIR` through the
-environment. Either kind of check also gets `GROUP` there: the caller's, else the run's group (`unit` unless
-`CODETEAM_TEST_GROUP` or `GROUP` says otherwise). The command or Makefile determines what is actually checked. A
-stock linter can be the command if it takes the path arguments (one that works per crate or package maps the paths
-itself); a finding (non-zero exit) fails the check, so the test run is refused.
+`sh -c '<ZONE_CHECK_CMD> "$@"' zone-check <paths...>`. `ZONE_CHECK_CMD` must accept a list of path arguments after it;
+`bin/py-syntax-check` takes paths, and skips a tracked path no longer on disk. Paths are never pasted into the command
+string. A `DIR` resolving to the repo root (`.` or `./`) means the lane's owned paths: each `CODETEAM_OWNS` entry
+glob-expanded from the root, as for `test-one`. With no non-empty `CODETEAM_OWNS` entries the command gets no arguments;
+`bin/py-syntax-check` then checks the whole repo. When non-empty entries match nothing, the check is clean without
+running. Any other `DIR` is passed as given. The `make check` fallback gets no argument, since make would treat it as a
+target; it sees `DIR` through the environment. Either kind of check also gets `GROUP` there: the caller's, else the
+run's group (`unit` unless `CODETEAM_TEST_GROUP` or `GROUP` says otherwise). The command or Makefile determines what is
+actually checked. A stock linter can be the command if it takes the path arguments (one that works per crate or package
+maps the paths itself); a finding (non-zero exit) fails the check, so the test run is refused.
 
 The latest result is stored in the worktree's git dir (`codeteam-test-guards.json`), keyed by tree hash, normalized
 `DIR` and the command run (`ZONE_CHECK_CMD` with its paths, or `make --no-print-directory check`), plus `CODETEAM_OWNS`
@@ -1432,8 +1488,7 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
     rows), `severity` (2), `kind` (`tm`'s
     kind), `what` (`Reason: <rule id> <tm's what>`), `belongs` (null), `fixed_by` (null), `state`, `closed` and
     `reason`. `zone` is the path's fix-forward owner (`bin/land_v55/fix_forward_owner.py`: the one zone whose longest owned
-    entry holds it, `.` counting least, so a path only one zone's `.` holds stays that zone's; `orc` when none does; on a tie the zone
-    the `test_owners` map gives the file's stem (the path as given when the stem has a `.`), else `orc`).
+    entry holds it, `.` counting least, so a path only one zone's `.` holds stays that zone's; `orc` when none does; `orc` on a tie).
   - **Severity 2.** On the 1|2|3 scale a 1 is a reviewer's "exploitable now, or secrets exposed" (perkins-land), which
     a rule hit cannot judge.
   - **Dedupe.** A finding is not recorded again when that file already holds a row by `Temperare` with the same `what`
@@ -1556,7 +1611,8 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
   `squash <zone> --fixes <id>: no open finding <id> (see findings --open)`. A `slow#N` id must instead be an open
   slow-tests follow-up in `land/slow-tests.json` (the zit slow flag below); one that is not exits 1 with
   `squash <zone> --fixes <id>: no open slow-tests follow-up <id> (<path to slow-tests.json>)`. The ids are recorded in
-  `land/v55-fixes.json`, keyed by the squash's change ID, in order and without duplicates; a rework keeps the change
+  `land/v55-fixes.json`, keyed by the squash's change ID, in order and without duplicates, after any ids a withdraw held
+  under the key `zone/<zone>` (the withdraw bullet below), which move onto this squash's entry and leave that key; a rework keeps the change
   ID, so it keeps them.
   The squash's message, or a rework's kept description, carries the `Doc-Level:` lines of the commits it replaces
   (`origin..zone/<zone>`, which on a rework is the squash out and the work since it, read once under the ZIT lock):
@@ -1578,11 +1634,14 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
   retry that fails is one stderr line, `findings fixed by <change ID> not closed: <error>`, and its entry stays for
   the next publish to retry. An error reading or writing the records is one stderr line, and the publish goes on.
   Exit codes are unchanged.
-- **The withdraw.** `codeteam-land <m> squash-withdraw <zone>` takes the withdrawn squash's entry out of
-  `land/v55-fixes.json` (`bin/land_v55/drop_fixes.py`, under the findings lock, inside the withdraw's queue and ZIT
-  locks); the findings and slow-tests follow-ups it named stay open, since the withdrawn work fixed nothing. An error
+- **The withdraw.** `codeteam-land <m> squash-withdraw <zone>` holds the withdrawn squash's entry in
+  `land/v55-fixes.json` under the key `zone/<zone>`, after any ids already held there, once each, since the withdrawn work stays on the zone
+  (`drop_fixes` in `bin/land_v55/drop_fixes.py`, under the findings lock, inside the withdraw's queue and ZIT
+  locks; no file or no entry: no write). The zone's next squash carries the held ids onto its own change ID ahead of its own `--fixes`
+  (`record_fixes` in `bin/land_v55/record_fixes.py`), so the findings and slow-tests follow-ups the withdrawn squash named stay open until that squash is
+  published; the held key is never closed by itself, since a publish's leftover pass reads only keys a row of `land/v55-published.jsonl` names. An error
   reading or writing the record is one stderr line, `squash-withdraw <zone>: <change ID> withdrawn, but its fixes entry
-  was not dropped: <error>`, and the withdraw stands with its exit unchanged.
+  was not carried to the zone's next squash: <error>`, and the withdraw stands with its exit unchanged.
 - **The after-publish NOTE** for each zone goes to that zone's coordinator as `zone_coordinator` names it (the
   orchestrator for `orc`, S-9), not to `Coord-<zone>`. The NOTE goes to every zone `reach` names for the landing's
   changed list from the recorded base, by path reach over that list alone (`bin/land_v55/publish_landing.py`; it never follows the
@@ -1672,18 +1731,20 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
   `codeteam-land <m> g7-run` (the next bullet) is the other way to run the same saved steps.
   The check steps are returned even when no integration test reaches the landing; with neither it prints
   `G7: no integration tests reach this landing` and returns `[]`. With check steps it prints one line telling Nagatha
-  to give each error's `<path>:<line>` (not a warning's) in a reached folder (a `G7 check: fails in <folder>` line) of a
-  failing check step to `land-verdict fail` as a `--failure`; the verdict then sends it back as any G7 failure:
-  `failing_members` by the zone that is the path's specific owner (`bin/land_v55/specific_owner.py`: the zone whose
-  longest owned entry holding the path is not `.`; a path held only by `.` entries, or tied between zones, has none),
-  else `unowned_failure` (V55-BATCH-1). Errors in no reached folder lie on no squash: unless the output says
-  `the check could not run:`, which sends none, the step has already sent their fix-forward request to the zone that
-  owns the failing code (orc on a tie, with no owner, or when the failure names no place), and they do not fail the
-  landing, even beside a fails-in line. When the step prints
-  `G7 check: the failure names no reached folder` instead, and not `the check could not run:`, the batch lands through
-  G8: Nagatha judges the verdict on the other steps, passing when they pass. The same line says that a
-  check step that prints `the check could not run:` names no code: it sends no squash back, so Nagatha holds the verdict
-  and tells the orchestrator (from S-54: a refusal's file:line picks the squash). The waiting record
+  to give each error's `<path>:<line>` (not a warning's) to `land-verdict fail` as a `--failure`, wherever it falls
+  (the `G7 check: fails in <folder>` lines name the reached folders the errors fall in; `G7 check: the failure names no
+  reached folder` says none does). The verdict sends back the squash of the zone that is the path's specific owner
+  (`bin/land_v55/specific_owner.py`: the zone whose longest owned entry holding the path is neither `.` nor empty; a path held only by
+  `.` or empty entries, or tied between zones, has none) or, with no specific owner or when its zone has no squash in the landing,
+  each squash `unowned_failure` puts on the path (changed lines on it, V55-BATCH-1) and, when none does, files a
+  fix-forward for the zone owning the failing code (orc on a tie or with no owner); that failure does not fail the landing, and the members no failure sends back land through G8 on the other steps' verdict.
+  The same line says that a check step that prints `the check could not run:` names no code: it sends no squash back,
+  so Nagatha holds the verdict and tells the orchestrator (from S-54: a refusal's file:line picks the squash).
+  Whenever there are steps it then prints one last line: `G7: give every failure that ran (a check's or a test step's, never a warning)
+  to land-verdict fail as a --failure, starting with its <path>:<line> when it has one; a failure that names no place
+  lies on no squash: the verdict files it to orc as a finding on the landing's first change, which holds nothing, so
+  when no failure names a place nothing goes back and the landing lands through G8. A check that could not run is not
+  such a failure: it holds the verdict.` The waiting record
   (`v55-landing.json`) keeps the commands as `"g7": [{"step", "command"}]`. A comment-only landing or batch has no G7
   lines and no `"g7"`, so it skips the check slot too. In `bin/land_v55/comment_only_squash.py`
   `comment_only_squash(team, commit)`, a changed document under a `[land] code_read_docs` prefix (repo path prefixes,
@@ -1730,13 +1791,11 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
   `G7 check: fails in <folder> (<zone>, ...)` for each folder an error's `<path>:<line>` falls in (the longest folder
   holding it; `.` holds every path; an absolute path is read relative to the current folder). A line starting `error`
   opens an error block and one starting `warning` a warning block; places on an error block's lines count, and a line
-  that itself begins with `<path>:<line>` (tm's findings) counts wherever it is. When no error falls in a reached
-  folder the step prints `G7 check: the failure names no reached folder: it is the batch's (<zones>)`. Unless the
-  output says `the check could not run:`, it sends a fix-forward REQUEST to each zone owning an error's path in no reached folder (orc on a
-  tie, no owner, or no place named; a reached folder's errors get none), prints
-  `G7 check: no squash lies on it: the batch lands through G8; zone/<owner> fixes it forward`, and does not fail the
-  landing. The errors in no reached folder get these REQUESTs also beside a reached folder's failure. There is one
-  REQUEST per owner (`fix_forward_owner`), to its `zone_coordinator`, and one printed line per request. Last, always,
+  that itself begins with `<path>:<line>` (tm's findings) counts unless its text after the place (past an optional
+  `:<column>` and `:`, and any white space) begins `warning`: such a line ends an error block and its places never
+  count. When no error falls in a reached folder the step prints
+  `G7 check: the failure names no reached folder: it is the batch's (<zones>)`. It sends no message: `land-verdict fail`
+  attributes the errors and files any fix-forward. Last, always,
   `G7 check: wall time <s> s`. The step's exit code is still the check's.
 - **The approval and its recorded fix (SPEC v5.5 §7.3-7.4, S-3, S-64).**
   - **`codeteam-land <m> approve CHANGE [COMMIT]`** records Kong's approval of CHANGE at COMMIT, which must be its
@@ -1789,13 +1848,13 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
     member's publish), so the zone's next squash needs an approval of its own. `drop_approval(team, zone,
     commit=None)` removes the zone's unpublished records and the old-form record at `commit`; `send-back`,
     `squash-withdraw` (through `drop_squash_review`) and `land-verdict fail` (`fail_landing`; `fail_batch`, for each
-    failing member) call it.
+    failing member with failures of its own) call it.
   - **The hold.** While the record has a `reviewed` and a non-empty `fix` and the change is unchanged since
     `reviewed` (`unchanged_since`: the fix is not folded in yet), `land-change`'s approval check exits 3 with
     `land-change <change>: held: the fix approved with it at <reviewed> is not folded in yet; fold it into
     <change_id>, then land it again`, writing nothing (the approval stays recorded). In a batch this is a member
-    refusal: `land_batch` prints `skipped <id>: it waits for the next batch`, and every later member is held (`held <id>: <skipped id> was skipped; it
-    waits for the next batch`), so the batch never lands it. Before the fold a zone move leaves the squash unchanged, so S-3 re-records the approval at the moved
+    refusal: `land_batch` prints `skipped <id>: it waits for the next batch`, and the batch never lands it; later members still land, except the rest of its landing set, which is held (`held <id>: <skipped id> was skipped; it
+    waits for the next batch`). Before the fold a zone move leaves the squash unchanged, so S-3 re-records the approval at the moved
     commit, carrying `reviewed` and `fix`, and the hold still applies.
   - **The keep.** `bin/land_v55/kept_approval.py` `kept_approval(team, zone, approved, current, cfg)`, called
     by `land-change`'s approval check, by `approve CHANGE` and by a zone move's report (below), keeps an approval in two ways: S-3, `unchanged_since`
@@ -1849,11 +1908,10 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
     record's `approved` time (ties by change ID; a landing set's members queue together, see Landing sets). None waiting prints `nothing to land: no approved squash waits`
     and exits 0; one waiting is exactly `land-change <it>`. CHANGE with `--all` exits 2 with `land-change: name a
     change or --all, not both`. A waiting landing refuses, naming every waiting change ID.
-  - **G6 for a batch.** `bin/land_v55/land_batch.py` `land_batch(team, change_ids, cfg)` lands each member in order
+  - **G6 for a batch.** `bin/land_v55/land_batch.py` `land_batch(team, change_ids, cfg, conflicted=None, zones=None)` lands each member in order
     under its ZIT lock. A member whose ZIT lock is held or whose approval no longer holds prints `skipped <id>: it
-    waits for the next batch`, and every later member, depending on it or not, is not attempted: it prints `held <id>:
-    <skipped id> was skipped; it waits for the next batch` (members landed before the skip stay landed and waiting, except a skipped set's own: see Landing sets); a conflicted member is sent back to its zone (`conflicted <id>: back to zone/<zone>`,
-    `refuse_conflicted_landing` with `go_on=True`) and the rest go on (only a conflict lets them; a skipped or conflicted landing set member also
+    waits for the next batch`, and the rest go on; only a skipped member's own landing set waits with it (see Landing sets); a conflicted member is sent back to its zone (`conflicted <id>: back to zone/<zone>`,
+    `refuse_conflicted_landing` with `go_on=True`) and the rest go on (a skip lets them too; a skipped or conflicted landing set member also
     takes its set's landed members off: see Landing sets); each landed member prints `landed <id> on
     <integration> at <position>` and the waiting record is saved after each, with `changed` (one landed: that member's own
     files; two or more: the landed members' own files in member order, each once). After the last
@@ -1877,17 +1935,21 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
     `land-change --all`. Each member's record carries `review_commit`, its own squash commit, so its review request
     (`bin/land_v55/ask_review.py` `ask_review`) reads that member's change (`git diff <commit>^ <commit>`), not the
     batch target.
-  - **Fail on a batch.** `bin/land_v55/fail_batch.py` `fail_batch(team, change, rec, folder, failures, cfg)`: each
-    `--failure` must start `<file>:<line>` (else exit 2, nothing changes). `bin/land_v55/failing_members.py`
-    `failing_members` gives each failure to the squash of the zone that is the file's specific owner
-    (`bin/land_v55/specific_owner.py`), and a failure with none (a path only `.` entries hold, or a tie) or whose zone has no
-    squash in the batch to the members `unowned_failure` names; it returns those members' failures and the failures
-    no member matched. `bin/land_v55/reset_batch.py` `reset_batch` puts integration back on base; `fail_batch` then
-    drops each failing member's approval (`drop_approval`; a set partner keeps its own) and
-    sends back only the failing members and their set partners in the batch (see Landing sets) (`failed <id>: integration back on <position>; back to zone/<zone>`). The rest are
-    re-merged in order (`land_batch`: a member skipped there holds the later ones) and published through G8; G7 does not run again for them.
-  - **A failure whose zone has no squash in the batch (V55-BATCH-1, Bob's rule)** is decided by
-    `bin/land_v55/unowned_failure.py` `unowned_failure(team, folder, rec, failure)` alone. The failing test's path is
+  - **Fail on a batch.** `bin/land_v55/fail_batch.py` `fail_batch(team, rec, folder, failures, cfg)`:
+    `bin/land_v55/placed_failures.py` `placed_failures` first files each `--failure` that does not start
+    `<path>:<line>` to orc through `g7_fix_forward` (before integration or any member changes, so it is filed even when
+    every member goes back), and only the placed ones go to `failing_members` (none placed: no member fails).
+    `bin/land_v55/failing_members.py`
+    `failing_members` gives each placed failure first to the squash of the zone that is the path's specific owner
+    (`bin/land_v55/specific_owner.py`), else (no specific owner, or its zone has no squash in the batch) to the members
+    `unowned_failure` names (changed lines on the failing path); it returns those members' failures and the failures no
+    member matched, which
+    `unowned_failure` has filed through `g7_fix_forward`, or found already open. `bin/land_v55/reset_batch.py` `reset_batch` puts integration back on base; `fail_batch` then
+    drops the approval (`drop_approval`) of each failing member with failures of its own (a set partner keeps its own) and
+    sends back only the failing members and their set partners in the batch (see Landing sets) (`failed <id>: integration back on <position>; back to zone/<zone>`). The rest (every member when none fails) are
+    re-merged in order (`land_batch`: a member skipped there waits, and the later ones go on, except the rest of its landing set: see Landing sets) and published through G8; G7 does not run again for them.
+  - **A failure of a landing (a batch, or one squash) (V55-BATCH-1, Bob's rule)** whose path has no specific owner, or whose owner's zone has no squash in the landing, is decided by
+    `bin/land_v55/unowned_failure.py` `unowned_failure(team, folder, rec, failure)` alone (the second tier). The failing test's path is
     every `<file>:<line>` in the failure text (the test's file:line first, then its stack) plus, with a CodeGraph
     index in the folder, or in `team.repo` when the folder has no `.codegraph` (a symlink, broken or not, counts as
     one; the repo's index is read with the same relative paths), the innermost function enclosing each frame and each
@@ -1904,14 +1966,26 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
     not truncated and listing at least its total. A member is on the path when one of its diff hunks
     (`bin/land_v55/squash_hunks.py`
     `squash_hunks`) overlaps one of those functions. Without a CodeGraph index in either place, or
-    when a CodeGraph call cannot answer, the frames alone decide, by file, and it prints `no CodeGraph index in
+    when a CodeGraph call cannot answer, the frames alone decide, by file: a member is on the path when its own diff
+    (`squash_hunks`, not the record's `changed`) changed a file a frame names, and it prints `no CodeGraph index in
     <folder>: matched on the failure's stack frames alone`. Every member on the path goes back with the failure by
-    file:line. None on the path: nothing goes back for it, the coordinator of the
-    file's fix-forward owner (`bin/land_v55/fix_forward_owner.py`: the one zone whose longest owned entry holds it, `.`
-    counting least, so a path only one zone's `.` holds stays that zone's; the orchestrator when none does; on a tie
-    the zone the `test_owners` map gives the file's stem (the path as given when the stem has a `.`); the
-    orchestrator when the map gives none) gets a fix-forward REQUEST, it prints
-    `no squash in the batch lies on <file:line>'s path: back to zone/<owner>`, and the batch lands.
+    file:line. None on the path: nothing goes back for it, and
+    `bin/land_v55/g7_fix_forward.py` `g7_fix_forward(team, rec, where, failure)` files a finding by `G7` in
+    `findings/<first member's change ID>.json` (severity 2, kind test, `zone` the file's fix-forward owner,
+    `bin/land_v55/fix_forward_owner.py`: the one zone whose longest owned entry holds it, `.` counting least, so a path
+    only one zone's `.` holds stays that zone's; `orc` when none does or on a tie) and sends one REQUEST starting
+    `FIX-FORWARD <fid> |` to the owner's coordinator (`finding-drop` withdraws it). It prints
+    `no squash in the batch lies on <file:line>'s path: back to zone/<owner> as <fid>`; this failure alone holds nothing back: the members no failure sends back publish (a batch's rest through G8, or the squash when no failure lies on its path). An
+    open `G7` finding with the same `<file:line>` instead prints `<file:line>: fix-forward <fid> is open for it; no
+    second fix-forward is sent` and files and sends nothing. With `where` None (a failure that names no place, from
+    `placed_failures`) the owner is `orc`, `where` is `G7`, and the REQUEST goes to the orchestrator; it prints
+    `placeless G7 failure (<failure>): to zone/orc as <fid>`. An open `G7` finding at where `G7` with the same text
+    instead prints `<failure>: fix-forward <fid> is open for it; no second fix-forward is sent` and files and sends
+    nothing.
+  - **Fail on one squash.** `bin/land_v55/fail_landing.py` `fail_landing`: `placed_failures` first files each failure
+    that does not start `<path>:<line>` to orc, as on a batch; `land-verdict fail` with no `--failure` exits 2 before the G7 slow flag. When no
+    failure names a place, or the squash owns no failure (its zone is no placed failure's path's specific owner and its changed lines lie on no such failure's path; `failing_members`), the landing publishes as it stands (`publish_landing`, G8); otherwise
+    integration goes back on base, the squash's approval is dropped (`drop_approval`) and the squash goes back to its zone's coordinator with only the failures it owns.
 - **Landing sets (SPEC v5.5 §17).** Members whose changes compile only together, each in its own zone, land whole.
   - **`codeteam-land <m> set NAME ZONE:WO ZONE:WO ...`** (`bin/land_v55/cmd_set.py` `cmd_set`) names a set in
     `land/v55-sets.json` (`SETS_FILE`): `{NAME: {"members": [{"zone", "wo"}, ...], "named", "g4": {}}}`, the members
@@ -1977,10 +2051,10 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
     ID> is in set NAME; the set lands whole: land-change --all`.
   - **`land-change --all`.** `batch_queue` queues a set's members only when every member zone's squash out is
     approved, then together and in set order, at the place of the latest of their approvals; until then none of them
-    queues. `land_batch` takes each member's zone from the queue (`bin/land_v55/member_set.py` `member_set`), so a
+    queues. `land_batch` takes each member's zone from the queue, or from the waiting record when `fail_batch` re-merges (`bin/land_v55/member_set.py` `member_set`), so a
     member withdrawn after it queued still holds its set. A member skipped or conflicted takes the set's members
     landed so far back off integration, newest first, and the set's later members do not land; after a conflict the rest of the batch
-    goes on, after a skip every later member is held. Skipped: it prints `skipped set NAME: it waits whole for the next batch`, and no one is told. Conflicted:
+    goes on, after a skip too. Skipped: it prints `skipped set NAME: it waits whole for the next batch`, each landed member taken off prints `off <integration>: <id> comes off with set NAME; it waits for the next batch`, each later set member prints `held <id>: <skipped id> was skipped; it waits for the next batch`, and no one is told. Conflicted:
     that member goes back as any conflict does, and each other member's zone coordinator gets a REQUEST that it comes
     back with its set (`back with set NAME: <id> back to zone/<zone>`). Each landed member's entry in the waiting
     record carries `v55_set`.
@@ -2014,4 +2088,4 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
   leaves out the integration and validation test folders whether or not the key is set; unset, it leaves nothing else out.
 - **Finding kinds** gain `convention` (after `comment`, before `other`), for a breach of a code convention.
 
-Tests: unit `tests/unit/land-v55-published_change.py`, `tests/unit/land-v55-record_fixes.py`, `tests/unit/land-v55-close_fixes.py`, `tests/unit/land-v55-ask_review.py`, `tests/unit/land-v55-cmd_squash.py`, `tests/unit/land-v55-publish_landing.py`, `tests/unit/land-v55-change_finding.py`, `tests/unit/land-v55-change_reviewed.py`, `tests/unit/land-v55-change_layer_changes.py`, `tests/unit/land-v55-manifest_at.py`, `tests/unit/land-v55-cmd_layers.py`, `tests/unit/land-v55-review-commands.py`, `tests/unit/land-v55-findings-characterization.py`, `tests/unit/land-v55-validation-text.py`, `tests/unit/land-v55-drop_fixes.py`, `tests/unit/land-v55-squash-withdraw.py`, `tests/unit/land-v55-zit-slow-tests.py`, `tests/unit/land-v55-slow-fixes.py`, `tests/unit/land-slow-tests-request.py`, `tests/unit/land-v55-landing_list.py`, `tests/unit/land-v55-g7_commands.py`, `tests/unit/land-v55-code_read_docs.py`, `tests/unit/land-v55-doc_fix_crew_docs.py`, `tests/unit/land-v55-doc_fix_crew_refusal.py`, `tests/unit/land-doc-fix-code-read.py`, `tests/unit/land-stage3-doc-fix-refusals.py`, `tests/unit/land-v55-g7_slow_tests.py`, `tests/unit/land-v55-finding_counts.py`, `tests/unit/land-v55-sent_back_records.py`, `tests/unit/land-v55-sent_back_record.py`, `tests/unit/land-v55-sent-back-open.py`, `tests/unit/land-v55-send-back.py`, `tests/unit/land-v55-cmd_findings_count.py`, `tests/unit/land-v55-security_fix_forward.py`, `tests/unit/land-stage3-security.py`, `tests/unit/land-v55-batch_queue.py`, `tests/unit/land-v55-land_batch.py`, `tests/unit/land-v55-landing_members.py`, `tests/unit/land-v55-wait_for_verdict.py`, `tests/unit/land-v55-reset_batch.py`, `tests/unit/land-v55-fail_batch.py`, `tests/unit/land-v55-failing_members.py`, `tests/unit/land-v55-unowned_failure.py`, `tests/unit/land-v55-publish_batch.py`, `tests/unit/land-v55-batch-commands.py`, `tests/unit/land-v55-function_ranges.py`, `tests/unit/land-v55-failing_test_callees.py`, `tests/unit/land-v55-squash_hunks.py`, `tests/unit/land-v55-record_tool_findings.py`, `tests/unit/land-v55-check_slot_steps.py`, `tests/unit/land-v55-cmd_tool_check.py`, `tests/unit/land-v55-kept_approval.py`, `tests/unit/land-v55-report_moved_zone.py`, `tests/unit/land-v55-keep_moved_approval.py`, `tests/unit/land-v55-check_landing_approval.py`, `tests/unit/land-v55-rerecord_approval.py`, `tests/unit/land-v55-save_approval.py`, `tests/unit/land-v55-save_kept_approval.py`, `tests/unit/land-v55-approval_record.py`, `tests/unit/land-v55-cmd_approve.py`, `tests/unit/land-v55-index_root.py`; integration `zone/tests/integration/test_kinds_zit_validation.py`, `zone/tests/integration/land-v55-close-fixes-leftover.py`, `zone/tests/integration/land-v55-landing.py`, `zone/tests/integration/land-v55-g7-slow-tests.py`, `zone/tests/integration/test_land_v55_g7_code_read_docs.py`, `zone/tests/integration/test_land_v55_findings_count.py`, `zone/tests/integration/test_land_v55_sent_back_rounds.py`, `zone/tests/integration/test_land_v55_cmd_findings_count.py`, `zone/tests/integration/test_land_v55_send_back_history.py`, `zone/tests/integration/test_land_v55_sent_back_open_rounds.py`, `zone/tests/integration/test_land_v55_sent_back_records_rounds.py`, `zone/tests/integration/test_land_stage3_security_fix_forward.py`, `zone/tests/integration/test_land_v55_batch.py`, `zone/tests/integration/test_land_v55_function_ranges_index.py`, `zone/tests/integration/test_land_v55_change_layer_changes.py`, `zone/tests/integration/test_land_v55_tool_findings.py`, `zone/tests/integration/test_land_v55_g7_tool_check.py`, `zone/tests/integration/test_land_v55_tm_check_run.py`, `zone/tests/integration/test_land_v55_tool_check_key.py`, `zone/tests/integration/test_land_v55_kong_fix_real.py`, `zone/tests/integration/land-v55-keep-moved-approval.py`, `zone/tests/integration/land-v55-approval-keep-composed.py`, `zone/tests/integration/test_land_v55_index_root_fs.py`, `zone/tests/integration/test_land_v55_unowned_failure_callees.py`, `zone/tests/integration/land-v55-sets-stage12.py`, `zone/tests/integration/land-v55-sets-g4.py`, `zone/tests/integration/land-v55-sets-g5-origin.py`, `zone/tests/integration/land-v55-sets-landing.py`, `zone/tests/integration/land-v55-sets-skip.py`.
+Tests: unit `tests/unit/land-v55-published_change.py`, `tests/unit/land-v55-record_fixes.py`, `tests/unit/land-v55-close_fixes.py`, `tests/unit/land-v55-ask_review.py`, `tests/unit/land-v55-cmd_squash.py`, `tests/unit/land-v55-publish_landing.py`, `tests/unit/land-v55-change_finding.py`, `tests/unit/land-v55-change_reviewed.py`, `tests/unit/land-v55-change_layer_changes.py`, `tests/unit/land-v55-manifest_at.py`, `tests/unit/land-v55-cmd_layers.py`, `tests/unit/land-v55-review-commands.py`, `tests/unit/land-v55-findings-characterization.py`, `tests/unit/land-v55-validation-text.py`, `tests/unit/land-v55-drop_fixes.py`, `tests/unit/land-v55-squash-withdraw.py`, `tests/unit/land-v55-zit-slow-tests.py`, `tests/unit/land-v55-slow-fixes.py`, `tests/unit/land-slow-tests-request.py`, `tests/unit/land-v55-landing_list.py`, `tests/unit/land-v55-g7_commands.py`, `tests/unit/land-v55-code_read_docs.py`, `tests/unit/land-v55-doc_fix_crew_docs.py`, `tests/unit/land-v55-doc_fix_crew_refusal.py`, `tests/unit/land-doc-fix-code-read.py`, `tests/unit/land-stage3-doc-fix-refusals.py`, `tests/unit/land-v55-g7_slow_tests.py`, `tests/unit/land-v55-finding_counts.py`, `tests/unit/land-v55-sent_back_records.py`, `tests/unit/land-v55-sent_back_record.py`, `tests/unit/land-v55-sent-back-open.py`, `tests/unit/land-v55-send-back.py`, `tests/unit/land-v55-cmd_findings_count.py`, `tests/unit/land-v55-security_fix_forward.py`, `tests/unit/land-stage3-security.py`, `tests/unit/land-v55-batch_queue.py`, `tests/unit/land-v55-land_batch.py`, `tests/unit/land-v55-landing_members.py`, `tests/unit/land-v55-wait_for_verdict.py`, `tests/unit/land-v55-reset_batch.py`, `tests/unit/land-v55-fail_batch.py`, `tests/unit/land-v55-unowned_failure.py`, `tests/unit/land-v55-publish_batch.py`, `tests/unit/land-v55-batch-commands.py`, `tests/unit/land-v55-function_ranges.py`, `tests/unit/land-v55-failing_test_callees.py`, `tests/unit/land-v55-squash_hunks.py`, `tests/unit/land-v55-record_tool_findings.py`, `tests/unit/land-v55-check_slot_steps.py`, `tests/unit/land-v55-cmd_tool_check.py`, `tests/unit/land-v55-kept_approval.py`, `tests/unit/land-v55-report_moved_zone.py`, `tests/unit/land-v55-keep_moved_approval.py`, `tests/unit/land-v55-check_landing_approval.py`, `tests/unit/land-v55-rerecord_approval.py`, `tests/unit/land-v55-save_approval.py`, `tests/unit/land-v55-save_kept_approval.py`, `tests/unit/land-v55-approval_record.py`, `tests/unit/land-v55-cmd_approve.py`, `tests/unit/land-v55-index_root.py`; integration `zone/tests/integration/test_kinds_zit_validation.py`, `zone/tests/integration/land-v55-close-fixes-leftover.py`, `zone/tests/integration/land-v55-landing.py`, `zone/tests/integration/land-v55-g7-slow-tests.py`, `zone/tests/integration/test_land_v55_g7_code_read_docs.py`, `zone/tests/integration/test_land_v55_findings_count.py`, `zone/tests/integration/test_land_v55_sent_back_rounds.py`, `zone/tests/integration/test_land_v55_cmd_findings_count.py`, `zone/tests/integration/test_land_v55_send_back_history.py`, `zone/tests/integration/test_land_v55_sent_back_open_rounds.py`, `zone/tests/integration/test_land_v55_sent_back_records_rounds.py`, `zone/tests/integration/test_land_stage3_security_fix_forward.py`, `zone/tests/integration/test_land_v55_batch.py`, `zone/tests/integration/test_land_v55_function_ranges_index.py`, `zone/tests/integration/test_land_v55_change_layer_changes.py`, `zone/tests/integration/test_land_v55_tool_findings.py`, `zone/tests/integration/test_land_v55_g7_tool_check.py`, `zone/tests/integration/test_land_v55_tm_check_run.py`, `zone/tests/integration/test_land_v55_tool_check_key.py`, `zone/tests/integration/test_land_v55_kong_fix_real.py`, `zone/tests/integration/land-v55-keep-moved-approval.py`, `zone/tests/integration/land-v55-approval-keep-composed.py`, `zone/tests/integration/test_land_v55_index_root_fs.py`, `zone/tests/integration/test_land_v55_unowned_failure_callees.py`, `zone/tests/integration/test_land_v55_g7_fix_forward.py`, `zone/tests/integration/test_land_v55_g7_check_folders.py`, `zone/tests/integration/test_land_v55_g7_owner_tie.py`, `zone/tests/integration/land-v55-sets-stage12.py`, `zone/tests/integration/land-v55-sets-g4.py`, `zone/tests/integration/land-v55-sets-g5-origin.py`, `zone/tests/integration/land-v55-sets-landing.py`, `zone/tests/integration/land-v55-sets-skip.py`.

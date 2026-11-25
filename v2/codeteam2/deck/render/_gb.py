@@ -1,4 +1,4 @@
-"""Gigabytes to one decimal with a `G`, `?` when unread."""
+"""GiB (as parse_du measures them) to one decimal with the compact column suffix `G`, `?` when unread."""
 from ._num import _num
 
 

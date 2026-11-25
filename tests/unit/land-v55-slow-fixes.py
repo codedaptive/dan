@@ -93,7 +93,7 @@ def test_squash_records_open_mixed_fixes_in_order(unit, rework):
     cl.load_slow_tests.return_value = [{"id": "slow#2", "state": "open"}]
     unit.jj.squash_out.return_value = "out" if rework else None
     cl.cmd_squash(unit.team, SimpleNamespace(zone="app", message=None, fixes=["f#1", "slow#2"]))
-    cl.record_fixes.assert_called_once_with(unit.team, "change", ["f#1", "slow#2"])
+    cl.record_fixes.assert_called_once_with(unit.team, "change", ["f#1", "slow#2"], "app")
     cl.find_finding.assert_called_once_with(unit.team, "f#1")
     cl.load_slow_tests.assert_called_with(unit.team)
 

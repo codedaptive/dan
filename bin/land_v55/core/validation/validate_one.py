@@ -1,5 +1,9 @@
 # validate_one: runs in bin/codeteam-land's namespace, loaded by land_v55/core.
 def validate_one(team: Team, a: dict, C: str) -> dict:
+    """Validate C on tier a and record the row. A failed run's tests are sorted first (sort_failures; SPEC v5.5 Stage 7
+    step 5, creator #7311): load failures are recorded as "load", never filed, and a run whose every failure is one
+    counts as passed; only the other tests go to the findings, and an open finding of a load-failed test is left as
+    it is."""
     res = check_at(team, a, C, "validation", disk_check if not a.get("local") else None)
     if not a.get("local") and int(a.get("slow_ms", 0)) and res["result"] in ("pass", "fail"):
         try:
@@ -11,6 +15,8 @@ def validate_one(team: Team, a: dict, C: str) -> dict:
     row.update({key: res[key] for key in ("detail", "disk", "slow_report_error") if key in res})
     if not team.lab:
         row["v54"] = True
+    if res["result"] in ("fail", "hung"):
+        sort_failures(team, a, C, row)
     with (team.dir / "validation-results.jsonl").open("a") as file:
         file.write(json.dumps(row) + "\n")
     if res["result"] in ("error", "toolchain"):
@@ -18,5 +24,6 @@ def validate_one(team: Team, a: dict, C: str) -> dict:
         team.notify(team.c("orchestrator", "orc"), "NOTE", msg)
         tell_bob(team, f"codeteam {team.manifest.stem}: validation check not run", msg)
     else:
-        apply_validation_findings(team, C, tests, row["time"], blame=bisect_blame(team, a, row))
+        apply_validation_findings(team, C, [test for test in tests if test["result"] != "load"], row["time"],
+                                  blame=bisect_blame(team, a, row))
     return row

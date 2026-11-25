@@ -7,7 +7,7 @@ def recheck_one(team: Team, rows: list[dict]) -> dict:
 
     A recheck whose checkout fails leaves every row pending and is tried again; its first failure is recorded on the
     newest row and told once (codeteam-jj #4022, D371: a recheck that ran nothing is not done). Move rechecks also
-    stay pending on findings errors, so Stage 6 cannot bypass the move's outcome; ordinary rechecks complete on those.
+    stay pending on findings errors, so under v5.4 Stage 6 cannot bypass the move's outcome; ordinary rechecks complete on those.
     Test steps whose run intervals' union (waits excluded) is over the limit are flagged on the result, pass or fail;
     the flag opens a follow-up only when a work order the recheck covers had Stage 2 tests over the limit, else the
     orchestrator's NOTE says it was load (recheck_slow_report); the recheck goes on (R-26, D564, D566). Every row

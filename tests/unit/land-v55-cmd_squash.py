@@ -45,7 +45,7 @@ def test_invalid_fix_dies_before_jj(unit, finding):
 def test_open_fixes_recorded_for_squash_and_rework(unit, rework):
     unit.jj.squash_out.return_value = "old" if rework else None
     cl.cmd_squash(unit.team, SimpleNamespace(zone="app", message=None, fixes=["f#1", "g#2"]))
-    cl.record_fixes.assert_called_once_with(unit.team, "fullchange", ["f#1", "g#2"])
+    cl.record_fixes.assert_called_once_with(unit.team, "fullchange", ["f#1", "g#2"], "app")
 
 
 def test_namespace_without_fixes_squashes(unit, capsys):

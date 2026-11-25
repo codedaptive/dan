@@ -27,6 +27,8 @@ environment = partial(setup.environment, SSH_AUTH_SOCK="/tmp/test-agent.sock")
 
 
 cl = setup.load_entry("cl_v55_landing", run=None, env=environment(Path(SEED.name) / "load-home"), clear=True, register=True)
+# g7_commands' guide line for failures naming no place, printed after every step list.
+PLACELESS = cl.g7_commands.__globals__["_PLACELESS_GUIDE"]
 import codeteam_jj as jj
 
 
@@ -188,7 +190,7 @@ def test_clean_landing_records_position_and_changed_files(landing, monkeypatch, 
     monkeypatch.setattr(jj, "land", land)
     assert invoke(landing, "land-change", "X") == 0
     folder = landing.team.root / "jj-integration"
-    assert capsys.readouterr() == (f"landed fullchange on integration at mergecommit\n{union_line}no CodeGraph index in {folder}: changed files listed instead\n  web/view.py\n  app/a.py\nG7: run these commands in {folder}, and only these:\n--- G7 step 1 of 1: tests app (app) ---\n( export GROUP=integration CODETEAM_TEST_GROUP=integration; make zone-test-one DIR=app\n)\n--- end of G7 step 1 ---\n", "")
+    assert capsys.readouterr() == (f"landed fullchange on integration at mergecommit\n{union_line}no CodeGraph index in {folder}: changed files listed instead\n  web/view.py\n  app/a.py\nG7: run these commands in {folder}, and only these:\n--- G7 step 1 of 1: tests app (app) ---\n( export GROUP=integration CODETEAM_TEST_GROUP=integration; make zone-test-one DIR=app\n)\n--- end of G7 step 1 ---\n{PLACELESS}\n", "")
     assert refs(landing) == {"refs/heads/main": "baseold", "refs/heads/integration": "mergecommit"}
     record = json.loads((landing.team.dir / "v55-landing.json").read_text())
     assert {k: record[k] for k in ("change_id", "commit", "zone", "position", "base", "changed")} == {"change_id": "fullchange", "commit": "currentcommit", "zone": "app", "position": "mergecommit", "base": "baseold", "changed": ["web/view.py", "app/a.py"]}
@@ -215,16 +217,23 @@ def test_fail_verdict_requires_failure(landing, capsys):
     assert capsys.readouterr() == ("", 'land-verdict X fail: give the failures with --failure "<file:line what>"\n')
 
 
-def test_fail_verdict_resets_and_reports_failures(landing, capsys):
+def test_fail_verdict_resets_and_reports_failures(landing, capsys, monkeypatch):
     path = pending(landing)
+    monkeypatch.setattr(cl, "squash_hunks", Mock(return_value={"app/a.py": [(3, 3)], "web/view.py": [(8, 8)]}), raising=False)
     reset_answers(landing)
-    assert invoke(landing, "land-verdict", "X", "fail", "--failure", "app/a.py:3 boom", "--failure", "app/b.py:8 bad") == 0
-    assert capsys.readouterr() == ("failed fullchange: integration back on resetcommit; back to zone/app\n", "")
+    assert invoke(landing, "land-verdict", "X", "fail", "--failure", "app/a.py:3 boom", "--failure", "web/view.py:8 bad") == 0
+    output = capsys.readouterr()
+    folder = landing.team.root / "jj-integration"
+    assert output.out.splitlines() == [
+        f"no CodeGraph index in {folder}: matched on the failure's stack frames alone",
+        "failed fullchange: integration back on resetcommit; back to zone/app",
+    ]
+    assert not output.err
     assert (("bookmark", "set", "integration", "-r", "baseold", "--allow-backwards"), str(landing.team.root / "jj-integration")) in landing.calls
     assert (("abandon", "mergestale"), str(landing.team.root / "jj-integration")) in landing.calls
     assert refs(landing)["refs/heads/integration"] == "resetcommit"
     assert not path.exists()
-    landing.team.notify.assert_called_once_with("Coord-app", "REQUEST", "fullchange failed: app/a.py:3 boom; app/b.py:8 bad; it comes back to the zone with the same change ID to fix and squash again")
+    landing.team.notify.assert_called_once_with("Coord-app", "REQUEST", "fullchange failed: app/a.py:3 boom; web/view.py:8 bad; it comes back to the zone with the same change ID to fix and squash again")
 
 
 def test_publish_refused_resets_and_removes_landing(landing, monkeypatch, capsys):
@@ -576,7 +585,8 @@ def test_clean_landing_lists_blast_symbols_and_callers(landing, monkeypatch, cap
                                    f"G7: run these commands in {folder}, and only these:\n"
                                    "--- G7 step 1 of 1: tests app (app) ---\n"
                                    "( export GROUP=integration CODETEAM_TEST_GROUP=integration; make zone-test-one DIR=app\n)\n"
-                                   "--- end of G7 step 1 ---\n", "")
+                                   "--- end of G7 step 1 ---\n"
+                                   f"{PLACELESS}\n", "")
     assert seen == [["cg-stand-in", "blast", "-b", "baseold", "-f", "json", "--strict", "-p", str(folder)]]
     record = json.loads((landing.team.dir / "v55-landing.json").read_text())
     assert record["changed"] == ["web/view.py", "app/a.py", "app/page.py"]
@@ -591,7 +601,7 @@ def test_unreadable_blast_falls_back_to_changed_files(landing, monkeypatch, caps
     folder = landing.team.root / "jj-integration"
     blast_stand_in(monkeypatch, folder, stdout)
     assert invoke(landing, "land-change", "X") == 0
-    assert capsys.readouterr() == (f"landed fullchange on integration at mergecommit\nno CodeGraph index in {folder}: changed files listed instead\n  web/view.py\n  app/a.py\nG7: run these commands in {folder}, and only these:\n--- G7 step 1 of 1: tests app (app) ---\n( export GROUP=integration CODETEAM_TEST_GROUP=integration; make zone-test-one DIR=app\n)\n--- end of G7 step 1 ---\n", "")
+    assert capsys.readouterr() == (f"landed fullchange on integration at mergecommit\nno CodeGraph index in {folder}: changed files listed instead\n  web/view.py\n  app/a.py\nG7: run these commands in {folder}, and only these:\n--- G7 step 1 of 1: tests app (app) ---\n( export GROUP=integration CODETEAM_TEST_GROUP=integration; make zone-test-one DIR=app\n)\n--- end of G7 step 1 ---\n{PLACELESS}\n", "")
     record = json.loads((landing.team.dir / "v55-landing.json").read_text())
     assert record["changed"] == ["web/view.py", "app/a.py"]
 

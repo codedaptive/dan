@@ -1,4 +1,8 @@
+from zone_guard.shell_rewrites import shell_rewrites
+
 _ZONE_PREFIXES = ("refs/heads/zone/", "heads/zone/", "zone/")
+# git reads `*`, `?` and `[` in a refspec as its own globs (judged below), so they alone leave the ref readable.
+_GIT_GLOBS = str.maketrans("", "", "*?[]")
 
 
 def zone_ref(word: str) -> bool:
@@ -8,10 +12,12 @@ def zone_ref(word: str) -> bool:
     glob (`*`, `?` or `[`) is a zone ref when it can match one: git's refspec `*` matches across `/`, so
     `refs/heads/*` and `refs/*` can, `refs/remotes/origin/*` cannot. Its part before the first glob character is
     compared with the zone prefixes; whatever follows that character is taken to match anything. A word the shell
-    expands before git sees it is taken as one too, its ref unknown to the hook: `$` or a backtick anywhere (an
-    expansion may also bring a `:`), or a destination starting with `~` (the shell expands a word's leading `~` to
-    a home folder; one after the `+` or the `:` is taken the same way)."""
-    if "$" in word or "`" in word:
+    rewrites before git sees it is taken as one too, its ref unknown to the hook (shell_rewrites, git's globs aside):
+    `$` or a backtick, a brace pair the shell expands (`{zone/x,main}`, `{z,}one/x`; git's own `HEAD@{1}` is left
+    alone) or a leading `=`, anywhere in the word (an expansion may also bring a `:`), or a destination starting
+    with `~` (the shell expands a word's leading `~` to a home folder; one after the `+` or the `:` is taken the
+    same way)."""
+    if shell_rewrites(word.translate(_GIT_GLOBS)):
         return True
     name = word.removeprefix("+").rpartition(":")[2].lower()
     if name.startswith("~"):

@@ -14,7 +14,7 @@ def role_team(runtime_codeteam, tmp_path, monkeypatch):
         m={}, home=tmp_path, root=root, repo=root,
         manifest=root / "team.toml", product="example", title="Example", base="main",
         integration="integration", exchange="exchange", general=root / "general", lab=False,
-        builder="Nagatha", guard="Kong", guard_per="push", rulings=root / "rulings.md",
+        builder="Nagatha", guard="Kong", guard_per="push",
         target="main", backup=False, batch=0, local_only=False,
         assistants={"Backporter": {}}, links=[],
         orc_name=lambda: "Orc-Example", cmd=lambda verb: f"codeteam {verb}",

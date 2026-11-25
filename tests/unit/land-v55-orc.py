@@ -119,7 +119,7 @@ def test_orc_git_land_entry_sets_aside(monkeypatch, capsys):
     monkeypatch.setattr(cl, "merge_chain", Mock(return_value=([("w", "new")], [], None)))
     monkeypatch.setattr(cl, "move_landing", Mock(return_value=False))
     assert cl.land_entry(team, entry) == 5
-    aside.assert_called_once_with(team, entry)
+    aside.assert_called_once_with(team, entry, ORC_REFUSAL.rstrip("\n"))
     holders.assert_not_called()
     assert capsys.readouterr() == ("", ORC_REFUSAL)
 
@@ -185,6 +185,7 @@ def orc_unit(monkeypatch):
     cfg = root / "land" / "config"
     monkeypatch.setattr(cl, "jj_config", Mock(return_value=cfg))
     monkeypatch.setattr(cl, "Lock", lambda team: contextlib.nullcontext())
+    monkeypatch.setattr(cl, "FindingsLock", lambda team: contextlib.nullcontext())
     monkeypatch.setattr(cl, "comment_only_squash", Mock(return_value=False))
     monkeypatch.setattr(cl.codeteam_jj, "zit_lock", Mock(side_effect=lambda *args, **kwargs: contextlib.nullcontext()))
     return SimpleNamespace(team=team, files=files, cfg=cfg)
@@ -324,15 +325,23 @@ def test_orc_step_verdict_pass(orc_unit, monkeypatch, capsys):
 
 def test_orc_step_verdict_fail(orc_unit, monkeypatch, capsys):
     team, cfg = orc_unit.team, orc_unit.cfg
-    orc_unit.files["team/land/v55-landing.json"] = json.dumps({"change_id": "fullchange", "commit": "commit1", "zone": "orc", "base": "baseold"})
+    team.c = lambda key, default: "Orc-Codeteam-jj" if key == "orchestrator" else default
+    orc_unit.files["team/land/v55-landing.json"] = json.dumps({"change_id": "fullchange", "commit": "commit1", "zone": "orc", "base": "baseold", "changed": ["a.py"]})
+    monkeypatch.setattr(cl, "squash_hunks", Mock(return_value={"a.py": [(3, 3)]}), raising=False)
+    monkeypatch.setattr(cl.os.path, "lexists", lambda path: False)
     monkeypatch.setattr(cl, "integration_folder", Mock(return_value=team.root / "jj-integration"))
     monkeypatch.setattr(cl, "record_positions", Mock())
     reset = Mock(return_value="resetcommit")
     monkeypatch.setattr(cl.codeteam_jj, "reset_integration", reset)
     cl.cmd_land_verdict(team, SimpleNamespace(change="fullchange", verdict="fail", failure=["a.py:3 boom"]))
-    assert capsys.readouterr() == ("failed fullchange: integration back on resetcommit; back to zone/orc\n", "")
+    output = capsys.readouterr()
+    assert output.out.splitlines() == [
+        "no CodeGraph index in team/jj-integration: matched on the failure's stack frames alone",
+        "failed fullchange: integration back on resetcommit; back to zone/orc",
+    ]
+    assert not output.err
     reset.assert_called_once_with(team.root / "jj-integration", "integration", "baseold", config=cfg)
-    team.notify.assert_called_once_with("orc", "REQUEST", "fullchange failed: a.py:3 boom; it comes back to the zone with the same change ID to fix and squash again")
+    team.notify.assert_called_once_with("Orc-Codeteam-jj", "REQUEST", "fullchange failed: a.py:3 boom; it comes back to the zone with the same change ID to fix and squash again")
 
 
 if __name__ == "__main__":
