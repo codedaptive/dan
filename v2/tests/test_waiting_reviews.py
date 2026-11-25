@@ -13,14 +13,14 @@ from codeteam2 import patrol
     pytest.param([("done", 5, {"Kong": "pass"}, 3, "land")], [], [], id="answered"),
     pytest.param([("backlog", 9, {"Kong": "pending"}, None, "pending")], [], [], id="no-stage"),
     pytest.param([("rework", 3, {"Kong": "pending"}, 3, "pending")], [], [
-        "REVIEWS WAITING: 1 for Kong, oldest rework 3 h; list: codeteam-land /m/team.toml queue",
+        "REVIEWS WAITING: 1 for Kong, oldest rework 3 h; list: codeteam-land /m/team.toml queue --waiting-on Kong",
     ], id="one"),
     pytest.param([("rework", 3, {"Kong": "pending"}, 3, "pending")], [{
         "wo": "rework", "zone": "eventlog", "tree": "/t/rework",
         "held": {"because": "waits for R-12", "at": "2026-11-20T10:00:00+00:00"},
     }], [
         "REVIEWS WAITING: 1 for Kong, oldest rework 3 h, held: waits for R-12; "
-        "list: codeteam-land /m/team.toml queue",
+        "list: codeteam-land /m/team.toml queue --waiting-on Kong",
     ], id="held"),
     pytest.param([
         ("d", 2.5, {"Kong": "pass", "Perkins": "pending"}, 3, "pending"),
@@ -28,8 +28,8 @@ from codeteam2 import patrol
         ("b", 5, {"Kong": "pending"}, 3, "pending"),
         ("c", 9.5, {"Kong": "pending"}, 3, "pending"),
     ], [], [
-        "REVIEWS WAITING: 3 for Kong, oldest c 9 h; list: codeteam-land /m/team.toml queue",
-        "REVIEWS WAITING: 1 for Perkins, oldest d 2 h; list: codeteam-land /m/team.toml queue",
+        "REVIEWS WAITING: 3 for Kong, oldest c 9 h; list: codeteam-land /m/team.toml queue --waiting-on Kong",
+        "REVIEWS WAITING: 1 for Perkins, oldest d 2 h; list: codeteam-land /m/team.toml queue --waiting-on Perkins",
     ], id="several"),
 ])
 def test_waiting_reviews(tmp_path, reviews, held_records, expected):
@@ -47,4 +47,6 @@ def test_waiting_reviews(tmp_path, reviews, held_records, expected):
             row["stage"] = stage
         (land / "reviews" / f"{wo}.json").write_text(json.dumps(row))
 
-    assert patrol.waiting_reviews(land, now, manifest="/m/team.toml") == expected
+    lines = patrol.waiting_reviews(land, now, manifest="/m/team.toml")
+    assert all(not any(w in line for w in patrol.WAKES) for line in lines)
+    assert lines == expected
