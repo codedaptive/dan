@@ -45,6 +45,18 @@ def sandbox(tmp_path, monkeypatch):
         path = repo / name
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(name + "\n")
+    (repo / "share").mkdir()
+    (repo / "share/m.py").write_text('WHERE = "repo"\n')
+    (repo / "tests/unit").mkdir(parents=True)
+    (repo / "tests/unit/conftest.py").write_text(
+        'import sys\nfrom pathlib import Path\n'
+        'sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "share"))\n'
+    )
+    (repo / "tests/unit/t.py").write_text(
+        'from pathlib import Path\nimport m\n\n'
+        'def test_folder_import():\n'
+        '    assert Path(m.__file__).resolve() == Path(__file__).resolve().parents[2] / "share" / "m.py"\n'
+    )
     git("add", ".")
     git("commit", "-qm", "seed")
     git("branch", "integration")
@@ -70,7 +82,20 @@ def sandbox(tmp_path, monkeypatch):
         return subprocess.run([JJ, "--ignore-working-copy", *args], cwd=folder, env=env,
                               check=True, capture_output=True, text=True).stdout
 
-    return SimpleNamespace(configure=configure, cut=cut, jj=jj)
+    return SimpleNamespace(configure=configure, cut=cut, jj=jj, repo=repo)
+
+
+def test_cut_includes_conftest_and_imports_folder_module(sandbox):
+    team = sandbox.configure([])
+    sandbox.cut(team, "conftest", paths=["share/m.py", "tests/unit/t.py"])
+    folder = Path(team.wo("conftest")["tree"])
+    assert "tests/unit/conftest.py" in sandbox.jj(team, folder, "sparse", "list").splitlines()
+    assert (folder / "tests/unit/conftest.py").is_file()
+    result = subprocess.run(
+        ["python3", "-m", "pytest", "-q", "-p", "no:cacheprovider", "tests/unit/t.py"],
+        cwd=folder, env=dict(os.environ, PYTHONPATH=str(sandbox.repo / "share")), capture_output=True, text=True,
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
 
 
 def test_zone_reuse_widens_once_when_manifest_adds_root(sandbox):

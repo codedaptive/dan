@@ -5,9 +5,9 @@ host: object  # bin/codeteam-land's namespace, set by land_v55.bind before this 
 
 def ensure_zone_folder(team: Team, zone: str, cfg: Path) -> tuple[Path, str]:
     """The zone's bookmark and folder, made at base on first use; a folder that already exists is widened, best effort,
-    to the zone's paths now (its deps' and root_files, which a manifest may have added since the folder was made). The
-    manifest's [root_links] are then put beside the folder, the folder is prepared (the manifest's [land] prepare, when
-    its key changed) and seeded with an index when it has none (waiting up to seed_wait_s); returns (folder, bookmark)."""
+    to the zone's paths now (its deps', root_files and conftest.py files, which a manifest may have added since the
+    folder was made). The manifest's [root_links] are then put beside the folder, the folder is prepared (the
+    manifest's [land] prepare, when its key changed) and seeded with an index when it has none (waiting up to seed_wait_s); returns (folder, bookmark)."""
     bookmark = f"zone/{zone}"
     folder = team.root / "zwt" / zone
     made = False
