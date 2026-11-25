@@ -32,6 +32,7 @@ function clock(ts, secs = false) {
 
 const count = (x) => (num(x) === null ? "?" : x >= 1000 ? `${(x / 1000).toFixed(1)}k` : x.toFixed(0));
 const usd = (x) => (num(x) === null ? "$?" : `$${x.toFixed(2)}`);
+// GiB (as parse_du measures them) to one decimal with the compact column suffix `G` (render._gb), `?` when unread.
 const gb = (x) => (num(x) === null ? "?" : `${x.toFixed(1)}G`);
 
 function cap(text, n) {

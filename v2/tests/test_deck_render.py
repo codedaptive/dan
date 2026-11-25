@@ -72,7 +72,7 @@ def header_cases():
 def fleet_cases():
     return [
         case("fleet cells", FLEET3, has=("● alpha", "1/2", "✉2", "7/h", "■ beta", "down", "loop off", "■ gamma",
-                                         "halted", "✉3", "300G free", "all beating")),
+                                         "halted", "✉3", "300GiB free", "all beating")),
         case("fleet all beating", FLEET3, 0, colours=(("all beating", "green"),)),
         case("fleet up and down cells", FLEET3, 1,
              colours=(("● alpha", "green"), ("alpha", "bold"), ("■ beta", "salmon"))),
@@ -80,8 +80,8 @@ def fleet_cases():
         case("fleet mail on a halted team", FLEET3, 3, colours=(("✉3", "amber"),)),
         case("fleet late loop", FLEET3, 0, tweak=set_team("alpha", heartbeat_age_s=90), absent=("all beating",),
              colours=(("alpha", "salmon", "loops"),)),
-        case("fleet free under 50 GB", FLEET3, 0, tweak=set_volume(30.0), colours=(("30", "salmon"),)),
-        case("fleet free unknown", FLEET3, 0, tweak=set_volume(None), regex=r"\?G? free"),
+        case("fleet free under 50 GiB", FLEET3, 0, tweak=set_volume(30.0), colours=(("30", "salmon"),)),
+        case("fleet free unknown", FLEET3, 0, tweak=set_volume(None), regex=r"\? free"),
         case("fleet lanes over the cap", FLEET3, "3/2", tweak=set_team("alpha", lanes_running=3),
              colours=(("3/2", "salmon"),)),
         case("fleet up teams first", FLEET3, 1, order=("alpha", "beta", "gamma")),
@@ -211,7 +211,7 @@ def log_cases():
 
 def disk_and_alert_cases():
     return [
-        case("disk title", "DISK", 0, order=("DISK", "300G free", "10m ago"), colours=(("DISK", "blue bold"),)),
+        case("disk title", "DISK", 0, order=("DISK", "300GiB free", "10m ago"), colours=(("DISK", "blue bold"),)),
         case("disk teams largest first", "DISK", order=("gamma", "95.0G", "alpha", "80.0G")),
         case("disk largest team bar", "DISK", "gamma", has=("▕" + "█" * 12 + "▏",)),
         case("disk build output over the line", "DISK", "cargo-target 12.0G", has=("40.0G",),
@@ -220,10 +220,10 @@ def disk_and_alert_cases():
              uncoloured=(("target 2.0G", "salmon"),)),
         case("disk largest build folders", "DISK", "largest", order=("largest", "12.0G", "cargo-target"),
              colours=(("largest", "dim"),)),
-        case("disk free under 50 GB", "DISK", 0, tweak=set_volume(30.0), colours=(("30", "salmon"),)),
+        case("disk free under 50 GiB", "DISK", 0, tweak=set_volume(30.0), colours=(("30", "salmon"),)),
         case("alerts title", "ALERTS", 0, has=("newest first",), colours=(("╭", "amber"),)),
         case("alert warning", "ALERTS", "build output",
-             order=("▲", hhmm(NOW - 60), "alpha", "/t/alpha/wt build output 12.0 GB"),
+             order=("▲", hhmm(NOW - 60), "alpha", "/t/alpha/wt build output 12.0 GiB"),
              colours=(("▲", "amber"), (hhmm(NOW - 60), "faint"), ("alpha", "dim"), ("/t/alpha", "amber"))),
         case("alert red kind", "ALERTS", "blocked for 3 min", order=("▲", hhmm(NOW - 180), "alpha", "Coord-a blocked"),
              colours=(("▲", "salmon"), ("Coord-a blocked", "salmon"))),

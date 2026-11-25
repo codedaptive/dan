@@ -57,7 +57,7 @@ def _team_alerts(team, now, th):
     for wt in (team.get("disk") or {}).get("worktrees", []):
         gb = sum((wt.get("parts") or {}).get(p, 0) for p in BUILD_PARTS)
         if gb > th["build_out_alert_gb"]:
-            out.append(_alert("build_output", name, None, wt["path"], f"{wt['path']} build output {gb:.1f} GB", now))
+            out.append(_alert("build_output", name, None, wt["path"], f"{wt['path']} build output {gb:.1f} GiB", now))
     for sess in team.get("sessions", []):
         out += _session_alerts(name, sess, now, th)
     return out
@@ -68,7 +68,7 @@ def alerts(snap, now, th):
     out = []
     free = (snap.get("volume") or {}).get("free_gb")
     if free is not None and free < th["disk_red_gb"]:
-        out.append(_alert("disk_low", None, None, "volume", f"free disk {free:.0f} GB", now))
+        out.append(_alert("disk_low", None, None, "volume", f"free disk {free:.0f} GiB", now))
     for team in snap.get("teams", []):
         out += _team_alerts(team, now, th)
     return sorted(out, key=lambda a: -a["since"])

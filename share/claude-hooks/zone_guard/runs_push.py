@@ -30,7 +30,8 @@ def runs_push(cmd):
     quotes, heredocs, -m messages or say lines does not (5 false stops, REQUEST #939). Each command
     segment is looked at after redirects, its leading shell keywords (strip_keywords: then, do,
     time, ...), VAR= and wrappers (env, timeout, ...) are dropped. It unwraps `env -S`, sudo -s and
-    -i, doas -s, python running a script, bash/sh/zsh -c and eval. Returns False when the command cannot be tokenised."""
+    -i, doas -s, the runners strip_prefix reads (xargs, find -exec, arch, flock, watch, ionice, taskset, bash/sh/zsh/dash/fish -c, su -c,
+    setsid, script, chrt, numactl, strace, ltrace, xcrun, sandbox-exec), python running a script, and eval. Returns False when the command cannot be tokenised."""
     try:
         toks = tokens(cmd)
     except ValueError:
