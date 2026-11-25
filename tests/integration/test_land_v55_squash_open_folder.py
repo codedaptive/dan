@@ -36,8 +36,8 @@ def test_squash_preserves_open_request_then_joins_its_work(sandbox: TeamSandbox)
     assert box.jj("log", "--no-graph", "-r", "zone/app", "-T", "change_id").stdout == committed
     assert box.jj("log", "--no-graph", "-r", f"{squash} & ::zone/app", "-T", "commit_id").stdout == squash
     assert box.jj("log", "--no-graph", "-r", "divergent()", "-T", "commit_id").stdout == ""
-    emptied = box.jj("log", "--no-graph", "-r", f"({change}..zone/app) & empty()", "-T", r'change_id ++ "\n"')
-    assert original_change in emptied.stdout.splitlines()
+    assert box.jj("log", "--no-graph", "-r", f"present(change_id({original_change}))", "-T", "commit_id").stdout == ""
+    assert box.jj("log", "--no-graph", "-r", f"({change}..zone/app) & empty()", "-T", "commit_id").stdout == ""
 
     reworked = box.land("squash", "app", "-m", "fold the later joined work")
     verb, reworked_change, reworked_commit = reworked.stdout.split()
