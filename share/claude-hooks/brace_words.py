@@ -21,7 +21,7 @@ def brace_words(word):
     around a sequence, not its numbers), nested and side-by-side groups every combination. Braces that expand to
     nothing stay as written, as the shells leave them: a group with no top-level comma and no sequence (`{a}`, `{}`),
     one with no closing brace, and a `${NAME}` (a variable, which shell_value expands later). The zone guard's words
-    have lost their quotes (tokens.py), so a quoted brace is expanded there too (it also judges the braces kept,
+    have lost their quotes (zone_guard/tokens.py), so a quoted brace is expanded there too (it also judges the braces kept,
     literal_paths.py); the harness guard has a quoted brace protected as a stand-in first (quoted_literal.py), so it
     stays literal. [word] when nothing expands; None
     when it would give more than _LIMIT words."""

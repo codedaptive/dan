@@ -23,7 +23,7 @@ def quoted_literal(cmd: str) -> str:
     an ANSI-C `$'...'`, whose backslash escapes (`\'`) a single-quote match would misread. A quoted-delimiter
     here-document's body is dropped as text; its operator and delimiter lines stay (segments' command_newlines finds
     where the body ends by its delimiter line). A shell or interpreter that reads such a body as code (`bash <<'EOF'`,
-    `python3 -`) is not judged on it, as it was not when the body was read as words. From a quote that is never closed
+    `python3 -`) is not judged on it. From a quote that is never closed
     the rest is kept as written, so segments still reads it as it reads any unbalanced quote. Raises ValueError when cmd already holds a stand-in, which the guard would misread
     as the character it stands for."""
     if not set(STAND_INS.values()).isdisjoint(cmd):

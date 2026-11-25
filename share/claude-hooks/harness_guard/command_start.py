@@ -1,5 +1,5 @@
 # The shell keywords that may lead a part's words before its command: segments splits at `;` and newlines, so the
-# body of an `if`, `while`, `until` or `for` starts with one of them, and the harness's strip_prefix keeps them.
+# body of an `if`, `while`, `until` or `for` starts with one of them, and a part's plain words keep them (strip_prefix drops only a leading `!`).
 _KEYWORDS = {"do", "then", "else", "elif", "if", "while", "until", "{", "!"}
 
 

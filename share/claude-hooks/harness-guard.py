@@ -19,8 +19,8 @@ whatever global options (-c, --namespace, --no-pager...) come before the verb; a
 folder; a tar extracting into a harness folder (its -C / --directory, else where it runs; not with -O); sudoedit or
 `sudo -e` of a harness file; and any part but git's with a stdout redirect (`>`, `1>`, `>>`, `&>`, `&>>`, `>|`, glued or
 standalone; not `2>` or a descriptor move such as `>&2`), which makes the whole part a write: a harness path among its
-words, or a harness folder it runs in (unzip, curl -o); not an echo or printf (echo_only.py), whose words are text and
-write only their redirects. VAR=value prefixes and wrappers (env, nohup, timeout, nice,
+words, or a harness folder it runs in (unzip, curl -o); not an echo or printf (echo_only.py): it is no write verb and runs no
+folder's write, so its words are placed but never refused for being unknown. VAR=value prefixes and wrappers (env, nohup, timeout, nice,
 noglob, `!`, sudo...) are dropped first, through the zone guard's strip_prefix, the one wrapper list: an `env -C D`
 (or `sudo -D D`) runs the command in D, and a line `env -S` or `sudo -s` hands on is judged as a command of its own.
 Each word is expanded first ($NAME and ${NAME}, shell_value.py) from the names set before it on the command line, else
@@ -79,7 +79,8 @@ arguments.
 Its own code is in harness_guard/ beside it, one public symbol per file, private helpers beside it; each setting sits in config.py or beside the code that reads it.
 Among them: quoted_literal.py (the command with its literal characters protected), stand_ins.py (the stand-in for each),
 literal_text.py (stand-ins turned back), unquoted_value.py, loop_readings.py (a `for` header's bindings), edit_script.py
-(sed's and perl's script words and in-place options) and echo_only.py (an echo or printf part).
+(sed's and perl's script words and in-place options), echo_only.py (an echo or printf part), command_start.py (where a
+part's command word is, after leading shell keywords) and git_writes.py (a part's git writes and their trees).
 """
 import os
 import sys
