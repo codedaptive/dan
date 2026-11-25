@@ -35,8 +35,16 @@ def test_finish_ended_folders(team, monkeypatch, capsys, state, removed_by):
     if state != "untouched":
         (folder / "app" / "a.txt").write_text("finished work\n")
     expected = before
+    env = dict(os.environ, JJ_CONFIG=str(cl.jj_config(team)))
+    if state == "uncommitted":
+        (folder / "app" / "new.txt").write_text("new work\n")
+        at_before = subprocess.run(
+            [JJ, "--ignore-working-copy", "log", "--no-graph", "-r", "@", "-T", 'change_id ++ " " ++ commit_id'],
+            cwd=folder, env=env, check=True, capture_output=True, text=True).stdout.strip()
+        files_before = subprocess.run(
+            [JJ, "--ignore-working-copy", "file", "list", "-r", "@"],
+            cwd=folder, env=env, check=True, capture_output=True, text=True).stdout.splitlines()
     if state == "committed":
-        env = dict(os.environ, JJ_CONFIG=str(cl.jj_config(team)))
         subprocess.run([JJ, "commit", "-m", "finished work"], cwd=folder, env=env,
                        check=True, capture_output=True, text=True)
         expected = subprocess.run([JJ, "log", "--no-graph", "-r", "@-", "-T", "commit_id"],
@@ -55,6 +63,14 @@ def test_finish_ended_folders(team, monkeypatch, capsys, state, removed_by):
         assert team.wo_file("w").is_file()
         assert not retired.exists()
         assert f"kept w: uncommitted changes in {folder}" in capsys.readouterr().out.splitlines()
+        at_after = subprocess.run(
+            [JJ, "--ignore-working-copy", "log", "--no-graph", "-r", "@", "-T", 'change_id ++ " " ++ commit_id'],
+            cwd=folder, env=env, check=True, capture_output=True, text=True).stdout.strip()
+        files_after = subprocess.run(
+            [JJ, "--ignore-working-copy", "file", "list", "-r", "@"],
+            cwd=folder, env=env, check=True, capture_output=True, text=True).stdout.splitlines()
+        assert at_after == at_before
+        assert files_after == files_before
     else:
         assert not folder.exists()
         assert not team.wo_file("w").exists()
