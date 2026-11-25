@@ -102,7 +102,9 @@ runner tick that sees it, since the build queue's runner adopts running jobs (D5
   codeteam-land MANIFEST recheck-run [--once]    recheck overlapping landings in landing order
   codeteam-land MANIFEST validate-run [--once]   validate the newest landing commit, then run Stage 7 on a pass;
                                              under [land] v55 validate the base's tip, with no Stage 7
-  codeteam-land MANIFEST validate-suite          run the repo's integration (RIT) and validation folders, side by side
+  codeteam-land MANIFEST validate-suite [--only NAME]...  run the repo's integration (RIT) and validation folders,
+                                             side by side, or only the named steps (a load-failure rerun: exit 1
+                                             when a name matches none)
   codeteam-land MANIFEST promote [HASH]          run Stage 7 now; defaults to the newest passing validation commit
                                              (refused under [land] v55)
   codeteam-land MANIFEST alpha-bisect HASH       find and confirm a bad landing with validation probes and report it
@@ -135,7 +137,8 @@ runner tick that sees it, since the build queue's runner adopts running jobs (D5
 
 Exit codes: 0 done; 1 command failure; 2 conflict or argument error; 3 check failed or hung, or the work moved and
 must be checked again; 5 refused.
-State: git refs (wo/<zone>/<wo>, refs/landed/<wo>), <root>/land/{queue,reviews,wo}/, landed.log;
+State: git refs (wo/<zone>/<wo>, refs/landed/<wo>), <root>/land/{queue,reviews,wo}/, landed.log,
+land/load-failures.jsonl (validation load failures, v5.4 and v5.5);
 under [land] v55 also <root>/land/v55-positions.json, v55-stopped.json, v55-landing.json (the landing waiting for its
 verdict), v55-sets.json (the landing sets), v55-published.jsonl, v55-fixes.json (the findings each squash fixes), v55-reviewed.jsonl (reviews after
 publish), v55-bisect.jsonl (validation runs of a bisect), v55-moves.json (zones moved at
@@ -200,6 +203,7 @@ from codeteam_reached_roots import doc_entries, reached_roots
 from codeteam_reaching_tests import reaching_tests
 from codeteam_rit_roots import rit_roots
 from codeteam_test_file import TEST_MARKS, is_test_file
+from codeteam_folder_kind import folder_kind
 from codeteam_zone_steps import zone_steps
 from codeteam_diff_plus_lines import diff_plus_lines
 from codeteam_merged_base import merged_base
