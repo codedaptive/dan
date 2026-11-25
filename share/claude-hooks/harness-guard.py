@@ -20,7 +20,8 @@ folder; a tar extracting into a harness folder (its -C / --directory, else where
 `sudo -e` of a harness file; and any part but git's with a stdout redirect (`>`, `1>`, `>>`, `&>`, `&>>`, `>|`, glued or
 standalone; not `2>` or a descriptor move such as `>&2`), which makes the whole part a write: a harness path among its
 words, or a harness folder it runs in (unzip, curl -o); not an echo or printf (echo_only.py): it is no write verb and runs no
-folder's write, so its words are placed but never refused for being unknown. VAR=value prefixes and wrappers (env, nohup, timeout, nice,
+folder's write, so only the absolute and `~` paths among its words are placed (one may reach a shell through a pipe),
+never refused for being unknown. VAR=value prefixes and wrappers (env, nohup, timeout, nice,
 noglob, `!`, sudo...) are dropped first, through the zone guard's strip_prefix, the one wrapper list: an `env -C D`
 (or `sudo -D D`) runs the command in D, and a line `env -S` or `sudo -s` hands on is judged as a command of its own.
 Each word is expanded first ($NAME and ${NAME}, shell_value.py) from the names set before it on the command line, else
@@ -30,9 +31,11 @@ those before it, as both shells assign such a part left to right), to the parts 
 A `for NAME in WORDS` header gives the parts after it NAME, once per value of WORDS expanded the same way
 (loop_readings.py), until an assignment or export of NAME. The command is read with its quoted and backslash-escaped
 `{`, `}`, `,`, `*`, `?`, `[`, `]`, `~`, `$` and backtick protected as stand-ins (quoted_literal.py, stand_ins.py), so
-they are literal text to every step below (literal_text.py and resolve.py turn them back), and a quoted
-here-document's body is dropped as text: a shell or interpreter that reads it as code (`bash <<'EOF'`, `python3 -`) is
-not judged on it, an open gap; a variable's value gives back its `*`, `?` and `[ ]` as a pattern
+they are literal text to every step below (literal_text.py and resolve.py turn them back). A quoted
+here-document's body is dropped as text when it feeds cat (feeds_cat.py); for any other command it stays as words of
+its part, its quotes, backslashes and `;&|<>` made spaces, so a write verb and a path in an interpreter's code
+(`python3 - <<'EOF'`) are judged as words; a shell reading it (`bash <<'EOF'`) is still not judged as a command line,
+an open gap. A variable's value gives back its `*`, `?` and `[ ]` as a pattern
 however it was quoted (unquoted_value.py).
 A command's VAR=value prefixes are read two ways, and a write either reading lands in the harness is refused: in
 turn, each value seeing those before it (zsh; bash when the name is already exported), and at once, each seeing only

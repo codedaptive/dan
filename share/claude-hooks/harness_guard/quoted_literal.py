@@ -1,5 +1,6 @@
 import re
 
+from harness_guard.feeds_cat import feeds_cat
 from harness_guard.stand_ins import STAND_INS
 from shell_text import COMMENT_AFTER
 
@@ -12,6 +13,10 @@ _LITERAL_IN_DOUBLE = set("{},*?[]~")
 _COMMANDS = ("$(", "${", "`")       # a `${` reaches here only when it is not a plain `${NAME}` (_NAME)
 _NAME = re.compile(r"\$\{[A-Za-z_]\w*\}")
 _SINGLE = re.compile(r"'[^']*'")
+# A quoted here-document body kept as words: its quotes and backslashes, and the characters that would end the part
+# or read as a redirect, become spaces (so shlex reads every line and nothing in the body splits the part); each
+# expansion character becomes its stand-in.
+_BODY_WORDS = str.maketrans({**{c: " " for c in "'\"\\;&|<>"}, **STAND_INS})
 
 
 def quoted_literal(cmd: str) -> str:
@@ -21,11 +26,13 @@ def quoted_literal(cmd: str) -> str:
     A comment and an unquoted here-document's body are kept as written (that body can run `$(...)`), and so is the
     rest of cmd from a double-quoted string holding a command or a `${...}` other than `${NAME}` (_double), and from
     an ANSI-C `$'...'`, whose backslash escapes (`\'`) a single-quote match would misread. A quoted-delimiter
-    here-document's body is dropped as text; its operator and delimiter lines stay (segments' command_newlines finds
-    where the body ends by its delimiter line). A shell or interpreter that reads such a body as code (`bash <<'EOF'`,
-    `python3 -`) is not judged on it. From a quote that is never closed
-    the rest is kept as written, so segments still reads it as it reads any unbalanced quote. Raises ValueError when cmd already holds a stand-in, which the guard would misread
-    as the character it stands for."""
+    here-document's body is dropped as text when it feeds cat (feeds_cat); for any other command it stays as words of
+    its part, protected (_BODY_WORDS), so a write verb and a path in it are judged as words, as an interpreter's code
+    (`python3 - <<'EOF'`) may run them. A shell reading such a body (`bash <<'EOF'`) is still not judged as a
+    command line. Its operator and delimiter lines stay (segments' command_newlines finds where the body ends by its
+    delimiter line). From a quote that is never closed the rest is kept as written, so segments still reads it as it
+    reads any unbalanced quote. Raises ValueError when cmd already holds a stand-in, which the guard would misread as
+    the character it stands for."""
     if not set(STAND_INS.values()).isdisjoint(cmd):
         raise ValueError("the command holds a private-use character the guard uses as a stand-in")
     out, pending, i = [], [], 0
@@ -56,14 +63,15 @@ def _step(cmd, out, i, pending):
         out.append(cmd[i:end])
         return end
     if c == "<" and (m := _HEREDOC.match(cmd, i)):
-        pending.append((m[1] == "-", bool(m[2] or m[4]), m[3] or m[5]))
+        quoted = m[2] or m[4]
+        pending.append((m[1] == "-", _body_text(cmd, i) if quoted else None, m[3] or m[5]))
         out.append(m.group())
         return m.end()
     out.append(c)
     if c == "\n" and pending:
         i += 1
-        for dash, quoted, word in pending:
-            i = _body(cmd, out, i, dash, quoted, word)
+        for dash, text, word in pending:
+            i = _body(cmd, out, i, dash, text, word)
         pending.clear()
         return i
     return i + 1
@@ -101,10 +109,16 @@ def _double(cmd, i):
     return None
 
 
-def _body(cmd, out, start, dash, quoted, word):
+def _body_text(cmd, at):
+    """What a quoted here-document body opened by the operator at `at` turns each of its lines (newline included)
+    into: nothing when it feeds cat, else its words (_BODY_WORDS)."""
+    return (lambda line: "") if feeds_cat(cmd, at) else (lambda line: line.translate(_BODY_WORDS))
+
+
+def _body(cmd, out, start, dash, text, word):
     """Appends one here-document body from start, up to and with its delimiter line (tab-indented for `<<-`), to out,
-    the body's lines left out when its delimiter was `quoted`; returns the index after the delimiter line, or the
-    end of cmd when there is none (the shell reads the body to the end)."""
+    each body line as written, or as `text` (_body_text) gives it for a quoted delimiter; returns the index after the
+    delimiter line, or the end of cmd when there is none (the shell reads the body to the end)."""
     while start < len(cmd):
         end = cmd.find("\n", start)
         end = len(cmd) if end < 0 else end
@@ -112,7 +126,6 @@ def _body(cmd, out, start, dash, quoted, word):
         if (line.lstrip("\t") if dash else line) == word:
             out.append(cmd[start:end + 1])
             return end + 1
-        if not quoted:
-            out.append(cmd[start:end + 1])
+        out.append(cmd[start:end + 1] if text is None else text(cmd[start:end + 1]))
         start = end + 1
     return len(cmd)
