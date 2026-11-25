@@ -124,7 +124,8 @@ def _written(plain, where, lands_here, trees, echo):
     printf (`echo`, echo_only) only their absolute or `~` paths are loose targets, never their relative words or
     their folder: an echo's text is no file, but a path in it may reach a shell (`echo 'rm /x' | sh`). A sed's or
     perl's script is not among its argument words: the script word itself and its absolute or `~` text are loose,
-    and a sed script that may write or run what the guard cannot read (sed_blind_scripts) is strict."""
+    and, when a write verb names the part, a sed script that may write or run what the guard cannot read
+    (sed_blind_scripts) is strict."""
     in_place, scripts = edit_script(plain)
     writes = list(_WRITES.finditer(" ".join(plain)))
     if not (writes or in_place or lands_here):
