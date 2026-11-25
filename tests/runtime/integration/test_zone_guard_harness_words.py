@@ -80,6 +80,8 @@ def guard_decision(harness, command):
     pytest.param('perl -pi -e "s/a /$NOPE_UNSET_VAR/" {S}/f', "allow", id="perl-double-script-outside"),
     pytest.param("sed -i 's/a/b/w {R}/f' {S}/g", "deny", id="sed-script-write-harness"),
     pytest.param("sed -i 's/a/b/w $NOPE_UNSET_VAR/x' {S}/f", "deny", id="sed-script-write-unknown"),
+    pytest.param("sed -i 's/a/b/w$NOPE_UNSET_VAR/x' {S}/f", "deny", id="sed-script-glued-write-unknown"),
+    pytest.param("cd {R} && echo 'rm x' | sh", "deny", id="echo-relative-known-folder-harness"),
     pytest.param("cd {R} && sed -i 's/a/b/w out' {S}/f", "deny", id="sed-script-relative-write-harness"),
     pytest.param("cd $NOPE_UNSET_VAR; echo rm $NOPE_UNSET_VAR", "allow", id="echo-words-unknown-folder"),
     pytest.param("python3 - <<'EOF'\nimport os\nos.system(\"rm {R}/x\")\nEOF", "deny",

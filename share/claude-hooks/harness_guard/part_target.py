@@ -46,9 +46,9 @@ def part_target(words, folder, roots, exported):
     its variables being its VAR=value prefixes over `exported`. A redirect's file, a write verb's word, a tar's folder
     or a git archive's output that cannot be known (unknown) refuses the write, and in a folder the guard cannot
     know every write it reads is refused. The words of a codeteam tool or of make (_TOOLS) are how a team uses the
-    harness, never writes. echo and printf (echo_only) are no write verb and write in no folder: only the absolute
-    and `~` paths among their words are placed (a path in them may reach a shell through a pipe), never refused for
-    being unknown. A stdout write redirect makes a part other than git's a write; git is judged by its own
+    harness, never writes. echo and printf (echo_only) are no write verb and write in no folder: their words are
+    placed (a path in them may reach a shell through a pipe), never refused for being unknown themselves; in a folder
+    the guard cannot know only their absolute and `~` paths are placed, and placed() refuses those there. A stdout write redirect makes a part other than git's a write; git is judged by its own
     outputs: a `git archive`'s -o/--output file, and for a git write (commit, add, push...) the folder it runs in (its
     -C, git_folder) and the trees git_globals finds, one that cannot be known refusing the write as that word. The
     program a part runs is not what it writes: `uv pip install --python <venv>/bin/python` writes into the venv
@@ -121,8 +121,9 @@ def _written(plain, where, lands_here, trees, echo):
     lands there whatever the arguments: a redirected part, whose program may write anywhere it runs (unzip, curl -o),
     a git write, or an `ln` given one target, which links into it. A git write's `trees` (git_writes) are targets as
     well. Without a write verb every target, the folder included, is loose: a commit message is no file. For echo and
-    printf (`echo`, echo_only) only their absolute or `~` paths are loose targets, never their relative words or
-    their folder: an echo's text is no file, but a path in it may reach a shell (`echo 'rm /x' | sh`). A sed's or
+    printf (`echo`, echo_only) their absolute or `~` paths and their relative words are loose, never their folder:
+    an echo's text is no file, but a path in it may reach a shell (`echo 'rm x' | sh`). In a folder the guard cannot
+    know (unknown) only the absolute and `~` paths are, since placed() refuses any word there. A sed's or
     perl's script is not among its argument words: the script word itself and its absolute or `~` text are loose,
     and, when a write verb names the part, a sed script that may write or run what the guard cannot read
     (sed_blind_scripts) is strict."""
@@ -132,9 +133,9 @@ def _written(plain, where, lands_here, trees, echo):
         return [], []
     rest = [w for i, w in enumerate(plain[1:], 1) if i not in scripts]
     paths = [m.group(1) for m in _PATHS.finditer(" ".join(rest))]
-    if echo:
-        return [], paths
     args = [w for w in rest if not w.startswith("-")]
+    if echo:
+        return [], paths if unknown(where) else paths + args
     here = [where] if lands_here or any(m["ln"] and len(args) == 1 for m in writes) else []
     found = paths + here + trees + args + sed_blind_scripts(plain, scripts)
     script_words = [plain[i] for i in sorted(scripts)]

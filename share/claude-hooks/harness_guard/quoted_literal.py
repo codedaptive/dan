@@ -26,10 +26,11 @@ def quoted_literal(cmd: str) -> str:
     A comment and an unquoted here-document's body are kept as written (that body can run `$(...)`), and so is the
     rest of cmd from a double-quoted string holding a command or a `${...}` other than `${NAME}` (_double), and from
     an ANSI-C `$'...'`, whose backslash escapes (`\'`) a single-quote match would misread. A quoted-delimiter
-    here-document's body is dropped as text when it feeds cat (feeds_cat); for any other command it stays as words of
-    its part, protected (_BODY_WORDS), so a write verb and a path in it are judged as words, as an interpreter's code
-    (`python3 - <<'EOF'`) may run them. A shell reading such a body (`bash <<'EOF'`) is still not judged as a
-    command line. Its operator and delimiter lines stay (segments' command_newlines finds where the body ends by its
+    here-document's body is dropped as text when it feeds a cat whose output goes to no command (feeds_cat); for any
+    other command it stays as words of its part, protected (_BODY_WORDS), so a write verb and a path in it are judged
+    as words, as an interpreter's code (`python3 - <<'EOF'`) may run them. Open gaps: a shell reading such a body
+    (`bash <<'EOF'`) is not judged as a command line, and a `$HOME` or other expansion in it is protected (literal),
+    so a shell the interpreter runs expands what the guard did not. Its operator and delimiter lines stay (segments' command_newlines finds where the body ends by its
     delimiter line). From a quote that is never closed the rest is kept as written, so segments still reads it as it
     reads any unbalanced quote. Raises ValueError when cmd already holds a stand-in, which the guard would misread as
     the character it stands for."""
