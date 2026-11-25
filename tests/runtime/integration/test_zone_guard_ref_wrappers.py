@@ -158,6 +158,8 @@ def guard(tmp_path):
     pytest.param("fish -C 'git update-ref refs/heads/zone/x HEAD' -C true -c true", True, "refs/heads/zone/x", id="r4-fish-repeat-init"),
     pytest.param("fish -c 'git status' -c true", False, None, id="r4-allow-fish-repeat-c"),
     pytest.param("fish -C 'git status' -C true -c true", False, None, id="r4-allow-fish-repeat-init"),
+    pytest.param("fish -c '# x' -c 'git update-ref refs/heads/zone/x HEAD'", True, "$RUNNER_COMMAND", id="r4-fish-repeat-comment"),
+    pytest.param("fish -c \"echo '\" -c 'git update-ref refs/heads/zone/x HEAD'", True, "$RUNNER_COMMAND", id="r4-fish-repeat-open-quote"),
     pytest.param("chrt 1 git branch -D zone/x", True, "zone/x", id="r4-chrt"),
     pytest.param("numactl --localalloc git branch -D zone/x", True, "zone/x", id="r4-numactl"),
     pytest.param("strace git branch -D zone/x", True, "zone/x", id="r4-strace"),

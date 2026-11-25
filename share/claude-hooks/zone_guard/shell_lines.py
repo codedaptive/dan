@@ -1,6 +1,7 @@
 import string
 
 from zone_guard.runner_command import RUNNER_COMMAND
+from zone_guard.tokens import tokens
 from zone_guard.wrapper_options import wrapper_options
 
 # The line of a shell that reads its commands from stdin, which the guard cannot see: one word holding `$`, which
@@ -52,15 +53,29 @@ def _posix(words):
     return SHELL_STDIN if "s" in opts or i >= len(words) or words[i] in _STDIN else ""
 
 
+def _reads_apart(lines):
+    """Whether `lines` joined with " ; " give the words of each line read on its own, with ";" between them. fish
+    parses each -c/-C line apart, so a comment or an open quote in one must not swallow the next."""
+    try:
+        joined = tokens(" ; ".join(lines))
+        apart = [word for n, line in enumerate(lines) for word in [";"][:n] + tokens(line)]
+    except ValueError:
+        return False
+    return joined == apart
+
+
 def _fish(words):
     """fish runs every one of its -C/--init-command lines, then every one of its -c/--command lines, each kind in
-    the order given; without -c, with no script operand or with `-` or /dev/stdin as its script, it reads stdin after
-    them (SHELL_STDIN); -v and -h print and run nothing."""
+    the order given, in one process (a `cd` in one moves the next), joined with " ; "; lines the join would read
+    otherwise than one by one (_reads_apart) are RUNNER_COMMAND. Without -c, with no script operand or with `-` or
+    /dev/stdin as its script, it reads stdin after them (SHELL_STDIN); -v and -h print and run nothing."""
     every = []
     i, opts = wrapper_options(words, 0, *_FISH, every=every)
     if None in opts:
         return RUNNER_COMMAND
     lines = [val for k in "Cc" for key, val in every if key == k]
+    if len(lines) > 1 and not _reads_apart(lines):
+        return RUNNER_COMMAND
     if not opts.keys() & {"c", "v", "h"} and (i >= len(words) or words[i] in _STDIN):
         lines.append(SHELL_STDIN)
     return " ; ".join(lines)
