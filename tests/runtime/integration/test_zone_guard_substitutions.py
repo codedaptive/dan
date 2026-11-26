@@ -50,6 +50,7 @@ def guard(monkeypatch, request):
 
 
 @pytest.mark.parametrize("command,refused", [
+    pytest.param('codeteam2 say M general X NOTE Y "unclosed text', "message:could not read this command line", id="quoted-parens-unclosed-quote"),
     pytest.param("echo `cp {af} {bf}`", "f", id="u1-backtick-word"),
     pytest.param("echo `cp {af} {ag}`", None, id="u1-backtick-word-inside"),
     pytest.param("x=`rm {bf}`", "f", id="u1-backtick-assign"),

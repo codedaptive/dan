@@ -12,6 +12,7 @@ from harness_guard.line_target import line_target
 from harness_guard.literal_text import literal_text
 from harness_guard.placed import placed
 from harness_guard.prefix_readings import prefix_readings
+from harness_guard.read_only_program import read_only_program
 from harness_guard.resolve import resolve
 from harness_guard.sed_blind_scripts import sed_blind_scripts
 from harness_guard.unknown import unknown
@@ -20,12 +21,19 @@ from redirects import redirects
 from shell_value import shell_value
 from tar_targets import tar_targets
 
-# A write verb at the start of a word. Redirects are not among them: redirects() reads a word that starts with a
+# A write verb at the start of a word, unless the part runs a program that reads in normal use (read_only_program:
+# grep, cat, rg without --pre, file...; `file -C` writes and is not judged), whose words are patterns and files it
+# reads (`grep rm <file>`), never a command. A part fed a
+# here-document (_HEREDOC) is never exempt: the body stays among its words and may reach a shell
+# (`{ cat <<'EOF' ... EOF } | sh`). Redirects are not among them: redirects() reads a word that starts with a
 # redirect operator (after an optional fd number or `&`); a `>` later in a word is not read as a redirect. The sed and
 # perl alternatives match only a bare `-i` word (sed, after letter-only option words) or a cluster of lower-case letters
 # ending in `i` (perl); any other in-place edit (`sed -Ei`, `sed -i.bak`, `perl -pi.bak`) is found by edit_script.
 _WRITES = re.compile(r"(?<![^\s;&|(])(?:(?P<ln>ln)|tee|cp|mv|rm|rmdir|install|touch|mkdir|chmod|truncate|"
                      r"sudoedit|sed\s+(?:-[a-zA-Z]*\s+)*-i|perl\s+-[a-z]*i)(?=\s|$)")
+# A here-document operator as redirects() reads it (`<<` or `<<-`, after optional fd digits, its delimiter glued on or
+# the next word), never a here-string (`<<<`).
+_HEREDOC = re.compile(r"\d*<<(?!<)-?\S*")
 _PATHS = re.compile(r"""(?:^|[\s='"(>])((?:~|/)[^\s'";|&<>()]+)""")
 _TOOLS = {"codeteam", "codeteam2", "codeteam-land", "watch-agent", "zone-tool", "codeteam-slot", "codeteam-statusline",
          "make", "cd"}
@@ -38,7 +46,7 @@ def part_target(words, folder, roots, exported):
     are expanded first from `exported` (what earlier assignments and `export`s set, bash_target.py) over the hook's
     environment, once for each way bash and zsh read its VAR=value prefixes (prefix_readings, its braces expanded
     too), and it is refused if either reading writes in the harness. Each file a redirect writes is checked against
-    `folder`, where the part runs (as part_folders follows the cds), whatever it runs; then each line an `env -S`, a `sudo -s` or a runner
+    `folder`, where the part runs (as folder_step follows the cds), whatever it runs; then each line an `env -S`, a `sudo -s` or a runner
     strip_prefix reads (xargs, find -exec, flock, watch, ...) hands on, run in the part's folder (_run_folder: its env -C or sudo -D folder, if any), its command substitutions judged too (line_target); then the program's own writes (_plain_target),
     its variables being its VAR=value prefixes over `exported`. A redirect's file, a write verb's word, a tar's folder
     or a git archive's output that cannot be known (unknown) refuses the write, and in a folder the guard cannot
@@ -91,7 +99,8 @@ def _plain_target(plain, words, folder, roots, envs):
         return blind[0], False
     redirected = os.path.basename(plain[0]) != "git" and any(map(_stdout_write, words))
     named = archive_outputs(plain) + tar_targets(plain, where, resolve)
-    strict, loose = _written(plain, where, redirected or wrote, trees, echo_only(plain, words))
+    body = any(map(_HEREDOC.fullmatch, words))
+    strict, loose = _written(plain, where, redirected or wrote, trees, echo_only(plain, words), body)
     return (next(((p, False) for p in named + strict if unknown(p)), None)
             or next(filter(None, (placed(p, roots, where) for p in named + strict + loose)), None))
 
@@ -102,23 +111,23 @@ def _stdout_write(word):
     return (word[:1] == ">" or word[:2] in ("1>", "&>")) and bool(redirects([word, "file"])[1])
 
 
-def _written(plain, where, lands_here, trees, echo):
+def _written(plain, where, lands_here, trees, echo, body):
     """The words a part writes to, in the order a refusal should name them, as (strict, loose): one of `strict` that
     cannot be known refuses the write; `loose` are only placed. ([], []) when it writes nothing. A part writes when
     `lands_here` (a stdout write redirect in a part that is not git, or a git write) or a write verb names its words
-    (_WRITES, or a sed or perl editing in place, edit_script). Then its absolute or `~` paths and its relative words
-    that are not options (resolved against `where`) are its targets. The folder it runs in is one too when the write
-    lands there whatever the arguments: a redirected part, whose program may write anywhere it runs (unzip, curl -o),
-    a git write, or an `ln` given one target, which links into it. A git write's `trees` (git_writes) are targets as
-    well. Without a write verb every target, the folder included, is loose: a commit message is no file. For echo and
-    printf (`echo`, echo_only) their absolute or `~` paths and their relative words are loose, never their folder:
-    an echo's text is no file, but a path in it may reach a shell (`echo 'rm x' | sh`). In a folder the guard cannot
-    know (unknown) only the absolute and `~` paths are, since placed() refuses any word there. A sed's or
-    perl's script is not among its argument words: the script word itself and its absolute or `~` text are loose,
-    and, when a write verb names the part, a sed script that may write or run what the guard cannot read
-    (sed_blind_scripts) is strict."""
+    (_WRITES, unless its program reads in normal use, read_only_program, and no here-document feeds it, `body`; or a
+    sed or perl editing in place, edit_script). Then its absolute or `~` paths and its relative words that are not options
+    (resolved against `where`) are its targets. The folder it runs in is one too when the write lands there whatever
+    the arguments: a redirected part, whose program may write anywhere it runs (unzip, curl -o), a git write, or an
+    `ln` given one target, which links into it. A git write's `trees` (git_writes) are targets as well. Without a
+    write verb every target, the folder included, is loose: a commit message is no file. For echo and printf (`echo`,
+    echo_only) their absolute or `~` paths and their relative words are loose, never their folder: an echo's text is
+    no file, but a path in it may reach a shell (`echo 'rm x' | sh`). In a folder the guard cannot know (unknown)
+    only the absolute and `~` paths are, since placed() refuses any word there. A sed's or perl's script is not among
+    its argument words: the script word itself and its absolute or `~` text are loose, and, when a write verb names
+    the part, a sed script that may write or run what the guard cannot read (sed_blind_scripts) is strict."""
     in_place, scripts = edit_script(plain)
-    writes = list(_WRITES.finditer(" ".join(plain)))
+    writes = [] if read_only_program(plain) and not body else list(_WRITES.finditer(" ".join(plain)))
     if not (writes or in_place or lands_here):
         return [], []
     rest = [w for i, w in enumerate(plain[1:], 1) if i not in scripts]

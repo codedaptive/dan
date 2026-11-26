@@ -35,10 +35,12 @@ def guard(tmp_path):
     subprocess.run(["git", "init", "-q", str(repo)], env=env, check=True, capture_output=True)
     subprocess.run(["git", "-C", str(repo), "add", "packages", "outside", "f"], env=env, check=True, capture_output=True)
 
-    def run(command, refused, token, unwalled=False):
-        if unwalled:
+    def run(command, refused, token, unwalled=False, packages_only=False):
+        if unwalled or packages_only:
             env["CODETEAM_ZONE"] = "."
             (team / "team/team.json").write_text(json.dumps({"lanes": {"Widget": {"path": "."}}}))
+        if packages_only:
+            manifest.write_text("")
         command = command.replace("{inside}", shlex.quote(str(inside))).replace(
             "{outside}", shlex.quote(str(repo / "outside")))
         if token:
@@ -58,6 +60,35 @@ def guard(tmp_path):
 
 
 @pytest.mark.parametrize("command,refused,token", [
+    pytest.param('zone-tool grant /Users/bob/devlop/team-codeteam-jj/wo/loop/restart-when-safe \'.\' --reason "rerun after join exit-3 rebase: rebase brought runtime\'s bin/land_v55/session change (render_roles, plan_check), which v2 loads; whole zone and its integration group must run on the rebased tree"', False, None, id="grant-reason-apostrophe"),
+    pytest.param('zone-tool grant /Users/bob/devlop/team-codeteam-jj/wo/loop/restart-when-safe \'one . owns=v2/[!ct]*:v2/teams:v2/tools:v2/codeteam2/[!d]*:v2/tests/conftest.py:v2/tests/integration/test_jj_loop_real.py:v2/tests/integration/test_launch_task_list.py:v2/tests/integration/test_loop.py:v2/tests/integration/test_patrol_queue_refusals_findings.py:v2/tests/integration/test_status_*:v2/tests/integration/test_statuscount.py:v2/tests/integration/test_switch_on.py:v2/tests/integration/test_wake_run_launch.py:v2/tests/test_agent_check_action.py:v2/tests/test_allowed_agents.py:v2/tests/test_backup_*:v2/tests/test_bounce_waits.py:v2/tests/test_check_agents.py:v2/tests/test_clear_wake.py:v2/tests/test_cmd_*:v2/tests/test_confirm_exit_sleep.py:v2/tests/test_disk_watch.py:v2/tests/test_exit_dialog_seen.py:v2/tests/test_for_creator.py:v2/tests/test_herdr.py:v2/tests/test_initial_agents.py:v2/tests/test_lane_lines.py:v2/tests/test_launch_agent.py:v2/tests/test_milestones_list_id.py:v2/tests/test_open_work_order_leads.py:v2/tests/test_other_team.py:v2/tests/test_own_*:v2/tests/test_patrol_*:v2/tests/test_queue_refusals.py:v2/tests/test_refresh.py:v2/tests/test_resume_cancelled.py:v2/tests/test_say.py:v2/tests/test_say_unknown.py:v2/tests/test_session_agent_file.py:v2/tests/test_sleep.py:v2/tests/test_squash_held.py:v2/tests/test_staff_*:v2/tests/test_stalled.py:v2/tests/test_stalled_waits.py:v2/tests/test_start_*:v2/tests/test_starving_lane.py:v2/tests/test_status_*:v2/tests/test_task_*:v2/tests/test_team_idle.py:v2/tests/test_tick_stagger.py:v2/tests/test_turn_since_start.py:v2/tests/test_up_start.py:v2/tests/test_v2.py:v2/tests/test_waiting_reviews.py:v2/tests/test_wake_run.py:v2/tests/test_work_order_records.py:v2/tests/test_scheduler_*:v2/tests/test_herdr_*:v2/tests/test_screen_*:v2/tests/test_store_*:v2/tests/test_transport_*:v2/tests/test_plugin_*:v2/tests/test_team_[!m]*:v2/tests/test_team_merge_* env:CODETEAM_KINDS_BY_NAME=1\' --reason "rerun after join exit-3 rebase: it brought the runtime change to bin/land_v55/session which v2 loads; the whole unit run must run on the rebased tree (the earlier grant on key . did not match)"', False, None, id="grant-owns-key"),
+    pytest.param('/Users/bob/devlop/team-codeteam-jj/design/codeteam-jj/v2/bin/codeteam2 say /Users/bob/devlop/team-codeteam-jj/design/codeteam-jj/teams/codeteam-jj.toml loop loop NOTE Orc-Codeteam-jj "Process, for team codeteam: zone-tool counts whole runs in a work order folder under a key holding the lane\'s full owns list, e.g. \'one . owns=v2/[!ct]*:...:v2/tests/test_team_merge_* env:CODETEAM_KINDS_BY_NAME=1\' (guard_run.py:74-83). The REFUSED text tells the coordinator to run zone-tool grant <wt> \'<that key>\', but the zone guard refuses that command line (\'the command word RUNNER_INPUT is rewritten by the shell\'). A grant on \'.\' is accepted and logged, yet matches nothing (restart-when-safe, 22:11), so the lead was refused again. I granted through a scratch script that reads the key from the guard file. Cost: one wasted lead round. Fix wanted: grant takes the DIR (and group) and builds the key itself, or the guard lets the printed command through."', False, None, id="say-note-quoted-key"),
+    pytest.param('codeteam-land M squash zonetool -m "x (y)"', False, None, id="quoted-parens-land"),
+    pytest.param('codeteam2 say M general X NOTE Y "a (b)"', False, None, id="quoted-parens-say"),
+    pytest.param('codeteam2 say M general X NOTE Y "a it\'s"', False, None, id="quoted-parens-apostrophe"),
+    pytest.param("awk '{print 1}' f", False, None, id="quoted-parens-awk"),
+    pytest.param('codeteam-land $(echo M) squash zonetool -m "x (y)"', False, None, id="quoted-parens-substitution"),
+    pytest.param('codeteam2 say M general Coord-hooks NOTE Orc-Codeteam-jj "Please check this question for the team. Is a lane\'s workcrews folder allowed to hold the work from another lane?"', False, None, id="quoted-parens-coord"),
+    pytest.param("parallel '{ git branch -D zone/x; }' ::: a", True, "$RUNNER_INPUT", id="quoted-parens-brace-group"),
+    pytest.param("parallel '{ git branch -D zone/x }' ::: a", True, "$RUNNER_INPUT", id="quoted-parens-brace-group-open"),
+    pytest.param("parallel '{a;git branch -D zone/x}' ::: a", True, "$RUNNER_INPUT", id="quoted-parens-brace-separator"),
+    pytest.param("parallel '{a $(git branch -D zone/x)}' ::: a", True, "$RUNNER_INPUT", id="quoted-parens-brace-substitution"),
+    pytest.param("parallel '{a `git branch -D zone/x`}' ::: a", True, "$RUNNER_INPUT", id="quoted-parens-brace-backtick"),
+    pytest.param("parallel '{} branch -D zone/b' ::: git", True, "$RUNNER_INPUT", id="placeholder-git-branch"),
+    pytest.param("echo x | parallel '{} branch -D zone/b'", True, "$RUNNER_INPUT", id="placeholder-stdin-branch"),
+    pytest.param("parallel '{} push origin :zone/b' ::: git", True, "$RUNNER_INPUT", id="placeholder-git-push"),
+    pytest.param("parallel '{} update-ref -d refs/heads/zone/b' ::: git", True, "$RUNNER_INPUT", id="placeholder-git-update-ref"),
+    pytest.param("parallel '{} bookmark delete zone/b' ::: jj", True, "$RUNNER_INPUT", id="placeholder-jj-bookmark"),
+    pytest.param("parallel '{} status' ::: git", True, "$RUNNER_INPUT", id="placeholder-git-status"),
+    pytest.param("parallel '{} --version' ::: python3", True, "$RUNNER_INPUT", id="placeholder-options-only"),
+    pytest.param("parallel '{} -D' ::: 'git branch zone/x'", True, "$RUNNER_INPUT", id="placeholder-options-from-input"),
+    pytest.param("parallel '$({} -d {})' ::: 'git branch zone/x'", True, "$RUNNER_INPUT", id="placeholder-substitution-template"),
+    pytest.param("parallel '{} -D zone/b' ::: 'git branch'", True, "$RUNNER_INPUT", id="placeholder-multiword-branch"),
+    pytest.param("parallel '{} origin :zone/b' ::: 'git push'", True, "$RUNNER_INPUT", id="placeholder-multiword-push"),
+    pytest.param("parallel 'git branch -D zone/x\necho \"a' ::: a", True, "zone/x", id="quoted-parens-newline-unclosed"),
+    pytest.param("parallel 'git branch -D zone/x; echo \"a' ::: a", False, None, id="quoted-parens-semicolon-unclosed"),
+    pytest.param(r"""parallel '$'"'"'a\'"'"'b'"'"'; git branch -D zone/x' ::: a""", True, "could not read", id="quoted-parens-parallel-ansi"),
+    pytest.param(r"""parallel '$(echo $'"'"'a\'"'"'b'"'"'; git branch -D zone/x)' ::: a""", True, "could not read", id="quoted-parens-parallel-substitution-ansi"),
     pytest.param("parallel 'unknownrunner $G update-ref refs/heads/zone/x HEAD' ::: a", True, "refs/heads/zone/x", id="zrb3-k1-parallel-runner-variable"),
     pytest.param("parallel 'unknownrunner git update-ref refs/heads/zone/x HEAD' ::: a", True, "refs/heads/zone/x", id="zrb3-k1-parallel-runner-git"),
     pytest.param("parallel 'unknownrunner $(which git) update-ref refs/heads/zone/x HEAD' ::: a", True, "refs/heads/zone/x", id="zrb3-k1-parallel-runner-substitution"),
@@ -209,6 +240,13 @@ def guard(tmp_path):
 ])
 def test_wrapped_commands(guard, command, refused, token):
     guard(command, refused, token)
+
+
+@pytest.mark.parametrize("command,refused,token", [
+    pytest.param('codeteam-land $(echo M) squash zonetool -m "x (y)"', False, None, id="quoted-parens-packages-only"),
+])
+def test_packages_only_lane(guard, command, refused, token):
+    guard(command, refused, token, packages_only=True)
 
 
 @pytest.mark.parametrize("command,refused,token", [

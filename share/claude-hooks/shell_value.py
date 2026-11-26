@@ -1,4 +1,4 @@
-"""The value of one shell word once its variables are expanded, or None when the guard cannot know it; part_folders.py,
+"""The value of one shell word once its variables are expanded, or None when the guard cannot know it; folder_step.py,
 git_folder.py, git_globals.py, tar_targets.py, harness_guard/ and zone_guard/expand_target.py use it."""
 import sys
 from string import Template

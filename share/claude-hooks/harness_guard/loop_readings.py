@@ -14,8 +14,8 @@ def loop_readings(words: list[str], readings: list[dict], variables) -> list[dic
     `readings` the part itself ran under over the mapping `variables`. A `for NAME in WORDS` header (segments makes it
     a part of its own) gives each reading once per value of NAME (_values, read in that reading), so nested loops give
     every combination. NAME is bound to `$NAME`, which shell_value never knows, in every reading when a value cannot be
-    known, there is no `in` or no value, or the combinations pass _LIMIT. Any other part leaves `readings` as they
-    are."""
+    known, there is no `in` or no value, or the combinations pass _LIMIT. Each reading it gives keeps the keys of the
+    reading it came from (bash_target carries a run's folder in one). Any other part leaves `readings` as they are."""
     if words[:1] != ["for"] or len(words) < 2 or not words[1].isidentifier():
         return readings
     name, out = words[1], []

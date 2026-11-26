@@ -10,8 +10,8 @@ them write into the harness: a harness file or path among their words, or a harn
 ruling #10465). Sessions outside codeteam (Bob's own) are never touched.
 
 Covers Edit, Write, MultiEdit and NotebookEdit by path, and Bash commands that write into the harness: a redirect, or
-a git archive's -o/--output, to a harness file; tee, cp, mv, rm, ln, sed or perl editing in place (-i, -Ei, -pi.bak, --in-place: edit_script.py, which also tells the
-script from the files) ... naming a harness path (a relative one resolved where the command runs); a git commit/add/push/checkout/reset... run in a harness folder or given one as its
+a git archive's -o/--output, to a harness file; tee, cp, mv, rm, ln and the like, or sed or perl editing in place (-i, -Ei, -pi.bak, --in-place: edit_script.py, which also tells the
+script from the files), among a part's words, except a part whose program only reads (read_only_program.py: grep, rg, cat...) and that no here-document feeds, naming a harness path (a relative one resolved where the command runs); a git commit/add/push/checkout/reset... run in a harness folder or given one as its
 --git-dir, --work-tree, GIT_DIR, GIT_WORK_TREE or core.worktree (from `-c`, or `--config-env` naming a variable the
 command assigns; one naming any other variable is refused, its value unknown; a relative core.worktree taken from the
 git directory, as git does: the --git-dir or GIT_DIR value, or the one git discovers walking up from where it runs),
@@ -64,7 +64,7 @@ give more than one word, until a cd to an absolute or ~ folder, or a bare cd hom
 every write the guard reads refused, and a git write given such a tree or git directory is refused; a part that writes
 nothing (`echo $UNSET`, redirected or not, apart from the redirect's own file) is allowed. Such a refusal names the word the guard cannot read and the Edit tool as the way to make the change.
 A write runs in its git command's `-C <dir>` when
-given, else in the folder part_folders follows the command's `cd`s to (each cd taken to succeed; one in a pipeline,
+given, else in the folder folder_step follows the command's `cd`s to (each cd taken to succeed; one in a pipeline,
 a background list or after `cd X ||` (`! cd X &&` when negated) moves nothing, and only assignments, `command`,
 `time`, `builtin`, `noglob`, `nocorrect` and `!` may come before a cd it follows, each running cd in the shell
 itself: `env cd X` and `nohup cd X` run cd as a program, which moves nothing), else in the session's cwd. A redirect's
@@ -76,7 +76,7 @@ operator such as `2>&1` does not split), with command_newlines.py (the newlines 
 shell_text.py (the command's code, its quoted strings, comments and here-document bodies blanked) under it,
 redirects.py (a part's words apart from its redirects, and the files those write),
 command_words.py (a part's words from its program, with its assignments, env -C folder and env -S / sudo -s
-lines, through zone_guard/strip_prefix.py), part_folders.py,
+lines, through zone_guard/strip_prefix.py), folder_step.py and folder_state.py (the folder a part runs in), part_folders.py, real_path.py (a resolved path),
 git_globals.py (git's global options and the part's GIT_DIR, GIT_WORK_TREE and --config-env variables: its -C
 values, the trees it works on, where its verb sits, the relative core.worktree values given without a git
 directory, which harness_guard/discovered_git_dir.py places, and the --config-env worktrees and trees it cannot
@@ -85,12 +85,12 @@ git_folder.py, archive_outputs.py (a git archive's output files), brace_words.py
 to), glob_matches.py (the paths a word's pattern matches in a folder), tar_targets.py (the folders a tar extracts
 into, its long options read through zone_guard/long_option.py) and shell_value.py (a word with its variables expanded,
 or None when it cannot be known). The helpers import nothing from harness_guard/, so
-part_folders takes its HOME folder, and part_folders, git_folder and tar_targets take its cwd resolver, as
+part_folders and folder_step take its HOME folder, and part_folders, folder_step, git_folder and tar_targets take its cwd resolver, as
 arguments.
 Its own code is in harness_guard/ beside it, one public symbol per file, private helpers beside it; each setting sits in config.py or beside the code that reads it.
 Among them: quoted_literal.py (the command with its literal characters protected), stand_ins.py (the stand-in for each),
 literal_text.py (stand-ins turned back), unquoted_value.py, loop_readings.py (a `for` header's bindings), edit_script.py
-(sed's and perl's script words and in-place options), echo_only.py (an echo or printf part), command_start.py (where a
+(sed's and perl's script words and in-place options), echo_only.py (an echo or printf part), read_only_program.py (a part whose program only reads), command_start.py (where a
 part's command word is, after leading shell keywords) and git_writes.py (a part's git writes and their trees).
 """
 import os

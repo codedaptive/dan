@@ -4,6 +4,7 @@ import sys
 
 sys.dont_write_bytecode = True          # no __pycache__ beside the hooks in production's checkout
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from real_path import RealPath
 from shell_value import shell_value
 from zone_guard.long_option import long_option
 
@@ -33,7 +34,8 @@ def tar_targets(words, folder, resolve):
     `resolve(path, cwd)` against the one before it as tar changes into each in turn, else `folder`, where it runs.
     `words` come with their variables expanded by the caller; a folder that cannot be known (a dir, or `folder`,
     still holding `$` or a backtick: shell_value) is returned as written, before `$X/..` could be normalised to a
-    known folder, and the dirs after it stay so. [] when it is not tar, not extracting (an `x` in a short cluster or
+    known folder, and the dirs after it stay so; a RealPath `folder` (a folder the caller's resolve gave) is known
+    whatever its name holds, so -C is followed from it. [] when it is not tar, not extracting (an `x` in a short cluster or
     in an old-style first word such as `xf`, `--extract`, GNU tar's `--get`), or extracting to stdout (-O,
     --to-stdout)."""
     if not words or os.path.basename(words[0]) != "tar":
@@ -43,7 +45,7 @@ def tar_targets(words, folder, resolve):
         return []
     out = []
     for d in dirs:
-        if shell_value(folder, {}) is not None:
+        if isinstance(folder, RealPath) or shell_value(folder, {}) is not None:
             folder = d if shell_value(d, {}) is None else resolve(d, folder)
         out.append(folder)
     return out or [folder]
