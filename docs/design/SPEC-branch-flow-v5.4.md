@@ -76,7 +76,7 @@ A verdict covers the work order's own commits. It does not expire when `landing`
 
 ## Stage 5: Recheck
 
-**Who:** the recheck runner. **Where:** `land/itest`, a permanent worktree whose build output is never deleted.
+**Who:** the recheck runner. **Where:** `land/itest`, a permanent worktree whose build output is kept between runs. The build queue's disk sweep, kept as a backstop (creator #14917, 2026-11-23, part 4), removes that build output only when no run holds the clone and free space is below the land floor (`LAND_DISK_MIN_GB`); it is rebuildable cache.
 
 1. Take every pending recheck line whose M is the newest pending M (M*) or an ancestor of it: one recheck covers everything landed since the last. A pending migration move line goes alone and first; a line off M*'s history waits for a later batch. As built at 929dd2c (D553-D565).
 2. Check out M* in `itest`, under the lock the landing runner's batch step also takes. As built at 929dd2c (D553-D565).

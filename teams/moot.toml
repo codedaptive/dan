@@ -236,9 +236,11 @@ gates = "python3 scripts/push-checks.py --base {integration} --checks bcd"   # B
 #   tools/temperare/temperare.toml (Orc-Moot #9313);
 # - .github/workflows: MootInstallerCoreIntegrationTests' DistributionReleaseParityTests reads release.yml (Orc-Moot
 #   #10448);
+# - .gitattributes: its eol rules make git cat-file --filters give LF under core.autocrlf=true, which
+#   moot-test-selftest's '<file> LF' checks read (Orc-Moot #18464, tooling #46284);
 # - never docs/start-here or docs/_public, which hold the LFS audio and video (.gitattributes: *.m4a, *.mp4).
 v55 = true
-root_files = [".gitignore", "Cargo.toml", "Cargo.lock", ".cargo", "Makefile", "scripts", "packages", "apps", "distribution",
+root_files = [".gitignore", ".gitattributes", "Cargo.toml", "Cargo.lock", ".cargo", "Makefile", "scripts", "packages", "apps", "distribution",
               "tools/encoder-models", "docs/reference", "docs/internal/reference", "docs/validation", "docs/engineering",
               ".githooks", "tools/temperare", ".github/workflows"]
 
