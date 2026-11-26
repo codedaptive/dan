@@ -3,7 +3,7 @@
 # variables, and the Makefile exports a per-worktree CARGO_TARGET_DIR, so no compile
 # ever hit across worktrees (0 hits in 16,000 requests). rustc does not read
 # CARGO_TARGET_DIR (cargo passes --out-dir), so it is dropped here. Named sccache so
-# cc-rs also routes C compiles through it.
+# cc-rs also routes C compiles through it. A call that reaches sccache also gets a fixed TMPDIR (below).
 unset CARGO_TARGET_DIR
 # An incremental compile (cargo passes -C incremental=<dir> for the workspace's own crates and path dependencies
 # when CARGO_INCREMENTAL=1) goes straight to rustc: sccache refuses those ("incremental compilation is prohibited",
@@ -16,4 +16,11 @@ done
 # Everything else (registry crates, probes) is not incremental; sccache refuses any call while CARGO_INCREMENTAL is
 # set, so it is dropped for it.
 unset CARGO_INCREMENTAL
-exec /opt/homebrew/bin/sccache "$@"
+# The shared sccache server outlives every session and keeps the TMPDIR of the call that starts it; a session's
+# scratch TMPDIR is removed later, after which every compile fails "Failed to create temp dir". So sccache gets a
+# fixed one beside ~/Library/Caches/Mozilla.sccache, not inside it: the watchdog's trim_sccache deletes files there.
+TMPDIR="$HOME/Library/Caches/codeteam-sccache-tmp"
+mkdir -p "$TMPDIR"
+export TMPDIR
+# CODETEAM_SCCACHE_BIN stands in for the sccache binary in tests.
+exec "${CODETEAM_SCCACHE_BIN:-/opt/homebrew/bin/sccache}" "$@"
