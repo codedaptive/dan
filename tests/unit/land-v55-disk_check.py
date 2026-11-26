@@ -20,16 +20,17 @@ with patch.object(subprocess, "run", return_value=SimpleNamespace(stdout="", ret
     loader.exec_module(cl)
 
 
-@pytest.mark.parametrize("values, expected, cleaned", [
-    pytest.param([70.0], {"free_gib": 70.0, "floor_gib": 60, "cleaned": False}, False, id="above-floor"),
-    pytest.param([50.0, 70.0], {"free_gib": 50.0, "floor_gib": 60, "cleaned": True, "free_after_gib": 70.0}, True, id="cleaned"),
-    pytest.param([50.0, 55.0], {"free_gib": 50.0, "floor_gib": 60, "cleaned": True, "free_after_gib": 55.0}, True,
+@pytest.mark.parametrize("values, expected, cleaned, extra", [
+    pytest.param([70.0], {"free_gib": 70.0, "floor_gib": 60, "cleaned": False}, False, {}, id="above-floor"),
+    pytest.param([50.0, 70.0], {"free_gib": 50.0, "floor_gib": 60, "cleaned": True, "free_after_gib": 70.0}, True, {}, id="cleaned"),
+    pytest.param([50.0, 55.0], {"free_gib": 50.0, "floor_gib": 60, "cleaned": True, "free_after_gib": 55.0}, True, {},
                  id="cleaned-still-low"),
-    pytest.param([None], {"error": "free space unreadable"}, False, id="unreadable"),
+    pytest.param([None], {"error": "free space unreadable"}, False, {}, id="unreadable"),
     pytest.param([50.0, None], {"free_gib": 50.0, "floor_gib": 60, "cleaned": True,
-                               "error": "free space unreadable after cleaning"}, True, id="unreadable-after-clean"),
+                               "error": "free space unreadable after cleaning"}, True, {}, id="unreadable-after-clean"),
+    pytest.param([70.0], {"skipped": "wsl tier: no free-space measure"}, False, {"shell": "wsl"}, id="wsl-skipped"),
 ])
-def test_disk_check(tmp_path, values, expected, cleaned):
+def test_disk_check(tmp_path, values, expected, cleaned, extra):
     share = tmp_path / "share"
     share.mkdir()
     helper = share / "codeteam_disk_free.py"
@@ -48,8 +49,10 @@ def test_disk_check(tmp_path, values, expected, cleaned):
             helper.write_text(f"def disk_free_gib(path):\n    return {{'/clone': {values[-1]!r}}}.get(path)\n")
         return SimpleNamespace(returncode=0, stdout=output.getvalue(), stderr="")
 
-    with patch.object(cl, "HERE", tmp_path / "bin"), patch.object(cl.subprocess, "run", side_effect=remote):
-        result = cl.disk_check(None, {"host": "fake", "path": "/clone", "disk_floor_gib": 60, "keep": ["keep"]})
+    with patch.object(cl, "HERE", tmp_path / "bin"), patch.object(cl.subprocess, "run", side_effect=remote) as run:
+        result = cl.disk_check(None, {"host": "fake", "path": "/clone", "disk_floor_gib": 60, "keep": ["keep"], **extra})
+    if extra:
+        run.assert_not_called()
     if "error" in expected:
         assert expected.items() <= result.items()
     else:

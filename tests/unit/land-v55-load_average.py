@@ -19,11 +19,15 @@ def test_local_one_minute_average():
         assert cl.load_average({'local': True}) == 1.23
 
 
-def test_remote_one_minute_average():
-    tier = {'host': 'fake'}
-    with patch.object(cl, 'ssh', return_value=SimpleNamespace(returncode=0, stdout='{ 1.23 1.10 1.00 }')) as ssh:
-        assert cl.load_average(tier) == 1.23
-    ssh.assert_called_once_with(tier, 'sysctl -n vm.loadavg', timeout=60)
+@pytest.mark.parametrize('tier_extra, command, stdout, expected', [
+    pytest.param({}, 'sysctl -n vm.loadavg', '{ 1.23 1.10 1.00 }', 1.23, id='mac'),
+    pytest.param({'shell': 'wsl'}, 'cat /proc/loadavg', '0.52 0.58 0.59 1/389 12345\n', 0.52, id='wsl'),
+])
+def test_remote_one_minute_average(tier_extra, command, stdout, expected):
+    tier = {'host': 'fake', **tier_extra}
+    with patch.object(cl, 'ssh', return_value=SimpleNamespace(returncode=0, stdout=stdout)) as ssh:
+        assert cl.load_average(tier) == expected
+    ssh.assert_called_once_with(tier, command, timeout=60)
 
 
 def test_unavailable_average_is_none():

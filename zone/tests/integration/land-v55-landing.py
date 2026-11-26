@@ -498,9 +498,11 @@ def test_failed_post_publish_moves_are_recorded_and_retried(landing, monkeypatch
 
 def test_zit_checks_version_before_new_in_zone_folder(landing, monkeypatch, capsys):
     monkeypatch.setattr(cl, "zit_passes", lambda team, folder, zone: True)
+    cl.git.return_value = SimpleNamespace(stdout="zonecommit\n", stderr="", returncode=0)
     assert invoke(landing, "zit", "app") == 0
     assert capsys.readouterr() == ("zit app: PASS\n", "")
-    assert landing.calls == [(("--version",), str(landing.team.root / "zwt" / "app")),
+    assert landing.calls == [(("--ignore-working-copy", "file", "list", "-r", "zonecommit"), str(landing.team.repo)),
+                             (("--version",), str(landing.team.root / "zwt" / "app")),
                              (("--ignore-working-copy", "sparse", "list"), str(landing.team.root / "zwt" / "app")),
                              (("sparse", "set", "--add", "app"), str(landing.team.root / "zwt" / "app")),
                              (("--version",), str(landing.team.root / "zwt" / "app")),

@@ -4,28 +4,31 @@ host: object  # bin/codeteam-land's namespace, set by land_v55.bind before this 
 
 
 def publish_landing(team: Team, change: str, rec: dict, folder: Path, cfg: Path, step: str = "land-verdict") -> None:
-    """G8: move base to integration only if base is still where this tool recorded it. Refused, integration goes back
-    to the base where it is now and the change lands again from G6 after accept-positions (exit 3): base is not
-    recorded, so the next land-change stops at the §14.1 guard (exit 5) until the orchestrator accepts the moved base.
-    A publish that fails any other way (a JjError or ValueError, exit 1 through jj_failures) leaves the landing waiting
-    in LANDING_FILE with integration on the landed merge and base unmoved, or already on that merge when only the
-    read-back after the move failed: `land-verdict <change> pass` retries the publish (when base had moved, it takes
-    the refused path above) and `land-verdict <change> fail` puts integration back on the record's base.
-    Published, this squash's approval is marked published (mark_approval_published), so the zone's next squash needs
-    its own, and the change's PUBLISHED_FILE row names the commit base moved to and the integration commit its own
-    land made (`landed`, the record's position): a batch's members share the commit and keep their own lands, which
-    bisect_blame searches. Then §9 follows: the findings and slow-tests follow-ups the change fixes are closed, then
-    those of every earlier published change whose entry is still in FIXES_FILE (_close_fixes; a failure to close is
-    one stderr line and the publish goes on), the zone's held security findings are filed on the change as
-    fix-forwards (file_held_findings, which never raises), each zone that reach names for the changed list from the
-    record's base, other than the publishing one, gets a NOTE at its coordinator (a failure of reach is one stderr
-    line), and the reviewers after publish are asked to read it (ask_review, which never raises); then the zones
-    move, naming rec's zone as the published one. The publish stands when the zone moves raise, exit 1: one snapshot
-    of which zones have a zwt folder decides both parts of the new MOVES_FILE, the failures and published marks it
-    held for zones with no folder (folderless_failures, reading the record through moves_record, so one that is
-    missing or not a JSON object counts as empty) and "failed-after-publish" for every zone with a folder, carrying
-    PUBLISHED_MARK for rec's zone and for each zone the record already marked (unmoved_published), for the next
-    queue-run pass.
+    """G8: move base to integration only if base is still where this tool recorded it. Refused, integration goes back to
+    the base where it is now and the change lands again from G6 after accept-positions (exit 3): base is not recorded,
+    so the next land-change stops at the §14.1 guard (exit 5) until the orchestrator accepts the moved base. A publish
+    that fails any other way (a JjError or ValueError, exit 1 through jj_failures) leaves the landing waiting in
+    LANDING_FILE with integration on the landed merge and base unmoved, or already on that merge when only the read-back
+    after the move failed: `land-verdict <change> pass` retries the publish (when base had moved, it takes the refused
+    path above) and `land-verdict <change> fail` puts integration back on the record's base. Published, when this
+    publish moved base from its recorded position (so a batch member's publish, base already there, leaves it be) the
+    team's live checkout moves onto base and, once it has moved, its loops restart (move_live_checkout) if the diff from
+    the recorded base touches loop code (or there is no recorded base, or the diff or a program file cannot be
+    read); then this squash's approval is marked published (mark_approval_published), so the zone's next squash needs its own, and the change's
+    PUBLISHED_FILE row names the commit base moved to and the integration commit its own land made (`landed`, the
+    record's position): a batch's members share the commit and keep their own lands, which bisect_blame searches. When
+    that row leaves every member zone of rec's zone's landing set published (set_published), the set ends (end_set), so
+    the last member's publish in a batch ends it. Then §9 follows: the findings and slow-tests follow-ups the change
+    fixes are closed, then those of every earlier published change whose entry is still in FIXES_FILE (_close_fixes; a
+    failure to close is one stderr line and the publish goes on), the zone's held security findings are filed on the
+    change as fix-forwards (file_held_findings, which never raises), each zone that reach names for the changed list
+    from the record's base, other than the publishing one, gets a NOTE at its coordinator (a failure of reach is one
+    stderr line), and the reviewers after publish are asked to read it (ask_review, which never raises); then the zones
+    move, naming rec's zone as the published one. The publish stands when the zone moves raise, exit 1: one snapshot of
+    which zones have a zwt folder decides both parts of the new MOVES_FILE, the failures and published marks it held for
+    zones with no folder (folderless_failures, reading the record through moves_record, so one that is missing or not a
+    JSON object counts as empty) and "failed-after-publish" for every zone with a folder, carrying PUBLISHED_MARK for
+    rec's zone and for each zone the record already marked (unmoved_published), for the next queue-run pass.
     `step` is the command that published (land-change or land-verdict); it names the move-failure message and is the
     `by` the reset records."""
     base = team.m.get("base", "main")
@@ -38,6 +41,8 @@ def publish_landing(team: Team, change: str, rec: dict, folder: Path, cfg: Path,
         host.die(f"publish refused: {e}; integration reset to {e.position}; once the orchestrator accepts the moved "
                  f"{base} (accept-positions), land it again from G6: land-change {rec['change_id']}", host.GATE)
     host.record_positions(team, {base_ref: target}, "publish")
+    if target != expected:
+        host.move_live_checkout(team, expected, target)
     host.mark_approval_published(team, rec["zone"], rec["commit"])
     row = {"time": host.now(), "commit": target, "change_id": rec["change_id"], "zone": rec["zone"],
            "landed": rec["position"]}
@@ -45,6 +50,9 @@ def publish_landing(team: Team, change: str, rec: dict, folder: Path, cfg: Path,
         row["no_build"] = rec["no_build"]
     with (team.dir / host.PUBLISHED_FILE).open("a") as log:
         log.write(host.json.dumps(row) + "\n")
+    landing_set = host.zone_set(team, rec["zone"])
+    if landing_set and host.set_published(team, landing_set):
+        host.end_set(team, landing_set["name"])
     (team.dir / host.LANDING_FILE).unlink()
     print(f"published {rec['change_id']} to {base} at {target}")
     _close_fixes(team, rec["change_id"])
@@ -60,6 +68,10 @@ def publish_landing(team: Team, change: str, rec: dict, folder: Path, cfg: Path,
                         f"{rec['change_id']} from zone/{rec['zone']} is on {base} at {target}: it changes your code or "
                         f"code you call: {', '.join(rec['changed'])}")
     host.ask_review(team, rec, base, target)
+    try:
+        host.stamp_after_publish(team, rec, folder, cfg, target)
+    except (Exception, SystemExit) as e:
+        team.log({"time": host.now(), "change_id": rec["change_id"], "docs_stamp_error": f"{type(e).__name__}: {e}"})
     try:
         host.move_zones_onto(team, base, host.v55_zones(team), cfg, published=rec["zone"])
     except (host.codeteam_jj.JjError, ValueError, OSError) as e:

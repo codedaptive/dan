@@ -174,7 +174,7 @@ def test_local_stale_install_failure_never_runs_script():
         team = make_team(Path(tmp))
         a = {"local": True, "host": "local", "path": str(Path(tmp) / "clone"), "suite": "tests"}
         with patch.object(cl, "git", return_value=SimpleNamespace(returncode=0)), \
-                patch.object(cl, "HERE", Path(tmp) / "bin"), \
+                patch.object(cl, "_drop_origin_refs", Mock()), patch.object(cl, "HERE", Path(tmp) / "bin"), \
                 patch.object(cl, "ensure_land_check", return_value="stale: write denied; alpha-install", create=True), \
                 patch.object(cl.subprocess, "run") as run, patch.object(cl, "now", return_value="now"):
             result = cl.check_at(team, a, "hash", "validation")
@@ -194,7 +194,8 @@ def test_missing_local_clone_is_made_before_the_push():
         order.git.return_value = SimpleNamespace(returncode=0, stderr="")
         order.run.return_value = {"hash": "hash", "result": "pass"}
         with patch.object(cl, "ensure_land_check", order.ensure), patch.object(cl, "git", order.git), \
-                patch.object(cl, "run_land_check", order.run), patch.object(cl, "now", return_value="now"):
+                patch.object(cl, "_drop_origin_refs", Mock()), patch.object(cl, "run_land_check", order.run), \
+                patch.object(cl, "now", return_value="now"):
             result = cl.check_at(team, a, "hash", "validation")
         assert result == {"hash": "hash", "result": "pass", "time": "now"}
         names = [c[0] for c in order.mock_calls if c[0] in ("ensure", "git", "run")]
@@ -227,7 +228,8 @@ def test_existing_local_clone_is_pushed_before_the_freshness_check():
         order.git.return_value = SimpleNamespace(returncode=0, stderr="")
         order.run.return_value = {"hash": "hash", "result": "pass"}
         with patch.object(cl, "ensure_land_check", order.ensure), patch.object(cl, "git", order.git), \
-                patch.object(cl, "run_land_check", order.run), patch.object(cl, "now", return_value="now"):
+                patch.object(cl, "_drop_origin_refs", Mock()), patch.object(cl, "run_land_check", order.run), \
+                patch.object(cl, "now", return_value="now"):
             cl.check_at(team, a, "hash", "validation")
         assert [c[0] for c in order.mock_calls if c[0] in ("ensure", "git", "run")] == ["git", "ensure", "run"]
 

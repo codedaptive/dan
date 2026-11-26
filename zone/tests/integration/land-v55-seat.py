@@ -102,6 +102,8 @@ def request(seat, name="w", joined=False):
 def zone_folder(seat):
     path = seat.team.root / "zwt" / "app"
     path.mkdir(parents=True)
+    # A zone folder is made on its zone's branch, which zone_folder_paths reads the zone's tree from.
+    git(seat.team.repo, "branch", "zone/app", "main")
     return path
 
 

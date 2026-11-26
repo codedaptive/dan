@@ -91,6 +91,14 @@ def fixture(v55=True, land_extra='', lane_owns='["app", "extras/*.txt", "missing
                         tree = line.removeprefix("worktree ")
                         if line.startswith("worktree ") and tree.endswith(f"/{wo}") and Path(tree).is_dir():
                             git(team.repo, "worktree", "remove", "--force", tree)
+                if argv[3:7] == ["--ignore-working-copy", "log", "--no-graph", "-r"] and argv[8:] == ["-T", "commit_id"]:
+                    # A request's <workspace>@ is on the commit it was cut from, as after a real cut.
+                    rev = "zone/app" if argv[7].endswith("@") else argv[7]
+                    return SimpleNamespace(returncode=0, stdout=git(team.repo, "rev-parse", rev), stderr="")
+                if argv[3:7] == ["--ignore-working-copy", "file", "list", "-r"]:
+                    # Real jj lists the revision's tree.
+                    return SimpleNamespace(returncode=0, stdout=git(team.repo, "ls-tree", "-r", "--name-only", argv[7])
+                                           + "\n", stderr="")
                 return SimpleNamespace(returncode=0, stdout="jj 0.47.1\n" if argv[3:] == ["--version"] else "", stderr="")
 
             with patch.object(jj, "subprocess", SimpleNamespace(run=fake, DEVNULL=subprocess.DEVNULL)), \

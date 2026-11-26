@@ -4,9 +4,10 @@ host: object  # bin/codeteam-land's namespace, set by land_v55.bind before this 
 
 
 def restamp_set_member(team: Team, rec: dict, cfg: Path) -> bool:
-    """Give a request's record the set keys (set_member_keys) of the landing set that lists it, when its record lacks
-    them or names another set or other partners (SPEC v5.5 §17): a request cut before its set was named, or one whose
-    set has gained a member or lost a partner since. Return whether the record changed.
+    """Give a request's record the set keys (set_member_keys) of the open landing set holding its zone (zone_set, not
+    set_published), when its record lacks them or names another set or other partners (SPEC v5.5 §17): a request cut
+    before its set was named, or one whose set has gained a member or lost a partner since. Return whether the record
+    changed.
 
     merge_parents' first entry is the newest commit in the folder's ancestry that is in the zone's current history or
     the cut's, usually the zone commit the request is based on (a lone join that rebased the request leaves the cut's
@@ -19,7 +20,7 @@ def restamp_set_member(team: Team, rec: dict, cfg: Path) -> bool:
     paths when the folder exists. The folder is never rebased or moved (§9 step 4: a working folder reaches the new
     origin when its lead joins); the member's next join (set_join) puts it on the merge with the current partners."""
     landing_set = host.zone_set(team, rec["zone"])
-    if landing_set is None or {"zone": rec["zone"], "wo": rec["wo"]} not in landing_set["members"]:
+    if landing_set is None or host.set_published(team, landing_set):
         return False
     if (rec.get("v55_set") == landing_set["name"] and rec.get("partners") == landing_set["partners"]
             and rec.get("merge_parents")):

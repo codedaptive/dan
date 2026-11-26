@@ -40,6 +40,7 @@ def test_joined_clean_move(tmp_path, monkeypatch, joined, dirty, suffix, closed)
     jj = SimpleNamespace(squash_out=Mock(return_value=None),
                          move_zones=Mock(return_value={"zone/training": ZoneMove("moved", {}, None, None, None)}))
     monkeypatch.setattr(cl, "codeteam_jj", jj)
+    monkeypatch.setattr(cl, "widen_zone_folder", Mock())
 
     cl.move_zones_onto(team, "main", ["training"], tmp_path / "jj.toml")
 

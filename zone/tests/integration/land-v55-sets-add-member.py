@@ -95,5 +95,26 @@ def test_join_after_partner_departure_excludes_its_commits(sandbox):
     assert box.commit_id("zone/other") == other
 
 
+@pytest.mark.parametrize("wo, member", [("wa", True), ("extra", True), ("outside", False)])
+def test_set_restamps_all_member_zone_requests(sandbox, wo, member):
+    box = sandbox
+    box.manifest.write_text(box.manifest.read_text().replace(
+        '[land]\n', '[[lanes]]\nname = "other"\npath = "other"\n[land]\n',
+    ))
+    box.cut("wa")
+    box.cut("extra")
+    box.land("wo-cut", "lib", "wl")
+    box.land("wo-cut", "other", "outside")
+    app, lib = box.commit_id("zone/app"), box.commit_id("zone/lib")
+    box.land("set", "S", "lib:wl", "app:wa")
+    record = box.record(wo)
+    if member:
+        assert record.get("v55_set") == "S"
+        assert record["partners"] == ["lib"]
+        assert record["merge_parents"] == [app, lib]
+    else:
+        assert not {"v55_set", "partners", "merge_parents"} & record.keys()
+
+
 if __name__ == "__main__":
     raise SystemExit(pytest.main([__file__, "-q", "-p", "no:cacheprovider"]))

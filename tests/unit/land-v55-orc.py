@@ -187,6 +187,7 @@ def orc_unit(monkeypatch):
     monkeypatch.setattr(cl, "Lock", lambda team: contextlib.nullcontext())
     monkeypatch.setattr(cl, "FindingsLock", lambda team: contextlib.nullcontext())
     monkeypatch.setattr(cl, "comment_only_squash", Mock(return_value=False))
+    monkeypatch.setattr(cl, "widen_zone_folder", Mock())
     monkeypatch.setattr(cl.codeteam_jj, "zit_lock", Mock(side_effect=lambda *args, **kwargs: contextlib.nullcontext()))
     return SimpleNamespace(team=team, files=files, cfg=cfg)
 
@@ -316,6 +317,7 @@ def test_orc_step_verdict_pass(orc_unit, monkeypatch, capsys):
     moves = Mock(return_value={"zone/app": cl.codeteam_jj.ZoneMove("moved", {}, None, None, None),
                                "zone/orc": cl.codeteam_jj.ZoneMove("moved", {}, None, None, None)})
     monkeypatch.setattr(cl.codeteam_jj, "move_zones", moves)
+    monkeypatch.setattr(cl, "move_live_checkout", Mock())
     cl.cmd_land_verdict(team, SimpleNamespace(change="fullchange", verdict="pass", failure=[]))
     assert capsys.readouterr() == ("published fullchange to main at target1\nzone/app: moved\nzone/orc: moved\n", "")
     publish.assert_called_once_with(team.root / "jj-integration", "main", "integration", "baseold", config=cfg)

@@ -1,5 +1,7 @@
 # disk_check: runs in bin/codeteam-land's namespace, loaded by land_v55/core.
 def disk_check(team: Team, a: dict) -> dict:
+    if tier_host(a) is not None:  # remote_free_gib's measure is the macOS volume's; a shell tier has none
+        return {"skipped": "wsl tier: no free-space measure"}
     free = remote_free_gib(a)
     if free is None:
         return {"error": "free space unreadable"}

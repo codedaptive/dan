@@ -1,0 +1,120 @@
+from __future__ import annotations
+
+import ast
+import sys
+from pathlib import PurePosixPath
+
+host: object  # bin/codeteam-land's namespace, set by land_v55.bind before this file runs
+
+
+def loaded_test_files(team: Team, commit: str, paths: list[str], files: list[str]) -> list[str]:
+    """The repo-local .py files that the test files under paths load, transitively, in first-found order, without
+    those paths already cover: a test in a sparse folder that imports or runs a file outside it (a tests/integration
+    helper put on sys.path, a script run by path) fails there unless the folder holds that file too. files is the
+    whole file list of commit's tree. The seeds are its .py files that paths cover and that have a "tests" path part.
+    A load is an absolute `import m` or `from m import x` (m.py or m/__init__.py in the importing file's folder, else
+    the one file in files ending in /m.py; a standard-library name loads nothing), an importlib.import_module of a
+    literal (the same), a string constant ending in .py, or the string constants of a `/` chain joined with "/"
+    (Path(__file__).parents[3] / "tests" / "x.py"): that path when files has it, else the one file ending in /<it>.
+    Each file found is read and followed in turn. Sources are read only for the files followed, one
+    `git cat-file --batch` per round in team.repo through the real subprocess module. Best effort: an empty commit,
+    a failed read or a file that does not parse loads nothing; nothing here raises."""
+    seeds = [f for f in files if f.endswith(".py") and "tests" in f.split("/") and _covered(f, paths)]
+    if not commit or not seeds:
+        return []
+    known, names = set(files), {}
+    for f in files:
+        names.setdefault(f.rsplit("/", 1)[-1], []).append(f)
+    found = dict.fromkeys(seeds)
+    wave = seeds
+    while wave:
+        new = dict.fromkeys(f for path, source in _sources(team, commit, wave).items()
+                            for f in _loads(path, source, known, names) if f not in found)
+        found.update(new)
+        wave = list(new)
+    return [f for f in found if not _covered(f, paths)]
+
+
+def _covered(path: str, paths: list[str]) -> bool:
+    return any(p in (".", "") or path == p.rstrip("/") or path.startswith(p.rstrip("/") + "/") for p in paths)
+
+
+def _sources(team: Team, commit: str, wave: list[str]) -> dict[str, str]:
+    """wave's sources at commit, by path; a path git cannot read is left out, and a failed run reads none."""
+    try:
+        run = host.subprocess.run(["git", "cat-file", "--batch"], cwd=team.repo, capture_output=True, check=False,
+                                  input="".join(f"{commit}:{path}\n" for path in wave).encode())
+    except OSError:
+        return {}
+    if run.returncode:
+        return {}
+    out, pos, sources = run.stdout, 0, {}
+    for path in wave:
+        end = out.find(b"\n", pos)
+        if end < 0:
+            break
+        header, pos = out[pos:end].split(), end + 1
+        if len(header) == 3 and header[1] == b"blob":
+            size = int(header[2])
+            sources[path] = out[pos:pos + size].decode("utf-8", "replace")
+            pos += size + 1
+    return sources
+
+
+def _loads(path: str, source: str, known: set[str], names: dict[str, list[str]]) -> list[str]:
+    """The files of known that path's source loads, in the order ast.walk meets them; a source that does not parse,
+    or whose tree is too deep to walk (_chain recurses down each `/` chain), loads nothing."""
+    try:
+        return _walk(path, ast.parse(source), known, names)
+    except (SyntaxError, ValueError, RecursionError):
+        return []
+
+
+def _walk(path: str, tree: ast.AST, known: set[str], names: dict[str, list[str]]) -> list[str]:
+    # A chain's inner `/` nodes are its own left operands: only the whole chain names a path.
+    inner = {id(n.left) for n in ast.walk(tree) if isinstance(n, ast.BinOp) and isinstance(n.op, ast.Div)}
+    loads = []
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            loads += [_module(path, alias.name, known, names) for alias in node.names]
+        elif isinstance(node, ast.ImportFrom) and node.level == 0 and node.module:
+            loads.append(_module(path, node.module, known, names))
+        elif _is_import_module(node):
+            loads.append(_module(path, node.args[0].value, known, names))
+        elif isinstance(node, ast.BinOp) and isinstance(node.op, ast.Div) and id(node) not in inner:
+            parts = [p.value for p in _chain(node) if isinstance(p, ast.Constant) and isinstance(p.value, str)]
+            loads.append(_file("/".join(parts), known, names) if parts else None)
+        elif isinstance(node, ast.Constant) and isinstance(node.value, str) and node.value.endswith(".py"):
+            loads.append(_file(node.value, known, names))
+    return [f for f in loads if f]
+
+
+def _is_import_module(node: ast.AST) -> bool:
+    return (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr == "import_module"
+            and isinstance(node.func.value, ast.Name) and node.func.value.id == "importlib" and len(node.args) == 1
+            and isinstance(node.args[0], ast.Constant) and isinstance(node.args[0].value, str))
+
+
+def _chain(node: ast.AST) -> list[ast.AST]:
+    if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Div):
+        return [*_chain(node.left), node.right]
+    return [node]
+
+
+def _module(importer: str, module: str, known: set[str], names: dict[str, list[str]]) -> str | None:
+    if module.split(".")[0] in sys.stdlib_module_names:
+        return None
+    rel = module.replace(".", "/")
+    folder = PurePosixPath(importer).parent
+    local = next((str(folder / c) for c in (f"{rel}.py", f"{rel}/__init__.py") if str(folder / c) in known), None)
+    return local or _ending(f"{rel}.py", names)
+
+
+def _file(name: str, known: set[str], names: dict[str, list[str]]) -> str | None:
+    return name if name in known else _ending(name, names)
+
+
+def _ending(name: str, names: dict[str, list[str]]) -> str | None:
+    """The one file ending in /<name>, or None when none or several do."""
+    matches = [f for f in names.get(name.rsplit("/", 1)[-1], []) if f.endswith("/" + name)]
+    return matches[0] if len(matches) == 1 else None

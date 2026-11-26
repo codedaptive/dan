@@ -659,6 +659,7 @@ def test_migrate_default_tier_runs_validation_and_records_result():
         with patch.object(cl, "v2_layout", return_value=("exchange", "", {}, [])), \
              patch.object(cl, "out", side_effect=[str(team.repo / ".git"), "abc"]), \
              patch.object(cl, "git", return_value=SimpleNamespace(returncode=0, stderr="")), \
+             patch.object(cl, "_drop_origin_refs", Mock()), \
              patch.object(cl, "ensure_land_check", return_value=None), \
              patch.object(cl, "run_land_check", return_value={"hash": "abc", "result": "pass", "seconds": 3}) as run, \
              contextlib.redirect_stdout(io.StringIO()):

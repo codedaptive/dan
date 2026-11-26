@@ -30,7 +30,9 @@ def unit(tmp_path, monkeypatch):
     monkeypatch.setattr(cl, "move_zones_onto", Mock())
     monkeypatch.setattr(cl, "close_fixes", Mock(return_value=[]), raising=False)
     monkeypatch.setattr(cl, "ask_review", Mock(), raising=False)
+    monkeypatch.setattr(cl, "stamp_after_publish", Mock(), raising=False)
     monkeypatch.setattr(cl, "mark_approval_published", Mock())
+    monkeypatch.setattr(cl, "move_live_checkout", Mock())
     monkeypatch.setattr(subprocess, "run", Mock(side_effect=AssertionError("unexpected subprocess")))
     team = SimpleNamespace(dir=tmp_path, root=tmp_path, m={"base": "main"}, integration="integration", zones={"app": [], "orc": ["."]}, notify=Mock(), c=lambda key, default: default)
     rec = {"change_id": "change", "zone": "app", "commit": "S1", "position": "landed0", "base": "base0", "changed": ["file"]}

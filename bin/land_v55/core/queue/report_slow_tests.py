@@ -6,7 +6,7 @@ def report_slow_tests(team, flag: dict | None, head: str, stage_label: str, sour
     """Open or find the zone's follow-up (open_slow_followup: source carries the work order's own zone, changed the
     files the landing changed; v5.5's G4 and G7 sources carry no zone, so they pass none), tell the zone only when it
     was opened, with request(team, entry) as the REQUEST (slow_followup_request by default; a zone's ZITs pass
-    slow_squash_request), and the orchestrator either way; logs any error and never raises (R-26: a flag, never a
+    slow_squash_request), and the orchestrator either way; logs any error and never raises (R-35: a flag, never a
     hold)."""
     if flag is None:
         return

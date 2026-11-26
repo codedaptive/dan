@@ -36,7 +36,9 @@ def publishing(tmp_path, monkeypatch):
     monkeypatch.setattr(cl, "reach", Mock(return_value=["app"]))
     monkeypatch.setattr(cl, "v55_zones", lambda team: ["app"])
     monkeypatch.setattr(cl, "move_zones_onto", Mock())
+    monkeypatch.setattr(cl, "move_live_checkout", Mock())
     monkeypatch.setattr(cl, "ask_review", Mock())
+    monkeypatch.setattr(cl, "stamp_after_publish", Mock())
     monkeypatch.setattr(subprocess, "run", Mock(side_effect=AssertionError("unexpected subprocess")))
     team = SimpleNamespace(dir=tmp_path, root=tmp_path, m={"base": "main"},
                            integration="integration", zones={"app": []}, notify=Mock())

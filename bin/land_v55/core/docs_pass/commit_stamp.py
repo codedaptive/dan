@@ -2,7 +2,8 @@
 
 def commit_stamp(team: Team, wo: str, h: str, take: list[dict], base_hash: str) -> str | None:
     """The stamp commit in a work order of its own. A failure retires that work order (the next promotion cuts a
-    fresh one; the rows stay owed) and raises StampFailed with the step's own output."""
+    fresh one; the rows stay owed) and raises StampFailed with the step's own output. This is the v5.4 promotion path;
+    v5.5 stamps at G8 through stamp_after_publish."""
     wo_cut_git(team, "orc", wo, staff_as_orc=True)
     try:
         return write_stamp_commit(team, wo, h, take, base_hash)

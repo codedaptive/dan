@@ -11,7 +11,7 @@ def step_results(tree: str | Path, steps: list[tuple[str, str]], env: dict[str, 
                  keep_text: bool = False, group: str | None = None) -> list[dict]:
     """Run every step, concurrently by default, and time each through its output closing: "seconds", and "start"
     and "end" in epoch seconds to 0.1 (D564). A step whose output names zone-test records carries their paths as
-    "records" (record_paths, D554). zone-tool's own run of the step's jobs is "ran" (R-26) and the build within it
+    "records" (record_paths, D554). zone-tool's own run of the step's jobs is "ran" (R-35) and the build within it
     "build" (D585), each when the output gives it (step_timing). keep_text keeps each
     step's whole output under "text" (Stage 5 saves a failing step's log from it). A step that did not pass and
     whose output says the machine stopped it carries "stopped_by" (D402, D406). Given a group, each result carries
