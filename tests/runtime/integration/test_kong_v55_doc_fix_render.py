@@ -43,13 +43,6 @@ def role_team(runtime_codeteam, tmp_path, monkeypatch):
             "jj interdiff",
             "approve <change> <reviewed> --with-fix <fix>",
         ), id="kong-v55"),
-        pytest.param("zone", False, (
-            "roles/", "docs/design/", "rules/",
-            "/fixture/tools/bin/codeteam-land /fixture/team.toml doc-fix",
-            "/fixture/tools/bin/codeteam-land /fixture/team.toml finding",
-            "/fixture/tools/bin/codeteam-land /fixture/team.toml land <wo> --fixes <finding-id>",
-            "/fixture/tools/bin/codeteam-land /fixture/team.toml wo-tag <wo> --fixes <finding-id>",
-        ), id="zone-v54"),
         pytest.param("kong", False, (
             "roles/", "docs/design/", "rules/",
             "/fixture/tools/bin/codeteam-land /fixture/team.toml doc-fix <wo> -m <message>",
@@ -115,25 +108,5 @@ def test_rendered_role_tokens(runtime_codeteam, role_team, monkeypatch, role, v5
         )
         assert "after publish" not in text
         assert "or a spec or rule `.md` file under `docs/design/` or `rules/`); record that as a code finding" not in text
-    if role == "zone" and not v55:
-        assert "Except a spec or rule finding (below), Kong fixes comment, doc and test-group findings himself" in text
-        assert (
-            "doc-fix refuses what is code (a docstring, a doc test, a directive comment, a test moved into the unit "
-            "group, a role text under `roles/`, which the code reads): Kong records a finding in one of those as a code "
-            "finding, and it comes back to you." in text
-        )
-        assert (
-            "doc-fix also refuses a spec or rule `.md` file under `docs/design/` or `rules/`, but a finding in one does "
-            "not send the work order back: Kong reverts his own edit to that file, runs "
-            "`/fixture/tools/bin/codeteam-land /fixture/team.toml doc-fix` again for his other fixes, and records the "
-            "finding with "
-            "`/fixture/tools/bin/codeteam-land /fixture/team.toml finding` after the work order lands, as a fix-forward "
-            "for the file's owner." in text
-        )
-        assert "after publish" not in text
-        assert (
-            "or a spec or rule `.md` file under `docs/design/` or `rules/`): Kong records a finding in one of those as a "
-            "code finding" not in text
-        )
     assert "{{" not in text
     assert "}}" not in text

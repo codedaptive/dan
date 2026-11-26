@@ -102,27 +102,27 @@ def test_launch_always_includes_homebrew_path(runtime_codeteam, team, calls, set
 
 @pytest.mark.parametrize(
     "manifest,expected",
-    [({"land": {"enabled": True, "v55": True}}, "zone-v55.md"),
-     ({"land": {"enabled": True, "v55": False}}, "zone-land.md"),
+    [({"land": {"enabled": True, "v55": True}}, "perkins-v55.md"),
+     ({"land": {"enabled": True, "v55": False}}, "perkins-land.md"),
      ({}, None), ({"land": {"v55": True}}, None)],
     ids=["landing-v55", "landing-off", "no-land", "v55-without-enabled"],
 )
 def test_land_template_selects_by_manifest(runtime_codeteam, team, tmp_path, manifest, expected):
     team.m = manifest
-    (tmp_path / "zone-land.md").write_text("land")
-    (tmp_path / "zone-v55.md").write_text("v55")
-    assert runtime_codeteam.land_template(team, tmp_path, "zone") == (tmp_path / expected if expected else None)
+    (tmp_path / "perkins-land.md").write_text("land")
+    (tmp_path / "perkins-v55.md").write_text("v55")
+    assert runtime_codeteam.land_template(team, tmp_path, "perkins") == (tmp_path / expected if expected else None)
 
 
 def test_land_template_v55_falls_back_to_land(runtime_codeteam, team, tmp_path):
     team.m = {"land": {"enabled": True, "v55": True}}
-    (tmp_path / "zone-land.md").write_text("land")
-    assert runtime_codeteam.land_template(team, tmp_path, "zone") == tmp_path / "zone-land.md"
+    (tmp_path / "perkins-land.md").write_text("land")
+    assert runtime_codeteam.land_template(team, tmp_path, "perkins") == tmp_path / "perkins-land.md"
 
 
 def test_land_template_missing_files_returns_none(runtime_codeteam, team, tmp_path):
     team.m = {"land": {"enabled": True, "v55": True}}
-    assert runtime_codeteam.land_template(team, tmp_path, "zone") is None
+    assert runtime_codeteam.land_template(team, tmp_path, "perkins") is None
 
 
 @pytest.fixture
@@ -135,7 +135,7 @@ def role_team(runtime_codeteam, team, monkeypatch):
     team.guard = "Kong"
     team.prefix = "lane/"
     team.local_only = False
-    team.lab = False      # production's land_role_values() reads these for a v5.4 role (D466, merge 19)
+    team.lab = False      # production's land_role_values() reads these for the Kong and Nagatha landing roles (D466, merge 19)
     team.base, team.integration = "main", "integration"
     team.lane_channel = lambda name: team.root / name
     team.assistant_cwd = lambda name: team.root
@@ -163,7 +163,7 @@ def role_team(runtime_codeteam, team, monkeypatch):
         ({"land": {"enabled": True, "v55": True}}, "cli", "# codeteam lane: cli (branch flow v5.5)"),
         ({"land": {"enabled": True, "v55": True}}, "Kong", "# codeteam assistant: Kong (approval, branch flow v5.5)"),
         ({"land": {"enabled": True, "v55": True}}, "Nagatha", "# codeteam assistant: Nagatha (builder, branch flow v5.5)"),
-        ({"land": {"enabled": True}}, "cli", "# codeteam lane: cli (branch flow v5)"),
+        ({"land": {"enabled": True}}, "cli", None),
         ({"land": {"enabled": True}}, "Kong", "# codeteam assistant: Kong (review, branch flow v5)"),
         ({"land": {"enabled": True}}, "Nagatha", "# codeteam assistant: Nagatha (builder, branch flow v5)"),
     ],
@@ -172,5 +172,12 @@ def role_team(runtime_codeteam, team, monkeypatch):
 def test_render_roles_selects_landing_template(runtime_codeteam, role_team, manifest, role, expected):
     role_team.m = manifest
     lanes = {"lanes": {"cli": {"role": "zone", "path": "cli", "job": "", "guide": ""}}}
-    runtime_codeteam.render_roles(role_team, lanes)
-    assert (role_team.home / "roles" / f"{role}.md").read_text().splitlines()[0] == expected
+    if role != "cli" and not manifest["land"].get("v55"):
+        lanes = {"lanes": {}}
+    if expected is None:
+        with pytest.raises(SystemExit, match=r"lane 'cli'.*\[land\] v55"):
+            runtime_codeteam.render_roles(role_team, lanes)
+        assert not (role_team.home / "roles").exists()
+    else:
+        runtime_codeteam.render_roles(role_team, lanes)
+        assert (role_team.home / "roles" / f"{role}.md").read_text().splitlines()[0] == expected

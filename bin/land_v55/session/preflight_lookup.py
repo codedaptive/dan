@@ -11,7 +11,13 @@ _Runner = Callable[[list[str]], tuple[int, str, str]]
 # The private helpers, one per file in preflight_lookup/ beside this file, loaded in this order: each file is run as
 # a fresh module holding _Runner and the helpers loaded before it, and names them as its own globals.
 _HELPERS = ("_Unusable", "_OutsideGit", "_output", "_json", "_check_git", "_check_checkpoint", "_check_status",
-            "_file_block", "_tests_block")
+            "_file_block", "_file_blocks", "_tests_block")
+
+# How many per-file and per-symbol codegraph calls run at once. One CLI call costs about 2 s wall but about 0.4 s
+# CPU, nearly all of it process start (`codegraph --version` costs the same), so the lookup waits on latency, not
+# CPU. node, callers and impact open the index read-only (SQLite WAL), and 16 parallel calls gave answers identical
+# to sequential ones on a real index. At about 0.4 s CPU per 2 s call, 16 stays under the machine's 18 cores.
+_WORKERS = 16
 
 
 def _load_helpers() -> dict:
@@ -42,12 +48,19 @@ def preflight_lookup(worktree: str, files: list[str], run: _Runner, indexed: boo
     git, `seed(W, run)` (when the switch is on); only after a successful seed does the rest follow. When `indexed`
     is true, seed is never called. Then `codegraph checkpoint --json W`; when fresh, `codegraph status --json W`,
     kept only for what checkpoint cannot answer (initialized, a rebuild running, another tree's index, the index
-    state); per file `codegraph node -p W --file F --symbols-only`; per symbol `codegraph callers -p W -j -f F S`,
-    then `codegraph impact -p W -j -f F S`; once at the end `codegraph affected -p W -j F...`. When checkpoint
-    gives no usable answer, `git -C W rev-parse --is-inside-work-tree` runs instead of all the rest. Every command
-    here only reads, except the seed: the seed tool writes an index into W, pins the tree, and excludes it from
-    Time Machine. A seed never makes a stale index usable: a seeded tree whose checkpoint is not fresh returns 3 like
-    any other; checkpoint runs without --fresh and no sync runs.
+    state). These preliminary commands run first, one at a time. Then the per-file and per-symbol queries run on a
+    pool of at most _WORKERS at once: every file's `codegraph node -p W --file F --symbols-only` first, then per
+    symbol `codegraph callers -p W -j -f F S` and `codegraph impact -p W -j -f F S`; their answers are composed in
+    the order a one-by-one run gives (files as given, node's symbols, callers then impact), so when several are
+    unusable the reason is the first in that order. Last, on the calling thread, `codegraph affected -p W -j F...`.
+    As each file's node, callers and impact answers are all in (a file not in the index, with no symbols or with an
+    unusable node: at its node answer; so is a file after an unusable one in the order given whose node answers once
+    that unusable node is known, else it gets its symbol queries), one line goes to stderr,
+    `preflight-lookup: F (i/N)`, i counting the files finished so far and N the files given; no such line is printed
+    when no per-file query runs. When checkpoint gives no usable answer, `git -C W rev-parse --is-inside-work-tree`
+    runs instead of all the rest. Every command here only reads, except the seed: the seed tool writes an
+    index into W, pins the tree, and excludes it from Time Machine. A seed never makes a stale index usable: a seeded
+    tree whose checkpoint is not fresh returns 3 like any other; checkpoint runs without --fresh and no sync runs.
 
     Returns (code, text). The codes are this function's return, not the command's exit: preflight_lookup_cli turns a 3
     into exit 0 once the plan is recorded. Exit 0, the output:
@@ -105,8 +118,7 @@ def preflight_lookup(worktree: str, files: list[str], run: _Runner, indexed: boo
         _check_checkpoint(worktree, run)
         _check_status(worktree, run)
         lines = [f"preflight-lookup: {worktree}"]
-        for path in files:
-            lines += _file_block(worktree, path, run)
+        lines += _file_blocks(worktree, files, run, _WORKERS)
         lines += _tests_block(worktree, files, run)
     except _OutsideGit:
         return 3, f"preflight-lookup: no index: {worktree} is outside git (R-46); {fallback}"

@@ -6,9 +6,9 @@ import posixpath
 
 FIX = ("fix: rerun `codeteam preflight-lookup <every file the request changes> -p {tree}` on the full file set, "
        "then plan-check again")
-# tn's receipts folder (SPEC-tatertot-stage5 §5): by rule only tn writes under it, and it is writable inside every
-# zone's walls, so a request's receipts there are not files its plan names.
-RECEIPTS = "validation/tensile/"
+# ccjin's receipts folder (SPEC-tatertot-stage5 §5): by rule only ccjin writes under it, and it is writable inside
+# every zone's walls, so a request's receipts there are not files its plan names.
+RECEIPTS = "validation/jin/"
 
 
 def plan_findings(changed: list[str], plan: set[str] | None, tree: str, root_files: list[str]) -> list[dict]:
@@ -16,17 +16,17 @@ def plan_findings(changed: list[str], plan: set[str] | None, tree: str, root_fil
     no plan is recorded (plan None), else one "unplanned-file" row per changed file the plan does not name, in the
     order changed lists them, each file once. Both sides are normalised (an absolute path under tree made relative,
     then posixpath.normpath) and matched exactly: a planned directory does not cover the files in it. When root_files
-    (the team's [land] root_files) holds "tensile.toml", a changed file under validation/tensile/ gets no row."""
+    (the team's [land] root_files) holds "jin.toml", a changed file under validation/jin/ gets no row."""
     fix = FIX.format(tree=tree)
     if plan is None:
         return [{"kind": "missing-plan", "where": tree,
                  "what": f"Reason: missing-plan no preflight-lookup plan is recorded for {tree}; {fix}"}]
     planned = {_normal(path, tree) for path in plan}
-    tensile = "tensile.toml" in root_files
+    jin = "jin.toml" in root_files
     rows, seen = [], set()
     for path in changed:
         where = _normal(path, tree)
-        if where in planned or where in seen or (tensile and where.startswith(RECEIPTS)):
+        if where in planned or where in seen or (jin and where.startswith(RECEIPTS)):
             continue
         seen.add(where)
         rows.append({"kind": "unplanned-file", "where": where,

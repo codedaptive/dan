@@ -5,7 +5,8 @@ host: object  # bin/codeteam's namespace, set by bind in this folder's __init__.
 
 def codegraph_run(argv: list[str]) -> tuple[int, str, str]:
     """Run one of the lookup's commands (codegraph, its one git check, or the seed tool bin/codeteam-seed-index by
-    absolute path); return (exit code, stdout, stderr).
+    absolute path); return (exit code, stdout, stderr). The lookup's pool calls it from up to 16 threads at once
+    (preflight_lookup's _WORKERS); each call is its own process and shares no state.
     The 600 s timeout is there so a hung command cannot hang the lookup: codegraph's reads and the git check are far
     inside it, and the seed tool clones a sibling's index, which its own comment puts at about a second.
     A missing program answers 127: "<program> not found" when argv[0] is a path (it has a "/"), else

@@ -19,10 +19,10 @@ def findings(load_session_module):
         pytest.param(["./x", "a//b.py"], {"x", "./a/b.py"}, [], [], id="relative-paths"),
         pytest.param(["/tree/x", "y"], {"x", "/tree/./y"}, [], [], id="absolute-paths"),
         pytest.param(["dir/x"], {"dir"}, [], [("unplanned-file", "dir/x")], id="directory-not-child"),
-        pytest.param(["validation/tensile/check-unit.json", "y"], set(), ["Cargo.toml", "tensile.toml", "validation"],
-                     [("unplanned-file", "y")], id="tensile-team"),
-        pytest.param(["validation/tensile/check-unit.json", "y"], set(), ["Cargo.toml", "validation"],
-                     [("unplanned-file", "validation/tensile/check-unit.json"), ("unplanned-file", "y")], id="non-tensile-team"),
+        pytest.param(["validation/jin/check-unit.json", "y"], set(), ["Cargo.toml", "jin.toml", "validation"],
+                     [("unplanned-file", "y")], id="jin-team"),
+        pytest.param(["validation/jin/check-unit.json", "y"], set(), ["Cargo.toml", "validation"],
+                     [("unplanned-file", "validation/jin/check-unit.json"), ("unplanned-file", "y")], id="non-jin-team"),
     ],
 )
 def test_plan_findings(findings, changed, planned, root_files, expected):
