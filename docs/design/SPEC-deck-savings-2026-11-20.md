@@ -13,6 +13,10 @@ wrong sizes, since `du` does not see the space macOS frees on demand. Two items 
   per-team bars, worktree or build-folder sizes, scan age or salmon worktree.
 - `d disk now` leaves item 10's key line (:128).
 
+The deck covers every team whose manifest it finds, not only `teams/*.toml` (SPEC-deck :18; deck #18037).
+For each `~/devlop/team-<x>` it takes the first of `team-<x>/team/manifest/<x>.toml`, `teams/<x>.toml` in the
+checkout, and `team-<x>/design/*/teams/<x>.toml`, the same order as the build-queue watchdog.
+
 ## The ruling
 "ts, tm and mr are each getting a graft-style tokens-saved line in the agent's context, with an off switch in the
 tool's user configuration. Each also appends one line per answer to ~/.local/state/<tool>/savings.jsonl (time,
