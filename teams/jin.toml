@@ -1,5 +1,5 @@
 # codeteam manifest: team-jin, formerly team-tensile (renamed by Bob 2026-11-25; set up 2026-11-20, creator #7261). Mission: ~/dev_docs/forge-design/MISSION-tensile-2026-11-20.md.
-# Tensile (`tn`) runs what a repository declares as its checks-by-running and keeps a receipt for each run.
+# Jin (`ccjin`) runs what a repository declares as its checks-by-running and keeps a receipt for each run.
 # codeteam-jj's third team beside mortar and temperare, set up as temperare was (docs/new-team.md; temperare's manifest
 # is the model). One crate per lane (mission, Layout); the orchestrator owns the workspace root and docs.
 product = "jin"

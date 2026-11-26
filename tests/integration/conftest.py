@@ -1886,6 +1886,21 @@ def sparse_paths(tmp_path, monkeypatch):
     (repo / "feature").mkdir(parents=True)
     for name in ("feature/z.py", "feature/a.py", "root-z.lock", "root-a.lock"):
         (repo / name).touch()
+    config = tmp_path / "config"
+    config.write_text('[user]\nname = "Test User"\nemail = "test@example.invalid"\n')
+    for key in tuple(os.environ):
+        if key.startswith(("GIT_", "JJ_")):
+            monkeypatch.delenv(key)
+    monkeypatch.setenv("GIT_CONFIG_GLOBAL", os.devnull)
+    monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
+    for args in (
+        ("init", "-b", "zone/app"),
+        ("add", "."),
+        ("-c", "user.name=Test User", "-c", "user.email=test@example.invalid",
+         "commit", "--no-gpg-sign", "-m", "sparse paths"),
+    ):
+        subprocess.run(["git", *args], cwd=repo, check=True, capture_output=True, text=True)
+    cl.codeteam_jj._jj(["git", "init", "--colocate"], repo, config, None)
     team = SimpleNamespace(
         repo=repo,
         root=tmp_path,
