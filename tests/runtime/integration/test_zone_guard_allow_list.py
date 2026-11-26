@@ -1,55 +1,8 @@
-import importlib
 import json
 import os
-from pathlib import Path
 import shlex
-import sys
-import tempfile
 
 import pytest
-
-
-@pytest.fixture
-def guard(monkeypatch, request):
-    base = tempfile.TemporaryDirectory(prefix="zone-guard-allow-", dir="/private/tmp")
-    request.addfinalizer(base.cleanup)
-    home = Path(base.name).resolve()
-    for key in list(os.environ):
-        if key.startswith(("CODETEAM_", "GIT_")):
-            monkeypatch.delenv(key)
-    monkeypatch.setenv("HOME", str(home))
-    team = home / "devlop/team-x"
-    wt = team / "workcrews/AKit/repo-AKit"
-    team_file = team / "team/team.json"
-    team_file.parent.mkdir(parents=True)
-    team_file.write_text(json.dumps({"lanes": {
-        "AKit": {"path": "packages/kits/AKit"},
-        "BKit": {"path": "packages/kits/BKit"},
-    }}))
-    cwd = wt / "packages/kits/AKit/app"
-    other = wt / "packages/kits/BKit/app"
-    outside = home / "devlop/outside"
-    for folder in (cwd, other, outside / "w", outside / "r/sub"):
-        folder.mkdir(parents=True)
-    (outside / "r/package.json").write_text("{}")
-    monkeypatch.setenv("CODETEAM_ZONE", "packages/kits/AKit")
-    monkeypatch.setenv("CODETEAM_SESSION", "AKit")
-    monkeypatch.setenv("CODETEAM_SWT", str(wt))
-    monkeypatch.setenv("CODETEAM_HOME", str(wt))
-    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[3] / "share/claude-hooks"))
-    for name in list(sys.modules):
-        if name == "zone_guard" or name.startswith("zone_guard.") or name in (
-            "lane_walls", "lane_own_owns", "zone_guard_own_name"
-        ):
-            monkeypatch.delitem(sys.modules, name)
-    decide = importlib.import_module("zone_guard.decide").decide
-    mode_pretool = importlib.import_module("zone_guard.mode_pretool").mode_pretool
-    yield decide, mode_pretool, home, team / "team/guard-allow.toml", cwd, other, outside
-    for name in list(sys.modules):
-        if name == "zone_guard" or name.startswith("zone_guard.") or name in (
-            "lane_walls", "lane_own_owns", "zone_guard_own_name"
-        ):
-            sys.modules.pop(name, None)
 
 
 @pytest.mark.parametrize("table,kind,entry,operation,allowed", [
@@ -92,7 +45,7 @@ def guard(monkeypatch, request):
     pytest.param("BKit", "write", "w", "edit", False, id="other-lane"),
 ])
 def test_decide_allow_list(guard, monkeypatch, table, kind, entry, operation, allowed):
-    decide, _, home, allow_file, cwd, _, outside = guard
+    decide, home, allow_file, cwd, outside = guard.decide, guard.home, guard.allow_file, guard.a, guard.outside
     folder = outside / ("w" if entry.endswith("w") else "r")
     if operation == "make-other-worktree":
         folder = home / "devlop/team-x/workcrews/BKit/repo-BKit/packages/kits/BKit"
@@ -133,8 +86,7 @@ def test_decide_allow_list(guard, monkeypatch, table, kind, entry, operation, al
         (cwd / "local-folder").mkdir()
         (cwd / "local-folder/notes.txt").write_text("x")
     if operation in ("link-production", "symlink-production"):
-        production = home / "devlop/codeteam"
-        (production / ".git").mkdir(parents=True)
+        production = guard.make_production()
         (production / "source.txt").write_text("x")
     if operation == "link-own":
         (cwd / "a").write_text("x")
@@ -179,7 +131,7 @@ def test_decide_allow_list(guard, monkeypatch, table, kind, entry, operation, al
 
 
 def test_decide_reads_allow_list_on_every_call(guard):
-    decide, _, _, allow_file, cwd, _, outside = guard
+    decide, allow_file, cwd, outside = guard.decide, guard.allow_file, guard.a, guard.outside
     folder = outside / "w"
     file_path = folder / "nested/f.txt"
     allow_file.write_text(f'[AKit]\nwrite = [{json.dumps(str(folder))}]\n')
@@ -202,16 +154,16 @@ def test_decide_reads_allow_list_on_every_call(guard):
     pytest.param("mv-lifted-dest-refused-source", id="mv-lifted-dest-refused-source"),
 ])
 def test_mode_pretool_allow_list(guard, capsys, case):
-    _, mode_pretool, home, allow_file, cwd, other, outside = guard
+    mode_pretool, home, allow_file = guard.mode_pretool, guard.home, guard.allow_file
+    cwd, other, outside = guard.a, guard.b, guard.outside
     if case == "other-worktree-listed":
         wt = home / "devlop/team-x/workcrews/BKit/repo-BKit"
         other = wt / "packages/kits/BKit/app"
         other.mkdir(parents=True)
         (wt / ".git").mkdir()
     if case in ("production-listed", "production-case-listed"):
-        production = home / "devlop/codeteam"
-        (production / "x").mkdir(parents=True)
-        (production / ".git").mkdir()
+        production = guard.make_production()
+        (production / "x").mkdir()
         other = home / ("devlop/CODETEAM/x" if case == "production-case-listed" else "devlop/codeteam/x")
     path = other / "f.txt" if case in ("other-lane", "in-repo-listed", "other-worktree-listed", "production-listed", "production-case-listed") else outside / "w/nested/f.txt"
     if case == "allow-file":

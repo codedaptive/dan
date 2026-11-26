@@ -122,16 +122,14 @@ HOOK = ROOT / "share/claude-hooks/review-record.py"
         ),
     ],
 )
-def test_review_record(tmp_path, monkeypatch, reviewer, tool, response, damaged, verdict, expected, text_checks):
+def test_review_record(tmp_path, monkeypatch, pinned_git, reviewer, tool, response, damaged, verdict, expected, text_checks):
     for key in os.environ:
         if key.startswith(("CODETEAM_", "CT_", "GIT_", "PYTHON")):
             monkeypatch.delenv(key)
     env = dict(os.environ, CODETEAM_SESSION="hooks")
     folder = tmp_path / "agent-review-record"
-    subprocess.run(["git", "init", str(folder)], check=True, capture_output=True, env=env)
-    git_dir = subprocess.check_output(
-        ["git", "-C", str(folder), "rev-parse", "--absolute-git-dir"], text=True, env=env
-    ).strip()
+    pinned_git(tmp_path, "init", str(folder))
+    git_dir = pinned_git(folder, "rev-parse", "--absolute-git-dir").decode().strip()
     guard = Path(git_dir) / "codeteam-test-guards.json"
     if damaged:
         guard.write_bytes(b"{not json")

@@ -1,6 +1,6 @@
 import re
 
-from zone_guard.strip_prefix import strip_prefix
+from strip_prefix import strip_prefix
 from zone_guard.substitution_spans import substitution_spans
 from zone_guard.zone_ref_shell import QUOTING, SEPARATORS
 

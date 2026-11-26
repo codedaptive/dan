@@ -199,15 +199,13 @@ def harness(tmp_path):
     pytest.param("cp f {{{S},{R}}}/", "O", "deny", id="brace-cp-mixed"),
     pytest.param("echo {{x,y}}", "O", "allow", id="brace-echo-read"),
 ])
-def test_harness_archive_decision(harness, command, cwd, expected):
+def test_harness_archive_decision(harness, shell_expansion, command, cwd, expected):
     paths, env = harness
     if command in ("touch {R}*/x", "touch {S}*/x"):
         folder = paths["R" if command == "touch {R}*/x" else "S"]
         (folder / "x").touch()
         for shell in ("bash", "zsh"):
-            expansion = subprocess.run([shell, "-c", f"echo {shlex.quote(str(folder))}*/x"],
-                                       capture_output=True, text=True, check=True)
-            assert expansion.stdout.strip() == str(folder / "x")
+            assert shell_expansion(shell, f"{shlex.quote(str(folder))}*/x") == [str(folder / 'x')]
     result = subprocess.run(
         [sys.executable, str(Path(__file__).resolve().parents[3] / "share/claude-hooks/harness-guard.py")],
         input=json.dumps({

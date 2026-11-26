@@ -5,52 +5,8 @@ from pathlib import Path
 import shlex
 import subprocess
 import sys
-import tempfile
 
 import pytest
-
-
-@pytest.fixture
-def guard(monkeypatch, request):
-    base = tempfile.TemporaryDirectory(prefix="zone-guard-allow-", dir="/private/tmp")
-    request.addfinalizer(base.cleanup)
-    home = Path(base.name).resolve()
-    for key in list(os.environ):
-        if key.startswith(("CODETEAM_", "GIT_")):
-            monkeypatch.delenv(key)
-    monkeypatch.setenv("HOME", str(home))
-    team = home / "devlop/team-x"
-    wt = team / "workcrews/AKit/repo-AKit"
-    team_file = team / "team/team.json"
-    team_file.parent.mkdir(parents=True)
-    team_file.write_text(json.dumps({"lanes": {
-        "AKit": {"path": "packages/kits/AKit"},
-        "BKit": {"path": "packages/kits/BKit"},
-    }}))
-    cwd = wt / "packages/kits/AKit/app"
-    other = wt / "packages/kits/BKit/app"
-    outside = home / "devlop/outside"
-    for folder in (cwd, other, outside / "w", outside / "r/sub"):
-        folder.mkdir(parents=True)
-    (outside / "r/package.json").write_text("{}")
-    monkeypatch.setenv("CODETEAM_ZONE", "packages/kits/AKit")
-    monkeypatch.setenv("CODETEAM_SESSION", "AKit")
-    monkeypatch.setenv("CODETEAM_SWT", str(wt))
-    monkeypatch.setenv("CODETEAM_HOME", str(wt))
-    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[3] / "share/claude-hooks"))
-    for name in list(sys.modules):
-        if name == "zone_guard" or name.startswith("zone_guard.") or name in (
-            "lane_walls", "lane_own_owns", "zone_guard_own_name"
-        ):
-            monkeypatch.delitem(sys.modules, name)
-    decide = importlib.import_module("zone_guard.decide").decide
-    mode_pretool = importlib.import_module("zone_guard.mode_pretool").mode_pretool
-    yield decide, mode_pretool, home, team / "team/guard-allow.toml", cwd, other, outside
-    for name in list(sys.modules):
-        if name == "zone_guard" or name.startswith("zone_guard.") or name in (
-            "lane_walls", "lane_own_owns", "zone_guard_own_name"
-        ):
-            sys.modules.pop(name, None)
 
 
 def test_glob_matches_recursive_relative_slash(tmp_path, monkeypatch):
@@ -116,8 +72,9 @@ def test_glob_matches_recursive_relative_slash(tmp_path, monkeypatch):
     pytest.param("recursive-glob-symlink-outside", "no-grant", False, id="recursive-glob-symlink-outside"),
     pytest.param("recursive-glob-symlink-loop", "no-grant", True, id="recursive-glob-symlink-loop"),
 ])
-def test_decide_write_words(guard, monkeypatch, operation, grant, allowed):
-    decide, _, home, allow_file, cwd, other, outside = guard
+def test_decide_write_words(guard, monkeypatch, shell_expansion, operation, grant, allowed):
+    decide, home, allow_file = guard.decide, guard.home, guard.allow_file
+    cwd, other, outside = guard.a, guard.b, guard.outside
     monkeypatch.delenv("NOPE_UNSET", raising=False)
     monkeypatch.delenv("NOPE", raising=False)
     monkeypatch.delenv("F", raising=False)
@@ -141,9 +98,7 @@ def test_decide_write_words(guard, monkeypatch, operation, grant, allowed):
             (cwd / "deep/f").touch()
         root = cwd.parents[1] if operation == "recursive-glob-other" else cwd
         suffix = "/**/app/f" if operation == "recursive-glob-other" else "/**/f"
-        expansion = subprocess.run(["zsh", "-c", f"echo {shlex.quote(str(root))}{suffix}"],
-                                   capture_output=True, text=True, check=True)
-        assert str(nested) in expansion.stdout.split()
+        assert str(nested) in shell_expansion("zsh", f"{shlex.quote(str(root))}{suffix}")
     if operation == "recursive-glob-cap":
         many = cwd / "many"
         many.mkdir()
@@ -167,8 +122,7 @@ def test_decide_write_words(guard, monkeypatch, operation, grant, allowed):
         nested.mkdir(parents=True)
         (nested / "g").touch()
         (nested / "back").symlink_to(nested.parent, target_is_directory=True)
-    production = home / "devlop/codeteam"
-    (production / ".git").mkdir(parents=True)
+    production = guard.make_production()
     quoted_folder = shlex.quote(str(folder))
     team_root = shlex.quote(str(allow_file.parent.parent))
     own_var = "$HOME/devlop/team-x/workcrews/AKit/repo-AKit/packages/kits/AKit/app"
@@ -282,7 +236,7 @@ def test_pretool_orc_nul_write_words(tmp_path, command, expected):
     pytest.param("directory", "touch '{a,b}/f'", True, id="directory-touch-allowed"),
 ])
 def test_decide_literal_brace_write_words(guard, folder_kind, command, allowed):
-    decide, _, _, allow_file, cwd, other, _ = guard
+    decide, allow_file, cwd, other = guard.decide, guard.allow_file, guard.a, guard.b
     allow_file.write_text('[AKit]\nwrite = []\n')
     (cwd / "a").mkdir()
     (cwd / "b").mkdir()

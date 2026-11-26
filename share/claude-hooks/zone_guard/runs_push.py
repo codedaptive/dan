@@ -1,11 +1,11 @@
 import os
 import re
-import shlex
 
+from joined_line import joined_line
+from strip_prefix import strip_prefix
 from zone_guard.segments import segments
 from zone_guard.split_redirects import split_redirects
 from zone_guard.strip_keywords import strip_keywords
-from zone_guard.strip_prefix import strip_prefix
 from zone_guard.substitutions import substitutions
 from zone_guard.tokens import tokens
 
@@ -52,7 +52,7 @@ def runs_push(cmd):
         words, _ = split_redirects(seg)
         envs, words = strip_prefix(strip_keywords(words))
         lines = (envs.get(" split"), envs.get(" shell"))   # env -S's line; sudo/doas -s and sudo -i's escaped and raw lines
-        if any(runs_push(" ".join([line, *map(shlex.quote, words)])) for line in lines if line is not None):
+        if any(runs_push(joined_line(line, words)) for line in lines if line is not None):
             return True
         if not words:
             continue

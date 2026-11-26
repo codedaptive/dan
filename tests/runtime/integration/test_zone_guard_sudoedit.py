@@ -1,51 +1,8 @@
-import importlib
-import json
 import os
 from pathlib import Path
 import shlex
-import sys
-import tempfile
 
 import pytest
-
-
-@pytest.fixture
-def guard(monkeypatch, request):
-    base = tempfile.TemporaryDirectory(prefix="zone-guard-", dir="/private/tmp")
-    request.addfinalizer(base.cleanup)
-    home = Path(base.name).resolve()
-    for key in list(os.environ):
-        if key.startswith(("CODETEAM_", "GIT_")):
-            monkeypatch.delenv(key)
-    monkeypatch.setenv("HOME", str(home))
-    team = home / "devlop/team-x"
-    wt = team / "workcrews/AKit/repo-AKit"
-    team_json = team / "team/team.json"
-    team_json.parent.mkdir(parents=True)
-    team_json.write_text(json.dumps({"lanes": {
-        "AKit": {"path": "packages/kits/AKit"},
-        "BKit": {"path": "packages/kits/BKit"},
-    }}))
-    a = wt / "packages/kits/AKit/app"
-    b = wt / "packages/kits/BKit/app"
-    a.mkdir(parents=True)
-    b.mkdir(parents=True)
-    monkeypatch.setenv("CODETEAM_ZONE", "packages/kits/AKit")
-    monkeypatch.setenv("CODETEAM_SESSION", "AKit")
-    monkeypatch.setenv("CODETEAM_SWT", str(wt))
-    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[3] / "share/claude-hooks"))
-    for name in list(sys.modules):
-        if name == "zone_guard" or name.startswith("zone_guard.") or name in (
-            "lane_walls", "lane_own_owns", "zone_guard_own_name"
-        ):
-            monkeypatch.delitem(sys.modules, name)
-    decide = importlib.import_module("zone_guard.decide").decide
-    yield decide, a, b
-    for name in list(sys.modules):
-        if name == "zone_guard" or name.startswith("zone_guard.") or name in (
-            "lane_walls", "lane_own_owns", "zone_guard_own_name"
-        ):
-            sys.modules.pop(name, None)
 
 
 @pytest.mark.parametrize("command,refused", [
@@ -115,7 +72,7 @@ def guard(monkeypatch, request):
     pytest.param("cd {b} && patch --quoting-style shell {af}", None, id="dashfiles-patch-quoting"),
 ])
 def test_sudo_edit_writes(guard, command, refused):
-    decide, a, b = guard
+    decide, a, b = guard.decide, guard.a, guard.b
     paths = {"a": a, "b": b, "af": a / "f", "bf": b / "f", "bg": b / "g"}
     result = decide("Bash", {"command": command.format(
         **{key: shlex.quote(str(path)) for key, path in paths.items()}
@@ -178,7 +135,7 @@ def test_sudo_edit_writes(guard, command, refused):
     pytest.param("--- ../../BKit/app/f\n+++ ../../BKit/app/f\n", "if true; then {{ patch -p0; }} < {d}; fi", "f", id="stdin-then-group"),
 ])
 def test_patch_reads_diff(guard, headers, command, refused):
-    decide, a, b = guard
+    decide, a, b = guard.decide, guard.a, guard.b
     diff = Path(os.environ["HOME"]) / "input.diff"
     paths = {"a": a, "b": b, "af": a / "f", "bf": b / "f", "d": diff}
     hunk = "  @@ -1 +1 @@\n  -old\n  +new\n" if headers.startswith("  ") else "@@ -1 +1 @@\n-old\n+new\n"

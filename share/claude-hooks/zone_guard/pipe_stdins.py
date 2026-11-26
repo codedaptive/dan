@@ -1,11 +1,11 @@
 import os
 
+from strip_prefix import strip_prefix
 from zone_guard.piped_segments import UNKNOWN
 from zone_guard.resolve import resolve
 from zone_guard.split_redirects import split_redirects
 from zone_guard.stdin_file import PIPED
 from zone_guard.strip_keywords import strip_keywords
-from zone_guard.strip_prefix import strip_prefix
 
 
 def _plain(word, cwd):

@@ -40,7 +40,7 @@ HOOK = Path(__file__).resolve().parents[3] / "share/claude-hooks/zone-guard.py"
     pytest.param("lane", "caffeinate -t 60 ls", 0, id="a1-allow-caffeinate-ls"),
     pytest.param("lane", "rm ../../../f", 2, id="outside-control"),
 ])
-def test_integration_zone_guard_du_df(session, command, exit_code):
+def test_integration_zone_guard_du_df(pinned_git, session, command, exit_code):
     with tempfile.TemporaryDirectory(prefix="zone-guard-disk-", dir="/private/tmp") as temp:
         home = Path(temp).resolve()
         team = home / "devlop/team-x"
@@ -58,10 +58,10 @@ def test_integration_zone_guard_du_df(session, command, exit_code):
                     "CODETEAM_SESSION": "Widget" if session == "lane" else "Kong-X"})
         if session == "lane":
             env.update({"CODETEAM_ZONE": "packages/Widget", "CODETEAM_SWT": str(repo)})
-        subprocess.run(["git", "init", "-q", str(repo)], env=env, check=True, capture_output=True)
+        pinned_git(home, "init", "-q", str(repo))
         (inside / "tracked").touch()
         (repo / "f").touch()
-        subprocess.run(["git", "-C", str(repo), "add", "packages", "f"], env=env, check=True, capture_output=True)
+        pinned_git(home, "-C", str(repo), "add", "packages", "f")
         payload = {"tool_name": "Bash", "tool_input": {"command": command}, "cwd": str(inside)}
         result = subprocess.run([sys.executable, str(HOOK), "pretool"], input=json.dumps(payload),
                                 text=True, capture_output=True, env=env, check=False)
