@@ -31,14 +31,14 @@ def _real_dirs(folder):
 
 
 def _guards(m, q, queued_trees, runs_from, held_by):
-    """(busy trees, held clones, the manifest names a hold may use) for the team of m, its builds read from q and,
-    when its runners run another checkout's tool, from that checkout's queue too. None when that queue is missing:
-    with it unread, a clone with a build queued there cannot be told from an idle one."""
+    """(busy trees, held clones, the hold names: the stems of m and of its runners' manifest, and "*") for m's team,
+    its builds read from q and, when its runners run another checkout's tool, from that checkout's queue too. None
+    when that queue is missing: with it unread, a clone with a build queued there cannot be told from an idle one."""
     elsewhere = runs_from(m.stem)
     queues = [Path(q)] + ([elsewhere[0] / "run" / "queue"] if elsewhere else [])
     if not queues[-1].is_dir():
         return None
-    names = {os.path.realpath(m), "*"} | ({os.path.realpath(elsewhere[1])} if elsewhere else set())
+    names = {m.stem, "*"} | ({Path(elsewhere[1]).stem} if elsewhere else set())
     busy = set().union(*(queued_trees(x) for x in queues))
     held = set().union(*(held_by(x.parent / "restart" / "stages") for x in queues))
     return busy, held, names
@@ -100,9 +100,10 @@ def _prune_tree(tree, trash, now, dry_run):
 
 
 def _idle(tree, kind, guards):
-    """Whether the clone tree may be pruned: a real folder with no build queued or running and no live hold on it."""
+    """Whether the clone tree may be pruned: a real folder with no build queued or running and no live hold on it, a
+    hold (a manifest path or "*") matching by its path's stem, the team name (Path("*").stem is "*")."""
     busy, held, names = guards
-    return (os.path.realpath(tree) not in busy and not any((name, kind) in held for name in names)
+    return (os.path.realpath(tree) not in busy and not names & {Path(name).stem for name, k in held if k == kind}
             and tree.is_dir() and not tree.is_symlink())
 
 
