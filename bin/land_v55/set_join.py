@@ -15,8 +15,8 @@ def set_join(team: Team, rec: dict, cfg: Path) -> JoinResult:
       it or an earlier one did; merge_parents' first entry becomes the zone commit, so the next join finds the same
       first commit.
     - "moved": something was rebased, or the folder is not on a merge of the request's last commit with each partner
-      zone's newest commit (a partner zone that moved since counts as not); the folder goes on that merge, where G1
-      runs, and the bookmark stays.
+      zone's newest commit (a partner zone that moved since counts as not; partner zones on one commit count once,
+      as they are one parent of the merge); the folder goes on that merge, where G1 runs, and the bookmark stays.
     - "joined": the folder was on that merge with nothing new, so G1 passed there; the bookmark moves to the request's
       last commit and the folder goes on a new merge of the zone with each partner zone's newest commit; "joined" is
       recorded, and cmd_join then removes the folder.
@@ -43,8 +43,9 @@ def set_join(team: Team, rec: dict, cfg: Path) -> JoinResult:
         # Read once, so the merge G1 is judged on, the new merge and merge_parents name the same partner commits even
         # if a partner zone moves meanwhile.
         newest = [jj._log(tree, f"zone/{p}", "commit_id", cfg, None) for p in rec["partners"]]
-        status = "moved" if fixed or rebased or sorted(jj._log(tree, "@-", jj._LIST_COMMITS, cfg, None).split()) \
-            != sorted([last, *newest]) else "joined"
+        # A set, not a list: jj gives a merge one parent per distinct commit, so partners on one commit appear once.
+        status = "moved" if fixed or rebased or set(jj._log(tree, "@-", jj._LIST_COMMITS, cfg, None).split()) \
+            != {last, *newest} else "joined"
         if status == "joined":
             jj._jj(["bookmark", "move", bookmark, "--to", last], tree, cfg, None)
             rec["joined"] = host.now()

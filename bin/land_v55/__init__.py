@@ -6,8 +6,8 @@ annotations are the exception: they are never evaluated (from __future__ import 
 sets each file's `host` before the file runs, to an object that reads the namespace it is handed at call time, so a
 patch on the script reaches these functions, and two loads of the script never share one. code_read_docs.py,
 doc_fix_crew_refusal.py, is_module_name.py, owned_glob_matches.py and spec_doc.py read no host. land_files.py
-(CONSTANTS) holds no function and reads no host: it names the [land] v55 files, and bind hands its names to the script
-with the functions.
+(CONSTANTS) holds no function and reads no host: it names the [land] v55 files and the tool check's time limit, and
+bind hands its names to the script with the functions.
 
 The prose on folders, seat commands, landing, orc, guarded positions, review after publish, bisect, the
 validation finding owner and validation load failures is in README.md beside this file. core/ holds bin/codeteam-land's own sections, run in
@@ -51,7 +51,7 @@ FILES = (
     # the --fixes ids land and wo-tag take
     "check_fix_ids",
     # the check slot's tool check (S-54, S-55)
-    "cmd_tool_check", "tm_check_run", "tool_check_key", "tool_check_base", "json_or_none", "report_at_top",
+    "cmd_tool_check", "tm_check_run", "check_command_run", "tool_check_key", "tool_check_base", "json_or_none", "report_at_top",
     # findings listing (v5.4 and v5.5)
     "findings_key", "filtered_findings", "print_findings", "finding_line", "finding_counts", "cmd_findings_count",
     # guarded positions (S-1), and keep-sync, which moves none of them
@@ -84,7 +84,8 @@ FILES = (
     "load_history", "changed_since", "touches_test", "rerun_alone", "load_average", "load_log_rows", "append_load_log",
     "load_fix_request", "sort_failures", "unchanged_since_pass", "skip_validation",
 )
-# The file of names, not functions: the [land] v55 files in the team's land/ folder and the integration folder.
+# The file of names, not functions: the [land] v55 files in the team's land/ folder, the integration folder and the tool
+# check's time limit.
 CONSTANTS = "land_files"
 
 

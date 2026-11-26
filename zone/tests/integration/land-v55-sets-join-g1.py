@@ -8,6 +8,7 @@ repository_seed = sets_setup.repository_seed
 sandbox = sets_setup.sandbox
 pytestmark = sets_setup.pytestmark
 set_with_lib_change = sets_setup.set_with_lib_change
+shared_partner_commit = sets_setup.shared_partner_commit
 
 
 @pytest.mark.parametrize("g1_fails", [True, False], ids=["g1-fails", "g1-passes"])
@@ -99,6 +100,29 @@ def test_join_judges_each_partner_delta(sandbox):
     assert box.commit_id("zone/lib") == lib
     assert box.commit_id("zone/other") == other
     assert box.jj("file", "show", "-r", "zone/app", "app/a.txt").stdout == "application change\n"
+
+
+@pytest.mark.parametrize("cut_before_set", [False, True], ids=["member-cut-in-set", "restamped-plain-folder"])
+def test_join_with_duplicate_partner_commits(shared_partner_commit, cut_before_set):
+    box, app, lib = shared_partner_commit
+    if cut_before_set:
+        tree = box.cut("wa")
+    box.land("set", "S", "lib:wl", "app:wa", "other:wo")
+    if not cut_before_set:
+        tree = box.cut("wa")
+    (tree / "app/a.txt").write_text("application change\n")
+    box.jj("commit", "-m", "application change", cwd=tree)
+    moved = box.land("join", "wa", expected=3)
+    assert moved.returncode == 3
+    assert moved.stdout.startswith("moved wa:")
+    assert box.commit_id("zone/app") == app
+
+    joined = box.land("join", "wa")
+    assert joined.returncode == 0
+    assert joined.stdout == "joined wa: zone/app\n"
+    assert box.commit_id("zone/app") != app
+    assert box.jj("file", "show", "-r", "zone/app", "app/a.txt").stdout == "application change\n"
+    assert box.jj("log", "--no-graph", "-r", f"{lib} & ::zone/app", "-T", "commit_id").stdout == ""
 
 
 if __name__ == "__main__":

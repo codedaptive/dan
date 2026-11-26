@@ -1,5 +1,5 @@
-"""cmd_tool_check: the check slot's tool check, Temperare's tm run on the paths the slot gives, with its findings
-recorded (S-54, S-55)."""
+"""cmd_tool_check: the check slot's tool check, Temperare's tm run on the paths the slot gives or [land] check_command
+when it is set, with its findings recorded (S-54, S-55)."""
 from __future__ import annotations
 
 host: object  # bin/codeteam-land's namespace, set by land_v55.bind before this file runs
@@ -11,7 +11,7 @@ host: object  # bin/codeteam-land's namespace, set by land_v55.bind before this 
 # is never clean.
 CLEAN, QUALITY, SECURITY_ONLY, COVERS_NOTHING = 0, 1, 4, 6
 # The default of [land] check_rules: the rule file tm_check_run passes to tm as --rules, relative to the repository
-# top, and named on each covers_nothing line.
+# top, and named on each covers_nothing line and in the findings record, whichever check runs.
 RULES_FILE = "temperare.toml"
 PASS, REFUSE, COULD_NOT_RUN = 0, 1, 2
 TAIL = 12
@@ -20,25 +20,32 @@ TAIL = 12
 def cmd_tool_check(team: Team, a: object) -> None:
     """Run tm check at the git top of the current folder on a.paths (tm_check_run), with [land] check_rules
     (RULES_FILE by default) as the rule file and tool_check_base's commit as the base, and exit through sys.exit: 0
-    when tm exits 0, 4 or 6, 1 when it exits 1, 2 when the check could not run. Everything goes to stdout.
+    when tm exits 0, 4 or 6, 1 when it exits 1, 2 when the check could not run. Everything goes to stdout. When
+    [land] check_command is set, its argv with {base} replaced by that commit runs at the top in place of tm
+    (check_command_run), with no paths; its exit codes, report and stderr are read as tm's below ("tm" then means
+    whichever ran), and check_rules is still the rule file named.
 
-    Exit 0 prints "tool-check: clean". On exit 1, 4 or 6 each finding's path is made relative to the repository top
-    (report_at_top: tm gives it relative to the rule file's folder), so the paths recorded and printed are relative to
-    the top; the report is recorded with record_tool_findings under tool_check_key(team, top, a.wo), at the rule file;
-    then each severity-"error" finding is printed in report order
-    as `<path>:<line> Reason: <rule> <what> (<kind>)`, or `<path> Reason: ...` when its line is null; then each
+    Exit 0 prints "tool-check: clean". On exit 1, 4 or 6 under tm each finding's path is made relative to the
+    repository top (report_at_top: tm gives it relative to the rule file's folder); check_command's paths are taken as
+    already relative to the top. The report is recorded with record_tool_findings under tool_check_key(team, top,
+    a.wo), at the rule file; then each severity-"error" finding is printed in report order as
+    `<path>:<line> Reason: <rule> <what> (<kind>)`, or `<path> Reason: ...` when its line is null; then each
     covers_nothing entry as `<rule file> Reason: <rule> covers nothing (rule-file)`; then a last line naming the IDs:
     "tool-check: passes with security findings only" on 4, "tool-check: passes with rules that cover nothing" on 6,
-    "tool-check: REFUSED" on 1. The check could not run when git rev-parse fails, tool_check_base or tm_check_run
-    raises RuntimeError, tm exits with any other code, its stdout is not a JSON object whose int (not bool) "exit"
+    "tool-check: REFUSED" on 1. The check could not run when git rev-parse fails, tool_check_base, tm_check_run or
+    check_command_run raises RuntimeError (check_command is not a non-empty list of str, its run timed out or could
+    not start), tm exits with any other code, its stdout is not a JSON object whose int (not bool) "exit"
     equals its exit code, an exit 6 report has no non-empty covers_nothing list or holds a severity-"error" finding
     whose kind is not "security", or the key or the recorder raises an Exception: then, after the last 12 lines of
     tm's stderr when tm ran, the last line is "tool-check: REFUSED: the check could not run: <why>".
     Nothing is recorded when tm's exit code or report is wrong."""
     top = _top()
     rules = team.c("check_rules", RULES_FILE)
+    command = team.c("check_command", None)
     try:
-        r = host.tm_check_run(top, a.paths, rules, host.tool_check_base(team, top))
+        base = host.tool_check_base(team, top)
+        r = (host.tm_check_run(top, a.paths, rules, base) if command is None
+             else host.check_command_run(top, command, base))
     except RuntimeError as e:
         _could_not_run(str(e))
     if r.returncode not in (CLEAN, QUALITY, SECURITY_ONLY, COVERS_NOTHING):
@@ -51,7 +58,7 @@ def cmd_tool_check(team: Team, a: object) -> None:
     if r.returncode == CLEAN:
         print("tool-check: clean")
         host.sys.exit(PASS)
-    report, stdout = host.report_at_top(report, r.stdout, rules)
+    report, stdout = host.report_at_top(report, r.stdout, rules) if command is None else (report, r.stdout)
     _record(team, top, a.wo, r, report, stdout, rules)
 
 

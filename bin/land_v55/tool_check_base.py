@@ -1,5 +1,5 @@
-"""tool_check_base: the commit the tool-check command passes to tm check as --base, so only findings on lines added
-since it refuse."""
+"""tool_check_base: the commit the tool-check command passes as tm check's --base or as [land] check_command's {base},
+so only findings on lines added since it refuse."""
 from __future__ import annotations
 
 host: object  # bin/codeteam-land's namespace, set by land_v55.bind before this file runs
