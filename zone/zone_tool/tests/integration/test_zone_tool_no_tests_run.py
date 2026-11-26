@@ -12,27 +12,36 @@ PYTEST = [sys.executable, "-m", "pytest", "-q"]
 NOISE = 'i=0; while [ "$i" -lt 100 ]; do echo noise; i=$((i+1)); done'
 
 
-@pytest.mark.parametrize("files,command,result,code", [
-    pytest.param({"test_s.py": SKIP}, [*TEST_ONE, "test_s.py"], "NO TESTS", 0, id="test-one-all-skipped"),
-    pytest.param({"test_m.py": "def test_present(): pass\n"}, [*TEST_ONE, "test_m.py::test_missing"], "NO TESTS", 0,
+@pytest.mark.parametrize("files,scope,command,result,code", [
+    pytest.param({"test_s.py": SKIP}, None, [*TEST_ONE, "test_s.py"], "NO TESTS", 0, id="test-one-all-skipped"),
+    pytest.param({"test_m.py": "def test_present(): pass\n"}, None, [*TEST_ONE, "test_m.py::test_missing"], "NO TESTS", 0,
                  id="test-one-missing-test-id"),
-    pytest.param({"test_x.py": MIXED}, [*TEST_ONE, "test_x.py"], "PASS", 0, id="test-one-mixed"),
+    pytest.param({"test_x.py": MIXED}, None, [*TEST_ONE, "test_x.py"], "PASS", 0, id="test-one-mixed"),
     pytest.param({"pkg/test_s.py": SKIP, "pkg/conftest.py": "import atexit\natexit.register(print, 'bye')\n"},
-                 [*TEST_ONE, "pkg"], "NO TESTS", 0, id="test-one-skipped-with-atexit-output"),
-    pytest.param({"test_raw.py": SKIP}, [*PYTEST, "test_raw.py"], "NO TESTS", 0, id="raw-pytest-all-skipped"),
-    pytest.param({"test_raw.py": MIXED}, [*PYTEST, "test_raw.py"], "PASS", 0, id="raw-pytest-mixed"),
-    pytest.param({}, ["sh", "-c", 'echo "test result: ok. 2 passed; 0 failed"'], "PASS", 0, id="cargo-nonzero-count"),
-    pytest.param({}, ["sh", "-c", f'echo "test-one: x: no tests"; {NOISE}'], "NO TESTS", 0,
+                 None, [*TEST_ONE, "pkg"], "NO TESTS", 0, id="test-one-skipped-with-atexit-output"),
+    pytest.param({"test_raw.py": SKIP}, None, [*PYTEST, "test_raw.py"], "NO TESTS", 0, id="raw-pytest-all-skipped"),
+    pytest.param({"test_raw.py": MIXED}, None, [*PYTEST, "test_raw.py"], "PASS", 0, id="raw-pytest-mixed"),
+    pytest.param({}, None, ["sh", "-c", 'echo "test result: ok. 2 passed; 0 failed"'], "PASS", 0, id="cargo-nonzero-count"),
+    pytest.param({}, None, ["sh", "-c", f'echo "test-one: x: no tests"; {NOISE}'], "NO TESTS", 0,
                  id="empty-detection-reads-full-log-not-tail"),
-    pytest.param({}, ["sh", "-c", 'echo "test-one: x: no tests"; exit 7'], "FAIL", 7, id="nonzero-exit-stays-failure"),
+    pytest.param({}, None, ["sh", "-c", 'echo "test-one: x: no tests"; exit 7'], "FAIL", 7, id="nonzero-exit-stays-failure"),
+    pytest.param({"crates/cli/.gitkeep": ""}, "crates/cli",
+                 ["sh", "-c", 'echo "test-one: no crate manifest at crates/cli/Cargo.toml"; exit 2'],
+                 "NO TESTS", 0, id="placeholder-only-folder"),
+    pytest.param({"crates/cli/.gitkeep": "", "crates/cli/src/lib.rs": "pub fn f() {}\n"}, "crates/cli",
+                 ["sh", "-c", 'echo "test-one: no crate manifest at crates/cli/Cargo.toml"; exit 2'],
+                 "FAIL", 2, id="real-files-no-manifest"),
+    pytest.param({"crates/cli/Cargo.toml": '[package]\nname = "cli"\n', "crates/cli/src/lib.rs": "pub fn f() {}\n"},
+                 "crates/cli", ["sh", "-c", 'echo "test result: FAILED. 0 passed; 1 failed"; exit 101'],
+                 "FAIL", 101, id="manifest-failing-code"),
 ])
-def test_record_result(cli_repo, files, command, result, code):
+def test_record_result(cli_repo, files, scope, command, result, code):
     repo, env, tool, _ = cli_repo
     env["ZONE_PYTHON"] = sys.executable
     for rel, text in files.items():
-        (repo / rel).parent.mkdir(exist_ok=True)
+        (repo / rel).parent.mkdir(parents=True, exist_ok=True)
         (repo / rel).write_text(text)
-    run = tool("test", "--key", "k", "--", *command)
+    run = tool("test", "--key", "k", *(["--scope", scope] if scope is not None else []), "--", *command)
     assert run.returncode == code, run.stdout + run.stderr
     record = json.loads(next(repo.glob(".test-record-*.json")).read_text())
     assert (record["result"], record["exit"]) == (result, code)

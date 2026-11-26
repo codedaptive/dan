@@ -4,7 +4,7 @@
 # Over 150 lines: one run's whole life (lock, record hit, run under the hang watch, record); the nested
 # pump and run_result share the process, the pump thread and the log.
 import fcntl
-import json
+import functools
 import os
 import re as _re
 import subprocess
@@ -13,25 +13,26 @@ import time
 
 import codeteam_hang
 from codeteam_build_clock import BuildClock
-from codeteam_kinds_mode import kinds_mode
-from lane_count_lines import lane_count_lines
-from lane_failing_files import lane_failing_files
 from lane_ran_no_tests import lane_ran_no_tests
 
+from zone_tool._file_seconds import DURATION_LINE, DURATIONS_HEADER
 from zone_tool._test_options import _test_options
 from zone_tool.answer_from_record import answer_from_record
-from zone_tool.append_commit_record import append_commit_record
 from zone_tool.commit_state import commit_state
 from zone_tool.git_dir import git_dir
 from zone_tool.group_ran_none import group_ran_none
+from zone_tool.hang_sample import hang_sample
 from zone_tool.hang_wait import hang_wait
 from zone_tool.kill_tree import kill_tree
+from zone_tool.load_span import LoadSpan
 from zone_tool.now import now
+from zone_tool.placeholder_only import placeholder_only
 from zone_tool.record_hit import record_hit
 from zone_tool.record_path import record_path
 from zone_tool.run_group import test_group
 from zone_tool.top import top
 from zone_tool.wait_for_lock import wait_for_lock
+from zone_tool.write_run_record import write_run_record
 
 
 # A disk-full run says nothing about the code, so it must not become a cached FAIL.
@@ -77,12 +78,16 @@ def cmd_test(args):
                Any other run is FAIL when it exits nonzero; else FAIL with exit 1 when its group is integration
                or validation, its --scope DIR's Package.swift (the worktree's own when no package lies between) declares a test target of that group and its whole
                output counts no test (group_ran_none); else NO TESTS when its whole output says no test
-               ran (lane_ran_no_tests), else PASS. NO TESTS keeps exit 0 and answers neither --cached nor
-               --single, so it runs again.
+               ran (lane_ran_no_tests), else PASS. A --scope DIR that placeholder_only accepts is NO TESTS
+               without running the command: `test-one: DIR: no tests` goes to stdout and the log. NO TESTS
+               keeps exit 0 and answers neither --cached nor --single, so it runs again.
     --scope    DIR: the record stands until something DIR's tests can touch changes (scope_dirs),
                not until anything in the worktree changes; `make zone-test-one` passes its DIR.
                A hit through the scope alone restamps the record with the current whole-tree
-               hash, and still needs the same salt.
+               hash, and still needs the same salt. A DIR holding only placeholder files, with no
+               package at or above it (placeholder_only), runs nothing and records NO TESTS.
+    pytest's durations lines and their header go to the log only, not to stdout or the record's tail; the record's
+    file_seconds gives the seconds per test file read from the whole log (_file_seconds; {} when none).
     With no options: run, record, return the exit code."""
     import signal
     opts, cmd = _test_options(args)
@@ -110,10 +115,11 @@ def cmd_test(args):
     commit, clean = commit_state(root)
     group = test_group()
     start = now()
-    # CPU seconds of the run (all its child processes) and the machine's load when it started, so test time can be
-    # compared fairly whatever else the machine is doing (Bob, 2026-10-29). CPU time barely moves with load; wall does.
+    # CPU seconds of the run (all its child processes) and the machine's load across it (at the start, at each
+    # hang-watch poll, at the end), so test time can be compared fairly whatever else the machine is doing (Bob,
+    # 2026-10-29). CPU time barely moves with load; wall does.
     import resource
-    ru0 = resource.getrusage(resource.RUSAGE_CHILDREN); load0 = os.getloadavg()[0]
+    ru0 = resource.getrusage(resource.RUSAGE_CHILDREN); load = LoadSpan()
     # 2026-10-29 (Bob: evidence is a tool, not ceremony): keep the run's output with its record, so a reviewer can
     # read the assertion failures of a red run (or the counts of a green one) without anyone saving logs by hand.
     import collections, threading
@@ -126,6 +132,15 @@ def cmd_test(args):
     # before the command starts, and the record keeps them as build_seconds (0.0 for a run that builds nothing).
     clock = BuildClock()
     t0 = time.monotonic()
+    ident = {"hash": before, "commit": commit, "clean": clean, "group": group, "scope": scope, "scope_hash": sbefore,
+             "key": key, "salt": salt, "command": " ".join(cmd)}
+    started = (start, t0, ru0, load)
+    if scope_arg and placeholder_only(root, scope_arg):
+        line = f"test-one: {scope_arg}: no tests"
+        print(line, flush=True)
+        log_path.write_text(line + "\n")
+        write_run_record(root, key, ident, started, clock, log_path, [line], 0, "NO TESTS", None)
+        return 0
     proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, bufsize=1, text=True, errors="replace")
     logf = open(log_path, "w")
     # The sink bound at the run's start: the pump writes to it, not to whatever sys.stdout is later. A line after the
@@ -147,12 +162,15 @@ def cmd_test(args):
                         lo = max(0, min(m.start(), len(stripped) - 200))
                         out_of_space = (label, stripped[lo:lo + 200])
                         break
-            out.write(line); out.flush(); logf.write(line); tail.append(line.rstrip("\n"))
+            logf.write(line)
+            # pytest's durations block (test-one asks for every test's) goes to the log only, for file_seconds: it
+            # follows the failures, and in the tail it would push them out.
+            if not (DURATION_LINE.match(line) or DURATIONS_HEADER.match(line.rstrip("\n"))):
+                out.write(line); out.flush(); tail.append(line.rstrip("\n"))
     pumper = threading.Thread(target=pump, daemon=True); pumper.start()
     def run_result():
         try:
-            rc, reason = hang_wait(proc, watch, time.monotonic,
-                                   lambda: codeteam_hang.tree_cpu(proc.pid), poll)
+            rc, reason = hang_wait(proc, watch, time.monotonic, functools.partial(hang_sample, proc, load), poll)
             if reason is not None:
                 kill_tree(proc.pid, signal.SIGTERM)
                 try:
@@ -184,33 +202,5 @@ def cmd_test(args):
         return rc, "NO TESTS" if lane_ran_no_tests(lines) else "PASS", None
 
     rc, result, reason = run_result()
-    ru1 = resource.getrusage(resource.RUSAGE_CHILDREN)
-    record = {
-        "cpu_seconds": round((ru1.ru_utime - ru0.ru_utime) + (ru1.ru_stime - ru0.ru_stime), 1),
-        "load_at_start": round(load0, 1),
-        "cpu_count": os.cpu_count(),
-        "log": log_path.name,
-        "tail": list(tail)[-40:],
-        "counts": lane_count_lines(list(tail)),
-        # The whole log, not the tail: vitest's failing lines can sit far above its summary.
-        "failing_files": lane_failing_files(log_path.read_text(errors="replace")) if result == "FAIL" else [],
-        "hash": before,
-        "commit": commit,
-        "clean": clean,
-        "group": group,
-        "scope": scope,
-        "scope_hash": sbefore,
-        "key": key,
-        "salt": salt,
-        "command": " ".join(cmd),
-        "result": result,
-        "reason": reason,
-        "exit": rc,
-        "time": start.isoformat(timespec="seconds"),
-        "seconds": round((now() - start).total_seconds()),
-    } | clock.record(time.monotonic() - t0)
-    if kinds := kinds_mode(os.environ):
-        record["kinds"] = kinds
-    record_path(root, key).write_text(json.dumps(record, indent=1) + "\n")
-    append_commit_record(root, key, record)
+    write_run_record(root, key, ident, started, clock, log_path, list(tail), rc, result, reason)
     return rc

@@ -7,10 +7,19 @@ from codeteam_dir_paths import dir_paths
 from codeteam_kinds_mode import kinds_mode
 from codeteam_run_planned import run_planned
 from lane_run_tmpdir import lane_run_tmpdir
+from zone_tool._kind_runs import _kind_runs
 from zone_tool._pytest_args import _pytest_args
+from zone_tool._pytest_files import _pytest_files
 from zone_tool._test_one_plan import _test_one_plan
 from zone_tool.run_group import test_group
 from zone_tool.top import top
+
+# Every pytest leg reports each test's setup, call and teardown seconds, however short, so the record can give the
+# seconds per test file (zone-tool test's file_seconds); zone-tool test keeps these lines out of its tail and stdout.
+# --rootdir=. sets the rootdir to the repo root (test-one's cwd), so nodeids are repo-relative whatever config file
+# may appear; with none, it is the rootdir pytest picks anyway (the common ancestor of its paths and its cwd), so
+# conftest.py files still load from the repo root down.
+DURATIONS = ["--durations=0", "--durations-min=0", "--rootdir=."]
 
 
 def cmd_test_one(args):
@@ -42,11 +51,21 @@ def cmd_test_one(args):
     folder put first on the children's PYTHONPATH, and runs only the tests under a folder named the group; a test
     under no such folder is a ZUT, run only in the unit run unless its own markers keep it out of a unit run. A .sh outside the repo test folders, found, owned or
     given as DIR, runs only when its folder names this group, or none does and it is a unit run, or it reads the
-    group itself (shell_test_kind); the rest are skipped with one "skipped" line per folder and kind. Without it,
+    group itself (shell_test_kind); the rest are skipped with one "skipped" line per folder and kind. A planned pytest
+    file under a folder naming another kind is skipped the same way; a pytest folder under no named folder ignores
+    every named folder of another kind below it (a folder of the group under one runs as a leg of its own), or is split
+    into legs (_kind_runs). Without it,
     pytest runs every test it collects, every such .sh runs whatever the group, and PYTHONPATH is the inherited one.
-    A PYTEST_ARGS whose shlex words are not empty (make zone-test-one PYTEST_ARGS=...) narrows the run to pytest: its
-    words join each pytest command before the test paths, after PYTEST_ADDOPTS's, the children's environment leaves it out, and the planned
-    scripts and .sh files do not run, with one line counting them (_pytest_args). Blank or unset, it changes nothing; one shlex cannot split is refused (exit 2).
+    A PYTEST_ARGS whose shlex words are not empty (make zone-test-one PYTEST_ARGS=...) narrows the run to pytest, and
+    the children's environment leaves it out. When some of its words name pytest files (a word whose path part before
+    any `::` is an existing test_*.py or *_test.py whose path resolves inside the repo root), DIR is still checked as
+    above but nothing is planned: the run, in the run's group, is one pytest call over those files, each once, in the
+    order given, after the other words (with --continue-on-collection-errors for two or more files; two different
+    files of one basename run one process per folder's files, as planned files do). A named file whose folder kind
+    (unit for none) is not the run's group is refused: exit 2, one stderr line naming it, its group and
+    CODETEAM_TEST_GROUP=<its group> (_pytest_files). Otherwise its words join each pytest command before the
+    test paths, after PYTEST_ADDOPTS's, and the planned scripts and .sh files do not run, with one line counting them
+    (_pytest_args). Blank or unset, it changes nothing; one shlex cannot split is refused (exit 2).
     Python is ZONE_PYTHON, default /opt/homebrew/bin/python3. Children drop CODETEAM_* and
     HERDR_* except CODETEAM_HOME, CODETEAM_BUILD_JOBS, CODETEAM_BUILDQ_TICKET,
     CODETEAM_LANDING and CODETEAM_RIT_SELECTOR, and get CODETEAM_TEST_GROUP set to the run's group (test_group, so
@@ -56,6 +75,10 @@ def cmd_test_one(args):
     first file's place, with --continue-on-collection-errors when a process has two or more files; a file whose basename
     is already in its folder's batch runs alone; a folder, script or .sh is a process of its own. Each
     that counts ends with one ok or FAIL line carrying its wall seconds (a pytest run that ran no test prints neither).
+    The "skipped N test file(s) in <folder>" line covers every skipped planned test file there of one group: pytest
+    files, scripts and .sh files alike.
+    Every pytest command carries --durations=0 --durations-min=0 --rootdir=. (DURATIONS): its record gives seconds per
+    file, and its nodeids are repo-relative.
     Exit 1 if any test failed, else 0. The paths, the children's command and environment, and the run and its
     report are share/codeteam_dir_paths.py, codeteam_child_command.py and codeteam_run_planned.py (D526).
     The children run with their own TMPDIR, a fresh folder under the caller's (the system's when the caller's names
@@ -69,14 +92,37 @@ def cmd_test_one(args):
     paths = dir_paths(target, root, os.environ)
     if paths is None:
         return 2
-    runs, skipped, group = [], [], test_group()
     kinds = kinds_mode(os.environ) is not None
+    _, environ, words = _pytest_args([], os.environ)
+    group = test_group()
+    narrowed = _pytest_files(words, root, group)
+    if narrowed is None:
+        runs, kind_words = _planned(paths, root, group, kinds)
+        runs, environ, words = _pytest_args(runs, os.environ)
+    else:
+        runs, words = narrowed
+        kind_words = []
+    py = os.environ.get("ZONE_PYTHON") or "/opt/homebrew/bin/python3"
+    pytest, env = child_command({**environ, "CODETEAM_TEST_GROUP": group}, py, group, kinds)
+    with lane_run_tmpdir(env) as run_env:
+        # child_command's first six words are `<py> -m pytest -q -p no:cacheprovider`; DURATIONS go right after them.
+        return run_planned(runs, pytest[:6] + DURATIONS + pytest[6:] + kind_words + words, py, root, run_env, target)
+
+
+def _planned(paths, root, group, kinds):
+    """The planned runs of DIR's paths for `group`, after printing the skipped lines, and the --ignore words
+    _kind_runs gives with kinds by name."""
+    runs, skipped = [], []
     for rel, owned in paths:
         r, s = _test_one_plan(root / rel, rel, owned, group, kinds)
         runs += r
         skipped += s
     # An owns list may name a folder and files in it (tests/unit and tests/unit/land-*.py): each runs once.
     runs, skipped = list(dict.fromkeys(runs)), list(dict.fromkeys(skipped))
+    kind_words = []
+    if kinds:
+        runs, kind_skipped, kind_words = _kind_runs(runs, root, group)
+        skipped += kind_skipped
     other_group = {}
     for s, why in skipped:
         if why == "run.sh":
@@ -84,10 +130,6 @@ def cmd_test_one(args):
         else:
             other_group.setdefault((os.path.dirname(os.path.normpath(s)), why), []).append(s)
     for (folder, why), files in other_group.items():
-        print(f"skipped {len(files)} script(s) in {folder}: the {why} group's, and this run is {group}; "
+        print(f"skipped {len(files)} test file(s) in {folder}: the {why} group's, and this run is {group}; "
               f"run them with CODETEAM_TEST_GROUP={why}")
-    runs, environ, words = _pytest_args(runs, os.environ)
-    py = os.environ.get("ZONE_PYTHON") or "/opt/homebrew/bin/python3"
-    pytest, env = child_command({**environ, "CODETEAM_TEST_GROUP": group}, py, group, kinds)
-    with lane_run_tmpdir(env) as run_env:
-        return run_planned(runs, pytest + words, py, root, run_env, target)
+    return runs, kind_words

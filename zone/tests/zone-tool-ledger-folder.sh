@@ -14,6 +14,7 @@
 # 9. CODETEAM_LEDGER_ROOT (a lane session's ledger folder) takes a write made from another folder, and
 #    backlog names the zone after that folder.
 # 10. It takes a close made from inside a checkout too, and the checkout's ledger is untouched.
+# 11. Staging with - preserves an existing tree.
 set -u
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR GIT_OBJECT_DIRECTORY \
       GIT_ALTERNATE_OBJECT_DIRECTORIES GIT_NAMESPACE GIT_PREFIX GIT_CEILING_DIRECTORIES \
@@ -101,6 +102,10 @@ cmp -s "$repo/.ledger.md" "$tmp/checkout-ledger" || add_why "the checkout's ledg
 [ ! -e "$repo/.ledger-closed" ] || add_why "close written at the checkout's top"
 unset CODETEAM_LEDGER_ROOT
 finish "10 a named ledger folder takes a close from inside a checkout"
+
+zt "$folder" ledger add r3; zt "$folder" ledger stage r3 lead wtX; zt "$folder" ledger stage r3 review -
+grep -qxF 'r3 · review · wtX' "$folder/.ledger.md" || add_why "expected r3 · review · wtX, got $(grep '^r3 · ' "$folder/.ledger.md")"
+finish "11 staging with - preserves an existing tree"
 
 echo "== zone-tool-ledger-folder: $pass passed, $fail failed"
 [ "$fail" -eq 0 ]
