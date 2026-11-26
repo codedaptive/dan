@@ -45,3 +45,18 @@ def test_lab_assistant_rejects_integration_tier(runtime_codeteam, monkeypatch, t
         runtime_codeteam.Team(path)
     assert "tier must be one of design" in str(exc.value.code)
     assert "test-assistant" in str(exc.value.code)
+
+
+@pytest.mark.parametrize(
+    ("manifest", "expected"),
+    [
+        pytest.param({"product": "ccvcslib", "orc_name": "Ccvcslib-Orc"}, "Ccvcslib-Orc", id="set"),
+        pytest.param({"product": "ccvcslib"}, "Orc-Ccvcslib", id="unset"),
+    ],
+)
+def test_orc_name(runtime_codeteam, manifest, expected):
+    """The orchestrator's name: the manifest's orc_name when set, else Orc-<Title>; the Team is built without its loader."""
+    team = object.__new__(runtime_codeteam.Team)
+    team.m = manifest
+    team.title = "Ccvcslib"
+    assert team.orc_name() == expected

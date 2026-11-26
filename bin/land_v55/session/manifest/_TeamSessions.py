@@ -58,7 +58,9 @@ class _TeamSessions:
         return ["orc", *[a for a in self.assistants if self.managed(a)]]
 
     def orc_name(self):
-        return f"Orc-{self.title}"
+        """The orchestrator's session name: the manifest's orc_name when set, else Orc-<Title>."""
+        v = self.m.get("orc_name")
+        return v if v else f"Orc-{self.title}"
 
     def display(self, name):
         return self.orc_name() if name == "orc" else name
