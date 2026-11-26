@@ -14,6 +14,7 @@ Longer than 150 lines because it is this folder's one setup file (small-files ru
 pytest files share lives here, and so does their helper `mr_team`: this lane's files here are conftest.py and
 test_codeteam_*.py, and a test_codeteam_*.py helper would be collected as a test file.
 """
+import functools
 import importlib
 import importlib.util
 import json
@@ -49,13 +50,29 @@ def _command(cwd, *args):
     return subprocess.run(args, cwd=cwd, check=True, text=True, capture_output=True).stdout.strip()
 
 
+@functools.lru_cache(maxsize=None)
+def _quiet_seed():
+    """Load tests/integration/quiet_seed.py on first use, so only mr_seeds users need it, and return its quiet_seed."""
+    spec = importlib.util.spec_from_file_location(
+        "shared_mr_quiet_seed", Path(__file__).resolve().parents[3] / "tests" / "integration" / "quiet_seed.py"
+    )
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module.quiet_seed
+
+
 def _build_seed(seed, user, zones, branches, content, remote):
     """Build seed/repo on main with one commit "base" holding <zone>/file for each zone, pushed to a bare seed/<remote>
-    named origin when remote is given, and the branches cut from it."""
+    named origin when remote is given, and the branches cut from it. Each repo it creates (seed/repo, and the
+    bare remote when given) has background maintenance off (maintenance.auto false, gc.auto 0) in its own config before
+    its first commit or push, so a copy of it does not race git's maintenance.lock."""
     repo = seed / "repo"
+    quiet_seed = _quiet_seed()
     if remote:
         _command(seed, "git", "init", "--bare", str(seed / remote))
+        quiet_seed(seed / remote, bare=True)
     _command(seed, "git", "init", "-b", "main", str(repo))
+    quiet_seed(repo)
     _command(repo, "git", "config", "user.name", user)
     _command(repo, "git", "config", "user.email", "test@example.invalid")
     for zone in zones:

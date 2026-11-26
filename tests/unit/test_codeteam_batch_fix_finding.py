@@ -19,6 +19,7 @@ def _setup(tmp_path, existing=()):
                            load_findings=lambda team_, feature: items,
                            save_findings=Mock(), now=lambda: "time", is_test_step=lambda name: name.startswith("tests "),
                            step_owner=lambda team_, name: name.removeprefix("tests "),
+                           fix_forward_owner=lambda team_, folder: {"share/x": "beta"}.get(folder, "orc"),
                            zone_session=lambda team_, zone: "Orchestrator" if zone == "orc" else "Coord-" + zone)
     kept = [(tmp_path / "a.json", {"tips": [["a", "ta"]]}),
             (tmp_path / "b.json", {"tips": [["b", "tb"]]})]
@@ -118,6 +119,10 @@ def test_incomplete_callees_are_in_finding_and_request(tmp_path):
          {"name": "tests beta", "outcome": "FAIL"}],
         {"tests alpha": ("alpha", None, False), "tests beta": ("beta", None, False)},
         id="no_could_not_run"),
+    pytest.param(
+        [{"name": "compile alpha (share/x)", "outcome": "FAIL"}],
+        {"compile alpha (share/x)": ("beta", None, False)},
+        id="compile_folder_owner"),
 ])
 def test_could_not_run_steps(tmp_path, results, expected):
     team, land, kept, run, items = _setup(tmp_path)

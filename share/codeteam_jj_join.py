@@ -1,14 +1,14 @@
 """join: bring a request's commits onto its zone, for codeteam_jj.join.
 
 Two forms. The default joins a lone request: rebase it if the zone moved, else move the zone bookmark to it. A
-request opened before its zone's squash sits on the zone's original commits, which the squash already carries (as
-does a replay of them by an earlier join): the default form drops those, rebases the request's own commits onto the
-zone with `rebase -s` and returns "moved", so no edit is applied twice. The
-source form joins a landing set member (SPEC v5.5 §17 step 3): its tree sits on a merge with its partner zones, so
-`request..zone` can be empty and `rebase -b` would carry the partners' commits onto the zone too. It always rebases
-the request's commits from `source` on with `rebase -s` and never moves the bookmark; the caller moves it once G1
-passes on the merge of the zone's new tip with its partners' newest commits that follows the rebase. Under history
-"mr" only the default form exists: the source form raises JjError."""
+request opened before a squash, a land merge or a rebase-join rewrote its zone sits on zone commits the zone already
+carries in another form: the default form drops each commit (_squashed_ancestors) whose exact version the zone
+holds rewritten or whose change a squash carried (the zone's carried list), rebases the rest onto the zone with
+`rebase -s` and returns "moved", so no edit is applied twice. The source form joins a landing set member (SPEC v5.5
+§17 step 3): its tree sits on a merge with its partner zones, so `request..zone` can be empty and `rebase -b` would carry the partners'
+commits onto the zone too. It always rebases the request's commits from `source` on with `rebase -s` and never moves
+the bookmark; the caller moves it once G1 passes on the merge of the zone's new tip with its partners' newest commits
+that follows the rebase. Under history "mr" only the default form exists: the source form raises JjError."""
 
 host: object  # a live view of share/codeteam_jj.py's namespace, set before this file runs by codeteam_jj_load_with_host on codeteam_jj's behalf
 
@@ -17,16 +17,16 @@ def join(repo, request_folder, request, zone, *, config, run=None, lock=None, so
     """Bring a request's commits onto its zone (SPEC v5.5 §5.2, §5.3), under the zone's ZIT lock.
 
     source None: rebase if the zone moved ("moved"), else "conflicted" or move the zone bookmark ("joined"). When
-    the request holds commits whose changes the zone's recorded squash carries (the originals, or an earlier join's
-    replay of them), those are abandoned unless another working copy sits on them, the rest are rebased onto the
-    zone with -s, and the result is "moved" with the conflicts.
+    the request holds commits the zone already carries (_squashed_ancestors: their exact version rewritten on the
+    zone, or their change on the carried list), those are abandoned unless another working copy sits on them, the
+    rest are rebased onto the zone with -s, and the result is "moved" with the conflicts.
     source given (the request's first commit): rebase from it onto the zone with -s and return "moved" with the
     conflicts ({} when clean); the bookmark stays, for the caller to move
     after G1 passes on the partner merge that follows (§17 step 3).
 
-    Under history "mr", source None runs `mr join` in request_folder (request is only checked to be non-empty): "joined", "moved" when
-    mr rebased the request onto the zone, or "conflicted" with the commit that did not apply and its files. A given
-    source raises JjError before any process starts: landing sets wait for Mortar G6/G7."""
+    Under history "mr", source None runs `mr join` in request_folder (request is only checked to be non-empty):
+    "joined", "moved" when mr rebased the request onto the zone, or "conflicted" with the commit that did not apply
+    and its files. A given source raises JjError before any process starts: landing sets wait for Mortar G6/G7."""
     if not request:
         raise ValueError("a request revision is required")
     if not zone:
