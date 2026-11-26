@@ -62,8 +62,9 @@ recent = tree("recent", time.time())
 busy = tree("busy", old, busy=True)
 print("== the disk sweep")
 t("nothing is removed while there is room",
-  wd.sweep_disk(teams, q, min_gb=150, idle_s=1800, free=lambda: 500) == [] and (idle / "target").is_dir())
-lines = wd.sweep_disk(teams, q, min_gb=150, idle_s=1800, free=lambda: 20)
+  wd.sweep_disk(teams, q, min_gb=150, idle_s=1800, free=lambda: 500, devlop=W / "none") == []
+  and (idle / "target").is_dir())
+lines = wd.sweep_disk(teams, q, min_gb=150, idle_s=1800, free=lambda: 20, devlop=W / "none")
 t("an idle tree's build output goes when the disk is low", not (idle / "target").exists(), lines)
 t("a tree touched within the idle time keeps it", (recent / "target").is_dir())
 t("a tree with a build queued or running keeps it", (busy / "target").is_dir())

@@ -19,8 +19,9 @@ SETUP = runpy.run_path(str(Path(__file__).with_name("conftest.py")))
 
 class LandCloneFloorTests(unittest.TestCase):
     """Orc-Tessera #4139, D409: the landing tool's own clones (tessera's land/validate/target 50 GiB, land/itest/target
-    23 GiB) are swept below the 50 GiB red line when no Stage 5 or 6 run holds them; codeteam-jj's manifest, which
-    lives in its own clone, is checked too."""
+    23 GiB) are swept below the 50 GiB red line when no Stage 5 or 6 run holds them; manifests take, for
+    every team, its placed copy team-<x>/team/manifest/<x>.toml, else production's teams/<x>.toml, else its clone's
+    design copy; no up marker is read."""
 
     def setUp(self):
         self.watchdog, _ = SETUP["load_watchdog"]()
@@ -34,22 +35,41 @@ class LandCloneFloorTests(unittest.TestCase):
                 self.assertEqual(self.watchdog.free_gb(path), expected)
                 helper.assert_called_once_with(path if path is not None else Path.home())
 
-    def test_manifests_adds_an_up_team_whose_manifest_lives_in_its_own_clone(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            teams, devlop = root / "teams", root / "devlop"
-            teams.mkdir()
-            (teams / "a.toml").write_text("")
-            for name in ("a", "jj"):
-                (devlop / f"team-{name}" / "team" / "v2").mkdir(parents=True)
-                (devlop / f"team-{name}" / "team" / "v2" / "up").touch()
-            own = devlop / "team-jj" / "design" / "jj" / "teams"
-            own.mkdir(parents=True)
-            for name in ("aimodel", "jj"):          # jj's clone holds every team's manifest
-                (own / f"{name}.toml").write_text("")
-            (devlop / "team-down" / "design" / "down" / "teams").mkdir(parents=True)
-            (devlop / "team-down" / "design" / "down" / "teams" / "down.toml").write_text("")
-            self.assertEqual(self.watchdog.manifests(teams, devlop), [teams / "a.toml", own / "jj.toml"])
+    def test_manifests_take_the_placed_copy_first(self):
+        for index in range(8):
+            with tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                teams, devlop = root / "teams", root / "devlop"
+                placed = devlop / "team-jj/team/manifest/jj.toml"
+                design = devlop / "team-jj/design/jj/teams/jj.toml"
+                production = teams / "jj.toml"
+                rows = (
+                    ("placed only", [placed], [root / "devlop/team-jj/team/manifest/jj.toml"]),
+                    ("design only", [design, teams / "a.toml"],
+                     [root / "teams/a.toml", root / "devlop/team-jj/design/jj/teams/jj.toml"]),
+                    ("teams only", [production], [root / "teams/jj.toml"]),
+                    ("teams beats design", [production, design], [root / "teams/jj.toml"]),
+                    ("placed beats design", [placed, design], [root / "devlop/team-jj/team/manifest/jj.toml"]),
+                    ("placed beats teams", [placed, production], [root / "devlop/team-jj/team/manifest/jj.toml"]),
+                    ("unmarked placed", [placed, devlop / "team-down/team/manifest/down.toml", teams / "down.toml"],
+                     [root / "devlop/team-jj/team/manifest/jj.toml", root / "devlop/team-down/team/manifest/down.toml"]),
+                    ("unmarked design", [devlop / "team-down/design/down/teams/down.toml"],
+                     [root / "devlop/team-down/design/down/teams/down.toml"]),
+                )
+                name, files, expected = rows[index]
+                with self.subTest(name):
+                    teams.mkdir()
+                    up = devlop / "team-jj/team/v2/up"
+                    up.parent.mkdir(parents=True)
+                    up.touch()
+                    files += [devlop / "team-jj/design/jj/teams/aimodel.toml"]
+                    for path in files:
+                        path.parent.mkdir(parents=True, exist_ok=True)
+                        path.write_text("")
+                    actual = self.watchdog.manifests(teams, devlop)
+                    if len(expected) > 1:
+                        actual, expected = sorted(actual), sorted(expected)
+                    self.assertEqual(actual, expected)
 
     def test_land_clones_follow_the_validation_tier(self):
         root = Path("/t")
