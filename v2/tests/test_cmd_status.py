@@ -5,7 +5,7 @@ import unittest
 from pathlib import Path
 from types import SimpleNamespace
 
-from conftest import FakeHerdr, FakeTeam  # noqa: E402
+from conftest import FakeHerdr, FakeTeam, _halt_team, integration_only  # noqa: E402
 from codeteam2.scheduler import Runtime  # noqa: E402
 from codeteam2.store import Store  # noqa: E402
 
@@ -24,6 +24,27 @@ class CliStatusTests(unittest.TestCase):
     def tearDown(self):
         self.store.db.close()
         self.d.cleanup()
+
+    @integration_only
+    def test_status_restart_pending(self):
+        import contextlib
+        import io
+        from unittest.mock import patch
+        from codeteam2 import cli
+
+        team, _ = _halt_team(Path(self.d.name) / "team", False)
+        team.save_state({"alpha": {"restart_pending": True}, "beta": {}})
+        self.store.add("general", "Orc", "NOTE", "Coord-alpha", "alpha", "existing")
+        before = self.store.db.execute("SELECT COUNT(*) FROM messages").fetchone()[0]
+        herdr = FakeHerdr({})
+        out = io.StringIO()
+        with patch("codeteam2.cli.Runtime", side_effect=lambda team, log: Runtime(
+                team, log=log, herdr=herdr, store=self.store)), contextlib.redirect_stdout(out):
+            cli.main(["status", team.manifest])
+        lines = out.getvalue().splitlines()
+        self.assertIn("restart pending", next(line for line in lines if "Coord-alpha " in line))
+        self.assertNotIn("restart pending", next(line for line in lines if "Coord-beta " in line))
+        self.assertEqual(self.store.db.execute("SELECT COUNT(*) FROM messages").fetchone()[0], before)
 
     def test_status_heartbeat_invalid_is_absent(self):
         import contextlib

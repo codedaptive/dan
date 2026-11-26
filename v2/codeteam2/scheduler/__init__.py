@@ -43,6 +43,8 @@ facts instead of guesses:
   go with the next prompt that delivers real mail;
 - a session idle idle_exit_h with nothing waiting is ended, except the ones the user talks to, a
   session the user put on hold, and one whose pane shows a subagent's view or whose input box holds unsent text;
+- a session marked by `codeteam2 restart-when-safe` is ended once it is idle with no queued mail and no
+  background work, and starts fresh on its next message (restart_marked.py);
 - v1's patrol checks run every patrol_min; with `[v2] status_lists` on, the task lists' exception lines ride
   along once, when first seen, to the orchestrator and a changed milestone summary to each designer, waking no one; a turn that ends on an
   API error is reported once.

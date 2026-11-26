@@ -1,6 +1,6 @@
 """Runtime.tick: one observation of the team and the actions it calls for.
 
-Over 150 lines: tick is one function of 198 lines, and cutting it would move logic, so it
+Over 150 lines: tick is one function of 211 lines, and cutting it would move logic, so it
 stays whole in this file."""
 import copy
 import datetime as dt
@@ -16,6 +16,7 @@ from .constants import GATHER_S, READY, START_GRACE_S, WARM_S
 from .last_turn_end import last_turn_end
 from .plan import plan
 from .prompt_names import prompt_names
+from .restart_marked import restart_marked
 from .transcript_scan import _transcript_scan
 
 
@@ -180,6 +181,10 @@ def tick(self):
                 gather_s=getattr(self.team, "gather_s", GATHER_S), warm_s=getattr(self.team, "warm_s", WARM_S),
                 held=held, idle_exit_min=getattr(self.team, "idle_exit_min", 0),
                 keep_awake=getattr(self.team, "keep_awake", lambda: set())(), between_turns=between)
+    # A session marked by `restart-when-safe` is ended once it is safe to (keep_awake does not exempt it); its
+    # next start writes a fresh launch script. Only pending's queued mail keeps it: held mail and mail behind a
+    # no-turn episode stay in the store across the restart, and nothing releases them while it stays idle.
+    acts += restart_marked(list(sessions), status, pending, st, now, held=held, acts=acts)
     if (self.team.dir / "down").exists() or getattr(self.team, "halted", lambda: False)():
         # `codeteam2 down` is ending the team (the loop prompted a lane in the same second down sent it
         # /exit: plugin smoke run, 2026-10-25), or the user halted it (team/HALTED): start, prompt and stop
@@ -199,6 +204,11 @@ def tick(self):
                 self.deliver(s, a[2], st)
             elif a[0] == "stop":
                 self.stop(s, st, a[2] if len(a) > 2 else "asked")
+            elif a[0] == "restart":
+                # "sleep" leaves a session whose background work runs; the mark stays until /exit is sent.
+                if self.stop(s, st, "sleep"):
+                    st[s.key].pop("restart_pending", None)
+                    self.log(f"{s.display}: ended for its restart")
             elif a[0] == "alert":
                 self.alert(s, a[2], st)
             elif a[0] == "starve":
