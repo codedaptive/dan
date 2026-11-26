@@ -53,7 +53,7 @@ A test with no output and under 1% CPU for 10 minutes is killed and recorded as 
 
 ## Stage 4: Recheck after an overlapping landing
 
-**Who:** the recheck runner, a launchd job per team. **Where:** `team-<name>/land/itest`, a permanent worktree whose build output is never deleted.
+**Who:** the recheck runner, a launchd job per team. **Where:** `team-<name>/land/itest`, a permanent worktree whose build output is kept between runs. The build queue's disk sweep, kept as a backstop (creator #14917, 2026-11-23, part 4), removes that build output only when no run holds the clone and free space is below the land floor (`LAND_DISK_MIN_GB`); it is rebuildable cache.
 
 1. Take the oldest line in `recheck.jsonl`.
 2. Check out M in `itest`. Later landings do not touch this folder.
