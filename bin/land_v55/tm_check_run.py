@@ -3,10 +3,6 @@ from __future__ import annotations
 
 host: object  # bin/codeteam-land's namespace, set by land_v55.bind before this file runs
 
-# A run with no paths lints the whole tree, which on a big repository takes minutes. The limit stops a hung run;
-# the caller treats a timeout as "could not run", never as clean.
-TM_TIMEOUT = 1800
-
 
 def tm_check_run(top: Path, paths: list[str], rules: str, base: str) -> subprocess.CompletedProcess:
     """Run `tm check --json --rules <rules> --base <base> [<path>...]` in top and return the finished process whatever
@@ -27,6 +23,6 @@ def tm_check_run(top: Path, paths: list[str], rules: str, base: str) -> subproce
     rel = [host.os.path.relpath(host.Path(p).resolve(), top.resolve()) for p in paths]
     try:
         return host.subprocess.run([tm, "check", "--json", "--rules", rules, "--base", base, *rel], cwd=top,
-                                   capture_output=True, text=True, timeout=TM_TIMEOUT)
+                                   capture_output=True, text=True, timeout=host.TM_TIMEOUT)
     except (host.subprocess.TimeoutExpired, OSError) as e:
         raise RuntimeError(f"tm check did not finish: {e}") from e

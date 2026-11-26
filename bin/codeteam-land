@@ -128,11 +128,11 @@ runner tick that sees it, since the build queue's runner adopts running jobs (D5
                                              finding CHANGE --same-as ID to agree with one already filed
   codeteam-land MANIFEST findings [CHANGE] [--open] [--zone Z] [--json]   the findings, of one change or feature
   codeteam-land MANIFEST findings-count [--zone Z] [--until TIME] [--json]   the findings counted by kind, Reason: and raiser
-  codeteam-land MANIFEST tool-check [PATH ...] [--wo WO]   the check slot's tm check at the git top, its findings
-                                             recorded under WO (default: the work order whose tree it is; in the
-                                             integration folder, the first squash waiting for a verdict; else the
-                                             folder's name) (exit 0: clean or security findings only; 1: a quality
-                                             error; 2: the check could not run)
+  codeteam-land MANIFEST tool-check [PATH ...] [--wo WO]   the check slot's tm check, or [land] check_command, at the
+                                             git top, its findings recorded under WO (default: the work order whose
+                                             tree it is; in the integration folder, the first squash waiting for a
+                                             verdict; else the folder's name) (exit 0: clean or security findings
+                                             only; 1: a quality error; 2: the check could not run)
   codeteam-land MANIFEST g7-check ZONE=FOLDER ...   G7's check over the reached folders: one ZONE_CHECK_CMD run, or make
                                              check when it is empty (exit: the check's)
   codeteam-land MANIFEST reviewed CHANGE         [land] v55: a reviewer after publish has read the published change

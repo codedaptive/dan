@@ -1,0 +1,110 @@
+import importlib
+import json
+import os
+import subprocess
+import sys
+from types import SimpleNamespace
+
+import pytest
+
+pytestmark = pytest.mark.skipif(
+    os.environ.get("CODETEAM_TEST_GROUP", "unit") != "integration",
+    reason="zone integration group only",
+)
+
+cl = importlib.import_module("land-v55-setup").load_entry("cl_tool_check_command", run=None)
+
+
+@pytest.mark.parametrize("case,code,report_exit,expected", [
+    pytest.param("clean", 0, 0, 0, id="clean"),
+    pytest.param("finding", 1, 1, 1, id="refuse-finding"),
+    pytest.param("security", 4, 4, 0, id="pass-4"),
+    pytest.param("uncovered", 6, 6, 0, id="pass-6"),
+    pytest.param("failure", 3, 3, 2, id="exit-3"),
+    pytest.param("mismatch", 1, 4, 2, id="report-mismatch"),
+    pytest.param("empty", 0, 0, 2, id="empty-list"),
+    pytest.param("string", 0, 0, 2, id="string"),
+    pytest.param("mixed", 0, 0, 2, id="mixed-list"),
+    pytest.param("dict", 0, 0, 2, id="dict"),
+    pytest.param("oserror", 0, 0, 2, id="oserror"),
+    pytest.param("timeout", 0, 0, 2, id="timeout"),
+])
+def test_tool_check_command(tmp_path, monkeypatch, capsys, mr_sandbox, case, code, report_exit, expected):
+    _, _, _, make_repo = mr_sandbox
+    repo = make_repo("Test", ["pkg"], [])
+    monkeypatch.setenv("HOME", str(tmp_path))
+    tm_dir = tmp_path / "bin"
+    tm_dir.mkdir()
+    tm_marker = tmp_path / "tm-ran"
+    tm = tm_dir / "tm"
+    tm.write_text(f'#!/bin/sh\ntouch "{tm_marker}"\nprintf \'%s\\n\' \'{{"exit":0,"findings":[]}}\'\n')
+    tm.chmod(0o755)
+    monkeypatch.setenv("PATH", f"{tm_dir}:/usr/bin:/bin")
+    manifest = tmp_path / "land-team.toml"
+    manifest.write_text(f'repo = {json.dumps(str(repo))}\nworktree_root = {json.dumps(str(tmp_path / "team"))}\n'
+                        '[[lanes]]\nname = "pkg"\npath = "pkg"\n[land]\nv55 = true\n')
+    team = cl.Team(manifest)
+    rules = "tools/temperare/temperare.toml"
+    team.cfg["check_rules"] = rules
+    (team.dir / "wo" / "W.json").write_text(json.dumps({"wo": "W", "tree": str(repo), "zone_boundary": "base-sha"}))
+    marker = tmp_path / "invoked.json"
+    script = tmp_path / "check-tree"
+    script.write_text(f'''#!{sys.executable}
+import json, os, sys
+with open({str(marker)!r}, "w") as f:
+    json.dump({{"cwd": os.getcwd(), "args": sys.argv[1:]}}, f)
+report = {{"exit": {report_exit}, "findings": []}}
+if {case!r} == "finding":
+    report["findings"].append({{"severity": "error", "path": "pkg/a.py", "line": 3, "rule": "q1", "what": sys.argv[4], "kind": "quality"}})
+if {case!r} == "uncovered":
+    report["covers_nothing"] = [{{"rule": "empty"}}]
+print(json.dumps(report))
+sys.exit({code})
+''')
+    script.chmod(0o755)
+    command = [str(script), "--root", ".", "--base", "{base}", "--json", "pre-{base}-{base}"]
+    team.cfg["check_command"] = {"empty": [], "string": "a string", "mixed": ["x", 1], "dict": {}}.get(case, command)
+    attempts = []
+    if case in ("oserror", "timeout"):
+        run = subprocess.run
+
+        def run_external(argv, **kwargs):
+            if argv[0] == str(script):
+                attempts.append((argv, kwargs))
+                if case == "oserror":
+                    raise OSError("cannot execute")
+                raise subprocess.TimeoutExpired(argv, 1800)
+            return run(argv, **kwargs)
+
+        monkeypatch.setattr(cl.subprocess, "run", run_external)
+    monkeypatch.chdir(repo)
+    with pytest.raises(SystemExit) as exc:
+        cl.cmd_tool_check(team, SimpleNamespace(wo="W", paths=["pkg/ignored.py"]))
+    output = capsys.readouterr().out
+    assert exc.value.code == expected
+    assert not tm_marker.exists(), "tm ran instead of the configured check_command"
+    if case in ("empty", "string", "mixed", "dict"):
+        assert output.splitlines()[-1].startswith("tool-check: REFUSED: the check could not run: ")
+        assert "[land] check_command" in output.splitlines()[-1]
+        assert not marker.exists()
+    elif case in ("oserror", "timeout"):
+        assert attempts, "the configured command was not attempted"
+        assert attempts[0][1] == {"cwd": repo, "capture_output": True, "text": True, "timeout": 1800}
+        assert output.splitlines()[-1].startswith("tool-check: REFUSED: the check could not run: ")
+    else:
+        assert marker.exists(), "the configured command did not run"
+        assert json.loads(marker.read_text()) == {"cwd": str(repo), "args": ["--root", ".", "--base", "base-sha", "--json", "pre-base-sha-base-sha"]}
+        if case == "clean":
+            assert output == "tool-check: clean\n"
+        elif case == "finding":
+            assert "pkg/a.py:3 Reason: q1 base-sha (quality)" in output.splitlines()
+            rows = json.loads((team.dir / "findings" / "W.json").read_text())
+            assert [(row["id"], row["where"]) for row in rows] == [("W#1", "pkg/a.py:3")]
+        elif case == "uncovered":
+            assert output.splitlines()[0] == "tools/temperare/temperare.toml Reason: empty covers nothing (rule-file)"
+            rows = json.loads((team.dir / "findings" / "W.json").read_text())
+            assert [(row["id"], row["where"]) for row in rows] == [("W#1", "tools/temperare/temperare.toml")]
+        elif case == "security":
+            assert output.startswith("tool-check: passes with security findings only")
+        else:
+            assert output.splitlines()[-1].startswith("tool-check: REFUSED: the check could not run: ")
