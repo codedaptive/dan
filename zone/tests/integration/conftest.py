@@ -163,8 +163,8 @@ def jj_sandbox(tmp_path, monkeypatch):
 
 # Dropped from sys.modules around each seen_changes_workspace test so each case imports them fresh
 # (as test_codeteam_jj_folder_sparse_fs.py does).
-MODULES = ("codeteam_jj_seen_changes", "codeteam_jj_git_noise", "codeteam_jj_at_parents", "codeteam_partner_delta",
-           "codeteam_set_member", "codeteam_jj_folder_sparse", "codeteam_jj", "team_jj_config")
+MODULES = ("codeteam_jj_seen_changes", "codeteam_jj_git_noise", "codeteam_jj_at_parents", "codeteam_jj_at_commit",
+           "codeteam_partner_delta", "codeteam_set_member", "codeteam_jj_folder_sparse", "codeteam_jj", "team_jj_config")
 
 
 @pytest.fixture
