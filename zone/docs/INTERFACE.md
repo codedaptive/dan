@@ -925,7 +925,7 @@ passes through, because git reads `XDG_CONFIG_HOME` too), and the same errors, w
   --because '<reason>' | land-hold <wo> --release`); one with no queue entry gets `<wo> is not queued` (exit 5). The two
   flags cannot be given together. `queue` ends each line with `waits: <state>`, the first that applies:
   `held by <who> <MM-DD HH:MM>: <reason>`; `held, no reason recorded` (a hold of `true`, with no record); `the batch
-  now running`; `<reviewer>'s review, asked <MM-DD HH:MM> (<age>)` for the reviewers still pending (several joined
+  now running` (this team's Stage 2 batch; one another team runs under the same work-order name does not count); `<reviewer>'s review, asked <MM-DD HH:MM> (<age>)` for the reviewers still pending (several joined
   with `and`), or `review, no request recorded`; `its turn (reviewed, N ahead)`; `review <value>`.
   `queue --waiting-on NAME` prints only the entries waiting on NAME's review (any case), oldest request first, or
   `nothing waits on NAME`. A queue entry removed without landing appends a `land/landed.log` row
@@ -2122,7 +2122,7 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
     zone's newest commit (a partner zone that moved since counts as not), the folder goes on that merge, the zone
     bookmark stays, and it exits 3 printing `moved WO: run G1 on the merge with zone/<P> ..., then join again`. Every
     join, a set member's or not, runs `bin/land_v55/carry_receipts.py` after untracking the test records: when `[land]
-    root_files` lists `tensile.toml` and the folder's `@` holds tn receipts under `validation/tensile/` (new, changed
+    root_files` lists `jin.toml` and the folder's `@` holds ccjin receipts under `validation/jin/` (new, changed
     or deleted), they are squashed into the request's last commit (the one head of `(<zone> | zone/<partner>…)..@-`)
     or, with no such head and `@` on one parent, committed alone as `receipts`; anything else is left for join's
     uncommitted-changes refusal. On the join with nothing new, the bookmark moves to the request's last commit, the
@@ -2135,7 +2135,7 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
     0; zit's next pass removes the folder. Exits 3 and 2 keep the folder. After a failed G4, `wo-cut ZONE WO` cuts the
     request again from the zone's newest commit.
   - **`zit ZONE`** for a zone in a set (`bin/land_v55/cmd_zit.py`) runs the ZITs on a new merge of the zone's and each
-    partner zone's newest commit, with the partners' paths added to the folder for the run; afterwards, pass or fail,
+    partner zone's newest commit, with the partners' paths and the files of the zone's tip that its own owns globs match (`_tip_owned`) added to the folder for the run; afterwards, pass or fail,
     the folder is back on the zone and those added paths are removed. A pass writes the zone's entry in the set's
     `g4`: the commits it ran on (`zone`, and `partners` by zone), the partners' `trees` (tree ID by zone), the zone's
     `origin` (the newest base commit in its ancestry) and the `time`. A set ended or renamed during the run records
@@ -2175,11 +2175,11 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
   than its root test records is kept with `kept WO: uncommitted changes in TREE`. A folder git cannot read is kept
   with `kept WO: cannot check for changes in TREE; folder-remove WO --force removes it`. Both keep their records live.
   The ones removed are retired with `removed_by` "zit".
-- **Kinds in zit and G9 (D494, D495).** `codeteam-land <m> zit <zone>` (`zit_passes`) runs the zone's integration
+- **Kinds in zit and G9 (D494, D495).** `codeteam-land <m> zit <zone>` (`zit_passes`), set member or not, first widens the folder with the files of the zone's tip that its own owns globs match (`_tip_owned`, `owned_glob_matches`; none when no entry has a wildcard) and removes exactly those paths after the run, pass or fail (`_narrow`); it runs the zone's integration
   steps with `team_env(team, "integration")`, each zone root of a two-port kit followed by its `rust/` crate
   (`test_folders`, `nested_crate_root`: a root with a `Package.swift` whose `rust/` has a `Cargo.toml` and no
   `Package.swift`), so zit runs both the Swift and the Rust integration groups of such a kit; this holds for a zone the manifest
-  names, while the unnamed zone (`orc`) gets its roots from `_unowned_roots` and no `rust/` crate is added; and G9's v5.5 validation (`validate-run` on the base's tip:
+  names, except that with the kinds switch on a lane with no `test` command whose owned tests lie loose, in none of its integration roots, gets one root run at class post instead (`zone_zit_steps`, `root_run_step`); while the unnamed zone (`orc`) gets its roots from `_unowned_roots` and no `rust/` crate is added; and G9's v5.5 validation (`validate-run` on the base's tip:
   `validate_one`, `check_at`, `run_land_check`) runs, in the default local tier, `codeteam-land <m> validate-suite`
   (`cmd_validate_suite`): the repo's `tests/integration` in group integration and `tests/validation` in group
   validation, side by side, each one `zone-tool test` step (`folder_at_once`) that runs every top-level `.py` and
