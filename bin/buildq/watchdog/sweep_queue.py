@@ -1,11 +1,11 @@
 import json
 import os
 import signal
-import subprocess
 import time
 from pathlib import Path
 
-from buildq.repo_root import BIN, ROOT
+from buildq.repo_root import ROOT
+from buildq.watchdog.cancel_job import cancel_job
 from codeteam_pid_alive import pid_alive
 from buildq.watchdog.notify import notify
 from buildq.watchdog.runs import runs
@@ -16,7 +16,7 @@ def sweep_queue(q=None):
     cargo check in a morning, 30 minutes apart). A queued build job whose own process is gone is cancelled
     (zone-tool job cancel); of the same build running more than once in one tree, all but the newest are stopped.
     Test jobs are left alone: an identical one is joined at submit, and its record answers the next run. Returns the
-    lines it logged."""
+    removal lines it logged; a cancel that fails is logged by cancel_job and its job is left queued."""
     q = Path(q or os.environ.get("CODETEAM_QUEUE_DIR") or ROOT / "run" / "queue")
     jobs = []
     for f in q.glob("*.json"):
@@ -31,9 +31,7 @@ def sweep_queue(q=None):
     done = []
     for j in jobs:
         if j["state"] == "queued" and not pid_alive(j.get("pid")):
-            r = subprocess.run([str(BIN / "zone-tool"), "job", "cancel", j["ticket"]], capture_output=True, text=True,
-                               env=dict(os.environ, CODETEAM_QUEUE_DIR=str(q)))
-            if "cancelled" in r.stdout:
+            if cancel_job(j["ticket"], q):
                 done.append(f"cancelled {j['ticket']}: queued {' '.join(j.get('command') or [])} whose process is gone "
                             f"({j.get('worktree')})")
     same = {}
