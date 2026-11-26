@@ -24,13 +24,25 @@ class TeamManifestsTest(unittest.TestCase):
 
     def test_team_manifests(self):
         rows = [
-            ("a team keeping its own manifest is shown and production wins a name", None,
+            ("a team keeping its own manifest is shown and production wins a name over design", None, [],
              ["codeteam/teams/codeteam.toml", "devlop/team-codeteam-jj/design/codeteam-jj/teams/codeteam-jj.toml",
               "codeteam/teams/moot.toml"]),
-            ("a fixture folder is all a test sees", self.home / "teams",
+            ("a fixture folder is all a test sees", self.home / "teams", [],
              ["codeteam/teams/codeteam.toml", "codeteam/teams/moot.toml"]),
+            ("placed manifest only", None, ["devlop/team-x/team/manifest/x.toml"],
+             ["devlop/team-x/team/manifest/x.toml"]),
+            ("placed wins over design", None,
+             ["devlop/team-x/team/manifest/x.toml", "devlop/team-x/design/d/teams/x.toml"],
+             ["devlop/team-x/team/manifest/x.toml"]),
+            ("placed wins over home", None,
+             ["codeteam/teams/x.toml", "devlop/team-x/team/manifest/x.toml"],
+             ["devlop/team-x/team/manifest/x.toml"]),
         ]
-        for name, teams_dir, want in rows:
+        for name, teams_dir, files, want in rows:
             with self.subTest(name):
-                got = team_manifests(teams_dir, home=self.home, devlop=self.devlop)
-                self.assertEqual([str(p.relative_to(self.root)) for p in got], want)
+                root = self.root / name if files else self.root
+                for rel in files:
+                    (root / rel).parent.mkdir(parents=True, exist_ok=True)
+                    (root / rel).write_text("")
+                got = team_manifests(teams_dir, home=root / "codeteam", devlop=root / "devlop")
+                self.assertEqual([str(p.relative_to(root)) for p in got], want)
