@@ -25,6 +25,7 @@ def moves(tmp_path, monkeypatch):
                            c=lambda key, default: default)
     jj = SimpleNamespace(squash_out=Mock(return_value=None), move_zones=create_autospec(move_zones))
     monkeypatch.setattr(cl, "codeteam_jj", jj)
+    monkeypatch.setattr(cl, "widen_zone_folder", Mock())
     return team, jj
 
 

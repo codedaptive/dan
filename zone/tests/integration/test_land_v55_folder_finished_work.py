@@ -5,7 +5,7 @@ import os
 from pathlib import Path
 import subprocess
 from types import SimpleNamespace
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 import pytest
 
@@ -78,6 +78,42 @@ def test_finish_ended_folders(team, monkeypatch, capsys, state, removed_by):
     assert setup.git_out(team.repo, "rev-parse", "zone/app") == expected
     team.notify.assert_not_called()
     send.assert_not_called()
+
+
+sets_setup = importlib.import_module("land-v55-sets-setup")
+repository_seed = sets_setup.repository_seed
+g4_sandbox = sets_setup.g4_sandbox
+
+
+@pytest.mark.parametrize("state", ["open", "published", "published-leftover"])
+def test_finish_ended_set_folders(g4_sandbox, state):
+    box = g4_sandbox
+    box.manifest.write_text(box.manifest.read_text().replace("[land]\n", "[land]\nidle_hours = 0\n"))
+    folder = box.cut("abandoned")
+    sets_file = box.land_dir / "v55-sets.json"
+    saved_sets = json.loads(sets_file.read_text())
+    if state != "open":
+        for zone in ("app", "lib"):
+            box.land("zit", zone)
+            _, change, squash = box.land("squash", zone, "-m", zone).stdout.split()
+            box.land("approve", change, squash)
+        box.land("land-change", "--all")
+        box.land("land-verdict", "pass")
+        if state == "published-leftover":
+            # Put the set entry back: a set that outlived its publish, still decided by the published log.
+            sets_file.write_text(json.dumps(saved_sets))
+    with patch.dict(os.environ, box.env, clear=True):
+        sets_setup.helpers.cl.finish_ended_folders(sets_setup.helpers.cl.Team(box.manifest))
+    live = box.land_dir / "wo/abandoned.json"
+    retired = box.land_dir / "wo/abandoned.retired.json"
+    if state == "open":
+        assert folder.is_dir()
+        assert live.is_file()
+        assert not retired.exists()
+    else:
+        assert not folder.exists()
+        assert not live.exists()
+        assert json.loads(retired.read_text())["removed_by"] == "abandoned"
 
 
 @pytest.mark.parametrize("state", ["landed", "retired", "carried", "landed-dirty"])

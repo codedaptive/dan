@@ -143,10 +143,11 @@ must be checked again; 5 refused.
 State: git refs (wo/<zone>/<wo>, refs/landed/<wo>), <root>/land/{queue,reviews,wo}/, landed.log,
 land/load-failures.jsonl (validation load failures, v5.4 and v5.5);
 under [land] v55 also <root>/land/v55-positions.json, v55-stopped.json, v55-landing.json (the landing waiting for its
-verdict), v55-sets.json (the landing sets), v55-published.jsonl, v55-fixes.json (the findings each squash fixes), v55-reviewed.jsonl (reviews after
+verdict), v55-sets.json (the landing sets), v55-published.jsonl, v55-stamps.jsonl (the G8 docs stamp records),
+v55-fixes.json (the findings each squash fixes), v55-reviewed.jsonl (reviews after
 publish), v55-bisect.jsonl (validation runs of a bisect), v55-moves.json (zones moved at
 a later pass, or whose move failed), jj-config.toml, jj-setup.json, approvals/<commit_id>.json (a zone's approval, at its squash's commit) and sent-back/<change_id>.json (findings Kong
-sent back), withdrawn/<change_id>.json (a withdrawn squash), the bookmarks zone/<zone>, the integration folder <root>/jj-integration, the zone folders <root>/zwt/<zone>
+sent back), withdrawn/<change_id>.json (a withdrawn squash), the bookmarks zone/<zone>, the integration folder <root>/jj-integration, a G8 docs stamp's folder <root>/stamps/<name> while it is cut, the zone folders <root>/zwt/<zone>
 and the request folders <root>/wo/<zone>/<wo>, and refs/archive/squash/<change_id> (a withdrawn squash's last commit).
 """
 # This file is over 150 lines on purpose: the docstring above is the program's usage text, and restart_targets

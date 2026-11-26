@@ -6,7 +6,8 @@ def unpromoted_stamp(team: Team, h: str, wo: str) -> str | None:
     promotion that holds that stamp, which then builds on it (Orc-Moot #4267, 2026-11-14: each stamp was cut from
     integration while the one before sat only on landing, so two stamps changed the same version line, and four in one
     morning were sent back at Stage 4, each waiting for a promote, a wo-pull and a hand merge). Landing is one line,
-    so the newest landed stamp inside h means every older one is too."""
+    so the newest landed stamp inside h means every older one is too. This is the v5.4 promotion path; v5.5 stamps
+    at G8 through stamp_after_publish."""
     d = team.dir / "wo"
     for f in sorted(d.glob("docs-stamp-*.json")):
         other = f.name[:-len(".json")]

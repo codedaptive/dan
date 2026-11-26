@@ -65,6 +65,7 @@ def unit(monkeypatch):
         "update_finding": Mock(),
         "save_record": Mock(),
         "now": Mock(return_value="the-time"),
+        "widen_zone_folder": Mock(),
     }.items():
         monkeypatch.setattr(cl, name, value)
     monkeypatch.setattr(subprocess, "run", Mock(side_effect=AssertionError("unexpected subprocess")))

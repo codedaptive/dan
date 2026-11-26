@@ -18,7 +18,7 @@ member's request folder is cut on a merge of its zone with each partner zone's n
 paths too (wo_cut_folder), and its record names the set, the partners and the merge's parents (merge_parents,
 set_member_keys), so the lead codes and runs G1 against the partners' changes while each of its commits holds only its
 own diff. A request cut before its set was named, or whose set has gained a member or lost a partner since, takes
-those keys from restamp_set_member, which set runs for each member already cut and join runs before set_join:
+those keys from restamp_set_member, which set runs for each live request already cut in a member zone while the set is open (a publish by every member zone ends it, end_set) and join runs before set_join:
 merge_parents' first entry is the newest commit in the folder's ancestry that is in the zone's current history or the
 cut's, usually the zone commit the request is based on (the cut's base when the folder is gone), then each partner's
 commit the record already holds, else the partner zone's newest commit, and the folder's sparse set gains the
@@ -32,8 +32,8 @@ squashes (§7.1) and withdraws a squash still out, with its reason (squash-withd
 squash, or sends its findings back to the zone (§7.3-7.4); he cuts his fix folder with fix-folder, at the
 change's current commit, holding the paths of the zone whose squash it is. An approval is kept in
 approvals/<commit_id>.json under the zone, the squash's identity across its commits (one squash out per zone, S-2):
-approval_record finds the zone's newest approval not yet published (a publish marks it published,
-mark_approval_published), or an approval written before by change ID only at its own commit; a send-back, a
+approval_record finds the zone's newest approval not yet published (a publish marks published only the zone's
+approval at the squash commit that was published, mark_approval_published, whatever approval_record found), or an approval written before by change ID only at its own commit; a send-back, a
 withdraw and a G7 fail drop it (drop_approval). Each command resolves the change ID or commit it is given once;
 land-change, approve, show, send-back and fix-folder then find the zone whose squash out is at that commit
 (zone_at_commit). An approval holds at a later commit of the squash while
@@ -62,6 +62,8 @@ join or an earlier one, exits 2. After a clean rebase, or when the folder is not
 commit with each partner zone's newest commit (a partner zone that moved since counts as not), it exits 3 and puts
 the folder on that merge, where G1 runs; joined again with nothing new on that merge, it moves the zone bookmark to
 the request's last commit and puts the folder on a new partner merge, which join then removes with the folder.
+Parents are compared as a set of commits, so partner zones that sit on one commit count once, as they are one parent
+of the merge.
 The findings command, which is not a seat command, also lists the findings sent back and not approved since
 (sent_back_open, over the rounds sent_back_records reads from each record sent_back_record parses).
 
@@ -80,7 +82,13 @@ back when it owns a failure (as below), and otherwise publishes it as a pass doe
 (§8.4, G8). g7-run
 (cmd_g7_run) runs the waiting landing's stored G7 steps side by side (step_results) instead of by hand (exit 3: a step
 did not pass). A
-publish tells the zones it reaches and moves every zone with a folder onto it (§9). land-change with no change, or
+publish tells the zones it reaches and moves every zone with a folder onto it (§9). It also moves the team's live
+checkout (its manifest repo) onto base when its working copy is clean (jj new, or git checkout --detach), then
+restarts the codeteam2 loops running from it when it holds v2/bin/codeteam2 and the publish's diff touches loop code
+(or on a first publish, with no old base, or when the diff or a program file cannot be read); a dirty checkout
+stays put and gets one NOTE naming the dirty paths and, when the loops would have restarted, the restart it owes
+(move_live_checkout).
+land-change with no change, or
 --all, lands a batch (§8): every approved squash out in approval order (batch_queue), each landed by land_batch, the
 landed ones waiting for one verdict (wait_for_verdict; a waiting record lists its members, landing_members). A batch
 fail (fail_batch) puts integration back on base (reset_batch), sends each failing member (failing_members) back to its
@@ -91,9 +99,14 @@ failing test's path (unowned_failure, the one place of Bob's V55-BATCH-1 rule, o
 failing_test_callees and squash_hunks); when none does, nothing goes back for it and g7_fix_forward files it as a G7
 finding for the failing test's fix_forward_owner, with one FIX-FORWARD REQUEST (finding-drop withdraws it), and files
 nothing more while that finding is open (a failure naming no place, split off by placed_failures, is filed the same
-way to orc); a batch pass moves base once and publishes each member (publish_batch). One landing or batch waits at a
-time, and both commands hold the queue's lock. A zone's squash out is the library's squash_out, asked in the zone's
-folder, and its current commit is zone_squash_commit's; the zone whose squash out is at a commit is zone_at_commit's,
+way to orc); a batch pass moves base once and publishes each member (publish_batch). That one move of base also
+moves the team's live checkout (its manifest repo) onto base when its working copy is clean (jj new, or git checkout
+--detach), restarts the codeteam2 loops running from it when it holds v2/bin/codeteam2 and the publish's diff
+touches loop code (or on a first publish, with no old base, or when the diff or a program file cannot be read),
+and otherwise sends one NOTE naming the dirty paths and any loop restart owed; each member's own publish then leaves
+it. One landing or batch waits at a time, and both commands hold the queue's lock. A zone's squash out is the
+library's squash_out, asked in the zone's folder, and its current commit is zone_squash_commit's; the zone whose squash
+out is at a commit is zone_at_commit's,
 which land-change, approve, show, send-back and fix-folder share, and a G7 fail's relanding finds a member's zone by
 its change (zone_for_squash, through member_set; a batch from the queue lands each member under the zone batch_queue
 queued it from);
@@ -159,9 +172,12 @@ record_tool_findings records the check slot's tm findings (by Temperare) in the 
 fix_forward_owner, a security finding open and raised through security_fix_forward, any other error finding refused, a rule that covers nothing open as a
 rule-file row, so findings-count counts them with the reviewers'. The
 tool-check command (cmd_tool_check), the command a team's ZONE_CHECK_CMD can call for the check slot, runs tm at the
-git top (tm_check_run) and hands a report of exit 1, 4 or 6 to record_tool_findings under tool_check_key's key. The
-rule file is [land] check_rules (default temperare.toml), and --base is tool_check_base's commit. The
-findings command's listing helpers (findings_key, filtered_findings, print_findings, finding_line) serve v5.4 and v5.5
+git top (tm_check_run), or, when [land] check_command is set, that argv with {base} replaced by tool_check_base's
+commit, at the top with no paths (check_command_run), and hands a report of exit 1, 4 or 6 to record_tool_findings
+under tool_check_key's key. The rule file is [land] check_rules (default temperare.toml), and tm's --base is
+tool_check_base's commit; with check_command, check_rules is only the rule file named in the record and on
+covers_nothing lines. The findings command's listing helpers (findings_key, filtered_findings, print_findings,
+finding_line) serve v5.4 and v5.5
 alike: bind runs for every team, and findings_key resolves a published change only under [land] v55. findings-count
 (cmd_findings_count, finding_counts) counts every finding and sent-back round by kind, Reason: and raiser, under
 either, and writes nothing.

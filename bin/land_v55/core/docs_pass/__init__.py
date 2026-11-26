@@ -7,6 +7,7 @@ ORDER = (
     "zone_docs",
     "doc_level",
     "stated_levels",
+    "judged_docs",
     "changelog_path",
     "section_heads",
     "take_changelog_section",
@@ -34,4 +35,8 @@ ORDER = (
     "write_stamp_changelogs",
     "settle_stamp",
     "resume_stamp",
+    "owed_published",
+    "published_doc_rows",
+    "cut_publish_stamp",
+    "stamp_after_publish",
 )

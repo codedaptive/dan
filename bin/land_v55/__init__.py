@@ -22,13 +22,14 @@ from types import ModuleType
 FILES = (
     # folders
     "jj_config", "cmd_jj_config", "ensure_jj_repo", "lane_deps", "zone_folder_paths", "ensure_zone_folder",
+    "widen_zone_folder", "loaded_test_files",
     "wo_cut_folder", "clone_build_output", "refuse_request_folder", "in_sparse", "cmd_folder_remove", "uncommitted",
     "retire_request", "retired_folder_record", "remove_kept_tree", "own_work_tree", "remove_request_tree",
     # seat commands
     "require_v55", "jj_failures", "existing_zone_folder", "cmd_join", "untrack_test_records", "carry_receipts", "cmd_zit", "owned_glob_matches", "zit_passes", "zone_zit_steps", "zit_log_lines", "zit_slow_tests", "slow_squash_request",
     "remove_joined", "zone_boundary",
     # landing sets (§17)
-    "zone_set", "set_member_keys", "restamp_set_member", "cmd_set", "set_join",
+    "zone_set", "set_published", "end_set", "set_member_keys", "restamp_set_member", "cmd_set", "set_join",
     "cmd_squash", "with_doc_levels", "member_descriptions", "folders_on_work", "partner_folders_home", "commit_trees", "cmd_squash_withdraw", "jj_withdraw", "waiting_landing", "save_withdrawal", "drop_squash_review",
     "approved_commit", "save_approval", "drop_approval", "mark_approval_published", "cmd_show", "cmd_fix_folder", "cmd_approve", "rerecord_approval", "cmd_send_back",
     "sent_back_commit", "sent_back_record", "sent_back_records", "sent_back_open", "cmd_would_merge",

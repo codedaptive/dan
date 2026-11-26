@@ -48,6 +48,7 @@ def unit(tmp_path, monkeypatch):
     monkeypatch.setattr(cl, "existing_zone_folder", Mock(return_value=tmp_path / "app"))
     monkeypatch.setattr(cl, "jj_config", Mock(return_value=object()))
     monkeypatch.setattr(cl, "zone_set", Mock(return_value=None))  # the zone is in no landing set
+    monkeypatch.setattr(cl, "widen_zone_folder", Mock())  # the widen after a squash is not under test here
     monkeypatch.setattr(subprocess, "run", Mock(side_effect=AssertionError("unexpected subprocess")))
     return SimpleNamespace(fake=fake, events=events,
                            team=SimpleNamespace(repo=tmp_path / "repo", dir=tmp_path, m={"base": "main"}),

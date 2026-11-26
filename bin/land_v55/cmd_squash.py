@@ -25,7 +25,10 @@ def cmd_squash(team, a):
     and adds no member level (mr remakes the squash from its caller text).
     Each --fixes ID must be an open finding, or for a slow#N ID an open slow-tests follow-up, checked before any jj
     call (exit 1); the squash or rework records them under its change ID (record_fixes), after the IDs its zone holds
-    from a withdrawn squash, and its publish closes them."""
+    from a withdrawn squash, and its publish closes them.
+    A squash or rework that returns widens the zone folder to its zone's paths at the new commit (under history "mr", on team.repo's
+    disk), under the ZIT lock
+    it already holds (widen_zone_folder, held=True)."""
     host.require_v55("squash", team)
     fixes = _open_fixes(team, a)
     folder = host.existing_zone_folder(team, "squash", a.zone)
@@ -62,6 +65,8 @@ def cmd_squash(team, a):
                                                           lock=lambda path: host.nullcontext())
         except getattr(host.codeteam_jj, "FoldersOpen", ()) as e:
             folders = e.folders
+        else:
+            host.widen_zone_folder(team, a.zone, folder, cfg, held=True)
     if folders is not None:
         host.die(f"squash {a.zone} waits: folders open on its squash out: {', '.join(folders)}; join them first: "
                  "a fold into a squash out waits until they have joined and zit has passed", host.GATE)

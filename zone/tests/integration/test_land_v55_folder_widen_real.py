@@ -66,13 +66,13 @@ def sandbox(tmp_path, monkeypatch):
     git("branch", "landing")
     manifest = tmp_path / "team.toml"
 
-    def configure(roots, generated=False, orchestrator_owns=None):
+    def configure(roots, generated=False, orchestrator_owns=None, owns=None, lib_owns=None):
         manifest.write_text(f'repo = {json.dumps(str(repo))}\nworktree_root = {json.dumps(str(tmp_path / "team"))}\n'
                             + (f'orchestrator_owns = {json.dumps(orchestrator_owns)}\n' if orchestrator_owns else '')
                             + f'[land]\nv55 = true\nseed_index = false\nroot_files = {json.dumps(roots)}\n'
                             + ('generated = { "gen/out.json" = ["app/a.txt"] }\n' if generated else '')
-                            + '[[lanes]]\nname = "app"\npath = "app"\nowns = ["app"]\ndeps = ["lib"]\n'
-                            '[[lanes]]\nname = "lib"\npath = "lib"\n')
+                            + f'[[lanes]]\nname = "app"\npath = "app"\nowns = {json.dumps(owns or ["app"])}\ndeps = ["lib"]\n'
+                            + f'[[lanes]]\nname = "lib"\npath = "lib"\nowns = {json.dumps(lib_owns or ["lib"])}\n')
         team = cl.Team(manifest)
         team.notify = lambda *args, **kwargs: None
         return team
@@ -140,6 +140,128 @@ def test_request_widen_adds_new_root_without_other_zone_paths(sandbox):
     expected = {"app/a.txt", "README.md", "lib", "temperare.toml"}
     assert set(box.jj(team, folder, "sparse", "list").splitlines()) == expected
     assert set(team.wo("narrow")["paths"]) == expected
+
+
+def test_cut_includes_transitive_python_loads_from_tests(sandbox):
+    files = {
+        "zone/zone_tool/__init__.py": "",
+        "zone/zone.mk": "",
+        "zone/docs/readme.md": "",
+        "bin/zone-tool": "",
+        "zone/tests/integration/land-x.py": (
+            'import sys\nfrom pathlib import Path\n'
+            'sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "tests/integration"))\n'
+            'from quiet_seed import quiet_seed\n'
+        ),
+        "zone/tests/integration/test_y.py": (
+            'import runpy\nfrom pathlib import Path\nROOT = Path(__file__).resolve().parents[3]\n'
+            'runpy.run_path(str(ROOT / "tests/integration/test_land_v55_real.py"))\n'
+        ),
+        "tests/integration/test_land_v55_real.py": (
+            "from jj_user_config_state import state\nfrom stub_tmutil import stub\n"
+        ),
+        "tests/integration/quiet_seed.py": "quiet_seed = None\n",
+        "tests/integration/jj_user_config_state.py": "state = None\n",
+        "tests/integration/stub_tmutil.py": "stub = None\n",
+        "tests/integration/helper_x.py": "value = None\n",
+        "tests/integration/unrelated.py": "",
+    }
+    for name, content in files.items():
+        path = sandbox.repo / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(content)
+    subprocess.run(["git", "add", "zone", "tests/integration", "bin"], cwd=sandbox.repo, check=True)
+    subprocess.run(["git", "commit", "-qm", "add test layout"], cwd=sandbox.repo, check=True)
+    team = sandbox.configure([])
+    sandbox.cut(team, "loads", paths=["zone/zone_tool", "zone/zone.mk", "zone/docs", "zone/tests", "bin/zone-tool"])
+    rec = team.wo("loads")
+    sparse = set(sandbox.jj(team, Path(rec["tree"]), "sparse", "list").splitlines())
+    expected = {"tests/integration/jj_user_config_state.py", "tests/integration/test_land_v55_real.py",
+                "tests/integration/quiet_seed.py", "tests/integration/stub_tmutil.py"}
+    assert expected <= sparse
+    assert expected <= set(rec["paths"])
+    assert "tests/integration/unrelated.py" not in sparse
+    assert "tests/integration/unrelated.py" not in rec["paths"]
+    assert "tests/integration/helper_x.py" not in sparse
+    assert "tests/integration/helper_x.py" not in rec["paths"]
+
+    folder = Path(rec["tree"])
+    (folder / "zone/tests/integration/test_new.py").write_text("import helper_x\n")
+    subprocess.run([JJ, "status"], cwd=folder, env=dict(os.environ, JJ_CONFIG=str(cl.jj_config(team))),
+                   check=True, capture_output=True, text=True)
+    cl.widen_request_folder(team, team.wo("loads"), cl.jj_config(team))
+    assert "tests/integration/helper_x.py" in sandbox.jj(team, folder, "sparse", "list").splitlines()
+    assert "tests/integration/helper_x.py" in team.wo("loads")["paths"]
+
+
+@pytest.mark.parametrize(
+    ("mode", "pattern", "expected"),
+    [
+        pytest.param("cut", "extra/*.txt", "extra/added.txt", id="cut"),
+        pytest.param("cut", "extra/n*", "extra/new", id="cut-folder-glob"),
+        pytest.param("widen", "extra/*.txt", "extra/added.txt", id="widen"),
+    ],
+)
+def test_request_folder_paths_at_zone_revision(sandbox, mode, pattern, expected):
+    team = sandbox.configure([])
+    sandbox.cut(team, "seed")
+    env = dict(os.environ, GIT_INDEX_FILE=str(sandbox.repo.parent / "zone-index"))
+
+    def git(*args, input=None):
+        return subprocess.run(["git", *args], cwd=sandbox.repo, env=env, input=input,
+                              check=True, capture_output=True, text=True).stdout.strip()
+
+    git("read-tree", "zone/app")
+    blob = git("hash-object", "-w", "--stdin", input="new\n")
+    git("update-index", "--add", "--cacheinfo", f"100644,{blob},extra/added.txt")
+    git("update-index", "--add", "--cacheinfo", f"100644,{blob},extra/new/child.txt")
+    tree = git("write-tree")
+    commit = git("commit-tree", tree, "-p", "zone/app", "-m", "zone adds files")
+    git("update-ref", "refs/heads/zone/app", commit)
+    sandbox.jj(team, sandbox.repo, "git", "import")
+    assert not (sandbox.repo / "extra").exists()
+
+    if mode == "cut":
+        team = sandbox.configure([], owns=["app", pattern])
+    sandbox.cut(team, "revision")
+    folder = Path(team.wo("revision")["tree"])
+    if mode == "widen":
+        team = sandbox.configure([pattern])
+        cl.widen_request_folder(team, team.wo("revision"), cl.jj_config(team))
+    assert expected in sandbox.jj(team, folder, "sparse", "list").splitlines()
+    assert expected in team.wo("revision")["paths"]
+
+
+@pytest.mark.parametrize(
+    ("owns", "lib_owns", "path"),
+    [
+        pytest.param(["app"], ["lib", "shared/*.txt"], "shared/new.txt", id="dependency"),
+        pytest.param(["app", "extra/*.txt"], ["lib"], "extra/new.txt", id="own"),
+    ],
+)
+def test_move_zone_widens_to_paths_at_new_base(sandbox, owns, lib_owns, path):
+    team = sandbox.configure([], owns=owns, lib_owns=lib_owns)
+    sandbox.cut(team, "seed")
+    zone = team.root / "zwt/app"
+    assert set(sandbox.jj(team, zone, "sparse", "list").splitlines()) == {"app", "lib"}
+    env = dict(os.environ, GIT_INDEX_FILE=str(sandbox.repo.parent / "main-index"))
+
+    def git(*args, input=None):
+        return subprocess.run(["git", *args], cwd=sandbox.repo, env=env, input=input,
+                              check=True, capture_output=True, text=True).stdout.strip()
+
+    git("read-tree", "main")
+    blob = git("hash-object", "-w", "--stdin", input="new\n")
+    git("update-index", "--add", "--cacheinfo", f"100644,{blob},{path}")
+    tree = git("write-tree")
+    commit = git("commit-tree", tree, "-p", "main", "-m", "base adds file")
+    git("update-ref", "refs/heads/main", commit)
+    sandbox.jj(team, sandbox.repo, "git", "import")
+    assert not (sandbox.repo / path).exists()
+
+    cl.move_zones_onto(team, "main", ["app"], cl.jj_config(team))
+    assert path in sandbox.jj(team, zone, "sparse", "list").splitlines()
+    assert (zone / path).is_file()
 
 
 @pytest.mark.parametrize(

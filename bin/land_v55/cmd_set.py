@@ -6,10 +6,11 @@ host: object  # bin/codeteam-land's namespace, set by land_v55.bind before this 
 def cmd_set(team, a):
     """Name a landing set, whose members' changes compile only together (SPEC v5.5 §17 step 1), in SETS_FILE:
     {NAME: {"members": [{"zone", "wo"}, ...] in landing order, "named": <time>, "g4": {}}}; naming NAME again
-    replaces it, and --end removes it. At least two members, as ZONE:WO, in distinct v5.5 zones, each in no other
-    set, since a zone is in one set at a time; exit 2 (argument error) otherwise. Naming restamps each member whose
-    request folder is already cut (restamp_set_member: the set, its partners, merge_parents and the partners' paths),
-    never moving the folder: its next join puts it on the partner merge."""
+    replaces it, and --end ends it (end_set). At least two members, as ZONE:WO, in distinct v5.5 zones, each in no
+    other set, since a zone is in one set at a time; exit 2 (argument error) otherwise. Naming restamps the live
+    request records in the member zones, those not landed, retired, joined or held (restamp_set_member: the set, its
+    partners, merge_parents and the partners' paths), skipping one that vanishes or is torn as it is read, and never
+    moves a folder: its next join puts it on the partner merge."""
     host.require_v55("set", team)
     path = team.dir / host.SETS_FILE
     sets = host.json.loads(path.read_text()) if path.exists() else {}
@@ -18,23 +19,25 @@ def cmd_set(team, a):
             host.die(f"set {a.name} --end takes no members", host.CONFLICT)
         if a.name not in sets:
             host.die(f"set {a.name}: no such set", host.CONFLICT)
-        del sets[a.name]
-        host.save_record(path, sets)
-        print(f"set {a.name}: ended")
+        host.end_set(team, a.name)
         return
     members = [_member(arg) for arg in a.members]
     _check_zones(team, a.name, [member["zone"] for member in members], sets)
     sets[a.name] = {"members": members, "named": host.now(), "g4": {}}
     host.save_record(path, sets)
     print(f"set {a.name}: {' '.join(a.members)}")
-    _restamp(team, a.name, members)
+    _restamp(team, a.name, {member["zone"] for member in members})
 
 
-def _restamp(team: Team, name: str, members: list[dict]) -> None:
-    """Restamp each member that has a request folder's record (restamp_set_member), one line for each record it
-    changes; the folder itself stays where it is until its lead joins."""
-    records = [team.wo(member["wo"]) for member in members if team.wo_file(member["wo"]).exists()]
-    records = [rec for rec in records if "workspace" in rec]
+def _restamp(team: Team, name: str, zones: set[str]) -> None:
+    """Restamp the live request records in the member zones (restamp_set_member): each record under wo/*.json, but
+    the landed and retired ones, that has a "workspace" and is neither joined nor held. A record that vanishes or is
+    torn as it is read (joined or retired since the glob, or being written) is skipped. One line for each record it
+    changes. The folder itself stays where it is until its lead joins."""
+    records = [_read_record(f) for f in sorted((team.dir / "wo").glob("*.json"))
+               if not f.name.endswith((".landed.json", ".retired.json"))]
+    records = [rec for rec in records if rec is not None
+               and rec.get("zone") in zones and "workspace" in rec and not rec.get("joined") and not rec.get("held")]
     if not records:
         return
     cfg = host.jj_config(team)
@@ -42,6 +45,14 @@ def _restamp(team: Team, name: str, members: list[dict]) -> None:
         for rec in records:
             if host.restamp_set_member(team, rec, cfg):
                 print(f"set {name}: {rec['wo']} restamped; it goes on the partner merge at its next join")
+
+
+def _read_record(f: Path) -> dict | None:
+    """The request record at f, or None when it is gone (joined or retired since the glob) or torn (being written)."""
+    try:
+        return host.json.loads(f.read_text())
+    except (FileNotFoundError, ValueError):
+        return None
 
 
 def _member(arg: str) -> dict:

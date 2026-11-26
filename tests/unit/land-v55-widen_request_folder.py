@@ -12,7 +12,7 @@ cl = importlib.import_module("land-v55-setup").load_entry("cl_widen_request_fold
 
 @pytest.fixture
 def setup(monkeypatch):
-    rec = {"zone": "app", "tree": "/request/tree", "paths": ["app", "README.md"]}
+    rec = {"zone": "app", "tree": "/request/tree", "workspace": "rwt-ticket", "paths": ["app", "README.md"]}
     team = SimpleNamespace(save_wo=Mock(), manifest=None)
     target = Mock(return_value=["app", "README.md", "temperare.toml"])
     calls = []
@@ -42,7 +42,7 @@ def test_missing_root_file_is_added_and_record_saved(setup):
 
     assert added == ("temperare.toml",)
     assert sparse_sets(setup) == [(["sparse", "set", "--add", "temperare.toml"], "/request/tree", sentinel.cfg)]
-    setup.target.assert_called_once_with(setup.team, "app", ["app", "README.md"])
+    setup.target.assert_called_once_with(setup.team, "app", ["app", "README.md"], at="rwt-ticket@")
     assert setup.rec["paths"] == ["app", "README.md", "temperare.toml"]
     setup.team.save_wo.assert_called_once_with(setup.rec)
 

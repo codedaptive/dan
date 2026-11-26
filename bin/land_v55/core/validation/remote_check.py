@@ -1,7 +1,8 @@
 # remote_check: runs in bin/codeteam-land's namespace, loaded by land_v55/core.
 # ---------------------------------------------------------------- Stage 6 validation in a permanent clone
 #
-# [land.alphallm] host, path, suite and toolchain select a remote tier; [land.validate] selects a local tier.
+# [land.alphallm] host, path, suite and toolchain select a remote tier, with shell, distro and toolchain_fp for one
+# reached through WSL (tier_host); [land.validate] selects a local tier.
 # Push the commit into refs/codeteam/check/<first 12 hash characters> and run land-check there. Stage 6 records per-test outcomes
 # in validation-results.jsonl; migrate check keeps its own results.jsonl rows.
 

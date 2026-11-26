@@ -12,11 +12,11 @@ def finish_ended_folders(team: Team) -> None:
     records) is left, its record live, named on one line, whether or not it has commits of its own. A folder with no
     commit of its own and no uncommitted change is removed and its record retired as "abandoned". A removal jj, the
     tool or the file system refuses leaves the folder, named on one line, and the pass goes on. Sends no message.
-    Live v5.5 records only, never a joined, landing set member's or held one."""
+    Live v5.5 records only, never a joined or held one, nor one carrying the set keys of a landing set still open."""
     limit = float(team.c("idle_hours", 6)) * 3600
     cfg = None
     for f in (team.dir / "wo").glob("*.json"):
-        rec = _finish_ended_folders_record(f)
+        rec = _finish_ended_folders_record(team, f)
         if rec is None:
             continue
         cfg = cfg or jj_config(team)
@@ -31,17 +31,21 @@ def finish_ended_folders(team: Team) -> None:
             print(f"kept {rec['wo']}: exit {ex.code}")
 
 
-def _finish_ended_folders_record(f):
+def _finish_ended_folders_record(team, f):
     """The live request folder record in `f` that may be finished, or None (also when it vanishes or is torn as it
-    is read: retired or being written)."""
+    is read: retired or being written). A record carrying v55_set waits while its zone's set is that set and open."""
     if f.name.endswith((".landed.json", ".retired.json")):
         return None
     try:
         rec = json.loads(f.read_text())
     except (FileNotFoundError, ValueError):
         return None
-    if "workspace" not in rec or any(rec.get(k) for k in ("joined", "v55_set", "held")):
+    if "workspace" not in rec or any(rec.get(k) for k in ("joined", "held")):
         return None
+    if rec.get("v55_set"):
+        landing_set = zone_set(team, rec["zone"])
+        if landing_set and landing_set["name"] == rec["v55_set"] and not set_published(team, landing_set):
+            return None
     return rec if Path(rec["tree"]).is_dir() else None
 
 
@@ -54,7 +58,9 @@ def _finish_ended_folders_finish(team, rec, cfg):
     dirty = uncommitted(rec, except_records=True)
     # --ignore-working-copy: a snapshot would rewrite the working-copy change of a folder this pass may keep and
     # auto-track its new files; @- is the same either way, and the git read above already saw the uncommitted edits.
-    own = codeteam_jj._jj(["--ignore-working-copy", "log", "--no-graph", "-r", f"{rec['bookmark']}..@-",
+    # A folder cut in an ended set sits on its partner merge: merge_parents' commits are not its own.
+    since = "|".join([rec["bookmark"], *rec.get("merge_parents", [])])
+    own = codeteam_jj._jj(["--ignore-working-copy", "log", "--no-graph", "-r", f"({since})..@-",
                            "-T", "commit_id"], rec["tree"], cfg, None).stdout.strip()
     if own and dirty:
         print(f"kept {rec['wo']}: commits and uncommitted changes")

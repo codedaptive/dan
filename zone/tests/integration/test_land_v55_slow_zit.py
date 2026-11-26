@@ -85,7 +85,7 @@ def _assert_flag_and_notifications(box, capture, commit):
         f"rule change. Land it in the zone's next squash, codeteam-land {box.manifest} squash app "
         "--fixes slow#1, whose publish closes the follow-up. Nothing is held.",
         "NOTE|orc|SLOW TESTS zit zone/app: G4 tests ran 16.0 min of run time (waits excluded, "
-        "steps side by side counted once; R-26 limit 15); slowest: tests app (app) 16.0 min; "
+        "steps side by side counted once; R-35 limit 15); slowest: tests app (app) 16.0 min; "
         "follow-up slow#1 opened for zone app; a flag, not a hold.",
     ])
 

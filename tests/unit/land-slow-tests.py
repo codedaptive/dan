@@ -308,7 +308,7 @@ def test_recheck_unrecorded_stage2_sends_only_load_note():
             row, result, apply, complete = run_recheck(team, "PASS")
         assert result["slow_tests"] == flag()
         opened.assert_not_called()
-        team.notify.assert_called_once_with("Orchestrator", "NOTE", "SLOW TESTS w1 recheck at M abcdefghij: Stage 5 tests ran 16.0 min of run time (waits excluded, steps side by side counted once; R-26 limit 15); slowest: tests cli (bin) 10.0 min, unit tests (tests/unit) 6.0 min; load, not a follow-up: no work order it covers had Stage 2 tests over 15 min (w1 Stage 2 not recorded); a flag, not a hold.")
+        team.notify.assert_called_once_with("Orchestrator", "NOTE", "SLOW TESTS w1 recheck at M abcdefghij: Stage 5 tests ran 16.0 min of run time (waits excluded, steps side by side counted once; R-35 limit 15); slowest: tests cli (bin) 10.0 min, unit tests (tests/unit) 6.0 min; load, not a follow-up: no work order it covers had Stage 2 tests over 15 min (w1 Stage 2 not recorded); a flag, not a hold.")
         complete.assert_called_once_with(team, row, "NOW")
 
 

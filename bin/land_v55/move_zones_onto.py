@@ -21,7 +21,10 @@ def move_zones_onto(team: Team, base: str, zones: list[str], cfg: Path, publishe
     omit, and a put-off zone with no folder, leave the record. Which zones have a folder is decided once, by the
     snapshot taken before the moves. The record is read through moves_record, so one that is missing or not a JSON
     object counts as empty and is replaced, or removed when nothing is kept. Each zone's squash out and its approval
-    (by zone, or an old-form approval at the squash's commit before the move) are read before the moves."""
+    (by zone, or an old-form approval at the squash's commit before the move) are read before the moves. A moved
+    zone's folder is widened, best effort, to its zone's paths at the new base (under history "mr", on team.repo's
+    disk; widen_zone_folder), so a file a dep
+    or root_files entry gained there is in the folder."""
     path = team.dir / host.MOVES_FILE
     previous = host.moves_record(path)
     folders = {z: team.root / "zwt" / z for z in zones if (team.root / "zwt" / z).is_dir()}
@@ -44,6 +47,8 @@ def move_zones_onto(team: Team, base: str, zones: list[str], cfg: Path, publishe
             value = _kept_value(team, key, move, previous.get(zone), mark, report)
             if value:
                 kept[zone] = value
+            if move.status == "moved":
+                host.widen_zone_folder(team, zone, folders[zone], cfg)
     if kept:
         host.save_record(path, kept)
     else:

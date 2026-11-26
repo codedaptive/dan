@@ -1,7 +1,8 @@
 # stamp_docs: runs in bin/codeteam-land's namespace, loaded by land_v55/core.
 
 def stamp_docs(team: Team, h: str, base: str) -> str | None:
-    """Submit one durable stamp from proven integration, without waiting for checks, review or landing."""
+    """Submit one durable stamp from proven integration, without waiting for checks, review or landing. This is the
+    v5.4 promotion path; v5.5 stamps at G8 through stamp_after_publish."""
     if not (team.cfg.get("docs") or {}).get("enabled"):
         return None
     known = stamp_name(team, h)

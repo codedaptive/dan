@@ -19,6 +19,7 @@ def setup(tmp_path, monkeypatch):
                          JjError=cl.codeteam_jj.JjError, move_zones=Mock())
     monkeypatch.setattr(cl, "codeteam_jj", jj)
     monkeypatch.setattr(cl, "approved_commit", Mock(return_value="approved"))
+    monkeypatch.setattr(cl, "widen_zone_folder", Mock())  # a moved folder's widen is not under test here
     return team, jj
 
 

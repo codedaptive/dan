@@ -75,6 +75,7 @@ def test_batch_publication_preserves_other_approval_of_member_zone(tmp_path, mon
     monkeypatch.setattr(cl, "recorded_positions", Mock(return_value={"refs/heads/main": "BASE"}))
     monkeypatch.setattr(cl, "record_positions", Mock())
     monkeypatch.setattr(cl, "publish_landing", Mock())
+    monkeypatch.setattr(cl, "move_live_checkout", Mock())
 
     cl.publish_batch(team, rec, tmp_path, tmp_path)
 

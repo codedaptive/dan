@@ -96,7 +96,7 @@ def test_publish_landing(team, tmp_path, monkeypatch, change):
                                 "reason": "code-wrong", "time": "2026-11-24"}) + "\n")
     monkeypatch.setattr(cl.codeteam_jj, "publish", Mock(return_value="target"))
     monkeypatch.setattr(cl, "recorded_positions", Mock(return_value={"refs/heads/main": "base"}))
-    for name in ("record_positions", "mark_approval_published", "ask_review", "move_zones_onto"):
+    for name in ("record_positions", "mark_approval_published", "ask_review", "move_zones_onto", "move_live_checkout"):
         monkeypatch.setattr(cl, name, Mock())
     monkeypatch.setattr(cl, "reach", Mock(return_value=[]))
     monkeypatch.setattr(cl, "v55_zones", lambda team: ["land"])

@@ -4,7 +4,7 @@ def cmd_finding_drop(team, a):
     """Drop an open finding (or a slow-tests follow-up, slow#N), and withdraw the finding's FIX-FORWARD requests
     whose turn v2 has not run yet."""
     if re.fullmatch(r"slow#\d+", a.id):
-        # R-26: a slow-tests follow-up judged not real is dropped like a finding, in slow-tests.json (D476).
+        # R-35: a slow-tests follow-up judged not real is dropped like a finding, in slow-tests.json (D476).
         with FindingsLock(team):
             items = drop_slow(load_slow_tests(team), a.id, a.reason, os.environ.get("CODETEAM_SESSION", "?"), now())
             if items is None:
