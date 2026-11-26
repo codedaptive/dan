@@ -7,6 +7,12 @@ Designer-CodeteamJJ, 2026-11-20, for milestone codeteam-jj 8 (Bob, 2026-11-20, c
 holds for SPEC-deck-look's left-column row (:48), which ends "then one `halted` box": the column goes on with the
 milestones panel (SPEC-deck-milestones-2026-11-19.md), then this one, so it ends halted, milestones, tokens saved.
 
+The deck runs no `du` (creator #17656, 2026-11-25): the web deck's repeated scans loaded the machine and gave
+wrong sizes, since `du` does not see the space macOS frees on demand. Two items of SPEC-deck-look change:
+- Item 8 (:123-126) becomes **DISK**: the volume's free space (`codeteam_disk_free`), one body row. There are no
+  per-team bars, worktree or build-folder sizes, scan age or salmon worktree.
+- `d disk now` leaves item 10's key line (:128).
+
 ## The ruling
 "ts, tm and mr are each getting a graft-style tokens-saved line in the agent's context, with an off switch in the
 tool's user configuration. Each also appends one line per answer to ~/.local/state/<tool>/savings.jsonl (time,
