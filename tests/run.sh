@@ -1298,5 +1298,8 @@ step "zone guard self-test (tests/runtime/tests/zone-guard.sh, on the fake lane_
 check "zone-guard.sh asked lane_walls nothing its table lacks (a miss gets the refusing answer, a verdict the table never gave)" "[ ! -s '$FZS/walls-miss.log' ]"
 rm -rf "$FZ"
 CF="$(cd "$(dirname "$CT")/.." && pwd)/tests/runtime/tests/codegraph-first.sh"
-check "a code-symbol rg/grep asks CodeGraph first (tests/runtime/tests/codegraph-first.sh)" "bash '$CF' >/dev/null 2>&1"
+# hooks' next codegraph-first.sh runs its cases only in the integration group (this tree's reads no group), so the group is set on its command;
+# the check fails on a failing case and on a summary with no passes (its cases skipped).
+cf_cases() { local out rc; out=$(CODETEAM_TEST_GROUP=integration bash "$CF" 2>&1); rc=$?; printf '%s\n' "$out"; [ "$rc" = 0 ] && [[ "$out" =~ "== codegraph-first: "[1-9][0-9]*" passed, 0 failed" ]]; }
+check "a code-symbol rg/grep asks CodeGraph first (tests/runtime/tests/codegraph-first.sh)" "cf_cases"
 run_end
