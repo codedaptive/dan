@@ -6,6 +6,7 @@ from zone_tool._key_env import _key_env
 from zone_tool._key_parts import _key_parts
 from zone_tool._zone_dir import _zone_dir
 from zone_tool.guards_write_back import guards_write_back
+from zone_tool.key_short import key_short
 from zone_tool.read_record import read_record
 from zone_tool.run_check import run_check
 from zone_tool.whole_rerun_clears import whole_rerun_clears
@@ -28,8 +29,9 @@ from zone_tool.whole_rerun_clears import whole_rerun_clears
 #      wider DIR, or every test file the failure named deleted (whole_rerun_clears, lane_whole_unlocked). A FAIL
 #      with no failure line names every existing path among the words of its last lines and its failing_files. A
 #      FAIL that names no existing path under DIR does not lock, since no exact clearing command can be printed.
-#   3. a request worktree gets ZONE_WHOLE_BUDGET (default 4) whole runs per DIR; past that, refused. The coordinator
-#      can grant more with `zone-tool grant <worktree> <key...> --reason TEXT` (logged).
+#   3. a request worktree gets ZONE_WHOLE_BUDGET (default 4) whole runs per key (its DIR, owns= where the repo has no
+#      makefile, and group/env words); past that, refused. The coordinator can grant more with
+#      `zone-tool grant <worktree> <DIR> [group/test-group/env words] --reason TEXT` (logged in the guard file).
 
 
 def guard_run(root, key, tree_hash, joined):
@@ -80,7 +82,7 @@ def guard_run(root, key, tree_hash, joined):
                     "  edit. Batch your changes, keep the type-check (`make zone-check`) clean, and run only the tests your change touches",
                     "  (a filter; `codegraph affected <files> -p <worktree>` names them). If the whole zone really must",
                     "  run again, return to your coordinator with the records: it can grant one more with",
-                    f"  zone-tool grant {root} '{key}' --reason <why>",
+                    f"  zone-tool grant {root} {key_short(key)} --reason <why>",
                 ]))
             g["whole"][key] = used + 1
             guards_write_back(root, g)
