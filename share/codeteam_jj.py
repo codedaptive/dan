@@ -29,7 +29,7 @@ jj_env = _jj_env_module.jj_env
 
 JJ = "/opt/homebrew/bin/jj"
 # git is called for what jj has no command for: the repository's merge attributes (check-attr), and under mr the refs,
-# commits, diffs, branches, worktrees and sparse list that mr has no verb to read.
+# commits, diffs, branches, worktrees, sparse list and file lists that mr has no verb to read.
 GIT = "/opt/homebrew/bin/git"
 MIN_VERSION = (0, 47, 1)
 # The installed Mortar; its --json answers are what codeteam_mr reads.
@@ -105,7 +105,8 @@ def _take(file_name, names):
 # Listed in load order: a class, and a function annotated with one, loads after the names it uses as it is made.
 for _stem, _names in (
         ("manifest", "codeteam_jj_manifest"), ("history", "codeteam_jj_history"),
-        ("folders_open", "FoldersOpen"), ("sparse_list", "sparse_list"), ("fix_diff", "fix_diff"),
+        ("folders_open", "FoldersOpen"), ("sparse_list", "sparse_list"), ("file_list", "file_list"),
+        ("fix_diff", "fix_diff"),
         ("current_commit", "current_commit"), ("fix_folder", "fix_folder"), ("run", "_run"), ("jj", "_jj"),
         ("git", "_git"), ("mr_commit", "_squash_by_change _mr_commit"), ("require_version", "require_version"), ("setup_repo", "setup_repo"),
         ("exclusive", "_exclusive"), ("try_exclusive", "_try_exclusive"), ("jj_dir", "_jj_dir"),
