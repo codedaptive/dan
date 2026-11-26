@@ -33,6 +33,8 @@ def cmd_status(team, rt, a):
             notes.append(f"TYPING {int((now - rec['draft_since']) / 60)}m (mail held)")
         if status != "absent" and rec.get("view_since"):
             notes.append(f"SHOWS {rec.get('view')}'s VIEW {int((now - rec['view_since']) / 60)}m (mail held)")
+        if rec.get("restart_pending"):
+            notes.append("restart pending")
         if rec.get("api_error"):
             notes.append(f"API ERROR: {rec['api_error'][:60]}")
         # A ride-along is delivered only with a real message, so it is not counted as waiting.

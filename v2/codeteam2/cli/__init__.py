@@ -12,6 +12,8 @@
     codeteam2 launch <manifest> <name...>   start sessions now, one at a time (the loop also starts them for mail)
     codeteam2 sleep <manifest> <name>       end a session (/exit) when it is idle; one with background work is left running unless --force
                                             (one the loop restarted in the last 5 minutes is refused, even with --force)
+    codeteam2 restart-when-safe <manifest> <name...|all>   mark sessions for a fresh restart: the loop ends each once it is idle
+                                            with no queued mail and no background work (all skips designers)
     codeteam2 status <manifest>             every session's real state and its mail
     codeteam2 lists <manifest> [--milestones]   the task lists' exception lines; --milestones adds the milestone summary
     codeteam2 tail <manifest>               follow the team's messages live
@@ -35,6 +37,7 @@ from .cmd_ensure_loop import cmd_ensure_loop  # noqa: F401
 from .cmd_halt import cmd_halt  # noqa: F401
 from .cmd_launch import cmd_launch  # noqa: F401
 from .cmd_lists import cmd_lists  # noqa: F401
+from .cmd_restart_when_safe import cmd_restart_when_safe  # noqa: F401
 from .cmd_run import cmd_run  # noqa: F401
 from .cmd_say import TYPES, cmd_say  # noqa: F401
 from .cmd_sleep import cmd_sleep  # noqa: F401

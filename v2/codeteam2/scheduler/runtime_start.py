@@ -50,6 +50,8 @@ def start(self, s: Session, st, resume=False) -> bool:
                "last_mids": [],
                # A stop from before this start that no tick saw end must not answer a later exit dialog.
                "stopping_at": None, "stop_reason": None,
+               # A start writes a fresh launch script, which is what a restart mark asks for.
+               "restart_pending": None,
                "startup_mids": [m["id"] for m in mail],
                # Completed turns are counted per terminal; a larger count proves the first turn ran.
                "start_completion": st.get(s.key, {}).get("completion_seq") or 0,
