@@ -274,3 +274,71 @@ def opened_tmp_writes(repo, monkeypatch):
 
     monkeypatch.setattr(os, "open", recording_open)
     return opened
+
+
+@pytest.fixture
+def kind_legs(cli_repo, tmp_path):
+    """A scratch package with observable imports, executions and conftest fixtures at both levels."""
+    repo, env, tool, _ = cli_repo
+    imports, executions = tmp_path / "imports", tmp_path / "executions"
+    imports.write_text("")
+    executions.write_text("")
+    env.update(ZONE_PYTHON=os.sys.executable, PYTEST_DISABLE_PLUGIN_AUTOLOAD="1",
+               CODETEAM_KINDS_BY_NAME="1", TEST_IMPORT_LOG=str(imports), TEST_RUN_LOG=str(executions))
+    files = {
+        "pkg/tests/conftest.py": "import pytest\n@pytest.fixture\ndef outer(): return 'outer'\n",
+        "pkg/tests/integration/conftest.py": "import pytest\n@pytest.fixture\ndef inner(): return 'inner'\n",
+        "pkg/tests/plain.sh": 'echo shell >> "$TEST_RUN_LOG"\n',
+    }
+    for kind, name in (("", "n"), ("unit/", "u"), ("integration/", "i"), ("validation/", "v")):
+        rel = f"pkg/tests/{kind}test_{name}.py"
+        fixture = "outer, inner" if name == "i" else ""
+        check = "    assert (outer, inner) == ('outer', 'inner')\n" if name == "i" else ""
+        files[rel] = (
+            "import json, os\nfrom pathlib import Path\n"
+            f"with Path(os.environ['TEST_IMPORT_LOG']).open('a') as log: log.write(json.dumps([{rel!r}, os.environ.get('GROUP')]) + '\\n')\n"
+            f"def test_{name}({fixture}):\n"
+            f"    with Path(os.environ['TEST_RUN_LOG']).open('a') as log: log.write({name!r} + '\\n')\n"
+            + check
+        )
+    for rel, text in files.items():
+        path = repo / rel
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text)
+    return repo, env, tool, imports, executions
+
+
+@pytest.fixture
+def duration_failure(cli_repo):
+    """A failing pytest leg with enough durations to push its assertion out of an unfiltered tail."""
+    repo, env, tool, _ = cli_repo
+    env.update(ZONE_PYTHON=os.sys.executable, PYTEST_DISABLE_PLUGIN_AUTOLOAD="1")
+    (repo / "test_many.py").write_text(
+        "import pytest\n@pytest.mark.parametrize('n', range(101))\n"
+        "def test_many(n):\n    assert n != 100, 'DISTINCT_FAILURE_TOKEN'\n"
+    )
+    return repo, tool
+
+
+@pytest.fixture
+def nested_kind_legs(cli_repo, tmp_path, request):
+    """Nested integration tests beside unit tests, optionally with an unnamed test."""
+    repo, env, tool, _ = cli_repo
+    imports, executions = tmp_path / "imports", tmp_path / "executions"
+    imports.write_text("")
+    executions.write_text("")
+    env.update(ZONE_PYTHON=os.sys.executable, PYTEST_DISABLE_PLUGIN_AUTOLOAD="1", CODETEAM_KINDS_BY_NAME="1",
+               CODETEAM_TEST_GROUP="integration", GROUP="integration", TEST_IMPORT_LOG=str(imports),
+               TEST_RUN_LOG=str(executions))
+    files = ["pkg/tests/unit/test_u.py", "pkg/tests/unit/integration/test_i2.py"]
+    if request.param:
+        files.append("pkg/tests/test_n.py")
+    for rel in files:
+        path = repo / rel
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(
+            "import json, os\nfrom pathlib import Path\n"
+            f"with Path(os.environ['TEST_IMPORT_LOG']).open('a') as log: log.write(json.dumps([{rel!r}, os.environ.get('GROUP')]) + '\\n')\n"
+            f"def test_case():\n    with Path(os.environ['TEST_RUN_LOG']).open('a') as log: log.write({rel!r} + '\\n')\n"
+        )
+    return repo, tool, imports, executions

@@ -85,10 +85,13 @@ zone-test:
 # queues the run in that class instead.
 # --scope: the record stands until something DIR's tests can touch changes (Bob, 2026-11-01).
 # The default ZONE_TEST_ONE_CMD runs the repo's test-one: the repo Makefile's, or zone.mk's own (below)
-# in a repo with none; a team may set ZONE_TEST_ONE_CMD instead.
+# in a repo with none; a team may set ZONE_TEST_ONE_CMD instead. A DIR of placeholder files only, outside any
+# package, runs neither: zone-tool test records NO TESTS (placeholder_only).
 # SWIFT_TEST_ARGS, CARGO_TEST_ARGS and PYTEST_ARGS reach a repo Makefile's test-one (moot's
 # moot-test reads PYTEST_ARGS), and all three key the record. Of the three, zone.mk's own test-one narrows
-# its run by PYTEST_ARGS only, in zone-tool test-one's environment: its words join each pytest command before the test paths, and with
+# its run by PYTEST_ARGS only, in zone-tool test-one's environment: words naming pytest files make the run one pytest
+# call over those files (one process per folder when two share a basename; INTERFACE.md), and a named file of another
+# group than the run's is refused (exit 2); otherwise its words join each pytest command before the test paths, and with
 # them DIR's scripts and .sh files do not run (a filter names pytest tests). Exported PYTEST_ADDOPTS reaches zone.mk's
 # pytest as command-line options, not the scripts' environment; a repo Makefile controls whether it reaches pytest there. Keying it distinguishes
 # narrowed runs subject to the collision limits below.
@@ -148,7 +151,7 @@ zone-test-status:
 # then this rule is not defined and the repo's own test-one is the only one.
 # zone-tool test-one runs pytest and the tests/*.sh of DIR, from the root, and the scripts in
 # tests/unit, tests/integration and tests/validation (the repo's, and DIR's own tests/<kind>) as the landing tool
-# does, each in its own group. A non-blank PYTEST_ARGS (see zone-test-one above) limits the run to the pytest legs and adds its words to pytest. DIR=. (or any DIR
+# does, each in its own group. A non-blank PYTEST_ARGS (see zone-test-one above) limits the run to the pytest legs and adds its words to pytest, or, when it names pytest files, to one pytest call over those files in the run's group (one process per folder when two share a basename; a named file of another group refuses the run; INTERFACE.md). DIR=. (or any DIR
 # that resolves to the root, such as ./) means the lane's owned paths (CODETEAM_OWNS, colon-separated): in a repo shared by several lanes a
 # lane's zone path is `.`, so a zone-test of `.` must run only the paths that lane owns, not
 # every lane's tests. With CODETEAM_OWNS empty zone-tool refuses rather than pass on no

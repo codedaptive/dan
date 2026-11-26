@@ -27,7 +27,8 @@ def cmd_ledger(args):
         for r in rows:
             if r[0] == rest[0]:
                 r[1] = rest[1]
-                if len(rest) == 3:
+                # A tree of `-` adds nothing: the column stays as it is.
+                if len(rest) == 3 and rest[2] != "-":
                     # Every worktree cut for the request accumulates here (leads, rework
                     # leads, gauntlet sides): push-up removes them all once it is accepted.
                     have = [w for w in r[2].split(",") if w and w != "-"]

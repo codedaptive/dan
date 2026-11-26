@@ -75,10 +75,12 @@ def test_pytest_command_and_pythonpath_follow_switch(zt, kinds_tree, monkeypatch
     cmd, env = next(call for call in calls if call[0][0] == 'fixed-python')
     if switch is not None and switch.strip() == '1':
         assert cmd == ['fixed-python', '-m', 'pytest', '-q', '-p', 'no:cacheprovider',
+                       '--durations=0', '--durations-min=0', '--rootdir=.',
                        '-p', 'codeteam_kinds_pytest', f'--codeteam-kind={group}', 'pkg']
         assert env['PYTHONPATH'] == str(ROOT / 'share') + (os.pathsep + inherited if inherited is not None else '')
     else:
-        assert cmd == ['fixed-python', '-m', 'pytest', '-q', '-p', 'no:cacheprovider', 'pkg']
+        assert cmd == ['fixed-python', '-m', 'pytest', '-q', '-p', 'no:cacheprovider',
+                       '--durations=0', '--durations-min=0', '--rootdir=.', 'pkg']
         assert env.get('PYTHONPATH') == inherited
 
 
