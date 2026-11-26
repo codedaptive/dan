@@ -6,7 +6,9 @@ host: object  # bin/codeteam-land's namespace, set by land_v55.bind before this 
 def wo_cut_folder(team: Team, zone: str, wo: str, paths: list[str] | None) -> Path:
     """A request folder from the zone's folder, and its record. It starts with an APFS clone (clonefile) of whichever
     of the zone folder's DerivedData and cargo-target exist, so that build output takes no new space until written;
-    where the volume cannot clone, it starts without them. No index at creation (the index is seeded lazily:
+    where the volume cannot clone, it starts without them. After a clone, the files unchanged from the zone folder take
+    its mtimes, so, where the zone folder's build is current, the cloned build output is no longer older than them
+    (slow#31 cause 2); other causes can still rebuild crates. No index at creation (the index is seeded lazily:
     SPEC §3); the manifest's [land] prepare runs in it. While the zone's landing set (zone_set) is open, every request
     cut in the zone is cut on a merge of the zone with each partner zone's newest commit (§17 step 2), holding the
     partners' paths too, its record taking set_member_keys; a named member's request cut before its set was named gets

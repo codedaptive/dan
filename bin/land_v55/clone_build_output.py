@@ -12,15 +12,22 @@ def clone_build_output(zone_folder: Path, folder: Path) -> None:
 
     clonefile never copies: it fails across volumes or where the volume cannot clone, which `cp -c` would answer with
     a full copy (man cp). So a folder's build output takes no new space until written, or the folder starts without
-    it. A clone that fails is removed, quietly; without libc's clonefile nothing is cloned.
+    it. A clone that fails is removed, quietly; without libc's clonefile nothing is cloned. When a clone succeeds,
+    byte-identical files in folder (outside the build-output, VCS and node_modules folders source_mtimes skips) then
+    take zone_folder's mtimes, so where zone_folder's own build is current, the cloned output is not older than them.
     """
     try:
         clonefile = host.ctypes.CDLL(None, use_errno=True).clonefile
     except (OSError, AttributeError):
         return
+    cloned = False
     for name in CLONED_DIRS:
         src, dst = zone_folder / name, folder / name
         if not src.is_dir() or dst.exists():
             continue
         if clonefile(host.os.fsencode(str(src)), host.os.fsencode(str(dst)), 0) == -1:
             host.shutil.rmtree(dst, ignore_errors=True)  # dst was absent before: whatever is there the clone made
+        else:
+            cloned = True
+    if cloned:
+        host.source_mtimes(zone_folder, folder)

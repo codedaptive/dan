@@ -253,6 +253,7 @@ from codeteam_file_test_rows import file_test_rows
 from codeteam_validation_log import validation_log
 from codeteam_doc_fix_reviewer import doc_fix_reviewer
 from codeteam_doc_fix_refusal import doc_fix_refusal
+from codeteam_source_mtimes import source_mtimes
 from codeteam_move_doc_fix_tip import move_doc_fix_tip
 from codeteam_doc_fix_message import doc_fix_message
 from codeteam_pid_alive import pid_alive
