@@ -1,6 +1,7 @@
 """Puts the repo's share/ on sys.path once, so the pytest files here import share modules by name, and gives the
-shared lane's tests six fixtures: `mr_sandbox`, an isolated team
-under history "mr" with a builder for its git repository; `jj_sandbox`, an empty repo folder for real jj with an
+shared lane's tests eight fixtures: `mr_seeds`, the session's builder of seed git repositories; `mr_sandbox`, an
+isolated team under history "mr" with a builder for its git repository; `mr_module_sandbox`, the same team held for a
+whole module; `jj_sandbox`, an empty repo folder for real jj with an
 isolated jj and git configuration; `seen_changes_workspace`, a sparse colocated jj workspace in a cleared environment
 with a fresh `jj_seen_changes`; `commit_of_case`, a builder for one `commit_of` case's folder, config and fake
 process runner; `real_jj_sandbox`, the validation module's real jj/Git sandbox under the team root; and
@@ -10,13 +11,15 @@ No fixture here is autouse and there are no hooks: this folder also holds other 
 here run as `python3 FILE`, never load this file, and set up their own imports.
 
 Longer than 150 lines because it is this folder's one setup file (small-files rule 4): every fixture the folder's
-pytest files share lives here.
+pytest files share lives here, and so does their helper `mr_team`: this lane's files here are conftest.py and
+test_codeteam_*.py, and a test_codeteam_*.py helper would be collected as a test file.
 """
 import importlib
 import importlib.util
 import json
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 from types import SimpleNamespace
@@ -42,50 +45,100 @@ def real_jj_tools():
     return _REAL.jj_folders, _REAL._record
 
 
+def _command(cwd, *args):
+    return subprocess.run(args, cwd=cwd, check=True, text=True, capture_output=True).stdout.strip()
+
+
+def _build_seed(seed, user, zones, branches, content, remote):
+    """Build seed/repo on main with one commit "base" holding <zone>/file for each zone, pushed to a bare seed/<remote>
+    named origin when remote is given, and the branches cut from it."""
+    repo = seed / "repo"
+    if remote:
+        _command(seed, "git", "init", "--bare", str(seed / remote))
+    _command(seed, "git", "init", "-b", "main", str(repo))
+    _command(repo, "git", "config", "user.name", user)
+    _command(repo, "git", "config", "user.email", "test@example.invalid")
+    for zone in zones:
+        (repo / zone).mkdir()
+        (repo / zone / "file").write_text(zone if content is None else content)
+    _command(repo, "git", "add", ".")
+    _command(repo, "git", "commit", "-m", "base")
+    if remote:
+        _command(repo, "git", "remote", "add", "origin", str(seed / remote))
+        _command(repo, "git", "push", "origin", "main")
+    for branch in branches:
+        _command(repo, "git", "branch", branch)
+
+
+@pytest.fixture(scope="session")
+def mr_seeds(tmp_path_factory):
+    """Return seed(user, zones, branches, content, remote) -> the folder holding repo (and the bare <remote> when
+    remote is given) as make_repo describes them, built once per session for each distinct set of arguments under git
+    config that is off (no system file, global file os.devnull), as it is in a row."""
+    built = {}
+
+    def seed(user, zones, branches, content, remote):
+        key = (user, tuple(zones), tuple(branches), content, remote)
+        if key not in built:
+            folder = tmp_path_factory.mktemp("mr-seed")
+            with pytest.MonkeyPatch.context() as patch:
+                patch.setenv("GIT_CONFIG_NOSYSTEM", "1")
+                patch.setenv("GIT_CONFIG_GLOBAL", os.devnull)
+                _build_seed(folder, user, zones, branches, content, remote)
+            built[key] = folder
+        return built[key]
+
+    return seed
+
+
+def mr_team(root, patch, seeds):
+    """Set up the team that mr_sandbox describes under root, its env set on patch, and return (config, command, mr,
+    make_repo)."""
+    for name in ("CONFIG", "STATE", "CACHE"):
+        patch.setenv(f"XDG_{name}_HOME", str(root / name.lower()))
+    patch.setenv("GIT_CONFIG_NOSYSTEM", "1")
+    patch.setenv("GIT_CONFIG_GLOBAL", os.devnull)
+    manifest = root / "team.toml"
+    manifest.write_text('[land]\nhistory = "mr"\n')
+    patch.setenv("CODETEAM_MANIFEST", str(manifest))
+    config = root / "jj.toml"
+    config.write_text('[user]\nname = "test"\n')
+
+    def mr(cwd, *args):
+        return json.loads(_command(cwd, str(Path.home() / ".local/bin/mr"), *args, "--json"))
+
+    def make_repo(user, zones, branches, content=None, remote=None):
+        seed = seeds(user, zones, branches, content, remote)
+        repo = root / "repo"
+        shutil.copytree(seed / "repo", repo, symlinks=True)
+        if remote:
+            shutil.copytree(seed / remote, root / remote, symlinks=True)
+            # The remote url is the one absolute path a seed holds.
+            _command(repo, "git", "remote", "set-url", "origin", str(root / remote))
+        return repo
+
+    return config, _command, mr, make_repo
+
+
 @pytest.fixture
-def mr_sandbox(tmp_path, monkeypatch):
+def mr_sandbox(tmp_path, monkeypatch, mr_seeds):
     """Return (config, command, mr, make_repo) for a team under history "mr" whose XDG homes stay under tmp_path and
     whose git config is off (no system file, global file os.devnull). command(cwd, *args) runs a program and returns
     its stripped stdout; mr(cwd, *args) runs `~/.local/bin/mr ... --json` and returns its parsed answer.
-    make_repo(user, zones, branches, content=None, remote=None) makes tmp_path/repo on main with one commit holding
-    <zone>/file for each zone (its text `content`, or the zone's name when None), pushed to a bare tmp_path/<remote>
-    named origin when remote is given, and the branches cut from it; it returns the repo's path."""
-    for name in ("CONFIG", "STATE", "CACHE"):
-        monkeypatch.setenv(f"XDG_{name}_HOME", str(tmp_path / name.lower()))
-    monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
-    monkeypatch.setenv("GIT_CONFIG_GLOBAL", os.devnull)
-    manifest = tmp_path / "team.toml"
-    manifest.write_text('[land]\nhistory = "mr"\n')
-    monkeypatch.setenv("CODETEAM_MANIFEST", str(manifest))
-    config = tmp_path / "jj.toml"
-    config.write_text('[user]\nname = "test"\n')
+    make_repo(user, zones, branches, content=None, remote=None) copies the session's seed for those arguments to
+    tmp_path/repo: main with one commit holding <zone>/file for each zone (its text `content`, or the zone's name when
+    None), pushed to a bare tmp_path/<remote> that origin's url names when remote is given, and the branches cut from
+    it; it returns the repo's path."""
+    return mr_team(tmp_path, monkeypatch, mr_seeds)
 
-    def command(cwd, *args):
-        return subprocess.run(args, cwd=cwd, check=True, text=True, capture_output=True).stdout.strip()
 
-    def mr(cwd, *args):
-        return json.loads(command(cwd, str(Path.home() / ".local/bin/mr"), *args, "--json"))
-
-    def make_repo(user, zones, branches, content=None, remote=None):
-        repo = tmp_path / "repo"
-        if remote:
-            command(tmp_path, "git", "init", "--bare", str(tmp_path / remote))
-        command(tmp_path, "git", "init", "-b", "main", str(repo))
-        command(repo, "git", "config", "user.name", user)
-        command(repo, "git", "config", "user.email", "test@example.invalid")
-        for zone in zones:
-            (repo / zone).mkdir()
-            (repo / zone / "file").write_text(zone if content is None else content)
-        command(repo, "git", "add", ".")
-        command(repo, "git", "commit", "-m", "base")
-        if remote:
-            command(repo, "git", "remote", "add", "origin", str(tmp_path / remote))
-            command(repo, "git", "push", "origin", "main")
-        for branch in branches:
-            command(repo, "git", "branch", branch)
-        return repo
-
-    return config, command, mr, make_repo
+@pytest.fixture(scope="module")
+def mr_module_sandbox(tmp_path_factory, mr_seeds):
+    """Yield (root, patch, (config, command, mr, make_repo)): mr_sandbox's team under one fresh root for the whole
+    module, its env held set by patch until the module's last row ends, since codeteam_jj reads it while the rows run."""
+    with pytest.MonkeyPatch.context() as patch:
+        root = tmp_path_factory.mktemp("mr-module")
+        yield root, patch, mr_team(root, patch, mr_seeds)
 
 
 @pytest.fixture
