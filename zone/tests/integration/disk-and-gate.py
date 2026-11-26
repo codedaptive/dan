@@ -26,7 +26,7 @@ def t(label, cond, detail=""):
 
 teams, q, root = W / "teams", W / "queue", W / "team-x"
 teams.mkdir(); q.mkdir(); (root / "land" / "wo").mkdir(parents=True)
-(teams / "x.toml").write_text(f'repo = "{W}"\nworktree_root = "{root}"\n')
+(teams / "x.toml").write_text(f'repo = "{W}"\nworktree_root = "{root}"\n[land]\n')
 old = time.time() - 7200
 
 
@@ -62,9 +62,11 @@ recent = tree("recent", time.time())
 busy = tree("busy", old, busy=True)
 print("== the disk sweep")
 t("nothing is removed while there is room",
-  wd.sweep_disk(teams, q, min_gb=150, idle_s=1800, free=lambda: 500, devlop=W / "none") == []
+  wd.sweep_disk(teams, q, min_gb=150, land_min_gb=150, idle_s=1800, free=lambda: 500,
+                devlop=W / "none", agents=W / "none") == []
   and (idle / "target").is_dir())
-lines = wd.sweep_disk(teams, q, min_gb=150, idle_s=1800, free=lambda: 20, devlop=W / "none")
+lines = wd.sweep_disk(teams, q, min_gb=150, land_min_gb=150, idle_s=1800, free=lambda: 20,
+                      devlop=W / "none", agents=W / "none")
 t("an idle tree's build output goes when the disk is low", not (idle / "target").exists(), lines)
 t("a tree touched within the idle time keeps it", (recent / "target").is_dir())
 t("a tree with a build queued or running keeps it", (busy / "target").is_dir())
@@ -75,6 +77,31 @@ t("the tree itself and its git stay", (idle / ".git").exists())
 time.sleep(1)
 t("the trash is emptied in the background", not any((root / ".trash").iterdir()) if (root / ".trash").exists() else True,
   list((root / ".trash").iterdir()) if (root / ".trash").exists() else "")
+
+stages = W / "restart" / "stages"
+stages.mkdir(parents=True)
+runner = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)", str(teams / "x.toml")])
+try:
+    (stages / "1.json").write_text(json.dumps({"stage": "Stage 5", "pid": runner.pid}))
+    for label, devlop in [("plain", W / "none"), ("placed copy", W)]:
+        if devlop == W:
+            placed = root / "team" / "manifest" / "x.toml"
+            placed.parent.mkdir(parents=True)
+            placed.write_text((teams / "x.toml").read_text())
+        target = root / "land" / "itest" / "target"
+        (target / "debug").mkdir(parents=True, exist_ok=True)
+        (target / "debug" / "big").write_text("x" * 1000)
+        for p in (target / "debug" / "big", target / "debug", target):
+            os.utime(p, (old, old))
+        lines = wd.sweep_disk(teams, q, min_gb=150, land_min_gb=150, idle_s=1800, free=lambda: 20,
+                              devlop=devlop, agents=W / "none")
+        trash = list((root / ".trash").glob("*-itest-target"))
+        t(f"a Stage 5 runner holds its landing clone ({label})", target.is_dir() and not trash,
+          f"manifests={[str(m) for m in wd.manifests(teams, devlop)]}, busy={wd.busy_land_clones(stages)}, "
+          f"trash={trash}, lines={lines}")
+finally:
+    runner.terminate()
+    runner.wait()
 
 print("== the gate's jobs come first")
 c = W / "queue.toml"

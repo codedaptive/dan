@@ -22,10 +22,10 @@ def sweep_disk(teams=None, q=None, min_gb=None, idle_s=None, free=None, land_min
     """When free disk is below min_gb: the build output of every work order tree with no queued or running build and
     nothing touched for idle_s is moved to its team's .trash and removed in the background, oldest tree first. Below
     land_min_gb, the landing tool's own clones (land_clones) are swept the same way, except one a live Stage 5 or 6
-    run holds (busy_land_clones). A team whose runners run another checkout's tool (runs_from) has its builds read from
-    that checkout's queue too, and its landing clones are left alone (D413). Each removal is a line in the watchdog's
-    log; nobody is messaged. When free space is unknown (free returns None) it logs one line and touches nothing.
-    Returns the lines it logged."""
+    run of the same team (by manifest name) holds (busy_land_clones). A team whose runners run another checkout's
+    tool (runs_from) has its builds read from that checkout's queue too, and its landing clones are left alone
+    (D413). Each removal is a line in the watchdog's log; nobody is messaged. When free space is unknown (free
+    returns None) it logs one line and touches nothing. Returns the lines it logged."""
     min_gb = float(os.environ.get("CODETEAM_DISK_MIN_GB", DISK_MIN_GB)) if min_gb is None else min_gb
     land_min_gb = LAND_DISK_MIN_GB if land_min_gb is None else land_min_gb
     idle_s = DISK_IDLE_S if idle_s is None else idle_s
@@ -37,6 +37,7 @@ def sweep_disk(teams=None, q=None, min_gb=None, idle_s=None, free=None, land_min
         return []
     q = Path(q or os.environ.get("CODETEAM_QUEUE_DIR") or ROOT / "run" / "queue")
     land_busy = busy_land_clones(q.parent / "restart" / "stages") if have < land_min_gb else set()
+    held = {(p if p == "*" else Path(p).stem, kind) for p, kind in land_busy}
     busy = queued_trees(q)
     found = []
     for m in manifests(teams, devlop):
@@ -51,7 +52,7 @@ def sweep_disk(teams=None, q=None, min_gb=None, idle_s=None, free=None, land_min
         trees = set()
         if have < land_min_gb and not elsewhere:
             trees |= {clone for kind, clone in land_clones(cfg, root).items()
-                      if not {(os.path.realpath(m), kind), ("*", kind)} & land_busy}
+                      if not {(m.stem, kind), ("*", kind)} & held}
         trees |= order_trees(root)
         for tree in sorted(trees):
             dirs = [tree / d for d in BUILD_DIRS if (tree / d).is_dir() and not (tree / d).is_symlink()]
