@@ -4,7 +4,7 @@ host: object  # bin/codeteam-land's namespace, set by land_v55.bind before this 
 
 
 def cmd_join(team, a):
-    """Bring a request folder's last committed change, with the tn receipts saved since (carry_receipts says how),
+    """Bring a request folder's last committed change, with the ccjin receipts saved since (carry_receipts says how),
     onto its zone (SPEC v5.5 §5.2-5.3, S-92). Exit 0 joined; 3 rebased
     onto the moved zone, so the request's tests run again first; 2 conflicted. A landing set member's request
     (set_join, §17 step 3) exits 3 when it was rebased or its folder was not on a merge with each partner zone's
