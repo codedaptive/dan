@@ -788,8 +788,13 @@ passes through, because git reads `XDG_CONFIG_HOME` too), and the same errors, w
 - `wo_cut_folder` (v5.5's `wo-cut`) calls `clone_build_output` (`bin/land_v55/clone_build_output.py`) in the new
   request folder after the jj add, then runs prepare there, before the Time Machine mark. `clone_build_output` clones
   the zone folder's `DerivedData` and `cargo-target` (those that are folders there and absent in the request folder)
-  with `clonefile(2)`, so that build output takes no new space until written. Where the volume cannot clone, or a
-  clone fails, the failed clone is removed and the folder starts without it. A failed prepare exits 1 with the
+  with `clonefile(2)`, so build output takes no new space until written. Where the volume cannot clone, or a
+  clone fails, the failed clone is removed and the folder starts without it. When at least one clone succeeds, each
+  file in the request folder that is byte-identical to the same file in the zone folder then takes the zone folder's
+  mtime (`source_mtimes`, `share/codeteam_source_mtimes.py`), so the cloned build output is not older than the
+  unchanged sources, and cargo, where the zone folder's build is current, does not rebuild unchanged crates. Files
+  under `.git`, `.jj`, `cargo-target`, `target`, `DerivedData`, `.build` and `node_modules` keep their own mtimes,
+  and files that differ keep their checkout mtime. A failed prepare exits 1 with the
   record and folder left in place;
   `codeteam-land <m> folder-remove <wo> --force` retires them. `folder-remove <wo>` with no live record also removes
   the folder of a retired record (`<wo>.retired.json`) not yet removed, and records `removed_by` and `folder_removed`
@@ -1079,6 +1084,25 @@ Without `--key`, any key counts, including a filtered run. For proof of the zone
 run's key: zone-test-one's normalized `one <DIR> ...` key, or the zone suite's empty key (`--key ""`). A passing
 filtered run alone is not proof of the whole zone's unit run.
 
+## bin/zone-tool grant: one more whole run in a request worktree
+
+Usage: `zone-tool grant <worktree> <DIR> [group=G] [test-group=G] [env:NAME=V] --reason TEXT`, or the full-key form
+`zone-tool grant <worktree> one <DIR> ... --reason TEXT` (its words start with `one`), stored as given; words starting
+`review` (`zone-tool grant <worktree> review <unit> --reason TEXT`) are stored as given too.
+
+The short form names one counted whole-run key: a key the worktree's guard file counts under `whole`. A key's short
+form is its words after `one` without its `owns=` word. The words match as a set, in any order, and DIR matches with
+or without a leading `./`. The one match gets one more whole run, stored under its full key, and a `log` row
+`{time, key, reason, by}` (`by` is `CODETEAM_SESSION`). No match exits 2 with the guard file unchanged and prints
+`counted whole-run keys:` and each counted key's short form. Several (keys differing only in `owns=` or in DIR's
+spelling) exit 2 the same way and print `name one by its full key:` and each matching full key. A damaged guard file raises, naming
+its path, before any matching.
+
+The budget: in a worktree whose path contains `/wo/` or `/requests/`, each key gets `ZONE_WHOLE_BUDGET` (default 4)
+whole runs plus its grants. Past it, `zone-tool job submit` exits 5 with
+`zone-test: REFUSED: this request worktree has used its <budget> whole runs of <DIR>.`, ending with the line
+`zone-tool grant <worktree> <short form> --reason <why>` (unquoted).
+
 ## bin/zone-tool review_findings: review findings in a request folder's guard file (SPEC-tatertot-stage4 §4.2)
 
 The guard file `<git_dir(folder)>/codeteam-test-guards.json` (`_guards_load_strict`/`_guards_save`) holds a
@@ -1124,6 +1148,9 @@ to call it on a request folder or work order tree before any command removes it 
 Every test run and every gated build (`swift`, `cargo`, `xcodebuild` through `bin/codeteam-slot`) is one job file in the
 queue folder Q. One runner (`bin/codeteam-buildq`) decides which job starts; nothing else starts a queued job.
 Design: `zone/docs/build-queue.md`; decisions 134-160 in v2/DECISIONS.md, results in v2/RESULTS.md.
+
+**sccache wrapper.** `bin/sccache-wt/sccache` (the `RUSTC_WRAPPER`) ends by running the binary named by `$CODETEAM_SCCACHE_BIN`,
+else `/opt/homebrew/bin/sccache`; it applies only to a call that reaches sccache (a non-incremental compile), not to an incremental one, which runs rustc directly. Tests set it to stand in for sccache.
 
 **Paths.** Q is `$CODETEAM_QUEUE_DIR`, else `<codeteam>/run/queue`, created 0700 because a queued or running run job holds the
 submitter's whole environment. `Q/..` is `<codeteam>/run`. The config is `$CODETEAM_QUEUE_CONF`, else `Q/../queue.toml`; it is read at
@@ -1525,11 +1552,13 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
   - **`bin/land_v55/record_tool_findings.py` `record_tool_findings(team, report, wo, rules) -> list[str]`**, bound into
     `bin/codeteam-land` by `bin/land_v55/__init__.py` `FILES`, records the errors in one Temperare report as
     findings on work order `<wo>`. `report` is the JSON of `tm check --json` (its stdout;
-    `report_at_top` makes the paths relative to the top when the rule file is in a subfolder; Temperare's contract:
+    `report_at_top` makes the paths relative to the top when the rule file is in a subfolder (for `tm` only);
+    Temperare's contract:
     team-temperare Orc-Temperare `ledger/reports/stage2-handoff-2026-11-17.md`). The caller, the check command `tool-check` (the
     next entry), hands it the report of every `tm` run that exits 1, 4 or 6; exit 1's report also holds any
     security errors. `rules` is the rule file `tm` ran with, a path relative to the repository top. The caller hands
-    each finding's `path` relative to the top (`tool-check`'s `report_at_top`); it is used as given.
+    each finding's `path` relative to the top (`tool-check`'s `report_at_top` for `tm`; `check_command`'s paths are used
+    as given); the recorder uses it as given.
   - Only a finding with severity exactly `error` is recorded; warnings and every other severity are not.
   - **`bin/land_v55/append_findings.py` `append_findings(team, f, build) -> list[dict]`**, bound into
     `codeteam-land`: under the findings lock (`FindingsLock`) it loads `land/findings/<f>.json` (`load_findings`),
@@ -1585,13 +1614,16 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
     First-time and the Stage 3 hold read `wos`, so a `rule-file` row (`wos` `[]`) counts for neither.
 - **Check command (tatertot 2.1; S-54).**
   - **`codeteam-land <m> tool-check [--wo <key>] [<path>...]`** (`bin/land_v55/cmd_tool_check.py`, with
-    `tm_check_run.py`, `tool_check_key.py`, `tool_check_base.py`, `report_at_top.py` and `json_or_none.py`) is the check a
+    `tm_check_run.py`, `check_command_run.py`, `tool_check_key.py`, `tool_check_base.py`, `report_at_top.py` and `json_or_none.py`) is the check a
     team's `ZONE_CHECK_CMD` calls after
     `make --no-print-directory check`, for example `make --no-print-directory check && codeteam-land <m> tool-check`;
     zone-tool hands it the slot's paths. It finds the git top level of the current folder
     (`git rev-parse --show-toplevel`) and runs `tm check --json --rules <rules> --base <base> <paths relative to the top>`
     there, with a 1800 s timeout. It looks for `tm` on `PATH`, then at `~/.local/bin/tm`. With no paths it checks the whole tree.
-  - **Exits.** 0 passes, 1 refuses for a quality error, 2 means the check could not run. `tm`'s 0 passes
+    When `[land] check_command` (a non-empty list of strings) is set, that argv runs in the top instead of `tm`, with each
+    `{base}` replaced by `<base>` and no paths, under the same 1800 s timeout (`TM_TIMEOUT`, in `land_files.py`); its exit
+    codes, JSON report and stderr are read as `tm`'s.
+  - **Exits.** They are those of whichever command ran (`tm` or `check_command`). 0 passes, 1 refuses for a quality error, 2 means the check could not run. `tm`'s 0 passes
     (`tool-check: clean`). `tm`'s 4 (only security errors kept): the findings are recorded with `record_tool_findings`
     and it passes (rule 12: a security finding never refuses). `tm`'s 1 (a kept quality error; `tm`'s exit 1 wins over
     4, so a run with both exits 1): the findings, security ones included, are recorded, then it refuses with exit 1.
@@ -1600,7 +1632,7 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
     6, so such a report contradicts itself); otherwise that 6 could not run. A security `error` finding on a 6 is
     recorded and printed, and the run passes (rule 12).
   - **Could not run (exit 2, never clean):** `tm` exits 2, 3, 5 or any code other than 0, 1, 4 and 6; `tm` is in neither `PATH` nor `~/.local/bin` (the message is `tm is not on PATH nor in <home>/.local/bin`), times out or
-    fails to start; the git top level cannot be found; stdout is not a JSON object whose `exit` is an int (a bool is
+    fails to start; `check_command` is not a non-empty list of strings, or its run times out or fails to start; the git top level cannot be found; stdout is not a JSON object whose `exit` is an int (a bool is
     not one) equal to `tm`'s code; a 6 whose `covers_nothing` is absent, null or empty, or whose report holds a quality `error`
     finding; or finding the base fails (`git merge-base` fails, cannot start or runs past 60 s), or finding the key or
     recording raises any exception, the recorder's `ValueError` included. In the cases before the record call nothing
@@ -1610,14 +1642,14 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
     (sorted by name) whose tree is the top and whose `zone_boundary` is a non-empty string (a v5.5 request folder);
     else, in the integration folder, the `base` of the waiting landing record (G7: the landing record's base, not
     `git merge-base`); else `git merge-base HEAD <integration>` run in the top (a v5.4 tree). `tm` reads only the files
-    under the rule file's folder and reports paths relative to it; `tool-check` makes each finding's path relative to
-    the top (`report_at_top`) before it records and prints.
+    under the rule file's folder and reports paths relative to it; on `tm`'s run `tool-check` makes each finding's path
+    relative to the top (`report_at_top`) before it records and prints; `check_command`'s paths are used as given.
   - **Output** (stdout): on `tm`'s 1, 4 or 6, each `error` finding in report order as
     `<path>:<line> Reason: <rule> <what> (<kind>)`, or `<path> Reason: ...` when its line is null; then each
     `covers_nothing` entry as `<rules> Reason: <rule> covers nothing (rule-file)`; then the verdict line
     `tool-check: passes with security findings only (recorded: <IDs or none new>)`, `tool-check: REFUSED: tm found a
     quality error (recorded: <IDs or none new>)` or, on 6, `tool-check: passes with rules that cover nothing
-    (recorded: <IDs or none new>)`. When the check could not run, the last 12 lines of `tm`'s stderr (when `tm` ran), then
+    (recorded: <IDs or none new>)`. When the check could not run, the last 12 lines of the check stderr (when the check ran), then
     `tool-check: REFUSED: the check could not run: <why>`.
   - **The key** the findings are recorded on (`land/findings/<key>.json`): `--wo` when given and non-empty; else the
     work order whose `land/wo` record's tree is the top level; else, in the team's integration folder with a landing
@@ -2122,7 +2154,8 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
     zone does not move, and it prints `conflicted WO: resolve, test, join again`. After a rebase here or in shared's
     join that leaves no conflict, or when the folder is not on a merge of the request's last commit with each partner
     zone's newest commit (a partner zone that moved since counts as not), the folder goes on that merge, the zone
-    bookmark stays, and it exits 3 printing `moved WO: run G1 on the merge with zone/<P> ..., then join again`. Every
+    bookmark stays, and it exits 3 printing `moved WO: run G1 on the merge with zone/<P> ..., then join again`. That merge is
+    judged by its set of distinct parent commits, so partner zones on one commit count once. Every
     join, a set member's or not, runs `bin/land_v55/carry_receipts.py` after untracking the test records: when `[land]
     root_files` lists `jin.toml` and the folder's `@` holds ccjin receipts under `validation/jin/` (new, changed
     or deleted), they are squashed into the request's last commit (the one head of `(<zone> | zone/<partner>…)..@-`)

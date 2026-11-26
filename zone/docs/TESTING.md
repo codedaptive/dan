@@ -74,8 +74,9 @@ environment `TARGET` leaves `make zone-check` a native check, and that a command
 --manifest-path <DIR>/Cargo.toml --all-targets --target <triple>` at the root through this checkout's `bin/cargo` (the
 stored command starts with it), is answered from its own result, and never answers a native check or another triple.
 Each test-run refusal names the command that clears it: `make zone-check DIR=<dir>` (`test_zone_check_linter.py`),
-`make zone-test-one DIR=<path>` with the key's group words (`test_zone_tool_guard_paths.py`) and `zone-tool grant`
-(`zone/tests/zone-tool-guards.sh`).
+`make zone-test-one DIR=<path>` with the key's group words (`test_zone_tool_guard_paths.py`) and `zone-tool grant
+<worktree> <DIR and the key's group/env words>` (`zone/tests/zone-tool-guards.sh`; its one, none and several match
+rows: `zone/zone_tool/tests/unit/test_zone_tool_grant_key.py`).
 `zone/zone_tool/tests/integration/test_zone_check_linter.py` runs the real zone.mk `make zone-check` and `make zone-test-one`
 with a stand-in stock linter taking paths: a finding fails the check, a `make zone-test-one` of that dir is refused
 with zone-tool's exit 5, the check's diagnostics printed and nothing queued, a clean dir passes, switching the command on an unchanged tree runs the new one, and with no

@@ -12,12 +12,13 @@ git add -A && git -c user.email=t@t -c user.name=t commit -qm init
 # from inside a landing or a queued job must not pass them on to the guards under test.
 unset ZONE_CHECK_CMD ZONE_CHECK ZONE_WHOLE_BUDGET CODETEAM_BUILDQ_TICKET CODETEAM_LANDING
 /opt/homebrew/bin/python3 - "$HERE/bin/zone-tool" "$R" <<'PY'
-import json, sys, os
+import contextlib, io, json, sys, os
 from pathlib import Path
 repo = Path(sys.argv[1]).resolve().parents[1]
 sys.path[:0] = [str(repo / "share"), str(repo / "zone")]
 from zone_tool.cmd_grant import cmd_grant
 from zone_tool.code_hash import code_hash
+from zone_tool.git_dir import git_dir
 from zone_tool.guard_run import guard_run
 from zone_tool.record_path import record_path
 from zone_tool.snapshot import snapshot
@@ -45,11 +46,29 @@ rec("one pk/A", "PASS", "2026-11-06T10:10:00-06:00")
 for i in range(2): guard_run(root, "one pk/A", h(), False)
 r = guard_run(root, "one pk/A", h(), False)
 t("fifth whole run in a request worktree: refused (budget 4)", r and "used its 4 whole runs" in r)
-t("the budget refusal names its clearing command", r and f"zone-tool grant {root} 'one pk/A' --reason" in r)
+t("the budget refusal names its clearing command", r and f"zone-tool grant {root} pk/A --reason" in r)
 t("filtered runs are not counted against the budget", guard_run(root, "one pk/A --filter Y", h(), False) is None)
 cmd_grant([str(root), "one", "pk/A", "--reason", "review round 3"])
 t("after a grant: one more whole run", guard_run(root, "one pk/A", h(), False) is None)
 t("and then refused again", "REFUSED" in (guard_run(root, "one pk/A", h(), False) or ""))
+cmd_grant([str(root), "pk/A", "--reason", "review round 4"])
+t("a grant by DIR: one more whole run", guard_run(root, "one pk/A", h(), False) is None)
+for label, directory, listed in [
+    ("no match lists short keys", "pk/Z", ["counted whole-run keys:", "  pk/A"]),
+    ("several matches list full keys", "pk/A", ["  one pk/A", "  one pk/A owns=a"]),
+]:
+    if directory == "pk/A":
+        guard_run(root, "one pk/A owns=a", h(), False)
+    guard_file = git_dir(root) / "codeteam-test-guards.json"
+    before = guard_file.read_bytes()
+    err = io.StringIO(); code = None
+    try:
+        with contextlib.redirect_stderr(err):
+            cmd_grant([str(root), directory, "--reason", "x"])
+    except SystemExit as exc:
+        code = exc.code
+    t(label, code == 2 and guard_file.read_bytes() == before
+      and all(line in err.getvalue().splitlines() for line in listed))
 os.environ["ZONE_CHECK"] = "0"; (root / "BROKEN").write_text("x")
 t("ZONE_CHECK=0 turns the check off", "type-check" not in (guard_run(root, "one pk/B", h(), False) or ""))
 sys.exit(fail)
