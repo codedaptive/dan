@@ -5,7 +5,8 @@ from pathlib import Path
 from buildq.repo_root import ROOT
 
 TEAMS = ROOT / "teams"
-DEVLOP = ROOT.parent         # ~/devlop, beside production's checkout: every team-<x> folder
+# Every team-<x> folder lives here: the same default as the deck's (v2/codeteam2/deck/collect/team_manifests.py).
+DEVLOP = Path.home() / "devlop"
 STATE = ROOT / "run" / "watchdog.json"
 STALE_S = 600
 # A runner that is down is also told to the team's orchestrator, at most once per runner in this many seconds: a runner

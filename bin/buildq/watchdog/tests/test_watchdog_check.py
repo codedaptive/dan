@@ -72,6 +72,37 @@ class RunnerProblemsTests(unittest.TestCase):
                 self.assertEqual(calls, [["launchctl", "print", f"gui/1234/{label}"]
                                          for label in (LAND, RECHECK, VALIDATE)])
 
+    def test_check_teams_respects_up_marker_for_placed_manifest(self):
+        for name, marked in (("unmarked placed: not revived or told", False),
+                             ("marked placed: revived", True)):
+            with self.subTest(name), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                teams, devlop = root / "teams", root / "devlop"
+                teams.mkdir()
+                team = devlop / "team-demo"
+                manifest = team / "team/manifest/demo.toml"
+                manifest.parent.mkdir(parents=True)
+                manifest.write_text(f'worktree_root = "{team}"\n[land]\nenabled = true\n')
+                if marked:
+                    up = team / "team/v2/up"
+                    up.parent.mkdir(parents=True)
+                    up.touch()
+                manifests = SETUP["module"]("manifests")
+                with (patch.object(manifests, "TEAMS", teams), patch.object(manifests, "DEVLOP", devlop),
+                      patch.object(self.teams, "runs_from", return_value=None),
+                      patch.object(self.teams, "STATE", root / "state.json"),
+                      patch.object(self.teams, "runner_problems", return_value=DOWN),
+                      patch.object(self.teams, "notify") as notify,
+                      patch.object(self.teams, "tell_orchestrator") as tell,
+                      patch("time.time", return_value=1000),
+                      patch("subprocess.run") as run, contextlib.redirect_stdout(io.StringIO())):
+                    self.watchdog.check_teams()
+                expected = [[str(SETUP["SCRIPT"].parent.parent / "v2/bin/codeteam2"), "ensure-loop", str(manifest)]] if marked else []
+                self.assertEqual([call.args[0] for call in run.call_args_list], expected)
+                if not marked:
+                    notify.assert_not_called()
+                    tell.assert_not_called()
+
     def test_check_reports_all_runner_problems_for_land_enabled_team(self):
         with tempfile.TemporaryDirectory() as tmp, contextlib.ExitStack() as stack:
             root = Path(tmp)
