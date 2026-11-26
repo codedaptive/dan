@@ -13,12 +13,11 @@ pytestmark = pytest.mark.skipif(
 )
 
 
-@pytest.fixture
-def mortar(tmp_path, monkeypatch, mr_sandbox):
-    config, command, mr, make_repo = mr_sandbox
-    monkeypatch.setattr(layer, "JJ", str(tmp_path / "no-jj"))
+def _mortar(root, patch, sandbox):
+    config, command, mr, make_repo = sandbox
+    patch.setattr(layer, "JJ", str(root / "no-jj"))
     repo = make_repo("Test", ("a",), ("integration", "zone/a"), content="base\n", remote="remote.git")
-    request = tmp_path / "request"
+    request = root / "request"
     mr(repo, "init", "--origin", "main", "--integration", "integration", "--remote", "origin",
        "--zone", "a=a", "--actor", "test")
     mr(repo, "folder", "request", "a", "r1", str(request), "--paths", "a", "--actor", "test")
@@ -29,10 +28,22 @@ def mortar(tmp_path, monkeypatch, mr_sandbox):
     return repo, request, config, command, mr
 
 
+@pytest.fixture
+def mortar(tmp_path, monkeypatch, mr_sandbox):
+    return _mortar(tmp_path, monkeypatch, mr_sandbox)
+
+
+@pytest.fixture(scope="module")
+def shared_mortar(mr_module_sandbox):
+    """The rows that only read the repo share this one build; the rows that write to it take `mortar`."""
+    root, patch, sandbox = mr_module_sandbox
+    return _mortar(root, patch, sandbox)
+
+
 @pytest.mark.parametrize("revision_kind",
                          ["change", "change-prefix", "commit", "commit-prefix", "request-head", "bare-at"])
-def test_resolve_revision(mortar, revision_kind):
-    repo, request, config, git, _ = mortar
+def test_resolve_revision(shared_mortar, revision_kind):
+    repo, request, config, git, _ = shared_mortar
     if revision_kind == "bare-at":
         # jj's @ is the working copy, which git never commits: under mr it names no commit, so it is refused.
         with pytest.raises(layer.JjError):
@@ -51,8 +62,8 @@ def test_resolve_revision(mortar, revision_kind):
 
 
 @pytest.mark.parametrize("revision_kind", ["change", "change-prefix", "commit", "commit-prefix"])
-def test_current_commit(mortar, revision_kind):
-    repo, _, config, git, _ = mortar
+def test_current_commit(shared_mortar, revision_kind):
+    repo, _, config, git, _ = shared_mortar
     commit = git(repo, "git", "rev-parse", "refs/mortar/squash/a")
     change = git(repo, "git", "log", "-1", "--format=%(trailers:key=Mortar-Change-Id,valueonly)", commit)
     revisions = {"change": change, "change-prefix": change[:8], "commit": commit, "commit-prefix": commit[:8]}
@@ -75,16 +86,16 @@ def test_unchanged_since(mortar, rework, expected):
 
 
 @pytest.mark.parametrize("with_approval", [False, True], ids=["show", "rereview"])
-def test_show(mortar, with_approval):
-    repo, _, config, git, mr = mortar
+def test_show(request, with_approval):
+    repo, _, config, git, mr = request.getfixturevalue("mortar" if with_approval else "shared_mortar")
     approved = git(repo, "git", "rev-parse", "refs/mortar/squash/a")
     change = git(repo, "git", "log", "-1", "--format=%(trailers:key=Mortar-Change-Id,valueonly)", approved)
     if with_approval:
-        request = repo.parent / "more-work"
-        mr(repo, "folder", "request", "a", "r2", str(request), "--paths", "a", "--actor", "test")
-        (request / "a/extra").write_text("more work\n")
-        mr(request, "save", "more work")
-        mr(request, "join")
+        more = repo.parent / "more-work"
+        mr(repo, "folder", "request", "a", "r2", str(more), "--paths", "a", "--actor", "test")
+        (more / "a/extra").write_text("more work\n")
+        mr(more, "save", "more work")
+        mr(more, "join")
         mr(repo, "squash", "a", "--message", "review updated", "--actor", "test")
         answer = mr(repo, "rereview", approved, git(repo, "git", "rev-parse", "refs/mortar/squash/a"),
                     "--actor", "test")
@@ -96,8 +107,8 @@ def test_show(mortar, with_approval):
 
 
 @pytest.mark.parametrize("fix_kind", ["change", "commit"], ids=["change-id", "commit-id"])
-def test_fix_diff(mortar, fix_kind):
-    repo, _, config, git, _ = mortar
+def test_fix_diff(shared_mortar, fix_kind):
+    repo, _, config, git, _ = shared_mortar
     commit = git(repo, "git", "rev-parse", "refs/mortar/squash/a")
     change = git(repo, "git", "log", "-1", "--format=%(trailers:key=Mortar-Change-Id,valueonly)", commit)
     reviewed = git(repo, "git", "rev-parse", f"{commit}^")
