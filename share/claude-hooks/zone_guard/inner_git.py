@@ -1,10 +1,13 @@
 import os
 import re
 
+from zone_guard import state
 from zone_guard.argument_commands import ESCAPE, argument_commands
 from zone_guard.check_git import check_git
 from zone_guard.check_jj import check_jj
+from zone_guard.judged_part import judged_part
 from zone_guard.lane_session import lane_session
+from zone_guard.placeholder_program import placeholder_program
 from zone_guard.runner_arguments import runner_arguments
 from zone_guard.shell_rewrites import shell_rewrites
 from zone_guard.substitutions import substitutions
@@ -14,6 +17,9 @@ from zone_guard.substitutions import substitutions
 INPUT = "$RUNNER_INPUT"
 # A `{...}` placeholder (`{}`, `{1}`, `{.}`): the runner puts its input there.
 _FILLED = re.compile(r"\{[^{}]*\}")
+# A `{...}` the shell runs commands in: a brace group (`{` is a group only as its own word, so followed by a blank),
+# or a `{...}` holding a separator or a substitution (`{a;git ...}`, `{a $(git ...)}`). _FILLED makes each INPUT.
+_GROUP = re.compile(r"\{\s|\{[^{}]*(?:[;&|<>]|\$\(|`)")
 # Commands that print, search, compare, copy, describe, make or change the files their arguments name and never run
 # them: lanes search and print prose about git all the time (`echo git branch -D x`), so their arguments are not
 # judged. sed, awk, perl and find
@@ -60,6 +66,23 @@ def _line_runs(commands, cwd, envs):
     return runs
 
 
+def _refeed(line, raw, cwd):
+    """Judges the re-fed `line` by check_command, with state.REFEED raised for the call so check_command_word does
+    not refuse INPUT as a command word there, but inner_git refuses a segment INPUT leads with any other word after
+    it (placeholder_program). Not raised when the argument `raw` it came from (before _FILLED) holds a `{...}` the
+    shell runs commands in (_GROUP): _FILLED makes all of it INPUT, so a refused INPUT is the only judgment of the
+    commands inside it (`parallel '{ git branch -D zone/x; }' ::: a`, `'{a;git branch -D zone/x}'`)."""
+    from zone_guard.check_command import check_command   # here: check_command reaches check_tool, which calls this
+    if _GROUP.search(raw):
+        check_command(line, cwd)
+        return
+    state.REFEED += 1
+    try:
+        check_command(line, cwd)
+    finally:
+        state.REFEED -= 1
+
+
 def inner_git(cmd, words, cwd, envs):
     """In a lane session, judges the git and jj commands that the command `words` (its basename `cmd`, neither git
     nor jj, nor one of _NOT_RUNNERS) may run with its arguments (runner_arguments: rg's --pre value only), for a
@@ -71,24 +94,35 @@ def inner_git(cmd, words, cwd, envs):
     branch -D zone/x'`) is judged by _judge with its segment's words, and so is one inside a substitution span of the
     argument. When a command of the line or of its spans runs a program outside _NOT_RUNNERS (git, jj or another
     unlisted runner: `'true; git branch -D {}'`, `'unknownrunner $G update-ref ...'`), or a runner strip_prefix reads
-    (`'env git ...'`, `'sh -c "git ..."'`), the quote-stripped reading only decides that: check_command judges the
-    argument as written, its leading `+` or `!` dropped (argument_commands' ESCAPE), after the same replacement, so
-    the guard's own tokenizer reads its quotes and check_tool reaches this check again for a nested runner's words;
-    for a one-word argument, check_command judges the inner command of each of its substitution spans as written
-    (substitutions), each `{...}` made INPUT. Over-refuses a prose argument of another command that reads as such a
+    (`'env git ...'`, `'sh -c "git ..."'`), check_command judges the quote-stripped argument as a line (_refeed), its
+    leading `+` or `!` dropped (argument_commands' ESCAPE), each `{...}` made INPUT and INPUT appended, so
+    check_tool reaches this check again for a nested runner's words; for a one-word argument, check_command judges
+    the inner command of each of its substitution spans (substitutions), each `{...}` made INPUT. In a re-feed whose
+    argument holds no `{...}` the shell runs commands in (_GROUP), INPUT is not refused as a command word
+    (check_command_word), except where it leads a segment with any other word after it (placeholder_program: the
+    runner's `:::` words or stdin may supply a whole command line, as in `parallel '{} -D' ::: 'git branch zone/x'`,
+    so that segment is refused as on any line). A re-feed whose argument holds one is judged with INPUT refused as
+    a command word. A quote-stripped argument tokens() cannot read, with no `$'`, `#` or backslash, is data when it
+    holds no ` ; ` (no newline; a typed ` ; ` is judged too), which the shell fails to parse before it runs any of
+    it; over several lines, the shell runs those before the quote that never closes, so that text is judged as a
+    line and the tail is data (judged_part). Over-refuses a prose argument of another command that reads as such a
     line (a `--body` text whose later command writes a file outside the zone), and another command's two words the
-    shell rewrites (`python3 x.py $A $B`: `$B` read as git's subcommand). Limits (Orc ruling #16236, fact 2035241d):
-    code in another language is not judged (python -c, perl -e, node -e, awk system(), osascript, vi -c, gdb -ex),
-    nor are the contents of script files (sh do.sh, source x, . x, make -f)."""
+    shell rewrites (`python3 x.py $A $B`: `$B` read as git's subcommand). Limits (Orc ruling #16236,
+    fact 2035241d): code in another language is not judged (python -c, perl -e, node -e, awk system(), osascript,
+    vi -c, gdb -ex), nor are the contents of script files (sh do.sh, source x, . x, make -f)."""
+    if state.REFEED and words[0] == INPUT:
+        placeholder_program(words[1:], INPUT)
     if cmd in ("git", "jj") or cmd in _NOT_RUNNERS or not lane_session():
         return
-    from zone_guard.check_command import check_command   # here: check_command reaches check_tool, which calls this
     for word, after in runner_arguments(cmd, words):
         commands, inside = argument_commands(word)
         if len(commands) == 1 and len(commands[0][0].split()) == 1:
             _judge(commands[0][2][0] if commands[0][2] else "", after, cwd, envs)
             if _line_runs(inside, cwd, envs):
                 for inner in substitutions(word):
-                    check_command(_FILLED.sub(INPUT, inner), cwd)
+                    _refeed(_FILLED.sub(INPUT, inner), inner, cwd)
         elif _line_runs(commands + inside, cwd, envs):
-            check_command(f"{_FILLED.sub(INPUT, ESCAPE.sub('', word))} {INPUT}", cwd)
+            raw = ESCAPE.sub("", word)
+            line = judged_part(f"{_FILLED.sub(INPUT, raw)} {INPUT}", INPUT)
+            if line is not None:
+                _refeed(line, raw, cwd)

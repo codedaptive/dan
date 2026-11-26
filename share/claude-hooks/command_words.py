@@ -1,5 +1,5 @@
 """The words of one part of a shell command from the program it runs on; harness_guard/part_target.py and
-part_folders.py use it."""
+folder_step.py use it."""
 import os
 import sys
 

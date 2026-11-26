@@ -11,7 +11,8 @@ _GLOB_LITERAL = {ord(stand_in): f"[{c}]" if c in "*?[]~" else c for c, stand_in 
 
 def placed(word, roots, where):
     """Why a write to `word` run in the folder `where` is refused, or None when it is not: (where, False) when the
-    guard cannot know `where` (unknown), so no write there can be placed; (path, True) for the first path `word`
+    guard cannot know `where` (unknown: a folder resolve() gave is known whatever its name holds, so a cd to a quoted
+    `/out/c$d` places its writes there), so no write there can be placed; (path, True) for the first path `word`
     names that, resolved against `where`, is in the harness. A `word` holding *, ? or [ names each file the shell
     matches it to (glob_matches), and itself as written when it matches none (bash then hands the pattern on
     literally); (word and the cap, False) when a recursive (`**`) pattern matches more than GLOB_CAP files or its

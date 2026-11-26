@@ -64,6 +64,8 @@ def test_glob_matches_recursive_relative_slash(tmp_path, monkeypatch):
 
 
 @pytest.mark.parametrize("operation,grant,allowed", [
+    pytest.param("quoted-parens-subshell-write", "no-grant", False, id="quoted-parens-subshell-write"),
+    pytest.param("quoted-parens-substitution-target", "no-grant", False, id="quoted-parens-substitution-target"),
     pytest.param("substitution-rm-other", "no-grant", False, id="substitution-rm-other"),
     pytest.param("substitution-rm-own", "no-grant", False, id="substitution-rm-own"),
     pytest.param("backtick-rm-own", "no-grant", False, id="backtick-rm-own"),
@@ -172,6 +174,8 @@ def test_decide_write_words(guard, monkeypatch, operation, grant, allowed):
     own_var = "$HOME/devlop/team-x/workcrews/AKit/repo-AKit/packages/kits/AKit/app"
     other_var = "$HOME/devlop/team-x/workcrews/AKit/repo-AKit/packages/kits/BKit/app"
     calls = {
+        "quoted-parens-subshell-write": (f"(echo x > {shlex.quote(str(other / 'f'))})", cwd),
+        "quoted-parens-substitution-target": (f'echo x > "$(echo {shlex.quote(str(other / "f"))})"', cwd),
         "substitution-rm-other": (f"rm $(echo {shlex.quote(str(other / 'f'))})", cwd),
         "substitution-rm-own": (f"rm $(echo {shlex.quote(str(cwd / 'f'))})", cwd),
         "backtick-rm-own": (f"rm `echo {shlex.quote(str(cwd / 'f'))}`", cwd),
@@ -230,7 +234,9 @@ def test_decide_write_words(guard, monkeypatch, operation, grant, allowed):
         assert result is None
     else:
         assert isinstance(result, str)
-        if operation == "recursive-glob-cap":
+        if operation in ("quoted-parens-subshell-write", "quoted-parens-substitution-target"):
+            assert str(other / "f") in result
+        elif operation == "recursive-glob-cap":
             assert "1000" in result
         elif operation == "recursive-folder-cap":
             assert "5" in result.split("`: ", 1)[-1]

@@ -90,6 +90,7 @@ def guard_decision(harness, command):
     pytest.param("echo {R}/bin/x | xargs -I{{}} sh -c 'rm {{}}'", "deny", id="echo-piped-xargs-shell-harness"),
     pytest.param("(cat <<'EOF'\nrm {R}/x\nEOF\n) | sh", "deny", id="quoted-heredoc-subshell-piped-harness"),
     pytest.param("{{ cat <<'EOF'\nrm {R}/x\nEOF\n}} | sh", "deny", id="quoted-heredoc-group-piped-harness"),
+    pytest.param("( cat <<'EOF'\nrm {R}/x\nEOF\n) | sh", "deny", id="quoted-heredoc-subshell-spaced-piped-harness"),
     pytest.param("cat <<'EOF' > >(sh)\nrm {R}/x\nEOF", "deny", id="quoted-heredoc-process-substitution-harness"),
     pytest.param("sed -i 'sxaxbxw$NOPE_UNSET_VAR/x' {S}/f", "deny", id="sed-letter-delimiter-write-unknown"),
     pytest.param("cat > {S}/x <<'EOF'\n{R}/abs\nEOF\ngrep a b | wc -l", "allow", id="quoted-heredoc-later-pipe-outside"),

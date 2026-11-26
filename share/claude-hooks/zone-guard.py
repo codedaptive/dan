@@ -123,9 +123,12 @@ the guard keeps the rest (shell, make, git, worktree housekeeping).
 
 Fails open on its own errors (logged): a bug here must not stop the team. Three kinds of unreadable input refuse the
 call instead: a ValueError or RecursionError a check raises on its input (decide.py, mode_packages.py,
-unreadable_input.py), a command line tokens() cannot read, outside packages-only sessions (check_command), and
-pretool's stdin JSON nested too deep to parse (zone_guard/main.py). A command whose substitutions would be judged
-more than 1024 times is refused too, as too much to judge in the hook's time (judge_substitutions.py).
+unreadable_input.py), a command line tokens() cannot read, outside packages-only sessions (check_command; but a
+runner's argument that inner_git re-feeds, with no dollar-quote, `#` or backslash, is data when it is unreadable and
+holds no ` ; ` (no newline; a typed ` ; ` is judged too), which no shell runs any of, and over several lines the lines
+before its quote that never closes are judged: judged_part.py), and pretool's stdin JSON nested too deep to parse
+(zone_guard/main.py). A command whose substitutions would be judged more than 1024 times is refused too, as too much
+to judge in the hook's time (judge_substitutions.py).
 Hooks cost no tokens; only the text they add to a context does.
 """
 import sys
