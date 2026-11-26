@@ -62,7 +62,7 @@ CARGO_PROFILE_RELEASE_CODEGEN_UNITS = "16"
 # worktree's cargo-target, and compiled crates are shared machine-wide through sccache.
 CODETEAM_CARGO_TARGET = "1"
 CODETEAM_WARM = "1"
-RUSTC_WRAPPER = "/Users/bob/devlop/codeteam/bin/sccache-wt/sccache"
+RUSTC_WRAPPER = "/Users/bob/devlop/team-codeteam-jj/design/codeteam-jj/bin/sccache-wt/sccache"
 SCCACHE_CACHE_SIZE = "80G"   # Bob 2026-11-11: one machine-wide cache; 200G could fill a disk with ~120 GB free
 
 # The orchestrator owns what no lane does: the crate root (Cargo.toml, src/lib.rs), the kernel/ subtree and its

@@ -1731,6 +1731,84 @@ def host_reserving(tmp_path, monkeypatch):
 
 
 @pytest.fixture
+def batch_record_teams(tmp_path, monkeypatch, land):
+    """Two real teams share a queue; queue_batch stays admitted behind the real itest lock.
+
+    Only the producer/admission/queue-reader interface runs. SIGINT unwinds the blocked
+    child's contexts before the lock is released, so no batch build or landing is owed.
+    """
+    import signal
+
+    with tempfile.TemporaryDirectory(prefix="batch-record-team-", dir=tmp_path) as directory:
+        root = Path(directory)
+        qdir = root / "run" / "queue"
+        monkeypatch.setenv("CODETEAM_QUEUE_DIR", str(qdir))
+        teams, queued = [], []
+        for name in ("A", "B"):
+            home = root / name
+            home.mkdir()
+            team = _land_team(land, home, "", observe_notices=False)
+            entry = {"wo": "same-order", "wos": ["same-order"], "tip": "unused",
+                     "base": "unused", "review": "land", "queued": "2026-11-25"}
+            path = team.dir / "queue" / "01-same-order.json"
+            path.write_text(json.dumps(entry))
+            team.save_wo({"wo": "same-order", "tree": str(team.repo), "base": "unused"})
+            teams.append(team)
+            queued.append({path: entry})
+        driver = root / "drive.py"
+        driver.write_text(
+            "import importlib.machinery, importlib.util, sys\n"
+            "try:\n"
+            "    loader = importlib.machinery.SourceFileLoader('batch_record_driver', sys.argv[1])\n"
+            "    cl = importlib.util.module_from_spec(importlib.util.spec_from_loader(loader.name, loader))\n"
+            "    loader.exec_module(cl)\n"
+            "    team = cl.Team(sys.argv[2])\n"
+            "    cl.queue_batch(team, cl.entries(team), cl)\n"
+            "except KeyboardInterrupt:\n"
+            "    pass\n"
+        )
+        env = {key: value for key, value in os.environ.items()
+               if not key.startswith(("CODETEAM_", "HERDR_", "GIT_", "JJ_"))}
+        env.update(CODETEAM_QUEUE_DIR=str(qdir), GIT_CONFIG_GLOBAL=os.devnull,
+                   GIT_CONFIG_NOSYSTEM="1")
+        stages = qdir.parent / "restart" / "stages"
+
+        def waits():
+            return tuple(land.queue_rows(team, rows)[0][1]["text"] for team, rows in zip(teams, queued))
+
+        with land.itest_lock(teams[0].dir):
+            child = subprocess.Popen([sys.executable, "-I", str(driver), str(ROOT / "bin/codeteam-land"),
+                                      str(teams[0].manifest)], cwd=root, env=env,
+                                     stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+            try:
+                deadline = time.monotonic() + 30  # Deadlock guard, not an elapsed-time assertion.
+                while True:
+                    live = []
+                    for path in stages.glob("*.json"):
+                        try:
+                            row = json.loads(path.read_text())
+                        except (OSError, ValueError):
+                            continue
+                        if row.get("pid") == child.pid:
+                            live.append(row)
+                    if live:
+                        break
+                    if child.poll() is not None:
+                        out, err = child.communicate()
+                        pytest.fail(f"batch exited before admission: {out}{err}")
+                    if time.monotonic() >= deadline:
+                        pytest.fail("batch did not reach admission while the itest lock was held")
+                    time.sleep(0.01)
+                yield SimpleNamespace(waits=waits, land=land, qdir=qdir)
+            finally:
+                if child.poll() is None:
+                    child.send_signal(signal.SIGINT)
+                out, err = child.communicate(timeout=30)
+                assert child.returncode == 0, out + err
+                assert not list(stages.glob("*.json"))
+
+
+@pytest.fixture
 def sent_back_findings(tmp_path, monkeypatch):
     cl = _land_module("cl_v55_findings", "bin/codeteam-land", tmp_path, monkeypatch)
     monkeypatch.setattr(subprocess, "run", Mock(side_effect=AssertionError("unexpected subprocess")))

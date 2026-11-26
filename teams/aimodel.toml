@@ -36,7 +36,7 @@ links = ["moot", "bench"]
 [env]
 # The type-check zone-tool runs before a test run (Bob, 2026-11-06), then tool-check: tm with the repo's temperare.toml
 # (plan 27 §4.1; Orc-Aimodel #10524). The slot runs sh -c '<cmd> "$@"', so py-syntax-check gets "$@" itself.
-ZONE_CHECK_CMD = "/Users/bob/devlop/codeteam/bin/py-syntax-check \"$@\" && /Users/bob/devlop/team-codeteam-jj/design/codeteam-jj/bin/codeteam-land /Users/bob/devlop/team-codeteam-jj/design/codeteam-jj/teams/aimodel.toml tool-check"
+ZONE_CHECK_CMD = "/Users/bob/devlop/team-codeteam-jj/design/codeteam-jj/bin/py-syntax-check \"$@\" && /Users/bob/devlop/team-codeteam-jj/design/codeteam-jj/bin/codeteam-land /Users/bob/devlop/team-codeteam-jj/design/codeteam-jj/teams/aimodel.toml tool-check"
 ZONE_PYTHON = "/Users/bob/devlop/ai-model-lab-runs/venvs/venv-coreai-1.0.0/bin/python"   # zone-tool test runs use the lab venv (numpy, pytest) (Bob Q-33 "Fix it", S-46); Apple's venv-coreai-1.0.0 since S-271
 CLAUDE_AUTOCOMPACT_PCT_OVERRIDE = "52"   # compact at 52% of the 1M window; the window stays 1M (Bob, 2026-10-30; decision 88)
 # 2026-10-30: nothing in this team may fall back to a Claude model (quota out).
