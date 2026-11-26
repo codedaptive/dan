@@ -266,7 +266,7 @@ class ObservationFreshnessTests(ObservationFreshnessFixture, unittest.TestCase):
         self.assertEqual(self.herdr.runs, [])
 
 
-# Integration: all three run ensure_lane_rendered against a lane folder on the real disk; two create it first.
+# Integration: all four run ensure_lane_rendered against a lane folder on the real disk; two create it first.
 @integration_only
 class ObservationFreshnessIntegrationTests(ObservationFreshnessFixture, unittest.TestCase):
     def test_start_renders_roles_first_when_the_lane_folder_has_no_claude(self):
@@ -294,3 +294,14 @@ class ObservationFreshnessIntegrationTests(ObservationFreshnessFixture, unittest
         self.team.render_roles = broken
         self.rt.start(self.team.session("a"), {})
         self.assertEqual(len(self.herdr.runs), 1)
+
+    def test_a_render_refusal_never_stops_the_start(self):
+        self.team.t.lane_dir = lambda key: Path(self.d.name) / "workcrews" / key
+        def refused():
+            raise SystemExit("template missing")
+        self.team.render_roles = refused
+        lines = []
+        self.rt.log = lines.append
+        self.rt.start(self.team.session("a"), {})
+        self.assertEqual(len(self.herdr.runs), 1)
+        self.assertTrue(any(line.startswith("render roles for Coord-a: SystemExit:") for line in lines))
