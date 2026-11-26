@@ -310,13 +310,6 @@ commit it was built from. Every copy of one build signs alike, on every machine,
   commit lists the edit by path. An edit made and undone during the run is not seen by ccjin's before and after hashes
   (Tensile §8), and is in no squash Kong read. Decision 7 says why the run is not sealed. The signature stops a
   receipt made up after the fact, which is this item's case.
-- **What the signature does not stop, by design:** the key is not a secret. It can be worked out again from the
-  source commit the receipt names (Jin's charter, draft notes, "Signing, settled 2026-11-24"), and it sits in every
-  `ccjin` binary. So an agent set on forging a receipt can sign one validly. There is no credential boundary to
-  state, because there is no credential. Jin's charter accepts this residual: the chance of an agent trying to fake a
-  receipt is put at 0.00001%, and it is treated that way. The signature proves a receipt came from a `ccjin` build;
-  it does not prove that no agent wrote it. This answers finding spec-tatertot-stage5-tn-signs#1, whose key file and
-  password file no longer exist.
 
 **Done when** (objective): `ccjin proven` passes at landing on a receipt the build signed, and a receipt an agent made up
 does not.
