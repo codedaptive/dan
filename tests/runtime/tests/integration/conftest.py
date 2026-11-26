@@ -38,7 +38,7 @@ def tool_environment(tmp_path_factory):
         "tessera": ("keep/v54/x", "keep/v54/y"),
         "temperare": ("v0.2.0", "v0.3.0", "v0.10.0"),
         "mortar": ("v0.1.0", "v0.2.0"),
-        "tensile": ("v0.1.0",),
+        "jin": ("v0.1.0",),
         "decoy-mortar": ("v9.9.9",),
     }.items():
         repo = root / team
