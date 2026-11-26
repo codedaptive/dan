@@ -2,6 +2,7 @@
 import importlib.machinery
 import importlib.util
 import json
+import os
 from pathlib import Path
 import pwd
 import shutil
@@ -65,9 +66,9 @@ def tool_environment(tmp_path_factory):
             "ts": "0.1.0 (df520cedd765)",
         }
         if name == "no-version":
-            versions["tn"] = "tn: no such flag"
+            versions["ccjin"] = "ccjin: no such flag"
         if name == "version-read":
-            versions["tn"] = "tn 0.1.0"
+            versions["ccjin"] = "ccjin 0.1.0"
         for cmd, version in versions.items():
             script = tools / cmd
             script.write_text(f"#!/bin/sh\necho '{version}'\n")
@@ -84,9 +85,9 @@ def tool_module(tool_environment, request, monkeypatch, tmp_path):
         home = tmp_path / "home"
         local_bin = home / ".local" / "bin"
         local_bin.mkdir(parents=True)
-        tn = local_bin / "tn"
-        tn.write_text("#!/bin/sh\necho 'tn 0.1.0'\n")
-        tn.chmod(0o755)
+        ccjin = local_bin / "ccjin"
+        ccjin.write_text("#!/bin/sh\necho 'ccjin 0.1.0'\n")
+        ccjin.chmod(0o755)
     monkeypatch.setenv("HOME", str(home))
     monkeypatch.setenv("PATH", f"{tools}:/usr/bin:/bin")
     monkeypatch.setattr(sys, "dont_write_bytecode", True)
@@ -97,9 +98,9 @@ def tool_module(tool_environment, request, monkeypatch, tmp_path):
     if scenario == "no-home":
         local_bin = tmp_path / "~" / ".local" / "bin"
         local_bin.mkdir(parents=True)
-        tn = local_bin / "tn"
-        tn.write_text("#!/bin/sh\n: > marker\necho 'tn 0.1.0'\n")
-        tn.chmod(0o755)
+        ccjin = local_bin / "ccjin"
+        ccjin.write_text("#!/bin/sh\n: > marker\necho 'ccjin 0.1.0'\n")
+        ccjin.chmod(0o755)
         monkeypatch.chdir(tmp_path)
         monkeypatch.delenv("HOME")
         monkeypatch.setattr(pwd, "getpwuid", Mock(side_effect=KeyError))
@@ -150,3 +151,45 @@ def type_all_run(type_all_module, monkeypatch, tmp_path):
             type_all_module.main()
         return herdr
     return run
+
+
+@pytest.fixture
+def fake_preflight_codegraph(tmp_path, monkeypatch):
+    """install(answers): put a fake `codegraph` program first on PATH, one real process per call answering from
+    `answers`; returns its concurrency state file ("active peak")."""
+    def install(answers):
+        table = tmp_path / "answers.json"
+        table.write_text(json.dumps(answers))
+        state = tmp_path / "concurrency"
+        state.write_text("0 0")
+        executable = tmp_path / "codegraph"
+        executable.write_text(f'''#!{sys.executable} -IS
+import fcntl, json, os, sys
+
+def count(delta):
+    with open(os.environ["POOL_STATE"], "r+") as state:
+        fcntl.flock(state, fcntl.LOCK_EX)
+        active, peak = map(int, state.read().split())
+        active += delta
+        peak = max(peak, active)
+        state.seek(0)
+        state.write(f"{{active}} {{peak}}")
+        state.truncate()
+        fcntl.flock(state, fcntl.LOCK_UN)
+
+count(1)
+try:
+    with open(os.environ["POOL_ANSWERS"]) as table:
+        code, out, err = json.load(table)[json.dumps(sys.argv[1:])]
+    sys.stdout.write(out)
+    sys.stderr.write(err)
+finally:
+    count(-1)
+sys.exit(code)
+''')
+        executable.chmod(0o755)
+        monkeypatch.setenv("PATH", str(tmp_path) + os.pathsep + os.environ.get("PATH", ""))
+        monkeypatch.setenv("POOL_ANSWERS", str(table))
+        monkeypatch.setenv("POOL_STATE", str(state))
+        return state
+    return install

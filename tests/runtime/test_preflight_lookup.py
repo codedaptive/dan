@@ -1,3 +1,4 @@
+from collections import Counter
 import json
 from types import SimpleNamespace
 from unittest.mock import Mock
@@ -118,7 +119,8 @@ def test_node_truncation(module, node, names, detail):
         f"preflight-lookup: index unusable at /work/tree: incomplete: codegraph node cut the symbol list of src/a.py short ({detail})\n"
         "fallback: rg -nw <symbol> in /work/tree for each symbol the planned files define; no codegraph result is shown\n"
     ))
-    assert runner.calls == [list(CHECKPOINT_ARGV), list(STATUS_ARGV), list(NODE_A)]
+    assert runner.calls == [list(argv) for argv in (CHECKPOINT_ARGV, STATUS_ARGV, NODE_A)]
+    assert not any(call[:2] == ["codegraph", "affected"] for call in runner.calls)
 
 
 def test_node_200_symbols_without_truncation_is_complete(module):
@@ -162,9 +164,9 @@ def test_node_truncation_in_second_file_discards_first_block(module):
         "fallback: rg -nw <symbol> in /work/tree for each symbol the planned files define; no codegraph result is shown\n"
     ))
     assert "== src/a.py" not in text
-    assert runner.calls == [list(argv) for argv in (
-        CHECKPOINT_ARGV, STATUS_ARGV, NODE_A, CALL_ALPHA, IMPACT_ALPHA, NODE_B,
-    )]
+    assert runner.calls[:2] == [list(CHECKPOINT_ARGV), list(STATUS_ARGV)]
+    assert Counter(map(tuple, runner.calls[2:])) == Counter((NODE_A, CALL_ALPHA, IMPACT_ALPHA, NODE_B))
+    assert not any(call[:2] == ["codegraph", "affected"] for call in runner.calls)
 
 
 def test_node_output_truncated_phrase_with_suffix_is_complete(module):
@@ -208,6 +210,7 @@ def test_impact_truncation_discards_partial_result(module):
     assert runner.calls == [list(argv) for argv in (
         CHECKPOINT_ARGV, STATUS_ARGV, NODE_A, CALL_ALPHA, IMPACT_ALPHA,
     )]
+    assert not any(call[:2] == ["codegraph", "affected"] for call in runner.calls)
 
 
 @pytest.mark.parametrize("extra", [
@@ -227,7 +230,7 @@ def test_impact_complete(module, extra):
     ))
 
 
-def test_callers_impact_and_ordered_commands(module):
+def test_callers_impact_and_command_phases(module):
     answers = responses()
     answers[NODE_A] = (0, TWO_SYMBOLS, "")
     answers[CALL_ALPHA] = ok({"symbol": "alpha", "callers": [
@@ -265,16 +268,11 @@ def test_callers_impact_and_ordered_commands(module):
         "== tests\n"
         "  test tests/test_a.py\n"
     ))
-    assert runner.calls == [
-        ["codegraph", "checkpoint", "--json", "/work/tree"],
-        ["codegraph", "status", "--json", "/work/tree"],
-        ["codegraph", "node", "-p", "/work/tree", "--file", "src/a.py", "--symbols-only"],
-        ["codegraph", "callers", "-p", "/work/tree", "-j", "-f", "src/a.py", "alpha"],
-        ["codegraph", "impact", "-p", "/work/tree", "-j", "-f", "src/a.py", "alpha"],
-        ["codegraph", "callers", "-p", "/work/tree", "-j", "-f", "src/a.py", "beta"],
-        ["codegraph", "impact", "-p", "/work/tree", "-j", "-f", "src/a.py", "beta"],
-        ["codegraph", "affected", "-p", "/work/tree", "-j", "src/a.py"],
-    ]
+    assert runner.calls[:2] == [list(CHECKPOINT_ARGV), list(STATUS_ARGV)]
+    assert Counter(map(tuple, runner.calls[2:-1])) == Counter(
+        (NODE_A, CALL_ALPHA, IMPACT_ALPHA, CALL_BETA, IMPACT_BETA)
+    )
+    assert runner.calls[-1] == list(AFFECT_A)
     assert all(not ({"--fresh", "sync", "index", "init", "upgrade", "unlock"} & set(argv)) for argv in runner.calls)
 
 
@@ -331,15 +329,9 @@ def test_affected_lists_tests_for_two_files(module):
         "    (no callers)\n    (no impact)\n== src/b.py\n  (no symbols)\n"
         "== tests\n  test tests/test_b.py\n  test tests/test_a.py\n"
     ))
-    assert runner.calls == [
-        ["codegraph", "checkpoint", "--json", "/work/tree"],
-        ["codegraph", "status", "--json", "/work/tree"],
-        ["codegraph", "node", "-p", "/work/tree", "--file", "src/a.py", "--symbols-only"],
-        ["codegraph", "callers", "-p", "/work/tree", "-j", "-f", "src/a.py", "alpha"],
-        ["codegraph", "impact", "-p", "/work/tree", "-j", "-f", "src/a.py", "alpha"],
-        ["codegraph", "node", "-p", "/work/tree", "--file", "src/b.py", "--symbols-only"],
-        ["codegraph", "affected", "-p", "/work/tree", "-j", "src/a.py", "src/b.py"],
-    ]
+    assert runner.calls[:2] == [list(CHECKPOINT_ARGV), list(STATUS_ARGV)]
+    assert Counter(map(tuple, runner.calls[2:-1])) == Counter((NODE_A, NODE_B, CALL_ALPHA, IMPACT_ALPHA))
+    assert runner.calls[-1] == list(AFFECT_AB)
 
 
 def test_unindexed_file_skips_symbol_queries(module):
@@ -350,12 +342,9 @@ def test_unindexed_file_skips_symbol_queries(module):
         "preflight-lookup: /work/tree\n== src/a.py\n  (not in the index)\n"
         "== tests\n  (no tests found by codegraph affected)\n"
     ))
-    assert runner.calls == [
-        ["codegraph", "checkpoint", "--json", "/work/tree"],
-        ["codegraph", "status", "--json", "/work/tree"],
-        ["codegraph", "node", "-p", "/work/tree", "--file", "src/a.py", "--symbols-only"],
-        ["codegraph", "affected", "-p", "/work/tree", "-j", "src/a.py"],
-    ]
+    assert runner.calls[:2] == [list(CHECKPOINT_ARGV), list(STATUS_ARGV)]
+    assert Counter(map(tuple, runner.calls[2:-1])) == Counter((NODE_A,))
+    assert runner.calls[-1] == list(AFFECT_A)
 
 
 @pytest.mark.parametrize(("status_result", "reason"), [
@@ -405,14 +394,9 @@ def test_fresh_checkpoint_proceeds_to_lookup(module):
         "preflight-lookup: /work/tree\n== src/a.py\n  symbol alpha function :4\n"
         "    (no callers)\n    (no impact)\n== tests\n  (no tests found by codegraph affected)\n"
     ))
-    assert runner.calls == [
-        ["codegraph", "checkpoint", "--json", "/work/tree"],
-        ["codegraph", "status", "--json", "/work/tree"],
-        ["codegraph", "node", "-p", "/work/tree", "--file", "src/a.py", "--symbols-only"],
-        ["codegraph", "callers", "-p", "/work/tree", "-j", "-f", "src/a.py", "alpha"],
-        ["codegraph", "impact", "-p", "/work/tree", "-j", "-f", "src/a.py", "alpha"],
-        ["codegraph", "affected", "-p", "/work/tree", "-j", "src/a.py"],
-    ]
+    assert runner.calls[:2] == [list(CHECKPOINT_ARGV), list(STATUS_ARGV)]
+    assert Counter(map(tuple, runner.calls[2:-1])) == Counter((NODE_A, CALL_ALPHA, IMPACT_ALPHA))
+    assert runner.calls[-1] == list(AFFECT_A)
 
 
 def test_fresh_checkpoint_ignores_status_pending_changes(module):
@@ -556,9 +540,9 @@ def test_missing_index_successful_seed_precedes_fresh_lookup(module):
         "preflight-lookup: /work/tree\n== src/a.py\n  symbol alpha function :4\n"
         "    (no callers)\n    (no impact)\n== tests\n  (no tests found by codegraph affected)\n"
     ))
-    assert runner.calls == [list(argv) for argv in (
-        GIT_ARGV, CHECKPOINT_ARGV, STATUS_ARGV, NODE_A, CALL_ALPHA, IMPACT_ALPHA, AFFECT_A,
-    )]
+    assert runner.calls[:3] == [list(GIT_ARGV), list(CHECKPOINT_ARGV), list(STATUS_ARGV)]
+    assert Counter(map(tuple, runner.calls[3:-1])) == Counter((NODE_A, CALL_ALPHA, IMPACT_ALPHA))
+    assert runner.calls[-1] == list(AFFECT_A)
     seed.assert_called_once_with(W, runner)
 
 

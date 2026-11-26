@@ -3,11 +3,29 @@ from __future__ import annotations
 host: object  # bin/codeteam's namespace, set by bind in land_v55/session/__init__.py before this file runs
 
 
+def _lane_template(t, n, r):
+    """The role template for lane `n`, or exit naming the lane when there is none."""
+    if host.landing(t) and not r.get("ref"):
+        # every landing lane, zone or owner, lands the same way: zone-v55.md, which only [land] v55 selects.
+        # zone.md is the push-up role, so a landing lane never falls back to it.
+        tpl = host.land_template(t, host.ROLES_DIR, "zone")
+        if tpl is None:
+            host.sys.exit(f"lane '{n}': no role template {host.ROLES_DIR / 'zone-v55.md'}" if host.land_v55(t)
+                          else f"lane '{n}': no landing role template; a landing lane needs [land] v55")
+        return tpl
+    tpl = host.ROLES_DIR / ("lane-owner.md" if r["role"] == "owner" else f"{r['role']}.md")
+    if not tpl.exists():
+        host.sys.exit(f"lane '{n}': no role template {tpl}")
+    return tpl
+
+
 def render_roles(t, team):
     host.sync_lanes(t, team)
+    lanes = team["lanes"]
+    # every lane's template is resolved before any role file is written, so a refused render writes no role file
+    tpls = {n: _lane_template(t, n, r) for n, r in lanes.items()}
     outd = t.home / "roles"
     outd.mkdir(parents=True, exist_ok=True)
-    lanes = team["lanes"]
     common = host.common_values(t)
     rows = "\n".join(
         f"| `{n}` | {r['role']} | `{r['path']}` | {r['job'] or '-'} | `{t.lane_channel(n)}` |"
@@ -46,13 +64,6 @@ def render_roles(t, team):
                 for o in t.assistant_links(n)) or "| - | - | - |",
             "branch": t.tier_branch(tier) if tier else "its own"}) + extra)
     for n, r in lanes.items():
-        role = r["role"]
-        tpl = host.ROLES_DIR / ("lane-owner.md" if role == "owner" else f"{role}.md")
-        if host.landing(t) and not r.get("ref"):
-            # v5: every lane, zone or owner, lands the same way (zone-v55.md under [land] v55, else zone-land.md)
-            tpl = host.land_template(t, host.ROLES_DIR, "zone") or host.ROLES_DIR / "zone-land.md"
-        if not tpl.exists():
-            host.sys.exit(f"lane '{n}': no role template {tpl}")
         pinned = bool(r.get("ref"))
         walls = (f"Files under `{r['path']}`" if r["path"] != "." else
                  "Your job, above. You share the repository with other function lanes.")
@@ -70,7 +81,7 @@ def render_roles(t, team):
                      + walls_owns(r["owns"], t.manifest))
         if pinned:
             walls = f"Read-only checkout of `{host.lane_repo(t, r)}` at `{r['ref']}`"
-        (outd / f"{n}.md").write_text(host.render(tpl.read_text(), {
+        (outd / f"{n}.md").write_text(host.render(tpls[n].read_text(), {
             **common, "lane": n, "lane_path": r["path"],
             "job": r["job"] or f"Own `{r['path']}`: its code, tests and documents.",
             "walls": walls, "guide": r["guide"],

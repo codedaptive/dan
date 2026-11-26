@@ -19,7 +19,7 @@ def plan_check(t: Team, wo: str) -> int:
     """`codeteam plan-check`: compare the files request wo's folder changed (on jj history, its own commits' files, from
     own_files, which reads shared's rule; on Mortar history, `[land] history = "mr"`, since its merge base with
     zone/<zone>, committed, uncommitted and untracked, by git) with preflight-lookup's plan for it, print one line per
-    finding (receipts under validation/tensile/ are not findings when [land] root_files lists tensile.toml) and file
+    finding (receipts under validation/jin/ are not findings when [land] root_files lists jin.toml) and file
     each new one in land/findings/<wo>.json as refused.
     Exit 1 with findings, 0 without, 2 with nothing checked: off [land] v55, when shared's reader refuses [land]
     history, without a good request record, when shared refuses the record or the tree, or when jj or git fails or

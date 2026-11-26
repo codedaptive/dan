@@ -64,7 +64,7 @@ def env(load_session_module, tmp_path, monkeypatch):
     module = load_session_module("plan_check", host)
     return SimpleNamespace(module=module, host=host, files=files, land=land, existing=existing, out=out, err=err, tree=tree,
                            t=SimpleNamespace(root="/team", product="demo", manifest=Path("/team/m.toml"),
-                                             m={"land": {"root_files": ["tensile.toml"]}}))
+                                             m={"land": {"root_files": ["jin.toml"]}}))
 
 
 def test_v54_refused_without_running_jj(env):
@@ -123,7 +123,7 @@ def test_jj_that_cannot_start_exits_2_without_filing(env):
 def test_missing_plan_stores_complete_refused_finding(env):
     env.host.plan_findings.return_value = [{key: value.replace("/tree", env.tree) for key, value in MISSING.items()}]
     assert env.module.plan_check(env.t, "job") == 1
-    env.host.plan_findings.assert_called_once_with(["x"], None, env.tree, ["tensile.toml"])
+    env.host.plan_findings.assert_called_once_with(["x"], None, env.tree, ["jin.toml"])
     env.host.land_module.assert_called_once_with()
     env.land.Team.assert_called_once_with(Path("/team/m.toml"), create=False)
     env.land.append_findings.assert_called_once()
@@ -155,8 +155,8 @@ def test_rerun_dedupes_but_still_reports(env):
 
 
 @pytest.mark.parametrize(("manifest", "root_files"), [
-    pytest.param({"land": {"root_files": ["Cargo.toml", "tensile.toml"]}}, ["Cargo.toml", "tensile.toml"], id="tensile"),
-    pytest.param({"land": {"root_files": ["Cargo.toml"]}}, ["Cargo.toml"], id="no-tensile"),
+    pytest.param({"land": {"root_files": ["Cargo.toml", "jin.toml"]}}, ["Cargo.toml", "jin.toml"], id="jin"),
+    pytest.param({"land": {"root_files": ["Cargo.toml"]}}, ["Cargo.toml"], id="no-jin"),
     pytest.param({}, [], id="no-land"),
 ])
 def test_all_planned_reports_count_without_filing(env, manifest, root_files):
@@ -175,7 +175,7 @@ def test_plan_unions_valid_lines_skipping_bad_lines(env):
     assert env.module.plan_check(env.t, "job") == 0
     plan = env.host.plan_findings.call_args.args[1]
     assert "w" in plan
-    env.host.plan_findings.assert_called_once_with(["x"], {"w", "x", "y"}, env.tree, ["tensile.toml"])
+    env.host.plan_findings.assert_called_once_with(["x"], {"w", "x", "y"}, env.tree, ["jin.toml"])
 
 
 def test_duplicate_rows_are_filed_once(env):

@@ -297,7 +297,7 @@ check "model-coordinator: settles what the documents answer before asking" "grep
 check "model-coordinator: requests to the orchestrator are complete" "grep -qF 'Requests to Orc-Moot are complete: what, inputs, done when' $R/team/roles/Coord-Judge.md"
 check "model-coordinator: the designer sets the order when two models want one host" "grep -qF 'When two models want the same host, Designer-Test sets the order.' $R/team/roles/Coord-Judge.md"
 rm -f $R/team/roles/Coord-Judge.md
-step "model-coordinator: v5 render succeeds" "python3 -c \"import importlib.machinery as m, importlib.util as u; l=m.SourceFileLoader('ct','$CT'); s=u.spec_from_loader('ct',l); ct=u.module_from_spec(s); l.exec_module(ct); t=ct.Team('$T/mc.toml'); t.m['land']={'enabled': True}; ct.render_roles(t, ct.load_team(t))\" >/dev/null"
+step "model-coordinator: v5 render succeeds" "python3 -c \"import importlib.machinery as m, importlib.util as u; l=m.SourceFileLoader('ct','$CT'); s=u.spec_from_loader('ct',l); ct=u.module_from_spec(s); l.exec_module(ct); t=ct.Team('$T/mc.toml'); t.m['land']={'enabled': True, 'v55': True}; ct.render_roles(t, ct.load_team(t))\" >/dev/null"
 check "model-coordinator: v5 render has no unreplaced placeholders" "[ -f $R/team/roles/Coord-Judge.md ] && ! grep -qF '{{' $R/team/roles/Coord-Judge.md"
 check "model-coordinator: v5 render uses the model-coordinator template" "grep -qxF '# codeteam model coordinator: Coord-Judge' $R/team/roles/Coord-Judge.md"
 rm -rf $R/design/Coord-Judge $R/team/roles/Coord-Judge.md $T/mc.toml
