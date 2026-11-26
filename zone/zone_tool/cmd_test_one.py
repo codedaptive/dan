@@ -60,8 +60,8 @@ def cmd_test_one(args):
     report are share/codeteam_dir_paths.py, codeteam_child_command.py and codeteam_run_planned.py (D526).
     The children run with their own TMPDIR, a fresh folder under the caller's (the system's when the caller's names
     no existing folder), removed when the run ends, so side-by-side runs never share pytest's basetemp. Only here, not
-    in `zone-tool test`, so a build run outside test-one keeps the caller's TMPDIR: daemons it starts (sccache) and
-    SwiftPM's build-folder locks live there (DECISIONS 395). A build a test-one child starts gets the run's folder."""
+    in `zone-tool test`, so a build run outside test-one keeps the caller's TMPDIR: SwiftPM's build-folder locks live
+    there (DECISIONS 395). sccache is not one of them: its wrapper starts it with its own fixed TMPDIR. A build a test-one child starts gets the run's folder."""
     if len(args) != 1 or not args[0]:
         sys.exit("usage: zone-tool test-one <DIR>")
     target = args[0]

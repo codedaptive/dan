@@ -239,6 +239,7 @@ Under `[land] history = "mr"` these functions start no jj:
   `ValueError`, as under jj).
 - `unchanged_since`: `mr rereview`'s `same_patch`. `show`: `git show`; with `approved`, `mr rereview`'s lines.
   `fix_diff`: `git diff`.
+- `file_list`: `git ls-tree -r --name-only -z <rev>`; `filesets` given raise `JjError` before any process starts.
 - `land`: takes a commit, a change ID or a unique prefix.
 - `would_merge`: `mr would-merge`; a conflict returns `MergeCheck(False, files)`.
 - `squash_out`: the `Mortar-Change-Id` trailer of `refs/mortar/squash/<z>`, or None.
@@ -466,6 +467,15 @@ Under `[land] history = "mr"` these functions start no jj:
   whose parent is `reviewed`, this is the text `interdiff --from <reviewed> --to <change_id>` prints once `fix` is
   folded into the change. Empty `reviewed` or `fix` raises `ValueError("a reviewed commit and a fix revision are
   required")` before any call. Defined in share/codeteam_jj_fix_diff.py, loaded by codeteam_jj like `sparse_list`.
+- `file_list(repo, rev, *, config, run=None, filesets=()) -> list[str]`: the paths revision `rev` holds, each as the
+  revision writes it, in the order the reader lists them, with empty lines dropped. Reads the revision, not the
+  folder. Under history "jj" it runs `jj --ignore-working-copy file list -r <rev> <filesets>` in `repo` (with the
+  team's config and no editor): `--ignore-working-copy` keeps jj from snapshotting or updating the folder, so a
+  snapshot cannot rewrite `@` or track new files. `filesets` are jj fileset expressions passed after `-r`
+  (`root-glob:"*.txt"`); empty lists the whole revision. It runs no `require_version`. Under history "mr" it runs
+  `git ls-tree -r --name-only -z <rev>` in `repo` (with `-z` git does not quote unusual paths), and `filesets` given
+  raise `JjError("file_list <rev> with filesets <filesets>: mr has no fileset read")` before any process starts. A
+  failing jj or git raises `JjError`. Defined in share/codeteam_jj_file_list.py, loaded by codeteam_jj like `fix_diff`.
 - `current_commit(repo, revision, *, config, run=None, retry="fix-folder") -> tuple[str, str]`: the full change ID
   `revision` names and that change's one visible commit, as `(change, commit)`. `revision` is a change ID or a
   prefix of one (letters k-z only) or a commit ID (hex only); anything else, the empty string included, raises
@@ -1149,8 +1159,7 @@ Every test run and every gated build (`swift`, `cargo`, `xcodebuild` through `bi
 queue folder Q. One runner (`bin/codeteam-buildq`) decides which job starts; nothing else starts a queued job.
 Design: `zone/docs/build-queue.md`; decisions 134-160 in v2/DECISIONS.md, results in v2/RESULTS.md.
 
-**sccache wrapper.** `bin/sccache-wt/sccache` (the `RUSTC_WRAPPER`) ends by running the binary named by `$CODETEAM_SCCACHE_BIN`,
-else `/opt/homebrew/bin/sccache`; it applies only to a call that reaches sccache (a non-incremental compile), not to an incremental one, which runs rustc directly. Tests set it to stand in for sccache.
+**sccache wrapper.** `bin/sccache-wt/sccache` (the `RUSTC_WRAPPER`) ends by running the sccache binary (`CODETEAM_SCCACHE_BIN`, under Environment knobs below, which also names the fixed `TMPDIR` it sets); that applies only to a call that reaches sccache (a non-incremental compile), not to an incremental one, which runs rustc directly. Tests set the knob to stand in for sccache.
 
 **Paths.** Q is `$CODETEAM_QUEUE_DIR`, else `<codeteam>/run/queue`, created 0700 because a queued or running run job holds the
 submitter's whole environment. `Q/..` is `<codeteam>/run`. The config is `$CODETEAM_QUEUE_CONF`, else `Q/../queue.toml`; it is read at
@@ -1397,7 +1406,8 @@ every zone target, `DIR` values containing whitespace or `;` are not supported.
 `CODETEAM_BUILDQ_LAUNCH` (launchctl substitute for any queue); `CODETEAM_BUILDQ` (runner used only by the test fake,
 default `<repo>/bin/codeteam-buildq`); `CODETEAM_JOBS_PER_SLOT` (compiler jobs per build, 4);
 `CODETEAM_SLOT_CLASS` (when not empty, the class of a `bin/codeteam-slot` job, over `slot_class`'s own choice; below);
-`CODETEAM_XCODEBUILD_SILENCE` (seconds of silence and low CPU before the watch ends a gated xcodebuild, 1200; a value that is not a number, not finite or not above 0 gives the default).
+`CODETEAM_XCODEBUILD_SILENCE` (seconds of silence and low CPU before the watch ends a gated xcodebuild, 1200; a value that is not a number, not finite or not above 0 gives the default);
+`CODETEAM_SCCACHE_BIN` (the sccache binary `bin/sccache-wt/sccache` runs, else `/opt/homebrew/bin/sccache`; for a call that reaches sccache the wrapper also sets its own fixed `TMPDIR`, `~/Library/Caches/codeteam-sccache-tmp`, so the shared sccache server never keeps a session's scratch `TMPDIR`).
 
 **`bin/codeteam-slot`.** A gated command writes a slot job, makes sure a runner runs, waits until the job is
 `running`, sets `CODETEAM_SLOT_HELD=1` and execs the tool (a gated xcodebuild is exec'd into the watch instead, on this path and on the held and fallback paths too; only an ungated xcodebuild execs xcodebuild directly). A command that is not gated, or that has `CODETEAM_SLOT_HELD` or
@@ -1710,8 +1720,9 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
   after a blank line, one line per document (the general line without a path counts as one document), at the highest
   level (`patch` < `minor` < `major`) over those commits and the message together, skipping a line the message already
   states (`with_doc_levels`, called by `cmd_squash`). A rework without `-m` rewrites the description only when that
-  adds a line. Under `[land] history = "mr"` none are carried. The docs pass reads the squash's description and the
-  landing's own `--doc-level`, not the replaced commits, so a replaced commit's line would otherwise be lost.
+  adds a line. Under `[land] history = "mr"` none are carried. On v5.4 the docs pass reads the squash's description and
+  the landing's own `--doc-level`, not the replaced commits; on v5.5 a level is stated only by the `Doc-Level` lines of
+  the squash's own commits (`stated_levels`, no `--doc-level`; with none the level is patch, or hand when the version was changed by hand), so a replaced commit's line would otherwise be lost.
   A first squash does not wait for request folders open on the zone's work: it squashes the
   joined work (from copies, per `codeteam_jj.squash`) and leaves those folders where they are. stdout is
   `squash <change> <commit>[ conflicted]`. When any were left, stderr carries
@@ -2014,6 +2025,15 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
     <commit> (moved, only the recorded fix since <reviewed>)`, and sends Kong no review request. Not kept, no
     approved commit, or a `JjError` from the check (caught there, so the later zones are still reported): Kong gets the request `<id> of zone/<zone> changed in the move onto <base>; review it: show <id>
     --since-approval`.
+  - **The docs stamp.** On a v5.5 team with `[land.docs]` enabled, after a publish (and its review ask, before the zone
+    moves) the tool merges one `docs-stamp-<hash>` change onto integration (`<hash>` is the first 10 characters of the
+    published commit; `bin/land_v55/core/docs_pass/stamp_after_publish.py` `stamp_after_publish`, `cut_publish_stamp.py`),
+    carrying `Made-By: codeteam-land`. It stamps every governed document owed by published squashes no stamp on the base
+    covers (`owed_published`), and the next G8 carries it to the base. In a batch only the last member's publish makes
+    the stamp, which covers every member. Each stamp is recorded in `land/v55-stamps.jsonl` as
+    `{time, name, commit, made_by, covers}`, `commit` null when the owed squashes owed no document or the stamp changed
+    nothing. A failed stamp (including any under `[land] history = "mr"`) writes a `{time, change_id, docs_stamp_error}` row
+    to `land/landed.log`, never holds the publish, and its rows are stamped at the next G8.
   - **The moves record.** `bin/land_v55/move_zones_onto.py` `move_zones_onto(team, base, zones, cfg)` keeps
     `land/v55-moves.json` (`MOVES_FILE`), keyed by bare zone name: the put-off zones (`"later"`, `"requests"`) and the
     failed ones (a `Divergent` squash included) as `"failed: <error>"` stay listed, and `bin/land_v55/retry_zone_moves.py`
