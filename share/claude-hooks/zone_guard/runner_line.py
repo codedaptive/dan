@@ -61,7 +61,7 @@ def _time_rest(words):
     (`time -o FILE git ...`): bash and zsh run `-o` as the command then, but `command time` and /usr/bin/time read
     them, so they are read as time's options (WRAPPER_TABLES), an over-refusal at worst. None when words[0] is not
     one of time's options: a word of _TIME_LETTERS up to its first valued letter, or one of time's long options."""
-    valued, _, longs = WRAPPER_TABLES["time"]
+    valued, _, longs, _ = WRAPPER_TABLES["time"]
     word = words[0]
     if word.startswith("--"):
         known = long_option(word.partition("=")[0], longs) is not None

@@ -13,7 +13,7 @@
 # pending file's absolute path. Each row runs `zone-guard.py stop` on a JSONL transcript under
 # $TMPDIR (removed on exit). Nothing reaches the live ledger, a team or the real audit log: HOME is
 # scratch, CODETEAM_BIN is /usr/bin/true, and the lane is scratch. A guard exit or error_fail_open fails.
-# 37 rows, one guard run per row. No sleeps, no network.
+# One guard run per row. No sleeps, no network.
 root="$(cd "$(dirname "$0")/../.." && pwd)"
 G="$root/share/claude-hooks/zone-guard.py"
 tmp="${TMPDIR:-/tmp}"   # no trailing slash, so the path the guard prints matches $PENDING's string
@@ -117,6 +117,13 @@ check block "codeteam2 push-up blocks" \
   'v2/bin/codeteam2 push-up teams/codeteam.toml zone -f feat -m msg'
 check block "git push blocks" \
   'git push origin lane/zone'
+check block "substitution-dollar git push blocks" \
+  'echo $(git push)'
+deep_push='git push'
+for ((i = 0; i < 600; i++)); do deep_push='echo $('"$deep_push"')'; done
+check block "deep quoted substitution git push blocks" "echo \"\$($deep_push)\""
+check block "substitution-backtick git push blocks" \
+  'echo `git push`'
 check block "git -C dir push blocks" \
   'git -C /tmp/repo push'
 check block "zone-tool ledger close blocks" \

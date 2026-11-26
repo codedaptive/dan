@@ -29,6 +29,7 @@ unset PYTHONPATH PYTHONHOME
 export GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null
 here="$(cd "$(dirname "$0")/../.." && pwd)"
 hook="$here/share/claude-hooks/worktree-create.py"
+live_repo="$(git -C "$(dirname "$0")" rev-parse --show-toplevel)"
 tmp="$(cd "$(mktemp -d)" && pwd -P)"
 trap 'rm -rf "$tmp"' EXIT
 unset MAKEFILES MAKEFLAGS CODETEAM_ZONE MOOT_SWIFT_XCODE
@@ -131,12 +132,12 @@ run_additions() {
   return 0
 }
 
-# Read-only toward the real repo: check only names for this run, because other lanes cut trees there
-# concurrently. A worktree matches by its last path component, not by its parent folders.
-# Missing snapshot files fail separately so a failed Git read cannot look like an empty snapshot.
+# Read-only toward the real repo (the one this test runs in, $live_repo): check only names for this run,
+# because other lanes cut trees there concurrently. A worktree matches by its last path component, not by its
+# parent folders. Missing snapshot files fail separately so a failed Git read cannot look like an empty snapshot.
 live_snapshot() {
   local stage="$1" prefix="$tmp/live-$1"
-  snapshot_repo /Users/bob/devlop/codeteam "$prefix" || true
+  snapshot_repo "$live_repo" "$prefix" || true
   if [ -f "$prefix-ref" ]; then
     expect "$stage: live repo: git for-each-ref succeeds" succeeded succeeded
     expect "$stage: live repo: no ref named for this run" "$(run_additions ref /dev/null "$prefix-ref")" ""

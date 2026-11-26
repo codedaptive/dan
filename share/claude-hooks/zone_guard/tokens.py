@@ -20,13 +20,33 @@ def _strip_heredocs(cmd):
     return _HEREDOC.sub(lambda m: m.group(0).split("\n", 1)[0], cmd)
 
 
+# What a backslash-newline may sit in, matched from the left: a single-quoted string and a `$'...'` string, where it
+# is literal; a double-quoted string, where it joins; or an escaped pair outside quotes (`\\` then a newline is an
+# escaped backslash, then a plain newline).
+_PIECE = re.compile(r"""'[^']*'|\$'(?:\\.|[^\\'])*'|"(?:\\.|[^\\"])*"|\\.""", re.S)
+_ESCAPED = re.compile(r"\\.", re.S)
+
+
+def _unescape_newline(m):
+    return "" if m[0] == "\\\n" else m[0]
+
+
+def _join_lines(cmd):
+    """`cmd` with each backslash-newline removed where the shell joins the two lines: outside quotes and inside
+    double quotes."""
+    return _PIECE.sub(lambda m: m[0] if m[0][0] in "'$" else _ESCAPED.sub(_unescape_newline, m[0]), cmd)
+
+
 def tokens(cmd):
     """The words of the command line `cmd`, quotes removed: heredoc bodies and comments (drop_comments) are dropped,
-    a backslash-newline joins its lines and each other newline reads as `;`. shlex groups a run of the characters
-    ;&|<>() into one token; each `)` in such a run is cut out as a token of its own (`)>` gives `)`, `>`; `;)` gives
-    `;`, `)`), so the redirects after a closing `)` are words of their own. `<(` and `>(` stay whole. A quoted empty
-    word (`''`) stays a word, so the words after it keep their places."""
-    cmd = drop_comments(_strip_heredocs(cmd)).replace("\\\n", " ").replace("\n", " ; ")
+    then a backslash-newline outside quotes or inside double quotes is removed, joining its lines as the shell does
+    (`r\\<newline>m` reads as `rm`; one in '...' or $'...', or after an escaped backslash, stays), and each other
+    newline reads as `;`. shlex groups a run of the characters ;&|<>() into one token; each `)` in such a run is cut
+    out as a token of its own (`)>` gives `)`, `>`; `;)` gives `;`, `)`), so the redirects after a closing `)` are
+    words of their own. `<(` and `>(` stay whole. A quoted empty word (`''`) stays a word, so the words after it keep
+    their places. Raises ValueError for a line shlex cannot read: an unclosed quote, or a `$'...'` holding an escaped
+    quote, which shlex does not model."""
+    cmd = _join_lines(drop_comments(_strip_heredocs(cmd))).replace("\n", " ; ")
     lx = shlex.shlex(cmd, posix=True, punctuation_chars=";&|<>()")
     lx.whitespace_split = True
     lx.commenters = ""

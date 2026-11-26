@@ -2,9 +2,8 @@ import shlex
 
 from zone_guard.strip_prefix import strip_prefix
 
-# Prefixes strip_prefix leaves in place: builtin runs the next word as the command, and a lone -i is the flag of a
-# wrapper this hook looks past.
-_MORE = ("builtin", "-i")
+# A prefix strip_prefix leaves in place: a lone -i is the flag of a wrapper this hook looks past.
+_MORE = ("-i",)
 
 
 def _bare(words):

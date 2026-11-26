@@ -11,7 +11,7 @@ from zone_guard.zone_ref_shell import zone_ref_shell
 
 # git's builtins (`git --list-cmds=builtins`, git 2.56): git runs a builtin before it looks for an alias of the
 # same name, so a builtin's name is never resolved as an alias (and costs no `git config` call).
-_BUILTINS = frozenset("""
+GIT_BUILTINS = frozenset("""
 add am annotate apply archive backfill bisect blame branch bugreport bundle cat-file check-attr check-ignore
 check-mailmap check-ref-format checkout checkout--worker checkout-index cherry cherry-pick clean clone column commit
 commit-graph commit-tree config count-objects credential credential-cache credential-cache--daemon credential-store
@@ -109,7 +109,8 @@ def zone_ref_subcommand(args, folder, aliases, envs):
     shell rewrites (shell_rewrites: `git {branch,status}`, `git br*`, `git =branch`, an expansion's `br[a]nch`), since
     the hook cannot know what runs, and a --config-env for an
     alias., include., includeIf. or remote. key whose variable the command's prefix does not
-    set (or sets from `$` or a backtick). A limit: an unquoted `$` in a global option's value (`-c user.name=$X`, `-C $D`) may word-split into extra
+    set (or sets from `$` or a backtick). Refused after a lookup: an expansion shlex cannot split into words, since
+    the guard cannot read what the alias runs. A limit: an unquoted `$` in a global option's value (`-c user.name=$X`, `-C $D`) may word-split into extra
     words, the subcommand among them, and the guard cannot tell it from a quoted one, so it reads the value as one
     word (Orc ruling (f) keeps `-c user.name=$X` allowed).
     `envs` is the VAR=value prefix check_tool hands check_git: the prefix of an outer command (`env -C`, `sudo -D`,
@@ -118,7 +119,7 @@ def zone_ref_subcommand(args, folder, aliases, envs):
     words, lookup = args[start:], dict(aliases)
     unknown, extra = option_aliases(args[:start], envs)[1], []
     seen = set()
-    while words and words[0] not in _BUILTINS and words[0].lower() not in seen:
+    while words and words[0] not in GIT_BUILTINS and words[0].lower() not in seen:
         name = words[0]
         _readable(name, unknown)
         seen.add(name.lower())
@@ -132,7 +133,9 @@ def zone_ref_subcommand(args, folder, aliases, envs):
         try:
             expanded = shlex.split(expansion)
         except ValueError:
-            break
+            deny(GIT_ROUTE + f"git `{name}`: the guard cannot read the alias (its expansion does not split into "
+                 "words), and a lane may not move its zone ref (the guard's generated-write check reads the request's "
+                 "base from it)")
         start = git_globals(["git", *expanded], envs)[2] - 1
         added, more = option_aliases(expanded[:start], envs)
         lookup.update(added)

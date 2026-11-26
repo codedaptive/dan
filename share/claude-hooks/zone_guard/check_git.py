@@ -1,6 +1,4 @@
 import os
-import shlex
-import subprocess
 
 from orc_git_refusal import orc_git_refusal                      # the orchestrator's git rm, mv and worktree writes
 from zone_guard.config import CT_HOME, ORC_ZONE, SWT
@@ -12,18 +10,24 @@ from zone_guard.manifest import manifest
 from zone_guard.option_aliases import option_aliases
 from zone_guard.orc_only import orc_only
 from zone_guard.path_args import path_args
+from zone_guard.r1_others import r1_others
+from zone_guard.refuse_scratch_commit import refuse_scratch_commit
 from zone_guard.refuses_write import refuses_write
 from zone_guard.resolve import resolve
+from zone_guard.scratch_folders import scratch_folders
+from zone_guard.shell_rewrites import shell_rewrites
 from zone_guard.zone_ref_move import zone_ref_move
 
 
 def check_git(args, cwd, envs=None):
-    gcwd, i = cwd, 0
-    # Folders git may act on besides gcwd: --git-dir/--work-tree and GIT_DIR/GIT_WORK_TREE.
+    gcwd, i, c_values = cwd, 0, []
+    # Folders git may act on besides gcwd, for where and R-1: --git-dir/--work-tree and
+    # GIT_DIR/GIT_WORK_TREE (R-1 judges r1_others, which adds three more variables).
     others = [v for k, v in (envs or {}).items() if k in ("GIT_DIR", "GIT_WORK_TREE")]
     while i < len(args) and args[i].startswith("-"):
         a = args[i]
         if a == "-C" and i + 1 < len(args):
+            c_values.append(args[i + 1])
             gcwd = None if "$" in args[i + 1] else resolve(args[i + 1], gcwd or SWT); i += 2; continue
         if a in ("--git-dir", "--work-tree") and i + 1 < len(args):
             others.append(args[i + 1]); i += 2; continue
@@ -39,12 +43,25 @@ def check_git(args, cwd, envs=None):
     # Ruling R-1: a lane's work reaches exchange only from its worktree, through
     # push-up. A clone in the lane's scratchpad or ledger is the lane's own to
     # edit, so a commit or push from it would carry edits around the zone.
-    # Covered: -C, --git-dir/--work-tree, GIT_DIR/GIT_WORK_TREE set on the command
-    # or by `env` (with env -C), aliases from -c, --config-env or the clone's
-    # config, and git run through a wrapper such as xargs or find -exec, which
-    # strip_prefix unwraps to the git command it runs. Accepted fail-open, like the
-    # guard's other checks: a folder from a variable (`cd $S`, `-C "$S"`), an
-    # `export`ed GIT_DIR. Other ways to make or move
+    # Covered: -C, --git-dir/--work-tree, and GIT_DIR, GIT_WORK_TREE, GIT_COMMON_DIR,
+    # GIT_OBJECT_DIRECTORY and GIT_INDEX_FILE set on the command or by `env` (r1_others),
+    # judged at each folder a glob or brace pair in them expands to (scratch_folders; one
+    # matching nothing as written, and one past brace_words' limit or glob_matches' caps
+    # taken as a scratch folder for R-1, the add, rm and mv check below still judging the
+    # command); aliases from -c, --config-env or the config as the command reads it, an
+    # expansion's own global options skipped (refuse_scratch_commit), the config left
+    # unread when one of those folder words is one the shell rewrites (shell_rewrites),
+    # where any name not an alias from -c or --config-env and not a git builtin is
+    # refused; and git run through a wrapper such as xargs or find -exec, which
+    # strip_prefix unwraps to the git command it runs. The folder git starts in from `cd`
+    # or `env -C` comes as cwd from check_command: a glob or brace pair in it that names
+    # one folder is expanded to it, one matching nothing leaves the folder as it was, and
+    # several folders or more than the guard reads are refused in a lane, else unknown
+    # (cd_folder, cd_move). Only R-1 sees the expansions and the three variables
+    # r1_others adds:
+    # orc_git_refusal and zone_ref_move read gcwd and where. Accepted fail-open, like the
+    # guard's other checks: a folder from a variable (`cd $S`, `-C "$S"`), and an
+    # `export`ed GIT_DIR or any other of those variables. Other ways to make or move
     # commits (merge, cherry-pick, commit-tree, send-pack, a pull from the clone
     # into the worktree) are outside R-1's text and not refused here; in a lane
     # session zone_ref_move still refuses a send-pack (judged as push) that moves
@@ -60,38 +77,15 @@ def check_git(args, cwd, envs=None):
         return
     if lane_session():   # a zone ref moved, deleted or repointed (zone_ref_move names its limits); else on to R-1
         zone_ref_move(args, where[0], aliases, envs or {})
-    if not orc_only() and any(in_lane_scratch(w) for w in where):
-        sub = args[i]
-        if sub == "config":
-            # The hook sees `git config alias.ci commit && git ci` before the config
-            # exists, so the alias is refused where it is set.
-            rest = args[i + 1:]
-            for j, k in enumerate(rest):
-                if k.lower().startswith("alias.") and j + 1 < len(rest):
-                    aliases[k[6:].lower()] = rest[j + 1]
-                    sub = k[6:]
-                    break
-            else:
-                return
-        for _ in range(5):   # an alias may name another alias
-            if sub in ("commit", "push"):
-                deny(f"git {args[i]} from a repository in the lane's scratchpad or ledger (ruling R-1: "
-                     "work reaches exchange only from the lane's worktree, through push-up)")
-            exp = aliases.get(sub.lower())
-            if exp is None:
-                r = subprocess.run(["git", "-C", str(where[0]), "config", "--get", f"alias.{sub}"],
-                                   capture_output=True, text=True)
-                exp = r.stdout.strip() if r.returncode == 0 else None
-            if not exp:
-                break
-            if exp.startswith("!"):
-                deny(f"git alias `{sub}` runs a shell command in a repository in the lane's scratchpad or "
-                     "ledger (ruling R-1: no commit or push from there)")
-            try:
-                sub = shlex.split(exp)[0]
-            except (ValueError, IndexError):
-                break
-        return
+    if not orc_only():
+        r1 = r1_others(others, envs or {})
+        runs_in, folders, blind = scratch_folders(cwd, c_values, r1, SWT)
+        scratch = any(in_lane_scratch(w) for w in folders)
+        if blind or scratch:
+            readable = not any(shell_rewrites(w) for w in c_values + r1)
+            refuse_scratch_commit(args, i, runs_in, aliases, envs or {}, readable)
+        if scratch:
+            return
     if args[i] not in ("add", "rm", "mv"):
         return
     sub, rest = args[i], args[i + 1:]

@@ -1,5 +1,5 @@
-"""The folder each part of a compound shell command runs in, following its `cd`s; harness_guard/refusal.py and
-harness_guard/part_target.py use it."""
+"""The folder each part of a compound shell command runs in, following its `cd`s; harness_guard/bash_target.py and
+harness_guard/line_target.py use it."""
 import os
 import sys
 
@@ -58,12 +58,9 @@ def _cd_folder(words, folder, home, resolve, variables):
     """The folder a `cd` part goes to from `folder` and the operator after it whose parts run only if the cd failed
     (`&&` when an odd number of `!` negate it, else `||`), or None when the part is not a cd. Only assignments,
     _IN_SHELL's words and their options may come before it; a cd behind any other wrapper is not followed (`env cd X`
-    and `nohup cd X` run cd as a program in a child process, which moves nothing). strip_prefix leaves `builtin` in
-    place, so it is dropped here."""
+    and `nohup cd X` run cd as a program in a child process, which moves nothing)."""
     plain = redirects(words)[0]
     args = command_words(plain)[1]
-    if args[:1] == ["builtin"]:
-        args = args[1:]
     prefix = plain[:len(plain) - len(args)]
     if args[:1] != ["cd"] or not all("=" in w or w in _IN_SHELL or w.startswith("-") for w in prefix):
         return None

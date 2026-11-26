@@ -5,7 +5,7 @@ from zone_guard.config import GIT_ROUTE
 from zone_guard.deny import deny
 from zone_guard.shell_rewrites import shell_rewrites
 
-# A zone ref in a shell alias's text once _QUOTING is removed from it: `zone/` (any case) starting a word or a refspec
+# A zone ref in a shell alias's text once QUOTING is removed from it: `zone/` (any case) starting a word or a refspec
 # part, after an optional refs/heads/ or heads/. The match runs to the end of the word (whitespace, a backtick or a
 # shell operator ends it), so the refusal can name the ref.
 _ZONE_TEXT = re.compile(r"(?<![\w/.-])(?:refs/heads/|heads/)?zone/[^\s'\"`;|&()<>]*", re.IGNORECASE)
@@ -13,12 +13,12 @@ _ZONE_TEXT = re.compile(r"(?<![\w/.-])(?:refs/heads/|heads/)?zone/[^\s'\"`;|&()<
 _GIT_WORD = re.compile(r"(?<![\w.-])git(?![\w.-])")
 # Where one shell command ends and the next begins: a separator, a pipe, a subshell or a brace group. A group's `{`
 # and `}` are words of their own; one inside a word is brace expansion (`{z,}one/x`), which _variable_word reads.
-_SEPARATORS = re.compile(r"[;&|()\n]|(?<!\S)[{}](?!\S)")
+SEPARATORS = re.compile(r"[;&|()\n]|(?<!\S)[{}](?!\S)")
 # Command words that run another command the text may not show as `git`.
 _WRAPPERS = {"sh", "bash", "zsh", "dash", "ksh", "eval", "env", "exec", "command", "xargs", "nohup", "time", "sudo"}
 # The shell's quoting characters, removed before a word is read as the shell hands it on: `refs/heads/"zone"/x` and
 # `zo\ne/x` reach git as zone refs.
-_QUOTING = re.compile(r"[\"'\\]")
+QUOTING = re.compile(r"[\"'\\]")
 
 
 def _command_word(segment):
@@ -37,7 +37,7 @@ def _may_run_git(text):
     rewrites (shell_rewrites: `$G`, `/usr/bin/gi[t]`, `=git`), whose command the hook cannot see."""
     if _GIT_WORD.search(text):
         return True
-    for segment in _SEPARATORS.split(text):
+    for segment in SEPARATORS.split(text):
         command = _command_word(segment)   # unquoted, so `"gi"t` and `g\it` read as git
         word = command.rsplit("/", 1)[-1]
         if word == "git" or word in _WRAPPERS or shell_rewrites(command):
@@ -49,8 +49,8 @@ def _variable_word(text):
     """The first word the shell rewrites (shell_rewrites: `$Z`, `{z,}one/x`, `zone/*`), quotes removed, in a command
     of the shell text `text` that may run git (_may_run_git); None when there is none. The shell fills such a word
     in, so the ref it names is unknown."""
-    for segment in _SEPARATORS.split(text):
-        word = next((w for w in _QUOTING.sub("", segment).split() if shell_rewrites(w)), None)
+    for segment in SEPARATORS.split(text):
+        word = next((w for w in QUOTING.sub("", segment).split() if shell_rewrites(w)), None)
         if word and _may_run_git(segment):
             return word
     return None
@@ -71,7 +71,7 @@ def zone_ref_shell(name, text, folder):
     `folder` (where git runs the alias) by the guard's own check_command, wrappers and nested git included
     (`!cat f | xargs git branch -D`). Not seen: git run by a script file the text names
     (`!sh do.sh` with the ref inside the file)."""
-    found = _ZONE_TEXT.search(_QUOTING.sub("", text))
+    found = _ZONE_TEXT.search(QUOTING.sub("", text))
     if found and _may_run_git(text.removeprefix("!")):
         deny(GIT_ROUTE + f"git alias `{name}` runs a shell command on `{found.group()}`: a lane may not move its "
              "zone ref (the guard's generated-write check reads the request's base from it)")
