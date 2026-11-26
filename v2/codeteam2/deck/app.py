@@ -24,8 +24,9 @@ DECK = "deck"
 
 def _parse(argv):
     ap = argparse.ArgumentParser(prog="codeteam2 deck", description=__doc__.strip().splitlines()[0])
-    ap.add_argument("teams", nargs="*", help="team products to show (default: every manifest in teams/, and each "
-                                             "~/devlop/team-<x> that keeps its own in design/*/teams/<x>.toml)")
+    ap.add_argument("teams", nargs="*", help="team products to show (default: for each team x, the first of "
+                                             "~/devlop/team-x/team/manifest/x.toml, teams/x.toml, "
+                                             "team-x/design/*/teams/x.toml)")
     ap.add_argument("--json", action="store_true", help="print one snapshot as JSON and exit")
     ap.add_argument("--pane", action="store_true", help="run the deck in herdr's `deck` workspace and pane")
     ap.add_argument("--web", action="store_true", help="serve the deck as a page at http://127.0.0.1:PORT/")

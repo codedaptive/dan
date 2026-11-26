@@ -17,8 +17,9 @@ over a fixture passes its own.
 
 - `names`: team names (manifest file stems) to show. Empty (the default) shows every manifest. It filters only
   `teams`; `savings` places lines under every manifest's team whatever `names` is.
-- `teams_dir`: a folder whose `*.toml` are the only manifests. Default: production's `<CODETEAM_HOME>/teams/*.toml`, plus the
-  manifest of each `~/devlop/team-<x>` that keeps its own at `design/*/teams/<x>.toml` and has none in `teams/`.
+- `teams_dir`: a folder whose `*.toml` are the only manifests. Default: for each team name `<x>` (a stem in `<CODETEAM_HOME>/teams/*.toml` or a `~/devlop/team-<x>` folder), the first found of
+  `~/devlop/team-<x>/team/manifest/<x>.toml`, then `<CODETEAM_HOME>/teams/<x>.toml`, then
+  `~/devlop/team-<x>/design/*/teams/<x>.toml` (first in sorted order).
 - `now`: epoch seconds the snapshot is as of. Default: `time.time()`.
 - `herdr`: an object with `run(*args, timeout=)`, serving every herdr session. Default: a `Herdr` for the `codeteam`
   session; a team whose manifest names another session fetches its own.
