@@ -5,6 +5,12 @@ import pytest
 from codeteam_source_mtimes import source_mtimes
 
 
+pytestmark = pytest.mark.skipif(
+    os.environ.get("CODETEAM_TEST_GROUP", "unit") != "integration",
+    reason="integration group only; run with CODETEAM_TEST_GROUP=integration",
+)
+
+
 @pytest.mark.parametrize(
     "path, source_bytes, dest_bytes, expected",
     [
