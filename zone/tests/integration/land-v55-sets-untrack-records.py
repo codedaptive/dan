@@ -11,7 +11,8 @@ pytestmark = sets_setup.pytestmark
 set_with_lib_change = sets_setup.set_with_lib_change
 
 
-def test_join_excludes_test_records_from_zone_and_removes_folder(set_with_lib_change):
+@pytest.mark.parametrize("rewrite_record", [False, True], ids=["left-as-is", "rewritten"])
+def test_join_excludes_test_records_from_zone_and_removes_folder(set_with_lib_change, rewrite_record):
     box, app, _ = set_with_lib_change
     box.jj("new", "zone/lib")
     (box.repo / ".test-record-legacy.json").write_text('{"legacy": true}\n')
@@ -30,6 +31,8 @@ def test_join_excludes_test_records_from_zone_and_removes_folder(set_with_lib_ch
     (tree / ".test-record-0a1b.json").write_text('{"result": "PASS"}\n')
 
     assert (tree / ".test-record-legacy.json").read_text() == '{"legacy": true}\n'
+    if rewrite_record:
+        (tree / ".test-record-legacy.json").write_text('{"result": "PASS"}\n')
     assert (tree / ".test-record-0a1b.json").is_file()
     joined = subprocess.run([str(sets_setup.helpers.LAND), str(box.manifest), "join", "wa"],
                             cwd=box.repo, env=box.env, capture_output=True, text=True)

@@ -46,21 +46,35 @@ def assert_noop(setup, capsys):
     assert out.err == ""
 
 
-@pytest.mark.parametrize("case", ["non-v55", "missing-record", "git-order", "different-tree"])
+@pytest.mark.parametrize("case", ["non-v55", "missing-record"])
 def test_folder_widen_noop(setup, capsys, case):
     if case == "non-v55":
         setup.team.v55 = False
-    elif case == "missing-record":
-        setup.file.exists.return_value = False
-    elif case == "git-order":
-        del setup.rec["workspace"]
     else:
-        setup.args.tree = str(setup.base / "other")
+        setup.file.exists.return_value = False
     assert_noop(setup, capsys)
     if case == "non-v55":
         setup.team.wo_file.assert_not_called()
-    if case in ("non-v55", "missing-record"):
-        setup.team.wo.assert_not_called()
+    setup.team.wo.assert_not_called()
+
+
+@pytest.mark.parametrize("case", ["no-workspace", "different-tree"])
+def test_folder_widen_refuses_other_tree(setup, capsys, case):
+    setup.args.tree = str(setup.base / "other")
+    if case == "no-workspace":
+        del setup.rec["workspace"]
+    with pytest.raises(SystemExit) as exc:
+        cl.cmd_folder_widen(setup.team, setup.args)
+    assert exc.value.code == 2
+    out = capsys.readouterr()
+    assert out.out == ""
+    assert out.err.endswith("\n")
+    assert len(out.err.splitlines()) == 1
+    assert out.err.startswith("folder-widen w: ")
+    assert f"--tree {setup.args.tree}" in out.err
+    assert out.err.rstrip().endswith(setup.rec["tree"])
+    setup.config.assert_not_called()
+    setup.widen.assert_not_called()
 
 
 @pytest.mark.parametrize("tree, added, output", [

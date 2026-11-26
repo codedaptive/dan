@@ -4,8 +4,9 @@ folder; COMMITTER, git's author and committer for a HOME with no .gitconfig; git
 repository; land_module, bin/codeteam-land loaded for one pytest test; promote_repo, the promotion-intent repo and
 team; v55_team, an isolated seeded v5.5 team; run_ok, a command that must exit 0; cut_request, a seeded repo, its
 manifest and a request cut by wo-cut; waits_for and FORTY_FINDINGS, G7 steps; g7_team, a v55 team with G7 steps
-stored; partner_repo, a real Git landing set with partner merge shapes and their commit IDs; and failing_zit_team, a
-v55 team whose ZIT passes until a fail-zit file exists.
+stored; dependent_crates_team, a committed repo of crates base and user (user depending on base), its environment
+with a fake codegraph naming base's test, and its v55 manifest; partner_repo, a real Git landing set with partner
+merge shapes and their commit IDs; and failing_zit_team, a v55 team whose ZIT passes until a fail-zit file exists.
 
 A test file gets it with `setup = importlib.import_module("land-v55-setup")`: this folder is first on sys.path both as
 `python3 FILE` and under pytest's prepend import mode. The runners also run this file as a script, so importing it
@@ -13,7 +14,8 @@ only defines names. It holds no state, since sys.modules keeps one copy for ever
 loads a copy of its own by path, under another name, so tests/unit's module of this name never stands in). tests/unit's
 land-v54.py, land-v55-refused-publish.py, land-v55-send-back.py and land-v55-zit-passes.py, which tests here run,
 import this module under that name for load_entry. It runs past 150 lines because the G7 helpers, which only
-test_land_v55_g7_run.py uses, partner_repo and its merge-shape helpers, which only test_land_guard_walls.py uses, and
+test_land_v55_g7_run.py uses, dependent_crates_team, which only test_land_v55_g7_dependent_compile.py uses,
+partner_repo and its merge-shape helpers, which only test_land_guard_walls.py uses, and
 failing_zit_team, which only test_land_v55_folder_join_removes.py uses, are kept with the folder's shared land setup
 rather than in files of their own.
 """
@@ -290,6 +292,57 @@ def g7_team(monkeypatch, tmp_path, steps):
     folder.mkdir(parents=True)
     (team.dir / cl.LANDING_FILE).write_text(json.dumps({"g7": steps}))
     return cl, team, folder
+
+
+def dependent_crates_team(tmp_path):
+    """Under tmp_path: repo, crates base and user (user depending on base by path), base's lib.rs, NOTES.md and
+    test, and owners.json, committed; env, isolated_env with a fake codegraph naming base's test as affected; and
+    manifest, a v55 team with test_owners, ZONE_CHECK_CMD and lanes base and user. Returns (repo, env, manifest)."""
+    repo = tmp_path / "repo"
+    for crate in ("base", "user"):
+        folder = repo / "crates" / crate
+        folder.mkdir(parents=True)
+        dependencies = '\n[dependencies]\nbase = { path = "../base" }\n' if crate == "user" else ""
+        (folder / "Cargo.toml").write_text(f'[package]\nname = "{crate}"\nversion = "0.1.0"\n{dependencies}')
+    changed = repo / "crates/base/src/lib.rs"
+    changed.parent.mkdir(parents=True)
+    changed.write_text("pub fn base() {}\n")
+    (repo / "crates/base/NOTES.md").write_text("Notes\n")
+    affected = repo / "crates/base/tests/test_base.rs"
+    affected.parent.mkdir(parents=True)
+    affected.write_text("#[test]\nfn test_base() {}\n")
+    (repo / "owners.json").write_text(json.dumps({"lanes": {"base": ["test_base"], "user": ["test_user"]}}))
+    home = tmp_path / "home"
+    home.mkdir()
+    env = isolated_env(home)
+    subprocess.run(["git", "init", "-q", str(repo)], check=True, env=env)
+    subprocess.run(["git", "-C", str(repo), "add", "-A"], check=True, env=env)
+    subprocess.run(["git", "-C", str(repo), "-c", "user.email=test@example.invalid", "-c", "user.name=Test",
+                    "commit", "-qm", "initial"], check=True, env=env)
+    (repo / ".codegraph").mkdir()
+    codegraph = tmp_path / "codegraph"
+    codegraph.write_text('#!/bin/sh\nprintf \'%s\\n\' \'{"affectedTests": ["crates/base/tests/test_base.rs"]}\'\n')
+    codegraph.chmod(0o755)
+    env["CODETEAM_CODEGRAPH"] = str(codegraph)
+    manifest = tmp_path / "team.toml"
+    manifest.write_text(f'''repo = "{repo}"
+worktree_root = "{tmp_path / 'team'}"
+[land]
+enabled = true
+v55 = true
+test_owners = "owners.json"
+[env]
+ZONE_CHECK_CMD = "make check"
+[[lanes]]
+name = "base"
+path = "."
+owns = ["crates/base"]
+[[lanes]]
+name = "user"
+path = "."
+owns = ["crates/user"]
+''')
+    return repo, env, manifest
 
 
 # The folder-join tests' team: its ZIT command fails once the test writes root/"fail-zit".

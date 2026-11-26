@@ -7,9 +7,9 @@ def cmd_zit(team, a):
     """Run the zone's integration tests in its folder on the zone's newest commit, holding the zone's ZIT lock so no
     join moves the zone meanwhile (SPEC v5.5 §6, §5.4). The folder is first widened to the zone's paths, its deps',
     root_files and the conftest.py files above them, so a folder made earlier builds. For the run only it is also widened with each file
-    of the zone's tip that one of the zone's own owns globs matches (_tip_owned, owned_glob_matches): the zone's paths
-    list a glob's matches in the main checkout, so an owned test a joined request added on the zone's tip is not in
-    the folder until then. Only those files are added, never a glob's whole directory, which would bring other lanes'
+    of the zone's tip that one of the zone's own owns globs matches (_tip_owned, owned_glob_matches). Under jj the zone's
+    paths are read from the tree of zone/<zone>'s commit, so the first widen already holds those matches and this one
+    normally adds none. Only matching files are added, never a glob's whole directory, which would bring other lanes'
     files into the walled folder. After the run, pass or fail, the folder loses exactly the paths that widen added
     (_narrow), so join and squash see the zone folder as before. Under history "mr" widen_folder ignores the paths
     (it runs `mr folder refresh`). A zone in a landing set runs them on the merge with its partner zones instead
@@ -43,7 +43,7 @@ def cmd_zit(team, a):
 
 def _zit_on_merge(team: Team, folder: Path, zone: str, zone_set: dict, cfg: Path) -> bool:
     """G4 for a landing set member: widen the folder with each partner zone's paths and the zone tip's files its own
-    owns globs match (_tip_owned, for the reason cmd_zit gives), put it on a new merge of the zone's and each
+    owns globs match (_tip_owned, as cmd_zit does), put it on a new merge of the zone's and each
     partner's newest commit, and run the ZITs there. Afterwards, pass or fail, the folder goes back on
     the zone alone and loses the paths this widen added (paths the zone's own folder already had stay), so the next
     request's join and the zone's squash see the zone folder as before. On a pass the commits the run used, the
@@ -72,13 +72,13 @@ def _zit_on_merge(team: Team, folder: Path, zone: str, zone_set: dict, cfg: Path
 
 
 def _tip_owned(team: Team, folder: Path, zone: str, cfg: Path) -> list[str]:
-    """The files of zone/<zone>'s commit that one of the zone's wildcard owns entries matches, in jj's listing order;
-    a zone with no wildcard entry (orc has no owns) gets none, and its tip is not listed; so does history "mr", whose
-    widen_folder ignores paths and whose folders are not jj workspaces."""
+    """The files of zone/<zone>'s commit (codeteam_jj.file_list) that one of the zone's wildcard owns entries
+    matches, in jj's listing order; a zone with no wildcard entry (orc has no owns) gets none, and its tip is not
+    listed; so does history "mr", whose widen_folder ignores paths and whose folders are not jj workspaces."""
     owns = team.zones.get(zone, [])
     if host.codeteam_jj.history() == "mr" or not any(ch in entry for entry in owns for ch in "*?["):
         return []
-    listed = host.codeteam_jj._jj(["file", "list", "-r", f"zone/{zone}"], folder, cfg, None).stdout.splitlines()
+    listed = host.codeteam_jj.file_list(folder, f"zone/{zone}", config=cfg)
     return host.owned_glob_matches(owns, listed)
 
 

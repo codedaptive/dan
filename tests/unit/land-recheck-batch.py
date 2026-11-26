@@ -26,7 +26,8 @@ ROWS = [
 
 def setup(root):
     team = SimpleNamespace(dir=root, repo=root / "repo", manifest="team.toml", landing="landing", v55=True,
-                           notify=Mock(), log=Mock(), c=lambda key, default: "Orchestrator")
+                           zones={"B": ["src/b"], "Z": ["src/z"]}, notify=Mock(), log=Mock(),
+                           c=lambda key, default: "Orchestrator")
     (root / "recheck.jsonl").write_text("".join(json.dumps(row) + "\n" for row in ROWS))
     return team
 
@@ -202,7 +203,11 @@ def run_failure(name, owner, zone, overlapping):
         assert len(findings) == 1
         finding = findings[0]
         assert finding["wos"] == [owner, overlapping]
-        assert finding["zone"] == zone
+        assert finding["feature"] == owner
+        assert finding["zone"] == zone, f'{finding["zone"]} != {zone}'
+        team.notify.assert_called_once()
+        assert team.notify.call_args.args[:2] == (f"Coord-{zone}", "REQUEST")
+        assert f'FIX-FORWARD {finding["id"]}' in team.notify.call_args.args[2]
         assert finding["Ms"] == ["cccccccccccc"]
         assert "at M cccccccccc" in finding["what"]
         assert finding["state"] == "open" and finding["kind"] == "test"
@@ -212,6 +217,7 @@ def test_recheck_failure_attribution():
     cases = [
         ("failing_zone", "tests B (src/b)", "two", "B", "prior-b"),
         ("failing_compile", "compile B (src/b)", "two", "B", "prior-b"),
+        ("compile_other_zone", "compile B (src/z)", "two", "Z", "prior-b"),
         ("failing_rit", "rits B (src/b)", "two", "B", "prior-b"),
         ("unknown_step", "type check", "three", "C", "prior-c"),
         ("unreached_zone", "rits Z (src/z)", "three", "C", "prior-c"),

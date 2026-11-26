@@ -13,7 +13,11 @@ def uncommitted(rec: dict, *, except_records: bool = False) -> str:
     the partner-merge delta in a folder whose record has "v55_set" (a landing set's request; SPEC v5.5 §17 step 2):
     sitting on its merge, its git HEAD is only the merge's first parent (the zone, or the request's last commit), so the
     partners' changes show as staged. A line changed in the index column alone is dropped there only when every one of
-    its paths is in _partner_delta; a staged edit of the member's own still counts. Paths are read NUL-separated, so
+    its paths is in _partner_delta: a path a partner changed since its merge base with git HEAD, unless its index differs
+    from the folder's jj working-copy commit (@, read without a snapshot: this check never folds a staged edit into it).
+    A path only the member changed never enters that set, a path @ changes against its merged parents (an own edit jj
+    has already folded into @) always counts, and a path both sides changed is dropped only when its index equals @: a
+    staged edit of the member's own still counts. Paths are read NUL-separated, so
     they are compared unquoted, and a rename's line shows "<from> -> <to>". Unstripped: a line starts with its two
     status columns."""
     tree = host.Path(rec["tree"])
@@ -33,21 +37,32 @@ def _test_record(xy: str, path: str) -> bool:
 
 
 def _partner_delta(tree, parents: list[str]) -> set[str]:
-    """The paths whose index holds the merge's partner side, given merge_parents (the zone commit, then the partner
-    commits, then any departed partner's commit the folder still sits on). The own side is git HEAD. Each partner is
-    judged on its own: one that is an ancestor of HEAD is its own merge base and adds nothing (once the member commits
-    on the merge, HEAD contains every partner and nothing staged is theirs); for the others, each path the partner
-    changed since its merge base with HEAD while HEAD did not, and whose index matches that partner. A path the own
-    side changed is never the partners', and the partner's copy of an own path is its base version, so a staged own
-    edit back to that version still counts. A staged change identical to a partner's own change on such a path (the
-    same deletion, say) leaves the index byte-for-byte the clean merge, so it cannot be told apart and is dropped with
-    the partners' delta."""
-    head = host.git(tree, "rev-parse", "HEAD").stdout.strip()
+    """The staged paths that are the merge's partner side, given merge_parents (the zone commit, then the partner
+    commits, then any departed partner's commit the folder still sits on): the union over each partner of the paths it
+    changed since its merge base with git HEAD (a partner that is an ancestor of HEAD is its own base and adds nothing),
+    minus the paths whose index differs from @, the folder's jj working-copy commit, and minus the paths @ changes
+    against its merged parents (an own edit jj has already folded into @). A path only the own side changed never
+    enters the set, so it always counts; a path both sides changed is dropped only when its index equals @ and @ does
+    not change it. Nothing is dropped when @ cannot be read."""
+    # The team's jj config is <root>/land/jj-config.toml (team.dir = <root>/land) and a request folder is
+    # <root>/wo/<zone>/<wo>. --ignore-working-copy: a snapshot would rewrite @ and auto-track new files in a folder
+    # folder-remove may keep.
+    # One read gives @'s id, then each path @ changes against its merged parents, a rename's source and target both
+    # (`diff --name-only` prints only the target). Template paths are repo-relative, as git's are in the folder. The
+    # output is split on "\n" only: splitlines() also breaks at a form feed or U+2028, which a path can hold.
+    try:
+        at, *own = host.codeteam_jj._jj(
+            ["--ignore-working-copy", "log", "--no-graph", "-r", "@", "-T",
+             'commit_id ++ "\\n" ++ self.diff().files().map(|f| f.source().path() ++ "\\n" ++ f.path() ++ "\\n")'
+             '.join("")'],
+            tree, host.Path(tree).parents[2] / "land" / "jj-config.toml", None).stdout.split("\n")
+    except host.codeteam_jj.JjError:
+        return set()
     delta = set()
     for partner in parents[1:]:
-        base = host.git(tree, "merge-base", head, partner).stdout.strip()
-        delta |= _names(tree, base, partner) - _names(tree, base, head) - _names(tree, "--cached", partner)
-    return delta
+        delta |= _names(tree, host.git(tree, "merge-base", host.git(tree, "rev-parse", "HEAD").stdout.strip(),
+                                       partner).stdout.strip(), partner)
+    return delta - _names(tree, "--cached", at) - set(own)
 
 
 def _names(tree, *revs: str) -> set[str]:

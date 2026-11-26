@@ -24,7 +24,7 @@ def setup(monkeypatch):
     events = []
     monkeypatch.setattr(cl, "mark_approval_published", Mock(side_effect=lambda team, zone, commit: events.append(("published", zone, commit))))
     monkeypatch.setattr(cl, "save_record", Mock(side_effect=lambda path, rec: events.append(("save", path, rec.copy()))))
-    monkeypatch.setattr(cl, "publish_landing", Mock(side_effect=lambda team, change, rec, folder, cfg, step: events.append(("publish", change, rec.copy()))))
+    monkeypatch.setattr(cl, "publish_landing", Mock(side_effect=lambda team, change, rec, folder, cfg, step, recheck=True: events.append(("publish", change, rec.copy()))))
     return team, rec, jj, events
 
 
@@ -65,7 +65,7 @@ def test_refused_publish_resets_batch_and_names_batch_retry(setup, monkeypatch):
 
 def test_member_exit_is_saved_until_remaining_members_publish(setup):
     team, rec, jj, events = setup
-    def publish(team, change, rec, folder, cfg, step):
+    def publish(team, change, rec, folder, cfg, step, recheck=True):
         events.append(change)
         if change == "A":
             raise SystemExit(1)

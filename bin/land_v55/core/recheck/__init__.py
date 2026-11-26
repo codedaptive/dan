@@ -15,6 +15,7 @@ ORDER = (
     "complete_recheck",
     "recheck_checkout_notice",
     "recheck_result",
+    "compile_step_owner",
     "recheck_one",
     "run_recheck_tick",
     "recheck_ready",

@@ -3,8 +3,14 @@ from __future__ import annotations
 host: object  # bin/codeteam-land's namespace, set by land_v55.bind before this file runs
 
 
-def publish_landing(team: Team, change: str, rec: dict, folder: Path, cfg: Path, step: str = "land-verdict") -> None:
-    """G8: move base to integration only if base is still where this tool recorded it. Refused, integration goes back to
+def publish_landing(team: Team, change: str, rec: dict, folder: Path, cfg: Path, step: str = "land-verdict",
+                    recheck: bool = True) -> None:
+    """G8: with recheck, first read the review again (its callers hold the landing lock): a change sent back or withdrawn
+    after it landed (unapproved_members) is not published; integration goes back to the recorded base (reset_landing),
+    the zone's coordinator is told it lands again once Kong approves it again (sent back) or is retired, the zone's next
+    squash being a new change (withdrawn), and the publish refuses (exit 3) with base unmoved. publish_batch passes
+    recheck=False for its members, as it has moved base and checked them already.
+    Then move base to integration only if base is still where this tool recorded it. Refused, integration goes back to
     the base where it is now and the change lands again from G6 after accept-positions (exit 3): base is not recorded,
     so the next land-change stops at the §14.1 guard (exit 5) until the orchestrator accepts the moved base. A publish
     that fails any other way (a JjError or ValueError, exit 1 through jj_failures) leaves the landing waiting in
@@ -34,6 +40,15 @@ def publish_landing(team: Team, change: str, rec: dict, folder: Path, cfg: Path,
     base = team.m.get("base", "main")
     base_ref = f"refs/heads/{base}"
     expected = (host.recorded_positions(team.dir / host.POSITIONS_FILE) or {}).get(base_ref)
+    if recheck and host.unapproved_members(team, rec):
+        position = host.reset_landing(team, rec, folder, cfg, origin=expected or None, step=step)
+        team.notify(host.zone_coordinator(team, rec["zone"]), "NOTE",
+                    f"{rec['change_id']} was not published to {base}: it was sent back or withdrawn after it landed. "
+                    "Sent back, it lands again once Kong approves it again; withdrawn, it is retired and the zone's "
+                    "next squash is a new change")
+        host.die(f"publish refused: {rec['change_id']} was sent back or withdrawn after it landed; integration reset to "
+                 f"{position}; sent back, it lands again once Kong approves it again; withdrawn, it is retired and the "
+                 "zone's next squash is a new change", host.GATE)
     try:
         target = host.codeteam_jj.publish(folder, base, team.integration, expected, config=cfg)
     except host.codeteam_jj.PublishRefused as e:

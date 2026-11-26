@@ -13,10 +13,11 @@ def ensure_zone_folder(team: Team, zone: str, cfg: Path) -> tuple[Path, str]:
     folder = team.root / "zwt" / zone
     made = False
     # §4.1: one zone folder at a time. The check, the branch, the add and the widen hold the library's folder lock
-    # together, so two cuts never widen one folder at once. That lock is not re-entrant (a second flock on the same
-    # file blocks): the add is told not to take it again, and widen_zone_folder takes only the zone's ZIT lock, and
-    # only tries it.
-    with open(team.repo / ".jj" / host.codeteam_jj.LOCK_NAME, "a") as lock:
+    # (in the history's state folder: .jj, or .git under mr) together, so two cuts never widen one folder at once.
+    # That lock is not re-entrant (a second flock on the same file blocks): the add is told not to take it again, and
+    # widen_zone_folder takes only the zone's ZIT lock, and only tries it.
+    jj = host.codeteam_jj
+    with open(team.repo / jj.STATE_FOLDER[jj.history()] / jj.LOCK_NAME, "a") as lock:
         host.fcntl.flock(lock.fileno(), host.fcntl.LOCK_EX)
         if host.git(team.repo, "rev-parse", "-q", "--verify", f"refs/heads/{bookmark}", check=False).returncode:
             # A git branch: the colocated repository imports it as a bookmark on jj's next command.

@@ -1,8 +1,8 @@
 #!/opt/homebrew/bin/python3 -u
 """Stage 2's test roots below a plain owned folder (production D460, Q-tooling-roots (c), creator for Bob #4276):
 which roots a landing's changed files select, and the unit steps and evidence keys they take. Each case builds its
-tree of folders and package files in a temp folder and runs codeteam-land's test_folders with zone-tool's real
-scope_dirs, so the group is integration (rule 11). Moved here from
+tree of folders and package files in a temp folder and runs codeteam-land's test_folders (through zone_tests for G4's
+no-files case) with zone-tool's real scope_dirs, so the group is integration (rule 11). Moved here from
 production's tests/unit/land-removal-units.py at merge 18."""
 import importlib
 import os
@@ -103,16 +103,46 @@ def test_unit_steps_and_their_evidence_keys_take_the_changed_roots() -> None:
         assert make.call_args.args[0][-2] == "DIR=tools/packager"
 
 
+SIBLING_ROOT_CASES = [
+    ("all-changed", ["kit/Sources/Kit/a.swift", "kit/rust/src/lib.rs", "kit/rust-providers/src/lib.rs"],
+     ["kit", "kit/rust", "kit/rust-providers"]),
+    ("provider-changed", ["kit/rust-providers/src/lib.rs"], ["kit/rust-providers"]),
+    ("g4-no-files", None, [
+        ("tests kits (kit)", "make --no-print-directory zone-test-one DIR=kit CLASS=land"),
+        ("tests kits (kit/rust)", "make --no-print-directory zone-test-one DIR=kit/rust CLASS=land"),
+        ("tests kits (kit/rust-providers)", "make --no-print-directory zone-test-one DIR=kit/rust-providers CLASS=land"),
+    ]),
+]
+
+
+def test_a_kit_runs_each_reached_sibling_crate(name, files, expected) -> None:
+    with tempfile.TemporaryDirectory(prefix="land-roots-") as tmp:
+        tree = Path(tmp)
+        for path in ("kit/Package.swift", "kit/Sources/Kit/a.swift", "kit/rust/Cargo.toml", "kit/rust/src/lib.rs",
+                     "kit/rust-providers/Cargo.toml", "kit/rust-providers/src/lib.rs"):
+            file = tree / path
+            file.parent.mkdir(parents=True, exist_ok=True)
+            file.write_text("")
+        team = SimpleNamespace(m={"lanes": [{"name": "kits", "path": "kit", "owns": ["kit"]}]},
+                               zones={"kits": ["kit"]}, c=lambda key, default: default)
+        actual = (cl.zone_tests(team, tree, "kits", "land", group="integration") if files is None
+                  else cl.test_folders(team, tree, "kits", "integration", files))
+        assert actual == expected, f"{actual!r} != {expected!r}"
+
+
 if __name__ == "__main__":
     failed = 0
     for test in [v for k, v in list(globals().items()) if k.startswith("test_") and callable(v)]:
         if len(sys.argv) > 1 and test.__name__ not in sys.argv[1:]:
             continue
-        try:
-            test()
-            print(f"  PASS {test.__name__}")
-        except Exception as exc:
-            print(f"  FAIL {test.__name__}: {type(exc).__name__}: {exc}")
-            failed += 1
+        cases = SIBLING_ROOT_CASES if test is test_a_kit_runs_each_reached_sibling_crate else [()]
+        for case in cases:
+            label = f"{test.__name__}[{case[0]}]" if case else test.__name__
+            try:
+                test(*case)
+                print(f"  PASS {label}")
+            except Exception as exc:
+                print(f"  FAIL {label}: {type(exc).__name__}: {exc}")
+                failed += 1
     print(f"{failed} failed" if failed else "all passed")
     sys.exit(1 if failed else 0)

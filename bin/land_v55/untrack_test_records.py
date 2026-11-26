@@ -18,9 +18,12 @@ def untrack_test_records(rec: dict, cfg: Path) -> None:
     partner tracks is left alone: untracked on the merge, it would come back from that partner on the squash. Before
     the first join the own commit sits on the partner merge (SPEC v5.5 §17 step 2) and so tracks a partner's record
     too; its removal there is squashed into the own commit, which join then rebases onto the zone without the
-    partner. jj runs only when a record sits on disk, so a folder without one (or gone) costs no jj call."""
+    partner. jj runs only when a record sits on disk, so a folder without one (or gone) costs no jj call. Under
+    history "mr" nothing runs and the records stay on disk: a record the request's own history already tracks stays
+    tracked and rides to the zone, and no check here refuses that (the switch procedure, S-93, owns it); a new record
+    stays untracked until added."""
     tree = host.Path(rec["tree"])
-    if not tree.is_dir() or not any(tree.glob(".test-record*")):
+    if host.codeteam_jj.history() == "mr" or not tree.is_dir() or not any(tree.glob(".test-record*")):
         return
     own = f"heads(@- ~ ::({'|'.join(rec['merge_parents'][1:])}))" if "v55_set" in rec else "@-"
     if not host.codeteam_jj._jj(["file", "list", "-r", own if "v55_set" in rec else "@", _RECORDS], tree, cfg,

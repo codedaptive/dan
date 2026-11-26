@@ -4,8 +4,8 @@ host: object  # bin/codeteam-land's namespace, set by land_v55.bind before this 
 
 
 def slow_squash_request(team: Team, entry: dict) -> str:
-    """The REQUEST that routes a slow-tests follow-up opened at a zone's ZITs (G4, R-35) to its zone as a work order,
-    to land in the zone's next squash with --fixes; the publish of that squash closes the follow-up."""
+    """The REQUEST that routes a slow-tests follow-up opened at a zone's ZITs (G4, R-35) or a landing's G7 to its zone
+    as a work order, to land in the zone's next squash with --fixes; the publish of that squash closes the follow-up."""
     source = entry["from"]
     return (f"SLOW TESTS FOLLOW-UP {entry['id']} | zone {entry['zone']} | ran in {source['wo']} at {source['stage']}, "
             f"commit {source['commit'][:10]} | tests ran {entry['total_s'] / 60:.1f} min of run time (R-35 limit 15) "

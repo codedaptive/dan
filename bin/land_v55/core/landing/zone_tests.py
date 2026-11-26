@@ -4,8 +4,8 @@ def zone_tests(team, tree, zone, cls, group="unit", files=(), roots=None):
     """A zone's test steps: its lane's own `test` command when the manifest gives one (forge), run through the build
     queue; otherwise one zone-test-one per test root: roots when the caller gives them (zit_passes' roots of a zone
     the manifest does not name), else each test root of the zone that files, what the landing changed, reach
-    (test_folders: a package, a crate, a tests folder or the zone's own path, a two-port kit's rust/ crate, and the
-    packages below a plain owned folder that hold a changed file; with no files, every owned root and its rust/ crate).
+    (test_folders: a package, a crate, a tests folder or the zone's own path, every crate of a two-port kit, and the
+    packages below a plain owned folder that hold a changed file; with no files, every owned root and its kit's crates).
     Owned files and plain folders (Makefile, scripts/, Hooks/) are walls, not tests: the type check covers them. (2026-11-08: forge's
     tooling lane owns ten such paths, and each was run as a test.)"""
     lane = lane_rec(team, zone)

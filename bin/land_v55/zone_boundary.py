@@ -5,8 +5,9 @@ host: object  # bin/codeteam-land's namespace, set by land_v55.bind before this 
 
 def zone_boundary(rec: dict, zone: str, cfg: Path) -> str:
     """The zone commit a request's own commits sit on, to record as zone_boundary. The request's own commits are
-    those after the recorded boundary (zone_boundary, else base) up to @-; a set member's first commit is the merge with
-    its partner zones and after a join @- also names each partner zone's newest commit; the partners' history,
+    those after the recorded boundary (zone_boundary, else base) up to the folder's last commit (@-; under history
+    "mr", where the folder is a plain git worktree, HEAD); a set member's first commit is the merge with its partner
+    zones and after a join the last commit also names each partner zone's newest commit; the partners' history,
     `::(merge_parents[1:])`, is not the request's own, so it is left out. The recorded boundary is kept when zone,
     the zone commit read under the ZIT lock, is one of the request's own commits, or when the request has own commits
     and every one of them is already on the zone (its work landed, perhaps under another request's). Otherwise, or
@@ -15,12 +16,24 @@ def zone_boundary(rec: dict, zone: str, cfg: Path) -> str:
     boundary = rec.get("zone_boundary") or rec.get("base")
     if not boundary:
         return zone
-    partners = rec.get("merge_parents", [])[1:]
-    own = f"({boundary}..@-)" + (f" ~ ::({'|'.join(partners)})" if partners else "")
+    tree, partners = rec["tree"], rec.get("merge_parents", [])[1:]
+    if host.codeteam_jj.history() == "mr":
+        def own(*past: str) -> list[str]:
+            return host.git(tree, "rev-list", "HEAD", "--not", boundary, *partners, *past).stdout.split()
 
-    def commits(revset: str) -> str:
-        return host.codeteam_jj._log(rec["tree"], revset, "commit_id", cfg, None)
+        def zone_own() -> bool:
+            return zone in own()
+    else:
+        mine = f"({boundary}..@-)" + (f" ~ ::({'|'.join(partners)})" if partners else "")
 
-    if commits(f"{zone} & {own}") or (commits(own) and not commits(f"{own} ~ ::{zone}")):
+        def own(*past: str) -> list[str]:
+            revset = f"{mine} ~ ::{past[0]}" if past else mine
+            return host.codeteam_jj._log(tree, revset, "commit_id", cfg, None).split()
+
+        def zone_own() -> bool:
+            return bool(host.codeteam_jj._log(tree, f"{zone} & {mine}", "commit_id", cfg, None).strip())
+
+    # own(zone): the own commits that are not ancestors of zone.
+    if zone_own() or (own() and not own(zone)):
         return boundary
     return zone

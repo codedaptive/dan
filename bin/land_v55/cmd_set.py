@@ -10,8 +10,11 @@ def cmd_set(team, a):
     other set, since a zone is in one set at a time; exit 2 (argument error) otherwise. Naming restamps the live
     request records in the member zones, those not landed, retired, joined or held (restamp_set_member: the set, its
     partners, merge_parents and the partners' paths), skipping one that vanishes or is torn as it is read, and never
-    moves a folder: its next join puts it on the partner merge."""
+    moves a folder: its next join puts it on the partner merge. Under Mortar history naming exits 2, and --end exits 2
+    while a member zone has a live request record (_live_records), since landing sets wait for Mortar G6/G7; SETS_FILE
+    is then untouched."""
     host.require_v55("set", team)
+    mr = host.codeteam_jj.history() == "mr"
     path = team.dir / host.SETS_FILE
     sets = host.json.loads(path.read_text()) if path.exists() else {}
     if a.end:
@@ -19,8 +22,12 @@ def cmd_set(team, a):
             host.die(f"set {a.name} --end takes no members", host.CONFLICT)
         if a.name not in sets:
             host.die(f"set {a.name}: no such set", host.CONFLICT)
+        if mr and _live_records(team, {member["zone"] for member in sets[a.name]["members"]}):
+            host.die(f"set {a.name}: its zones have live requests; landing sets wait for Mortar G6/G7", host.CONFLICT)
         host.end_set(team, a.name)
         return
+    if mr:
+        host.die(f"set {a.name}: landing sets wait for Mortar G6/G7", host.CONFLICT)
     members = [_member(arg) for arg in a.members]
     _check_zones(team, a.name, [member["zone"] for member in members], sets)
     sets[a.name] = {"members": members, "named": host.now(), "g4": {}}
@@ -30,14 +37,9 @@ def cmd_set(team, a):
 
 
 def _restamp(team: Team, name: str, zones: set[str]) -> None:
-    """Restamp the live request records in the member zones (restamp_set_member): each record under wo/*.json, but
-    the landed and retired ones, that has a "workspace" and is neither joined nor held. A record that vanishes or is
-    torn as it is read (joined or retired since the glob, or being written) is skipped. One line for each record it
-    changes. The folder itself stays where it is until its lead joins."""
-    records = [_read_record(f) for f in sorted((team.dir / "wo").glob("*.json"))
-               if not f.name.endswith((".landed.json", ".retired.json"))]
-    records = [rec for rec in records if rec is not None
-               and rec.get("zone") in zones and "workspace" in rec and not rec.get("joined") and not rec.get("held")]
+    """Restamp the live request records in the member zones (_live_records, restamp_set_member). One line for each
+    record it changes. The folder itself stays where it is until its lead joins."""
+    records = _live_records(team, zones)
     if not records:
         return
     cfg = host.jj_config(team)
@@ -45,6 +47,16 @@ def _restamp(team: Team, name: str, zones: set[str]) -> None:
         for rec in records:
             if host.restamp_set_member(team, rec, cfg):
                 print(f"set {name}: {rec['wo']} restamped; it goes on the partner merge at its next join")
+
+
+def _live_records(team: Team, zones: set[str]) -> list[dict]:
+    """The live request records in the zones: each record under wo/*.json, but the landed and retired ones, that has a
+    "workspace" and is neither joined nor held. A record that vanishes or is torn as it is read (joined or retired
+    since the glob, or being written) is skipped."""
+    records = [_read_record(f) for f in sorted((team.dir / "wo").glob("*.json"))
+               if not f.name.endswith((".landed.json", ".retired.json"))]
+    return [rec for rec in records if rec is not None
+            and rec.get("zone") in zones and "workspace" in rec and not rec.get("joined") and not rec.get("held")]
 
 
 def _read_record(f: Path) -> dict | None:

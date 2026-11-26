@@ -87,6 +87,7 @@ ORDER = (
     "request_runner_restarts",
     "restart_repo_loops",
     "refresh_team_lanes",
+    "lfs_pointer_kept",
     "move_live_checkout",
     "after_promote",
     "runner_restart",

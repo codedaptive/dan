@@ -17,7 +17,7 @@ h=$1; suite=$2; fp_cmd=$3; want=$4
 export PATH="$HOME/.cargo/bin:$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin:$PATH"
 got=$(sh -c "$fp_cmd" 2>&1 | shasum | cut -c1-16)
 if [ "$got" != "$want" ]; then
-  printf '{"hash":"%s","result":"toolchain","detail":"toolchain differs from the main Mac (%s != %s): %s"}\n' \
+  printf '{"hash":"%s","result":"toolchain","detail":"toolchain differs from the expected fingerprint (%s != %s): %s"}\n' \
     "$h" "$got" "$want" "$(sh -c "$fp_cmd" 2>&1 | tr '\n"' ' _' | cut -c1-300)"
   exit 2
 fi
@@ -33,7 +33,10 @@ t0=$(date +%s)
 mkdir -p "$HOME/land-check-logs"
 log="$HOME/land-check-logs/${LAND_LOG:-$h}.log"
 hung=$(mktemp)
-sh -c "$suite" > "$log" 2>&1 & pid=$!
+# A background job in non-interactive sh starts with SIGINT ignored, and `trap` cannot reset it. CPython ignores SIGPIPE
+# and SIGXFSZ at startup. python resets all three, then execs the suite in this pid, so the watcher and `wait` follow it.
+python3 -c 'import os, signal, sys; [signal.signal(s, signal.SIG_DFL) for s in (signal.SIGINT, signal.SIGPIPE, signal.SIGXFSZ)]; os.execvp(sys.argv[1], sys.argv[1:])' \
+  sh -c "$suite" > "$log" 2>&1 & pid=$!
 python3 - "$pid" "$log" "$hung" <<'PY' &
 import collections
 import os
