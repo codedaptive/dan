@@ -474,7 +474,8 @@ done
 # refusing answer (others alone has none: it gives []); no row answers a path it does not list. zone-guard.py fails
 # open on its own errors, except a ValueError or RecursionError a check raises on its input (a path or command line it
 # cannot read), which refuses the call (share/claude-hooks/zone-guard.py:124-125, zone_guard/decide.py:20-21,
-# zone_guard/check_command.py:131); so the suite asserts walls-miss.log is empty. The log is found by __file__: the
+# zone_guard/check_command.py:129-139); pretool also refuses stdin JSON nested past json's recursion limit, at the stdin
+# read (zone_guard/main.py:35-47); so the suite asserts walls-miss.log is empty. The log is found by __file__: the
 # guard's callers clear CODETEAM_*.
 cat > "$FZS/lane_walls.py" <<'EOS'
 import json
