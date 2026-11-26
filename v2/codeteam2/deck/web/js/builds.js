@@ -12,7 +12,7 @@ import { fmt } from "./fmt.js";
 import { h } from "./h.js";
 import { rowsOf } from "./rowsOf.js";
 
-// Worktree tails in the warm rows are capped as render.PATH_CAP.
+// Worktree tails in the warm rows are capped as PATH_CAP in render/_build_rows.py.
 const PATH_CAP = 14;
 // Two columns from a middle column this wide: panels.css's 390px left track, its 16px gap and a right track of at
 // least 390px (796px) fit in an 820px column less the box's 18px of border and padding.

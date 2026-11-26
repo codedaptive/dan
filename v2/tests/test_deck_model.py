@@ -37,15 +37,14 @@ class ModelTests(unittest.TestCase):
                 "finished": finished, "worktree": "/t/wt-a", "started": NOW - HOUR, "last_write": last_write,
                 "last_state": last_state, "tokens": None}
 
-    def _team(self, sessions=(), state="up", heartbeat_age_s=5, cap=None, lanes_running=0, disk=None):
+    def _team(self, sessions=(), state="up", heartbeat_age_s=5, cap=None, lanes_running=0):
         return {"name": "tessa", "state": state, "heartbeat_age_s": heartbeat_age_s, "cap": cap,
                 "running": len(sessions), "lanes_running": lanes_running, "mail_waiting": 0, "msgs_last_hour": 0,
-                "free_gb": None, "messages": None, "disk": disk, "sessions": list(sessions)}
+                "messages": None, "sessions": list(sessions)}
 
     def _snap(self, teams=(), free_gb=200.0):
         return {"version": 1, "at": NOW, "teams": list(teams), "volume": {"free_gb": free_gb},
-                "builds": {"queues": [], "warms": [], "largest": [], "procs": {}},
-                "disk_at": None, "alerts": []}
+                "builds": {"queues": [], "warms": [], "procs": {}}, "alerts": []}
 
     def test_session_flags(self):
         # (case, _sess arguments, flags expected among session_flags' result)
@@ -97,8 +96,6 @@ class ModelTests(unittest.TestCase):
 
     def test_derive_raises_alerts(self):
         child = self._agent("c1", finished=True, last_write=NOW - 100)
-        build_disk = {"size_gb": 1.0, "worktrees": [{"path": "/t/wt-x", "size_gb": 1.0,
-                                                      "parts": {"cargo-target": 1.0}}]}
         # (case, snapshot, threshold overrides, alert kind, raised, expected text or None)
         rows = [
             ("turn ended, child finished", self._snap([self._team([self._sess(
@@ -123,10 +120,6 @@ class ModelTests(unittest.TestCase):
             ("120 GiB free", self._snap(free_gb=120.0), {}, "disk_low", False, None),
             ("3 lanes over cap 2", self._snap([self._team(cap=2, lanes_running=3)]), {}, "over_cap", True, None),
             ("2 lanes at cap 2", self._snap([self._team(cap=2, lanes_running=2)]), {}, "over_cap", False, None),
-            ("1 GiB build output, default threshold", self._snap([self._team(disk=build_disk)]), {}, "build_output",
-             False, None),
-            ("1 GiB build output, 0.5 GiB threshold", self._snap([self._team(disk=build_disk)]),
-             {"build_out_alert_gb": 0.5}, "build_output", True, "/t/wt-x build output 1.0 GiB"),
         ]
         for case, snap, overrides, kind, raised, expected_text in rows:
             with self.subTest(case):
@@ -170,9 +163,8 @@ class SilentAgentTests(unittest.TestCase):
                 "transcript_mtime": NOW - 60, "mail": None, "draft_since": None, "api_error": None,
                 "agents": [agent]}
         team = {"name": "tessa", "state": "up", "heartbeat_age_s": 5, "cap": None, "lanes_running": 0,
-                "disk": None, "sessions": [sess]}
+                "sessions": [sess]}
         snap = {"version": 1, "at": NOW, "teams": [team], "volume": {"free_gb": 200.0},
-                "builds": {"queues": [], "warms": [], "largest": [], "procs": None},
-                "disk_at": None, "alerts": []}
+                "builds": {"queues": [], "warms": [], "procs": None}, "alerts": []}
         self.m.derive(snap, NOW, dict(self.m.THRESHOLDS))
         self.assertFalse(agent["flags"]["stalled"])

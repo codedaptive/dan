@@ -35,9 +35,6 @@ def make_handler(collector, web_dir: Path, motion_on: bool, interval: float) -> 
                 self._send_file(status, action, files.get(arg))
             elif action == "snapshot":
                 self._send(status, "application/json", snapshot_payload(*collector.latest()))
-            elif action == "disk_now":
-                collector.disk_now()
-                self._send(status, None, b"")
             else:
                 self._refuse(status)
 
@@ -63,9 +60,8 @@ def make_handler(collector, web_dir: Path, motion_on: bool, interval: float) -> 
             self.send_header("Cache-Control", "no-store")
             self.send_header("X-Content-Type-Options", "nosniff")
             self.send_header("Content-Security-Policy", CSP)
-            if content_type:
-                self.send_header("Content-Type", content_type)
-                self.send_header("Content-Length", str(len(body)))
+            self.send_header("Content-Type", content_type)
+            self.send_header("Content-Length", str(len(body)))
             self.end_headers()
             self.wfile.write(body)
 

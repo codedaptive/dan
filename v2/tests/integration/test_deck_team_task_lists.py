@@ -32,7 +32,7 @@ def test_collect_task_lists(tmp_path, monkeypatch, switch, exceptions, summary, 
 
     teams = task_lists_team(tmp_path, switch)
     calls = fake_task_lists(monkeypatch, exceptions, summary, failure)
-    with patch("codeteam2.deck.collect._team_row.disk_free_gib", return_value=100.0):
+    with patch("codeteam2.deck.collect._free_gb.disk_free_gib", return_value=100.0):
         row = collect(teams_dir=teams, now=NOW, herdr=ReadOnlyHerdr([], []), ps_text="",
                       queue_dir=tmp_path / "queue", metrics_dir=tmp_path / "metrics",
                       projects_dir=tmp_path / "projects", tasks_dir=tmp_path / "tasks",

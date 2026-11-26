@@ -2,9 +2,9 @@
 
 render() returns rows of (text, colour-word) segments. At 120 columns the cursor's team scrolls beside a
 docked right column; narrower screens stack them. Some rows use _fit to budget required and optional fields,
-while mail, flags and worktree parts use _wrap. With a height, header, fleet, alerts and keys are pinned when
+while mail and flags use _wrap. With a height, header, fleet, alerts and keys are pinned when
 space permits; the middle windows team rows, trims lists with `+n more`, and fits dock panels to the room.
-BUILDS and log stay whole or absent; DISK drops detail before its team rows. Missing readings generally show `?`.
+BUILDS, log and DISK stay whole or absent. Missing readings generally show `?`.
 With motion on, animated segments carry extra colour words starting with `~` (pulse, sweep, flow, flash, ease);
 the texts are the same either way, and draw() ignores those words.
 

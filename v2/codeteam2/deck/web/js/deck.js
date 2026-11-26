@@ -23,7 +23,7 @@ import { teamBox } from "./teamBox.js";
 import { visible } from "./visible.js";
 
 const KEYS = [["↑↓ j k", "move"], ["⏎", "expand"], ["click", "select"], ["a", "all agents"], ["t", "team agents"],
-  ["f", "team filter"], ["d", "disk now"]];
+  ["f", "team filter"]];
 
 // The middle's two columns, each box at the foot of the shorter one (place), counted in rows (rowsOf). CSS columns
 // would fill in order and push the last boxes into a hidden column.
@@ -59,7 +59,7 @@ export function renderDeck(snap, ui) {
     agents(vis, now, cursor, agentScope(ui), expanded, ui.motion),
     current ? messageLog(current.team, flash, ui.motion) : "",
     builds(snap.builds, ui.motion, ui.width),
-    disk(teams, snap, now),
+    disk(snap),
   ];
   return `<div class="deck">${header(snap, teams, alertList, ui.teamFilter)}${fleet(teams, snap)}`
     + middle(teamList.filter(Boolean), detailList.filter(Boolean))

@@ -1,4 +1,4 @@
-"""The volume's free space for the FLEET and DISK captions."""
+"""The volume's free space for the FLEET caption and the DISK row."""
 from ._c import _c
 from ._mapping import _mapping
 from ._num import _num

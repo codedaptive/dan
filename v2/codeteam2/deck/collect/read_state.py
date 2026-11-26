@@ -4,7 +4,7 @@ from pathlib import Path
 
 
 def read_state(path):
-    """A JSON object file (state.json, disk.json), or None."""
+    """A JSON object file (state.json, a landing record), or None."""
     try:
         data = json.loads(Path(path).read_text())
     except (OSError, ValueError):

@@ -1,13 +1,11 @@
-"""The deck's sources read into one snapshot dict: collect() and the Cache and DiskScanner its callers
-keep.
+"""The deck's sources read into one snapshot dict: collect() and the Cache its callers keep.
 
-The deck only reads. Nothing here takes, tests or releases a flock (the build queue runner's lock included) or runs
-lsof or any git command (it runs `ps`, herdr's list commands, DiskScanner's `du`, and shared's disk_free_gib
-(osascript) once per loaded team per pass for the free space). Each build queue is read from its job files,
-queue.toml, queue-runner.json and restart/stages records; each team's landing from land's record files. The one
-thing written is DiskScanner's per-team cache
-`<team home>/v2/deck/disk.json` (via a .tmp file, creating only the `deck` folder). Every reader returns None, an
-empty value or "?" when its source fails, so one broken source never stops a refresh. The snapshot is plain JSON
+The deck only reads: nothing here writes a file. Nothing here takes, tests or releases a flock (the build queue runner's lock
+included) or runs lsof or any git command (it runs `ps`, herdr's list commands, and shared's disk_free_gib
+(osascript) once per pass for the free space of the volume holding the home folder). Each build queue is read from
+its job files, queue.toml, queue-runner.json and restart/stages records; each team's landing from land's record
+files. Every reader returns None, an empty value or "?" when its source fails, so one broken source never stops a
+refresh. The snapshot is plain JSON
 (str paths, epoch floats, ints, bools, None). collect is defined here, so codeteam2.deck.collect.collect is the
 function and the package's own globals are the ones it looks up.
 """
@@ -25,12 +23,12 @@ from ..read_savings import read_savings
 from ..savings_by_day import savings_by_day
 from ..savings_teams import savings_teams
 from ._builds import _builds
+from ._free_gb import _free_gb
 from ._load_team import _load_team
 from ._start_herdr import _start_herdr
 from ._team_row import _team_row
 from .add_landing import add_landing
 from .cache import Cache
-from .disk_scanner import DiskScanner
 from .queue_dirs import queue_dirs
 from .read_ps import read_ps
 from .team_manifests import team_manifests
@@ -52,12 +50,11 @@ def _read_ps(text):
 
 
 def collect(names=(), *, teams_dir=None, now=None, herdr=None, ps_text=None, queue_dir=None,
-            queue_conf=None, metrics_dir=None, projects_dir=None, cache=None, thresholds=None, disk=None,
+            queue_conf=None, metrics_dir=None, projects_dir=None, cache=None, thresholds=None,
             tasks_dir=None, state_dir=None):
     """One snapshot of the named teams (all of team_manifests(teams_dir) when none are named) with model.derive's flags and
-    alerts. Every directory defaults to the live one; tests over a fixture pass their own. disk is a
-    DiskScanner.result(): its entry for a team replaces what the team's disk.json says (and gives a team with no
-    v2 folder its disk). ps (when its 5 s interval is due), and the pane and agent lists of the default herdr session
+    alerts. Every directory defaults to the live one; tests over a fixture pass their own. "volume"
+    holds the free GiB of the volume holding the home folder, read once per pass. ps (when its 5 s interval is due), and the pane and agent lists of the default herdr session
     (or of `herdr` when given), run in threads while the teams load; a team in another session fetches its own.
     queue_dir is the build queue folder, or a list of them (else $CODETEAM_QUEUE_DIR, one folder or several joined by
     os.pathsep, else run/queue under CT_HOME and then under each manifest's repo: queue_dirs); queue_conf configures
@@ -95,13 +92,10 @@ def collect(names=(), *, teams_dir=None, now=None, herdr=None, ps_text=None, que
         if ps_error:
             errors.append(ps_error)
         ctx.alive = None if ps is None else set(ps)
-        for team in teams:
-            team["disk"] = ((disk or {}).get("teams") or {}).get(team["name"]) or team.get("disk")
         add_landing(ctx, teams, ps, now)
-        disks = [t["disk"]["at"] for t in teams if t.get("disk") and t["disk"].get("at")]
         snap = {"version": 1, "at": now, "took_s": 0.0, "errors": errors,
-                "volume": {"free_gb": next((t["free_gb"] for t in teams if t.get("free_gb") is not None), None)},
-                "teams": teams, "builds": _builds(ctx, teams, ps), "disk_at": max(disks, default=None), "alerts": []}
+                "volume": {"free_gb": _free_gb(Path.home())},
+                "teams": teams, "builds": _builds(ctx, teams, ps), "alerts": []}
         if days:
             snap["savings"] = days
     cache.prune(now)
@@ -109,4 +103,4 @@ def collect(names=(), *, teams_dir=None, now=None, herdr=None, ps_text=None, que
     return model.derive(snap, now, thresholds)
 
 
-__all__ = ["Cache", "DiskScanner", "collect"]
+__all__ = ["Cache", "collect"]

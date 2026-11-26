@@ -5,8 +5,7 @@ deck as a page at http://127.0.0.1:PORT/ (default 8770) until Ctrl-C; with none 
 here. Motion overlays run between refreshes (CSS motion on the page); --no-motion, non-empty NO_MOTION, or
 TERM=dumb disables them. The deck reads only (collect, model and render do the work), apart from --pane,
 which creates or reuses herdr's `deck` workspace and pane, and the live deck (curses, or --web), which writes the
-disk scanner's disk.json cache and the error log ($CODETEAM_DECK_LOG, else ~/Library/Logs/codeteam-deck.log);
-this file wires them to the terminal.
+error log ($CODETEAM_DECK_LOG, else ~/Library/Logs/codeteam-deck.log); this file wires them to the terminal.
 """
 import argparse
 import json
@@ -15,8 +14,7 @@ import subprocess
 
 from ..herdr import Herdr, HerdrError
 from ..team import CODETEAM2, CT_HOME
-# _follow_teams, _log and _refresh are server/'s too: it reads them through this module.
-from ._follow_teams import _follow_teams  # noqa: F401
+# _log and _refresh are server/'s too: it reads them through this module.
 from ._live import _live
 from ._log import _log  # noqa: F401
 from ._refresh import _refresh  # noqa: F401

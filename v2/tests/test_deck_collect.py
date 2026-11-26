@@ -5,6 +5,7 @@ live team, no herdr, no git, no network. Each reader has its own test file (test
 import contextlib
 import json
 import os
+from pathlib import Path
 from unittest.mock import patch
 
 import pytest
@@ -49,7 +50,7 @@ def test_collect_multiple_queues(tmp_path, monkeypatch, source):
         kwargs["queue_conf"] = override
     elif source == "environment-conf":
         monkeypatch.setenv("CODETEAM_QUEUE_CONF", str(override))
-    with patch("codeteam2.deck.collect._team_row.disk_free_gib", return_value=100.0):
+    with patch("codeteam2.deck.collect._free_gb.disk_free_gib", return_value=100.0):
         snap = collect(teams_dir=teams, now=NOW, herdr=ReadOnlyHerdr([], []), ps_text=PS_RUNNER,
                        metrics_dir=tmp_path / "metrics", projects_dir=tmp_path / "projects",
                        state_dir=tmp_path / "state", **kwargs)
@@ -164,6 +165,22 @@ class QueueCollectTests(QueueReadCase):
                                       state_dir=self.root / "empty-state", **kwargs)
                 full = queue_class(snap["builds"]["queues"][0], "full")
                 self.assertEqual(tickets(full["running"]) if field == "running" else full["ceiling"], want)
+
+    def test_collect_volume_free_space_once_per_pass(self):
+        for name in ("alpha", "beta"):
+            write_manifest(self.teams / f"{name}.toml", name, self.root / f"team-{name}", self.root / name)
+        for free, expected in ((123.456, 123.46), (None, None)):
+            with self.subTest(free=free):
+                with patch("codeteam2.deck.collect._free_gb.disk_free_gib", return_value=free) as disk_free:
+                    snap = self.snapshot()
+                disk_free.assert_called_once_with(Path.home())
+                self.assertGreaterEqual(len(snap["teams"]), 2)
+                self.assertEqual(snap["volume"]["free_gb"], expected)
+                for team in snap["teams"]:
+                    self.assertNotIn("free_gb", team)
+                    self.assertNotIn("disk", team)
+                self.assertNotIn("disk_at", snap)
+                self.assertNotIn("largest", snap["builds"])
 
     def test_collect_runs_no_sysctl(self):
         calls = []

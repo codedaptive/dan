@@ -175,7 +175,7 @@ def two_queue_builds():
         wait = render_job(queued, "full", "queued", session=queued, position=1, waiting_s=30)
         queues.append({"label": label, "unknown": 0, "runner": render_runner(),
                        "classes": [render_class("full", 1, [run], [wait])]})
-    return {"queues": queues, "warms": [], "largest": [], "procs": {}}
+    return {"queues": queues, "warms": [], "procs": {}}
 
 
 def row_text(row):
@@ -219,14 +219,11 @@ def find_box(texts, title):
 def render_snapshot():
     """Three teams. alpha is up: Orc-Alpha (orc) between turns; Coord-a (lane) blocked 3m with held mail, context
     85% and two subagents; Coord-b (lane, Sonnet, max effort, cold cache) idle, typing, with an api error and an idle
-    exit. beta is down with one session (Kong, guard) whose fields are unknown; its messages, disk and free space are
-    None (failed sources). gamma is HALTED with no sessions, mail waiting and the largest disk. Two alerts."""
+    exit. beta is down with one session (Kong, guard) whose fields are unknown; its messages are None (a failed
+    source). gamma is HALTED with no sessions and mail waiting. Two alerts."""
     alpha = {"name": "alpha", "manifest": "/m/alpha.toml", "home": "/t/alpha/team", "root": "/t/alpha",
              "state": "up", "heartbeat_age_s": 5, "cap": 2, "running": 3, "lanes_running": 1, "mail_waiting": 2,
-             "msgs_last_hour": 7, "free_gb": 300.0, "messages": render_messages(),
-             "disk": {"size_gb": 80.0,
-                      "worktrees": [{"path": "/t/alpha/wt", "size_gb": 40.0, "parts": {"cargo-target": 12.0}},
-                                    {"path": "/t/alpha/wt2", "size_gb": 6.0, "parts": {"target": 2.0}}]},
+             "msgs_last_hour": 7, "messages": render_messages(),
              "sessions": [
                  render_session("alpha", "orc", "Orc-Alpha", "orc", flags={"between_turns": True},
                                 recent={"tools": [{"name": "Read", "summary": "render.py"}],
@@ -251,25 +248,23 @@ def render_snapshot():
                                 recent={"tools": [], "messages": []})]}
     beta = {"name": "beta", "manifest": "/m/beta.toml", "home": "/t/beta/team", "root": "/t/beta", "state": "down",
             "heartbeat_age_s": None, "cap": None, "running": 0, "lanes_running": 0, "mail_waiting": None,
-            "msgs_last_hour": None, "free_gb": None, "messages": None, "disk": None,
+            "msgs_last_hour": None, "messages": None,
             "sessions": [render_session("beta", "kong", "Kong", "guard", status="?", since=None, model=None,
                                         effort=None, context=None,
                                         cost={"session_usd": None, "seat_today_usd": None,
                                               "seat_today_partial": False})]}
     gamma = {"name": "gamma", "manifest": "/m/gamma.toml", "home": "/t/gamma/team", "root": "/t/gamma",
              "state": "HALTED", "heartbeat_age_s": 8040, "cap": 3, "running": 0, "lanes_running": 0,
-             "mail_waiting": 3, "msgs_last_hour": 0, "free_gb": 300.0, "messages": None,
-             "disk": {"size_gb": 95.0, "worktrees": []}, "sessions": []}
+             "mail_waiting": 3, "msgs_last_hour": 0, "messages": None, "sessions": []}
     builds = {"queues": [{"label": "codeteam", **render_queue()}],
-              "warms": [{"state": "held", "worktree": "/t/alpha/wt2", "elapsed_s": 100}],
-              "largest": [{"path": "/t/alpha/wt", "part": "cargo-target", "size_gb": 12.0}], "procs": {}}
-    alerts = [{"key": "build_output:alpha:/t/alpha/wt", "kind": "build_output", "team": "alpha", "session": None,
-               "text": "/t/alpha/wt build output 12.0 GiB", "since": NOW - 60},
+              "warms": [{"state": "held", "worktree": "/t/alpha/wt2", "elapsed_s": 100}], "procs": {}}
+    alerts = [{"key": "over_cap:alpha:cap", "kind": "over_cap", "team": "alpha", "session": None,
+               "text": "alpha has 3 lanes awake over its cap of 2", "since": NOW - 60},
               {"key": "blocked:alpha:Coord-a", "kind": "blocked", "team": "alpha", "session": "Coord-a",
                "text": "Coord-a blocked for 3 min: a dialog is waiting on its screen, answer it or tell Bob, now",
                "since": NOW - 180}]
     return {"version": 1, "at": NOW, "took_s": 0.1, "errors": [], "volume": {"free_gb": 300.0},
-            "teams": [alpha, beta, gamma], "builds": builds, "disk_at": NOW - 600, "alerts": alerts}
+            "teams": [alpha, beta, gamma], "builds": builds, "alerts": alerts}
 
 
 # The space budget's worst case (plan, Rework 2): names at their caps, 3-digit counts, `23h59m` durations.
@@ -278,9 +273,6 @@ STRESS_HALTED, STRESS_DOWN = "halted-team-name", "down-team-name-x"
 DAY_S = 86340
 
 
-# Sizes in no BUILD_PARTS order, so largest-first is visible; together they cannot fit a 49-cell body.
-STRESS_PARTS = {"cargo-target": 12.1, "target": 98.7, ".build": 3.4, "node_modules": 123.4, ".codegraph": 45.6,
-                "scratchpad": 10.5}
 STRESS_HOLDS = ("warm", "load", "swap", None)
 
 
@@ -327,7 +319,7 @@ def stress_session(n):
 def stress_snapshot():
     """The worst case the screen must survive: stress-team-name (up, loop 23h59m) with one session per badge
     (Lane01 has every flag, held mail, and 5 tools and 5 messages of detail), second-team-long (up) with 20 sessions
-    to scroll, two teams not up with 3-digit mail; every BUILD_PARTS on a worktree; a running job whose pid is gone,
+    to scroll, two teams not up with 3-digit mail; a running job whose pid is gone,
     12 queued jobs at 2-digit positions with holds, waits of 123 at 23h59m; 123 alerts and 123 source errors."""
     messages = {"hourly": [i % 7 for i in range(24)], "last_hour": 123,
                 "top_senders": [[stress_name(i), 123] for i in range(1, 6)],
@@ -340,24 +332,19 @@ def stress_snapshot():
     worktree = "/t/stress/worktree-with-a-very-long-name"
     stress = {"name": STRESS_TEAM, "manifest": "/m/s.toml", "home": "/t/stress/team", "root": "/t/stress",
               "state": "up", "heartbeat_age_s": DAY_S, "cap": 123, "running": 7, "lanes_running": 12,
-              "mail_waiting": 123, "msgs_last_hour": 123, "free_gb": 300.0, "messages": messages,
-              "disk": {"size_gb": 456.7,
-                       "worktrees": [{"path": worktree, "size_gb": 234.5, "parts": dict(STRESS_PARTS)},
-                                     {"path": "/t/stress/second-worktree-long-name", "size_gb": 6.0,
-                                      "parts": {"target": 2.0}}]},
+              "mail_waiting": 123, "msgs_last_hour": 123, "messages": messages,
               "sessions": [stress_session(n) for n in range(1, 8)]}
     second = {"name": STRESS_TEAM2, "manifest": "/m/s2.toml", "home": "/t/second/team", "root": "/t/second",
               "state": "up", "heartbeat_age_s": 5, "cap": 4, "running": 20, "lanes_running": 2, "mail_waiting": 0,
-              "msgs_last_hour": 3, "free_gb": 300.0, "messages": render_messages(), "disk": None,
+              "msgs_last_hour": 3, "messages": render_messages(),
               "sessions": [render_session(STRESS_TEAM2, f"c{n}", stress_name(n, "Crew"), "lane")
                            for n in range(1, 21)]}
     halted = {"name": STRESS_HALTED, "manifest": "/m/h.toml", "home": "/t/h/team", "root": "/t/h",
               "state": "HALTED", "heartbeat_age_s": DAY_S, "cap": 3, "running": 0, "lanes_running": 0,
-              "mail_waiting": 123, "msgs_last_hour": 0, "free_gb": 300.0, "messages": None,
-              "disk": {"size_gb": 789.0, "worktrees": []}, "sessions": []}
+              "mail_waiting": 123, "msgs_last_hour": 0, "messages": None, "sessions": []}
     down = {"name": STRESS_DOWN, "manifest": "/m/d.toml", "home": "/t/d/team", "root": "/t/d", "state": "down",
             "heartbeat_age_s": None, "cap": None, "running": 0, "lanes_running": 0, "mail_waiting": 456,
-            "msgs_last_hour": None, "free_gb": None, "messages": None, "disk": None, "sessions": []}
+            "msgs_last_hour": None, "messages": None, "sessions": []}
     gone = render_job("r-gone", "full", "running", kind="slot", team=STRESS_TEAM, session=stress_name(1),
                       worktree=worktree, started=NOW - DAY_S, pid=4242, cost=123.4, running_s=DAY_S,
                       pid_alive=False)
@@ -371,12 +358,12 @@ def stress_snapshot():
                          render_class("post", 2), render_class("pre", 2, broken=123),
                          render_class("dev", 0, [alive], queued)]}
     builds = {"queues": [{"label": "codeteam", **queue}], "warms": [{"state": "held", "worktree": worktree, "elapsed_s": DAY_S}],
-              "largest": [{"path": worktree, "part": "node_modules", "size_gb": 111.1}], "procs": {}}
+              "procs": {}}
     alerts = [{"key": f"held:{STRESS_TEAM}:{n}", "kind": "held", "team": STRESS_TEAM, "session": stress_name(3),
                "text": f"held mail number {n} for a session with a long name", "since": NOW - n} for n in range(123)]
     return {"version": 1, "at": NOW, "took_s": 0.1, "errors": [f"source {n} failed" for n in range(123)],
             "volume": {"free_gb": 300.0}, "teams": [stress, second, halted, down], "builds": builds,
-            "disk_at": NOW - 600, "alerts": alerts}
+            "alerts": alerts}
 
 
 def fleet_snapshot():
@@ -389,18 +376,16 @@ def fleet_snapshot():
                                    agents=[render_agent(f"a{n}{k}")]) for k in range(8 if n < 4 else 7)]
         teams.append({"name": name, "manifest": f"/m/{name}.toml", "home": f"/t/{name}/team", "root": f"/t/{name}",
                       "state": "up", "heartbeat_age_s": 5, "cap": 4, "running": len(sessions), "lanes_running": 2,
-                      "mail_waiting": 0, "msgs_last_hour": 7, "free_gb": 300.0, "messages": render_messages(),
-                      "disk": {"size_gb": 20.0 + n, "worktrees": [{"path": f"/t/{name}/wt", "size_gb": 10.0,
-                                                                    "parts": {"target": 2.0}}]},
+                      "mail_waiting": 0, "msgs_last_hour": 7, "messages": render_messages(),
                       "sessions": sessions})
     queue = render_queue()
     for cls in ("full", "post", "pre", "dev"):
         queue_class(queue, cls)["running"] += [
             render_job(f"{cls}-r{i}", cls, "running", team=f"team-{i}", session=f"Lane-{i}-0", started=NOW - 60,
                        pid=7000 + i, cost=1.0, running_s=60, pid_alive=True) for i in range(2)]
-    builds = {"queues": [{"label": "codeteam", **queue}], "warms": [], "largest": [], "procs": {}}
+    builds = {"queues": [{"label": "codeteam", **queue}], "warms": [], "procs": {}}
     return {"version": 1, "at": NOW, "took_s": 0.1, "errors": [], "volume": {"free_gb": 300.0}, "teams": teams,
-            "builds": builds, "disk_at": NOW - 600, "alerts": []}
+            "builds": builds, "alerts": []}
 
 
 def a_session(snap, name):
@@ -617,44 +602,16 @@ def tall_snapshot():
     sessions = [render_session("delta", f"d{n:02d}", f"Coord-d{n:02d}", "lane") for n in range(30)]
     snap["teams"].append({"name": "delta", "manifest": "/m/delta.toml", "home": "/t/delta/team", "root": "/t/delta",
                           "state": "up", "heartbeat_age_s": 3, "cap": 4, "running": 30, "lanes_running": 2,
-                          "mail_waiting": 0, "msgs_last_hour": 3, "free_gb": 300.0, "messages": render_messages(),
-                          "disk": None, "sessions": sessions})
+                          "mail_waiting": 0, "msgs_last_hour": 3, "messages": render_messages(),
+                          "sessions": sessions})
     queue_class(snap["builds"]["queues"][0], "dev")["queued"] += [
         render_job(f"d-x{n}", "dev", "queued", position=n + 3, waiting_s=10) for n in range(60)]
     return snap
 
 
-# Every BUILD_PARTS, in no BUILD_PARTS order, 4-digit sizes: about 110 cells together, wider than any body, while
-# the widest item (`node_modules 2345.6G`, 20 cells) still fits the 30-column body (26) less its 2-cell indent.
-WRAP_PARTS = {"cargo-target": 345.6, "target": 1234.5, ".build": 7.8, "node_modules": 2345.6, ".codegraph": 56.7,
-              "scratchpad": 123.4}
-BUILD_PARTS = tuple(WRAP_PARTS)
-_WORKTREE_ROW = re.compile(r"^  (?P<tail>\S+) (?P<size>\d+\.\dG)(?P<rest>.*)$")
-_PART_ITEM = re.compile(r"(\S+) (\d+\.\dG)")
-
-
-def disk_blocks(bodies):
-    """{path tail: (size, ["<part> <size>", ...])} for each DISK worktree row: the parts on its own row, then on the
-    continuation rows right under it (indented, starting with a build part). Any other row ends the block, so a part
-    cut mid-field or shown under another worktree is missing from its block."""
-    blocks, current = {}, None
-    for body in bodies:
-        lead = _PART_ITEM.match(body.lstrip())
-        if current is not None and body.startswith("  ") and lead and lead[1] in BUILD_PARTS:
-            current += [" ".join(item) for item in _PART_ITEM.findall(body)]
-            continue
-        row = _WORKTREE_ROW.match(body)
-        if row and row["tail"] not in BUILD_PARTS:
-            current = [" ".join(item) for item in _PART_ITEM.findall(row["rest"])]
-            blocks[row["tail"]] = (row["size"], current)
-        else:
-            current = None
-    return blocks
-
-
 # The left column at 120 columns is width - 54; the right one starts after a one-column gap.
 LEFT_120 = 66
-KEY_LINE = "↑↓ j k move   ⏎ expand   a all agents   t team   d disk now   q quit"
+KEY_LINE = "↑↓ j k move   ⏎ expand   a all agents   t team   q quit"
 WARM = {"state": "held", "worktree": "/t/alpha/wt2", "elapsed_s": 100}
 BUDGET_WIDTHS = (80, 120, 150, 180, 186, 240)
 
@@ -724,18 +681,18 @@ def quiet_messages():
             "queued": 0, "held": 0, "delivered_today": 0, "last": [], "by_target": {}, "max_id": 0}
 
 
-def plain_team(name, sessions, disk=None):
+def plain_team(name, sessions):
     """An up team with `sessions` plain lane sessions: its box is 4 rows plus one per session."""
     return {"name": name, "manifest": f"/m/{name}.toml", "home": f"/t/{name}/team", "root": f"/t/{name}",
             "state": "up", "heartbeat_age_s": 5, "cap": 2, "running": sessions, "lanes_running": 0,
-            "mail_waiting": 0, "msgs_last_hour": 0, "free_gb": 300.0, "messages": quiet_messages(), "disk": disk,
+            "mail_waiting": 0, "msgs_last_hour": 0, "messages": quiet_messages(),
             "sessions": [render_session(name, f"k{n}", f"{name}-s{n}", "lane") for n in range(sessions)]}
 
 
-def plain_snapshot(teams, largest=()):
+def plain_snapshot(teams):
     return {"version": 1, "at": NOW, "took_s": 0.1, "errors": [], "volume": {"free_gb": 300.0}, "teams": teams,
-            "builds": {"queues": [{"label": "codeteam", **render_empty_queue()}], "warms": [], "largest": list(largest), "procs": {}},
-            "disk_at": NOW - 600, "alerts": []}
+            "builds": {"queues": [{"label": "codeteam", **render_empty_queue()}], "warms": [], "procs": {}},
+            "alerts": []}
 
 
 # Twelve tool names, far wider together than any focus box body.
@@ -841,7 +798,8 @@ def landing_scenario(root, case):
         (dirs["teams_dir"] / "tessa.toml").write_text(
             f'product = "tessa"\nrepo = {json.dumps(str(root / "repo-tessa"))}\nbase = "main"\n')
         land = root / "devlop" / "team-tessa" / "land"
-    two_teams = case in ("team-scope", "damaged")
+    two_teams = case in ("team-scope", "damaged", "manifest-conflict", "unscoped-no-manifest",
+                         "dead-stage", "non-string-team")
     if two_teams:
         write_manifest(dirs["teams_dir"] / "alpha.toml", "alpha", root / "team-alpha", root / "repo-alpha")
         put_file(root / "team-alpha" / "team" / "team.json", json.dumps({"product": "alpha", "lanes": {}}))
@@ -865,13 +823,20 @@ def landing_scenario(root, case):
         put_file(land / "queue" / "broken.json", '{"wos":')
     elif case == "damaged":
         put_file(lands[1] / "queue" / "broken.json", json.dumps({"wos": 42, "review": "pending", "hold": True}))
-    if case in ("running", "team-scope"):
-        put_file(root / "run" / "restart" / "stages" / "integration.json",
-                 json.dumps({"name": f"integration step of {wo}", "pid": 4242}))
+    if case in ("running", "team-scope", "manifest-conflict", "unscoped-no-manifest",
+                "dead-stage", "non-string-team"):
+        stage = {"name": f"integration step of {wo}", "pid": 4242}
+        if case in ("team-scope", "manifest-conflict"):
+            stage["team"] = "/elsewhere/teams/alpha.toml"
+        elif case == "non-string-team":
+            stage["team"] = 7
+        put_file(root / "run" / "restart" / "stages" / "integration.json", json.dumps(stage))
     manifest = "alpha" if case == "team-scope" else "tessa"
-    ps = f" 4242 00:10 python3 /elsewhere/bin/codeteam-land /elsewhere/teams/{manifest}.toml queue-run\n"
+    args = "" if case == "unscoped-no-manifest" else f" /elsewhere/teams/{manifest}.toml"
+    pid = 5151 if case == "dead-stage" else 4242
+    ps = f" {pid} 00:10 python3 /elsewhere/bin/codeteam-land{args} queue-run\n"
     with patch.dict(os.environ, {"HOME": str(root)}), \
-            patch("codeteam2.deck.collect._team_row.disk_free_gib", return_value=100.0):
+            patch("codeteam2.deck.collect._free_gb.disk_free_gib", return_value=100.0):
         yield dirs, ps
 
 
@@ -932,9 +897,9 @@ def silent_lane_fixture(root, wt):
 
 
 def quiet_disk_free(test):
-    """Patches the team row's disk_free_gib to 100.0 GiB for the test's span: the real one runs osascript, a real
+    """Patches collect._free_gb's disk_free_gib to 100.0 GiB for the test's span: the real one runs osascript, a real
     process a unit test must not start."""
-    patcher = patch("codeteam2.deck.collect._team_row.disk_free_gib", return_value=100.0)
+    patcher = patch("codeteam2.deck.collect._free_gb.disk_free_gib", return_value=100.0)
     patcher.start()
     test.addCleanup(patcher.stop)
 

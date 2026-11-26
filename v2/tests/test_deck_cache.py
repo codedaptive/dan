@@ -151,7 +151,6 @@ class CacheRefreshTests(CacheRefreshCase):
             snapshot["took_s"] = 0
             snapshot["volume"]["free_gb"] = None
             for team in snapshot["teams"]:
-                team["free_gb"] = None
                 for session in team["sessions"]:
                     for agent in session["agents"]:
                         agent["started"] = None

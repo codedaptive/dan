@@ -104,5 +104,4 @@ def _v2_team(ctx, path, v1t, t2):
             "broadcasts_waiting": messages and messages["broadcasts_waiting"],
             "msgs_last_hour": messages and messages["last_hour"],
             "messages": messages and {k: v for k, v in messages.items() if k != "recent"},
-            "disk": _state_file(ctx.cache, t2.dir / "deck" / "disk.json"), "sessions": rows, **milestones,
-            **task_lists}
+            "sessions": rows, **milestones, **task_lists}

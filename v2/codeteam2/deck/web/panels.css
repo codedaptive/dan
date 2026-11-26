@@ -17,7 +17,7 @@
 .row.wrap { height: auto; min-height: var(--row); flex-wrap: wrap; white-space: normal; }
 .row.wrap > * { white-space: nowrap; }
 .num, .bar + span, .row .c-dim, .srow, .job, .mrow, .alert, .counts { font-family: var(--mono); font-variant-numeric: tabular-nums; }
-.srow .name, .alert .tname, .halted .tname, .disk .tname { font-family: var(--sans); }
+.srow .name, .alert .tname, .halted .tname { font-family: var(--sans); }
 .cut { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; min-width: 0; flex: 0 1 auto; }
 .cut.lead { direction: rtl; text-align: left; }
 .push { margin-left: auto; }
@@ -26,7 +26,7 @@
 /* Bars: a track and a fill whose width is the value; pips add segment gaps; steps are effort's five cells. */
 .bar, .pips { position: relative; display: inline-block; height: 7px; border-radius: 4px; background: var(--track);
   overflow: hidden; vertical-align: middle; flex: none; width: 64px; }
-.bar.ctx { width: 36px; } .bar.wide { width: 96px; } .bar.disk { width: 110px; }
+.bar.ctx { width: 36px; } .bar.wide { width: 96px; }
 .bar > i, .pips > i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 4px; }
 .pips { width: calc(var(--cells) * 7px); border-radius: 1px;
   -webkit-mask: repeating-linear-gradient(90deg, #000 0 5px, transparent 5px 7px);
@@ -97,9 +97,6 @@
 .mrow .who { font-family: var(--sans); }
 .tops { font-family: var(--sans); }
 
-/* DISK and ALERTS. */
-.disk .tname { width: 80px; }
-.disk .row > .num { width: 52px; text-align: right; }
-.wtrow { padding-left: 14px; }
+/* ALERTS. */
 .alert .tname { width: 84px; flex: none; }
 .alert .text { flex: 1 1 auto; }

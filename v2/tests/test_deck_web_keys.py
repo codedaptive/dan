@@ -13,7 +13,7 @@ from deck_support import BASE_UI, JS, NODE, call_js, needs_node, snapshot
 @needs_node
 class HandleKeyTests(unittest.TestCase):
     def test_handle_key(self):
-        # (key, ui before, what the result shows: "action", else a field of its ui)
+        # (key, ui before, fields of the result's ui)
         rows = [
             ("j", {}, {"cursor": 1}), ("j", {"cursor": 3}, {"cursor": 3}),
             ("ArrowDown", {}, {"cursor": 1}), ("ArrowDown", {"cursor": 3}, {"cursor": 3}),
@@ -32,12 +32,11 @@ class HandleKeyTests(unittest.TestCase):
             ("f", {"teamFilter": "alpha", "cursor": 0}, {"teamFilter": "beta", "cursor": 0}),
             ("f", {"teamFilter": "beta", "cursor": 0}, {"teamFilter": "gamma", "cursor": 0}),
             ("f", {"teamFilter": "gamma", "cursor": 0}, {"teamFilter": None, "cursor": 0}),
-            ("d", {}, {"action": "disk-now"}),
-        ] + [(key, {"cursor": 1}, {"action": None, "cursor": 1}) for key in ("x", "q", "Escape")]
+        ] + [(key, {"cursor": 1}, {"cursor": 1}) for key in ("x", "q", "Escape")]
         for key, ui, shows in rows:
             with self.subTest(key=key, ui=ui):
                 result = call_js("keys.js", "handleKey", key, {**BASE_UI, **ui}, snapshot())
-                got = {name: result["action"] if name == "action" else result["ui"][name] for name in shows}
+                got = {name: result["ui"][name] for name in shows}
                 # The types too, so 1 never stands in for True.
                 self.assertEqual({k: (v, type(v)) for k, v in got.items()},
                                  {k: (v, type(v)) for k, v in shows.items()})
@@ -47,7 +46,7 @@ class HandleKeyTests(unittest.TestCase):
                   f"const snap = {json.dumps(snapshot())};\n"
                   f"const ui = {json.dumps(BASE_UI)};\n"
                   "const before = JSON.stringify(ui);\n"
-                  "for (const key of ['j', 'k', 'Enter', 'a', 'T', 't', 'd']) handleKey(key, ui, snap);\n"
+                  "for (const key of ['j', 'k', 'Enter', 'a', 'T', 't']) handleKey(key, ui, snap);\n"
                   "process.stdout.write(JSON.stringify(JSON.stringify(ui) === before));\n")
         done = subprocess.run([NODE, "--input-type=module", "-e", script], capture_output=True, text=True,
                               timeout=60)

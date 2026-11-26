@@ -42,7 +42,7 @@ def set_queue(**fields):
 
 def set_builds(queue, warms=()):
     return lambda snap: snap.update(builds={"queues": [{"label": "codeteam", **queue()}],
-                                            "warms": list(warms), "largest": [], "procs": {}})
+                                            "warms": list(warms), "procs": {}})
 
 
 def header_cases():
@@ -211,23 +211,17 @@ def log_cases():
 
 def disk_and_alert_cases():
     return [
-        case("disk title", "DISK", 0, order=("DISK", "300GiB free", "10m ago"), colours=(("DISK", "blue bold"),)),
-        case("disk teams largest first", "DISK", order=("gamma", "95.0G", "alpha", "80.0G")),
-        case("disk largest team bar", "DISK", "gamma", has=("▕" + "█" * 12 + "▏",)),
-        case("disk build output over the line", "DISK", "cargo-target 12.0G", has=("40.0G",),
-             colours=(("cargo-target 12.0G", "salmon"),)),
-        case("disk build output under the line", "DISK", "target 2.0G", has=("6.0G",),
-             uncoloured=(("target 2.0G", "salmon"),)),
-        case("disk largest build folders", "DISK", "largest", order=("largest", "12.0G", "cargo-target"),
-             colours=(("largest", "dim"),)),
-        case("disk free under 50 GiB", "DISK", 0, tweak=set_volume(30.0), colours=(("30", "salmon"),)),
+        case("disk free space only", "DISK", absent=("alpha", "beta", "gamma", "largest", "not measured yet", "ago"),
+             regex=r"(?s)^╭[^\n]*DISK[^\n]*╮\n│\s*300GiB free\s*│\n╰[^\n]*╯$"),
+        case("disk title", "DISK", 0, colours=(("DISK", "blue bold"),)),
+        case("disk free under 50 GiB", "DISK", "GiB free", tweak=set_volume(30.0), colours=(("30", "salmon"),)),
         case("alerts title", "ALERTS", 0, has=("newest first",), colours=(("╭", "amber"),)),
-        case("alert warning", "ALERTS", "build output",
-             order=("▲", hhmm(NOW - 60), "alpha", "/t/alpha/wt build output 12.0 GiB"),
-             colours=(("▲", "amber"), (hhmm(NOW - 60), "faint"), ("alpha", "dim"), ("/t/alpha", "amber"))),
+        case("alert warning", "ALERTS", "over its cap",
+             order=("▲", hhmm(NOW - 60), "alpha", "alpha has 3 lanes awake over its cap of 2"),
+             colours=(("▲", "amber"), (hhmm(NOW - 60), "faint"), ("alpha", "dim"), ("alpha has", "amber"))),
         case("alert red kind", "ALERTS", "blocked for 3 min", order=("▲", hhmm(NOW - 180), "alpha", "Coord-a blocked"),
              colours=(("▲", "salmon"), ("Coord-a blocked", "salmon"))),
-        case("alerts newest first", "ALERTS", order=("build output", "blocked for 3 min")),
+        case("alerts newest first", "ALERTS", order=("over its cap", "blocked for 3 min")),
     ]
 
 
@@ -307,9 +301,8 @@ class RenderTests(RenderCase):
 
     def test_a_failed_source_shows_a_question_mark(self):
         healthy = copy.deepcopy(self.snap)
-        a_team(healthy, "beta").update({"messages": render_messages(), "free_gb": 300.0, "heartbeat_age_s": 5,
-                                        "mail_waiting": 0, "msgs_last_hour": 0, "cap": 2,
-                                        "disk": {"size_gb": 1.0, "worktrees": []}})
+        a_team(healthy, "beta").update({"messages": render_messages(), "heartbeat_age_s": 5,
+                                        "mail_waiting": 0, "msgs_last_hour": 0, "cap": 2})
         a_session(healthy, "Kong")["herdr"]["status"] = "idle"
         self.assertGreater(self.screen().count("?"), self.screen(healthy).count("?"))
 

@@ -13,14 +13,8 @@ from conftest import integration_only
 
 
 class FakeCollector:
-    def __init__(self):
-        self.scans = 0
-
     def latest(self):
         return {"teams": [{"name": "alpha"}]}, [{"text": "warning"}]
-
-    def disk_now(self):
-        self.scans += 1
 
 
 @integration_only
@@ -60,28 +54,22 @@ class LiveServerTests(unittest.TestCase):
     def test_requests(self):
         csp = ("default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; "
                "connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'")
-        same_origin = {"Origin": f"http://127.0.0.1:{self.port}"}
-        # (case, method, path, headers, what the answer shows, disk scans the request started). An answer shows
-        # status, content_type (its start), headers (exact values), body (exact), body_has (substrings) or json.
+        # (case, method, path, headers, what the answer shows). An answer shows status, content_type (its start),
+        # headers (exact values), body (exact), body_has (substrings) or json.
         rows = [
             ("the page", "GET", "/", {},
              {"status": 200, "content_type": "text/html", "body_has": (b'data-motion="on"', b'data-interval="2.0"'),
               "headers": {"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff",
-                          "Content-Security-Policy": csp}}, 0),
+                          "Content-Security-Policy": csp}}),
             ("the snapshot with the alert log", "GET", "/snapshot.json", {},
              {"status": 200, "content_type": "application/json",
-              "json": {"teams": [{"name": "alpha"}], "alert_log": [{"text": "warning"}]}}, 0),
-            ("an untrusted host", "GET", "/", {"Host": f"evil.example:{self.port}"}, {"status": 403}, 0),
-            ("disk-now without an origin", "POST", "/disk-now", {}, {"status": 403}, 0),
-            ("disk-now from another origin", "POST", "/disk-now", {"Origin": "http://evil.example"}, {"status": 403},
-             0),
-            ("disk-now from the page's origin", "POST", "/disk-now", same_origin, {"status": 204, "body": b""}, 1),
+              "json": {"teams": [{"name": "alpha"}], "alert_log": [{"text": "warning"}]}}),
+            ("an untrusted host", "GET", "/", {"Host": f"evil.example:{self.port}"}, {"status": 403}),
             ("a stylesheet", "GET", "/deck.css", {},
-             {"status": 200, "content_type": "text/css", "body": b"body { color: red; }"}, 0),
+             {"status": 200, "content_type": "text/css", "body": b"body { color: red; }"}),
         ]
-        for case, method, path, headers, shows, scans in rows:
+        for case, method, path, headers, shows in rows:
             with self.subTest(case):
-                self.collector.scans = 0
                 status, got_headers, body = self.request(method, path, headers)
                 self.assertEqual(status, shows["status"])
                 if "content_type" in shows:
@@ -94,7 +82,6 @@ class LiveServerTests(unittest.TestCase):
                     self.assertIn(part, body)
                 if "json" in shows:
                     self.assertEqual(json.loads(body), shows["json"])
-                self.assertEqual(self.collector.scans, scans)
 
 
 @integration_only

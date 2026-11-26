@@ -6,7 +6,7 @@ from .session_flags import session_flags
 # Seconds and GiB. stall_s is the watch-agent rule (12 minutes without a transcript write); child_grace_s keeps a
 # child that finished a moment after its parent's last write from counting as something the parent should have seen.
 THRESHOLDS = {"stall_s": 720, "blocked_alert_s": 120, "heartbeat_red_s": 60, "disk_red_gb": 50,
-              "build_out_alert_gb": 10, "child_grace_s": 30}
+              "child_grace_s": 30}
 
 
 def derive(snap, now, thresholds=None):
