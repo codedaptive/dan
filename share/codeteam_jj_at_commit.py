@@ -1,5 +1,6 @@
 """jj_at_commit: a jj folder's @ commit ID and the paths @ changes, or None when they cannot be read, for
-jj_seen_changes (zone-tool's clean check, which puts share/ on sys.path)."""
+jj_seen_changes (zone-tool's clean check, which puts share/ on sys.path) and for land's uncommitted check
+(bin/land_v55/uncommitted.py:47, in its _partner_delta)."""
 
 from collections.abc import Mapping
 import functools

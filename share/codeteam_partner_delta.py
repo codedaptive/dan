@@ -1,6 +1,6 @@
 """partner_delta: the staged paths a folder sitting on a merge holds from the merge's partner side, for
-jj_seen_changes. Land's uncommitted check (bin/land_v55/uncommitted.py) has its own _partner_delta with the same
-rule."""
+its two callers: jj_seen_changes, and land's uncommitted check (bin/land_v55/uncommitted.py, through its
+_partner_delta)."""
 
 
 def partner_delta(git, root, head: str, partners: list[str], merge: str, own: set[str]) -> set[str]:
