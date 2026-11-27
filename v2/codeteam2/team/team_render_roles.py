@@ -7,7 +7,5 @@ def render_roles(self):
     for f in (self.t.home / "roles").glob("*.md"):
         text = f.read_text()
         new = self.rewrite_role(text)
-        if self.product != "codeteam" and "## Your work, and what is not yours" not in new:
-            new = new.rstrip("\n") + self.HARNESS_RULE     # templates carry it since decision 101; backstop only
         if new != text:
             f.write_text(new)

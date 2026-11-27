@@ -1,4 +1,5 @@
 import datetime as dt
+import importlib.util
 import os
 import subprocess
 import sys
@@ -8,6 +9,15 @@ from pathlib import Path
 from ..team.constants import CT_HOME
 from ..team.load_v1 import v1
 from .cmd_down import cmd_down
+
+
+def _load_zone_folders():
+    # Loaded by path: zone_folders.py is land's file in bin/land_v55, not a package v2 imports.
+    spec = importlib.util.spec_from_file_location("land_v55_zone_folders",
+                                                  CT_HOME / "bin" / "land_v55" / "zone_folders.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod.zone_folders
 
 
 def cmd_halt(team, rt, a):
@@ -63,9 +73,8 @@ def _clean_build_output(team):
     branch flow v5.5, each folder in zwt/. zone.mk's CLEAN_DIRS says which folders are build output, so v2 keeps
     no list. A folder that is not its own git work tree is skipped, and so is one a process is working in (the
     sweep's check), since the timeout exit gets here with sessions still running."""
-    folders = [v1.lane_wt(team.t, name, rec) for name, rec in team.team_json()["lanes"].items()]
-    if v1.land_v55(team.t) and (team.t.root / "zwt").is_dir():
-        folders += sorted(d for d in (team.t.root / "zwt").iterdir() if d.is_dir())
+    zone_folders = _load_zone_folders()
+    folders = zone_folders(v1, team.t, team.team_json()["lanes"])
     env = dict(os.environ, MAKEFILES=str(CT_HOME / "zone" / "zone.mk"), CODETEAM_HOME=str(CT_HOME))
     for folder in folders:
         if not _own_work_tree(folder):
