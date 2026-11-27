@@ -1,4 +1,5 @@
-"""The prepared fixtures of land-v55-sets-skip.py (skip_prepared) and land-v55-sets-landing.py (landing_prepared):
+"""The prepared fixtures of land-v55-sets-skip.py and land-v55-squash-hold.py (skip_prepared) and
+land-v55-sets-landing.py (landing_prepared):
 a TeamSandbox with a web lane on other/, a squash each in lib, app and web, and set S over lib and app; skip_prepared
 approves all three squashes as well. Both yield (box, changes), changes mapping each zone to its squash's
 (change id, commit).

@@ -37,9 +37,11 @@ FILES = (
     # landing
     "integration_folder", "zone_squash", "zone_squash_commit", "zone_at_commit", "try_exclusive", "code_read_docs", "doc_fix_crew_docs", "doc_fix_crew_refusal",
     "comment_only_squash", "cmd_land_change",
+    "rebuild_landed_docs",
+    "drop_docs_rebuild",
     "land_under_zit_lock", "integration_onto_base", "check_landing_approval", "refuse_conflicted_landing", "landing_list", "landing_blast",
     "check_slot_command", "check_slot_steps", "g7_check_step", "cmd_g7_check", "g7_commands", "g7_owner_zones", "record_row", "g7_slow_tests",
-    "landing_members", "batch_queue", "member_set", "land_batch", "wait_for_verdict",
+    "landing_members", "squash_holds", "unknown_revision", "hold_squash", "release_squash", "hold_stamp", "held_squash_rows", "batch_queue", "member_set", "land_batch", "wait_for_verdict",
     "cmd_land_verdict", "cmd_g7_run",
     "unapproved_members", "reland_rest", "reset_batch", "fail_batch", "failing_members", "unowned_failure", "g7_fix_forward", "placed_failures",
     "function_ranges", "failing_test_callees", "squash_hunks", "publish_batch",

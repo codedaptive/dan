@@ -21,9 +21,14 @@ REVIEWED_FILE = "v55-reviewed.jsonl"
 # One row per validation run of a §10.4 bisect; those runs never go into validation-results.jsonl, so the commit last
 # validated stays the failed one.
 BISECT_FILE = "v55-bisect.jsonl"
-# The landing sets (§17 step 1): {name: {"members": [{"zone", "wo"}, ...] in landing order, "named", "g4"}}, written
-# by the set command and cmd_zit's G4 record, read through zone_set.
+# The landing sets (§17 step 1): {name: {"members": [{"zone", "wo"}, ...] in landing order, "named", "squashed"
+# ({zone: the change ID of its last squash at naming}), "g4"}}, written by the set command and cmd_zit's G4 record,
+# read through zone_set and set_published.
 SETS_FILE = "v55-sets.json"
+# The squashes held out of a batch on purpose (land-hold CHANGE): {change_id: {"zone", "by", "at", "because"}}. Keyed by
+# change ID, so a hold outlives an approval re-recorded (save_approval deletes the old approval file), a rework and a
+# move of the squash.
+HOLDS_FILE = "v55-holds.json"
 # In the team's land/ folder under v5.4 and v5.5: one line per load failure, real failure, fix request, run counted as
 # passed and skipped run of validation (SPEC v5.5 Stage 7 steps 1, 4, 5, creator #7311).
 LOAD_FAILURES_FILE = "load-failures.jsonl"

@@ -23,8 +23,9 @@ def publish_landing(team: Team, change: str, rec: dict, folder: Path, cfg: Path,
     there is no recorded base, or the diff or a program file cannot be read); then this squash's approval is marked published (mark_approval_published), so the zone's next squash needs its own, and the change's
     PUBLISHED_FILE row (published_row) names the commit base moved to and the integration commit its own land made
     (`landed`, the record's position): a batch's members share the commit and keep their own lands, which bisect_blame searches. When
-    that row leaves every member zone of rec's zone's landing set published (set_published), the set ends (end_set), so
-    the last member's publish in a batch ends it. Then §9 follows: the findings and slow-tests follow-ups the change
+    that row leaves every member of rec's zone's landing set published (set_published: a squash its request joined
+    into, or one its zone made after the set was named), the set ends (end_set), so the last member's publish in a
+    batch ends it. Then §9 follows: the findings and slow-tests follow-ups the change
     fixes are closed, then those of every earlier published change whose entry is still in FIXES_FILE (_close_fixes; a
     failure to close is one stderr line and the publish goes on), the zone's held security findings are filed on the
     change as fix-forwards (file_held_findings, which never raises), each zone that reach names for the changed list

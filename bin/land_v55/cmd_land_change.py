@@ -10,7 +10,8 @@ def cmd_land_change(team, a):
     nothing moves), 3 changed since its approval or its zone's ZIT lock is held, 5 refused.
 
     A landing waits in LANDING_FILE for land-verdict (G7), with the integration test commands G7 runs printed and kept
-    in its record under "g7" (g7_commands), except a comment-only squash (comment_only_squash, §8 step 5): its
+    in its record under "g7" (g7_commands), after the [land.docs] after step, when the team has one, is run in the
+    integration folder, its output left in that folder's working copy for G7 (rebuild_landed_docs), except a comment-only squash (comment_only_squash, §8 step 5): its
     record says so and it is published at once without G7, with land-verdict pass's exit codes: 3 the
     publish refused (base moved, or a member sent back or withdrawn after it landed), 1 a publish failure, which leaves the record waiting for `land-verdict <change> pass`
     (wait_for_verdict does this last step).

@@ -1,6 +1,7 @@
 """Shared live-checkout fixture and LFS pointer setup for promotion tests."""
 import hashlib
 import importlib
+import shlex
 import subprocess
 from pathlib import Path
 from types import SimpleNamespace
@@ -55,6 +56,11 @@ def promoted_checkout(tmp_path, monkeypatch, request):
 
         jj("git", "init", "--colocate")
         jj("new", old)
+        if lfs_case == "unsmudged-pointer":
+            pointer = tmp_path / "pointer"
+            pointer.write_text(lfs_pointer(LFS_CONTENT))
+            (repo / "app/asset.bin").write_bytes(LFS_CONTENT)
+            setup.git_out(repo, "-c", f"filter.lfs.clean=cat {shlex.quote(str(pointer))}", "add", "app/asset.bin")
         team.notify = Mock()
         monkeypatch.setattr(cl.Team, "notify", Mock())
         monkeypatch.setattr(cl.os, "kill", Mock())

@@ -7,7 +7,8 @@ def cmd_land_verdict(team, a):
     """G7: Nagatha's verdict on the waiting landing. fail, when the squash owns a failure (failing_members), puts
     integration back on base, drops the squash's approval and sends the squash back to its zone, else publishes it
     (fail_landing); pass publishes (G8) and runs §9. Either verdict first flags G7 tests that ran over the slow-tests
-    limit (g7_slow_tests), which never holds the verdict. Exit 0 done, 2 a fail without failures, 3 publish refused
+    limit (g7_slow_tests), which never holds the verdict, then restores the files the [land.docs] after step rebuilt in
+    the integration folder's working copy for G7 (drop_docs_rebuild; the whole working copy when the changed files could not be read), before anything moves integration. Exit 0 done, 2 a fail without failures, 3 publish refused
     (base moved, or a member sent back or withdrawn after it landed), 5 refused.
 
     The change is optional: given, it must be a change that waits, or resolve to the commit one landed; omitted, the
@@ -30,6 +31,7 @@ def cmd_land_verdict(team, a):
                 _check_waits(team, what, a.change, rec, cfg)
             folder = host.integration_folder(team, cfg)
             host.g7_slow_tests(team, folder, rec)
+            host.drop_docs_rebuild(rec, folder, cfg)
             if "batch" in rec:
                 if a.verdict == "fail":
                     host.fail_batch(team, rec, folder, a.failure, cfg)

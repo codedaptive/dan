@@ -5,7 +5,9 @@ host: object  # bin/codeteam-land's namespace, set by land_v55.bind before this 
 
 def cmd_set(team, a):
     """Name a landing set, whose members' changes compile only together (SPEC v5.5 §17 step 1), in SETS_FILE:
-    {NAME: {"members": [{"zone", "wo"}, ...] in landing order, "named": <time>, "g4": {}}}; naming NAME again
+    {NAME: {"members": [{"zone", "wo"}, ...] in landing order, "named": <time>, "squashed": {zone: change_id}, "g4":
+    {}}}, where "squashed" holds each member zone's last squash at naming (its S-2 record, out or already in base;
+    a zone with none is left out), so set_published ends the set only on its members' own squashes; naming NAME again
     replaces it, and --end ends it (end_set). At least two members, as ZONE:WO, in distinct v5.5 zones, each in no
     other set, since a zone is in one set at a time; exit 2 (argument error) otherwise. Naming restamps the live
     request records in the member zones, those not landed, retired, joined or held (restamp_set_member: the set, its
@@ -30,10 +32,18 @@ def cmd_set(team, a):
         host.die(f"set {a.name}: landing sets wait for Mortar G6/G7", host.CONFLICT)
     members = [_member(arg) for arg in a.members]
     _check_zones(team, a.name, [member["zone"] for member in members], sets)
-    sets[a.name] = {"members": members, "named": host.now(), "g4": {}}
+    sets[a.name] = {"members": members, "named": host.now(), "squashed": _squashed(team, members), "g4": {}}
     host.save_record(path, sets)
     print(f"set {a.name}: {' '.join(a.members)}")
     _restamp(team, a.name, {member["zone"] for member in members})
+
+
+def _squashed(team: Team, members: list[dict]) -> dict[str, str]:
+    """{zone: change_id} of each member zone whose S-2 squash record names a change: the zone's last squash, whether
+    still out or already in base (squash_out answers None once a batch has moved base)."""
+    recorded = {member["zone"]: host.codeteam_jj._recorded(host.codeteam_jj._zone_file(
+        team.repo, host.codeteam_jj.SQUASH_PREFIX, f"zone/{member['zone']}")) for member in members}
+    return {zone: change for zone, change in recorded.items() if change}
 
 
 def _restamp(team: Team, name: str, zones: set[str]) -> None:

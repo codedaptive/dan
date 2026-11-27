@@ -123,7 +123,8 @@ agents that run this checkout's build queue on the queue's folder, not a fixed l
   codeteam-land MANIFEST host-reserve HOST MINUTES --reason WHY   no new Stage 6 run starts on HOST meanwhile (D510)
   codeteam-land MANIFEST host-release HOST      end this team's reservation of HOST
   codeteam-land MANIFEST land-one WO             land one checked entry now, running its owed integration step alone first
-  codeteam-land MANIFEST land-hold WO --because WHY | land-hold WO --release   hold a queue entry, saying why, or release it
+  codeteam-land MANIFEST land-hold WO --because WHY | land-hold WO --release   hold a queue entry, saying why, or release it;
+                                             [land] v55: WO may be a squash's CHANGE, held out of every batch
   codeteam-land MANIFEST land-next WO
   codeteam-land MANIFEST revert WO               revert a landed work order, as a landing of its own
   codeteam-land MANIFEST doc-fix WO -m MESSAGE   the Stage 3 reviewer commits its comment and doc fixes and its moves
