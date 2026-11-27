@@ -89,7 +89,9 @@ The runner's code lives in `bin/buildq/runner/`, behind the thin entry `bin/code
   `behind` the class head it waits behind when that is another job. A change is a new `hold` or `behind`; an unchanged
   hold, or one whose value alone moved, writes nothing more, and a job that leaves the queue and returns logs afresh.
   A queued job whose class is not one of `land`, `full`, `post`, `pre`, `dev` (`CODETEAM_SLOT_CLASS` takes any value) has no
-  class head to be judged against and writes no line.
+  class head to be judged against and writes no line; nor does a job with no hold before the pool's and no head in its
+  class (it is forgotten, so it logs afresh when a hold next applies). The runner reads each warm lock once, and
+  each job's port once, per decision for these lines, so the heads and holds come from one snapshot.
   The line is separate from the job file's `hold` field, which it does not change.
 - **Starting the runner.** When no runner holds the queue lock, the clients request a start. For the live queue they run
   `/bin/launchctl kickstart gui/<uid>/com.bob.codeteam-buildq`. launchd starts the runner outside the client's process tree

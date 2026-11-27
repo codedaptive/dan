@@ -23,13 +23,22 @@ class RunnerHoldLog:
         """One JSON line per queued job whose (hold, behind) differs from the last one logged for its ticket; the
         value is reported but never counts as a change. Tickets no longer queued are forgotten, so a job that queues
         again logs afresh. A queued job whose class is not one of CLASSES (CODETEAM_SLOT_CLASS takes any value) has
-        no class head and no pool share to be judged against, so it logs nothing and is not kept."""
+        no class head and no pool share to be judged against, so it logs nothing and is not kept. warm is read once
+        per lock path and port once per job, per call, so the heads and each hold share one snapshot; a job
+        hold_reason finds no hold for logs nothing and is forgotten."""
         jobs = list(self.jobs.values())
-        ok = lambda j: codeteam_startable.startable(j, jobs, guard.hold, warm, port)  # noqa: E731
+        warms: dict[object, bool] = {}
+        ports: dict[str, str | None] = {}
+        warm_now = lambda path: warms[path] if path in warms else warms.setdefault(path, warm(path))  # noqa: E731
+        port_now = lambda j: ports[t] if (t := j["ticket"]) in ports else ports.setdefault(t, port(j))  # noqa: E731
+        ok = lambda j: codeteam_startable.startable(j, jobs, guard.hold, warm_now, port_now)  # noqa: E731
         heads = {cls: self.head(cls, jobs, ok) for cls in CLASSES}
         queued = [j for j in jobs if j.get("state") == "queued" and j.get("class") in heads]
         for job in queued:
-            hold, behind, value = hold_reason(job, jobs, heads, cfg, guard, warm, port)
+            if (reason := hold_reason(job, jobs, heads, cfg, guard, warm_now, port_now)) is None:
+                self.holds.pop(job["ticket"], None)
+                continue
+            hold, behind, value = reason
             if (hold, behind) == self.holds.get(job["ticket"]):
                 continue
             self.holds[job["ticket"]] = (hold, behind)
