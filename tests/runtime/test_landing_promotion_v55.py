@@ -7,7 +7,7 @@ import pytest
 @pytest.fixture
 def team():
     return SimpleNamespace(base="main", integration="integration", manifest=Path("/fixture/team.toml"),
-                           orc_name=lambda: "Orc-Example")
+                           orc_name=lambda: "Orc-Example", designers=lambda: ["Designer"])
 
 
 @pytest.fixture
@@ -24,7 +24,7 @@ def test_landing_promotion_v55_full_text(module, team):
         "`orc` is a zone like the others: your own work, the designer's and Nagatha's (docs, rulings, specs, "
         "shared build files). Its folder is the whole repository, or the --paths you cut it with plus the files they need, and you are its coordinator. "
         "A widen adds the generated files its changed inputs give, where the manifest's `[land.generated]` table lists them and its `orchestrator_owns` does not name them; a whole-repository folder already holds them all.\n\n"
-        "1. `codeteam-land /fixture/team.toml wo-cut orc <name> --paths <path> ...`, then edit and `jj commit` in that folder.\n"
+        "1. `codeteam-land /fixture/team.toml wo-cut orc <name> --paths <path> ...`, then edit and `jj commit` in that folder. If you change an input of a generated file (the manifest's `[land.generated]` table), cut with no `--paths` instead; that whole-tree folder already holds every generated file, so run its generator there before you commit.\n"
         "2. `codeteam-land /fixture/team.toml join <name>`. Exit 3: rebased onto the moved zone; check again and join again. Exit 2: "
         "conflicted.\n"
         "3. `codeteam-land /fixture/team.toml zit orc`.\n"

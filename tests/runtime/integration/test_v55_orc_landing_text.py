@@ -48,21 +48,25 @@ def test_v54_outputs_match_pinned_golden(runtime_codeteam, role_team, manifest):
             f"{L} zit orc", f"{L} squash orc", f"{L} approve <change>",
             f"{L} land-change", "--all", f"{L} land-verdict pass",
             f"{L} land-verdict fail --failure", "zone/<zone>",
-        ), (" land <name>", "queue-run", "land-next", "land-hold", f"{L} promote"), id="orc-v55"),
+            "the designer's and Nagatha's", "The designer cuts and joins",
+        ), (" land <name>", "queue-run", "land-next", "land-hold", f"{L} promote", "codegraph", "CodeGraph"), id="orc-v55"),
         pytest.param("Designer", {"land": {"enabled": True}}, False, LEGACY_DESIGNER, (), id="designer-absent"),
-        pytest.param("orc", {"land": {"enabled": True}}, False, LEGACY_ORC, (), id="orc-absent"),
+        pytest.param("orc", {"land": {"enabled": True}}, False, LEGACY_ORC, ("codegraph", "CodeGraph"), id="orc-absent"),
+        pytest.param("orc", {"land": {"enabled": True}}, False,
+                     ("Your own edits and the designer's (docs, rulings, specs) land like any change",),
+                     ("Your own edits (docs",), id="orc-designer-v54"),
         pytest.param("orc", {"land": {"enabled": True}}, True, (
             "`land-hold <wo> --because '<reason>'`", "`land-hold <wo> --release`",
             f"{L} land-hold <wo> --because '<reason>'", f"{L} land-hold <wo> --release",
             f"{L} wo-pull <wo>", "work orders are merged onto `main` (Stage 4)",
         ), ("`land-hold`)", "land-hold <wo>`", "merged onto the landing branch", "`integration`'s tip",
-            "integration's tip"), id="orc-lab"),
+            "integration's tip", "codegraph", "CodeGraph"), id="orc-lab"),
         pytest.param("Designer", {"land": {"enabled": True, "v55": False}}, False, LEGACY_DESIGNER, (), id="designer-false"),
-        pytest.param("orc", {"land": {"enabled": True, "v55": False}}, False, LEGACY_ORC, (), id="orc-false"),
+        pytest.param("orc", {"land": {"enabled": True, "v55": False}}, False, LEGACY_ORC, ("codegraph", "CodeGraph"), id="orc-false"),
         pytest.param("Designer", {"land": {"enabled": True, "v55": "true"}}, False, LEGACY_DESIGNER, (), id="designer-string"),
-        pytest.param("orc", {"land": {"enabled": True, "v55": "true"}}, False, LEGACY_ORC, (), id="orc-string"),
+        pytest.param("orc", {"land": {"enabled": True, "v55": "true"}}, False, LEGACY_ORC, ("codegraph", "CodeGraph"), id="orc-string"),
         pytest.param("Designer", {"land": {"enabled": True, "v55": 1}}, False, LEGACY_DESIGNER, (), id="designer-integer"),
-        pytest.param("orc", {"land": {"enabled": True, "v55": 1}}, False, LEGACY_ORC, (), id="orc-integer"),
+        pytest.param("orc", {"land": {"enabled": True, "v55": 1}}, False, LEGACY_ORC, ("codegraph", "CodeGraph"), id="orc-integer"),
     ],
 )
 def test_rendered_role_tokens(runtime_codeteam, role_team, role, manifest, lab, tokens, forbidden):
@@ -248,7 +252,7 @@ GOLDEN = {'designer': '# codeteam designer: Designer\n'
         'land` (the merge of integration, the type check and compile steps, the unit tests, the gates); its '
         "integration tests run once per batch at `codeteam-land /fixture/team.toml queue-run`, on `integration`'s "
         "tip with the queue's other ready work orders, and on a failure the work orders whose diff holds code on "
-        "the failing test's path (the run's record: its frames and the test's CodeGraph callees) go back to their "
+        "the failing test's path (the run's record: its frames and the test's callees in the team's code index) go back to their "
         "zones' coordinators, the rest landing; with none matching, all land and the failure is a fix finding for "
         "the failing test's zone. Kong reviews the work order's own commits (Stage 3). Kong alone reviews before "
         'landing. On teams with Perkins, Perkins reviews landed work when you ask him, and records findings with '
@@ -387,7 +391,7 @@ GOLDEN = {'designer': '# codeteam designer: Designer\n'
               'tests, the gates); its integration tests run once per batch at `codeteam-land /fixture/team.toml '
               "queue-run`, on `integration`'s tip with the queue's other ready work orders, and on a failure the "
               "work orders whose diff holds code on the failing test's path (the run's record: its frames and the "
-              "test's CodeGraph callees) go back to their zones' coordinators, the rest landing; with none "
+              "test's callees in the team's code index) go back to their zones' coordinators, the rest landing; with none "
               "matching, all land and the failure is a fix finding for the failing test's zone. Kong reviews the "
               "work order's own commits (Stage 3). Kong alone reviews before landing. On teams with Perkins, "
               'Perkins reviews landed work when you ask him, and records findings with `finding`. Work orders the '
