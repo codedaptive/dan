@@ -108,12 +108,17 @@ name = "Model-Finder"
 test = '${LAB_PYTHON:-/Users/bob/devlop/ai-model-lab-runs/venvs/venv-coreai-1.0.0/bin/python} lab.py lane-tests Model-Finder --group ${CODETEAM_TEST_GROUP:-integration}'   # Bob 2026-11-20 (#7724): Stage 2 runs it with unit, the batched integration step with integration
 path = "finders"
 # Bob via creator #4773: each Model-* lane owns the tests of its own code (rule 11, aimodel S-112; testing's lanes-model-keys report).
+# test_e5_arctic_train_cost, test_e5_arctic_training, test_finder_kind_gliclass_train and test_p2_router_compare:
+# Bob 2026-11-27, Q-FINDER-OWNS (a), via Designer-Aimodel #18884 (Orc-Aimodel #19543).
 owns = [
     "tests/test_baseline_rules_contract.py",
     "tests/test_e5_arctic_contract.py",
+    "tests/test_e5_arctic_train_cost.py",
+    "tests/test_e5_arctic_training.py",
     "tests/test_e5_group_contract.py",
     "tests/test_e5_metrics_contract.py",
     "tests/test_finder_kind_checkpoints.py",
+    "tests/test_finder_kind_gliclass_train.py",
     "tests/test_gliclass_ft_contract.py",
     "tests/test_gliclass_ft_free_gb.py",
     "tests/test_gliclass_ft_selector_gli.py",
@@ -123,6 +128,7 @@ owns = [
     "tests/test_lingua_chain_contract.py",
     "tests/test_lingua_compress_contract.py",
     "tests/test_p2_router.py",
+    "tests/test_p2_router_compare.py",
 ]
 job = "Model-Finder: the Finders classifier (GLiClass FG and Arctic FA), the finder loop, router and exports, in finders/. Took over the Model-Finders coordinator's job: start from design/Model-Finders/ledger and its section of design/Designer-Aimodel/ledger/models.md. Keeps the model's status page and plan in your ledger (what is decided, running and next, and what waits on Bob). Ask Designer-Aimodel for decisions; Orc-Aimodel schedules host jobs and routes work across lanes."
 
