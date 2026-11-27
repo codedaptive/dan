@@ -184,9 +184,8 @@ GOLDEN = {'designer': '# codeteam designer: Designer\n'
              '`.claude` settings, rules and hooks, herdr) and also any process machinery inside your repo (git hooks, '
              'gate and push-check scripts, test-runner wrappers, Makefile guard targets). Never build or change '
              'process yourself, and never write a ruling that adds a mechanical check. When something in the process '
-             'is slow, wrong or missing, Orc-Example sends team codeteam one REQUEST with the problem, the evidence '
-             'and what it costs: `/fixture/tools/v2/bin/codeteam2 say /fixture/tools/teams/codeteam.toml general '
-             'Orc-Example REQUEST Orc-Codeteam "<text>"`. Team codeteam brings it to Bob, who decides. Lanes tell '
+             "is slow, wrong or missing, Orc-Example sends team codeteam's orchestrator one REQUEST with the problem, "
+             "the evidence and what it costs; team codeteam's orchestrator brings it to Bob before any work. Lanes tell "
              'Orc-Example; then carry on with the product.\n'
              '\n'
              '\n'
@@ -385,10 +384,9 @@ GOLDEN = {'designer': '# codeteam designer: Designer\n'
         'settings, rules and hooks, herdr) and also any process machinery inside your repo (git hooks, gate and '
         'push-check scripts, test-runner wrappers, Makefile guard targets). Never build or change process yourself, '
         'and never write a ruling that adds a mechanical check. When something in the process is slow, wrong or '
-        'missing, Orc-Example sends team codeteam one REQUEST with the problem, the evidence and what it costs: '
-        '`/fixture/tools/v2/bin/codeteam2 say /fixture/tools/teams/codeteam.toml general Orc-Example REQUEST '
-        'Orc-Codeteam "<text>"`. Team codeteam brings it to Bob, who decides. Lanes tell Orc-Example; then carry on '
-        'with the product.\n',
+        "missing, Orc-Example sends team codeteam's orchestrator one REQUEST with the problem, the evidence and what "
+        "it costs; team codeteam's orchestrator brings it to Bob before any work. Lanes tell Orc-Example; then carry "
+        'on with the product.\n',
  'promotion': 'Every change reaches `landing` only through the landing tool, and `main` only by promotion (spec v5.4). '
               '`integration` is a copy of `main` that work order trees are cut from.\n'
               '\n'

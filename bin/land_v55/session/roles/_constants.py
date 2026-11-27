@@ -4,17 +4,25 @@ from __future__ import annotations
 
 host: object  # bin/codeteam's namespace, set by bind in land_v55/session/__init__.py before this file runs
 
-__all__ = ('PROCESS_RULE', 'PROCESS_RULE_CODETEAM', 'LAND_ORC_BULLETS', 'LAND_ORC_BULLETS_V55', 'LAB_LAND_ORC_BULLETS')
+__all__ = ('PROCESS_RULE', 'PROCESS_RULE_NO_OWNER', 'PROCESS_RULE_CODETEAM', 'LAND_ORC_BULLETS', 'LAND_ORC_BULLETS_V55', 'LAB_LAND_ORC_BULLETS')
 
-PROCESS_RULE = (
+_PROCESS_RULE_OPENING = (
     "## Your work, and what is not yours\n\n"
     "Your work is this team's product. How work is built, tested, gated, committed, pushed and landed is process, and "
     "process is team codeteam's: the harness (codeteam, the agent catalog, role and agent files, `.claude` settings, "
     "rules and hooks, herdr) and also any process machinery inside your repo (git hooks, gate and push-check scripts, "
     "test-runner wrappers, Makefile guard targets). Never build or change process yourself, and never write a ruling "
-    "that adds a mechanical check. When something in the process is slow, wrong or missing, {orc} sends team codeteam "
-    "one REQUEST with the problem, the evidence and what it costs: `{say} {orc} REQUEST Orc-Codeteam \"<text>\"`. "
-    "Team codeteam brings it to Bob, who decides. Lanes tell {orc}; then carry on with the product.")
+    "that adds a mechanical check. ")
+PROCESS_RULE = _PROCESS_RULE_OPENING + (
+    "When something in the process is slow, wrong or missing, {orc} sends team codeteam one REQUEST with the "
+    "problem, the evidence and what it costs: `{say} {orc} REQUEST {owner} \"<text>\"`. Team codeteam brings it to "
+    "Bob, who decides. Lanes tell {orc}; then carry on with the product.")
+# With no team in TOOL_DIR/teams whose repo is TOOL_DIR, no orchestrator name or manifest can be rendered: the rule
+# names team codeteam's orchestrator generically, with no say line (SPEC-branch-flow-v5.1 "Process is team codeteam's").
+PROCESS_RULE_NO_OWNER = _PROCESS_RULE_OPENING + (
+    "When something in the process is slow, wrong or missing, {orc} sends team codeteam's orchestrator one REQUEST "
+    "with the problem, the evidence and what it costs; team codeteam's orchestrator brings it to Bob before any work. "
+    "Lanes tell {orc}; then carry on with the product.")
 PROCESS_RULE_CODETEAM = (
     "## Requests from other teams\n\n"
     "Other teams' orchestrators send you process requests (build, test, gate, commit, push, landing). Each one goes "
