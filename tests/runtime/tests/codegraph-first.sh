@@ -1,6 +1,11 @@
 #!/bin/bash
 # codegraph-first.py: a code-symbol search by rg/grep is stopped once with the CodeGraph command; prose, docs,
 # config, logs, pipes and marked commands pass (Bob, 2026-11-05).
+# Run with CODETEAM_TEST_GROUP=integration make zone-test-one DIR=tests/runtime/tests/codegraph-first.sh
+if [ "${CODETEAM_TEST_GROUP:-unit}" != integration ]; then
+  echo "skip codegraph-first.sh: runs the real codegraph-first hook as a subprocess: integration group only; run with CODETEAM_TEST_GROUP=integration make zone-test-one DIR=tests/runtime/tests/codegraph-first.sh"
+  exit 0
+fi
 H="$(cd "$(dirname "$0")/../../.." && pwd)/share/claude-hooks/codegraph-first.py"
 W=/Users/bob/devlop/team-moot/workcrews/X/requests/agent-test
 PASS=0; FAIL=0

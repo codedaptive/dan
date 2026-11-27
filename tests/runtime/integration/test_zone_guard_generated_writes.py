@@ -11,44 +11,6 @@ HOOK = Path(__file__).resolve().parents[3] / "share/claude-hooks/zone-guard.py"
 
 
 @pytest.fixture
-def generated_write_folder(tmp_path):
-    home = tmp_path / "home"
-    team = home / "devlop/team-example"
-    request = team / "wo/zone/request-one"
-    request.mkdir(parents=True)
-    env = {key: value for key, value in os.environ.items()
-           if not key.startswith(("CODETEAM_", "CT_", "GIT_", "PYTHON"))}
-    env.update({"HOME": str(home), "CODETEAM_SWT": str(team / "workcrews/zone/swt"),
-                "CODETEAM_SESSION": "zone", "CODETEAM_ZONE": "zone", "CODETEAM_OWNS": "zone",
-                "CODETEAM_HOME": str(home / "devlop/codeteam"),
-                "CODETEAM_MANIFEST": str(team / "team.toml")})
-    (team / "team.toml").write_text(
-        'orchestrator_owns = ["orc/Gen.swift"]\n'
-        '[land]\ngenerated = { "other/Generated.swift" = ["zone/schema.json"], '
-        '"orc/Gen.swift" = ["zone/schema.json"] }\n'
-    )
-    jj = ["jj", "--config", "user.name=Test", "--config", "user.email=test@example.invalid"]
-    subprocess.run(jj + ["git", "init", str(request)], env=env, check=True, capture_output=True, text=True)
-
-    def run_jj(*args):
-        return subprocess.run(jj + list(args), cwd=request, env=env, check=True,
-                              capture_output=True, text=True).stdout.strip()
-
-    for name in ("zone/schema.json", "other/Generated.swift", "other/unlisted.txt", "orc/Gen.swift"):
-        target = request / name
-        target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_text("base\n")
-    for args in (("describe", "-m", "base"), ("bookmark", "create", "zone/zone"), ("new",)):
-        run_jj(*args)
-    base = run_jj("log", "--no-graph", "-r", "@-", "-T", "commit_id")
-    record = team / "land/wo/request-one.json"
-    record.parent.mkdir(parents=True)
-    data = {"tree": str(request), "workspace": "rwt-request-one", "bookmark": "zone/zone", "base": base}
-    record.write_text(json.dumps(data))
-    return home, request, env, run_jj, record, data
-
-
-@pytest.fixture
 def mr_generated_write_folder(tmp_path):
     home = tmp_path / "home"
     team = home / "devlop/team-example"

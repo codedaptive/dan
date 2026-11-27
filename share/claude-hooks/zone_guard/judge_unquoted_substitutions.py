@@ -1,13 +1,13 @@
 import os
 import re
 
+from strip_prefix import strip_prefix
 from zone_guard.config import SWT
 from zone_guard.inner_git import inner_git
 from zone_guard.resolve import resolve
 from zone_guard.segments import segments
 from zone_guard.split_redirects import split_redirects
 from zone_guard.strip_keywords import strip_keywords
-from zone_guard.strip_prefix import strip_prefix
 
 
 def _closing(toks, i):

@@ -82,7 +82,7 @@ HOOK = Path(__file__).resolve().parents[3] / "share/claude-hooks/zone-guard.py"
     pytest.param("git rebase -x 'git status' HEAD~1", None, False, None, id="r5-rebase-allowed"),
     pytest.param("git rebase -x 'git status' HEAD~1; touch {outside}", None, True, "packages/Other/file", id="r5-rebase-allowed-outside"),
 ])
-def test_git_remote_ref_moves(tmp_path, command, fetch_map, refused, token):
+def test_git_remote_ref_moves(tmp_path, pinned_git, command, fetch_map, refused, token):
     home = tmp_path / "home"
     team = home / "devlop/team-example"
     repo = team / "wo/Widget/request-one"
@@ -102,8 +102,8 @@ def test_git_remote_ref_moves(tmp_path, command, fetch_map, refused, token):
     env.update({"HOME": str(home), "GIT_CONFIG_NOSYSTEM": "1", "CODETEAM_HOME": str(home / "devlop/codeteam"),
                 "CODETEAM_MANIFEST": str(manifest), "CODETEAM_SESSION": "Widget",
                 "CODETEAM_ZONE": "packages/Widget", "CODETEAM_SWT": str(repo)})
-    subprocess.run(["git", "init", "-q", str(repo)], env=env, capture_output=True, check=True)
-    subprocess.run(["git", "-C", str(repo), "add", "packages"], env=env, capture_output=True, check=True)
+    pinned_git(home, "init", "-q", str(repo))
+    pinned_git(home, "-C", str(repo), "add", "packages")
     if fetch_map:
         with (repo / ".git/config").open("a") as config:
             config.write(f'\n[remote "origin"]\n\tfetch = {fetch_map}\n')

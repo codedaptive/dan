@@ -13,7 +13,7 @@ HOOK = Path(__file__).resolve().parents[3] / "share/claude-hooks/zone-guard.py"
 
 
 @pytest.fixture
-def guard(tmp_path):
+def guard(tmp_path, pinned_git):
     home = tmp_path / "home"
     team = home / "devlop/team-example"
     repo = team / "workcrews/Widget/repo"
@@ -32,8 +32,8 @@ def guard(tmp_path):
     env.update({"HOME": str(home), "CODETEAM_HOME": str(home / "devlop/codeteam"),
                 "CODETEAM_MANIFEST": str(manifest), "CODETEAM_SESSION": "Widget",
                 "CODETEAM_ZONE": "packages/Widget", "CODETEAM_SWT": str(repo)})
-    subprocess.run(["git", "init", "-q", str(repo)], env=env, check=True, capture_output=True)
-    subprocess.run(["git", "-C", str(repo), "add", "packages", "outside", "f"], env=env, check=True, capture_output=True)
+    pinned_git(home, "init", "-q", str(repo))
+    pinned_git(home, "-C", str(repo), "add", "packages", "outside", "f")
 
     def run(command, refused, token, unwalled=False, packages_only=False):
         if unwalled or packages_only:

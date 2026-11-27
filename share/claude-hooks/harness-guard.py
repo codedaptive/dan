@@ -23,7 +23,7 @@ words, or a harness folder it runs in (unzip, curl -o); not an echo or printf (e
 folder's write, so its words are placed where it runs (one may reach a shell through a pipe), never refused for
 being unknown themselves; in a folder the guard cannot know only its absolute and `~` paths are placed, which placed()
 refuses there as it refuses any word. VAR=value prefixes and wrappers (env, nohup, timeout, nice,
-noglob, `!`, sudo...) are dropped first, through the zone guard's strip_prefix, the one wrapper list: an `env -C D`
+noglob, `!`, sudo...) are dropped first, through strip_prefix.py, the one wrapper list: an `env -C D`
 (or `sudo -D D`) runs the command in D, and a line `env -S` or `sudo -s` hands on is judged as a command of its own.
 Each word is expanded first ($NAME and ${NAME}, shell_value.py) from the names set before it on the command line, else
 the hook's environment: an `export` (or `declare -x`, `typeset -x`) NAME=VALUE, or a part made only of NAME=VALUE
@@ -76,7 +76,7 @@ operator such as `2>&1` does not split), with command_newlines.py (the newlines 
 shell_text.py (the command's code, its quoted strings, comments and here-document bodies blanked) under it,
 redirects.py (a part's words apart from its redirects, and the files those write),
 command_words.py (a part's words from its program, with its assignments, env -C folder and env -S / sudo -s
-lines, through zone_guard/strip_prefix.py), folder_step.py and folder_state.py (the folder a part runs in), part_folders.py, real_path.py (a resolved path),
+lines, through strip_prefix.py), folder_step.py and folder_state.py (the folder a part runs in), part_folders.py, real_path.py (a resolved path),
 git_globals.py (git's global options and the part's GIT_DIR, GIT_WORK_TREE and --config-env variables: its -C
 values, the trees it works on, where its verb sits, the relative core.worktree values given without a git
 directory, which harness_guard/discovered_git_dir.py places, and the --config-env worktrees and trees it cannot

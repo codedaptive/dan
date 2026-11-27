@@ -1,7 +1,8 @@
 import os
 import re
-import shlex
 
+from joined_line import joined_line
+from strip_prefix import strip_prefix
 from zone_guard import state
 from zone_guard.active import active
 from zone_guard.cd_folder import cd_folder
@@ -19,7 +20,6 @@ from zone_guard.judge_substitutions import judge_substitutions
 from zone_guard.log import log
 from zone_guard.split_redirects import split_redirects
 from zone_guard.stdin_file import stdin_file
-from zone_guard.strip_prefix import strip_prefix
 from zone_guard.tokens import tokens
 from zone_guard.trailing_comment import trailing_comment
 
@@ -53,7 +53,7 @@ def _check_segment(seg, cwd, packages_only, outer, stdin=None, process=False, ha
         here = _folder(envs.get(" cwd"), cwd, prefix)
         for line in (envs[" split"], envs.get(" shell")):   # " shell": the raw line of sudo/doas -s, sudo -i, when it differs
             if line is not None:
-                check_command(" ".join([line, *map(shlex.quote, words)]), here, packages_only, _shell_vars(envs), stdin,
+                check_command(joined_line(line, words), here, packages_only, _shell_vars(envs), stdin,
                               process, passed)
         return cwd
     if not words:
