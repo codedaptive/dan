@@ -24,20 +24,6 @@ class Team:
 
     from .team_rewrite_role import rewrite_role
 
-    HARNESS_RULE = """
-
-## Your work, and what is not yours (Bob, 2026-10-30, widened 2026-11-07; this outranks anything above)
-
-Your work is this team's product, in its repo, to its spec and rulings. How work is built, tested, gated,
-committed, pushed and landed is process, and process is team codeteam's: the harness (codeteam, the agent catalog,
-role files and agent templates, the team's .claude settings, rules and hooks, Claude Code's and herdr's settings)
-and also any process machinery inside your repo (git hooks, gate and push-check scripts, test-runner wrappers,
-Makefile guard targets). Never build or change process yourself, and never write a ruling that adds a mechanical
-check. When something in the process is slow, wrong or missing, your orchestrator sends team codeteam one REQUEST
-(to Orc-Codeteam) with the problem, the evidence and what it costs; team codeteam brings it to Bob, who decides.
-Lanes tell their orchestrator, then carry on with the product. Writes to the harness are refused by a hook.
-"""
-
     from .team_render_roles import render_roles
     from .team_approve_dirs import approve_dirs
     from .team_state_path import state_path
