@@ -45,3 +45,11 @@ def test_other_jobs_and_unreadable_files_are_not_runners(tmp_path):
     (agents / "com.bob.codeteam-land.broken.plist").write_text("not a plist")
     assert module.runner_jobs(repo, agents) == []
     assert module.runner_jobs(repo, tmp_path / "none") == []
+
+
+def test_truncated_runner_plist_is_skipped_beside_good_job(tmp_path):
+    repo, agents = tmp_path / "repo", tmp_path / "LaunchAgents"
+    job(agents, "com.bob.codeteam-land.good", repo / "bin/codeteam-land", tmp_path / "a.toml", "queue-run")
+    data = (agents / "com.bob.codeteam-land.good.plist").read_bytes()
+    (agents / "com.bob.codeteam-land.a-truncated.plist").write_bytes(data[:len(data) // 2])
+    assert module.runner_jobs(repo, agents) == [(tmp_path / "a.toml", "queue-run")]
