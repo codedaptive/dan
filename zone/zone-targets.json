@@ -1,5 +1,5 @@
 {
-  "_doc": "Product make targets that belong to one zone: the zone guard lets that zone's lane run them. Every other repo-root target is whole-product (Nagatha's and tooling's). Add a target here when a zone's own test lives behind a product target.",
+  "_doc": "Product make targets that belong to one zone: the zone guard lets that zone's lane run them. Every other repo-root target is whole-product (Nagatha's and tooling's). Add a target here when a zone's own test lives behind a product target. List a zone's regen target here when its lane regenerates a [land.generated] file from an input it owns, in the request that changes that input (SPEC v5.5 §18.2).",
   "packages/libs/EstateEncryption": [
     "test-convert-cli",
     "test-cross-port-convert",
@@ -20,5 +20,8 @@
   "apps/mootx01": [
     "zone-check-test-init-seam",
     "zone-test-no-features"
+  ],
+  "packages/kits/AriaMcpKit": [
+    "packager-regen"
   ]
 }

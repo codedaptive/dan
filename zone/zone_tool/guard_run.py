@@ -25,8 +25,8 @@ from zone_tool.whole_rerun_clears import whole_rerun_clears
 #      DIR checks the lane's zone (D354).
 #   2. after a whole-zone FAIL whose failure lines (test-one's FAIL, pytest's FAILED and ERROR, read from the run's
 #      whole log and its last lines) or failing_files name an existing path under DIR, the next whole run of that
-#      DIR waits for a passing run of the failing tests (a filter, or one of those named paths), a whole pass of a
-#      wider DIR, or every test file the failure named deleted (whole_rerun_clears, lane_whole_unlocked). A FAIL
+#      DIR waits for a pass in the same groups of any filtered run of DIR or of one of those named paths, a whole
+#      pass of a wider DIR, or every test file the failure named deleted (whole_rerun_clears, lane_whole_unlocked). A FAIL
 #      with no failure line names every existing path among the words of its last lines and its failing_files. A
 #      FAIL that names no existing path under DIR does not lock, since no exact clearing command can be printed.
 #   3. a request worktree gets ZONE_WHOLE_BUDGET (default 4) whole runs per key (its DIR, owns= where the repo has no
@@ -69,7 +69,7 @@ def guard_run(root, key, tree_hash, joined):
                 "  Fix every failure it lists in one round, get `make zone-check` clean, then run only the failing tests;",
                 "  the whole zone runs once after they pass. The failing run's last lines:",
                 *[f"  | {l}" for l in (rec.get("tail") or [])[-20:]],
-                "  Any one of these passing clears it (or a filtered run of the failing tests):",
+                f"  Any one of these passing clears it (or, in the same groups, any filtered run of {d} or a whole run of a DIR above it):",
                 *[f"  {c}" for c in clears],
             ]))
         if in_request:

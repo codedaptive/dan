@@ -1,7 +1,7 @@
 #!/bin/bash
 # zone-tool test --scope: a record stands until something the tests can touch changes (Bob, 2026-11-01).
 set -u
-HERE=$(cd "$(dirname "$0")/../.." && pwd)
+HERE=$(cd "$(dirname "$0")/../../.." && pwd)
 ZT="$HERE/bin/zone-tool"
 PY=/opt/homebrew/bin/python3
 W=$(mktemp -d); trap 'rm -rf "$W"' EXIT

@@ -1,5 +1,5 @@
 #!/bin/bash
-# zone/tests/zone-tool-any-python.sh: zone-tool still works when its shebang (`#!/usr/bin/env python3`) starts it on
+# zone/tests/integration/zone-tool-any-python.sh: zone-tool still works when its shebang (`#!/usr/bin/env python3`) starts it on
 # the system Python 3.9, as the push gate does under PATH=/usr/bin:/bin:/usr/sbin:/sbin:/opt/homebrew/bin: it re-runs
 # itself under the first Python 3.11+ it finds (ruling #931), so `test-one .` with CODETEAM_OWNS globs (glob.glob's
 # root_dir needs 3.10) runs clean. The info line says which python3 that PATH starts it on (never a check: on 3.10+
@@ -14,7 +14,7 @@ unset MAKEFLAGS MFLAGS MAKELEVEL MAKEOVERRIDES DIR MAKEFILES CODETEAM_ZONE CODET
       ZONE ZONE_ROOT ZONE_TOOL ZONE_TEST ZONE_TEST_FLAGS ZONE_PYTHON
 # Stage 2 (v5.2) sets GROUP and CODETEAM_TEST_GROUP: children must not inherit them or their record keys change.
 export -n GROUP CODETEAM_TEST_GROUP
-here="$(cd "$(dirname "$0")/../.." && pwd)"
+here="$(cd "$(dirname "$0")/../../.." && pwd)"
 P=/usr/bin:/bin:/usr/sbin:/sbin:/opt/homebrew/bin
 tmp="$(mktemp -d)" || exit 2
 tmp="$(cd "$tmp" && pwd -P)"   # the realpath: git reports realpaths, so the prefix check compares them

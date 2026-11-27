@@ -6,8 +6,8 @@ from zone_tool._key_parts import _key_parts
 from zone_tool.key_short import key_short
 
 # The words zone.mk puts after a key's DIR (owns= in a repo with no makefile of its own; group=, test-group=, env:
-# when set): every other word of a grant names the DIR.
-_OPTIONS = ("owns=", "group=", "test-group=", "env:")
+# when set; cmd= for a ZONE_TEST_ONE_CMD other than the default): every other word of a grant names the DIR.
+_OPTIONS = ("owns=", "group=", "test-group=", "cmd=", "env:")
 
 
 def _spelled(words, root: Path) -> set[str]:

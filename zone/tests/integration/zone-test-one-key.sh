@@ -1,12 +1,12 @@
 #!/bin/bash
 # The zone-test-one record key carries PYTEST_ARGS, PYTEST_ADDOPTS and the test groups (GROUP's group=,
-# CODETEAM_TEST_GROUP's test-group= when not unit); unset preserves the existing key byte for byte, and zone-tool
-# receives it literally.
+# CODETEAM_TEST_GROUP's test-group= when not unit) and cmd= for a non-default ZONE_TEST_ONE_CMD; unset preserves the existing key byte for byte, and zone-tool
+# receives it literally. A two-path DIR (the second path's test-one would fail) is refused (exit 2) and records nothing.
 set -u
 unset MAKEFILES MAKEFLAGS MFLAGS MAKELEVEL MAKEOVERRIDES DIR CODETEAM_OWNS GROUP \
   CODETEAM_TEST_GROUP CODETEAM_KINDS_BY_NAME SWIFT_TEST_ARGS CARGO_TEST_ARGS PYTEST_ARGS PYTEST_ADDOPTS CLASS
 for name in ${!ZONE_@}; do unset "$name"; done
-here="$(cd "$(dirname "$0")/../.." && pwd)"
+here="$(cd "$(dirname "$0")/../../.." && pwd)"
 zone_mk="$here/zone/zone.mk"
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
@@ -17,6 +17,12 @@ include $zone_mk
 MAKE
 cat > "$tmp/zone-tool" <<'STUB'
 #!/bin/bash
+if [ -n "${RECORD_MARK:-}" ]; then
+  while [ "$1" != -- ]; do shift; done
+  shift
+  if "$@"; then echo PASS > "$RECORD_MARK"; else echo FAIL > "$RECORD_MARK"; fi
+  exit 0
+fi
 while [ "$#" -gt 0 ]; do
   if [ "$1" = --key ]; then
     shift
@@ -52,6 +58,7 @@ run_key repo c-repo-pytest '[one pkg   pytest=-k foo]' UNUSED=1 'PYTEST_ARGS=-k 
 run_key repo d-repo-addopts-env '[one pkg   pytest-addopts=-k bar]' 'PYTEST_ADDOPTS=-k bar'
 run_key repo e-repo-both-group '[one pkg   pytest=-k foo pytest-addopts=-k bar group=integration]' UNUSED=1 'PYTEST_ARGS=-k foo' 'PYTEST_ADDOPTS=-k bar' GROUP=integration
 run_key repo f-repo-cargo '[one pkg  x]' UNUSED=1 CARGO_TEST_ARGS=x
+run_key repo custom-command '[one pkg   cmd=c423f3e16ca5]' 'ZONE_TEST_ONE_CMD=echo $(DIR)'
 run_key no-make g-no-make-unset '[one pkg owns=]' UNUSED=1
 run_key no-make h-no-make-pytest '[one pkg owns= pytest=-k foo]' UNUSED=1 'PYTEST_ARGS=-k foo'
 run_key no-make i-no-make-whitespace '[one pkg owns= pytest=-k foo]' UNUSED=1 'PYTEST_ARGS=  -k   foo '
@@ -75,4 +82,21 @@ run_key repo kinds-empty '[one pkg  ]' CODETEAM_KINDS_BY_NAME=
 run_key repo kinds-zero '[one pkg  ]' CODETEAM_KINDS_BY_NAME=0
 run_key repo kinds-yes '[one pkg  ]' CODETEAM_KINDS_BY_NAME=yes
 run_key repo kinds-trimmed '[one pkg   env:CODETEAM_KINDS_BY_NAME=1]' 'CODETEAM_KINDS_BY_NAME= 1 '
+
+mkdir -p "$tmp/repo/pkg" "$tmp/repo/bad"
+cat >> "$tmp/repo/Makefile" <<'MAKE'
+test-one:
+	@test "$(DIR)" != bad
+MAKE
+out="$(env -i PATH="$PATH" HOME="$HOME" TMPDIR="${TMPDIR:-/tmp}" \
+  RECORD_MARK="$tmp/multi-dir.record" ZONE_CHECK=0 \
+  make -C "$tmp/repo" --no-print-directory zone-test-one 'DIR=pkg bad' \
+  ZONE_TOOL="$tmp/zone-tool" ZONE_ROOT="$tmp/repo" ZONE=z 2>&1)"
+rc=$?
+if [ "$rc" = 2 ] && [[ $out == *'DIR takes one path'* ]] && [ ! -e "$tmp/multi-dir.record" ]; then
+  echo 'ok   multi-dir-failing-second'
+else
+  echo "FAIL multi-dir-failing-second: exit $rc, want 2 and no record; output: $out"
+  fail=1
+fi
 exit "$fail"

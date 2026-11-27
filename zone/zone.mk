@@ -89,8 +89,8 @@ zone-test:
 # package, runs neither: zone-tool test records NO TESTS (placeholder_only).
 # SWIFT_TEST_ARGS, CARGO_TEST_ARGS and PYTEST_ARGS reach a repo Makefile's test-one (moot's
 # moot-test reads PYTEST_ARGS), and all three key the record. Of the three, zone.mk's own test-one narrows
-# its run by PYTEST_ARGS only, in zone-tool test-one's environment: words naming pytest files make the run one pytest
-# call over those files (one process per folder when two share a basename; INTERFACE.md), and a named file of another
+# its run by PYTEST_ARGS only, in zone-tool test-one's environment: words naming pytest files make the run those files
+# only, one pytest process per folder's files as planned files run (INTERFACE.md), and a named file of another
 # group than the run's is refused (exit 2); otherwise its words join each pytest command before the test paths, and with
 # them DIR's scripts and .sh files do not run (a filter names pytest tests). Exported PYTEST_ADDOPTS reaches zone.mk's
 # pytest as command-line options, not the scripts' environment; a repo Makefile controls whether it reaches pytest there. Keying it distinguishes
@@ -109,7 +109,7 @@ ZONE_ROOT_MAKEFILE := $(wildcard $(ZONE_ROOT)/GNUmakefile $(ZONE_ROOT)/makefile 
 # (CODETEAM_TEST_GROUP, else GROUP, else unit); the tests' gates read that name, and a command-line GROUP also reaches
 # them in the environment. The tests decide what to run; with CODETEAM_KINDS_BY_NAME=1 zone-tool test-one also runs
 # only the tests named the group (an unnamed test runs only in the unit run, unless its own markers keep it out of
-# one). Keep their key terms separate. Non-unit values go in the key so a unit record never answers for an
+# one). Without it, a DIR=. run still skips an owned path named another group and ignores another group's folders below an owned folder. Keep their key terms separate. Non-unit values go in the key so a unit record never answers for an
 # integration run; unset or unit keeps the existing key so no record is invalidated.
 ZONE_TEST_GROUP_KEY = $(if $(filter-out unit,$(GROUP)), group=$(GROUP))$(if $(filter-out unit,$(CODETEAM_TEST_GROUP)), test-group=$(CODETEAM_TEST_GROUP))
 # Unset, empty or whitespace-only values add nothing, keeping the key byte for byte. Labels distinguish pytest terms
@@ -117,16 +117,26 @@ ZONE_TEST_GROUP_KEY = $(if $(filter-out unit,$(GROUP)), group=$(GROUP))$(if $(fi
 # still collide, and zone-tool job submit collapses whitespace in --key, so values differing
 # only in inner whitespace share a record.
 ZONE_TEST_ARGS_KEY = $(if $(strip $(PYTEST_ARGS)), pytest=$(strip $(PYTEST_ARGS)))$(if $(strip $(PYTEST_ADDOPTS)), pytest-addopts=$(strip $(PYTEST_ADDOPTS)))
-ZONE_TEST_ONE_KEY = $(if $(ZONE_ROOT_MAKEFILE),one $(DIR) $(SWIFT_TEST_ARGS) $(CARGO_TEST_ARGS),$(strip one $(DIR) $(SWIFT_TEST_ARGS) $(CARGO_TEST_ARGS) owns=$(CODETEAM_OWNS)))$(ZONE_TEST_ARGS_KEY)$(ZONE_TEST_GROUP_KEY)$(if $(ZONE_TEST_ENV_WORDS), $(ZONE_TEST_ENV_WORDS))
+ZONE_TEST_ONE_KEY = $(if $(ZONE_ROOT_MAKEFILE),one $(DIR) $(SWIFT_TEST_ARGS) $(CARGO_TEST_ARGS),$(strip one $(DIR) $(SWIFT_TEST_ARGS) $(CARGO_TEST_ARGS) owns=$(CODETEAM_OWNS)))$(ZONE_TEST_ARGS_KEY)$(ZONE_TEST_GROUP_KEY)$(ZONE_TEST_CMD_KEY)$(if $(ZONE_TEST_ENV_WORDS), $(ZONE_TEST_ENV_WORDS))
 ZONE_TEST_ONE_FLAGS ?= --cached --single
 # The command that tests one DIR: the repo's own `make test-one` by default. A team whose repo has no test-one (a Makefile without one, or a different way to test) sets
 # ZONE_TEST_ONE_CMD in its manifest's [env] (e.g. fulcrum: codeteam's swift-test-xcode on the package), so the
 # zone-test-one target, its record and its cache work the same everywhere (2026-10-31).
-ZONE_TEST_ONE_CMD ?= $(MAKE) --no-print-directory test-one DIR=$(DIR)
+ZONE_TEST_ONE_DEFAULT_CMD = $(MAKE) --no-print-directory test-one DIR=$(DIR)
+ZONE_TEST_ONE_CMD ?= $(ZONE_TEST_ONE_DEFAULT_CMD)
+# Another command than the default keys its own record, log and lock: one word, cmd=<12 hex of the command's sha256>,
+# so its spaces and quotes add no filter words. Exact equality (two findstrings), since filter-out compares word by word
+# and would take `$(MAKE) test-one DIR=$(DIR)` (the default `$(MAKE) --no-print-directory test-one DIR=$(DIR)` less
+# a word) for the default; the default adds nothing, keeping the key byte for byte.
+# Recursive, so only the key pays the shell call. The command holds no single quote (the recipe wraps it in sh -c '...').
+ZONE_TEST_CMD_KEY = $(if $(and $(findstring $(ZONE_TEST_ONE_DEFAULT_CMD),$(ZONE_TEST_ONE_CMD)),$(findstring $(ZONE_TEST_ONE_CMD),$(ZONE_TEST_ONE_DEFAULT_CMD))),, cmd=$(shell printf '%s' '$(ZONE_TEST_ONE_CMD)' | shasum -a 256 | cut -c1-12))
 # Single-quote the key, escaping embedded quotes: quotes, backticks and $(...) in values
 # must reach zone-tool literally rather than be interpreted by the shell.
+# DIR is one path: zone-tool test-one and --scope take one, so a DIR of more than one word is refused (exit 2) before
+# anything is submitted.
 zone-test-one:
 	@test -n "$(DIR)" || { echo "zone-test-one: set DIR"; exit 2; }
+	@test $(words $(DIR)) -eq 1 || { echo 'zone-test-one: DIR takes one path; got: $(subst ','\'',$(DIR))' >&2; exit 2; }
 	@$(zone_skip_no_exec) cd $(ZONE_ROOT) && $(ZONE_TOOL) job submit --class $(or $(CLASS),dev) --wait $(ZONE_JOB_WAIT) --key '$(subst ','\'',$(ZONE_TEST_ONE_KEY))' --scope "$(DIR)" $(ZONE_TEST_ONE_FLAGS) -- sh -c '$(ZONE_TEST_ONE_CMD)'
 
 # zone-check: the type-check zone-tool runs before every test run (the product's `make check`, or the manifest's
@@ -151,7 +161,7 @@ zone-test-status:
 # then this rule is not defined and the repo's own test-one is the only one.
 # zone-tool test-one runs pytest and the tests/*.sh of DIR, from the root, and the scripts in
 # tests/unit, tests/integration and tests/validation (the repo's, and DIR's own tests/<kind>) as the landing tool
-# does, each in its own group. A non-blank PYTEST_ARGS (see zone-test-one above) limits the run to the pytest legs and adds its words to pytest, or, when it names pytest files, to one pytest call over those files in the run's group (one process per folder when two share a basename; a named file of another group refuses the run; INTERFACE.md). DIR=. (or any DIR
+# does, each in its own group. A non-blank PYTEST_ARGS (see zone-test-one above) limits the run to the pytest legs and adds its words to pytest, or, when it names pytest files, to those files only in the run's group, one pytest process per folder's files as planned files run (a named file of another group refuses the run; INTERFACE.md). DIR=. (or any DIR
 # that resolves to the root, such as ./) means the lane's owned paths (CODETEAM_OWNS, colon-separated): in a repo shared by several lanes a
 # lane's zone path is `.`, so a zone-test of `.` must run only the paths that lane owns, not
 # every lane's tests. With CODETEAM_OWNS empty zone-tool refuses rather than pass on no
