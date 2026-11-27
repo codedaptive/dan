@@ -49,14 +49,28 @@ MULTI_LOG = "FAILED pk/A/test_a.py::test_a - assert False\n" + "\n".join(MULTI_T
     # The group words compare sorted: the same words in another order are the same groups.
     pytest.param("one pk/A group=integration env:MOOT_X=1", TAIL, [], "one pk/A/test_a.py env:MOOT_X=1 group=integration",
                  True, None, id="group-words-in-any-order"),
+    pytest.param("one pk/A env:CODETEAM_KINDS_BY_NAME=1", "FAIL pk/A/integration/test_i.py (exit 1)", [],
+                 None, False, "CODETEAM_KINDS_BY_NAME=1 make zone-test-one DIR=pk/A PYTEST_ARGS=-x",
+                 id="other-kind-with-kinds"),
+    pytest.param("one pk/A env:CODETEAM_KINDS_BY_NAME=1", "FAIL pk/A/integration/test_i.py (exit 1)", [],
+                 "one pk/A pytest=-x env:CODETEAM_KINDS_BY_NAME=1", True, None, id="other-kind-cleared"),
+    pytest.param("one pk/A", "FAIL pk/A/integration/test_i.py (exit 1)", [], None, False,
+                 "make zone-test-one DIR=pk/A PYTEST_ARGS=-x", id="other-kind-without-kinds"),
+    pytest.param("one pk/A group=integration env:CODETEAM_KINDS_BY_NAME=1", "FAIL pk/A/tests/guard.sh (exit 1)", [],
+                 None, False, "CODETEAM_KINDS_BY_NAME=1 GROUP=integration make zone-test-one DIR=pk/A/tests/guard.sh",
+                 id="other-kind-group-script"),
 ])
 def test_submit_whole_after_failure(cli_repo, key, tail, files, passed, allowed, clearing):
     repo, env, tool, _ = cli_repo
     env.update(ZONE_CHECK="0", CODETEAM_BUILDQ_LAUNCH="/nonexistent")
     failure = repo / "pk/A/test_a.py"
-    if isinstance(tail, tuple):
+    if isinstance(tail, str) and "pk/A/integration/test_i.py" in tail:
+        (repo / "pk/A/integration").mkdir()
+        (repo / "pk/A/integration/test_i.py").write_text("test\n")
+    if isinstance(tail, tuple) or "pk/A/tests/guard.sh" in tail:
         (repo / "pk/A/tests").mkdir()
-        (repo / "pk/A/tests/guard.sh").write_text("exit 0\n")
+        (repo / "pk/A/tests/guard.sh").write_text(
+            "exit 0\n" if isinstance(tail, tuple) else 'test "$GROUP" = integration\n')
 
     def save(record_key, result, time):
         path = repo / (".test-record-" + hashlib.sha256(record_key.encode()).hexdigest()[:12] + ".json")
@@ -77,8 +91,16 @@ def test_submit_whole_after_failure(cli_repo, key, tail, files, passed, allowed,
     assert ("command-ran" in result.stdout.splitlines()) == allowed
     if clearing:
         assert f"  {clearing}" in result.stdout.splitlines(), result.stdout
+    if clearing and isinstance(tail, str) and "pk/A/integration/test_i.py" in tail:
+        narrow = "make zone-test-one DIR=pk/A/integration/test_i.py"
+        if "env:CODETEAM_KINDS_BY_NAME=1" in key:
+            assert not any(narrow in line for line in result.stdout.splitlines()), result.stdout
+        else:
+            assert f"  {narrow}" in result.stdout.splitlines(), result.stdout
     if isinstance(tail, tuple):
         assert "DIR=pk/A/tests/guard.sh" not in result.stdout
+    elif "pk/A/tests/guard.sh" in tail:
+        assert "PYTEST_ARGS=-x" not in result.stdout
 
 
 @pytest.mark.parametrize("verb,zone,args,expected", [

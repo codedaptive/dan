@@ -45,15 +45,17 @@ def _folder_legs(root: Path, rel: str, group: str) -> tuple[list[tuple[str, str]
 
 def _kind_runs(runs: list[tuple[str, str]], root: Path, group: str) \
         -> tuple[list[tuple[str, str]], list[tuple[str, str]], list[str]]:
-    """The runs of a kinds-by-name run (CODETEAM_KINDS_BY_NAME=1), the paths it skips as (rel, kind) and the words
-    every pytest leg gets, so pytest never imports a test file of another kind.
+    """The runs of a kinds-by-name run (CODETEAM_KINDS_BY_NAME=1), or of owned paths in any run, the paths it skips
+    as (rel, kind) and the words every pytest leg gets, so pytest never imports a test file of another kind.
 
     A pytest file whose folder names a kind other than `group` is skipped with that kind. For a pytest folder under
     no named folder, a region root is a folder below it whose kind differs from its parent's. Every region root of
     another kind is ignored (--ignore). In an integration or validation run of a folder that holds unnamed test files
     and some `group` region root holding tests, the folder is split: the folder itself, then each `group` region root
     holding tests as a leg of its own, sorted, with the `group` region roots ignored too. Only the folder's leg holds
-    unnamed items, so only it runs the kinds plugin's unit probe, which re-collects with the same --ignore words.
+    unnamed items, so with kinds by name only it runs the kinds plugin's unit probe, which re-collects with the same
+    --ignore words; without the plugin the split changes only the process count, the folder's leg running its unnamed
+    tests as pytest collects them.
     Otherwise the folder is kept when a test file lies outside every ignored root, followed by each `group` region
     root holding tests that lies under an ignored root, sorted. The words are shared by every pytest leg of the run:
     pytest never ignores a process's own path argument, and a folder is always a process of its own. Every other run

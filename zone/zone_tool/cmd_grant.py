@@ -23,12 +23,13 @@ def _unmatched(g, words, wt, matches):
 
 
 def cmd_grant(args):
-    """zone-tool grant <worktree> <DIR> [group=G] [test-group=G] [env:NAME=V] --reason TEXT: one more whole run of
-    the counted key those words name (grant_key) in that request worktree (the coordinator's call; logged in the
-    worktree's guard file). A full key starting with `one`, or a review grant `review <unit>`, is
+    """zone-tool grant <worktree> <DIR> [group=G] [test-group=G] [cmd=H] [env:NAME=V] --reason TEXT: one more whole
+    run of the counted key those words name (grant_key) in that request worktree (the coordinator's call; logged in
+    the worktree's guard file). A full key starting with `one`, or a review grant `review <unit>`, is
     granted as given."""
     if len(args) < 4 or "--reason" not in args:
-        usage_error("usage: zone-tool grant <worktree> <DIR> [group=G] [test-group=G] [env:NAME=V] --reason TEXT")
+        usage_error("usage: zone-tool grant <worktree> <DIR> [group=G] [test-group=G] [cmd=H] [env:NAME=V] "
+                    "--reason TEXT")
     i = args.index("--reason")
     wt, words, reason = Path(args[0]).resolve(), " ".join(args[1:i]).split(), " ".join(args[i + 1:])
     if not reason.strip():

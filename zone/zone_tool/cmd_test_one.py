@@ -44,7 +44,8 @@ def cmd_test_one(args):
     the lane's owned paths: each colon-separated entry of CODETEAM_OWNS, glob-expanded from
     the root; an owned file runs only if it is a test by name or a script in a repo test
     folder of this run's group, and each run happens once (the pytest files it names run one process per folder; a
-    repeated basename runs alone). With CODETEAM_OWNS empty or unset, the root is refused (exit 2) rather than
+    repeated basename runs alone). An owned pytest file or folder whose kind (folder_kind; for a folder, its own kind)
+    is a named kind other than the run's group is skipped, with or without kinds by name (_test_one_plan). With CODETEAM_OWNS empty or unset, the root is refused (exit 2) rather than
     passing with no tests or running the whole repo.
     With CODETEAM_KINDS_BY_NAME=1 (exactly 1 after strip; kinds_mode), the run selects its group's tests by name
     (Bob's V55-25 item 1): pytest loads codeteam_kinds_pytest with --codeteam-kind=<group>, from codeteam's share
@@ -54,14 +55,15 @@ def cmd_test_one(args):
     group itself (shell_test_kind); the rest are skipped with one "skipped" line per folder and kind. A planned pytest
     file under a folder naming another kind is skipped the same way; a pytest folder under no named folder ignores
     every named folder of another kind below it (a folder of the group under one runs as a leg of its own), or is split
-    into legs (_kind_runs). Without it,
-    pytest runs every test it collects, every such .sh runs whatever the group, and PYTHONPATH is the inherited one.
+    into legs (_kind_runs). An owned path gets the same file skips, --ignore words and legs without it too, so the
+    root's unit run collects no owned tests/integration or tests/validation; only the plugin's words need it. Without
+    it, pytest runs every test it collects in the paths planned (for an owned folder, outside the ignored folders),
+    every such .sh runs whatever the group, and PYTHONPATH is the inherited one.
     A PYTEST_ARGS whose shlex words are not empty (make zone-test-one PYTEST_ARGS=...) narrows the run to pytest, and
     the children's environment leaves it out. When some of its words name pytest files (a word whose path part before
-    any `::` is an existing test_*.py or *_test.py whose path resolves inside the repo root), DIR is still checked as
-    above but nothing is planned: the run, in the run's group, is one pytest call over those files, each once, in the
-    order given, after the other words (with --continue-on-collection-errors for two or more files; two different
-    files of one basename run one process per folder's files, as planned files do). A named file whose folder kind
+    any `::` is an existing .py file, of any name, whose path resolves inside the repo root), DIR is still checked as
+    above but nothing is planned: the run, in the run's group, runs those files, each file and `::` part once, in the order given, with
+    the other words, as planned files run (below): one pytest process per folder's files. A named file whose folder kind
     (unit for none) is not the run's group is refused: exit 2, one stderr line naming it, its group and
     CODETEAM_TEST_GROUP=<its group> (_pytest_files). Otherwise its words join each pytest command before the
     test paths, after PYTEST_ADDOPTS's, and the planned scripts and .sh files do not run, with one line counting them
@@ -111,7 +113,8 @@ def cmd_test_one(args):
 
 def _planned(paths, root, group, kinds):
     """The planned runs of DIR's paths for `group`, after printing the skipped lines, and the --ignore words
-    _kind_runs gives with kinds by name."""
+    _kind_runs gives. _kind_runs applies with kinds by name, and to owned paths without it too, so an owned folder
+    that names no kind never collects a named folder of another kind (pkg's tests/integration in a unit run)."""
     runs, skipped = [], []
     for rel, owned in paths:
         r, s = _test_one_plan(root / rel, rel, owned, group, kinds)
@@ -120,7 +123,7 @@ def _planned(paths, root, group, kinds):
     # An owns list may name a folder and files in it (tests/unit and tests/unit/land-*.py): each runs once.
     runs, skipped = list(dict.fromkeys(runs)), list(dict.fromkeys(skipped))
     kind_words = []
-    if kinds:
+    if kinds or any(owned for _, owned in paths):
         runs, kind_skipped, kind_words = _kind_runs(runs, root, group)
         skipped += kind_skipped
     other_group = {}

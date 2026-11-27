@@ -6,7 +6,7 @@ unset MAKEFLAGS MFLAGS MAKELEVEL MAKEOVERRIDES DIR MAKEFILES ZONE_CHECK ZONE_CHE
       CODETEAM_BUILDQ_TICKET CODETEAM_LANDING ZONE_WHOLE_BUDGET
 # Stage 2 (v5.2) sets GROUP and CODETEAM_TEST_GROUP: children must not inherit them or their record keys change.
 export -n GROUP CODETEAM_TEST_GROUP
-HERE=$(cd "$(dirname "$0")/../.." && pwd)
+HERE=$(cd "$(dirname "$0")/../../.." && pwd)
 W=$(mktemp -d)
 trap 'rm -rf "$W"' EXIT
 export GIT_CEILING_DIRECTORIES="$W" PYTHONDONTWRITEBYTECODE=1 CHECK_LOG="$W/check.log"

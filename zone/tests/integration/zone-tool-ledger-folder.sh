@@ -23,7 +23,7 @@ unset MAKEFLAGS MFLAGS MAKELEVEL MAKEOVERRIDES DIR MAKEFILES CODETEAM_ZONE CODET
       ZONE ZONE_ROOT ZONE_TOOL ZONE_TEST ZONE_TEST_FLAGS
 # Stage 2 (v5.2) sets GROUP and CODETEAM_TEST_GROUP: children must not inherit them or their record keys change.
 export -n GROUP CODETEAM_TEST_GROUP
-here="$(cd "$(dirname "$0")/../.." && pwd)"
+here="$(cd "$(dirname "$0")/../../.." && pwd)"
 tmp="$(mktemp -d)" || exit 2
 tmp="$(cd "$tmp" && pwd -P)"   # the realpath: git reports realpaths, so the prefix checks compare them
 trap 'rm -rf "$tmp"' EXIT
