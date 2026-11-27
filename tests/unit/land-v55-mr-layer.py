@@ -11,13 +11,14 @@ import pytest
 cl = importlib.import_module("land-v55-setup").load_entry("cl_mr_layer", run=None)
 
 
-@pytest.mark.parametrize("already_setup", [False, True], ids=["first-setup", "marked-repo"])
+@pytest.mark.parametrize("already_setup", [False, True], ids=["first-setup", "switched-jj-team"])
 def test_ensure_jj_repo_mr(tmp_path, monkeypatch, already_setup):
     repo = tmp_path / "repo"
     (repo / ".git").mkdir(parents=True)
     land = tmp_path / "land"
     land.mkdir()
     if already_setup:
+        (repo / ".jj").mkdir()
         (land / "jj-setup.json").write_text('{}')
     team = SimpleNamespace(repo=repo, dir=land, integration="integration-team",
                            zones={"app": ["app"], "lib": ["lib"]}, m={"base": "trunk"},
@@ -30,8 +31,10 @@ def test_ensure_jj_repo_mr(tmp_path, monkeypatch, already_setup):
     cl.ensure_jj_repo(team, cfg)
     cl.ensure_jj_repo(team, cfg)
 
-    expected = [] if already_setup else [call(repo, config=cfg, base="trunk", integration="integration-team",
-                                              zones={"app": ["app"], "lib": ["lib"], "orc": ["."]})]
+    if already_setup:
+        assert (land / "jj-setup.json").read_text() == '{}'
+    expected = [call(repo, config=cfg, base="trunk", integration="integration-team",
+                     zones={"app": ["app"], "lib": ["lib"], "orc": ["."]})]
     assert setup_repo.call_args_list == expected
 
 

@@ -2,6 +2,7 @@ ORDER = (
     "tool_path",
     "path_env",
     "constants",
+    "clean_dirs",
     "bind_v55",
     "die",
     "now",

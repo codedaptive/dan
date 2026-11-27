@@ -10,8 +10,8 @@ def remove_joined(team: Team, zone: str, cfg: Path) -> None:
     cannot be checked; folder-remove --force removes it); both keep their records live and the pass goes on. So does
     one remove_request_tree dies on (a guard file it cannot read, or a folder still there after the removal): die
     wrote why, one line names it kept, and the pass goes on, so a zit that passed does not end in an exit. A
-    record that vanishes or is torn as it is read is skipped. A JjError from the removal stops the pass, naming the
-    work order, and leaves its record live."""
+    record that vanishes or is torn as it is read is skipped. A JjError or an OSError from the removal prints
+    `kept <wo>: <error>`, leaves the folder and its record live, and the pass goes on."""
     for path in sorted((team.dir / "wo").glob("*.json")):
         if path.name.endswith((".landed.json", ".retired.json")):
             continue
@@ -33,8 +33,9 @@ def remove_joined(team: Team, zone: str, cfg: Path) -> None:
             continue
         try:
             host.remove_request_tree(team, rec, cfg)
-        except host.codeteam_jj.JjError as e:
-            raise host.codeteam_jj.JjError(f"{rec['wo']}: {e}") from e
+        except (host.codeteam_jj.JjError, OSError) as e:      # OSError: remove_kept_tree's rmtree
+            print(f"kept {rec['wo']}: {e}")
+            continue
         except SystemExit:      # die() wrote why to stderr
             print(f"kept {rec['wo']}: {rec['tree']} not removed")
             continue

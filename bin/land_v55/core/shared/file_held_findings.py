@@ -2,8 +2,9 @@
 
 def file_held_findings(team, zone, row):
     """File the zone's held security findings (hold_security_findings' <team.dir>/SECURITY_HELD_DIR/<zone>.jsonl) on
-    the change `row` (its published row: change_id, commit) just published, each the way change_finding files a
-    security finding: findings/<change_id>.json, then security_fix_forward. Under FindingsLock the held file's text
+    the change `row` (its published row: change_id, commit) just published: each row is built as change_finding
+    builds one and appended to findings/<change_id>.json, then security_fix_forward is called as route_finding calls
+    it for a security finding. Under FindingsLock the held file's text
     is appended to a claim file (one left by an interrupted pass keeps its lines), the held file is removed, and the
     claim file is read; the filing runs after the lock is released, since append_findings takes it again and a second
     flock in one process blocks. After each line, the claim file is rewritten under the lock with the lines still to

@@ -9,9 +9,10 @@ def remove_request_tree(team: Team, rec: dict, cfg: Path) -> None:
     that cannot be read dies with the folder kept. A joined rec's findings are then held for the zone's next publish
     (hold_security_findings), before the removal, since a joined folder's code lands with the zone's next squash; a
     removal that raises or dies takes them back out. The zone tool's test records (each regular, non-symlink
-    root-level `.test-record*` file) are deleted next, when the folder exists; a join does not carry them to the
-    zone. A folder jj leaves behind because it no longer knows the workspace is deleted by remove_kept_tree. If the
-    folder is still there afterwards, it dies, so the caller records the removal only when this returns. Once it is
+    root-level `.test-record*` file) are deleted next, when the folder exists; a join does not carry an untracked one
+    to the zone (under history mr, a record the request's history tracks rides in the mr join). A folder jj leaves
+    behind because it no longer knows the workspace is deleted by remove_kept_tree. If the folder is still there
+    afterwards, it dies, so the caller records the removal only when this returns. Once it is
     gone, each finding is raised to the orchestrator (raise_security_findings); an unjoined folder was removed
     without a join, so no publish files its findings: they are raised only."""
     tree = host.Path(rec["tree"])

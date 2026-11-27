@@ -3,6 +3,7 @@ stay out of the own zone."""
 import importlib
 import json
 import shlex
+import shutil
 
 import pytest
 
@@ -114,6 +115,40 @@ def test_set_restamps_all_member_zone_requests(sandbox, wo, member):
         assert record["merge_parents"] == [app, lib]
     else:
         assert not {"v55_set", "partners", "merge_parents"} & record.keys()
+
+
+@pytest.mark.parametrize("folder_gone", [False, True], ids=["dropped", "folder-gone"])
+def test_restamp_drops_departed_partner(sandbox, folder_gone):
+    box = sandbox
+    box.manifest.write_text(box.manifest.read_text().replace(
+        '[land]\n', '[[lanes]]\nname = "other"\npath = "other"\n[land]\n',
+    ))
+    box.cut("bootstrap")
+    box.land("folder-remove", "bootstrap")
+    box.land("wo-cut", "lib", "lib-bootstrap")
+    box.land("folder-remove", "lib-bootstrap")
+    app, lib = (box.commit_id(f"zone/{zone}") for zone in ("app", "lib"))
+    if not folder_gone:
+        box.land("set", "S", "lib:wl", "app:wa")
+        tree = box.cut("wa")
+    box.land("wo-cut", "other", "other-change")
+    other_tree = box.team / "wo/other/other-change"
+    (other_tree / "other/hidden.txt").write_text("other zone change\n")
+    box.jj("commit", "-m", "other zone change", cwd=other_tree)
+    box.land("join", "other-change")
+    other = box.commit_id("zone/other")
+    assert other not in (app, lib)
+    box.land("set", "S", "lib:wl", "app:wa", "other:wo")
+    if folder_gone:
+        tree = box.cut("wa")
+    assert box.record("wa")["merge_parents"] == [app, lib, other]
+    assert box.jj("log", "--no-graph", "-r", f"{other} & ::@", "-T", "commit_id", cwd=tree).stdout == (
+        other if folder_gone else ""
+    )
+    if folder_gone:
+        shutil.rmtree(tree)
+    box.land("set", "S", "lib:wl", "app:wa")
+    assert box.record("wa")["merge_parents"] == [app, lib]
 
 
 if __name__ == "__main__":

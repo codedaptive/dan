@@ -147,14 +147,15 @@ closes them; a publish also retries the leftover entries of earlier published ch
 entry to the zone's next squash, drop_fixes) and asks the reviewers after publish (owners) to read the change
 (ask_review); nothing waits for
 them. Under [land] v55 finding, findings, reviewed and layers --change name a published change by its ID or a unique
-prefix (published_change): change_finding files a finding on it and sends the fix to the zone's coordinator for the
+prefix (published_change): change_finding files a finding on it and route_finding sends the fix to the zone's coordinator for the
 zone's next squash (a security finding through security_fix_forward, which also tells the orchestrator when it is not
 the coordinator: rule 12), except that a severity 3 code finding joins the zone's fix-forward for the day
 (daily_fix_forward, fix_batch's record fix-forward/<zone>-<day>.json; only the finding that starts it sends a
 REQUEST), and a comment finding joins the zone's docs-only work order (docs_fix_forward, fix_batch's record
 fix-forward/docs-<zone>.json; only the finding that starts it sends a REQUEST, to the guard, who cuts it (wo-cut), fixes
 it and joins it, for the coordinator's next squash to carry up with --fixes; when the guard filed it, the text goes to
-stderr and no REQUEST is sent). Under v5.4, cmd_finding routes the guard's v54-backlog-<zone> findings the same way
+stderr and no REQUEST is sent). finding-rekind changes an open finding's kind (rekind_finding), takes its id out of
+every fix-forward record and routes it again with route_finding. Under v5.4, cmd_finding routes the guard's v54-backlog-<zone> findings the same way
 (§9 step 7): a severity 3 code finding joins the day's record, and a comment finding joins the zone's docs-only work
 order, which the guard cuts and lands (land --fixes). On both, any finding on a .md under docs/design/ or
 rules/ (spec_doc) stays its own fix-forward for the file's owner.
@@ -163,7 +164,7 @@ removed, and a guard file that cannot be read keeps the folder. Once the folder 
 orchestrator at once in one NOTE (raise_security_findings). A joined folder, including one an ended lead's cleanup
 joins, also holds it in `<land dir>/security-held/<zone>.jsonl` before the folder is removed (hold_security_findings;
 a removal that fails takes those lines back out), since its code lands with the zone's next squash; when that squash
-publishes, publish_landing files each held finding on the change through change_finding's security route
+publishes, publish_landing files each held finding on the change
 (file_held_findings: findings/<change_id>.json, then security_fix_forward) and empties the record. A folder removed
 without a join (wo-retire, folder-remove of an unjoined folder, the cleanup's abandon of a folder with no commit of
 its own, and the v5.4 tree cleanup) has no publish to file its findings: they are raised only. A close or a withdraw

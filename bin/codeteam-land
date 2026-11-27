@@ -149,7 +149,7 @@ under [land] v55 also <root>/land/v55-positions.json, v55-stopped.json, v55-land
 verdict), v55-sets.json (the landing sets), v55-published.jsonl, v55-stamps.jsonl (the G8 docs stamp records),
 v55-fixes.json (the findings each squash fixes), v55-reviewed.jsonl (reviews after
 publish), v55-bisect.jsonl (validation runs of a bisect), v55-moves.json (zones moved at
-a later pass, or whose move failed), jj-config.toml, jj-setup.json, approvals/<commit_id>.json (a zone's approval, at its squash's commit) and sent-back/<change_id>.json (findings Kong
+a later pass, or whose move failed), jj-config.toml, jj-setup.json (mr-setup.json under history mr), approvals/<commit_id>.json (a zone's approval, at its squash's commit) and sent-back/<change_id>.json (findings Kong
 sent back), withdrawn/<change_id>.json (a withdrawn squash), the bookmarks zone/<zone>, the integration folder <root>/jj-integration, a G8 docs stamp's folder <root>/stamps/<name> while it is cut, the zone folders <root>/zwt/<zone>
 and the request folders <root>/wo/<zone>/<wo>, and refs/archive/squash/<change_id> (a withdrawn squash's last commit).
 """
@@ -260,6 +260,7 @@ from codeteam_source_mtimes import source_mtimes
 from codeteam_move_doc_fix_tip import move_doc_fix_tip
 from codeteam_doc_fix_message import doc_fix_message
 from codeteam_pid_alive import pid_alive
+from codeteam_find_tool import find_tool
 from codeteam_test_moves import test_moves
 from codeteam_owe_test_moves import owe_test_moves
 from codeteam_batch_name import BATCH as _BATCH, batch_name as _batch_name
