@@ -20,7 +20,7 @@ pytestmark = pytest.mark.skipif(
 ROOT = Path(__file__).resolve().parents[3]
 LANE_TESTS = {"app": "echo app", "web": "echo web", "api": "echo api", "lib": "echo lib"}
 _spec = importlib.util.spec_from_file_location(
-    "batch_real_jj_helpers", ROOT / "zone/tests/validation/test_codeteam_jj_real.py",
+    "batch_real_jj_helpers", ROOT / "zone/tests/integration/test_codeteam_jj_real.py",
 )
 _real = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(_real)

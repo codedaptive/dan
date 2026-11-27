@@ -14,7 +14,7 @@ pytestmark = [
     pytest.mark.skipif(not Path("/opt/homebrew/bin/jj").is_file(), reason="jj is not installed"),
 ]
 ROOT = Path(__file__).resolve().parents[3]
-spec = importlib.util.spec_from_file_location("fix_folder_real_sandbox", ROOT / "zone/tests/validation/test_codeteam_jj_real.py")
+spec = importlib.util.spec_from_file_location("fix_folder_real_sandbox", ROOT / "zone/tests/integration/test_codeteam_jj_real.py")
 real = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(real)
 sandbox = real.sandbox
