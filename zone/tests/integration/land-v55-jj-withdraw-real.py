@@ -1,8 +1,8 @@
 """bin/land_v55/jj_withdraw.py against real jj and Git.
 
-These drive the real jj binary in the validation file's sandbox (a real colocated repo, a bare remote and sparse
+These drive the real jj binary in the sandbox of test_codeteam_jj_real.py (a real colocated repo, a bare remote and sparse
 workspaces) as landing-tool integration tests (rule 11, S-32). The sandbox, its fixtures and _record are loaded from
-zone/tests/validation/test_codeteam_jj_real.py, not copied; only the helpers are taken from it, so its own tests are
+zone/tests/integration/test_codeteam_jj_real.py, not copied; only the helpers are taken from it, so its own tests are
 not collected here.
 """
 
@@ -19,7 +19,7 @@ pytestmark = pytest.mark.skipif(
     reason="integration group only; run with CODETEAM_TEST_GROUP=integration",
 )
 
-_REAL = Path(__file__).resolve().parents[3] / "zone" / "tests" / "validation" / "test_codeteam_jj_real.py"
+_REAL = Path(__file__).resolve().parents[3] / "zone" / "tests" / "integration" / "test_codeteam_jj_real.py"
 _SPEC = importlib.util.spec_from_file_location("codeteam_jj_real_helpers", _REAL)
 _real = importlib.util.module_from_spec(_SPEC)
 _SPEC.loader.exec_module(_real)
