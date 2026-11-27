@@ -492,8 +492,8 @@ def jj_calls():
 
 
 # Top-level modules (lane_walls and lane_own_owns in share/, the rest in share/claude-hooks) the guard fixture drops
-# with the zone_guard package, so each test imports them fresh (strip_prefix and joined_line are top-level in hooks'
-# next version; this tree has neither at top level).
+# with the zone_guard package, so each test imports them fresh (zone_guard_own_name, strip_prefix and joined_line are
+# top-level modules in share/claude-hooks).
 _GUARD_MODULES = ("lane_walls", "lane_own_owns", "zone_guard_own_name", "strip_prefix", "joined_line")
 
 

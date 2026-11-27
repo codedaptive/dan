@@ -4,6 +4,7 @@ host: object  # bin/codeteam's namespace, set by bind in land_v55/session/__init
 
 
 def common_values(t):
+    owner = host.process_owner(t)
     return {
         "product": t.product, "title": t.title, "orc": t.orc_name(), "manifest": t.manifest,
         "base": t.base, "exchange": t.exchange, "integration": t.integration,
@@ -39,11 +40,15 @@ def common_values(t):
         "landing_note": host.landing_note(t),
         "dev_target": host.landing_branch(t) if host.landing(t) else t.integration,
         "review_note": (f" and asks {t.guard} to review it" if t.guard and t.guard_per == "push" else ""),
-        # The harness rule (decision 92): every team but codeteam, whose product is the harness.
-        # The process rule (decisions 92, 231; Bob 2026-11-07): process is team codeteam's, everywhere, and comes to
-        # Bob through it. codeteam's own orchestrator gets the other half: bring each request to Bob before any work.
-        "harness_rule": (host.PROCESS_RULE_CODETEAM if t.product == "codeteam" else host.PROCESS_RULE.format(
-            orc=t.orc_name(), say=f"{host.TOOL_DIR / 'v2' / 'bin' / 'codeteam2'} say {host.TOOL_DIR / 'teams' / 'codeteam.toml'} general")),
+        # The process rule (decisions 92, 231): process belongs to the process owner, the team whose repo is TOOL_DIR,
+        # found from TOOL_DIR's manifests (process_owner), and comes to Bob through it. The owner's own roles get the
+        # other half: bring each request to Bob before any work. With no owner found, the rule names team codeteam's
+        # orchestrator generically, with no say line.
+        "harness_rule": (
+            host.PROCESS_RULE_CODETEAM if owner is t else
+            host.PROCESS_RULE.format(orc=t.orc_name(), owner=owner.orc_name(),
+                                     say=f"{host.TOOL_DIR / 'v2' / 'bin' / 'codeteam2'} say {owner.manifest} general")
+            if owner else host.PROCESS_RULE_NO_OWNER.format(orc=t.orc_name())),
         "backup_note": ("Every branch codeteam moves is pushed to origin as a backup; "
                         f"`{t.base}` is pushed by whoever ships it." if t.backup else
                         "This team keeps its branches local."),

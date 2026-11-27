@@ -18,6 +18,7 @@ def test_plan_check_command_is_rendered_in_zone_role():
         landing_note=lambda t: "", landing=lambda t: False,
         landing_branch=lambda t: "", land_role_values=lambda t: {},
         PROCESS_RULE_CODETEAM="", PROCESS_RULE="{orc} {say}",
+        process_owner=lambda t: None, PROCESS_RULE_NO_OWNER="{orc}",
     )}
     exec(compile(ast.Module(body=functions, type_ignores=[]), "codeteam", "exec"), namespace)
     t = SimpleNamespace(
