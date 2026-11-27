@@ -4,9 +4,9 @@ host: object  # bin/codeteam-land's namespace, set by land_v55.bind before this 
 
 
 def cmd_folder_widen(team, a):
-    """Widen the work order's request folder to its zone's current root_files and deps entries, the conftest.py files
-    above its paths, the repo-local files its tests load (loaded_test_files) and the generated files its changed
-    inputs give ([land] generated), printing the paths added, or, when it adds none, how many paths it checked.
+    """Widen the work order's request folder to its zone's owned test paths, its zone's current root_files and deps
+    entries, the conftest.py files above its paths, the repo-local files its tests load (loaded_test_files) and the
+    generated files its changed inputs give ([land] generated), printing the paths added, or, when it adds none, how many paths it checked.
     zone-tool runs it before each check and test submit in a jj folder, except under the landing gate or inside a build
     job (share/codeteam_jj_widen_request.py), so a request folder cut earlier gains them before
     ZONE_CHECK_CMD or its tests run. That runs it for zone and other jj folders too, so it returns quietly for a team
@@ -29,4 +29,4 @@ def cmd_folder_widen(team, a):
         print(f"{a.wo}: folder widened: {', '.join(added)}")
     else:
         print(f"{a.wo}: nothing to widen: checked {len(rec['paths'])} paths "
-              "(own, root_files, deps, conftests, loaded test files, generated)")
+              "(own, owned tests, root_files, deps, conftests, loaded test files, generated)")

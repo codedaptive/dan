@@ -12,7 +12,7 @@ host: object  # bin/codeteam-land's namespace, set by land_v55.bind before this 
 CLEAN, QUALITY, SECURITY_ONLY, COVERS_NOTHING = 0, 1, 4, 6
 # The default of [land] check_rules: the rule file tm_check_run passes to tm as --rules, relative to the repository
 # top, and named on each covers_nothing line and in the findings record, whichever check runs.
-RULES_FILE = "temperare.toml"
+RULES_FILE = "tao.toml"
 PASS, REFUSE, COULD_NOT_RUN = 0, 1, 2
 TAIL = 12
 

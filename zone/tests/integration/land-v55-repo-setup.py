@@ -38,7 +38,7 @@ def tool_check_base_repo(tmp_path, version, old_finding, custom_rules):
     repo.mkdir()
     tools = repo / "tools"
     tools.mkdir()
-    rules = tools / "quality.toml" if custom_rules else repo / "temperare.toml"
+    rules = tools / "quality.toml" if custom_rules else repo / "tao.toml"
     rules.write_text('version = 1\nowner = "test"\n[[rule]]\nid = "unused-import"\n'
                      'engine = "ruff"\ncheck = "F401"\npaths = ["**/*.py"]\nfix = "Remove import."\n')
     source = tools / "a.py"

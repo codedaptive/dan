@@ -108,11 +108,11 @@ def test_missing_zone_is_seeded_after_lock_exit(setup):
 
 def test_existing_folder_adds_only_missing_paths_under_both_locks(setup):
     setup.folder.present = True
-    cl.zone_folder_paths.return_value = ["app", "temperare.toml"]
+    cl.zone_folder_paths.return_value = ["app", "tao.toml"]
 
     assert cl.ensure_zone_folder(setup.team, "app", sentinel.cfg) == (setup.folder, "zone/app")
     sets = [(args, cwd, config) for args, cwd, config in setup.calls if "sparse" in args and "set" in args]
-    assert sets == [(["sparse", "set", "--add", "temperare.toml"], setup.folder, sentinel.cfg)]
+    assert sets == [(["sparse", "set", "--add", "tao.toml"], setup.folder, sentinel.cfg)]
     assert (setup.events.index("flock") < setup.events.index("zit-enter") < setup.events.index("set")
             < setup.events.index("zit-exit") < setup.events.index("exit"))
     setup.zit.assert_called_once_with(setup.team.repo, "zone/app", lock=cl.try_exclusive)

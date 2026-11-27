@@ -14,7 +14,7 @@ cl = importlib.import_module("land-v55-setup").load_entry("cl_widen_request_fold
 def setup(monkeypatch):
     rec = {"zone": "app", "tree": "/request/tree", "workspace": "rwt-ticket", "paths": ["app", "README.md"]}
     team = SimpleNamespace(save_wo=Mock(), manifest=None)
-    target = Mock(return_value=["app", "README.md", "temperare.toml"])
+    target = Mock(return_value=["app", "README.md", "tao.toml"])
     calls = []
     current = ["app", "README.md"]
 
@@ -40,10 +40,10 @@ def sparse_sets(setup):
 def test_missing_root_file_is_added_and_record_saved(setup):
     added = cl.widen_request_folder(setup.team, setup.rec, sentinel.cfg)
 
-    assert added == ("temperare.toml",)
-    assert sparse_sets(setup) == [(["sparse", "set", "--add", "temperare.toml"], "/request/tree", sentinel.cfg)]
+    assert added == ("tao.toml",)
+    assert sparse_sets(setup) == [(["sparse", "set", "--add", "tao.toml"], "/request/tree", sentinel.cfg)]
     setup.target.assert_called_once_with(setup.team, "app", ["app", "README.md"], at="rwt-ticket@")
-    assert setup.rec["paths"] == ["app", "README.md", "temperare.toml"]
+    assert setup.rec["paths"] == ["app", "README.md", "tao.toml"]
     setup.team.save_wo.assert_called_once_with(setup.rec)
 
 
@@ -56,11 +56,11 @@ def test_unchanged_target_and_folder_neither_set_nor_save(setup):
 
 
 def test_stale_record_is_saved_without_setting_existing_path(setup):
-    setup.current.append("temperare.toml")
+    setup.current.append("tao.toml")
 
     assert cl.widen_request_folder(setup.team, setup.rec, sentinel.cfg) == ()
     assert sparse_sets(setup) == []
-    assert setup.rec["paths"] == ["app", "README.md", "temperare.toml"]
+    assert setup.rec["paths"] == ["app", "README.md", "tao.toml"]
     setup.team.save_wo.assert_called_once_with(setup.rec)
 
 

@@ -18,11 +18,11 @@ pytestmark = [
 
 
 def test_orc_cut_includes_root_conftest_and_loaded_file(sandbox):
-    team = sandbox.configure(["temperare.toml"])
+    team = sandbox.configure(["tao.toml"])
     cl.cmd_wo_cut(team, SimpleNamespace(zone="orc", wo="orc-cut", paths=["tests/unit/t.py"], staff_as_orc=False))
     rec = team.wo("orc-cut")
-    assert rec["paths"] == ["tests/unit/t.py", "temperare.toml", "tests/unit/conftest.py", "share/m.py"]
-    assert (Path(rec["tree"]) / "temperare.toml").is_file()
+    assert rec["paths"] == ["tests/unit/t.py", "tao.toml", "tests/unit/conftest.py", "share/m.py"]
+    assert (Path(rec["tree"]) / "tao.toml").is_file()
 
 
 @pytest.mark.parametrize("whole_tree", [pytest.param(False, id="own-paths"), pytest.param(True, id="whole-tree"),
@@ -55,7 +55,7 @@ def test_orc_request_widen(sandbox, whole_tree):
         (sandbox.repo / path).write_text("pass\n")
     subprocess.run(["git", "add", "tests"], cwd=sandbox.repo, check=True)
     subprocess.run(["git", "commit", "-qm", "add test paths"], cwd=sandbox.repo, check=True)
-    team = sandbox.configure(["temperare.toml"])
+    team = sandbox.configure(["tao.toml"])
     cl.cmd_wo_cut(team, SimpleNamespace(zone="orc", wo="orc-widen", paths=None if whole_tree else own,
                                         staff_as_orc=False))
     rec = team.wo("orc-widen")
@@ -72,7 +72,7 @@ def test_orc_request_widen(sandbox, whole_tree):
     else:
         assert team.wo("orc-widen")["paths"] == [
             "tests/unit/t.py", "tests/extra1.py", "tests/extra2.py", "tests/extra3.py",
-            "temperare.toml", "tests/unit/conftest.py", "share/m.py",
+            "tao.toml", "tests/unit/conftest.py", "share/m.py",
         ]
-        assert (folder / "temperare.toml").is_file()
+        assert (folder / "tao.toml").is_file()
         assert (folder / "share/m.py").is_file()

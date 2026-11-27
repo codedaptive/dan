@@ -50,7 +50,7 @@ def test_g7_tool_check_records_security_and_returns_quality_squash(batch, tmp_pa
     finding = {"rule": "secret2_x", "kind": "security", "severity": "error", "path": "app/value.py", "line": 3, "what": "leak"}
     report.write_text(json.dumps({"exit": 4, "findings": [finding]}))
     code.write_text("4")
-    (folder / "temperare.toml").write_text("")
+    (folder / "tao.toml").write_text("")
     result = subprocess.run(step, shell=True, cwd=folder, capture_output=True, text=True, timeout=300)
     assert result.returncode == 0, result.stdout + result.stderr
     assert marker.read_text().splitlines() == ["fake"]
@@ -71,7 +71,7 @@ def test_g7_tool_check_records_security_and_returns_quality_squash(batch, tmp_pa
     assert marker.read_text().splitlines() == ["fake", "fake"]
     line = "app/value.py:7 Reason: style_x bad (quality)"
     assert line in result.stdout.splitlines()
-    (folder / "temperare.toml").unlink()
+    (folder / "tao.toml").unlink()
     team.notify.reset_mock()
     assert _batch.invoke(cl, manifest, "land-verdict", "fail", "--failure", line) == 0
     assert not (team.dir / "v55-landing.json").exists()

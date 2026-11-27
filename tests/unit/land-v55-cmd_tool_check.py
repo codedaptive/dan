@@ -13,7 +13,7 @@ cl = importlib.import_module("land-v55-setup").load_entry("cl_cmd_tool_check")
 def setup(monkeypatch, tmp_path):
     top = tmp_path / "top"
     top.mkdir()
-    (top / "temperare.toml").write_text("")
+    (top / "tao.toml").write_text("")
     repo = tmp_path / "repo"
     repo.mkdir()
     git = Mock(return_value=SimpleNamespace(returncode=0, stdout=str(top) + "\n", stderr=""))
@@ -45,7 +45,7 @@ def test_exit_code_mapping_and_recorder(setup, capsys, code, expected):
     assert output.err == ""
     if code in (1, 4):
         setup.key.assert_called_once_with(setup.team, setup.top, None)
-        setup.recorder.assert_called_once_with(setup.team, report, "W", rules="temperare.toml")
+        setup.recorder.assert_called_once_with(setup.team, report, "W", rules="tao.toml")
         assert output.out.splitlines()[-1].startswith("tool-check: REFUSED" if code == 1 else "tool-check: passes")
     elif code == 0:
         setup.recorder.assert_not_called()
@@ -56,7 +56,7 @@ def test_exit_code_mapping_and_recorder(setup, capsys, code, expected):
         assert "tm stderr" in output.out
     setup.git.assert_called_once_with(["git", "rev-parse", "--show-toplevel"], capture_output=True, text=True, timeout=60)
     setup.base.assert_called_once_with(setup.team, setup.top)
-    setup.tm.assert_called_once_with(setup.top, ["app/a.py"], "temperare.toml", "base-sha")
+    setup.tm.assert_called_once_with(setup.top, ["app/a.py"], "tao.toml", "base-sha")
 
 
 @pytest.mark.parametrize("code, report", [
@@ -136,7 +136,7 @@ def test_tm_runtime_error_cannot_run(setup, capsys):
         "tool-check: REFUSED: the check could not run: tm exited 2",
     ], True, id="tm-stdout-reason"),
     pytest.param(True, False, 0, '{"exit":0,"findings":[]}', 2, [
-        "tool-check: REFUSED: the check could not run: temperare.toml missing at the repository top",
+        "tool-check: REFUSED: the check could not run: tao.toml missing at the repository top",
     ], False, id="missing-rules"),
     pytest.param(False, True, 0, '{"exit":0,"findings":[]}', 0, [
         "tool-check: {top} lacks .gitignore that the repo has",
@@ -144,12 +144,12 @@ def test_tm_runtime_error_cannot_run(setup, capsys):
     ], True, id="missing-root-file"),
     pytest.param(True, True, 0, '{"exit":0,"findings":[]}', 2, [
         "tool-check: {top} lacks .gitignore that the repo has",
-        "tool-check: REFUSED: the check could not run: temperare.toml missing at the repository top",
+        "tool-check: REFUSED: the check could not run: tao.toml missing at the repository top",
     ], False, id="missing-rules-and-root"),
 ])
 def test_could_not_run_says_why(setup, capsys, missing_rules, missing_root, code, stdout, exit_code, expected, tm_called):
     if missing_rules:
-        (setup.top / "temperare.toml").unlink()
+        (setup.top / "tao.toml").unlink()
     if missing_root:
         (setup.team.repo / ".gitignore").write_text("*.pyc\n")
         setup.team.c = lambda key, default: [".gitignore"] if key == "root_files" else default
@@ -203,15 +203,15 @@ def test_exit_six_records_and_prints_uncovered_rules(setup, capsys):
         {"severity": "error", "path": "app/a.py", "line": None, "rule": "s1", "what": "leak", "kind": "security"},
     ], "covers_nothing": [{"rule": "empty", "engine": "ruff"}]}), ["W#1", "W#2"], [
         "app/a.py Reason: s1 leak (security)",
-        "temperare.toml Reason: empty covers nothing (rule-file)",
+        "tao.toml Reason: empty covers nothing (rule-file)",
         "tool-check: passes with rules that cover nothing (recorded: W#1, W#2)",
     ], id="security"),
     pytest.param('{"exit":6,"findings":[{"severity":"warning","path":"app/w.py","line":4,"rule":"w1","what":"warn","kind":"quality"}],"covers_nothing":[{"rule":"empty"}]}', ["W#1"], [
-        "temperare.toml Reason: empty covers nothing (rule-file)",
+        "tao.toml Reason: empty covers nothing (rule-file)",
         "tool-check: passes with rules that cover nothing (recorded: W#1)",
     ], id="warning"),
     pytest.param('{"exit":6,"findings":[],"covers_nothing":[{"rule":"empty"}]}', [], [
-        "temperare.toml Reason: empty covers nothing (rule-file)",
+        "tao.toml Reason: empty covers nothing (rule-file)",
         "tool-check: passes with rules that cover nothing (recorded: none new)",
     ], id="no-new-ids"),
 ])
@@ -220,7 +220,7 @@ def test_exit_six_records_and_prints(setup, capsys, report, ids, expected):
     setup.recorder.return_value = ids
     assert invoke(setup) == 0
     assert capsys.readouterr().out.splitlines() == expected
-    setup.recorder.assert_called_once_with(setup.team, report, "W", rules="temperare.toml")
+    setup.recorder.assert_called_once_with(setup.team, report, "W", rules="tao.toml")
 
 
 @pytest.mark.parametrize("code, report, exit_code, lines", [
@@ -238,12 +238,12 @@ def test_exit_six_records_and_prints(setup, capsys, report, ids, expected):
     ], id="quality-null-line"),
     pytest.param(1, '{"exit":1,"findings":[{"severity":"error","path":"app/a.py","line":7,"rule":"q1","what":"bad","kind":"quality"}],"covers_nothing":[{"rule":"empty"}]}', 1, [
         "app/a.py:7 Reason: q1 bad (quality)",
-        "temperare.toml Reason: empty covers nothing (rule-file)",
+        "tao.toml Reason: empty covers nothing (rule-file)",
         "tool-check: REFUSED: tm found a quality error (recorded: W#1)",
     ], id="quality-uncovered"),
     pytest.param(4, '{"exit":4,"findings":[{"severity":"error","path":"app/a.py","line":null,"rule":"s1","what":"leak","kind":"security"}],"covers_nothing":[{"rule":"empty"}]}', 0, [
         "app/a.py Reason: s1 leak (security)",
-        "temperare.toml Reason: empty covers nothing (rule-file)",
+        "tao.toml Reason: empty covers nothing (rule-file)",
         "tool-check: passes with security findings only (recorded: W#1)",
     ], id="security-null-line-uncovered"),
 ])

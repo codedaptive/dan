@@ -26,7 +26,7 @@ def recorder(tmp_path, monkeypatch):
     store = {}
     events = []
     locked = [False]
-    team = SimpleNamespace(zones={"app": ["app", "a:b.py"], "cli": ["cli", "temperare.toml"],
+    team = SimpleNamespace(zones={"app": ["app", "a:b.py"], "cli": ["cli", "tao.toml"],
                                   "tools": ["tools/rules.toml"]},
                            repo=tmp_path, manifest="team.toml", v55=True, c=lambda key, default: default)
 
@@ -70,7 +70,7 @@ def recorder(tmp_path, monkeypatch):
     module = importlib.util.module_from_spec(spec)
     module.host = host
     spec.loader.exec_module(module)
-    return SimpleNamespace(record=partial(module.record_tool_findings, rules="temperare.toml"),
+    return SimpleNamespace(record=partial(module.record_tool_findings, rules="tao.toml"),
                            team=team, store=store, events=events, sink=sink)
 
 
@@ -164,7 +164,7 @@ def test_ids_count_existing_rows_and_return_report_order(recorder):
                  {"data": ["test_data_a"], "training": ["test_train_b"], "testing": ["test_test_c"]},
                  "tests/test_train_b.py", "orc", id="tie-finding-orc"),
     pytest.param("rule", {"data": ["."], "training": ["."]}, {},
-                 "temperare.toml", "orc", id="dot-rule-unmapped"),
+                 "tao.toml", "orc", id="dot-rule-unmapped"),
 ])
 def test_finding_zone_is_owner_else_orchestrator(recorder, kind, zones, lanes, path, expected):
     recorder.team.zones = zones
@@ -256,7 +256,7 @@ def test_covers_nothing_with_warning_records_rule_file_row(recorder):
     assert recorder.record(recorder.team, report, "W1") == ["W1#1"]
     assert recorder.store["W1"] == [
         {"id": "W1#1", "time": "2026-11-17T10:00:00Z", "by": "Temperare", "also": [],
-         "feature": "W1", "wos": [], "zone": "cli", "where": "temperare.toml", "line": None, "severity": 2,
+         "feature": "W1", "wos": [], "zone": "cli", "where": "tao.toml", "line": None, "severity": 2,
          "kind": "rule-file", "what": "Reason: own-x covers nothing", "belongs": None,
          "fixed_by": None, "state": "open", "closed": None, "reason": None},
     ]
@@ -277,11 +277,11 @@ def test_covers_nothing_follows_error_findings_in_list_order(recorder):
 
 
 def test_covers_nothing_unowned_rule_file_falls_back_to_orc(recorder):
-    recorder.team.zones["cli"].remove("temperare.toml")
+    recorder.team.zones["cli"].remove("tao.toml")
     report = '{"exit":6,"findings":[],"covers_nothing":[{"rule":"own-x","engine":"ruff"}]}'
     assert recorder.record(recorder.team, report, "W1") == ["W1#1"]
     assert recorder.store["W1"][0]["zone"] == "orc"
-    assert recorder.store["W1"][0]["where"] == "temperare.toml"
+    assert recorder.store["W1"][0]["where"] == "tao.toml"
 
 
 def test_covers_nothing_duplicate_rules_in_one_report_record_once(recorder):
@@ -290,13 +290,13 @@ def test_covers_nothing_duplicate_rules_in_one_report_record_once(recorder):
     assert recorder.record(recorder.team, report, "W1") == ["W1#1"]
     assert [(row["id"], row["kind"], row["where"], row["zone"], row["what"])
             for row in recorder.store["W1"]] == [
-        ("W1#1", "rule-file", "temperare.toml", "cli", "Reason: own-x covers nothing"),
+        ("W1#1", "rule-file", "tao.toml", "cli", "Reason: own-x covers nothing"),
     ]
     recorder.sink.assert_not_called()
 
 
 @pytest.mark.parametrize("rules,zone", [
-    pytest.param("temperare.toml", "cli", id="root-rule-file"),
+    pytest.param("tao.toml", "cli", id="root-rule-file"),
     pytest.param("tools/rules.toml", "tools", id="nested-rule-file"),
 ])
 def test_covers_nothing_second_call_does_not_save(recorder, rules, zone):

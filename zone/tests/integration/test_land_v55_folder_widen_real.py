@@ -39,7 +39,7 @@ def test_zone_reuse_widens_once_when_manifest_adds_root(sandbox):
     box.cut(team, "first")
     zone = team.root / "zwt/app"
     assert set(box.jj(team, zone, "sparse", "list").splitlines()) == {"app", "lib", "README.md"}
-    team = box.configure(["README.md", "temperare.toml"])
+    team = box.configure(["README.md", "tao.toml"])
     calls = []
     real_run = subprocess.run
 
@@ -52,7 +52,7 @@ def test_zone_reuse_widens_once_when_manifest_adds_root(sandbox):
         assert any(argv[0] == JJ and "sparse" in argv and "set" in argv and cwd == str(zone)
                    for argv, cwd in calls)
         assert set(box.jj(team, zone, "sparse", "list").splitlines()) == {
-            "app", "lib", "README.md", "temperare.toml"}
+            "app", "lib", "README.md", "tao.toml"}
         calls.clear()
         box.cut(team, "third")
         assert not any(argv[0] == JJ and "sparse" in argv and "set" in argv and cwd == str(zone)
@@ -67,9 +67,9 @@ def test_request_widen_adds_new_root_without_other_zone_paths(sandbox):
     box.cut(team, "narrow", paths=["app/a.txt", "README.md"])
     folder = Path(team.wo("narrow")["tree"])
     assert set(box.jj(team, folder, "sparse", "list").splitlines()) == {"app/a.txt", "README.md", "lib"}
-    team = box.configure(["README.md", "temperare.toml"])
+    team = box.configure(["README.md", "tao.toml"])
     cl.widen_request_folder(team, team.wo("narrow"), cl.jj_config(team))
-    expected = {"app/a.txt", "README.md", "lib", "temperare.toml"}
+    expected = {"app/a.txt", "README.md", "lib", "tao.toml"}
     assert set(box.jj(team, folder, "sparse", "list").splitlines()) == expected
     assert set(team.wo("narrow")["paths"]) == expected
 
@@ -127,14 +127,18 @@ def test_cut_includes_transitive_python_loads_from_tests(sandbox):
 
 
 @pytest.mark.parametrize(
-    ("mode", "pattern", "expected"),
+    ("mode", "pattern", "expected", "paths", "excluded"),
     [
-        pytest.param("cut", "extra/*.txt", "extra/added.txt", id="cut"),
-        pytest.param("cut", "extra/n*", "extra/new", id="cut-folder-glob"),
-        pytest.param("widen", "extra/*.txt", "extra/added.txt", id="widen"),
+        pytest.param("cut", "extra/*.txt", "extra/added.txt", None, None, id="cut"),
+        pytest.param("cut", "extra/n*", "extra/new", None, None, id="cut-folder-glob"),
+        pytest.param("widen", "extra/*.txt", "extra/added.txt", None, None, id="widen"),
+        pytest.param("cut", "tests/x/test_*", "tests/x/test_a.py", ["app/a.txt"], "extra/added.txt",
+                     id="cut-narrow-owned-tests"),
+        pytest.param("widen", "tests/x/test_*", "tests/x/test_a.py", ["app/a.txt"], "extra/added.txt",
+                     id="widen-narrow-owned-tests"),
     ],
 )
-def test_request_folder_paths_at_zone_revision(sandbox, mode, pattern, expected):
+def test_request_folder_paths_at_zone_revision(sandbox, mode, pattern, expected, paths, excluded):
     team = sandbox.configure([])
     sandbox.cut(team, "seed")
     env = dict(os.environ, GIT_INDEX_FILE=str(sandbox.repo.parent / "zone-index"))
@@ -147,6 +151,7 @@ def test_request_folder_paths_at_zone_revision(sandbox, mode, pattern, expected)
     blob = git("hash-object", "-w", "--stdin", input="new\n")
     git("update-index", "--add", "--cacheinfo", f"100644,{blob},extra/added.txt")
     git("update-index", "--add", "--cacheinfo", f"100644,{blob},extra/new/child.txt")
+    git("update-index", "--add", "--cacheinfo", f"100644,{blob},tests/x/test_a.py")
     tree = git("write-tree")
     commit = git("commit-tree", tree, "-p", "zone/app", "-m", "zone adds files")
     git("update-ref", "refs/heads/zone/app", commit)
@@ -154,14 +159,20 @@ def test_request_folder_paths_at_zone_revision(sandbox, mode, pattern, expected)
     assert not (sandbox.repo / "extra").exists()
 
     if mode == "cut":
-        team = sandbox.configure([], owns=["app", pattern])
-    sandbox.cut(team, "revision")
+        team = sandbox.configure([], owns=["app", pattern, *(["extra/*.txt"] if excluded else [])])
+    sandbox.cut(team, "revision", paths=paths)
     folder = Path(team.wo("revision")["tree"])
     if mode == "widen":
-        team = sandbox.configure([pattern])
+        team = (sandbox.configure([], owns=["app", pattern, "extra/*.txt"])
+                if excluded else sandbox.configure([pattern]))
         cl.widen_request_folder(team, team.wo("revision"), cl.jj_config(team))
-    assert expected in sandbox.jj(team, folder, "sparse", "list").splitlines()
-    assert expected in team.wo("revision")["paths"]
+    sparse = sandbox.jj(team, folder, "sparse", "list").splitlines()
+    recorded = team.wo("revision")["paths"]
+    if excluded:
+        assert excluded not in sparse
+        assert excluded not in recorded
+    assert expected in sparse
+    assert expected in recorded
 
 
 @pytest.mark.parametrize(
