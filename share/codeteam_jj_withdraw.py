@@ -7,9 +7,10 @@ host: object  # a live view of share/codeteam_jj.py's namespace, set before this
 def withdraw(repo, zone_folder, origin, zone, *, config, run=None, lock=None, keep=None) -> host.Squash:
     """Hand the squash's commit ID to `keep` (when given), then retire the squash's change ID by giving its commit a
     new one, so the squash is no longer out while its content, the zone bookmark and every descendant stay; put the
-    folder's @ on a new change and clear the S-2 record and the commit record (settled S-25). Raises FoldersOpen
-    while another folder's working copy sits on the squash or its descendants, and Divergent when the squash's change
-    has more than one visible commit, before `keep` and any write. The returned Squash's `conflicted` is whether any
+    folder's @ on a new change and clear the S-2 record and the commit record, leaving the carried list, whose
+    originals a later join still drops (settled S-25). Raises FoldersOpen while another folder's working copy sits on
+    the squash or its descendants, and Divergent when the squash's change has more than one visible commit, before
+    `keep` and any write. The returned Squash's `conflicted` is whether any
     commit of `<origin>..<zone>`, the squash included, is conflicted.
 
     `keep` runs once, after the checks and before any write, so the squash's commit is kept before it is rewritten;
@@ -48,7 +49,7 @@ def withdraw(repo, zone_folder, origin, zone, *, config, run=None, lock=None, ke
         conflicted = bool(host._log(zone_folder, f"{origin}..{zone}", 'if(conflict, commit_id ++ "\\n")',
                                     config, run).strip())
         # Cleared last, both records: a record left by a failed step names a squash that either is still out (a rerun
-        # finishes the job) or has a new change ID, which already reads as no squash out.
+        # finishes the job) or has a new change ID, which already reads as no squash out. The carried list stays.
         state.unlink(missing_ok=True)
         host._zone_file(repo, host.SQUASH_COMMIT_PREFIX, zone).unlink(missing_ok=True)
         return host.Squash(squash_id, commit, conflicted)

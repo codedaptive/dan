@@ -482,6 +482,9 @@ def test_widen_folder_failure(jj, tmp_path, widen_environment, version, fail_com
 
 
 JOIN_DIVERGED = log("@-..zone-a", COMMITS)
+JOIN_EVOLOG = ("evolog", "-r", "::zone-a ~ ::@-", "--no-graph", "-T", 'commit.commit_id() ++ "\\n"')
+JOIN_ZONE = log("::zone-a ~ ::@-", COMMITS)
+JOIN_CANDIDATES = log("::@- ~ ::zone-a", 'change_id ++ " " ++ commit_id ++ "\\n"')
 JOIN_SCAN = log("zone-a..@-", 'if(conflict, commit_id ++ "\\n")')
 
 
@@ -491,8 +494,14 @@ JOIN_SCAN = log("zone-a..@-", 'if(conflict, commit_id ++ "\\n")')
     pytest.param("c0ffee\n", "", "rebase", "operation failed", None, None, None, id="rebase-fails"),
     pytest.param("", "aaa111\n", "unparseable", "unrecognized output", None, None, None, id="unparseable-resolve-line"),
     pytest.param("", "", None, "joined", None, {}, [
-        ("--version",), "enter", JOIN_DIVERGED, JOIN_SCAN, ("bookmark", "move", "zone-a", "--to", "@-"), "exit",
+        ("--version",), "enter", JOIN_DIVERGED, JOIN_EVOLOG, JOIN_ZONE, JOIN_SCAN,
+        ("bookmark", "move", "zone-a", "--to", "@-"), "exit",
     ], id="default-clean-joined"),
+    pytest.param("c0ffee\n", "", None, "moved", None, {}, [
+        ("--version",), "enter", JOIN_DIVERGED, JOIN_EVOLOG, JOIN_ZONE, JOIN_CANDIDATES,
+        ("rebase", "-s", "roots((::@ ~ ::zone-a) ~ (beef01))", "-o", "zone-a"),
+        ("abandon", "--retain-bookmarks", "(beef01) ~ ::working_copies()"), JOIN_SCAN, "exit",
+    ], id="walk-drops-predecessor"),
     pytest.param("", "", None, "moved", "abc123", {}, [
         ("--version",), "enter", ("rebase", "-s", "abc123", "-o", "zone-a"), JOIN_SCAN, "exit",
     ], id="source-clean-moved"),
@@ -510,6 +519,9 @@ def test_join(jj, tmp_path, diverged, scan, fail, outcome, source, expected_conf
     rebase = ("rebase", "-b", "@-", "-o", "zone-a")
     fake = FakeRunner(events=events, fail_command=list(rebase) if fail == "rebase" else None, responses={
         JOIN_DIVERGED: (0, diverged, ""), JOIN_SCAN: (0, scan, ""),
+        JOIN_EVOLOG: (0, "c0ffee\nbeef01\n" if expected_calls and outcome == "moved" and source is None else "", ""),
+        JOIN_ZONE: (0, "c0ffee\n" if expected_calls and outcome == "moved" and source is None else "", ""),
+        JOIN_CANDIDATES: (0, "oldchange beef01\nownchange aabbcc\n", ""),
         ("resolve", "--list", "-r", "aaa111"): (0, "unrecognized output\n" if fail else
                                                 "DECISIONS.md    2-sided conflict\nzone a/b c.py    3-sided conflict including 1 deletion\n", ""),
         ("resolve", "--list", "-r", "bbb222"): (0, "zone_a/a.py    2-sided conflict\n", ""),
@@ -518,7 +530,7 @@ def test_join(jj, tmp_path, diverged, scan, fail, outcome, source, expected_conf
     if source is not None:
         kwargs["source"] = source
     run = lambda: jj.join(tmp_path, folder, "@-", "zone-a", **kwargs)  # noqa: E731
-    calls = [("--version",), "enter", JOIN_DIVERGED, *([rebase] if diverged else [])]
+    calls = [("--version",), "enter", JOIN_DIVERGED, JOIN_EVOLOG, JOIN_ZONE, *([rebase] if diverged else [])]
     if fail:
         with pytest.raises(jj.JjError, match=outcome):
             run()
@@ -544,8 +556,10 @@ CREATED = "Created new commit wuoxstor 9c557ab6 (empty) squash\n"
 def test_squash_creates_commit_and_records_full_change(jj, tmp_path, word, stale, created_on):
     (tmp_path / ".jj").mkdir()
     state = tmp_path / ".jj" / "codeteam-squash-team%2Fzone-a"
+    carried = tmp_path / ".jj" / "codeteam-carried-team%2Fzone-a"
     if stale:
         state.write_text("oldchange\n")
+        carried.write_text("olderoriginal\nfirstoriginal\n")
     folder = tmp_path / "zone"
     events = []
     work = log("origin..team/zone-a", COMMITS)
@@ -553,6 +567,7 @@ def test_squash_creates_commit_and_records_full_change(jj, tmp_path, word, stale
     new = ("new", "origin", "--no-edit", "-m", "squash")
     fake = FakeRunner(events=events, responses={
         work: (0, "c0ffee\n", ""),
+        log("origin..team/zone-a", CHANGES): (0, "firstoriginal\nsecondoriginal\n", ""),
         tip: (0, "beef01\n", ""),
         new: (0, CREATED, "") if created_on == "stdout" else (0, "", CREATED),
         log("wuoxstor", DETAILS): (0, f"wuoxstorqmysrksmzztlsyskztssszqq 9c557ab6 {word}\n", ""),
@@ -566,8 +581,10 @@ def test_squash_creates_commit_and_records_full_change(jj, tmp_path, word, stale
                            *([place_read("oldchange", "origin")] if stale else []), work, tip, new,
                            ("duplicate", "origin..team/zone-a", "--onto", "wuoxstor"),
                            ("squash", "--from", "wuoxstor+::", "--into", "wuoxstor", "-u"), log("wuoxstor", DETAILS),
+                           log("origin..team/zone-a", CHANGES),
                            ("bookmark", "set", "team/zone-a", "-r", "wuoxstor", "--allow-backwards"), ("new", "wuoxstor"),
                            ("abandon", "--retain-bookmarks", "(origin..beef01) ~ ::working_copies()"), "exit")
+    assert carried.read_text() == ("olderoriginal\n" if stale else "") + "firstoriginal\nsecondoriginal\n"
 
 
 @pytest.mark.parametrize("case,tokens", [
@@ -598,6 +615,7 @@ def test_squash_failure_leaves_no_record(jj, tmp_path, case, tokens):
              "unreadable-read-back": [tip, new, duplicate, squash, log("wuoxstor", DETAILS)]}[case]
     assert events == steps(folder, zit(tmp_path, "zone-a"), ("--version",), "enter", work, *calls, "exit")
     assert not (tmp_path / ".jj" / "codeteam-squash-zone-a").exists()
+    assert not (tmp_path / ".jj" / "codeteam-carried-zone-a").exists()
 
 
 @pytest.mark.parametrize("approved,command", [(None, ("show", "change")), ("approved", ("interdiff", "--from", "approved", "--to", "change"))])

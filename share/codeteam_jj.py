@@ -37,8 +37,8 @@ MR = "/Users/bob/.local/bin/mr"
 MR_MIN_VERSION = (0, 3, 0)
 # mr's --actor on the verbs codeteam runs for the team; a request's own verbs (need, join, save, status) carry none.
 ACTOR = "codeteam-land"
-# The folder that holds the ZIT locks and the squash and commit records, by history: mr keeps no .jj, so under mr they
-# live in .git.
+# The folder that holds the ZIT locks and the squash records, commit records and carried lists, by history: mr keeps no
+# .jj, so under mr they live in .git.
 STATE_FOLDER = {"jj": ".jj", "mr": ".git"}
 # Every call passes this so a command that would open an editor fails instead of
 # waiting on a terminal nobody watches. The value is a TOML string: jj 0.47.1 refuses
@@ -47,13 +47,16 @@ NO_EDITOR = ("--config", 'ui.editor="false"')
 # Beside the team's jj config: jj keeps each repository's config in <it>/jj/repos/<id>/ (S-6, team/settled.md).
 CONFIG_HOME = "jj-config-home"
 LOCK_NAME = "codeteam-folder-add.lock"
-# Per-zone files in the STATE_FOLDER: the ZIT lock, the change ID of the zone's last squash (the S-2 record), and that
-# squash's change ID and current commit ID (the commit record).
+# Per-zone files in the STATE_FOLDER: the ZIT lock, the change ID of the zone's last squash (the S-2 record), that
+# squash's change ID and current commit ID (the commit record), and the change IDs of every original a squash or
+# rework carried (the carried list), kept through publish and withdraw.
 ZIT_LOCK_PREFIX = "codeteam-zit-"
 SQUASH_PREFIX = "codeteam-squash-"
 # Must not start with SQUASH_PREFIX: the loop's v2/codeteam2/squash_held.py reads every file with that prefix in the
 # state folder as a change-ID record.
 SQUASH_COMMIT_PREFIX = "codeteam-commit-"
+# Must not start with SQUASH_PREFIX or SQUASH_COMMIT_PREFIX, so no reader of those records takes the list for one.
+CARRIED_PREFIX = "codeteam-carried-"
 
 _VERSION = re.compile(r"jj (\d+)\.(\d+)\.(\d+)")
 # jj and Mortar write change IDs in the letters k-z and commit IDs in hex, so the two never overlap.
@@ -114,7 +117,8 @@ for _stem, _names in (
         ("add_zone_folder", "add_zone_folder"), ("add_request_folder", "add_request_folder"),
         ("widen_folder", "widen_folder"), ("remove_folder", "remove_folder"), ("join_result", "JoinResult"),
         ("squash_class", "Squash"), ("merge_check", "MergeCheck"), ("zone_file", "_zone_file"),
-        ("zit_lock", "zit_lock"), ("zit_try_lock", "zit_try_lock"), ("log", "_log"), ("record_commit", "_record_commit"),
+        ("zit_lock", "zit_lock"), ("zit_try_lock", "zit_try_lock"), ("log", "_log"), ("write_record", "_write_record"),
+        ("record_commit", "_record_commit"), ("carried", "_carried"), ("record_carried", "_record_carried"),
         ("conflicted_paths", "_conflicted_paths"), ("created", "_created"),
         ("squashed_ancestors", "_squashed_ancestors"),
         ("join", "join"), ("recorded", "_recorded"), ("squash_out_id", "_squash_out"), ("squash_out", "squash_out"),

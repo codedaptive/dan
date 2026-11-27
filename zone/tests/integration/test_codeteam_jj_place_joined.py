@@ -55,6 +55,8 @@ class FakeJj:
             output = "" if not self.output or self.output.endswith(" published\n") else "nxrrlxty\n"
         elif command == ("log", "--no-graph", "-r", "nxrrlxty..zone/a", "-T", 'commit_id ++ "\\n"'):
             output = "pending\n"
+        elif command == ("log", "--no-graph", "-r", "nxrrlxty..zone/a", "-T", 'change_id ++ "\\n"'):
+            output = "firstoriginal\nsecondoriginal\n"
         elif command == ("log", "--no-graph", "-r", "@-", "-T", 'change_id ++ "\\n"'):
             output = "nxrrlxty\n"
         elif command == ("log", "--no-graph", "-r", "nxrrlxty", "-T", 'change_id ++ " " ++ commit_id ++ " " ++ if(conflict, "conflicted", "clean") ++ "\\n"'):
@@ -97,7 +99,11 @@ def test_rework_placement(repo, output, folders, case):
         error = caught
     if case == "current":
         assert error is None
-        assert (("squash", "--from", "nxrrlxty..zone/a", "--into", "nxrrlxty", "-u"), str(repo / "zone")) in fake.calls
+        read = (("log", "--no-graph", "-r", "nxrrlxty..zone/a", "-T", 'change_id ++ "\\n"'), str(repo / "zone"))
+        fold = (("squash", "--from", "nxrrlxty..zone/a", "--into", "nxrrlxty", "-u"), str(repo / "zone"))
+        assert read in fake.calls
+        assert fake.calls.index(read) < fake.calls.index(fold)
+        assert (repo / ".jj" / "codeteam-carried-zone%2Fa").read_text() == "firstoriginal\nsecondoriginal\n"
         return
     assert_no_writes(fake)
     if case == "divergent":

@@ -31,7 +31,8 @@ def squash(repo, zone_folder, origin, zone, message, *, config, run=None, lock=N
     under its working copy as they are until it joins; the zone's commits that are no working copy's commit or
     ancestor of one are abandoned once the zone is on the squash.
 
-    Both paths write the zone's S-2 record and its commit record (codeteam_jj_record_commit) for the squash made.
+    Both paths write the zone's S-2 record and its commit record (codeteam_jj_record_commit) for the squash made; the
+    jj path also appends the originals' change IDs to the zone's carried list (codeteam_jj_record_carried).
 
     Under history "mr", `mr squash` makes the squash from the zone's configured origin and leaves the zone where it
     is; zone_folder and origin are not used, both records are written from mr's answer, and mr's refusal, or its
@@ -55,6 +56,10 @@ def squash(repo, zone_folder, origin, zone, message, *, config, run=None, lock=N
         tip = host._log(zone_folder, zone, host._LIST_COMMITS, config, run).strip()
         squash_id = _make_squash(zone_folder, origin, zone, message, config, run)
         made = host._read_squash(zone_folder, squash_id, config, run)
+        # The zone has not moved yet, so this range is still the originals the copies were made from. Written before
+        # the S-2 record and the abandon, so no squash is ever out with its originals unlisted.
+        host._record_carried(repo, zone_folder, zone, host._log(zone_folder, f"{origin}..{zone}", 'change_id ++ "\\n"',
+                                                                config, run).split(), config, run)
         # The full change ID: a short one can become ambiguous as the repository grows.
         state.write_text(made.change_id + "\n")
         host._record_commit(repo, zone, made.change_id, made.commit_id)

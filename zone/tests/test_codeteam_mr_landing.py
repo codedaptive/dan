@@ -105,6 +105,7 @@ def test_squash_jj(jj_case):
         ("duplicate", "origin..team/zone-a", "--onto", "wuoxstor"),
         ("squash", "--from", "wuoxstor+::", "--into", "wuoxstor", "-u"),
         ("log", "--no-graph", "-r", "wuoxstor", "-T", 'change_id ++ " " ++ commit_id ++ " " ++ if(conflict, "conflicted", "clean") ++ "\\n"'),
+        ("log", "--no-graph", "-r", "origin..team/zone-a", "-T", 'change_id ++ "\\n"'),
         ("bookmark", "set", "team/zone-a", "-r", "wuoxstor", "--allow-backwards"), ("new", "wuoxstor"),
         ("abandon", "--retain-bookmarks", "(origin..beef01) ~ ::working_copies()")]]
 
@@ -118,7 +119,9 @@ def test_join_jj(jj_case, history, source):
     assert layer.join(repo, folder, "@-", "zone-a", config=config, run=run, **kwargs) == \
         layer.JoinResult("moved" if kwargs else "joined", {})
     middle = [("rebase", "-s", "abc123", "-o", "zone-a")] if kwargs else [
-        ("log", "--no-graph", "-r", "@-..zone-a", "-T", 'commit_id ++ "\\n"')]
+        ("log", "--no-graph", "-r", "@-..zone-a", "-T", 'commit_id ++ "\\n"'),
+        ("evolog", "-r", "::zone-a ~ ::@-", "--no-graph", "-T", 'commit.commit_id() ++ "\\n"'),
+        ("log", "--no-graph", "-r", "::zone-a ~ ::@-", "-T", 'commit_id ++ "\\n"')]
     commands = [("--version",), *middle,
         ("log", "--no-graph", "-r", "zone-a..@-", "-T", 'if(conflict, commit_id ++ "\\n")')]
     if not kwargs:
