@@ -17,7 +17,7 @@ orchestrator_owns is never read for it. The orchestrator is also refused a packa
 (pnpm, npm, yarn, npx, bun, corepack and their runners) as every session is (pretool below), its
 walls being a git worktree under ~/devlop or ~/dev_docs (check_package_manager.py). The check refuses
 what it recognises; its accepted
-limits (`cd $VAR`, the words xargs reads from stdin, find's `{}` and similar forms it cannot resolve, interpreter writes, git aliases, exclude pathspecs, git
+limits (`cd $VAR`, the words xargs reads from stdin, find's `{}` and similar forms it cannot resolve, interpreter writes (awk among them), git aliases, exclude pathspecs, git
 merge, git add, a branch switch by git switch or checkout <branch>) are listed in orc_package_refusal.py. Sessions codeteam did not start pass straight through. Orchestrator, designer and guard sessions
 get the context and stop hooks (staff_session); the designer and guard sessions get, in pretool, the
 package-manager and du/df checks alone (mode_packages.py). A lane on a zone (not ".") gets
@@ -124,7 +124,9 @@ the guard keeps the rest (shell, make, git, worktree housekeeping).
 Fails open on its own errors (logged): a bug here must not stop the team. Three kinds of unreadable input refuse the
 call instead: a ValueError or RecursionError a check raises on its input (decide.py, mode_packages.py,
 unreadable_input.py), a command line tokens() cannot read, outside packages-only sessions (check_command; but a
-runner's argument that inner_git re-feeds, with no dollar-quote, `#` or backslash, is data when it is unreadable and
+runner's argument that inner_git re-feeds, with no dollar-quote, is cut at a comment-starting `#`: with
+a ` ; ` or newline after it, the whole argument is judged with its comments taken out, else, with a backslash, the
+whole argument, else, when it is unreadable, the part before the `#`; with no such `#` and no backslash it is data when it is unreadable and
 holds no ` ; ` (no newline; a typed ` ; ` is judged too), which no shell runs any of, and over several lines the lines
 before its quote that never closes are judged: judged_part.py), and pretool's stdin JSON nested too deep to parse
 (zone_guard/main.py). A command whose substitutions would be judged more than 1024 times is refused too, as too much

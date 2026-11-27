@@ -3,6 +3,7 @@ import re
 
 from zone_guard import state
 from zone_guard.argument_commands import ESCAPE, argument_commands
+from zone_guard.awk_program import awk_program
 from zone_guard.check_git import check_git
 from zone_guard.check_jj import check_jj
 from zone_guard.judged_part import judged_part
@@ -22,13 +23,15 @@ _FILLED = re.compile(r"\{[^{}]*\}")
 _GROUP = re.compile(r"\{\s|\{[^{}]*(?:[;&|<>]|\$\(|`)")
 # Commands that print, search, compare, copy, describe, make or change the files their arguments name and never run
 # them: lanes search and print prose about git all the time (`echo git branch -D x`), so their arguments are not
-# judged. sed, awk, perl and find
-# are left out: they can run a command; so are less and more (macOS more is less: its `+` and `!` commands), man (its
-# -P pager) and rsync (its -e shell command). rg runs only its --pre value (runner_arguments).
+# judged. sed, perl and find are left out: they can run a command; so are less and more (macOS more is less: its `+`
+# and `!` commands), man (its -P pager) and rsync (its -e shell command). rg runs only its --pre value
+# (runner_arguments). awk's words are read as awk, not as shell lines (_AWKS).
 _NOT_RUNNERS = frozenset("""
 echo printf grep egrep fgrep ggrep cat head tail wc which type whatis apropos ls jq diff cmp column
 cut tr sort uniq nl fold test [ cp mv rm install ln ditto link stat mkdir rmdir touch truncate unlink chmod chown
 """.split())
+# The awks: awk_program reads their words as awk, whose braces, `;`, `|` and `>` are data a shell line would not be.
+_AWKS = frozenset(("awk", "gawk", "mawk", "nawk"))
 
 
 def _judge(program, rest, cwd, envs):
@@ -86,13 +89,15 @@ def _refeed(line, raw, cwd):
 def inner_git(cmd, words, cwd, envs):
     """In a lane session, judges the git and jj commands that the command `words` (its basename `cmd`, neither git
     nor jj, nor one of _NOT_RUNNERS) may run with its arguments (runner_arguments: rg's --pre value only), for a
-    runner nobody listed (`parallel git branch -D ::: zone/x`). Each argument is split the way the shell splits it,
-    its quotes removed for that reading (argument_commands: quotes and backslashes removed, a substitution span one
-    word, split at separators, VAR= and wrappers dropped). A one-word argument is a program the argv words after it
-    may be handed to (_judge): `$(which git)`, `` `which git` `` and `'$(which git)'` among them. In a longer
-    argument, a line, a command whose program word the shell rewrites (`'$G branch -D zone/x'`, `'$(which git)
-    branch -D zone/x'`) is judged by _judge with its segment's words, and so is one inside a substitution span of the
-    argument. When a command of the line or of its spans runs a program outside _NOT_RUNNERS (git, jj or another
+    runner nobody listed (`parallel git branch -D ::: zone/x`). An awk (_AWKS) is judged by awk_program, which reads
+    its program as awk, and none of its arguments is judged as below. Each argument is split the way the shell
+    splits it, its quotes removed for that reading (argument_commands: quotes and backslashes removed, a
+    substitution span one word, split at separators, VAR= and wrappers dropped). A one-word argument is a program
+    the argv words after it may be handed to (_judge): `$(which git)`, `` `which git` `` and `'$(which git)'` among
+    them. In a longer argument, a line, a command whose program word the shell rewrites (`'$G branch -D zone/x'`,
+    `'$(which git) branch -D zone/x'`) is judged by _judge with its segment's words, and so is one inside a
+    substitution span of the argument. When a command of the line or of its spans runs a program outside
+    _NOT_RUNNERS (git, jj or another
     unlisted runner: `'true; git branch -D {}'`, `'unknownrunner $G update-ref ...'`), or a runner strip_prefix reads
     (`'env git ...'`, `'sh -c "git ..."'`), check_command judges the quote-stripped argument as a line (_refeed), its
     leading `+` or `!` dropped (argument_commands' ESCAPE), each `{...}` made INPUT and INPUT appended, so
@@ -102,17 +107,27 @@ def inner_git(cmd, words, cwd, envs):
     (check_command_word), except where it leads a segment with any other word after it (placeholder_program: the
     runner's `:::` words or stdin may supply a whole command line, as in `parallel '{} -D' ::: 'git branch zone/x'`,
     so that segment is refused as on any line). A re-feed whose argument holds one is judged with INPUT refused as
-    a command word. A quote-stripped argument tokens() cannot read, with no `$'`, `#` or backslash, is data when it
-    holds no ` ; ` (no newline; a typed ` ; ` is judged too), which the shell fails to parse before it runs any of
-    it; over several lines, the shell runs those before the quote that never closes, so that text is judged as a
-    line and the tail is data (judged_part). Over-refuses a prose argument of another command that reads as such a
-    line (a `--body` text whose later command writes a file outside the zone), and another command's two words the
-    shell rewrites (`python3 x.py $A $B`: `$B` read as git's subcommand). Limits (Orc ruling #16236,
-    fact 2035241d): code in another language is not judged (python -c, perl -e, node -e, awk system(), osascript,
-    vi -c, gdb -ex), nor are the contents of script files (sh do.sh, source x, . x, make -f)."""
+    a command word. A quote-stripped argument with no `$'` is cut at a `#` that starts a comment (a word start, no
+    quote open): with a ` ; ` or newline after it, the whole argument is judged, its comments taken out (tokens()
+    would read the rest as one comment); with neither, the whole argument when it holds a backslash, else, when
+    tokens() cannot read it, the part before the `#`. Else one tokens() cannot read is data when it holds no ` ; `
+    (no newline; a typed ` ; ` is judged too), which the shell fails to parse before it runs any of it; over several
+    lines, the shell runs those before the quote that never closes, so that text is judged as a line and the tail is data (judged_part). Over-refuses
+    a prose argument of another command that reads as such a line (a `--body` text whose later command writes a
+    file outside the zone), and another command's two words the shell rewrites (`python3 x.py $A $B`: `$B` read as
+    git's subcommand). Limits (Orc ruling #16236, fact 2035241d): code in another language is not judged (python -c,
+    perl -e, node -e, osascript, vi -c, gdb -ex), nor are the contents of script files (sh do.sh, source x, . x,
+    make -f, awk's -f, --file, -E, --exec, -W file= and -W exec=). awk's literal system(),
+    `| getline`, and print and printf `>`, `>>`, `|` and `|&` targets are judged; one awk builds at run time, an
+    option that loads code (-i, -l) and an `@` load or call are refused (awk_program). Inside an unlisted runner's
+    argument, _FILLED makes a brace program INPUT before awk_program reads it (`parallel "awk '{system(...)}' f"`),
+    so that program is judged as INPUT, not as awk."""
     if state.REFEED and words[0] == INPUT:
         placeholder_program(words[1:], INPUT)
     if cmd in ("git", "jj") or cmd in _NOT_RUNNERS or not lane_session():
+        return
+    if cmd in _AWKS:
+        awk_program(words, cwd)
         return
     for word, after in runner_arguments(cmd, words):
         commands, inside = argument_commands(word)
