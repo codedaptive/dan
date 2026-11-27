@@ -49,6 +49,7 @@ When a zone takes a squash back (`squash-withdraw <zone>`), the tool sends you a
 | Approve a clean squash | `{{land}} approve <change> <commit>` |
 | Approve with your fix (step 6) | `{{land}} approve <change> <reviewed> --with-fix <fix>` |
 | Send code findings back | `{{land}} send-back <change> <commit> --finding <file:line> <severity> <what> ...` |
+| Drop a placeholder or mistaken send-back round (you run it): `findings --open` stops listing it; G8's hold stays, so re-approve the commit | `{{land}} sent-back-drop <change> --reason <why>` |
 | Record a security finding after publish | `{{land}} finding <change> --zone <zone> --where <file:line> --severity <1-3> --kind security --what "<text>"` |
 | Re-record a moved squash by hand (only when the landing script did not: exit 3 means changed, review it) | `{{land}} approve <change>` |
 

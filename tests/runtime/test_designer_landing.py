@@ -19,7 +19,7 @@ def module(load_session_module):
 def test_designer_landing_v55_text(module, team):
     assert module.designer_landing(team) == (
         "\n\n## Committing (spec v5.5)\n\nYour documents land in zone `orc`, the orchestrator's: "
-        "`codeteam-land /fixture/team.toml wo-cut orc <name> --paths <docs>` makes a request folder holding only those paths. Edit and "
+        "`codeteam-land /fixture/team.toml wo-cut orc <name> --paths <docs>` makes a request folder holding those paths plus the root files, conftest.py files and loaded test files they need. Edit and "
         "commit in that folder (`jj commit`), then `codeteam-land /fixture/team.toml join <name>`. The orc zone's `zit`, `squash` and "
         "the message to Kong are Orc-Example's. Nobody commits on `main` or `integration` "
         "directly; the guard refuses it.\n"
