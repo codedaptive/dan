@@ -4,7 +4,7 @@ isolated team under history "mr" with a builder for its git repository; `mr_modu
 whole module; `jj_sandbox`, an empty repo folder for real jj with an
 isolated jj and git configuration; `seen_changes_workspace`, a sparse colocated jj workspace in a cleared environment
 with a fresh `jj_seen_changes`; `commit_of_case`, a builder for one `commit_of` case's folder, config and fake
-process runner; `real_jj_sandbox`, the validation module's real jj/Git sandbox under the team root; and
+process runner; `real_jj_sandbox`, test_codeteam_jj_real.py's real jj/Git sandbox under the team root; and
 `real_jj_tools`, that module's copy of codeteam_jj and its `_record` helper.
 
 No fixture here is autouse and there are no hooks: this folder also holds other lanes' tests. The hyphenated scripts
@@ -33,7 +33,7 @@ if SHARE not in sys.path:
 
 _SPEC = importlib.util.spec_from_file_location(
     "codeteam_jj_open_folders_sandbox",
-    Path(__file__).resolve().parents[1] / "validation" / "test_codeteam_jj_real.py",
+    Path(__file__).resolve().parents[1] / "integration" / "test_codeteam_jj_real.py",
 )
 _REAL = importlib.util.module_from_spec(_SPEC)
 _SPEC.loader.exec_module(_REAL)
@@ -42,7 +42,7 @@ real_jj_sandbox = _REAL.sandbox
 
 @pytest.fixture
 def real_jj_tools():
-    """Return (jj_folders, _record) from the validation module that real_jj_sandbox comes from."""
+    """Return (jj_folders, _record) from test_codeteam_jj_real.py, the module real_jj_sandbox comes from."""
     return _REAL.jj_folders, _REAL._record
 
 
