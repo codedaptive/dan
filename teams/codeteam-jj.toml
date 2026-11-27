@@ -217,6 +217,7 @@ owns = [
         "tests/runtime/test_codegraph_run.py",
         "tests/runtime/test_delete_github_copies.py",
         "tests/runtime/test_designer_landing.py",
+        "tests/runtime/test_guard_fixture_modules.py",
         "tests/runtime/test_init_*",
         "tests/runtime/test_jj_base_problem.py",
         "tests/runtime/test_kept_branches.py",
@@ -256,7 +257,8 @@ owns = [
         ]
 deps = ["shared", "land", "zonetool", "hooks", "loop", "buildq"]
 # The line reaches make (zone.mk, $ expands) and plain sh (Stage 2): printenv in backticks reads the same in both (Coord-runtime #7829).
-test = '"`printenv CODETEAM_HOME`/bin/zone-tool" test-one tests/runtime && if [ "`printenv CODETEAM_TEST_GROUP`" != unit ]; then bash tests/run.sh; fi'
+# The group is CODETEAM_TEST_GROUP, else GROUP, else unit, an empty or blank value counting as unset, as zone-tool's test_group() (zone/zone_tool/run_group.py) reads it; a unit run skips tests/run.sh (slow#18).
+test = '"`printenv CODETEAM_HOME`/bin/zone-tool" test-one tests/runtime && if [ "`(printenv CODETEAM_TEST_GROUP; printenv GROUP; echo unit) | tr -d " \t" | grep -m 1 .`" != unit ]; then bash tests/run.sh; fi'
 job = "Runtime: bin/codeteam (launch, tiers, role rendering, push-up, sweeps) with its land_v55/session package, the role templates in roles/, and the session tools (codeteam-rt, codeteam-statusline, watch-agent, codeteam-question, codeteam-continue, codeteam-check-team, codeteam-own, codeteam-type-all, codeteam-check-manifests, codeteam-seed-index), and their tests: tests/run.sh is this lane's suite (R-34)."
 
 [[lanes]]
@@ -271,10 +273,8 @@ owns = [
         "zone/tests/integration/test_land_v55_zit_vitest.py",
         "zone/tests/integration/zone-*",
         "zone/tests/wait-defaults.sh",
-        "zone/tests/zone-check-dir-scope.sh",
         "zone/tests/zone-job-mk.sh",
         "zone/tests/zone-job.sh",
-        "zone/tests/zone-mk.sh",
         "zone/tests/zone-test-*",
         "zone/tests/zone-tool-*"
         ]
@@ -429,7 +429,6 @@ owns = [
         "tests/runtime/tests/zone-guard.sh",
         "zone/tests/test_zone_guard_*",
         "zone/tests/integration/test_agent_effort_guard_hook.py",
-        "zone/tests/validation/test_agent_effort_guard_hook.py",
         "zone/tests/warm-lock-record.sh",
         "zone/tests/zone-guard-*"
         ]
