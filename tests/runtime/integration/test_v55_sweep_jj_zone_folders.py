@@ -57,7 +57,8 @@ def test_sweep_jj_zone_builds(runtime_codeteam, monkeypatch, tmp_path, zone, kee
     assert int(commit_time) < old, "jj zone folder has a fresh git HEAD commit"
 
     manifest = tmp_path / "team.toml"
-    manifest.write_text(f'product = "p"\nrepo = "{repo}"\nbase = "main"\nworktree_root = "{root}"\n')
+    manifest.write_text(f'product = "p"\nrepo = "{repo}"\nbase = "main"\nworktree_root = "{root}"\n'
+                        '[land]\nv55 = true\n')
     ct = runtime_codeteam
     team = ct.Team(str(manifest))
     monkeypatch.setattr(ct, "_CWDS", [])

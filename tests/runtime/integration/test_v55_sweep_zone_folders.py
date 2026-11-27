@@ -48,7 +48,8 @@ def test_sweep_zone_builds(runtime_codeteam, monkeypatch, tmp_path, zone, keep):
             os.utime(path, (old, old), follow_symlinks=False)
 
     manifest = tmp_path / "team.toml"
-    manifest.write_text(f'product = "p"\nrepo = "{repo}"\nbase = "main"\nworktree_root = "{root}"\n')
+    manifest.write_text(f'product = "p"\nrepo = "{repo}"\nbase = "main"\nworktree_root = "{root}"\n'
+                        '[land]\nv55 = true\n')
     ct = runtime_codeteam
     team = ct.Team(str(manifest))
     monkeypatch.setattr(ct, "_CWDS", None if zone == "running-job" else [])
