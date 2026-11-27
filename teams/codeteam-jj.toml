@@ -539,7 +539,6 @@ owns = [
         "zone/tests/test_hang_rule.py",
         "zone/tests/test_jj_*",
         "zone/tests/test_launchd.py",
-        "zone/tests/validation/test_codeteam_jj_real.py",
         "tests/unit/conftest.py",
         "zone/tests/conftest.py",
         "zone/tests/integration/conftest.py"
@@ -611,10 +610,11 @@ gates = "bin/codeteam-check-manifests"
 rit_selector = "rit_"
 # Branch flow v5.5 (Bob #15998 (3), fact c5af2575): switched on after the v5.4 queue drained and its last set promoted
 # (230c1f1f, 2026-11-25). root_files (land's answer to #16164, workcrews/land/ledger/reports/v55-switch-answer-16164.md):
-# temperare.toml is the one root file under no zone and not orchestrator-owned, read by tool-check from every folder;
+# tao.toml (the rule file, renamed from temperare.toml at the tao switch S1, Orc-Temperare #19617) is the one root
+# file under no zone and not orchestrator-owned, read by tool-check from every folder;
 # .gitignore keeps build output out of jj snapshots, as aimodel, bench, codegraph, forge, fulcrum and moot list it.
 v55 = true
-root_files = ["temperare.toml", ".gitignore"]
+root_files = ["tao.toml", ".gitignore"]
 
 # Contract files (spec v5 §4; v5.1 §5): a change to one also runs its consumer zones' tests. From Designer-Codeteam #1952; D257.
 [land.contracts]

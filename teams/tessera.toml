@@ -40,7 +40,7 @@ OPENSSL_NO_VENDOR = "1"
 OPENSSL_DIR = "~/devlop/prebuilt/openssl-3.6.3"
 OPENSSL_STATIC = "1"
 CLAUDE_AUTOCOMPACT_PCT_OVERRIDE = "52"   # as every team (decision 88)
-ZONE_CHECK_CMD = "make --no-print-directory check && /Users/bob/devlop/team-codeteam-jj/design/codeteam-jj/bin/codeteam-land /Users/bob/devlop/team-codeteam-jj/design/codeteam-jj/teams/tessera.toml tool-check"   # plan 27 4.1: make check, then the checking tool (tm, rules in temperare.toml), as on mortar; Orc-Tessera's go after the clippy fixes reached develop 95239cddf (#16733)
+ZONE_CHECK_CMD = "make --no-print-directory check && /Users/bob/devlop/team-codeteam-jj/design/codeteam-jj/bin/codeteam-land /Users/bob/devlop/team-codeteam-jj/design/codeteam-jj/teams/tessera.toml tool-check"   # plan 27 4.1: make check, then the checking tool (tm, rules in tao.toml), as on mortar; Orc-Tessera's go after the clippy fixes reached develop 95239cddf (#16733)
 # Rust build output, per worktree (2026-10-31: 30 worktrees' target/ folders reached 125 GB and filled the disk).
 # No incremental cache (the biggest part of a debug target/ and of no use to a worktree built a few times), and
 # line tables only for debug info (backtraces keep file and line). Set here, not in the crate: it is the harness's.
@@ -171,8 +171,9 @@ rit_selector = "rit_"
 # Branch flow v5.5 (Bob, 2026-11-21, creator #8129; Orc-Codeteam-jj ledger/reports/tessera-v55-switch.md). root_files
 # hold the whole cargo workspace (crates) so a sparse jj folder never prunes Cargo.lock (cli #6001).
 v55 = true
-# temperare.toml and rules: tessera's rule file and its ast-grep rules (plan 27 §4.1 item 1; Orc-Tessera #10483).
-root_files = ["Cargo.toml", "Cargo.lock", "Makefile", "scripts", "crates", "kernel", "docs", "temperare.toml", "rules"]
+# tao.toml and rules: tessera's rule file (temperare.toml before the tao switch S1) and its ast-grep rules (plan 27
+# §4.1 item 1; Orc-Tessera #10483).
+root_files = ["Cargo.toml", "Cargo.lock", "Makefile", "scripts", "crates", "kernel", "docs", "tao.toml", "rules"]
 # The vendored kernel trees are upstream and unchanged (R-41), so the orc zone's ZIT leaves their tests out
 # (Orc-Tessera #8391; land tessera-orc-zit).
 zit_skip = ["kernel", "kernel-grammars"]
