@@ -3,7 +3,7 @@
 # codeteam-jj's third team beside mortar and temperare, set up as temperare was (docs/new-team.md; temperare's manifest
 # is the model). One crate per lane (mission, Layout); the orchestrator owns the workspace root and docs.
 product = "jin"
-repo = "/Users/bob/devlop/tensile"
+repo = "/Users/bob/devlop/jin"
 base = "develop"   # creator #7261: develop is the team's base; only the Backporter moves main
 guard = "Kong"
 exchange = "exchange"
@@ -99,8 +99,8 @@ permission_mode = "bypassPermissions"
 [[assistants]]
 name = "Backporter"
 permission_mode = "auto"   # it pushes to GitHub, as temperare's Backporter
-job = "Publisher (creator #7261, as temperare's): owns codedaptive/tensile's GitHub settings; releases a promoted develop commit as one tidied commit on main (prepared on candidate, make accept, Kong's CLEAR), only parent the previous release; plans a periodic cleanup of develop's tree, never its history"
-home = "/Users/bob/devlop/tensile-backporter"
+job = "Publisher (creator #7261, as temperare's): owns codedaptive/jin's GitHub settings; releases a promoted develop commit as one tidied commit on main (prepared on candidate, make accept, Kong's CLEAR), only parent the previous release; plans a periodic cleanup of develop's tree, never its history"
+home = "/Users/bob/devlop/jin-backporter"
 
 [v2]
 herdr_session = "codeteam"
