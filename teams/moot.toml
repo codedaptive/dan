@@ -166,7 +166,7 @@ lanes = ["ConvergenceKit", "VaultKit", "LocusKit"]
 
 [env]
 # M16 (plan 27 4.1): make check, then the checking tool (tm on the changed lines since the base, rules in
-# tools/temperare/temperare.toml), as on tessera; zone-tool appends the paths as "$@" to the end.
+# tools/temperare/tao.toml), as on tessera; zone-tool appends the paths as "$@" to the end.
 ZONE_CHECK_CMD = "make --no-print-directory check && /Users/bob/devlop/team-codeteam-jj/design/codeteam-jj/bin/codeteam-land /Users/bob/devlop/team-codeteam-jj/design/codeteam-jj/teams/moot.toml tool-check"
 # OpenSSL never changes here: one build, shared by every tree (Bob, 2026-11-08). openssl-sys's `vendored` feature
 # builds OpenSSL from source in each target folder; with OPENSSL_NO_VENDOR it links this prebuilt copy of the same
@@ -216,7 +216,7 @@ status_lists = true   # M3 rollout (Bob, 2026-11-24, #16058): fixed task-list id
 [land]
 enabled = true   # switched on at the v5 move-over, 2026-11-08
 kong = "Kong"
-check_rules = "tools/temperare/temperare.toml"   # tool-check's rule file, where moot keeps it (Orc-Moot #40480 (b); M16)
+check_rules = "tools/temperare/tao.toml"   # tool-check's rule file, where moot keeps it (Orc-Moot #40480 (b); M16; renamed at the tao switch S1, Orc-Moot #19481)
 # tm reads only files under its rule file's folder, so tool-check runs moot's own stager, which puts the rules and
 # every tracked .swift/.rs source in one folder and prints tm's report with repository paths (moot-tool-check#1).
 check_command = ["bash", "tools/temperare/check-tree.sh", "--base", "{base}", "--json"]
@@ -233,7 +233,7 @@ gates = "python3 scripts/push-checks.py --base {integration} --checks bcd"   # B
 # - docs/engineering: make harness-check-catalog-drift opens its HARNESS_REFERENCE.md and cookbook, and
 #   validation-app's cookbook_audit reads the cookbook (Kong #8608);
 # - .githooks and tools/temperare: scripts/repo_sync's tests copy .githooks/pre-push, pre-commit and
-#   tools/temperare/temperare.toml (Orc-Moot #9313);
+#   tools/temperare/tao.toml (Orc-Moot #9313);
 # - .github/workflows: MootInstallerCoreIntegrationTests' DistributionReleaseParityTests reads release.yml (Orc-Moot
 #   #10448);
 # - .gitattributes: its eol rules make git cat-file --filters give LF under core.autocrlf=true, which

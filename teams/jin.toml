@@ -39,7 +39,7 @@ CODETEAM_CARGO_TARGET = "1"
 CODETEAM_WARM = "1"
 RUSTC_WRAPPER = "/Users/bob/devlop/team-codeteam-jj/design/codeteam-jj/bin/sccache-wt/sccache"   # codeteam-jj, as temperare's
 SCCACHE_CACHE_SIZE = "80G"   # one machine-wide cache, as temperare's (Bob 2026-11-11)
-ZONE_CHECK_CMD = "make --no-print-directory check && /Users/bob/devlop/team-codeteam-jj/design/codeteam-jj/bin/codeteam-land /Users/bob/devlop/team-codeteam-jj/design/codeteam-jj/teams/jin.toml tool-check"   # tm in the check slot from day one (creator #7261; rules in temperare.toml)
+ZONE_CHECK_CMD = "make --no-print-directory check && /Users/bob/devlop/team-codeteam-jj/design/codeteam-jj/bin/codeteam-land /Users/bob/devlop/team-codeteam-jj/design/codeteam-jj/teams/jin.toml tool-check"   # tm in the check slot from day one (creator #7261; rules in tao.toml)
 
 # The crate graph (S-76): procio and checks use nothing; receipts uses checks; runners uses procio, checks and
 # receipts; cli (bin tn) uses all. No cycle. The orchestrator owns the root, docs and make accept (Done).
@@ -112,7 +112,8 @@ v55 = true
 test = "/usr/bin/lockf -k .cargo-gate.lock make --no-print-directory zone-test-one DIR={dir} CLASS={cls}"
 skip_tests = ["crates/*/tests", "crates/*/tests/*"]
 # The root build files every zone and request folder needs, as temperare's: the workspace Cargo.toml, its Cargo.lock,
-# the Makefile and scripts/; crates whole, so cargo never rewrites Cargo.lock for a partial workspace; temperare.toml
+# the Makefile and scripts/; crates whole, so cargo never rewrites Cargo.lock for a partial workspace; tao.toml (the
+# rule file, temperare.toml before the tao switch S1)
 # and the rules/ it names so tool-check's tm finds its rules in every folder; jin.toml and validation/ (ccjin's checks need
 # them in every folder) and .gitattributes (its line keeps receipts out of diffs) (Bob #7423).
-root_files = ["Cargo.toml", "Cargo.lock", "Makefile", "scripts", "crates", "temperare.toml", "rules", "jin.toml", "validation", ".gitattributes"]
+root_files = ["Cargo.toml", "Cargo.lock", "Makefile", "scripts", "crates", "tao.toml", "rules", "jin.toml", "validation", ".gitattributes"]

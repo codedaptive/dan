@@ -37,7 +37,7 @@ CODETEAM_CARGO_TARGET = "1"
 CODETEAM_WARM = "1"
 RUSTC_WRAPPER = "/Users/bob/devlop/team-codeteam-jj/design/codeteam-jj/bin/sccache-wt/sccache"   # codeteam-jj, not production (Bob, creator #382, #492)
 SCCACHE_CACHE_SIZE = "80G"   # Bob 2026-11-11: one machine-wide cache; 200G could fill a disk with ~120 GB free
-ZONE_CHECK_CMD = "make --no-print-directory check && /Users/bob/devlop/team-codeteam-jj/design/codeteam-jj/bin/codeteam-land /Users/bob/devlop/team-codeteam-jj/design/codeteam-jj/teams/mortar.toml tool-check"   # tatertot 2.1: the checking tool (tm, rules in temperare.toml) replaces clippy in the check slot; zone check-command 12027a4e, promoted f5f9d22f; our checkout, which mortar runs
+ZONE_CHECK_CMD = "make --no-print-directory check && /Users/bob/devlop/team-codeteam-jj/design/codeteam-jj/bin/codeteam-land /Users/bob/devlop/team-codeteam-jj/design/codeteam-jj/teams/mortar.toml tool-check"   # tatertot 2.1: the checking tool (tm, rules in tao.toml) replaces clippy in the check slot; zone check-command 12027a4e, promoted f5f9d22f; our checkout, which mortar runs
 
 [[lanes]]
 name = "gitio"
@@ -129,8 +129,9 @@ skip_tests = ["crates/*/tests", "crates/*/tests/*"]
 # Cargo.lock, the Makefile and the scripts/ its test-one runs (Bob via creator #1379; S-19; Orc-Mortar #4158).
 # crates: the whole workspace, so cargo never rewrites Cargo.lock for a partial one; the zone guard still walls
 # edits to the zone's own crate (Bob via creator #1517).
-# temperare.toml is not a build file: it is the rule file tool-check's tm reads at the folder's git top (tatertot 2.1).
-# rules/ holds the ast-grep rule (rules/rust/one-public-symbol-per-file.yml) and sgconfig temperare.toml names
+# tao.toml (temperare.toml before the tao switch S1) is not a build file: it is the rule file tool-check's tm reads at
+# the folder's git top (tatertot 2.1).
+# rules/ holds the ast-grep rule (rules/rust/one-public-symbol-per-file.yml) and sgconfig tao.toml names
 # (Orc-Mortar #5879). root_files reach every zone but orc: an orc folder is the whole tree, or exactly the paths its
-# cut names (S-19), so an orc request that edits the rules names rules/ and temperare.toml in its --paths.
-root_files = ["Cargo.toml", "Cargo.lock", "Makefile", "scripts", "crates", "temperare.toml", "rules"]
+# cut names (S-19), so an orc request that edits the rules names rules/ and tao.toml in its --paths.
+root_files = ["Cargo.toml", "Cargo.lock", "Makefile", "scripts", "crates", "tao.toml", "rules"]
