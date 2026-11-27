@@ -1,15 +1,15 @@
-# codeteam manifest: team-temperare (Bob, 2026-11-16, #4099). Mission: ~/dev_docs/forge-design/MISSION-temperare-2026-11-16.md.
-# Temperare (`tm`) checks code against a repository's rule file and reports what it finds. codeteam-jj's second team
+# codeteam manifest: team-tao, formerly team-temperare (renamed by Bob 2026-11-27; set up 2026-11-16, #4099). Mission: ~/dev_docs/forge-design/MISSION-temperare-2026-11-16.md.
+# Tao (`cctao`, formerly Temperare `tm`) checks code against a repository's rule file and reports what it finds. codeteam-jj's second team
 # beside mortar (S-49), set up by docs/new-team.md; mortar's manifest is the model. One crate per lane (mission, Layout).
-product = "temperare"
-repo = "/Users/bob/devlop/temperare"
+product = "tao"
+repo = "/Users/bob/devlop/tao"
 base = "develop"   # Bob 2026-11-19 (Designer-Temperare #5899): develop is the team's base; only the Backporter moves main
 guard = "Kong"
 exchange = "exchange"
 integration = "integration"
 lane_branch_prefix = "lane/"
-worktree_root = "~/devlop/team-temperare"
-claude_source = "/Users/bob/devlop/team-temperare/team/claude"
+worktree_root = "~/devlop/team-tao"
+claude_source = "/Users/bob/devlop/team-tao/team/claude"
 orc_agent = "repo-orchestrator"
 lane_agent = "zone-coordinator"
 lane_coder = "zone-coordinator"
@@ -38,7 +38,7 @@ CODETEAM_CARGO_TARGET = "1"
 CODETEAM_WARM = "1"
 RUSTC_WRAPPER = "/Users/bob/devlop/team-codeteam-jj/design/codeteam-jj/bin/sccache-wt/sccache"   # codeteam-jj, as mortar's
 SCCACHE_CACHE_SIZE = "80G"   # one machine-wide cache, as mortar's (Bob 2026-11-11)
-ZONE_CHECK_CMD = "make --no-print-directory check && /Users/bob/devlop/team-codeteam-jj/design/codeteam-jj/bin/codeteam-land /Users/bob/devlop/team-codeteam-jj/design/codeteam-jj/teams/temperare.toml tool-check"   # tatertot 2.1: the checking tool (tm, rules in tao.toml) runs in the check slot; our checkout, which temperare runs
+ZONE_CHECK_CMD = "make --no-print-directory check && /Users/bob/devlop/team-codeteam-jj/design/codeteam-jj/bin/codeteam-land /Users/bob/devlop/team-codeteam-jj/design/codeteam-jj/teams/tao.toml tool-check"   # tatertot 2.1: the checking tool (tm, rules in tao.toml) runs in the check slot; our checkout, which temperare runs
 
 # The crate graph (mission, Layout): procio and rules depend on nothing; engines on both; report on rules and procio;
 # cli on all. No cycle.
@@ -86,20 +86,20 @@ tier = "exchange"
 permission_mode = "bypassPermissions"
 
 [[assistants]]
-name = "Designer-Temperare"
+name = "Designer-Tao"
 role = "designer"
 agent = "repo-designer"
 model = "claude-opus-5-5"
 effort = "low"
-job = "Designer: works with Bob on Temperare's design (the mission, the rule file and the finding shape) and refines the crate cut; hands decisions to Orc-Temperare in writing"
+job = "Designer: works with Bob on Tao's design (the mission, the rule file and the finding shape) and refines the crate cut; hands decisions to Orc-Tao in writing"
 tier = "design"
 permission_mode = "bypassPermissions"
 
 [[assistants]]
 name = "Backporter"
 permission_mode = "auto"   # it pushes to GitHub, as moot's Backporter (moot.toml:146)
-job = "Publisher (Bob 11-19, Designer-Temperare #6015, #6020; creator #6025): makes codedaptive/temperare public as it is and owns its GitHub settings; releases a promoted develop commit as one tidied commit on main (prepared on candidate, make accept, Kong's CLEAR), only parent the previous release; plans a periodic cleanup of develop's tree, never its history"
-home = "/Users/bob/devlop/temperare-backporter"
+job = "Publisher (Bob 11-19, Designer-Temperare #6015, #6020; creator #6025): makes codedaptive/tao public as it is and owns its GitHub settings; releases a promoted develop commit as one tidied commit on main (prepared on candidate, make accept, Kong's CLEAR), only parent the previous release; plans a periodic cleanup of develop's tree, never its history"
+home = "/Users/bob/devlop/tao-backporter"
 # Bob, 2026-11-19, TM-PUBLISH-PATH (b): "ask codeteam to add you a backporter lane" (Designer-Temperare #4923,
 # Orc-Codeteam #5897). Its standing orders are BACKPORTER.md in its home; roles/assistants/backporter.md names them as its standing orders; on CE work they govern.
 
