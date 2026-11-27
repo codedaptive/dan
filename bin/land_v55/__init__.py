@@ -5,10 +5,10 @@ each name of bin/codeteam-land's namespace (functions, classes, constants, impor
 annotations are the exception: they are never evaluated (from __future__ import annotations) and keep bare names. bind
 sets each file's `host` before the file runs, to an object that reads the namespace it is handed at call time, so a
 patch on the script reaches these functions, and two loads of the script never share one. code_read_docs.py,
-doc_fix_crew_refusal.py, is_module_name.py, owned_glob_matches.py, spec_doc.py and zone_folders.py read no host;
-zone_folders.py is for bin/codeteam's side, loaded by path, so it is not in FILES. land_files.py (CONSTANTS) holds no
-function and reads no host: it names the [land] v55 files and the tool check's time limit, and bind hands its names
-to the script with the functions.
+doc_fix_crew_refusal.py, is_module_name.py, owned_glob_matches.py, print_tool_findings.py, spec_doc.py and
+zone_folders.py read no host; zone_folders.py is for bin/codeteam's side, loaded by path, so it is not in FILES.
+land_files.py (CONSTANTS) holds no function and reads no host: it names the [land] v55 files and the tool check's
+time limit, and bind hands its names to the script with the functions.
 
 The prose on folders, seat commands, landing, orc, guarded positions, review after publish, bisect, the
 validation finding owner and validation load failures is in README.md beside this file. core/ holds bin/codeteam-land's own sections, run in
@@ -25,15 +25,15 @@ FILES = (
     "jj_config", "cmd_jj_config", "ensure_jj_repo", "lane_deps", "zone_folder_paths", "ensure_zone_folder",
     "widen_zone_folder", "loaded_test_files",
     "wo_cut_folder", "clone_build_output", "refuse_request_folder", "in_sparse", "cmd_folder_remove", "uncommitted",
-    "retire_request", "retired_folder_record", "remove_kept_tree", "own_work_tree", "remove_request_tree",
+    "retire_request", "retired_folder_record", "jj_workspace_of", "gone_workspace", "retire_gone_workspace", "workspace_listed", "remove_kept_tree", "own_work_tree", "remove_request_tree",
     # seat commands
-    "require_v55", "jj_failures", "existing_zone_folder", "cmd_join", "untrack_test_records", "carry_receipts", "cmd_zit", "owned_glob_matches", "zit_passes", "zone_zit_steps", "zit_log_lines", "zit_slow_tests", "slow_squash_request",
+    "require_v55", "jj_failures", "existing_zone_folder", "cmd_join", "untrack_test_records", "carry_receipts", "cmd_zit", "owned_glob_matches", "zit_passes", "missing_root_files", "zone_zit_steps", "zit_log_lines", "zit_slow_tests", "slow_squash_request",
     "remove_joined", "zone_boundary",
     # landing sets (§17)
     "zone_set", "set_published", "end_set", "set_member_keys", "restamp_set_member", "cmd_set", "set_join",
     "cmd_squash", "with_doc_levels", "member_descriptions", "folders_on_work", "partner_folders_home", "commit_trees", "cmd_squash_withdraw", "jj_withdraw", "waiting_landing", "save_withdrawal", "drop_squash_review",
     "approved_commit", "save_approval", "drop_approval", "mark_approval_published", "cmd_show", "cmd_fix_folder", "cmd_approve", "rerecord_approval", "cmd_send_back",
-    "sent_back_commit", "sent_back_record", "sent_back_records", "sent_back_open", "cmd_would_merge",
+    "sent_back_commit", "sent_back_record", "sent_back_records", "sent_back_open", "cmd_sent_back_drop", "cmd_would_merge",
     # landing
     "integration_folder", "zone_squash", "zone_squash_commit", "zone_at_commit", "try_exclusive", "code_read_docs", "doc_fix_crew_docs", "doc_fix_crew_refusal",
     "comment_only_squash", "cmd_land_change",
@@ -53,7 +53,7 @@ FILES = (
     # the --fixes ids land and wo-tag take
     "check_fix_ids",
     # the check slot's tool check (S-54, S-55)
-    "cmd_tool_check", "tm_check_run", "check_command_run", "tool_check_key", "tool_check_base", "json_or_none", "report_at_top",
+    "cmd_tool_check", "print_tool_findings", "tm_check_run", "check_command_run", "tool_check_key", "tool_check_base", "json_or_none", "report_at_top",
     # findings listing (v5.4 and v5.5)
     "findings_key", "filtered_findings", "print_findings", "finding_line", "finding_counts", "cmd_findings_count",
     # guarded positions (S-1), and keep-sync, which moves none of them

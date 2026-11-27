@@ -37,11 +37,19 @@ def cmd_tool_check(team: Team, a: object) -> None:
     not start), tm exits with any other code, its stdout is not a JSON object whose int (not bool) "exit"
     equals its exit code, an exit 6 report has no non-empty covers_nothing list or holds a severity-"error" finding
     whose kind is not "security", or the key or the recorder raises an Exception: then, after the last 12 lines of
-    tm's stderr when tm ran, the last line is "tool-check: REFUSED: the check could not run: <why>".
-    Nothing is recorded when tm's exit code or report is wrong."""
+    tm's stdout and then of its stderr when tm ran, the last line is "tool-check: REFUSED: the check could not run:
+    <why>". Nothing is recorded when tm's exit code or report is wrong.
+
+    First the root files top lacks (missing_root_files) print as "tool-check: <top> lacks <files> that the repo has";
+    then, under tm, a missing rule file means the check could not run: "<rules> missing at the repository top"."""
     top = _top()
     rules = team.c("check_rules", RULES_FILE)
     command = team.c("check_command", None)
+    lacks = host.missing_root_files(team, top)
+    if lacks:
+        print(f"tool-check: {top} lacks {', '.join(lacks)} that the repo has")
+    if command is None and not (top / rules).exists():
+        _could_not_run(f"{rules} missing at the repository top")
     try:
         base = host.tool_check_base(team, top)
         r = (host.tm_check_run(top, a.paths, rules, base) if command is None
@@ -49,10 +57,10 @@ def cmd_tool_check(team: Team, a: object) -> None:
     except RuntimeError as e:
         _could_not_run(str(e))
     if r.returncode not in (CLEAN, QUALITY, SECURITY_ONLY, COVERS_NOTHING):
-        _could_not_run(f"tm exited {r.returncode}", r.stderr)
+        _could_not_run(f"tm exited {r.returncode}", r.stderr, r.stdout)
     report = _report(r.stdout)
     if report is None or not _exit_matches(report.get("exit"), r.returncode):
-        _could_not_run(f"tm's report is not a JSON object with exit {r.returncode}", r.stderr)
+        _could_not_run(f"tm's report is not a JSON object with exit {r.returncode}", r.stderr, r.stdout)
     if r.returncode == COVERS_NOTHING:
         _check_covers_nothing(report, r)
     if r.returncode == CLEAN:
@@ -77,14 +85,14 @@ def _check_covers_nothing(report: dict, r: subprocess.CompletedProcess) -> None:
     """Exit through _could_not_run when an exit 6 report lists no rule in covers_nothing or holds a quality error."""
     covers_nothing = report.get("covers_nothing")
     if not (isinstance(covers_nothing, list) and covers_nothing):
-        _could_not_run("tm exited 6 but its report lists no rule in covers_nothing", r.stderr)
+        _could_not_run("tm exited 6 but its report lists no rule in covers_nothing", r.stderr, r.stdout)
     # 1 ranks above 6, so an exit 6 report holding a quality error contradicts itself, and passing it would let the
     # error through. A security error on a 6 is recorded and passes, as on 4: rule 12, a security finding never stops
     # work.
     findings = report.get("findings")
     if isinstance(findings, list) and any(
             isinstance(f, dict) and f.get("severity") == "error" and f.get("kind") != "security" for f in findings):
-        _could_not_run("tm exited 6 but its report holds a quality error", r.stderr)
+        _could_not_run("tm exited 6 but its report holds a quality error", r.stderr, r.stdout)
 
 
 def _record(team: Team, top: Path, wo: str | None, r: subprocess.CompletedProcess, report: dict, stdout: str,
@@ -97,8 +105,8 @@ def _record(team: Team, top: Path, wo: str | None, r: subprocess.CompletedProces
     try:
         ids = host.record_tool_findings(team, stdout, host.tool_check_key(team, top, wo), rules=rules)
     except Exception as e:  # findings that are not recorded are not counted, so the run is never clean
-        _could_not_run(f"recording the findings failed: {e}", r.stderr)
-    _print_findings(report, rules)
+        _could_not_run(f"recording the findings failed: {e}", r.stderr, r.stdout)
+    host.print_tool_findings(report, rules)
     recorded = ", ".join(ids) or "none new"
     if r.returncode == SECURITY_ONLY:
         # Rule 12: a security finding never refuses; it is recorded open and fixed forward.
@@ -110,18 +118,6 @@ def _record(team: Team, top: Path, wo: str | None, r: subprocess.CompletedProces
         host.sys.exit(PASS)
     print(f"tool-check: REFUSED: tm found a quality error (recorded: {recorded})")
     host.sys.exit(REFUSE)
-
-
-def _print_findings(report: dict, rules: str) -> None:
-    """Print each error finding, then each rule that covers nothing, at rule file rules."""
-    # The recorder has checked the report: findings is a list of objects, each error one with its fields, and
-    # covers_nothing: absent or null lists no rule; otherwise a list of objects each with a str rule.
-    for f in report["findings"]:
-        if f.get("severity") == "error":
-            where = f["path"] if f["line"] is None else f"{f['path']}:{f['line']}"
-            print(f"{where} Reason: {f['rule']} {f['what']} ({f['kind']})")
-    for entry in report.get("covers_nothing") or []:
-        print(f"{rules} Reason: {entry['rule']} covers nothing (rule-file)")
 
 
 def _report(stdout: str) -> dict | None:
@@ -138,9 +134,9 @@ def _exit_matches(value: object, code: int) -> bool:
     return isinstance(value, int) and not isinstance(value, bool) and value == code
 
 
-def _could_not_run(why: str, stderr: str = "") -> NoReturn:
-    """Print stderr's last TAIL lines, then the could-not-run line last, and exit COULD_NOT_RUN."""
-    for line in stderr.splitlines()[-TAIL:]:
+def _could_not_run(why: str, stderr: str = "", stdout: str = "") -> NoReturn:
+    """Print stdout's last TAIL lines, then stderr's, then the could-not-run line last, and exit COULD_NOT_RUN."""
+    for line in stdout.splitlines()[-TAIL:] + stderr.splitlines()[-TAIL:]:
         print(f"  {line}")
     print(f"tool-check: REFUSED: the check could not run: {why}")
     host.sys.exit(COULD_NOT_RUN)

@@ -1,8 +1,9 @@
-"""Remove a kept retired request folder after jj has forgotten its workspace."""
+"""Remove a request folder after jj has forgotten its workspace, for a retired or a live record."""
 import importlib
 import json
 import os
 from pathlib import Path
+import shutil
 import subprocess
 from types import SimpleNamespace
 
@@ -18,7 +19,8 @@ cl = setup.load_entry("cl_folder_remove_kept_tree")
 
 
 @pytest.mark.parametrize("case", ["force", "no-force", "force-guard-refuses",
-                                  "zit-kept", "foreign-repo", "workspace-listed"])
+                                  "zit-kept", "foreign-repo", "workspace-listed",
+                                  "cache-only", "other-file"])
 def test_folder_remove_kept_tree(tmp_path, monkeypatch, capsys, case):
     for key in list(os.environ):
         if key.startswith(("GIT_", "JJ_", "CODETEAM_", "HERDR_")):
@@ -57,7 +59,7 @@ def test_folder_remove_kept_tree(tmp_path, monkeypatch, capsys, case):
     if case == "zit-kept":
         rec["joined"] = "2026-11-22 12:00"
         team.wo_file("w").write_text(json.dumps(rec))
-    else:
+    elif case not in ("cache-only", "other-file"):
         rec["retired"] = "2026-11-22 12:00"
         rec["retired_reason"] = "open at the v5.5 switch; its tree is kept"
         retired.write_text(json.dumps(rec))
@@ -71,6 +73,28 @@ def test_folder_remove_kept_tree(tmp_path, monkeypatch, capsys, case):
     assert (tree / ".jj").is_dir()
     if case != "workspace-listed":
         assert not (tree / ".git").exists()
+
+    if case in ("cache-only", "other-file"):
+        shutil.rmtree(tree)
+        (tree / ".pytest_cache").mkdir(parents=True)
+        (tree / ".pytest_cache" / "state").write_text("cache\n")
+        if case == "other-file":
+            (tree / "notes.txt").write_text("keep this\n")
+        error = None
+        try:
+            cl.cmd_folder_remove(team, SimpleNamespace(wo="w", force=False))
+        except SystemExit as exc:
+            error = exc
+        assert error is None, f"folder-remove raised {error!r}"
+        assert not team.wo_file("w").exists()
+        result = json.loads(retired.read_text())
+        if case == "cache-only":
+            assert result["removed_by"] == "folder-remove"
+            assert not tree.exists()
+        else:
+            assert result["retired"] and "removed_by" not in result
+            assert (tree / "notes.txt").read_text() == "keep this\n"
+        return
 
     if case == "zit-kept":
         original = team.wo_file("w").read_bytes()

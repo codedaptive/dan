@@ -6,7 +6,8 @@ team; v55_team, an isolated seeded v5.5 team; run_ok, a command that must exit 0
 manifest and a request cut by wo-cut; waits_for and FORTY_FINDINGS, G7 steps; g7_team, a v55 team with G7 steps
 stored; dependent_crates_team, a committed repo of crates base and user (user depending on base), its environment
 with a fake codegraph naming base's test, and its v55 manifest; partner_repo, a real Git landing set with partner
-merge shapes and their commit IDs; and failing_zit_team, a v55 team whose ZIT passes until a fail-zit file exists.
+merge shapes and their commit IDs; failing_zit_team, a v55 team whose ZIT passes until a fail-zit file exists;
+and disk_free_helper, a share/codeteam_disk_free.py whose disk_free_gib gives one free-space value for /clone.
 
 A test file gets it with `setup = importlib.import_module("land-v55-setup")`: this folder is first on sys.path both as
 `python3 FILE` and under pytest's prepend import mode. The runners also run this file as a script, so importing it
@@ -15,9 +16,9 @@ loads a copy of its own by path, under another name, so tests/unit's module of t
 land-v54.py, land-v55-refused-publish.py, land-v55-send-back.py and land-v55-zit-passes.py, which tests here run,
 import this module under that name for load_entry. It runs past 150 lines because the G7 helpers, which only
 test_land_v55_g7_run.py uses, dependent_crates_team, which only test_land_v55_g7_dependent_compile.py uses,
-partner_repo and its merge-shape helpers, which only test_land_guard_walls.py uses, and
-failing_zit_team, which only test_land_v55_folder_join_removes.py uses, are kept with the folder's shared land setup
-rather than in files of their own.
+partner_repo and its merge-shape helpers, which only test_land_guard_walls.py uses,
+failing_zit_team, which only test_land_v55_folder_join_removes.py uses, and disk_free_helper, which only
+land-v55-disk-check.py uses, are kept with the folder's shared land setup rather than in files of their own.
 """
 from contextlib import contextmanager
 import importlib.machinery
@@ -82,6 +83,14 @@ def land_module(monkeypatch, tmp_path, name):
     monkeypatch.setitem(sys.modules, name, module)
     loader.exec_module(module)
     return module
+
+
+def disk_free_helper(root: Path, free) -> Path:
+    """root/share/codeteam_disk_free.py, whose disk_free_gib answers free for "/clone" and None for any other path."""
+    helper = root / "share" / "codeteam_disk_free.py"
+    helper.parent.mkdir(exist_ok=True)
+    helper.write_text(f"def disk_free_gib(path):\n    return {{'/clone': {free!r}}}.get(path)\n")
+    return helper
 
 
 def git_out(repo, *args):

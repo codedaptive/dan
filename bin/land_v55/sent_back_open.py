@@ -1,4 +1,5 @@
-"""sent_back_open: the findings Kong sent back (SPEC v5.5 §7.3) that he has not approved since, one entry per finding."""
+"""sent_back_open: the findings Kong sent back (SPEC v5.5 §7.3) that he has not approved since and has not dropped,
+one entry per finding."""
 from __future__ import annotations
 
 host: object  # bin/codeteam-land's namespace, set by land_v55.bind before this file runs
@@ -10,10 +11,11 @@ def sent_back_open(team: Team, zone: str | None) -> list[dict]:
 
     A round is closed when an approval of its zone is at or after its time (_approved_since), or when a later round of
     the same change has a previous_approval: send-back removes the approval, so an approval there postdates the
-    earlier round. The rounds come from sent_back_records, which skips whole any record that cannot be read, is not
-    JSON or is malformed, since the listing's printer and --json readers rely on every field."""
+    earlier round. A dropped round (sent-back-drop) is not listed; its previous_approval, if any, still closes the earlier
+    rounds. The rounds come from sent_back_records, which skips whole any record that cannot be read, is not JSON or is malformed, since
+    the listing's printer and --json readers rely on every field."""
     held = [r for r in _unsuperseded(host.sent_back_records(team))
-            if (not zone or r["zone"] == zone) and not _approved_since(team, r)]
+            if "dropped" not in r and (not zone or r["zone"] == zone) and not _approved_since(team, r)]
     return [{"change_id": r["change_id"], "commit_id": r["commit_id"], "zone": r["zone"], "where": f["where"],
              "severity": f["severity"], "what": f["what"], "time": r.get("time")}
             for r in sorted(held, key=lambda r: r["change_id"]) for f in r["findings"]]

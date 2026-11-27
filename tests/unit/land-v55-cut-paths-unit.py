@@ -43,7 +43,6 @@ def folders(tmp_path, monkeypatch):
 
 @pytest.mark.parametrize("own, expected", [
     pytest.param(None, ["."], id="whole-tree"),
-    pytest.param(["feature/*.py", "shared.lock", "shared.lock"], ["feature/*.py", "shared.lock", "shared.lock"], id="own-paths"),
 ])
 def test_orc_cut_paths(folders, own, expected):
     cl.wo_cut_folder(folders.team, "orc", "ticket", own)

@@ -15,8 +15,9 @@ def _check_findings(a) -> None:
 
 def _earlier(a, path) -> dict:
     """The rounds to keep under "earlier" when a change is sent back again: {} when nothing is at path, else the
-    record's own earlier rounds followed by its top-level round, oldest first. Anything at path that sent_back_record
-    rejects is refused (host.die) and left as it is."""
+    record's own earlier rounds followed by its top-level round, oldest first, with the top-level round's "dropped"
+    carried so it stays dropped. Anything at path that sent_back_record rejects is refused (host.die) and left as it
+    is."""
     if not path.exists():
         return {}
     old = host.sent_back_record(path)
@@ -24,7 +25,8 @@ def _earlier(a, path) -> dict:
         host.die(f"send-back {a.change}: {path} is not a sent-back record; move it aside and send back again")
     return {"earlier": old.get("earlier", []) + [{
         "commit_id": old["commit_id"], "zone": old["zone"], "findings": old["findings"], "time": old.get("time"),
-        "previous_approval": old.get("previous_approval")}]}
+        "previous_approval": old.get("previous_approval"),
+        **({"dropped": old["dropped"]} if "dropped" in old else {})}]}
 
 def cmd_send_back(team, a):
     """Send a change's review findings back to the zone whose squash out is at its current commit (zone_at_commit;

@@ -75,6 +75,7 @@ ORDER = (
     "remove_dead_stages",
     "save_buildq_restart",
     "request_buildq_restart",
+    "buildq_labels",
     "buildq_restart_step",
     "drive_buildq_restart",
     "restart_targets",

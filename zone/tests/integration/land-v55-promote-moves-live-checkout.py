@@ -1,6 +1,8 @@
 """Publishing moves clean live checkouts onto the published base and keeps dirty ones."""
 import importlib
+import json
 import os
+from pathlib import Path
 import signal
 import sys
 from unittest.mock import Mock
@@ -23,6 +25,19 @@ def test_promote_moves_clean_checkout_before_loop_restart(promoted_checkout, fir
     case.cl.os.kill.assert_called_once_with(123, signal.SIGTERM)
     assert case.jj("log", "--no-graph", "-r", "@-", "-T", "commit_id") == case.new
     assert case.jj("diff", "--summary") == ""
+
+
+@pytest.mark.parametrize("promoted_checkout", ["buildq"], indirect=True)
+def test_promote_requests_buildq_restart(promoted_checkout):
+    case = promoted_checkout
+    case.cl.move_live_checkout(case.team, case.old, case.new)
+    assert case.jj("log", "--no-graph", "-r", "@-", "-T", "commit_id") == case.new
+    assert case.jj("diff", "--summary") == ""
+    request = Path(os.environ["CODETEAM_QUEUE_DIR"]).parent / "restart/buildq.json"
+    assert request.exists()
+    data = json.loads(request.read_text())
+    assert data["tip"] == case.new
+    assert "share/codeteam_job_port.py" in data["files"]
 
 
 def test_promote_keeps_dirty_checkout_and_notes_paths(promoted_checkout):

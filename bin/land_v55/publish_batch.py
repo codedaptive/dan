@@ -9,8 +9,9 @@ def publish_batch(team: Team, rec: dict, folder: Path, cfg: Path, step: str = "l
     member and its set partners leave (_without) and the rest land again from G6 and publish on their own, or, with no
     rest or none of it landing again, the publish refuses (exit 3). Otherwise base moves once, to integration, only if
     it is still where this tool recorded it, the new position is recorded, and, when base moved from its recorded position, the team's live
-    checkout moves onto base and, once it has moved, its loops restart (move_live_checkout) if the diff from the
-    recorded base touches loop code (or there is no recorded base, or the diff or a program file cannot be read);
+    checkout moves onto base and, once it has moved, its loops restart and, in codeteam's own checkout, the build
+    queue's restart is requested (move_live_checkout) if the diff from the recorded base touches their code (or there
+    is no recorded base, or the diff or a program file cannot be read);
     each member's own approval (this squash's approval) is marked published (mark_approval_published). Refused:
     integration goes back to the base where it is now (reset_batch) and the batch lands again from G6 after
     accept-positions (exit 3). Then each member in order is saved alone in LANDING_FILE and handed to

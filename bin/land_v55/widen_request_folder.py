@@ -5,8 +5,8 @@ host: object  # bin/codeteam-land's namespace, set by land_v55.bind before this 
 
 def widen_request_folder(team: Team, rec: dict, cfg: Path) -> tuple[str, ...]:
     """Add to a v5.5 request folder the paths its zone's folder paths now give for the record's own paths (its deps'
-    paths, the root files and the conftest.py files above them; orc: its own as given), read at the folder's own
-    working-copy commit (<workspace>@, without a snapshot; under history "mr", on team.repo's
+    paths, the root files and the conftest.py files above them; an orc whole-tree folder stays whole), read at the
+    folder's own working-copy commit (<workspace>@, without a snapshot; under history "mr", on team.repo's
     disk), and the generated files its changed inputs give
     (generated_targets), and return those added. A request folder is never widened past its
     recorded paths except for root_files and deps entries added since its cut, the conftest.py files above its paths,

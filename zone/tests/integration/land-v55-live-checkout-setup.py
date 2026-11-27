@@ -31,7 +31,11 @@ def promoted_checkout(tmp_path, monkeypatch, request):
             file.parent.mkdir(parents=True, exist_ok=True)
             file.write_text("old\n")
         lfs_case = getattr(request, "param", None)
-        if lfs_case:
+        if lfs_case == "buildq":
+            (repo / "bin/codeteam-buildq").write_text("import codeteam_job_port\n")
+            (repo / "share").mkdir(exist_ok=True)
+            (repo / "share/codeteam_job_port.py").write_text("value = 'old'\n")
+        elif lfs_case:
             (repo / ".gitattributes").write_text("*.bin filter=lfs diff=lfs merge=lfs -text\n")
             (repo / "app/asset.bin").write_text(lfs_pointer(LFS_CONTENT))
         setup.git_out(repo, "add", ".")
@@ -40,6 +44,8 @@ def promoted_checkout(tmp_path, monkeypatch, request):
         (repo / "v2/codeteam2/loop.py").write_text("new\n")
         if lfs_case == "base-changes-pointer":
             (repo / "app/asset.bin").write_text(lfs_pointer(b"different base object\n"))
+        elif lfs_case == "buildq":
+            (repo / "share/codeteam_job_port.py").write_text("value = 'new'\n")
         setup.git_out(repo, "add", ".")
         setup.git_out(repo, "commit", "-qm", "promoted tools")
         new = setup.git_out(repo, "rev-parse", "HEAD")

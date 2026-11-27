@@ -7,7 +7,8 @@ def remove_joined(team: Team, zone: str, cfg: Path) -> None:
     """Remove the zone's joined request folders through remove_request_tree and retire their records once it
     returns. A folder with uncommitted work stays (its root test records are not work, as for join: the removal
     deletes them), and so does one git cannot read as its own work tree (its changes
-    cannot be checked; folder-remove --force removes it); both keep their records live and the pass goes on. So does
+    cannot be checked; folder-remove --force removes it, or with no flag retires it when gone_workspace names the
+    folder); both keep their records live and the pass goes on. So does
     one remove_request_tree dies on (a guard file it cannot read, or a folder still there after the removal): die
     wrote why, one line names it kept, and the pass goes on, so a zit that passed does not end in an exit. A
     record that vanishes or is torn as it is read is skipped. A JjError or an OSError from the removal prints
@@ -25,8 +26,8 @@ def remove_joined(team: Team, zone: str, cfg: Path) -> None:
             continue
         tree = host.Path(rec["tree"])
         if tree.is_dir() and not host.own_work_tree(tree):
-            print(f"kept {rec['wo']}: cannot check for changes in {rec['tree']}; "
-                  f"folder-remove {rec['wo']} --force removes it")
+            print(f"kept {rec['wo']}: cannot check for changes in {rec['tree']}; folder-remove {rec['wo']} "
+                  f"{'retires it' if host.gone_workspace(team, tree) else '--force removes it'}")
             continue
         if host.uncommitted(rec, except_records=True):
             print(f"kept {rec['wo']}: uncommitted changes in {rec['tree']}")

@@ -66,7 +66,7 @@ the folder on that merge, where G1 runs; joined again with nothing new on that m
 the request's last commit and puts the folder on a new partner merge, which join then removes with the folder.
 Parents are compared as a set of commits, so partner zones that sit on one commit count once, as they are one parent
 of the merge.
-The findings command, which is not a seat command, also lists the findings sent back and not approved since
+The findings command, which is not a seat command, also lists the findings sent back, not approved since and not dropped
 (sent_back_open, over the rounds sent_back_records reads from each record sent_back_record parses).
 
 ## Landing
@@ -88,9 +88,10 @@ did not pass). A
 publish tells the zones it reaches and moves every zone with a folder onto it (§9). It also moves the team's live
 checkout (its manifest repo) onto base (jj new, or git checkout --detach) when its working copy is clean; an unstaged
 smudged LFS file whose pointer the base keeps does not count and keeps its content; then
-restarts the codeteam2 loops running from it when it holds v2/bin/codeteam2 and the publish's diff touches loop code
+restarts the codeteam2 loops running from it when it holds v2/bin/codeteam2 and the publish's diff touches loop code,
+and, in codeteam's own checkout, requests the build queue's restart when the diff touches build-queue code
 (or on a first publish, with no old base, or when the diff or a program file cannot be read); a dirty checkout
-stays put and gets one NOTE naming the dirty paths and, when the loops would have restarted, the restart it owes
+stays put and gets one NOTE naming the dirty paths and, when they would have restarted, the restarts it owes
 (move_live_checkout).
 land-change with no change, or
 --all, lands a batch (§8): every approved squash out in approval order (batch_queue), each landed by land_batch, the
@@ -106,8 +107,9 @@ nothing more while that finding is open (a failure naming no place, split off by
 way to orc); a batch pass first reads each member's review again (unapproved_members: withdrawn, or sent back at its commit and not approved at it since), and a member found so leaves with its set partners, the rest landing again from G6 and publishing on their own (exit 3 when none is left), else moves base once and publishes each member (publish_batch); a single pass (publish_landing) refuses, exit 3, a change so found, with base unmoved and integration back on base. That one move of base also
 moves the team's live checkout (its manifest repo) onto base (jj new, or git checkout --detach) when its working copy is clean; an unstaged
 smudged LFS file whose pointer the base keeps does not count and keeps its content; restarts the codeteam2 loops running from it when it holds v2/bin/codeteam2 and the publish's diff
-touches loop code (or on a first publish, with no old base, or when the diff or a program file cannot be read),
-and otherwise sends one NOTE naming the dirty paths and any loop restart owed; each member's own publish then leaves
+touches loop code, and, in codeteam's own checkout, requests the build queue's restart when it touches build-queue code
+(or on a first publish, with no old base, or when the diff or a program file cannot be read),
+and otherwise sends one NOTE naming the dirty paths and any restart owed; each member's own publish then leaves
 it. One landing or batch waits at a time, and both commands hold the queue's lock, as does send-back, so it waits for a running land-change or land-verdict. A zone's squash out is the
 library's squash_out, asked in the zone's folder, and its current commit is zone_squash_commit's; the zone whose squash
 out is at a commit is zone_at_commit's,
@@ -160,7 +162,7 @@ every fix-forward record and routes it again with route_finding. Under v5.4, cmd
 order, which the guard cuts and lands (land --fixes). On both, any finding on a .md under docs/design/ or
 rules/ (spec_doc) stays its own fix-forward for the file's owner.
 A security finding a review left in a request folder's guard file is read (security_findings) before the folder is
-removed, and a guard file that cannot be read keeps the folder. Once the folder is gone, each finding goes to the
+removed, and a guard file that cannot be read keeps the folder. Once the folder is gone, or retired with the folder kept (folder-remove of a folder that is no jj workspace and holds more than generated caches), each finding goes to the
 orchestrator at once in one NOTE (raise_security_findings). A joined folder, including one an ended lead's cleanup
 joins, also holds it in `<land dir>/security-held/<zone>.jsonl` before the folder is removed (hold_security_findings;
 a removal that fails takes those lines back out), since its code lands with the zone's next squash; when that squash
@@ -181,8 +183,9 @@ git top (tm_check_run), or, when [land] check_command is set, that argv with {ba
 commit, at the top with no paths (check_command_run), and hands a report of exit 1, 4 or 6 to record_tool_findings
 under tool_check_key's key. The rule file is [land] check_rules (default temperare.toml), and tm's --base is
 tool_check_base's commit; with check_command, check_rules is only the rule file named in the record and on
-covers_nothing lines. The findings command's listing helpers (findings_key, filtered_findings, print_findings,
-finding_line) serve v5.4 and v5.5
+covers_nothing lines. Before it runs, the [land] root_files the top lacks (missing_root_files, which zit_passes
+shares) are printed, and under tm a rule file missing at the top means the check could not run. The findings
+command's listing helpers (findings_key, filtered_findings, print_findings, finding_line) serve v5.4 and v5.5
 alike: bind runs for every team, and findings_key resolves a published change only under [land] v55. findings-count
 (cmd_findings_count, finding_counts) counts every finding and sent-back round by kind, Reason: and raiser, under
 either, and writes nothing.

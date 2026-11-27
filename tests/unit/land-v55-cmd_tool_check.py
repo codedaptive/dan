@@ -11,7 +11,12 @@ cl = importlib.import_module("land-v55-setup").load_entry("cl_cmd_tool_check")
 
 @pytest.fixture
 def setup(monkeypatch, tmp_path):
-    git = Mock(return_value=SimpleNamespace(returncode=0, stdout=str(tmp_path) + "\n", stderr=""))
+    top = tmp_path / "top"
+    top.mkdir()
+    (top / "temperare.toml").write_text("")
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    git = Mock(return_value=SimpleNamespace(returncode=0, stdout=str(top) + "\n", stderr=""))
     tm = Mock(return_value=SimpleNamespace(returncode=0, stdout='{"exit":0,"findings":[]}', stderr=""))
     recorder = Mock(return_value=["W#1"])
     key = Mock(return_value="W")
@@ -21,8 +26,8 @@ def setup(monkeypatch, tmp_path):
     monkeypatch.setattr(cl, "tm_check_run", tm, raising=False)
     monkeypatch.setattr(cl, "tool_check_key", key, raising=False)
     monkeypatch.setattr(cl, "record_tool_findings", recorder)
-    team = SimpleNamespace(c=lambda key, default: default)
-    return SimpleNamespace(git=git, tm=tm, recorder=recorder, key=key, base=base, top=tmp_path, team=team, args=SimpleNamespace(wo=None, paths=["app/a.py"]))
+    team = SimpleNamespace(repo=repo, c=lambda key, default: default)
+    return SimpleNamespace(git=git, tm=tm, recorder=recorder, key=key, base=base, top=top, team=team, args=SimpleNamespace(wo=None, paths=["app/a.py"]))
 
 
 def invoke(s):
@@ -31,7 +36,7 @@ def invoke(s):
     return exc.value.code
 
 
-@pytest.mark.parametrize("code,expected", [(0, 0), (1, 1), (2, 2), (3, 2), (4, 0), (5, 2), (-9, 2)])
+@pytest.mark.parametrize("code,expected", [(0, 0), (1, 1), (3, 2), (4, 0), (5, 2), (-9, 2)])
 def test_exit_code_mapping_and_recorder(setup, capsys, code, expected):
     report = json.dumps({"exit": code, "findings": []})
     setup.tm.return_value = SimpleNamespace(returncode=code, stdout=report, stderr="tm stderr")
@@ -78,15 +83,14 @@ def test_exit_code_mapping_and_recorder(setup, capsys, code, expected):
     ]],
 ])
 def test_bad_report_cannot_run(setup, capsys, code, report):
-    """A report that does not match tm's exit code: the check could not run, after tm's stderr, and nothing is
-    recorded."""
+    """A bad report prints tm's output and refuses without recording."""
     setup.tm.return_value = SimpleNamespace(returncode=code, stdout=report, stderr="diagnostic")
     assert invoke(setup) == 2
     setup.key.assert_not_called()
     setup.recorder.assert_not_called()
     lines = capsys.readouterr().out.splitlines()
-    assert lines[0] == "  diagnostic" and len(lines) == 2
-    assert lines[1].startswith("tool-check: REFUSED: the check could not run: ")
+    assert lines[:-1] == [f"  {report}", "  diagnostic"]
+    assert lines[-1].startswith("tool-check: REFUSED: the check could not run: ")
 
 
 @pytest.mark.parametrize("code,error", [(4, ValueError("bad report")), (1, ValueError("bad report")), (1, OSError("disk"))], ids=["security-value", "quality-value", "quality-oserror"])
@@ -126,18 +130,56 @@ def test_tm_runtime_error_cannot_run(setup, capsys):
     assert "tm missing" in capsys.readouterr().out
 
 
-def test_stderr_tail_is_limited_to_last_twelve_lines(setup, capsys):
-    setup.tm.return_value = SimpleNamespace(returncode=5, stdout="", stderr="\n".join(f"line-{i}" for i in range(15)))
+@pytest.mark.parametrize("missing_rules,missing_root,code,stdout,exit_code,expected,tm_called", [
+    pytest.param(False, False, 2, "error: rules file not found", 2, [
+        "  error: rules file not found",
+        "tool-check: REFUSED: the check could not run: tm exited 2",
+    ], True, id="tm-stdout-reason"),
+    pytest.param(True, False, 0, '{"exit":0,"findings":[]}', 2, [
+        "tool-check: REFUSED: the check could not run: temperare.toml missing at the repository top",
+    ], False, id="missing-rules"),
+    pytest.param(False, True, 0, '{"exit":0,"findings":[]}', 0, [
+        "tool-check: {top} lacks .gitignore that the repo has",
+        "tool-check: clean",
+    ], True, id="missing-root-file"),
+    pytest.param(True, True, 0, '{"exit":0,"findings":[]}', 2, [
+        "tool-check: {top} lacks .gitignore that the repo has",
+        "tool-check: REFUSED: the check could not run: temperare.toml missing at the repository top",
+    ], False, id="missing-rules-and-root"),
+])
+def test_could_not_run_says_why(setup, capsys, missing_rules, missing_root, code, stdout, exit_code, expected, tm_called):
+    if missing_rules:
+        (setup.top / "temperare.toml").unlink()
+    if missing_root:
+        (setup.team.repo / ".gitignore").write_text("*.pyc\n")
+        setup.team.c = lambda key, default: [".gitignore"] if key == "root_files" else default
+    setup.tm.return_value = SimpleNamespace(returncode=code, stdout=stdout, stderr="")
+    assert invoke(setup) == exit_code
+    lines = capsys.readouterr().out.splitlines()
+    assert lines == [line.replace("{top}", str(setup.top)) for line in expected]
+    if tm_called:
+        setup.tm.assert_called_once()
+    else:
+        setup.tm.assert_not_called()
+
+
+@pytest.mark.parametrize("stream", ["stdout", "stderr"])
+def test_output_tail_is_limited_to_last_twelve_lines(setup, capsys, stream):
+    output = "\n".join(f"line-{i}" for i in range(15))
+    setup.tm.return_value = SimpleNamespace(returncode=5, stdout=output if stream == "stdout" else "", stderr=output if stream == "stderr" else "")
     assert invoke(setup) == 2
-    out = capsys.readouterr().out
-    assert "line-2\n" not in out
-    assert all(f"line-{i}" in out for i in range(3, 15))
+    lines = capsys.readouterr().out.splitlines()
+    assert "  line-2" not in lines
+    assert all(f"  line-{i}" in lines for i in range(3, 15))
+    assert lines[-1] == "tool-check: REFUSED: the check could not run: tm exited 5"
 
 
 def test_exit_six_records_and_prints_uncovered_rules(setup, capsys):
     report = '{"exit":6,"findings":[],"covers_nothing":[{"rule":"empty1","engine":"ruff"},{"rule":"empty2","engine":"ruff"}]}'
     setup.args.wo = "wo-123"
     setup.team.c = lambda key, default: "tools/rules.toml" if key == "check_rules" else default
+    (setup.top / "tools").mkdir()
+    (setup.top / "tools/rules.toml").write_text("")
     setup.tm.return_value = SimpleNamespace(returncode=6, stdout=report, stderr="")
     setup.recorder.return_value = ["W#1", "W#2"]
     def key_before_recording(team, top, wo):

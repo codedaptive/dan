@@ -13,8 +13,10 @@ def loaded_test_files(team: Team, commit: str, paths: list[str], files: list[str
     helper put on sys.path, a script run by path) fails there unless the folder holds that file too. files is the
     whole file list of commit's tree. The seeds are its .py files that paths cover and that have a "tests" path part.
     A load is an absolute `import m` or `from m import x` (m.py or m/__init__.py in the importing file's folder, else
-    the one file in files ending in /m.py; a standard-library name loads nothing), an importlib.import_module of a
-    literal (the same), a string constant ending in .py, or the string constants of a `/` chain joined with "/"
+    at the repo root, else the one file in files ending in /m.py; a dotted m as its path; a standard-library name
+    loads nothing), each m.x of a `from m import x` found the same way (`from share import m` loads share/m.py), an
+    importlib.import_module of a literal (as `import m`), a string constant ending in .py, or the string constants
+    of a `/` chain joined with "/"
     (Path(__file__).parents[3] / "tests" / "x.py"): that path when files has it, else the one file ending in /<it>.
     Each file found is read and followed in turn. Sources are read only for the files followed, one
     `git cat-file --batch` per round in team.repo through the real subprocess module. Best effort: an empty commit,
@@ -79,6 +81,7 @@ def _walk(path: str, tree: ast.AST, known: set[str], names: dict[str, list[str]]
             loads += [_module(path, alias.name, known, names) for alias in node.names]
         elif isinstance(node, ast.ImportFrom) and node.level == 0 and node.module:
             loads.append(_module(path, node.module, known, names))
+            loads += [_module(path, f"{node.module}.{alias.name}", known, names) for alias in node.names]
         elif _is_import_module(node):
             loads.append(_module(path, node.args[0].value, known, names))
         elif isinstance(node, ast.BinOp) and isinstance(node.op, ast.Div) and id(node) not in inner:
@@ -105,8 +108,10 @@ def _module(importer: str, module: str, known: set[str], names: dict[str, list[s
     if module.split(".")[0] in sys.stdlib_module_names:
         return None
     rel = module.replace(".", "/")
-    folder = PurePosixPath(importer).parent
-    local = next((str(folder / c) for c in (f"{rel}.py", f"{rel}/__init__.py") if str(folder / c) in known), None)
+    # The importer's folder first (a test's sibling helper), then the repo root (a package run from the root).
+    folders = (PurePosixPath(importer).parent, PurePosixPath("."))
+    local = next((str(f / c) for f in folders for c in (f"{rel}.py", f"{rel}/__init__.py") if str(f / c) in known),
+                 None)
     return local or _ending(f"{rel}.py", names)
 
 

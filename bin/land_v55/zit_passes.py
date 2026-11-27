@@ -54,16 +54,15 @@ def _run_and_report(team: Team, folder: Path, zone: str, steps: list) -> bool:
 
 def _could_not_start(team: Team, folder: Path) -> list[str]:
     """What folder lacks that the run needs: the repo's Makefile when folder has none of make's names, then the root
-    files (expanded as zone_folder_paths does, makefiles left out) that exist in the repo and not in folder."""
+    files (missing_root_files: globs expanded on team.repo's disk, makefiles left out) that exist in the repo and not
+    in folder."""
     lacks = []
     repo_names = {entry.name for entry in team.repo.iterdir()}
     folder_names = {entry.name for entry in folder.iterdir()}
     repo_makefile = next((name for name in _MAKEFILES if name in repo_names), None)
     if repo_makefile and not folder_names.intersection(_MAKEFILES):
         lacks.append(f"no Makefile in {folder} (the repo has {repo_makefile})")
-    missing = [path for p in team.c("root_files", [])
-               for path in (sorted(host.glob.glob(p, root_dir=team.repo)) if any(ch in p for ch in "*?[") else [p])
-               if path not in _MAKEFILES and (team.repo / path).exists() and not (folder / path).exists()]
+    missing = host.missing_root_files(team, folder, skip=_MAKEFILES)
     if missing:
         lacks.append(f"folder too narrow: {folder} lacks {', '.join(missing)} that the repo has")
     return lacks
