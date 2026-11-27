@@ -16,11 +16,13 @@ from buildq.runner.pool_jobs import pool_jobs
 
 
 def hold_reason(job: dict, jobs: list[dict], heads: dict[str, dict | None], cfg: Config, guard: Guard,
-                warm: Callable[[object], bool], port: Callable[[dict], str | None]) -> tuple[str, str | None, object]:
+                warm: Callable[[object], bool],
+                port: Callable[[dict], str | None]) -> tuple[str, str | None, object] | None:
     """(hold, behind, value) for queued job: hold the kind ("swap", "unpriced", "warm", "tree", "ceiling" or
     "budget"), behind the ticket of the job it waits on (the running job holding its worktree and port, or its class
     head when that is another job), value what the hold was judged on. jobs is the whole queue, heads each class's
-    next startable job."""
+    next startable job. None when no earlier hold applies and the job's class has no head: that answers heads not
+    taken from the same snapshot of warm and port, which log_holds never passes."""
     if (reason := guard.hold(job["class"])) is not None:
         return reason, None, guard.swap
     if job.get("cost") is None:
@@ -30,6 +32,8 @@ def hold_reason(job: dict, jobs: list[dict], heads: dict[str, dict | None], cfg:
     holder = next((o for o in jobs if o.get("state") == "running" and tree_busy([o], job, port)), None)
     if holder is not None:
         return "tree", holder["ticket"], port(job)
+    if heads[job["class"]] is None:
+        return None
     return _pool_hold(job["class"], job, jobs, heads, cfg)
 
 

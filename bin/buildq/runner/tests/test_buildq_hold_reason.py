@@ -8,6 +8,7 @@ def job(ticket, team="team-moot", state="queued", submitted=1, **fields):
 
 
 @pytest.mark.parametrize("target,jobs,heads,swap,expected", [
+    pytest.param(job("q"), [], [], 0.0, None, id="no-head"),
     pytest.param(job("q", cost=None, warm_lock="held"), [], [], 0.95,
                  ("swap", None, 0.95), id="swap"),
     pytest.param(job("q", cost=None, warm_lock="held"), [], [], 0.0,
