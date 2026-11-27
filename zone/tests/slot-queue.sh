@@ -2,7 +2,7 @@
 # zone/tests/slot-queue.sh: bin/codeteam-slot waits for the build queue's runner (contract sections 3, 5 and
 # 6; settled S-16). buildq-lib's fake runner (never the live one) holds Q/.runner.lock, keeps a heartbeat in
 # run/queue-runner.json and grants slot jobs as the test's control file says. codeteam-slot runs from a copy
-# in a scratch folder (share's pid_alive module in its share/, where the copy looks), so anything it writes
+# in a scratch folder (share's pid_alive and buildq_labels modules in its share/, where the copy looks), so anything it writes
 # beside itself lands in the scratch folder.
 # Runner starts requested by codeteam-slot go through fake-launchctl, never the live launchd job.
 # The checks are numbered 1-7 and 10-18; each one's label (L<n>) and the comment above it say its input and outcome.
@@ -27,7 +27,7 @@ slot="$tmp/bin/codeteam-slot"
 cp "$here/bin/codeteam-slot" "$slot"
 chmod +x "$slot"
 mkdir -p "$tmp/share"
-cp "$here/share/codeteam_pid_alive.py" "$tmp/share/"
+cp "$here/share/codeteam_pid_alive.py" "$here/share/codeteam_buildq_labels.py" "$tmp/share/"
 
 # bounded SECONDS OUT ERR DIR CMD...: run CMD in DIR with output in OUT and ERR; signal it if still alive
 # when the deadline is reached (exit 124). Bash SECONDS has one-second resolution.

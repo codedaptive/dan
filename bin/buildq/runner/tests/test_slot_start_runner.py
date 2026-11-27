@@ -1,0 +1,97 @@
+"""codeteam-slot's start_runner picks the launchd label from the installed plists and reports when none serves the queue."""
+import os
+import plistlib
+import subprocess
+from pathlib import Path
+from types import SimpleNamespace
+
+import pytest
+
+
+def _write_plist(agents, root, label, queue=None):
+    plist = {
+        "Label": label,
+        "ProgramArguments": ["/opt/homebrew/bin/python3", str(root / "bin" / "codeteam-buildq"), "--standby"],
+    }
+    if queue is not None:
+        plist["EnvironmentVariables"] = {"CODETEAM_QUEUE_DIR": str(queue)}
+    with (agents / f"{label}.plist").open("wb") as f:
+        plistlib.dump(plist, f)
+
+
+@pytest.mark.parametrize(
+    "labels,default_queue,override,returncode,expected_label,reason",
+    [
+        pytest.param(["com.bob.codeteam-jj-buildq"], True, False, 0,
+                     "com.bob.codeteam-jj-buildq", None, id="team-label"),
+        pytest.param([], False, False, 0, None, "no-label", id="no-label"),
+        pytest.param(["com.b-buildq", "com.a-buildq"], False, False, 0,
+                     "com.a-buildq", None, id="several-labels"),
+        pytest.param([], False, True, 0, None, None, id="override-no-label"),
+        pytest.param(["com.bob.codeteam-jj-buildq"], True, True, 0,
+                     "com.bob.codeteam-jj-buildq", None, id="override-with-label"),
+        pytest.param(["com.bob.codeteam-jj-buildq"], True, False, 113,
+                     "com.bob.codeteam-jj-buildq", "not-loaded", id="not-loaded"),
+    ],
+)
+def test_start_runner(slot, tmp_path, monkeypatch, labels, default_queue, override,
+                      returncode, expected_label, reason):
+    agents = tmp_path / "agents"
+    agents.mkdir()
+    root = slot.HERE.parent
+    q = root / "run" / "queue" if default_queue else tmp_path / "queue"
+    for label in labels:
+        _write_plist(agents, root, label, None if default_queue else q)
+
+    if override:
+        monkeypatch.setenv("CODETEAM_BUILDQ_LAUNCH", "/x/fake-launchctl")
+    else:
+        monkeypatch.delenv("CODETEAM_BUILDQ_LAUNCH", raising=False)
+    calls = []
+    stderr = 'Could not find service "com.bob.codeteam-jj-buildq" in domain for user gui: 501'
+
+    def run(argv, **kwargs):
+        calls.append((argv, kwargs))
+        return subprocess.CompletedProcess(argv, returncode, "", stderr if returncode else "")
+
+    monkeypatch.setattr(slot, "subprocess", SimpleNamespace(run=run))
+    result = slot.start_runner(q, agents=agents)
+
+    if reason == "no-label":
+        assert calls == []
+        assert str(q) in result
+        assert "no installed launchd job" in result
+        assert "CODETEAM_BUILDQ_LAUNCH" in result
+        return
+
+    argv = ["/x/fake-launchctl" if override else "/bin/launchctl", "kickstart"]
+    if expected_label:
+        argv.append(f"gui/{os.getuid()}/{expected_label}")
+    assert len(calls) == 1
+    assert calls[0][0] == argv
+    assert calls[0][1]["env"]["CODETEAM_QUEUE_DIR"] == str(q)
+    if reason == "not-loaded":
+        assert "com.bob.codeteam-jj-buildq" in result
+        assert str(agents / "com.bob.codeteam-jj-buildq.plist") in result
+    else:
+        assert result is None
+
+
+def test_ensure_runner_raises_start_failure(slot, tmp_path, monkeypatch):
+    q = tmp_path / "queue"
+    q.mkdir()
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.delenv("CODETEAM_BUILDQ_LAUNCH", raising=False)
+    assert Path.home() == tmp_path
+
+    def unexpected(*args, **kwargs):
+        pytest.fail("ensure_runner must not launch a process or wait")
+
+    monkeypatch.setattr(slot, "subprocess", SimpleNamespace(run=unexpected))
+    monkeypatch.setattr(slot, "time", SimpleNamespace(time=unexpected, sleep=unexpected))
+
+    with pytest.raises(slot.QueueUnavailable) as exc:
+        slot.ensure_runner(q)
+    assert str(q) in str(exc.value)
+    assert "no installed launchd job" in str(exc.value)
+    assert "CODETEAM_BUILDQ_LAUNCH" in str(exc.value)

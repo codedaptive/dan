@@ -89,20 +89,27 @@ The runner's code lives in `bin/buildq/runner/`, behind the thin entry `bin/code
   `behind` the class head it waits behind when that is another job. A change is a new `hold` or `behind`; an unchanged
   hold, or one whose value alone moved, writes nothing more, and a job that leaves the queue and returns logs afresh.
   A queued job whose class is not one of `land`, `full`, `post`, `pre`, `dev` (`CODETEAM_SLOT_CLASS` takes any value) has no
-  class head to be judged against and writes no line; nor does a job with no hold before the pool's and no head in its
-  class (it is forgotten, so it logs afresh when a hold next applies). The runner reads each warm lock once, and
-  each job's port once, per decision for these lines, so the heads and holds come from one snapshot.
+  class head to be judged against and writes no line; nor does a job with no hold before the pool's whose class has no
+  head, or whose class head the pool admits now (as when a warm lock frees between the starts and the log; the head
+  starts when the pool next admits it). Either job is forgotten, so it logs afresh when a hold next applies. The
+  runner reads each warm lock once, and each job's port once, per decision for these lines, so the heads and holds
+  come from one snapshot.
   The line is separate from the job file's `hold` field, which it does not change.
-- **Starting the runner.** When no runner holds the queue lock, the clients request a start. For the live queue they run
-  `/bin/launchctl kickstart gui/<uid>/com.bob.codeteam-buildq`. launchd starts the runner outside the client's process tree
-  and throttled scheduling context (Q-31, swift-host-slowdown). `zone-tool` waits for the lock and a fresh heartbeat;
+- **Starting the runner.** When no runner holds the queue lock, the clients request a start: they run
+  `/bin/launchctl kickstart gui/<uid>/<label>`. They find the label from the installed plists in `~/Library/LaunchAgents`
+  through `share/codeteam_buildq_labels.py`: a plist that runs this checkout's `bin/codeteam-buildq` on the queue, its
+  queue being `CODETEAM_QUEUE_DIR` or else the checkout's `run/queue`; when several match, the first in name order (the
+  runner lock lets only one serve the queue). Sessions run the team checkout's wrappers (its `bin/` is first on PATH),
+  so that checkout's clients find its installed job; a worktree's own copy matches no plist and, without the override, starts
+  nothing. launchd starts the runner outside the client's process tree and throttled
+  scheduling context (Q-31, swift-host-slowdown). `zone-tool` waits for the lock and a fresh heartbeat;
   `codeteam-slot` waits for the lock. The tree walk never signals the runner or its intermediate ancestors and does
   not descend through the runner. The job's own pid is signaled even if it is an ancestor, since a signal to a parent
   does not reach its children (decision 155 in v2/DECISIONS.md).
-  Without `CODETEAM_BUILDQ_LAUNCH`, the clients send kickstart only for the realpath of `BUILDQ_LIVE_QUEUE`,
-  `/Users/bob/devlop/codeteam/run/queue`; for other queues they start nothing and name both queues and the override in the
-  reason. Submitters fall back with `build queue unavailable` on stderr; `job wait` does not run the test. The override
-  selects a launchctl substitute for any queue; see `INTERFACE.md` for the test seam and errors.
+  Without `CODETEAM_BUILDQ_LAUNCH`, a client that finds no label starts nothing, and its reason names the queue and the
+  LaunchAgents folder, says no installed launchd job serves it and names the override. Submitters fall back with
+  `build queue unavailable` on stderr; `job wait` does not run the test. The override selects a launchctl substitute
+  for any queue, given the label only when one was found; see `INTERFACE.md` for the test seam and errors.
 
 Files: Q is `run/queue/` (0700, its files 0600); `run/queue.toml` (config, read at every decision), `run/queue-runner.json` (the runner's
 heartbeat and state, with each team's running and waiting count under `teams`), `run/queue-history.jsonl`, `run/buildq.log`.
@@ -123,11 +130,16 @@ runner's backstop on run jobs.
 
 ## Install (Bob, not run here)
 
-The installed job is `com.bob.codeteam-buildq`, at `~/Library/LaunchAgents/com.bob.codeteam-buildq.plist`.
-It runs `/Users/bob/devlop/codeteam/bin/codeteam-buildq --standby` with KeepAlive; standby waits for the runner lock.
+On this team the installed job is `com.bob.codeteam-jj-buildq`, at `~/Library/LaunchAgents/com.bob.codeteam-jj-buildq.plist`.
+It runs `/opt/homebrew/bin/python3` on `/Users/bob/devlop/team-codeteam-jj/design/codeteam-jj/bin/codeteam-buildq`
+with `--standby`, KeepAlive and no `CODETEAM_QUEUE_DIR`, so it serves that checkout's `run/queue`; standby waits for
+the runner lock.
 Bob installs or updates it using the instructions in `share/codeteam-buildq.plist`; updating a loaded job first
 unloads it, stopping the runner.
 
-The repo's `share/codeteam-buildq.plist` matches the installed job: the same label, keys and values;
-`plutil -convert json` of the two files gives the same dict. Without the installed job, a start reports that it is not
-loaded and a build or test falls back to running locally. A waiter finding the runner dead attempts to start it again.
+The repo's `share/codeteam-buildq.plist` is the live checkout's job (label `com.bob.codeteam-buildq`); this team's installed job
+differs from it in label and paths. With `CODETEAM_BUILDQ_LAUNCH` unset and no plist that serves the queue, the
+clients find no label and refuse without calling launchctl, their reason saying no installed launchd job serves the
+queue; with the plist there but not bootstrapped, launchctl answers 113 ("Could not find service") and the reason
+says the job is not loaded, naming `<agents>/<label>.plist`. Either way the build or test falls back to running locally.
+A waiter finding the runner dead attempts to start it again.
