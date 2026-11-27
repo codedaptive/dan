@@ -420,6 +420,7 @@ owns = [
         "tests/unit/test_redirects.py",
         "tests/unit/test_segments.py",
         "tests/unit/test_shell_*",
+        "tests/integration/harness-guard.py",
         "tests/runtime/integration/test_orc_*",
         "tests/runtime/integration/test_zone_guard_*",
         "tests/runtime/test_orc_pathspec.py",
