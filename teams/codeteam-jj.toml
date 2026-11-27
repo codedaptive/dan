@@ -152,7 +152,10 @@ owns = [
         "zone/tests/integration/test_land_v55_zit_passes_vitest.py",
         "zone/tests/integration/test_land_v55_zone_move_retry_real.py",
         "zone/tests/integration/test_lane_cleanup_landing_real.py",
-        "zone/tests/integration/test_promote_restarts.py"
+        "zone/tests/integration/test_promote_restarts.py",
+        "zone/tests/integration/test_land_v55_join_after_squash.py",
+        "zone/tests/integration/test_promote_moves_live_checkout.py",
+        "zone/tests/integration/test_publish_moves_live_checkout.py"
         ]
 deps = ["shared", "buildq", "runtime", "zonetool"]
 job = "Landing: bin/codeteam-land and bin/land_v55 (v5.4 and v5.5 stages: queue, check, land, promote; findings, results and validation records; every jj seat command), and their tests."
@@ -267,16 +270,8 @@ owns = [
         "bin/py-syntax-check",
         "zone/zone*",
         "zone/docs/[!b]*",
-        "tests/unit/test_zone_*",
-        "zone/tests/integration/land-fixes-c.py",
-        "zone/tests/integration/test_commit_*",
         "zone/tests/integration/test_land_v55_zit_vitest.py",
-        "zone/tests/integration/test_zone_*",
         "zone/tests/integration/zone-*",
-        "zone/tests/test_buildq_launch.py",
-        "zone/tests/test_drop_tree_class.py",
-        "zone/tests/test_single_wait.py",
-        "zone/tests/test_zone_tool_*",
         "zone/tests/wait-defaults.sh",
         "zone/tests/zone-check-dir-scope.sh",
         "zone/tests/zone-job-mk.sh",
@@ -305,18 +300,12 @@ owns = [
         "bin/buildq",
         "share/codeteam-buildq.plist",
         "zone/docs/build-queue.md",
-        "tests/unit/watchdog-*",
         "zone/tests/buildq-*",
         "zone/tests/fake-launchctl",
         "zone/tests/integration/disk-and-gate.py",
         "zone/tests/integration/queue-sweeper.py",
         "zone/tests/integration/slot-same-build.py",
-        "zone/tests/slot-*",
-        "zone/tests/test_buildq_hang.py",
-        "zone/tests/test_buildq_idle_exit.py",
-        "zone/tests/test_buildq_settled_env.py",
-        "zone/tests/test_buildq_team_slot.py",
-        "zone/tests/test_flow_two.py"
+        "zone/tests/slot-*"
         ]
 deps = ["shared", "runtime", "land", "zonetool"]
 job = "Build queue: codeteam-buildq and codeteam-slot, the throttle, the swift, cargo and xcodebuild wrappers, swift-test-xcode, sccache-wt, codeteam-watchdog and the queue's launchd job, and their tests."
@@ -342,7 +331,6 @@ owns = [
         "v2/tests/test_agent_check_action.py",
         "v2/tests/test_allowed_agents.py",
         "v2/tests/test_backup_*",
-        "v2/tests/test_bounce_waits.py",
         "v2/tests/test_check_agents.py",
         "v2/tests/test_clear_wake.py",
         "v2/tests/test_cmd_*",
@@ -385,9 +373,7 @@ owns = [
         # the split's per-module test files (Coord-loop #7790)
         "v2/tests/test_scheduler_*",
         "v2/tests/test_herdr_*",
-        "v2/tests/test_screen_*",
         "v2/tests/test_store_*",
-        "v2/tests/test_transport_*",
         "v2/tests/test_plugin_*",
         "v2/tests/test_team_[!m]*",
         "v2/tests/test_team_merge_*"
@@ -408,13 +394,11 @@ owns = [
         "v2/tests/test_build_shown.py",
         "v2/tests/test_busiest_teams.py",
         "v2/tests/test_class_chips.py",
-        "v2/tests/test_deck.py",
         "v2/tests/test_deck_*",
         "v2/tests/test_job_strip.py",
         "v2/tests/test_live_fields.py",
         "v2/tests/test_milestones_panel_rows.py",
         "v2/tests/test_read_*",
-        "v2/tests/test_render_*",
         "v2/tests/test_runner_teams.py",
         "v2/tests/test_savings_*",
         "v2/tests/test_team_milestones.py",
@@ -445,8 +429,6 @@ owns = [
         "tests/runtime/test_zone_*",
         "tests/runtime/tests/codegraph-first.sh",
         "tests/runtime/tests/zone-guard.sh",
-        "zone/tests/integration/test_orc_package_refusal.py",
-        "zone/tests/test_agent_effort_guard.py",
         "zone/tests/test_zone_guard_*",
         "zone/tests/validation/test_agent_effort_guard_hook.py",
         "zone/tests/warm-lock-record.sh",
@@ -495,6 +477,7 @@ owns = [
         "tests/unit/test_codeteam_class_pick.py",
         "tests/unit/test_codeteam_clean_settled_env.py",
         "tests/unit/test_codeteam_codegraph_complete.py",
+        "tests/unit/test_codeteam_compile_folder_zone.py",
         "tests/unit/test_codeteam_declared_seed.py",
         "tests/unit/test_codeteam_diff_ranges.py",
         "tests/unit/test_codeteam_dir_paths.py",
