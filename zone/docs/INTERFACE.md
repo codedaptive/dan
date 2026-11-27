@@ -1589,7 +1589,7 @@ field accepts only `sonnet`, `opus`, `haiku` and `fable`. On the same install (h
 field takes `low`, `medium`, `high`, `xhigh` and `max`, and `medium`, `high` and `xhigh` each reached the hook as given.
 
 Tests: unit `zone/tests/test_agent_effort_guard.py` (2 cases that call `start_bakeoff` in process, with `append_row` replaced, and check the dropped-effort `updatedInput`, the reason text and the row);
-validation `zone/tests/validation/test_agent_effort_guard_hook.py` (24 cases that run the hook as a subprocess).
+integration `zone/tests/integration/test_agent_effort_guard_hook.py` (25 cases that run the hook as a subprocess).
 
 ## bin/codeteam-land: the review after each publish (v5.5; R-36, S-29)
 
@@ -1648,7 +1648,7 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
   past its turn. With no log or no ids nothing runs. A `slow#N` follow-up is dropped in `slow-tests.json` and withdraws nothing.
   Three limits: posts made before `notify` logged them are not withdrawn; a drop within seconds of a post can miss its id, since
   the `say` runs in the background; the log is never trimmed.
-- **`codeteam-land <m> finding-rekind <id> --kind K [--severity N] [--zone Z]`** changes an open finding's kind (and severity and zone when given) in its findings file, appends `{from, to, by, time}` to the row's `rekinds`, removes `<id>` from `fixes` in every `fix-forward/*.json` record and routes the row again with `route_finding`. It prints `<id>: <old> -> <new>`. It refuses off `[land]` v55, on an id that is not open, on an unknown zone, and on a finding not filed on a published change (`<id> was not filed on a published change; finding-rekind takes a finding on a published change`), saving nothing (`bin/land_v55/rekind_finding.py`).
+- **`codeteam-land <m> finding-rekind <id> --kind K [--severity N] [--zone Z]`** changes an open finding's kind (and severity and zone when given) in its findings file, appends `{from, to, by, time}` to the row's `rekinds`, removes `<id>` from `fixes` in every `fix-forward/*.json` record and routes the row again with `route_finding`. It prints `<id>: <old> -> <new>`. It refuses off `[land]` v55, on an id that is not open, on an unknown zone, and on a finding not filed on a published change (`<id> was not filed on a published change; finding-rekind takes a finding on a published change`), saving nothing (`bin/land_v55/rekind_finding.py`). The subcommand lands with land's pending squash (the one that adds `rekind_finding.py` and `route_finding.py`); it is not yet available on main.
 - **A recheck whose failing steps all could not run** files one finding, not one per step (`apply_recheck_findings`,
   `bin/land_v55/core/recheck/apply_recheck_findings.py`). When every non-passing step's tail holds the same `the check could
   not run: <why>` line, they count as one failing test, `compile batch (<cause>)`, opened against the first failing step's owner
@@ -2185,7 +2185,10 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
     codeteam2 loops running from it then restart (`restart_repo_loops`) only if the diff from the recorded base
     touches loop code (`restart_targets`' `loops`, as in the batch bullet below), or there is no recorded base, or the
     diff or a program file cannot be read. A failed status or move, or a failed restart, is a NOTE and never raised past
-    the publish.
+    the publish. It appends the landing's row to `land/v55-published.jsonl` (`bin/land_v55/published_row.py`
+    `published_row`): `{time, commit, change_id, zone, landed}`, where `commit` is the target where base moved and `landed` the
+    integration commit its own land made (with `wos`, the work orders the squash's Request lines name;
+    absent under history mr or when they cannot be read), and `no_build` when the landing record has one.
   - **The docs stamp.** On a v5.5 team with `[land.docs]` enabled, after a publish (and its review ask, before the zone
     moves) the tool merges one `docs-stamp-<hash>` change onto integration (`<hash>` is the first 10 characters of the
     published commit; `bin/land_v55/core/docs_pass/stamp_after_publish.py` `stamp_after_publish`, `cut_publish_stamp.py`),
@@ -2333,7 +2336,7 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
     in ZONE is on ZONE alone and its record has no `v55_set`. Every record this cut makes, a set member's too, also holds `zone_boundary`: the zone commit the request's
     own commits sit on, so `<zone_boundary>..@-` (less the partner zones' history for a set member) is its own commits
     (`bin/land_v55/zone_boundary.py`). `wo-cut` sets it to `base`. Each `join` records it again from the zone commit read
-    under the ZIT lock, through `zone_boundary(rec, zone, cfg)`: a request never joined (no `joined` in its record) gets the zone commit; for
+    under the ZIT lock, through `zone_boundary(rec, zone, cfg)`: a request never joined (no `joined` in its record) gets the zone commit (that rule lands with land's pending partner, 9645ca7f / c1ccd750; on main it is as the next clause); for
     a request joined before, the recorded boundary stays when that zone commit is one of the request's own commits, or
     when the request has own commits and all are already on the zone, and otherwise it becomes the zone commit. A record with none reads `base` in its place until a `join` records it.
   - **`join WO`** for such a folder (`bin/land_v55/cmd_join.py`, `bin/land_v55/set_join.py` `set_join`, under the
@@ -2396,11 +2399,12 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
     sends them back with it, each told which member failed; they do not land again with the rest.
 - **zit's removals, every zone (`bin/land_v55/cmd_zit.py`, `bin/land_v55/remove_joined.py`).** `codeteam-land <m> zit
   <zone>`, a set member's zone or not. On a pass it removes the zone's joined request folders still left (a removal at
-  join that failed), each by the same removal join uses. A removal that fails with a jj error or an OS error (such as a permission refusal) does not end zit: it prints `kept WO: REASON`, and a refusal that dies prints `kept WO: TREE not removed` with its reason on stderr; the folder and its record stay, the pass goes on to `zit ZONE: PASS`, and the next pass tries again. A folder with uncommitted changes other
+  join that failed), each by the same removal join uses. A removal that fails with a jj error or an OS error (such as a permission refusal) does not end zit: it prints `kept WO: REASON`, and a refusal that dies prints `kept WO: TREE not removed` with its reason on stderr; the folder and its record stay, the pass goes on to `zit ZONE: PASS`, and the next pass tries again. On main a `JjError` from the removal stops the pass and leaves the record live, and an OS error is not caught; the nonfatal handling lands with land's pending partner. A folder with uncommitted changes other
   than its root test records is kept with `kept WO: uncommitted changes in TREE`. A folder git cannot read is kept
   with `kept WO: cannot check for changes in TREE; folder-remove WO --force removes it`. Both keep their records live.
   The ones removed are retired with `removed_by` "zit".
-- **`bin/land_v55/zone_folders.py` `zone_folders(codeteam, t, lanes) -> list[Path]`**: each lane's standing worktree (`lane_wt`), then on a v5.5 team each folder in `<root>/zwt`, sorted; loaded by path, given bin/codeteam's namespace.
+- **`bin/land_v55/zone_folders.py` `zone_folders(codeteam, t, lanes) -> list[Path]`**: this module lands with land's
+  pending partner squash and is not yet on main. Each lane's standing worktree (`lane_wt`), then on a v5.5 team each folder in `<root>/zwt`, sorted; loaded by path, given bin/codeteam's namespace.
 - **Kinds in zit and G9 (D494, D495).** `codeteam-land <m> zit <zone>` (`zit_passes`), set member or not, first widens the folder with the files of the zone's tip that its own owns globs match (`_tip_owned`, `owned_glob_matches`; none when no entry has a wildcard) and removes exactly those paths after the run, pass or fail (`_narrow`); it runs the zone's integration
   steps with `team_env(team, "integration")`, each zone root of a two-port kit followed by its `rust/` crate
   (`test_folders`, `nested_crate_root`: a root with a `Package.swift` whose `rust/` has a `Cargo.toml` and no
