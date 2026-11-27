@@ -994,7 +994,7 @@ passes through, because git reads `XDG_CONFIG_HOME` too), and the same errors, w
   once. The way out is `land-cancel <wo>`, then `land <wo>`.
   `land-hold <wo> --release` or `wo-hold <wo> --release` (exit 2, `<wo> is not held`, when nothing is held: for
   `land-hold` a queued work order's entry, for `wo-hold` neither the record nor the queue entry; `land-hold` on a work
-  order with no queue entry exits 5 with `<wo> is not queued`) releases a held entry, but the
+  order with no queue entry exits 5 with `<wo> is not queued`, except that under [land] v55 the name is taken as a squash's change: see `land-hold` below) releases a held entry, but the
   next pass holds a moved
   entry again, and `land-next <wo>` refuses a held entry (when a member's branch has moved past its queued tip it prints the `land-cancel <wo>, then land
   <wo>` line, else `<wo> is held: release it with wo-hold <wo> --release first`). An entry that `land_entry` holds in the middle of a batch is skipped and the rest of the batch
@@ -1038,7 +1038,15 @@ passes through, because git reads `XDG_CONFIG_HOME` too), and the same errors, w
   `"hold": {by, at, because}` (`by` is `CODETEAM_SESSION`, `?` when unset), and, for a queued
   work order, a bare `land-hold <wo>` is refused (exit 2) naming both forms (`say why, or release: land-hold <wo>
   --because '<reason>' | land-hold <wo> --release`); one with no queue entry gets `<wo> is not queued` (exit 5). The two
-  flags cannot be given together. `queue` ends each line with `waits: <state>`, the first that applies:
+  flags cannot be given together. Under [land] v55 a name with no queue entry is taken as a squash's change.
+  `land-hold <change> --because WHY` holds it out of every batch, recording `{zone, by, at, because}` in
+  `land/v55-holds.json` under its change ID: exit 5 (`land-hold <change>: no zone's squash out is at <commit>`) when it
+  is no zone's squash out; `<change> is not queued`, exit 5, for a name that names no change (history jj or mr);
+  `land-hold <change>: <error>`, exit 1, for any other jj fault. `land-hold <change> --release` lifts it (exit 2,
+  `<change> is not held`; a name that names no change releases the hold recorded under that name itself, and with none
+  there is `<change> is not queued`, exit 5). `queue` then prints, after the entries, one line per held squash still
+  out (its zone's squash out is still that change), `<change_id>  <zone>  HELD  waits: held by <who> <MM-DD HH:MM>:
+  <reason>`; `--waiting-on` lists none. `queue` ends each line with `waits: <state>`, the first that applies:
   `held by <who> <MM-DD HH:MM>: <reason>`; `held, no reason recorded` (a hold of `true`, with no record); `the batch
   now running` (this team's Stage 2 batch; one another team runs under the same work-order name does not count); `<reviewer>'s review, asked <MM-DD HH:MM> (<age>)` for the reviewers still pending (several joined
   with `and`), or `review, no request recorded`; `its turn (reviewed, N ahead)`; `review <value>`.
@@ -1048,7 +1056,8 @@ passes through, because git reads `XDG_CONFIG_HOME` too), and the same errors, w
   given`; plus `by`), `conflict`, `review findings` (plus `findings`, their ids), `set aside` (moved to `queue-stale`),
   or `integration failed` (a batch entry sent back to its zone; `reason` has the commit, the failing steps and, when
   its diff holds any, the frames)
-  (`bin/land_v55/core/queue/cmd_land_hold.py`, `entry_waits.py`, `waiting_rows.py`, `cmd_land_cancel.py`,
+  (`bin/land_v55/core/queue/cmd_land_hold.py`, `bin/land_v55/hold_squash.py`, `release_squash.py`,
+  `held_squash_rows.py`, `hold_stamp.py`, `unknown_revision.py`, `squash_holds.py`, `entry_waits.py`, `waiting_rows.py`, `cmd_land_cancel.py`,
   `set_aside_entry.py`; `bin/land_v55/core/review/landing_conflict.py` (`conflict`),
   `bin/land_v55/core/review/send_review_back.py` (`review findings`); `share/codeteam_batch_send_back.py`).
 - **`land <wo>` on a queued work order** still exits 5 with `<wo> is already queued`. For each member of its entry
@@ -1378,28 +1387,36 @@ Each fallback is a compare-and-swap under `Q/.lock`: it marks the job `running` 
 still `queued` (`zone-tool`'s also only while no live running job it sees holds its worktree and port; SPEC.md names
 the one start it can miss), and a job the runner already started is the runner's (it is never run twice).
 
-**Starting the runner.** When no runner holds the queue lock, the clients request a start. For the live queue,
-`zone-tool` and `codeteam-slot` run `/bin/launchctl kickstart gui/<uid>/com.bob.codeteam-buildq`. launchd starts the
+**Starting the runner.** When no runner holds the queue lock, the clients request a start. `zone-tool`
+(`zone/zone_tool/start_runner.py`) and `codeteam-slot` each call `start_runner(Q, agents)`, with `agents` defaulting to
+`~/Library/LaunchAgents`, and run `/bin/launchctl kickstart gui/<uid>/<label>`. `<label>` is the first of
+`buildq_labels(root, Q, agents)` (`share/codeteam_buildq_labels.py`), where `root` is the client's own checkout, the one
+holding its `bin/codeteam-buildq`: the `Label` of each plist, in name order, that runs that checkout's
+`bin/codeteam-buildq` on Q (its `CODETEAM_QUEUE_DIR`, else `root`'s `run/queue`). The first is safe because the runner
+lock lets only one runner serve Q. launchd starts the
 runner in its own scheduling context, outside the client's process tree and throttled context (Q-31, swift-host-slowdown).
 `zone-tool` waits for the lock and a fresh heartbeat; `codeteam-slot` waits for the lock. The runner never signals itself
 or its intermediate ancestors, and does not descend through itself, when it stops a hung run job's tree. The job's
 own pid is signaled even if it is an ancestor; a signal to a parent does not reach its children.
 
-Without `CODETEAM_BUILDQ_LAUNCH`, kickstart is sent only if the queue's realpath is `BUILDQ_LIVE_QUEUE`,
-`/Users/bob/devlop/codeteam/run/queue`, the queue served by the installed job. For any other queue, including a worktree's
-default or a scratch `CODETEAM_QUEUE_DIR`, nothing is started; the reason names both queues and `CODETEAM_BUILDQ_LAUNCH`.
+With no label and no `CODETEAM_BUILDQ_LAUNCH`, nothing is started; the reason names Q, says `no installed launchd job in
+<agents> serves it`, and names `CODETEAM_BUILDQ_LAUNCH`. On codeteam-jj the installed job `com.bob.codeteam-jj-buildq`
+serves the `run/queue` of `~/devlop/team-codeteam-jj/design/codeteam-jj`, so a client run from that checkout starts it
+for that queue with no override.
 A submitter falls back to running the build or test with `build queue unavailable` on stderr; `job wait` does not run it.
 
-`CODETEAM_BUILDQ_LAUNCH` selects a program in place of `/bin/launchctl` for any queue, with the same `kickstart
-gui/<uid>/com.bob.codeteam-buildq` arguments and `CODETEAM_QUEUE_DIR` and `CODETEAM_BUILDQ_LOG` in its environment.
+`CODETEAM_BUILDQ_LAUNCH` selects a program in place of `/bin/launchctl` for any queue, with `CODETEAM_QUEUE_DIR` and
+`CODETEAM_BUILDQ_LOG` in its environment and the arguments `kickstart`, plus `gui/<uid>/<label>` only when a label is
+found; with the override and no label there is no target.
 The test seam `zone/tests/fake-launchctl` starts `$CODETEAM_BUILDQ` (default `<repo>/bin/codeteam-buildq`) in the
 background, or exits 113 with `Could not find service` if it is not executable. Only the fake reads `CODETEAM_BUILDQ`.
-A not-loaded job (exit 113 or `Could not find service`) reports `build-queue runner job com.bob.codeteam-buildq is not
-loaded in launchd (...); Bob installs it: launchctl bootstrap gui/<uid> ~/Library/LaunchAgents/com.bob.codeteam-buildq.plist`.
-Another exit reports `cannot start the runner: <command> exited <rc>: <output>`.
-`zone-tool`'s runner start (`zone/zone_tool/start_runner.py`) uses the fixed label. `codeteam-land` reads the label from
-the installed launchd plist instead: the `Label` of each plist in name order that runs this checkout's
-`bin/codeteam-buildq` on the queue (`bin/land_v55/core/validation/buildq_labels.py`, `buildq_labels`).
+When a label was found, a not-loaded job (exit 113 or `Could not find service`) reports that `build-queue runner job
+<label>` is not loaded in launchd, and `Bob installs it: launchctl bootstrap gui/<uid> <agents>/<label>.plist`.
+Another exit, or a not-loaded answer to a kickstart with no target, reports `cannot start the runner: <command> exited
+<rc>: <output>`.
+`codeteam-land` reads the label from the installed launchd plists by the same rule: the `Label` of each plist in name
+order that runs this checkout's `bin/codeteam-buildq` on the queue (`bin/land_v55/core/validation/buildq_labels.py`,
+`buildq_labels`).
 
 **`queue.toml`** (all keys optional; unknown keys such as `load_max` are ignored): `budget` (6; else `CODETEAM_BUILD_BUDGET`),
 `swap_max` (0.9), `retention_hours` (24), `slot_cost` (1), `land_jobs` (6: a `land` job's least
@@ -1553,7 +1570,7 @@ every zone target, `DIR` values containing whitespace or `;` are not supported.
 `CODETEAM_BUILDQ_IDLE_EXIT` (seconds of an empty queue before the runner exits, 0 = never);
 `CODETEAM_BUILDQ_LOAD_FILE` (a file whose second whitespace-separated word is the swap fraction, read instead of the machine; the first word is ignored; a missing second word gives 0.0, and an unreadable file or invalid fraction falls back to the machine);
 `CODETEAM_BUILDQ_START_WAIT` (seconds a client waits for a runner it started, 10; `zone-tool job submit --wait` and `job wait --max` stop at their limit if sooner); `CODETEAM_BUILDQ_STALE` (60);
-`CODETEAM_BUILDQ_LAUNCH` (launchctl substitute for any queue); `CODETEAM_BUILDQ` (runner used only by the test fake,
+`CODETEAM_BUILDQ_LAUNCH` (launchctl substitute for any queue; with no installed job serving the queue, it is run with `kickstart` and no target); `CODETEAM_BUILDQ` (runner used only by the test fake,
 default `<repo>/bin/codeteam-buildq`); `CODETEAM_JOBS_PER_SLOT` (compiler jobs per build, 4);
 `CODETEAM_SLOT_CLASS` (when not empty, the class of a `bin/codeteam-slot` job, over `slot_class`'s own choice; below);
 `CODETEAM_XCODEBUILD_SILENCE` (seconds of silence and low CPU before the watch ends a gated xcodebuild, 1200; a value that is not a number, not finite or not above 0 gives the default);
@@ -1583,7 +1600,7 @@ so a reader can see an empty file or the previous holder's record for a moment; 
 means unknown. The flock is the only truth: the runner probes it (try, release at once) to keep a job queued while its
 worktree is still being warmed, and readers never take, test or release it for any other reason.
 
-Tests: `zone/zone_tool/tests/unit/test_buildq_launch.py` (kickstart, queue guard, override and errors), `bin/buildq/runner/tests/test_buildq_team_slot.py`
+Tests: `zone/zone_tool/tests/integration/test_zone_tool_buildq_launch.py` (zone-tool's kickstart and its label from the installed plists, the no-job reason, override and errors), `bin/buildq/runner/tests/test_slot_start_runner.py` (the same for `codeteam-slot`), `bin/buildq/runner/tests/test_buildq_team_slot.py`
 (the team guarantee, the quick lane and the heartbeat's `teams`), `zone/zone_tool/tests/unit/test_zone_tool_job_line.py` (the status line's `guarantee`),
 `tests/unit/test_codeteam_job_team.py`, `test_codeteam_team_slot.py`, `test_codeteam_team_counts.py`, `test_codeteam_startable.py`, `test_codeteam_class_pick.py`, `test_codeteam_pool_admits.py` (the share modules), `zone/tests/buildq-sched.sh`, `buildq-restart.sh`, `buildq-plist.sh`, `buildq-e2e.sh` (the runner),
 `zone-job.sh`, `zone-job-mk.sh` (the verbs and make targets), `slot-queue.sh`, `slot-record.sh` (codeteam-slot),
@@ -2085,7 +2102,11 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
   when no failure names a place nothing goes back and the landing lands through G8. A check that could not run is not
   such a failure: it holds the verdict.` The waiting record
   (`v55-landing.json`) keeps the commands as `"g7": [{"step", "command"}]`. A comment-only landing or batch has no G7
-  lines and no `"g7"`, so it skips the check slot too. In `bin/land_v55/comment_only_squash.py`
+  lines and no `"g7"`, so it skips the check slot too. Before the G7 commands are printed, a landing that is not
+  comment-only runs the `[land.docs]` after step in the integration folder (`bin/land_v55/rebuild_landed_docs.py`
+  `rebuild_landed_docs`) and keeps its output in that folder's working copy, with integration and the recorded
+  positions unmoved. The changed paths are kept as the record's `docs_rebuilt`, or `"all"` when they could not be read.
+  `land-verdict` restores them before it moves anything (`bin/land_v55/drop_docs_rebuild.py` `drop_docs_rebuild`). In `bin/land_v55/comment_only_squash.py`
   `comment_only_squash(team, commit)`, a changed document under a `[land] code_read_docs` prefix (repo path prefixes,
   default `["roles/"]`; read by `bin/land_v55/code_read_docs.py` `code_read_docs(team, paths)`) counts as code, so such
   a squash is not comment-only and runs G7; `codeteam-land doc-fix` lists such a document as code too and refuses it (a finding that sends the work order
@@ -2218,8 +2239,9 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
     batch member after `publish_batch`), moves the team's live checkout onto base itself when this publish moved base
     from its recorded position (`move_live_checkout`; a batch member's publish, base already there, leaves it be): a
     clean checkout moves (`jj new <base>`, or `git checkout --detach <base>` in a git-only checkout), and a dirty one
-    stays where it is and gets one NOTE naming its changed paths. When the checkout holds `v2/bin/codeteam2`, the
-    codeteam2 loops running from it then restart (`restart_repo_loops`) only if the diff from the recorded base
+    stays where it is and gets one NOTE naming its changed paths, except that an unstaged LFS file, smudged or holding its
+    committed pointer, whose pointer the base keeps does not make it dirty: it moves with the checkout and keeps its
+    content (`lfs_pointer_kept`). When the checkout holds `v2/bin/codeteam2`, the codeteam2 loops running from it then restart (`restart_repo_loops`) only if the diff from the recorded base
     touches loop code (`restart_targets`' `loops`, as in the batch bullet below), or there is no recorded base, or the
     diff or a program file cannot be read. In codeteam's own checkout (`own_checkout`) it also requests the build
     queue's restart (`request_buildq_restart`, with the changed `bin/codeteam-buildq` and `bin/buildq/` files) when
@@ -2268,7 +2290,7 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
   - **`codeteam-land <m> land-change [CHANGE] [--all]`.** With CHANGE it lands that one squash as before (exit 2 for a landing set's member: see Landing sets). With no
     CHANGE, or `--all`, it lands every approved squash that waits as one batch: `bin/land_v55/batch_queue.py`
     `batch_queue(team, cfg)` lists the squash out of each v5.5 zone with a folder that has an approval (`approval_record` of the zone, at the squash's commit for an old-form record; a zone whose
-    squash is divergent does not queue), in the order of the approval
+    squash is divergent does not queue, nor does one whose squash's change ID is held: a held squash counts as unapproved), in the order of the approval
     record's `approved` time (ties by change ID; a landing set's members queue together, see Landing sets). None waiting prints `nothing to land: no approved squash waits`
     and exits 0; one waiting is exactly `land-change <it>`. CHANGE with `--all` exits 2 with `land-change: name a
     change or --all, not both`. A waiting landing refuses, naming every waiting change ID.
@@ -2295,8 +2317,9 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
     member's ID; the verdict covers the whole batch. The G7 slow flag runs once per batch, naming every member. On pass, `bin/land_v55/publish_batch.py` `publish_batch(team, rec, folder, cfg, step)` moves the
     base once and, when base moved from its recorded position, moves the team's live checkout onto base when its
     working copy is clean (`move_live_checkout`: `jj new <base>`, or `git checkout --detach <base>` in a git-only
-    checkout); a dirty checkout stays where it is and gets one NOTE naming its changed paths. When the checkout holds
-    `v2/bin/codeteam2`, it then restarts the codeteam2 loops running from it (`restart_repo_loops`) only if the diff
+    checkout); a dirty checkout stays where it is and gets one NOTE naming its changed paths, except that an unstaged LFS file,
+    smudged or holding its committed pointer, whose pointer the base keeps does not make it dirty: it moves with the
+    checkout and keeps its content (`lfs_pointer_kept`). When the checkout holds `v2/bin/codeteam2`, it then restarts the codeteam2 loops running from it (`restart_repo_loops`) only if the diff
     from the recorded base touches loop code (`restart_targets`' `loops`: `bin/codeteam`, `share/codeteam_launchd.py`,
     `share/codeteam_detached_wo_branches.py`, or a file under `v2/codeteam2/`, `v2/bin/`, `bin/land_v55/session/` or
     `share/codeteam_launchd_`), or when there is no recorded base or the diff or a program file cannot be read. In
@@ -2359,18 +2382,19 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
     integration goes back on base, the squash's approval is dropped (`drop_approval`) and the squash goes back to its zone's coordinator with only the failures it owns.
 - **Landing sets (SPEC v5.5 §17).** Members whose changes compile only together, each in its own zone, land whole.
   - **`codeteam-land <m> set NAME ZONE:WO ZONE:WO ...`** (`bin/land_v55/cmd_set.py` `cmd_set`) names a set in
-    `land/v55-sets.json` (`SETS_FILE`): `{NAME: {"members": [{"zone", "wo"}, ...], "named", "g4": {}}}`, the members
-    in the order they land. Naming NAME again replaces it, with an empty `g4`. It prints `set NAME: ZONE:WO ...`.
+    `land/v55-sets.json` (`SETS_FILE`): `{NAME: {"members": [{"zone", "wo"}, ...], "named", "squashed": {ZONE: change ID}, "g4": {}}}`, the members
+    in the order they land, where `squashed` is each member zone's last squash at naming (its S-2 record, still out or already in base; a zone with none is left out). Naming NAME again replaces it, with a fresh `squashed` and an empty `g4`. It prints `set NAME: ZONE:WO ...`.
     Exit 2, with nothing written: an argument that is not ZONE:WO, fewer than two members, two members in one zone, a
     zone that is not one of the team's v5.5 zones, or a zone already in another set (`set NAME: <zones> already in set
     <other>; end it first`). **`set NAME --end`** removes it and prints `set NAME: ended`; exit 2 when members are
     given or no set has that name. Under history "mr", naming exits 2, and `--end` exits 2 while a member zone has a live
-    request (`set NAME: its zones have live requests; landing sets wait for Mortar G6/G7`). The publish after which every member zone has a published row since the set was
-    named (`set_published`; in a batch, the last member's) also ends it (`end_set`, called by `publish_landing`),
-    printing the same line. `bin/land_v55/zone_set.py` `zone_set(team, zone)` reads it: the set holding the
-    zone, with its `name` and the zone's `partners` (the other member zones, in set order), or None.
+    request (`set NAME: its zones have live requests; landing sets wait for Mortar G6/G7`). The publish after which every member has a published row of its zone since the set was
+    named that names the member's wo in its `wos` or carries a change ID other than the one `squashed` holds for the zone (`set_published`; in a batch, the last member's) also ends it (`end_set`, called by `publish_landing`),
+    printing the same line. An older squash of a member zone still landing when the set was named does not end it. `bin/land_v55/zone_set.py` `zone_set(team, zone)` reads it: the set holding the
+    zone, with its `name` and the zone's `partners` (the other member zones, in set order), or None. Beside it,
+    `land/v55-holds.json` (`HOLDS_FILE`) holds `{change_id: {zone, by, at, because}}` (`land-hold CHANGE`), keyed by change ID, so a hold outlives a re-recorded approval, a rework and a move.
   - **`wo-cut ZONE WO`** (`bin/land_v55/wo_cut_folder.py`): while the set holding ZONE is open (named, and not every
-    member zone has published since it was named), every request cut in ZONE is cut on a new merge of `zone/ZONE`'s
+    member has published its own squash since it was named: `set_published`), every request cut in ZONE is cut on a new merge of `zone/ZONE`'s
     newest commit with each partner's `zone/<P>`, holding the partners' zone folder paths too, and its record adds
     `v55_set`, `partners` and `merge_parents` (those commits, the zone's first). When the set is named, every live request
     folder in a member zone (not landed, retired, joined or held) gets the same keys from `restamp_set_member` and
@@ -2432,7 +2456,7 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
     ID> is in set NAME; the set lands whole: land-change --all`.
   - **`land-change --all`.** `batch_queue` queues a set's members only when every member zone's squash out is
     approved, then together and in set order, at the place of the latest of their approvals; until then none of them
-    queues. `land_batch` takes each member's zone from the queue, or from the waiting record when `fail_batch` re-merges (`bin/land_v55/member_set.py` `member_set`), so a
+    queues. A held squash counts as unapproved, so a landing set holding it waits whole. `land_batch` takes each member's zone from the queue, or from the waiting record when `fail_batch` re-merges (`bin/land_v55/member_set.py` `member_set`), so a
     member withdrawn after it queued still holds its set. A member skipped or conflicted takes the set's members
     landed so far back off integration, newest first, and the set's later members do not land; after a conflict the rest of the batch
     goes on, after a skip too. Skipped: it prints `skipped set NAME: it waits whole for the next batch`, each landed member taken off prints `off <integration>: <id> comes off with set NAME; it waits for the next batch`, each later set member prints `held <id>: <skipped id> was skipped; it waits for the next batch`, and no one is told. Conflicted:
