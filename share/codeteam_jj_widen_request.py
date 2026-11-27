@@ -45,8 +45,9 @@ def jj_widen_request(root, environ: Mapping[str, str], run=None) -> None:
 
     No call for a root with no .jj folder (unless the team's history is "mr" and root holds .git; a manifest that
     cannot be read means no call), with no CODETEAM_MANIFEST, under the landing gate (CODETEAM_LANDING=1) or inside
-    a running build job (CODETEAM_BUILDQ_TICKET). The child's stdout is printed as is. A failed widen prints one stderr line and does not raise:
-    the widen only adds root_files and deps entries, so a check that would have worked without it must still run. An
+    a running build job (CODETEAM_BUILDQ_TICKET). The child's stdout is printed as is. A failed widen prints one
+    stderr line and does not raise: the widen only adds root_files, deps entries, conftest.py files, the repo-local
+    files its tests load and generated files, so a check that would have worked without it must still run. An
     unknown `[land] history` in the manifest of a root with no .jj folder is refused with JjError, not guessed."""
     if _skipped(root, environ):
         return

@@ -7,6 +7,7 @@ restart after a promote of a checkout are found from the installed jobs' program
 """
 from pathlib import Path
 import plistlib
+from xml.parsers.expat import ExpatError
 
 LABELS = ("com.bob.codeteam-land", "com.bob.codeteam-recheck", "com.bob.codeteam-validate")
 
@@ -20,7 +21,7 @@ def runner_jobs(repo: Path, agents: Path) -> list[tuple[Path, str]]:
     for plist in sorted(path for label in LABELS for path in Path(agents).glob(f"{label}.*.plist")):
         try:
             args = plistlib.loads(plist.read_bytes()).get("ProgramArguments", [])
-        except (OSError, ValueError):
+        except (OSError, ValueError, ExpatError):
             continue
         if len(args) == 4 and Path(args[1]).resolve() == program:
             jobs.append((Path(args[2]), args[3]))
