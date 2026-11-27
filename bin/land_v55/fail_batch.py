@@ -11,8 +11,8 @@ def fail_batch(team: Team, rec: dict, folder: Path, failures: list[str], cfg: Pa
     approval dropped (drop_approval of its zone, at its landed commit for an old-form record), so land-change --all
     never lands it again unchanged, and goes back to its zone's coordinator with only its own failures; a set partner
     failing_members adds (§17: the set goes back whole) keeps its approval, as its squash did not fail, and is told it
-    comes back with its set and which member failed; the rest land again (land_batch: skips and conflicts as at G6) and
-    go through G8 at once, with no second G7 (_publish_rest). A failure no member matched sends nothing more here:
+    comes back with its set and which member failed; the rest land again from G6 and go through G8 at once, with no
+    second G7 (reland_rest). A failure no member matched sends nothing more here:
     unowned_failure has already filed its fix-forward (g7_fix_forward)."""
     placed = host.placed_failures(team, rec, failures)
     failing = host.failing_members(team, folder, rec, placed)[0] if placed else {}
@@ -27,10 +27,7 @@ def fail_batch(team: Team, rec: dict, folder: Path, failures: list[str], cfg: Pa
     rest = [member for member in members if member["change_id"] not in failing]
     if not rest:
         return
-    folder, landed = host.land_batch(team, [member["change_id"] for member in rest], cfg,
-                                     zones={member["change_id"]: member["zone"] for member in rest})
-    if landed is not None:
-        _publish_rest(team, rest, landed, folder, cfg)
+    host.reland_rest(team, rest, cfg)
 
 
 def _told(member: dict, members: list[dict], failing: dict[str, list[str]]) -> str:
@@ -44,17 +41,3 @@ def _told(member: dict, members: list[dict], failing: dict[str, list[str]]) -> s
     return (f"{member['change_id']} comes back with its set {member['v55_set']}: {', '.join(failed)} failed at G7; "
             "the set lands again whole once that is fixed and squashed again")
 
-
-def _publish_rest(team: Team, rest: list[dict], landed: dict, folder: Path, cfg: Path) -> None:
-    """G8 for the members landed again (§8 step 3: the rest lands through G8): each keeps the no_build label it had in
-    the failed batch, the record is saved in LANDING_FILE and published (publish_batch, or publish_landing when one
-    landed)."""
-    labels = {member["change_id"]: member["no_build"] for member in rest if "no_build" in member}
-    for member in host.landing_members(landed):
-        if member["change_id"] in labels:
-            member["no_build"] = labels[member["change_id"]]
-    host.save_record(team.dir / host.LANDING_FILE, landed)
-    if "batch" in landed:
-        host.publish_batch(team, landed, folder, cfg)
-    else:
-        host.publish_landing(team, landed["change_id"], landed, folder, cfg)

@@ -49,7 +49,7 @@ def test_test_folders_narrows_both_groups_and_adds_rust():
     scopes = {"kit": ["kit!rust"], "kit/rust": ["kit/rust"], "unrelated": ["unrelated"]}
     zt = SimpleNamespace(scope_dirs=lambda tree, root, depth: scopes[root])
     with patch.object(cl, "test_folder", return_value=True), patch.object(cl, "zone_tool", return_value=zt), \
-            patch.object(cl, "nested_crate_root", side_effect=lambda tree, root: "kit/rust" if root == "kit" else None, create=True):
+            patch.object(cl, "_kit_crates", side_effect=lambda tree, root: ["kit/rust"] if root == "kit" else []):
         for group in ("unit", "integration"):
             assert cl.test_folders(tm, "/tree", "owner", group, ["kit/rust/src/lib.rs"]) == ["kit/rust"], group
 
@@ -61,7 +61,7 @@ def test_test_folders_dependency_document_reaches_no_dependent_root():
     zt = SimpleNamespace(scope_dirs=lambda tree, root, depth: ["app", "kit", "scripts"])
     packages = {"/tree/app/Package.swift", "/tree/kit/Package.swift"}
     with patch.object(cl, "test_folder", return_value=True), patch.object(cl, "zone_tool", return_value=zt), \
-            patch.object(cl, "nested_crate_root", return_value=None), \
+            patch.object(cl, "_kit_crates", return_value=[]), \
             patch.object(Path, "is_file", lambda self: str(self) in packages):
         assert cl.test_folders(tm, "/tree", "owner", "unit", ["kit/AGENTS.md"]) == []
         assert cl.test_folders(tm, "/tree", "owner", "integration", ["kit/Sources/Kit/a.swift"]) == ["app"]
@@ -146,7 +146,7 @@ def test_repo_integration_steps_narrows_scripts():
 
 
 def test_restart_targets_new_modules():
-    for module in ("test_file", "reached_roots", "nested_crate", "reaching_tests", "rit_command", "rit_roots",
+    for module in ("test_file", "reached_roots", "reaching_tests", "rit_command", "rit_roots",
                    "reached_zone_steps", "owning_zone"):
         assert cl.restart_targets([f"share/codeteam_{module}.py"])["runners"], module
 

@@ -1,8 +1,10 @@
 """Zone ZITs for slow-test reporting through real landing, jj and Git.
 
-The disposable team's test command prints a fake zone-tool timing; no long test runs.
+The disposable team's test command writes a fake zone-test record and prints a fake zone-tool timing and the zone-test
+summary line naming the record; no long test runs.
 """
 
+from datetime import datetime, timedelta, timezone
 import json
 from pathlib import Path
 import runpy
@@ -32,16 +34,36 @@ def _record_spawns(monkeypatch):
     return recorded
 
 
-def _configure(box, seconds, outcome):
+def _configure(box, ran, record_seconds, outcome, *, build_seconds=None, write_record=True, old_record=False):
     capture = box.root / "notifications"
-    output = f"zone-tool: queued 4 s, ran {seconds} s (job fake-1)\nzone-test: {outcome} (fake)\n"
-    command = f"printf %s {shlex.quote(output)}"
-    if outcome == "FAIL":
-        command += "; exit 1"
+    record = box.team / "zwt/app/.test-record-fake.json"
+    assert not record.exists()
+    data = {
+        "key": "fake", "result": outcome, "seconds": record_seconds,
+        "counts": ["1 passed" if outcome == "PASS" else "1 failed"], "log": "fake-test.log",
+    }
+    if build_seconds is not None:
+        data["build_seconds"] = build_seconds
+    script = '''import datetime, json, pathlib, sys
+record, ran, outcome, data, write_record = sys.argv[1:]
+exit_code = 0 if outcome == "PASS" else 1
+if write_record == "true":
+    data = json.loads(data)
+    data["time"] = datetime.datetime.now(datetime.timezone.utc).isoformat()
+    pathlib.Path(record).write_text(json.dumps(data))
+print(f"zone-tool: queued 4 s, ran {ran} s (job fake-1)")
+print(f"zone-test: {outcome} (exit {exit_code}); record {record}")
+sys.exit(exit_code)
+'''
+    command = shlex.join(["python3", "-c", script, str(record), str(ran), outcome, json.dumps(data),
+                          str(write_record and not old_record).lower()])
     notify = "printf '%s|%s|%s\\n' {kind} {to} {text} >> " + shlex.quote(str(capture))
     manifest = box.manifest.read_text().replace('notify = "true"', f"notify = {json.dumps(notify)}", 1)
     box.manifest.write_text(manifest + f"test = {json.dumps(command)}\n")
     box.cut("slow-zit")
+    if old_record:
+        data["time"] = (datetime.now(timezone.utc) - timedelta(hours=1)).isoformat()
+        record.write_text(json.dumps(data))
     return capture
 
 
@@ -90,21 +112,31 @@ def _assert_flag_and_notifications(box, capture, commit):
     ])
 
 
-@pytest.mark.parametrize("outcome, exit_code", [("PASS", 0), ("FAIL", 3)], ids=["passing", "failing"])
-def test_over_limit_zit_flags_and_notifies(sandbox, monkeypatch, outcome, exit_code):
+@pytest.mark.parametrize("outcome, exit_code, write_record", [
+    ("PASS", 0, True), ("FAIL", 3, True), ("PASS", 0, False),
+], ids=["passing", "failing", "missing-record"])
+def test_over_limit_zit_flags_and_notifies(sandbox, monkeypatch, outcome, exit_code, write_record):
     box = sandbox
-    capture = _configure(box, 960, outcome)
+    capture = _configure(box, 960, 960, outcome, write_record=write_record)
     commit = box.commit_id("@-", cwd=box.team / "zwt/app")
     recorded = _record_spawns(monkeypatch)
     result = box.land("zit", "app", expected=exit_code)
+    if not write_record:
+        assert not (box.team / "zwt/app/.test-record-fake.json").exists()
     assert f"zit app: {outcome}" in result.stdout
     assert len([cmd for cmd in recorded if str(capture) in cmd]) == 2
     _assert_flag_and_notifications(box, capture, commit)
 
 
-def test_at_limit_zit_passes_without_flag_or_notifications(sandbox, monkeypatch):
+@pytest.mark.parametrize("ran, record_seconds, build_seconds, old_record", [
+    (900, 900, None, False), (960, 600, None, False),
+    (960, 960, 360, False), (600, 960, None, True),
+], ids=["at-limit", "record-under-limit", "record-build", "old-record"])
+def test_not_over_limit_zit_passes_without_flag_or_notifications(
+    sandbox, monkeypatch, ran, record_seconds, build_seconds, old_record,
+):
     box = sandbox
-    capture = _configure(box, 900, "PASS")
+    capture = _configure(box, ran, record_seconds, "PASS", build_seconds=build_seconds, old_record=old_record)
     recorded = _record_spawns(monkeypatch)
     result = box.land("zit", "app")
     assert "zit app: PASS" in result.stdout

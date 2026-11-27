@@ -6,7 +6,8 @@
 def apply_recheck_findings(team: Team, row: dict, owner: Callable[[dict], tuple[dict, dict]], tests: list[dict],
                            when: str) -> None:
     """Open, add to and close test findings from one recheck's tests at row["M"]. owner(test) gives the row and the
-    landed record a new finding for that failing test is opened against (recheck_owner).
+    landed record a new finding for that failing test is opened against (recheck_owner; for a failing compile step
+    outside a move recheck, compile_step_owner's, with fix_forward_owner's zone for the compiled folder).
 
     Batch rule: when every non-passing step's tail holds the same "the check could not run: <why>" refusal, the
     steps failed for one cause outside their zones (a missing tool, say), not for their code. They are counted as one

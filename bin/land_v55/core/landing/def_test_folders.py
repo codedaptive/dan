@@ -1,7 +1,7 @@
 # def_test_folders: runs in bin/codeteam-land's namespace, loaded by land_v55/core.
 # Named def_test_folders, not test_folders: zone-tool runs pytest over any folder holding a test_*.py
 # file, and would collect this file as tests.
-# Its five private helpers come first: they are called only from test_folders and from each other.
+# Its six private helpers come first: they are called only from test_folders and from each other.
 
 def _own_path(lane, d):
     """Whether folder d is a test root by being the lane's path: a glob lane's every folder, else only its own path."""
@@ -28,14 +28,24 @@ def _owned_roots(team, tree, zone, skip, files):
     return roots
 
 
+def _kit_crates(tree, root):
+    """The crates of root when it is a two-port kit (a Package.swift): each direct child folder holding a Cargo.toml
+    and no Package.swift, in name order; the first part of the rule of zone-tool's _rust_ports, which also leaves
+    out a crate that a Swift source or test names. Empty for any other root."""
+    kit = Path(tree) / root
+    if not (kit / "Package.swift").is_file():
+        return []
+    return [f"{root.strip('/')}/{c.name}" for c in sorted(kit.iterdir())
+            if c.is_dir() and (c / "Cargo.toml").is_file() and not (c / "Package.swift").exists()]
+
+
 def _with_rust(tree, roots, skip):
-    """Each root followed by its two-port kit's rust/ crate (nested_crate_root), unless that crate is already listed
-    or skipped."""
+    """Each root followed by every crate of its two-port kit (_kit_crates), leaving out a crate already listed or
+    skipped."""
     with_rust = []
     for d in roots:
-        rust = nested_crate_root(tree, d)
-        extra = rust and rust not in roots and rust not in with_rust and not _skipped(rust, skip)
-        with_rust += [d] + ([rust] if extra else [])
+        extra = [c for c in _kit_crates(tree, d) if c not in roots and c not in with_rust and not _skipped(c, skip)]
+        with_rust += [d] + extra
     return with_rust
 
 
@@ -65,7 +75,7 @@ def test_folders(team: Team, tree: str | Path, zone: str, group: str, files: Ite
     tools/, scripts/, distribution/), the packages that hold a file the landing changed (files; changed_roots, D527).
     Creator for Bob, #4276, Q-tooling-roots (c), 2026-11-14: moot tooling's packages ran at no landing stage, and Bob's
     rule is to test the changed kit at landing; a landing that touches no such root runs none of them. Each root is
-    followed by its two-port kit's rust/ crate (nested_crate_root). With files, only the roots whose dependency scope
+    followed by every crate of its two-port kit (_kit_crates). With files, only the roots whose dependency scope
     (zone-tool's scope_dirs at reach's depth) holds a changed file are kept (reached_roots; Bob's ruling on creator
     #4379, D491), in both groups. A document (docs_only_suffixes) reaches a root only through the root's own folder or a
     folder that is no other package (doc_entries, D509): a dependency's AGENTS.md is not its dependents'. With no files

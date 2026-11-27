@@ -9,13 +9,18 @@ def cmd_folder_widen(team, a):
     inputs give ([land] generated), printing the paths added.
     zone-tool runs it before each check and test submit in a jj folder, except under the landing gate or inside a build
     job (share/codeteam_jj_widen_request.py), so a request folder cut earlier gains them before
-    ZONE_CHECK_CMD or its tests run. A no-op for anything that is not this team's v5.5 request folder at --tree. No
-    lock: the request folder is its lead's own, and widen_folder only adds."""
+    ZONE_CHECK_CMD or its tests run. That runs it for zone and other jj folders too, so it returns quietly for a team
+    that is not v5.5 or a work order with no file; it exits 2 when the record has no request folder or --tree is not
+    it. No lock: the request folder is its lead's own, and widen_folder only adds."""
     if not team.v55 or not team.wo_file(a.wo).exists():
         return
     rec = team.wo(a.wo)
-    if "workspace" not in rec or host.Path(rec["tree"]).resolve() != host.Path(a.tree).resolve():
-        return
+    # Exit 2, codeteam-land's argument error: the caller named a folder this work order does not own.
+    if "workspace" not in rec:
+        host.die(f"folder-widen {a.wo}: {a.wo} has no request folder: --tree {a.tree}, recorded tree "
+                 f"{rec.get('tree', 'none')}", 2)
+    if host.Path(rec["tree"]).resolve() != host.Path(a.tree).resolve():
+        host.die(f"folder-widen {a.wo}: --tree {a.tree} is not {a.wo}'s request folder {rec['tree']}", 2)
     # Outside jj_failures: a ValueError from writing the config (an empty base) is not a folder-widen failure.
     cfg = host.jj_config(team)
     with host.jj_failures(f"folder-widen {a.wo}"):

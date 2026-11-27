@@ -1,9 +1,6 @@
 """G8 stamps on real jj integration and their next publication."""
 import importlib
 import json
-import os
-from pathlib import Path
-import subprocess
 import sys
 
 import pytest
@@ -13,20 +10,9 @@ repository_seed = setup.repository_seed
 pytestmark = setup.pytestmark
 
 
-class Sandbox(setup.helpers.TeamSandbox):
-    def run(self, argv, *, cwd=None, expected=0):
-        result = subprocess.run([str(arg) for arg in argv], cwd=cwd or self.repo, env=self.env,
-                                capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=300)
-        assert result.returncode == expected, f"{argv}: {result.returncode}\n{result.stdout}{result.stderr}"
-        return result
-
-    def land(self, *args, expected=0):
-        return self.run([setup.helpers.LAND, self.manifest, *args], expected=expected)
-
-
 @pytest.fixture
 def box(tmp_path, repository_seed):
-    box = Sandbox(tmp_path, repository_seed)
+    box = setup.helpers.TeamSandbox(tmp_path, repository_seed)
     for zone, version in (("app", "8.0.0"), ("lib", "1.2.0")):
         (box.repo / zone / f"{zone.upper()}_SPEC.md").write_text(f"---\nversion: {version}\n---\n# {zone}\n")
     box.git("add", ".")

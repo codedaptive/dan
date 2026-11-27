@@ -70,7 +70,9 @@ def sent_back(team, commit="reviewedcommit"):
 
 
 def files(team):
-    return {str(p.relative_to(team.dir)): p.read_bytes() for p in team.dir.rglob("*") if p.is_file()}
+    # The landing lock file send-back takes is not a record.
+    return {str(p.relative_to(team.dir)): p.read_bytes() for p in team.dir.rglob("*")
+            if p.is_file() and p != team.dir / "lock"}
 
 
 def test_send_back_requires_v55_before_jj(unit, capsys):

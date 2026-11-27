@@ -10,8 +10,11 @@ def recheck_one(team: Team, rows: list[dict]) -> dict:
     stay pending on findings errors, so under v5.4 Stage 6 cannot bypass the move's outcome; ordinary rechecks complete on those.
     Test steps whose run intervals' union (waits excluded) is over the limit are flagged on the result, pass or fail;
     the flag opens a follow-up only when a work order the recheck covers had Stage 2 tests over the limit, else the
-    orchestrator's NOTE says it was load (recheck_slow_report); the recheck goes on (R-26, D564, D566). Every row
-    completes with the result's time.
+    orchestrator's NOTE says it was load (recheck_slow_report); the recheck goes on (R-26, D564, D566). A new finding
+    goes to the owner row's landed zone (recheck_owner; a move row's, the failing test's validation zone, as
+    zone/docs/INTERFACE.md documents for migration move rows), except that a failing compile step's, outside a move
+    recheck, goes to fix_forward_owner's zone for the folder it compiled, orc when no zone holds it or two tie
+    (compile_step_owner). Every row completes with the result's time.
     """
     row = rows[0] if rows[0].get("move") else batch_row(rows)
     result = recheck_at(itest_lock(team.dir), lambda: itest_checkout(team, row["M"]),
@@ -28,6 +31,8 @@ def recheck_one(team: Team, rows: list[dict]) -> dict:
     recheck_slow_report(team, SimpleNamespace(**globals()), result.get("slow_tests"), row)
     owner = recheck_owner(rows, row, lambda name: step_zone(name, is_test_step, lambda n: step_owner(team, n)),
                           lambda wo: landed_rec(team, wo), lambda name: validation_zone(team, name))
+    if not row.get("move"):
+        owner = compile_step_owner(team, owner)
     try:
         apply_recheck_findings(team, row, owner, result["tests"], result["time"])
     except Exception as ex:

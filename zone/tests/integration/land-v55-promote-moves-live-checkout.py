@@ -2,62 +2,17 @@
 import importlib
 import os
 import signal
-import subprocess
-from pathlib import Path
-from types import SimpleNamespace
+import sys
 from unittest.mock import Mock
 
 import pytest
 
 setup = importlib.import_module("land-v55-setup")
+live = importlib.import_module("land-v55-live-checkout-setup")
+promoted_checkout = live.promoted_checkout
 
 pytestmark = pytest.mark.skipif(os.environ.get("CODETEAM_TEST_GROUP", "unit") != "integration",
                                 reason="integration group only; run with CODETEAM_TEST_GROUP=integration")
-
-
-@pytest.fixture
-def promoted_checkout(tmp_path, monkeypatch):
-    cl = setup.land_module(monkeypatch, tmp_path, "cl_promote_moves_live_checkout")
-    with setup.v55_team(tmp_path, cl, land_extra='orchestrator = "Skippy"\n') as team:
-        repo = team.repo
-        monkeypatch.setenv("CODETEAM_MANIFEST", str(team.manifest))
-        monkeypatch.setattr(cl, "HERE", repo / "bin")
-        config = tmp_path / "jj.toml"
-        config.write_text('[user]\nname = "Test"\nemail = "test@example.invalid"\n')
-        monkeypatch.setenv("JJ_CONFIG", str(config))
-        for path in ("bin/codeteam-land", "v2/bin/codeteam2", "v2/codeteam2/loop.py"):
-            file = repo / path
-            file.parent.mkdir(parents=True, exist_ok=True)
-            file.write_text("old\n")
-        setup.git_out(repo, "add", ".")
-        setup.git_out(repo, "commit", "-qm", "old tools")
-        old = setup.git_out(repo, "rev-parse", "HEAD")
-        (repo / "v2/codeteam2/loop.py").write_text("new\n")
-        setup.git_out(repo, "add", ".")
-        setup.git_out(repo, "commit", "-qm", "promoted tools")
-        new = setup.git_out(repo, "rev-parse", "HEAD")
-
-        def jj(*args):
-            return subprocess.run(["jj", *args], cwd=repo, check=True, capture_output=True, text=True).stdout.strip()
-
-        jj("git", "init", "--colocate")
-        jj("new", old)
-        team.notify = Mock()
-        monkeypatch.setattr(cl.Team, "notify", Mock())
-        monkeypatch.setattr(cl.os, "kill", Mock())
-        real_run = subprocess.run
-        starts = []
-
-        def run(args, **kwargs):
-            if Path(args[0]).name == "ps":
-                return subprocess.CompletedProcess(args, 0, f"123 python3 {repo}/v2/bin/codeteam2 run {team.manifest}\n", "")
-            if "ensure-loop" in args:
-                starts.append((list(args), jj("log", "--no-graph", "-r", "@-", "-T", "commit_id")))
-                return subprocess.CompletedProcess(args, 0, "", "")
-            return real_run(args, **kwargs)
-
-        monkeypatch.setattr(cl.subprocess, "run", run)
-        yield SimpleNamespace(cl=cl, team=team, repo=repo, old=old, new=new, jj=jj, starts=starts)
 
 
 @pytest.mark.parametrize("first_publish", [False, True], ids=["old-base", "first-publish"])
@@ -105,3 +60,7 @@ def test_promote_moves_clean_git_product_checkout(tmp_path, monkeypatch):
         assert setup.git_out(team.repo, "rev-parse", "HEAD") == new
         assert setup.git(team.repo, "symbolic-ref", "-q", "HEAD", check=False).returncode != 0
         team.notify.assert_not_called()
+
+
+if __name__ == "__main__":
+    sys.exit(pytest.main([__file__, "-q"]))

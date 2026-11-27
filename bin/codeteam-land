@@ -22,12 +22,15 @@ runner tick that sees it, since the build queue's runner adopts running jobs (D5
   codeteam-land MANIFEST set NAME ZONE:WO ZONE:WO ... | set NAME --end   [land] v55: name a landing set, whose
                                              members compile only together, in the order they land (naming NAME
                                              again replaces it; exit 2: an argument error or a zone already in
-                                             another set), or end it
+                                             another set), or end it; under Mortar history naming exits 2, and
+                                             --end exits 2 while a member zone has a live request (landing sets
+                                             wait for Mortar G6/G7)
   codeteam-land MANIFEST folder-remove WO [--force]   [land] v55: remove a request folder and retire its record
   codeteam-land MANIFEST fix-folder CHANGE   [land] v55: Kong's fix folder on the change's current commit
   codeteam-land MANIFEST folder-widen WO --tree PATH   [land] v55: add to WO's request folder at PATH the root_files
                                              and deps entries added since its cut and the conftest.py files
-                                             above its paths (else a no-op)
+                                             above its paths (quiet for a non-v55 team or a WO with no record;
+                                             exit 2: WO has no request folder or PATH is not it)
   codeteam-land MANIFEST jj-config               [land] v55: write the team's jj config and print its path (no jj call)
   codeteam-land MANIFEST join WO                 [land] v55: put the request folder's last commit on its zone
                                              (exit 3: rebased onto the moved zone; 2: conflicted); a set member's
@@ -195,7 +198,6 @@ import codeteam_program_modules
 import codeteam_runner_jobs
 import codeteam_step_timing
 import codeteam_tm
-from codeteam_nested_crate import nested_crate_root
 from codeteam_host_reservation import HostReservation
 from codeteam_owning_zone import owning_zone
 from codeteam_longest_owners import longest_owners

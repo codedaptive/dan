@@ -66,12 +66,12 @@ def test_waiting_batch_refuses_and_lists_all_ids(setup, monkeypatch):
 
 
 @pytest.mark.parametrize(("change", "verdict"), [(None, "pass"), ("B", "pass"), ("A", "fail")])
-def test_batch_verdict_dispatch_and_single_slow_flag_for_first_member(setup, change, verdict):
+def test_batch_verdict_dispatch_passes_whole_batch_to_slow_flag(setup, change, verdict):
     rec = {"base": "BASE", "batch": [{"change_id": "A", "zone": "app"}, {"change_id": "B", "zone": "lib"}]}
     (setup.dir / cl.LANDING_FILE).write_text(json.dumps(rec))
     failures = ["app/a.py:3 bad"] if verdict == "fail" else []
     cl.cmd_land_verdict(setup, SimpleNamespace(change=change, verdict=verdict, failure=failures))
-    cl.g7_slow_tests.assert_called_once_with(setup, Path("/integration"), {**rec, **rec["batch"][0]})
+    cl.g7_slow_tests.assert_called_once_with(setup, Path("/integration"), rec)
     if verdict == "pass":
         cl.publish_batch.assert_called_once_with(setup, rec, Path("/integration"), Path("/cfg"))
         cl.fail_batch.assert_not_called()

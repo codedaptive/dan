@@ -5,12 +5,12 @@ import importlib.util
 import json
 import os
 from pathlib import Path
-import shutil
 from unittest.mock import Mock
 
 import pytest
 
 setup = importlib.import_module("land-v55-setup")
+_prepared = importlib.import_module("land-v55-module-prepared")
 
 pytestmark = pytest.mark.skipif(
     os.environ.get("CODETEAM_TEST_GROUP", "unit") != "integration",
@@ -35,53 +35,67 @@ def invoke(cl, manifest, *args):
 
 
 @pytest.fixture
-def batch(tmp_path, monkeypatch, request):
-    request.addfinalizer(lambda: shutil.rmtree(tmp_path))
-    cl = setup.land_module(monkeypatch, tmp_path, "batch_codeteam_land")
+def batch(request, monkeypatch, tmp_path_factory):
+    """Three approved zone squashes (app, web, api) over a seeded repo, built once per requesting module and restored
+    at the same root for each later test (land-v55-module-prepared.py); each test gets a new land module, Team and
+    notify Mock bound through its own monkeypatch."""
+    def bind(patch, cl, manifest, box):
+        team = cl.Team(manifest)
+        team.notify = Mock()
+        patch.setattr(cl, "Team", lambda *args, **kwargs: team)
+        box.config = cl.jj_config(team)
+        patch.setenv("JJ_CONFIG", str(box.config))
+        patch.setenv("XDG_CONFIG_HOME", str(box.config.parent / cl.codeteam_jj.CONFIG_HOME))
+        return team
 
-    box = _real.Sandbox(tmp_path)
-    box.git("init", "--bare", "-b", "main", str(box.remote), cwd=tmp_path)
-    box.git("init", "-b", "main", str(box.repo), cwd=tmp_path)
-    for zone in ("app", "web", "api", "lib"):
-        path = box.repo / zone / "seed.py"
-        path.parent.mkdir()
-        path.write_text("VALUE = 'seed'\n")
-    (box.repo / "lib" / "test_lib.py").write_text("def test_lib():\n    assert True\n")
-    box.git("add", ".")
-    box.git("commit", "-m", "seed")
-    box.git("remote", "add", "origin", str(box.remote))
-    box.git("push", "-u", "origin", "main")
+    def build(live):
+        # land_module first: the seed's git commands then run without the caller's GIT_*/JJ_* names or global config.
+        with pytest.MonkeyPatch.context() as patch:
+            cl = setup.land_module(patch, live, "batch_codeteam_land")
+            box = _real.Sandbox(live)
+            box.git("init", "--bare", "-b", "main", str(box.remote), cwd=live)
+            box.git("init", "-b", "main", str(box.repo), cwd=live)
+            for zone in ("app", "web", "api", "lib"):
+                path = box.repo / zone / "seed.py"
+                path.parent.mkdir()
+                path.write_text("VALUE = 'seed'\n")
+            (box.repo / "lib" / "test_lib.py").write_text("def test_lib():\n    assert True\n")
+            box.git("add", ".")
+            box.git("commit", "-m", "seed")
+            box.git("remote", "add", "origin", str(box.remote))
+            box.git("push", "-u", "origin", "main")
 
-    manifest = tmp_path / "team.toml"
-    lanes = "".join(f'[[lanes]]\nname = "{z}"\npath = "{z}"\ndeps = []\ntest = "{command}"\n'
-                    for z, command in LANE_TESTS.items())
-    manifest.write_text(f'repo = "{box.repo}"\nworktree_root = "{tmp_path / "team"}"\n'
-                        '[[assistants]]\nname = "Nagatha"\n[land]\nv55 = true\nseed_index = false\n'
-                        'orchestrator = "Orc-Codeteam-jj"\n' + lanes)
-    team = cl.Team(manifest)
-    team.notify = Mock()
-    monkeypatch.setattr(cl, "Team", lambda *args, **kwargs: team)
-    box.config = cl.jj_config(team)
-    monkeypatch.setenv("JJ_CONFIG", str(box.config))
-    monkeypatch.setenv("XDG_CONFIG_HOME", str(box.config.parent / cl.codeteam_jj.CONFIG_HOME))
-    cl.ensure_jj_repo(team, box.config)
-    box.jj("bookmark", "create", "integration", "-r", "main")
-    (team.root / "zwt").mkdir(parents=True)
-    changes = []
-    for index, zone in enumerate(("app", "web", "api"), 1):
-        folder = team.root / "zwt" / zone
-        box.jj("bookmark", "create", f"zone/{zone}", "-r", "main")
-        cl.codeteam_jj.add_zone_folder(box.repo, folder, f"zwt-{zone}", f"zone/{zone}", [zone], config=box.config)
-        (folder / zone / "value.py").write_text(f"VALUE = '{zone} landed'\n")
-        _real._record(box, folder, f"zone/{zone}", f"{zone} work")
-        made = cl.codeteam_jj.squash(box.repo, folder, "main", f"zone/{zone}", f"squash {zone}", config=box.config)
-        with monkeypatch.context() as clock:
-            clock.setattr(cl, "now", lambda: f"2026-01-0{index}T00:00:00+00:00")
-            assert invoke(cl, manifest, "approve", made.change_id, made.commit_id) == 0
-        changes.append(made)
-    cl.record_positions(team, {"refs/heads/main": box.commit_id("main"),
-                               "refs/heads/integration": box.commit_id("integration")}, "fixture")
-    return cl, team, box, manifest, changes
+            manifest = live / "team.toml"
+            lanes = "".join(f'[[lanes]]\nname = "{z}"\npath = "{z}"\ndeps = []\ntest = "{command}"\n'
+                            for z, command in LANE_TESTS.items())
+            manifest.write_text(f'repo = "{box.repo}"\nworktree_root = "{live / "team"}"\n'
+                                '[[assistants]]\nname = "Nagatha"\n[land]\nv55 = true\nseed_index = false\n'
+                                'orchestrator = "Orc-Codeteam-jj"\n' + lanes)
+            team = bind(patch, cl, manifest, box)
+            cl.ensure_jj_repo(team, box.config)
+            box.jj("bookmark", "create", "integration", "-r", "main")
+            (team.root / "zwt").mkdir(parents=True)
+            changes = []
+            for index, zone in enumerate(("app", "web", "api"), 1):
+                folder = team.root / "zwt" / zone
+                box.jj("bookmark", "create", f"zone/{zone}", "-r", "main")
+                cl.codeteam_jj.add_zone_folder(box.repo, folder, f"zwt-{zone}", f"zone/{zone}", [zone],
+                                               config=box.config)
+                (folder / zone / "value.py").write_text(f"VALUE = '{zone} landed'\n")
+                _real._record(box, folder, f"zone/{zone}", f"{zone} work")
+                made = cl.codeteam_jj.squash(box.repo, folder, "main", f"zone/{zone}", f"squash {zone}",
+                                             config=box.config)
+                with patch.context() as clock:
+                    clock.setattr(cl, "now", lambda: f"2026-01-0{index}T00:00:00+00:00")
+                    assert invoke(cl, manifest, "approve", made.change_id, made.commit_id) == 0
+                changes.append(made)
+            cl.record_positions(team, {"refs/heads/main": box.commit_id("main"),
+                                       "refs/heads/integration": box.commit_id("integration")}, "fixture")
+        return box, manifest, changes
+
+    for box, manifest, changes in _prepared.module_prepared(request, tmp_path_factory, build):
+        cl = setup.land_module(monkeypatch, box.root, "batch_codeteam_land")
+        yield cl, bind(monkeypatch, cl, manifest, box), box, manifest, changes
 
 
 @pytest.mark.parametrize("option", [(), ("--all",)], ids=["implicit", "all"])

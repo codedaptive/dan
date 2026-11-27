@@ -56,7 +56,8 @@ def main(argv):
     p = sp.add_parser("wo-retire"); p.add_argument("wo"); p.add_argument("--force", action="store_true")
     p.add_argument("--reason", default=None)
     p = sp.add_parser("folder-remove"); p.add_argument("wo"); p.add_argument("--force", action="store_true")
-    p = sp.add_parser("folder-widen"); p.add_argument("wo"); p.add_argument("--tree", required=True)
+    p = sp.add_parser("folder-widen"); p.add_argument("wo")
+    p.add_argument("--tree", required=True, help="the work order's request folder (its record's tree), not a path to add")
     sp.add_parser("jj-config")
     p = sp.add_parser("set"); p.add_argument("name")
     p.add_argument("members", nargs="*", metavar="ZONE:WO", help="the set's members, in the order they land")
@@ -109,27 +110,37 @@ def main(argv):
     p.add_argument("--known-failing", action="extend", nargs="+", help="adopt: zones Bob accepts as red at the move (each gets a work order)")
     p.add_argument("--reason", default=None)
     a = ap.parse_args(argv)
-    # migrate plan and findings-count only read, and folder-widen (which zone-tool runs before each check and test
-    # submit) is a no-op off a v5.5 request folder, so they make no land/ folders.
-    team = Team(a.manifest, create=not ((a.cmd == "migrate" and a.step == "plan")
-                                        or a.cmd in ("findings-count", "folder-widen")))
-    {"wo-cut": cmd_wo_cut, "wo-pull": cmd_wo_pull, "land": cmd_land, "queue": cmd_queue,
-     "queue-run": cmd_queue_run, "recheck-run": cmd_recheck_run, "land-one": cmd_land_one, "land-hold": cmd_land_hold, "land-next": cmd_land_next, "wo-tag": cmd_wo_tag, "feature-done": cmd_feature_done,
-     "finding": cmd_finding, "findings": cmd_findings, "findings-count": cmd_findings_count,
-     "tool-check": cmd_tool_check, "g7-check": cmd_g7_check,
-     "finding-drop": cmd_finding_drop, "reviewed": cmd_reviewed,
-     "doc-fix": cmd_doc_fix,
-     "first-time": cmd_first_time, "layers": cmd_layers,
-     "land-cancel": cmd_land_cancel, "wo-retire": cmd_wo_retire, "wo-hold": cmd_wo_hold, "folder-remove": cmd_folder_remove,
-     "folder-widen": cmd_folder_widen, "jj-config": cmd_jj_config,
-     "set": cmd_set, "join": cmd_join, "zit": cmd_zit, "squash": cmd_squash, "squash-withdraw": cmd_squash_withdraw, "show": cmd_show, "approve": cmd_approve,
-     "fix-folder": cmd_fix_folder,
-     "send-back": cmd_send_back,
-     "would-merge": cmd_would_merge, "land-change": cmd_land_change, "land-verdict": cmd_land_verdict,
-     "g7-run": cmd_g7_run,
-     "revert": cmd_revert, "install-hook": cmd_install_hook, "accept-positions": cmd_accept_positions,
-     "keep-sync": cmd_keep_sync,
-     "alpha-install": cmd_alpha_install,
-     "alpha-bisect": cmd_alpha_bisect, "host-reserve": cmd_host_reserve, "host-release": cmd_host_release,
-     "validate-run": cmd_validate_run, "promote": cmd_promote, "migrate": cmd_migrate, "service": cmd_service,
-     "validate-suite": cmd_validate_suite, "migrate-v54": cmd_migrate_v54}[a.cmd](team, a)
+    # The command's run reads the team from CODETEAM_MANIFEST (codeteam_jj.history() among others), so it names this
+    # manifest for the run; restored after, so an in-process caller of main sees its own value again.
+    previous = os.environ.get("CODETEAM_MANIFEST")
+    os.environ["CODETEAM_MANIFEST"] = os.path.abspath(a.manifest)
+    try:
+        # migrate plan and findings-count only read, and folder-widen (which zone-tool runs before each check and test
+        # submit) exits before any write off a v5.5 team or record, so they make no land/ folders.
+        team = Team(a.manifest, create=not ((a.cmd == "migrate" and a.step == "plan")
+                                            or a.cmd in ("findings-count", "folder-widen")))
+        {"wo-cut": cmd_wo_cut, "wo-pull": cmd_wo_pull, "land": cmd_land, "queue": cmd_queue,
+         "queue-run": cmd_queue_run, "recheck-run": cmd_recheck_run, "land-one": cmd_land_one, "land-hold": cmd_land_hold, "land-next": cmd_land_next, "wo-tag": cmd_wo_tag, "feature-done": cmd_feature_done,
+         "finding": cmd_finding, "findings": cmd_findings, "findings-count": cmd_findings_count,
+         "tool-check": cmd_tool_check, "g7-check": cmd_g7_check,
+         "finding-drop": cmd_finding_drop, "reviewed": cmd_reviewed,
+         "doc-fix": cmd_doc_fix,
+         "first-time": cmd_first_time, "layers": cmd_layers,
+         "land-cancel": cmd_land_cancel, "wo-retire": cmd_wo_retire, "wo-hold": cmd_wo_hold, "folder-remove": cmd_folder_remove,
+         "folder-widen": cmd_folder_widen, "jj-config": cmd_jj_config,
+         "set": cmd_set, "join": cmd_join, "zit": cmd_zit, "squash": cmd_squash, "squash-withdraw": cmd_squash_withdraw, "show": cmd_show, "approve": cmd_approve,
+         "fix-folder": cmd_fix_folder,
+         "send-back": cmd_send_back,
+         "would-merge": cmd_would_merge, "land-change": cmd_land_change, "land-verdict": cmd_land_verdict,
+         "g7-run": cmd_g7_run,
+         "revert": cmd_revert, "install-hook": cmd_install_hook, "accept-positions": cmd_accept_positions,
+         "keep-sync": cmd_keep_sync,
+         "alpha-install": cmd_alpha_install,
+         "alpha-bisect": cmd_alpha_bisect, "host-reserve": cmd_host_reserve, "host-release": cmd_host_release,
+         "validate-run": cmd_validate_run, "promote": cmd_promote, "migrate": cmd_migrate, "service": cmd_service,
+         "validate-suite": cmd_validate_suite, "migrate-v54": cmd_migrate_v54}[a.cmd](team, a)
+    finally:
+        if previous is None:
+            os.environ.pop("CODETEAM_MANIFEST", None)
+        else:
+            os.environ["CODETEAM_MANIFEST"] = previous

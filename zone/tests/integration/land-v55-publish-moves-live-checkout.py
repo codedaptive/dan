@@ -4,6 +4,7 @@ import os
 from pathlib import Path
 import signal
 import subprocess
+import sys
 from unittest.mock import Mock
 
 import pytest
@@ -98,3 +99,7 @@ def test_publish_moves_live_checkout_and_restarts_only_when_loop_code_changed(tm
         else:
             assert starts == [([str(program), "ensure-loop", str(team.manifest)], new)]
             cl.os.kill.assert_called_once_with(123, signal.SIGTERM)
+
+
+if __name__ == "__main__":
+    sys.exit(pytest.main([__file__, "-q"]))

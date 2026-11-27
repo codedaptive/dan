@@ -1734,9 +1734,10 @@ def host_reserving(tmp_path, monkeypatch):
 def batch_record_teams(tmp_path, monkeypatch, land):
     """Two real teams share a queue; queue_batch stays admitted behind the real itest lock.
 
-    Only the producer/admission/queue-reader interface runs. The child restores SIGINT
-    handling so it unwinds before lock release even under Stage 6's ignored SIGINT;
-    a cleanup timeout kills and reaps it before the lock is released.
+    Only the producer/admission/queue-reader interface runs. Cleanup stops the child with
+    SIGINT; the child restores SIGINT handling so it unwinds before lock release even if it
+    inherits SIGINT ignored. On a cleanup timeout it is killed and reaped before the lock is
+    released.
     """
     import signal
 
@@ -1779,14 +1780,9 @@ def batch_record_teams(tmp_path, monkeypatch, land):
             return tuple(land.queue_rows(team, rows)[0][1]["text"] for team, rows in zip(teams, queued))
 
         with land.itest_lock(teams[0].dir):
-            # Stage 6's background shell ignores SIGINT; cover that inheritance in every run.
-            previous = signal.signal(signal.SIGINT, signal.SIG_IGN)
-            try:
-                child = subprocess.Popen([sys.executable, "-I", str(driver), str(ROOT / "bin/codeteam-land"),
-                                          str(teams[0].manifest)], cwd=root, env=env,
-                                         stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
-            finally:
-                signal.signal(signal.SIGINT, previous)
+            child = subprocess.Popen([sys.executable, "-I", str(driver), str(ROOT / "bin/codeteam-land"),
+                                      str(teams[0].manifest)], cwd=root, env=env,
+                                     stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
             try:
                 deadline = time.monotonic() + 30  # Deadlock guard, not an elapsed-time assertion.
                 while True:

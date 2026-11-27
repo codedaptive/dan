@@ -108,9 +108,8 @@ def test_remote_check_uses_distinct_log_before_suite():
     live = [line.strip() for line in cl.REMOTE_CHECK.splitlines() if line.strip() and not line.strip().startswith('#')]
     assignments = [i for i, line in enumerate(live) if line.startswith('log=')]
     assert [live[i] for i in assignments] == ['log="$HOME/land-check-logs/${LAND_LOG:-$h}.log"']
-    suite = next(i for i, line in enumerate(live) if line.startswith('sh -c "$suite"'))
+    suite = next(i for i, line in enumerate(live) if 'sh -c "$suite" > "$log" 2>&1' in line)
     assert assignments[0] < suite
-    assert live[suite].startswith('sh -c "$suite" > "$log" 2>&1')
     assert not any('$h.log' in line for line in live)
 
 

@@ -45,7 +45,7 @@ def write_record(folder, name, key, seconds, **extra):
 
 def records(folder, app, web, **extra):
     write_record(folder, "app", "app integration", app, **extra)
-    write_record(folder, "web", "one web CLASS=land", web, **extra)
+    write_record(folder, "web", "one web CLASS=land", web, time="2026-01-01T13:10:00+00:00", **extra)
 
 
 def log_rows(team):
@@ -53,15 +53,55 @@ def log_rows(team):
     return [json.loads(line) for line in path.read_text().splitlines()] if path.exists() else []
 
 
-def test_over_limit_opens_followup_and_notifies(landing):
+@pytest.mark.parametrize("test_records, expected", [
+    pytest.param(
+        [("app", "app integration", 800, {}),
+         ("web", "one web CLASS=land", 600, {"time": "2026-01-01T13:08:00+00:00"})],
+        {"total_s": 1080, "limit_s": 900,
+         "steps": [{"step": "tests app (app)", "run_s": 800, "queued_s": 0},
+                   {"step": "tests web (web)", "run_s": 600, "queued_s": 0}]},
+        id="overlapping-wall-time",
+    ),
+    pytest.param(
+        [("app", "app integration", 1200, {"build_seconds": 250})],
+        {"total_s": 950, "limit_s": 900,
+         "steps": [{"step": "tests app (app)", "run_s": 950, "queued_s": 0, "build_s": 250}]},
+        id="exclude-build-time",
+    ),
+])
+def test_slow_flag_wall_and_build(landing, test_records, expected):
     team, rec, folder = landing
+    for name, key, seconds, extra in test_records:
+        write_record(folder, name, key, seconds, **extra)
+    cl.g7_slow_tests(team, folder, rec)
+    assert log_rows(team)[0]["slow_tests"] == expected
+
+
+@pytest.mark.parametrize("batch, expected_g7, expected_commit, expected_from, single_zone", [
+    pytest.param(None, "change", "commit123456",
+                 {"wo": "zone/app", "stage": "G7", "commit": "commit123456"}, "app", id="single"),
+    pytest.param(
+        {"batch": [{"change_id": "change-a", "commit": "commit-a", "zone": "app",
+                    "position": "position-a", "changed": ["app/a.py"]},
+                   {"change_id": "change-b", "commit": "commit-b", "zone": "web",
+                    "position": "position-b", "changed": ["web/b.py"]}],
+         "position": "batch-position", "base": "base", "changed": ["app/a.py", "web/b.py"],
+         "time": "2026-01-01T12:00:00+00:00"},
+        "change-a, change-b", "batch-position",
+        {"wo": "zone/app, zone/web", "stage": "G7", "commit": "batch-position"}, None, id="batch"),
+])
+def test_over_limit_names_landing_and_opens_followup(landing, batch, expected_g7, expected_commit,
+                                                       expected_from, single_zone):
+    team, rec, folder = landing
+    if batch is not None:
+        rec = {**batch, "g7": rec["g7"]}
     records(folder, 600, 360)
     cl.g7_slow_tests(team, folder, rec)
 
     rows = log_rows(team)
     assert len(rows) == 1
-    assert rows[0]["g7"] == "change"
-    assert rows[0]["commit"] == "commit123456"
+    assert rows[0]["g7"] == expected_g7
+    assert rows[0]["commit"] == expected_commit
     assert rows[0]["slow_tests"] == {
         "total_s": 960, "limit_s": 900,
         "steps": [{"step": "tests app (app)", "run_s": 600, "queued_s": 0},
@@ -69,16 +109,17 @@ def test_over_limit_opens_followup_and_notifies(landing):
     }
     followups = json.loads((team.dir / "slow-tests.json").read_text())
     assert len(followups) == 1
-    assert followups[0]["id"] == "slow#1"
-    assert followups[0]["zone"] == "app"
-    assert followups[0]["state"] == "open"
-    assert followups[0]["from"] == {"wo": "zone/app", "stage": "G7", "commit": "commit123456"}
-    assert team.notify.call_count == 2
-    request, note = [call.args for call in team.notify.call_args_list]
-    assert request[:2] == ("Coord-app", "REQUEST")
-    assert request[2].startswith("SLOW TESTS FOLLOW-UP slow#1")
-    assert "next squash" in request[2]
-    assert note[:2] == ("Orc-test", "NOTE")
+    assert followups[0]["from"] == expected_from
+    if single_zone is not None:
+        assert followups[0]["id"] == "slow#1"
+        assert followups[0]["zone"] == single_zone
+        assert followups[0]["state"] == "open"
+        assert team.notify.call_count == 2
+        request, note = [call.args for call in team.notify.call_args_list]
+        assert request[:2] == ("Coord-app", "REQUEST")
+        assert request[2].startswith("SLOW TESTS FOLLOW-UP slow#1")
+        assert "next squash" in request[2]
+        assert note[:2] == ("Orc-test", "NOTE")
 
 
 if __name__ == "__main__":

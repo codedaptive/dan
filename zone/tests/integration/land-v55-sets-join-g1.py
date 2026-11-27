@@ -1,4 +1,4 @@
-"""Set-member joins wait for G1 on the partner merge."""
+"""Set-member joins across partner merges and zone squashes."""
 import importlib
 
 import pytest
@@ -6,6 +6,7 @@ import pytest
 sets_setup = importlib.import_module("land-v55-sets-setup")
 repository_seed = sets_setup.repository_seed
 sandbox = sets_setup.sandbox
+g4_sandbox = sets_setup.g4_sandbox
 pytestmark = sets_setup.pytestmark
 set_with_lib_change = sets_setup.set_with_lib_change
 shared_partner_commit = sets_setup.shared_partner_commit
@@ -102,6 +103,75 @@ def test_join_judges_each_partner_delta(sandbox):
     assert box.jj("file", "show", "-r", "zone/app", "app/a.txt").stdout == "application change\n"
 
 
+@pytest.mark.parametrize("action, edit", [
+    ("join", "none"),
+    ("join", "unstaged"),
+    ("join", "staged"),
+    ("folder-remove", "unstaged"),
+    ("join", "own-staged-snapshotted"),
+    ("join", "both-staged-snapshotted"),
+    ("folder-remove", "both-staged-snapshotted"),
+    ("join", "unicode-staged-snapshotted"),
+], ids=["clean-join", "join-unstaged-edit", "join-staged-edit", "remove-unstaged-edit",
+        "join-own-staged-snapshotted", "join-both-staged-snapshotted", "remove-both-staged-snapshotted",
+        "join-unicode-staged-snapshotted"])
+def test_join_with_both_sides_changed_shared_path(sandbox, action, edit):
+    box = sandbox
+    shared = "line\u2028sep.txt" if edit == "unicode-staged-snapshotted" else "README.md"
+    if shared != "README.md":
+        box.manifest.write_text(box.manifest.read_text().replace(
+            'root_files = ["README.md"]', f'root_files = ["README.md", "{shared}"]',
+        ))
+    initial = box.cut("initial")
+    (initial / shared).write_text("first\n2\n3\n4\n5\nlast\n")
+    box.jj("commit", "-m", "shared base", cwd=initial)
+    box.land("join", "initial")
+    box.jj("bookmark", "set", "zone/lib", "-r", "zone/app")
+    box.land("wo-cut", "lib", "lib-change")
+    lib_tree = box.team / "wo/lib/lib-change"
+    (lib_tree / shared).write_text("partner\n2\n3\n4\n5\nlast\n")
+    box.jj("commit", "-m", "partner change", cwd=lib_tree)
+    box.land("join", "lib-change")
+    box.land("set", "S", "lib:wl", "app:wa")
+    tree = box.cut("wa")
+    app = box.commit_id("zone/app")
+    (tree / shared).write_text("first\n2\n3\n4\n5\nmember\n")
+    (tree / "app/a.txt").write_text("member only\n")
+    box.jj("commit", "-m", "member change", cwd=tree)
+    moved = box.land("join", "wa", expected=3)
+    assert moved.returncode == 3
+    assert moved.stdout.startswith("moved wa:")
+    assert box.commit_id("zone/app") == app
+    assert box.jj("diff", "-r", "@", "--name-only", cwd=tree).stdout == ""
+    assert len(box.jj("log", "--no-graph", "-r", "parents(@)", "-T", 'commit_id ++ "\\n"',
+                      cwd=tree).stdout.splitlines()) == 2
+    assert (tree / shared).read_text() == "partner\n2\n3\n4\n5\nmember\n"
+
+    if edit != "none":
+        if edit == "own-staged-snapshotted":
+            (tree / "app/a.txt").write_text("own staged edit\n")
+            box.git("add", "app/a.txt", cwd=tree)
+            box.jj("status", cwd=tree)
+        else:
+            (tree / shared).write_text("hand edit\n")
+            if edit in ("staged", "both-staged-snapshotted", "unicode-staged-snapshotted"):
+                box.git("add", shared, cwd=tree)
+            if edit in ("both-staged-snapshotted", "unicode-staged-snapshotted"):
+                box.jj("status", cwd=tree)
+        refused = box.land(action, "wa", expected=5)
+        assert refused.returncode == 5
+        assert "uncommitted changes" in refused.stderr
+        assert box.commit_id("zone/app") == app
+        assert tree.exists()
+        return
+
+    joined = box.land("join", "wa")
+    assert joined.returncode == 0
+    assert joined.stdout == "joined wa: zone/app\n"
+    assert box.jj("file", "show", "-r", "zone/app", "README.md").stdout == "first\n2\n3\n4\n5\nmember\n"
+    assert box.jj("file", "show", "-r", "zone/lib", "README.md").stdout == "partner\n2\n3\n4\n5\nlast\n"
+
+
 @pytest.mark.parametrize("cut_before_set", [False, True], ids=["member-cut-in-set", "restamped-plain-folder"])
 def test_join_with_duplicate_partner_commits(shared_partner_commit, cut_before_set):
     box, app, lib = shared_partner_commit
@@ -123,6 +193,50 @@ def test_join_with_duplicate_partner_commits(shared_partner_commit, cut_before_s
     assert box.commit_id("zone/app") != app
     assert box.jj("file", "show", "-r", "zone/app", "app/a.txt").stdout == "application change\n"
     assert box.jj("log", "--no-graph", "-r", f"{lib} & ::zone/app", "-T", "commit_id").stdout == ""
+
+
+def test_set_member_joins_after_two_squashes(g4_sandbox):
+    box = g4_sandbox
+    tree = box.cut("late-member")
+    assert box.record("late-member")["v55_set"] == "S"
+    parents = box.jj("log", "--no-graph", "-r", "@", "-T",
+                     'parents.map(|c| c.commit_id()).join(" ")', cwd=tree).stdout.split()
+    assert parents == [box.commit_id("zone/app"), box.commit_id("zone/lib")]
+
+    box.land("zit", "app")
+    _, app_change, app_squash = box.land("squash", "app", "-m", "first app squash").stdout.split()
+    box.land("zit", "lib")
+    _, lib_change, lib_squash = box.land("squash", "lib", "-m", "lib squash").stdout.split()
+    box.land("approve", app_change, app_squash)
+    box.land("approve", lib_change, lib_squash)
+    box.land("land-change", "--all")
+    box.land("land-verdict", "pass")
+    assert box.record("late-member")["v55_set"] == "S"
+
+    later = box.cut("later")
+    (later / "app/b.txt").write_text("second squash work\n")
+    box.jj("commit", "-m", "second squash work", cwd=later)
+    box.land("join", "later")
+    box.land("zit", "app")
+    box.land("squash", "app", "-m", "second app squash")
+    squash = box.commit_id("zone/app")
+
+    (tree / "app/member.txt").write_text("member work\n")
+    box.jj("commit", "-m", "member work", cwd=tree)
+    moved = box.land("join", "late-member", expected=3)
+    assert moved.stdout.startswith("moved late-member:")
+    joined = box.land("join", "late-member")
+    assert joined.stdout == "joined late-member: zone/app\n"
+
+    member_commits = box.jj("log", "--no-graph", "-r", f"{squash}..zone/app", "-T",
+                            'commit_id ++ "\\n"').stdout.splitlines()
+    assert len(member_commits) == 1
+    assert box.jj("diff", "-r", member_commits[0], "--name-only").stdout == "app/member.txt\n"
+    for path, content in [("app/member.txt", "member work\n"), ("app/a.txt", "app change\n"),
+                          ("app/b.txt", "second squash work\n")]:
+        assert box.jj("file", "show", "-r", "zone/app", path).stdout == content
+    for revset in ("divergent()", "::zone/app & conflicts()"):
+        assert box.jj("log", "--no-graph", "-r", revset, "-T", "commit_id").stdout == ""
 
 
 if __name__ == "__main__":

@@ -12,7 +12,7 @@ def cmd_land_change(team, a):
     A landing waits in LANDING_FILE for land-verdict (G7), with the integration test commands G7 runs printed and kept
     in its record under "g7" (g7_commands), except a comment-only squash (comment_only_squash, §8 step 5): its
     record says so and it is published at once without G7, with land-verdict pass's exit codes: 3 the
-    publish refused, 1 a publish failure, which leaves the record waiting for `land-verdict <change> pass`
+    publish refused (base moved, or a member sent back or withdrawn after it landed), 1 a publish failure, which leaves the record waiting for `land-verdict <change> pass`
     (wait_for_verdict does this last step).
 
     With no change, or --all, the batch form (SPEC v5.5 §8): every approved squash out (batch_queue) lands in approval
