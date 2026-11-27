@@ -85,8 +85,9 @@ def runner_line(words, envs):
     same way, or else the options of a `time` (_time_rest). None when words[0] is no
     runner, or a find (or its rest) runs no command.
     Limits (Orc ruling #16236, fact 2035241d): code in another language is not judged (python -c, perl -e,
-    node -e, awk system(), osascript, vi -c, gdb -ex), nor are the contents of script files (sh do.sh, source x, . x,
-    make -f)."""
+    node -e, osascript, vi -c, gdb -ex), nor are the contents of script files (sh do.sh, source x, . x, make -f,
+    awk -f, --file, -E, --exec, -W file=, -W exec=); awk's words are read by awk_program,
+    which refuses its code loads (-i, -l, @load)."""
     base = os.path.basename(words[0])
     if words[0].startswith("-") or base == "find":
         commands = find_commands(words[1:] if base == "find" else words, envs)

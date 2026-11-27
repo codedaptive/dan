@@ -106,8 +106,9 @@ def strip_prefix(words):
     other shells, su, setsid, script, xcrun, ...) put the line they run under " split" and return no words, so a `cd` in it moves nothing outside that line; one that runs no
     command puts an empty line there. Not after an env -S line, whose words after it are that line's arguments.
     Limits (Orc ruling #16236, fact 2035241d): code in another language is not judged (python -c, perl -e,
-    node -e, awk system(), osascript, vi -c, gdb -ex), nor are the contents of script files (sh do.sh, source x, . x,
-    make -f)."""
+    node -e, osascript, vi -c, gdb -ex), nor are the contents of script files (sh do.sh, source x, . x, make -f,
+    awk -f, --file, -E, --exec, -W file=, -W exec=); awk's words are read by awk_program,
+    which refuses its code loads (-i, -l, @load)."""
     envs, i = {}, 0
     while i < len(words):
         w = words[i]
