@@ -191,7 +191,7 @@ rule-file row, so findings-count counts them with the reviewers'. The
 tool-check command (cmd_tool_check), the command a team's ZONE_CHECK_CMD can call for the check slot, runs tm at the
 git top (tm_check_run), or, when [land] check_command is set, that argv with {base} replaced by tool_check_base's
 commit, at the top with no paths (check_command_run), and hands a report of exit 1, 4 or 6 to record_tool_findings
-under tool_check_key's key. The rule file is [land] check_rules (default temperare.toml), and tm's --base is
+under tool_check_key's key. The rule file is [land] check_rules (default tao.toml), and tm's --base is
 tool_check_base's commit; with check_command, check_rules is only the rule file named in the record and on
 covers_nothing lines. Before it runs, the [land] root_files the top lacks (missing_root_files, which zit_passes
 shares) are printed, and under tm a rule file missing at the top means the check could not run. The findings

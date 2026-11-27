@@ -44,7 +44,7 @@ def test_tool_check_command(tmp_path, monkeypatch, capsys, mr_sandbox, case, cod
     manifest.write_text(f'repo = {json.dumps(str(repo))}\nworktree_root = {json.dumps(str(tmp_path / "team"))}\n'
                         '[[lanes]]\nname = "pkg"\npath = "pkg"\n[land]\nv55 = true\n')
     team = cl.Team(manifest)
-    rules = "tools/temperare/temperare.toml"
+    rules = "tools/temperare/tao.toml"
     team.cfg["check_rules"] = rules
     (team.dir / "wo" / "W.json").write_text(json.dumps({"wo": "W", "tree": str(repo), "zone_boundary": "base-sha"}))
     marker = tmp_path / "invoked.json"
@@ -101,9 +101,9 @@ sys.exit({code})
             rows = json.loads((team.dir / "findings" / "W.json").read_text())
             assert [(row["id"], row["where"]) for row in rows] == [("W#1", "pkg/a.py:3")]
         elif case == "uncovered":
-            assert output.splitlines()[0] == "tools/temperare/temperare.toml Reason: empty covers nothing (rule-file)"
+            assert output.splitlines()[0] == "tools/temperare/tao.toml Reason: empty covers nothing (rule-file)"
             rows = json.loads((team.dir / "findings" / "W.json").read_text())
-            assert [(row["id"], row["where"]) for row in rows] == [("W#1", "tools/temperare/temperare.toml")]
+            assert [(row["id"], row["where"]) for row in rows] == [("W#1", "tools/temperare/tao.toml")]
         elif case == "security":
             assert output.startswith("tool-check: passes with security findings only")
         else:

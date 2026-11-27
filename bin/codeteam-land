@@ -15,7 +15,8 @@ agents that run this checkout's build queue on the queue's folder, not a fixed l
 
   codeteam-land MANIFEST wo-cut ZONE WO          a work order tree from integration's tip (git; warm build clone)
                [--paths P ...]               under [land] v55: a jj request folder from the zone's folder instead,
-                                             holding P plus the zone's deps' paths, [land] root_files, the
+                                             holding P plus the zone's owned test paths (its owns entries with a
+                                             `tests` path part), the zone's deps' paths, [land] root_files, the
                                              conftest.py files above them and the repo-local files their tests
                                              load (default: the zone folder's paths; orc: the whole tree); a landing set's
                                              member is cut on a merge of its zone with each partner zone, holding
@@ -28,9 +29,10 @@ agents that run this checkout's build queue on the queue's folder, not a fixed l
                                              wait for Mortar G6/G7)
   codeteam-land MANIFEST folder-remove WO [--force]   [land] v55: remove a request folder and retire its record
   codeteam-land MANIFEST fix-folder CHANGE   [land] v55: Kong's fix folder on the change's current commit
-  codeteam-land MANIFEST folder-widen WO --tree PATH   [land] v55: add to WO's request folder at PATH the root_files
-                                             and deps entries added since its cut, the conftest.py files above
-                                             its paths and the repo-local files its tests load; when it adds
+  codeteam-land MANIFEST folder-widen WO --tree PATH   [land] v55: add to WO's request folder at PATH the zone's
+                                             owned test paths, the root_files and deps entries added since its
+                                             cut, the conftest.py files above its paths and the repo-local files
+                                             its tests load; when it adds
                                              none it prints `<WO>: nothing to widen: checked N paths` (quiet for
                                              a non-v55 team or a WO with no record; exit 2: WO has no request
                                              folder or PATH is not it)
@@ -199,6 +201,7 @@ from itertools import count
 HERE = Path(__file__).resolve().parent
 # Prefer this checkout's shared module over one in the working directory.
 sys.path.insert(0, str(HERE.parent / "share"))
+import codeteam_buildq_labels
 import codeteam_jj
 import codeteam_launchd
 import codeteam_program_modules

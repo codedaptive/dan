@@ -3,8 +3,8 @@ def buildq_restart_step(team: Team, qdir: Path | None = None, kickstart: Callabl
                         agents: Path | None = None) -> bool:
     """Restart the build queue at once if a restart is requested: its runner adopts running jobs, so nothing waits
     (D584). The runners restarted are the installed launchd agents in agents that run this checkout's build queue on
-    qdir (buildq_labels); one on another queue is left running. One NOTE to the orchestrator says how it went; the
-    request is removed either way."""
+    qdir (codeteam_buildq_labels.buildq_labels); one on another queue is left running. One NOTE to the orchestrator
+    says how it went; the request is removed either way."""
     qdir = qdir if qdir is not None else buildq_dir()
     agents = agents if agents is not None else Path.home() / "Library" / "LaunchAgents"
     if not (qdir.parent / "restart" / "buildq.json").exists():
@@ -23,7 +23,7 @@ def buildq_restart_step(team: Team, qdir: Path | None = None, kickstart: Callabl
 
 def _kickstart_labels(team: Team, qdir: Path, agents: Path, kickstart: Callable | None, tip: str) -> str:
     """Kickstart each build-queue label for qdir and say how it went."""
-    labels = buildq_labels(qdir, agents)
+    labels = codeteam_buildq_labels.buildq_labels(HERE.parent, qdir, agents)
     if not labels:
         return (f"No installed plist in {agents} runs this checkout's build queue for {qdir}; "
                 f"restart it by hand for {tip}")

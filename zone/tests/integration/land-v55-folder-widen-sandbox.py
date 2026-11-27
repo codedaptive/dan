@@ -34,7 +34,7 @@ def sandbox(tmp_path, monkeypatch):
     git("config", "user.name", "Fixture")
     git("config", "user.email", "fixture@local")
     git("config", "commit.gpgSign", "false")
-    for name in ("app/a.txt", "app/b.txt", "lib/l.txt", "gen/out.json", "README.md", "temperare.toml"):
+    for name in ("app/a.txt", "app/b.txt", "lib/l.txt", "gen/out.json", "README.md", "tao.toml"):
         path = repo / name
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(name + "\n")

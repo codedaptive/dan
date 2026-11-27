@@ -78,7 +78,7 @@ def test_folder_widen_refuses_other_tree(setup, capsys, case):
 
 
 @pytest.mark.parametrize("tree, added, output", [
-    pytest.param("other/../request", ("temperare.toml", "dep"), "w: folder widened: temperare.toml, dep\n", id="added"),
+    pytest.param("other/../request", ("tao.toml", "dep"), "w: folder widened: tao.toml, dep\n", id="added"),
     pytest.param("request", (), "w: nothing to widen: checked 1 paths", id="no-added-paths"),
 ])
 def test_matching_tree_widens(setup, capsys, tree, added, output):
