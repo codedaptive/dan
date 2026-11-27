@@ -1,5 +1,5 @@
-"""Idle refresh (Bob, 2026-11-09): an idle session with a big context gets /refocus, /prepare-for-compact, /compact
-and /recover-from-compact while its 1-hour cache is still warm."""
+"""Runtime.refresh_idle: when an idle session is refreshed, the four commands queue in order, and a missing
+command queues none and is logged once."""
 import datetime as dt
 import json
 import sys
@@ -30,15 +30,23 @@ class Store:
 
 
 class RefreshHarness:
-    def __init__(self, tmp):
+    def __init__(self, tmp, monkeypatch):
         self.tmp = tmp
+        monkeypatch.setenv("HOME", str(tmp / "home"))
+        cwd = tmp / "proj"
+        for name in ("skills/refocus/SKILL.md", "commands/prepare-for-compact.md",
+                     "commands/recover-from-compact.md"):
+            path = cwd / ".claude" / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text("")
         self.rt = object.__new__(scheduler.Runtime)
         self.rt.team = SimpleNamespace(cfg={})
         self.rt.store = Store()
-        self.rt.log = lambda *a: None
+        self.logs = []
+        self.rt.log = self.logs.append
         self.paths = {}
         self.rt.transcript = lambda rec: self.paths.get(rec.get("sid"))
-        self.sessions = {"Coord-A": SimpleNamespace(key="Coord-A", display="Coord-A")}
+        self.sessions = {"Coord-A": SimpleNamespace(key="Coord-A", display="Coord-A", cwd=cwd)}
         self.st = {"Coord-A": {"sid": "a"}}
 
     def transcript(self, idle_min, ctx, prompt_min=None):
@@ -73,8 +81,8 @@ class RefreshHarness:
     pytest.param(52, 300_000, "idle", {}, (), {}, {}, {"refresh_min_tokens": 400_000}, [], id="minimum-setting"),
     pytest.param(52, 300_000, "idle", {}, (), {}, {}, {}, ["Coord-A"], id="queues-in-order"),
 ])
-def test_refresh_idle(tmp_path, idle_min, ctx, status, pending, held, state, held_mail, cfg, expected):
-    harness = RefreshHarness(tmp_path)
+def test_refresh_idle(tmp_path, monkeypatch, idle_min, ctx, status, pending, held, state, held_mail, cfg, expected):
+    harness = RefreshHarness(tmp_path, monkeypatch)
     harness.transcript(idle_min, ctx)
     harness.st["Coord-A"].update(state)
     harness.rt.store.held.update(held_mail)
@@ -86,8 +94,35 @@ def test_refresh_idle(tmp_path, idle_min, ctx, status, pending, held, state, hel
         assert all(k == scheduler.runtime_refresh_idle.RUNTIME for _, k, _ in harness.rt.store.added)
 
 
-def test_refresh_idle_once_per_stretch(tmp_path):
-    harness = RefreshHarness(tmp_path)
+def test_refresh_idle_home_commands(tmp_path, monkeypatch):
+    harness = RefreshHarness(tmp_path, monkeypatch)
+    harness.transcript(52, 300_000)
+    for name in ("commands/prepare-for-compact.md", "skills/refocus/SKILL.md"):
+        home = tmp_path / "home/.claude" / name
+        home.parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / "proj/.claude" / name).rename(home)
+    assert harness.run() == ["Coord-A"]
+    assert [b.split()[0] for _, _, b in harness.rt.store.added] == [
+        "/refocus", "/prepare-for-compact", "/compact", "/recover-from-compact"]
+
+
+def test_refresh_idle_missing_command(tmp_path, monkeypatch):
+    harness = RefreshHarness(tmp_path, monkeypatch)
+    harness.transcript(52, 300_000)
+    (tmp_path / "proj/.claude/commands/prepare-for-compact.md").unlink()
+    assert harness.run() == []
+    assert harness.rt.store.added == []
+    assert "refreshed_at" not in harness.st["Coord-A"]
+    assert len(harness.logs) == 1
+    assert "Coord-A" in harness.logs[0] and "prepare-for-compact" in harness.logs[0]
+    assert harness.run() == []
+    assert harness.rt.store.added == []
+    assert "refreshed_at" not in harness.st["Coord-A"]
+    assert len(harness.logs) == 1
+
+
+def test_refresh_idle_once_per_stretch(tmp_path, monkeypatch):
+    harness = RefreshHarness(tmp_path, monkeypatch)
     harness.transcript(52, 300_000)
     harness.run()
     n = len(harness.rt.store.added)
