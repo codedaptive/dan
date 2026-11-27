@@ -15,7 +15,7 @@ def rework(repo, zone_folder, origin, zone, *, config, run=None, lock=None, mess
 
     On both paths the returned squash is written to the zone's commit record, under the lock; the S-2 record is never
     rewritten, because the loop reads its mtime as the time the squash was last touched. A jj fold first appends the
-    change IDs of the commits it folds to the zone's carried list (codeteam_jj_record_carried)."""
+    change and commit IDs of the commits it folds to the zone's carried list (codeteam_jj_record_carried)."""
     if not origin:
         raise ValueError("an origin revision is required")
     if not zone:
@@ -40,7 +40,7 @@ def rework(repo, zone_folder, origin, zone, *, config, run=None, lock=None, mess
         if folds:
             # Listed before the fold, so the zone's commits it carries into the squash are never unlisted.
             host._record_carried(repo, zone_folder, zone, host._log(
-                zone_folder, f"{squash_id}..{zone}", 'change_id ++ "\\n"', config, run).split(), config, run)
+                zone_folder, f"{squash_id}..{zone}", 'change_id ++ " " ++ commit_id ++ "\\n"', config, run), config, run)
             # The squash keeps its change ID, so the S-2 record stays right, and an unsaved edit in the folder is
             # kept (jj-land-publish-hand1.log:148-152, :177-180). With -u the squash keeps its own description
             # (jj 0.47.1).

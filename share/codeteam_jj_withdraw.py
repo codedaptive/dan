@@ -8,10 +8,11 @@ def withdraw(repo, zone_folder, origin, zone, *, config, run=None, lock=None, ke
     """Hand the squash's commit ID to `keep` (when given), then retire the squash's change ID by giving its commit a
     new one, so the squash is no longer out while its content, the zone bookmark and every descendant stay; put the
     folder's @ on a new change and clear the S-2 record and the commit record, leaving the carried list, whose
-    originals a later join still drops (settled S-25). Raises FoldersOpen while another folder's working copy sits on
-    the squash or its descendants, and Divergent when the squash's change has more than one visible commit, before
-    `keep` and any write. The returned Squash's `conflicted` is whether any
-    commit of `<origin>..<zone>`, the squash included, is conflicted.
+    originals a later join still drops by their recorded commit IDs or, for a change-ID-only line, by the walk
+    (settled S-25). Raises FoldersOpen while another folder's working copy sits on the squash or its descendants,
+    and Divergent when the squash's change has more than one visible commit, before `keep` and any write. The
+    returned Squash's `conflicted` is whether any commit of `<origin>..<zone>`, the squash included, is
+    conflicted.
 
     `keep` runs once, after the checks and before any write, so the squash's commit is kept before it is rewritten;
     an error it raises propagates with nothing written and the squash left in place.

@@ -93,6 +93,7 @@ def test_squash_jj(jj_case):
     folder = repo / "zone"
     answers[("log", "--no-graph", "-r", "origin..team/zone-a", "-T", 'commit_id ++ "\\n"')] = ("c0ffee\n", "")
     answers[("log", "--no-graph", "-r", "team/zone-a", "-T", 'commit_id ++ "\\n"')] = ("beef01\n", "")
+    answers[("log", "--no-graph", "-r", "origin..team/zone-a", "-T", 'change_id ++ " " ++ commit_id ++ "\\n"')] = ("original c1\n", "")
     answers[("new", "origin", "--no-edit", "-m", "squash")] = ("", "Created new commit wuoxstor 9c557ab6 (empty) squash\n")
     answers[("log", "--no-graph", "-r", "wuoxstor", "-T", 'change_id ++ " " ++ commit_id ++ " " ++ if(conflict, "conflicted", "clean") ++ "\\n"')] = ("wuoxstorqmysrksmzztlsyskztssszqq 9c557ab6 clean\n", "")
     assert layer.squash(repo, folder, "origin", "team/zone-a", "squash", config=config, run=run) == \
@@ -105,7 +106,7 @@ def test_squash_jj(jj_case):
         ("duplicate", "origin..team/zone-a", "--onto", "wuoxstor"),
         ("squash", "--from", "wuoxstor+::", "--into", "wuoxstor", "-u"),
         ("log", "--no-graph", "-r", "wuoxstor", "-T", 'change_id ++ " " ++ commit_id ++ " " ++ if(conflict, "conflicted", "clean") ++ "\\n"'),
-        ("log", "--no-graph", "-r", "origin..team/zone-a", "-T", 'change_id ++ "\\n"'),
+        ("log", "--no-graph", "-r", "origin..team/zone-a", "-T", 'change_id ++ " " ++ commit_id ++ "\\n"'),
         ("bookmark", "set", "team/zone-a", "-r", "wuoxstor", "--allow-backwards"), ("new", "wuoxstor"),
         ("abandon", "--retain-bookmarks", "(origin..beef01) ~ ::working_copies()")]]
 
@@ -113,12 +114,14 @@ def test_squash_jj(jj_case):
 @pytest.mark.parametrize("history,source", [("jj", None), ("absent", None), ("jj", "abc123")],
                          ids=["jj", "absent", "jj-source"])
 def test_join_jj(jj_case, history, source):
-    repo, config, calls, _, run = jj_case
+    repo, config, calls, answers, run = jj_case
     folder = repo / "request"
+    own = ("log", "--no-graph", "-r", "zone-a..@-", "-T", 'commit_id ++ "\\n"')
+    answers[own] = ("aabbcc\n", "")
     kwargs = {"source": source} if source else {}
     assert layer.join(repo, folder, "@-", "zone-a", config=config, run=run, **kwargs) == \
         layer.JoinResult("moved" if kwargs else "joined", {})
-    middle = [("rebase", "-s", "abc123", "-o", "zone-a")] if kwargs else [
+    middle = [("rebase", "-s", "abc123", "-o", "zone-a")] if kwargs else [own,
         ("log", "--no-graph", "-r", "@-..zone-a", "-T", 'commit_id ++ "\\n"'),
         ("evolog", "-r", "::zone-a ~ ::@-", "--no-graph", "-T", 'commit.commit_id() ++ "\\n"'),
         ("log", "--no-graph", "-r", "::zone-a ~ ::@-", "-T", 'commit_id ++ "\\n"')]

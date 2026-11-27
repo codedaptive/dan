@@ -2,7 +2,8 @@
 
 Rule 13: "A failure in a batch is sent back to the zone that owns the failing code, by file and line; the rest of
 the batch stands." So a batched recheck opens one finding per failing test, against the newest row of the batch whose
-landing reached the failing step's zone, else the newest row (codeteam_batch_owner), at the batch's M. A migration
+landing reached the failing step's zone, else the newest row (codeteam_batch_owner), at the batch's M; a compile
+step goes to its folder's owner, other steps keep that row's landed zone. A migration
 move row is rechecked alone and keeps its own owner: itself, under v54-move, in the failing test's validation zone.
 """
 

@@ -48,11 +48,12 @@ def _references(record: dict) -> list[str] | str:
         return [record["bookmark"], *parents]
     # After a join that leaves the request on the partner merge (status "joined" in bin/land_v55/set_join.py),
     # the bookmark is moved to the request's last commit, so it cannot bound the request.
-    # zone_boundary is land's boundary: written as base at cut; at each join bin/land_v55/zone_boundary.py
-    # keeps the recorded one when the zone commit is one of the request's own commits, or when the request has own
-    # commits and every one is already on the zone, and moves it to the zone commit otherwise (a request with no own
-    # commits included). Using the record's boundary as land does counts the
-    # commits land counts as own, plus the working copy; base stands in only when zone_boundary is absent.
+    # zone_boundary is land's boundary: written as base at cut; at each join bin/land_v55/zone_boundary.py moves it to
+    # the zone commit for a request never joined (no "joined" in its record), and for one joined before keeps the
+    # recorded one when the zone commit is one of the request's own commits, or when the request has own commits and
+    # every one is already on the zone, and moves it to the zone commit otherwise (a request with no own commits
+    # included). Using the record's boundary as land does counts the commits land counts as own, plus the working copy;
+    # base stands in only when zone_boundary is absent.
     # merge_parents[1:] are partner zones, never own; merge_parents[0] is left out: on a joined record it is the
     # request's own last commit or the zone commit (bin/land_v55/set_join.py), and the boundary bounds the request.
     key = "zone_boundary" if "zone_boundary" in record else "base"
