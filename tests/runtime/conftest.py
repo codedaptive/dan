@@ -491,7 +491,10 @@ def jj_calls():
     return lambda calls: [argv for argv in calls if len(argv) >= 3 and argv[-1] == "jj-config"]
 
 
-_GUARD_MODULES = ("lane_walls", "lane_own_owns", "zone_guard_own_name")
+# Top-level modules (lane_walls and lane_own_owns in share/, the rest in share/claude-hooks) the guard fixture drops
+# with the zone_guard package, so each test imports them fresh (strip_prefix and joined_line are top-level in hooks'
+# next version; this tree has neither at top level).
+_GUARD_MODULES = ("lane_walls", "lane_own_owns", "zone_guard_own_name", "strip_prefix", "joined_line")
 
 
 def _drop_guard_modules(drop):
