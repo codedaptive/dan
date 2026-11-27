@@ -25,10 +25,13 @@ Two causes, and neither is the tests getting slow in one go.
    slow-tests.json gives the second a `queued_s` equal to the first's run (468 s at aea9988564). R-26 counts the union
    of the steps' run times, so taking turns makes the count the sum: about 465 + 460 s, where the two side by side
    would count about 465 s. That alone takes each of the three flags over the limit. By the code at those commits
-   the runner should have run them side by side (section 2). The records can't say why it didn't: that is buildq's.
+   the runner should have run them side by side (section 2). The records can't say why it didn't. Buildq has since
+   checked (general.log, 11-26 23:20): every such pair has run side by side since runner pid 80105 started (11-25
+   09:05), and a runner older than 95acc231 is not the cause (see section 2).
 2. **The runtime step itself is load-stretched and growing.** Its CPU was 263-347 s; its run was 465-669 s at load
    73-102 on 18 CPUs. The same step ran in 218 s (CPU 162) at load 7.9 just after midnight (1a1089fbb1, 11-25 00:05).
-   Most of its pytest time is 26 zone guard ZIT files (1439 cases, each a fresh git repo plus a real hook subprocess)
+   Most of its pytest time is 27 zone guard ZIT files (26 in the durations record; test_zone_guard_own_name.py is
+   not among them) (1439 cases, each a fresh git repo plus a real hook subprocess)
    and one file that runs the real tests/run.sh three times (section 3).
 
 The codegraph-first cases are not part of it: about 1 s per run (section 4).
@@ -70,7 +73,10 @@ That fits the switch from side by side to turns after the runner restarted follo
 It also fits the turns lasting until the runner seen today (pid 80105, started 11-25 09:05). If that is the cause,
 the restart-on-promote (22bc9c12, codeteam-buildq names codeteam_job_port) did not happen for 95acc231. This is an
 inference: the job files for 11-24 were retired after 6 h (queue.toml `retention_hours`), and buildq.log is empty.
-It is buildq's to confirm.
+Buildq's check does not support it: general.log 10057 shows a restart for 95acc2312a at 11-23 14:34, the turns began
+at 14:42, and they went on through eight more restarts to 11-24 14:52. Which runner served land/itest then is not
+recorded; buildq's option 2 order records it from now on. Buildq also found that a v5.5 publish restarts no build-queue
+runner, and that the restart step names a launchd label that is not loaded; land has that order.
 
 slow#19 (zone orc, 11-24 19:53, steps 515 and 410 s, second queued 516 s) is the same pattern.
 
@@ -91,7 +97,7 @@ Pytest by file (setup and call, from `--durations=0`):
 
 | File | Cases | s | What costs |
 |---|---|---|---|
-| 26 test_zone_guard_* files together | 1439 | **145.8** | each case: a new tmp repo with `git init` and `git add` (function-scoped `guard` fixture), then `zone-guard.py pretool` as a real subprocess |
+| 26 test_zone_guard_* files together | 1439 | **145.8** | each case: a new tmp repo with `git init` and `git add`, built by each file's own fixtures (not tests/runtime/conftest.py's `guard` fixture), then `zone-guard.py pretool` as a real subprocess |
 | test_zone_guard_ref_wrappers.py | 216 | 21.7 | as above |
 | test_zone_guard_ref_moves.py | 178 | 21.4 | as above |
 | test_zone_guard_generated_writes.py | 29 | 17.2 | as above, plus 7.6 s setup |
@@ -137,7 +143,7 @@ They are not part of this time.
 |---|---|---|---|
 | 1 | Find why the runner ran land/itest's lane and repo steps in turns on 11-23 14:42 to 11-25 00:08. Check that the 11-25 09:05 runner runs them side by side, and that a promote changing share/codeteam_job_port.py restarts it | buildq | Each of the three batches counts about its longer step: 465, 498 and 669 s. All under 900 s. |
 | 2 | Keep the job files of land steps (or log the runner's start decision, with its reason, when a queued job waits) longer than 6 h | buildq | Lets the next report read the cause from a record. |
-| 3 | Zone guard ZITs: build the fixture repo once per module where the cases only read it (most are one `pretool` call on a fixed tree) | runtime, with hooks for what the hook needs | Removes the `git init`/`git add` from about 1400 cases. A guess, not measured: several tens of seconds idle, about twice that loaded. The hook subprocess stays; it is what makes them ZITs. |
+| 3 | Zone guard ZITs: build the fixture repo once per module where the cases only read it (most are one `pretool` call on a fixed tree) | hooks (it owns all 27 files, teams/codeteam-jj.toml:424, :427) | Removes the `git init`/`git add` from about 1400 cases. A guess, not measured: several tens of seconds idle, about twice that loaded. The hook subprocess stays; it is what makes them ZITs. |
 | 4 | Move cases that only judge a command string (wrapper lists, words) to in-process calls in the unit group, case by case, where they need no real git or file | hooks (the guard's ZUTs) | Takes them out of the integration step. Rule 11 decides per case. Not a blanket move. |
 | 5 | test_run_sh_real_selector.py: one real run.sh run for the shared and the concurrent cases, or move it to validation if it proves the shell suite, not runtime's interface | runtime | About 20-55 s idle, more under load. |
 | 6 | Nothing for the codegraph-first cases on time grounds | - | About 1-2.5 s. |
@@ -153,3 +159,13 @@ at 1176 s (land) and up to 1888 s (post) on 11-25, with CPU 466-472 s. At G4 the
 own when the machine is loaded. Options 3 to 5 are what lower it.
 
 Closes slow#18 when Orc lands it as docs/reports/slow-18.md with `--fixes slow#18`.
+
+## Outcome (Orc, 2026-11-26)
+- Options 1 and 2: buildq checked option 1 (section 2) and is doing option 2 itself, as a low-priority order. Land
+  makes a publish restart the build queue when it changes buildq code (publish-buildq-restart).
+- Option 3: hooks, order zone-guard-repo-once.
+- Option 5: closed with nothing to do. test_run_sh_real_selector.py already shares one module-scoped run.sh run across
+  8 of its 11 tests; the concurrency test needs its two live runs.
+- The run.sh gate in runtime's lane test line (teams/codeteam-jj.toml) now reads the group as zone-tool's test_group()
+  does (CODETEAM_TEST_GROUP, else GROUP, else unit, an empty value counting as unset), so a unit run no longer runs
+  tests/run.sh (section 4).
