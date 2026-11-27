@@ -69,8 +69,11 @@ modules it uses have their own unit tests in `tests/unit/` (`test_codeteam_job_t
 A settled job's empty `env` (D560): `tests/unit/test_codeteam_settled_env.py` (`settled_env`), `tests/unit/test_codeteam_clean_settled_env.py`
 (`clean_settled_env` on a scratch folder), `bin/buildq/runner/tests/test_buildq_settled_env.py` (`Runner.settle` and the runner's startup clean) and
 `zone/zone_tool/tests/unit/test_zone_tool_settled_env.py` (`update_job` settles) are pytest unit tests.
-`zone/zone_tool/tests/unit/test_buildq_launch.py` is a pytest unit test of both clients' exact kickstart command,
-the live-queue, other-queue and override branches, and the not-loaded and other-failure messages. Tests that start scratch
+`zone/zone_tool/tests/integration/test_zone_tool_buildq_launch.py` is a pytest integration test of zone-tool's
+`start_runner` that writes real launchd plists in a temporary agents folder and checks its exact kickstart command: the label from
+the first plist (name order) running the checkout's `bin/codeteam-buildq` on the queue, the no-job reason (no plist,
+another program, another queue), the override, and the not-loaded and other-failure messages;
+`bin/buildq/runner/tests/test_slot_start_runner.py` covers `codeteam-slot`'s. Tests that start scratch
 runners set `CODETEAM_BUILDQ_LAUNCH` to `zone/tests/fake-launchctl`, which receives the kickstart arguments and starts
 `$CODETEAM_BUILDQ` in the background (default `<repo>/bin/codeteam-buildq`), or exits 113 with `Could not find service`
 when it is not executable. Nothing on the queue path (the runner, `zone-tool job`, `codeteam-slot`) calls `tmutil`: every test that runs the runner, `zone-tool` or `codeteam-slot` puts a stub `tmutil` first on the

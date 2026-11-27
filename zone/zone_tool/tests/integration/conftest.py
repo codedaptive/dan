@@ -18,6 +18,34 @@ from types import SimpleNamespace
 
 import pytest
 
+import zone_tool.start_runner
+
+
+class OSProxy:
+    """os with uid 501 and every path accessible."""
+    def __getattr__(self, name):
+        return {"getuid": lambda: 501, "access": lambda *args: True}.get(name) or getattr(os, name)
+
+
+@pytest.fixture
+def launch(patch_zt, monkeypatch):
+    monkeypatch.delenv("CODETEAM_BUILDQ_LAUNCH", raising=False)
+    monkeypatch.delenv("CODETEAM_QUEUE_DIR", raising=False)
+    state = SimpleNamespace(calls=[], rc=0, stderr="", error=None)
+
+    def run(args, **kwargs):
+        state.calls.append((args, kwargs))
+        if state.error:
+            raise state.error
+        return subprocess.CompletedProcess(args, state.rc, "", state.stderr)
+
+    def no_popen(*args, **kwargs):
+        raise AssertionError("runner must not be spawned with Popen")
+
+    patch_zt("subprocess", SimpleNamespace(run=run, Popen=no_popen), modules=[zone_tool.start_runner])
+    patch_zt("os", OSProxy(), modules=[zone_tool.start_runner])
+    return state
+
 
 @pytest.fixture
 def target_check_repo(cli_repo, tmp_path, root):
