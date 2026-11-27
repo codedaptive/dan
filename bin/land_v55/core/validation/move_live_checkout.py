@@ -8,9 +8,10 @@ def move_live_checkout(team: Team, old: str | None, tip: str) -> None:
     touches build-queue code, with the changed build-queue files; both are owed when old is None (a first publish,
     nothing to diff) or the diff, or a program file restart_targets reads, cannot be read (it cannot tell). Its
     runners are not killed, since they restart themselves between jobs. A checkout with uncommitted changes (its git
-    status; a colocated jj checkout's git HEAD is @-, so @'s own changes show) other than unstaged smudged LFS files
-    (lfs_pointer_kept), which move with it and keep their content, stays where it is and restarts nothing: one NOTE
-    names each other changed path and what to do, with the loop and build-queue restarts it owes once moved. The base
+    status; a colocated jj checkout's git HEAD is @-, so @'s own changes show) other than unstaged LFS files that are
+    smudged or hold the committed pointer itself (lfs_pointer_kept), which move with it and keep their content, stays
+    where it is and restarts nothing: one NOTE names each other changed path and what to do, with the loop and
+    build-queue restarts it owes once moved. The base
     has already moved: a git status that fails (die's SystemExit, whose reason die has written to stderr) or a failed
     move, or a kept file's content not written back (OSError), is a NOTE and restarts nothing, and a restart or
     restart request that fails with OSError is a NOTE; none is raised past the publish."""
@@ -52,10 +53,10 @@ def move_live_checkout(team: Team, old: str | None, tip: str) -> None:
 
 
 def _move_live_checkout_error(team: Team, base: str, kept: dict[Path, str]) -> str:
-    """Move a clean checkout onto base; what went wrong, or "" once it moved. Each kept file (a smudged LFS file, to its
-    committed pointer text) holds that pointer during the move, so jj new's snapshot leaves @ empty rather than
-    recording the content in the @ it leaves, and gets its content back afterwards, whether or
-    not the move ran; an OSError writing it back is raised."""
+    """Move a clean checkout onto base; what went wrong, or "" once it moved. Each kept file (a smudged or
+    pointer-holding LFS file, to its committed pointer text) holds that pointer during the move, so jj new's snapshot
+    leaves @ empty rather than recording the content in the @ it leaves, and gets its content back afterwards,
+    whether or not the move ran; an OSError writing it back is raised."""
     saved = {}
     try:
         for file, pointer in kept.items():

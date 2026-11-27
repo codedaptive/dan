@@ -8,7 +8,7 @@ def entry_waits(team, entry: dict, running: set[str], ahead: int) -> dict:
     entries before it in take order."""
     hold = entry.get("hold")
     if isinstance(hold, dict):
-        return _waits(f"held by {hold['by']} {_stamp(hold['at'])}: {hold['because']}")
+        return _waits(f"held by {hold['by']} {hold_stamp(hold['at'])}: {hold['because']}")
     if hold:
         # A hold of True: a hold written without a reason, such as an entry held before holds carried one.
         return _waits("held, no reason recorded")
@@ -24,11 +24,6 @@ def entry_waits(team, entry: dict, running: set[str], ahead: int) -> dict:
 
 def _waits(text, asked=None, names=()):
     return {"text": text, "asked": asked, "names": list(names)}
-
-
-def _stamp(iso):
-    # The record's own UTC offset, as written: no conversion to this machine's zone.
-    return dt.datetime.fromisoformat(iso).strftime("%m-%d %H:%M")
 
 
 def _pending_review(team, wos):
@@ -52,4 +47,4 @@ def _pending_review(team, wos):
     since = f"{minutes} min" if minutes < 60 else f"{minutes // 60} h"
     owners = [f"{n}'s" for n in names]
     who = owners[0] if len(owners) == 1 else ", ".join(owners[:-1]) + " and " + owners[-1]
-    return _waits(f"{who} review, asked {_stamp(first)} ({since})", first, names)
+    return _waits(f"{who} review, asked {hold_stamp(first)} ({since})", first, names)

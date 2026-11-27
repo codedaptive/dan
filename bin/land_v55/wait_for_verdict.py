@@ -6,9 +6,11 @@ host: object  # bin/codeteam-land's namespace, set by land_v55.bind before this 
 def wait_for_verdict(team: Team, change: str | None, rec: dict, folder: Path, cfg: Path, step: str) -> None:
     """The landed record's last G6 step (SPEC v5.5 §8 step 5): a comment-only squash (comment_only_squash) is
     labelled no_build, saved in LANDING_FILE and published at once without G7 (publish_landing, or publish_batch for a
-    batch, under `step`); otherwise the G7 commands are printed and kept under "g7" (g7_commands) and the record waits
-    in LANDING_FILE for land-verdict. In a batch each comment-only member is labelled no_build and adds nothing to
-    G7's union: G7 runs over rec["changed"] less the files only comment-only members changed; a batch is published at
+    batch, under `step`); otherwise the [land.docs] after step is first run in the integration folder, its output left
+    in that folder's working copy for G7 with integration unmoved (rebuild_landed_docs; land-verdict restores it, all of @ if the
+    changed files could not be read, before it moves integration, drop_docs_rebuild), then the G7 commands are printed and kept under "g7"
+    (g7_commands) and the record waits in LANDING_FILE for land-verdict. In a batch each comment-only member is
+    labelled no_build and adds nothing to G7's union: G7 runs over rec["changed"] less the files only comment-only members changed; a batch is published at
     once only when every member is comment-only. A waiting batch prints one line naming its members. A publish here
     reports a jj or library failure as `<step> <change>: <error>` (`<step>: <error>` for a batch), exit 1 (jj_failures).
     A single landing sent back or withdrawn after it landed (unapproved_members) is refused, exit 3; a batch member so
@@ -25,6 +27,7 @@ def wait_for_verdict(team: Team, change: str | None, rec: dict, folder: Path, cf
             with host.jj_failures(what):
                 host.publish_landing(team, change, rec, folder, cfg, step)
         else:
+            host.rebuild_landed_docs(team, rec, folder, cfg)
             rec["g7"] = host.g7_commands(team, folder, rec["base"], rec["changed"])
             host.save_record(waiting, rec)
         return
@@ -43,6 +46,7 @@ def wait_for_verdict(team: Team, change: str | None, rec: dict, folder: Path, cf
             host.publish_batch(team, rec, folder, cfg, step)
         return
     tested = {path for member in built for path in member["changed"]}
+    host.rebuild_landed_docs(team, rec, folder, cfg)
     comment_only = {path for member in members if "no_build" in member for path in member["changed"]} - tested
     rec["g7"] = host.g7_commands(team, folder, rec["base"], [path for path in rec["changed"] if path not in comment_only])
     host.save_record(waiting, rec)

@@ -1,6 +1,7 @@
 import importlib
 import json
 import os
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
@@ -11,6 +12,10 @@ pytestmark = pytest.mark.skipif(
     os.environ.get("CODETEAM_TEST_GROUP", "unit") != "integration",
     reason="zone integration group only",
 )
+# send-back's unit fixture and args, as test_land_v55_send_back_history.py takes them: the real record readers.
+UNIT_TESTS = Path(__file__).resolve().parents[3] / "tests/unit/land-v55-send-back.py"
+send_back = setup.load_entry("sent_back_drop_send_back_tests", UNIT_TESTS, run=None)
+unit = send_back.unit
 
 
 @pytest.fixture
@@ -40,6 +45,18 @@ def test_sent_back_drop_keeps_earlier_round_open(record, monkeypatch):
     assert cl.sent_back_open(team, None) == [
         {"change_id": "abcdefghijklmnopqrstuvwxyzabcdef", "commit_id": "c1", "zone": "cli", "where": "a:1",
          "severity": 2, "what": "first", "time": "2026-11-14T09:00:00-06:00"}]
+
+
+def test_sent_back_again_keeps_dropped_round_closed(unit):
+    sc = send_back.cl
+    sc.cmd_send_back(unit.team, send_back.args())
+    sc.cmd_sent_back_drop(unit.team, SimpleNamespace(change="fullchange", reason="filed in error"))
+    unit.resolve.return_value = ("fullchange", "secondcommit")
+    sc.now.return_value = "second-time"
+    sc.cmd_send_back(unit.team, send_back.args([["c.py:7", "3", "third"]], commit="secondcommit"))
+    assert sc.sent_back_open(unit.team, None) == [
+        {"change_id": "fullchange", "commit_id": "secondcommit", "zone": "app", "where": "c.py:7", "severity": 3,
+         "what": "third", "time": "second-time"}]
 
 
 @pytest.mark.parametrize("reason", [[], ["--reason", ""], ["--reason", " \t"]], ids=["missing", "empty", "blank"])

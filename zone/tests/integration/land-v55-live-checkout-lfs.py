@@ -1,4 +1,4 @@
-"""Promotion preserves clean smudged LFS files and refuses other changes."""
+"""Promotion preserves clean LFS files (smudged or holding the pointer) and refuses other changes."""
 import importlib
 import os
 import sys
@@ -17,7 +17,10 @@ pytestmark = pytest.mark.skipif(os.environ.get("CODETEAM_TEST_GROUP", "unit") !=
 
 @pytest.mark.parametrize("promoted_checkout,content,moves,staged", [
     pytest.param("smudged-lfs", LFS_CONTENT, True, False, id="smudged-lfs"),
+    pytest.param("unsmudged-pointer", live.lfs_pointer(LFS_CONTENT).encode(), True, False, id="unsmudged-pointer"),
     pytest.param("lfs-content-differs", b"THE STORED OBJECT\n", False, False, id="lfs-content-differs"),
+    pytest.param("unsmudged-other-pointer", live.lfs_pointer(b"THE STORED OBJECT\n").encode(), False, False,
+                 id="unsmudged-other-pointer"),
     pytest.param("base-changes-pointer", LFS_CONTENT, False, False, id="base-changes-pointer"),
     pytest.param("staged-lfs", LFS_CONTENT, False, True, id="staged-lfs"),
 ], indirect=["promoted_checkout"])
@@ -31,6 +34,7 @@ def test_promote_lfs_checkout(promoted_checkout, content, moves, staged):
         "M  app/asset.bin" if staged else " M app/asset.bin"]
     if moves:
         case.jj("status")
+        assert setup.git(case.repo, "status", "--porcelain").stdout.splitlines() == [" M app/asset.bin"]
 
     case.cl.move_live_checkout(case.team, case.old, case.new)
 

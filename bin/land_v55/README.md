@@ -12,13 +12,15 @@ squash, squash-withdraw, show, approve, send-back, would-merge) do the request's
 land-change and land-verdict land, publish and move the zones in jj.
 
 A landing set (SPEC v5.5 §17) is for changes in several zones that compile only together. The set command names it
-in SETS_FILE: its members, one work order in each of two or more zones, in the order they land; a zone is in one set
-at a time, and zone_set gives the set holding a zone, with the zone's partners (the set's other member zones). A
+in SETS_FILE: its members, one work order in each of two or more zones, in the order they land, and each member
+zone's last squash at naming ("squashed"); a zone is in one set at a time, and zone_set gives the set holding a zone, with the zone's partners (the set's other member zones). A
 member's request folder is cut on a merge of its zone with each partner zone's newest commit, holding the partners'
 paths too (wo_cut_folder), and its record names the set, the partners and the merge's parents (merge_parents,
 set_member_keys), so the lead codes and runs G1 against the partners' changes while each of its commits holds only its
 own diff. A request cut before its set was named, or whose set has gained a member or lost a partner since, takes
-those keys from restamp_set_member, which set runs for each live request already cut in a member zone while the set is open (a publish by every member zone ends it, end_set) and join runs before set_join:
+those keys from restamp_set_member, which set runs for each live request already cut in a member zone while the set is open (it ends, end_set, once every member has published: a squash its request joined into, or a
+squash of its zone other than the one "squashed" names, so an older squash landing when the set was named does not
+end it) and join runs before set_join:
 merge_parents' first entry is the newest commit in the folder's ancestry that is in the zone's current history or the
 cut's, usually the zone commit the request is based on (the cut's base when the folder is gone), then each partner's
 commit the record already holds, else the partner zone's newest commit, and the folder's sparse set gains the
@@ -87,15 +89,21 @@ back when it owns a failure (as below), and otherwise publishes it as a pass doe
 did not pass). A
 publish tells the zones it reaches and moves every zone with a folder onto it (§9). It also moves the team's live
 checkout (its manifest repo) onto base (jj new, or git checkout --detach) when its working copy is clean; an unstaged
-smudged LFS file whose pointer the base keeps does not count and keeps its content; then
+LFS file, smudged or holding the committed pointer itself, whose pointer the base keeps does not count and keeps
+its content; then
 restarts the codeteam2 loops running from it when it holds v2/bin/codeteam2 and the publish's diff touches loop code,
 and, in codeteam's own checkout, requests the build queue's restart when the diff touches build-queue code
 (or on a first publish, with no old base, or when the diff or a program file cannot be read); a dirty checkout
 stays put and gets one NOTE naming the dirty paths and, when they would have restarted, the restarts it owes
 (move_live_checkout).
 land-change with no change, or
---all, lands a batch (§8): every approved squash out in approval order (batch_queue), each landed by land_batch, the
-landed ones waiting for one verdict (wait_for_verdict; a waiting record lists its members, landing_members). A batch
+--all, lands a batch (§8): every approved squash out in approval order (batch_queue; a squash held with land-hold CHANGE
+counts as unapproved until released, and queue lists it HELD), each landed by land_batch, the
+landed ones waiting for one verdict (wait_for_verdict; a waiting record lists its members, landing_members).
+Before a landing, one squash or a batch, waits for G7, the [land.docs] after step runs in the integration folder and
+its output stays in that folder's working copy, so G7 judges rebuilt generated docs while integration does not move
+(rebuild_landed_docs); land-verdict restores those files (the whole working copy when the changed files could not be read) before it moves integration (drop_docs_rebuild), and none of
+them is published. A batch
 fail (fail_batch) puts integration back on base (reset_batch), sends each failing member (failing_members) back to its
 zone, and lands the rest again and publishes them at once, with no second G7 (reland_rest). A G7 failure, of a batch or of one
 squash, goes first to the member whose zone is the failing path's specific_owner (SPEC v5.5 §8 step 3); when the path
@@ -106,7 +114,8 @@ finding for the failing test's fix_forward_owner, with one FIX-FORWARD REQUEST (
 nothing more while that finding is open (a failure naming no place, split off by placed_failures, is filed the same
 way to orc); a batch pass first reads each member's review again (unapproved_members: withdrawn, or sent back at its commit and not approved at it since), and a member found so leaves with its set partners, the rest landing again from G6 and publishing on their own (exit 3 when none is left), else moves base once and publishes each member (publish_batch); a single pass (publish_landing) refuses, exit 3, a change so found, with base unmoved and integration back on base. That one move of base also
 moves the team's live checkout (its manifest repo) onto base (jj new, or git checkout --detach) when its working copy is clean; an unstaged
-smudged LFS file whose pointer the base keeps does not count and keeps its content; restarts the codeteam2 loops running from it when it holds v2/bin/codeteam2 and the publish's diff
+LFS file, smudged or holding the committed pointer itself, whose pointer the base keeps does not count and keeps
+its content; restarts the codeteam2 loops running from it when it holds v2/bin/codeteam2 and the publish's diff
 touches loop code, and, in codeteam's own checkout, requests the build queue's restart when it touches build-queue code
 (or on a first publish, with no old base, or when the diff or a program file cannot be read),
 and otherwise sends one NOTE naming the dirty paths and any restart owed; each member's own publish then leaves
@@ -118,7 +127,8 @@ its change (zone_for_squash, through member_set; a batch from the queue lands ea
 queued it from);
 land-change also holds the zone's ZIT lock while it lands.
 
-Sets (SPEC v5.5 §17): batch_queue holds a set until every member's squash is approved and queues it whole in set order
+Sets (SPEC v5.5 §17): batch_queue holds a set until every member's squash is approved (a held member's squash is not,
+so a hold keeps its whole set out) and queues it whole in set order
 at its latest approval's place, each member with its zone, so a member withdrawn after queueing still holds its set
 (member_set); land_batch marks members "v55_set" and, on a member's conflict or skip, resets
 integration to before the set's first member and drops the set from the waiting record; failing_members and fail_batch

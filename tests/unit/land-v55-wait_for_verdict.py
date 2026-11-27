@@ -22,6 +22,7 @@ def setup(monkeypatch):
     monkeypatch.setattr(cl, "save_record", Mock(side_effect=lambda path, rec: None))
     monkeypatch.setattr(cl, "publish_batch", Mock(), raising=False)
     monkeypatch.setattr(cl, "publish_landing", Mock())
+    monkeypatch.setattr(cl, "rebuild_landed_docs", Mock(), raising=False)
     return team, rec
 
 
