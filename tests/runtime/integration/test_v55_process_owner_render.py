@@ -30,8 +30,16 @@ def test_process_owner_harness_rule(runtime_codeteam, tmp_path, monkeypatch, own
         tier_of=lambda name: None, staff=lambda: ["orc", "Backporter"],
     )
     rule = runtime_codeteam.common_values(team)["harness_rule"]
+    lines = [line for line in rule.splitlines() if line.startswith("- ")]
     if owner:
         assert rule == runtime_codeteam.PROCESS_RULE_CODETEAM
+        assert len(lines) == 3
+        assert "to Bob" in lines[0]
+        assert "goes to creator" in lines[1]
+        assert "fix it" in lines[2]
     else:
-        assert str(manifest) in rule
-        assert "REQUEST Orc-Codeteam-jj" in rule
+        say = f"{tools / 'v2' / 'bin' / 'codeteam2'} say {manifest} general"
+        assert len(lines) == 3
+        assert f"{say} Orc-Example REQUEST Orc-Codeteam-jj" in lines[0]
+        assert f"{say} Orc-Example REQUEST creator" in lines[1]
+        assert f"{say} Orc-Example REQUEST Orc-Codeteam-jj" in lines[2]

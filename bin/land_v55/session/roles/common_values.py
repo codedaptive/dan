@@ -42,10 +42,10 @@ def common_values(t):
         "landing_note": host.landing_note(t),
         "dev_target": host.landing_branch(t) if host.landing(t) else t.integration,
         "review_note": (f" and asks {t.guard} to review it" if t.guard and t.guard_per == "push" else ""),
-        # The process rule (decisions 92, 231): process belongs to the process owner, the team whose repo is TOOL_DIR,
-        # found from TOOL_DIR's manifests (process_owner), and comes to Bob through it. The owner's own roles get the
-        # other half: bring each request to Bob before any work. With no owner found, the rule names team codeteam's
-        # orchestrator generically, with no say line.
+        # The process rule: the process owner is the team whose repo is TOOL_DIR, found from TOOL_DIR's manifests
+        # (process_owner). Other teams get three routes: a stage, gate, lane cut or check rule goes through the owner
+        # to Bob; a team's setup to creator; a tool bug to the owner, which fixes it. The owner's own roles get
+        # PROCESS_RULE_CODETEAM. With no owner found: PROCESS_RULE_NO_OWNER, with no say line.
         "harness_rule": (
             host.PROCESS_RULE_CODETEAM if owner is t else
             host.PROCESS_RULE.format(orc=t.orc_name(), owner=owner.orc_name(),
