@@ -19,9 +19,10 @@ def untrack_test_records(rec: dict, cfg: Path) -> None:
     the first join the own commit sits on the partner merge (SPEC v5.5 §17 step 2) and so tracks a partner's record
     too; its removal there is squashed into the own commit, which join then rebases onto the zone without the
     partner. jj runs only when a record sits on disk, so a folder without one (or gone) costs no jj call. Under
-    history "mr" nothing runs and the records stay on disk: a record the request's own history already tracks stays
-    tracked and rides to the zone, and no check here refuses that (the switch procedure, S-93, owns it); a new record
-    stays untracked until added."""
+    history "mr" nothing runs and the records stay on disk through this step: a record the request's own history
+    already tracks stays tracked and rides to the zone with the join's commits, and no check here refuses that (the
+    switch procedure, S-93, owns it); a new record stays untracked until added. The join's folder removal
+    (remove_request_tree) then deletes the records from disk, under either history."""
     tree = host.Path(rec["tree"])
     if host.codeteam_jj.history() == "mr" or not tree.is_dir() or not any(tree.glob(".test-record*")):
         return

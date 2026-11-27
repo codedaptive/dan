@@ -103,20 +103,26 @@ def test_join_judges_each_partner_delta(sandbox):
     assert box.jj("file", "show", "-r", "zone/app", "app/a.txt").stdout == "application change\n"
 
 
-@pytest.mark.parametrize("action, edit", [
-    ("join", "none"),
-    ("join", "unstaged"),
-    ("join", "staged"),
-    ("folder-remove", "unstaged"),
-    ("join", "own-staged-snapshotted"),
-    ("join", "both-staged-snapshotted"),
-    ("folder-remove", "both-staged-snapshotted"),
-    ("join", "unicode-staged-snapshotted"),
+@pytest.mark.parametrize("action, edit, partners", [
+    ("join", "none", 1),
+    ("join", "unstaged", 1),
+    ("join", "staged", 1),
+    ("folder-remove", "unstaged", 1),
+    ("join", "own-staged-snapshotted", 1),
+    ("join", "both-staged-snapshotted", 1),
+    ("folder-remove", "both-staged-snapshotted", 1),
+    ("join", "unicode-staged-snapshotted", 1),
+    ("join", "none", 2),
+    ("join", "staged", 2),
 ], ids=["clean-join", "join-unstaged-edit", "join-staged-edit", "remove-unstaged-edit",
         "join-own-staged-snapshotted", "join-both-staged-snapshotted", "remove-both-staged-snapshotted",
-        "join-unicode-staged-snapshotted"])
-def test_join_with_both_sides_changed_shared_path(sandbox, action, edit):
+        "join-unicode-staged-snapshotted", "two-partners-clean-join", "two-partners-staged-edit"])
+def test_join_with_both_sides_changed_shared_path(sandbox, action, edit, partners):
     box = sandbox
+    if partners == 2:
+        box.manifest.write_text(box.manifest.read_text().replace(
+            '[land]\n', '[[lanes]]\nname = "other"\npath = "other"\n[land]\n',
+        ).replace('root_files = ["README.md"]', 'root_files = ["README.md", "other.txt"]'))
     shared = "line\u2028sep.txt" if edit == "unicode-staged-snapshotted" else "README.md"
     if shared != "README.md":
         box.manifest.write_text(box.manifest.read_text().replace(
@@ -132,7 +138,15 @@ def test_join_with_both_sides_changed_shared_path(sandbox, action, edit):
     (lib_tree / shared).write_text("partner\n2\n3\n4\n5\nlast\n")
     box.jj("commit", "-m", "partner change", cwd=lib_tree)
     box.land("join", "lib-change")
-    box.land("set", "S", "lib:wl", "app:wa")
+    if partners == 2:
+        box.jj("bookmark", "set", "zone/other", "-r", "zone/app")
+        box.land("wo-cut", "other", "other-change")
+        other_tree = box.team / "wo/other/other-change"
+        (other_tree / shared).write_text("first\n2\n3\nother\n5\nlast\n")
+        (other_tree / "other.txt").write_text("second partner only\n")
+        box.jj("commit", "-m", "second partner change", cwd=other_tree)
+        box.land("join", "other-change")
+    box.land("set", "S", "lib:wl", "app:wa", *(["other:wo"] if partners == 2 else []))
     tree = box.cut("wa")
     app = box.commit_id("zone/app")
     (tree / shared).write_text("first\n2\n3\n4\n5\nmember\n")
@@ -144,8 +158,9 @@ def test_join_with_both_sides_changed_shared_path(sandbox, action, edit):
     assert box.commit_id("zone/app") == app
     assert box.jj("diff", "-r", "@", "--name-only", cwd=tree).stdout == ""
     assert len(box.jj("log", "--no-graph", "-r", "parents(@)", "-T", 'commit_id ++ "\\n"',
-                      cwd=tree).stdout.splitlines()) == 2
-    assert (tree / shared).read_text() == "partner\n2\n3\n4\n5\nmember\n"
+                      cwd=tree).stdout.splitlines()) == 1 + partners
+    merged = "partner\n2\n3\nother\n5\nmember\n" if partners == 2 else "partner\n2\n3\n4\n5\nmember\n"
+    assert (tree / shared).read_text() == merged
 
     if edit != "none":
         if edit == "own-staged-snapshotted":
@@ -170,6 +185,8 @@ def test_join_with_both_sides_changed_shared_path(sandbox, action, edit):
     assert joined.stdout == "joined wa: zone/app\n"
     assert box.jj("file", "show", "-r", "zone/app", "README.md").stdout == "first\n2\n3\n4\n5\nmember\n"
     assert box.jj("file", "show", "-r", "zone/lib", "README.md").stdout == "partner\n2\n3\n4\n5\nlast\n"
+    if partners == 2:
+        assert box.jj("file", "show", "-r", "zone/other", "README.md").stdout == "first\n2\n3\nother\n5\nlast\n"
 
 
 @pytest.mark.parametrize("cut_before_set", [False, True], ids=["member-cut-in-set", "restamped-plain-folder"])

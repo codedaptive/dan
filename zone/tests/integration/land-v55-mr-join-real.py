@@ -11,9 +11,13 @@ cl = setup.load_entry("cl_mr_join_real", run=None)
 pytestmark = pytest.mark.skipif(os.environ.get("CODETEAM_TEST_GROUP") != "integration", reason="integration only")
 
 
-@pytest.mark.parametrize("zone_state", ["separate", "own", "after-own"],
-                         ids=["own-not-on-zone", "own-on-zone", "zone-after-own"])
-def test_zone_boundary_mr(mr_sandbox, tmp_path, zone_state):
+@pytest.mark.parametrize("zone_state,extra,expected", [
+    ("separate", {}, "zone"),
+    ("own", {"joined": "2026-01-01T00:00:00+00:00"}, "boundary"),
+    ("after-own", {"joined": "2026-01-01T00:00:00+00:00"}, "boundary"),
+    ("own", {}, "zone"),
+], ids=["own-not-on-zone", "own-on-zone", "zone-after-own", "zone-in-history-unjoined"])
+def test_zone_boundary_mr(mr_sandbox, tmp_path, zone_state, extra, expected):
     cfg, command, _, make_repo = mr_sandbox
     repo = make_repo("Test", ["app"], ["zone/app"])
     boundary = command(repo, "git", "rev-parse", "zone/app")
@@ -30,10 +34,10 @@ def test_zone_boundary_mr(mr_sandbox, tmp_path, zone_state):
         command(repo, "git", "commit", "--allow-empty", "-m", "zone work")
         command(repo, "git", "update-ref", "refs/heads/zone/app", command(repo, "git", "rev-parse", "HEAD"))
     zone = command(repo, "git", "rev-parse", "zone/app")
-    rec = {"tree": str(tree), "zone_boundary": boundary}
+    rec = {"tree": str(tree), "zone_boundary": boundary, **extra}
     actual = cl.zone_boundary(rec, zone, cfg)
 
-    assert actual == (zone if zone_state == "separate" else boundary)
+    assert actual == {"zone": zone, "boundary": boundary}[expected]
 
 
 @pytest.mark.parametrize("has_own,held_set", [(True, False), (False, False), (False, True)],

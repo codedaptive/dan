@@ -1,5 +1,6 @@
 import importlib
 import os
+import pwd
 import subprocess
 from unittest.mock import Mock
 
@@ -15,15 +16,17 @@ pytestmark = pytest.mark.skipif(
 cl = setup.load_entry("cl_tm_check")
 
 
-@pytest.mark.parametrize("on_path,local_bin,expected", [
-    (True, True, "path"),
-    (False, True, "local"),
-    (False, False, None),
-], ids=["on_path", "local_bin_only", "neither"])
-def test_tm_lookup(monkeypatch, tmp_path, on_path, local_bin, expected):
+@pytest.mark.parametrize("home_known,on_path,local_bin,expected", [
+    (True, True, True, "path"),
+    (True, False, True, "local"),
+    (True, False, False, None),
+    (False, True, True, "path"),
+    (False, False, True, None),
+], ids=["on_path", "local_bin_only", "neither", "no_home_on_path", "no_home_neither"])
+def test_tm_lookup(monkeypatch, tmp_path, home_known, on_path, local_bin, expected):
     home = tmp_path / "home"
     path_dir = tmp_path / "path"
-    local_dir = home / ".local" / "bin"
+    local_dir = (home if home_known else tmp_path / "~") / ".local" / "bin"
     path_dir.mkdir()
     local_dir.mkdir(parents=True)
     path_tm, local_tm = path_dir / "tm", local_dir / "tm"
@@ -32,7 +35,12 @@ def test_tm_lookup(monkeypatch, tmp_path, on_path, local_bin, expected):
             executable.write_text("#!/bin/sh\n")
             executable.chmod(0o755)
     monkeypatch.setenv("PATH", str(path_dir))
-    monkeypatch.setenv("HOME", str(home))
+    if home_known:
+        monkeypatch.setenv("HOME", str(home))
+    else:
+        monkeypatch.chdir(tmp_path)
+        monkeypatch.delenv("HOME", raising=False)
+        monkeypatch.setattr(pwd, "getpwuid", Mock(side_effect=KeyError))
     result = subprocess.CompletedProcess([], 0)
     run = Mock(return_value=result)
     monkeypatch.setattr(cl.subprocess, "run", run)
@@ -40,8 +48,10 @@ def test_tm_lookup(monkeypatch, tmp_path, on_path, local_bin, expected):
         got = cl.tm_check_run(tmp_path, [], "tools/rules.toml", "base-sha")
     except RuntimeError as exc:
         assert expected is None, f"expected {expected} tm to run, got {exc}"
-        assert str(exc).startswith("tm is not on PATH")
-        assert str(local_dir) in str(exc)
+        assert str(exc) == (
+            f"tm is not on PATH nor in {home}/.local/bin" if home_known
+            else "tm is not on PATH nor in ~/.local/bin (not searched: no home known)"
+        )
         run.assert_not_called()
         return
     assert expected is not None, "expected a RuntimeError when tm is absent"

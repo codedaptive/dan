@@ -31,7 +31,8 @@ def test_review_verdict_names_actionable_changelog_fields(has_line, after, token
       {"name": "unit B", "outcome": "PASS", "seconds": 1.0, "tail": ["ok"]}],
      ["FAIL unit A (3 s)", "PASS unit B (1 s)"],
      [{"step": "unit A", "result": "cache", "seconds": 3.0, "group": "unit"},
-      {"step": "unit B", "result": "pass", "seconds": 1.0, "group": "unit"}], "CACHE:", "DISK:", "Orc-Codeteam"),
+      {"step": "unit B", "result": "pass", "seconds": 1.0, "group": "unit"}], "CACHE:", "DISK:",
+     "tell your orchestrator"),
 ], ids=["disk", "compile-cache"])
 def test_stage2_steps_distinguishes_resource_stop_from_test_result(results, summaries, expected, marker,
                                                                  absent, recipient, tidy, tmp_path):
@@ -43,6 +44,7 @@ def test_stage2_steps_distinguishes_resource_stop_from_test_result(results, summ
     assert record["stage2"] == expected
     said = output.getvalue()
     assert marker in said and "unit A" in said and absent not in said
+    assert "Orc-" not in said
     if recipient:
         assert recipient in said
     else:

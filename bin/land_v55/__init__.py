@@ -5,9 +5,10 @@ each name of bin/codeteam-land's namespace (functions, classes, constants, impor
 annotations are the exception: they are never evaluated (from __future__ import annotations) and keep bare names. bind
 sets each file's `host` before the file runs, to an object that reads the namespace it is handed at call time, so a
 patch on the script reaches these functions, and two loads of the script never share one. code_read_docs.py,
-doc_fix_crew_refusal.py, is_module_name.py, owned_glob_matches.py and spec_doc.py read no host. land_files.py
-(CONSTANTS) holds no function and reads no host: it names the [land] v55 files and the tool check's time limit, and
-bind hands its names to the script with the functions.
+doc_fix_crew_refusal.py, is_module_name.py, owned_glob_matches.py, spec_doc.py and zone_folders.py read no host;
+zone_folders.py is for bin/codeteam's side, loaded by path, so it is not in FILES. land_files.py (CONSTANTS) holds no
+function and reads no host: it names the [land] v55 files and the tool check's time limit, and bind hands its names
+to the script with the functions.
 
 The prose on folders, seat commands, landing, orc, guarded positions, review after publish, bisect, the
 validation finding owner and validation load failures is in README.md beside this file. core/ holds bin/codeteam-land's own sections, run in
@@ -42,11 +43,11 @@ FILES = (
     "cmd_land_verdict", "cmd_g7_run",
     "unapproved_members", "reland_rest", "reset_batch", "fail_batch", "failing_members", "unowned_failure", "g7_fix_forward", "placed_failures",
     "function_ranges", "failing_test_callees", "squash_hunks", "publish_batch",
-    "reset_landing", "fail_landing", "publish_landing", "move_zones_onto", "folderless_failures", "report_moved_zone",
+    "reset_landing", "fail_landing", "publish_landing", "squash_wos", "published_row", "move_zones_onto", "folderless_failures", "report_moved_zone",
     "keep_moved_approval", "retry_zone_moves", "moves_record", "unmoved_published", "closed_folders",
     "v55_zones", "zone_for_squash", "zone_coordinator", "v54_orc_refusal",
     # review after publish (§9 step 6)
-    "published_change", "record_fixes", "close_fixes", "drop_fixes", "ask_review", "change_finding", "change_reviewed",
+    "published_change", "record_fixes", "close_fixes", "drop_fixes", "ask_review", "route_finding", "rekind_finding", "change_finding", "change_reviewed",
     "change_layer_changes", "manifest_at", "security_fix_forward", "record_tool_findings", "fix_batch",
     "daily_fix_forward", "docs_fix_forward", "spec_doc",
     # the --fixes ids land and wo-tag take

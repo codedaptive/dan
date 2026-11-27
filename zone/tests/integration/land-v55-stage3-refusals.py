@@ -1,6 +1,8 @@
 import importlib
 import json
+import os
 import subprocess
+import sys
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
@@ -8,6 +10,10 @@ import pytest
 
 setup = importlib.import_module("land-v55-setup")
 cl = setup.load_entry("cl_stage3_refusals")
+
+pytestmark = pytest.mark.skipif(
+    os.environ.get("CODETEAM_TEST_GROUP") != "integration", reason="zone integration group only"
+)
 
 
 def team_with_records(root, state):
@@ -97,3 +103,7 @@ def test_stage3_refusals(tmp_path, monkeypatch, capsys, state, command, code, li
             team.notify.assert_called_once()
     if state == "passed-set-member":
         assert cl.load_findings(team, "w") == []
+
+
+if __name__ == "__main__":
+    sys.exit(pytest.main([__file__, "-q"]))

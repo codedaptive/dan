@@ -51,11 +51,15 @@ def sandbox(tmp_path, monkeypatch):
     return tmp_path, repo
 
 
-@pytest.mark.parametrize("idle_hours, cleaned, no_git, zone_folder", [
-    (None, False, False, False), (0, True, False, False),
-    (None, False, True, False), (0, True, True, False), (0, True, False, True),
-], ids=["fresh", "idle", "no-git", "no-git-idle", "idle-zone-folder"])
-def test_clean_idle_jj_request_folder(sandbox, idle_hours, cleaned, no_git, zone_folder):
+@pytest.mark.parametrize("idle_hours, cleaned, no_git, zone_folder, build_folder", [
+    (None, False, False, False, "cargo-target"), (0, True, False, False, "cargo-target"),
+    (None, False, True, False, "cargo-target"), (0, True, True, False, "cargo-target"),
+    (0, True, False, True, "cargo-target"),
+    (0, True, False, False, "target"), (0, True, False, False, ".build"),
+    (0, True, False, False, "DerivedData"), (0, False, False, False, "node_modules"),
+], ids=["fresh", "idle", "no-git", "no-git-idle", "idle-zone-folder", "target", "build", "derived-data",
+        "node-modules"])
+def test_clean_idle_jj_request_folder(sandbox, idle_hours, cleaned, no_git, zone_folder, build_folder):
     root, repo = sandbox
     manifest = root / "team.toml"
     manifest.write_text(f'repo = {json.dumps(str(repo))}\nworktree_root = {json.dumps(str(root / "team"))}\n'
@@ -78,7 +82,7 @@ def test_clean_idle_jj_request_folder(sandbox, idle_hours, cleaned, no_git, zone
                             cwd=folder, env=dict(os.environ, JJ_CONFIG=str(cl.jj_config(team))),
                             capture_output=True, text=True)
         assert jj.returncode == 0, jj.stderr
-    target = (Path(rec["zone_folder"]) if zone_folder else folder) / "cargo-target"
+    target = (Path(rec["zone_folder"]) if zone_folder else folder) / build_folder
     target.mkdir()
     notifications = []
     team.notify = lambda *args, **kwargs: notifications.append((args, kwargs))

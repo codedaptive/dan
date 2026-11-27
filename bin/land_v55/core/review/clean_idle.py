@@ -77,7 +77,7 @@ def _clean_idle_zone_folders(team, limit, config):
 
 def _clean_idle_make(tree, last, limit):
     """`make zone-clean` once in a folder idle past `limit` since `last` that holds build output; whether it ran."""
-    if time.time() - last <= limit or not any((tree / d).exists() for d in BUILD_OUTPUT_DIRS):
+    if time.time() - last <= limit or not any((tree / d).exists() for d in clean_dirs()):
         return False
     env = dict(os.environ, MAKEFILES=str(HERE.parent / "zone" / "zone.mk"), CODETEAM_HOME=str(HERE.parent))
     subprocess.run(["make", "--no-print-directory", "zone-clean"], cwd=tree, env=env, capture_output=True)

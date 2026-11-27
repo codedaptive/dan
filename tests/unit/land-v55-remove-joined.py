@@ -43,7 +43,7 @@ class RemoveJoinedTests(unittest.TestCase):
         self.addCleanup(self.stack.close)
         self.stack.enter_context(patch.object(cl, "now", return_value="fixed-time"))
         self.output = self.stack.enter_context(redirect_stdout(io.StringIO()))
-        self.errors = self.stack.enter_context(redirect_stderr(io.StringIO()))
+        self.stack.enter_context(redirect_stderr(io.StringIO()))
 
     def assert_retired(self, name, by):
         live = self.team.wo_file(name)
@@ -59,7 +59,7 @@ class RemoveJoinedTests(unittest.TestCase):
 
     def failing_remove(self, repo, workspace, *, config):
         if workspace == "workspace-b":
-            raise cl.codeteam_jj.JjError(ERROR)
+            raise self.removal_error
 
     def fake_zit_collaborators(self):
         self.stack.enter_context(patch.object(cl, "require_v55"))
@@ -74,13 +74,27 @@ class RemoveJoinedTests(unittest.TestCase):
     def test_zit_failure_reports_work_order(self):
         self.fake_zit_collaborators()
         with patch.object(cl.codeteam_jj, "remove_folder", side_effect=self.failing_remove):
-            with self.assertRaises(SystemExit) as caught:
-                cl.cmd_zit(self.team, SimpleNamespace(zone="app"))
-        self.assertEqual(caught.exception.code, 1)
-        self.assert_live("wo-b")
-        self.assertIn("zit app:", self.errors.getvalue())
-        self.assertIn("wo-b", self.errors.getvalue())
-        self.assertIn(ERROR, self.errors.getvalue())
+            for failure in (cl.codeteam_jj.JjError(ERROR), PermissionError(13, "Permission denied", "<tree>")):
+                with self.subTest(failure=type(failure).__name__):
+                    self.removal_error = failure
+                    for name, workspace in (("wo-a", "workspace-a"), ("wo-b", "workspace-b"),
+                                            ("wo-c", "workspace-c")):
+                        self.team.wo_file(name).with_suffix(".retired.json").unlink(missing_ok=True)
+                        self.team.save_wo({"wo": name, "zone": "app", "tree": str(self.team.root / name),
+                                           "workspace": workspace, "joined": "earlier"})
+                    self.output.seek(0)
+                    self.output.truncate()
+                    error = None
+                    try:
+                        cl.cmd_zit(self.team, SimpleNamespace(zone="app"))
+                    except (Exception, SystemExit) as exc:
+                        error = exc
+                    self.assertIsNone(error)
+                    self.assertIn(f"kept wo-b: {failure}", self.output.getvalue().splitlines())
+                    self.assertIn("zit app: PASS", self.output.getvalue().splitlines())
+                    self.assert_retired("wo-a", "zit")
+                    self.assert_live("wo-b")
+                    self.assert_retired("wo-c", "zit")
 
     def test_zit_pass_retires_both_records(self):
         self.fake_zit_collaborators()

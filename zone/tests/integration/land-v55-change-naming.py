@@ -15,6 +15,12 @@ cl = existing.cl
 world = existing.world
 
 
+@pytest.fixture(autouse=True)
+def no_squash_wos(monkeypatch):
+    # The fake jj knows no evolog; these tests compare stderr exactly.
+    monkeypatch.setattr(cl, "squash_wos", Mock(return_value=None))
+
+
 def waiting_landing(world):
     world.jj.bookmarks["integration"] = "M1"
     rec = {"change_id": "fullchange", "commit": "S", "zone": "app",

@@ -21,8 +21,8 @@ def publish_landing(team: Team, change: str, rec: dict, folder: Path, cfg: Path,
     team's live checkout moves onto base and, once it has moved, its loops restart (move_live_checkout) if the diff from
     the recorded base touches loop code (or there is no recorded base, or the diff or a program file cannot be
     read); then this squash's approval is marked published (mark_approval_published), so the zone's next squash needs its own, and the change's
-    PUBLISHED_FILE row names the commit base moved to and the integration commit its own land made (`landed`, the
-    record's position): a batch's members share the commit and keep their own lands, which bisect_blame searches. When
+    PUBLISHED_FILE row (published_row) names the commit base moved to and the integration commit its own land made
+    (`landed`, the record's position): a batch's members share the commit and keep their own lands, which bisect_blame searches. When
     that row leaves every member zone of rec's zone's landing set published (set_published), the set ends (end_set), so
     the last member's publish in a batch ends it. Then §9 follows: the findings and slow-tests follow-ups the change
     fixes are closed, then those of every earlier published change whose entry is still in FIXES_FILE (_close_fixes; a
@@ -59,10 +59,7 @@ def publish_landing(team: Team, change: str, rec: dict, folder: Path, cfg: Path,
     if target != expected:
         host.move_live_checkout(team, expected, target)
     host.mark_approval_published(team, rec["zone"], rec["commit"])
-    row = {"time": host.now(), "commit": target, "change_id": rec["change_id"], "zone": rec["zone"],
-           "landed": rec["position"]}
-    if "no_build" in rec:
-        row["no_build"] = rec["no_build"]
+    row = host.published_row(rec, target, folder, cfg)
     with (team.dir / host.PUBLISHED_FILE).open("a") as log:
         log.write(host.json.dumps(row) + "\n")
     landing_set = host.zone_set(team, rec["zone"])

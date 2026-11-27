@@ -11,15 +11,14 @@ def tm_check_run(top: Path, paths: list[str], rules: str, base: str) -> subproce
     to that folder. Each path is resolved from the current folder and given relative to top; no paths checks the
     whole tree.
 
-    tm is looked up on PATH, then in ~/.local/bin, where the tools live: a step printed for a person to run by hand
-    may run under a PATH without it.
+    tm is found by share's find_tool: on PATH, then in ~/.local/bin, where the tools live (a step printed for a person
+    to run by hand may run under a PATH without it), which is searched only when a home is known.
 
-    Raises RuntimeError when tm is in neither place (nothing is run; the message names both), when the run times out
-    (TM_TIMEOUT seconds) or when it cannot be started (OSError)."""
-    local_bin = host.Path.home() / ".local" / "bin"
-    tm = host.shutil.which("tm") or host.shutil.which("tm", path=str(local_bin))
+    Raises RuntimeError when tm is in neither place (nothing is run; the message names both places), when the run
+    times out (TM_TIMEOUT seconds) or when it cannot be started (OSError)."""
+    tm, places = host.find_tool("tm")
     if tm is None:
-        raise RuntimeError(f"tm is not on PATH nor in {local_bin}")
+        raise RuntimeError(f"tm is not on {places[0]} nor in {places[1]}")
     rel = [host.os.path.relpath(host.Path(p).resolve(), top.resolve()) for p in paths]
     try:
         return host.subprocess.run([tm, "check", "--json", "--rules", rules, "--base", base, *rel], cwd=top,

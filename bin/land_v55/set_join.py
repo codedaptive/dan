@@ -7,10 +7,13 @@ def set_join(team: Team, rec: dict, cfg: Path) -> JoinResult:
     """Join a landing set member's request onto its zone (SPEC v5.5 §5 steps 2-3, §17 step 3), under the zone's ZIT
     lock. The zone bookmark moves only once G1 has passed on the request merged with its partner zones.
 
-    The request is the commits of `(<merge_parents>)..@-`, the first being its one root. Each later commit made on a
-    partner merge (a fix after a failing G1) is rebased onto its parents without the partner commits, and when the
-    first commit does not sit on the zone's current commit, shared's join rebases the request from it onto the zone
-    (`-s`, so no partner commit is carried). Returns a JoinResult:
+    The request is the commits of `(<merge_parents> | zone/<partner> for each partner)..@-`, the first being its one
+    root: a partner zone's current commit is a parent of the request's merge, never one of its own commits (§17 step
+    2: each of the lead's commits holds only its own change), so a partner commit jj rewrote after the merge is not
+    read as the request's. Each later commit made on a partner merge (a fix after a failing G1) is rebased onto
+    its parents without the partner commits, and when the first commit does not sit on the zone's current commit,
+    shared's join rebases the request from it onto the zone (`-s`, so no partner commit is carried). Returns a
+    JoinResult:
     - "conflicted": a commit of the request on the zone is conflicted ({commit: paths}), whether a rebase here left
       it or an earlier one did; merge_parents' first entry becomes the zone commit, so the next join finds the same
       first commit.
@@ -28,8 +31,9 @@ def set_join(team: Team, rec: dict, cfg: Path) -> JoinResult:
                  host.CONFLICT)
     jj, tree, bookmark, partners = host.codeteam_jj, rec["tree"], rec["bookmark"], rec["merge_parents"][1:]
     with host.jj_failures(f"join {rec['wo']}"), jj.zit_lock(team.repo, bookmark):
-        first = _first(tree, rec, cfg)
-        fixed = _unmerge_fixes(tree, rec["merge_parents"], first, cfg)
+        bound = [*rec["merge_parents"], *(f"zone/{p}" for p in rec["partners"])]
+        first = _first(tree, rec, bound, cfg)
+        fixed = _unmerge_fixes(tree, bound, first, cfg)
         zone = jj._log(tree, bookmark, "commit_id", cfg, None)
         rec["zone_boundary"] = host.zone_boundary(rec, zone, cfg)
         rebased = jj._log(tree, f"parents({first})", jj._LIST_COMMITS, cfg, None).split() != [zone]
@@ -43,7 +47,7 @@ def set_join(team: Team, rec: dict, cfg: Path) -> JoinResult:
             rec["merge_parents"] = [zone, *partners]
             team.save_wo(rec)
             return jj.JoinResult("conflicted", conflicts)
-        last = jj._log(tree, f"heads(({'|'.join([bookmark, *partners])})..@-)", "commit_id", cfg, None)
+        last = jj._log(tree, f"heads(({'|'.join([bookmark, *bound[1:]])})..@-)", "commit_id", cfg, None)
         # Read once, so the merge G1 is judged on, the new merge and merge_parents name the same partner commits even
         # if a partner zone moves meanwhile.
         newest = [jj._log(tree, f"zone/{p}", "commit_id", cfg, None) for p in rec["partners"]]
@@ -60,9 +64,9 @@ def set_join(team: Team, rec: dict, cfg: Path) -> JoinResult:
     return jj.JoinResult(status, {})
 
 
-def _first(tree: Path, rec: dict, cfg: Path) -> str:
-    """The request's first commit, the one root of `(<merge_parents>)..@-`; dies when there is none or more than one."""
-    first = host.codeteam_jj._log(tree, f"roots(({'|'.join(rec['merge_parents'])})..@-)",
+def _first(tree: Path, rec: dict, bound: list, cfg: Path) -> str:
+    """The request's first commit, the one root of `(<bound>)..@-`; dies when there is none or more than one."""
+    first = host.codeteam_jj._log(tree, f"roots(({'|'.join(bound)})..@-)",
                                   host.codeteam_jj._LIST_COMMITS, cfg, None).split()
     if len(first) != 1:
         host.die(f"join {rec['wo']}: nothing to join; commit the request's work (jj commit) first" if not first
@@ -71,11 +75,12 @@ def _first(tree: Path, rec: dict, cfg: Path) -> str:
     return first[0]
 
 
-def _unmerge_fixes(tree: Path, merge_parents: list, first: str, cfg: Path) -> bool:
-    """Rebase each request commit after the first that has a partner commit among its parents onto its other parents,
-    oldest first, so the request is one line; True when any was rebased."""
-    jj, partners = host.codeteam_jj, "|".join(merge_parents[1:])
-    revset = f"roots((({'|'.join(merge_parents)})..@-) & children({partners}) ~ {first})"
+def _unmerge_fixes(tree: Path, bound: list, first: str, cfg: Path) -> bool:
+    """Rebase each request commit after the first that has a partner commit (bound[1:]: merge_parents' partner
+    entries and each partner zone's current commit) among its parents onto its other parents, oldest first, so the
+    request is one line; True when any was rebased."""
+    jj, partners = host.codeteam_jj, "|".join(bound[1:])
+    revset = f"roots((({'|'.join(bound)})..@-) & children({partners}) ~ {first})"
     fixed = False
     # Rebasing one fix rewrites its descendants, so the next one is looked up again rather than taken from a list.
     while fix := jj._log(tree, revset, jj._LIST_COMMITS, cfg, None).split():

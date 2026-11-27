@@ -1,4 +1,5 @@
-"""A rebased request records the zone commit beneath its own work."""
+"""A rebased request records the zone commit beneath its own work, and does not count a zone commit its folder was moved
+onto outside join as its own."""
 import importlib
 
 import pytest
@@ -47,6 +48,28 @@ def test_join_records_rebased_zone_boundary(sandbox):
     commits = box.jj("log", "--no-graph", "-r", f"{t_tip}..zone/app", "-T",
                      'description.first_line() ++ "\\n"').stdout.splitlines()
     assert commits == ["D"]
+
+
+def test_join_does_not_count_intervening_zone_commit_as_own(sandbox):
+    box = sandbox
+    r = box.cut("R")
+    base = box.record("R")["base"]
+    t = box.cut("T")
+    (t / "app/c.txt").write_text("request T\n")
+    box.jj("commit", "-m", "C", cwd=t)
+    assert box.land("join", "T").stdout == "joined T: zone/app\n"
+    t_tip = box.commit_id("zone/app")
+    (r / "app/a.txt").write_text("request R\n")
+    box.jj("commit", "-m", "A", cwd=r)
+    # R's folder was moved onto the newer zone commit outside join.
+    box.jj("rebase", "-b", "@-", "-o", "zone/app", cwd=r)
+    assert box.land("join", "R").stdout == "joined R: zone/app\n"
+    assert not r.exists()
+    boundary = box.record("R", "retired.json")["zone_boundary"]
+    own = box.jj("log", "--no-graph", "-r", f"{boundary}..zone/app", "-T",
+                 'description.first_line() ++ "\\n"').stdout.splitlines()
+    assert boundary == t_tip, f"base={base}, boundary={boundary}, zone={t_tip}, own={own!r}"
+    assert own == ["A"]
 
 
 def test_set_member_records_boundary_on_moved_and_joined(set_with_lib_change):
