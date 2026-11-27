@@ -8,13 +8,17 @@ def sweep_builds_and_units(t: Team, team, dry_run: bool, builds_only: bool = Fal
     v5.5 team), and build output in request, unit, v5.4 work order and v5.5 zone trees idle for
     REQUEST_BUILD_IDLE_HOURS; a zone tree's goes only while its ZIT lock is free, and the sweep holds that lock as it
     clears. Standing worktrees, snapshots and worktrees a process is working in are left as they are."""
-    standing = {str(host.lane_wt(t, n, r).resolve()): n for n, r in team["lanes"].items()}
+    # Zone folders come from land's zone_folders: each lane's standing worktree, then, on a v5.5 team, each folder in
+    # <worktree_root>/zwt/. All are compared resolved (macOS /var is /private/var).
+    zwt = (t.root / "zwt").resolve()
+    folders = [p.resolve() for p in _zone_folders()(host, t, team["lanes"])]
+    # The helper lists the lanes first, in team["lanes"] order, so zip pairs each standing worktree with its lane.
+    standing = {str(p): n for p, n in zip(folders, team["lanes"]) if p.parent != zwt}
+    zones = {p for p in folders if p.parent == zwt}
     lane_dirs = {str(t.lane_dir(n).resolve()): n for n in team["lanes"]}
     # codeteam-land's work order trees, <worktree_root>/wo/<zone>/<wo>: v5.4's request worktrees. Only their build
     # output goes (moot #3885, 2026-11-11: 66 trees held 189 GB and the disk filled; the sweep had skipped them).
     wo_root = str((t.root / "wo").resolve()) + "/"
-    # v5.5's zone folders, <worktree_root>/zwt/<zone>, compared resolved (macOS /var is /private/var).
-    zwt = (t.root / "zwt").resolve()
     cutoff = host.time.time() - host.BUILD_IDLE_HOURS * 3600
     # On a v5.5 team no unit is merged into a lane's standing worktree, whether or not one exists; its zone
     # folders are swept for build output only.
@@ -24,7 +28,7 @@ def sweep_builds_and_units(t: Team, team, dry_run: bool, builds_only: bool = Fal
         if listed is None:
             continue
         path, locked, branch = listed
-        placed = _placed(path, lane_dirs, wo_root, zwt)
+        placed = _placed(path, lane_dirs, wo_root, zones)
         if placed is None:
             continue
         rp, lane, work_order, zone = placed
@@ -49,14 +53,23 @@ def _listed(tr: dict, standing: dict) -> tuple[Path, bool, str] | None:
     return path, locked, branch
 
 
-def _placed(path: Path, lane_dirs: dict, wo_root: str, zwt: Path) -> tuple[str, str | None, bool, str | None] | None:
-    """The tree's resolved path, its lane, whether it is a work order tree, and its zone; None when it is outside the
-    team's folders."""
+def _zone_folders():
+    """land's zone_folders, loaded by path: it is land's file, not one of session's FILES."""
+    spec = host.importlib.util.spec_from_file_location(
+        "zone_folders", host.TOOL_DIR / "bin" / "land_v55" / "zone_folders.py")
+    module = host.importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module.zone_folders
+
+
+def _placed(path: Path, lane_dirs: dict, wo_root: str, zones: set) -> tuple[str, str | None, bool, str | None] | None:
+    """The tree's resolved path, its lane, whether it is a work order tree, and its zone (set when it is one of the
+    resolved zone folders in zones); None when it is outside the team's folders."""
     resolved = path.resolve()
     rp = str(resolved)
     lane = next((n for d, n in lane_dirs.items() if rp.startswith(d + "/")), None)
     work_order = rp.startswith(wo_root)
-    zone = resolved.name if resolved.parent == zwt else None
+    zone = resolved.name if resolved in zones else None
     if not lane and not work_order and not zone and "/.claude/worktrees/" not in rp:
         return None     # a worktree outside the team's folders belongs to someone else
     return rp, lane, work_order, zone
