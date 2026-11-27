@@ -4,8 +4,9 @@ bin/codeteam's own globals.
 - <section>/<name>.py: every function and class of codeteam, in a folder per section of the code (git, manifest,
   worktrees, roles, init, trust, launch, status, say, guides, watch, doors, snapshots, pins, sleep, runtime,
   api_resume, teardown, main; output holds say_line and warn). class Team is Team.py with its methods in three private
-  bases beside it (_TeamSessions, _TeamTiers, _TeamPaths). A section's module-level values (settings, texts, caches)
-  are in its _constants.py, which names them in __all__.
+  bases beside it (_TeamSessions, _TeamTiers, _TeamPaths). A section's module-level values shared through bind
+  (settings, texts, caches) are in its _constants.py, which names them in __all__; a value private to one file stays
+  in that file.
 - <name>.py here: the [land] v55 and landing session, role-text, branch-audit, teardown, init (with its tiers,
   worktree plan and refusal of a landing branch's checkout: init_tiers, init_worktrees, refuse_landing_checkout),
   status, preflight-lookup (with its plan record: plan_record_path, record_plan), G1's plan-check (plan_findings,
@@ -87,7 +88,8 @@ FILES = ("output/say_line", "output/warn", "git/_git_env", "git/git", "git/out",
          "runtime/swap_out", "runtime/_lead_paths", "runtime/cmd_patrol", "runtime/cmd_tick",
          "api_resume/_constants", "api_resume/api_error_stall", "api_resume/resume_api_stalled",
          "api_resume/cmd_wake", "api_resume/cmd_compact_now", "api_resume/cmd_branch_audit",
-         "api_resume/kept_branches", "api_resume/land_v55", "api_resume/history_mr", "session_path_head", "session_env",
+         "api_resume/kept_branches", "api_resume/land_v55", "api_resume/review_mode", "api_resume/history_mr",
+         "session_path_head", "session_env",
          "ensure_jj_config", "land_template", "landing_note", "landing_promotion_v55", "designer_landing",
          "v55_mirror", "branch_refs", "local_leftovers", "patrol_preamble", "remote_backup_warning",
          "jj_base_problem", "v55_provision", "preflight_lookup", "codegraph_run", "seed_index_enabled",

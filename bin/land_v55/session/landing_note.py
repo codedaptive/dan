@@ -12,8 +12,11 @@ def landing_note(t) -> str:
         return ("\n\nOn a team that lands with codeteam-land (branch flow v5.5, `docs/design/SPEC-branch-flow-v5.5.md`): "
                 f"`{t.base}` holds proven code and moves only when the landing script publishes a squash (G8); "
                 f"`{t.integration}` is where one approved squash at a time is landed and tested (G6-G7). Each zone's "
-                "work goes up as one squash, approved by Kong (G5) and landed by Nagatha; findings go back to the "
-                "zone's coordinator. A publish is the last step; `validate-run` tests the tip of "
+                "work goes up as one squash, approved by Kong (G5) and landed by Nagatha; "
+                + ("Kong sends no findings back: after the publish each code finding goes to the zone's coordinator "
+                   "as a FIX-FORWARD request." if host.review_mode(t) == "fix-forward" else
+                   "findings go back to the zone's coordinator.")
+                + " A publish is the last step; `validate-run` tests the tip of "
                 f"`{t.base}` and failures are fixed forward. Only the landing script moves `{t.base}` and "
                 f"`{t.integration}`; nobody commits on them.")
     # A lab lands on its base itself: no integration or landing branch (Designer-Aimodel #6794 via creator #4277; D461).

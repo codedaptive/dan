@@ -1,5 +1,5 @@
 """The process owner: the team whose repo is TOOL_DIR, the harness itself. Process requests from every other team go
-to its orchestrator."""
+to its orchestrator, except a team's setup, which goes to creator."""
 from __future__ import annotations
 
 host: object  # bin/codeteam's namespace, set by bind in land_v55/session/__init__.py before this file runs

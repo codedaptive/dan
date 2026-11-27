@@ -4,7 +4,8 @@ from __future__ import annotations
 
 host: object  # bin/codeteam's namespace, set by bind in land_v55/session/__init__.py before this file runs
 
-__all__ = ('PROCESS_RULE', 'PROCESS_RULE_NO_OWNER', 'PROCESS_RULE_CODETEAM', 'LAND_ORC_BULLETS', 'LAND_ORC_BULLETS_V55', 'LAB_LAND_ORC_BULLETS')
+__all__ = ('PROCESS_RULE', 'PROCESS_RULE_NO_OWNER', 'PROCESS_RULE_CODETEAM', 'LAND_ORC_BULLETS', 'LAND_ORC_BULLETS_V55',
+           'LAND_ORC_FINDINGS_V55', 'LAB_LAND_ORC_BULLETS')
 
 _PROCESS_RULE_OPENING = (
     "## Your work, and what is not yours\n\n"
@@ -14,20 +15,39 @@ _PROCESS_RULE_OPENING = (
     "test-runner wrappers, Makefile guard targets). Never build or change process yourself, and never write a ruling "
     "that adds a mechanical check. ")
 PROCESS_RULE = _PROCESS_RULE_OPENING + (
-    "When something in the process is slow, wrong or missing, {orc} sends team codeteam one REQUEST with the "
-    "problem, the evidence and what it costs: `{say} {orc} REQUEST {owner} \"<text>\"`. Team codeteam brings it to "
-    "Bob, who decides. Lanes tell {orc}; then carry on with the product.")
-# With no team in TOOL_DIR/teams whose repo is TOOL_DIR, no orchestrator name or manifest can be rendered: the rule
-# names team codeteam's orchestrator generically, with no say line (SPEC-branch-flow-v5.1 "Process is team codeteam's").
+    "When something in the process is slow, wrong or missing, {orc} sends one REQUEST with the problem and the "
+    "evidence to the one who owns it:\n"
+    "- A change to a stage, a gate, a lane cut or a check rule (what is checked, how strictly), with what it costs, "
+    "goes to team codeteam: `{say} {orc} REQUEST {owner} \"<text>\"`. Team codeteam brings it to Bob, who decides.\n"
+    "- A team's setup (manifest values such as root_files, env such as ZONE_CHECK_CMD, the queue dir; installs; "
+    "hooks paths; services) goes to creator: `{say} {orc} REQUEST creator \"<text>\"`. Creator fixes it with no "
+    "wait on Bob.\n"
+    "- A bug in the tools (the harness's code doing the wrong thing) goes to {owner}: "
+    "`{say} {orc} REQUEST {owner} \"<text>\"`. {owner} fixes it.\n"
+    "Lanes tell {orc}; then carry on with the product.")
+# No team in TOOL_DIR/teams has TOOL_DIR as its repo, so there is no orchestrator name or manifest and no say line:
+# routes 1 and 3 name team codeteam's orchestrator generically, route 2 names creator.
 PROCESS_RULE_NO_OWNER = _PROCESS_RULE_OPENING + (
-    "When something in the process is slow, wrong or missing, {orc} sends team codeteam's orchestrator one REQUEST "
-    "with the problem, the evidence and what it costs; team codeteam's orchestrator brings it to Bob before any work. "
+    "When something in the process is slow, wrong or missing, {orc} sends one REQUEST with the problem and the "
+    "evidence to the one who owns it:\n"
+    "- A change to a stage, a gate, a lane cut or a check rule (what is checked, how strictly), with what it costs, "
+    "goes to team codeteam's orchestrator, which brings it to Bob for a decision.\n"
+    "- A team's setup (manifest values such as root_files, env such as ZONE_CHECK_CMD, the queue dir; installs; "
+    "hooks paths; services) goes to creator, who fixes it with no wait on Bob.\n"
+    "- A bug in the tools (the harness's code doing the wrong thing) goes to team codeteam's orchestrator, which "
+    "fixes it.\n"
     "Lanes tell {orc}; then carry on with the product.")
 PROCESS_RULE_CODETEAM = (
     "## Requests from other teams\n\n"
-    "Other teams' orchestrators send you process requests (build, test, gate, commit, push, landing). Each one goes "
-    "to Bob for a decision before any work: put it to him with the problem, the evidence, the cost and your "
-    "recommendation. Never implement one he has not approved, and never let a team build process in its own repo.")
+    "Other teams' orchestrators send you process requests. Each goes where it belongs:\n"
+    "- A change to a stage, a gate, a lane cut or a check rule (what is checked, how strictly) goes to Bob for a "
+    "decision before any work: put it to him with the problem, the evidence, the cost and your recommendation. "
+    "Never implement one he has not approved.\n"
+    "- A team's setup (manifest values such as root_files, env such as ZONE_CHECK_CMD, the queue dir; installs; "
+    "hooks paths; services) is creator's: it goes to creator as one REQUEST with the evidence, and creator fixes it "
+    "with no wait on Bob.\n"
+    "- A bug in the tools (the harness's code doing the wrong thing) is yours: fix it.\n"
+    "Never let a team build process in its own repo.")
 LAND_ORC_BULLETS = (
     "- Work lands one work order at a time through `{land} queue-run` (v5.4): before it lands, the tool checks it "
     "(Stage 2: at `{land} land`, in its own tree, the whole-repo type check, the unit tests and the repo's "
@@ -61,11 +81,19 @@ LAND_ORC_BULLETS_V55 = (
     "public release of a fork or tool would be another. No such gate is built in this repo, and on a team with "
     "no Backporter, or in a flow with no promote, nothing here hands code to one. A security finding holds "
     "nothing on the private branches. "
-    "Other findings go back to the zone's coordinator and nothing lands. Nagatha lands approved squashes on integration "
+    "{findings} Nagatha lands approved squashes on integration "
     "with the landing script and publishes them to the base (G6-G8). You do not sequence or hold landings.\n"
     "- A zone that needs another zone's change asks you; you send it to the owning zone as a work order. It reaches "
     "the waiting zone when that squash is published and the zones are moved onto the new base. No zone ever takes "
     "another's unfinished work.")
+
+# LAND_ORC_BULLETS_V55's {findings}, by the manifest's `review` (review_mode).
+LAND_ORC_FINDINGS_V55 = {
+    "send-back": "Other findings go back to the zone's coordinator and nothing lands.",
+    "fix-forward": ("Kong sends no other finding back either: he approves the squash, and after the publish files "
+                    "each code finding as a FIX-FORWARD request in its zone; only a merge conflict or failing landing "
+                    "tests stop a squash."),
+}
 
 # A landing lab's orchestrator bullets: work lands on the base itself and nothing is promoted or announced (D466).
 LAB_LAND_ORC_BULLETS = (

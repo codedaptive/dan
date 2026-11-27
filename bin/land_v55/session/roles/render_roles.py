@@ -44,7 +44,9 @@ def render_roles(t, team):
             if t.batch else "4. Wait for each lane's DONE on its first task, and report the set to the user.")})
     if host.landing(t):
         orc = host.re.sub(r"- `push-up` runs the gate.*?\n- A lane that needs another lane's push runs `await`; codeteam wakes it\. You do not relay pushes\.",
-                     (host.LAND_ORC_BULLETS_V55.format(land=f"codeteam-land {t.manifest}") if host.land_v55(t)
+                     (host.LAND_ORC_BULLETS_V55.format(
+                         land=f"codeteam-land {t.manifest}", findings=host.LAND_ORC_FINDINGS_V55[host.review_mode(t)])
+                      if host.land_v55(t)
                       else host.land_orc_bullets(t)).replace("\\", "\\\\"), orc, flags=host.re.S)
         orc = orc.replace(f"- When every push of a feature is on `{t.exchange}`, one REQUEST to {t.guard or t.orc_name()} naming "
                           "the feature and its lanes.\n", "")

@@ -34,7 +34,8 @@ def team():
 @pytest.fixture
 def module(load_session_module):
     return load_session_module("landing_note", SimpleNamespace(
-        landing=lambda t: True, land_v55=lambda t: True, landing_branch=lambda t: "landed-x"))
+        landing=lambda t: True, land_v55=lambda t: True, landing_branch=lambda t: "landed-x",
+        review_mode=lambda t: "send-back"))
 
 
 def test_non_landing_team_has_no_note(module, team):
@@ -42,8 +43,15 @@ def test_non_landing_team_has_no_note(module, team):
     assert module.landing_note(team) == ""
 
 
-def test_v55_landing_note(module, team):
-    assert module.landing_note(team) == V55_NOTE
+@pytest.mark.parametrize("fix_forward", [False, True], ids=["send-back", "fix-forward"])
+def test_v55_landing_note(module, team, fix_forward):
+    if not fix_forward:
+        assert module.landing_note(team) == V55_NOTE
+        return
+    module.host.review_mode = lambda t: "fix-forward"
+    note = module.landing_note(team)
+    assert "FIX-FORWARD" in note
+    assert "findings go back" not in note
 
 
 def test_v54_landing_note(module, team):
