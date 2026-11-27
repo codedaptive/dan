@@ -5,9 +5,9 @@ folder jj keeps per-repo config in are request-owned children of the team's
 sandbox. The real HOME stays visible so a leak into ~/.config/jj shows rather
 than hiding behind a fake home. The check compares ~/.config/jj/config.toml and
 the repos entries naming the sandbox, not the whole folder: other teams' jj
-writes its own registry entries there while a test runs. These are validation
-tests: they drive real jj and real Git (the sandbox fixture inits and pushes
-real repos), a full drive (R-29).
+writes its own registry entries there while a test runs. These are integration
+tests: they drive real jj and real Git in the sandbox (the sandbox fixture inits
+and pushes real repos), so they run in the integration group.
 """
 
 from contextlib import contextmanager, nullcontext
@@ -23,8 +23,8 @@ import pytest
 
 
 pytestmark = pytest.mark.skipif(
-    os.environ.get("CODETEAM_TEST_GROUP", "unit") != "validation",
-    reason="validation group only; run with CODETEAM_TEST_GROUP=validation",
+    os.environ.get("CODETEAM_TEST_GROUP", "unit") != "integration",
+    reason="integration group only; run with CODETEAM_TEST_GROUP=integration",
 )
 
 TEAM_ROOT = Path.home() / "devlop" / "team-codeteam-jj"

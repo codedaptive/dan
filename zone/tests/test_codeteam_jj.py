@@ -1,6 +1,6 @@
 """share/codeteam_jj.py against a fake runner and a fake lock: the argv, env and order of its jj and git calls, the
 results it reads from their output, and every refusal it makes before a call. Real jj and Git:
-zone/tests/validation/test_codeteam_jj_real.py and zone/tests/integration/test_codeteam_jj_*_real.py."""
+zone/tests/integration/test_codeteam_jj_real.py and zone/tests/integration/test_codeteam_jj_*_real.py."""
 
 import importlib.machinery
 import importlib.util
@@ -808,6 +808,26 @@ def test_land_abandons_merge_it_cannot_land(jj, tmp_path, listing, landing, matc
     union_calls = [git_event(tmp_path, "check-attr", "-z", "merge", "--", "DECISIONS.md"), LAND_UNION] if union else []
     assert fake.events == steps(folder, None, ("--version",), LAND_NEW, LAND_STATUS, LAND_LIST, *union_calls,
                                 ("abandon", "vzmymmuw"))
+
+
+@pytest.mark.parametrize("history,zone,filename,record,expected", [
+    pytest.param("jj", "zone/a", "codeteam-squash-zone%2Fa", "  nxrrlxty\n", "nxrrlxty", id="stripped-quoted-zone"),
+    pytest.param("jj", "zone-a", "codeteam-squash-zone-a", None, None, id="missing"),
+    pytest.param("jj", "zone-a", "codeteam-squash-zone-a", " \n\t", None, id="blank"),
+    pytest.param("mr", "zone-a", "codeteam-squash-zone-a", "mortarid\n", "mortarid", id="mr"),
+])
+def test_squash_recorded(jj, tmp_path, monkeypatch, history, zone, filename, record, expected):
+    manifest = tmp_path / "team.toml"
+    manifest.write_text(f'[land]\nhistory = "{history}"\n')
+    monkeypatch.setenv("CODETEAM_MANIFEST", str(manifest))
+    (tmp_path / ".jj").mkdir()
+    (tmp_path / ".git").mkdir()
+    if record is not None:
+        (tmp_path / (".git" if history == "mr" else ".jj") / filename).write_text(record)
+    fake = FakeRunner()
+    monkeypatch.setattr(subprocess, "run", fake)
+    assert jj.squash_recorded(tmp_path, zone) == expected
+    assert fake.events == []
 
 
 def test_squash_out_names_a_squash_behind_origin_without_writes(jj, tmp_path):

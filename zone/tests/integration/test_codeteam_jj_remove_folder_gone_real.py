@@ -25,7 +25,7 @@ pytestmark = [
 
 _spec = importlib.util.spec_from_file_location(
     "codeteam_jj_remove_folder_gone_real_sandbox",
-    Path(__file__).resolve().parents[1] / "validation" / "test_codeteam_jj_real.py",
+    Path(__file__).resolve().parents[1] / "integration" / "test_codeteam_jj_real.py",
 )
 _real = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(_real)
