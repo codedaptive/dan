@@ -523,6 +523,11 @@ Under `[land] history = "mr"` these functions start no jj:
   flock is not re-entrant. Under `[land] history = "mr"`, after the `ValueError`s: `git for-each-ref` of
   `refs/mortar/squash/<zone without "zone/">` in `repo`, returning that commit's `Mortar-Change-Id` trailer, or None
   when the ref lists nothing; `zone_folder` and `origin` are not used (`origin` only checked non-empty), and no `require_version`.
+- `squash_recorded(repo, zone) -> str | None` (share/codeteam_jj_squash_recorded.py): the change ID in the zone's S-2 squash
+  record, the one `squash` writes. Unlike `squash_out`, it answers while the squash is out and after it has published; None for no
+  record, a blank one, or after a withdraw has cleared it. `zone` is the zone bookmark name, as for `squash_out`. Reads only the
+  record file `codeteam-squash-<zone>` (percent-encoded as for the lock) in `.jj` under jj, `.git` under `[land] history = "mr"`
+  (not refs/mortar/squash): no jj or git call, no lock.
 - `withdraw(repo, zone_folder, origin, zone, *, config, run=None, lock=None, keep=None) -> Squash`
   (share/codeteam_jj_withdraw.py): takes the zone's squash back out of review (S-25). With jj it retires the squash's change ID with
   `metaedit --update-change-id <squash>` and keeps its content, the zone bookmark and the commits above it, running the steps
@@ -1388,8 +1393,8 @@ still `queued` (`zone-tool`'s also only while no live running job it sees holds 
 the one start it can miss), and a job the runner already started is the runner's (it is never run twice).
 
 **Starting the runner.** When no runner holds the queue lock, the clients request a start. `zone-tool`
-(`zone/zone_tool/start_runner.py`) and `codeteam-slot` each call `start_runner(Q, agents)`, with `agents` defaulting to
-`~/Library/LaunchAgents`, and run `/bin/launchctl kickstart gui/<uid>/<label>`. `<label>` is the first of
+(`zone/zone_tool/start_runner.py`) and `codeteam-slot` each call `start_runner(Q)`; its optional second argument `agents` defaults to
+`~/Library/LaunchAgents`. They run `/bin/launchctl kickstart gui/<uid>/<label>`. `<label>` is the first of
 `buildq_labels(root, Q, agents)` (`share/codeteam_buildq_labels.py`), where `root` is the client's own checkout, the one
 holding its `bin/codeteam-buildq`: the `Label` of each plist, in name order, that runs that checkout's
 `bin/codeteam-buildq` on Q (its `CODETEAM_QUEUE_DIR`, else `root`'s `run/queue`). The first is safe because the runner
@@ -1415,7 +1420,7 @@ When a label was found, a not-loaded job (exit 113 or `Could not find service`) 
 Another exit, or a not-loaded answer to a kickstart with no target, reports `cannot start the runner: <command> exited
 <rc>: <output>`.
 `codeteam-land` reads the label from the installed launchd plists by the same rule: the `Label` of each plist in name
-order that runs this checkout's `bin/codeteam-buildq` on the queue (`bin/land_v55/core/validation/buildq_labels.py`,
+order that runs this checkout's `bin/codeteam-buildq` on the queue (`share/codeteam_buildq_labels.py`,
 `buildq_labels`).
 
 **`queue.toml`** (all keys optional; unknown keys such as `load_max` are ignored): `budget` (6; else `CODETEAM_BUILD_BUDGET`),
@@ -1835,7 +1840,7 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
     finding; or finding the base fails (`git merge-base` fails, cannot start or runs past 60 s), or finding the key or
     recording raises any exception, the recorder's `ValueError` included. In the cases before the record call nothing
     is recorded.
-  - **The rule file and the base.** `<rules>` is `[land] check_rules` (default `temperare.toml`), a path relative to the
+  - **The rule file and the base.** `<rules>` is `[land] check_rules` (default `tao.toml`), a path relative to the
     top. `<base>` limits the findings to lines added since it. It is the `zone_boundary` of the first `land/wo` record
     (sorted by name) whose tree is the top and whose `zone_boundary` is a non-empty string (a v5.5 request folder);
     else, in the integration folder, the `base` of the waiting landing record (G7: the landing record's base, not
