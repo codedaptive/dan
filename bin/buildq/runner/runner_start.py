@@ -18,6 +18,7 @@ from buildq.runner.hkey import hkey
 from buildq.runner.is_quick import is_quick
 from buildq.runner.load_config import load_config
 from buildq.runner.median import median
+from buildq.runner.pool_jobs import pool_jobs
 from buildq.runner.record_mtime import record_mtime
 from buildq.runner.round_robin import round_robin
 from buildq.runner.warm_held import warm_held
@@ -71,13 +72,13 @@ class RunnerStart:
             quick = [j for j in jobs if j.get("state") == "queued" and ok(j) and is_quick(j, self.history)]
             if quick:
                 return min(quick, key=lambda j: j.get("submitted") or 0), "quick"
-        pool = [j for j in running if j.get("guarantee") != "quick"]
-        job = codeteam_class_pick.class_pick({cls: self.head(cls, jobs, ok) for cls in CLASSES}, pool, cfg)
+        job = codeteam_class_pick.class_pick({cls: self.head(cls, jobs, ok) for cls in CLASSES}, pool_jobs(jobs), cfg)
         return None if job is None else (job, None)
 
     def start_jobs(self, cfg: Config, guard: Guard) -> None:
         while (picked := self.next_job(cfg, guard)) is not None:
             self.start(*picked)
+        self.log_holds(cfg, guard, warm_held, job_port)
 
     def start(self, job: dict, guarantee: str | None = None) -> None:
         """Marks a queued job running (its job file keeps its env while it runs), and for a run job starts

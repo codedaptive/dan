@@ -18,8 +18,8 @@ class RunnerHeartbeat:
 
     @staticmethod
     def hold_of(job: dict, guard: Guard) -> str | None:
-        """Why a queued job is not starting for a reason a reader should see: its worktree's warm is running, or
-        the swap guard holds its class."""
+        """The job file's `hold`, why a queued job is not starting for a reason a reader should see: its worktree's
+        warm is running, or the swap guard holds its class. The hold log (RunnerHoldLog) names more kinds."""
         if warm_held(job.get("warm_lock")):
             return "warm"
         return guard.hold(job["class"])

@@ -80,6 +80,17 @@ The runner's code lives in `bin/buildq/runner/`, behind the thin entry `bin/code
 - **Why a job waits.** The runner writes `hold` into every queued job file at each decision: `"warm"` (its worktree's
   warm lock is held), `"swap"` (the guard holds its class), or null; null once the job is not queued.
   `job wait` adds `, held: <hold>` to its WAITING line, and `codeteam-slot` says once that the worktree is being warmed.
+- **The hold log.** For each job still queued after a decision's starts, the runner writes one JSON line to its stderr
+  (`run/buildq.log` under launchd, which outlives the job file's retention) when the job's hold changes: `event`
+  (`"hold"`), `time`, `ticket`, `hkey`, `worktree`, `hold`, `behind` and `value`. `hold` is the first that applies:
+  `"swap"` (the guard holds its class; value the swap fraction), `"unpriced"` (no cost yet), `"warm"` (value the warm
+  lock), `"tree"` (`behind` the running job holding its worktree and port; value its port), then the shared pool's
+  `"ceiling"` (value `running` and `ceiling`) or `"budget"` (value `used`, the head's `cost` and `budget`), with
+  `behind` the class head it waits behind when that is another job. A change is a new `hold` or `behind`; an unchanged
+  hold, or one whose value alone moved, writes nothing more, and a job that leaves the queue and returns logs afresh.
+  A queued job whose class is not one of `land`, `full`, `post`, `pre`, `dev` (`CODETEAM_SLOT_CLASS` takes any value) has no
+  class head to be judged against and writes no line.
+  The line is separate from the job file's `hold` field, which it does not change.
 - **Starting the runner.** When no runner holds the queue lock, the clients request a start. For the live queue they run
   `/bin/launchctl kickstart gui/<uid>/com.bob.codeteam-buildq`. launchd starts the runner outside the client's process tree
   and throttled scheduling context (Q-31, swift-host-slowdown). `zone-tool` waits for the lock and a fresh heartbeat;
