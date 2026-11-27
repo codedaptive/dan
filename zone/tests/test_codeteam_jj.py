@@ -481,47 +481,59 @@ def test_widen_folder_failure(jj, tmp_path, widen_environment, version, fail_com
     assert fake.events == steps(tmp_path, None, *commands)
 
 
+JOIN_OWN = log("zone-a..@-", COMMITS)
 JOIN_DIVERGED = log("@-..zone-a", COMMITS)
 JOIN_EVOLOG = ("evolog", "-r", "::zone-a ~ ::@-", "--no-graph", "-T", 'commit.commit_id() ++ "\\n"')
 JOIN_ZONE = log("::zone-a ~ ::@-", COMMITS)
 JOIN_CANDIDATES = log("::@- ~ ::zone-a", 'change_id ++ " " ++ commit_id ++ "\\n"')
+JOIN_EVOLUTION = ("evolog", "-r", "::@- ~ ::zone-a", "--no-graph", "-T",
+                  'commit.commit_id() ++ " " ++ self.inter_diff().files().len() ++ " " ++ '
+                  'self.predecessors().filter(|p| p.description() == commit.description()).map(|p| p.commit_id())'
+                  '.join(",") ++ "\\n"')
 JOIN_SCAN = log("zone-a..@-", 'if(conflict, commit_id ++ "\\n")')
 
 
-@pytest.mark.parametrize("diverged,scan,fail,outcome,source,expected_conflicts,expected_calls", [
-    pytest.param("c0ffee\n", "aaa111\nbbb222\n", None, "moved", None, None, None, id="rebased-with-conflicts"),
-    pytest.param("", "aaa111\nbbb222\n", None, "conflicted", None, None, None, id="conflicted"),
-    pytest.param("c0ffee\n", "", "rebase", "operation failed", None, None, None, id="rebase-fails"),
-    pytest.param("", "aaa111\n", "unparseable", "unrecognized output", None, None, None, id="unparseable-resolve-line"),
+@pytest.mark.parametrize("diverged,scan,fail,outcome,source,expected_conflicts,expected_calls,candidate_data", [
+    pytest.param("c0ffee\n", "aaa111\nbbb222\n", None, "moved", None, None, None, None, id="rebased-with-conflicts"),
+    pytest.param("", "aaa111\nbbb222\n", None, "conflicted", None, None, None, None, id="conflicted"),
+    pytest.param("c0ffee\n", "", "rebase", "operation failed", None, None, None, None, id="rebase-fails"),
+    pytest.param("", "aaa111\n", "unparseable", "unrecognized output", None, None, None, None, id="unparseable-resolve-line"),
     pytest.param("", "", None, "joined", None, {}, [
-        ("--version",), "enter", JOIN_DIVERGED, JOIN_EVOLOG, JOIN_ZONE, JOIN_SCAN,
+        ("--version",), "enter", JOIN_OWN, JOIN_DIVERGED, JOIN_EVOLOG, JOIN_ZONE, JOIN_SCAN,
         ("bookmark", "move", "zone-a", "--to", "@-"), "exit",
-    ], id="default-clean-joined"),
+    ], None, id="default-clean-joined"),
     pytest.param("c0ffee\n", "", None, "moved", None, {}, [
-        ("--version",), "enter", JOIN_DIVERGED, JOIN_EVOLOG, JOIN_ZONE, JOIN_CANDIDATES,
+        ("--version",), "enter", JOIN_OWN, JOIN_DIVERGED, JOIN_EVOLOG, JOIN_ZONE, JOIN_CANDIDATES, JOIN_EVOLUTION,
         ("rebase", "-s", "roots((::@ ~ ::zone-a) ~ (beef01))", "-o", "zone-a"),
         ("abandon", "--retain-bookmarks", "(beef01) ~ ::working_copies()"), JOIN_SCAN, "exit",
-    ], id="walk-drops-predecessor"),
+    ], None, id="walk-drops-predecessor"),
+    pytest.param("c0ffee\n", "", None, "moved", None, {}, [
+        ("--version",), "enter", JOIN_OWN, JOIN_DIVERGED, JOIN_EVOLOG, JOIN_ZONE, JOIN_CANDIDATES, JOIN_EVOLUTION,
+        ("rebase", "-s", "roots((::@ ~ ::zone-a) ~ (beef01))", "-o", "zone-a"),
+        ("abandon", "--retain-bookmarks", "(beef01) ~ ::working_copies()"), JOIN_SCAN, "exit",
+    ], ("oldchange beef01\nownchange amend\nownchange rebased\n",
+        "rebased 0 amend\namend 1 beef01\nbeef01 1 \n"), id="rebase-after-content-amend"),
     pytest.param("", "", None, "moved", "abc123", {}, [
         ("--version",), "enter", ("rebase", "-s", "abc123", "-o", "zone-a"), JOIN_SCAN, "exit",
-    ], id="source-clean-moved"),
+    ], None, id="source-clean-moved"),
     pytest.param("", "aaa111\nbbb222\n", None, "moved", "abc123", {
         "aaa111": ("DECISIONS.md", "zone a/b c.py"), "bbb222": ("zone_a/a.py",),
     }, [
         ("--version",), "enter", ("rebase", "-s", "abc123", "-o", "zone-a"), JOIN_SCAN,
         ("resolve", "--list", "-r", "aaa111"), ("resolve", "--list", "-r", "bbb222"), "exit",
-    ], id="source-conflicts-moved"),
+    ], None, id="source-conflicts-moved"),
 ])
-def test_join(jj, tmp_path, diverged, scan, fail, outcome, source, expected_conflicts, expected_calls):
+def test_join(jj, tmp_path, diverged, scan, fail, outcome, source, expected_conflicts, expected_calls, candidate_data):
     (tmp_path / ".jj").mkdir()
     folder = tmp_path / "request"
     events = []
     rebase = ("rebase", "-b", "@-", "-o", "zone-a")
     fake = FakeRunner(events=events, fail_command=list(rebase) if fail == "rebase" else None, responses={
-        JOIN_DIVERGED: (0, diverged, ""), JOIN_SCAN: (0, scan, ""),
+        JOIN_OWN: (0, "aabbcc\n", ""), JOIN_DIVERGED: (0, diverged, ""), JOIN_SCAN: (0, scan, ""),
         JOIN_EVOLOG: (0, "c0ffee\nbeef01\n" if expected_calls and outcome == "moved" and source is None else "", ""),
         JOIN_ZONE: (0, "c0ffee\n" if expected_calls and outcome == "moved" and source is None else "", ""),
-        JOIN_CANDIDATES: (0, "oldchange beef01\nownchange aabbcc\n", ""),
+        JOIN_CANDIDATES: (0, candidate_data[0] if candidate_data else "oldchange beef01\nownchange aabbcc\n", ""),
+        JOIN_EVOLUTION: (0, candidate_data[1] if candidate_data else "beef01 1 \naabbcc 1 0a0a0a\n0a0a0a 0 \n", ""),
         ("resolve", "--list", "-r", "aaa111"): (0, "unrecognized output\n" if fail else
                                                 "DECISIONS.md    2-sided conflict\nzone a/b c.py    3-sided conflict including 1 deletion\n", ""),
         ("resolve", "--list", "-r", "bbb222"): (0, "zone_a/a.py    2-sided conflict\n", ""),
@@ -530,7 +542,7 @@ def test_join(jj, tmp_path, diverged, scan, fail, outcome, source, expected_conf
     if source is not None:
         kwargs["source"] = source
     run = lambda: jj.join(tmp_path, folder, "@-", "zone-a", **kwargs)  # noqa: E731
-    calls = [("--version",), "enter", JOIN_DIVERGED, JOIN_EVOLOG, JOIN_ZONE, *([rebase] if diverged else [])]
+    calls = [("--version",), "enter", JOIN_OWN, JOIN_DIVERGED, JOIN_EVOLOG, JOIN_ZONE, *([rebase] if diverged else [])]
     if fail:
         with pytest.raises(jj.JjError, match=outcome):
             run()
@@ -567,7 +579,7 @@ def test_squash_creates_commit_and_records_full_change(jj, tmp_path, word, stale
     new = ("new", "origin", "--no-edit", "-m", "squash")
     fake = FakeRunner(events=events, responses={
         work: (0, "c0ffee\n", ""),
-        log("origin..team/zone-a", CHANGES): (0, "firstoriginal\nsecondoriginal\n", ""),
+        log("origin..team/zone-a", 'change_id ++ " " ++ commit_id ++ "\\n"'): (0, "firstoriginal c1\nsecondoriginal c2\n", ""),
         tip: (0, "beef01\n", ""),
         new: (0, CREATED, "") if created_on == "stdout" else (0, "", CREATED),
         log("wuoxstor", DETAILS): (0, f"wuoxstorqmysrksmzztlsyskztssszqq 9c557ab6 {word}\n", ""),
@@ -581,10 +593,10 @@ def test_squash_creates_commit_and_records_full_change(jj, tmp_path, word, stale
                            *([place_read("oldchange", "origin")] if stale else []), work, tip, new,
                            ("duplicate", "origin..team/zone-a", "--onto", "wuoxstor"),
                            ("squash", "--from", "wuoxstor+::", "--into", "wuoxstor", "-u"), log("wuoxstor", DETAILS),
-                           log("origin..team/zone-a", CHANGES),
+                           log("origin..team/zone-a", 'change_id ++ " " ++ commit_id ++ "\\n"'),
                            ("bookmark", "set", "team/zone-a", "-r", "wuoxstor", "--allow-backwards"), ("new", "wuoxstor"),
                            ("abandon", "--retain-bookmarks", "(origin..beef01) ~ ::working_copies()"), "exit")
-    assert carried.read_text() == ("olderoriginal\n" if stale else "") + "firstoriginal\nsecondoriginal\n"
+    assert carried.read_text() == ("olderoriginal\nfirstoriginal\n" if stale else "") + "firstoriginal c1\nsecondoriginal c2\n"
 
 
 @pytest.mark.parametrize("case,tokens", [

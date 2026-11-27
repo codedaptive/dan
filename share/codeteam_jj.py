@@ -48,8 +48,8 @@ NO_EDITOR = ("--config", 'ui.editor="false"')
 CONFIG_HOME = "jj-config-home"
 LOCK_NAME = "codeteam-folder-add.lock"
 # Per-zone files in the STATE_FOLDER: the ZIT lock, the change ID of the zone's last squash (the S-2 record), that
-# squash's change ID and current commit ID (the commit record), and the change IDs of every original a squash or
-# rework carried (the carried list), kept through publish and withdraw.
+# squash's change ID and current commit ID (the commit record), and the change and commit IDs of every original a
+# squash or rework carried (the carried list), kept through publish and withdraw.
 ZIT_LOCK_PREFIX = "codeteam-zit-"
 SQUASH_PREFIX = "codeteam-squash-"
 # Must not start with SQUASH_PREFIX: the loop's v2/codeteam2/squash_held.py reads every file with that prefix in the

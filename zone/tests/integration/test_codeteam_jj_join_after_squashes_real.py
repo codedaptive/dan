@@ -35,6 +35,7 @@ def test_join_drops_originals_after_squashes(sandbox, monkeypatch, scenario):
     jj.add_zone_folder(box.repo, zone, "zone-folder", "zone-test", ["zone"], config=box.config)
 
     original_changes = []
+    original_commits = []
     for name, text in (
         ("first", "VALUE = 'first joined work'\n"),
         ("second", "VALUE = 'second joined work'\n"),
@@ -42,7 +43,7 @@ def test_join_drops_originals_after_squashes(sandbox, monkeypatch, scenario):
         folder = box.root / name
         jj.add_request_folder(box.repo, zone, folder, name, "zone-test", ["zone"], config=box.config)
         (folder / "zone/src/widget.py").write_text(text)
-        _real._record(box, folder, f"{name}-tip", f"{name} joined work")
+        original_commits.append(_real._record(box, folder, f"{name}-tip", f"{name} joined work"))
         original_changes.append(box.jj("log", "--no-graph", "-r", f"{name}-tip", "-T", "change_id", cwd=folder))
         joined = jj.join(box.repo, folder, f"{name}-tip", "zone-test", config=box.config)
         assert (joined.status, joined.conflicts) == ("joined", {})
@@ -83,7 +84,7 @@ def test_join_drops_originals_after_squashes(sandbox, monkeypatch, scenario):
         ) == ""
     if scenario == "squash-before-the-list":
         carried = (box.repo / ".jj" / "codeteam-carried-zone-test").read_text().splitlines()
-        assert set(original_changes) <= set(carried)
+        assert set(original_commits) <= {fields[1] for line in carried if len(fields := line.split()) == 2}
     assert (moved.status, moved.conflicts) == ("moved", {})
     joined = jj.join(box.repo, request, "request-tip", "zone-test", config=box.config)
     assert (joined.status, joined.conflicts) == ("joined", {})
@@ -91,6 +92,107 @@ def test_join_drops_originals_after_squashes(sandbox, monkeypatch, scenario):
         "log", "--no-graph", "-r", f"{previous_tip}..zone-test",
         "-T", 'description.first_line() ++ "\\n"', cwd=request,
     ).splitlines() == ["open folder edit"]
+    assert box.jj("log", "--no-graph", "-r", "::zone-test & conflicts()", "-T", "commit_id", cwd=request) == ""
+
+
+def test_join_drops_pre_rebase_zone_copies(sandbox, monkeypatch):
+    monkeypatch.delenv("CODETEAM_MANIFEST", raising=False)
+    box = sandbox
+    box.initialize()
+    zone, first, second = (box.root / name for name in ("zone-folder", "first", "second"))
+    jj.add_zone_folder(box.repo, zone, "zone-folder", "zone-test", ["zone"], config=box.config)
+    jj.add_request_folder(box.repo, zone, first, "first", "zone-test", ["zone"], config=box.config)
+    (first / "zone/src/first.py").write_text("first\n")
+    first_original = _real._record(box, first, "first-commit", "first original")
+    box.jj("new", cwd=first)
+    (first / "zone/src/second.py").write_text("second\n")
+    second_original = _real._record(box, first, "first-tip", "second original")
+    changes = box.jj("log", "--no-graph", "-r", "main..first-tip", "-T", 'change_id ++ "\\n"', cwd=first).splitlines()
+    jj.add_request_folder(box.repo, zone, second, "second", "zone-test", ["zone"], config=box.config)
+    advance = box.root / "advance"
+    jj.add_request_folder(box.repo, zone, advance, "advance", "zone-test", ["zone"], config=box.config)
+    (advance / "zone/src/zone.py").write_text("zone\n")
+    _real._record(box, advance, "advance-tip", "zone advance")
+    assert jj.join(box.repo, advance, "advance-tip", "zone-test", config=box.config).status == "joined"
+    jj.remove_folder(zone, "advance", config=box.config)
+    moved = jj.join(box.repo, first, "first-tip", "zone-test", config=box.config)
+    assert (moved.status, moved.conflicts) == ("moved", {})
+    joined = jj.join(box.repo, first, "first-tip", "zone-test", config=box.config)
+    assert (joined.status, joined.conflicts) == ("joined", {})
+    evolution = box.jj("evolog", "-r", "::zone-test", "--no-graph", "-T", 'commit.commit_id() ++ "\\n"', cwd=first)
+    assert first_original in evolution.splitlines(), evolution
+    jj.remove_folder(zone, "first", config=box.config)
+    previous_tip = box.commit_id("zone-test", cwd=zone)
+    box.jj("new", second_original, cwd=second)
+    for original in (first_original, second_original):
+        visible = box.jj("log", "--no-graph", "-r", f"present({original}) & ::@", "-T", "commit_id", cwd=second)
+        assert visible == original, visible
+    (second / "zone/src/own.py").write_text("own\n")
+    _real._record(box, second, "second-tip", "second folder work")
+    moved = jj.join(box.repo, second, "second-tip", "zone-test", config=box.config)
+    assert (moved.status, moved.conflicts) == ("moved", {})
+    joined = jj.join(box.repo, second, "second-tip", "zone-test", config=box.config)
+    assert (joined.status, joined.conflicts) == ("joined", {})
+    descriptions = box.jj("log", "--no-graph", "-r", f"{previous_tip}..zone-test", "-T",
+                          'description.first_line() ++ "\\n"', cwd=second)
+    assert descriptions.splitlines() == ["second folder work"], descriptions
+    divergent = box.jj("log", "--no-graph", "-r", "::zone-test & divergent()", "-T", "commit_id", cwd=second)
+    assert divergent == "", divergent
+    for original in (first_original, second_original):
+        visible = box.jj("log", "--no-graph", "-r", f"present({original})", "-T", 'if(hidden, "", commit_id)', cwd=second)
+        assert visible == "", visible
+    for change in changes:
+        visible = box.jj("log", "--no-graph", "-r", f"change_id({change})", "-T", 'commit_id ++ "\\n"', cwd=second)
+        assert len(visible.splitlines()) == 1, visible
+
+
+@pytest.mark.parametrize("scenario", ["list", "legacy-list", "describe"])
+def test_join_keeps_amend_of_squash_original(sandbox, monkeypatch, scenario):
+    monkeypatch.delenv("CODETEAM_MANIFEST", raising=False)
+    box = sandbox
+    box.initialize()
+    zone = box.root / "zone-folder"
+    jj.add_zone_folder(box.repo, zone, "zone-folder", "zone-test", ["zone"], config=box.config)
+    originals = []
+    for name in ("first", "second"):
+        folder = box.root / name
+        jj.add_request_folder(box.repo, zone, folder, name, "zone-test", ["zone"], config=box.config)
+        (folder / f"zone/src/{name}.py").write_text(f"{name}\n")
+        originals.append(_real._record(box, folder, f"{name}-tip", f"{name} work"))
+        assert jj.join(box.repo, folder, f"{name}-tip", "zone-test", config=box.config).status == "joined"
+        jj.remove_folder(zone, name, config=box.config)
+
+    request = box.root / "open-request"
+    jj.add_request_folder(box.repo, zone, request, "open-request", "zone-test", ["zone"], config=box.config)
+    for original in originals:
+        assert box.jj("log", "--no-graph", "-r", f"present({original}) & ::@", "-T", "commit_id", cwd=request) == original
+    change = box.jj("log", "--no-graph", "-r", originals[1], "-T", "change_id", cwd=request)
+    assert jj.squash(box.repo, zone, "main", "zone-test", "squash", config=box.config).conflicted is False
+    carried = box.repo / ".jj" / "codeteam-carried-zone-test"
+    if scenario == "legacy-list":
+        carried.write_text("".join(line.split()[0] + "\n" for line in carried.read_text().splitlines()))
+
+    box.jj("edit", originals[1], cwd=request)
+    if scenario == "describe":
+        box.jj("describe", originals[1], "-m", "second work, described", cwd=request)
+    else:
+        (request / "zone/src/amended.py").write_text("AMENDED = 'kept'\n")
+    box.jj("new", cwd=request)
+    assert box.commit_id("@-", cwd=request) != originals[1]
+    assert box.jj("log", "--no-graph", "-r", "@-", "-T", "change_id", cwd=request) == change
+    (request / "zone/src/requested.py").write_text("REQUESTED = 'own'\n")
+    _real._record(box, request, "request-tip", "request work")
+    moved = jj.join(box.repo, request, "request-tip", "zone-test", config=box.config)
+    assert (moved.status, moved.conflicts) == ("moved", {})
+    joined = jj.join(box.repo, request, "request-tip", "zone-test", config=box.config)
+    assert (joined.status, joined.conflicts) == ("joined", {})
+    if scenario == "describe":
+        descriptions = box.jj("log", "--no-graph", "-r", "::zone-test", "-T",
+                              'description.first_line() ++ "\\n"', cwd=request).splitlines()
+        assert "second work, described" in descriptions
+    else:
+        assert box.jj("file", "show", "-r", "zone-test", "zone/src/amended.py", cwd=request) == "AMENDED = 'kept'"
+    assert box.jj("log", "--no-graph", "-r", f"present({originals[0]})", "-T", 'if(hidden, "", commit_id)', cwd=request) == ""
     assert box.jj("log", "--no-graph", "-r", "::zone-test & conflicts()", "-T", "commit_id", cwd=request) == ""
 
 
@@ -121,3 +223,35 @@ def test_join_keeps_amend_after_zone_rewrite(sandbox, monkeypatch):
     joined = jj.join(box.repo, request, "request-tip", "zone-test", config=box.config)
     assert (joined.status, joined.conflicts) == ("joined", {})
     assert box.jj("file", "show", "-r", "zone-test", "zone/src/amended.py", cwd=request) == "AMENDED = 'kept'"
+
+
+def test_join_already_on_zone_stays_joined(sandbox, monkeypatch):
+    monkeypatch.delenv("CODETEAM_MANIFEST", raising=False)
+    box = sandbox
+    box.initialize()
+    zone, first, later = (box.root / name for name in ("zone-folder", "first", "later"))
+    jj.add_zone_folder(box.repo, zone, "zone-folder", "zone-test", ["zone"], config=box.config)
+    jj.add_request_folder(box.repo, zone, first, "first", "zone-test", ["zone"], config=box.config)
+    (first / "zone/src/first.py").write_text("first\n")
+    first_commit = _real._record(box, first, "first-tip", "first work")
+    box.jj("new", cwd=first)
+    joined = jj.join(box.repo, first, "@-", "zone-test", config=box.config)
+    assert (joined.status, joined.conflicts) == ("joined", {})
+    assert box.commit_id("zone-test", cwd=zone) == first_commit
+
+    jj.add_request_folder(box.repo, zone, later, "later", "zone-test", ["zone"], config=box.config)
+    assert box.commit_id("@-", cwd=later) == first_commit
+    (later / "zone/src/later.py").write_text("later\n")
+    later_commit = _real._record(box, later, "later-tip", "later work")
+    box.jj("new", cwd=later)
+    joined = jj.join(box.repo, later, "@-", "zone-test", config=box.config)
+    assert (joined.status, joined.conflicts) == ("joined", {})
+    assert box.commit_id("zone-test", cwd=zone) == later_commit
+    jj.remove_folder(zone, "later", config=box.config)
+    assert box.commit_id("@-", cwd=first) == first_commit
+
+    joined = jj.join(box.repo, first, "@-", "zone-test", config=box.config)
+    assert joined.status == "joined"
+    assert joined.conflicts == {}
+    assert box.commit_id("zone-test", cwd=zone) == later_commit
+    assert box.commit_id("@-", cwd=first) == first_commit

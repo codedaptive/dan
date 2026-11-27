@@ -1,14 +1,17 @@
 """join: bring a request's commits onto its zone, for codeteam_jj.join.
 
-Two forms. The default joins a lone request: rebase it if the zone moved, else move the zone bookmark to it. A
-request opened before a squash, a land merge or a rebase-join rewrote its zone sits on zone commits the zone already
-carries in another form: the default form drops each commit (_squashed_ancestors) whose exact version the zone
-holds rewritten or whose change a squash carried (the zone's carried list), rebases the rest onto the zone with
-`rebase -s` and returns "moved", so no edit is applied twice. The source form joins a landing set member (SPEC v5.5
-§17 step 3): its tree sits on a merge with its partner zones, so `request..zone` can be empty and `rebase -b` would carry the partners'
-commits onto the zone too. It always rebases the request's commits from `source` on with `rebase -s` and never moves
-the bookmark; the caller moves it once G1 passes on the merge of the zone's new tip with its partners' newest commits
-that follows the rebase. Under history "mr" only the default form exists: the source form raises JjError."""
+Two forms. The default joins a lone request: when `zone..request` lists nothing (the zone already holds every commit of
+the request) it is "joined" as it stands, with no rebase and no bookmark move, so the bookmark never moves back; else it
+rebases the request if the zone moved, else moves the zone bookmark to it. A request opened before a squash, a land
+merge or a rebase-join rewrote its zone sits on zone commits the zone already carries in another form: the default form
+drops each commit (_squashed_ancestors) that is an exact version the zone carries (held rewritten, or on the zone's
+carried list) or was rebased from one with no new content and the same message; an amend of content or message is the
+request's own. It rebases the rest onto the zone with `rebase -s` and returns "moved", so no edit is applied twice. The
+source form joins a landing set member (SPEC v5.5 §17 step 3): its tree sits on a merge with its partner zones, so
+`request..zone` can be empty and `rebase -b` would carry the partners' commits onto the zone too. It always rebases the
+request's commits from `source` on with `rebase -s` and never moves the bookmark; the caller moves it once G1 passes on
+the merge of the zone's new tip with its partners' newest commits that follows the rebase. Under history "mr" only the
+default form exists: the source form raises JjError."""
 
 host: object  # a live view of share/codeteam_jj.py's namespace, set before this file runs by codeteam_jj_load_with_host on codeteam_jj's behalf
 
@@ -16,13 +19,15 @@ host: object  # a live view of share/codeteam_jj.py's namespace, set before this
 def join(repo, request_folder, request, zone, *, config, run=None, lock=None, source=None) -> host.JoinResult:
     """Bring a request's commits onto its zone (SPEC v5.5 §5.2, §5.3), under the zone's ZIT lock.
 
-    source None: rebase if the zone moved ("moved"), else "conflicted" or move the zone bookmark ("joined"). When
-    the request holds commits the zone already carries (_squashed_ancestors: their exact version rewritten on the
-    zone, or their change on the carried list), those are abandoned unless another working copy sits on them, the
-    rest are rebased onto the zone with -s, and the result is "moved" with the conflicts.
+    source None: "joined" at once when the zone already holds every commit of the request (`zone..request` lists
+    nothing): no rebase, no bookmark move. Else rebase if the zone moved ("moved"), else "conflicted" or move the zone
+    bookmark ("joined"). When the request holds commits the zone already carries (_squashed_ancestors: an exact version
+    held rewritten on the zone or on the carried list, or a rebase of one with no new content and the same message),
+    those are abandoned unless another working copy sits on them, the rest (an amend of content or message among them)
+    are rebased onto the zone with -s, and the result is "moved" with the conflicts.
     source given (the request's first commit): rebase from it onto the zone with -s and return "moved" with the
-    conflicts ({} when clean); the bookmark stays, for the caller to move
-    after G1 passes on the partner merge that follows (§17 step 3).
+    conflicts ({} when clean); the bookmark stays, for the caller to move after G1 passes on the partner merge that
+    follows (§17 step 3).
 
     Under history "mr", source None runs `mr join` in request_folder (request is only checked to be non-empty):
     "joined", "moved" when mr rebased the request onto the zone, or "conflicted" with the commit that did not apply
@@ -38,27 +43,37 @@ def join(repo, request_folder, request, zone, *, config, run=None, lock=None, so
     host._jj_dir(repo)
     host.require_version(request_folder, config=config, run=run)
     with host.zit_lock(repo, zone, lock=lock):
-        moved = source is not None or bool(
-            host._log(request_folder, f"{request}..{zone}", host._LIST_COMMITS, config, run).strip())
-        dropped = [] if source is not None else host._squashed_ancestors(
-            repo, request_folder, request, zone, config, run)
-        if dropped:
-            _drop_squashed(request_folder, zone, "|".join(dropped), config, run)
-            moved = True
-        elif moved:
-            rebase = ["-s", source] if source is not None else ["-b", request]
-            host._jj(["rebase", *rebase, "-o", zone], request_folder, config, run)
-        scan = host._log(request_folder, f"{zone}..{request}", 'if(conflict, commit_id ++ "\\n")', config, run)
-        conflicts = {commit: host._conflicted_paths(request_folder, commit, config, run)
-                     for commit in scan.split()}
-        if moved:
-            # The request now sits on commits its tests never saw: G1 runs again before the join (§5.2).
-            return host.JoinResult("moved", conflicts)
-        if conflicts:
-            return host.JoinResult("conflicted", conflicts)
-        # The request descends from the zone here, so the move is forward and needs no --allow-backwards.
-        host._jj(["bookmark", "move", zone, "--to", request], request_folder, config, run)
-        return host.JoinResult("joined", {})
+        # A request whose commits are all on the zone is joined as it stands: `rebase -b` onto a descendant does
+        # nothing, `request..zone` stays non-empty, and moving the bookmark to the request would move it back. Not
+        # `::@ ~ ::zone`: that always holds the folder's empty working copy.
+        if source is None and not host._log(
+                request_folder, f"{zone}..{request}", host._LIST_COMMITS, config, run).strip():
+            return host.JoinResult("joined", {})
+        return _jj_join(repo, request_folder, request, zone, config, run, source)
+
+
+def _jj_join(repo, request_folder, request, zone, config, run, source):
+    moved = source is not None or bool(
+        host._log(request_folder, f"{request}..{zone}", host._LIST_COMMITS, config, run).strip())
+    dropped = [] if source is not None else host._squashed_ancestors(
+        repo, request_folder, request, zone, config, run)
+    if dropped:
+        _drop_squashed(request_folder, zone, "|".join(dropped), config, run)
+        moved = True
+    elif moved:
+        rebase = ["-s", source] if source is not None else ["-b", request]
+        host._jj(["rebase", *rebase, "-o", zone], request_folder, config, run)
+    scan = host._log(request_folder, f"{zone}..{request}", 'if(conflict, commit_id ++ "\\n")', config, run)
+    conflicts = {commit: host._conflicted_paths(request_folder, commit, config, run)
+                 for commit in scan.split()}
+    if moved:
+        # The request now sits on commits its tests never saw: G1 runs again before the join (§5.2).
+        return host.JoinResult("moved", conflicts)
+    if conflicts:
+        return host.JoinResult("conflicted", conflicts)
+    # The request descends from the zone here, so the move is forward and needs no --allow-backwards.
+    host._jj(["bookmark", "move", zone, "--to", request], request_folder, config, run)
+    return host.JoinResult("joined", {})
 
 
 def _drop_squashed(request_folder, zone, dropped, config, run):

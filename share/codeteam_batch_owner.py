@@ -2,7 +2,8 @@
 
 Rule 13: "A failure in a batch is sent back to the zone that owns the failing code ... the rest of the batch stands."
 A batched recheck opens one finding per failing test, owned by the newest row whose landing reached the failing
-step's zone; when no row reached it, or the step names no zone, the newest row owns it.
+step's zone; when no row reached it, or the step names no zone, the newest row owns it. A compile step in a recheck
+goes to its folder's owner; other steps keep this row's landed zone.
 """
 
 

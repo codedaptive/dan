@@ -8,7 +8,7 @@ process runner; `real_jj_sandbox`, the validation module's real jj/Git sandbox u
 `real_jj_tools`, that module's copy of codeteam_jj and its `_record` helper.
 
 No fixture here is autouse and there are no hooks: this folder also holds other lanes' tests. The hyphenated scripts
-here run as `python3 FILE`, never load this file, and set up their own imports.
+here run as `python3 FILE` and set up their own imports; those that call pytest.main load this file too.
 
 Longer than 150 lines because it is this folder's one setup file (small-files rule 4): every fixture the folder's
 pytest files share lives here, and so does their helper `mr_team`: this lane's files here are conftest.py and

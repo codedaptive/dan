@@ -2,8 +2,8 @@
 
 The FAIL locks the next whole run only when its last lines or failing_files name an existing path under DIR
 (whole_rerun_clears, zone/zone_tool/whole_rerun_clears.py, decides that; a FAIL naming none does not lock). It
-unlocks when, after the FAIL and in the same groups, a passing run of the failing tests (a filter, or a narrower DIR
-the failure named) or a whole pass of a wider DIR is recorded, or when every test file the failure named (its
+unlocks when, after the FAIL and in the same groups, any filtered pass of DIR, a pass of a narrower DIR the failure
+named, or a whole pass of a wider DIR is recorded, or when every test file the failure named (its
 failing_files and last lines) is deleted. zone-tool's guard_run (zone/zone_tool/guard_run.py) refuses the rerun
 otherwise; its record_hit (record_hit.py) never answers an unlocked rerun from the FAIL.
 The narrower DIRs it accepts are read from the record's "tail" only, not its failing_files; whole_rerun_clears passes

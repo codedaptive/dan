@@ -3,8 +3,8 @@ lane's tests one by-path loader of a share/ file (the fixture load_share), a tea
 commands are answered from a table (the fixture mr_case), a team whose jj commands are answered from a table (the
 fixture jj_case), and a stand-in for codeteam_disk_free's subprocess.run (the fixture fake_run).
 
-No autouse fixture and no hook: this folder also holds other lanes' tests. The shell tests here and the hyphenated
-scripts run without pytest and never load this file.
+No autouse fixture and no hook: this folder also holds other lanes' tests. The shell tests here run without pytest and
+never load this file; the hyphenated scripts in the folders below that call pytest.main load it too.
 """
 import importlib.util
 from pathlib import Path
