@@ -79,7 +79,7 @@ def test_folder_widen_refuses_other_tree(setup, capsys, case):
 
 @pytest.mark.parametrize("tree, added, output", [
     pytest.param("other/../request", ("temperare.toml", "dep"), "w: folder widened: temperare.toml, dep\n", id="added"),
-    pytest.param("request", (), "", id="no-added-paths"),
+    pytest.param("request", (), "w: nothing to widen: checked 1 paths", id="no-added-paths"),
 ])
 def test_matching_tree_widens(setup, capsys, tree, added, output):
     setup.args.tree = str(setup.base / tree)
@@ -89,7 +89,11 @@ def test_matching_tree_widens(setup, capsys, tree, added, output):
     setup.config.assert_called_once_with(setup.team)
     setup.widen.assert_called_once_with(setup.team, setup.rec, sentinel.cfg)
     out = capsys.readouterr()
-    assert out.out == output
+    if added:
+        assert out.out == output
+    else:
+        assert len(out.out.splitlines()) == 1
+        assert out.out.startswith(output)
     assert out.err == ""
 
 

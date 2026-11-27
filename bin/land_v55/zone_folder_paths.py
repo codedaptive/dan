@@ -6,17 +6,17 @@ host: object  # bin/codeteam-land's namespace, set by land_v55.bind before this 
 
 
 def zone_folder_paths(team: Team, zone: str, own: list[str] | None = None, at: str | None = None) -> list[str]:
-    """A zone folder's sparse paths: for orc, own exactly as given, else the whole tree ("."); otherwise own (or the
-    zone's paths when own is empty), its deps' and the root files, with globs expanded, then every conftest.py on the
-    way from the root down to each path's parent folder, then the files outside them that their tests load
-    (loaded_test_files), duplicates dropped. The files come from the tree of `at`, a jj revision evaluated in
-    team.repo (None: git branch zone/<zone>), resolved once to a commit id, which both the file list and the test
-    sources are read at, so a file the zone's commit has and the main checkout lacks is found; a glob gives its
-    matches among those files and their parent folders, sorted, and a conftest.py counts when that tree has it. Under
-    history "mr" both come from team.repo's disk instead and no test loads are added: mr folders are not jj
-    workspaces."""
-    if zone == "orc":
-        return list(own) if own else ["."]
+    """A zone folder's sparse paths: for orc with no own, or with "." among own (a whole-tree record), the whole tree
+    ("."); otherwise own (or the zone's paths when own is empty), its deps' (orc, no lane, has none) and the root
+    files, with globs expanded, then every conftest.py on the way from the root down to each path's parent folder,
+    then the files outside them that their tests load (loaded_test_files), duplicates dropped. The files come from
+    the tree of `at`, a jj revision evaluated in team.repo (None: git branch zone/<zone>), resolved once to a commit
+    id, which both the file list and the test sources are read at, so a file the zone's commit has and the main
+    checkout lacks is found; a glob gives its matches among those files and their parent folders, sorted, and a
+    conftest.py counts when that tree has it. Under history "mr" both come from team.repo's disk instead and no test
+    loads are added: mr folders are not jj workspaces."""
+    if zone == "orc" and (not own or "." in own):
+        return ["."]
     patterns = [*(own or team.zones[zone]), *(p for dep in host.lane_deps(team, zone) for p in team.zones.get(dep, [])),
                 *team.c("root_files", [])]
     commit = None if host.codeteam_jj.history() == "mr" else _commit_at(team, zone, at)

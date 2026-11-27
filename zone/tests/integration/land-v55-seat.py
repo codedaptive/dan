@@ -191,6 +191,8 @@ def test_switch_off_refuses_each_command(seat, capsys, name, args):
 )
 def test_join_result(seat, capsys, moved, conflicted, code, output):
     rec = request(seat)
+    # The request holds a commit the zone lacks; an empty `zone..request` is joined as it stands.
+    answer_log(seat, "zone/app..@-", 'commit_id ++ "\\n"', "reqcommit\n")
     if moved:
         answer_log(seat, "@-..zone/app", 'commit_id ++ "\\n"', "othercommit\n")
     if conflicted:

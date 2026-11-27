@@ -9,13 +9,18 @@ def cmd_folder_remove(team, a):
     queued, and unless --force for a missing folder, one with changes, or one git cannot read as its own work tree
     (its changes cannot be checked). remove_request_tree removes the folder and dies, recording nothing, if it is
     still there afterwards; it also dies, keeping the folder, when the folder's guard file cannot be read for its
-    security findings, and --force does not pass that."""
+    security findings, and --force does not pass that. A folder gone_workspace names (a real directory with no jj
+    workspace of team.repo and no .git entry) goes to retire_gone_workspace instead, with or without --force: it
+    retires the record and deletes the folder only when it holds nothing but generated caches."""
     if not team.v55:
         host.die("folder-remove needs [land] v55")
     rec, retired = host.retired_folder_record(team, a.wo)
     if host.entry_path(team, a.wo):
         host.die(f"{a.wo} is queued: land-cancel it first")
     tree = host.Path(rec["tree"])
+    if host.gone_workspace(team, tree):
+        host.retire_gone_workspace(team, rec, retired, host.jj_config(team))
+        return
     if not tree.is_dir():
         if not a.force:
             host.die(f"{a.wo}: no folder at {tree}; --force removes the workspace and the record")

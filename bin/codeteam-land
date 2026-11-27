@@ -10,13 +10,14 @@ comment-only squash is published with no verdict), every zone then moves onto th
 base's tip with no Stage 7. When a checkout of codeteam's tools is promoted (this one,
 or a fork other teams run), Stage 7 restarts the loops and requests exits between whole stage jobs from the runners that
 run its changed programs, wherever their manifests live. A pending build-queue restart is done at once by the next
-runner tick that sees it, since the build queue's runner adopts running jobs (D584).
+runner tick that sees it, since the build queue's runner adopts running jobs (D584); it restarts the installed launchd
+agents that run this checkout's build queue on the queue's folder, not a fixed label.
 
   codeteam-land MANIFEST wo-cut ZONE WO          a work order tree from integration's tip (git; warm build clone)
                [--paths P ...]               under [land] v55: a jj request folder from the zone's folder instead,
-                                             holding P plus the zone's deps' paths, [land] root_files and the
-                                             conftest.py files above them
-                                             (orc: P only; default: the zone folder's paths); a landing set's
+                                             holding P plus the zone's deps' paths, [land] root_files, the
+                                             conftest.py files above them and the repo-local files their tests
+                                             load (default: the zone folder's paths; orc: the whole tree); a landing set's
                                              member is cut on a merge of its zone with each partner zone, holding
                                              the partners' paths too
   codeteam-land MANIFEST set NAME ZONE:WO ZONE:WO ... | set NAME --end   [land] v55: name a landing set, whose
@@ -28,9 +29,11 @@ runner tick that sees it, since the build queue's runner adopts running jobs (D5
   codeteam-land MANIFEST folder-remove WO [--force]   [land] v55: remove a request folder and retire its record
   codeteam-land MANIFEST fix-folder CHANGE   [land] v55: Kong's fix folder on the change's current commit
   codeteam-land MANIFEST folder-widen WO --tree PATH   [land] v55: add to WO's request folder at PATH the root_files
-                                             and deps entries added since its cut and the conftest.py files
-                                             above its paths (quiet for a non-v55 team or a WO with no record;
-                                             exit 2: WO has no request folder or PATH is not it)
+                                             and deps entries added since its cut, the conftest.py files above
+                                             its paths and the repo-local files its tests load; when it adds
+                                             none it prints `<WO>: nothing to widen: checked N paths` (quiet for
+                                             a non-v55 team or a WO with no record; exit 2: WO has no request
+                                             folder or PATH is not it)
   codeteam-land MANIFEST jj-config               [land] v55: write the team's jj config and print its path (no jj call)
   codeteam-land MANIFEST join WO                 [land] v55: put the request folder's last commit on its zone
                                              (exit 3: rebased onto the moved zone; 2: conflicted); a set member's
@@ -71,6 +74,9 @@ runner tick that sees it, since the build queue's runner adopts running jobs (D5
                                              findings on CHANGE at COMMIT back to its zone and remove its approval;
                                              not for a security finding: under rule 12 it is filed after publish
                                              with `finding <change> --kind security` and holds nothing
+  codeteam-land MANIFEST sent-back-drop CHANGE --reason WHY   [land] v55: drop CHANGE's latest sent-back round,
+                                             filed in error, so findings --open stops listing it; logs who and why,
+                                             and keeps the round, so the approval send-back removed is still owed
   codeteam-land MANIFEST would-merge CHANGE      [land] v55: try CHANGE onto integration and report its conflicts;
                                              a landing set member's squash is tried with its partners' squashes
   codeteam-land MANIFEST land-change [CHANGE] [--all]   [land] v55: land the approved CHANGE on integration and list
@@ -150,7 +156,7 @@ verdict), v55-sets.json (the landing sets), v55-published.jsonl, v55-stamps.json
 v55-fixes.json (the findings each squash fixes), v55-reviewed.jsonl (reviews after
 publish), v55-bisect.jsonl (validation runs of a bisect), v55-moves.json (zones moved at
 a later pass, or whose move failed), jj-config.toml, jj-setup.json (mr-setup.json under history mr), approvals/<commit_id>.json (a zone's approval, at its squash's commit) and sent-back/<change_id>.json (findings Kong
-sent back), withdrawn/<change_id>.json (a withdrawn squash), the bookmarks zone/<zone>, the integration folder <root>/jj-integration, a G8 docs stamp's folder <root>/stamps/<name> while it is cut, the zone folders <root>/zwt/<zone>
+sent back; a dropped round keeps a `dropped` entry), withdrawn/<change_id>.json (a withdrawn squash), the bookmarks zone/<zone>, the integration folder <root>/jj-integration, a G8 docs stamp's folder <root>/stamps/<name> while it is cut, the zone folders <root>/zwt/<zone>
 and the request folders <root>/wo/<zone>/<wo>, and refs/archive/squash/<change_id> (a withdrawn squash's last commit).
 """
 # This file is over 150 lines on purpose: the docstring above is the program's usage text, and restart_targets
@@ -265,6 +271,8 @@ from codeteam_test_moves import test_moves
 from codeteam_owe_test_moves import owe_test_moves
 from codeteam_batch_name import BATCH as _BATCH, batch_name as _batch_name
 from codeteam_refusal_cause import refusal_cause as _refusal_cause
+from codeteam_partner_delta import partner_delta
+from codeteam_jj_at_commit import jj_at_commit
 from lane_branch_head import lane_branch_head
 from lane_cleanup_landing import lane_cleanup_landing
 from lane_entry_moved import lane_entry_moved

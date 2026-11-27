@@ -9,6 +9,7 @@ import contextlib
 import io
 import json
 import os
+import plistlib
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
@@ -141,22 +142,41 @@ def test_restart_request_records_tip_files_without_waited(restart, tmp_path):
     assert set(row) == {"requested", "requested_ts", "tip", "files"}
 
 
-def test_restart_at_once_with_live_stage_and_queued_job(restart, tmp_path):
-    tmp = str(tmp_path)
-    root = Path(tmp)
+@pytest.mark.parametrize(
+    "extra", ["none", "different-queue", "truncated"],
+    ids=["single-agent", "different-queue-agent", "truncated-plist"],
+)
+def test_restart_at_once_with_live_stage_and_queued_job(extra, restart, tmp_path):
+    root = tmp_path
     team = restart.make_team(root)
     qdir = root / "queue"
-    p = restart.queue_marker(qdir)
+    agents = root / "agents"
+    agents.mkdir()
+    here = root / "checkout" / "bin"
+    here.mkdir(parents=True)
+    plists = [("com.bob.codeteam-jj-buildq", qdir)]
+    if extra == "different-queue":
+        plists.append(("com.codeteam.floor-buildq", root / "floor-queue"))
+    if extra == "truncated":
+        xml = plistlib.dumps({"Label": "truncated"})
+        (agents / "a-truncated.plist").write_bytes(xml[:len(xml) // 2])
+    for label, queue in plists:
+        with (agents / f"{label}.plist").open("wb") as f:
+            plistlib.dump({"Label": label, "ProgramArguments": [str(here / "codeteam-buildq")],
+                           "EnvironmentVariables": {"CODETEAM_QUEUE_DIR": str(queue)}}, f)
+    restart.cl.request_buildq_restart(qdir, "0123456789abcdef", [])
+    p = qdir.parent / "restart" / "buildq.json"
     p.write_text(json.dumps({**json.loads(p.read_text()), "waited": []}))
     restart.holder_row(p.parent / "stages", os.getpid(), "/t.toml", ["a"], "live")
     restart.job(qdir, "t1", "queued", "1")
     kick = Mock()
-    assert restart.cl.buildq_restart_step(team, qdir=qdir, kickstart=kick) is True
-    kick.assert_called_once_with()
+    with patch.object(restart.cl, "HERE", here):
+        assert restart.cl.buildq_restart_step(team, qdir=qdir, kickstart=kick, agents=agents) is True
+    kick.assert_called_once_with("com.bob.codeteam-jj-buildq")
     assert not p.exists()
     team.notify.assert_called_once()
     assert team.notify.call_args.args[:2] == ("Skippy", "NOTE")
-    assert all(token in team.notify.call_args.args[2] for token in ("com.bob.codeteam-buildq", "main", "0123456789"))
+    assert all(token in team.notify.call_args.args[2] for token in ("com.bob.codeteam-jj-buildq", "main", "0123456789"))
 
 
 def test_restart_failure_posts_and_releases_marker(restart, tmp_path):
@@ -164,13 +184,23 @@ def test_restart_failure_posts_and_releases_marker(restart, tmp_path):
     root = Path(tmp)
     team = restart.make_team(root)
     qdir = root / "queue"
+    agents = root / "agents"
+    agents.mkdir()
+    here = root / "checkout" / "bin"
+    here.mkdir(parents=True)
+    with (agents / "buildq.plist").open("wb") as f:
+        plistlib.dump({"Label": "com.bob.codeteam-jj-buildq",
+                       "ProgramArguments": [str(here / "codeteam-buildq")],
+                       "EnvironmentVariables": {"CODETEAM_QUEUE_DIR": str(qdir)}}, f)
     restart.cl.request_buildq_restart(qdir, "0123456789abcdef", [])
     p = qdir.parent / "restart" / "buildq.json"
     kick = Mock(side_effect=OSError("fake failure"))
-    assert restart.cl.buildq_restart_step(team, qdir=qdir, kickstart=kick) is True
+    with patch.object(restart.cl, "HERE", here):
+        assert restart.cl.buildq_restart_step(team, qdir=qdir, kickstart=kick, agents=agents) is True
+    kick.assert_called_once_with("com.bob.codeteam-jj-buildq")
     assert not p.exists()
     assert all(
-        token in team.notify.call_args.args[2] for token in ("com.bob.codeteam-buildq", "0123456789", "fake failure")
+        token in team.notify.call_args.args[2] for token in ("com.bob.codeteam-jj-buildq", "0123456789", "fake failure")
     )
 
 
@@ -178,8 +208,10 @@ def test_restart_without_marker_does_nothing(restart, tmp_path):
     tmp = str(tmp_path)
     root = Path(tmp)
     team = restart.make_team(root)
+    agents = root / "agents"
+    agents.mkdir()
     kick = Mock()
-    assert restart.cl.buildq_restart_step(team, qdir=root / "queue", kickstart=kick) is False
+    assert restart.cl.buildq_restart_step(team, qdir=root / "queue", kickstart=kick, agents=agents) is False
     kick.assert_not_called()
     team.notify.assert_not_called()
 

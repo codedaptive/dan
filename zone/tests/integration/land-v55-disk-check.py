@@ -1,23 +1,21 @@
 """Disk floor checks use the remote shared free-space helper."""
 import contextlib
-import importlib.machinery
-import importlib.util
+import importlib
 import io
+import os
 import shlex
-import subprocess
 import sys
-from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
 import pytest
 
-ROOT = Path(__file__).resolve().parents[2]
-loader = importlib.machinery.SourceFileLoader("cl_v55_disk_check", str(ROOT / "bin" / "codeteam-land"))
-spec = importlib.util.spec_from_loader(loader.name, loader)
-cl = importlib.util.module_from_spec(spec)
-with patch.object(subprocess, "run", return_value=SimpleNamespace(stdout="", returncode=0)):
-    loader.exec_module(cl)
+setup = importlib.import_module("land-v55-setup")
+cl = setup.load_entry("cl_v55_disk_check")
+
+pytestmark = pytest.mark.skipif(
+    os.environ.get("CODETEAM_TEST_GROUP") != "integration", reason="zone integration group only"
+)
 
 
 @pytest.mark.parametrize("values, expected, cleaned, extra", [
@@ -31,10 +29,7 @@ with patch.object(subprocess, "run", return_value=SimpleNamespace(stdout="", ret
     pytest.param([70.0], {"skipped": "wsl tier: no free-space measure"}, False, {"shell": "wsl"}, id="wsl-skipped"),
 ])
 def test_disk_check(tmp_path, values, expected, cleaned, extra):
-    share = tmp_path / "share"
-    share.mkdir()
-    helper = share / "codeteam_disk_free.py"
-    helper.write_text(f"def disk_free_gib(path):\n    return {{'/clone': {values[0]!r}}}.get(path)\n")
+    setup.disk_free_helper(tmp_path, values[0])
     commands = []
 
     def remote(args, **kwargs):
@@ -46,7 +41,7 @@ def test_disk_check(tmp_path, values, expected, cleaned, extra):
                 exec(kwargs["input"], {"__name__": "__main__"})
         elif command.startswith("cd "):
             commands.append(shlex.split(command))
-            helper.write_text(f"def disk_free_gib(path):\n    return {{'/clone': {values[-1]!r}}}.get(path)\n")
+            setup.disk_free_helper(tmp_path, values[-1])
         return SimpleNamespace(returncode=0, stdout=output.getvalue(), stderr="")
 
     with patch.object(cl, "HERE", tmp_path / "bin"), patch.object(cl.subprocess, "run", side_effect=remote) as run:
@@ -59,3 +54,7 @@ def test_disk_check(tmp_path, values, expected, cleaned, extra):
         assert result == expected
     assert commands == ([['cd', '/clone', '&&', 'git', 'clean', '-q', '-f', '-d', '-X',
                           '-e', '!/.codegraph', '-e', '!/keep', '--', '.']] if cleaned else [])
+
+
+if __name__ == "__main__":
+    sys.exit(pytest.main([__file__, "-q"]))

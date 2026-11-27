@@ -38,36 +38,18 @@ def _test_record(xy: str, path: str) -> bool:
 
 def _partner_delta(tree, parents: list[str]) -> set[str]:
     """The staged paths that are the merge's partner side, given merge_parents (the zone commit, then the partner
-    commits, then any departed partner's commit the folder still sits on): the union over each partner of the paths it
-    changed since its merge base with git HEAD (a partner that is an ancestor of HEAD is its own base and adds nothing),
-    minus the paths whose index differs from @, the folder's jj working-copy commit, and minus the paths @ changes
-    against its merged parents (an own edit jj has already folded into @). A path only the own side changed never
-    enters the set, so it always counts; a path both sides changed is dropped only when its index equals @ and @ does
-    not change it. Nothing is dropped when @ cannot be read."""
+    commits, then any departed partner's commit the folder still sits on). It reads @, the folder's jj working-copy
+    commit, and hands the rule to shared's partner_delta (share/codeteam_partner_delta.py, whose docstring states it).
+    Nothing is dropped when @ cannot be read or the merge has no partner."""
     # The team's jj config is <root>/land/jj-config.toml (team.dir = <root>/land) and a request folder is
-    # <root>/wo/<zone>/<wo>. --ignore-working-copy: a snapshot would rewrite @ and auto-track new files in a folder
-    # folder-remove may keep.
-    # One read gives @'s id, then each path @ changes against its merged parents, a rename's source and target both
-    # (`diff --name-only` prints only the target). Template paths are repo-relative, as git's are in the folder. The
-    # output is split on "\n" only: splitlines() also breaks at a form feed or U+2028, which a path can hold.
-    try:
-        at, *own = host.codeteam_jj._jj(
-            ["--ignore-working-copy", "log", "--no-graph", "-r", "@", "-T",
-             'commit_id ++ "\\n" ++ self.diff().files().map(|f| f.source().path() ++ "\\n" ++ f.path() ++ "\\n")'
-             '.join("")'],
-            tree, host.Path(tree).parents[2] / "land" / "jj-config.toml", None).stdout.split("\n")
-    except host.codeteam_jj.JjError:
+    # <root>/wo/<zone>/<wo>. Only JJ_CONFIG is passed: team_jj_config takes it first, so no ambient JJ_CONFIG is read.
+    # @ is read without a snapshot, since a snapshot would fold a staged own edit into @.
+    read = host.jj_at_commit(tree, {"JJ_CONFIG": str(host.Path(tree).parents[2] / "land" / "jj-config.toml")})
+    if read is None or not parents[1:]:
         return set()
-    delta = set()
-    for partner in parents[1:]:
-        delta |= _names(tree, host.git(tree, "merge-base", host.git(tree, "rev-parse", "HEAD").stdout.strip(),
-                                       partner).stdout.strip(), partner)
-    return delta - _names(tree, "--cached", at) - set(own)
-
-
-def _names(tree, *revs: str) -> set[str]:
-    """The paths `git diff` lists for revs, renames as a delete and an add."""
-    return set(host.git(tree, "diff", "--name-only", "-z", "--no-renames", *revs).stdout.split("\0")) - {""}
+    at, own = read
+    return host.partner_delta(lambda *args, cwd: host.git(cwd, *args).stdout, tree,
+                              host.git(tree, "rev-parse", "HEAD").stdout.strip(), parents[1:], at, own)
 
 
 def _status(tree) -> list[tuple[str, list[str]]]:

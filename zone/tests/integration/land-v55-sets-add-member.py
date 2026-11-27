@@ -117,8 +117,8 @@ def test_set_restamps_all_member_zone_requests(sandbox, wo, member):
         assert not {"v55_set", "partners", "merge_parents"} & record.keys()
 
 
-@pytest.mark.parametrize("folder_gone", [False, True], ids=["dropped", "folder-gone"])
-def test_restamp_drops_departed_partner(sandbox, folder_gone):
+@pytest.mark.parametrize("folder", ["dropped", "folder-gone", "not-a-workspace"])
+def test_restamp_drops_departed_partner(sandbox, folder):
     box = sandbox
     box.manifest.write_text(box.manifest.read_text().replace(
         '[land]\n', '[[lanes]]\nname = "other"\npath = "other"\n[land]\n',
@@ -128,7 +128,7 @@ def test_restamp_drops_departed_partner(sandbox, folder_gone):
     box.land("wo-cut", "lib", "lib-bootstrap")
     box.land("folder-remove", "lib-bootstrap")
     app, lib = (box.commit_id(f"zone/{zone}") for zone in ("app", "lib"))
-    if not folder_gone:
+    if folder == "dropped":
         box.land("set", "S", "lib:wl", "app:wa")
         tree = box.cut("wa")
     box.land("wo-cut", "other", "other-change")
@@ -139,14 +139,17 @@ def test_restamp_drops_departed_partner(sandbox, folder_gone):
     other = box.commit_id("zone/other")
     assert other not in (app, lib)
     box.land("set", "S", "lib:wl", "app:wa", "other:wo")
-    if folder_gone:
+    if folder != "dropped":
         tree = box.cut("wa")
     assert box.record("wa")["merge_parents"] == [app, lib, other]
     assert box.jj("log", "--no-graph", "-r", f"{other} & ::@", "-T", "commit_id", cwd=tree).stdout == (
-        other if folder_gone else ""
+        other if folder != "dropped" else ""
     )
-    if folder_gone:
+    if folder != "dropped":
         shutil.rmtree(tree)
+    if folder == "not-a-workspace":
+        (tree / ".pytest_cache").mkdir(parents=True)
+        (tree / ".pytest_cache" / "state").write_text("cache\n")
     box.land("set", "S", "lib:wl", "app:wa")
     assert box.record("wa")["merge_parents"] == [app, lib]
 

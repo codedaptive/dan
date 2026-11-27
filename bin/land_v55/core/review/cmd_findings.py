@@ -2,7 +2,8 @@
 
 def cmd_findings(team, a):
     """The findings of one feature or published change, or all of them, with --open and --zone filters; under
-    [land] v55 the listing of all of them also holds the findings Kong sent back and has not approved since."""
+    [land] v55 the listing of all of them also holds the findings Kong sent back, has not approved since
+    and has not dropped (sent-back-drop)."""
     key = findings_key(team, a.feature)
     items = filtered_findings(load_findings(team, key) if key else list(all_findings(team)), a)
     # A named feature or change has no sent-back findings of its own.

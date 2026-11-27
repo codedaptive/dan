@@ -16,14 +16,8 @@ def remove_kept_tree(team: Team, rec: dict, cfg: Path) -> None:
         host.die(f"{rec['wo']}: {tree} is a symlink; not removed")
     if wo_root not in tree.resolve().parents:
         host.die(f"{rec['wo']}: {tree} is not inside {wo_root}; not removed")
-    pointer = tree / ".jj" / "repo"
-    expected = (host.Path(team.repo) / ".jj" / "repo").resolve()
-    if not pointer.is_file() or (tree / ".jj" / pointer.read_text().strip()).resolve() != expected:
+    if not host.jj_workspace_of(team, tree):
         host.die(f"{rec['wo']}: {tree} is not a jj workspace of {team.repo}; not removed")
-    try:
-        listed = host.codeteam_jj._jj(["--ignore-working-copy", "workspace", "list"], team.repo, cfg, None).stdout
-    except host.codeteam_jj.JjError as e:
-        host.die(f"{rec['wo']}: cannot list jj workspaces to check {tree}: {e}", 1)
-    if rec["workspace"] in {line.split(":", 1)[0] for line in listed.splitlines()}:
+    if host.workspace_listed(team, rec, cfg):
         host.die(f"{rec['wo']}: jj still lists workspace {rec['workspace']}; {tree} not removed")
     host.shutil.rmtree(tree)

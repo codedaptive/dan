@@ -9,7 +9,7 @@ def main(argv):
     sp = ap.add_subparsers(dest="cmd", required=True)
     p = sp.add_parser("wo-cut"); p.add_argument("zone"); p.add_argument("wo")
     p.add_argument("--staff-as-orc", action="store_true")
-    p.add_argument("--paths", action="extend", nargs="+", help="[land] v55: the request folder's paths; for orc exactly these (none: the whole tree), for any other zone these (none: the zone's own) plus its deps' paths, root_files and the conftest.py files above them")
+    p.add_argument("--paths", action="extend", nargs="+", help="[land] v55: the request folder's paths; for orc these plus root_files, the conftest.py files above them and the files their tests load (none: the whole tree), for any other zone these (none: the zone's own) plus its deps' paths, root_files and the conftest.py files above them")
     p = sp.add_parser("wo-pull"); p.add_argument("wo")
     p.add_argument("--landing", action="store_true", help="merge the landing branch instead of integration")
     p = sp.add_parser("land"); p.add_argument("wo"); p.add_argument("--with", dest="with_", action="extend", nargs="+")
@@ -83,6 +83,7 @@ def main(argv):
                    help="one finding: WHERE as <path>:<line>[-<line>], SEVERITY 1, 2 or 3, WHAT the problem. Not "
                         "for a security finding: under rule 12 it is filed after publish with "
                         "`finding <change> --kind security` and holds nothing")
+    p = sp.add_parser("sent-back-drop"); p.add_argument("change"); p.add_argument("--reason", required=True, type=lambda s: s if s.strip() else ap.error("argument --reason: a reason is required, not a blank one"))
     p = sp.add_parser("would-merge"); p.add_argument("change")
     p = sp.add_parser("land-change"); p.add_argument("change", nargs="?")
     p.add_argument("--all", action="store_true", help="land every approved squash as one batch")
@@ -134,6 +135,7 @@ def main(argv):
          "set": cmd_set, "join": cmd_join, "zit": cmd_zit, "squash": cmd_squash, "squash-withdraw": cmd_squash_withdraw, "show": cmd_show, "approve": cmd_approve,
          "fix-folder": cmd_fix_folder,
          "send-back": cmd_send_back,
+         "sent-back-drop": cmd_sent_back_drop,
          "would-merge": cmd_would_merge, "land-change": cmd_land_change, "land-verdict": cmd_land_verdict,
          "g7-run": cmd_g7_run,
          "revert": cmd_revert, "install-hook": cmd_install_hook, "accept-positions": cmd_accept_positions,
