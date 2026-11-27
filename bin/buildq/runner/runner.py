@@ -10,6 +10,7 @@ from buildq.runner.queue import Queue
 from buildq.runner.read_swap import read_swap
 from buildq.runner.runner_hang import RunnerHang
 from buildq.runner.runner_heartbeat import RunnerHeartbeat
+from buildq.runner.runner_hold_log import RunnerHoldLog
 from buildq.runner.runner_reconcile import RunnerReconcile
 from buildq.runner.runner_start import RunnerStart
 from buildq.runner.well_formed import well_formed
@@ -21,7 +22,7 @@ if TYPE_CHECKING:
     import codeteam_hang
 
 
-class Runner(RunnerReconcile, RunnerHang, RunnerStart, RunnerHeartbeat):
+class Runner(RunnerReconcile, RunnerHang, RunnerStart, RunnerHoldLog, RunnerHeartbeat):
     def __init__(self, q: Path, conf: Path):
         self.q = q
         self.queue = Queue(q)
@@ -31,13 +32,15 @@ class Runner(RunnerReconcile, RunnerHang, RunnerStart, RunnerHeartbeat):
         self.jobs: dict[str, dict] = {}
         self.watches: dict[str, codeteam_hang.HangWatch] = {}
         self.log_sizes: dict[str, int] = {}
+        self.holds: dict[str, tuple] = {}
         self.waiting: Callable[[], None] | None = None
         self.finished = True
 
     def tick(self) -> bool:
-        """One decision: prune, settle, start, forecast, heartbeat. True while any job is queued or running.
-        Q is listed and read once, into `self.jobs`; every write below updates that snapshot in place, so a decision
-        costs one read of each job file however many phases it has. A job submitted meanwhile waits one tick.
+        """One decision: prune, settle, start (then log why each job still queued waits), forecast, heartbeat. True
+        while any job is queued or running. Q is listed and read once, into `self.jobs`; every write below updates
+        that snapshot in place, so a decision costs one read of each job file however many phases it has. A job
+        submitted meanwhile waits one tick.
         While a write waits for Q/.lock, the heartbeat is rewritten from the snapshot every CODETEAM_BUILDQ_TICK
         seconds, so a tick slowed by that wait is not read as a dead runner. A tick that raises writes no end-of-tick
         heartbeat, and the tick after it writes no wait beat, so a runner whose ticks keep raising goes stale."""
