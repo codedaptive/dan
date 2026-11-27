@@ -18,8 +18,9 @@ def landing_promotion(t):
         "type check and compile steps, the unit tests, the gates); its integration tests run once per batch at "
         f"`{L} queue-run`, on `{t.base if lab else t.integration}`'s tip with the queue's other ready work orders, "
         "and on a failure the work orders whose diff holds code on the failing test's path (the run's record: its "
-        "frames and the test's CodeGraph callees) go back to their zones' coordinators, the rest landing; with none "
-        "matching, all land and the failure is a fix finding for the failing test's zone. Kong reviews the "
+        "frames and the test's callees in the team's code index) go back to their zones' coordinators, the rest "
+        "landing; with none matching, all land and the failure is a fix finding for the failing test's zone. Kong "
+        "reviews the "
         "work order's own commits (Stage 3). Kong alone reviews before landing. On teams with Perkins, Perkins "
         "reviews landed work when you ask him, and records findings with `finding`. Work "
         "orders the landing tool makes itself skip review, identified by the tool's own record and commit trailer, "
@@ -30,7 +31,8 @@ def landing_promotion(t):
         "fork or tool would be another. No such gate is built in this repo, and on a team with no Backporter, "
         "nothing here hands code to one. "
         f"Stage 4 merges reviewed work orders onto `{onto}` one at a time."]
-    own = (f"Your own edits and the designer's (docs, rulings, specs) land like any change: `{L} wo-cut orc <name>`, "
+    whose = "Your own edits and the designer's" if t.designers() else "Your own edits"
+    own = (f"{whose} (docs, rulings, specs) land like any change: `{L} wo-cut orc <name>`, "
            f"edit and commit in that tree, `{L} land <name>`. Nobody commits on "
            + (f"`{t.base}`" if t.lab else f"`{t.base}`, `{t.integration}` or `{host.landing_branch(t)}`")
            + " directly; the guard refuses it.")

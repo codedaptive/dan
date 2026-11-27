@@ -249,22 +249,25 @@ def generated_write_folder(tmp_path):
     team = home / "devlop/team-example"
     request = team / "wo/zone/request-one"
     request.mkdir(parents=True)
+    # The team jj wrapper refuses to run without a team jj config; the fake team.toml leads to none, so JJ_CONFIG
+    # names one.
+    config = tmp_path / "jj.toml"
+    config.write_text('[user]\nname = "Test"\nemail = "test@example.invalid"\n')
     env = {key: value for key, value in os.environ.items()
-           if not key.startswith(("CODETEAM_", "CT_", "GIT_", "PYTHON"))}
+           if not key.startswith(("CODETEAM_", "CT_", "GIT_", "JJ_", "PYTHON"))}
     env.update({"HOME": str(home), "CODETEAM_SWT": str(team / "workcrews/zone/swt"),
                 "CODETEAM_SESSION": "zone", "CODETEAM_ZONE": "zone", "CODETEAM_OWNS": "zone",
                 "CODETEAM_HOME": str(home / "devlop/codeteam"),
-                "CODETEAM_MANIFEST": str(team / "team.toml")})
+                "CODETEAM_MANIFEST": str(team / "team.toml"), "JJ_CONFIG": str(config)})
     (team / "team.toml").write_text(
         'orchestrator_owns = ["orc/Gen.swift"]\n'
         '[land]\ngenerated = { "other/Generated.swift" = ["zone/schema.json"], '
         '"orc/Gen.swift" = ["zone/schema.json"] }\n'
     )
-    jj = ["jj", "--config", "user.name=Test", "--config", "user.email=test@example.invalid"]
-    subprocess.run(jj + ["git", "init", str(request)], env=env, check=True, capture_output=True, text=True)
+    subprocess.run(["jj", "git", "init", str(request)], env=env, check=True, capture_output=True, text=True)
 
     def run_jj(*args):
-        return subprocess.run(jj + list(args), cwd=request, env=env, check=True,
+        return subprocess.run(["jj", *args], cwd=request, env=env, check=True,
                               capture_output=True, text=True).stdout.strip()
 
     for name in ("zone/schema.json", "other/Generated.swift", "other/unlisted.txt", "orc/Gen.swift"):
