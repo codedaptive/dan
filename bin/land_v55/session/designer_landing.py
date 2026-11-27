@@ -10,7 +10,13 @@ def designer_landing(t) -> str:
     if host.land_v55(t):
         return (f"\n\n## Committing (spec v5.5)\n\nYour documents land in zone `orc`, the orchestrator's: "
                 f"`{L} wo-cut orc <name> --paths <docs>` makes a request folder holding those paths plus the root "
-                "files, conftest.py files and loaded test files they need. Edit and commit in that folder "
+                "files, conftest.py files and loaded test files they need. Generated files are not added at the "
+                "cut; when the folder is widened (before a check or job submit in it), it also gains the generated "
+                "files its changed inputs give, where the manifest's `[land.generated]` table lists them and its "
+                "`orchestrator_owns` does not name them. "
+                "If you change an input of a generated file, cut with no `--paths` instead; that whole-tree folder "
+                "already holds every generated file, so run its generator there before you commit. "
+                "Edit and commit in that folder "
                 f"(`jj commit`), then `{L} join <name>`. The orc zone's `zit`, `squash` and the message to Kong are "
                 f"{t.orc_name()}'s. Nobody commits on `{t.base}` or `{t.integration}` directly; the guard refuses it.\n")
     return (f"\n\n## Committing (spec v5)\n\nYour documents land like any change: `{L} wo-cut orc <name>`, "

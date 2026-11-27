@@ -2,8 +2,8 @@
 test's git team fixture, the branch audit's team helper and git fixture, the zone guard's generated-writes request
 folder, the plan-check sandbox and the set-member plan-check run on it, the manifest-history checker run, the v5.5
 session-env tests' team, set_manifest, calls, launch and jj_calls, the no-home cwd local-bin fixture, the zone guard's
-`guard` team with `shell_expansion`, the `pinned_git` runner, and the preflight CLI's `fake_codegraph` and
-`preflight_cli_tree`."""
+`guard` team with `shell_expansion`, the `pinned_git` runner, the preflight CLI's `fake_codegraph` and
+`preflight_cli_tree`, and the role render's `role_team`."""
 # Over 150 lines: this is the folder's one setup file (small-files rules 3 and 4).
 import ast
 from contextlib import redirect_stdout
@@ -612,3 +612,25 @@ def preflight_cli_tree(tmp_path):
     (tree / ".codegraph").mkdir(parents=True)
     (tree / ".codegraph" / "codegraph.db").touch()
     return tree, tree / ".test-record-preflight-plan.jsonl"
+
+
+@pytest.fixture
+def role_team(runtime_codeteam, tmp_path, monkeypatch):
+    monkeypatch.setattr(runtime_codeteam, "TOOL_DIR", Path("/fixture/tools"))
+    monkeypatch.setattr(runtime_codeteam, "sync_lanes", lambda t, lanes: None)
+    monkeypatch.setattr(runtime_codeteam, "folders_section", lambda t, lanes, name: "")
+    monkeypatch.setattr(runtime_codeteam, "relink_claude", lambda t, lanes: None)
+    root = Path("/fixture/team")
+    return SimpleNamespace(
+        m={}, home=tmp_path, root=root, repo=root, manifest=Path("/fixture/team.toml"),
+        product="example", title="Example", base="main", integration="integration", exchange="exchange",
+        general=root / "general", lab=False, builder="Nagatha", guard="Kong", guard_per="push",
+        target="main", backup=False, batch=0, local_only=False,
+        assistants={"Designer": {"role": "designer"}}, links=[],
+        orc_name=lambda: "Orc-Example", cmd=lambda verb: f"codeteam {verb}",
+        int_wt=lambda: root / "integration", ex_wt=lambda: root / "exchange",
+        ledger=lambda name: root / "ledger" / name, spec_authors=lambda: ["Designer"],
+        designers=lambda: ["Designer"], assistant_channel=lambda name: root / name,
+        assistant_cwd=lambda name: root, assistant_links=lambda name: [], tier_of=lambda name: None,
+        staff=lambda: ["orc", "Designer"],
+    )

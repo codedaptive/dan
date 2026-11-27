@@ -5,6 +5,7 @@ host: object  # bin/codeteam's namespace, set by bind in land_v55/session/__init
 
 def common_values(t):
     owner = host.process_owner(t)
+    question = f"{host.TOOL_DIR / 'bin' / 'codeteam-question'} {t.manifest}"
     return {
         "product": t.product, "title": t.title, "orc": t.orc_name(), "manifest": t.manifest,
         "base": t.base, "exchange": t.exchange, "integration": t.integration,
@@ -29,12 +30,13 @@ def common_values(t):
         "designer_channel": (t.assistant_channel(t.designers()[0]) if t.designers() else t.general),
         "deciders": ", ".join(host.deciders(t)),
         "questions": t.home / "questions.md",
-        "question": f"{host.TOOL_DIR / 'bin' / 'codeteam-question'} {t.manifest}",
+        "question": question,
         "open_route": (f"send it to {t.designers()[0]} as a REQUEST on `{t.assistant_channel(t.designers()[0])}`, with the "
                        "coordinator's checks, your own and your recommendation" if t.designers() else
-                       f"add one line to `{t.home / 'questions.md'}`, oldest first, starting `- `, with a short id, the "
-                       "question, your recommendation and `checked:` naming what was checked; the status bar shows the "
-                       "user the oldest one"),
+                       f"enter it for the user only with `{question} ask --id <ID> --problem \"<the problem>\" "
+                       "[--option \"<a>\" --option \"<b>\" ...] [--pick \"<your recommendation>\"]`, the problem naming "
+                       "what was checked and `--pick` your recommendation; the status bar counts those lines, and "
+                       f"`{t.home / 'questions.md'}` is never edited by hand"),
         "status_file": t.home / "status.md",
         "target": t.target, "branch_rows": host.branch_rows(t),
         "landing_note": host.landing_note(t),
