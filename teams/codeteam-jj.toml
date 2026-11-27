@@ -153,9 +153,7 @@ owns = [
         "zone/tests/integration/test_land_v55_zone_move_retry_real.py",
         "zone/tests/integration/test_lane_cleanup_landing_real.py",
         "zone/tests/integration/test_promote_restarts.py",
-        "zone/tests/integration/test_land_v55_join_after_squash.py",
-        "zone/tests/integration/test_promote_moves_live_checkout.py",
-        "zone/tests/integration/test_publish_moves_live_checkout.py"
+        "zone/tests/integration/test_land_v55_join_after_squash.py"
         ]
 deps = ["shared", "buildq", "runtime", "zonetool"]
 job = "Landing: bin/codeteam-land and bin/land_v55 (v5.4 and v5.5 stages: queue, check, land, promote; findings, results and validation records; every jj seat command), and their tests."
@@ -430,6 +428,7 @@ owns = [
         "tests/runtime/tests/codegraph-first.sh",
         "tests/runtime/tests/zone-guard.sh",
         "zone/tests/test_zone_guard_*",
+        "zone/tests/integration/test_agent_effort_guard_hook.py",
         "zone/tests/validation/test_agent_effort_guard_hook.py",
         "zone/tests/warm-lock-record.sh",
         "zone/tests/zone-guard-*"
