@@ -221,7 +221,8 @@ unit-only run and the records per group. Not built: anything that runs the other
   ran every zone). `[land] reach = "chain"`
   restores the old rule (every path dependency followed through). zone-tool's record staleness still uses the full
   chain. A changed test file reaches only the zone that owns it. A reached zone runs only its test roots whose scope
-  holds a changed file, with a two-port kit's `rust/` crate a root of its own, and the repo integration folder runs
+  holds a changed file, with each Cargo crate directly under a two-port kit (`rust/`, and siblings such as
+  FactExtractionKit's `rust-providers/`) a root of its own (D484; S-103), and the repo integration folder runs
   only the scripts that name a changed file. `[land] rit_selector` switches a team to the changed zone's ZIT group
   plus its callers' RITs (D491). Tests: `tests/integration/land-reach-direct.py`,
   `tests/integration/land-reach-lock.py`, `tests/integration/land-reach-narrow.py`.
