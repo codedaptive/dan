@@ -13,7 +13,7 @@ from deck_support import BASE_UI, JS, NODE, Elements, call_js, classes, needs_no
 DAYS = [
     {"day": "2026-11-20", "teams": [
         {"team": "alpha", "total": 1240, "tools": {"ts": 1240}},
-        {"team": "beta", "total": -5300, "tools": {"tm": -5300, "mr": 800}},
+        {"team": "beta", "total": -5300, "tools": {"cctao": -5300, "mr": 800}},
     ]},
     {"day": "2026-11-19", "teams": []},
 ]
@@ -35,16 +35,16 @@ class SavingsPanelWebTests(unittest.TestCase):
             ("a string", ("days",), ""),
             ("a number", (42,), ""),
             ("day and team rows in order, missing tools as -", (DAYS,),
-             ["2026-11-20", "alpha 1.2k ts 1.2k tm - mr -", "beta -5.3k ts - tm -5.3k mr 800", "2026-11-19"]),
-            ("ties round half up", (day({"team": "alpha", "total": 1250, "tools": {"ts": 12.5, "tm": 1250,
+             ["2026-11-20", "alpha 1.2k ts 1.2k cctao - mr -", "beta -5.3k ts - cctao -5.3k mr 800", "2026-11-19"]),
+            ("ties round half up", (day({"team": "alpha", "total": 1250, "tools": {"ts": 12.5, "cctao": 1250,
                                                                                   "mr": 12.5}}),),
-             ["2026-11-20", "alpha 1.3k ts 13 tm 1.3k mr 13"]),
+             ["2026-11-20", "alpha 1.3k ts 13 cctao 1.3k mr 13"]),
             ("other object keys are not tools",
              (day({"team": "alpha", "total": 0, "tools": {"constructor": 100, "__proto__": 200}}),),
-             ["2026-11-20", "alpha 0 ts - tm - mr -"]),
+             ["2026-11-20", "alpha 0 ts - cctao - mr -"]),
             ("a long name and a missing one",
              (day({"team": "abcdefghijklmnop", "total": 0, "tools": {}}, {"total": 0, "tools": {}}),),
-             ["2026-11-20", "abcdefghijk… 0 ts - tm - mr -", "? 0 ts - tm - mr -"]),
+             ["2026-11-20", "abcdefghijk… 0 ts - cctao - mr -", "? 0 ts - cctao - mr -"]),
         ]
         for case, args, expected in rows:
             with self.subTest(case):
@@ -73,20 +73,20 @@ class SavingsPanelWebTests(unittest.TestCase):
         days = [{"day": "2026-11-20", "teams": [{"team": "<i>a</i>", "total": 0, "tools": {}}]}]
         markup = call_js("savingsPanel.js", "savingsPanel", days)
         self.assertEqual([row["text"] for row in rows_of(markup)], [
-            "2026-11-20", "<i>a</i> 0 ts - tm - mr -",
+            "2026-11-20", "<i>a</i> 0 ts - cctao - mr -",
         ])
         self.assertNotIn("<i>a</i>", markup)
         self.assertFalse(any(el["tag"] == "i" for el in Elements(markup).found))
 
     def test_inherited_tool_values_are_absent(self):
         script = (f'import {{ savingsPanel }} from {json.dumps((JS / "savingsPanel.js").as_uri())};\n'
-                  'const tools = Object.create({ts: 1200, tm: 800, mr: 300});\n'
+                  'const tools = Object.create({ts: 1200, cctao: 800, mr: 300});\n'
                   'const days = [{day: "2026-11-20", teams: [{team: "alpha", total: 0, tools}]}];\n'
                   'process.stdout.write(JSON.stringify(savingsPanel(days)));\n')
         done = subprocess.run([NODE, "--input-type=module", "-e", script], capture_output=True, text=True, timeout=60)
         self.assertEqual(done.returncode, 0, done.stderr)
         self.assertEqual([row["text"] for row in rows_of(json.loads(done.stdout))], [
-            "2026-11-20", "alpha 0 ts - tm - mr -",
+            "2026-11-20", "alpha 0 ts - cctao - mr -",
         ])
 
 

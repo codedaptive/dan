@@ -39,7 +39,7 @@ def test_collect_default_ignores_xdg_and_reads_home_local_state(tmp_path, monkey
     folders = silent_lane_fixture(tmp_path, tmp_path / "wt")
     del folders["state_dir"]
     home = tmp_path / "home"
-    path = home / ".local" / "state" / "temperare" / "savings.jsonl"
+    path = home / ".local" / "state" / "cctao" / "savings.jsonl"
     path.parent.mkdir(parents=True)
     path.write_text('{"time":"2026-11-20T12:00:00Z","folder":"/elsewhere","output_tokens":5,"baseline_tokens":12}\n')
     xdg = tmp_path / "xdg-state"
@@ -49,7 +49,7 @@ def test_collect_default_ignores_xdg_and_reads_home_local_state(tmp_path, monkey
     monkeypatch.setenv("HOME", str(home))
     monkeypatch.setenv("XDG_STATE_HOME", str(xdg))
     snap = collect.collect(now=NOW, herdr=ReadOnlyHerdr([], []), ps_text="", cache=collect.Cache(), **folders)
-    assert snap["savings"][0]["teams"] == [{"team": "other", "total": 7, "tools": {"tm": 7}}]
+    assert snap["savings"][0]["teams"] == [{"team": "other", "total": 7, "tools": {"cctao": 7}}]
 
 
 def test_filtered_collect_places_savings_under_undisplayed_team(tmp_path):

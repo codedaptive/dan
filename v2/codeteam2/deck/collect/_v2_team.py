@@ -81,7 +81,7 @@ def _v2_team(ctx, path, v1t, t2):
     # Check messages.db every 5 s, the spec's cadence; _messages reuses the summary while db/WAL stats and minute match.
     messages = ctx.cache.every(("messages", str(t2.dir)), ctx.now, 5, lambda: _messages(ctx, t2.dir / "messages.db"))
     sessions, keep_awake = _team_sessions(ctx.cache, path, t2)
-    tm = SimpleNamespace(t2=t2, messages=messages, recent=_recent_index(messages), keep_awake=keep_awake)
+    team_ctx = SimpleNamespace(t2=t2, messages=messages, recent=_recent_index(messages), keep_awake=keep_awake)
     view = _herdr_view(ctx, t2.herdr_session)
     rows = []
     for s in sessions:
@@ -89,7 +89,7 @@ def _v2_team(ctx, path, v1t, t2):
         status = _herdr_status(view, s.agent)
         if _listed(rec, status, ctx.now):
             since = rec.get("state_since") if rec.get("status") == status else None
-            rows.append(_session_row(ctx, tm, s, rec, status, since))
+            rows.append(_session_row(ctx, team_ctx, s, rec, status, since))
     running = [r for r in rows if r["herdr"]["status"] not in ("absent", "?")]
     # The milestone list every 5 s, like messages.db: {} (no key) unless `[v2] status_lists` is the boolean true.
     milestones = ctx.cache.every(("milestones", str(t2.dir)), ctx.now, 5,
