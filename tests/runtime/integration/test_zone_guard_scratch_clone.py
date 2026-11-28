@@ -5,11 +5,55 @@ from pathlib import Path
 import shlex
 import subprocess
 import sys
+from types import SimpleNamespace
 
 import pytest
 
 
 HOOK = Path(__file__).resolve().parents[3] / "share/claude-hooks/zone-guard.py"
+
+
+def _env(home, repo):
+    env = {key: value for key, value in os.environ.items()
+           if not key.startswith(("CODETEAM_", "CT_", "GIT_", "PYTHON", "HERDR_"))}
+    env.update({"HOME": str(home), "CODETEAM_HOME": str(home / "devlop/codeteam"),
+                "CODETEAM_BIN": "/usr/bin/false", "CODETEAM_SESSION": "Widget",
+                "CODETEAM_ZONE": "packages/Widget", "CODETEAM_SWT": str(repo),
+                "GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": "/dev/null",
+                "GIT_CEILING_DIRECTORIES": str(home)})
+    return env
+
+
+@pytest.fixture(scope="module")
+def scratch_tree(tmp_path_factory):
+    """The lane's repo, committed, and its two scratchpad clones; the cases only judge commands against them."""
+    home = tmp_path_factory.mktemp("scratch-clone") / "home"
+    team = home / "devlop/team-example"
+    lane = team / "workcrews/Widget"
+    repo = lane / "repo"
+    clone = lane / "scratchpad/clone"
+    clone2 = clone.parent / "second"
+    (repo / "packages/Widget").mkdir(parents=True)
+    (team / "team").mkdir()
+    (team / "team/team.json").write_text(json.dumps({"lanes": {"Widget": {"path": "packages/Widget"}}}))
+    (repo / "tracked").write_text("initial\n")
+    env = _env(home, repo)
+    for args in (["init", "-q", str(repo)],
+                 ["-C", str(repo), "add", "tracked"],
+                 ["-C", str(repo), "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "init"],
+                 ["clone", "-q", str(repo), str(clone)],
+                 ["-C", str(clone), "config", "alias.ci", "commit"],
+                 ["clone", "-q", str(repo), str(clone2)],
+                 ["-C", str(clone2), "config", "alias.ci", "commit"]):
+        subprocess.run(["git", *args], env=env, check=True, capture_output=True)
+    return SimpleNamespace(home=home, lane=lane, repo=repo, clone=clone, clone2=clone2)
+
+
+@pytest.fixture
+def tree(scratch_tree):
+    """The module's tree with the hook's audit log, the one file pretool writes, removed."""
+    (scratch_tree.home / ".claude/audit/hook-events.log").unlink(missing_ok=True)
+    return scratch_tree
 
 
 @pytest.mark.parametrize("command,exit_code", [
@@ -112,40 +156,16 @@ HOOK = Path(__file__).resolve().parents[3] / "share/claude-hooks/zone-guard.py"
     pytest.param("GIT_COMMON_DIR={clone}/.git xargs git ci -m x", 2, id="common-dir-xargs"),
     pytest.param("cd {glob} && cd {repo} && git status", 0, id="cd-glob-back-status"),
 ])
-def test_zone_guard_scratch_clone(tmp_path, command, exit_code):
-    home = tmp_path / "home"
-    team = home / "devlop/team-example"
-    lane = team / "workcrews/Widget"
-    repo = lane / "repo"
-    clone = lane / "scratchpad/clone"
-    (repo / "packages/Widget").mkdir(parents=True)
-    (team / "team").mkdir()
-    (team / "team/team.json").write_text(json.dumps({"lanes": {"Widget": {"path": "packages/Widget"}}}))
-    (repo / "tracked").write_text("initial\n")
-    env = {key: value for key, value in os.environ.items()
-           if not key.startswith(("CODETEAM_", "CT_", "GIT_", "PYTHON", "HERDR_"))}
-    env.update({"HOME": str(home), "CODETEAM_HOME": str(home / "devlop/codeteam"),
-                "CODETEAM_BIN": "/usr/bin/false", "CODETEAM_SESSION": "Widget",
-                "CODETEAM_ZONE": "packages/Widget", "CODETEAM_SWT": str(repo),
-                "GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": "/dev/null",
-                "GIT_CEILING_DIRECTORIES": str(home)})
-    subprocess.run(["git", "init", "-q", str(repo)], env=env, check=True, capture_output=True)
-    subprocess.run(["git", "-C", str(repo), "add", "tracked"], env=env, check=True, capture_output=True)
-    subprocess.run(["git", "-C", str(repo), "-c", "user.name=t", "-c", "user.email=t@t",
-                    "commit", "-qm", "init"], env=env, check=True, capture_output=True)
-    subprocess.run(["git", "clone", "-q", str(repo), str(clone)], env=env, check=True, capture_output=True)
-    subprocess.run(["git", "-C", str(clone), "config", "alias.ci", "commit"], env=env, check=True, capture_output=True)
-    clone2 = clone.parent / "second"
-    subprocess.run(["git", "clone", "-q", str(repo), str(clone2)], env=env, check=True, capture_output=True)
-    subprocess.run(["git", "-C", str(clone2), "config", "alias.ci", "commit"], env=env, check=True, capture_output=True)
-    command = command.format(clone=shlex.quote(str(clone)), clone2=shlex.quote(str(clone2)), repo=shlex.quote(str(repo)),
+def test_zone_guard_scratch_clone(tree, command, exit_code):
+    clone, lane, repo = tree.clone, tree.lane, tree.repo
+    command = command.format(clone=shlex.quote(str(clone)), clone2=shlex.quote(str(tree.clone2)), repo=shlex.quote(str(repo)),
                              glob=shlex.quote(str(clone.parent)) + "/cl*",
                              missing=shlex.quote(str(clone.parent)) + "/missing*",
                              lane_glob=shlex.quote(str(lane)) + "/scratchp?d/clone")
     payload = {"tool_name": "Bash", "tool_input": {"command": command}, "cwd": str(repo)}
     result = subprocess.run([sys.executable, str(HOOK), "pretool"], input=json.dumps(payload),
-                            text=True, capture_output=True, env=env, check=False)
-    log = home / ".claude/audit/hook-events.log"
+                            text=True, capture_output=True, env=_env(tree.home, repo), check=False)
+    log = tree.home / ".claude/audit/hook-events.log"
     assert not log.exists() or "error_fail_open" not in log.read_text()
     assert result.returncode == exit_code, result.stderr
     if exit_code == 2:

@@ -8,9 +8,10 @@ import sys
 import pytest
 
 
-@pytest.fixture
-def harness(tmp_path):
-    base = tmp_path.resolve()
+@pytest.fixture(scope="module")
+def harness_tree(tmp_path_factory):
+    """(paths, env): the module's scratch folders and the hook's env. harness-guard.py writes nothing in them."""
+    base = tmp_path_factory.mktemp("harness").resolve()
     paths = {name: base / name for name in ("R", "S", "W", "O", "home")}
     for path in paths.values():
         path.mkdir()
@@ -29,6 +30,15 @@ def harness(tmp_path):
            if not key.startswith(("CODETEAM_", "HERDR_", "GIT_"))}
     env.update(HOME=str(paths["home"]), CODETEAM_MANIFEST=str(manifest), CODETEAM_HOME=str(paths["R"]))
     return paths, env
+
+
+@pytest.fixture
+def harness(harness_tree):
+    """harness_tree without the R/x and S/x the glob cases touch, and a fresh copy of the env."""
+    paths, env = harness_tree
+    for name in ("R", "S"):
+        (paths[name] / "x").unlink(missing_ok=True)
+    return paths, dict(env)
 
 
 @pytest.mark.parametrize("command,cwd,expected", [

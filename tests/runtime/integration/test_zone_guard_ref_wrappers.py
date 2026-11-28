@@ -5,6 +5,7 @@ from pathlib import Path
 import shlex
 import subprocess
 import sys
+from types import SimpleNamespace
 
 import pytest
 
@@ -12,9 +13,25 @@ import pytest
 HOOK = Path(__file__).resolve().parents[3] / "share/claude-hooks/zone-guard.py"
 
 
-@pytest.fixture
-def guard(tmp_path, pinned_git):
-    home = tmp_path / "home"
+def _pinned_git(pins, *args):
+    """Run git with nothing from the user's or the system's setup, as the runtime pinned_git fixture does: that
+    fixture is function-scoped, so the module's one build cannot use it."""
+    env = {key: value for key, value in os.environ.items() if not key.startswith("GIT_")}
+    env.update(HOME=str(pins / "home"), XDG_CONFIG_HOME=str(pins / "xdg"), GIT_CONFIG_NOSYSTEM="1",
+               GIT_TEMPLATE_DIR=str(pins / "template"),
+               GIT_AUTHOR_NAME="Test", GIT_AUTHOR_EMAIL="test@example.invalid",
+               GIT_COMMITTER_NAME="Test", GIT_COMMITTER_EMAIL="test@example.invalid")
+    subprocess.run(["git", *args], check=True, timeout=30, capture_output=True, env=env)
+
+
+@pytest.fixture(scope="module")
+def scratch(tmp_path_factory):
+    """The team tree and its git repo, built once for the module; `guard` puts back what a case changes."""
+    base = tmp_path_factory.mktemp("ref-wrappers")
+    pins = base / "pinned-git"
+    for folder in ("home", "xdg", "template"):
+        (pins / folder).mkdir(parents=True)
+    home = base / "home"
     team = home / "devlop/team-example"
     repo = team / "workcrews/Widget/repo"
     inside = repo / "packages/Widget"
@@ -24,7 +41,8 @@ def guard(tmp_path, pinned_git):
     (repo / "outside/tracked").touch()
     (repo / "f").touch()
     (team / "team").mkdir()
-    (team / "team/team.json").write_text(json.dumps({"lanes": {"Widget": {"path": "packages/Widget"}}}))
+    lanes = team / "team/team.json"
+    lanes.write_text(json.dumps({"lanes": {"Widget": {"path": "packages/Widget"}}}))
     manifest = team / "team.toml"
     manifest.write_text('orchestrator_owns = ["outside"]\n')
     env = {key: value for key, value in os.environ.items()
@@ -32,8 +50,21 @@ def guard(tmp_path, pinned_git):
     env.update({"HOME": str(home), "CODETEAM_HOME": str(home / "devlop/codeteam"),
                 "CODETEAM_MANIFEST": str(manifest), "CODETEAM_SESSION": "Widget",
                 "CODETEAM_ZONE": "packages/Widget", "CODETEAM_SWT": str(repo)})
-    pinned_git(home, "init", "-q", str(repo))
-    pinned_git(home, "-C", str(repo), "add", "packages", "outside", "f")
+    _pinned_git(pins, "init", "-q", str(repo))
+    _pinned_git(pins, "-C", str(repo), "add", "packages", "outside", "f")
+    return SimpleNamespace(home=home, team=team, repo=repo, inside=inside, manifest=manifest, env=env,
+                           saved={lanes: lanes.read_bytes(), manifest: manifest.read_bytes()})
+
+
+@pytest.fixture
+def guard(scratch):
+    # The hook writes only its audit log; run() changes the env, team.json and team.toml. Remove the log, rewrite the
+    # two files from their saved bytes, and give each case a fresh copy of the env.
+    (scratch.home / ".claude/audit/hook-events.log").unlink(missing_ok=True)
+    for path, data in scratch.saved.items():
+        path.write_bytes(data)
+    home, team, repo, inside, manifest = scratch.home, scratch.team, scratch.repo, scratch.inside, scratch.manifest
+    env = dict(scratch.env)
 
     def run(command, refused, token, unwalled=False, packages_only=False):
         if unwalled or packages_only:
