@@ -26,12 +26,11 @@ _spec = importlib.util.spec_from_file_location(
 _real = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(_real)
 sandbox = _real.sandbox
+module_sandbox = _real.module_sandbox
 jj_folders = _real.jj_folders
 
 
-@pytest.fixture
-def squash_state(sandbox):
-    box = sandbox
+def _squash_state(box):
     box.initialize()
     box.jj("bookmark", "create", "zone/test", "-r", "main")
     zone = box.root / "zone-folder"
@@ -44,6 +43,19 @@ def squash_state(sandbox):
         box.repo, zone, "main", "zone/test", "original squash", config=box.config,
     )
     return box, zone, made
+
+
+@pytest.fixture
+def squash_state(sandbox):
+    """A fresh repo with one squash out, per row, for the rows that write."""
+    return _squash_state(sandbox)
+
+
+@pytest.fixture(scope="module")
+def shared_squash_state(module_sandbox):
+    """The rows of test_refusal_leaves_repository_untouched only read the repo and share this one build; the rows that
+    write take squash_state."""
+    return _squash_state(module_sandbox)
 
 
 def _description(box, zone, revision):
@@ -104,8 +116,8 @@ def test_message_with_work_folds_and_relabels_squash(squash_state):
     pytest.param("main", "   ", "ValueError", None, id="blank-message"),
     pytest.param("squash", "new review", "JjError", "no squash out", id="published-squash"),
 ])
-def test_refusal_leaves_repository_untouched(squash_state, origin, message, error, match):
-    box, zone, original = squash_state
+def test_refusal_leaves_repository_untouched(shared_squash_state, origin, message, error, match):
+    box, zone, original = shared_squash_state
     before = _state(box, zone, original.change_id)
     operation = box.jj("op", "log", "-n1", "--no-graph", "-T", "id", cwd=zone)
     with pytest.raises(ValueError if error == "ValueError" else jj_folders.JjError, match=match):

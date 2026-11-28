@@ -78,6 +78,7 @@ def scene(jj_sandbox, tmp_path, monkeypatch, request):
 def test_move_zones_closed_real(scene, closed, status):
     repo, config, zone, folder, jj, published = scene
     zone_tip = jj("log", "--no-graph", "-r", "zone/a", "-T", "commit_id", cwd=zone)
+    zone_working = jj("log", "--no-graph", "-r", "@", "-T", "commit_id", cwd=zone)
     request_tip = jj("log", "--no-graph", "-r", "@", "-T", "commit_id", cwd=folder)
     result = layer.move_zones(repo, "main", {"zone/a": zone}, config=config, closed=closed)["zone/a"]
     assert result.status == status
@@ -85,6 +86,10 @@ def test_move_zones_closed_real(scene, closed, status):
         assert jj("log", "--no-graph", "-r", f"{published} & ::zone/a", "-T", "commit_id", cwd=zone) == published
         assert (zone / "zone" / "widget.py").read_text() == "zone work\n"
     else:
+        assert result.error is None
+        assert result.conflicts == {}
         assert jj("log", "--no-graph", "-r", "zone/a", "-T", "commit_id", cwd=zone) == zone_tip
+        assert jj("log", "--no-graph", "-r", "@", "-T", "commit_id", cwd=zone) == zone_working
         assert jj("log", "--no-graph", "-r", "@", "-T", "commit_id", cwd=folder) == request_tip
         assert (folder / "zone" / "requested.py").read_text() == "request work\n"
+        assert (folder / "zone" / "widget.py").read_text() == "zone work\n"

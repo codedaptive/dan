@@ -7,19 +7,31 @@ import pytest
 import codeteam_jj as layer
 
 
-@pytest.fixture
-def mortar(tmp_path, monkeypatch, mr_sandbox):
-    config, command, call, make_repo = mr_sandbox
-    # Any jj start fails the row: under mr no jj runs.
-    monkeypatch.setattr(layer, "JJ", str(tmp_path / "no-jj"))
+def _mortar(root, patch, sandbox):
+    config, command, call, make_repo = sandbox
+    # Any jj start fails the test: under mr no jj runs.
+    patch.setattr(layer, "JJ", str(root / "no-jj"))
     repo = make_repo("Test", ("a", "b"), ("integration", "zone/a", "zone/b"), content="base\n", remote="remote.git")
-    request = tmp_path / "request"
+    request = root / "request"
     call(repo, "init", "--origin", "main", "--integration", "integration", "--remote", "origin",
          "--zone", "a=a", "--zone", "b=b", "--actor", "test")
     call(repo, "folder", "request", "a", "r1", str(request), "--paths", "a", "--actor", "test")
     (request / "a/file").write_text("request work\n")
     call(request, "save", "work")
     return repo, request, config, command, call
+
+
+@pytest.fixture
+def mortar(tmp_path, monkeypatch, mr_sandbox):
+    return _mortar(tmp_path, monkeypatch, mr_sandbox)
+
+
+@pytest.fixture(scope="module")
+def shared_mortar(mr_module_sandbox):
+    """The absent rows only read the repo (rework's refusal leaves just its empty ZIT lock file) and share this one
+    build; the rows that write take `mortar`."""
+    root, patch, sandbox = mr_module_sandbox
+    return _mortar(root, patch, sandbox)
 
 
 @pytest.mark.parametrize("scenario", ["joined", "moved", "conflicted"])
@@ -208,26 +220,26 @@ def test_mr_reader_contract_would_merge(mortar, scenario):
 
 
 @pytest.mark.parametrize("scenario", ["squashed", "absent"])
-def test_mr_reader_contract_squash_out(mortar, scenario):
-    repo, request, config, git, mr = mortar
+def test_mr_reader_contract_squash_out(request, scenario):
+    repo, folder, config, git, mr = request.getfixturevalue("shared_mortar" if scenario == "absent" else "mortar")
     expected = None
     if scenario == "squashed":
-        mr(request, "join")
+        mr(folder, "join")
         mr(repo, "squash", "a", "--message", "a: first", "--actor", "test")
         expected = git(repo, "git", "log", "-1", "--format=%(trailers:key=Mortar-Change-Id,valueonly)",
                        "refs/mortar/squash/a")
         assert expected
-    assert layer.squash_out(repo, request, "main", "zone/a", config=config) == expected
+    assert layer.squash_out(repo, folder, "main", "zone/a", config=config) == expected
 
 
 @pytest.mark.parametrize("scenario", ["more-work", "relabel", "dash-message", "absent"])
-def test_mr_reader_contract_rework(mortar, scenario):
-    repo, request, config, git, mr = mortar
+def test_mr_reader_contract_rework(request, scenario):
+    repo, folder, config, git, mr = request.getfixturevalue("shared_mortar" if scenario == "absent" else "mortar")
     if scenario == "absent":
         with pytest.raises(layer.JjError, match="zone zone/a has no squash to rework"):
-            layer.rework(repo, request, "main", "zone/a", config=config)
+            layer.rework(repo, folder, "main", "zone/a", config=config)
         return
-    mr(request, "join")
+    mr(folder, "join")
     mr(repo, "squash", "a", "--message", "a: first", "--actor", "test")
     ref = "refs/mortar/squash/a"
     before = git(repo, "git", "rev-parse", ref)
@@ -240,7 +252,7 @@ def test_mr_reader_contract_rework(mortar, scenario):
         mr(other, "save", "more work")
         mr(other, "join")
     message = {"relabel": "a: relabel", "dash-message": "-x relabel"}.get(scenario)
-    result = layer.rework(repo, request, "main", "zone/a", config=config, message=message,
+    result = layer.rework(repo, folder, "main", "zone/a", config=config, message=message,
                           lock=lambda path: contextlib.nullcontext())
     after = git(repo, "git", "rev-parse", ref)
     assert result == layer.Squash(change, after, False)
