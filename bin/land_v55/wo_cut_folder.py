@@ -11,17 +11,19 @@ def wo_cut_folder(team: Team, zone: str, wo: str, paths: list[str] | None) -> Pa
     (slow#31 cause 2); other causes can still rebuild crates. No index at creation (the index is seeded lazily:
     SPEC §3); the manifest's [land] prepare runs in it. While the zone's landing set (zone_set) is open (not
     set_published), every request cut in a member zone is cut on a merge of the zone with each partner zone's newest
-    commit (§17 step 2), holding the partners' paths too, its record taking set_member_keys."""
+    commit (§17 step 2), holding the partners' paths too, its record taking set_member_keys. The record also keeps
+    cut_paths, the paths as given (None: the whole zone), beside its expanded paths, so a widen re-expands them."""
     cfg = host.jj_config(team)
     host.ensure_jj_repo(team, cfg)
     zone_folder, bookmark = host.ensure_zone_folder(team, zone, cfg)
     path = team.root / "wo" / zone / wo
     path.parent.mkdir(parents=True, exist_ok=True)            # jj makes the workspace folder, never its parent
     host.root_links(team, path)
-    paths = host.zone_folder_paths(team, zone, paths)
+    folder_paths = host.zone_folder_paths(team, zone, paths)
     base = host.out(team.repo, "rev-parse", bookmark)
     rec = {"wo": wo, "zone": zone, "tree": str(path), "workspace": f"rwt-{wo}", "zone_folder": str(zone_folder),
-           "bookmark": bookmark, "paths": paths, "cut": host.now(), "base": base, "zone_boundary": base, "v55": True}
+           "bookmark": bookmark, "paths": folder_paths, "cut_paths": paths, "cut": host.now(), "base": base,
+           "zone_boundary": base, "v55": True}
     landing_set = host.zone_set(team, zone)
     if landing_set and not host.set_published(team, landing_set):
         rec.update(host.set_member_keys(team, landing_set, zone_folder, rec, cfg))

@@ -22,8 +22,9 @@ _SPEC.loader.exec_module(_real)
 sandbox = _real.sandbox
 
 
-@pytest.mark.parametrize("history", [pytest.param("mr", id="mr-first-squash")])
-def test_squash_carries_mr_member_level(tmp_path, monkeypatch, history):
+@pytest.mark.parametrize("dropped", [pytest.param(False, id="mr-first-squash"),
+                                      pytest.param(True, id="mr-first-squash-dropped")])
+def test_squash_carries_mr_member_level(tmp_path, monkeypatch, dropped):
     cl = setup.land_module(monkeypatch, tmp_path, "land_squash_mr_real")
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "xdg-config"))
     monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path / "xdg-state"))
@@ -31,7 +32,7 @@ def test_squash_carries_mr_member_level(tmp_path, monkeypatch, history):
     repo.mkdir()
     manifest = tmp_path / "team.toml"
     manifest.write_text(f'repo = "{repo}"\nworktree_root = "{tmp_path / "team"}"\n'
-                        f'[land]\nv55 = true\nhistory = "{history}"\n'
+                        '[land]\nv55 = true\nhistory = "mr"\n'
                         '[[lanes]]\nname = "a"\npath = "a"\n')
     monkeypatch.setenv("CODETEAM_MANIFEST", str(manifest))
     subprocess.run(["git", "init", "--bare", str(tmp_path / "origin.git")], check=True, capture_output=True)
@@ -40,6 +41,8 @@ def test_squash_carries_mr_member_level(tmp_path, monkeypatch, history):
         setup.git(repo, *args)
     (repo / "a").mkdir()
     (repo / "a/file").write_text("base\n")
+    (repo / "docs").mkdir()
+    (repo / "docs/A.md").write_text("base\n")
     for args in (("add", "-A"), ("commit", "-m", "base"),
                  ("remote", "add", "origin", str(tmp_path / "origin.git")), ("push", "origin", "main"),
                  ("branch", "integration"), ("branch", "zone/a")):
@@ -49,7 +52,12 @@ def test_squash_carries_mr_member_level(tmp_path, monkeypatch, history):
     cl.codeteam_jj.setup_repo(repo, config=cfg, base="main", integration="integration", zones={"a": ["a"]})
     setup.git(repo, "checkout", "-q", "zone/a")
     (repo / "a/file").write_text("work\n")
+    (repo / "docs/A.md").write_text("work\n")
+    setup.git(repo, "add", "docs/A.md")
     setup.git(repo, "commit", "-qam", "work\n\nDoc-Level: docs/A.md major")
+    if dropped:
+        (repo / "docs/A.md").write_text("base\n")
+        setup.git(repo, "commit", "-qam", "restore doc")
     setup.git(repo, "checkout", "-q", "main")
     team = cl.Team(manifest)
     (team.root / "zwt/a").mkdir(parents=True)
@@ -57,11 +65,19 @@ def test_squash_carries_mr_member_level(tmp_path, monkeypatch, history):
     cl.cmd_squash(team, SimpleNamespace(zone="a", message="m"))
 
     message = setup.git(repo, "for-each-ref", "--format=%(contents)", "refs/mortar/squash/a").stdout
-    assert "Doc-Level: docs/A.md major" in message.splitlines()
+    if dropped:
+        assert "Doc-Level: docs/A.md major" not in message.splitlines()
+    else:
+        assert "Doc-Level: docs/A.md major" in message.splitlines()
 
 
-@pytest.mark.parametrize("rework", [pytest.param(False, id="jj-first-squash"), pytest.param(True, id="jj-rework")])
-def test_squash_carries_jj_member_level(sandbox, tmp_path, monkeypatch, rework):
+@pytest.mark.parametrize("rework, dropped", [
+    pytest.param(False, False, id="jj-first-squash"),
+    pytest.param(True, False, id="jj-rework"),
+    pytest.param(False, True, id="jj-first-squash-dropped"),
+    pytest.param(True, True, id="jj-rework-dropped"),
+])
+def test_squash_carries_jj_member_level(sandbox, tmp_path, monkeypatch, rework, dropped):
     box = sandbox
     cl = setup.land_module(monkeypatch, tmp_path, "land_squash_jj_real")
     monkeypatch.setenv("JJ_CONFIG", str(box.config))
@@ -76,14 +92,32 @@ def test_squash_carries_jj_member_level(sandbox, tmp_path, monkeypatch, rework):
     team = cl.Team(manifest)
     zone = team.root / "zwt/a"
     zone.parent.mkdir(parents=True)
-    _real.jj_folders.add_zone_folder(box.repo, zone, "zone-a", "zone/a", ["zone"], config=box.config)
+    _real.jj_folders.add_zone_folder(box.repo, zone, "zone-a", "zone/a", ["zone", "docs"], config=box.config)
     (zone / "zone/src/widget.py").write_text("first work\n")
-    _real._record(box, zone, "zone/a", "work" if rework else "work\n\nDoc-Level: docs/A.md major")
+    if not rework or dropped:
+        (zone / "docs/design.md").write_text("changed doc\n")
+    _real._record(box, zone, "zone/a", "work" if rework and not dropped else
+                  "work\n\nDoc-Level: docs/design.md major")
+    if dropped and not rework:
+        box.jj("new", cwd=zone)
+        (zone / "docs/design.md").write_text("unrelated design\n")
+        _real._record(box, zone, "zone/a", "restore doc")
     cl.cmd_squash(team, SimpleNamespace(zone="a", message="m"))
     if rework:
+        if dropped:
+            assert "Doc-Level: docs/design.md major" in box.jj(
+                "log", "--no-graph", "-r", "zone/a", "-T", "description", cwd=zone).splitlines()
         (zone / "zone/deps/helper.py").write_text("more work\n")
-        _real._record(box, zone, "zone/a", "more\n\nDoc-Level: docs/A.md major")
+        (zone / "docs/design.md").write_text("unrelated design\n" if dropped else "changed doc\n")
+        _real._record(box, zone, "zone/a", "more" if dropped else "more\n\nDoc-Level: docs/design.md major")
         cl.cmd_squash(team, SimpleNamespace(zone="a", message=None))
 
     message = box.jj("log", "--no-graph", "-r", "zone/a", "-T", "description", cwd=zone)
-    assert "Doc-Level: docs/A.md major" in message.splitlines()
+    if dropped:
+        assert "Doc-Level: docs/design.md major" not in message.splitlines()
+    else:
+        assert "Doc-Level: docs/design.md major" in message.splitlines()
+
+
+if __name__ == "__main__":
+    raise SystemExit(pytest.main([__file__, "-q", "-p", "no:cacheprovider"]))
