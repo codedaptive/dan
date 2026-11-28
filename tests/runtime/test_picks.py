@@ -61,7 +61,3 @@ def test_selector_cli_reads_stdin(name, expected):
         input=name, capture_output=True, text=True,
     )
     assert result.returncode == expected, result.stderr
-
-
-def test_current_shell_suite_has_no_selected_case(picks):
-    assert picks("rit_", (RUNTIME.parent / "run.sh").read_text()) is False

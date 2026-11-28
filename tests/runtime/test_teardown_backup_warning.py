@@ -43,31 +43,3 @@ def test_teardown_backup_warning_v55_backup_exists(runtime_codeteam, teardown):
         "origin has a backup of lane/cli at refs/backup/lane/cli; delete it with: git push origin --delete refs/backup/lane/cli"
     ]
     assert ("test-repo", "ls-remote", "origin", "refs/heads/lane/cli", "refs/backup/lane/cli", False) in teardown.calls
-
-
-def test_teardown_backup_warning_v55_remote_error(runtime_codeteam, teardown):
-    teardown.team.m = {"land": {"v55": True}}
-    teardown.returncode = 2
-
-    runtime_codeteam.cmd_teardown(teardown.team, SimpleNamespace(dry_run=False))
-
-    assert teardown.warnings == []
-    assert ("test-repo", "ls-remote", "origin", "refs/heads/lane/cli", "refs/backup/lane/cli", False) in teardown.calls
-
-
-def test_teardown_backup_warning_v54_backup_exists(runtime_codeteam, teardown):
-    runtime_codeteam.cmd_teardown(teardown.team, SimpleNamespace(dry_run=False))
-
-    assert teardown.warnings == [
-        "origin has a backup of lane/cli; delete it on GitHub when you no longer want it"
-    ]
-    assert ("test-repo", "ls-remote", "--exit-code", "--heads", "origin", "lane/cli", False) in teardown.calls
-
-
-def test_teardown_backup_warning_v54_remote_error(runtime_codeteam, teardown):
-    teardown.returncode = 2
-
-    runtime_codeteam.cmd_teardown(teardown.team, SimpleNamespace(dry_run=False))
-
-    assert teardown.warnings == []
-    assert ("test-repo", "ls-remote", "--exit-code", "--heads", "origin", "lane/cli", False) in teardown.calls

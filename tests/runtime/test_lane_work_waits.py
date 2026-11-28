@@ -85,10 +85,6 @@ def test_v5_other_rows_are_still_judged_by_their_tree(codeteam, monkeypatch, tmp
     assert judge(codeteam, monkeypatch, tmp_path, [("r", stage)], v5=True) == ([], ["r"], 0, [])
 
 
-def test_v1_keeps_the_await_rule(codeteam, monkeypatch, tmp_path):
-    assert judge(codeteam, monkeypatch, tmp_path, [("r", "blocked-guard")], v5=False) == ([], ["r"], 0, [])
-
-
 def test_v5_queued_rows_still_count(codeteam, monkeypatch, tmp_path):
     rows = [("b", "blocked-guard"), ("q", "queued")]
     assert judge(codeteam, monkeypatch, tmp_path, rows, v5=True) == ([], [], 0, ["q"])

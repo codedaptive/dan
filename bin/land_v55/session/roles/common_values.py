@@ -50,16 +50,26 @@ def common_values(t):
         "dev_target": host.landing_branch(t) if host.landing(t) else t.integration,
         "review_note": (f" and asks {t.guard} to review it" if t.guard and t.guard_per == "push" else ""),
         # The process rule: the process owner is the team whose repo is TOOL_DIR, found from TOOL_DIR's manifests
-        # (process_owner). Other teams get three routes: a stage, gate, lane cut or check rule goes through the owner
-        # to Bob; a team's setup to creator; a tool bug to the owner, which fixes it. The owner's own roles get
-        # PROCESS_RULE_CODETEAM. With no owner found: PROCESS_RULE_NO_OWNER, with no say line.
+        # (process_owner). Other teams send every process request to creator, by a say line on the owner's general
+        # channel. The owner's own roles get PROCESS_RULE_CODETEAM. With no owner found: PROCESS_RULE_NO_OWNER, with
+        # no say line.
         "harness_rule": (
             host.PROCESS_RULE_CODETEAM if owner is t else
-            host.PROCESS_RULE.format(orc=t.orc_name(), owner=owner.orc_name(),
+            host.PROCESS_RULE.format(orc=t.orc_name(),
                                      say=f"{host.TOOL_DIR / 'v2' / 'bin' / 'codeteam2'} say {owner.manifest} general")
             if owner else host.PROCESS_RULE_NO_OWNER.format(orc=t.orc_name())),
         "backup_note": ("Every branch codeteam moves is pushed to origin as a backup; "
                         f"`{t.base}` is pushed by whoever ships it." if t.backup else
                         "This team keeps its branches local."),
+        # zone-v55's G1-G3 text for a team that does not run ccjin; render_roles overrides every key but `ccjin` per lane
+        # with ccjin_values on a ccjin team. Constants, so a render from these values alone needs no manifest.
+        "ccjin": "ccjin",
+        "ccjin_tests": "",
+        "g1_tests": ("the lead's test-runner runs the request's tests (the lead briefs it and never runs or waits on "
+                     "the tests itself)"),
+        "g2_review": "does the change review",
+        "lead_review": "",
+        "join_rerun": "run G1 again",
+        "lead_ccjin": "",
         **host.land_role_values(t),
     }

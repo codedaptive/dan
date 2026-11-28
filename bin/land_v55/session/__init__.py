@@ -22,8 +22,8 @@ bin/codeteam's own globals.
 Host rule, as in land_v55/__init__.py: every FILES file annotates a module global `host`, and its code writes each name
 of bin/codeteam's namespace (functions, classes, constants, imported modules) as `host.<name>`, a call to a function
 of its own file included (landing_promotion_v55, preflight_lookup, unowned_packages, plan_record_path,
-plan_findings and retire_todo_step read none; record_plan imports its own json and sys); annotations are never
-evaluated (from __future__ import annotations) and keep bare names. A
+plan_findings, retire_todo_step, runs_ccjin and ccjin_values read none; record_plan imports its own json and sys);
+annotations are never evaluated (from __future__ import annotations) and keep bare names. A
 global that a function assigns is written as `host.<name> = ...`, which writes the namespace. bind sets each file's
 `host` before the file runs, to an object that reads and writes the namespace it is handed at call time, so a patch on
 bin/codeteam reaches these functions, and two loads of bin/codeteam never share one.
@@ -57,7 +57,8 @@ FILES = ("output/say_line", "output/warn", "git/_git_env", "git/git", "git/out",
          "roles/base_recipients", "roles/branch_rows", "roles/landing", "roles/landing_branch",
          "roles/lab_lands", "roles/land_role_values", "roles/land_orc_bullets", "roles/landing_promotion",
          "roles/promotion_text", "roles/retire_todo_step", "roles/folders_section", "roles/sync_lanes",
-         "roles/render_roles", "init/cmd_init", "trust/launch_dirs", "trust/trust_folders", "trust/cmd_trust",
+         "roles/runs_ccjin", "roles/ccjin_values", "roles/render_roles", "init/cmd_init", "trust/launch_dirs",
+         "trust/trust_folders", "trust/cmd_trust",
          "launch/_constants", "launch/reserve_terminal_launch_slot", "launch/transcript_exists", "launch/session_live",
          "launch/launch_target", "launch/compaction_point", "launch/default_ctx_window",
          "launch/write_launch_script", "launch/cmd_launch", "launch/osa", "launch/windows_mode",

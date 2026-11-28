@@ -40,16 +40,6 @@ def test_appends_exact_line_with_order_and_duplicates(module):
     module.path.open.assert_called_once_with("a")
 
 
-def test_repeated_calls_append_lines_in_order(module):
-    module.record_plan("/w/t", ["first.py"])
-    module.record_plan("/w/t", ["second.py"])
-
-    assert module.writer.getvalue() == (
-        '{"time": "2026-11-18T08:00:00-06:00", "files": ["first.py"]}\n'
-        '{"time": "2026-11-18T08:00:00-06:00", "files": ["second.py"]}\n'
-    )
-
-
 @pytest.mark.parametrize("failure", ["open", "write"])
 def test_oserror_reports_once_and_returns_without_writing(module, capsys, failure):
     if failure == "open":

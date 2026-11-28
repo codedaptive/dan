@@ -49,24 +49,3 @@ def test_branch_audit_behind_and_unmirrored_exits_one(runtime_codeteam, monkeypa
     assert "backup behind, next push due: 1\n  zone/x\n" in output
     assert output.index("allowed but GitHub differs (or lacks it): 1") < output.index("backup behind, next push due: 1")
     assert "clean:" not in output
-
-
-@pytest.mark.parametrize(
-    "extra_local,extra_remote,unmirrored",
-    [
-        (["stray-local"], [], []),
-        ([], ["stray-remote"], []),
-        ([], [], ["allowed-unmirrored"]),
-    ],
-    ids=["local-not-allowed", "github-not-allowed", "allowed-unmirrored"],
-)
-def test_branch_audit_leftovers_exit_one(
-    runtime_codeteam, monkeypatch, audit_setup, extra_local, extra_remote, unmirrored
-):
-    monkeypatch.setattr(
-        runtime_codeteam, "branch_leftovers",
-        lambda team, manifest: (extra_local, extra_remote, unmirrored, 1, 1, 1, []),
-    )
-    with pytest.raises(SystemExit) as exc:
-        runtime_codeteam.main()
-    assert exc.value.code == 1

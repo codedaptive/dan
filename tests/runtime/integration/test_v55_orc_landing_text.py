@@ -163,14 +163,10 @@ GOLDEN = {'designer': '# codeteam designer: Designer\n'
              '`.claude` settings, rules and hooks, herdr) and also any process machinery inside your repo (git hooks, '
              'gate and push-check scripts, test-runner wrappers, Makefile guard targets). Never build or change '
              'process yourself, and never write a ruling that adds a mechanical check. When something in the process '
-             'is slow, wrong or missing, Orc-Example sends one REQUEST with the problem and the evidence to the one '
-             'who owns it:\n'
-             '- A change to a stage, a gate, a lane cut or a check rule (what is checked, how strictly), with what '
-             "it costs, goes to team codeteam's orchestrator, which brings it to Bob for a decision.\n"
-             "- A team's setup (manifest values such as root_files, env such as ZONE_CHECK_CMD, the queue dir; "
-             'installs; hooks paths; services) goes to creator, who fixes it with no wait on Bob.\n'
-             "- A bug in the tools (the harness's code doing the wrong thing) goes to team codeteam's orchestrator, "
-             'which fixes it.\n'
+             "is slow, wrong or missing (a stage, a gate, a lane cut, a check rule, a team's setup or a bug in the "
+             'tools), Orc-Example sends one REQUEST to creator with what is wrong, the evidence and the cost.\n'
+             '- Creator lists it for Bob; only what Bob approves is acted on.\n'
+             '- The mission never waits on it: go around a tool problem and keep building.\n'
              'Lanes tell Orc-Example; then carry on with the product.\n'
              '\n'
              '\n'
@@ -198,7 +194,7 @@ GOLDEN = {'designer': '# codeteam designer: Designer\n'
         '## What the harness does without you\n'
         '\n'
         '- Lanes start by themselves when mail is waiting for them (within the lane cap), get the mail in their '
-        'first prompt, and are ended after 6 idle hours. You never launch, wake, sleep or batch lanes.\n'
+        'first prompt, and are ended after 1 idle hour. You never launch, wake, sleep or batch lanes.\n'
         '- Work lands one work order at a time through `codeteam-land /fixture/team.toml queue-run` (v5.4): before '
         'it lands, the tool checks it (Stage 2: at `codeteam-land /fixture/team.toml land`, in its own tree, the '
         "whole-repo type check, the unit tests and the repo's gates; at `codeteam-land /fixture/team.toml "
@@ -369,13 +365,10 @@ GOLDEN = {'designer': '# codeteam designer: Designer\n'
         'settings, rules and hooks, herdr) and also any process machinery inside your repo (git hooks, gate and '
         'push-check scripts, test-runner wrappers, Makefile guard targets). Never build or change process yourself, '
         'and never write a ruling that adds a mechanical check. When something in the process is slow, wrong or '
-        'missing, Orc-Example sends one REQUEST with the problem and the evidence to the one who owns it:\n'
-        '- A change to a stage, a gate, a lane cut or a check rule (what is checked, how strictly), with what it '
-        "costs, goes to team codeteam's orchestrator, which brings it to Bob for a decision.\n"
-        "- A team's setup (manifest values such as root_files, env such as ZONE_CHECK_CMD, the queue dir; installs; "
-        'hooks paths; services) goes to creator, who fixes it with no wait on Bob.\n'
-        "- A bug in the tools (the harness's code doing the wrong thing) goes to team codeteam's orchestrator, which "
-        'fixes it.\n'
+        "missing (a stage, a gate, a lane cut, a check rule, a team's setup or a bug in the tools), Orc-Example "
+        'sends one REQUEST to creator with what is wrong, the evidence and the cost.\n'
+        '- Creator lists it for Bob; only what Bob approves is acted on.\n'
+        '- The mission never waits on it: go around a tool problem and keep building.\n'
         'Lanes tell Orc-Example; then carry on with the product.\n',
  'promotion': 'Every change reaches `landing` only through the landing tool, and `main` only by promotion (spec v5.4). '
               '`integration` is a copy of `main` that work order trees are cut from.\n'

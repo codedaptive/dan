@@ -4,8 +4,9 @@ host: object  # bin/codeteam's namespace, set by bind in land_v55/session/__init
 
 
 def cmd_tick(t: Team, args):
-    """Cron, hourly. 3 h idle: /compact. 6 h idle: /exit; if it stays, ask;
-    then a precise kill of the one recorded PID. Asleep sessions are cleaned."""
+    """Cron, hourly. 1 h idle: /exit; if it stays, ask; then a precise kill of the
+    one recorded PID. 3 h idle: /compact, reached only when CT_EXIT_HOURS is set
+    above CT_COMPACT_HOURS. Asleep sessions are skipped."""
     rt = host._rt()
     lock = host.cron_lock(t)
     team = host.load_team(t)

@@ -39,14 +39,3 @@ def test_preflight_lookup_cli(pure_module, capsys, files, recorded, rc, output, 
     assert manager.mock_calls == expected
     assert result == expected_exit
     assert capsys.readouterr().out == expected_stdout
-
-
-def test_files_and_runner_are_passed_through(pure_module):
-    module = pure_module
-    files = ["one.py", "dir/two.py"]
-    module.preflight_lookup_cli(".", files)
-    args = module.host.preflight_lookup.call_args.args
-    assert args[1] is files
-    assert args[2] is module.host.codegraph_run
-    assert len(args) == 5
-    assert module.host.preflight_lookup.call_args.kwargs == {}

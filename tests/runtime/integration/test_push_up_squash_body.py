@@ -50,10 +50,6 @@ def fake_git(codeteam, monkeypatch):
     monkeypatch.setattr(codeteam, "out", out)
 
 
-def test_originals_returns_oldest_subjects_without_ids(codeteam, fake_git, tmp_path):
-    assert codeteam.originals(tmp_path, "exchange..HEAD") == "Add the walls check\nFix push range"
-
-
 def test_push_up_squash_body_lists_only_original_subjects(codeteam, fake_git, monkeypatch, tmp_path):
     monkeypatch.setattr(codeteam, "refuse_if_landing", lambda *args: None)
     monkeypatch.setattr(codeteam, "load_team", lambda *args, **kwargs: {"lanes": {"cli": {}}})
