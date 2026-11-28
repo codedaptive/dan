@@ -1,4 +1,4 @@
-"""zone-tool test-one <DIR>: run the tests in one folder or file, from the repo root."""
+"""zone-tool test-one <DIR>: run the tests in one folder or file, from the repo root (on a ccjin team, its checks)."""
 import os
 import sys
 
@@ -11,6 +11,10 @@ from zone_tool._kind_runs import _kind_runs
 from zone_tool._pytest_args import _pytest_args
 from zone_tool._pytest_files import _pytest_files
 from zone_tool._test_one_plan import _test_one_plan
+from zone_tool.ccjin_checks import ccjin_test
+from zone_tool.ccjin_run_log import ccjin_run_log
+from zone_tool.comma_dir_refused import comma_dir_refused
+from zone_tool.jin_team import jin_team
 from zone_tool.run_group import test_group
 from zone_tool.top import top
 
@@ -34,11 +38,12 @@ def cmd_test_one(args):
     DIR=zone; D501), also run each script directly in them as the landing tool does: a .py that is not a pytest
     file by name as `python3 <file>`, a .sh under bash; each folder's only when the group
     (test_group) is its own, with one "skipped" line per folder left out.
-    A .py file given as DIR runs under pytest, a .sh file under bash (with kinds by name, below, only
-    in its kind's run), and a script in a repo test folder as above whatever the group. A file named
-    run.sh is never run:
-    by convention it is a manual runner for the folder's other tests (codeteam's
-    tests/run.sh is slow and makes worktrees).
+    A .py file given as DIR runs under pytest, a .sh file under bash (with kinds by name, below, only in its kind's
+    run; zone.mk's own `make zone-test-one` gives a .py or .sh test file of another named kind its kind as the group,
+    so it runs), and a script in a repo test folder as above whatever the group. A file named run.sh is never run: by
+    convention it is a manual runner for the folder's other tests (codeteam's tests/run.sh is slow and makes worktrees).
+    A DIR holding a comma that is not an existing path is refused before any run starts, ccjin team or not: exit 2,
+    one stderr line naming each comma-separated part to run on its own, nothing run.
     A missing path, or one with no tests (or whose runs all skipped every test), prints "no tests" and exits 0.
     A DIR that resolves to the repo root (., ./, zone/.., the root's absolute path) means
     the lane's owned paths: each colon-separated entry of CODETEAM_OWNS, glob-expanded from
@@ -86,11 +91,18 @@ def cmd_test_one(args):
     The children run with their own TMPDIR, a fresh folder under the caller's (the system's when the caller's names
     no existing folder), removed when the run ends, so side-by-side runs never share pytest's basetemp. Only here, not
     in `zone-tool test`, so a build run outside test-one keeps the caller's TMPDIR: SwiftPM's build-folder locks live
-    there (DECISIONS 395). sccache is not one of them: its wrapper starts it with its own fixed TMPDIR. A build a test-one child starts gets the run's folder."""
+    there (DECISIONS 395). sccache is not one of them: its wrapper starts it with its own fixed TMPDIR. A build a test-one child starts gets the run's folder.
+    On a ccjin team (jin_team) none of the above applies: the exit is ccjin_test's rc for DIR's checks at the run's
+    group's level. DIR the zone of an owns lane names the ids the manifest's jin_checks lists for the level, in full;
+    any other DIR is the folder form, `--level <level> <DIR>`. An owns lane listing no checks for the level exits 2."""
     if len(args) != 1 or not args[0]:
         sys.exit("usage: zone-tool test-one <DIR>")
     target = args[0]
     root = top()
+    if comma_dir_refused(root, target):
+        return 2
+    if jin_team(os.environ):
+        return ccjin_test(root, target, test_group(), ccjin_run_log, os.environ)[0]
     paths = dir_paths(target, root, os.environ)
     if paths is None:
         return 2

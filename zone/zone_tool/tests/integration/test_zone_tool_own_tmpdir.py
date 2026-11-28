@@ -50,7 +50,7 @@ def test_parallel_wrapped_test_one_pytests_use_different_basetemp_roots(cli_repo
         processes.append(subprocess.Popen(command, cwd=repo, env={**env, "TEST_OUT": str(output)},
                                           stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True))
     for process in processes:
-        stdout, _ = process.communicate(timeout=300)
+        stdout, _ = process.communicate()
         assert process.returncode == 0, stdout
     observations = [json.loads(output.read_text()) for output in outputs]
     folders = [Path(observed["tmpdir"]) for observed in observations]

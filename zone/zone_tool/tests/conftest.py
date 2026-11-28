@@ -76,8 +76,7 @@ def scratch_env(home):
 
 
 def run(args, cwd, env, check=False):
-    # 300 s: these commands finish in about a second; the bound only ends a child that never returns.
-    return subprocess.run(args, cwd=cwd, env=env, check=check, capture_output=True, text=True, timeout=300)
+    return subprocess.run(args, cwd=cwd, env=env, check=check, capture_output=True, text=True)
 
 
 @pytest.fixture

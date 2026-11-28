@@ -1,8 +1,9 @@
-"""Run the test in this process when the queue cannot serve the job."""
+"""Run a job outside the runner when the queue cannot serve it: in a detached child with a ticket, here without."""
 import contextlib
 import json
 import math
 import os
+import subprocess
 import sys
 import time
 from pathlib import Path
@@ -14,44 +15,80 @@ from zone_tool.read_job import read_job
 from zone_tool.update_job import update_job
 
 TICKET = "CODETEAM_BUILDQ_TICKET"
+_ZONE = Path(__file__).resolve().parent.parent
+# The child's first lines: the zone and share folders go on sys.path (argv 1 and 2) as bin/zone-tool puts them, not
+# on PYTHONPATH, which cmd_test's own child would inherit and so see an environment a runner's run does not.
+_BOOT = ("import runpy, sys; sys.path[0:0] = sys.argv[1:3]; sys.argv = ['zone_tool.run_here', *sys.argv[3:]]; "
+         "runpy.run_module('zone_tool.run_here', run_name='__main__')")
 
 
 def run_here(q, ticket, why, test_args):
-    """The queue cannot serve the job, so the test runs in this process as `zone-tool test` does: a queue that
-    fails never fails the build. With no ticket (the queue failed) the test writes to the caller and the
-    environment is left alone. With a ticket the run is that job: CODETEAM_BUILDQ_TICKET is set to it for the
-    run, as the runner sets it for the jobs it starts, so a `zone-tool job submit` inside the test runs in place
-    instead of waiting on this job's own claim; its earlier value or absence is restored after. The test's output
-    goes to the job log, as the runner's does; the job is settled done, then print_done shows the caller what a
-    queued job's wait shows: the log, the queued/ran line (left out for a job answered from a record, since
-    nothing ran) and the summary. Returns the test's exit code."""
+    """The queue cannot serve the job, so the test runs without the runner, as `zone-tool test` does: a queue that
+    fails never fails the build. With no ticket (the queue failed) the test runs in this process and writes to the
+    caller. With a ticket the run is that job, in a child in its own session (_spawn), so killing this client or its
+    process group does not stop it: the child runs the test with its output on the job log, as the runner's jobs do,
+    and settles the job done (_settle) itself. Its environment has CODETEAM_BUILDQ_TICKET set to the ticket, as the
+    runner sets it for the jobs it starts, so a `zone-tool job submit` inside the test runs in place instead of
+    waiting on this job's own claim; this process's environment is not changed. This process waits for the child
+    and settles the job with the child's exit code only if it is still running (the child died before settling);
+    then print_done shows the caller what a queued job's wait shows: the log, the queued/ran line (left out for a
+    job answered from a record, since nothing ran) and the summary. A child that cannot start (an OSError from
+    _spawn; one from the wait is not caught, so the test never runs twice) leaves the test to run in this process
+    (_run_with_ticket), with its output on the job log when the log opens, then the same settle and print_done.
+    Returns the test's exit code."""
     print(f"zone-tool: build queue unavailable ({why}); running the test here", file=sys.stderr, flush=True)
     if not ticket:
         return cmd_test(test_args)
-    rc = _run_logged(q, ticket, test_args)
+    try:
+        child = _spawn(q, ticket, test_args)
+    except OSError as e:
+        print(f"zone-tool: the fallback run's child could not start ({e}); running the test in this process",
+              file=sys.stderr, flush=True)
+        rc = _run_with_ticket(q, ticket, test_args)
+    else:
+        rc = child.wait()
     job = None
     with contextlib.suppress(Exception):
-        job = _settle(q, ticket, rc)
+        job = read_job(q, ticket)
+        if job is None or job["state"] == "running":
+            job = _settle(q, ticket, rc)
     print_done(q, job or {"ticket": ticket, "exit": rc, "record": None})
     return rc
 
 
-def _run_logged(q, ticket, test_args):
-    """cmd_test with the ticket in the environment and sys.stdout and sys.stderr on the job log."""
+def _spawn(q, ticket, test_args):
+    """Start this module's main for the job in a new session (stdin /dev/null, stdout and stderr appended to the job
+    log), its environment this process's plus CODETEAM_BUILDQ_TICKET, booted by _BOOT, and -P so the caller's
+    folder cannot shadow zone_tool. The job's pid becomes the child's at once, only while the job is
+    still running, so the runner sees a live pid for as long as the run lasts; a pid write that fails leaves the
+    client's pid and is not a failed start, so the test never runs twice."""
+    argv = [sys.executable, "-P", "-c", _BOOT, str(_ZONE), str(_ZONE.parent / "share"), str(q), ticket, *test_args]
+    with open(q / f"{ticket}.log", "a") as log:
+        child = subprocess.Popen(argv, stdin=subprocess.DEVNULL, stdout=log, stderr=log,
+                                 env={**os.environ, TICKET: ticket}, start_new_session=True)
+    with contextlib.suppress(OSError):
+        update_job(q, ticket, when="running", pid=child.pid)
+    return child
+
+
+def _run_with_ticket(q, ticket, test_args):
+    """cmd_test in this process with CODETEAM_BUILDQ_TICKET set to the ticket, so a nested submit runs in place, and
+    sys.stdout and sys.stderr pointed at the job log (appended), so _settle sees an answered run there as it does
+    for the child; both are restored after. The log is flushed, not closed: cmd_test's pump holds it as its sink and
+    may still write after its join. A log that cannot be opened (most likely what stopped _spawn) leaves the output
+    with the caller."""
     before = os.environ.get(TICKET)
     os.environ[TICKET] = ticket
-    out, err = sys.stdout, sys.stderr
     try:
-        # The log stays open while the test's pump still writes to it, as the sink it holds: a line the pump writes
-        # after cmd_test's join still lands in the job log. This function's own reference ends at its return.
         log = open(q / f"{ticket}.log", "a")
-        sys.stdout = sys.stderr = log
-        try:
+    except OSError:
+        log = None
+    try:
+        with contextlib.redirect_stdout(log or sys.stdout), contextlib.redirect_stderr(log or sys.stderr):
             return cmd_test(test_args)
-        finally:
-            log.flush()
-            sys.stdout, sys.stderr = out, err
     finally:
+        if log:
+            log.flush()
         if before is None:
             os.environ.pop(TICKET)
         else:
@@ -80,3 +117,14 @@ def _settle(q, ticket, rc):
     elif fresh:
         changes["result"] = record.get("result")
     return update_job(q, ticket, state="done", finished=time.time(), **changes)
+
+
+if __name__ == "__main__":
+    # The child _spawn starts (through _BOOT): Q, the ticket, then cmd_test's arguments. Its output is flushed
+    # before the settle, which reads the job log for an answered run (log_answered).
+    _q, _ticket, *_args = sys.argv[1:]
+    _rc = cmd_test(_args)
+    sys.stdout.flush()
+    sys.stderr.flush()
+    _settle(Path(_q), _ticket, _rc)
+    sys.exit(_rc)

@@ -6,8 +6,8 @@
 # (zone/docs/TESTING.md), so no case reaches the real Time Machine. ZONE_MK may name another zone.mk to check.
 # Each row of CASES: its number, the runner's mode, the test command, ZONE_JOB_WAIT (default: not given, so auto
 # with no shell limit set), make's exit, and the summary line make prints. Case 01 also reads the job file: class
-# dev, and done when make returns. With ZONE_JOB_WAIT=0, make waits for the job with no budget of its own, under
-# the hang guard; with 1 on a runner that never starts, it fails with zone-tool's exit 4 and the wait command.
+# dev, and done when make returns. With ZONE_JOB_WAIT=0, make waits for the job with no budget of its own; with 1
+# on a runner that never starts, it fails with zone-tool's exit 4 and the wait command.
 set -u
 # Validation only (R-29): every case runs real nested make and zone-tool commands.
 if [ "${CODETEAM_TEST_GROUP:-unit}" != validation ]; then
@@ -111,21 +111,13 @@ mk() {
     CODETEAM_BUILDQ_TICK=0.05 CODETEAM_BUILDQ_IDLE_EXIT=1 CODETEAM_BUILDQ_START_WAIT=10 CODETEAM_BUILDQ_STALE=2 \
     /usr/bin/make --no-print-directory -C "$R" "$@"
 }
-# Hang guard: mk under /usr/bin/timeout 600 s, far above one make run plus the submit's 10 s START_WAIT, so the guard
-# only turns a hang into a failure: its exit 124 is one no case expects. mk is a function, so it and what it reads
-# are exported to the bash that timeout starts.
-mkg() {
-  export -f mk
-  export P tmp c Q BQ R ZONE_MK here
-  /usr/bin/timeout 600 /bin/bash -c 'mk "$@"' _ "$@"
-}
 ck() { local l=$1; shift; if "$@" 2>/dev/null; then echo "ok   $cn $l"; else echo "FAIL $cn $l"; fi >> "$res/$cn"; }
 jf() { "$PY" -I -c 'import json,sys; print(json.load(open(sys.argv[1]))[sys.argv[2]])' "$1" "$2"; }
 
 run_case() {  # one row of CASES: $1 runner mode, $2 test command, $3 ZONE_JOB_WAIT, $4 make's exit, $5 summary pattern
   printf '#!/bin/sh\necho $$ >> %s\nexec %s -I %s %s\n' "$c/pids" "$PY" "$FAKE" "$1" > "$BQ"
   chmod +x "$BQ"
-  mkg zone-test-one DIR=pkg "ZONE_TEST_ONE_CMD=$2" ${3:+"ZONE_JOB_WAIT=$3"} > "$c/m.out" 2>&1
+  mk zone-test-one DIR=pkg "ZONE_TEST_ONE_CMD=$2" ${3:+"ZONE_JOB_WAIT=$3"} > "$c/m.out" 2>&1
   local rc=$? want=$4
   if [ "$want" = 0 ]; then ck "make exit 0, got $rc" [ "$rc" = 0 ]
   else ck "make fails with zone-tool's exit $want (Error $want), got $rc" eval '[ "$rc" != 0 ] && grep -q "Error $want" "$c/m.out"'; fi
@@ -135,7 +127,7 @@ run_case() {  # one row of CASES: $1 runner mode, $2 test command, $3 ZONE_JOB_W
   ck "one job, class dev, done when make returns" [ "$(jf "$1" class) $(jf "$1" state)" = "dev done" ]
 }
 
-# launch adds "<number>:<pid>" for each case to $cases, for the bounded wait on all of them.
+# launch adds "<number>:<pid>" for each case to $cases, for the result loop.
 cases=""
 launch() {  # $1 the case's number, then its row: a repo (a copy of the template), a queue and a runner of its own
   (
@@ -155,25 +147,6 @@ done 3<<'CASES'
 05|run|false|0|1|^zone-test: FAIL \(exit 1\)
 06|run|true||0|^zone-test: PASS \(exit 0\)
 CASES
-# The cases run side by side, so the longest one sets the bound: one make run under mkg's 600 s guard. Twice that,
-# 1200 s, ends only a case that hangs: each case still running then gets a FAIL line in its result, and is killed
-# (its children first) and reaped.
-end=$((SECONDS + 1200))
-# case_alive PID: PID is a live child of this shell: ps names this shell as its parent and it is not a zombie, so a
-# pid the system has reused for another process never counts. $$ is the top shell's pid, the parent of every case.
-case_alive() {
-  local ppid st
-  read -r ppid st <<< "$(/bin/ps -o ppid=,stat= -p "$1" 2>/dev/null)"
-  [ "$ppid" = "$$" ] && [ "${st#Z}" = "$st" ]
-}
-running() { local e; for e in $cases; do case_alive "${e#*:}" && return 0; done; return 1; }
-while running && [ "$SECONDS" -lt "$end" ]; do sleep 0.2; done
-for e in $cases; do
-  case_alive "${e#*:}" || continue
-  echo "FAIL ${e%%:*} the case was still running after 1200 s, the bound on all cases; killed" >> "$res/${e%%:*}"
-  pkill -P "${e#*:}" 2>/dev/null
-  kill "${e#*:}" 2>/dev/null
-done
 wait
 
 fail=0

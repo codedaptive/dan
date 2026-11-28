@@ -32,7 +32,7 @@ def rec(key, result, time):
 t("clean check, first whole run: allowed", guard_run(root, "one pk/A", h(), False) is None)
 (root / "BROKEN").write_text("x")
 r = guard_run(root, "one pk/A", h(), False)
-t("check fails: refused, with the check's errors", r and "REFUSED" in r and "E0425" in r)
+t("check fails: refused, with the check's verdict", r and "REFUSED" in r and "E0425" in r)
 t("check fails: a filtered run is refused too", "REFUSED" in (guard_run(root, "one pk/A --filter X", h(), False) or ""))
 t("joining an identical queued job is never refused", guard_run(root, "one pk/A", h(), True) is None)
 (root / "BROKEN").unlink()

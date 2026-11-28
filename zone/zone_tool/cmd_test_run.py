@@ -1,8 +1,9 @@
-"""zone-tool test: run a test command under the hang watch and keep its record (cmd_test)."""
+"""zone-tool test: run a test command under the hang watch and keep its record, or on a ccjin team ask ccjin
+(cmd_test)."""
 # Named apart from its symbol: a test_*.py or *_test.py file is collected by pytest and read as a test by
 # scripts/interface/is_test_file.py.
-# Over 150 lines: one run's whole life (lock, record hit, run under the hang watch, record); the nested
-# pump and run_result share the process, the pump thread and the log.
+# Over 150 lines: one run's whole life (lock, record hit, run under the hang watch, record; a ccjin team's branch
+# hands off to ccjin_zone_test); the nested pump and run_result share the process, the pump thread and the log.
 import fcntl
 import functools
 import os
@@ -18,11 +19,13 @@ from lane_ran_no_tests import lane_ran_no_tests
 from zone_tool._file_seconds import DURATION_LINE, DURATIONS_HEADER
 from zone_tool._test_options import _test_options
 from zone_tool.answer_from_record import answer_from_record
+from zone_tool.ccjin_zone_run import ccjin_zone_test
 from zone_tool.commit_state import commit_state
 from zone_tool.git_dir import git_dir
 from zone_tool.group_ran_none import group_ran_none
 from zone_tool.hang_sample import hang_sample
 from zone_tool.hang_wait import hang_wait
+from zone_tool.jin_team import jin_team
 from zone_tool.kill_tree import kill_tree
 from zone_tool.load_span import LoadSpan
 from zone_tool.now import now
@@ -48,8 +51,12 @@ PACKAGE_FAULT_RE = _re.compile(_re.escape("could not resolve package dependencie
 # 2026-11-11: nine recheck builds fell back to running at once in land/itest and one was cached as FAIL).
 BUILD_DB_RE = _re.compile(_re.escape("two concurrent builds running in the same filesystem location"), _re.I)
 # The exit code of a run that is refused rather than run: a stale jj folder here and in job submit, and in job submit
-# also the test guards' refusals (guard_run.py says what they are).
+# also the test guards' refusals, except a check that could not run (COULD_NOT_RUN, below; guard_run.py says what
+# they are).
 REFUSED = 5
+# The exit of zone-tool check, and of a job submit refused, when the check could not run (the check command exited 5):
+# not a failure of the code.
+COULD_NOT_RUN = 7
 FAULTS = (("out of space", OUT_OF_SPACE_RE), ("package resolution", PACKAGE_FAULT_RE), ("build database in use", BUILD_DB_RE))
 
 
@@ -94,6 +101,8 @@ def cmd_test(args):
     file_seconds gives the seconds per test file read from the whole log (_file_seconds; {} when none).
     A stale jj folder (stale_folder) prints its refusal and returns 5 (REFUSED) before any record answers or the
     command runs, and no record is written.
+    On a ccjin team (jin_team), after that refusal, ccjin answers instead (ccjin_zone_test): no lock, no record
+    answers, the given command is not run and nothing is written under .test-record* or zone-test-commits.jsonl.
     With no options: run, record, return the exit code."""
     import signal
     opts, cmd = _test_options(args)
@@ -105,6 +114,8 @@ def cmd_test(args):
     if stale := stale_folder(root, os.environ):
         print(stale, flush=True)
         return REFUSED
+    if jin_team(os.environ):
+        return ccjin_zone_test(root, key, scope_arg)
     lock = None
     if single:
         lock = open(git_dir(root) / (f"zone-test-{record_path(root, key).stem[13:]}.lock" if key else "zone-test.lock"), "a")

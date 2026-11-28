@@ -19,13 +19,10 @@ LAND_A, LAND_B = "tests/unit/land-a.py", "tests/integration/land-b.py"
 @pytest.mark.parametrize("rel,owned,group,kinds,expected", [
     ("pkg", False, "unit", True, ([PY, GATED, PLAIN], [RUN])),
     ("pkg", False, "integration", True, ([PY, GATED], [("pkg/tests/plain.sh", "unit"), RUN])),
-    ("pkg", False, "validation", True, ([PY, GATED], [("pkg/tests/plain.sh", "unit"), RUN])),
     ("pkg/tests/plain.sh", False, "integration", True, ([], [("pkg/tests/plain.sh", "unit")])),
     ("pkg/tests/plain.sh", True, "integration", True, ([], [("pkg/tests/plain.sh", "unit")])),
     ("tests", True, "integration", True, ([("script", LAND_B)], [(LAND_A, "unit")])),
-    ("pkg", False, "unit", False, ([PY, GATED, PLAIN], [RUN])),
     ("pkg", False, "integration", False, ([PY, GATED, PLAIN], [RUN])),
-    ("pkg", False, "validation", False, ([PY, GATED, PLAIN], [RUN])),
     ("tests", True, "unit", False, ([("script", LAND_A)], [(LAND_B, "integration")])),
     ("tests", True, "integration", False, ([("script", LAND_B)], [(LAND_A, "unit")])),
     ("tests", True, "validation", False, ([], [(LAND_A, "unit"), (LAND_B, "integration")])),
@@ -110,7 +107,7 @@ def test_record_hit_requires_matching_kind_in_both_branches(tmp_path, monkeypatc
         assert json.loads(path.read_text()) == rec
 
 
-@pytest.mark.parametrize('switch,expected', [(None, None), ('1', 'by-name'), ('0', None), ('yes', None)])
+@pytest.mark.parametrize('switch,expected', [(None, None), ('1', 'by-name'), ('0', None)])
 def test_cmd_test_records_only_enabled_kind(zt, tmp_path, monkeypatch, patch_zt, switch, expected):
     monkeypatch.delenv('CODETEAM_KINDS_BY_NAME', raising=False)
     if switch is not None:

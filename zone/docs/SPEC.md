@@ -28,6 +28,9 @@ What this zone must do. Changes come from the user and the repo-orchestrator.
 - A repeat on unchanged code (the folder's files) is answered from its record without queueing. A folder moved from
   another workspace stays stale until a jj command in it updates it; zone-tool reads with `--ignore-working-copy`, so
   it refuses to answer or test for a stale folder (exit 5; INTERFACE.md, `zone-tool test`: test records).
+- A type-check that could not run (its command exited 5, such as a full build queue or a cctao that could not start) is
+  never reported as a code failure: zone-tool keeps no check result and exits 7 (COULD_NOT_RUN), from `job submit` and
+  `zone-tool check` alike; 5 stays REFUSED.
 - Interface: `INTERFACE.md`. How the queue works: `build-queue.md`. Its decisions are 134-160 in
   `v2/DECISIONS.md`, and its acceptance results are in `v2/RESULTS.md` (Bob's orders #1243, point 3).
 

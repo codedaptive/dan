@@ -10,6 +10,7 @@ lane (an unwalled `.` lane is checked only for orchestrator-owned paths, see the
 `codeteam push-up` uses it too (`walls_refusals` in `bin/land_v55/session/doors/walls_refusals.py`, ruling R-3), listing each refused path with its
 owner; push-up takes no generated-file exception, so it lists such a file as refused. Import it by path: put
 `<CODETEAM_HOME>/share` on `sys.path` and `import lane_walls`. Pure stdlib, Python 3.11. Importing it reads no environment and no file.
+For a team whose manifest's `[land] root_files` holds `jin.toml`, the zone guard also refuses an Edit, Write, MultiEdit or NotebookEdit under `validation/jin/` (matched case-folded): only ccjin writes receipts there. A Bash run of ccjin is not refused.
 
 The zone guard adds one more exception, which push-up does not take: the team's `team/guard-allow.toml`, read anew on every call (Bob #13922).
 Its tables are `["*"]` (every lane) and `[<lane>]`, each with `write = [...]` and `run = [...]`: absolute or `~` paths
@@ -73,8 +74,8 @@ ignored (walls come only from the manifest's `owns`, Orc #14213).
   reaches (with no `joined` key in the record, the zone bookmark and the record's `merge_parents`; with one, which a
   join writes whenever it returns `"joined"`, whether or not it moved the zone bookmark, its `zone_boundary` or, without one, its cut
   commit `base`, and `merge_parents` past the first, the partner commits). Under jj, a bad
-  record, a jj failure or its 10-second bound refuses; under mr, an unreadable record or one that is not a JSON object,
-  a git failure, a merge commit between the base and HEAD, two merge-bases not in line, or the 10-second bound
+  record or a jj failure refuses; under mr, an unreadable record or one that is not a JSON object,
+  a git failure, a merge commit between the base and HEAD, or two merge-bases not in line
   refuses. Under mr, a zone ref moved back never takes the base below the merge-base with the record's `base`; a
   record with no `base` key reads the zone merge-base alone; a `base` that is not a lowercase 40-hex commit id, or names no
   commit, refuses. Mortar's join and resolve rewrite that `base` when they replay a request whose record names
@@ -127,15 +128,15 @@ second is `git add`, `git rm` and `git mv` (for `git mv`, the source and the des
 `-A`, `:`-magic pathspecs, `$`-paths, a relative path after a `cd $VAR` or under `sudo -i` or `sudo -R` (the folder is unknown unless git's `-C` names one without `$`), and folders that hold the zone or its docs (the repo root, `docs`, the reference
 folders and their parents). `git restore`, `git checkout`, `git commit`, `git push` and other subcommands are not checked
 for that lane, and the R-1 scratch-clone refusal does not apply to it. Push-up's walls check still refuses a push that
-changes such a path. Nothing else is refused for that lane but `du` and `df`, the package-manager cases and the unreadable-input refusal below: no zone fence, no test-route, make or build refusal. The
-write and git refusal names the orchestrator (the manifest's `orc_name` when set, else `Orc-<Product>`) and the manifest's `orchestrator_owns`. Without the key, or with it empty, the pretool hook judges for such a lane only a Bash command's package managers, `du` and `df`, and a command whose check raises a ValueError or RecursionError (below); other tools pass.
+changes such a path. Nothing else is refused for that lane but `du` and `df`, the package-manager cases, the ccjin receipt refusal (an Edit, Write, MultiEdit or NotebookEdit under `validation/jin/` of a team whose manifest's `[land] root_files` holds `jin.toml`) and the unreadable-input refusal below: no zone fence, no test-route, make or build refusal. The
+write and git refusal names the orchestrator (the manifest's `orc_name` when set, else `Orc-<Product>`) and the manifest's `orchestrator_owns`. Without the key, or with it empty, the pretool hook judges for such a lane only a Bash command's package managers, `du` and `df`, and a command whose check raises a ValueError or RecursionError (below), and the ccjin receipt refusal on the four edit tools; other tools pass.
 The package-manager cases (`check_package_manager.py`): a global install (`-g` or `--global` with any value but false, short flags run together carrying `g`, `--location global`, yarn's `global`, `npm_config_global`, `npm_config_location=global`); a project root that cannot be known, is not found or is outside the walls (the start folder can come from `--dir`, `-C`, `--prefix` or `--cwd`; an `npm_config_prefix` in the command's environment does not move it, but the root found from it is judged as well, so it can only add a refusal); a workspace file (`pnpm-workspace.yaml`, or `package.json` with `workspaces`, or one that cannot be read, is too deeply nested to parse, or is not a JSON object) in a folder above the root that is outside the walls (`outside_workspace_file.py`); a `--workspace`, `-w`, `--filter` or `-F` target naming a folder outside the walls, or one unknown (`$`/backtick); `corepack enable` without an `--install-directory` inside the walls. Zoned and walled lanes are refused the same cases. A manager behind a wrapper the guard does not read, such as `xargs` or `su -c`, is not seen.
 In both the full check and the package-managers-only one, a ValueError or RecursionError that escapes a check (a path or command word holding a NUL byte, say, or a command nested too deep) refuses the call: the guard cannot read the input (`unreadable_input.py`). A command line the tokenizer cannot read (an unclosed quote, or a `$'...'` holding an escaped quote) is refused outside the package-managers-only check (with a hint to drop the comment when it holds a `#` that may start one), after its substitutions are judged; in the package-managers-only check its substitutions are judged and the rest of the line passes. Pretool's stdin JSON nested too deep to parse refuses the call (`the guard cannot read the input`); other hook events let it run. A line whose command substitutions (counting eval, `bash -c`, `env -C`/`-S` and `sudo -s` inner commands, each under every folder its line runs in) would be judged more than 1024 times is refused (`the guard cannot judge this many command substitutions`; `judge_substitutions.py`). The harness guard refuses the same two inputs (`harness_guard/main.py`, `inner_target.py`), with a limit of 256 judgements.
 The orchestrator's own session (`CODETEAM_SESSION` `orc`, no `CODETEAM_SWT`, `CODETEAM_MANIFEST` set) is checked
 differently: its writes, `git rm` and `git mv`, and the git forms that rewrite the worktree are refused only in or on a
 code package folder, naming the lane whose area covers it or saying it has none (D587, `orc_package_refusal.py`);
 the package-manager cases above are refused too, "inside the walls" meaning a folder under `~/devlop` or `~/dev_docs` that is in a git
-worktree; `orchestrator_owns` is not read for it, and `git add` is not judged. In pretool, a designer's or Kong's session gets the package-manager cases alone.
+worktree; `orchestrator_owns` is not read for it, and `git add` is not judged. In pretool, a designer's or Kong's session gets the package-manager cases, `du` and `df`, and the ccjin receipt refusal alone.
 
 Case: paths match exactly (`V2/x` is not inside `v2`, and a glob is matched with `fnmatchcase`). Case is folded
 only to refuse more: a walled lane's `in_area` refuses a case-only match of another lane's area, and `refused_by`
@@ -156,22 +157,21 @@ classify say what a push may change: it answers only who owns a path.
 Import by path: put `<CODETEAM_HOME>/share` on `sys.path` and `import codeteam_launchd`, as zone/zone_tool/cmd_test_run.py imports
 `codeteam_hang`. Pure stdlib, Python 3.11; importing it runs no command.
 
-- Constants: `POLLS = 100`, `POLL_S = 0.2`, `RETRY_S = 2.0`.
-- `wait_for_bootout(target, *, run=None, sleep=None, polls=POLLS, poll_s=POLL_S, timeout=None) -> bool`:
-  runs `launchctl print` on `target` up to `polls` times; True at the first non-zero return code (treated as unloaded),
-  False if no print returns non-zero. It sleeps `poll_s` between prints, never after the last: a non-zero first print means one print and no sleep;
-  the default bound is 100 prints and 99 sleeps, about 19.8 s of sleep plus launchctl's run time.
-- `bootstrap(domain, plist, *, run=None, sleep=None, retry_s=RETRY_S, timeout=None) -> str | None`:
+- Constants: `POLL_S = 0.2`, `RETRY_S = 2.0`.
+- `wait_for_bootout(target, *, run=None, sleep=None, poll_s=POLL_S) -> bool`:
+  runs `launchctl print` on `target` until a print returns non-zero (treated as unloaded), then returns True. It sleeps
+  `poll_s` between prints, never after the last: a non-zero first print means one print and no sleep. It has no cap on
+  the prints: a job that stays loaded keeps it waiting.
+- `bootstrap(domain, plist, *, run=None, sleep=None, retry_s=RETRY_S) -> str | None`:
   None on success; a non-zero return code gets one retry after `retry_s`. A second failure returns that attempt's
   stripped stderr, possibly empty: test with `is not None`.
-- `reinstall(label, plist, uid, *, run=None, sleep=None, wait_s=20.0, poll_s=POLL_S, retry_s=RETRY_S, timeout=None) -> ReinstallResult`:
-  bootout `gui/<uid>/<label>` (its result ignored), wait for up to `round(wait_s/poll_s)` prints, then bootstrap
-  `gui/<uid> <plist>`. Still loaded: `ReinstallResult(False, "still loaded 20 s after bootout; not reinstalled")`
-  at the default wait, and no bootstrap. Bootstrap failed twice: `ReinstallResult(False, "launchctl bootstrap failed: <stderr>")`.
+- `reinstall(label, plist, uid, *, run=None, sleep=None, poll_s=POLL_S, retry_s=RETRY_S) -> ReinstallResult`:
+  bootout `gui/<uid>/<label>` (its result ignored), `wait_for_bootout` on it, then bootstrap
+  `gui/<uid> <plist>`. Bootstrap failed twice: `ReinstallResult(False, "launchctl bootstrap failed: <stderr>")`.
   Else `ReinstallResult(True)`.
 - `ReinstallResult` is a frozen dataclass `(installed: bool, reason: str | None = None)`; results returned by `reinstall` have reason None on success and a string on failure.
 
-Every launchctl call passes `capture_output=True`, `text=True`, and `timeout` only when one is given. `run` and
+Every launchctl call passes `capture_output=True` and `text=True`, and no timeout. `run` and
 `sleep` default to `subprocess.run` and `time.sleep` looked up at call time, so a caller's test patching those modules
 reaches this module.
 
@@ -367,6 +367,14 @@ Under `[land] history = "mr"` these functions start no jj:
   after it that it did not before; on `req/...`, the missing paths are found through `sparse_list` and each gets one
   `mr need <path>` in `folder`, in order, with no `--actor`, and are returned; on any other branch, or none,
   `JjError("widen_folder: <folder> is on <branch or "no branch">, neither a zone nor a request folder")` before any mr call.
+- `widen_state(folder) -> tuple[Path, list[str] | None] | None` (`share/codeteam_jj_widen_state.py`): None when `folder` has no
+  `.jj` entry, is too shallow to have a team root at `folder.parents[2]`, or has no land record
+  `<team root>/land/wo/<name>.json`. Else the folder's widen record path, `<folder>/.jj/codeteam-widen.json`
+  (`{"own_files": [sorted paths]}`, written by `jj_widen_request` only after a widen that exits 0), and the request's own
+  files now, sorted (None when the land record or the files cannot be read).
+- `widen_needed(folder: Path) -> bool` (`share/codeteam_jj_widen_needed.py`; reads no environment variable itself): False when
+  `widen_state` is None; True when the own files cannot be read, there is no readable widen record, or the record's
+  `own_files` differs from the own files now; else False.
 - `remove_folder(cwd, name, *, config, run=None) -> None`: raises `ValueError` for an empty `name`, runs
   `require_version` in `cwd`, then `workspace remove <name>` in `cwd`. This deletes the workspace's folder and
   its git worktree; a name jj does not know is jj's exit-0 no-op (jj 0.47.1 prints a warning). When that remove
@@ -452,7 +460,7 @@ Under `[land] history = "mr"` these functions start no jj:
   walk while the squash or a rewrite of it is in `::<zone>`. With no `<dropped>` commit the join goes on as below. Otherwise, if any commit in `<zone>..<request>` is conflicted, returns `"conflicted"` and moves
   nothing; else, past the first check, `bookmark move <zone> --to <request>` (forward only: jj refuses a backwards move and
   `--allow-backwards` is never passed) and returns `"joined"` with no conflicts. With `source` (the request's first
-  commit) it skips that `log`, runs `rebase -s <source> -o <zone>`, returns `"moved"` with the conflicts (`{}` when
+  commit) it skips that `log`, runs `rebase -s 'roots((<source>:: & ::<request>) ~ ::<zone>)' -o <zone>` (commits already on the zone are not replayed), returns `"moved"` with the conflicts (`{}` when
   clean) and never moves the bookmark; the caller moves it later. The conflicts are read with
   `log --no-graph -r <zone>..<request> -T 'if(conflict, commit_id ++ "\n")'` and `resolve --list -r <commit>` per
   commit; a `resolve --list` line it cannot read as `<path>  <N>-sided conflict...` raises `JjError`. Without `source`, a second call
@@ -852,9 +860,8 @@ passes through, because git reads `XDG_CONFIG_HOME` too), and the same errors, w
 - `seed_folder(team, folder, wait=True) -> None`: best effort, never raises. It does nothing when `[land] seed_index`
   is off (default true), when `<folder>/.codegraph/codegraph.db` exists, or when `bin/codeteam-seed-index` is
   missing. Otherwise it starts `codeteam-seed-index <folder>` in a new session with `close_fds` (so the child holds
-  none of the caller's lock files) and stdout and stderr discarded. With `wait` it waits at most `[land] seed_wait_s`
-  (default 20) seconds; a seed still running then goes on in the background. A start failure (`OSError`) or the
-  timeout is not an error.
+  none of the caller's lock files) and stdout and stderr discarded. With `wait` it waits until the seed has finished;
+  without it the seed goes on in the background. A start failure (`OSError`) is not an error.
 - `integration_folder` (`bin/land_v55/integration_folder.py`) seeds `<root>/jj-integration` on every call, without
   waiting: both its callers hold the landing lock, and `land_under_zit_lock` also the zone's ZIT lock.
 - `ensure_zone_folder` (`bin/land_v55/ensure_zone_folder.py`) seeds `<root>/zwt/<zone>` on every call, after its jj
@@ -894,12 +901,13 @@ passes through, because git reads `XDG_CONFIG_HOME` too), and the same errors, w
   `codeteam-land <m> folder-remove <wo> --force` retires them. `folder-remove <wo>` with no live record also removes
   the folder of a retired record (`<wo>.retired.json`) not yet removed, and records `removed_by` and `folder_removed`
   in it. A folder with no jj workspace of the team repo and no `.git` entry goes to folder-remove's gone-workspace
-  route, with or without `--force`. It is deleted only when its top level holds just `.pytest_cache`, `__pycache__`
-  or `.test-record*`; a live record then moves to `<wo>.retired.json` with `removed_by` "folder-remove". Otherwise the
+  route, with or without `--force`. It is deleted only when its top level holds just generated entries: `.pytest_cache`,
+  `__pycache__`, `.codegraph`, a folder of the build output `make zone-clean` removes (the `CLEAN_DIRS` words in
+  `zone/zone.mk`), or `.test-record*` files; a live record then moves to `<wo>.retired.json` with `removed_by` "folder-remove". Otherwise the
   folder is kept, and the live record becomes `<wo>.retired.json` with `retired` and `retired_reason` and no
   `removed_by`. It dies, changing nothing, while jj lists the workspace, for a folder outside `wo/`, or when the guard
   file cannot be read.
-- Not run by `widen_request_folder` (zone-tool's folder-widen is cut off after 60 s) or `integration_folder`.
+- Not run by `widen_request_folder` (zone-tool runs folder-widen only when `codeteam_jj.widen_needed` says so) or `integration_folder`.
   `wo-cut`'s git path calls prepare as before.
 
 ## bin/codeteam-land folder-widen: a v5.5 request folder widened on use
@@ -911,15 +919,22 @@ passes through, because git reads `XDG_CONFIG_HOME` too), and the same errors, w
   `<wo>: nothing to widen: checked <n> paths (...)`; a jj failure is `folder-widen <wo>: <error>` on stderr,
   exit 1. It makes no `land/` folders and takes no lock (the folder is its lead's own, and the widen only adds).
 - **`widen_request_folder(team, rec, cfg) -> tuple[str, ...]`** (`bin/land_v55/widen_request_folder.py`) widens
-  `rec["tree"]` to `zone_folder_paths(team, rec["zone"], rec["paths"])` plus `generated_targets(team, rec)`: the record's own paths plus the zone's owned test paths (owns entries with a tests path part, for a non-orc zone), its
+  `rec["tree"]` to `zone_folder_paths(team, rec["zone"], own)` plus `working_copy_matches(team, rec, own)` (files on the folder's disk that a glob of `own` or of the zone's owned test entries matches, leaving out untracked files git ignores; none for a record with no tree on disk or under history "mr") and `generated_targets(team, rec)`, where `own` is the record's `cut_paths` (the zone's owns when None) plus its `paths`, and a record without `cut_paths` (cut before it was kept) gives its `paths` alone and keeps that earlier widen, so a re-cut picks up new files: `own` plus the zone's owned test paths (owns entries with a tests path part, for a non-orc zone), its
   current deps' paths, root_files, the `conftest.py` files above its paths and the repo-local files its tests import
-  or load by path (orc: its own plus root_files, the `conftest.py` files above them and the repo-local files its tests
+  or load by path (a `/` chain with an f-string part is a pattern, matched beside the reading file, then at the repo root, then by ending; orc: its own plus root_files, the `conftest.py` files above them and the repo-local files its tests
   load; an orc folder with no own paths, or with "." among them, stays whole), read at the folder's own working-copy commit (`<workspace>@`, without a
   snapshot; under history "mr", on `team.repo`'s disk, with no test loads), so a request
-  folder gains only its zone's owned test paths, root_files and deps entries added since its cut, the `conftest.py` files above its paths, the repo-local files its tests load, and the generated files its changed inputs give: `generated_targets`
+  folder gains only the zone's owned test paths, root_files and deps entries and any file matching `cut_paths` or the zone's owns that joined since its cut, the `conftest.py` files above its paths, the repo-local files its tests load, the working-copy files an owned glob matches (`working_copy_matches`), and the generated files its changed inputs give: `generated_targets`
   (`bin/land_v55/generated_targets.py`) lists the repo files outside its paths that a changed input of the manifest's
   `[land] generated` table makes, past the zone's walls and not owned by the orchestrator (SPEC v5.5 §18 item 2). It returns the paths added. When the widened paths differ from `rec["paths"]`,
   the record takes them and is saved after the widen returns; a failed widen saves nothing.
+- **`working_copy_matches(team, rec, own) -> list[str]`** (`bin/land_v55/working_copy_matches.py`) lists the files on
+  `rec["tree"]`'s disk that a glob entry (`*`, `?` or `[`) of `own` or of the zone's owned test entries (owns entries
+  with a `tests` path part) matches, as `owned_glob_matches` matches, leaving out untracked files git ignores
+  (`git check-ignore`). jj tracks nothing outside a folder's sparse set, so a
+  file made there under an owned glob is in no commit's file list. Each glob is read level by level from its fixed
+  leading folder, so a folder the globs do not reach is never read. A record with no tree on disk, or history "mr",
+  gives none.
 - **`widen_zone_folder(team, zone, folder, cfg, *, held=False) -> None`** (`bin/land_v55/widen_zone_folder.py`) widens
   `folder` to `zone_folder_paths(team, zone)` read at `zone/<zone>`'s commit (under history "mr", on `team.repo`'s
   disk), best effort: it only adds paths, so a `JjError` prints `zone folder <zone> not widened: <error>` and a refusal
@@ -1007,11 +1022,15 @@ passes through, because git reads `XDG_CONFIG_HOME` too), and the same errors, w
   `<wo> is held: branches moved past their queued tips: <member> <tip 10> -> <head 10>; land-cancel <wo>, then land
   <wo>` for a held entry, and `<wo> stays queued: ...` with the same tail for one still queued after its batch
   (`share/codeteam_land_one.py`). Hourly, queue-run runs clean_idle, then finish_ended_folders, then
-  remove_finished_v54_trees, each on its own, so one failing (a stderr line `<name>: <Type>: <msg>`) stops neither the
-  others nor the landings.
+  remove_finished_v54_trees, then sweep_cache_shells, each on its own, so one failing (a stderr line `<name>: <Type>:
+  <msg>`) stops neither the others nor the landings.
     - clean_idle also runs `make zone-clean` in each zone folder `zwt/<zone>` idle past `[land] idle_hours` (6) that
       holds build output. It takes the zone's ZIT lock without waiting, so it never cleans while ZITs run, and a held
       lock skips the folder until the next pass.
+    - sweep_cache_shells deletes each real directory `wo/<zone>/<name>` that no open work order record's tree names and
+      that holds only generated entries (as in folder-remove's gone-workspace route above) or nothing. One an open
+      record names is left silently; one holding anything else is kept, printing `kept <path>: no open work order names
+      it, and it holds <up to 10 entries>`.
     - finish_ended_folders takes each live v5.5 request folder that is not joined, not carrying `v55_set` while its zone's set (`zone_set`) is that set and `set_published` is false (a landing set member, or a request cut in a member zone while its set is open) and not
       held, idle past `idle_hours` (the newer of git's reading and jj's `@`). It leaves a folder it cannot read (git
       cannot read it, or git lists more than 5000 changed paths), printing nothing. "Uncommitted changes" in
@@ -1139,13 +1158,14 @@ stays tracked. `zone-tool`'s test-record hash skips both files while they are un
 
 ## bin/zone-tool test: test records
 
-`zone-tool test` writes `.test-record.json`, or `.test-record-<key hash>.json` for a keyed run.
+`zone-tool test` writes `.test-record.json`, or `.test-record-<key hash>.json` for a keyed run (not on a ccjin team:
+see `bin/zone-tool on a ccjin team`).
 These fields belong to the test record, not the queue job:
 
 | field | meaning |
 |---|---|
 | `commit` str or null | Full git HEAD commit SHA at the start of the run (in a colocated jj workspace, jj's `@-`, or the first parent when `@` is a merge; the commit landing's Stage 2 reads); null when there is no HEAD |
-| `clean` bool | At the start of the run, HEAD exists, no tracked path has staged or unstaged changes against HEAD (a tracked path whose name starts `.test-record`, at any depth, does not count, in plain git and jj alike), and there are no untracked non-ignored files except bookkeeping names `.test-record.json`, `.ledger.md`, `.ledger-closed`, `.comment-review`, names starting `.test-record`, and paths under `.codegraph/`. In a folder whose root holds `.jj`, the check covers only the git paths jj sees, its sparse paths read with `jj --ignore-working-copy sparse list` (team jj config from `JJ_CONFIG` or `CODETEAM_MANIFEST`, 30 s bound, no snapshot): paths no sparse path covers and untracked paths under `cargo-target/` at the root do not count; in a folder whose land request record has a non-empty `v55_set` only (SPEC v5.5 §17; the record `<team>/land/wo/<folder>.json`, found beside the team jj config, has a `tree` naming the folder), a path changed in the index column only whose path is in the partners' delta (each partner of @, read with `jj --ignore-working-copy log -r @`: a path it changed since its merge base with HEAD, whose index equals @ and which @ itself does not change) does not count, so a staged own edit, even one jj has folded into @, and a partner path also edited on disk still count; a two-parent @ outside a set counts its partner files, and when the record, jj or git cannot answer, nothing is exempted; when jj cannot answer (no config, an error, the bound), the plain git check stands. `ZONE_HASH_IGNORE` does not exempt tracked changes or untracked files from this check |
+| `clean` bool | At the start of the run, HEAD exists, no tracked path has staged or unstaged changes against HEAD (a tracked path whose name starts `.test-record`, at any depth, does not count, in plain git and jj alike), and there are no untracked non-ignored files except bookkeeping names `.test-record.json`, `.ledger.md`, `.ledger-closed`, `.comment-review`, names starting `.test-record`, and paths under `.codegraph/`. In a folder whose root holds `.jj`, the check covers only the git paths jj sees, its sparse paths read with `jj --ignore-working-copy sparse list` (team jj config from `JJ_CONFIG` or `CODETEAM_MANIFEST`, no snapshot): paths no sparse path covers and untracked paths under `cargo-target/` at the root do not count; in a folder whose land request record has a non-empty `v55_set` only (SPEC v5.5 §17; the record `<team>/land/wo/<folder>.json`, found beside the team jj config, has a `tree` naming the folder), a path changed in the index column only whose path is in the partners' delta (each partner of @, read with `jj --ignore-working-copy log -r @`: a path it changed since its merge base with HEAD, whose index equals @ and which @ itself does not change) does not count, so a staged own edit, even one jj has folded into @, and a partner path also edited on disk still count; a two-parent @ outside a set counts its partner files, and when the record, jj or git cannot answer, nothing is exempted; when jj cannot answer (no config or an error), the plain git check stands. `ZONE_HASH_IGNORE` does not exempt tracked changes or untracked files from this check |
 | `group` str | `test_group()`: `CODETEAM_TEST_GROUP`, else `GROUP`, stripped; unset or empty in both means `unit` |
 | `result` str | `PASS` (exit 0), `NO TESTS` (exit 0 and the whole output says no test ran, each line judged with its terminal colour codes stripped; a no-tests signal is test-one's `no tests`, pytest's `no tests ran`, vitest's `No test files found`, cargo's `0 passed; 0 failed`, a pytest stats line counting skipped tests or a vitest `Test Files` or `Tests` summary counting only skipped and todo; a line showing a test ran is a count above 0 of passed, failed, xfailed or xpassed, `Executed N tests` or Swift Testing's `Test run with N tests`, each with N of 1 or more, or a test-one summary, never a vitest `Test Files` summary. A run with a signal and no such line is NO TESTS, through test-one or not, while some passed and some skipped is a run; errors are not a ran word; also, exit 0 without running the command, a run whose `--scope DIR` holds only placeholder files (`placeholder_only`, below)), `FAIL` (nonzero exit without a fault phrase (`BROKEN` below); or a fresh exit-0 run, recorded with exit 1 and `zone-test: FAIL: <reason>` printed, of group `integration` or `validation` whose `--scope DIR`'s package has a `Package.swift` (the worktree's own `Package.swift` when DIR is at or under the root and no package lies between) declaring a `.testTarget` with `path:` under `Tests/Integration/` (`Tests/Validation/`) and whose whole log, colour codes stripped, shows no test ran by the rule of a line showing a test ran above), `HUNG` (the hang rule stopped the tree, exit 124), or `BROKEN` (nonzero exit and output containing, case-insensitively, a fault phrase: out of space (`no space left on device`, `database or disk is full` or `out of space`), package resolution (`could not resolve package dependencies`) or build database in use (`two concurrent builds running in the same filesystem location`), unless HUNG). Only `PASS` and `FAIL` can answer `--cached` or `--single`, and a `FAIL` of a `one <DIR>` key answers neither a filtered run, nor a `DIR` that is not a folder, nor a whole run that the whole-run guard lets through (a FAIL whose failure lines (test-one's `FAIL`, pytest's `FAILED` and `ERROR`, read from the run's whole log and its last lines) and `failing_files` name no existing path under DIR; with no failure line, its last lines and `failing_files`; a later pass in the same groups of any filtered run of DIR (`PYTEST_ARGS=-x` among them) or of a narrower DIR the failure named, a later whole pass of a wider DIR, or every test file the failure named deleted), since that rerun must run; `test-status` treats every current result but `PASS` and `NO TESTS`, including records with `TIMEOUT`, as a failure |
 | `failing_files` list of str | `FAIL`: each test file vitest's failure lines name anywhere in the whole log (colour codes stripped, a project label skipped), once, in order of first appearance; `[]` for every other result or a log with no such line |
@@ -1168,7 +1188,7 @@ placeholder folder inside a package runs as usual, under that package's group ga
 A stale jj folder is refused before any record answers and before the command runs (`zone/zone_tool/stale_folder.py`
 `stale_folder`): a join, a zone move or a partner's change made from another folder can move the folder's `@` while
 its files on disk and git's HEAD and index stay, so a record or a run would see the old files. The check reads, with
-the team jj config, a 30 s bound and `--ignore-working-copy` on every call (no snapshot, no update), the operation in
+the team jj config and `--ignore-working-copy` on every call (no snapshot, no update), the operation in
 the `Current operation: OperationId("<hex>")` line of `jj debug working-copy`, then `@`'s `commit_id` at that
 operation (`--at-op`) and now; the folder is stale when the two differ, whichever parent of a merge moved. It prints
 `zone-test: REFUSED: this jj folder is stale: ...` with both commits (12 hex), says to save any edit made since the
@@ -1179,7 +1199,7 @@ neither updates the folder under the team jj config's `snapshot.auto-update-stal
 working copy does: `zone-tool check`'s widen can run `jj sparse set` (with no stale refusal), which updates a stale
 folder and puts an edit jj has not yet seen in a divergent commit, as `jj workspace update-stale` does. It runs under the landing
 gate (`CODETEAM_LANDING=1`) too, is skipped for a root with no `.jj`, and fails open (the run goes ahead) when no team jj config is found, jj
-fails, times out or cannot start, the line does not parse, or that operation cannot be read (garbage-collected).
+fails or cannot start, the line does not parse, or that operation cannot be read (garbage-collected).
 
 `--timeout N` and `--timeout=N` are accepted and ignored, with no effect since v5.2. There is no absolute runtime
 limit. The hang rule requires both no output line for at least the whole window and CPU used by the root and
@@ -1207,7 +1227,8 @@ takes its CPU with it, so that work is not observed.
 
 Usage: `zone-tool commit-record <commit> [--key K]`.
 
-Every finished `test` run with a commit appends one JSON line to
+On a ccjin team no line is written and the commit's ccjin receipts answer (`bin/zone-tool on a ccjin team`). Elsewhere
+every finished `test` run with a commit appends one JSON line to
 `<git_dir(root)>/zone-test-commits.jsonl`, in this worktree's own git directory, not in the working tree or the
 common git directory of linked worktrees. Each line has `commit`, `clean`, `group`, `key`, `result`, `exit`, `time`
 and `record` (the record's file name). Results include PASS, NO TESTS, FAIL, HUNG and BROKEN.
@@ -1251,7 +1272,68 @@ its path, before any matching.
 The budget: in a worktree whose path contains `/wo/` or `/requests/`, each key gets `ZONE_WHOLE_BUDGET` (default 4)
 whole runs plus its grants. Past it, `zone-tool job submit` exits 5 with
 `zone-test: REFUSED: this request worktree has used its <budget> whole runs of <DIR>.`, ending with the line
-`zone-tool grant <worktree> <short form> --reason <why>` (unquoted).
+`zone-tool grant <worktree> <short form> --reason <why>` (unquoted). On a ccjin team the count rises as
+`bin/zone-tool on a ccjin team` says.
+
+## bin/zone-tool on a ccjin team (SPEC-tatertot-stage5 5.1)
+
+A ccjin team is one whose manifest (`CODETEAM_MANIFEST`) lists `jin.toml` in `[land] root_files`; a `jin.toml` on disk
+alone does not make one. Land's `carry_receipts` reads the same list. With no manifest, an unreadable one or no such
+entry, zone-tool works as the sections above say.
+
+**`test` and `test-one`** (and so `make zone-test-one` and `make zone-test`, whose queued job runs `test`). In `test` the stale
+folder refusal comes first (exit 5). After it no record answers, the given command does not run, and no `.test-record*`
+file and no `zone-test-commits.jsonl` line is written. zone-tool runs `ccjin` on DIR (`--scope DIR`, else the lane's
+zone `CODETEAM_ZONE`, else `.`) at the run's level: group `unit` is ccjin level `unit`, `integration` is `zone`, and
+`validation` is `validation`. The binary is `ZONE_CCJIN`, else `ccjin` on PATH. The steps:
+1. `ccjin status --level <level> <DIR>`. A problem in a check file exits 2. No check selected at the level: if
+   `ccjin status <DIR>` finds none at any level either (no `jin.toml` at or under DIR), one printed line says so and it
+   exits 2; else it prints `test-one: <DIR>: no tests` and exits 0.
+2. Type check first: the level-`unit` `command` checks under DIR (on an owns lane, among the lane's unit ids; none when it lists no unit checks) run in one `ccjin run <ids>`. A failure stops the rest
+   (exit 1).
+3. Failing tests first: a check whose last receipt failed and whose runner is `pytest` runs `ccjin run <id> --failed`.
+   Still failing, its whole run is skipped (exit 1); passing, it runs whole. A failed `command` check runs whole again.
+4. The rest run in one `ccjin run <ids>`.
+
+On an owns lane (its manifest `[[lanes]]` entry has `jin_checks`; the lane is the entry whose owns, joined with ':',
+equal `CODETEAM_OWNS`, else the one named `CODETEAM_SESSION`) whose DIR is the lane's zone (its `path`, default `.`,
+which is also the default scope), ccjin is given the ids `jin_checks` lists for the run's level, in full and in listed
+order, in place of `--level <level> <DIR>` and `<DIR>`. A DIR narrower than the zone keeps the folder form, and exits 2
+when it selects no check at any level. A lane that lists no checks for the level prints
+`ccjin: lane <name> lists no <level> checks (jin_checks.<level>)`, exits 2 and makes no ccjin call.
+
+Each call prints `ccjin run <words>`, then one line per check. The exit is 0 only when every `ccjin run` call but the
+`--failed` ones exits 0 and no `--failed` call fails; else 1. `PYTEST_ARGS`, `SWIFT_TEST_ARGS` and `CARGO_TEST_ARGS` do not narrow the run (ccjin 0.3.0
+has no `--only`); `test` prints one line saying so.
+
+**The budget.** `zone-tool job submit` still refuses past `ZONE_WHOLE_BUDGET` plus grants (exit 5, the same text). The
+count of `whole[key]` rises only after a `zone-tool test` on a folder DIR, whatever its filter words (they narrow
+nothing), whose whole call (step 4) ran a check (`"answered": false`). The type-check call and the `--failed` calls
+never count, so one test counts at most one whole run. A run answered wholly from receipts costs nothing. Submit answers
+at once, with no job and no guard, when `ccjin status` says every selected check is proven. On an owns lane the selected checks are its ids for the level.
+A lane listing none is not proven, so the job goes on and `zone-tool test` refuses it (exit 2). The type-check guard
+(`ZONE_CHECK_CMD` / `make check`) and the whole-rerun lock do not apply: step 2's level-`unit` `command` checks and
+step 3's `--failed` run take their place.
+
+**Reading the proof.**
+- `zone-tool test-status` passes `ccjin status <args>` through: its exits 0 and 1 are kept, any other exit is 2. With no args on a lane
+  listing `jin_checks`, the args are every id it lists: unit, zone, integration, then validation, each once. A lane listing no id
+  exits 2 with the line `ccjin: lane <name> lists no checks (jin_checks)` and makes no ccjin call.
+- `zone-tool covered` reads `ccjin status --level unit <zone>` (on an owns lane, the lane's unit ids in its place; a lane listing no unit
+  checks prints one line and exits 2): exit 0 when at least one check is proven and none is
+  failed, hung, broken, disputed or not available, else 1. Push-up's record door reads it unchanged.
+- `zone-tool commit-record <commit>` reads `ccjin proven <commit>`'s level-`unit` checks: any failed exits 1; at least
+  one proven and none failed exits 0; none proven exits 2 with `none: no clean unit-group record at <sha>`. `--key`
+  cannot narrow under ccjin; it is ignored, with one printed line.
+  On a lane listing `jin_checks`, only the checks whose id is in its unit list count; a lane listing none exits 2 with
+  `ccjin: lane <name> lists no unit checks (jin_checks.unit)`.
+
+**Counting runs.** Each `ccjin run --json` that made or answered a check and did not exit 2 carries `saved.runs_made` and
+`saved.runs_answered` (SPEC-tatertot-stage5 4, 5.1 "Done when"). ccjin also appends one line to `~/.local/state/ccjin/savings.jsonl` for each `ccjin run` call that
+made a run or was answered from a receipt and did not exit 2; each line holds `time`, `folder`, `verb`,
+`output_tokens` and `baseline_tokens`.
+
+**zone-tool's run log.** Each `ccjin run` zone-tool makes on a ccjin team (`zone-tool test` and `test-one`, through `ccjin_test`) appends one JSON line to `<CODETEAM_LEDGER_ROOT>/ledger/reports/ccjin-runs.jsonl`, beside the coordinator's other reports. Each line holds `time` (ISO 8601 UTC, seconds), `zone`, `words`, `exit`, and `runs_made` and `runs_answered` copied from the answer's `saved` object when ccjin gave them (absent stays absent). It is written only when `CODETEAM_LEDGER_ROOT` is set. Unset or blank, or when the write fails, zone-tool prints one stderr line and writes no row; the rc and output do not change. `status`, `show`, `proven` and `covered` calls are not logged, and neither are codeteam-land's own `ccjin run` calls (G4/G7/G9, in the "ccjin teams at G4 and the landing" bullet under the land section).
 
 ## bin/zone-tool review_findings: review findings in a request folder's guard file (SPEC-tatertot-stage4 §4.2)
 
@@ -1291,7 +1373,7 @@ git, raises), returns `[]`, as does one with no guard file or whose guard file h
 finding raises rather than reading as none: git missing from PATH, a guard file that cannot be read or is not valid
 UTF-8 or JSON, and a damaged one whose `reviews` is not a list, or holds a row that is not an object, a row whose
 `findings` is not a list, or a finding that is not an object (ValueError naming the guard file). Land's removal hold is
-to call it on a request folder or work order tree before any command removes it (through `security_findings`, from `remove_request_tree`, which removes a v5.5 request folder for the join, `folder-remove` and the cleanup of a folder whose lead ended without joining; `cmd_wo_retire`, which closes a v5.4 work order's tree; and `remove_finished_v54_trees`, which removes finished v5.4 trees; SPEC-tatertot-stage4 §4.2) and keep the findings with `kind == "security"`.
+to call it on a request folder or work order tree before any command removes it (through `security_findings`, from `remove_request_tree`, which removes a v5.5 request folder for the join, `folder-remove` and the cleanup of a folder whose lead ended without joining (a folder still there after jj's removal, or made again since, that is a real directory inside `wo/` holding only generated entries is deleted by it; any other leftover goes to `remove_kept_tree`); `cmd_wo_retire`, which closes a v5.4 work order's tree; and `remove_finished_v54_trees`, which removes finished v5.4 trees; SPEC-tatertot-stage4 §4.2) and keep the findings with `kind == "security"`.
 
 ## The build queue: job files, the runner's state, and `zone-tool job` (settled S-16)
 
@@ -1333,7 +1415,7 @@ once the runner marks it running (a gated xcodebuild is exec'd into `bin/buildq/
 | `team` str or null | the first `team-<x>` folder in `worktree`. The runner takes a job's team from this field when it is a non-empty string, else from that folder; a job with neither has no team |
 | `session` str or null | `CODETEAM_SESSION`; empty is null |
 | `submitted`, `started`, `finished` | `started` and `finished` are null until they happen |
-| `pid` int or null | run: the `zone-tool test` child (null from marking to spawn); slot: the waiting `codeteam-slot` process, which execs the tool (for a gated xcodebuild, its watch, `bin/buildq/slot/xcodebuild_watch.py`, which runs xcodebuild as its child) and keeps the pid |
+| `pid` int or null | run: the `zone-tool test` child (null from marking to spawn; zone-tool fallback: the submitter's pid from the claim, then the detached child's once it starts); slot: the waiting `codeteam-slot` process, which execs the tool (for a gated xcodebuild, its watch, `bin/buildq/slot/xcodebuild_watch.py`, which runs xcodebuild as its child) and keeps the pid |
 | `state` | `"queued"`, `"running"`, `"done"`, `"broken"` |
 | `record` str or null | run: absolute path of the record `zone-tool test` writes; slot: null |
 | `cost` float or null | CPU units against the budget; see build-queue.md |
@@ -1354,7 +1436,7 @@ once the runner marks it running (a gated xcodebuild is exec'd into `bin/buildq/
 
 States. A submitter writes `queued`. The runner marks `running` (a run job gets its `pid` a moment later), then `done`
 or `broken`. A submitter or `codeteam-slot` that cannot get a runner marks its own job `running` with `fallback: true`
-only while it is still `queued` (a compare-and-swap under `Q/.lock`), runs the work itself, and marks `done` at the end.
+only while it is still `queued` (a compare-and-swap under `Q/.lock`), runs the work itself (zone-tool: in a detached child in its own session, which marks `done` itself even if the submitter is killed; codeteam-slot: in its own process), and marks `done` at the end. The zone-tool child's environment is the client's plus `CODETEAM_BUILDQ_TICKET`; the zone and share folders go on its `sys.path`, not `PYTHONPATH`.
 `broken` means the job cannot finish: pid null while running; a run job, one the runner started or one it adopted after a
 restart, whose process is gone without a fresh record (the record's mtime not newer than `record_mtime`; reason
 `process gone without a fresh record`), whatever the exit code; a run job stopped by the hang backstop whose process is gone (with its `hung:` reason);
@@ -1366,7 +1448,7 @@ output cannot claim it. That line matching
 `^zone-test: (PASS|FAIL|TIMEOUT) at \d\d:\d\d already recorded` (what `zone-tool test --cached` and `--single` print on a
 hit, an exact one or one that restamped the record), together with a record that exists and says PASS or FAIL, makes the
 job `done` with that record's result and exit, `answered: true`, and no history line. The line is checked first, so a
-restamped (fresh) record is answered too. A submitter's fallback settles its own job by the same rule. A run job
+restamped (fresh) record is answered too. A submitter's fallback settles its own job by the same rule (zone-tool's child settles it; the submitter settles it only if the job is still `running` after the child exits). A run job
 stopped by the backstop stays broken even if a record exists.
 A restart settles every job from the files alone; none runs twice.
 
@@ -1459,22 +1541,26 @@ decision is seen at the next (one tick later).
   a PASS and 1 otherwise). With `--single`, a queued or running job with the same worktree, key, salt and command answers
   with its ticket; a submit racing an identical one may write its own job (tree_busy serializes the two, and
   `--single` answers the second from the first's record). A test-guard refusal exits 5 whether or not `--wait` is given,
+  except a type-check that could not run (the check command exited 5), which exits 7 (COULD_NOT_RUN) the same way,
   with REFUSED on stdout and nothing queued; for a damaged or unreadable guard file the refusal names the file, which is
   left unchanged, and no check runs. A stale jj folder (`stale_folder`, under `zone-tool test` above) exits 5 the same
   way, before the widen and before any record answers: REFUSED on stdout and nothing queued. `--wait S` then waits like `job wait`: exit 0 when the test
   passed, 1 when it ran and did not (never 3 or
   4), 4 still waiting (last line `WAITING: zone-tool job wait <ticket>`), 3 broken; `--wait 0` waits with no limit.
-  Inside a running job (`CODETEAM_BUILDQ_TICKET` set, also a fallback run here, which sets it to its ticket for the run) it runs `zone-tool test` in-process, with no job file. Otherwise
-  a jj request folder (or a git one, under `[land] history = "mr"`) is first widened (`jj_widen_request`, below). When the
+  Inside a running job (`CODETEAM_BUILDQ_TICKET` set, also a zone-tool fallback run's child, which has it set to its ticket) it runs `zone-tool test` in-process, with no job file. Otherwise
+  a request folder is first widened (`widen_once`, `zone/zone_tool/widen_once.py`): a jj folder only when `codeteam_jj.widen_needed`
+  says so (no widen record yet, its own files changed since the last widen, or either cannot be read; a jj folder with no land
+  record is left as it is), after zone-tool's skip rules (no `CODETEAM_MANIFEST`, `CODETEAM_LANDING=1`,
+  `CODETEAM_BUILDQ_TICKET` set); a folder with no `.jj` goes to `jj_widen_request` (below), whose own rules decide (a git
+  folder under `[land] history = "mr"`). When the
   queue is unavailable (any exception on the queue path, no runner, or a stale beat while the job is still queued,
   during `--wait` too) it prints `zone-tool: build queue unavailable (<why>); running the test here` on stderr and runs
   the test itself (once no live running job it sees holds its worktree and port, as above), after marking its job `running` with `fallback: true`, `started` and `record_mtime` (only while still
-  `queued`; a job the runner already started carries on as a wait). The test's output goes to the job's log, printed
-  when the run ends, then the `zone-tool: queued N s, ran M s (job <ticket>)` line and the summary, as `job wait`
-  prints a done job; a fallback whose test was answered from an existing record (`--cached` or `--single`) is settled
+  `queued`; a job the runner already started carries on as a wait). With a ticket it runs the test in a detached child in its own session (killing the client or its process group does not stop it; the job's `pid` becomes the child's); the child writes the output to the job's log and settles the job; the client waits, settles only if still `running`, then prints the log, then
+  the `zone-tool: queued N s, ran M s (job <ticket>)` line and the summary, as `job wait` prints a done job. If the child cannot start, the test runs in the submitting process with its output on the job log; if the log will not open, the output goes to the caller. With no ticket the test runs in the client. A fallback whose test was answered from an existing record (`--cached` or `--single`) is settled
   `answered` by the runner's rule (States, above), with no ran line and the summary `answered from record`. `--wait auto` waits `BASH_DEFAULT_TIMEOUT_MS` / 1000
   less 60 seconds when that variable is set (1740 in a codeteam session), at least 30, else 100.
-- `job wait <ticket> [--max SECONDS]` (default 540): exit 0 DONE (prints the job's log, then, for a job that ran,
+- `job wait <ticket> [--max SECONDS]` (default: as `--wait auto`, the shell limit less 60 s, at least 30 s, else 100 s): exit 0 DONE (prints the job's log, then, for a job that ran,
   `zone-tool: queued N s, ran M s (job <ticket>)` (D433; `(job <ticket>, build B s)` when the job's record holds a
   numeric `build_seconds`, D585), then `zone-test: <result> (exit N); record <path>`, or
   `zone-test: <result> (exit N); answered from record <path>` for an `answered` job; a FAIL is still 0), 4 WAITING
@@ -1494,10 +1580,10 @@ still waiting then makes make fail with zone-tool's exit 4 (make reports "Error 
 `WAITING: zone-tool job wait <ticket>`; `ZONE_JOB_WAIT=0` waits until the job is done (gates and scripts).
 `make zone-test-one` passes its DIR as `--scope`, so a DIR `placeholder_only` accepts records NO TESTS without running
 the repo's `test-one` (`zone-tool test`'s `--scope`, above). A DIR of more than one word is refused, exit 2, nothing
-submitted.
+submitted. `zone-tool test-one` refuses a DIR holding a comma that is not an existing path the same way: exit 2, one stderr line naming each part to run on its own, nothing run; under `zone-tool test` that exit records FAIL.
 `zone-tool test-one` gives its children `CODETEAM_TEST_GROUP` set to the run's group (`CODETEAM_TEST_GROUP`, else
 `GROUP`, else `unit`), so `GROUP=integration` alone reaches the tests too; `CODETEAM_TEST_GROUP`'s non-unit value adds
-` test-group=<group>` to the `zone-test-one` record key, separate from `GROUP`'s ` group=<group>` term. Unset or
+` test-group=<group>` to the `zone-test-one` record key, separate from `GROUP`'s ` group=<group>` term. With kinds by name (zone.mk's own test-one), a `DIR` that is an existing `.py` or `.sh` file of another named kind, other than a script directly in a `tests/<kind>` folder, is keyed ` test-group=<kind>` alone (nothing for `unit`; a `GROUP` term is left out). Such a script keeps its key. Unset or
 `unit` keeps the existing key, and a pass in one group cannot satisfy another group's whole-run retry guard.
 A `ZONE_TEST_ONE_CMD` other than zone.mk's default (`ZONE_TEST_ONE_DEFAULT_CMD`) adds ` cmd=<first 12 hex of the sha256 of the
 expanded command>` after the group terms and before the `env:` words, so each command keeps its own record, log and lock;
@@ -1508,14 +1594,14 @@ and adds ` env:CODETEAM_KINDS_BY_NAME=1` once to the `zone-test-one` key and `zo
 `ZONE_TEST_KEY_VARS` lists it; its records carry `"kinds": "by-name"` and answer only runs with it on, other records
 only runs with it off.
 In that mode a planned pytest file whose folder names a kind other than the run's group (`folder_kind` in
-`share/codeteam_folder_kind.py`: its deepest `unit`, `integration` or `validation` folder) does not run, and neither
+`share/codeteam_folder_kind.py`: its deepest `unit`, `integration` or `validation` folder) does not run (except, in a repo with no makefile of its own and with this mode on, `make zone-test-one DIR=<that file>` alone, for an existing `.py` or `.sh` file that is not a script directly in a `tests/<kind>` folder: zone.mk then runs it with `CODETEAM_TEST_GROUP=<its kind>` and keys it `test-group=<kind>` in place of the run's group words), and neither
 does a `.sh` file, found in a tests folder, owned or given as DIR, whose `shell_test_kind` is another kind (its folder's,
 else `unit`; none, so it runs in every group, when it expands `$CODETEAM_TEST_GROUP` or `$GROUP`). A script or `.sh`
 file directly in a repo test folder runs only in that folder's group when found or owned, with or without this mode,
 and in any group when given as DIR. With or without this mode, an owned pytest file or folder (a
 `CODETEAM_OWNS` entry of a `DIR=.` run) whose kind (`folder_kind`; for a folder, its own kind) is a named kind other
 than the run's group does not run either: each of its pytest test files is skipped with that kind. The run lists each skipped file in a `skipped N test file(s) in <folder>: the
-<kind> group's, and this run is <group>; run them with CODETEAM_TEST_GROUP=<kind>` line. For a folder run whose own
+<kind> group's, and this run is <group>; run them with CODETEAM_TEST_GROUP=<kind>` line. A `make zone-test-one` of one such file as DIR sets that variable itself; with `CODETEAM_TEST_GROUP` on make's command line it is refused (exit 2, nothing submitted) with the environment spelling to use. For a folder run whose own
 folder names no kind (in this mode, and an owned folder of a `DIR=.` run with or without it), pytest gets `--ignore=<folder>` for every folder below it that starts another kind's tests, so it never collects them; a folder of this group's tests under such
 an ignored folder runs as a leg of its own. In a non-unit run, a folder that holds unnamed test files and this group's
 tests splits into legs: the folder itself, also ignoring this group's folders, so it collects only the unnamed files
@@ -1549,7 +1635,9 @@ after `one DIR` other than `owns=`, `group=`, `test-group=`, `cmd=` or `env:` me
 **zone-check.** `make zone-check DIR=<path>` runs `zone-tool check <DIR>`, the type-check also used by the test
 submission guard. The guard skips it for joined jobs, build-queue tickets and landings, as well as recorded answers.
 It uses the manifest's `ZONE_CHECK_CMD` if set, else the product Makefile's `check` target if present, else no check.
-`ZONE_CHECK=0` turns it off.
+`ZONE_CHECK=0` turns it off. `zone-tool check` exits 0 when the check is clean or the team has none, 1 when it fails,
+and 7 (COULD_NOT_RUN) when the check command exits 5 (it could not run); it then prints the verdict lines and
+`zone-check: could not run (<command>)`.
 
 A `TARGET=<rustup triple>` on the make command line (`make zone-check DIR=<crate> TARGET=x86_64-unknown-linux-gnu`),
 with `DIR` a crate, makes that call a cross check: `<zone-tool's checkout>/bin/cargo check
@@ -1562,7 +1650,7 @@ to `zone-tool check` as `ZONE_CHECK_TARGET` (empty otherwise), and `zone-tool ch
 never the environment's `TARGET`, so a `TARGET` in the environment (one land's, or any process's) changes nothing.
 The pre-test check in `job submit` never uses `TARGET`.
 
-**Request folder widen.** Before the check, and before `job submit` queues its test, a jj request folder (or a git one, under `[land] history = "mr"`) is widened:
+**Request folder widen.** Before the check, and before `job submit` queues its test, `widen_once` widens a jj request folder only when `codeteam_jj.widen_needed` is True (no widen record `<folder>/.jj/codeteam-widen.json`, its own files changed since the last widen, or either cannot be read; `jj_widen_request` writes the record after a widen that exits 0), after the skip rules below; a jj folder with no land record is left as it is, and a folder with no `.jj` goes to `jj_widen_request` as before (a git folder under `[land] history = "mr"` is widened too):
 `share/codeteam_jj_widen_request.py` `jj_widen_request` runs `codeteam-land <CODETEAM_MANIFEST> folder-widen <folder
 name> --tree <root>` and prints its output. It is skipped for a root with no `.jj` (unless the manifest's `[land]
 history` is `"mr"` and root has a `.git` entry), without `CODETEAM_MANIFEST`, under
@@ -1572,7 +1660,7 @@ line and the check or submit goes on. An unknown `[land] history` in the manifes
 
 With `ZONE_CHECK_CMD`, DIR's paths are separate arguments: the command runs as
 `sh -c '<ZONE_CHECK_CMD> "$@"' zone-check <paths...>`. `ZONE_CHECK_CMD` must accept a list of path arguments after it;
-`bin/py-syntax-check` takes paths, and skips a tracked path no longer on disk. Paths are never pasted into the command
+`bin/py-syntax-check` takes paths, compiles the tracked and the untracked, not-ignored `.py` files under them, and skips a tracked path no longer on disk. Paths are never pasted into the command
 string. A `DIR` resolving to the repo root (`.` or `./`) means the lane's owned paths: each `CODETEAM_OWNS` entry
 glob-expanded from the root, as for `test-one`. With no non-empty `CODETEAM_OWNS` entries the command gets no arguments;
 `bin/py-syntax-check` then checks the whole repo. When non-empty entries match nothing, the check is clean without
@@ -1580,11 +1668,20 @@ running. Any other `DIR` is passed as given. The `make check` fallback gets no a
 target; it sees `DIR` through the environment. Either kind of check also gets `GROUP` there: the caller's, else the
 run's group (`unit` unless `CODETEAM_TEST_GROUP` or `GROUP` says otherwise). The command or Makefile determines what is
 actually checked. A stock linter can be the command if it takes the path arguments (one that works per crate or package
-maps the paths itself); a finding (non-zero exit) fails the check, so the test run is refused.
+maps the paths itself); a finding (any non-zero exit but 5) fails the check, so the test run is refused.
+
+A check that exits 5 could not run: that is not a failure of the code, no check result is kept, and `job submit`
+refuses with REFUSED on stdout (the text says "could not run") and exit 7 (COULD_NOT_RUN), the check's verdict lines
+shown, to be submitted again once the check can run. land's `tool-check` exits 5 when `cctao` (or `check_command`)
+exited 5, so a `ZONE_CHECK_CMD` ending in it leads zone-tool to exit 7; its exit 2 (any other could-not-run cause) fails the check, as any other non-zero exit does.
+
+The check prints its verdict, not its output: the last non-empty line of stdout, then of stderr, then
+`zone-check: full output: <path>`. The path is `codeteam-check-output.txt` in the worktree's git dir, holding stdout then
+stderr and rewritten on each run of the command.
 
 The latest result is stored in the worktree's git dir (`codeteam-test-guards.json`), keyed by tree hash, normalized
 `DIR` and the command run (`ZONE_CHECK_CMD` with its paths, or `make --no-print-directory check`), plus `CODETEAM_OWNS`
-at the root; a stored result without a command is not reused. Only a clean result is reused; a check on another tree drops it, and a check of the same scope with another command replaces it. As with
+at the root. It also stores the checker: a digest of the check's shell text (for `make check`, what `make -n check` prints) and of each program that text starts directly (the first word of each simple command; a file by its path, contents and committed git repo tree; a builtin or missing program by its name). For a `TARGET` cross check the digest also covers the toolchain `rustc -vV` reports. A stored result without a command or without a checker is not reused. Only a clean result is reused, and only for the same tree, scope, command and checker; a check on another tree drops it, and a check of the same scope with another command or checker replaces it. As with
 every zone target, `DIR` values containing whitespace or `;` are not supported.
 
 **Environment knobs** (defaults are production): `CODETEAM_QUEUE_DIR`, `CODETEAM_QUEUE_CONF`, `CODETEAM_BUILD_BUDGET`
@@ -1607,6 +1704,8 @@ belong to the built program, so `cargo run -- --version` still builds. While its
 worktree is still being warmed when `hold` is `"warm"`. Any fault on the queue path, no runner, or a stale beat while the
 job is still queued runs the build at once and says so on stderr. It writes no slot lock files and reads neither `CODETEAM_COMPILE_SLOTS` nor `CODETEAM_SLOT_DIR`. The job's class (`slot_class`) is
 `CODETEAM_SLOT_CLASS` when that is set and not empty; else, with `CODETEAM_LANDING=1`, `full` when `CODETEAM_TEST_GROUP` is `validation` and `land` otherwise; else `dev`.
+A cargo call (gated or not) whose git top level is a request folder, `<root>/wo/<zone>/<order>` under a `team-*` root (`request_folder` in `bin/codeteam-slot`), runs with `CARGO_INCREMENTAL=0` whatever the manifest says; in any other folder (a zone folder, a landing tree) the caller's value stands.
+`python3 -m buildq.watchdog.clear_incremental` (run from a checkout's `bin/`) is the one-time clear of the `incremental` folders under `cargo-target` in each Rust team's `jj-integration` and request trees (a Rust team is one whose manifest sets `CODETEAM_CARGO_TARGET=1`); it is not part of the watchdog's pass. Its output lines are `freed BYTES FOLDER` for each folder removed; `skipped TREE: a build is queued or running` for a tree with a build queued or running, which is left whole; `skipped ROOT: no build queue at Q` for a team whose last queue folder is missing; and last `freed TOTAL bytes in total`.
 
 ## The warm lock's holder record (settled S-15)
 
@@ -1840,11 +1939,11 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
     (`missing_root_files`, which `codeteam-land zit` also uses; globs are expanded on the repo's disk) as
     `tool-check: <top> lacks <files> that the repo has`, and the check goes on. Then, when no `check_command` is set, a rule
     file `<rules>` missing at the top means the check could not run. It then runs `cctao check --json --rules <rules> --base <base> <paths relative to the top>`
-    there, with a 1800 s timeout. It looks for `cctao` on `PATH`, then at `~/.local/bin/cctao` (searched only when a home is known). With no paths it checks the whole tree.
+    there, with no time limit. It looks for `cctao` on `PATH`, then at `~/.local/bin/cctao` (searched only when a home is known). With no paths it checks the whole tree.
     When `[land] check_command` (a non-empty list of strings) is set, that argv runs in the top instead of `cctao`, with each
-    `{base}` replaced by `<base>` and no paths, under the same 1800 s timeout (`CCTAO_TIMEOUT`, in `land_files.py`); its exit
+    `{base}` replaced by `<base>` and no paths, with no time limit either; its exit
     codes, JSON report and stderr are read as `cctao`'s.
-  - **Exits.** They are those of whichever command ran (`cctao` or `check_command`). 0 passes, 1 refuses for a quality error, 2 means the check could not run. `cctao`'s 0 passes
+  - **Exits.** They are those of whichever command ran (`cctao` or `check_command`). 0 passes, 1 refuses for a quality error, 5 means `cctao` (or `check_command`) exited 5 (an engine failed; passed through), 2 means the check could not run for any other cause. `cctao`'s 0 passes
     (`tool-check: clean`). `cctao`'s 4 (only security errors kept): the findings are recorded with `record_tool_findings`
     and it passes (rule 12: a security finding never refuses). `cctao`'s 1 (a kept quality error; `cctao`'s exit 1 wins over
     4, so a run with both exits 1): the findings, security ones included, are recorded, then it refuses with exit 1.
@@ -1852,10 +1951,10 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
     provided the report's `covers_nothing` is a non-empty list and it holds no quality `error` finding (1 ranks above
     6, so such a report contradicts itself); otherwise that 6 could not run. A security `error` finding on a 6 is
     recorded and printed, and the run passes (rule 12).
-  - **Could not run (exit 2, never clean):** `cctao` exits 2, 3, 5 or any code other than 0, 1, 4 and 6; `cctao` is in neither `PATH` nor `~/.local/bin` (the message is `cctao is not on PATH nor in <home>/.local/bin`, or `cctao is not on PATH nor in ~/.local/bin (not searched: no home known)` when no home is known), times out or
-    fails to start; `cctao` is to run (no `check_command` is set) and the rule file `<rules>` is not at the top (the message is `<rules> missing at the repository top`); `check_command` is not a non-empty list of strings, or its run times out or fails to start; the git top level cannot be found; stdout is not a JSON object whose `exit` is an int (a bool is
+  - **Could not run (never clean; exit 5 when `cctao` exited 5, else exit 2):** `cctao` exits 2, 3, 5 or any code other than 0, 1, 4 and 6; `cctao` is in neither `PATH` nor `~/.local/bin` (the message is `cctao is not on PATH nor in <home>/.local/bin`, or `cctao is not on PATH nor in ~/.local/bin (not searched: no home known)` when no home is known), or
+    fails to start; `cctao` is to run (no `check_command` is set) and the rule file `<rules>` is not at the top (the message is `<rules> missing at the repository top`); `check_command` is not a non-empty list of strings, or its run fails to start; the git top level cannot be found; stdout is not a JSON object whose `exit` is an int (a bool is
     not one) equal to `cctao`'s code; a 6 whose `covers_nothing` is absent, null or empty, or whose report holds a quality `error`
-    finding; or finding the base fails (`git merge-base` fails, cannot start or runs past 60 s), or finding the key or
+    finding; or finding the base fails (`git merge-base` fails or cannot start), or finding the key or
     recording raises any exception, the recorder's `ValueError` included. In the cases before the record call nothing
     is recorded.
   - **The rule file and the base.** `<rules>` is `[land] check_rules` (default `tao.toml`), a path relative to the
@@ -1928,10 +2027,10 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
   ID, so it keeps them.
   The squash's message, or a rework's kept description, carries the `Doc-Level:` lines of the commits it replaces
   (`origin..zone/<zone>`, which on a rework is the squash out and the work since it, read once under the ZIT lock):
-  after a blank line, one line per document (the general line without a path counts as one document), at the highest
+  after a blank line, one line per document the squash changes (`squash_paths`; the general line without a path counts as one document), at the highest
   level (`patch` < `minor` < `major`) over those commits and the message together, skipping a line the message already
-  states (`with_doc_levels`, called by `cmd_squash`). A rework without `-m` rewrites the description only when that
-  adds a line. Under `[land] history = "mr"` none are carried. On v5.4 the docs pass reads the squash's description and
+  states (`with_doc_levels`, called by `cmd_squash`); a line for a document one commit changed and a later one restored is left out, and dropped from a kept description. A rework without `-m` rewrites the description only when that
+  adds or drops a line. Under `[land] history = "mr"` a rework without `-m` adds none. On v5.4 the docs pass reads the squash's description and
   the landing's own `--doc-level`, not the replaced commits; on v5.5 `land --doc-level` still records a level for its work order and `stated_levels` reads it together with the `Doc-Level` lines of
   the squash's own commits (the highest wins; with none the level is patch, or hand when the version was changed by hand), so a replaced commit's line would otherwise be lost.
   A first squash does not wait for request folders open on the zone's work: it squashes the
@@ -2092,7 +2191,7 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
   document there are no tests, so the zones are those consumers alone, possibly none, not None); a
   test the map lists under two or more zones runs every one of them. It gives None, and the zones are production's
   reach from the base, when `test_owners` is unset or empty, a path is a code-read document, neither the folder nor
-  `team.repo` has a `.codegraph` index (`index_root`), there is no CLI, `team.repo`'s index is read and a code path is missing from `team.repo`, `affected` fails, outlasts `interface_timeout_s` or answers in another shape,
+  `team.repo` has a `.codegraph` index (`index_root`), there is no CLI, `team.repo`'s index is read and a code path is missing from `team.repo`, `affected` fails or answers in another shape,
   or a test has no owner or one that is not a zone of the team. When it gives None and a landing's files include a code-read document (a
   document under a `[land] code_read_docs` prefix; one always gives None), the zones are production's reach joined with the reach of the team with no
   `docs_only_suffixes` and the files without the plain documents (`_code_read_view`), and zone_steps gets that team
@@ -2169,7 +2268,7 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
   (`g7_check_step`, under G7's commands). It runs the pinned `ZONE_CHECK_CMD` once in the current folder as
   `sh -c '<cmd> "$@"' zone-check <distinct folders>` (in the arguments' order), or `make --no-print-directory check`
   when it is empty, with `DIR` the folder when there is only one, else `.`. It does not go through `zone-tool check`,
-  which keeps only the last 40 lines. It prints the whole output; on a non-zero exit, one line
+  which prints only the check's verdict lines and the path of its full output. It prints the whole output; on a non-zero exit, one line
   `G7 check: fails in <folder> (<zone>, ...)` for each folder an error's `<path>:<line>` falls in (the longest folder
   holding it; `.` holds every path; an absolute path is read relative to the current folder). A line starting `error`
   opens an error block and one starting `warning` a warning block; places on an error block's lines count, and a line
@@ -2308,7 +2407,12 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
     `bin/land_v55/folderless_failures.py` `folderless_failures(zones, with_folder, previous)`, which reads no disk,
     keeps a listed zone outside that snapshot that holds a failure (a string starting `"failed"`: `"failed: <error>"`
     or `"failed-after-publish"`) as it is, with no print and no NOTE, until a pass finds its folder and moves it or a
-    pass's zones omit it; a put-off zone with no folder leaves the record.
+    pass's zones omit it; a put-off zone with no folder leaves the record. After the moves, whether or not they
+    succeed (and before that exit 1), `publish_landing` calls `bin/land_v55/core/review/clean_published_zones.py`
+    `clean_published_zones(team)` once (SPEC-build-output-clean §2): each idle zone folder runs the repository's own
+    `make clean` when its Makefile has a `clean` target, then `make clean-builds` when it has that too (none without
+    `clean`). A target that fails is one stderr line and the next folder goes on; a call that itself raises is one
+    stderr line. The publish stands either way.
 - **A landing is a batch (rule 13, SPEC v5.5 §8, Bob 2026-11-17).**
   - **`codeteam-land <m> land-change [CHANGE] [--all]`.** With CHANGE it lands that one squash as before (exit 2 for a landing set's member: see Landing sets). With no
     CHANGE, or `--all`, it lands every approved squash that waits as one batch: `bin/land_v55/batch_queue.py`
@@ -2424,7 +2528,7 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
     the partners' paths; its folder is not moved. A folder that is not a jj workspace of the team repo (missing, or
     with no workspace in it) is treated as gone: the cut's base comes first in `merge_parents` and the sparse set is
     not widened. After the set publishes, a cut
-    in ZONE is on ZONE alone and its record has no `v55_set`. Every record this cut makes, a set member's too, also holds `zone_boundary`: the zone commit the request's
+    in ZONE is on ZONE alone and its record has no `v55_set`. Every record this cut makes, a set member's too, also holds `cut_paths` (the paths as given, None for the whole zone, beside the expanded `paths`, so a widen re-expands them) and `zone_boundary`: the zone commit the request's
     own commits sit on, so `<zone_boundary>..@-` (less the partner zones' history for a set member) is its own commits
     (`bin/land_v55/zone_boundary.py`). `wo-cut` sets it to `base`. Each `join` records it again from the zone commit read
     under the ZIT lock, through `zone_boundary(rec, zone, cfg)`: a request never joined (no `joined` in its record) gets the zone commit; for
@@ -2514,6 +2618,32 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
   its log to `$HOME/land-check-logs/${LAND_LOG:-<commit>}.log` on the tier's machine, so a rerun keeps C's log. G9's
   steps use no kinds filter: they run pytest or the script directly, not through test-one.
   Not covered (D495): a lane's own `test` command, a product Makefile's own test-one, a tier's own configured suite.
+- **ccjin teams at G4 and the landing (SPEC-tatertot-stage5 2, 5.1, 5.4).** For a team whose `[land] root_files` hold
+  `jin.toml`:
+  - **G4** (`codeteam-land <m> zit <zone>`) runs `ccjin run --level zone <zone path>` in the zone folder. After the
+    pass, under the ZIT lock, it captures the receipts file set under `validation/jin/` (new, changed and removed
+    files, untracked ones included; never from `git diff`), puts the folder on `jj new <zone>`, replays the set,
+    commits `validation/jin` alone as `receipts: G4` and moves the zone bookmark to `@-`. Any other difference is
+    listed by path in the G4 record; it never refuses. A G4 row (zone, tested commit, ccjin exit, receipts commit,
+    paths left out) goes in landed.log, on a fail too (receipts null). G4 passes only on ccjin exit 0: exit 2, exit 4 and any other exit fail
+    (exit 3). When the zone's level has no check id, G4 prints `zit <zone>: no zone tests`, passes and never calls
+    `ccjin run`. For a folder zone that is read from `ccjin status --level zone <path> --json`: an empty checks list
+    and no problems. A status answer with no checks list, an `error` or a problem is could-not-start. Could-not-start
+    (a folder lacking a root file the repo has, ccjin not found, or such a status answer) prints one
+    `could not start` line each and fails with result 127 (exit 3). Under history `mr` zit is refused (exit 5)
+    before any jj call.
+  - Not yet built: G6-G9 below, and the G7/G9 line after them, come with land's stage5-landing.
+  - **G6** records `ccjin proven <squash> --json` per check: kind, level, verdict and receipt id.
+  - **G7** runs `ccjin run --level integration <zone path>` for each reached zone, then makes one receipts-only commit
+    on integration before G8, taking any waiting G9 file set with it.
+  - **G8** records `ccjin proven <integration> --json` check by check, and publishes whatever it says.
+  - **G9** runs `ccjin run --level validation` plus every check `ccjin proven` calls unproven or disputed, and holds its
+    receipts file set outside the integration folder for the next G7 commit.
+  - `codeteam-land finding` takes a receipt field (a receipt id, or `none`), and the findings count counts each kind.
+  - At G7 and G9, a level with no check at or under the zone path (ccjin exits 2, nothing selected) runs nothing; the
+    record says so, and it is never a failure.
+  - The `.test-record` and `zone-test-commits.jsonl` writes, the `untrack_test_records` exception and the
+    `uncommitted(except_records)` exception do not apply. Every other team works as above.
 - **`[land] zit_skip`** (`zit_passes`, `_unowned_roots`) is a list of globs. The ZIT of a zone the manifest does not name (`orc`,
   which tests the unowned test roots) leaves out each unowned root a glob matches, and everything below it (vendored code). It
   leaves out the integration and validation test folders whether or not the key is set; unset, it leaves nothing else out.

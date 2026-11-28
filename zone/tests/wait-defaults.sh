@@ -1,7 +1,7 @@
 #!/bin/bash
 # The seconds zone-tool waits. --wait auto is the shell limit (BASH_DEFAULT_TIMEOUT_MS) less a minute, at least 30 s,
-# else 100 s; a number is itself. job wait with no --max waits as auto when a limit is set, else 540 s, not under
-# 30 s (Bob, 2026-11-05); --max wins. Each row: what it proves, BASH_DEFAULT_TIMEOUT_MS (None: unset), call, seconds.
+# else 100 s; a number is itself. job wait with no --max waits as auto, including 100 s without a shell limit;
+# --max wins. Each row: what it proves, BASH_DEFAULT_TIMEOUT_MS (None: unset), call, seconds.
 HERE=$(cd "$(dirname "$0")/../.." && pwd)
 exec /opt/homebrew/bin/python3 -I - "$HERE" <<'PY'
 import importlib.machinery, importlib.util, os, sys
@@ -31,7 +31,7 @@ for label, limit, call, want in (
         ("auto, a nonnumeric limit", "soon", lambda: wait_seconds("auto"), 100.0),
         ("a number is itself", None, lambda: wait_seconds("5"), 5.0),
         ("job wait default, a 30-minute limit", "1800000", job_wait, 1740.0),
-        ("job wait default, no limit set", None, job_wait, 540),
+        ("job wait default, no limit set", None, job_wait, 100.0),
         ("job wait --max wins", "1800000", lambda: job_wait("--max", "120"), 120.0)):
     if limit is None:
         os.environ.pop("BASH_DEFAULT_TIMEOUT_MS", None)

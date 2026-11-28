@@ -70,9 +70,10 @@ def whole_rerun_clears(root: Path, key: str, d: str, rec: dict) -> list[str]:
     group = _key_group(key)
     kinds = "env:CODETEAM_KINDS_BY_NAME=1" in key.split()
     other = {p for p in named if _other_kind(root, p, group, kinds)}
-    # In kinds mode a named other-kind pytest path run alone in this group ends NO TESTS (_kind_runs skips a file; the
-    # kinds plugin deselects a folder's items), and an unnamed one does unless its markers keep it, so neither gets a
-    # narrower command; the -x line below stands in.
+    # In kinds mode a named other-kind pytest path run alone cannot clear this key's guard: `make zone-test-one` runs
+    # such a file in its own kind under another key (zone.mk's own test-one), and a folder ends NO TESTS (the kinds plugin deselects
+    # its items); an unnamed one ends NO TESTS unless its markers keep it. So neither gets a narrower command; the -x
+    # line below stands in.
     lines = [f"{_key_env(key)}make zone-test-one DIR={p}" for p in named if not (kinds and p in other)]
     # A filtered run of the same DIR in the same group clears the guard too (lane_whole_unlocked accepts a filtered
     # PASS of d). It runs d's pytest legs in this group: in kinds mode _kind_runs leaves a named other-kind file out
