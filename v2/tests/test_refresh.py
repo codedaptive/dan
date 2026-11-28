@@ -10,6 +10,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from codeteam2 import scheduler  # noqa: E402
+from codeteam2.store import RUNTIME  # noqa: E402
 
 NOW = 1_800_000_000.0
 
@@ -91,7 +92,7 @@ def test_refresh_idle(tmp_path, monkeypatch, idle_min, ctx, status, pending, hel
     if expected:
         assert [b.split()[0] for _, _, b in harness.rt.store.added] == [
             "/refocus", "/prepare-for-compact", "/compact", "/recover-from-compact"]
-        assert all(k == scheduler.runtime_refresh_idle.RUNTIME for _, k, _ in harness.rt.store.added)
+        assert all(k == RUNTIME for _, k, _ in harness.rt.store.added)
 
 
 def test_refresh_idle_home_commands(tmp_path, monkeypatch):

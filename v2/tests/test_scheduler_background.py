@@ -44,11 +44,13 @@ def test_stop_background_work(tmp_path, reason, task, completed, prior, hold, ex
         records.append(record)
     transcript.write_text("".join(json.dumps(record) + "\n" for record in records))
     prompts = []
-    rt = SimpleNamespace(herdr=SimpleNamespace(agent_prompt=lambda agent, text: prompts.append(text)),
+    ident = {"pid": 4100, "birth": "1000"}         # the process this start recorded, still in its pane
+    rt = SimpleNamespace(herdr=SimpleNamespace(agent_prompt=lambda agent, text: prompts.append(text),
+                                               agent_identity=lambda agent: dict(ident)),
                          log=lambda message: None, screen_hold=lambda *args, **kwargs: False,
                          transcript=lambda rec: transcript)
     session = SimpleNamespace(key="a", agent="agent-a", display="Coord-a")
-    rec = {"status": "idle", "starting_at": NOW - 100}
+    rec = {"status": "idle", "starting_at": NOW - 100, "identity": dict(ident)}
     if hold:
         rec["bg_until"] = NOW + 60
     with patch("codeteam2.scheduler.ts", return_value=NOW):

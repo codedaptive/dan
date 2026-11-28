@@ -9,7 +9,7 @@ def forward(team, rt, a, kind, name, manifest, text):
     import subprocess
     # The other team's say must not judge this team's sender against this session.
     r = subprocess.run([str(CODETEAM2), "say", str(manifest), "general", a.sender, kind, "orc",
-                        f"[from team {team.product}] {text}"], capture_output=True, text=True, timeout=120,
+                        f"[from team {team.product}] {text}"], capture_output=True, text=True,
                        env={k: v for k, v in os.environ.items() if k != "CODETEAM_SESSION"})
     mid = rt.store.add(a.channel, a.sender, kind, name, "codeteam", text)
     rt.store.mark(mid, "delivered", f"forwarded to {manifest.stem}" if r.returncode == 0 else

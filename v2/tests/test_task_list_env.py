@@ -16,7 +16,7 @@ def team(**assistants):
 
 
 @pytest.mark.parametrize("cfg, key, kind, t, expected", [
-    pytest.param(ON, "orc", "staff", team(), {"CLAUDE_CODE_TASK_LIST_ID": "mortar-milestones"}, id="orc"),
+    pytest.param(ON, "orc", "staff", team(), {"CLAUDE_CODE_TASK_LIST_ID": "mortar-orc"}, id="orc"),
     *[pytest.param(ON, "design", "staff", team(design={"role": role}),
                    {"CLAUDE_CODE_TASK_LIST_ID": "mortar-milestones"}, id=f"designer-{role}")
       for role in ("designer", "Designer")],

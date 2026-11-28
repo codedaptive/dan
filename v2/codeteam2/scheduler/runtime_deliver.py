@@ -31,4 +31,6 @@ def deliver(self, s: Session, mids, st):
     rec.update({"delivered_at": _pkg.ts(), "awaiting_turn": True, "last_mids": [m["id"] for m in msgs],
                 "last_mid": None, "delivered_seq": rec.get("seq"),
                 "compacting": msgs[0]["kind"] == RUNTIME and msgs[0]["body"].startswith("/compact")})
+    if msgs[0]["kind"] == RUNTIME and msgs[0]["body"] == "/clear":
+        rec["cleared_at"] = rec["delivered_at"]     # its session may go on in a new transcript: follow_clear
     self.log(f"deliver {', '.join('#%d %s' % (m['id'], m['kind']) for m in msgs)} to {s.display}")

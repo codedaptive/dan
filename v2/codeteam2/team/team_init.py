@@ -1,7 +1,7 @@
 """Team.__init__, bound in the class body in team/team.py."""
 from pathlib import Path
 
-from .constants import CODETEAM2
+from .constants import CODETEAM2, IDLE_EXIT_H
 from .default_warm_s import default_warm_s
 from .load_v1 import v1
 
@@ -34,9 +34,12 @@ def __init__(self, manifest):
     # By default this follows the cache lifetime the team's sessions are launched with.
     self.warm_s = float(self.cfg.get("warm_s", default_warm_s(t.m.get("session_cache_ttl", "1h"))))
     # A session idle this long with nothing waiting is ended, except those the user talks to
-    # (keep_awake) and one whose pane shows a subagent's view or whose input box holds unsent text. v1's
-    # tick did this at 6 h. 0: never.
-    self.idle_exit_min = float(self.cfg.get("idle_exit_h", 6)) * 60
+    # (keep_awake) and one whose pane shows a subagent's view or whose input box holds unsent text; a lane
+    # ended this way gets its zone folder's build output cleaned once it has exited. 0: never.
+    self.idle_exit_min = float(self.cfg.get("idle_exit_h", IDLE_EXIT_H)) * 60
+    # idle_mode "clear": an idle session files a handoff to moot and is cleared (scheduler/runtime_idle_clear.py);
+    # anything else is "compact", the default, so nothing changes until a team turns it on (Bob, creator #17517).
+    self.idle_mode = "clear" if self.cfg.get("idle_mode") == "clear" else "compact"
     # typing_guard: hold a session's mail while its input box holds unsent text; it governs only that hold,
     # and the walk out of a subagent's view waits on a draft whatever it says. draft_alert_min: tell Bob,
     # once per episode, when unsent text or a subagent's view has held the session this long while real

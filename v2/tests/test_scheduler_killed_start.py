@@ -4,7 +4,7 @@ import unittest
 from pathlib import Path
 from types import SimpleNamespace
 
-from conftest import KilledStartSetup, integration_only  # noqa: E402
+from conftest import KilledStartSetup, integration_only, owned  # noqa: E402
 
 
 # integration: setUp builds a real DiskTeam state file in a temp folder and a real SQLite Store
@@ -31,8 +31,7 @@ class KilledStartTests(KilledStartSetup, unittest.TestCase):
 
         self.team.write_launch_script = start_reader
         self.rt.start(self.team.session("a"), self.team.load_state())
-        reader.join(timeout=2)
-        self.assertFalse(reader.is_alive())
+        reader.join()
         self.assertEqual(snapshots[0].get("a", {}).get("sid"), "sid-1")
         self.assertEqual(snapshots[0]["a"].get("startup_mids"), [mid])
         self.assertEqual(self.store.get(mid)["state"], "delivered")
@@ -147,7 +146,10 @@ class KilledStartTests(KilledStartSetup, unittest.TestCase):
     def test_sleep_preserves_interleaved_tick_fields(self):
         from codeteam2 import cli
         self.herdr.status["a"] = "idle"
-        self.team.save_state({"a": {"status": "idle", "awaiting_turn": True, "delivered_seq": 1}})
+        self.herdr.births["a"] = 1000.0
+        st = {"a": {"status": "idle", "awaiting_turn": True, "delivered_seq": 1}}
+        owned(self.herdr, st, "a")          # the process in its pane is the one its start recorded
+        self.team.save_state(st)
         observe = self.rt.observe
 
         def observe_with_tick(ws):

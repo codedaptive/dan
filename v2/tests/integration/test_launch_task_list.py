@@ -89,7 +89,7 @@ def launch_case():
 
 @pytest.mark.parametrize("cfg, assistants, key, kind, expected", [
     pytest.param({"status_lists": True}, {"kong": {"role": "guard"}}, "kong", "staff", "UNSET", id="guard"),
-    pytest.param({"status_lists": True}, {}, "orc", "staff", "mortar-milestones", id="orc"),
+    pytest.param({"status_lists": True}, {}, "orc", "staff", "mortar-orc", id="orc"),
     pytest.param({}, None, "orc", "staff", "UNSET", id="off"),
     pytest.param({"status_lists": True, "session_env": {"orc": {"CLAUDE_CODE_TASK_LIST_ID": ""}}}, {},
                  "orc", "staff", "UNSET", id="empty-overlay"),
@@ -105,7 +105,7 @@ def test_integration_launched_task_list(launch_case, cfg, assistants, key, kind,
 
 @pytest.mark.parametrize("cfg, assistants, key, kind, expected", [
     pytest.param({"status_lists": True}, {}, "orc", "staff",
-                 "export CLAUDE_CODE_TASK_LIST_ID=mortar-milestones", id="orc"),
+                 "export CLAUDE_CODE_TASK_LIST_ID=mortar-orc", id="orc"),
     pytest.param({"status_lists": True}, {}, "core", "lane",
                  "export CLAUDE_CODE_TASK_LIST_ID=mortar-core", id="lane"),
     pytest.param({"status_lists": True}, {"kong": {"role": "guard"}}, "kong", "staff", None, id="guard"),

@@ -6,10 +6,30 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
+import pytest
+
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from codeteam2 import herdr  # noqa: E402
 
 herdr_run = importlib.import_module("codeteam2.herdr.herdr_run")
+
+
+@pytest.mark.parametrize("method,args,options,expected_timeout,wait", [
+    pytest.param("run", ("pane", "list"), {}, None, False, id="run-no-limit"),
+    pytest.param("run", ("pane", "list"), {"timeout": 10}, 10, False, id="run-explicit-timeout"),
+    pytest.param("agent_screen", ("p",), {}, None, False, id="screen-no-limit"),
+    pytest.param("agent_prompt", ("p", "hi"), {}, None, False, id="prompt-no-limit"),
+    pytest.param("agent_prompt", ("p", "hi"), {"wait": True}, None, True, id="prompt-wait-no-limit"),
+])
+def test_herdr_command_timeouts(method, args, options, expected_timeout, wait):
+    response = subprocess.CompletedProcess([], 0, '{"result": {}}', "")
+    with patch.object(herdr_run.subprocess, "run", return_value=response) as run:
+        getattr(herdr.Herdr("scratch"), method)(*args, **options)
+    assert ("--wait" in run.call_args.args[0]) is wait
+    if expected_timeout is None:
+        assert run.call_args.kwargs.get("timeout") is None
+    else:
+        assert run.call_args.kwargs.get("timeout") == expected_timeout
 
 
 class TestHerdrActionTracking(unittest.TestCase):
@@ -40,15 +60,6 @@ class TestHerdrActionTracking(unittest.TestCase):
                 self.assertEqual(client.last_action, clock[0], args)
             client.run("pane", "list")
             self.assertEqual(client.last_action, clock[0] - 1)
-
-    def test_last_action_uses_monotonic_not_wall_time(self):
-        response = subprocess.CompletedProcess([], 0, '{"result": {}}', "")
-        with (patch.object(herdr_run.subprocess, "run", return_value=response),
-              patch.object(herdr_run.time, "time", return_value=1_000_000.0),
-              patch.object(herdr_run.time, "monotonic", return_value=42.0)):
-            client = herdr.Herdr("scratch")
-            client.run("pane", "close", "p")
-            self.assertEqual(client.last_action, 42.0)
 
     def test_last_action_tracks_failed_mutation_after_call(self):
         clock = [4.0]

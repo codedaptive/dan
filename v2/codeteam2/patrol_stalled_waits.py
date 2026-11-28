@@ -42,13 +42,13 @@ def _review_rows(land_dir: Path) -> list[dict]:
 
 
 def _commit_time(tree: Path) -> float | None:
-    """The tree's last commit time, or None when git fails, times out or gives an empty or unparsable log: an
+    """The tree's last commit time, or None when git fails or gives an empty or unparsable log: an
     unknown commit must not read as "no commit since the request"."""
     try:
-        out = subprocess.run(["git", "-C", str(tree), "log", "-1", "--format=%ct"], capture_output=True, text=True,
-                             timeout=20).stdout.strip()
+        out = subprocess.run(["git", "-C", str(tree), "log", "-1", "--format=%ct"], capture_output=True,
+                             text=True).stdout.strip()
         return float(out)
-    except (OSError, subprocess.SubprocessError, ValueError):
+    except (OSError, ValueError):
         return None
 
 

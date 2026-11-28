@@ -1,5 +1,5 @@
 """One scan of a transcript tail: turn state and the last [codeteam] prompt."""
-# _tail_lines is read on the package at call time: test_deck.py's patch of
+# _tail_lines is read on the package at call time: test_deck_cache.py's patch of
 # codeteam2.scheduler._tail_lines must catch any reread.
 from .. import scheduler as _pkg
 from .record_prompt import _record_prompt

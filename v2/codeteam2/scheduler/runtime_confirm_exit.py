@@ -27,21 +27,25 @@ def confirm_exit(self, s: Session, st):
     _close_on), so the work stops with the session; when that choice is not taken (its read fails, or shows
     no dialog once stopping_at is STOP_GRACE_S old, "1" or the follow-up fails, or _close_on cancels with Esc)
     the stop is dropped (stopping_at None), which is how Runtime.stop, reading its forced record after
-    screen_hold, learns the exit did not happen. Any other stop ("sleep", "idle", "swap", "agents"), or no
-    pending stop at all, chooses Stay ("3", then _close_on) and leaves the session alone for BG_HOLD_S.
-    With no pending stop on a halted team or one going down, nothing is sent: the halt answers the dialog
-    itself."""
+    screen_hold, learns the exit did not happen. Any other stop ("sleep", "idle", "swap", "agents") chooses
+    Stay ("3", then _close_on) and leaves the session alone for BG_HOLD_S. A lane that stays is not cleaned for
+    an idle exit (clean_on_exit None) and its next start is not a seat resume (seat_resume None).
+    "confirm_exit answers only a pending stop whose check has already passed" (SPEC-gortex-additions-2026-11-28,
+    section 3, "How the loop applies it" point 3): Runtime.stop checks the session's identity before it writes
+    the stop record, so a pending stop whose record holds an identity has passed it. A pending stop with no
+    recorded identity (a record written before identities were recorded) never passed it. A dialog with no
+    pending stop, or with a pending stop and no recorded identity, is left for a person: nothing is read or
+    sent and no hold is set; only dialog_checked is recorded. That covers a halted team or one going down,
+    where the halt answers the dialog itself."""
     rec = st.setdefault(s.key, {})
     # Marked before the read: a read that fails is not tried again in this blocked episode, as a pending
     # stop's exit_confirmed is not.
     rec["dialog_checked"] = rec.get("state_since")
-    pending = bool(rec.get("stopping_at")) and not rec.get("exit_confirmed")
-    forced = pending and rec.get("stop_reason") == "asked"
-    if pending:
-        rec["exit_confirmed"] = True
-    elif getattr(self.team, "halted", lambda: False)() or (self.team.dir / "down").exists():
-        return
-    if not _dialog_shown(self, s, rec, pending, forced):
+    if not rec.get("stopping_at") or rec.get("exit_confirmed") or not rec.get("identity"):
+        return              # no stop whose identity check passed: the dialog is left for a person (spec point 3)
+    forced = rec.get("stop_reason") == "asked"
+    rec["exit_confirmed"] = True
+    if not _dialog_shown(self, s, rec, forced):
         return
     if forced:
         _exit_and_stop(self, s, rec)
@@ -49,19 +53,19 @@ def confirm_exit(self, s: Session, st):
     # Not a forced end: its background work (a run, a build, its own land) matters more. The hold is
     # recorded before the follow-up read, so a read that fails still leaves the session alone.
     self.herdr.agent_send_keys(s.agent, "3")
-    rec.update({"stopping_at": None, "bg_until": _pkg.ts() + BG_HOLD_S})
+    rec.update({"stopping_at": None, "bg_until": _pkg.ts() + BG_HOLD_S, "clean_on_exit": None,
+                "seat_resume": None})
     self.log(f"exit {s.display} cancelled: background work is running; left alone for {BG_HOLD_S // 60} min")
     _close_on(self, s, "3. Stay")
 
 
-def _dialog_shown(self, s: Session, rec, pending: bool, forced: bool) -> bool:
-    """Whether the session's screen shows the exit dialog (screen.exit_dialog). A read that fails drops a
-    forced stop (stopping_at None) and is logged. A read without the dialog on a pending stop whose stopping_at
-    is recent (under STOP_GRACE_S) puts it back to pending (exit_confirmed False, stopping_at kept), since
+def _dialog_shown(self, s: Session, rec, forced: bool) -> bool:
+    """Whether a pending stop's session screen shows the exit dialog (screen.exit_dialog). A read that fails
+    drops a forced stop (stopping_at None) and is logged. A read without the dialog while stopping_at is recent (under STOP_GRACE_S) puts it back to pending (exit_confirmed False, stopping_at kept), since
     Claude may show the dialog a moment after an /exit (Runtime.stop puts back a forced record it left this
     way); that is logged once per stop (dialog_awaited holds the stopping_at it was logged for). Once
-    stopping_at is older, a read without the dialog drops a forced stop and, on a pending one, logs
-    "unexpected dialog left for a person"."""
+    stopping_at is older, a read without the dialog drops a forced stop and logs "unexpected dialog left for a
+    person"."""
     try:
         screen = self.herdr.agent_read(s.agent, lines=20)
     except HerdrError as e:
@@ -71,7 +75,7 @@ def _dialog_shown(self, s: Session, rec, pending: bool, forced: bool) -> bool:
         return False
     if exit_dialog(screen):
         return True
-    if pending and _pkg.ts() - rec["stopping_at"] < STOP_GRACE_S:
+    if _pkg.ts() - rec["stopping_at"] < STOP_GRACE_S:
         rec["exit_confirmed"] = False
         if rec.get("dialog_awaited") != rec["stopping_at"]:
             rec["dialog_awaited"] = rec["stopping_at"]
@@ -79,8 +83,7 @@ def _dialog_shown(self, s: Session, rec, pending: bool, forced: bool) -> bool:
         return False
     if forced:
         rec["stopping_at"] = None
-    if pending:
-        self.log(f"confirm exit {s.display}: unexpected dialog left for a person")
+    self.log(f"confirm exit {s.display}: unexpected dialog left for a person")
     return False
 
 

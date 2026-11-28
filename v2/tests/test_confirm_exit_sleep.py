@@ -1,9 +1,8 @@
 """Detect live exit dialogs with either choice selected, but not quoted dialogs or a closed dialog.
 
-confirm_exit presses Stay and holds the exit for non-forced stops while background work runs; with no exit pending it
-does the same. It presses nothing on a halted team with no exit pending, or on a permission prompt. The forced
-("asked") answers and screen_hold's reads are proven for real in integration/test_loop.py
-(test_real_screen_hold_exit_dialog, test_real_confirm_exit)."""
+confirm_exit presses Stay and holds the exit for pending non-forced stops while background work runs. With no
+pending exit, or on a permission prompt, it presses nothing. The forced ("asked") answers and screen_hold's reads
+are proven for real in integration/test_loop.py (test_real_screen_hold_exit_dialog, test_real_confirm_exit)."""
 import sys
 from pathlib import Path
 from types import SimpleNamespace
@@ -60,18 +59,21 @@ def test_exit_dialog(screen, expected):
     assert exit_dialog(screen) is expected
 
 
-@pytest.mark.parametrize("reason, pending, mode, halted, expected_keys, check_hold", [
-    ("sleep", True, "close", False, ["3"], True),
-    ("idle", True, "close", False, ["3"], True),
-    ("swap", True, "close", False, ["3"], True),
-    ("agents", True, "close", False, ["3"], True),
-    ("sleep", False, "close", False, ["3"], False),
-    ("sleep", True, "unchanged", False, ["3", "esc"], True),
-    ("sleep", True, "selected", False, ["3", "enter"], True),
-    ("sleep", False, "close", True, [], False),
-    ("sleep", False, "permission", False, [], False),
+@pytest.mark.parametrize("reason, pending, mode, halted, expected_keys, check_hold, identity", [
+    ("sleep", True, "close", False, ["3"], True, "match"),
+    ("idle", True, "close", False, ["3"], True, "match"),
+    ("swap", True, "close", False, ["3"], True, "match"),
+    ("agents", True, "close", False, ["3"], True, "match"),
+    pytest.param("asked", True, "unchanged", False, ["1", "enter"], False, "match", id="pending-forced"),
+    pytest.param("sleep", True, "close", False, [], False, "none", id="pending-no-identity"),
+    pytest.param("sleep", False, "close", False, [], False, "match", id="no-pending"),
+    pytest.param("sleep", False, "close", False, [], False, "confirmed", id="already-confirmed"),
+    ("sleep", True, "unchanged", False, ["3", "esc"], True, "match"),
+    ("sleep", True, "selected", False, ["3", "enter"], True, "match"),
+    ("sleep", False, "close", True, [], False, None),
+    ("sleep", False, "permission", False, [], False, None),
 ])
-def test_confirm_exit(tmp_path, reason, pending, mode, halted, expected_keys, check_hold):
+def test_confirm_exit(tmp_path, reason, pending, mode, halted, expected_keys, check_hold, identity):
     keys, logs = [], []
     screen = ["Allow this permission?" if mode == "permission" else DIALOG]
 
@@ -82,11 +84,17 @@ def test_confirm_exit(tmp_path, reason, pending, mode, halted, expected_keys, ch
         elif key == "3" and mode == "selected":
             screen[0] = DIALOG.replace("❯ 1.", "  1.").replace("  3. Stay", "❯ 3. Stay")
 
-    herdr = SimpleNamespace(agent_read=lambda agent, lines: screen[0], agent_send_keys=send)
+    herdr = SimpleNamespace(agent_read=lambda agent, lines: screen[0], agent_send_keys=send,
+                            agent_identity=lambda agent: {"pid": 4100, "birth": 1000.0})
     team = SimpleNamespace(halted=lambda: halted, dir=tmp_path)
     rt = SimpleNamespace(herdr=herdr, team=team, log=logs.append)
     rec = {"stop_reason": reason, "stopping_at": NOW - 1 if pending else None,
-           "exit_confirmed": not pending, "state_since": NOW - 120}
+           "exit_confirmed": not pending, "state_since": NOW - 120,
+           "clean_on_exit": True, "seat_resume": "seat/fake/a/handoff"}
+    if identity in ("match", "confirmed"):
+        rec["identity"] = {"pid": 4100, "birth": 1000.0}
+    if identity == "confirmed":
+        rec["stopping_at"] = NOW - 1
     with patch("codeteam2.scheduler.ts", return_value=NOW):
         Runtime.confirm_exit(rt, SESSION, {"a": rec})
     assert keys == expected_keys
@@ -95,5 +103,10 @@ def test_confirm_exit(tmp_path, reason, pending, mode, halted, expected_keys, ch
         assert rec["bg_until"] == NOW + 600
         assert logs == ["exit Coord-a cancelled: background work is running; left alone for 10 min"]
         assert rec["dialog_checked"] == rec["state_since"]
+        assert rec["clean_on_exit"] is None and rec["seat_resume"] is None   # a lane that stays is not cleaned or resumed
+    if not pending or identity == "none":
+        assert rec.get("bg_until") is None
+        assert rec["clean_on_exit"] is True
+        assert rec["seat_resume"] == "seat/fake/a/handoff"
     if mode == "permission":
         assert logs == []

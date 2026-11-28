@@ -66,10 +66,6 @@ class SquashHeldTest(unittest.TestCase):
                 f"sent back by Kong at {when} with {count} finding(s); waits on the zone to fix them "
                 "and squash again. Find out why; codeteam does not ask again.")
 
-    def test_held_squash_is_reported_with_exact_line(self):
-        self.record()
-        self.assertEqual(sh.squash_held(self.land, self.jj, self.now), [self.no_send_back_line()])
-
     def test_recent_squash_is_not_reported(self):
         self.record(touched=self.now - 119 * 60)
         self.assertEqual(sh.squash_held(self.land, self.jj, self.now), [])

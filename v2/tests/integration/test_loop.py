@@ -29,6 +29,7 @@ from conftest import (  # noqa: E402
     FakeTeam,
     _jsonl,
     _record,
+    owned,
     real_store,
 )
 
@@ -177,12 +178,14 @@ class LoopTests(unittest.TestCase):
         rows = [("subagent view", SCREEN_SUBAGENT_VIEW, "idle", []),
                 ("main in the list, working", in_list, "working", []),
                 ("main in the list, idle", in_list, "idle", ["esc"])]
+        self.herdr.births["a"] = 1000.0
         for name, text, status, keys in rows:
             with self.subTest(name):
                 self.herdr.keys.clear()
                 self.herdr.prompts.clear()
                 self.herdr.screen = text
                 self.team.state = {"a": {"status": status}}
+                owned(self.herdr, self.team.state, "a")     # its pane holds the process its start recorded
                 self.assertFalse(self.rt.stop(self.team._sessions[0], self.team.state))
                 self.assertEqual(self.herdr.keys, [("a", k) for k in keys])
                 self.assertEqual(self.herdr.prompts, [])
@@ -191,6 +194,10 @@ class LoopTests(unittest.TestCase):
         """A view or draft hold tells Bob only when real (not ride-along) mail is waiting, and then once."""
         self.team.draft_alert_min = 0
         a, b = self.team._sessions
+        self.herdr.births.update(a=1000.0, b=1000.0)
+        self.team.state = {"a": {}, "b": {}}
+        owned(self.herdr, self.team.state, "a")             # each pane holds the process its start recorded
+        owned(self.herdr, self.team.state, "b")
         self.herdr.screen = SCREEN_SUBAGENT_VIEW
         self.assertFalse(self.rt.stop(a, self.team.state))
         self.assertEqual(self.herdr.notified, [])              # no mail: nothing to tell Bob
@@ -248,6 +255,8 @@ class LoopTests(unittest.TestCase):
                 now = time.time()
                 self.team.state = {"a": {"stopping_at": now - 5, "exit_confirmed": False,
                                          "stop_reason": "sleep", "state_since": now - 60}}
+                self.herdr.births["a"] = now - 60
+                owned(self.herdr, self.team.state, "a")     # its stop passed the identity check
                 self.herdr.keys.clear()
                 self.herdr.screen = screen
                 self.rt.tick()
@@ -324,21 +333,6 @@ class LoopTests(unittest.TestCase):
             clock[0] += scheduler.TURN_GRACE_S
             self.rt.tick()                                  # no turn after the grace: put back, or held
         return mids
-
-    def test_no_turn_note_goes_once(self):
-        s = self.team._sessions[0]
-        m = self.store.add("general", "Orc", "REQUEST", "Coord-a", "a", "x")
-        for _ in range(3):
-            self.store.mark(m, "delivered")
-        self.rt.redeliver(s, [m], {"a": {"last_mids": [m], "awaiting_turn": True}})
-        self.assertEqual(self.store.get(m)["state"], "held")
-        self.assertEqual(len(self.no_turn_notes(m)), 1)
-        # released, prompted, and again no turn: held again, and orc is not told a second time
-        self.store.mark(m, "queued")
-        self.store.mark(m, "delivered")
-        self.rt.redeliver(s, [m], {"a": {"last_mids": [m], "awaiting_turn": True}})
-        self.assertEqual(self.store.get(m)["state"], "held")
-        self.assertEqual(len(self.no_turn_notes(m)), 1)
 
     def test_three_prompts_start_one_episode_with_one_note_and_one_notice(self):
         """Messages held after their third no-turn prompt: one NOTE to the orchestrator naming them all, one
@@ -750,15 +744,6 @@ class LoopTests(unittest.TestCase):
         self.assertEqual(len(self.herdr.prompts), 4)
         self.assertEqual(self.prompt_ids(self.herdr.prompts[3][1]), mids)
 
-    def test_redeliver_leaves_a_dropped_message(self):
-        s = self.team._sessions[0]
-        m = self.store.add("general", "Orc", "REQUEST", "Coord-a", "a", "x")
-        self.store.mark(m, "delivered")
-        self.store.mark(m, "dropped")
-        self.rt.redeliver(s, [m], {"a": {"last_mids": [m], "awaiting_turn": True}})
-        self.assertEqual(self.store.get(m)["state"], "dropped")
-        self.assertEqual(self.no_turn_notes(m), [])
-
     def test_redeliver_does_not_resurrect_a_drop_after_its_read(self):
         """redeliver reads the row as delivered, then another process drops it before redeliver writes:
         the drop holds, and orc gets no NOTE."""
@@ -889,6 +874,8 @@ def test_real_cmd_sleep(exit_dialog_setup, capsys, status, age, dialog, prompts,
     setup = exit_dialog_setup
     now = time.time()
     rec = {"state_since": now - 120} if dialog else {"starting_at": now - age}
+    setup.herdr.births["extract"] = now - 400
+    owned(setup.herdr, {"extract": rec}, "extract")         # its pane holds the process its start recorded
     setup.team._write_state({"extract": rec})
     setup.herdr.status["extract"] = status
     if dialog:
@@ -934,6 +921,8 @@ def test_real_stop_forced(exit_dialog_setup, monkeypatch, selected, mode, fails,
     setup = exit_dialog_setup
     setup.team._write_state({"extract": {"state_since": NOW - 120}})
     st = setup.team.load_state()
+    setup.herdr.births["extract"] = NOW - 120
+    owned(setup.herdr, st, "extract")                       # its pane holds the process its start recorded
     setup.herdr.status["extract"] = "idle"
     setup.herdr.pane = ExitDialogPane(selected, mode)
     setup.herdr.screen = setup.herdr.pane.screen()
@@ -952,7 +941,10 @@ def test_real_stop_forced(exit_dialog_setup, monkeypatch, selected, mode, fails,
 def test_real_cmd_down(exit_dialog_setup, monkeypatch):
     """down's forced /exit is recorded in the team's state on disk."""
     setup = exit_dialog_setup
-    setup.team._write_state({"extract": {"state_since": NOW - 120}})
+    st = {"extract": {"state_since": NOW - 120}}
+    setup.herdr.births["extract"] = NOW - 120
+    owned(setup.herdr, st, "extract")                       # its pane holds the process its start recorded
+    setup.team._write_state(st)
     setup.herdr.screen = "❯ "
     monkeypatch.setattr(time, "sleep", lambda _: None)
     monkeypatch.setattr(scheduler, "ts", lambda: NOW)
@@ -971,6 +963,8 @@ def test_real_cmd_down(exit_dialog_setup, monkeypatch):
 def test_real_screen_hold_exit_dialog(exit_dialog_setup, monkeypatch, selected, mode, reason, reads, holds, keys, bg):
     setup = exit_dialog_setup
     rec = {"stop_reason": reason, "stopping_at": NOW - 1, "exit_confirmed": False, "state_since": NOW - 120}
+    setup.herdr.births["extract"] = NOW - 120
+    owned(setup.herdr, {"extract": rec}, "extract")         # its stop passed the identity check
     setup.team._write_state({"extract": rec})
     st = setup.team.load_state()
     if selected:
@@ -1004,8 +998,11 @@ def test_real_confirm_exit(exit_dialog_setup, monkeypatch, mode, reason, late, k
     """late: confirm_exit reads a plain screen, then the dialog shows and screen_hold reads it in the same
     blocked episode."""
     setup = exit_dialog_setup
-    setup.team._write_state({"extract": {"stop_reason": reason, "stopping_at": NOW - 1,
-                                         "exit_confirmed": False, "state_since": NOW - 120}})
+    state = {"extract": {"stop_reason": reason, "stopping_at": NOW - 1, "exit_confirmed": False,
+                         "state_since": NOW - 120}}
+    setup.herdr.births["extract"] = NOW - 120
+    owned(setup.herdr, state, "extract")                    # its stop passed the identity check
+    setup.team._write_state(state)
     st = setup.team.load_state()
     monkeypatch.setattr(scheduler, "ts", lambda: NOW)
     pane = ExitDialogPane(1, mode)

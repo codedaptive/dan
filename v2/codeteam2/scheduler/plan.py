@@ -49,8 +49,8 @@ def plan(sessions, status, pending, st, now, cap, swap_idle_min, blocked_alert_m
     # Claude's question whether to stop its background work is answered by confirm_exit; the answer depends on
     # stop_reason. A pending stop (its /exit not yet confirmed) is looked at on each blocked tick: confirm_exit
     # keeps it pending while its read shows no dialog and its stopping_at is under STOP_GRACE_S old, since the
-    # dialog can show a moment after the /exit. Each blocked episode is also looked at once (dialog_checked),
-    # since another writer can overwrite the stop record and hide the /exit.
+    # dialog can show a moment after the /exit. Each blocked episode also calls it once (dialog_checked), but it
+    # reads and sends nothing for a session with no pending stop, or with a pending stop whose record holds no identity: that dialog is left for a person.
     for k in kinds:
         if status.get(k) == "blocked" and (g(k, "stopping_at") and not g(k, "exit_confirmed")
                                            or g(k, "dialog_checked") != g(k, "state_since")):
@@ -95,13 +95,13 @@ def plan(sessions, status, pending, st, now, cap, swap_idle_min, blocked_alert_m
         for _, v in idle[:excess]:
             acts.append(("stop", v, "swap"))
 
-    # Idle a long time with nothing waiting: end it (v1's tick did this at 6 h). Its cache is cold by
-    # then, so this costs no tokens; it frees the process. Never the sessions the user talks to.
+    # Idle a long time with nothing waiting: end it (idle_exit_h, default 1 h: IDLE_EXIT_H). Its cache is cold by
+    # then, so this costs no tokens; it frees the process. Never the sessions the user talks to, nor one mid-clear.
     if idle_exit_min:
         stopping = {a[1] for a in acts if a[0] == "stop"}
         for k in kinds:
             if k in stopping or k in leaving or k in starting or k in keep_awake or k in held or bg(k) \
-                    or viewed(k) or drafted(k):
+                    or viewed(k) or drafted(k) or g(k, "idle_clear"):
                 continue
             if status.get(k) in READY and not pending.get(k) and not g(k, "awaiting_turn") \
                     and now - g(k, "state_since", now) >= idle_exit_min * 60:

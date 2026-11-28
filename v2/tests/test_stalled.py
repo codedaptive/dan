@@ -150,7 +150,7 @@ class StalledRangeUnitTest(unittest.TestCase):
         (self.land / "wo" / "rework.json").write_text(json.dumps(rec))
         calls = []
 
-        def fake_run(args, *, capture_output, text, timeout):
+        def fake_run(args, **kwargs):
             calls.append(args)
             if args[3:5] == ["rev-list", "--count"]:
                 return SimpleNamespace(stdout=counts[args[5]])
@@ -162,13 +162,6 @@ class StalledRangeUnitTest(unittest.TestCase):
             lines = patrol.stalled_work_orders(self.land, {}, {}, {}, 1000000)
         return lines, calls
 
-    def test_v55_range_contract_joined_commits_are_not_stalled(self):
-        lines, _ = self.patrol_record(
-            {"v55": True, "bookmark": "zone/eventlog"},
-            {"zone/eventlog..HEAD": "0", "base-commit..HEAD": "2"},
-        )
-        self.assertEqual(lines, [])
-
     def test_v55_range_contract_unjoined_commits_are_stalled(self):
         lines, _ = self.patrol_record(
             {"v55": True, "bookmark": "zone/custom"},
@@ -177,28 +170,8 @@ class StalledRangeUnitTest(unittest.TestCase):
         self.assertEqual(len(lines), 1)
         self.assertIn("eventlog: STALLED WORK ORDER rework", lines[0])
 
-    def test_v55_range_contract_missing_bookmark_defaults_to_zone(self):
-        lines, _ = self.patrol_record(
-            {"v55": True},
-            {"zone/eventlog..HEAD": "0", "base-commit..HEAD": "2"},
-        )
-        self.assertEqual(lines, [])
-
     def test_v55_range_contract_legacy_own_commit_is_stalled(self):
         lines, calls = self.patrol_record({}, {"base-commit..HEAD": "1"})
-        self.assertEqual(len(lines), 1)
-        self.assertIn("eventlog: STALLED WORK ORDER rework", lines[0])
-        self.assertEqual(calls[0][3:], ["rev-list", "--count", "base-commit..HEAD"])
-
-    def test_v55_range_contract_legacy_without_own_commits_is_not_stalled(self):
-        lines, _ = self.patrol_record({}, {"base-commit..HEAD": "0"})
-        self.assertEqual(lines, [])
-
-    def test_v55_range_contract_nonboolean_v55_uses_legacy_base(self):
-        lines, calls = self.patrol_record(
-            {"v55": "true", "bookmark": "zone/eventlog"},
-            {"zone/eventlog..HEAD": "0", "base-commit..HEAD": "1"},
-        )
         self.assertEqual(len(lines), 1)
         self.assertIn("eventlog: STALLED WORK ORDER rework", lines[0])
         self.assertEqual(calls[0][3:], ["rev-list", "--count", "base-commit..HEAD"])

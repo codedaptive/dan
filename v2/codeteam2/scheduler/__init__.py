@@ -41,8 +41,23 @@ facts instead of guesses:
   session) and Bob one notice;
 - ride-along messages (codeteam's own reports, such as patrol's) never start or wake anyone: they
   go with the next prompt that delivers real mail;
-- a session idle idle_exit_h with nothing waiting is ended, except the ones the user talks to, a
-  session the user put on hold, and one whose pane shows a subagent's view or whose input box holds unsent text;
+- a session idle idle_exit_h (default 1) with nothing waiting is ended, except the ones the user talks to, a
+  session the user put on hold, and one whose pane shows a subagent's view or whose input box holds unsent text; a
+  lane ended this way gets `make zone-clean` in its zone folder once it has exited (clean_idle_lane.py);
+- with `[v2] idle_mode = "clear"` (default "compact": refresh_idle's compaction at 150k, unchanged), a session
+  idle refresh_idle_min (50), or idle at all once its context reaches the hook's 70% point (prepare_point.py), with
+  nothing waiting, no background work and at least CLEAR_MIN_TOKENS (50k) of context is asked for /refocus and
+  `/start-clean seat/<product>/<key>/handoff` when moot answers for it; once its handoff reads back from moot, a staff
+  seat gets /clear and `/seat-resume <key>` and a lane an idle /exit, its next start beginning with `/seat-resume <key>`.
+  When moot does not answer, or the handoff does not read back, it is compacted instead, logged only; when a
+  command the clear types has no file the session can see, staff gets the refresh instead (queued only when its own commands have files) and a lane is left to the
+  idle exit, logged once (runtime_idle_clear.py);
+- no stop (idle, swap, sleep, down, halt, restart-when-safe) sends /exit or Esc to a session unless herdr's pid and
+  birth token for its pane equal the identity the tick recorded for its start, checked before the /exit
+  (capture_identity.py, identity_refused.py; a session started before identities were recorded is adopted by the
+  tick when its process was born within START_GRACE_S of its start record, else refused); a dialog answer follows only such a checked stop (confirm_exit answers only a pending stop whose record holds an
+  identity; any other dialog is left for a person), and halt's Enter is checked again itself; otherwise its record gets `unknown owner: <pid>`, logged, and the session is left running
+  (`down --close` then keeps the workspace);
 - a session marked by `codeteam2 restart-when-safe` is ended once it is idle with no queued mail and no
   background work, and starts fresh on its next message (restart_marked.py);
 - v1's patrol checks run every patrol_min; with `[v2] status_lists` on, the task lists' exception lines ride

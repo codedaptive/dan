@@ -15,11 +15,12 @@ QUIET = ("idle", "done", "absent")
 
 
 def _open_work(land_dir, held=frozenset()):
-    """(work orders open and not queued, queued landings held by land-hold), from the landing tool's records. The
-    landing tool's own docs- and revert- work orders are left out, as stalled_work_orders does, and so is a work order
-    whose zone the user holds (team/held/<lane>, D580): that lane is stopped on purpose. A held landing still counts:
-    the landing tool runs it, not the lane. A wo record that cannot be parsed as an object counts as an open work order
-    with no zone, and a queue entry like that is not a hold."""
+    """(work orders open, not queued and not held with wo-hold; queued landings held by land-hold), from the landing
+    tool's records. The landing tool's own docs- and revert- work orders are left out, as stalled_work_orders does, and
+    so is a work order whose zone the user holds (team/held/<lane>, D580): that lane is stopped on purpose. A work order
+    held with wo-hold is left out too: it waits on purpose. A held landing still counts: the landing tool runs it, not
+    the lane. A wo record that cannot be parsed as an object counts as an open work order with no zone, and a queue
+    entry like that is not a hold."""
     land = Path(land_dir)
     orders = 0
     for f in sorted(land.glob("wo/*.json")):
@@ -29,7 +30,7 @@ def _open_work(land_dir, held=frozenset()):
             rec = _object(f.read_bytes())
         except OSError:
             continue
-        if (not rec.get("queued") and rec.get("zone") not in held
+        if (not rec.get("queued") and not rec.get("held") and rec.get("zone") not in held
                 and not str(rec.get("wo", f.stem)).startswith(("docs-", "revert-"))):
             orders += 1
     holds = 0
@@ -55,8 +56,9 @@ def team_idle(status, st, now, land_dir, idle_min=IDLE_MIN, held=frozenset()):
     """The TEAM IDLE WITH WORK line, or None. status: session key -> herdr state; st: the loop's record per session.
     Idle means every session is idle, done or asleep, and the newest work of any of them (worked_at, which the loop
     sets while a session works or completes a turn; state_since for a session not seen working since that was added)
-    is idle_min or more ago. Work means a work order open and not queued whose zone is not in held (the lanes the user
-    holds, D580), or a queued landing held. A blocked session is not idle: it has its own alert."""
+    is idle_min or more ago. Work means a work order open, not queued and not held with wo-hold, whose zone is not in
+    held (the lanes the user holds, D580), or a queued landing held. A blocked session is not idle: it has its own
+    alert."""
     if not status or any(s not in QUIET for s in status.values()):
         return None
     last = max((st.get(k, {}).get("worked_at") or st.get(k, {}).get("state_since") or 0) for k in status)

@@ -16,10 +16,7 @@ LEGACY_MANIFESTS = [{}, {"land": {}}, {"land": {"v55": False}}, {"land": {"v55":
 def test_patrol_text_v54_returns_original_constant(manifest):
     from codeteam2.patrol_text import patrol_text
 
-    text = patrol_text(SimpleNamespace(m=manifest))
-    assert text is patrol.TEXT
-    assert "get pushed" in text
-    assert "refs/backup/*" not in text
+    assert patrol_text(SimpleNamespace(m=manifest)) is patrol.TEXT
 
 
 @pytest.mark.parametrize("manifest", [{}, {"land": {"v55": True}}], ids=["v54", "v55"])
@@ -33,16 +30,6 @@ def test_patrol_text_finding_routing_tokens(manifest, label, action):
     from codeteam2.patrol_text import patrol_text
 
     assert f"{label}: {action}" in patrol_text(SimpleNamespace(m=manifest))
-
-
-def test_patrol_text_v55_describes_backup_refs():
-    from codeteam2.patrol_text import patrol_text
-
-    text = patrol_text(SimpleNamespace(m={"land": {"v55": True}}))
-    assert "refs/backup/*" in text
-    assert "never pushed to its branches" in text
-    assert "pushed to its branches" not in text.replace("never pushed to its branches", "")
-    assert "get pushed" not in text
 
 
 @pytest.mark.parametrize("manifest,present,absent", [

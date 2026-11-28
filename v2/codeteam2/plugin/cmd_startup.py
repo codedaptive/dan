@@ -7,11 +7,6 @@ from .herdr_session_name import herdr_session_name
 from .teams_here import teams_here
 
 
-# A team's up starts staff one after another; moot's timed out after 120 s on 2026-11-09.
-# Fifteen minutes bounds a hung up; herdr puts no limit on a startup hook.
-STARTUP_UP_TIMEOUT_S = 900
-
-
 def _startup_line(log: Path, message: str) -> None:
     line = f"{time.strftime('%Y-%m-%d %H:%M:%S')} {' | '.join(message.splitlines())}"
     print(line, flush=True)
@@ -32,8 +27,10 @@ def cmd_startup(_: object) -> int:
     failed = False
     for mf, product in teams:
         try:
+            # A team's up starts its staff one after another and runs to the end; startup waits for it, and herdr
+            # puts no limit on a startup hook.
             # ct2 is looked up on the package: test_plugin_layer.py's startup tests patch codeteam2.plugin.ct2.
-            r = _pkg.ct2("up", mf, "--resume", "--if-was-up", capture=True, timeout=STARTUP_UP_TIMEOUT_S)
+            r = _pkg.ct2("up", mf, "--resume", "--if-was-up", capture=True)
         except Exception as exc:
             failed = True
             _startup_line(log, f"{product}: failed: {exc}")

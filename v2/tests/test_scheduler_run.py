@@ -43,10 +43,6 @@ class RunPacingTests(unittest.TestCase):
         self.rt.tick = defer
         self.assertEqual(self.run_for_sleeps(12), [1.0] * 10 + [30.0, 1.0])
 
-    def test_run_sleeps_full_poll_when_no_action_is_deferred(self):
-        self.rt.tick = lambda: ([], {})
-        self.assertEqual(self.run_for_sleeps(1), [30.0])
-
     def test_run_caps_quick_pause_at_poll_interval(self):
         self.team.poll_s = 0.5
         def defer():

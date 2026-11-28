@@ -26,7 +26,7 @@ class EntryPointTests(unittest.TestCase):
                        CODETEAM_HERDR_BIN="/usr/bin/false", HERDR_BIN_PATH="/usr/bin/false")
             exe = Path(__file__).resolve().parent.parent / "bin" / "codeteam2"
             result = subprocess.run([sys.executable, str(exe), "plugin", "startup"], env=env,
-                                    capture_output=True, text=True, timeout=60)
+                                    capture_output=True, text=True)
         self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
 
     # integration: probes /usr/bin/python3 and, when it is pre-3.11, runs bin/codeteam2 as a real process
@@ -40,6 +40,6 @@ class EntryPointTests(unittest.TestCase):
         if not Path(old).exists() or subprocess.run([old, "-c", "import sys; sys.exit(sys.version_info >= (3, 11))"]).returncode:
             self.skipTest("no pre-3.11 python3 at /usr/bin")
         exe = Path(__file__).resolve().parent.parent / "bin" / "codeteam2"
-        r = subprocess.run([str(exe), "--help"], capture_output=True, text=True, timeout=60,
+        r = subprocess.run([str(exe), "--help"], capture_output=True, text=True,
                            env=dict(os.environ, PATH="/usr/bin:/bin:/usr/sbin:/sbin"))
         self.assertIn("usage: codeteam2", r.stdout + r.stderr)

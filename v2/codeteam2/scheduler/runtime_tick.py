@@ -1,6 +1,6 @@
 """Runtime.tick: one observation of the team and the actions it calls for.
 
-Over 150 lines: tick is one function of 211 lines, and cutting it would move logic, so it
+Over 150 lines: tick is one function of 218 lines, and cutting it would move logic, so it
 stays whole in this file."""
 import copy
 import datetime as dt
@@ -12,7 +12,10 @@ from ..check_agents import check_agents
 from ..herdr import HerdrError
 from ..start_or_hold import start_or_hold
 from ..turn_since_start import TURN_STATUSES, turn_since_start
+from .capture_identity import capture_identity
+from .clean_idle_lane import clean_idle_lane
 from .constants import GATHER_S, READY, START_GRACE_S, WARM_S
+from .exited_idle_lanes import exited_idle_lanes
 from .last_turn_end import last_turn_end
 from .plan import plan
 from .prompt_names import prompt_names
@@ -147,6 +150,12 @@ def tick(self):
         pending.setdefault(m["target"], []).append((m["id"], t, m["kind"], m["ride"]))
     sessions = {s.key: s for s in self.team.sessions()}
     held = {k for k in sessions if getattr(self.team, "held", lambda _k: False)(k)}
+    capture_identity(self, sessions, status, st, now)
+    # A lane ended for idleness (Runtime.stop's mark) gets its zone folder cleaned once herdr shows it gone, once.
+    for k in exited_idle_lanes(status, st):
+        if k in sessions:
+            clean_idle_lane(self.team, sessions[k], self.log)
+        st[k]["clean_on_exit"] = None
     # plan skips a session recorded in a subagent's view or with a draft when it picks one to stop, and
     # without queued mail it gets no delivery, so nothing else reads its screen: read it here, before plan,
     # so the record follows the screen and clears when someone goes back to its main conversation or sends
@@ -223,10 +232,12 @@ def tick(self):
     if waited:
         self.log(f"{waited} action(s) wait for a fresh observation: this loop acted after its last observation")
     if not ((self.team.dir / "down").exists() or getattr(self.team, "halted", lambda: False)()):
+        # idle_mode "clear": an idle session goes to a handoff and is cleared instead of compacted (idle_clear).
+        idle = "idle_clear" if getattr(self.team, "idle_mode", "compact") == "clear" else "refresh_idle"
         try:
-            self.refresh_idle(status, pending, st, now, held, sessions)
-        except Exception as e:          # a refresh is an economy: it never stops the loop
-            self.log(f"refresh_idle: {type(e).__name__}: {e}")
+            getattr(self, idle)(status, pending, st, now, held, sessions)
+        except Exception as e:          # a refresh or a clear is an economy: it never stops the loop
+            self.log(f"{idle}: {type(e).__name__}: {e}")
         check_agents(self, sessions, status, st, now, held)
     self.patrol(status, st, now)
     self.disk_watch(st, now)
