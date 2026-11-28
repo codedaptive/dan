@@ -21,8 +21,10 @@ def cmd_squash(team, a):
     (partner_folders_home).
     The message it writes carries the Doc-Level lines of the commits it replaces (origin..zone/<zone>, read once
     under the lock), one per document at its highest level (with_doc_levels), so the docs pass still sees them; a
-    rework without -m rewrites the description only when that adds a line, and under history "mr" passes no message
-    and adds no member level (mr remakes the squash from its caller text).
+    line naming a document the squash's net change from origin leaves untouched (squash_paths, read under the lock
+    only when a member line or -m names a document) is left out, and dropped from the description it keeps. A
+    rework without -m rewrites the description only when that adds or drops a line, and under history "mr" passes no
+    message and adds no member level (mr remakes the squash from its caller text).
     Each --fixes ID must be an open finding, or for a slow#N ID an open slow-tests follow-up, checked before any jj
     call (exit 1); the squash or rework records them under its change ID (record_fixes), after the IDs its zone holds
     from a withdrawn squash, and its publish closes them.
@@ -46,21 +48,26 @@ def cmd_squash(team, a):
         _require_g4(team, a.zone, zone_set, folder, cfg)
         host.partner_folders_home(team, a.zone, zone_set, cfg)
         # On the rework path this range holds the squash out and the work since it, read before rework moves them.
-        # member_descriptions reads it from the history the team keeps (git log under "mr", jj log under "jj").
+        # member_descriptions reads it from the history the team keeps (git log under "mr", jj log under "jj"), and
+        # squash_paths the paths its net change touches, only when a line names a document: with no such line there
+        # is nothing to filter.
         members = host.member_descriptions(team, folder, origin, key, cfg)
+        changed = (host.squash_paths(team, folder, origin, key, cfg)
+                   if any(path for path, _ in host.DOC_LEVEL.findall(f"{members}\n{a.message or ''}")) else None)
         try:
             if change := host.codeteam_jj.squash_out(team.repo, folder, origin, key, config=cfg):
-                # A message becomes the squash's description, carrying the members' Doc-Level lines; with nothing
-                # to fold, rework then relabels instead of refusing. Only a non-empty message is passed: rework
-                # refuses "" (it would wipe the description), and an empty -m already means "no message" on the
-                # first-squash path below.
-                relabel = _relabel(a.message, members, folder, change, cfg)
+                # A message becomes the squash's description, carrying the members' Doc-Level lines for the
+                # documents the squash changes; with nothing to fold, rework then relabels instead of refusing.
+                # Only a non-empty message is passed: rework refuses "" (it would wipe the description), and an
+                # empty -m already means "no message" on the first-squash path below.
+                relabel = _relabel(a.message, members, changed, folder, change, cfg)
                 verb, made = "rework", host.codeteam_jj.rework(team.repo, folder, origin, key, config=cfg,
                                                           lock=lambda path: host.nullcontext(), **relabel)
             else:
                 left = host.folders_on_work(folder, origin, key, cfg)
                 verb, made = "squash", host.codeteam_jj.squash(team.repo, folder, origin, key,
-                                                          host.with_doc_levels(a.message or f"squash {key}", members),
+                                                          host.with_doc_levels(a.message or f"squash {key}", members,
+                                                                               changed),
                                                           config=cfg,
                                                           lock=lambda path: host.nullcontext())
         except getattr(host.codeteam_jj, "FoldersOpen", ()) as e:
@@ -79,17 +86,20 @@ def cmd_squash(team, a):
         host.sys.exit(host.CONFLICT)
 
 
-def _relabel(message: str | None, members: str, folder: Path, change: str, cfg: Path) -> dict:
-    """rework's message keyword: a non-empty -m with the members' Doc-Level lines; without one, the squash's current
-    description with them, only when that adds a line, so a rework with no new level to state relabels nothing. The
-    description is read only when the members name a level. Under history "mr", without -m, nothing: no jj
-    change to read, no member level added (mr remakes the squash from its caller text)."""
+def _relabel(message: str | None, members: str, changed: set[str] | None, folder: Path, change: str,
+             cfg: Path) -> dict:
+    """rework's message keyword: a non-empty -m with the members' Doc-Level lines for the paths in changed (all of
+    them when changed is None); without one, the squash's current description with them, only when that adds a line
+    or drops a line for a path not in changed, so a rework with no level to state or drop relabels nothing. The
+    description is read only when the members name a level: members hold the squash out's own description, so a
+    stale line in it is seen there. Under history "mr", without -m, nothing: no jj change to read, no member level
+    added (mr remakes the squash from its caller text)."""
     if message:
-        return {"message": host.with_doc_levels(message, members)}
+        return {"message": host.with_doc_levels(message, members, changed)}
     if host.codeteam_jj.history() == "mr" or not host.DOC_LEVEL.search(members):
         return {}
     description = host.codeteam_jj._log(folder, change, "description", cfg, None)
-    carried = host.with_doc_levels(description, members)
+    carried = host.with_doc_levels(description, members, changed)
     return {"message": carried} if carried != description else {}
 
 

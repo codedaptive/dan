@@ -57,8 +57,9 @@ agents that run this checkout's build queue on the queue's folder, not a fixed l
                                              changed since its last zit pass, a partner's new commit with the same
                                              tree counting as unmoved: run zit again); -m names the first squash, or
                                              on a rework replaces its description; the squash's message carries its
-                                             members' Doc-Level lines, one per document at its highest level (a
-                                             rework without -m under history "mr" adds none); --fixes: the open
+                                             members' Doc-Level lines for the documents it changes, one per
+                                             document at its highest level (a rework without -m under history "mr"
+                                             adds none); --fixes: the open
                                              findings and slow-tests follow-ups it fixes, closed when it publishes
                                              (exit 1: not an open finding or follow-up)
   codeteam-land MANIFEST squash-withdraw ZONE --reason TEXT   [land] v55: take the zone's squash out of
