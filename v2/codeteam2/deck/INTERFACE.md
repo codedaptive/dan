@@ -41,7 +41,7 @@ over a fixture passes its own.
   `disk_red_gb`, `child_grace_s`). Default: none.
 - `tasks_dir`: Claude Code's task lists folder, read for each team's milestone list
   (`<tasks_dir>/<product>-milestones/*.json`), not for `task_lists` (loop's functions find their own folder). Default: `~/.claude/tasks`.
-- `state_dir`: the folder holding the tools' `savings.jsonl` folders (`tessera`, `temperare`, `mortar`). Default: the literal
+- `state_dir`: the folder holding the tools' `savings.jsonl` folders (`tessera`, `cctao`, `mortar`). Default: the literal
   `~/.local/state`, as `Path.home() / ".local" / "state"`. `$XDG_STATE_HOME` is not read: the ruling names these
   paths, and if the tools ever write under XDG, the spec and the deck change together.
 
@@ -181,11 +181,11 @@ A list, newest `since` first, of every condition that holds now: `{key, kind, te
 ### savings
 
 A list of 7 `{"day", "teams"}` entries, today first (`day` is an ISO date in the deck machine's local time zone). Each team
-entry is `{"team", "total", "tools"}`: `total` is the team's saving that day, `tools` maps `ts`, `tm` and `mr` to that
+entry is `{"team", "total", "tools"}`: `total` is the team's saving that day, `tools` maps `ts`, `cctao` and `mr` to that
 tool's saving, only for tools with a line that day. Teams are in name order with `other` last; a day with no line
 has `teams` `[]`. The key is absent when no line falls in the seven days.
 
-Each tool appends one line per answer to `<state_dir>/<folder>/savings.jsonl`: `ts` is tessera, `tm` temperare and `mr`
+Each tool appends one line per answer to `<state_dir>/<folder>/savings.jsonl`: `ts` is tessera, `cctao` cctao and `mr`
 mortar. A line is one JSON object with the keys `time`, `folder`, `verb`, `output_tokens` and `baseline_tokens`.
 
 - The deck reads `time`, `folder`, `output_tokens` and `baseline_tokens`; other keys are ignored. A line is skipped

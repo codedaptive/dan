@@ -1,4 +1,4 @@
-"""The token-savings lines tessera, temperare and mortar append to `<state root>/<tool folder>/savings.jsonl`.
+"""The token-savings lines tessera, cctao and mortar append to `<state root>/<tool folder>/savings.jsonl`.
 
 Read-only: the files are opened for reading and never written, truncated or locked.
 """
@@ -9,7 +9,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 # (label the panel prints, the tool's folder under the state root), in the panel's order.
-TOOLS = (("ts", "tessera"), ("tm", "temperare"), ("mr", "mortar"))
+TOOLS = (("ts", "tessera"), ("cctao", "cctao"), ("mr", "mortar"))
 
 # RFC 3339 in UTC, ASCII digits only: fromisoformat alone also takes naive and basic-form times, and rejects second 60.
 _UTC_TIME = re.compile(
