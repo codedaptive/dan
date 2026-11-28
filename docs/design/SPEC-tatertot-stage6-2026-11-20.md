@@ -90,4 +90,4 @@ function, fix requests filed a day, share of unit tests that use a fake, median 
 
 Objective tatertot's item 2.6 (a test's kind checked by script) now reports only tests a change adds; its fix is
 "file it as a ZIT; do not fake, and do not split"; it is never run over tests that have landed. It is built with
-Stage 2 (it waits on Temperare), and is recorded here so the order cut for it carries the changed text.
+Stage 2 (it waits on Tao, `cctao`), and is recorded here so the order cut for it carries the changed text.

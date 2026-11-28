@@ -28,7 +28,7 @@ a G9 run has answered unchanged checks from receipts.
 1. A throwaway team, by push-up.
 2. tensile, once its `jin.toml` files declare its unit, zone and integration checks.
 3. mortar.
-4. temperare.
+4. tao.
 
 Each change to a gate is proven the way the objective says.
 

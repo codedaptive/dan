@@ -673,6 +673,16 @@ Bob's rulings for the codeteam repo as this fork holds them, numbered R-1, R-2, 
   run time. zone-tool times the build apart, and R-26 counts only the tests' run." A test step's record carries
   `build_seconds`, and the 15-minute measure (`step_run_seconds`, bin/codeteam-land) leaves it out as it leaves out the queue wait. This item and the three above
   are carried from production's R-26 at 2e9bdaf (Orc-Codeteam-jj #5840 and #5844; Kong merge-production-1119b#17).
+- **Under load (Bob, 2026-11-27, via creator #20149, on the next-review time-limit items 4, 9, 32, 35(c) and 40;
+  slow#18, #20, #21, #23, moot slow#32 and slow#43):**
+  1. Time is counted per squash. In a batch, each squash's own test steps count against the 15 minutes, and the
+     batch's total is reported only.
+  2. A G4 or G7 flag opens a follow-up only when the step's CPU seconds rose against the zone's last run at that
+     step. Otherwise its flag line says load, as the recheck item above does.
+  3. No other landing job is held while a G7 runs; R-12's shared budget is unchanged.
+  4. A zone's whole ZIT group stays in the per-landing count.
+- **Slow report owner in a batch (creator #20142, on Orc #7567 and moot slow#24):** a batch's slow report goes to the
+  member whose own tests took the most time, with the widest-reach member (production D583) as the fallback.
 - **Fits the spec:** SPEC v5.5 names no time limit, and item 2 changes no stage; no spec text changes.
 - **Done by:** team codeteam (Orc-Codeteam), the flag and the follow-up order in production; Orc-Codeteam-jj, carrying them into v5.5's landing through the lane that owns bin/codeteam-land (zone after the lane cut) once production has them; Nagatha, the move and the check of the rest of tests/unit, with the list in her hand-back; Designer-CodeteamJJ, this entry (work order r35-run-time-unit-group).
 
