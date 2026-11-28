@@ -4,11 +4,72 @@ from pathlib import Path
 import shlex
 import subprocess
 import tempfile
+from types import SimpleNamespace
 
 import pytest
 
 
 NUL_MESSAGE = "a diff header name holding a NUL byte"
+HOOK = Path(__file__).resolve().parents[3] / "share/claude-hooks/zone-guard.py"
+
+
+def _build_tree(prefix, nested):
+    """Yield a lane worktree whose packages are added to git: AKit's zone and BKit's, each holding f, and with
+    `nested` also AKit's a/f."""
+    with tempfile.TemporaryDirectory(prefix=prefix, dir="/private/tmp") as directory:
+        home = Path(directory).resolve()
+        team = home / "devlop/team-x"
+        worktree = team / "workcrews/AKit/repo-AKit"
+        zone = worktree / "packages/kits/AKit/app"
+        other = worktree / "packages/kits/BKit/app"
+        zone.mkdir(parents=True)
+        other.mkdir(parents=True)
+        (zone / "f").write_text("old\n")
+        (other / "f").write_text("old\n")
+        if nested:
+            (zone / "a").mkdir()
+            (zone / "a/f").write_text("old\n")
+        manifest = team / "team/team.json"
+        manifest.parent.mkdir(parents=True)
+        manifest.write_text(json.dumps({"lanes": {
+            "AKit": {"path": "packages/kits/AKit"},
+            "BKit": {"path": "packages/kits/BKit"},
+        }}))
+        tree = SimpleNamespace(home=home, worktree=worktree, zone=zone, other=other)
+        subprocess.run(["git", "init", "-q", str(worktree)], env=_env(tree), check=True,
+                       capture_output=True, timeout=30)
+        subprocess.run(["git", "-C", str(worktree), "add", "packages"], env=_env(tree), check=True,
+                       capture_output=True, timeout=30)
+        yield tree
+
+
+def _env(tree):
+    env = {key: value for key, value in os.environ.items()
+           if not key.startswith(("CODETEAM_", "CT_", "GIT_"))}
+    env.update({"HOME": str(tree.home), "CODETEAM_ZONE": "packages/kits/AKit",
+                "CODETEAM_SESSION": "AKit", "CODETEAM_SWT": str(tree.worktree),
+                "GIT_CEILING_DIRECTORIES": str(tree.worktree.parent)})
+    return env
+
+
+def _pretool(tree, tool, tool_input):
+    """Run the hook's pretool on one call from the zone, after removing the audit log, the one file it writes."""
+    (tree.home / ".claude/audit/hook-events.log").unlink(missing_ok=True)
+    return subprocess.run(
+        ["/opt/homebrew/bin/python3", str(HOOK), "pretool"],
+        input=json.dumps({"tool_name": tool, "tool_input": tool_input, "cwd": str(tree.zone)}),
+        env=_env(tree), capture_output=True, text=True, timeout=30,
+    )
+
+
+@pytest.fixture(scope="module")
+def flat_tree():
+    yield from _build_tree("zone-guard-nul-", nested=False)
+
+
+@pytest.fixture(scope="module")
+def nested_tree():
+    yield from _build_tree("zone-guard-path-nul-", nested=True)
 
 
 @pytest.mark.parametrize("command,old,new,expected,expected_message", [
@@ -26,46 +87,15 @@ NUL_MESSAGE = "a diff header name holding a NUL byte"
     pytest.param("patch -p0 <", b"../../BKit/app/f", b"../../BKit/app/f", 2, None, id="patch-outside-control"),
     pytest.param("git apply", b"a/../../BKit/app/f", b"b/../../BKit/app/f", 2, None, id="git-outside-control"),
 ])
-def test_diff_header_names(command, old, new, expected, expected_message):
-    with tempfile.TemporaryDirectory(prefix="zone-guard-nul-", dir="/private/tmp") as directory:
-        home = Path(directory).resolve()
-        team = home / "devlop/team-x"
-        worktree = team / "workcrews/AKit/repo-AKit"
-        zone = worktree / "packages/kits/AKit/app"
-        other = worktree / "packages/kits/BKit/app"
-        zone.mkdir(parents=True)
-        other.mkdir(parents=True)
-        (zone / "f").write_text("old\n")
-        (other / "f").write_text("old\n")
-        manifest = team / "team/team.json"
-        manifest.parent.mkdir(parents=True)
-        manifest.write_text(json.dumps({"lanes": {
-            "AKit": {"path": "packages/kits/AKit"},
-            "BKit": {"path": "packages/kits/BKit"},
-        }}))
-        env = {key: value for key, value in os.environ.items()
-               if not key.startswith(("CODETEAM_", "CT_", "GIT_"))}
-        env.update({"HOME": str(home), "CODETEAM_ZONE": "packages/kits/AKit",
-                    "CODETEAM_SESSION": "AKit", "CODETEAM_SWT": str(worktree),
-                    "GIT_CEILING_DIRECTORIES": str(worktree.parent)})
-        subprocess.run(["git", "init", "-q", str(worktree)], env=env, check=True,
-                       capture_output=True, timeout=30)
-        subprocess.run(["git", "-C", str(worktree), "add", "packages"], env=env, check=True,
-                       capture_output=True, timeout=30)
-        diff = home / "change.diff"
-        diff.write_bytes(old if new is None else
-                         b"--- " + old + b"\n+++ " + new + b"\n@@ -1 +1 @@\n-old\n+new\n")
-        hook = Path(__file__).resolve().parents[3] / "share/claude-hooks/zone-guard.py"
-        result = subprocess.run(
-            ["/opt/homebrew/bin/python3", str(hook), "pretool"],
-            input=json.dumps({"tool_name": "Bash", "tool_input": {
-                "command": f"{command} {shlex.quote(str(diff))}"}, "cwd": str(zone)}),
-            env=env, capture_output=True, text=True, timeout=30,
-        )
-        assert result.returncode == expected, result.stderr
-        if expected_message is not None:
-            assert expected_message in result.stderr
-            assert str(diff) in result.stderr
+def test_diff_header_names(flat_tree, command, old, new, expected, expected_message):
+    diff = flat_tree.home / "change.diff"
+    diff.write_bytes(old if new is None else
+                     b"--- " + old + b"\n+++ " + new + b"\n@@ -1 +1 @@\n-old\n+new\n")
+    result = _pretool(flat_tree, "Bash", {"command": f"{command} {shlex.quote(str(diff))}"})
+    assert result.returncode == expected, result.stderr
+    if expected_message is not None:
+        assert expected_message in result.stderr
+        assert str(diff) in result.stderr
 
 
 @pytest.mark.parametrize("tool,field,value,expected,nul", [
@@ -83,40 +113,8 @@ def test_diff_header_names(command, old, new, expected, expected_message):
     pytest.param("Bash", "command", "eval " * 300 + 'echo x > "{zone}/f"', 2, True, id="eval-too-deep"),
     pytest.param("Bash", "command", "eval " * 3 + 'echo x > "{zone}/f"', 0, False, id="eval-inside"),
 ])
-def test_unreadable_nul_paths(tool, field, value, expected, nul):
-    with tempfile.TemporaryDirectory(prefix="zone-guard-path-nul-", dir="/private/tmp") as directory:
-        home = Path(directory).resolve()
-        team = home / "devlop/team-x"
-        worktree = team / "workcrews/AKit/repo-AKit"
-        zone = worktree / "packages/kits/AKit/app"
-        other = worktree / "packages/kits/BKit/app"
-        (zone / "a").mkdir(parents=True)
-        other.mkdir(parents=True)
-        (zone / "f").write_text("old\n")
-        (zone / "a/f").write_text("old\n")
-        (other / "f").write_text("old\n")
-        manifest = team / "team/team.json"
-        manifest.parent.mkdir(parents=True)
-        manifest.write_text(json.dumps({"lanes": {
-            "AKit": {"path": "packages/kits/AKit"},
-            "BKit": {"path": "packages/kits/BKit"},
-        }}))
-        env = {key: value for key, value in os.environ.items()
-               if not key.startswith(("CODETEAM_", "CT_", "GIT_"))}
-        env.update({"HOME": str(home), "CODETEAM_ZONE": "packages/kits/AKit",
-                    "CODETEAM_SESSION": "AKit", "CODETEAM_SWT": str(worktree),
-                    "GIT_CEILING_DIRECTORIES": str(worktree.parent)})
-        subprocess.run(["git", "init", "-q", str(worktree)], env=env, check=True,
-                       capture_output=True, timeout=30)
-        subprocess.run(["git", "-C", str(worktree), "add", "packages"], env=env, check=True,
-                       capture_output=True, timeout=30)
-        hook = Path(__file__).resolve().parents[3] / "share/claude-hooks/zone-guard.py"
-        result = subprocess.run(
-            ["/opt/homebrew/bin/python3", str(hook), "pretool"],
-            input=json.dumps({"tool_name": tool, "tool_input": {
-                field: value.format(zone=zone, other=other)}, "cwd": str(zone)}),
-            env=env, capture_output=True, text=True, timeout=30,
-        )
-        assert result.returncode == expected, result.stderr
-        if nul:
-            assert "cannot read the" in result.stderr
+def test_unreadable_nul_paths(nested_tree, tool, field, value, expected, nul):
+    result = _pretool(nested_tree, tool, {field: value.format(zone=nested_tree.zone, other=nested_tree.other)})
+    assert result.returncode == expected, result.stderr
+    if nul:
+        assert "cannot read the" in result.stderr

@@ -1,15 +1,68 @@
 """Remote refspecs through the zone guard's pretool interface."""
+# Over 150 lines: the case table and the module-scoped repo fixture stay with the cases they serve (small-files 3).
 import json
 import os
 from pathlib import Path
 import shlex
 import subprocess
 import sys
+from types import SimpleNamespace
 
 import pytest
 
 
 HOOK = Path(__file__).resolve().parents[3] / "share/claude-hooks/zone-guard.py"
+
+
+def _pinned_git(pins, *args):
+    """Run git with nothing from the user's or the system's setup, as the runtime pinned_git fixture does: that
+    fixture is function-scoped, so the module's one build cannot use it."""
+    env = {key: value for key, value in os.environ.items() if not key.startswith("GIT_")}
+    env.update(HOME=str(pins / "home"), XDG_CONFIG_HOME=str(pins / "xdg"), GIT_CONFIG_NOSYSTEM="1",
+               GIT_TEMPLATE_DIR=str(pins / "template"),
+               GIT_AUTHOR_NAME="Test", GIT_AUTHOR_EMAIL="test@example.invalid",
+               GIT_COMMITTER_NAME="Test", GIT_COMMITTER_EMAIL="test@example.invalid")
+    subprocess.run(["git", *args], check=True, timeout=30, capture_output=True, env=env)
+
+
+@pytest.fixture(scope="module")
+def built(tmp_path_factory):
+    """The team tree and its git repo, built once for the module."""
+    base = tmp_path_factory.mktemp("ref-remotes")
+    pins = base / "pinned-git"
+    for folder in ("home", "xdg", "template"):
+        (pins / folder).mkdir(parents=True)
+    home = base / "home"
+    team = home / "devlop/team-example"
+    repo = team / "wo/Widget/request-one"
+    inside = repo / "packages/Widget/app"
+    outside = repo / "packages/Other/file"
+    inside.mkdir(parents=True)
+    outside.parent.mkdir(parents=True)
+    (inside / "tracked").write_text("tracked\n")
+    (team / "team").mkdir()
+    (team / "team/team.json").write_text(json.dumps({"lanes": {
+        "Widget": {"path": "packages/Widget"}, "Other": {"path": "packages/Other"},
+    }}))
+    manifest = team / "team.toml"
+    manifest.write_text('product = "codeteam"\n\n[[lanes]]\nname = "Widget"\npath = "packages/Widget"\n')
+    env = {key: value for key, value in os.environ.items()
+           if not key.startswith(("CODETEAM_", "CT_", "GIT_", "PYTHON", "HERDR_"))}
+    env.update({"HOME": str(home), "GIT_CONFIG_NOSYSTEM": "1", "CODETEAM_HOME": str(home / "devlop/codeteam"),
+                "CODETEAM_MANIFEST": str(manifest), "CODETEAM_SESSION": "Widget",
+                "CODETEAM_ZONE": "packages/Widget", "CODETEAM_SWT": str(repo)})
+    _pinned_git(pins, "init", "-q", str(repo))
+    _pinned_git(pins, "-C", str(repo), "add", "packages")
+    return SimpleNamespace(home=home, repo=repo, inside=inside, outside=outside, env=env,
+                           config=(repo / ".git/config").read_bytes())
+
+
+@pytest.fixture
+def scratch(built):
+    # The hook writes only its audit log, and a fetch_map case appends a remote to .git/config: put both back.
+    (built.home / ".claude/audit/hook-events.log").unlink(missing_ok=True)
+    (built.repo / ".git/config").write_bytes(built.config)
+    return built
 
 
 @pytest.mark.parametrize("command,fetch_map,refused,token", [
@@ -82,28 +135,8 @@ HOOK = Path(__file__).resolve().parents[3] / "share/claude-hooks/zone-guard.py"
     pytest.param("git rebase -x 'git status' HEAD~1", None, False, None, id="r5-rebase-allowed"),
     pytest.param("git rebase -x 'git status' HEAD~1; touch {outside}", None, True, "packages/Other/file", id="r5-rebase-allowed-outside"),
 ])
-def test_git_remote_ref_moves(tmp_path, pinned_git, command, fetch_map, refused, token):
-    home = tmp_path / "home"
-    team = home / "devlop/team-example"
-    repo = team / "wo/Widget/request-one"
-    inside = repo / "packages/Widget/app"
-    outside = repo / "packages/Other/file"
-    inside.mkdir(parents=True)
-    outside.parent.mkdir(parents=True)
-    (inside / "tracked").write_text("tracked\n")
-    (team / "team").mkdir()
-    (team / "team/team.json").write_text(json.dumps({"lanes": {
-        "Widget": {"path": "packages/Widget"}, "Other": {"path": "packages/Other"},
-    }}))
-    manifest = team / "team.toml"
-    manifest.write_text('product = "codeteam"\n\n[[lanes]]\nname = "Widget"\npath = "packages/Widget"\n')
-    env = {key: value for key, value in os.environ.items()
-           if not key.startswith(("CODETEAM_", "CT_", "GIT_", "PYTHON", "HERDR_"))}
-    env.update({"HOME": str(home), "GIT_CONFIG_NOSYSTEM": "1", "CODETEAM_HOME": str(home / "devlop/codeteam"),
-                "CODETEAM_MANIFEST": str(manifest), "CODETEAM_SESSION": "Widget",
-                "CODETEAM_ZONE": "packages/Widget", "CODETEAM_SWT": str(repo)})
-    pinned_git(home, "init", "-q", str(repo))
-    pinned_git(home, "-C", str(repo), "add", "packages")
+def test_git_remote_ref_moves(scratch, command, fetch_map, refused, token):
+    home, repo, inside, outside, env = scratch.home, scratch.repo, scratch.inside, scratch.outside, scratch.env
     if fetch_map:
         with (repo / ".git/config").open("a") as config:
             config.write(f'\n[remote "origin"]\n\tfetch = {fetch_map}\n')

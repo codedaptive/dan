@@ -5,6 +5,7 @@ from pathlib import Path
 import shlex
 import subprocess
 import sys
+from types import SimpleNamespace
 
 import pytest
 
@@ -12,37 +13,49 @@ import pytest
 HOOK = Path(__file__).resolve().parents[3] / "share/claude-hooks/zone-guard.py"
 
 
-def _check_pretool(tmp_path, session, command, refused, token, git):
-    home = tmp_path / "home"
+@pytest.fixture(scope="module")
+def built(tmp_path_factory):
+    """The request tree and its git repo, built once for the module; the sessions differ only in env."""
+    home = tmp_path_factory.mktemp("ref-moves") / "home"
     team = home / "devlop/team-example"
     request = team / "wo/zone/request-one"
     request.mkdir(parents=True)
     (team / "team.toml").write_text("")
     env = {key: value for key, value in os.environ.items()
            if not key.startswith(("CODETEAM_", "CT_", "GIT_", "PYTHON"))}
-    env.update({"HOME": str(home), "CODETEAM_SESSION": session,
-                "CODETEAM_MANIFEST": str(team / "team.toml")})
-    if session == "lane":
-        env.update({"CODETEAM_SWT": str(team / "workcrews/zone/swt"),
-                    "CODETEAM_SESSION": "zone", "CODETEAM_ZONE": "zone", "CODETEAM_OWNS": "zone",
-                    "CODETEAM_HOME": str(home / "devlop/codeteam")})
+    env.update({"HOME": str(home), "CODETEAM_MANIFEST": str(team / "team.toml")})
     (request / "packages").mkdir()
     (request / "packages/fixture").write_text("fixture\n")
     subprocess.run(["git", "init", "-q", str(request)], env=env, capture_output=True, check=True)
     subprocess.run(["git", "-C", str(request), "add", "packages"], env=env, capture_output=True, check=True)
-    payload = {"tool_name": "Bash", "tool_input": {"command": command}, "cwd": str(request)}
-    result = subprocess.run([sys.executable, str(HOOK), "pretool"], input=json.dumps(payload),
-                            text=True, capture_output=True, env=env, check=False)
-    log = home / ".claude/audit/hook-events.log"
-    assert not log.exists() or "error_fail_open" not in log.read_text()
-    assert result.returncode == (2 if refused else 0), result.stderr
-    if refused:
-        assert result.stderr.startswith("Zone guard:")
-        assert token in result.stderr
-        if git:
-            assert "outside zone" not in result.stderr
-    else:
-        assert result.stderr == ""
+    return SimpleNamespace(home=home, team=team, request=request, env=env)
+
+
+@pytest.fixture
+def check_pretool(built):
+    # The hook writes only its audit log: remove it so each case reads its own.
+    log = built.home / ".claude/audit/hook-events.log"
+    log.unlink(missing_ok=True)
+
+    def check(session, command, refused, token, git):
+        env = dict(built.env, CODETEAM_SESSION=session)
+        if session == "lane":
+            env.update({"CODETEAM_SWT": str(built.team / "workcrews/zone/swt"),
+                        "CODETEAM_SESSION": "zone", "CODETEAM_ZONE": "zone", "CODETEAM_OWNS": "zone",
+                        "CODETEAM_HOME": str(built.home / "devlop/codeteam")})
+        payload = {"tool_name": "Bash", "tool_input": {"command": command}, "cwd": str(built.request)}
+        result = subprocess.run([sys.executable, str(HOOK), "pretool"], input=json.dumps(payload),
+                                text=True, capture_output=True, env=env, check=False)
+        assert not log.exists() or "error_fail_open" not in log.read_text()
+        assert result.returncode == (2 if refused else 0), result.stderr
+        if refused:
+            assert result.stderr.startswith("Zone guard:")
+            assert token in result.stderr
+            if git:
+                assert "outside zone" not in result.stderr
+        else:
+            assert result.stderr == ""
+    return check
 
 
 @pytest.mark.parametrize("session,command,refused,token", [
@@ -180,7 +193,7 @@ def _check_pretool(tmp_path, session, command, refused, token, git):
     pytest.param("orc", "git update-ref refs/heads/zone/x HEAD~1", False, None, id="orc-update-ref"),
     pytest.param("orc", "git branch -f zone/x HEAD~1", False, None, id="orc-branch-force"),
 ])
-def test_git_ref_moves(tmp_path, session, command, refused, token):
+def test_git_ref_moves(tmp_path, check_pretool, session, command, refused, token):
     if "{alias_config}" in command or "{alias_home}" in command:
         alias_home = tmp_path / "alias-home"
         alias_home.mkdir()
@@ -202,7 +215,7 @@ def test_git_ref_moves(tmp_path, session, command, refused, token):
         subprocess.run(["git", f"--git-dir={bare_repo}", "config", "alias.zz", "update-ref"],
                        env=git_env, capture_output=True, check=True)
         command = command.replace("{bare_repo}", shlex.quote(str(bare_repo)))
-    _check_pretool(tmp_path, session, command, refused, token, not command.startswith("rm "))
+    check_pretool(session, command, refused, token, not command.startswith("rm "))
 
 
 @pytest.mark.parametrize("session,command,refused,token", [
@@ -252,5 +265,5 @@ def test_git_ref_moves(tmp_path, session, command, refused, token):
     pytest.param("orc", "jj bookmark delete zone/x", False, None, id="orc-delete"),
     pytest.param("orc", "jj bookmark set -B zone/x -r @-", False, None, id="orc-set-backwards"),
 ])
-def test_jj_ref_moves(tmp_path, session, command, refused, token):
-    _check_pretool(tmp_path, session, command, refused, token, False)
+def test_jj_ref_moves(check_pretool, session, command, refused, token):
+    check_pretool(session, command, refused, token, False)

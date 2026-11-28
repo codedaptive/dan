@@ -14,6 +14,42 @@ ROOT = Path(__file__).resolve().parents[3]
 HOOK = ROOT / "share/claude-hooks/review-record.py"
 
 
+@pytest.fixture(scope="module")
+def review_repo(tmp_path_factory):
+    """(folder, git_dir, env): one git repo for the module, named agent-review-record because the hook derives the
+    wo from the folder name, and the hook's env with HOME in the module's tmp folder."""
+    base = tmp_path_factory.mktemp("review-record")
+    home, xdg, template = base / "home", base / "xdg", base / "template"
+    for path in (home, xdg, template):
+        path.mkdir()
+    # pinned_git's isolation, built here because pinned_git is function-scoped: no user or system git setup.
+    git_env = {key: value for key, value in os.environ.items() if not key.startswith("GIT_")}
+    git_env.update(
+        HOME=str(home), XDG_CONFIG_HOME=str(xdg), GIT_CONFIG_NOSYSTEM="1", GIT_TEMPLATE_DIR=str(template),
+        GIT_AUTHOR_NAME="Test", GIT_AUTHOR_EMAIL="test@example.invalid",
+        GIT_COMMITTER_NAME="Test", GIT_COMMITTER_EMAIL="test@example.invalid",
+    )
+    folder = base / "agent-review-record"
+    subprocess.run(["git", "init", str(folder)], cwd=base, check=True, timeout=30, capture_output=True, env=git_env)
+    git_dir = Path(subprocess.run(
+        ["git", "rev-parse", "--absolute-git-dir"], cwd=folder, check=True, timeout=30, capture_output=True,
+        env=git_env, text=True,
+    ).stdout.strip())
+    env = {key: value for key, value in os.environ.items()
+           if not key.startswith(("CODETEAM_", "CT_", "GIT_", "PYTHON"))}
+    env.update(CODETEAM_SESSION="hooks", HOME=str(home))
+    return folder, git_dir, env
+
+
+@pytest.fixture
+def review_case(review_repo):
+    """review_repo with the guard file and its lock gone, as a case or the hook may have left them."""
+    _, git_dir, _ = review_repo
+    for name in ("codeteam-test-guards.json", "codeteam-test-guards.json.lock"):
+        (git_dir / name).unlink(missing_ok=True)
+    return review_repo
+
+
 @pytest.mark.parametrize(
     "reviewer, tool, response, damaged, verdict, expected, text_checks",
     [
@@ -122,15 +158,14 @@ HOOK = ROOT / "share/claude-hooks/review-record.py"
         ),
     ],
 )
-def test_review_record(tmp_path, monkeypatch, pinned_git, reviewer, tool, response, damaged, verdict, expected, text_checks):
+def test_review_record(review_case, monkeypatch, reviewer, tool, response, damaged, verdict, expected, text_checks):
+    folder, git_dir, env = review_case
+    # The in-process zone_tool below runs git in this process's environment: the outer run's CODETEAM_, CT_, GIT_ and
+    # PYTHON variables are removed from it first.
     for key in os.environ:
         if key.startswith(("CODETEAM_", "CT_", "GIT_", "PYTHON")):
             monkeypatch.delenv(key)
-    env = dict(os.environ, CODETEAM_SESSION="hooks")
-    folder = tmp_path / "agent-review-record"
-    pinned_git(tmp_path, "init", str(folder))
-    git_dir = pinned_git(folder, "rev-parse", "--absolute-git-dir").decode().strip()
-    guard = Path(git_dir) / "codeteam-test-guards.json"
+    guard = git_dir / "codeteam-test-guards.json"
     if damaged:
         guard.write_bytes(b"{not json")
     payload = {
