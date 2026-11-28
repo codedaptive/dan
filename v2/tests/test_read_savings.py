@@ -5,9 +5,9 @@ import pytest
 from codeteam2.deck.read_savings import read_savings
 
 # A good line after each bad one: a bad line is skipped without losing the next.
-GOOD = b'{"time":"1970-01-01T00:00:01Z","folder":"/a","output_tokens":2,"baseline_tokens":10}\n'
+GOOD = b'{"session":"Coord-a","time":"1970-01-01T00:00:01Z","folder":"/a","output_tokens":2,"baseline_tokens":10}\n'
 GOOD_RECORD = {"tool": "ts", "time": 1.0, "folder": "/a", "saving": 8}
-GOOD_2026 = b'{"time":"2026-11-20T12:00:00Z","folder":"/good","output_tokens":2,"baseline_tokens":10}\n'
+GOOD_2026 = b'{"session":"Coord-a","time":"2026-11-20T12:00:00Z","folder":"/good","output_tokens":2,"baseline_tokens":10}\n'
 GOOD_2026_RECORD = {"tool": "ts", "time": 1795176000.0, "folder": "/good", "saving": 8}
 
 
@@ -19,26 +19,26 @@ def put(root, tool, content):
 
 
 def at(time, folder, output_tokens, baseline_tokens=10):
-    return ('{"time":"' + time + '","folder":"' + folder + '","output_tokens":' + str(output_tokens)
+    return ('{"session":"Coord-a","time":"' + time + '","folder":"' + folder + '","output_tokens":' + str(output_tokens)
             + ',"baseline_tokens":' + str(baseline_tokens) + '}\n').encode()
 
 
 BAD_LINES = [
     b'not json', b'[]', b'null',
-    b'{"time":"1970-01-01T00:00:01Z","folder":"/a","baseline_tokens":10}',
-    b'{"time":"1970-01-01T00:00:01Z","folder":"/a","output_tokens":2}',
-    b'{"time":"1970-01-01T00:00:01Z","folder":"/a","output_tokens":true,"baseline_tokens":10}',
-    b'{"time":"1970-01-01T00:00:01Z","folder":"/a","output_tokens":2,"baseline_tokens":false}',
-    b'{"time":"1970-01-01T00:00:01Z","folder":"/a","output_tokens":"2","baseline_tokens":10}',
-    b'{"time":"1970-01-01T00:00:01Z","folder":"/a","output_tokens":2,"baseline_tokens":"10"}',
-    b'{"time":"1970-01-01T00:00:01Z","folder":"/a","output_tokens":NaN,"baseline_tokens":10}',
-    b'{"time":"1970-01-01T00:00:01Z","folder":"/a","output_tokens":2,"baseline_tokens":Infinity}',
-    b'{"time":"1970-01-01T00:00:01","folder":"/a","output_tokens":2,"baseline_tokens":10}',
-    b'{"time":"bad","folder":"/a","output_tokens":2,"baseline_tokens":10}',
-    b'{"time":42,"folder":"/a","output_tokens":2,"baseline_tokens":10}',
-    b'{"time":"1970-01-01T00:00:01Z","output_tokens":2,"baseline_tokens":10}',
-    b'{"time":"1970-01-01T00:00:01Z","folder":"","output_tokens":2,"baseline_tokens":10}',
-    b'{"time":"1970-01-01T00:00:01Z","folder":3,"output_tokens":2,"baseline_tokens":10}',
+    b'{"session":"Coord-a","time":"1970-01-01T00:00:01Z","folder":"/a","baseline_tokens":10}',
+    b'{"session":"Coord-a","time":"1970-01-01T00:00:01Z","folder":"/a","output_tokens":2}',
+    b'{"session":"Coord-a","time":"1970-01-01T00:00:01Z","folder":"/a","output_tokens":true,"baseline_tokens":10}',
+    b'{"session":"Coord-a","time":"1970-01-01T00:00:01Z","folder":"/a","output_tokens":2,"baseline_tokens":false}',
+    b'{"session":"Coord-a","time":"1970-01-01T00:00:01Z","folder":"/a","output_tokens":"2","baseline_tokens":10}',
+    b'{"session":"Coord-a","time":"1970-01-01T00:00:01Z","folder":"/a","output_tokens":2,"baseline_tokens":"10"}',
+    b'{"session":"Coord-a","time":"1970-01-01T00:00:01Z","folder":"/a","output_tokens":NaN,"baseline_tokens":10}',
+    b'{"session":"Coord-a","time":"1970-01-01T00:00:01Z","folder":"/a","output_tokens":2,"baseline_tokens":Infinity}',
+    b'{"session":"Coord-a","time":"1970-01-01T00:00:01","folder":"/a","output_tokens":2,"baseline_tokens":10}',
+    b'{"session":"Coord-a","time":"bad","folder":"/a","output_tokens":2,"baseline_tokens":10}',
+    b'{"session":"Coord-a","time":42,"folder":"/a","output_tokens":2,"baseline_tokens":10}',
+    b'{"session":"Coord-a","time":"1970-01-01T00:00:01Z","output_tokens":2,"baseline_tokens":10}',
+    b'{"session":"Coord-a","time":"1970-01-01T00:00:01Z","folder":"","output_tokens":2,"baseline_tokens":10}',
+    b'{"session":"Coord-a","time":"1970-01-01T00:00:01Z","folder":3,"output_tokens":2,"baseline_tokens":10}',
     b'\xff',
 ]
 # Times that are not RFC 3339 UTC in the extended form, or not a real calendar time, or not ASCII digits.
@@ -66,6 +66,19 @@ GOOD_TIMES = {
 }
 
 ROWS = [
+    *(pytest.param({"tessera": b'{"time":"1970-01-01T00:00:02Z","folder":"/a","output_tokens":1,"baseline_tokens":20' + session + b'}\n' + GOOD},
+                   [{"tool": "ts", "time": 1.0, "folder": "/a", "saving": 8}], id=name)
+      for name, session in [("session_missing", b''), ("session_empty", b',"session":""'),
+                            ("session_number", b',"session":3'), ("session_null", b',"session":null')]),
+    pytest.param({"tessera": b'{"time":"1970-01-01T00:00:02Z","folder":"/a","output_tokens":1,"baseline_tokens":20,"session":"  "}\n' + GOOD},
+                 [{"tool": "ts", "time": 2.0, "folder": "/a", "saving": 19},
+                  {"tool": "ts", "time": 1.0, "folder": "/a", "saving": 8}], id="session_whitespace"),
+    pytest.param({"tessera": b'{"time":"1970-01-01T00:00:02Z","folder":"/a","verb":"query","output_tokens":2,"baseline_tokens":10,"session":"Coord-a"}\n'
+                  b'{"time":"1970-01-01T00:00:03Z","folder":"/a","verb":"query","output_tokens":1,"baseline_tokens":100}\n'
+                  b'{"time":"1970-01-01T00:00:04Z","folder":"/a","verb":"search","output_tokens":3,"baseline_tokens":10,"session":"Coord-b"}\n' + GOOD},
+                 [{"tool": "ts", "time": 2.0, "folder": "/a", "saving": 8},
+                  {"tool": "ts", "time": 4.0, "folder": "/a", "saving": 7},
+                  {"tool": "ts", "time": 1.0, "folder": "/a", "saving": 8}], id="real_line_shapes"),
     pytest.param({"mortar": at("1970-01-01T00:00:03Z", "/m", 8, 2),
                   "cctao": at("1970-01-01T00:00:02+00:00", "/t", 1, 4),
                   "tessera": GOOD + at("1970-01-01T00:00:04Z", "/b", 3, 4)},
@@ -92,7 +105,7 @@ ROWS = [
                   + at("1970-01-01T00:00:03+00:00", "/x", 2)},
                  [{"tool": "ts", "time": 2.0, "folder": "/x", "saving": 9},
                   {"tool": "ts", "time": 3.0, "folder": "/x", "saving": 8}], id="zero_offset_z_and_plus_zero"),
-    pytest.param({"tessera": b'{"time":"2026-11-20T12:00:00.5Z","folder":"/a","output_tokens":2,"baseline_tokens":10}\n'},
+    pytest.param({"tessera": b'{"session":"Coord-a","time":"2026-11-20T12:00:00.5Z","folder":"/a","output_tokens":2,"baseline_tokens":10}\n'},
                  [{"tool": "ts", "time": 1795176000.5, "folder": "/a", "saving": 8}], id="fractional_seconds_with_z"),
     pytest.param({"temperare": at("1970-01-01T00:00:01Z", "/a", 2)}, [], id="old_temperare_folder_is_not_read"),
     pytest.param({"tessera": b""}, [], id="empty_file"),

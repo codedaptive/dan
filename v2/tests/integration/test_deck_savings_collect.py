@@ -23,7 +23,7 @@ def test_collect_reads_fixture_state_and_omits_savings_for_empty_state(tmp_path)
     state = tmp_path / "state"
     path = state / "tessera" / "savings.jsonl"
     path.parent.mkdir(parents=True)
-    path.write_text('{"time":"2026-11-20T12:00:00Z","folder":"/elsewhere","verb":"query","output_tokens":10,"baseline_tokens":25}\n')
+    path.write_text('{"session":"Coord-a","time":"2026-11-20T12:00:00Z","folder":"/elsewhere","verb":"query","output_tokens":10,"baseline_tokens":25}\n')
     herdr = ReadOnlyHerdr(agents=[], panes=[])
     folders["state_dir"] = state
     snap = collect.collect(now=NOW, herdr=herdr, ps_text="", cache=collect.Cache(), **folders)
@@ -41,11 +41,11 @@ def test_collect_default_ignores_xdg_and_reads_home_local_state(tmp_path, monkey
     home = tmp_path / "home"
     path = home / ".local" / "state" / "cctao" / "savings.jsonl"
     path.parent.mkdir(parents=True)
-    path.write_text('{"time":"2026-11-20T12:00:00Z","folder":"/elsewhere","output_tokens":5,"baseline_tokens":12}\n')
+    path.write_text('{"session":"Coord-a","time":"2026-11-20T12:00:00Z","folder":"/elsewhere","output_tokens":5,"baseline_tokens":12}\n')
     xdg = tmp_path / "xdg-state"
     xdg_path = xdg / "mortar" / "savings.jsonl"
     xdg_path.parent.mkdir(parents=True)
-    xdg_path.write_text('{"time":"2026-11-20T12:00:00Z","folder":"/elsewhere","output_tokens":3,"baseline_tokens":12}\n')
+    xdg_path.write_text('{"session":"Coord-a","time":"2026-11-20T12:00:00Z","folder":"/elsewhere","output_tokens":3,"baseline_tokens":12}\n')
     monkeypatch.setenv("HOME", str(home))
     monkeypatch.setenv("XDG_STATE_HOME", str(xdg))
     snap = collect.collect(now=NOW, herdr=ReadOnlyHerdr([], []), ps_text="", cache=collect.Cache(), **folders)
@@ -59,7 +59,7 @@ def test_filtered_collect_places_savings_under_undisplayed_team(tmp_path):
     state = tmp_path / "state"
     path = state / "tessera" / "savings.jsonl"
     path.parent.mkdir(parents=True)
-    path.write_text('{"time":"2026-11-20T12:00:00Z","folder":'
+    path.write_text('{"session":"Coord-a","time":"2026-11-20T12:00:00Z","folder":'
                     + json.dumps(str(bramble / "work"))
                     + ',"output_tokens":5,"baseline_tokens":25}\n')
     folders["state_dir"] = state

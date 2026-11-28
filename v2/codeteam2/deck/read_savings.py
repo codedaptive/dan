@@ -67,7 +67,8 @@ def _time(value):
 
 
 def _parse(line):
-    """One line's {"time", "folder", "saving"}, or None when the line is bad; folder must be an absolute path."""
+    """One line's {"time", "folder", "saving"}, or None when the line is bad; folder must be an absolute path and
+    session a non-empty string."""
     try:
         obj = json.loads(line)
     except (ValueError, RecursionError):     # older Pythons' json raises RecursionError on deeply nested input
@@ -77,5 +78,7 @@ def _parse(line):
     at, folder = _time(obj.get("time")), obj.get("folder")
     output, baseline = _tokens(obj.get("output_tokens")), _tokens(obj.get("baseline_tokens"))
     if at is None or not isinstance(folder, str) or not os.path.isabs(folder) or output is None or baseline is None:
+        return None
+    if not isinstance(obj.get("session"), str) or not obj["session"]:
         return None
     return {"time": at, "folder": folder, "saving": baseline - output}
