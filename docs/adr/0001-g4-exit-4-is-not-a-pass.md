@@ -12,5 +12,6 @@
     Exit 4 means a selected check ran to its end and ran no test (:307, verdict `no tests` :288). A level that
     selects no check is exit 2 (:302).
   - Exit 4 never proves (:245), so passing it would let a zone through G4 with a check that tested nothing.
-  - Zone-tool already counts exit 4 as a failure, so both tools now read it the same way.
+  - Zone-tool calls no `ccjin` yet. Once zonetool's `ccjin` wrapper lands, it counts exit 4 as a failure, and both
+    tools read it the same way.
 - **Not chosen:** reading exit 4 as "no check selected". That is exit 2's meaning, and the spec's.
