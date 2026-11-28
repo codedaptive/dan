@@ -87,7 +87,7 @@ Per `Cache`, a source is read again only when its interval has passed:
 - `teams`: team rows, in manifest order (below).
 - `builds`: `{"queues", "warms", "procs"}` (below).
 - `alerts`: from `model.derive` (below).
-- `savings`: only when a line falls in the last seven days (below).
+- `savings`: only when a line the deck reads falls in the last seven days (below).
 
 ### A team row
 
@@ -183,15 +183,15 @@ A list, newest `since` first, of every condition that holds now: `{key, kind, te
 A list of 7 `{"day", "teams"}` entries, today first (`day` is an ISO date in the deck machine's local time zone). Each team
 entry is `{"team", "total", "tools"}`: `total` is the team's saving that day, `tools` maps `ts`, `cctao` and `mr` to that
 tool's saving, only for tools with a line that day. Teams are in name order with `other` last; a day with no line
-has `teams` `[]`. The key is absent when no line falls in the seven days.
+has `teams` `[]`. The key is absent when no line the deck reads falls in the seven days.
 
 Each tool appends one line per answer to `<state_dir>/<folder>/savings.jsonl`: `ts` is tessera, `cctao` cctao and `mr`
-mortar. A line is one JSON object with the keys `time`, `folder`, `verb`, `output_tokens` and `baseline_tokens`.
+mortar. A line is one JSON object with the keys `time`, `folder`, `verb`, `output_tokens`, `baseline_tokens` and `session` (the `CODETEAM_SESSION` value of the agent session that called, a non-empty string).
 
-- The deck reads `time`, `folder`, `output_tokens` and `baseline_tokens`; other keys are ignored. A line is skipped
-  when it is not a JSON object, lacks one of those four, has a `time` the deck does not read (next bullet), has a token
+- The deck reads `time`, `folder`, `output_tokens`, `baseline_tokens` and `session`; other keys are ignored. A line is skipped
+  when it is not a JSON object, lacks one of those five, has a `session` that is not a non-empty string, has a `time` the deck does not read (next bullet), has a token
   value that is not a whole JSON number (`1500.0` is bad, and so is a bool), or has a `folder` that is not an absolute
-  path. A missing or unreadable file gives no lines.
+  path. Lines written before the tools recorded `session` are therefore left out of every total. A missing or unreadable file gives no lines.
 - The deck reads a `time` that is an RFC 3339 time in UTC: `YYYY-MM-DD`, then `T`, `t` or a space, then `HH:MM:SS`, an
   optional `.` and a fraction of any number of ASCII digits (truncated to microseconds, never rounded up), and the
   offset `Z`, `z` or `+00:00`. Second `:60` at 23:59 on any date is read as a leap second on that UTC day (23:59:59 plus

@@ -63,7 +63,7 @@ def collect(names=(), *, teams_dir=None, now=None, herdr=None, ps_text=None, que
     each folder that holds a job or has a live runner, labelled with its checkout's name; a folder that is missing,
     or empty with no live runner, is left out. tasks_dir is Claude Code's task lists folder (else ~/.claude/tasks), read for each team's milestone list (not for task_lists, which loop's functions find themselves). state_dir holds
     the tools' savings.jsonl folders (else ~/.local/state); their last seven days, placed under every manifest's team whatever names shows and read at most every 30 s, are
-    "savings" (no key when none of their lines fall in those days). A loaded team whose land folder (the manifest's
+    "savings" (no key when none of the lines the deck reads, those with a non-empty `session`, fall in those days). A loaded team whose land folder (the manifest's
     worktree_root, else ~/devlop/team-<stem>, + land) is a folder gets "landing" (add_landing)."""
     started = time.monotonic()
     now = time.time() if now is None else now

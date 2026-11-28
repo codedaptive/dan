@@ -20,7 +20,7 @@ pytestmark = pytest.mark.skipif(
 def test_huge_integer_from_savings_file_renders_total_and_tool_without_overflow(tmp_path):
     path = tmp_path / "tessera" / "savings.jsonl"
     path.parent.mkdir()
-    path.write_text(json.dumps({"time": "2026-11-20T12:00:00Z", "folder": "/x",
+    path.write_text(json.dumps({"session": "Coord-a", "time": "2026-11-20T12:00:00Z", "folder": "/x",
                                 "output_tokens": 1, "baseline_tokens": 10**400}) + "\n")
     now = datetime(2026, 11, 20, 12, tzinfo=timezone.utc).timestamp()
     days = savings_by_day(read_savings(tmp_path), [], now, tz=timezone.utc)
