@@ -185,16 +185,16 @@ change_reviewed records a review in REVIEWED_FILE, and
 change_layer_changes lists the layer violations the change added, with the [layers] order from the team manifest at
 each commit (manifest_at; the disk copy for both when the manifest is outside the repo; a commit without the
 manifest, in the repo, has no order).
-record_tool_findings records the check slot's tm findings (by Temperare) in the findings files, each for its path's
+record_tool_findings records the check slot's cctao findings (by cctao) in the findings files, each for its path's
 fix_forward_owner, a security finding open and raised through security_fix_forward, any other error finding refused, a rule that covers nothing open as a
 rule-file row, so findings-count counts them with the reviewers'. The
-tool-check command (cmd_tool_check), the command a team's ZONE_CHECK_CMD can call for the check slot, runs tm at the
-git top (tm_check_run), or, when [land] check_command is set, that argv with {base} replaced by tool_check_base's
+tool-check command (cmd_tool_check), the command a team's ZONE_CHECK_CMD can call for the check slot, runs cctao at the
+git top (cctao_check_run), or, when [land] check_command is set, that argv with {base} replaced by tool_check_base's
 commit, at the top with no paths (check_command_run), and hands a report of exit 1, 4 or 6 to record_tool_findings
-under tool_check_key's key. The rule file is [land] check_rules (default tao.toml), and tm's --base is
+under tool_check_key's key. The rule file is [land] check_rules (default tao.toml), and cctao's --base is
 tool_check_base's commit; with check_command, check_rules is only the rule file named in the record and on
 covers_nothing lines. Before it runs, the [land] root_files the top lacks (missing_root_files, which zit_passes
-shares) are printed, and under tm a rule file missing at the top means the check could not run. The findings
+shares) are printed, and under cctao a rule file missing at the top means the check could not run. The findings
 command's listing helpers (findings_key, filtered_findings, print_findings, finding_line) serve v5.4 and v5.5
 alike: bind runs for every team, and findings_key resolves a published change only under [land] v55. findings-count
 (cmd_findings_count, finding_counts) counts every finding and sent-back round by kind, Reason: and raiser, under

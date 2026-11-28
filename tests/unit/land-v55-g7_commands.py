@@ -52,7 +52,7 @@ def team_with_check(value=None):
         ["a=crates/a", "b=crates/b"], "make check",
         "warning: `x` generated 3 warnings\ncrates/a/src/y.rs:7 Reason: rule what (quality)\ntool-check: REFUSED\n",
         {"G7 check: fails in crates/a (a)"},
-        ["sh", "-c", 'make check "$@"', "zone-check", "crates/a", "crates/b"], ".", 1, id="tm-after-warnings"),
+        ["sh", "-c", 'make check "$@"', "zone-check", "crates/a", "crates/b"], ".", 1, id="cctao-after-warnings"),
     pytest.param(
         ["a=crates/a", "b=crates/a", "c=crates/c"], "make check", "error: x\n --> crates/a/src/x.rs:1:1\n",
         {"G7 check: fails in crates/a (a, b)"},
@@ -73,7 +73,7 @@ def team_with_check(value=None):
         ["sh", "-c", 'make check "$@"', "zone-check", "crates/a", "crates/b"], ".", 1, id="batch-unreached-place"),
     pytest.param(
         ["a=crates/a", "b=crates/b"], "make check",
-        "tool-check: REFUSED: the check could not run: tm exited 2\n",
+        "tool-check: REFUSED: the check could not run: cctao exited 2\n",
         {"G7 check: the failure names no reached folder: it is the batch's (a, b)"},
         ["sh", "-c", 'make check "$@"', "zone-check", "crates/a", "crates/b"], ".", 2,
         id="could-not-run"),

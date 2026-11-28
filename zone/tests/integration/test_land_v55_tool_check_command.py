@@ -33,13 +33,13 @@ def test_tool_check_command(tmp_path, monkeypatch, capsys, mr_sandbox, case, cod
     _, _, _, make_repo = mr_sandbox
     repo = make_repo("Test", ["pkg"], [])
     monkeypatch.setenv("HOME", str(tmp_path))
-    tm_dir = tmp_path / "bin"
-    tm_dir.mkdir()
-    tm_marker = tmp_path / "tm-ran"
-    tm = tm_dir / "tm"
-    tm.write_text(f'#!/bin/sh\ntouch "{tm_marker}"\nprintf \'%s\\n\' \'{{"exit":0,"findings":[]}}\'\n')
-    tm.chmod(0o755)
-    monkeypatch.setenv("PATH", f"{tm_dir}:/usr/bin:/bin")
+    cctao_dir = tmp_path / "bin"
+    cctao_dir.mkdir()
+    cctao_marker = tmp_path / "cctao-ran"
+    cctao = cctao_dir / "cctao"
+    cctao.write_text(f'#!/bin/sh\ntouch "{cctao_marker}"\nprintf \'%s\\n\' \'{{"exit":0,"findings":[]}}\'\n')
+    cctao.chmod(0o755)
+    monkeypatch.setenv("PATH", f"{cctao_dir}:/usr/bin:/bin")
     manifest = tmp_path / "land-team.toml"
     manifest.write_text(f'repo = {json.dumps(str(repo))}\nworktree_root = {json.dumps(str(tmp_path / "team"))}\n'
                         '[[lanes]]\nname = "pkg"\npath = "pkg"\n[land]\nv55 = true\n')
@@ -82,7 +82,7 @@ sys.exit({code})
         cl.cmd_tool_check(team, SimpleNamespace(wo="W", paths=["pkg/ignored.py"]))
     output = capsys.readouterr().out
     assert exc.value.code == expected
-    assert not tm_marker.exists(), "tm ran instead of the configured check_command"
+    assert not cctao_marker.exists(), "cctao ran instead of the configured check_command"
     if case in ("empty", "string", "mixed", "dict"):
         assert output.splitlines()[-1].startswith("tool-check: REFUSED: the check could not run: ")
         assert "[land] check_command" in output.splitlines()[-1]

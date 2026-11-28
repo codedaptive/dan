@@ -40,10 +40,11 @@ def cmd_set(team, a):
 
 def _squashed(team: Team, members: list[dict]) -> dict[str, str]:
     """{zone: change_id} of each member zone whose S-2 squash record names a change: the zone's last squash, whether
-    still out or already in base (squash_out answers None once a batch has moved base)."""
-    recorded = {member["zone"]: host.codeteam_jj._recorded(host.codeteam_jj._zone_file(
-        team.repo, host.codeteam_jj.SQUASH_PREFIX, f"zone/{member['zone']}")) for member in members}
-    return {zone: change for zone, change in recorded.items() if change}
+    still out or already in base (squash_out answers None once a batch has moved base). A withdrawn squash clears its
+    S-2 record, so its zone has no entry here."""
+    recorded = {member["zone"]: host.codeteam_jj.squash_recorded(team.repo, f"zone/{member['zone']}")
+                for member in members}
+    return {zone: change for zone, change in recorded.items() if change is not None}
 
 
 def _restamp(team: Team, name: str, zones: set[str]) -> None:

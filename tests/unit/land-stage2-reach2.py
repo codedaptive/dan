@@ -28,56 +28,56 @@ def test_glob_test_owner_excludes_other_scopes():
 
 
 def test_tied_test_owner_reaches_every_tied_zone():
-    tm = team()
-    tm.zones["caller"].append("tests/unit/land-*.py")
+    the_team = team()
+    the_team.zones["caller"].append("tests/unit/land-*.py")
     zt = SimpleNamespace(scope_dirs=lambda tree, root, depth: ["tests/unit", root])
     with patch.object(cl, "zone_tool", return_value=zt), patch.object(Path, "exists", return_value=True):
-        assert cl.reach(tm, "/tree", ["tests/unit/land-x.py"]) == ["caller", "owner"]
+        assert cl.reach(the_team, "/tree", ["tests/unit/land-x.py"]) == ["caller", "owner"]
 
 
 def test_test_owner_still_reaches_contract_consumer():
-    tm = team()
-    tm.cfg["contracts"] = {"tests/unit/land-x.py": ["caller"]}
+    the_team = team()
+    the_team.cfg["contracts"] = {"tests/unit/land-x.py": ["caller"]}
     zt = SimpleNamespace(scope_dirs=lambda tree, root, depth: ["tests/unit", root])
     with patch.object(cl, "zone_tool", return_value=zt), patch.object(Path, "exists", return_value=True):
-        assert cl.reach(tm, "/tree", ["tests/unit/land-x.py"]) == ["caller", "owner"]
+        assert cl.reach(the_team, "/tree", ["tests/unit/land-x.py"]) == ["caller", "owner"]
 
 
 def test_test_folders_narrows_both_groups_and_adds_rust():
-    tm = team()
-    tm.zones["owner"] = ["kit", "unrelated"]
+    the_team = team()
+    the_team.zones["owner"] = ["kit", "unrelated"]
     scopes = {"kit": ["kit!rust"], "kit/rust": ["kit/rust"], "unrelated": ["unrelated"]}
     zt = SimpleNamespace(scope_dirs=lambda tree, root, depth: scopes[root])
     with patch.object(cl, "test_folder", return_value=True), patch.object(cl, "zone_tool", return_value=zt), \
             patch.object(cl, "_kit_crates", side_effect=lambda tree, root: ["kit/rust"] if root == "kit" else []):
         for group in ("unit", "integration"):
-            assert cl.test_folders(tm, "/tree", "owner", group, ["kit/rust/src/lib.rs"]) == ["kit/rust"], group
+            assert cl.test_folders(the_team, "/tree", "owner", group, ["kit/rust/src/lib.rs"]) == ["kit/rust"], group
 
 
 def test_test_folders_dependency_document_reaches_no_dependent_root():
     """D509 (Orc-Moot #4458): kit/AGENTS.md is kit's, not app's, though app depends on kit; kit's code still is."""
-    tm = team()
-    tm.zones["owner"] = ["app"]
+    the_team = team()
+    the_team.zones["owner"] = ["app"]
     zt = SimpleNamespace(scope_dirs=lambda tree, root, depth: ["app", "kit", "scripts"])
     packages = {"/tree/app/Package.swift", "/tree/kit/Package.swift"}
     with patch.object(cl, "test_folder", return_value=True), patch.object(cl, "zone_tool", return_value=zt), \
             patch.object(cl, "_kit_crates", return_value=[]), \
             patch.object(Path, "is_file", lambda self: str(self) in packages):
-        assert cl.test_folders(tm, "/tree", "owner", "unit", ["kit/AGENTS.md"]) == []
-        assert cl.test_folders(tm, "/tree", "owner", "integration", ["kit/Sources/Kit/a.swift"]) == ["app"]
-        assert cl.test_folders(tm, "/tree", "owner", "unit", ["app/AGENTS.md", "kit/AGENTS.md"]) == ["app"]
-        assert cl.test_folders(tm, "/tree", "owner", "unit", ["scripts/README.md"]) == ["app"]
+        assert cl.test_folders(the_team, "/tree", "owner", "unit", ["kit/AGENTS.md"]) == []
+        assert cl.test_folders(the_team, "/tree", "owner", "integration", ["kit/Sources/Kit/a.swift"]) == ["app"]
+        assert cl.test_folders(the_team, "/tree", "owner", "unit", ["app/AGENTS.md", "kit/AGENTS.md"]) == ["app"]
+        assert cl.test_folders(the_team, "/tree", "owner", "unit", ["scripts/README.md"]) == ["app"]
 
 
 def test_test_folders_empty_files_unchanged():
-    tm = team()
-    tm.zones["owner"] = ["kit", "unrelated"]
+    the_team = team()
+    the_team.zones["owner"] = ["kit", "unrelated"]
     with patch.object(cl, "test_folder", return_value=True):
-        assert cl.test_folders(tm, "/tree", "owner", "unit", []) == ["kit", "unrelated"]
+        assert cl.test_folders(the_team, "/tree", "owner", "unit", []) == ["kit", "unrelated"]
 
 
 def integration_steps(selector, recheck):
-    tm = team(selector)
+    the_team = team(selector)
     files = ["src/lib.rs"]
     zones = ["owner", "caller"]
     rec = {"tree": "/tree", "files": files}
@@ -91,8 +91,8 @@ def integration_steps(selector, recheck):
             patch.object(cl, "test_folders", side_effect=lambda team, tree, zone, group, files: [zone + "/tests"]), \
             patch.object(cl, "rit_roots", side_effect=lambda tree, roots, selector: roots, create=True):
         if recheck:
-            return cl.recheck_steps(tm, Path("/tree"), zones, files)[1]
-        cl.check_integration(tm, rec, False)
+            return cl.recheck_steps(the_team, Path("/tree"), zones, files)[1]
+        cl.check_integration(the_team, rec, False)
         return batches[-1][1]
 
 
@@ -120,7 +120,7 @@ def test_recheck_selector_steps():
 
 
 def test_selector_without_files_keeps_every_zit():
-    tm = team("rit_")
+    the_team = team("rit_")
     with patch.object(cl, "compile_steps", return_value=[]), \
             patch.object(cl, "repo_integration_steps", return_value=[]), \
             patch.object(cl, "zone_tests", side_effect=lambda team, tree, zone, cls, group, files: [
@@ -128,7 +128,7 @@ def test_selector_without_files_keeps_every_zit():
             patch.object(cl, "lane_rec", return_value={}), \
             patch.object(cl, "test_folders", side_effect=lambda team, tree, zone, group, files: [zone + "/tests"]), \
             patch.object(cl, "rit_roots", side_effect=lambda tree, roots, selector: roots):
-        _, steps = cl.recheck_steps(tm, Path("/tree"), ["A", "B"], [])
+        _, steps = cl.recheck_steps(the_team, Path("/tree"), ["A", "B"], [])
     assert [name for name, _ in steps] == ["tests A (A/tests)", "tests B (B/tests)"]
 
 

@@ -1,4 +1,4 @@
-"""tool_check_base: the commit the tool-check command passes as tm check's --base or as [land] check_command's {base},
+"""tool_check_base: the commit the tool-check command passes as cctao check's --base or as [land] check_command's {base},
 so only findings on lines added since it refuse."""
 from __future__ import annotations
 

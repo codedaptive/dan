@@ -33,7 +33,7 @@ def g7_check_folders_repo(tmp_path, zones, slot):
 
 
 def tool_check_base_repo(tmp_path, version, old_finding, custom_rules):
-    """A request worktree with a quality rule, an old or added finding, and an isolated tm environment."""
+    """A request worktree with a quality rule, an old or added finding, and an isolated cctao environment."""
     repo = tmp_path / "repo"
     repo.mkdir()
     tools = repo / "tools"
@@ -68,6 +68,6 @@ def tool_check_base_repo(tmp_path, version, old_finding, custom_rules):
     home = tmp_path / "home"
     home.mkdir()
     env = environment(home)
-    tm = shutil.which("tm") or str(Path.home() / ".local" / "bin" / "tm")
-    env["PATH"] = str(Path(tm).parent) + os.pathsep + env.get("PATH", os.defpath)
+    cctao = shutil.which("cctao") or str(Path.home() / ".local" / "bin" / "cctao")
+    env["PATH"] = str(Path(cctao).parent) + os.pathsep + env.get("PATH", os.defpath)
     return tree, manifest, env

@@ -55,7 +55,7 @@ FILES = (
     # the --fixes ids land and wo-tag take
     "check_fix_ids",
     # the check slot's tool check (S-54, S-55)
-    "cmd_tool_check", "print_tool_findings", "tm_check_run", "check_command_run", "tool_check_key", "tool_check_base", "json_or_none", "report_at_top",
+    "cmd_tool_check", "print_tool_findings", "cctao_check_run", "check_command_run", "tool_check_key", "tool_check_base", "json_or_none", "report_at_top",
     # findings listing (v5.4 and v5.5)
     "findings_key", "filtered_findings", "print_findings", "finding_line", "finding_counts", "cmd_findings_count",
     # guarded positions (S-1), and keep-sync, which moves none of them

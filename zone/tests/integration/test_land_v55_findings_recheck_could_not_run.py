@@ -23,7 +23,7 @@ def recheck(tmp_path, monkeypatch, request):
     (repo / "step.sh").write_text(
         '#!/bin/sh\n'
         'case "$(cat "src/$1/mode")" in\n'
-        '  refusal) echo "tool-check: REFUSED: the check could not run: tm is not on PATH"; exit 1 ;;\n'
+        '  refusal) echo "tool-check: REFUSED: the check could not run: cctao is not on PATH"; exit 1 ;;\n'
         '  real) echo "FAILED test_b"; exit 1 ;;\n'
         '  pass) echo pass ;;\n'
         'esac\n'
@@ -75,7 +75,7 @@ def test_recheck_one_could_not_run(recheck, existing, expected):
     M = rows[-1]["M"]
     if existing:
         cl.save_findings(team, "existing", [{"id": "existing#1", "state": "open", "by": "recheck",
-                    "kind": "test", "test": "compile batch (the check could not run: tm is not on PATH)",
+                    "kind": "test", "test": "compile batch (the check could not run: cctao is not on PATH)",
                     "Ms": ["old"]}])
     result = cl.recheck_one(team, rows)
     findings = list(cl.all_findings(team))
@@ -85,13 +85,13 @@ def test_recheck_one_could_not_run(recheck, existing, expected):
         finding = findings[0]
         assert finding["zone"] == "orc"
         assert finding["state"] == "open" and finding["kind"] == "test"
-        assert "the check could not run: tm is not on PATH" in finding["test"]
-        assert "the check could not run: tm is not on PATH" in finding["where"]
+        assert "the check could not run: cctao is not on PATH" in finding["test"]
+        assert "the check could not run: cctao is not on PATH" in finding["where"]
         assert finding["Ms"] == [M]
         team.notify.assert_called_once()
         recipient, kind, text = team.notify.call_args.args
         assert recipient == "Orchestrator" and kind == "REQUEST"
-        assert text.startswith("FIX-FORWARD ") and "tm is not on PATH" in text
+        assert text.startswith("FIX-FORWARD ") and "cctao is not on PATH" in text
         assert "--fixes" not in text and "Route as a work order" not in text
     elif expected == "mixed":
         [batch] = [finding for finding in findings if finding["id"] == "existing#1"]
@@ -113,10 +113,10 @@ def test_apply_recheck_findings_passing_marker_closes_batch(recheck):
     cl, team, rows = recheck
     M = rows[-1]["M"]
     cl.save_findings(team, "existing", [{"id": "existing#1", "state": "open", "by": "recheck", "kind": "test",
-                                         "test": "compile batch (the check could not run: tm is not on PATH)",
+                                         "test": "compile batch (the check could not run: cctao is not on PATH)",
                                          "Ms": ["old"]}])
     tests = [{"name": "tests a (src/a)", "result": "pass",
-              "tail": ["expected refusal", "tool-check: REFUSED: the check could not run: tm is not on PATH"]},
+              "tail": ["expected refusal", "tool-check: REFUSED: the check could not run: cctao is not on PATH"]},
              {"name": "tests b (src/b)", "result": "pass"}]
     cl.apply_recheck_findings(team, {"M": M}, lambda test: ({"wo": "a"}, {"wo": "a", "zone": "a"}), tests, "now")
     [batch] = list(cl.all_findings(team))
