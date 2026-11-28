@@ -10,7 +10,7 @@ pytestmark = pytest.mark.skipif(os.environ.get("CODETEAM_TEST_GROUP", "unit") !=
 @pytest.mark.parametrize(
     "tool_module,expected,check_checkout",
     [
-        pytest.param("not-installed", "  INFO tm 0.3.0 is behind v0.10.0", False, id="behind-tm"),
+        pytest.param("not-installed", "  INFO cctao 0.3.0 is behind v0.10.0", False, id="behind-cctao"),
         pytest.param("not-installed", "  PASS mr 0.2.0 is current (v0.2.0)", False, id="current-mr"),
         pytest.param("not-installed", "  INFO ccjin not installed (not on PATH nor in {local_bin})", False, id="not-installed-ccjin"),
         pytest.param("local-bin", "  PASS ccjin 0.1.0 is current (v0.1.0)", False, id="local-bin-ccjin"),
@@ -29,7 +29,7 @@ def test_tool_versions(tool_module, capsys, expected, check_checkout):
     lines = capsys.readouterr().out.splitlines()
     assert module.bad == 0
     assert len(lines) == 5
-    assert {line.split(maxsplit=2)[1] for line in lines[1:]} == {"ts", "tm", "mr", "ccjin"}
+    assert {line.split(maxsplit=2)[1] for line in lines[1:]} == {"ts", "cctao", "mr", "ccjin"}
     assert not marker.exists()
     assert lines.count(expected.format(local_bin=local_bin)) == 1
     if check_checkout:

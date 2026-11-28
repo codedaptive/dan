@@ -36,7 +36,7 @@ def tool_environment(tmp_path_factory):
     git = shutil.which("git")
     for team, tags in {
         "tessera": ("keep/v54/x", "keep/v54/y"),
-        "temperare": ("v0.2.0", "v0.3.0", "v0.10.0"),
+        "tao": ("v0.2.0", "v0.3.0", "v0.10.0"),
         "mortar": ("v0.1.0", "v0.2.0"),
         "jin": ("v0.1.0",),
         "decoy-mortar": ("v9.9.9",),
@@ -61,7 +61,7 @@ def tool_environment(tmp_path_factory):
         tools.mkdir()
         (tools / "git").symlink_to(git)
         versions = {
-            "tm": "temperare 0.3.0 (unknown)",
+            "cctao": "cctao 0.3.0 (unknown)",
             "mr": "mortar 0.2.0 unknown",
             "ts": "0.1.0 (df520cedd765)",
         }

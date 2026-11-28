@@ -2,9 +2,9 @@
 """codeteam-check-team <team> [<team>...]: check a team's setup against docs/new-team.md, read-only.
 
 Prints one line per check, PASS / FIX / INFO, and exits 1 if anything needs fixing. It ends with a machine-wide
-INFO / PASS report of the fleet tools' versions (ts, tm, mr, ccjin). It changes nothing and never writes into a product
-repo. Written 2026-11-05 after tessera's setup missed the build settings, a clean target, the whole-zone test rows and
-more; run it before unhalting a new team, and after any change to the harness.
+INFO / PASS report of the fleet tools' versions (ts, cctao, mr, ccjin). It changes nothing and never writes into a
+product repo. Written 2026-11-05 after tessera's setup missed the build settings, a clean target, the whole-zone test
+rows and more; run it before unhalting a new team, and after any change to the harness.
 """
 import importlib.util
 import json
