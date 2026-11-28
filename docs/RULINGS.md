@@ -1,6 +1,6 @@
 # Rulings
 
-History only; decisions live in MOOT since 2026-11-16 (creator #3938). Nothing new is written here.
+Frozen 2026-11-28, history only: nothing is added or amended, and nothing here is cited for what to build. The specs under `docs/design/` answer every question, and `docs/adr/` records why and when they changed (Bob, 2026-11-28; product.md "The spec, and ADRs").
 
 **Reading these rulings under branch flow v5 (added 2026-11-08; R-18, R-19).** Rulings R-1 to R-17 were written for
 the v2 flow. Under R-18, v5 wins wherever they conflict (`docs/design/SPEC-branch-flow-v5.md`; as built,

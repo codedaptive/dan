@@ -53,9 +53,42 @@ We rebuild each design in our own code. Nothing is copied.
 - **When the check fails.** A mismatch, a missing token or a lock now held by someone else sends no signal. The tool
   writes `unknown owner: <pid>` in its record, and leaves the process alone. It never stops a process on its PID
   alone, because a stale PID may belong to another process by then (Gortex `docs/daemon-shutdown.md`:65-67).
+- **Typing into a session's pane.** The same check guards the keys the harness types into a session, starting with
+  `/exit`. Before it types, runtime checks two things. The named tmux pane's process must be the recorded PID, or a
+  process in its process group. Its start time must match the recorded one. Otherwise nothing is typed and the record
+  says `unknown owner`. The `/compact` and resume sends take the same check later.
 - **Done when:** tests show that a PID reused by another process, so that the start time differs, is not signalled;
   that a matching process is signalled; and that a record with no birth token is refused, with `unknown owner` in the
   record.
+
+### How the loop applies it to herdr sessions
+1. **Reading identity.** `herdr agent get` gives the session's pane, and `herdr pane process-info` gives the pane's
+   `foreground_process_group_id`. That id is the claude PID, because the launch script execs claude. When it equals
+   the pane's `shell_pid`, the pane has no agent. The start time comes from libproc `proc_pidinfo`
+   (`PROC_PIDTBSDINFO`) and is kept as seconds and microseconds.
+2. **When identity is recorded.** Starting a session marks its record `identity_owed`.
+   - The first loop tick that sees the session running records its PID and start time, but only when that process
+     started at or after the record's `starting_at`.
+   - A process born before the start is never recorded.
+   - A session not yet seen stays owed for up to `START_GRACE_S` (120 s).
+3. **When it is checked.** Every stop, for every reason, checks identity before it sends any key, Esc included.
+   - That covers a halt's mid-turn `/exit` and the Enter that answers its "Exit and stop tasks" prompt.
+   - `confirm_exit` answers only a pending stop whose check has already passed.
+4. **When the check fails.** Nothing is sent, and `unknown owner: <pid>` goes to the record and the log.
+   `down --close` keeps the workspace if any of its stops was refused.
+5. **No lock.** Neither a session nor the herdr server holds a lock the loop records, so for these the check is the
+   PID and start time alone.
+6. **The herdr server's job.** `ensure_server` boots out only a launchd job that `launchctl print` shows with no PID,
+   and it prints the job again just before the bootout. A PID there then means `unknown owner: <pid>`, and no bootout.
+7. **Sessions started before this change.** A record from before it has `starting_at` and no identity. It is adopted
+   at a tick when its process started within `START_GRACE_S` after `starting_at`: the token is recorded, and the
+   adoption is logged once. A record outside the grace, or with no `starting_at`, stays `unknown owner` and is never
+   stopped.
+8. **Tests.** `v2/tests/test_scheduler_kill_by_identity.py` and `v2/tests/test_herdr_process_birth.py`, with the
+   integration marker. Loop owns only the files listed by name under `v2/tests/integration/`, so these sit in
+   `v2/tests/`.
+9. **Not chosen for reading identity:** `ps -o lstart`, `sysctl kinfo_proc`, the process name, the pane's
+   `shell_pid`, and psutil.
 
 ## 4. Tokens saved: agent sessions only
 - **The writers' rule.** Each tool keeps this rule (Gortex `internal/mcp/savings_retrieval.go`, `docs/savings.md`):

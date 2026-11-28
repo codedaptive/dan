@@ -59,6 +59,10 @@ and exits 2. What a gate names depends on the team's zones, in one of two forms.
 | **Folder zones:** each zone has a folder of its own (tensile) | One `jin.toml` per zone, in the zone's folder, with that zone's unit, zone and integration checks. The top one holds only the root's (the orc zone's) | as the team likes | `--level <level> <zone path>`. A sparse zone folder sees only its own zone's check file and the root's |
 | **Owns zones:** zones are `owns` lists over one folder (codeteam-jj: every lane at `path = "."`) | One `jin.toml` at the top, with every zone's checks | as the team likes; each id is unique | the ids the lane lists for that level in the manifest (below), named in full: `ccjin run <id> <id> …`. Never a path: with every zone at `.`, any path selects every zone's checks |
 
+The form is a lane's, not a team's: one team can hold both. In a team with folder zones, a lane cut by folder paths
+over a shared path (mortar's `gitio`) is an owns zone. Its checks sit in the top `jin.toml`, and it is named by the
+ids its manifest lists, while the team's folder zones are named by path.
+
 Sources: map note P, both forms; Designer-Tensile's `ledger/reports/M3-starter-check-files.md` §2.
 
 **An owns zone's check lists.** A zone and level can hold more than one check: the starter has `typecheck`,
@@ -111,6 +115,11 @@ by whole runs.
   (v5.5 §17 step 4).
 - **What runs:** `ccjin run <the zone's zone checks>`: `--level zone <zone path>` for a folder zone, the lane's `zone`
   ids for an owns zone.
+- **A zone with no zone check:** G4 records `no zone tests` only when the zone has no check id at level `zone`. It
+  then does not call `ccjin`.
+- **Exit 4 is not a pass:** `ccjin` exit 4 means a selected check ran to its end and ran no test (SPEC-tensile :307,
+  verdict `no tests` :288). G4 does not pass it, and exit 4 never proves (:245). A `--level` that selects no check is
+  exit 2 (:302).
 - **Receipts written in:** the ZWT's working copy.
 - **How they reach the published commit:** after the pass, and before the hold on G3 is lifted, the coordinator
   commits them on the zone as one receipts-only commit. All of it runs under the lock the run held (the zone's ZIT
@@ -256,7 +265,8 @@ and ride the commits (map row 12). The landing reads `ccjin proven` in their pla
 
 **Done when** (objective): landing asks `ccjin proven` of the tree it is about to publish; a run made in a request folder
 is not made again in the zone folder for the same code; and runs repeated on unchanged code are counted before and
-after the switch (`runs_made`, `runs_answered` in `--json`; map row 22).
+after the switch (`saved.runs_made` and `saved.runs_answered`, nested under `saved` in each `ccjin run --json`
+answer; map row 22; zone/docs/INTERFACE.md "Counting runs").
 
 ### 5.2 The test-runner seat goes
 
