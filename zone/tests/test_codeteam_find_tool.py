@@ -26,5 +26,5 @@ def test_find_tool(monkeypatch, hits, home_available, expected):
     else:
         monkeypatch.delenv("HOME", raising=False)
         monkeypatch.setattr("pwd.getpwuid", Mock(side_effect=KeyError))
-    monkeypatch.setattr("shutil.which", lambda name, path=None: hits.get(path) if name == "tm" else None)
-    assert find_tool("tm") == expected
+    monkeypatch.setattr("shutil.which", lambda name, path=None: hits.get(path) if name == "cctao" else None)
+    assert find_tool("cctao") == expected
