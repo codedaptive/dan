@@ -131,17 +131,17 @@ class SayTest(unittest.TestCase):
         pytest.param(None, None, "Orc-Codeteam", "Kong", "kong", None, id="unset-sends"),
         pytest.param("foo", None, "Nagatha", "Kong", None, "CODETEAM_SESSION=foo", id="unknown-session-refused"),
         pytest.param("kong", None, "codeteam", "Kong", "kong", None, id="codeteam-sends"),     # tools post as codeteam
-        # Another team's orc saying on this team's manifest is judged in its own team, where orc is Orc-Temperare.
-        pytest.param("orc", "/x/teams/temperare.toml", "Orc-Temperare", "Kong", "kong", None, id="other-team-sends"),
-        pytest.param("orc", "/x/teams/temperare.toml", "Kong", "Orc-Codeteam", None,
-                     "codeteam2 say /nonexistent/teams/codeteam.toml general Orc-Temperare NOTE Orc-Codeteam hello",
+        # Another team's orc saying on this team's manifest is judged in its own team, where orc is Orc-Other.
+        pytest.param("orc", "/x/teams/other.toml", "Orc-Other", "Kong", "kong", None, id="other-team-sends"),
+        pytest.param("orc", "/x/teams/other.toml", "Kong", "Orc-Codeteam", None,
+                     "codeteam2 say /nonexistent/teams/codeteam.toml general Orc-Other NOTE Orc-Codeteam hello",
                      id="other-team-mismatch-refused"),
     ],
 )
 def test_say_sender_is_session(session, manifest, sender, to, got, expect):
     team, rt = FakeTeam(), SimpleNamespace(store=FakeStore(), herdr=SimpleNamespace(notify=lambda *a: None))
-    orc = SimpleNamespace(key="orc", display="Orc-Temperare")
-    own, loaded = SimpleNamespace(session={"orc": orc, "Orc-Temperare": orc}.get), []   # loaded: manifests Team got
+    orc = SimpleNamespace(key="orc", display="Orc-Other")
+    own, loaded = SimpleNamespace(session={"orc": orc, "Orc-Other": orc}.get), []   # loaded: manifests Team got
     with say_env(session, manifest), \
             patch("codeteam2.sender_refusal.Team", lambda m: (loaded.append(m), own)[1]), \
             (pytest.raises(SystemExit) if expect else nullcontext()) as exc:
