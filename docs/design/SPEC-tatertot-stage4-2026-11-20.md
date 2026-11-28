@@ -87,7 +87,9 @@ them ("third FAIL: stop and return the findings to the coordinator").
     file:line, severity, owner (the zone), text and the work order it came from, and raises each to the
     orchestrator at once with one NOTE (severity, file:line, owner, work order): rule 12's raise does not wait for
     a publish that may never come. A request folder removed without being joined (`wo-retire`, `folder-remove`)
-    raises the NOTE the same way but holds nothing, since its code never lands. When the zone's next squash
+    raises the NOTE the same way but holds nothing, since nothing joins from it; where its code still lands
+    another way (carried into a later order, or a v5.4 order already landed), that NOTE is the finding's record
+    (rule 12; creator #20142, on Kong's Q2 via Orc #16455). When the zone's next squash
     publishes (`publish_landing`, beside `_close_fixes`), the landing tool files each held finding of that zone on
     the published change through `change_finding`'s security route: `findings/<change_id>.json`, then
     `security_fix_forward` (`bin/land_v55/security_fix_forward.py`), a fix-forward REQUEST to the zone's coordinator

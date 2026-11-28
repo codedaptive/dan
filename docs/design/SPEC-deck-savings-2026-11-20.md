@@ -24,8 +24,10 @@ folder, verb, output and baseline tokens). Your part, as one small milestone: a 
 and per day, labelled as an upper bound. Leave the line on in every team's sessions (the default)." (#6583)
 
 ## Source
-- The deck reads `~/.local/state/tessera/savings.jsonl`, `~/.local/state/temperare/savings.jsonl` and
-  `~/.local/state/mortar/savings.jsonl`, the files of ts, tm and mr, and labels each tool by its command (ts, tm, mr).
+- The deck reads `~/.local/state/tessera/savings.jsonl`, `~/.local/state/cctao/savings.jsonl` and
+  `~/.local/state/mortar/savings.jsonl`, the files of ts, cctao and mr, and labels each tool by its command (ts,
+  cctao, mr). The ruling's second tool is Code Chi Tao, `cctao`, since the Tao rename (SPEC-rename, "The state and
+  config folders"); the deck reads no folder under the old name.
   A missing file counts as no lines.
 - These are the paths the ruling names, under `~/.local/state`, not `$XDG_STATE_HOME`. If the tools ever write under
   `$XDG_STATE_HOME`, this file and the deck change together.
