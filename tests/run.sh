@@ -800,21 +800,21 @@ members = ["moot:lanes"]
 EOT
 printf '#!/bin/bash\nsleep 120\n' > $T/fakeclaude; chmod +x $T/fakeclaude
 export CODETEAM_WINDOWS=$T/windows.toml CODETEAM_TMUX_SOCKET=codeteam-test-$$ CODETEAM_NO_TERMINAL=1 CODETEAM_CLAUDE_BIN=$T/fakeclaude
-TM() { tmux -L codeteam-test-$$ "$@"; }
+TMX() { tmux -L codeteam-test-$$ "$@"; }
 $CT launch moot.toml orc Kong BKit --dry-run > tmux.out
 check "listed sessions go to their tmux group" "grep -q 'Orc-Moot: would launch.*in tmux T-Lead (Homebrew)' tmux.out && grep -q 'Coord-BKit: would launch.*in tmux T-Work (Novel)' tmux.out"
 $CT launch moot.toml orc Kong BKit >/dev/null; sleep 2
-check "leadership tabs share one tmux session" "[ \"\$(TM list-windows -t =T-Lead -F '#W' | sort | tr '\n' ' ')\" = 'Kong Orc-Moot ' ]"
-check "lane tab in the workers session" "[ \"\$(TM list-windows -t =T-Work -F '#W' | tr '\n' ' ')\" = 'Coord-BKit ' ]"
+check "leadership tabs share one tmux session" "[ \"\$(TMX list-windows -t =T-Lead -F '#W' | sort | tr '\n' ' ')\" = 'Kong Orc-Moot ' ]"
+check "lane tab in the workers session" "[ \"\$(TMX list-windows -t =T-Work -F '#W' | tr '\n' ' ')\" = 'Coord-BKit ' ]"
 KSID=$(python3 -c "import json;print(json.load(open('$R/team/sessions.json'))['Kong']['id'])")
 check "the session runs inside its tab" "pgrep -f $KSID >/dev/null"
-check "mouse selection copies to the clipboard" "TM list-keys -T copy-mode | grep -q 'MouseDragEnd1Pane.*pbcopy'"
+check "mouse selection copies to the clipboard" "TMX list-keys -T copy-mode | grep -q 'MouseDragEnd1Pane.*pbcopy'"
 $CT say moot.toml Kong Orc-Moot REQUEST Kong "nudge me" >/dev/null
 # nudge is retired (typed lines landed in the user's own typing); sessions run no watcher (decision 101); messages arrive as [codeteam] prompts when a turn ends.
-check "nudge types nothing into a session's tab" "[ -z \"\$($CT nudge moot.toml)\" ] && sleep 1 && ! TM capture-pane -p -t =T-Lead:Kong | grep -q 'Messages waiting'"
+check "nudge types nothing into a session's tab" "[ -z \"\$($CT nudge moot.toml)\" ] && sleep 1 && ! TMX capture-pane -p -t =T-Lead:Kong | grep -q 'Messages waiting'"
 check "roles tell sessions to end their turn" "grep -q 'end your turn' $R/team/roles/AKit.md && grep -q 'end your turn' $R/team/roles/Kong.md && ! grep -q 'Start your watch' $R/team/roles/orc.md"
 check "a running session is not launched twice" "$CT launch moot.toml Kong | grep -q 'already running'"
-TM kill-server 2>/dev/null; export CODETEAM_WINDOWS=$T/no-windows.toml; unset CODETEAM_TMUX_SOCKET CODETEAM_NO_TERMINAL CODETEAM_CLAUDE_BIN
+TMX kill-server 2>/dev/null; export CODETEAM_WINDOWS=$T/no-windows.toml; unset CODETEAM_TMUX_SOCKET CODETEAM_NO_TERMINAL CODETEAM_CLAUDE_BIN
 fi
 
 echo "== push needs a test record (TF1)"
