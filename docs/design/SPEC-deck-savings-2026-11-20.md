@@ -41,10 +41,14 @@ and per day, labelled as an upper bound. Leave the line on in every team's sessi
   | `verb` | the tool's verb for the answer |
   | `output_tokens` | the answer's tokens, an integer |
   | `baseline_tokens` | the tool's estimate of what the answer would have cost without it, an integer |
+  | `session` | the `CODETEAM_SESSION` value of the agent session that called, a non-empty string |
 
-- The deck reads `time`, `folder`, `output_tokens` and `baseline_tokens`. A line it cannot read, that lacks one of
-  those four, whose `time` or token values are not of the shape above, or whose `folder` is not a string holding an
-  absolute path, is skipped. Other keys are ignored. "An integer" is a whole JSON number, so `1500.0` makes a line bad;
+- The writers count as SPEC-gortex-additions-2026-11-28 item 4 says: a file once per session, at most 8 files a call,
+  and no line when `CODETEAM_SESSION` is unset (Bob via Bob-chat-session #20378).
+- The deck reads `time`, `folder`, `output_tokens`, `baseline_tokens` and `session`. A line it cannot read, that lacks
+  one of those five, whose `time` or token values are not of the shape above, whose `folder` is not a string holding
+  an absolute path, or whose `session` is not a non-empty string, is skipped; so lines written before the writers
+  took the rule are left out of every total. Other keys are ignored. "An integer" is a whole JSON number, so `1500.0` makes a line bad;
   "in UTC" is an offset of zero, written `Z` or `+00:00`.
 - A line's saving is its baseline tokens less its output tokens, as written: the deck adds no estimate of its own and
   does not clamp a negative saving to zero.

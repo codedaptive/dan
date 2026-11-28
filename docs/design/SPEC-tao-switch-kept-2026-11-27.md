@@ -34,4 +34,4 @@ is a search, not a check anyone adds.
   "Not chosen").
 - Findings recorded before the switch keep `Temperare` as their `by`; nothing reads the old name, and the first `cctao`
   tool-check writes one new row per finding still open from Temperare (Kong sev 2 on tao-program-land, accepted by
-  Orc-Codeteam-jj #20178). Rewriting the old rows is not chosen.
+  Orc-Codeteam-jj #20236). Rewriting the old rows is not chosen.
