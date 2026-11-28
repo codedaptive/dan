@@ -4,7 +4,7 @@ import time
 
 from codeteam_jj_widen_request import jj_widen_request
 from zone_tool.answer_from_record import answer_from_record
-from zone_tool.cmd_test_run import cmd_test
+from zone_tool.cmd_test_run import REFUSED, cmd_test
 from zone_tool.code_hash import code_hash
 from zone_tool.enqueue import enqueue
 from zone_tool.ensure_runner import ensure_runner
@@ -19,12 +19,9 @@ from zone_tool.record_hit import record_hit
 from zone_tool.record_path import record_path
 from zone_tool.run_fallback import run_fallback
 from zone_tool.snapshot import snapshot
+from zone_tool.stale_folder import stale_folder
 from zone_tool.top import top
 from zone_tool.wait_job import wait_job
-
-
-# The exit code of a run the test guards refuse (guard_run.py says what they are).
-REFUSED = 5
 
 
 def _guard_refusal(root, key, tree_hash, joined):
@@ -55,8 +52,11 @@ def cmd_job_submit(args):
     it; a job claimed to run here still runs to completion), without --wait a QUEUED line and the ticket are
     printed and the job stays queued.
     A record that answers --cached or --single is printed as `zone-tool test` prints it, with no job.
-    Inside a running job (CODETEAM_BUILDQ_TICKET, also set by a fallback run here) the test just runs here. Otherwise a jj request folder is
-    widened first (jj_widen_request), so the record and the run see the widened tree.
+    Inside a running job (CODETEAM_BUILDQ_TICKET, also set by a fallback run here) the test just runs here. Otherwise a stale jj
+    folder (stale_folder) prints its refusal and exits 5 (REFUSED) first: nothing is widened, no record answers and
+    nothing is queued, with or without --cached, --single and --wait (under the team's auto-update-stale the widen's
+    sparse change would update a stale folder, leaving an edit jj has not seen only in a divergent commit). Else a jj
+    request folder is widened (jj_widen_request), so the record and the run see the widened tree.
     --timeout S and --timeout=S pass through unchanged and have no effect since v5.2.
     Exits 5 (REFUSED) on any guard refusal. A damaged or unreadable guard file is one too: the refusal names the file
     and leaves it unchanged; when the file is found damaged at submit, no check runs."""
@@ -66,6 +66,9 @@ def cmd_job_submit(args):
     if os.environ.get("CODETEAM_BUILDQ_TICKET"):
         return cmd_test(test_args)
     root = top()
+    if stale := stale_folder(root, os.environ):
+        print(stale, flush=True)
+        return REFUSED
     # A v5.5 request folder cut under an older manifest gains new root_files and deps entries here
     # (codeteam-land folder-widen), before its tests run.
     jj_widen_request(root, os.environ)

@@ -1165,6 +1165,22 @@ untracked files included) is a placeholder (`.gitkeep`, `.keep`, `.DS_Store`), a
 `Package.swift`, `pyproject.toml`, `setup.py`, `package.json`) lies at any depth; a folder with no files counts. A
 placeholder folder inside a package runs as usual, under that package's group gate.
 
+A stale jj folder is refused before any record answers and before the command runs (`zone/zone_tool/stale_folder.py`
+`stale_folder`): a join, a zone move or a partner's change made from another folder can move the folder's `@` while
+its files on disk and git's HEAD and index stay, so a record or a run would see the old files. The check reads, with
+the team jj config, a 30 s bound and `--ignore-working-copy` on every call (no snapshot, no update), the operation in
+the `Current operation: OperationId("<hex>")` line of `jj debug working-copy`, then `@`'s `commit_id` at that
+operation (`--at-op`) and now; the folder is stale when the two differ, whichever parent of a merge moved. It prints
+`zone-test: REFUSED: this jj folder is stale: ...` with both commits (12 hex), says to save any edit made since the
+folder's last jj command and then run `jj workspace update-stale` in it, and exits 5; no record is written. The check
+is folder-wide: while the folder is stale every run and record in it is refused, not only those whose files the move
+changed. `stale_folder`'s own jj reads use `--ignore-working-copy`, and `job submit` refuses before its widen, so
+neither updates the folder under the team jj config's `snapshot.auto-update-stale`. A jj command that loads the
+working copy does: `zone-tool check`'s widen can run `jj sparse set` (with no stale refusal), which updates a stale
+folder and puts an edit jj has not yet seen in a divergent commit, as `jj workspace update-stale` does. It runs under the landing
+gate (`CODETEAM_LANDING=1`) too, is skipped for a root with no `.jj`, and fails open (the run goes ahead) when no team jj config is found, jj
+fails, times out or cannot start, the line does not parse, or that operation cannot be read (garbage-collected).
+
 `--timeout N` and `--timeout=N` are accepted and ignored, with no effect since v5.2. There is no absolute runtime
 limit. The hang rule requires both no output line for at least the whole window and CPU used by the root and
 its descendants below the CPU threshold over that trailing window. HUNG takes precedence over an out-of-space
@@ -1444,7 +1460,8 @@ decision is seen at the next (one tick later).
   with its ticket; a submit racing an identical one may write its own job (tree_busy serializes the two, and
   `--single` answers the second from the first's record). A test-guard refusal exits 5 whether or not `--wait` is given,
   with REFUSED on stdout and nothing queued; for a damaged or unreadable guard file the refusal names the file, which is
-  left unchanged, and no check runs. `--wait S` then waits like `job wait`: exit 0 when the test
+  left unchanged, and no check runs. A stale jj folder (`stale_folder`, under `zone-tool test` above) exits 5 the same
+  way, before the widen and before any record answers: REFUSED on stdout and nothing queued. `--wait S` then waits like `job wait`: exit 0 when the test
   passed, 1 when it ran and did not (never 3 or
   4), 4 still waiting (last line `WAITING: zone-tool job wait <ticket>`), 3 broken; `--wait 0` waits with no limit.
   Inside a running job (`CODETEAM_BUILDQ_TICKET` set, also a fallback run here, which sets it to its ticket for the run) it runs `zone-tool test` in-process, with no job file. Otherwise

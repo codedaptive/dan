@@ -52,6 +52,12 @@ the sparse paths, in a folder land's request record names as a landing-set membe
 on a set member's clean merge does not make the run unclean. Rows with a tracked
 `.test-record*` file, at the root or in a subfolder of the sparse paths, show that the file's change does not make the
 run unclean, while an edit to a tracked source file beside it still does.
+`zone/zone_tool/tests/integration/test_zone_tool_stale_folder.py` runs the real `bin/zone-tool` and jj in a scratch jj
+workspace. After a merge made from another workspace, `zone-tool test --cached` (the merged-in row), the same under
+`CODETEAM_LANDING=1` (the landing-gate row) and `job submit --cached` (the job-submit row) exit 5 with REFUSED and the
+moved-to commit on stdout and leave the record as it was; after a change to the merge's partner side alone (git HEAD
+unchanged), `zone-tool test --cached` does the same (the partner-side row). An unmoved folder still answers from its
+record, and after `jj workspace update-stale` the run goes ahead.
 `bin/buildq/runner/tests/test_buildq_hang.py` checks the run-job backstop's doubled window, busy CPU, log growth, unknown samples,
 fresh watches after restart, slot jobs never being killed and spawn not adding a time limit, using fake CPU samples
 and signals with no real clock waits.

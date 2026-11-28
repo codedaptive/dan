@@ -30,6 +30,7 @@ from zone_tool.placeholder_only import placeholder_only
 from zone_tool.record_hit import record_hit
 from zone_tool.record_path import record_path
 from zone_tool.run_group import test_group
+from zone_tool.stale_folder import stale_folder
 from zone_tool.top import top
 from zone_tool.wait_for_lock import wait_for_lock
 from zone_tool.write_run_record import write_run_record
@@ -46,6 +47,9 @@ PACKAGE_FAULT_RE = _re.compile(_re.escape("could not resolve package dependencie
 # And xcodebuild's refusal when another build holds the same build database: nothing was built or tested (moot #3870,
 # 2026-11-11: nine recheck builds fell back to running at once in land/itest and one was cached as FAIL).
 BUILD_DB_RE = _re.compile(_re.escape("two concurrent builds running in the same filesystem location"), _re.I)
+# The exit code of a run that is refused rather than run: a stale jj folder here and in job submit, and in job submit
+# also the test guards' refusals (guard_run.py says what they are).
+REFUSED = 5
 FAULTS = (("out of space", OUT_OF_SPACE_RE), ("package resolution", PACKAGE_FAULT_RE), ("build database in use", BUILD_DB_RE))
 
 
@@ -88,6 +92,8 @@ def cmd_test(args):
                package at or above it (placeholder_only), runs nothing and records NO TESTS.
     pytest's durations lines and their header go to the log only, not to stdout or the record's tail; the record's
     file_seconds gives the seconds per test file read from the whole log (_file_seconds; {} when none).
+    A stale jj folder (stale_folder) prints its refusal and returns 5 (REFUSED) before any record answers or the
+    command runs, and no record is written.
     With no options: run, record, return the exit code."""
     import signal
     opts, cmd = _test_options(args)
@@ -96,6 +102,9 @@ def cmd_test(args):
     cached, single = opts["--cached"], opts["--single"]
     key, salt, scope_arg = " ".join(opts["--key"].split()), opts["--salt"], opts["--scope"]
     root = top()
+    if stale := stale_folder(root, os.environ):
+        print(stale, flush=True)
+        return REFUSED
     lock = None
     if single:
         lock = open(git_dir(root) / (f"zone-test-{record_path(root, key).stem[13:]}.lock" if key else "zone-test.lock"), "a")
