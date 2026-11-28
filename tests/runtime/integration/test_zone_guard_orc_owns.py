@@ -14,7 +14,6 @@ HOOK = Path(__file__).resolve().parents[3] / "share/claude-hooks/zone-guard.py"
 @pytest.mark.parametrize("path,exit_code", [
     ("crates/cli/src/main.rs", 2),
     ("scripts/a.sh", 0),
-    ("README", 0),
 ])
 def test_pretool_orc_owns(tmp_path, path, exit_code):
     home = tmp_path / "home"

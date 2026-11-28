@@ -4,6 +4,7 @@ from pathlib import Path
 
 from zone_guard.active import active
 from zone_guard.config import LANE, LANE_DIR, PENDING_MOOT, SWT, TEAM_ROOT, ZONE
+from zone_guard.idle_mode import idle_mode
 from zone_guard.lane_rule import lane_rule
 from zone_guard.log import log
 from zone_guard.rule_text import rule_text
@@ -47,8 +48,10 @@ def _zone_brief(source):
              f"Moot pairs are parked in `{PENDING_MOOT}`: they wait for moot. File them when moot answers, "
              "then empty the file." if parked else "",
              "Notes: keep the moot memory chain as your role file directs: a moot memory pair for every request "
-             "you close, and before a compaction /refocus then /prepare-for-compact (codeteam prompts you at 70% of the "
-             "compaction window)."]
+             + ("you close, and when codeteam prompts you at 70% of the compaction window, finish your step: once "
+                "you are idle the loop types /refocus then /start-clean, then clears or ends this session." if idle_mode() == "clear" else
+                "you close, and before a compaction /refocus then /prepare-for-compact (codeteam prompts you at 70% "
+                "of the compaction window).")]
     if source == "compact":
         parts.append("You have just compacted. Before anything else, do steps 1-3 of "
                      ".claude/commands/recover-from-compact.md (find your handoff, walk back if needed, check "

@@ -20,7 +20,6 @@ from pathlib import Path
 
 from zone_guard.config import LANE
 
-_GIT_SECONDS = 10   # a pretool hook holds the agent's tool call while git runs, so git gets a bound
 _COMMIT = re.compile(r"[0-9a-f]{40}")
 
 
@@ -28,7 +27,6 @@ def _git(root: Path, *args: str) -> str | None:
     """git's output in root, or None when it exits non-zero. No GIT_* variable of the hook's environment reaches git,
     so a GIT_DIR or GIT_INDEX_FILE there cannot point it at another repository or index."""
     run = subprocess.run(["git", *args], cwd=root, stdin=subprocess.DEVNULL, capture_output=True, text=True,
-                         timeout=_GIT_SECONDS,
                          env={key: value for key, value in os.environ.items() if not key.startswith("GIT_")})
     return run.stdout if run.returncode == 0 else None
 
@@ -72,8 +70,8 @@ def _base(root: Path) -> str | None:
 
 def git_changes(root: Path) -> list[str] | None:
     """The repo-relative paths request folder root changed itself, sorted, or None when a git call exits non-zero,
-    no base can be picked, or a merge sits between the base and HEAD. A git that cannot start or runs past the
-    timeout raises, and the caller refuses."""
+    no base can be picked, or a merge sits between the base and HEAD. A git that cannot start raises, and the
+    caller refuses."""
     base = _base(root)
     if base is None:
         return None

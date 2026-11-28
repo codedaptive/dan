@@ -24,7 +24,7 @@ def _git(pins, cwd, *args):
                GIT_TEMPLATE_DIR=str(pins / "template"),
                GIT_AUTHOR_NAME="Test", GIT_AUTHOR_EMAIL="test@example.invalid",
                GIT_COMMITTER_NAME="Test", GIT_COMMITTER_EMAIL="test@example.invalid")
-    subprocess.run(["git", *args], cwd=cwd, check=True, timeout=30, capture_output=True, env=env)
+    subprocess.run(["git", *args], cwd=cwd, check=True, capture_output=True, env=env)
 
 
 @pytest.fixture(scope="module")

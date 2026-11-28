@@ -36,10 +36,9 @@ def _build_tree(prefix, nested):
             "BKit": {"path": "packages/kits/BKit"},
         }}))
         tree = SimpleNamespace(home=home, worktree=worktree, zone=zone, other=other)
-        subprocess.run(["git", "init", "-q", str(worktree)], env=_env(tree), check=True,
-                       capture_output=True, timeout=30)
+        subprocess.run(["git", "init", "-q", str(worktree)], env=_env(tree), check=True, capture_output=True)
         subprocess.run(["git", "-C", str(worktree), "add", "packages"], env=_env(tree), check=True,
-                       capture_output=True, timeout=30)
+                       capture_output=True)
         yield tree
 
 
@@ -58,7 +57,7 @@ def _pretool(tree, tool, tool_input):
     return subprocess.run(
         ["/opt/homebrew/bin/python3", str(HOOK), "pretool"],
         input=json.dumps({"tool_name": tool, "tool_input": tool_input, "cwd": str(tree.zone)}),
-        env=_env(tree), capture_output=True, text=True, timeout=30,
+        env=_env(tree), capture_output=True, text=True,
     )
 
 

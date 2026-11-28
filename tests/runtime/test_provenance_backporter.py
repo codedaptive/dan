@@ -36,7 +36,7 @@ def test_integration_provenance_backporter(tmp_path, session, agent, command, ex
     payload = {"hook_event_name": "PreToolUse", "tool_name": "Bash", "tool_input": {"command": command}, "cwd": str(tmp_path)}
     if agent is not None:
         payload["agent_type"] = agent
-    result = subprocess.run([sys.executable, str(HOOK)], input=json.dumps(payload), capture_output=True, text=True, env=env, timeout=30)
+    result = subprocess.run([sys.executable, str(HOOK)], input=json.dumps(payload), capture_output=True, text=True, env=env)
     assert result.returncode == 0
     if expected is None:
         assert result.stdout == ""

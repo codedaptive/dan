@@ -7,11 +7,13 @@
 # 2. CODETEAM_SESSION unset, or empty: session null.
 # 3. A failed write (os.ftruncate and os.pwrite raise OSError) is swallowed: the hook exits 0, prints the
 #    worktree, and the warm still runs to "warm ended: 0".
-# Checks 1-3: validation group only (CODETEAM_TEST_GROUP=validation; a full drive: R-29, R-33 item 1), skipped otherwise.
+# Checks 1-3: validation group only (CODETEAM_TEST_GROUP=validation), skipped otherwise, because each starts a
+# detached warm and waits on its events: the probe file its make writes, the release file the test writes, and the
+# warm's lock, held until the warm wrapper exits.
+# Checks 4-5 and the live-repo snapshots: integration and validation groups, since they run the real hook (check 4)
+# and git (check 5, the snapshots). The unit group skips every check before any setup.
 # 4. CODETEAM_WARM unset: no warm and no record; the hook exits 0 and prints the worktree.
 # 5. Scratch-repo snapshot comparisons report run-named additions, not unrelated additions.
-# slow: validation checks' detached warms wait for release and their logs; each of those waits has a 120-second
-# bound, and each hook call a 300-second one (call_hook).
 # The scratch lane's stub `warm` writes its make's parent pid immediately, then holds for a release file.
 # Holding on the event, rather than sleeping, keeps it alive during the pid checks under load; nothing builds.
 # Session, Git and Python settings are cleared and HOME and Git config are isolated. Live-repo checks
@@ -22,6 +24,15 @@ set -u
 export -n GROUP CODETEAM_TEST_GROUP
 # Preserve the test group before isolation clears every CODETEAM_* variable.
 group="${CODETEAM_TEST_GROUP:-unit}"
+# Every check runs the real hook or git, so the unit group runs none of them and sets nothing up.
+if [ "$group" = unit ]; then
+  echo "skip check 1 the warm hook's lock record: validation group only; run with CODETEAM_TEST_GROUP=validation make zone-test-one DIR=zone/tests/warm-lock-record.sh"
+  echo "skip check 2 session null when CODETEAM_SESSION is unset or empty: validation group only; run with CODETEAM_TEST_GROUP=validation make zone-test-one DIR=zone/tests/warm-lock-record.sh"
+  echo "skip check 3 a failed record write is swallowed: validation group only; run with CODETEAM_TEST_GROUP=validation make zone-test-one DIR=zone/tests/warm-lock-record.sh"
+  echo "skip check 4 no warm and no record without CODETEAM_WARM: integration group; run with CODETEAM_TEST_GROUP=integration make zone-test-one DIR=zone/tests/warm-lock-record.sh"
+  echo "skip check 5 snapshot comparisons report only run-named additions: integration group; run with CODETEAM_TEST_GROUP=integration make zone-test-one DIR=zone/tests/warm-lock-record.sh"
+  exit 0
+fi
 for v in $(compgen -e); do
   case "$v" in CODETEAM_*|CT_*|GIT_*) unset "$v";; esac
 done
@@ -61,16 +72,21 @@ lines_of() { { wc -l < "$1"; } 2>/dev/null | tr -d ' '; }
 # gitdir_of WORKTREE: the worktree's absolute git dir (empty when the folder is not there).
 gitdir_of() { [ -d "$1" ] && git -C "$1" rev-parse --path-format=absolute --git-dir; }
 
-# warm_end LOG: wait at most 120 s; report ended/timed out and preserve the exit-status line for the check.
+# warm_lock LOCK [nowait]: take the warm lock and drop it again. The detached warm wrapper holds it until it
+# exits, just after it writes "warm ended: <rc>" to its log, so this blocks until the warm is over; with nowait it
+# fails while the wrapper still holds it. A missing lock file (no warm started) counts as free.
+warm_lock() {
+  python3 -I -c 'import fcntl, os, sys
+try:
+    fd = os.open(sys.argv[1], os.O_RDWR)
+except FileNotFoundError:
+    sys.exit(0)
+fcntl.flock(fd, fcntl.LOCK_EX | (fcntl.LOCK_NB if len(sys.argv) > 2 else 0))' "$@" 2>/dev/null
+}
+
+# warm_end LOG LOCK: wait for the warm wrapper to exit, then print the log's last line, its exit-status line.
 warm_end() {
-  local deadline=$((SECONDS + 120))
-  until grep -q '^warm ended' "$1" 2>/dev/null; do
-    if [ "$SECONDS" -ge "$deadline" ]; then
-      echo "timed out waiting for warm ended: $1"
-      return 1
-    fi
-    sleep 0.1
-  done
+  warm_lock "$2"
   echo "warm_end: ended ($1)" >&2
   tail -n 1 "$1" 2>/dev/null
 }
@@ -86,22 +102,16 @@ expect() {
 }
 
 # call_hook NAME OUTPUT_NUMBER ENV_ARGS...: never invoke the hook with a manifest; returns the hook's exit status.
-# Bound 300 s: the hook's own work is a few git calls in a one-commit scratch repo (seconds) and codeteam-seed-index
-# under its own 60 s timeout, plus WARM_LOCK_HOOK_DELAY seconds when set: under 70 s at the default delay of 0, so
-# 300 s leaves a busy machine room. The warm it starts is detached and outside the call. Past the bound timeout
-# exits 124, and the FAIL line names the hook call that did not return.
+# The warm the hook starts is detached and outside the call.
 call_hook() {
-  local name="$1" number="$2" rc
+  local name="$1" number="$2"
   shift 2
   if [ "${CODETEAM_MANIFEST+x}" = x ]; then
     echo "FAIL isolation: CODETEAM_MANIFEST is set"
     exit 1
   fi
   printf '{"name":"%s","cwd":"%s"}' "$name" "$lane" |
-    /usr/bin/timeout 300 env "$@" "$hook" > "$tmp/out$number" 2> "$tmp/err$number"
-  rc=$?
-  [ "$rc" -eq 124 ] && expect "hook call: worktree-create.py returned within 300 s creating $name" "timed out" returned
-  return "$rc"
+    env "$@" "$hook" > "$tmp/out$number" 2> "$tmp/err$number"
 }
 
 # Check Git reads independently so a failed read cannot produce an empty snapshot.
@@ -164,21 +174,15 @@ cat > "$lane/Makefile" <<'MAKE'
 SHELL := /bin/bash
 warm:
 	@ps -o ppid= -p $$PPID | tr -d " " > "$$PROBE/$(notdir $(CURDIR))"
-	@deadline=$$((SECONDS + 120)); \
-	while [ ! -e "$$PROBE/$(notdir $(CURDIR)).release" ]; do \
-	  if [ "$$SECONDS" -ge "$$deadline" ]; then \
-	    echo timeout > "$$PROBE/$(notdir $(CURDIR)).wait"; exit 1; \
-	  fi; \
-	  sleep 0.1; \
-	done; \
+	@while [ ! -e "$$PROBE/$(notdir $(CURDIR)).release" ] && [ -e "$$PROBE" ]; do sleep 0.1; done; \
+	[ -e "$$PROBE/$(notdir $(CURDIR)).release" ] || exit 1; \
 	echo released > "$$PROBE/$(notdir $(CURDIR)).wait"
 MAKE
 git -C "$lane" init -q && git -C "$lane" add Makefile && git -C "$lane" commit -q -m scratch \
   || { echo "FAIL setup: scratch lane repo"; exit 1; }
 
 live_snapshot before
-# Rule 11, R-29, R-33 item 1: checks 1-3 use a detached warm process and event waits with
-# 120 s bounds (~61 s at load 80), and hook calls bounded at 300 s, so they belong to the validation group.
+# Rule 11: checks 1-3 start a detached warm and wait on its events, so they belong to the validation group (reasons in the header).
 # Run: CODETEAM_TEST_GROUP=validation make zone-test-one DIR=zone/tests/warm-lock-record.sh
 if [ "$group" = validation ]; then
   mkdir -p "$tmp/delay"
@@ -202,9 +206,9 @@ PY
   dest1="$(cat "$tmp/out1")"
   lock1="$(gitdir_of "$dest1")/codeteam-warm.lock"
   log1="$(dirname "$dest1")/warm-$id-w1.log"
-  deadline=$((SECONDS + 120))
-  until [ -s "$PROBE/$id-w1" ] || [ "$SECONDS" -ge "$deadline" ]; do sleep 0.1; done
-  expect "check 1: warm probe arrived within 120 s" "$([ -s "$PROBE/$id-w1" ] && echo yes || echo 'timed out')" yes
+  # Poll: the probe comes from the warm's make, or never once the wrapper has exited and freed the lock.
+  until [ -s "$PROBE/$id-w1" ] || warm_lock "$lock1" nowait; do sleep 0.1; done
+  expect "check 1: warm probe arrived" "$([ -s "$PROBE/$id-w1" ] && echo yes || echo 'warm exited first')" yes
   pid1="$(field "$lock1" pid)"
   alive1="$(kill -0 "$pid1" 2>/dev/null && echo yes)"
 
@@ -227,7 +231,7 @@ PY
   expect "check 1: since is epoch seconds within the hook call" "$since_ok" yes
   expect "check 1: pid is the warm wrapper, the parent of its make" "$pid1" "$(cat "$PROBE/$id-w1" 2>/dev/null)"
   touch "$PROBE/$id-w1.release"
-  expect "check 1: warm ended 0" "$(warm_end "$log1")" "warm ended: 0"
+  expect "check 1: warm ended 0" "$(warm_end "$log1" "$lock1")" "warm ended: 0"
   expect "check 1: held warm was released" "$(cat "$PROBE/$id-w1.wait" 2>/dev/null)" released
 
   call_hook "$id-w2" 2 -u CODETEAM_SESSION CODETEAM_WARM=1; rc2=$?
@@ -254,8 +258,8 @@ PY
   under_tmp "check 2" "$dest3"
   lock3="$(gitdir_of "$dest3")/codeteam-warm.lock"
   expect "check 2: session null when CODETEAM_SESSION is empty" "$(field "$lock3" session)" null
-  expect "check 2: warm w2 ended 0" "$(warm_end "$(dirname "$dest2")/warm-$id-w2.log")" "warm ended: 0"
-  expect "check 2: warm w3 ended 0" "$(warm_end "$(dirname "$dest3")/warm-$id-w3.log")" "warm ended: 0"
+  expect "check 2: warm w2 ended 0" "$(warm_end "$(dirname "$dest2")/warm-$id-w2.log" "$lock2")" "warm ended: 0"
+  expect "check 2: warm w3 ended 0" "$(warm_end "$(dirname "$dest3")/warm-$id-w3.log" "$lock3")" "warm ended: 0"
 
   # Check 3: a failed record write is swallowed; the hook and the warm go on.
   expect "check 3: hook exits 0 when the record write fails" "$rc4" 0
@@ -265,11 +269,11 @@ PY
   expect "check 3: the refused write was attempted (stub marker on the hook's stderr)" "$(grep -q 'write refused' "$tmp/err4" && echo yes)" yes
   lock4="$(gitdir_of "$dest4")/codeteam-warm.lock"
   expect "check 3: the lock holds no valid record (empty or not JSON)" "$(field "$lock4" tool)" "<unreadable>"
-  expect "check 3: warm still runs to ended 0" "$(warm_end "$(dirname "$dest4")/warm-$id-w4.log")" "warm ended: 0"
+  expect "check 3: warm still runs to ended 0" "$(warm_end "$(dirname "$dest4")/warm-$id-w4.log" "$lock4")" "warm ended: 0"
 else
-  echo "skip check 1 the warm hook's lock record: validation group only (R-29); run with CODETEAM_TEST_GROUP=validation make zone-test-one DIR=zone/tests/warm-lock-record.sh"
-  echo "skip check 2 session null when CODETEAM_SESSION is unset or empty: validation group only (R-29); run with CODETEAM_TEST_GROUP=validation make zone-test-one DIR=zone/tests/warm-lock-record.sh"
-  echo "skip check 3 a failed record write is swallowed: validation group only (R-29); run with CODETEAM_TEST_GROUP=validation make zone-test-one DIR=zone/tests/warm-lock-record.sh"
+  echo "skip check 1 the warm hook's lock record: validation group only; run with CODETEAM_TEST_GROUP=validation make zone-test-one DIR=zone/tests/warm-lock-record.sh"
+  echo "skip check 2 session null when CODETEAM_SESSION is unset or empty: validation group only; run with CODETEAM_TEST_GROUP=validation make zone-test-one DIR=zone/tests/warm-lock-record.sh"
+  echo "skip check 3 a failed record write is swallowed: validation group only; run with CODETEAM_TEST_GROUP=validation make zone-test-one DIR=zone/tests/warm-lock-record.sh"
 fi
 
 call_hook "$id-w5" 5 -u CODETEAM_WARM CODETEAM_SESSION=s1; rc5=$?

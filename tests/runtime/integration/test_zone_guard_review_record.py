@@ -30,9 +30,9 @@ def review_repo(tmp_path_factory):
         GIT_COMMITTER_NAME="Test", GIT_COMMITTER_EMAIL="test@example.invalid",
     )
     folder = base / "agent-review-record"
-    subprocess.run(["git", "init", str(folder)], cwd=base, check=True, timeout=30, capture_output=True, env=git_env)
+    subprocess.run(["git", "init", str(folder)], cwd=base, check=True, capture_output=True, env=git_env)
     git_dir = Path(subprocess.run(
-        ["git", "rev-parse", "--absolute-git-dir"], cwd=folder, check=True, timeout=30, capture_output=True,
+        ["git", "rev-parse", "--absolute-git-dir"], cwd=folder, check=True, capture_output=True,
         env=git_env, text=True,
     ).stdout.strip())
     env = {key: value for key, value in os.environ.items()

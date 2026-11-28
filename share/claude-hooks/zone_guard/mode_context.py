@@ -3,10 +3,25 @@ import os
 import time
 
 from zone_guard.config import PREPARE_AT
+from zone_guard.idle_mode import idle_mode
 from zone_guard.load_state import load_state
 from zone_guard.log import log
 from zone_guard.save_state import save_state
 from zone_guard.tail_lines import tail_lines
+
+_COMPACT_STEPS = ("Then, in this order (Bob, 2026-11-04): first /refocus (read and follow "
+                  ".claude/skills/refocus/SKILL.md: the four-part report as your whole message), then "
+                  "/prepare-for-compact (read and follow .claude/commands/prepare-for-compact.md: the handoff). When "
+                  "you end with 'Ready. Run /compact now.', codeteam runs /compact, keeping the Refocus report and "
+                  "the handoff, and then tells you to resume.")
+# The loop types both commands itself: it passes /start-clean the seat's handoff key and reads that key back,
+# so a bare /start-clean run early would file its handoff under the session's own key, which the loop does not read.
+_CLEAR_STEPS = ("Once you are idle with nothing running, the loop types /refocus (read and follow "
+                ".claude/skills/refocus/SKILL.md: the four-part report as your whole message), then /start-clean "
+                "with your seat's handoff key (read and follow .claude/commands/start-clean.md: the cold-start "
+                "handoff, filed to moot); follow each as it comes and do not run them yourself before then. Then "
+                "the loop clears this session and resumes it from that handoff if you are staff, or ends it if you "
+                "are a lane; if moot cannot confirm the handoff, it compacts the session instead.")
 
 
 def _context_tokens(transcript):
@@ -49,11 +64,8 @@ def mode_context(d):
     save_state(s)
     hhmm = time.strftime("%H:%M")
     text = (f"Context check ({hhmm}): your context is at {pct}% of its {window // 1000}k window and "
-            "compacts on its own at 100%. Finish the step you are on and start no new one. Then, in this "
-            "order (Bob, 2026-11-04): first /refocus (read and follow .claude/skills/refocus/SKILL.md: the "
-            "four-part report as your whole message), then /prepare-for-compact (read and follow "
-            ".claude/commands/prepare-for-compact.md: the handoff). When you end with 'Ready. Run /compact now.', "
-            "codeteam runs /compact, keeping the Refocus report and the handoff, and then tells you to resume.")
+            "compacts on its own at 100%. Finish the step you are on and start no new one. "
+            + (_CLEAR_STEPS if idle_mode() == "clear" else _COMPACT_STEPS))
     # Not posted as an inbox message (2026-10-23): unread mail makes codeteam's wake relaunch a
     # sleeping lane, which is how team-aimodel's lanes came back after Bob had stopped them.
     log("prepare", f"{pct}% of {window}")

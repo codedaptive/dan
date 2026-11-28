@@ -23,8 +23,8 @@ def main():
     # state._WALLS) for every "." lane session, so orc_only() adds no reads. ORC_ZONE (the
     # orchestrator's session) reads only the environment and gets the full pretool hook. In pretool,
     # a designer or Kong session (staff_session, not ORC_ZONE) and an unwalled "." lane session on a
-    # manifest without orchestrator_owns get the package-manager and du/df checks alone (mode_packages); a
-    # session codeteam did not start gets nothing.
+    # manifest without orchestrator_owns get the package-manager and du/df checks and the ccjin receipt refusal
+    # alone (mode_packages); a session codeteam did not start gets nothing.
     watched = (active() or (walls() and mode in ("pretool", "subagent"))
                or ((orc_only() or ORC_ZONE) and mode == "pretool")
                or (lane_session() and mode in ("context", "stop", "start"))

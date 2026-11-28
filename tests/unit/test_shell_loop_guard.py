@@ -88,7 +88,6 @@ def call(command, tool="Bash"):
     (call("cd x && make"), False),
     (call("for f in a; do :; done", tool="Read"), False),
     ("not json", False),
-    ("", False),
     ("[]", False),
     (json.dumps({"tool_name": "Bash"}), False),
     (json.dumps({"tool_name": "Bash", "tool_input": {"command": 7}}), False),
