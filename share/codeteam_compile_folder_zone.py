@@ -3,9 +3,9 @@ step 3).
 
 Rule 13: "A failure in a batch is sent back to the zone that owns the failing code." A compile step is named
 "compile <zone> (<folder>)", and the code that fails is the folder's, so its owner is the folder's owner, which may not
-be the zone in the name. A name is a compile step by the test codeteam-land's recheck uses (compile_step_owner): it
-starts with "compile ", holds " (" and ends with ")". "compile batch (<cause>)" (codeteam_batch_name.BATCH) holds a
-refusal cause in its parentheses, not a folder, so it goes to orc without asking for an owner.
+be the zone in the name. A name is a compile step when it starts with "compile ", holds " (" and ends with ")";
+codeteam-land routes by this rule through compile_step_owner. "compile batch (<cause>)" (codeteam_batch_name.BATCH)
+holds a refusal cause in its parentheses, not a folder, so it goes to orc without asking for an owner.
 """
 
 from collections.abc import Callable

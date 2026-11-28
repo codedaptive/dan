@@ -88,31 +88,31 @@ def test_incomplete_callees_are_in_finding_and_request(tmp_path):
     pytest.param(
         [{"name": "tests alpha", "outcome": "FAIL", "tail": [
              "tool-check: REFUSED: the check could not run: earlier cause",
-             "tool-check: REFUSED: the check could not run: tm is not on PATH", "end"]},
+             "tool-check: REFUSED: the check could not run: cctao is not on PATH nor in /Users/x/.local/bin", "end"]},
          {"name": "tests beta", "outcome": "FAIL", "tail": [
-             "tool-check: REFUSED: the check could not run: tm is not on PATH", "end"]},
+             "tool-check: REFUSED: the check could not run: cctao is not on PATH nor in /Users/x/.local/bin", "end"]},
          {"name": "tests gamma", "outcome": "FAIL", "tail": [
-             "start", "tool-check: REFUSED: the check could not run: tm is not on PATH"]}],
-        {"compile batch (the check could not run: tm is not on PATH)": ("orc", "tm is not on PATH", True)},
+             "start", "tool-check: REFUSED: the check could not run: cctao is not on PATH nor in /Users/x/.local/bin"]}],
+        {"compile batch (the check could not run: cctao is not on PATH nor in /Users/x/.local/bin)": ("orc", "cctao is not on PATH nor in /Users/x/.local/bin", True)},
         id="all_same_cause"),
     pytest.param(
         [{"name": "tests alpha", "outcome": "FAIL", "tail": [
-            "tool-check: REFUSED: the check could not run: tm is not on PATH"]}],
-        {"compile batch (the check could not run: tm is not on PATH)": ("orc", "tm is not on PATH", True)},
+            "tool-check: REFUSED: the check could not run: cctao is not on PATH nor in /Users/x/.local/bin"]}],
+        {"compile batch (the check could not run: cctao is not on PATH nor in /Users/x/.local/bin)": ("orc", "cctao is not on PATH nor in /Users/x/.local/bin", True)},
         id="batch_of_one"),
     pytest.param(
         [{"name": "tests alpha", "outcome": "FAIL", "tail": [
-             "tool-check: REFUSED: the check could not run: tm is not on PATH"]},
+             "tool-check: REFUSED: the check could not run: cctao is not on PATH nor in /Users/x/.local/bin"]},
          {"name": "tests beta", "outcome": "FAIL", "tail": [
              "tool-check: REFUSED: the check could not run: git rev-parse failed"]}],
-        {"tests alpha": ("alpha", "tm is not on PATH", False),
+        {"tests alpha": ("alpha", "cctao is not on PATH nor in /Users/x/.local/bin", False),
          "tests beta": ("beta", "git rev-parse failed", False)},
         id="two_causes"),
     pytest.param(
         [{"name": "tests alpha", "outcome": "FAIL", "tail": [
-             "tool-check: REFUSED: the check could not run: tm is not on PATH"]},
+             "tool-check: REFUSED: the check could not run: cctao is not on PATH nor in /Users/x/.local/bin"]},
          {"name": "tests beta", "outcome": "FAIL", "tail": ["FAILED test_beta"]}],
-        {"tests alpha": ("alpha", "tm is not on PATH", False), "tests beta": ("beta", None, False)},
+        {"tests alpha": ("alpha", "cctao is not on PATH nor in /Users/x/.local/bin", False), "tests beta": ("beta", None, False)},
         id="real_among_refused"),
     pytest.param(
         [{"name": "tests alpha", "outcome": "FAIL", "tail": ["FAILED test_alpha"]},
