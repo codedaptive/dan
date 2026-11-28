@@ -39,7 +39,7 @@ CODETEAM_CARGO_TARGET = "1"
 CODETEAM_WARM = "1"
 RUSTC_WRAPPER = "/Users/bob/devlop/team-codeteam-jj/design/codeteam-jj/bin/sccache-wt/sccache"   # codeteam-jj, as temperare's
 SCCACHE_CACHE_SIZE = "80G"   # one machine-wide cache, as temperare's (Bob 2026-11-11)
-ZONE_CHECK_CMD = "make --no-print-directory check && /Users/bob/devlop/team-codeteam-jj/design/codeteam-jj/bin/codeteam-land /Users/bob/devlop/team-codeteam-jj/design/codeteam-jj/teams/jin.toml tool-check"   # tm in the check slot from day one (creator #7261; rules in tao.toml)
+ZONE_CHECK_CMD = "make --no-print-directory check && /Users/bob/devlop/team-codeteam-jj/design/codeteam-jj/bin/codeteam-land /Users/bob/devlop/team-codeteam-jj/design/codeteam-jj/teams/ccjin.toml tool-check"   # tm in the check slot from day one (creator #7261; rules in tao.toml)
 
 # The crate graph (S-76): procio and checks use nothing; receipts uses checks; runners uses procio, checks and
 # receipts; cli (bin tn) uses all. No cycle. The orchestrator owns the root, docs and make accept (Done).

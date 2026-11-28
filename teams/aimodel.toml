@@ -130,7 +130,7 @@ owns = [
     "tests/test_p2_router.py",
     "tests/test_p2_router_compare.py",
 ]
-job = "Model-Finder: the Finders classifier (GLiClass FG and Arctic FA), the finder loop, router and exports, in finders/. Took over the Model-Finders coordinator's job: start from design/Model-Finders/ledger and its section of design/Designer-Aimodel/ledger/models.md. Keeps the model's status page and plan in your ledger (what is decided, running and next, and what waits on Bob). Ask Designer-Aimodel for decisions; Orc-Aimodel schedules host jobs and routes work across lanes."
+job = "Model-Finder: the Finders classifier (GLiClass FG and Arctic FA), the finder loop, router and exports, in finders/. Start from its moot card AIModels/finders (f541448f; index AIModels/index 27096da4). Keeps the model's status page and plan in your ledger (what is decided, running and next, and what waits on Bob). Ask Designer-Aimodel for decisions; Orc-Aimodel schedules host jobs and routes work across lanes."
 
 [[lanes]]
 name = "Model-NCM"
@@ -148,7 +148,7 @@ path = "oracle"
 owns = [
     "tests/test_oracle_*.py",
 ]
-job = "Model-Oracle: the Oracle model (derive, heads, grade, answer), in oracle/. Keeps the model's status page and plan in your ledger (what is decided, running and next, and what waits on Bob). Ask Designer-Aimodel for decisions; Orc-Aimodel schedules host jobs and routes work across lanes."
+job = "Model-Oracle: the Oracle model (derive, heads, grade, answer), in oracle/. Start from its moot card (8d0b3fb8; index AIModels/index 27096da4). Keeps the model's status page and plan in your ledger (what is decided, running and next, and what waits on Bob). Ask Designer-Aimodel for decisions; Orc-Aimodel schedules host jobs and routes work across lanes."
 
 [[lanes]]
 name = "Model-Extractor"
@@ -180,7 +180,7 @@ owns = [
     "tests/test_shipped_weights.py",
     "tests/test_tiny_roundtrip.py",
 ]
-job = "Model-Extractor: the Tiny, C7 data, F8 training and packaging, in extractor/. Took over the Model-Extractor coordinator's job: start from design/Model-Extractor/ledger and its section of design/Designer-Aimodel/ledger/models.md. Keeps the model's status page and plan in your ledger (what is decided, running and next, and what waits on Bob). Ask Designer-Aimodel for decisions; Orc-Aimodel schedules host jobs and routes work across lanes."
+job = "Model-Extractor: the Tiny, C7 data, F8 training and packaging, in extractor/. Start from its moot card (478d2b67; index AIModels/index 27096da4). Keeps the model's status page and plan in your ledger (what is decided, running and next, and what waits on Bob). Ask Designer-Aimodel for decisions; Orc-Aimodel schedules host jobs and routes work across lanes."
 
 [[lanes]]
 name = "Model-Judge"
@@ -201,7 +201,35 @@ owns = [
     "tests/test_laya_ft_free_gb.py",
     "tests/test_xtrain_laya_contract.py",
 ]
-job = "Model-Judge: the checker auditions, the pick and the judge package, in judge/. Took over the Model-Judge coordinator's job: start from design/Model-Judge/ledger and its section of design/Designer-Aimodel/ledger/models.md. Keeps the model's status page and plan in your ledger (what is decided, running and next, and what waits on Bob). Ask Designer-Aimodel for decisions; Orc-Aimodel schedules host jobs and routes work across lanes."
+job = "Model-Judge: the checker auditions, the pick and the judge package, in judge/. Start from its moot card (e499c306; index AIModels/index 27096da4). Keeps the model's status page and plan in your ledger (what is decided, running and next, and what waits on Bob). Ask Designer-Aimodel for decisions; Orc-Aimodel schedules host jobs and routes work across lanes."
+
+[[lanes]]
+name = "Model-ArcticEncoder"
+test = '${LAB_PYTHON:-/Users/bob/devlop/ai-model-lab-runs/venvs/venv-coreai-1.0.0/bin/python} lab.py lane-tests Model-ArcticEncoder --group ${CODETEAM_TEST_GROUP:-integration}'
+path = "."
+owns = ["arctic_encoder", "tests/test_arctic_encoder_*.py"]
+job = "Model-ArcticEncoder: snowflake-arctic-embed-s, a stock base model aimodel optimizes for MOOT, in arctic_encoder/ (new; made by this lane's first work order). Start from its moot card AIModels/arctic-encoder (b1911376; index AIModels/index 27096da4) and keep its charter and status there. Run it through the lab's form steps (fp16, then int8 and int4; Core AI on the Mac Neural Engine, ONNX on gammaAI's NPU) with packaging's base-model-forms step code, and hand its package to MOOT. Ask Designer-Aimodel for decisions; Orc-Aimodel schedules hosts."
+
+[[lanes]]
+name = "Model-MiniLM"
+test = '${LAB_PYTHON:-/Users/bob/devlop/ai-model-lab-runs/venvs/venv-coreai-1.0.0/bin/python} lab.py lane-tests Model-MiniLM --group ${CODETEAM_TEST_GROUP:-integration}'
+path = "."
+owns = ["minilm", "tests/test_minilm_*.py"]
+job = "Model-MiniLM: cross-encoder/ms-marco-MiniLM-L-6-v2, a stock base model aimodel optimizes for MOOT, in minilm/ (new; made by this lane's first work order). Start from its moot card AIModels/minilm-cross-encoder (de498d17; index AIModels/index 27096da4) and keep its charter and status there. Run it through the lab's form steps (fp16, then int8 and int4; Core AI on the Mac Neural Engine, ONNX on gammaAI's NPU) with packaging's base-model-forms step code, and hand its package to MOOT. Ask Designer-Aimodel for decisions; Orc-Aimodel schedules hosts."
+
+[[lanes]]
+name = "Model-LLMLingua"
+test = '${LAB_PYTHON:-/Users/bob/devlop/ai-model-lab-runs/venvs/venv-coreai-1.0.0/bin/python} lab.py lane-tests Model-LLMLingua --group ${CODETEAM_TEST_GROUP:-integration}'
+path = "."
+owns = ["llmlingua", "tests/test_llmlingua_*.py"]
+job = "Model-LLMLingua: LLMLingua-2 small and large, stock base models aimodel optimizes for MOOT, in llmlingua/ (new; made by this lane's first work order). Start from its moot card AIModels/llmlingua-2 (0b79f4d2; index AIModels/index 27096da4) and keep its charter and status there. Run them through the lab's form steps (fp16, then int8 and int4; Core AI on the Mac Neural Engine, ONNX on gammaAI's NPU) with packaging's base-model-forms step code, and hand their packages to MOOT. Ask Designer-Aimodel for decisions; Orc-Aimodel schedules hosts."
+
+[[lanes]]
+name = "Model-GLiClassEdge"
+test = '${LAB_PYTHON:-/Users/bob/devlop/ai-model-lab-runs/venvs/venv-coreai-1.0.0/bin/python} lab.py lane-tests Model-GLiClassEdge --group ${CODETEAM_TEST_GROUP:-integration}'
+path = "."
+owns = ["gliclass_edge", "tests/test_gliclass_edge_*.py"]
+job = "Model-GLiClassEdge: knowledgator/gliclass-instruct-edge-v1.0, a stock base model aimodel optimizes for MOOT, in gliclass_edge/ (new; made by this lane's first work order). Start from its moot card AIModels/gliclass-instruct-edge-v1 (0916743a; index AIModels/index 27096da4) and keep its charter and status there. Run it through the lab's form steps (fp16, then int8 and int4; Core AI on the Mac Neural Engine, ONNX on gammaAI's NPU) with packaging's base-model-forms step code, and hand its package to MOOT. Ask Designer-Aimodel for decisions; Orc-Aimodel schedules hosts."
 
 # codeteam v2 (herdr) runs this team from 2026-10-27: `v2/bin/codeteam2 up teams/<team>.toml`.
 # Designer (Bob, 2026-11-04: the orchestrator couldn't keep the lab's work straight and hold the discussions too).

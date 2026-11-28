@@ -17,7 +17,7 @@ from xml.parsers.expat import ExpatError
 
 DEPTH = 4
 MENTION = re.compile(r"(?<![\w.-])(?:bin|share|v2|zone)/[\w.+/-]+")
-TEAM_FILES = ("teams/mortar.toml", "teams/tao.toml", "teams/jin.toml")
+TEAM_FILES = ("teams/mortar.toml", "teams/tao.toml", "teams/ccjin.toml")
 
 
 def _strings(value) -> list[str]:

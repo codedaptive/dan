@@ -1,0 +1,52 @@
+# Launchd job labels
+
+Designer-CodeteamJJ, 2026-11-28. codeteam is open-source software, so no component, label, path or name carries a
+person's name (Bob, 2026-11-21). This file covers how codeteam names its launchd jobs and how a job moves from the
+old prefix to the new one.
+
+## 1. The prefix
+1. Every launchd job codeteam installs has a label that starts `com.codeteam.`. This covers:
+   - the landing, recheck and validation runners;
+   - the build-queue runner and its watchdog;
+   - the herdr server;
+   - the ssh-agent link;
+   - any job added later.
+2. The old prefix is `com.bob.`. Code reads it only for the move in section 3. No job is installed under it.
+3. Both prefixes are defined in one place, `share/codeteam_runner_jobs.py`: `LABEL_PREFIX` (`com.codeteam`) and
+   `OLD_LABEL_PREFIX` (`com.bob`). Code that names a label imports them and never writes either string out. A plist
+   file in `share/` holds its label as text, so its file name and its `Label` key use the new prefix.
+4. Only the prefix changes. Each label keeps the rest of its name, so `com.bob.codeteam-land.<team>` becomes
+   `com.codeteam.codeteam-land.<team>`.
+
+## 2. Reading a label
+1. Code that finds, checks or restarts an installed job matches its label under both prefixes, so a job still
+   installed as `com.bob.` is found.
+2. When the same job is installed under both prefixes, the reader takes the `com.codeteam.` one.
+3. `LABELS` in `share/codeteam_runner_jobs.py` holds the landing, recheck and validation labels under both prefixes.
+
+## 3. Installing a job
+1. An install that loads a job under `com.codeteam.` first boots out the same job under `com.bob.`, then removes its
+   plist from `~/Library/LaunchAgents`, then loads the new one. This way no team runs two copies of a runner.
+2. The old plist is removed whether or not the bootout worked. A failed bootout means the old job was not loaded.
+3. After the set that switches the readers publishes, creator reinstalls each team's jobs under `com.codeteam.`. That
+   is team setup, which belongs to creator.
+
+## 4. How the switch lands
+1. Every reader and installer switches in one set, so no part of the tools runs on mixed names. The set is
+   `launchd-label-neutral`, with members from shared, land, runtime, buildq, loop and zonetool.
+2. The ssh-agent link's plist is renamed to `share/com.codeteam.ssh-agent-link.plist`, and its `Label` key changes
+   with it, in the same set.
+3. Zonetool's member updates `zone/docs/INTERFACE.md` so it names the new labels, and adds one CHANGELOG line.
+4. Buildq's member updates `zone/docs/build-queue.md`, which buildq owns, so that its label and plist path lines
+   name the new prefix.
+5. Dated reports and CHANGELOG history stay as written.
+
+## 5. Dropping the old prefix
+1. A later order removes `OLD_LABEL_PREFIX` and every match on it, once no `com.bob.` job is installed on the machine.
+   Until then, section 2's double match stays.
+
+## 6. Not chosen
+1. **Readers that match only the new prefix.** Every job still installed as `com.bob.` would then be missed until
+   creator reinstalled it, and a runner check would report a team's running runner as missing.
+2. **Publishing the shared names before the readers.** Once `LABELS` used the new prefix, the runner checks would look
+   for jobs that land still installed under the old one.
