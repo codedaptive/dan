@@ -3,8 +3,18 @@ bin/codeteam-land, wherever their manifests live. after_promote with it: tests/u
 """
 import plistlib
 
+import pytest
 
 import codeteam_runner_jobs as module
+
+
+@pytest.mark.parametrize("attribute, expected", [
+    ("LABEL_PREFIX", "com.codeteam"),
+    ("OLD_LABEL_PREFIX", "com.bob"),
+    ("LABELS", ("com.bob.codeteam-land", "com.bob.codeteam-recheck", "com.bob.codeteam-validate")),
+])
+def test_launchd_label_constants(attribute, expected):
+    assert getattr(module, attribute) == expected
 
 
 def job(agents, label, program, manifest, command):
