@@ -34,5 +34,5 @@ HOLDS_FILE = "v55-holds.json"
 LOAD_FAILURES_FILE = "load-failures.jsonl"
 INTEGRATION_FOLDER = "jj-integration"
 # A tool check with no paths lints the whole tree, which on a big repository takes minutes. The limit, in seconds, stops
-# a hung run of tm or [land] check_command; the caller treats a timeout as "could not run", never as clean.
-TM_TIMEOUT = 1800
+# a hung run of cctao or [land] check_command; the caller treats a timeout as "could not run", never as clean.
+CCTAO_TIMEOUT = 1800

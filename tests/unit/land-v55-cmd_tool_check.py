@@ -17,17 +17,17 @@ def setup(monkeypatch, tmp_path):
     repo = tmp_path / "repo"
     repo.mkdir()
     git = Mock(return_value=SimpleNamespace(returncode=0, stdout=str(top) + "\n", stderr=""))
-    tm = Mock(return_value=SimpleNamespace(returncode=0, stdout='{"exit":0,"findings":[]}', stderr=""))
+    cctao = Mock(return_value=SimpleNamespace(returncode=0, stdout='{"exit":0,"findings":[]}', stderr=""))
     recorder = Mock(return_value=["W#1"])
     key = Mock(return_value="W")
     base = Mock(return_value="base-sha")
     monkeypatch.setattr(cl, "tool_check_base", base, raising=False)
     monkeypatch.setattr(cl.subprocess, "run", git)
-    monkeypatch.setattr(cl, "tm_check_run", tm, raising=False)
+    monkeypatch.setattr(cl, "cctao_check_run", cctao, raising=False)
     monkeypatch.setattr(cl, "tool_check_key", key, raising=False)
     monkeypatch.setattr(cl, "record_tool_findings", recorder)
     team = SimpleNamespace(repo=repo, c=lambda key, default: default)
-    return SimpleNamespace(git=git, tm=tm, recorder=recorder, key=key, base=base, top=top, team=team, args=SimpleNamespace(wo=None, paths=["app/a.py"]))
+    return SimpleNamespace(git=git, cctao=cctao, recorder=recorder, key=key, base=base, top=top, team=team, args=SimpleNamespace(wo=None, paths=["app/a.py"]))
 
 
 def invoke(s):
@@ -39,7 +39,7 @@ def invoke(s):
 @pytest.mark.parametrize("code,expected", [(0, 0), (1, 1), (3, 2), (4, 0), (5, 2), (-9, 2)])
 def test_exit_code_mapping_and_recorder(setup, capsys, code, expected):
     report = json.dumps({"exit": code, "findings": []})
-    setup.tm.return_value = SimpleNamespace(returncode=code, stdout=report, stderr="tm stderr")
+    setup.cctao.return_value = SimpleNamespace(returncode=code, stdout=report, stderr="cctao stderr")
     assert invoke(setup) == expected
     output = capsys.readouterr()
     assert output.err == ""
@@ -53,10 +53,10 @@ def test_exit_code_mapping_and_recorder(setup, capsys, code, expected):
     else:
         setup.recorder.assert_not_called()
         assert output.out.splitlines()[-1].startswith("tool-check: REFUSED: the check could not run: ")
-        assert "tm stderr" in output.out
+        assert "cctao stderr" in output.out
     setup.git.assert_called_once_with(["git", "rev-parse", "--show-toplevel"], capture_output=True, text=True, timeout=60)
     setup.base.assert_called_once_with(setup.team, setup.top)
-    setup.tm.assert_called_once_with(setup.top, ["app/a.py"], "tao.toml", "base-sha")
+    setup.cctao.assert_called_once_with(setup.top, ["app/a.py"], "tao.toml", "base-sha")
 
 
 @pytest.mark.parametrize("code, report", [
@@ -83,8 +83,8 @@ def test_exit_code_mapping_and_recorder(setup, capsys, code, expected):
     ]],
 ])
 def test_bad_report_cannot_run(setup, capsys, code, report):
-    """A bad report prints tm's output and refuses without recording."""
-    setup.tm.return_value = SimpleNamespace(returncode=code, stdout=report, stderr="diagnostic")
+    """A bad report prints cctao's output and refuses without recording."""
+    setup.cctao.return_value = SimpleNamespace(returncode=code, stdout=report, stderr="diagnostic")
     assert invoke(setup) == 2
     setup.key.assert_not_called()
     setup.recorder.assert_not_called()
@@ -95,14 +95,14 @@ def test_bad_report_cannot_run(setup, capsys, code, report):
 
 @pytest.mark.parametrize("code,error", [(4, ValueError("bad report")), (1, ValueError("bad report")), (1, OSError("disk"))], ids=["security-value", "quality-value", "quality-oserror"])
 def test_recorder_failure_cannot_run(setup, capsys, code, error):
-    setup.tm.return_value = SimpleNamespace(returncode=code, stdout=json.dumps({"exit": code, "findings": []}), stderr="diagnostic")
+    setup.cctao.return_value = SimpleNamespace(returncode=code, stdout=json.dumps({"exit": code, "findings": []}), stderr="diagnostic")
     setup.recorder.side_effect = error
     assert invoke(setup) == 2
     assert "tool-check: REFUSED: the check could not run: " in capsys.readouterr().out
 
 
 def test_key_failure_cannot_run(setup, capsys):
-    setup.tm.return_value = SimpleNamespace(returncode=4, stdout=json.dumps({"exit": 4, "findings": []}), stderr="")
+    setup.cctao.return_value = SimpleNamespace(returncode=4, stdout=json.dumps({"exit": 4, "findings": []}), stderr="")
     setup.key.side_effect = OSError("land/wo unreadable")
     assert invoke(setup) == 2
     setup.recorder.assert_not_called()
@@ -118,23 +118,23 @@ def test_git_failure_cannot_run(setup, capsys, failure):
     else:
         setup.git.return_value = failure
     assert invoke(setup) == 2
-    setup.tm.assert_not_called()
+    setup.cctao.assert_not_called()
     setup.recorder.assert_not_called()
     assert capsys.readouterr().out.splitlines()[-1].startswith("tool-check: REFUSED: the check could not run: ")
 
 
-def test_tm_runtime_error_cannot_run(setup, capsys):
-    setup.tm.side_effect = RuntimeError("tm missing")
+def test_cctao_runtime_error_cannot_run(setup, capsys):
+    setup.cctao.side_effect = RuntimeError("cctao missing")
     assert invoke(setup) == 2
     setup.recorder.assert_not_called()
-    assert "tm missing" in capsys.readouterr().out
+    assert "cctao missing" in capsys.readouterr().out
 
 
-@pytest.mark.parametrize("missing_rules,missing_root,code,stdout,exit_code,expected,tm_called", [
+@pytest.mark.parametrize("missing_rules,missing_root,code,stdout,exit_code,expected,cctao_called", [
     pytest.param(False, False, 2, "error: rules file not found", 2, [
         "  error: rules file not found",
-        "tool-check: REFUSED: the check could not run: tm exited 2",
-    ], True, id="tm-stdout-reason"),
+        "tool-check: REFUSED: the check could not run: cctao exited 2",
+    ], True, id="cctao-stdout-reason"),
     pytest.param(True, False, 0, '{"exit":0,"findings":[]}', 2, [
         "tool-check: REFUSED: the check could not run: tao.toml missing at the repository top",
     ], False, id="missing-rules"),
@@ -147,31 +147,31 @@ def test_tm_runtime_error_cannot_run(setup, capsys):
         "tool-check: REFUSED: the check could not run: tao.toml missing at the repository top",
     ], False, id="missing-rules-and-root"),
 ])
-def test_could_not_run_says_why(setup, capsys, missing_rules, missing_root, code, stdout, exit_code, expected, tm_called):
+def test_could_not_run_says_why(setup, capsys, missing_rules, missing_root, code, stdout, exit_code, expected, cctao_called):
     if missing_rules:
         (setup.top / "tao.toml").unlink()
     if missing_root:
         (setup.team.repo / ".gitignore").write_text("*.pyc\n")
         setup.team.c = lambda key, default: [".gitignore"] if key == "root_files" else default
-    setup.tm.return_value = SimpleNamespace(returncode=code, stdout=stdout, stderr="")
+    setup.cctao.return_value = SimpleNamespace(returncode=code, stdout=stdout, stderr="")
     assert invoke(setup) == exit_code
     lines = capsys.readouterr().out.splitlines()
     assert lines == [line.replace("{top}", str(setup.top)) for line in expected]
-    if tm_called:
-        setup.tm.assert_called_once()
+    if cctao_called:
+        setup.cctao.assert_called_once()
     else:
-        setup.tm.assert_not_called()
+        setup.cctao.assert_not_called()
 
 
 @pytest.mark.parametrize("stream", ["stdout", "stderr"])
 def test_output_tail_is_limited_to_last_twelve_lines(setup, capsys, stream):
     output = "\n".join(f"line-{i}" for i in range(15))
-    setup.tm.return_value = SimpleNamespace(returncode=5, stdout=output if stream == "stdout" else "", stderr=output if stream == "stderr" else "")
+    setup.cctao.return_value = SimpleNamespace(returncode=5, stdout=output if stream == "stdout" else "", stderr=output if stream == "stderr" else "")
     assert invoke(setup) == 2
     lines = capsys.readouterr().out.splitlines()
     assert "  line-2" not in lines
     assert all(f"  line-{i}" in lines for i in range(3, 15))
-    assert lines[-1] == "tool-check: REFUSED: the check could not run: tm exited 5"
+    assert lines[-1] == "tool-check: REFUSED: the check could not run: cctao exited 5"
 
 
 def test_exit_six_records_and_prints_uncovered_rules(setup, capsys):
@@ -180,7 +180,7 @@ def test_exit_six_records_and_prints_uncovered_rules(setup, capsys):
     setup.team.c = lambda key, default: "tools/rules.toml" if key == "check_rules" else default
     (setup.top / "tools").mkdir()
     (setup.top / "tools/rules.toml").write_text("")
-    setup.tm.return_value = SimpleNamespace(returncode=6, stdout=report, stderr="")
+    setup.cctao.return_value = SimpleNamespace(returncode=6, stdout=report, stderr="")
     setup.recorder.return_value = ["W#1", "W#2"]
     def key_before_recording(team, top, wo):
         setup.recorder.assert_not_called()
@@ -216,7 +216,7 @@ def test_exit_six_records_and_prints_uncovered_rules(setup, capsys):
     ], id="no-new-ids"),
 ])
 def test_exit_six_records_and_prints(setup, capsys, report, ids, expected):
-    setup.tm.return_value = SimpleNamespace(returncode=6, stdout=report, stderr="")
+    setup.cctao.return_value = SimpleNamespace(returncode=6, stdout=report, stderr="")
     setup.recorder.return_value = ids
     assert invoke(setup) == 0
     assert capsys.readouterr().out.splitlines() == expected
@@ -230,16 +230,16 @@ def test_exit_six_records_and_prints(setup, capsys, report, ids, expected):
         {"severity": "error", "path": "app/b.py", "line": 9, "rule": "s1", "what": "leak", "kind": "security"}]}), 1, [
         "app/a.py:7 Reason: q1 bad (quality)",
         "app/b.py:9 Reason: s1 leak (security)",
-        "tool-check: REFUSED: tm found a quality error (recorded: W#1)",
+        "tool-check: REFUSED: cctao found a quality error (recorded: W#1)",
     ], id="report-order-errors-only"),
     pytest.param(1, '{"exit":1,"findings":[{"severity":"error","path":"app/a.py","line":null,"rule":"q1","what":"bad","kind":"quality"}]}', 1, [
         "app/a.py Reason: q1 bad (quality)",
-        "tool-check: REFUSED: tm found a quality error (recorded: W#1)",
+        "tool-check: REFUSED: cctao found a quality error (recorded: W#1)",
     ], id="quality-null-line"),
     pytest.param(1, '{"exit":1,"findings":[{"severity":"error","path":"app/a.py","line":7,"rule":"q1","what":"bad","kind":"quality"}],"covers_nothing":[{"rule":"empty"}]}', 1, [
         "app/a.py:7 Reason: q1 bad (quality)",
         "tao.toml Reason: empty covers nothing (rule-file)",
-        "tool-check: REFUSED: tm found a quality error (recorded: W#1)",
+        "tool-check: REFUSED: cctao found a quality error (recorded: W#1)",
     ], id="quality-uncovered"),
     pytest.param(4, '{"exit":4,"findings":[{"severity":"error","path":"app/a.py","line":null,"rule":"s1","what":"leak","kind":"security"}],"covers_nothing":[{"rule":"empty"}]}', 0, [
         "app/a.py Reason: s1 leak (security)",
@@ -248,7 +248,7 @@ def test_exit_six_records_and_prints(setup, capsys, report, ids, expected):
     ], id="security-null-line-uncovered"),
 ])
 def test_tool_check_prints_findings(setup, capsys, code, report, exit_code, lines):
-    setup.tm.return_value = SimpleNamespace(returncode=code, stdout=report, stderr="")
+    setup.cctao.return_value = SimpleNamespace(returncode=code, stdout=report, stderr="")
     assert invoke(setup) == exit_code
     assert capsys.readouterr().out.splitlines() == lines
 

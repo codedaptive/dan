@@ -57,7 +57,7 @@ def environment(team):
         yield stack
 
 
-MOVE = {"time": "tm", "M": "move", "wo": "move", "zones": [], "overlapping": [], "move": True}
+MOVE = {"time": "t0", "M": "move", "wo": "move", "zones": [], "overlapping": [], "move": True}
 
 
 def test_recheck_ready():

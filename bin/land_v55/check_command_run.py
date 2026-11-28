@@ -9,11 +9,11 @@ def check_command_run(top: Path, command: object, base: str) -> subprocess.Compl
     finished process whatever its exit code. It is given no paths.
 
     Raises RuntimeError when command is not a non-empty list of str (nothing is run), when the run times out
-    (TM_TIMEOUT seconds) or when it cannot be started (OSError)."""
+    (CCTAO_TIMEOUT seconds) or when it cannot be started (OSError)."""
     if not (isinstance(command, list) and command and all(isinstance(part, str) for part in command)):
         raise RuntimeError("[land] check_command is not a non-empty list of strings")
     try:
         return host.subprocess.run([part.replace("{base}", base) for part in command], cwd=top, capture_output=True,
-                                   text=True, timeout=host.TM_TIMEOUT)
+                                   text=True, timeout=host.CCTAO_TIMEOUT)
     except (host.subprocess.TimeoutExpired, OSError) as e:
         raise RuntimeError(f"check_command did not finish: {e}") from e

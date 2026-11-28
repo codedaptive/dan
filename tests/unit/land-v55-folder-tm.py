@@ -19,8 +19,8 @@ def test_zone_folder_exclusion(folders, tmp_path, monkeypatch, exists):
         monkeypatch.setattr(cl.codeteam_jj, "widen_folder", Mock())
         folder.mkdir(parents=True)
     assert cl.ensure_zone_folder(folders.team, "app", folders.cfg) == (folder, "zone/app")
-    assert folders.tm.build_dirs.call_args_list == ([] if exists else [call(folder)])
-    assert folders.tm.exclude.call_args_list == ([] if exists else [call([folder / "DerivedData"])])
+    assert folders.time_machine.build_dirs.call_args_list == ([] if exists else [call(folder)])
+    assert folders.time_machine.exclude.call_args_list == ([] if exists else [call([folder / "DerivedData"])])
 
 
 def test_zone_exclusion_runs_after_lock_release(folders):
@@ -29,9 +29,9 @@ def test_zone_exclusion_runs_after_lock_release(folders):
             fcntl.flock(lock.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
             fcntl.flock(lock.fileno(), fcntl.LOCK_UN)
 
-    folders.tm.exclude.side_effect = check_lock
+    folders.time_machine.exclude.side_effect = check_lock
     cl.ensure_zone_folder(folders.team, "app", folders.cfg)
-    assert folders.tm.exclude.call_count == 1
+    assert folders.time_machine.exclude.call_count == 1
 
 
 if __name__ == "__main__":

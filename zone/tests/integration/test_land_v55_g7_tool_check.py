@@ -21,12 +21,12 @@ def test_g7_tool_check_records_security_and_returns_quality_squash(batch, tmp_pa
     for change in changes[1:]:
         (team.dir / "approvals" / f"{change.commit_id}.json").unlink()
     home = tmp_path / "home"
-    fake = home / ".cargo/bin/tm"
+    fake = home / ".cargo/bin/cctao"
     fake.parent.mkdir(parents=True)
-    marker = tmp_path / "tm-marker"
-    report = tmp_path / "tm-report"
-    code = tmp_path / "tm-code"
-    argv = tmp_path / "tm-argv"
+    marker = tmp_path / "cctao-marker"
+    report = tmp_path / "cctao-report"
+    code = tmp_path / "cctao-code"
+    argv = tmp_path / "cctao-argv"
     fake.write_text(f'#!/bin/sh\necho fake >> "{marker}"\nprintf "%s\\n" "$@" > "{argv}"\ncat "{report}"\n'
                     f'exit "$(cat "{code}")"\n')
     fake.chmod(0o755)
@@ -61,7 +61,7 @@ def test_g7_tool_check_records_security_and_returns_quality_squash(batch, tmp_pa
                                 text=True, timeout=60)
     assert record["base"] != merge_base.stdout.strip()
     rows = json.loads((team.dir / "findings" / f"{changes[0].change_id}.json").read_text())
-    assert any(row["by"] == "Temperare" and row["kind"] == "security" and row["state"] == "open" for row in rows)
+    assert any(row["by"] == "cctao" and row["kind"] == "security" and row["state"] == "open" for row in rows)
     finding.update(rule="style_x", kind="quality", line=7, what="bad")
     report.write_text(json.dumps({"exit": 1, "findings": [finding]}))
     code.write_text("1")

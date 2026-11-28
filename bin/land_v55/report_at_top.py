@@ -1,4 +1,4 @@
-"""report_at_top: a tm report's finding paths made relative to the repository top, for the tool-check command."""
+"""report_at_top: a cctao report's finding paths made relative to the repository top, for the tool-check command."""
 from __future__ import annotations
 
 import posixpath
@@ -8,7 +8,7 @@ host: object  # bin/codeteam-land's namespace, set by land_v55.bind before this 
 
 def report_at_top(report: dict, stdout: str, rules: str) -> tuple[dict, str]:
     """(report, stdout) with each finding's "path" relative to the repository top, for rule file rules (a path
-    relative to the top): tm reads only the files under that file's folder and reports each path relative to it.
+    relative to the top): cctao reads only the files under that file's folder and reports each path relative to it.
 
     When that folder is the top itself (rules has no folder, as tao.toml) or report's findings is not a list,
     report and stdout come back as given. Otherwise the folder is joined onto each finding's str path, and the report

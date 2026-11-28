@@ -1,4 +1,4 @@
-"""Contracts for recording tm's JSON findings."""
+"""Contracts for recording cctao's JSON findings."""
 import copy
 import importlib
 import importlib.util
@@ -78,12 +78,12 @@ def test_full_record_shape_and_severity_mapping(recorder):
     report = '{"exit":1,"findings":[' + QUALITY + ',' + SECURITY + ',' + WARNING + ']}'
     assert recorder.record(recorder.team, report, "W1") == ["W1#1", "W1#2"]
     assert recorder.store["W1"] == [
-        {"id": "W1#1", "time": "2026-11-17T10:00:00Z", "by": "Temperare", "also": [],
+        {"id": "W1#1", "time": "2026-11-17T10:00:00Z", "by": "cctao", "also": [],
          "feature": "W1", "wos": ["W1"], "zone": "cli", "where": "cli/b.py:8", "line": 8, "severity": 2,
          "kind": "quality", "what": "Reason: style bad", "belongs": None, "fixed_by": None,
          "state": "refused", "closed": "2026-11-17T10:00:00Z",
          "reason": "refused by the check slot; sent back to the lead"},
-        {"id": "W1#2", "time": "2026-11-17T10:00:00Z", "by": "Temperare", "also": [],
+        {"id": "W1#2", "time": "2026-11-17T10:00:00Z", "by": "cctao", "also": [],
          "feature": "W1", "wos": ["W1"], "zone": "app", "where": "app/a.py:3", "line": 3, "severity": 2,
          "kind": "security", "what": "Reason: secret2_x leak", "belongs": None, "fixed_by": None,
          "state": "open", "closed": None, "reason": None},
@@ -116,7 +116,7 @@ def test_v54_security_routes_to_land(recorder):
 
 @pytest.mark.parametrize("line", [3, 9], ids=["same-line", "different-line"])
 def test_existing_finding_dedupes_without_save(recorder, line):
-    recorder.store["W1"] = [{"by": "Temperare", "what": "Reason: secret2_x leak", "where": "app/a.py:3"}]
+    recorder.store["W1"] = [{"by": "cctao", "what": "Reason: secret2_x leak", "where": "app/a.py:3"}]
     report = '{"findings":[' + SECURITY.replace('"line":3', f'"line":{line}') + ']}'
     assert recorder.record(recorder.team, report, "W1") == []
     assert "save" not in recorder.events
@@ -124,14 +124,14 @@ def test_existing_finding_dedupes_without_save(recorder, line):
 
 
 def test_legacy_row_strips_only_its_last_line(recorder):
-    recorder.store["W1"] = [{"by": "Temperare", "what": "Reason: secret2_x leak", "where": "a:3:5"}]
+    recorder.store["W1"] = [{"by": "cctao", "what": "Reason: secret2_x leak", "where": "a:3:5"}]
     report = '{"findings":[' + SECURITY.replace('app/a.py', 'a:3').replace('"line":3', '"line":9') + ']}'
     assert recorder.record(recorder.team, report, "W1") == []
     report = '{"findings":[' + SECURITY.replace('app/a.py', 'a') + ']}'
     assert recorder.record(recorder.team, report, "W1") == ["W1#2"]
 
 
-def test_non_temperare_does_not_dedupe(recorder):
+def test_non_cctao_does_not_dedupe(recorder):
     recorder.store["W1"] = [{"by": "Kong", "what": "Reason: secret2_x leak", "where": "app/a.py:3"}]
     assert recorder.record(recorder.team, '{"findings":[' + SECURITY + ']}', "W1") == ["W1#2"]
     assert len(recorder.store["W1"]) == 2
@@ -204,7 +204,7 @@ def test_null_line_security_records_path_and_routes(recorder):
         pytest.fail(f"null line must be accepted: {exc}")
     assert ids == ["W1#1"]
     assert recorder.store["W1"] == [
-        {"id": "W1#1", "time": "2026-11-17T10:00:00Z", "by": "Temperare", "also": [],
+        {"id": "W1#1", "time": "2026-11-17T10:00:00Z", "by": "cctao", "also": [],
          "feature": "W1", "wos": ["W1"], "zone": "app", "where": "app/a.py", "line": None, "severity": 2,
          "kind": "security", "what": "Reason: secret2_x leak", "belongs": None, "fixed_by": None,
          "state": "open", "closed": None, "reason": None},
@@ -244,7 +244,7 @@ def test_numeric_suffix_path_is_distinct_from_line(recorder, findings, lines):
 @pytest.mark.parametrize("stored", [{"where": "a:b.py", "line": None}, {"where": "a:b.py"}],
                          ids=["null-line", "no-line-key"])
 def test_colon_without_numeric_suffix_is_not_a_line(recorder, stored):
-    recorder.store["W1"] = [{"by": "Temperare", "what": "Reason: secret2_x leak", **stored}]
+    recorder.store["W1"] = [{"by": "cctao", "what": "Reason: secret2_x leak", **stored}]
     report = '{"findings":[' + SECURITY.replace('app/a.py', 'a') + ']}'
     assert recorder.record(recorder.team, report, "W1") == ["W1#2"]
     assert recorder.store["W1"][1]["where"] == "a:3"
@@ -255,7 +255,7 @@ def test_covers_nothing_with_warning_records_rule_file_row(recorder):
     report = '{"exit":6,"findings":[' + WARNING + '],"covers_nothing":[{"rule":"own-x"}]}'
     assert recorder.record(recorder.team, report, "W1") == ["W1#1"]
     assert recorder.store["W1"] == [
-        {"id": "W1#1", "time": "2026-11-17T10:00:00Z", "by": "Temperare", "also": [],
+        {"id": "W1#1", "time": "2026-11-17T10:00:00Z", "by": "cctao", "also": [],
          "feature": "W1", "wos": [], "zone": "cli", "where": "tao.toml", "line": None, "severity": 2,
          "kind": "rule-file", "what": "Reason: own-x covers nothing", "belongs": None,
          "fixed_by": None, "state": "open", "closed": None, "reason": None},

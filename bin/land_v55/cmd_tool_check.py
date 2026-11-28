@@ -1,16 +1,16 @@
-"""cmd_tool_check: the check slot's tool check, Temperare's tm run on the paths the slot gives or [land] check_command
+"""cmd_tool_check: the check slot's tool check, Tao's cctao run on the paths the slot gives or [land] check_command
 when it is set, with its findings recorded (S-54, S-55)."""
 from __future__ import annotations
 
 host: object  # bin/codeteam-land's namespace, set by land_v55.bind before this file runs
 
-# tm's exit codes (Temperare's caller contract, S-15; SPEC-baseline's precedence 1, 5, 3, 4, 6, 0): 0 clean or
+# cctao's exit codes (Tao's caller contract, S-15; SPEC-baseline's precedence 1, 5, 3, 4, 6, 0): 0 clean or
 # warnings only, 1 a quality error, 4 security errors only, 6 a repository rule whose paths match no file (listed in
 # the report's covers_nothing). 6 passes like 4: it is a fault in the rule file, not in the work order's code. Every
 # other code (2 setup, 3 a rule not available, 5 an engine failed, a signal) means the check did not run whole, so it
 # is never clean.
 CLEAN, QUALITY, SECURITY_ONLY, COVERS_NOTHING = 0, 1, 4, 6
-# The default of [land] check_rules: the rule file tm_check_run passes to tm as --rules, relative to the repository
+# The default of [land] check_rules: the rule file cctao_check_run passes to cctao as --rules, relative to the repository
 # top, and named on each covers_nothing line and in the findings record, whichever check runs.
 RULES_FILE = "tao.toml"
 PASS, REFUSE, COULD_NOT_RUN = 0, 1, 2
@@ -18,30 +18,30 @@ TAIL = 12
 
 
 def cmd_tool_check(team: Team, a: object) -> None:
-    """Run tm check at the git top of the current folder on a.paths (tm_check_run), with [land] check_rules
+    """Run cctao check at the git top of the current folder on a.paths (cctao_check_run), with [land] check_rules
     (RULES_FILE by default) as the rule file and tool_check_base's commit as the base, and exit through sys.exit: 0
-    when tm exits 0, 4 or 6, 1 when it exits 1, 2 when the check could not run. Everything goes to stdout. When
-    [land] check_command is set, its argv with {base} replaced by that commit runs at the top in place of tm
-    (check_command_run), with no paths; its exit codes, report and stderr are read as tm's below ("tm" then means
+    when cctao exits 0, 4 or 6, 1 when it exits 1, 2 when the check could not run. Everything goes to stdout. When
+    [land] check_command is set, its argv with {base} replaced by that commit runs at the top in place of cctao
+    (check_command_run), with no paths; its exit codes, report and stderr are read as cctao's below ("cctao" then means
     whichever ran), and check_rules is still the rule file named.
 
-    Exit 0 prints "tool-check: clean". On exit 1, 4 or 6 under tm each finding's path is made relative to the
-    repository top (report_at_top: tm gives it relative to the rule file's folder); check_command's paths are taken as
+    Exit 0 prints "tool-check: clean". On exit 1, 4 or 6 under cctao each finding's path is made relative to the
+    repository top (report_at_top: cctao gives it relative to the rule file's folder); check_command's paths are taken as
     already relative to the top. The report is recorded with record_tool_findings under tool_check_key(team, top,
     a.wo), at the rule file; then each severity-"error" finding is printed in report order as
     `<path>:<line> Reason: <rule> <what> (<kind>)`, or `<path> Reason: ...` when its line is null; then each
     covers_nothing entry as `<rule file> Reason: <rule> covers nothing (rule-file)`; then a last line naming the IDs:
     "tool-check: passes with security findings only" on 4, "tool-check: passes with rules that cover nothing" on 6,
-    "tool-check: REFUSED" on 1. The check could not run when git rev-parse fails, tool_check_base, tm_check_run or
+    "tool-check: REFUSED" on 1. The check could not run when git rev-parse fails, tool_check_base, cctao_check_run or
     check_command_run raises RuntimeError (check_command is not a non-empty list of str, its run timed out or could
-    not start), tm exits with any other code, its stdout is not a JSON object whose int (not bool) "exit"
+    not start), cctao exits with any other code, its stdout is not a JSON object whose int (not bool) "exit"
     equals its exit code, an exit 6 report has no non-empty covers_nothing list or holds a severity-"error" finding
     whose kind is not "security", or the key or the recorder raises an Exception: then, after the last 12 lines of
-    tm's stdout and then of its stderr when tm ran, the last line is "tool-check: REFUSED: the check could not run:
-    <why>". Nothing is recorded when tm's exit code or report is wrong.
+    cctao's stdout and then of its stderr when cctao ran, the last line is "tool-check: REFUSED: the check could not run:
+    <why>". Nothing is recorded when cctao's exit code or report is wrong.
 
     First the root files top lacks (missing_root_files) print as "tool-check: <top> lacks <files> that the repo has";
-    then, under tm, a missing rule file means the check could not run: "<rules> missing at the repository top"."""
+    then, under cctao, a missing rule file means the check could not run: "<rules> missing at the repository top"."""
     top = _top()
     rules = team.c("check_rules", RULES_FILE)
     command = team.c("check_command", None)
@@ -52,15 +52,15 @@ def cmd_tool_check(team: Team, a: object) -> None:
         _could_not_run(f"{rules} missing at the repository top")
     try:
         base = host.tool_check_base(team, top)
-        r = (host.tm_check_run(top, a.paths, rules, base) if command is None
+        r = (host.cctao_check_run(top, a.paths, rules, base) if command is None
              else host.check_command_run(top, command, base))
     except RuntimeError as e:
         _could_not_run(str(e))
     if r.returncode not in (CLEAN, QUALITY, SECURITY_ONLY, COVERS_NOTHING):
-        _could_not_run(f"tm exited {r.returncode}", r.stderr, r.stdout)
+        _could_not_run(f"cctao exited {r.returncode}", r.stderr, r.stdout)
     report = _report(r.stdout)
     if report is None or not _exit_matches(report.get("exit"), r.returncode):
-        _could_not_run(f"tm's report is not a JSON object with exit {r.returncode}", r.stderr, r.stdout)
+        _could_not_run(f"cctao's report is not a JSON object with exit {r.returncode}", r.stderr, r.stdout)
     if r.returncode == COVERS_NOTHING:
         _check_covers_nothing(report, r)
     if r.returncode == CLEAN:
@@ -85,14 +85,14 @@ def _check_covers_nothing(report: dict, r: subprocess.CompletedProcess) -> None:
     """Exit through _could_not_run when an exit 6 report lists no rule in covers_nothing or holds a quality error."""
     covers_nothing = report.get("covers_nothing")
     if not (isinstance(covers_nothing, list) and covers_nothing):
-        _could_not_run("tm exited 6 but its report lists no rule in covers_nothing", r.stderr, r.stdout)
+        _could_not_run("cctao exited 6 but its report lists no rule in covers_nothing", r.stderr, r.stdout)
     # 1 ranks above 6, so an exit 6 report holding a quality error contradicts itself, and passing it would let the
     # error through. A security error on a 6 is recorded and passes, as on 4: rule 12, a security finding never stops
     # work.
     findings = report.get("findings")
     if isinstance(findings, list) and any(
             isinstance(f, dict) and f.get("severity") == "error" and f.get("kind") != "security" for f in findings):
-        _could_not_run("tm exited 6 but its report holds a quality error", r.stderr, r.stdout)
+        _could_not_run("cctao exited 6 but its report holds a quality error", r.stderr, r.stdout)
 
 
 def _record(team: Team, top: Path, wo: str | None, r: subprocess.CompletedProcess, report: dict, stdout: str,
@@ -100,7 +100,7 @@ def _record(team: Team, top: Path, wo: str | None, r: subprocess.CompletedProces
     """Record the findings of a run that exited 1, 4 or 6 (report, and stdout its JSON, with paths relative to the
     repository top), print the error ones, the rules that cover nothing (in rule file rules) and the last line, and
     exit."""
-    # tm's exit 1 wins over 4, so a run with a quality error and a security error exits 1: the recorder runs on both,
+    # cctao's exit 1 wins over 4, so a run with a quality error and a security error exits 1: the recorder runs on both,
     # so the security finding is recorded open either way (fact eff0e06b).
     try:
         ids = host.record_tool_findings(team, stdout, host.tool_check_key(team, top, wo), rules=rules)
@@ -116,7 +116,7 @@ def _record(team: Team, top: Path, wo: str | None, r: subprocess.CompletedProces
         # A rule that covers nothing is a fault in the rule file, not in the work order's code, so it passes like 4.
         print(f"tool-check: passes with rules that cover nothing (recorded: {recorded})")
         host.sys.exit(PASS)
-    print(f"tool-check: REFUSED: tm found a quality error (recorded: {recorded})")
+    print(f"tool-check: REFUSED: cctao found a quality error (recorded: {recorded})")
     host.sys.exit(REFUSE)
 
 
