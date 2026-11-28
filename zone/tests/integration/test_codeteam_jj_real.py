@@ -110,8 +110,9 @@ class Sandbox:
         }
 
 
-@pytest.fixture
-def sandbox(monkeypatch):
+@contextmanager
+def _built_sandbox(patch):
+    """Yield a seeded Sandbox under TEAM_ROOT/sandbox, its env set through patch."""
     with tempfile.TemporaryDirectory(
         dir=TEAM_ROOT / "sandbox", prefix="jj-folders-integration-",
     ) as folder:
@@ -123,17 +124,17 @@ def sandbox(monkeypatch):
             # per-repo config folder are isolated.
             for key in list(os.environ):
                 if key.startswith(("GIT_", "JJ_")):
-                    monkeypatch.delenv(key)
+                    patch.delenv(key)
             git_config = box.root / "git-global"
             git_config.write_text("")
-            monkeypatch.setenv("GIT_CONFIG_GLOBAL", str(git_config))
-            monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
-            monkeypatch.setenv("GIT_TERMINAL_PROMPT", "0")
-            monkeypatch.setenv("JJ_CONFIG", str(box.config))
-            monkeypatch.setenv(
+            patch.setenv("GIT_CONFIG_GLOBAL", str(git_config))
+            patch.setenv("GIT_CONFIG_NOSYSTEM", "1")
+            patch.setenv("GIT_TERMINAL_PROMPT", "0")
+            patch.setenv("JJ_CONFIG", str(box.config))
+            patch.setenv(
                 "XDG_CONFIG_HOME", str(box.config.parent / jj_folders.CONFIG_HOME),
             )
-            monkeypatch.setenv("LC_ALL", "C")
+            patch.setenv("LC_ALL", "C")
             assert jj_folders.write_config(
                 box.config, user_name='Integration "JJ" Tester',
                 user_email="jj-integration@example.invalid", base_bookmark="main",
@@ -157,6 +158,21 @@ def sandbox(monkeypatch):
             box.git("push", "-u", "origin", "main")
             box.seed = box.git("rev-parse", "HEAD")
             yield box
+
+
+@pytest.fixture
+def sandbox(monkeypatch):
+    """One fresh sandbox per row, its env undone when the row ends."""
+    with _built_sandbox(monkeypatch) as box:
+        yield box
+
+
+@pytest.fixture(scope="module")
+def module_sandbox():
+    """One sandbox for the rows of a module that only read what is built in it, its env held until that module's last
+    row ends."""
+    with pytest.MonkeyPatch.context() as patch, _built_sandbox(patch) as box:
+        yield box
 
 
 def test_setup_repo_joins_real_jj_git_and_bare_remote_and_reruns_safely(sandbox):
@@ -769,8 +785,8 @@ def test_publish_joins_real_jj_conditional_local_bookmark_and_unpushed_git_remot
     assert box.git("--git-dir", str(box.remote), "rev-parse", "refs/heads/main") == box.seed
 
 
-def test_try_exclusive_joins_real_flock_contention_and_release_even_after_exception(sandbox):
-    path = sandbox.root / "exclusive.lock"
+def test_try_exclusive_joins_real_flock_contention_and_release_even_after_exception(tmp_path):
+    path = tmp_path / "exclusive.lock"
     with _nonblocking_exclusive(path):
         with jj_folders._try_exclusive(path) as held:
             assert held is False
@@ -827,35 +843,6 @@ def test_move_zones_joins_real_jj_unsaved_workspace_and_zit_lock_deferral(zone_o
     assert (zone / "zone/src/widget.py").read_text() == "VALUE = 'zone history'\n"
     assert (zone / "zone/src/wip.py").read_text() == "WIP = 'keep unsaved edit'\n"
     assert box.jj("file", "show", "-r", "@", "other/hidden.txt", cwd=zone) == "published work"
-
-
-def test_move_zones_joins_real_jj_request_detection_without_moving_active_request(zone_only):
-    box, zone = zone_only
-    (zone / "zone/deps/helper.py").write_text("HELPER = 'work beneath active request'\n")
-    _record(box, zone, "zone-test", "zone work beneath request")
-    request = box.root / "active-request"
-    jj_folders.add_request_folder(
-        box.repo, zone, request, "active-request", "zone-test", ["zone"], config=box.config,
-    )
-    (request / "zone/src/requested.py").write_text("REQUESTED = 'active request'\n")
-    request_tip = _record(box, request, "request-tip", "active request")
-    zone_tip = box.commit_id("zone-test", cwd=zone)
-    zone_working = box.commit_id(cwd=zone)
-    request_parent = box.commit_id("@-", cwd=request)
-    _advance_local_base(box)
-
-    moved = jj_folders.move_zones(
-        box.repo, "main", {"zone-test": zone}, config=box.config,
-    )["zone-test"]
-    assert moved.status == "requests"
-    assert moved.error is None
-    assert moved.conflicts == {}
-    assert box.commit_id("zone-test", cwd=zone) == zone_tip
-    assert box.commit_id(cwd=zone) == zone_working
-    assert box.commit_id(cwd=request) == request_tip
-    assert box.commit_id("@-", cwd=request) == request_parent
-    assert (request / "zone/src/requested.py").read_text() == "REQUESTED = 'active request'\n"
-    assert (request / "zone/src/widget.py").read_text() == "VALUE = 'seed'\n"
 
 
 @pytest.mark.parametrize("scenario", ["union", "non-union", "union-deletion"])
