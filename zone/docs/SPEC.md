@@ -25,7 +25,9 @@ What this zone must do. Changes come from the user and the repo-orchestrator.
   until one ends. The window for such a start is about one scan (~3 s), the mirror of the runner's own gap
   (Orc #13947). The live-queue runner starts through launchd outside the client's process tree,
   so killing a build's process tree cannot kill it.
-- A repeat on unchanged code is answered from its record without queueing.
+- A repeat on unchanged code (the folder's files) is answered from its record without queueing. A folder moved from
+  another workspace stays stale until a jj command in it updates it; zone-tool reads with `--ignore-working-copy`, so
+  it refuses to answer or test for a stale folder (exit 5; INTERFACE.md, `zone-tool test`: test records).
 - Interface: `INTERFACE.md`. How the queue works: `build-queue.md`. Its decisions are 134-160 in
   `v2/DECISIONS.md`, and its acceptance results are in `v2/RESULTS.md` (Bob's orders #1243, point 3).
 

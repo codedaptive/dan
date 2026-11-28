@@ -74,6 +74,20 @@ def target_check_repo(cli_repo, tmp_path, root):
 
 
 @pytest.fixture
+def partner_merge():
+    """make(repo, jj): from repo's main workspace, commit a partner on main adding src/p.txt and rebase ws@ onto main
+    and that partner, so ws's @ becomes a merge moved from another workspace; returns the partner's commit id."""
+    def make(repo, jj):
+        jj(repo, "new", "main", "-m", "partner")
+        (repo / "src/p.txt").write_text("partner\n")
+        partner = jj(repo, "log", "-r", "@", "--no-graph", "-T", "commit_id")
+        jj(repo, "new", partner)
+        jj(repo, "rebase", "-r", "ws@", "-o", "main", "-o", partner)
+        return partner
+    return make
+
+
+@pytest.fixture
 def unresponsive_runner(cli_repo):
     """A scratch queue with a stale runner beat and its runner lock held."""
     _, env, _, _ = cli_repo

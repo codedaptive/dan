@@ -145,7 +145,8 @@ def caller_tmp(cli_repo, tmp_path):
 @pytest.fixture
 def jj_workspace(tmp_path, request):
     """(ws, git, jj, tool): a colocated jj repo's second workspace, sparse to src/, with docs/ outside it and
-    untracked cargo-target/ output; tool(no_config=True) runs without JJ_CONFIG and CODETEAM_MANIFEST. An indirect
+    untracked cargo-target/ output; tool(no_config=True) runs without JJ_CONFIG and CODETEAM_MANIFEST, and
+    tool(extra_env={...}) adds those variables to its environment. An indirect
     parameter (request.param) lists extra files, relative to the repo root, tracked in the initial commit."""
     if not os.access(JJ, os.X_OK):
         pytest.skip("jj is not executable")
@@ -176,9 +177,10 @@ def jj_workspace(tmp_path, request):
     (ws / "cargo-target" / "debug").mkdir(parents=True)
     (ws / "cargo-target" / "debug" / "out").write_text("build output\n")
 
-    def tool(*args, no_config=False):
+    def tool(*args, no_config=False, extra_env=None):
         drop = ("JJ_CONFIG", "CODETEAM_MANIFEST") if no_config else ()
-        return run([str(ROOT / "bin/zone-tool"), *args], ws, {k: v for k, v in env.items() if k not in drop})
+        return run([str(ROOT / "bin/zone-tool"), *args], ws,
+                   {**{k: v for k, v in env.items() if k not in drop}, **(extra_env or {})})
 
     return ws, git, jj, tool
 
