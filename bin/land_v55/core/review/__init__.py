@@ -91,6 +91,7 @@ ORDER = (
     "git_last_activity",
     "folder_last_activity",
     "clean_idle",
+    "clean_published_zones",
     "finish_ended_folders",
     "remove_finished_v54_trees",
     "halted",

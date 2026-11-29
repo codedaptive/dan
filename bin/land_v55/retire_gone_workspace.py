@@ -2,18 +2,15 @@ from __future__ import annotations
 
 host: object  # bin/codeteam-land's namespace, set by land_v55.bind before this file runs
 
-# The cache directories a test run leaves in a folder: pytest's and Python's (_generated also takes the zone tool's
-# .test-record* files).
-_CACHE_DIRS = {".pytest_cache", "__pycache__"}
-
 
 def retire_gone_workspace(team: Team, rec: dict, retired: Path | None, cfg: Path) -> None:
     """Retire the record of a request whose folder rec["tree"] is gone_workspace's (no jj workspace of team.repo, no
     git work tree): folder-remove's route for a folder jj and git can no longer remove. It dies, changing nothing,
     while jj's workspace list names rec["workspace"] (workspace_listed; a failing list dies too), for a folder outside
     the team's wo/ folder, and when the folder's guard file cannot be read for its security findings. It deletes the
-    folder only when every top-level entry is a generated cache (a real `.pytest_cache` or `__pycache__` directory,
-    or a regular `.test-record*` file), and keeps it otherwise. A deleted folder's live record is retired by
+    folder only when every top-level entry is generated (generated_cache: a real `.pytest_cache`, `__pycache__` or
+    `.codegraph` directory, a real directory of the build output clean_dirs names, or a regular `.test-record*`
+    file), and keeps it otherwise. A deleted folder's live record is retired by
     retire_request (removed_by "folder-remove"), and a retired record (retired, its path) gains removed_by and
     folder_removed. A kept folder's live record becomes <wo>.retired.json with retired and a retired_reason naming the
     folder and its other entries, and no removed_by, so a folder-remove once the folder is cleared deletes it through
@@ -32,7 +29,7 @@ def retire_gone_workspace(team: Team, rec: dict, retired: Path | None, cfg: Path
         findings = host.security_findings(tree)
     except Exception as e:
         host.die(f"{rec['wo']}: its review findings cannot be read: {e}; {tree} kept, nothing recorded")
-    kept = ", ".join(sorted(entry.name for entry in tree.iterdir() if not _generated(entry))[:10])
+    kept = ", ".join(sorted(entry.name for entry in tree.iterdir() if not host.generated_cache(entry))[:10])
     joined = "joined" in rec
     with host.hold_security_findings(team, rec, findings) if joined else host.nullcontext() as states:
         if not kept:
@@ -63,11 +60,3 @@ def _retire(team: Team, rec: dict, retired: Path | None, tree: Path, kept: str) 
         rec["folder_removed"] = host.now()
         host.save_record(retired, rec)
 
-
-def _generated(entry: Path) -> bool:
-    """Whether a top-level folder entry is a generated cache a test run leaves."""
-    if entry.is_symlink():
-        return False
-    if entry.name in _CACHE_DIRS:
-        return entry.is_dir()
-    return entry.name.startswith(".test-record") and entry.is_file()

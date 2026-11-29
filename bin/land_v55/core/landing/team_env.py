@@ -18,7 +18,8 @@ def team_env(team, group="unit"):
         env["PYTHONDONTWRITEBYTECODE"] = "1"
     # Over a team's [env]: a landing builds once in a fresh or warm tree, so incremental data is overhead (half or
     # more of a cargo-target: tessera, 4.4 of 8.2 GB and 6.3 of 8.6 GB) and sccache cannot cache incremental compiles.
-    # Sessions get their env from their launch scripts, not here, so they keep the team's value.
+    # Sessions get their env from their launch scripts, not here: this changes only the landing tool's builds
+    # (SPEC-cargo-incremental section 1.3).
     env["CARGO_INCREMENTAL"] = "0"
     if group:
         env["GROUP"] = env["CODETEAM_TEST_GROUP"] = group

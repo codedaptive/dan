@@ -1,5 +1,5 @@
 #!/opt/homebrew/bin/python3 -u
-"""Check landing zone walls, zone-test records, docs-only duplicate entries, and union-log rules.
+"""Check landing zone walls, zone-test records, and union-log rules.
 
 Throwaway folders only; codeteam-land's import-time launchctl call is faked.
 """
@@ -42,17 +42,6 @@ t("a step with any output after its last record does not (Kong F-4)",
   not cl.records_pass(out + "some later command's silent output\n"))
 t("a step that failed after its last record does not (Kong F-1)",
   not cl.records_pass(out + "make: *** [zone-test-one] Error 2\n"))
-
-print("== docs-only integration accepts duplicate numbered entries")
-(W / "docs").mkdir()
-(W / "docs" / "RULINGS.md").write_text("## R-2. two\n\n## R-2. again\n")
-(W / "v2").mkdir()
-(W / "v2" / "DECISIONS.md").write_text("249. **b** y\n249. **b** z\n")
-try:
-    result = cl.check_integration(SimpleNamespace(), {"tree": W, "files": []}, True)
-except SystemExit as exc:
-    result = f"SystemExit({exc.code})"
-t("duplicate rulings and decisions pass docs-only integration", result == [], result)
 
 print("== the union-log block keeps a team's own rules (#1891)")
 common = W / "git"

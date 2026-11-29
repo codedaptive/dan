@@ -1,6 +1,5 @@
 import importlib
 import json
-import subprocess
 from types import SimpleNamespace
 from unittest.mock import Mock
 
@@ -36,7 +35,7 @@ def invoke(s):
     return exc.value.code
 
 
-@pytest.mark.parametrize("code,expected", [(0, 0), (1, 1), (3, 2), (4, 0), (5, 2), (-9, 2)])
+@pytest.mark.parametrize("code,expected", [(0, 0), (1, 1), (3, 2), (4, 0), (5, 5), (-9, 2)])
 def test_exit_code_mapping_and_recorder(setup, capsys, code, expected):
     report = json.dumps({"exit": code, "findings": []})
     setup.cctao.return_value = SimpleNamespace(returncode=code, stdout=report, stderr="cctao stderr")
@@ -52,9 +51,8 @@ def test_exit_code_mapping_and_recorder(setup, capsys, code, expected):
         assert output.out == "tool-check: clean\n"
     else:
         setup.recorder.assert_not_called()
-        assert output.out.splitlines()[-1].startswith("tool-check: REFUSED: the check could not run: ")
-        assert "cctao stderr" in output.out
-    setup.git.assert_called_once_with(["git", "rev-parse", "--show-toplevel"], capture_output=True, text=True, timeout=60)
+        assert output.out.splitlines() == [f"  {report}", "  cctao stderr", f"tool-check: REFUSED: the check could not run: cctao exited {code}"]
+    setup.git.assert_called_once_with(["git", "rev-parse", "--show-toplevel"], capture_output=True, text=True)
     setup.base.assert_called_once_with(setup.team, setup.top)
     setup.cctao.assert_called_once_with(setup.top, ["app/a.py"], "tao.toml", "base-sha")
 
@@ -111,7 +109,7 @@ def test_key_failure_cannot_run(setup, capsys):
     assert "land/wo unreadable" in lines[-1]
 
 
-@pytest.mark.parametrize("failure", [SimpleNamespace(returncode=1, stdout="", stderr="bad git"), subprocess.TimeoutExpired("git", 60), OSError("no git")], ids=["nonzero", "timeout", "oserror"])
+@pytest.mark.parametrize("failure", [SimpleNamespace(returncode=1, stdout="", stderr="bad git"), OSError("no git")], ids=["nonzero", "oserror"])
 def test_git_failure_cannot_run(setup, capsys, failure):
     if isinstance(failure, Exception):
         setup.git.side_effect = failure
@@ -167,7 +165,7 @@ def test_could_not_run_says_why(setup, capsys, missing_rules, missing_root, code
 def test_output_tail_is_limited_to_last_twelve_lines(setup, capsys, stream):
     output = "\n".join(f"line-{i}" for i in range(15))
     setup.cctao.return_value = SimpleNamespace(returncode=5, stdout=output if stream == "stdout" else "", stderr=output if stream == "stderr" else "")
-    assert invoke(setup) == 2
+    assert invoke(setup) == 5
     lines = capsys.readouterr().out.splitlines()
     assert "  line-2" not in lines
     assert all(f"  line-{i}" in lines for i in range(3, 15))

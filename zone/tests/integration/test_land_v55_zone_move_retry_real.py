@@ -37,7 +37,7 @@ def sandbox(tmp_path, monkeypatch):
     remote = tmp_path / "remote.git"
 
     def run(args, cwd=tmp_path):
-        result = subprocess.run(args, cwd=cwd, capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=300)
+        result = subprocess.run(args, cwd=cwd, capture_output=True, text=True, stdin=subprocess.DEVNULL)
         assert result.returncode == 0, f"{args!r}: {result.stdout}\n{result.stderr}"
         return result.stdout.strip()
 

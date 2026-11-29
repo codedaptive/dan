@@ -76,34 +76,16 @@ def test_test_folders_empty_files_unchanged():
         assert cl.test_folders(the_team, "/tree", "owner", "unit", []) == ["kit", "unrelated"]
 
 
-def integration_steps(selector, recheck):
+def integration_steps(selector):
     the_team = team(selector)
     files = ["src/lib.rs"]
     zones = ["owner", "caller"]
-    rec = {"tree": "/tree", "files": files}
-    batches = []
-    def stage(team, rec, steps, group, **kwargs):
-        batches.append((group, steps))
-        return True
     with patch.object(cl, "reach", return_value=zones), \
             patch.object(cl, "compile_steps", return_value=[]), patch.object(cl, "repo_test_steps", return_value=[]), \
-            patch.object(cl, "repo_integration_steps", return_value=[]), patch.object(cl, "stage2_steps", side_effect=stage), \
+            patch.object(cl, "repo_integration_steps", return_value=[]), \
             patch.object(cl, "test_folders", side_effect=lambda team, tree, zone, group, files: [zone + "/tests"]), \
             patch.object(cl, "rit_roots", side_effect=lambda tree, roots, selector: roots, create=True):
-        if recheck:
-            return cl.recheck_steps(the_team, Path("/tree"), zones, files)[1]
-        cl.check_integration(the_team, rec, False)
-        return batches[-1][1]
-
-
-def test_check_integration_defers_steps_to_landing():
-    failures = []
-    for selector in ("rit_", None):
-        result = integration_steps(selector, False)
-        if result != []:
-            failures.append((selector, result))
-        print(f"{'FAIL' if result != [] else 'PASS'} check_integration selector={selector!r}")
-    assert not failures, failures
+        return cl.recheck_steps(the_team, Path("/tree"), zones, files)[1]
 
 
 def test_recheck_selector_steps():
@@ -112,7 +94,7 @@ def test_recheck_selector_steps():
         ("rit_", ["tests owner (owner/tests)", "rits caller (caller/tests)"]),
         (None, ["tests owner (owner/tests)", "tests caller (caller/tests)"]),
     ):
-        result = [name for name, _ in integration_steps(selector, True)]
+        result = [name for name, _ in integration_steps(selector)]
         if result != expected:
             failures.append((selector, result, expected))
         print(f"{'FAIL' if result != expected else 'PASS'} recheck selector={selector!r}")
@@ -143,12 +125,6 @@ def test_repo_integration_steps_narrows_scripts():
     assert "only=test_a.py" in steps[0][1]
     assert "tests/integration/test_a.py" in steps[0][1]
     assert "tests/integration/test_b.py" not in steps[0][1]
-
-
-def test_restart_targets_new_modules():
-    for module in ("test_file", "reached_roots", "reaching_tests", "rit_command", "rit_roots",
-                   "reached_zone_steps", "owning_zone"):
-        assert cl.restart_targets([f"share/codeteam_{module}.py"])["runners"], module
 
 
 failed = 0

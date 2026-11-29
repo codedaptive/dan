@@ -2,7 +2,7 @@
 
 def interface_changes(team, rec):
     """{symbol: [zones outside rec's zone that call it]} for symbols whose declaration changed. Best effort: without
-    CodeGraph (or past its time limit) it is empty and the gate alone decides. An incomplete callers answer keeps the
+    CodeGraph it is empty and the gate alone decides. An incomplete callers answer keeps the
     zones it names and says so in rec["interface_error"]."""
     rec.pop("interface_error", None)
     if not team.c("interface", True) or not shutil.which(CG):
@@ -10,7 +10,7 @@ def interface_changes(team, rec):
         return {}
     tree = rec["tree"]
     base = own_base(team, tree)
-    blast, error = interface_blast(CG, tree, base, int(team.c("interface_timeout_s", 180)))
+    blast, error = interface_blast(CG, tree, base, None)
     if error:
         rec["interface_error"] = error
         return {}

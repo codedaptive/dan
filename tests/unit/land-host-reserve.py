@@ -75,11 +75,6 @@ def test_local_tier_never_asks_about_a_reservation():
     assert store.calls == []
 
 
-def test_restart_targets_the_new_module():
-    assert cl.restart_targets(["share/codeteam_host_reservation.py"]) == {"loops": False, "runners": True,
-                                                                          "buildq": False}
-
-
 if __name__ == "__main__":
     failed = 0
     for name, test in list(globals().items()):

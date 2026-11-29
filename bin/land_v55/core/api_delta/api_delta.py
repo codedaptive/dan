@@ -25,11 +25,11 @@ def api_delta(team, rec):
         if team.c("codegraph", True) and shutil.which(CG):
             try:
                 r = subprocess.run([CG, "query", name, "-p", tree, "-j", "-l", "50"], capture_output=True,
-                                   text=True, timeout=60)
+                                   text=True)
                 hits = [h for h in _paths(json.loads(r.stdout)) if in_zone(h)]
                 if r.returncode == 0:
                     return bool(hits)
-            except (subprocess.TimeoutExpired, ValueError):
+            except ValueError:
                 pass
         r = git(tree, "grep", "-l", "-E", _decl_pattern(kind, name), "--", *zone_dirs, check=False)
         return bool(r.stdout.strip())

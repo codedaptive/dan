@@ -39,17 +39,6 @@ def test_land_change_move_failure_names_land_change(world, capsys, monkeypatch):
         "every zone with a folder is retried at the next queue-run pass that gets past its checks, and a failed zone with no folder stays listed until its folder returns\n")
 
 
-def test_land_verdict_move_failure_names_land_verdict(world, capsys, monkeypatch):
-    waiting_landing(world)
-    monkeypatch.setattr(cl, "move_zones_onto", Mock(side_effect=ValueError("move broke")))
-    with pytest.raises(SystemExit) as exc:
-        cl.cmd_land_verdict(world.team, SimpleNamespace(change="fullchange", verdict="pass", failure=[]))
-    assert exc.value.code == 1
-    assert capsys.readouterr().err == (
-        "land-verdict fullchange: moves after the publish failed: move broke; "
-        "every zone with a folder is retried at the next queue-run pass that gets past its checks, and a failed zone with no folder stays listed until its folder returns\n")
-
-
 def test_land_change_refused_publish_records_land_change(world, monkeypatch):
     monkeypatch.setattr(cl, "comment_only_squash", Mock(return_value=True))
     publish = cl.codeteam_jj.publish

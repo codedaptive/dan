@@ -79,7 +79,7 @@ def test_caches_go_at_checkout_kept_folders_stay_and_the_suite_writes_none():
         env = dict(os.environ, LAND_KEEP="weights")
         env.pop("PYTHONDONTWRITEBYTECODE", None)
         result = subprocess.run(["sh", ".git/land-check", commit, suite, "true", want], cwd=clone,
-                                capture_output=True, text=True, env=env, timeout=120)
+                                capture_output=True, text=True, env=env)
         row = json.loads(result.stdout.strip().splitlines()[-1])
         assert row["result"] == "pass", (row, result.stderr)
         lines = seen.read_text().split()

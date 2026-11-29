@@ -3,6 +3,8 @@ ORDER = (
     "path_env",
     "constants",
     "clean_dirs",
+    "generated_cache",
+    "cache_shell",
     "bind_v55",
     "die",
     "now",

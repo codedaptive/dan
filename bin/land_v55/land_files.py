@@ -1,5 +1,4 @@
-"""The names of the [land] v55 files in the team's land/ folder and of the integration folder, and the tool check's
-time limit."""
+"""The names of the [land] v55 files in the team's land/ folder and of the integration folder."""
 # Under [land] v55, files in the team's land/ folder: the recorded tips of integration and base, and the stop marker.
 POSITIONS_FILE = "v55-positions.json"
 STOPPED_FILE = "v55-stopped.json"
@@ -33,6 +32,3 @@ HOLDS_FILE = "v55-holds.json"
 # passed and skipped run of validation (SPEC v5.5 Stage 7 steps 1, 4, 5, creator #7311).
 LOAD_FAILURES_FILE = "load-failures.jsonl"
 INTEGRATION_FOLDER = "jj-integration"
-# A tool check with no paths lints the whole tree, which on a big repository takes minutes. The limit, in seconds, stops
-# a hung run of cctao or [land] check_command; the caller treats a timeout as "could not run", never as clean.
-CCTAO_TIMEOUT = 1800

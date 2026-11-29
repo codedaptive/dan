@@ -19,14 +19,10 @@ def wo_cut_git(team: Team, zone: str, wo: str, staff_as_orc: bool = False) -> Pa
                   "base": out(team.repo, "rev-parse", team.integration)})
     seed = HERE / "codeteam-seed-index"
     if seed.exists() and team.c("seed_index", True):
-        # The CodeGraph index is copied in the background when it takes more than a moment: wo-cut runs inside Claude
-        # Code's WorktreeCreate hook, which gives up on a slow one ('Hook cancelled', tessera 2026-11-09).
-        pr = subprocess.Popen([str(seed), str(path)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                              start_new_session=True)
-        try:
-            pr.wait(timeout=float(team.c("seed_wait_s", 20)))
-        except subprocess.TimeoutExpired:
-            pass
+        # The CodeGraph index is copied in the background, never waited for: wo-cut runs inside Claude Code's
+        # WorktreeCreate hook, which gives up on a slow hook ('Hook cancelled', tessera 2026-11-09).
+        subprocess.Popen([str(seed), str(path)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                         start_new_session=True)
     _, refused = link_team_skills(path, team.root / "team" / "claude" / "skills")
     if refused:
         print(f"team skills not linked (the repo's .gitignore would show them): {', '.join(refused)}", file=sys.stderr)

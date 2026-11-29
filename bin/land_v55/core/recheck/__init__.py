@@ -20,6 +20,7 @@ ORDER = (
     "run_recheck_tick",
     "recheck_ready",
     "cmd_recheck_run",
+    "sweep_cache_shells",
     "queue_maintenance",
     "advance_queue",
     "queue_idle_poll",

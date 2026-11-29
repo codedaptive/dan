@@ -27,7 +27,6 @@ cl = importlib.import_module("land-v55-setup").load_entry("cl_tool_check_command
     pytest.param("mixed", 0, 0, 2, id="mixed-list"),
     pytest.param("dict", 0, 0, 2, id="dict"),
     pytest.param("oserror", 0, 0, 2, id="oserror"),
-    pytest.param("timeout", 0, 0, 2, id="timeout"),
 ])
 def test_tool_check_command(tmp_path, monkeypatch, capsys, mr_sandbox, case, code, report_exit, expected):
     _, _, _, make_repo = mr_sandbox
@@ -65,15 +64,13 @@ sys.exit({code})
     command = [str(script), "--root", ".", "--base", "{base}", "--json", "pre-{base}-{base}"]
     team.cfg["check_command"] = {"empty": [], "string": "a string", "mixed": ["x", 1], "dict": {}}.get(case, command)
     attempts = []
-    if case in ("oserror", "timeout"):
+    if case == "oserror":
         run = subprocess.run
 
         def run_external(argv, **kwargs):
             if argv[0] == str(script):
                 attempts.append((argv, kwargs))
-                if case == "oserror":
-                    raise OSError("cannot execute")
-                raise subprocess.TimeoutExpired(argv, 1800)
+                raise OSError("cannot execute")
             return run(argv, **kwargs)
 
         monkeypatch.setattr(cl.subprocess, "run", run_external)
@@ -87,9 +84,9 @@ sys.exit({code})
         assert output.splitlines()[-1].startswith("tool-check: REFUSED: the check could not run: ")
         assert "[land] check_command" in output.splitlines()[-1]
         assert not marker.exists()
-    elif case in ("oserror", "timeout"):
+    elif case == "oserror":
         assert attempts, "the configured command was not attempted"
-        assert attempts[0][1] == {"cwd": repo, "capture_output": True, "text": True, "timeout": 1800}
+        assert attempts[0][1] == {"cwd": repo, "capture_output": True, "text": True}
         assert output.splitlines()[-1].startswith("tool-check: REFUSED: the check could not run: ")
     else:
         assert marker.exists(), "the configured command did not run"

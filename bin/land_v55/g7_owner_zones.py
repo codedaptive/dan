@@ -14,7 +14,7 @@ def g7_owner_zones(team: Team, folder: Path, paths: list[str]) -> list[str] | No
     that is code or a test: no CodeGraph call, and the contract consumers alone. None, so that every doubt runs more:
     test_owners unset or empty; a path is a code-read document (code_read_docs), whose reach g7_commands joins;
     neither folder nor team.repo has a `.codegraph` index (index_root), or no CLI; reading team.repo's index, a code
-    path team.repo lacks; affected fails, outlasts interface_timeout_s or answers in a shape other than an object
+    path team.repo lacks; affected fails or answers in a shape other than an object
     with an "affectedTests" list of strings; or a test no zone of the team's lists."""
     if not team.c("test_owners", None) or host.code_read_docs(team, paths):
         return None
@@ -53,7 +53,7 @@ class _OneZone:
 
 def _affected(team: Team, folder: Path, code: list[str]) -> list[str] | None:
     """The test files `codegraph affected` names for code, read from index_root's index (folder's, else team.repo's);
-    None without an index or a CLI, when it fails, times out or answers in another shape, or when team.repo's index
+    None without an index or a CLI, when it fails or answers in another shape, or when team.repo's index
     is read and a code path is missing from team.repo, since that index cannot name the tests of a file it lacks."""
     root = host.index_root(team, folder)
     if not (root / ".codegraph").exists() or not host.shutil.which(host.CG):
@@ -62,9 +62,9 @@ def _affected(team: Team, folder: Path, code: list[str]) -> list[str] | None:
         return None
     try:
         r = host.subprocess.run([host.CG, "affected", "-p", str(root), "-j", *code], capture_output=True,
-                                text=True, timeout=int(team.c("interface_timeout_s", 180)))
+                                text=True)
         answer = host.json.loads(r.stdout)
-    except (host.subprocess.TimeoutExpired, OSError, ValueError):
+    except (OSError, ValueError):
         return None
     tests = answer.get("affectedTests") if r.returncode == 0 and isinstance(answer, dict) else None
     if not isinstance(tests, list) or not all(isinstance(test, str) for test in tests):

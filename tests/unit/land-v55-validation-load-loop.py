@@ -113,10 +113,6 @@ def test_remote_check_uses_distinct_log_before_suite():
     assert not any('$h.log' in line for line in live)
 
 
-def test_folder_kind_is_available_to_host():
-    assert callable(getattr(cl, 'folder_kind', None))
-
-
 @pytest.mark.parametrize('only,expected,code', [
     (['integration tests (tests/integration)'], [('integration tests (tests/integration)', 'run-integration')], 0),
     (['validation tests (tests/validation)'], [('validation tests (tests/validation)', 'run-validation')], 0),

@@ -61,10 +61,18 @@ def test_join_removes_request_folder(team, tmp_path, capsys, case):
     assert retired["removed_by"] == "join"
 
 
-def test_zit_keeps_dirty_joined_folder_then_removes_test_records(team, capsys):
+@pytest.mark.parametrize("ccjin", [True, False], ids=["ccjin-record-kept", "non-ccjin-record-removed"])
+def test_zit_keeps_dirty_joined_folder_then_removes_test_records(team, capsys, ccjin):
+    manifest = team.manifest.read_text().replace('path = "app"\nowns = ["app"]', 'path = "."')
+    if ccjin:
+        # A lane at "." with no jin_checks has no zone tests, so no fake ccjin is needed.
+        manifest = manifest.replace('[land]\n', '[land]\nroot_files = ["jin.toml"]\n')
+    team.manifest.write_text(manifest)
+    team = cl.Team(team.manifest)
     args = SimpleNamespace(zone="app", wo="w", paths=None, staff_as_orc=False)
     assert cl.cmd_wo_cut(team, args) in (None, 0)
     rec = team.wo("w")
+    assert "." in rec["paths"]
     tree = Path(rec["tree"])
     tracked = tree / "app" / "a.txt"
     tracked.write_text("committed work\n")
@@ -84,8 +92,16 @@ def test_zit_keeps_dirty_joined_folder_then_removes_test_records(team, capsys):
 
     tracked.write_text("committed work\n")
     (tree / ".test-record-x.json").write_text('{"result":"PASS"}\n')
+    assert "?? .test-record-x.json" in setup.git(tree, "status", "--porcelain").stdout.splitlines()
     assert cl.cmd_zit(team, SimpleNamespace(zone="app")) in (None, 0)
-    assert "zit app: PASS" in capsys.readouterr().out.splitlines()
+    output = capsys.readouterr().out
+    assert "zit app: PASS" in output.splitlines()
+    if ccjin:
+        assert "kept w: uncommitted changes" in output
+        assert tree.is_dir()
+        assert team.wo("w") == rec
+        assert (tree / ".test-record-x.json").is_file()
+        return
     assert not tree.exists()
     assert not team.wo_file("w").exists()
     retired = json.loads((team.dir / "wo" / "w.retired.json").read_text())

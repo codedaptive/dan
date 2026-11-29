@@ -1,7 +1,6 @@
 """Callees of the function enclosing the failing test."""
 import importlib
 import json
-import subprocess
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock
@@ -97,7 +96,7 @@ def test_bad_json_or_shape_returns_none(run_callees, tmp_path, output):
     assert cl.failing_test_callees(None, tmp_path, "tests/test.py", 17) is None
 
 
-@pytest.mark.parametrize("error", [OSError("missing"), subprocess.TimeoutExpired("codegraph", 1)])
+@pytest.mark.parametrize("error", [OSError("missing")])
 def test_command_failure_returns_none(run_callees, tmp_path, error):
     run_callees.side_effect = error
     assert cl.failing_test_callees(None, tmp_path, "tests/test.py", 17) is None

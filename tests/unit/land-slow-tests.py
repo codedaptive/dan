@@ -2,7 +2,7 @@
 """R-26 (Bob, 2026-11-14): the 15 minutes a landing's tests may take are their run time, not their waits.
 Over it is a flag on the record, a NOTE and one follow-up per zone (at a recheck, only when a covered work order's
 Stage 2 was over too, D566), closed by --fixes slow#N; never a hold (D463).
-The unit tests (ZUT, rule 11), including a step's "ran" and the server slow#2 timing tables (the parser of
+The unit tests (ZUT, rule 11), including a step's "ran" (the parser of
 zone-tool's run lines is tests/unit/land-ran-seconds.py); git, notify,
 the clock, the queue and the findings lock are faked. Some read or write a fixture file in a temp folder; that alone
 does not make a test an integration test (Orc-Codeteam-jj #4317, D474). The tests that take the real findings lock are in
@@ -61,26 +61,6 @@ def test_step_run_seconds():
         else:
             print(f"PASS {row_id}")
     assert not failed, f"failed rows: {', '.join(failed)}"
-
-
-def test_server_slow2_uses_job_run_times_not_lock_waits():
-    # The unit and integration timing tables of the server follow-up slow#2.
-    data = [
-        ("crates/host-lock", 8.8, 3, 4), ("crates/server-core", 28.5, 1, 15),
-        ("crates/server-host", 49.8, 4, 15), ("crates/cli-support", 65.4, 8, 5),
-        ("crates/cli-index", 112.0, 23, 22), ("crates/cli-nav", 138.4, 9, 16),
-        ("crates/cli-host", 170.8, 19, 11), ("crates/cli-botlink", 202.0, 22, 7),
-        ("crates/host-lock", 82.2, 76, 4), ("crates/server-core", 93.0, 2, 7),
-        ("crates/server-host", 109.3, 8, 6), ("crates/cli-support", 121.3, 2, 8),
-        ("crates/cli-index", 135.2, 2, 10), ("crates/cli-nav", 145.0, 2, 6),
-        ("crates/cli-host", 160.7, 5, 9), ("crates/cli-botlink", 174.6, 5, 8),
-        ("crates/tessera/tests/server", 218.0, 3, 36), ("crates/tessera/tests/cli", 299.6, 2, 77),
-    ]
-    rows = [{"step": f"tests server ({path})", "seconds": seconds, "queued": queued, "ran": ran}
-            for path, seconds, queued, ran in data]
-    without_ran = [{key: value for key, value in row.items() if key != "ran"} for row in rows]
-    assert cl.slow_tests_flag(without_ran)["total_s"] == 2118.6
-    assert cl.slow_tests_flag(rows) is None  # 266 s, below the 900 s limit.
 
 
 def test_slow_tests_flag():

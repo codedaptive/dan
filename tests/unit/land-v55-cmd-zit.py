@@ -19,7 +19,7 @@ cl = setup.load_entry("cl_v55_cmd_zit")
     (["tests/x/integration"], [], (), []),
 ])
 def test_zit_widens_zone_folder_under_lock_before_put(monkeypatch, capsys, owns, glob_files, added, narrow_calls):
-    team = SimpleNamespace(repo=Path("repo"), zones={"z": owns})
+    team = SimpleNamespace(repo=Path("repo"), zones={"z": owns}, c=lambda key, default: default)
     folder = Path("zone-folder")
     cfg = Path("config")
     paths = ["crates/app", "Cargo.toml", "Makefile"]

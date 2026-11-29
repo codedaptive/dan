@@ -20,7 +20,7 @@ cl = setup.load_entry("cl_folder_remove_kept_tree")
 
 @pytest.mark.parametrize("case", ["force", "no-force", "force-guard-refuses",
                                   "zit-kept", "foreign-repo", "workspace-listed",
-                                  "cache-only", "other-file"])
+                                  "cache-only", "codegraph-only", "build-only", "other-file"])
 def test_folder_remove_kept_tree(tmp_path, monkeypatch, capsys, case):
     for key in list(os.environ):
         if key.startswith(("GIT_", "JJ_", "CODETEAM_", "HERDR_")):
@@ -59,7 +59,7 @@ def test_folder_remove_kept_tree(tmp_path, monkeypatch, capsys, case):
     if case == "zit-kept":
         rec["joined"] = "2026-11-22 12:00"
         team.wo_file("w").write_text(json.dumps(rec))
-    elif case not in ("cache-only", "other-file"):
+    elif case not in ("cache-only", "codegraph-only", "build-only", "other-file"):
         rec["retired"] = "2026-11-22 12:00"
         rec["retired_reason"] = "open at the v5.5 switch; its tree is kept"
         retired.write_text(json.dumps(rec))
@@ -74,10 +74,11 @@ def test_folder_remove_kept_tree(tmp_path, monkeypatch, capsys, case):
     if case != "workspace-listed":
         assert not (tree / ".git").exists()
 
-    if case in ("cache-only", "other-file"):
+    if case in ("cache-only", "codegraph-only", "build-only", "other-file"):
         shutil.rmtree(tree)
-        (tree / ".pytest_cache").mkdir(parents=True)
-        (tree / ".pytest_cache" / "state").write_text("cache\n")
+        cache = tree / {"codegraph-only": ".codegraph", "build-only": "target"}.get(case, ".pytest_cache")
+        cache.mkdir(parents=True)
+        (cache / "state").write_text("cache\n")
         if case == "other-file":
             (tree / "notes.txt").write_text("keep this\n")
         error = None
@@ -88,8 +89,8 @@ def test_folder_remove_kept_tree(tmp_path, monkeypatch, capsys, case):
         assert error is None, f"folder-remove raised {error!r}"
         assert not team.wo_file("w").exists()
         result = json.loads(retired.read_text())
-        if case == "cache-only":
-            assert result["removed_by"] == "folder-remove"
+        if case in ("cache-only", "codegraph-only", "build-only"):
+            assert result.get("removed_by") == "folder-remove"
             assert not tree.exists()
         else:
             assert result["retired"] and "removed_by" not in result
@@ -144,3 +145,70 @@ def test_folder_remove_kept_tree(tmp_path, monkeypatch, capsys, case):
         else:
             assert tree.is_dir()
         assert retired.read_bytes() == original
+
+
+@pytest.mark.parametrize("entry", [".codegraph", ".pytest_cache", "target", "notes.txt"])
+def test_folder_remove_recreated_tree(tmp_path, monkeypatch, entry):
+    with setup.v55_team(tmp_path, cl) as team:
+        cl.cmd_wo_cut(team, SimpleNamespace(zone="app", wo="w", paths=None, staff_as_orc=False))
+        tree = Path(team.wo("w")["tree"])
+        remove = cl.codeteam_jj.remove_folder
+
+        def recreate(*args, **kwargs):
+            remove(*args, **kwargs)
+            tree.mkdir(parents=True, exist_ok=True)
+            if entry == "notes.txt":
+                (tree / entry).write_text("keep this\n")
+            else:
+                (tree / entry).mkdir()
+
+        monkeypatch.setattr(cl.codeteam_jj, "remove_folder", recreate)
+        error = None
+        try:
+            cl.cmd_folder_remove(team, SimpleNamespace(wo="w", force=True))
+        except SystemExit as exc:
+            error = exc
+        if entry == "notes.txt":
+            assert error is not None and error.code != 0
+            assert (tree / entry).read_text() == "keep this\n"
+            assert team.wo_file("w").exists()
+            assert not (team.dir / "wo" / "w.retired.json").exists()
+        else:
+            assert error is None
+            assert not tree.exists()
+            assert not team.wo_file("w").exists()
+            assert json.loads((team.dir / "wo" / "w.retired.json").read_text())["removed_by"] == "folder-remove"
+
+
+@pytest.mark.parametrize("record,entry,kept,reported", [
+    ("none", ".codegraph", False, False),
+    ("retired", "target", False, False),
+    ("landed", ".pytest_cache", False, False),
+    ("live", ".codegraph", True, False),
+    ("none", "notes.txt", True, True),
+])
+def test_queue_maintenance_folder_shells(tmp_path, capsys, record, entry, kept, reported):
+    with setup.v55_team(tmp_path, cl) as team:
+        cl.cmd_wo_cut(team, SimpleNamespace(zone="app", wo="w", paths=None, staff_as_orc=False))
+        rec = team.wo("w")
+        tree = Path(rec["tree"])
+        subprocess.run([JJ, "workspace", "forget", rec["workspace"]], cwd=team.repo,
+                       env=dict(os.environ, JJ_CONFIG=str(cl.jj_config(team))),
+                       check=True, capture_output=True, text=True)
+        shutil.rmtree(tree)
+        tree.mkdir()
+        if entry == "notes.txt":
+            (tree / entry).write_text("keep this\n")
+        else:
+            (tree / entry).mkdir()
+        if record == "none":
+            team.wo_file("w").unlink()
+        elif record != "live":
+            team.wo_file("w").rename(team.dir / "wo" / f"w.{record}.json")
+        capsys.readouterr()
+        cl.queue_maintenance(team, once=False, last_house=0, last_clean=0)
+        lines = capsys.readouterr().out.splitlines()
+        assert tree.exists() is kept
+        assert sum(str(tree) in line for line in lines) == int(reported)
+        if entry == "notes.txt":
+            assert (tree / entry).read_text() == "keep this\n"

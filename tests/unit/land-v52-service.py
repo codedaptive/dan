@@ -80,10 +80,10 @@ def test_launchd_reinstall_delegates_to_shared_module():
     result = cl.codeteam_launchd.ReinstallResult(False, "fake reason from shared module")
     with patch.object(cl.codeteam_launchd, "reinstall", return_value=result) as reinstall:
         reason = cl.launchd_reinstall("sample", plist, 501, run=run, sleep=sleep,
-                                      wait_s=3.0, poll_s=0.5, retry_s=1.5)
+                                      poll_s=0.5, retry_s=1.5)
     assert reason == "fake reason from shared module"
     reinstall.assert_called_once_with("sample", plist, 501, run=run, sleep=sleep,
-                                      wait_s=3.0, poll_s=0.5, retry_s=1.5)
+                                      poll_s=0.5, retry_s=1.5)
 
 
 if __name__ == "__main__":

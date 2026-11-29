@@ -1,7 +1,6 @@
 """`layers --change` with the real `manifest_at` and `layer_violations` working together (only git, out and the
 published change are faked), and `manifest_at`'s real `die` on a real git commit holding invalid TOML. This is
-integration, not unit, because code that is not pure runs for real; the test's own git calls carry timeouts, the
-product's git has none."""
+integration, not unit, because code that is not pure runs for real."""
 import importlib
 import os
 import subprocess
@@ -107,13 +106,13 @@ def test_invalid_committed_manifest_reports_exact_diagnostic_and_exit(tmp_path, 
     repo.mkdir()
     env = dict(os.environ, GIT_AUTHOR_NAME="Test Author", GIT_AUTHOR_EMAIL="author@example.invalid",
                GIT_COMMITTER_NAME="Test Committer", GIT_COMMITTER_EMAIL="committer@example.invalid")
-    subprocess.run(["git", "init"], cwd=repo, env=env, check=True, timeout=60, capture_output=True, text=True)
+    subprocess.run(["git", "init"], cwd=repo, env=env, check=True, capture_output=True, text=True)
     manifest = repo / "teams" / "t.toml"
     manifest.parent.mkdir()
     manifest.write_text("[layers\n")
-    subprocess.run(["git", "add", "teams/t.toml"], cwd=repo, env=env, check=True, timeout=60, capture_output=True, text=True)
-    subprocess.run(["git", "commit", "-m", "invalid manifest"], cwd=repo, env=env, check=True, timeout=60, capture_output=True, text=True)
-    sha = subprocess.run(["git", "rev-parse", "HEAD"], cwd=repo, env=env, check=True, timeout=60, capture_output=True, text=True).stdout.strip()
+    subprocess.run(["git", "add", "teams/t.toml"], cwd=repo, env=env, check=True, capture_output=True, text=True)
+    subprocess.run(["git", "commit", "-m", "invalid manifest"], cwd=repo, env=env, check=True, capture_output=True, text=True)
+    sha = subprocess.run(["git", "rev-parse", "HEAD"], cwd=repo, env=env, check=True, capture_output=True, text=True).stdout.strip()
     team = SimpleNamespace(repo=repo, manifest=manifest, m={})
 
     with pytest.raises(SystemExit) as excinfo:

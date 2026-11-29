@@ -70,7 +70,7 @@ def test_paths_resolve_from_current_subfolder(monkeypatch, tmp_path):
     monkeypatch.setattr(cl.subprocess, "run", run)
     assert cl.cctao_check_run(tmp_path, ["a.py", "../b.py"], "tools/rules.toml", "base-sha") is result
     run.assert_called_once_with(["/fake/cctao", "check", "--json", "--rules", "tools/rules.toml", "--base", "base-sha", "sub/a.py", "b.py"],
-                                cwd=tmp_path, capture_output=True, text=True, timeout=1800)
+                                cwd=tmp_path, capture_output=True, text=True)
 
 
 def test_no_paths_passes_no_extra_arguments(monkeypatch, tmp_path):
@@ -81,7 +81,7 @@ def test_no_paths_passes_no_extra_arguments(monkeypatch, tmp_path):
     assert run.call_args.args[0] == ["/fake/cctao", "check", "--json", "--rules", "tools/rules.toml", "--base", "base-sha"]
 
 
-@pytest.mark.parametrize("error", [subprocess.TimeoutExpired("cctao", 1800), OSError("cannot execute")], ids=["timeout", "oserror"])
+@pytest.mark.parametrize("error", [OSError("cannot execute")], ids=["oserror"])
 def test_execution_errors_become_runtime_errors(monkeypatch, tmp_path, error):
     monkeypatch.setattr(cl.shutil, "which", lambda name: "/fake/cctao")
     monkeypatch.setattr(cl.subprocess, "run", Mock(side_effect=error))
