@@ -36,5 +36,4 @@ cleans a team's build output, and what removing a request folder takes with it.
    it waits for the runner's next pass.
 4. A request folder's idleness is read from jj and git. A record with no workspace, which is a v5.4 tree, is judged
    by git alone. A tree git cannot read is skipped, and the orchestrator is told once.
-5. A one-shot `queue-run` (`once`) skips the hourly part, so it runs no idle clean. The rest of its maintenance pass
-   still runs.
+5. A one-shot `queue-run` (`once`) never runs the idle clean.
