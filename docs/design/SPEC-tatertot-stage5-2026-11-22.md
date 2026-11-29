@@ -116,7 +116,12 @@ by whole runs.
 - **What runs:** `ccjin run <the zone's zone checks>`: `--level zone <zone path>` for a folder zone, the lane's `zone`
   ids for an owns zone.
 - **A zone with no zone check:** G4 records `no zone tests` only when the zone has no check id at level `zone`. It
-  then does not call `ccjin`.
+  then does not call `ccjin run`.
+  - For a folder zone, G4 learns this from `ccjin status --level zone <zone path> --json`. An answer with an empty
+    checks list and no problems means the zone has no zone check.
+  - For an owns zone, G4 learns it from the lane's `zone` ids: the zone has no zone check when the lane lists none.
+  - A status answer that has no checks list means `ccjin` could not start. G4 fails, and never records `no zone tests`
+    from it.
 - **Exit 4 is not a pass:** `ccjin` exit 4 means a selected check ran to its end and ran no test (SPEC-tensile :307,
   verdict `no tests` :288). G4 does not pass it, and exit 4 never proves (:245). A `--level` that selects no check is
   exit 2 (:302).
