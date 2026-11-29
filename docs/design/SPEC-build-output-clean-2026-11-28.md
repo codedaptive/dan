@@ -8,7 +8,8 @@ cleans a team's build output, and what removing a request folder takes with it.
 
 ## 2. After each publish
 1. After each G8 publish, the landing tool cleans every idle zone folder (`<root>/zwt/<zone>`) of the team that
-   published.
+   published. It cleans only that team's zone folders: a publish never cleans another team's folders, and never
+   cleans request folders (section 3 says who cleans those).
 2. A zone folder is idle when all of these hold:
    - its zone's ZIT lock is free (taken without waiting);
    - no lead is running for that zone;
@@ -16,12 +17,20 @@ cleans a team's build output, and what removing a request folder takes with it.
    A zone folder that is not idle is left until the next publish.
 3. An idle zone folder runs the repository's own `make clean` in its own tree. It then runs `make clean-builds` too,
    when the repository's Makefile has that target.
-4. A team whose Makefile has no `clean` target keeps the idle clean: `make zone-clean` in a zone folder or request
-   folder once it has gone `[land] idle_hours` (6 by default) with no commit and no edit.
+4. A team whose Makefile has no `clean` target keeps the idle clean (section 4) on its zone folders and request
+   folders.
 
 ## 3. Request folders
-1. Every team keeps the idle clean on its open request folders, whether or not its Makefile has a `clean` target. A
-   request folder idle past `[land] idle_hours` gets `make zone-clean` once. The repository's own `make clean` runs
-   only in zone folders after a publish (section 2).
+1. Every team keeps the idle clean (section 4) on its open request folders, whether or not its Makefile has a
+   `clean` target. The repository's own `make clean` runs only in zone folders after a publish (section 2).
 2. `folder-remove` deletes the whole request folder. That includes its build output and its generated caches, such as
    `.codegraph`.
+
+## 4. The idle clean
+1. Each team's landing queue runner runs the idle clean in its maintenance pass, on the runner's own timer. A publish
+   never starts it.
+2. A runner cleans only its own team's folders: the request folders its team's records name, and the zone folders
+   under its team's `<root>/zwt`.
+3. A folder that has gone `[land] idle_hours` (6 by default) with no commit and no edit, and that holds build output,
+   gets `make zone-clean` once. A zone folder is cleaned only while its zone's ZIT lock is free; when the lock is held,
+   it waits for the runner's next pass.
