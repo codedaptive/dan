@@ -1,13 +1,15 @@
 """codeteam_jj + real jj/Git: team config, colocated repos and sparse workspaces.
 
-All repositories, remotes, workspaces, JJ_CONFIG files and the XDG_CONFIG_HOME
+Each row's repositories, remotes, workspaces, JJ_CONFIG file and the XDG_CONFIG_HOME
 folder jj keeps per-repo config in are request-owned children of the team's
-sandbox. The real HOME stays visible so a leak into ~/.config/jj shows rather
-than hiding behind a fake home. The check compares ~/.config/jj/config.toml and
-the repos entries naming the sandbox, not the whole folder: other teams' jj
-writes its own registry entries there while a test runs. These are integration
-tests: they drive real jj and real Git in the sandbox (the sandbox fixture inits
-and pushes real repos), so they run in the integration group.
+sandbox. They start as a copy of one session seed (conftest.py's jj_real_seed),
+which runs only git, sits in pytest's temp folder and is copied into each
+sandbox, origin then pointed at the copy's bare remote. The real HOME stays
+visible so a leak into ~/.config/jj shows rather than hiding behind a fake home.
+The check compares ~/.config/jj/config.toml and the repos entries naming the
+sandbox, not the whole folder: other teams' jj writes its own registry entries
+there while a test runs. These are integration tests: they drive real jj and
+real Git in the sandbox, so they run in the integration group.
 """
 
 from contextlib import contextmanager, nullcontext
@@ -17,7 +19,6 @@ import os
 from pathlib import Path
 import stat
 import subprocess
-import tempfile
 
 import pytest
 
@@ -27,151 +28,32 @@ pytestmark = pytest.mark.skipif(
     reason="integration group only; run with CODETEAM_TEST_GROUP=integration",
 )
 
-TEAM_ROOT = Path.home() / "devlop" / "team-codeteam-jj"
-JJ = "/opt/homebrew/bin/jj"
-# 300 s: each git or jj call works on a sandbox repo of a few commits and returns in seconds, so the bound leaves a
-# busy machine room many times over; it is there to end a call that never returns.
-RUN_BOUND = 300
-SOURCE = Path(__file__).resolve().parents[3] / "share" / "codeteam_jj.py"
-SPEC = importlib.util.spec_from_file_location("codeteam_jj_real_tests", SOURCE)
-jj_folders = importlib.util.module_from_spec(SPEC)
-SPEC.loader.exec_module(jj_folders)
-STATE_SOURCE = Path(__file__).resolve().parents[3] / "tests" / "integration" / "jj_user_config_state.py"
-STATE_SPEC = importlib.util.spec_from_file_location("jj_user_config_state_real_tests", STATE_SOURCE)
-jj_state = importlib.util.module_from_spec(STATE_SPEC)
-STATE_SPEC.loader.exec_module(jj_state)
-
-
-@contextmanager
-def _user_config_kept(user_config, sandbox_root):
-    """Fail if the block changes config.toml or a repos entry naming the sandbox."""
-    before = jj_state.jj_user_config_state(user_config, [sandbox_root])
-    try:
-        yield
-    finally:
-        assert jj_state.jj_user_config_state(user_config, [sandbox_root]) == before, (
-            f"real-jj integration changed {user_config / 'config.toml'} or its repos "
-            f"entries for {sandbox_root} (R-27)"
-        )
-
-
-class Sandbox:
-    def __init__(self, root):
-        self.root = root
-        self.repo = root / "repo"
-        self.remote = root / "remote.git"
-        self.config = root / "jj.toml"
-        self.hooks = root / "empty-hooks"
-        self.hooks.mkdir()
-        self.seed = None
-
-    def run(self, args, cwd=None):
-        try:
-            result = subprocess.run(
-                args, cwd=cwd or self.repo, capture_output=True, text=True,
-                stdin=subprocess.DEVNULL, timeout=RUN_BOUND,
-            )
-        except subprocess.TimeoutExpired:
-            pytest.fail(f"{args!r} did not return within {RUN_BOUND} s")
-        assert result.returncode == 0, (
-            f"{args!r} exited {result.returncode}\n{result.stdout}\n{result.stderr}"
-        )
-        return result.stdout.strip()
-
-    def git(self, *args, cwd=None):
-        return self.run([
-            "git", "-c", "user.name=Integration Git Seeder",
-            "-c", "user.email=jj-integration@example.invalid",
-            "-c", "commit.gpgSign=false", "-c", f"core.hooksPath={self.hooks}",
-            *args,
-        ], cwd=cwd)
-
-    def jj(self, *args, cwd=None):
-        # Inspection/setup commands also use the team's file, never config set.
-        assert os.environ["JJ_CONFIG"] == str(self.config)
-        assert os.environ["XDG_CONFIG_HOME"] == str(self.config.parent / jj_folders.CONFIG_HOME)
-        return self.run([
-            JJ, "--no-pager", "--color", "never",
-            "--config", 'ui.editor="false"', *args,
-        ], cwd=cwd)
-
-    def initialize(self):
-        assert jj_folders.setup_repo(self.repo, config=self.config, base="main") is True
-        self.jj("bookmark", "create", "zone-test", "-r", "main")
-
-    def commit_id(self, revision="@", *, cwd=None):
-        return self.jj("log", "--no-graph", "-r", revision, "-T", "commit_id", cwd=cwd)
-
-    def worktrees(self):
-        return {
-            line.removeprefix("worktree ")
-            for line in self.git("worktree", "list", "--porcelain").splitlines()
-            if line.startswith("worktree ")
-        }
-
-
-@contextmanager
-def _built_sandbox(patch):
-    """Yield a seeded Sandbox under TEAM_ROOT/sandbox, its env set through patch."""
-    with tempfile.TemporaryDirectory(
-        dir=TEAM_ROOT / "sandbox", prefix="jj-folders-integration-",
-    ) as folder:
-        root = Path(folder).resolve()
-        with _user_config_kept(Path.home() / ".config" / "jj", root):
-            box = Sandbox(root)
-            # Do not inherit a live team's repository/config overrides. HOME is
-            # deliberately untouched; only Git's global config and jj's
-            # per-repo config folder are isolated.
-            for key in list(os.environ):
-                if key.startswith(("GIT_", "JJ_")):
-                    patch.delenv(key)
-            git_config = box.root / "git-global"
-            git_config.write_text("")
-            patch.setenv("GIT_CONFIG_GLOBAL", str(git_config))
-            patch.setenv("GIT_CONFIG_NOSYSTEM", "1")
-            patch.setenv("GIT_TERMINAL_PROMPT", "0")
-            patch.setenv("JJ_CONFIG", str(box.config))
-            patch.setenv(
-                "XDG_CONFIG_HOME", str(box.config.parent / jj_folders.CONFIG_HOME),
-            )
-            patch.setenv("LC_ALL", "C")
-            assert jj_folders.write_config(
-                box.config, user_name='Integration "JJ" Tester',
-                user_email="jj-integration@example.invalid", base_bookmark="main",
-            ) is True
-            box.git("init", "--bare", "-b", "main", str(box.remote), cwd=box.root)
-            box.git("init", "-b", "main", str(box.repo), cwd=box.root)
-            files = {
-                "zone/src/widget.py": "VALUE = 'seed'\n",
-                "zone/deps/helper.py": "HELPER = 'dependency'\n",
-                "other/hidden.txt": "other zone\n",
-                "docs/design.md": "unrelated design\n",
-                "Makefile": "all:\n\t@true\n",
-            }
-            for name, text in files.items():
-                path = box.repo / name
-                path.parent.mkdir(parents=True, exist_ok=True)
-                path.write_text(text)
-            box.git("add", ".")
-            box.git("commit", "-m", "seed sparse workspace fixtures")
-            box.git("remote", "add", "origin", str(box.remote))
-            box.git("push", "-u", "origin", "main")
-            box.seed = box.git("rev-parse", "HEAD")
-            yield box
+_SPEC = importlib.util.spec_from_file_location(
+    "codeteam_jj_real_sandbox", Path(__file__).resolve().parent / "test_codeteam_jj_real_sandbox.py",
+)
+_helper = importlib.util.module_from_spec(_SPEC)
+_SPEC.loader.exec_module(_helper)
+# Other files reach Sandbox, jj_folders, JJ and RUN_BOUND as _real.<name>, and conftest.py reaches _isolate.
+Sandbox = _helper.Sandbox
+_isolate = _helper._isolate
+_user_config_kept = _helper._user_config_kept
+jj_folders = _helper.jj_folders
+JJ = _helper.JJ
+RUN_BOUND = _helper.RUN_BOUND
 
 
 @pytest.fixture
-def sandbox(monkeypatch):
-    """One fresh sandbox per row, its env undone when the row ends."""
-    with _built_sandbox(monkeypatch) as box:
+def sandbox(monkeypatch, jj_real_seed):
+    """One sandbox per row, copied from the session's seed, its env undone when the row ends."""
+    with _helper._built_sandbox(monkeypatch, jj_real_seed) as box:
         yield box
 
 
 @pytest.fixture(scope="module")
-def module_sandbox():
-    """One sandbox for the rows of a module that only read what is built in it, its env held until that module's last
-    row ends."""
-    with pytest.MonkeyPatch.context() as patch, _built_sandbox(patch) as box:
+def module_sandbox(jj_real_seed):
+    """One sandbox, copied from the session's seed, for the rows of a module that only read what is built in it, its
+    env held until that module's last row ends."""
+    with pytest.MonkeyPatch.context() as patch, _helper._built_sandbox(patch, jj_real_seed) as box:
         yield box
 
 

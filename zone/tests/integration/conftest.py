@@ -1,18 +1,24 @@
 """Puts the repo's share/ on sys.path once, so the pytest files here import share modules by name, and gives the
-shared lane's tests eight fixtures: `mr_seeds`, the session's builder of seed git repositories; `mr_sandbox`, an
+shared lane's tests ten fixtures: `mr_seeds`, the session's builder of seed git repositories; `mr_sandbox`, an
 isolated team under history "mr" with a builder for its git repository; `mr_module_sandbox`, the same team held for a
 whole module; `jj_sandbox`, an empty repo folder for real jj with an
 isolated jj and git configuration; `seen_changes_workspace`, a sparse colocated jj workspace in a cleared environment
 with a fresh `jj_seen_changes`; `commit_of_case`, a builder for one `commit_of` case's folder, config and fake
-process runner; `real_jj_sandbox`, test_codeteam_jj_real.py's real jj/Git sandbox under the team root; and
-`real_jj_tools`, that module's copy of codeteam_jj and its `_record` helper.
+process runner; `jj_real_seed`, the session's git seed (folder, commit) that test_codeteam_jj_real.py's `sandbox`
+and `module_sandbox` copy from; `scene_seed`, the session's git seed folder that
+test_codeteam_jj_move_zones_closed_real.py's `scene` copies; `real_jj_sandbox`, test_codeteam_jj_real.py's real jj/Git sandbox under the team root; and `real_jj_tools`,
+that module's copy of codeteam_jj and its `_record` helper.
 
-No fixture here is autouse and there are no hooks: this folder also holds other lanes' tests. The hyphenated scripts
-here run as `python3 FILE` and set up their own imports; those that call pytest.main load this file too.
+No fixture here is autouse and there are no hooks; the one setting that reaches other lanes' tests in this folder is
+`collect_ignore`, which names two helper files only. The hyphenated scripts here run as `python3 FILE` and set up
+their own imports; those that call pytest.main load this file too.
 
 Longer than 150 lines because it is this folder's one setup file (small-files rule 4): every fixture the folder's
-pytest files share lives here, and so does their helper `mr_team`: this lane's files here are conftest.py and
-test_codeteam_*.py, and a test_codeteam_*.py helper would be collected as a test file.
+pytest files share lives here, and so do their helpers `mr_team`, used by `mr_sandbox` and
+`mr_module_sandbox`, and the seed builders `_build_seed` and `_build_jj_real_seed`, each used by one fixture here. This lane's files here are conftest.py and
+test_codeteam_*.py, so its helpers (test_codeteam_jj_real_sandbox.py, test_codeteam_mr_landing_mortar.py) carry
+test_ names pytest would collect as test files: collect_ignore keeps a folder run off them, and a run that names one
+explicitly collects zero tests from it.
 """
 import functools
 import importlib
@@ -26,6 +32,8 @@ import sys
 from types import SimpleNamespace
 
 import pytest
+
+collect_ignore = ["test_codeteam_jj_real_sandbox.py", "test_codeteam_mr_landing_mortar.py"]
 
 SHARE = str(Path(__file__).resolve().parents[3] / "share")
 if SHARE not in sys.path:
@@ -52,7 +60,8 @@ def _command(cwd, *args):
 
 @functools.lru_cache(maxsize=None)
 def _quiet_seed():
-    """Load tests/integration/quiet_seed.py on first use, so only mr_seeds users need it, and return its quiet_seed."""
+    """Load tests/integration/quiet_seed.py on first use, so only the seed builders' users (mr_seeds, jj_real_seed and
+    scene_seed) need it, and return its quiet_seed."""
     spec = importlib.util.spec_from_file_location(
         "shared_mr_quiet_seed", Path(__file__).resolve().parents[3] / "tests" / "integration" / "quiet_seed.py"
     )
@@ -87,6 +96,42 @@ def _build_seed(seed, user, zones, branches, content, remote):
         _command(repo, "git", "branch", branch)
 
 
+def _build_jj_real_seed(folder):
+    """Build test_codeteam_jj_real.py's sandbox seed in folder with git only, under the sandbox env (_isolate) set for
+    the build, and return (folder, the seed commit): jj.toml, an empty git-global, a bare remote.git and repo holding
+    five files in one commit pushed -u to it. Both repos have background maintenance off before their first commit or
+    push, so a copy does not race git's maintenance.lock."""
+    box = _REAL.Sandbox(folder)
+    quiet_seed = _quiet_seed()
+    with pytest.MonkeyPatch.context() as patch:
+        _REAL._isolate(patch, box)
+        (folder / "git-global").write_text("")
+        assert _REAL.jj_folders.write_config(
+            box.config, user_name='Integration "JJ" Tester',
+            user_email="jj-integration@example.invalid", base_bookmark="main",
+        ) is True
+        box.git("init", "--bare", "-b", "main", str(box.remote), cwd=folder)
+        quiet_seed(box.remote, bare=True)
+        box.git("init", "-b", "main", str(box.repo), cwd=folder)
+        quiet_seed(box.repo)
+        files = {
+            "zone/src/widget.py": "VALUE = 'seed'\n",
+            "zone/deps/helper.py": "HELPER = 'dependency'\n",
+            "other/hidden.txt": "other zone\n",
+            "docs/design.md": "unrelated design\n",
+            "Makefile": "all:\n\t@true\n",
+        }
+        for name, text in files.items():
+            path = box.repo / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(text)
+        box.git("add", ".")
+        box.git("commit", "-m", "seed sparse workspace fixtures")
+        box.git("remote", "add", "origin", str(box.remote))
+        box.git("push", "-u", "origin", "main")
+        return folder, box.git("rev-parse", "HEAD")
+
+
 @pytest.fixture(scope="session")
 def mr_seeds(tmp_path_factory):
     """Return seed(user, zones, branches, content, remote) -> the folder holding repo (and the bare <remote> when
@@ -105,6 +150,53 @@ def mr_seeds(tmp_path_factory):
             built[key] = folder
         return built[key]
 
+    return seed
+
+
+@pytest.fixture(scope="session")
+def jj_real_seed(tmp_path_factory):
+    """Return (folder, commit): the seed test_codeteam_jj_real.py's `sandbox` and `module_sandbox` copy from, built
+    once per session by _build_jj_real_seed in a fresh folder; only git runs there, so it need not sit under the team
+    root."""
+    return _build_jj_real_seed(tmp_path_factory.mktemp("jj-real-seed"))
+
+
+# Identity and signing for scene_seed's commit, given on the command line because git's config files are off while
+# the seed is built.
+SCENE_GIT = ("git", "-c", "user.name=Test", "-c", "user.email=test@example.invalid", "-c", "commit.gpgsign=false")
+
+
+@pytest.fixture(scope="session")
+def scene_seed(tmp_path_factory):
+    """Return the folder holding scene's git seed, built once per session with no GIT_* or JJ_* variable from the
+    caller, no git system file and git's global file os.devnull: a bare origin.git, and repo on main with zone/widget.py
+    and base.txt in one commit "seed", origin added and main pushed to it. Both have background maintenance off before
+    the first commit or push, so a copy does not race git's maintenance.lock."""
+    seed = tmp_path_factory.mktemp("move-zones-seed")
+    repo = seed / "repo"
+    quiet_seed = _quiet_seed()
+    with pytest.MonkeyPatch.context() as patch:
+        for key in list(os.environ):
+            if key.startswith(("GIT_", "JJ_")):
+                patch.delenv(key)
+        patch.setenv("GIT_CONFIG_NOSYSTEM", "1")
+        patch.setenv("GIT_CONFIG_GLOBAL", os.devnull)
+
+        def git(*args, cwd=repo):
+            subprocess.run([*SCENE_GIT, *args], cwd=cwd, check=True, capture_output=True, text=True,
+                           stdin=subprocess.DEVNULL, timeout=300)
+
+        git("init", "--bare", "-b", "main", str(seed / "origin.git"), cwd=seed)
+        quiet_seed(seed / "origin.git", bare=True)
+        git("init", "-b", "main", str(repo), cwd=seed)
+        quiet_seed(repo)
+        (repo / "zone").mkdir()
+        (repo / "zone" / "widget.py").write_text("seed\n")
+        (repo / "base.txt").write_text("base\n")
+        git("add", ".")
+        git("commit", "-m", "seed")
+        git("remote", "add", "origin", str(seed / "origin.git"))
+        git("push", "-u", "origin", "main")
     return seed
 
 

@@ -9,9 +9,9 @@ carried list) or was rebased from one with no new content and the same message; 
 request's own. It rebases the rest onto the zone with `rebase -s` and returns "moved", so no edit is applied twice. The
 source form joins a landing set member (SPEC v5.5 §17 step 3): its tree sits on a merge with its partner zones, so
 `request..zone` can be empty and `rebase -b` would carry the partners' commits onto the zone too. It always rebases the
-request's commits from `source` on with `rebase -s` and never moves the bookmark; the caller moves it once G1 passes on
-the merge of the zone's new tip with its partners' newest commits that follows the rebase. Under history "mr" only the
-default form exists: the source form raises JjError."""
+request's commits from `source` on that the zone does not hold, with `rebase -s`, and never moves the bookmark; the
+caller moves it once G1 passes on the merge of the zone's new tip with its partners' newest commits that follows the
+rebase. Under history "mr" only the default form exists: the source form raises JjError."""
 
 host: object  # a live view of share/codeteam_jj.py's namespace, set before this file runs by codeteam_jj_load_with_host on codeteam_jj's behalf
 
@@ -25,9 +25,9 @@ def join(repo, request_folder, request, zone, *, config, run=None, lock=None, so
     held rewritten on the zone or on the carried list, or a rebase of one with no new content and the same message),
     those are abandoned unless another working copy sits on them, the rest (an amend of content or message among them)
     are rebased onto the zone with -s, and the result is "moved" with the conflicts.
-    source given (the request's first commit): rebase from it onto the zone with -s and return "moved" with the
-    conflicts ({} when clean); the bookmark stays, for the caller to move after G1 passes on the partner merge that
-    follows (§17 step 3).
+    source given (the request's first commit): rebase the request's commits from it on that the zone does not hold
+    onto the zone with -s and return "moved" with the conflicts ({} when clean); the bookmark stays, for the caller to
+    move after G1 passes on the partner merge that follows (§17 step 3).
 
     Under history "mr", source None runs `mr join` in request_folder (request is only checked to be non-empty):
     "joined", "moved" when mr rebased the request onto the zone, or "conflicted" with the commit that did not apply
@@ -61,7 +61,11 @@ def _jj_join(repo, request_folder, request, zone, config, run, source):
         _drop_squashed(request_folder, zone, "|".join(dropped), config, run)
         moved = True
     elif moved:
-        rebase = ["-s", source] if source is not None else ["-b", request]
+        # The source form moves only the request's commits the zone does not hold: a source already in ::zone (the
+        # zone tip after a rework joined above a squash) is never a rebase source, and other folders' commits that
+        # descend from a zone commit stay out. jj exits 0 when the set is empty or already sits on the zone.
+        rebase = (["-s", f"roots(({source}:: & ::{request}) ~ ::{zone})"] if source is not None
+                  else ["-b", request])
         host._jj(["rebase", *rebase, "-o", zone], request_folder, config, run)
     scan = host._log(request_folder, f"{zone}..{request}", 'if(conflict, commit_id ++ "\\n")', config, run)
     conflicts = {commit: host._conflicted_paths(request_folder, commit, config, run)

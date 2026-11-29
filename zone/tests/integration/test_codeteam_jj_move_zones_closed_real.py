@@ -2,6 +2,7 @@
 
 import os
 from pathlib import Path
+import shutil
 import subprocess
 
 import pytest
@@ -17,7 +18,12 @@ pytestmark = [
 
 
 @pytest.fixture
-def scene(jj_sandbox, tmp_path, monkeypatch, request):
+def scene(jj_sandbox, scene_seed, tmp_path, monkeypatch, request):
+    """Return (repo, config, zone, folder, jj, published) for one row: scene_seed's repo copied into jj_sandbox's
+    tmp_path/repo and its origin.git to tmp_path/origin.git, origin's url pointed at that copy, then set up for jj with
+    bookmark zone/a, its zone folder holding "zone work", and the request folder active-request holding "request work"
+    at request-tip (joined into zone/a for the "named-clean" and "unnamed" rows). main then moves to a new commit
+    "published work", whose id is `published`, and the repo's working copy is a new change on it."""
     monkeypatch.delenv("CODETEAM_MANIFEST", raising=False)
     monkeypatch.setenv("GIT_TERMINAL_PROMPT", "0")
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / layer.CONFIG_HOME))
@@ -31,22 +37,13 @@ def scene(jj_sandbox, tmp_path, monkeypatch, request):
         assert result.returncode == 0, f"{argv!r}: {result.stdout}\n{result.stderr}"
         return result.stdout.strip()
 
-    def git(*args):
-        return run(["git", "-c", "user.name=Test", "-c", "user.email=test@example.invalid",
-                    "-c", "commit.gpgsign=false", *args])
-
     def jj(*args, cwd=repo):
         return run([layer.JJ, "--no-pager", "--config", 'ui.editor="false"', *args], cwd)
 
-    git("init", "--bare", "-b", "main", str(tmp_path / "origin.git"))
-    git("init", "-b", "main")
-    (repo / "zone").mkdir()
-    (repo / "zone" / "widget.py").write_text("seed\n")
-    (repo / "base.txt").write_text("base\n")
-    git("add", ".")
-    git("commit", "-m", "seed")
-    git("remote", "add", "origin", str(tmp_path / "origin.git"))
-    git("push", "-u", "origin", "main")
+    shutil.copytree(scene_seed / "repo", repo, symlinks=True, dirs_exist_ok=True)
+    shutil.copytree(scene_seed / "origin.git", tmp_path / "origin.git", symlinks=True)
+    # The remote url is the one absolute path the seed holds.
+    run(["git", "remote", "set-url", "origin", str(tmp_path / "origin.git")])
     layer.setup_repo(repo, config=config, base="main")
     jj("bookmark", "create", "zone/a", "-r", "main")
     zone = tmp_path / "zone-folder"
