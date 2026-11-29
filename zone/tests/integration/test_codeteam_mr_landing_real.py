@@ -1,29 +1,23 @@
 """Landing operations against an isolated Mortar repository."""
 
 import contextlib
+import importlib.util
+from pathlib import Path
 
 import pytest
 
 import codeteam_jj as layer
 
-
-def _mortar(root, patch, sandbox):
-    config, command, call, make_repo = sandbox
-    # Any jj start fails the test: under mr no jj runs.
-    patch.setattr(layer, "JJ", str(root / "no-jj"))
-    repo = make_repo("Test", ("a", "b"), ("integration", "zone/a", "zone/b"), content="base\n", remote="remote.git")
-    request = root / "request"
-    call(repo, "init", "--origin", "main", "--integration", "integration", "--remote", "origin",
-         "--zone", "a=a", "--zone", "b=b", "--actor", "test")
-    call(repo, "folder", "request", "a", "r1", str(request), "--paths", "a", "--actor", "test")
-    (request / "a/file").write_text("request work\n")
-    call(request, "save", "work")
-    return repo, request, config, command, call
+_spec = importlib.util.spec_from_file_location(
+    "codeteam_mr_landing_mortar", Path(__file__).resolve().parent / "test_codeteam_mr_landing_mortar.py"
+)
+_helper = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(_helper)
 
 
 @pytest.fixture
 def mortar(tmp_path, monkeypatch, mr_sandbox):
-    return _mortar(tmp_path, monkeypatch, mr_sandbox)
+    return _helper.mortar(tmp_path, monkeypatch, mr_sandbox)
 
 
 @pytest.fixture(scope="module")
@@ -31,7 +25,7 @@ def shared_mortar(mr_module_sandbox):
     """The absent rows only read the repo (rework's refusal leaves just its empty ZIT lock file) and share this one
     build; the rows that write take `mortar`."""
     root, patch, sandbox = mr_module_sandbox
-    return _mortar(root, patch, sandbox)
+    return _helper.mortar(root, patch, sandbox)
 
 
 @pytest.mark.parametrize("scenario", ["joined", "moved", "conflicted"])

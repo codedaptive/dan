@@ -121,7 +121,7 @@ def test_join_jj(jj_case, history, source):
     kwargs = {"source": source} if source else {}
     assert layer.join(repo, folder, "@-", "zone-a", config=config, run=run, **kwargs) == \
         layer.JoinResult("moved" if kwargs else "joined", {})
-    middle = [("rebase", "-s", "abc123", "-o", "zone-a")] if kwargs else [own,
+    middle = [("rebase", "-s", "roots((abc123:: & ::@-) ~ ::zone-a)", "-o", "zone-a")] if kwargs else [own,
         ("log", "--no-graph", "-r", "@-..zone-a", "-T", 'commit_id ++ "\\n"'),
         ("evolog", "-r", "::zone-a ~ ::@-", "--no-graph", "-T", 'commit.commit_id() ++ "\\n"'),
         ("log", "--no-graph", "-r", "::zone-a ~ ::@-", "-T", 'commit_id ++ "\\n"')]

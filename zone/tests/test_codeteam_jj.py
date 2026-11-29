@@ -514,12 +514,12 @@ JOIN_SCAN = log("zone-a..@-", 'if(conflict, commit_id ++ "\\n")')
     ], ("oldchange beef01\nownchange amend\nownchange rebased\n",
         "rebased 0 amend\namend 1 beef01\nbeef01 1 \n"), id="rebase-after-content-amend"),
     pytest.param("", "", None, "moved", "abc123", {}, [
-        ("--version",), "enter", ("rebase", "-s", "abc123", "-o", "zone-a"), JOIN_SCAN, "exit",
+        ("--version",), "enter", ("rebase", "-s", "roots((abc123:: & ::@-) ~ ::zone-a)", "-o", "zone-a"), JOIN_SCAN, "exit",
     ], None, id="source-clean-moved"),
     pytest.param("", "aaa111\nbbb222\n", None, "moved", "abc123", {
         "aaa111": ("DECISIONS.md", "zone a/b c.py"), "bbb222": ("zone_a/a.py",),
     }, [
-        ("--version",), "enter", ("rebase", "-s", "abc123", "-o", "zone-a"), JOIN_SCAN,
+        ("--version",), "enter", ("rebase", "-s", "roots((abc123:: & ::@-) ~ ::zone-a)", "-o", "zone-a"), JOIN_SCAN,
         ("resolve", "--list", "-r", "aaa111"), ("resolve", "--list", "-r", "bbb222"), "exit",
     ], None, id="source-conflicts-moved"),
 ])
