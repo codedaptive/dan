@@ -28,15 +28,12 @@ _SCRIPT = (
 
 
 def disk_free_gib(path: str | PathLike[str]) -> float | None:
-    """The available capacity for important usage of the volume holding `path`, in GiB; None when osascript fails,
-    times out or prints no whole number of bytes."""
+    """The available capacity for important usage of the volume holding `path`, in GiB; None when osascript fails
+    or prints no whole number of bytes."""
     try:
-        # osascript answers in about a second; 10 s bounds a hung Foundation call without failing a busy machine.
-        done = subprocess.run(
-            ["osascript", "-l", "JavaScript", "-e", _SCRIPT, str(path)], capture_output=True, text=True, timeout=10
-        )
+        done = subprocess.run(["osascript", "-l", "JavaScript", "-e", _SCRIPT, str(path)], capture_output=True, text=True)
     # ValueError: a NUL byte in the path, or output that is not UTF-8 (UnicodeDecodeError).
-    except (OSError, ValueError, subprocess.SubprocessError):
+    except (OSError, ValueError):
         return None
     if done.returncode != 0:
         return None

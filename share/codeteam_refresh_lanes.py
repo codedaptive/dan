@@ -10,8 +10,6 @@ from collections.abc import Callable, Iterable
 from pathlib import Path
 import subprocess
 
-# A sync reads one manifest and writes one JSON file; a minute means it is stuck, and the promote has already landed.
-TIMEOUT_SECONDS = 60
 # Lines of a failed sync's output carried into the message: enough for the reason, short enough for a NOTE.
 TAIL_LINES = 3
 
@@ -26,11 +24,7 @@ def refresh_lanes(repo: Path, files: Iterable[str], manifests: Iterable[Path], c
     messages = []
     for manifest in _changed_manifests(root, changed, manifests):
         try:
-            result = run([str(codeteam), "sync-lanes", str(manifest)], capture_output=True, text=True,
-                         timeout=TIMEOUT_SECONDS)
-        except subprocess.TimeoutExpired:
-            messages.append(f"team.json lanes not refreshed for {manifest}: sync-lanes took over {TIMEOUT_SECONDS} s")
-            continue
+            result = run([str(codeteam), "sync-lanes", str(manifest)], capture_output=True, text=True)
         except OSError as ex:
             messages.append(f"team.json lanes not refreshed for {manifest}: sync-lanes could not start: {ex}")
             continue

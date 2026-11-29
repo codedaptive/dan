@@ -1,5 +1,3 @@
-import subprocess
-
 import pytest
 
 from codeteam_disk_free import disk_free_gib
@@ -14,9 +12,6 @@ from codeteam_disk_free import disk_free_gib
         pytest.param(0, "Error: nope\n", None, None, id="garbage"),
         pytest.param(0, "", None, None, id="empty"),
         pytest.param(None, None, FileNotFoundError(), None, id="missing"),
-        pytest.param(
-            None, None, subprocess.TimeoutExpired("osascript", 1), None, id="timeout"
-        ),
     ],
 )
 def test_disk_free_gib(fake_run, returncode, stdout, error, expected):

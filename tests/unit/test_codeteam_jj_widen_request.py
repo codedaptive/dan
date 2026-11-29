@@ -40,7 +40,7 @@ def test_invokes_land_with_exact_arguments_and_copied_environment(capsys, finish
 
     assert widen.jj_widen_request(FOLDER, environ, run=run) is None
     assert calls == [([LAND, MANIFEST, "folder-widen", "request-42", "--tree", str(FOLDER)],
-                      {"capture_output": True, "text": True, "timeout": 60, "env": environ})]
+                      {"capture_output": True, "text": True, "env": environ})]
     assert calls[0][1]["env"] is not environ
     assert capsys.readouterr() == (stdout, "")
 
@@ -71,11 +71,10 @@ def test_git_request_folder_history(tmp_path, monkeypatch, finished, history, gi
 
     widen.jj_widen_request(root, environ, run=run)
     assert calls == ([([LAND, str(manifest), "folder-widen", "request-42", "--tree", str(root)],
-                       {"capture_output": True, "text": True, "timeout": 60, "env": environ})] if should_run else [])
+                       {"capture_output": True, "text": True, "env": environ})] if should_run else [])
 
 
 @pytest.mark.parametrize("outcome, tail", [
-    pytest.param(subprocess.TimeoutExpired(["codeteam-land"], 60), "after 60 seconds", id="timeout"),
     pytest.param(OSError("cannot start child"), "cannot start child", id="os-error"),
     pytest.param(SimpleNamespace(returncode=7, stdout="", stderr="first line\nlast failure\n  \n"),
                  "exit 7: last failure", id="last-nonblank"),

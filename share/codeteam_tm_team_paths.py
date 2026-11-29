@@ -12,9 +12,9 @@ def team_paths(root: host.Path, repo: host.Path) -> list[host.Path]:
     paths = [land / d for d in host.LAND_TREES if (land / d).is_dir()]
     try:
         r = host.subprocess.run(["git", "-C", str(repo), "worktree", "list", "--porcelain"], capture_output=True,
-                                text=True, timeout=60)
+                                text=True)
         lines = r.stdout.splitlines() if r.returncode == 0 else []
-    except (OSError, host.subprocess.SubprocessError):
+    except OSError:
         lines = []
     for line in lines:
         if not line.startswith("worktree "):

@@ -1,4 +1,4 @@
-"""Shared, bounded launchd bootout waits and bootstrap retries."""
+"""Shared launchd bootout waits and bootstrap retries."""
 
 from dataclasses import dataclass
 import importlib.util
@@ -7,9 +7,8 @@ import subprocess
 import time
 
 
-# Bootout is asynchronous; an early bootstrap can fail with "5: Input/output error"
-# (seen 2026-11-10). Bound the unload polls and pause before one bootstrap retry.
-POLLS = 100
+# Bootout is asynchronous and an early bootstrap can fail with "5: Input/output error", so the reload polls
+# launchctl print every POLL_S until the job is unloaded, and pauses RETRY_S before its one bootstrap retry.
 POLL_S = 0.2
 RETRY_S = 2.0
 
