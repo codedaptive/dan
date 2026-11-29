@@ -5,7 +5,7 @@ from codeteam2.deck.collect.team_flags import team_flags
 
 
 class CollectTests(CollectReaderCase):
-    """The collect package: each reader on fixture files. A failing source gives None or "?", never an exception."""
+    """team_flags on a team folder's marker files: its state and its heartbeat's age."""
 
     def test_team_flags(self):
         heartbeat = str(int(NOW - 10))

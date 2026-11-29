@@ -42,7 +42,7 @@ def _read_ps(text):
     """(read_ps of text, or of a `ps` run when text is None; the error when ps fails, else None)."""
     if text is None:
         try:
-            text = subprocess.run(["ps", "-axo", "pid,etime,args"], capture_output=True, text=True, timeout=5,
+            text = subprocess.run(["ps", "-axo", "pid,etime,args"], capture_output=True, text=True,
                                   check=True).stdout
         except (OSError, subprocess.SubprocessError) as e:
             return None, f"ps: {e}"

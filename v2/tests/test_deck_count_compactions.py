@@ -6,7 +6,7 @@ from codeteam2.deck.collect.count_compactions import count_compactions
 
 
 class CollectTests(CollectReaderCase):
-    """The collect package: each reader on fixture files. A failing source gives None or "?", never an exception."""
+    """count_compactions on transcripts written, appended to and shrunk, with and without a cache."""
 
     def test_count_compactions(self):
         """Each row is a series of writes and appends, read after each; an int checks the count alone."""

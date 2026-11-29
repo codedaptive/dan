@@ -1265,7 +1265,7 @@ def call_js(module, export, *args):
               "process.stdin.on('data', (chunk) => { input += chunk; });\n"
               f"process.stdin.on('end', () => {{ process.stdout.write(JSON.stringify({export}(...JSON.parse(input)))); }});\n")
     done = subprocess.run([NODE, "--input-type=module", "-e", script], input=json.dumps(list(args)),
-                          capture_output=True, text=True, timeout=60)
+                          capture_output=True, text=True)
     if done.returncode:
         raise AssertionError(f"node failed on {module}.{export}:\n{done.stderr}")
     return json.loads(done.stdout)

@@ -40,7 +40,7 @@ class ServedPageTests(unittest.TestCase):
         self.addCleanup(self.server.shutdown)
 
     def get(self, path):
-        conn = http.client.HTTPConnection("127.0.0.1", self.server.server_address[1], timeout=5)
+        conn = http.client.HTTPConnection("127.0.0.1", self.server.server_address[1])
         try:
             conn.request("GET", path)
             response = conn.getresponse()

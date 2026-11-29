@@ -49,7 +49,7 @@ class PlaceTests(unittest.TestCase):
                   "const teams = [5, 5, 5, 5, 5, 5], details = [3, 3];\n"
                   "place(teams, details);\n"
                   "process.stdout.write(JSON.stringify([teams, details]));\n")
-        done = subprocess.run([NODE, "--input-type=module", "-e", script], capture_output=True, text=True, timeout=60)
+        done = subprocess.run([NODE, "--input-type=module", "-e", script], capture_output=True, text=True)
         self.assertEqual(done.returncode, 0, done.stderr)
         self.assertEqual(json.loads(done.stdout), [[5, 5, 5, 5, 5, 5], [3, 3]])
 

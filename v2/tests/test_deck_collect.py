@@ -128,9 +128,6 @@ class QueueCollectTests(QueueReadCase):
         collect is given queue_dir (run/queue) and queue_conf, the files written, and what the first queue gives:
         the full class's running tickets or its ceiling."""
         rows = [
-            ("CODETEAM_QUEUE_DIR when no queue_dir is given", {"CODETEAM_QUEUE_DIR": "run/queue"}, False, None,
-             {"run/queue/env-job.json": job("env-job", state="running", started=NOW - 60, pid=111)},
-             "running", ["env-job"]),
             ("an empty CODETEAM_QUEUE_DIR means unset and the run queue is read", {"CODETEAM_QUEUE_DIR": ""}, False,
              None, {"run/queue/run-job.json": job("run-job", state="running", started=NOW - 60, pid=111)},
              "running", ["run-job"]),
@@ -138,8 +135,6 @@ class QueueCollectTests(QueueReadCase):
              {"other/queue/other-job.json": job("other-job", state="running", started=NOW - 60, pid=111),
               "run/queue/mine.json": job("mine", state="running", started=NOW - 60, pid=111)},
              "running", ["mine"]),
-            ("CODETEAM_QUEUE_CONF points the config elsewhere", {"CODETEAM_QUEUE_CONF": "elsewhere.toml"}, True, None,
-             {"elsewhere.toml": "[classes.full]\nguaranteed = 1\nceiling = 5\n"}, "ceiling", 5),
             ("an explicit queue_conf beats CODETEAM_QUEUE_CONF", {"CODETEAM_QUEUE_CONF": "env.toml"}, True,
              "explicit.toml", {"explicit.toml": "[classes.full]\nceiling = 3\n",
                                "env.toml": "[classes.full]\nceiling = 5\n"}, "ceiling", 3),

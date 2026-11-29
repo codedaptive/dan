@@ -121,7 +121,8 @@ def recount(path, now):
 
 
 class CollectTests(CollectReaderCase):
-    """The collect package: each reader on fixture files. A failing source gives None or "?", never an exception."""
+    """The incremental summary equals a full recount; it stays small in memory, after one insert parses at most 20
+    rows, and opens no unchanged database."""
 
     def test_incremental_messages_match_full_summary_through_changes_and_replacements(self):
         from codeteam2.store import Store

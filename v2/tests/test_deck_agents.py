@@ -87,11 +87,8 @@ class RenderAgentsTests(RenderCase):
         self.assertWord(colour_of(rows[badged], "child", LEFT_120 + 1 + right[badged].index("3: badge")), "salmon",
                         "finished child")
         self.assertEqual(len(set(starts.values())), 1, f"{starts}\n" + "\n".join(right))
-
-    def test_equal_times_map_to_the_same_lane_columns(self):
-        rows, right = self.right(snap=self.badged(), cursor=1)
-        plain, badged = self.lane_columns(right, "2: port"), self.lane_columns(right, "3: badge")
-        self.assertEqual(plain, badged, "\n".join(right))
+        # a3 starts and last writes when a1 does: the same lane columns, start to last ━.
+        self.assertEqual(self.lane_columns(right, "2: port"), self.lane_columns(right, "3: badge"), "\n".join(right))
 
     def test_with_all_agents_every_lane_starts_at_one_column(self):
         snap = copy.deepcopy(self.snap)

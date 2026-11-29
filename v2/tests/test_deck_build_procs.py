@@ -7,7 +7,7 @@ from codeteam2.deck.model.agent_flags import agent_flags
 
 
 class CollectTests(unittest.TestCase):
-    """The collect package: each reader on fixture files. A failing source gives None or "?", never an exception."""
+    """build_procs on a ps listing: which processes belong to a worktree's build, and xcodebuild stops a stall."""
 
     def test_build_procs(self):
         rows = [

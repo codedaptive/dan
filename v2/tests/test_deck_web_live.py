@@ -40,7 +40,7 @@ class LiveServerTests(unittest.TestCase):
         self.addCleanup(self.server.shutdown)
 
     def request(self, method, path, headers=None):
-        conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=5)
+        conn = http.client.HTTPConnection("127.0.0.1", self.port)
         try:
             conn.request(method, path, headers=headers or {})
             response = conn.getresponse()

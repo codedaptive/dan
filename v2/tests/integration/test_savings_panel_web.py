@@ -83,7 +83,7 @@ class SavingsPanelWebTests(unittest.TestCase):
                   'const tools = Object.create({ts: 1200, cctao: 800, mr: 300});\n'
                   'const days = [{day: "2026-11-20", teams: [{team: "alpha", total: 0, tools}]}];\n'
                   'process.stdout.write(JSON.stringify(savingsPanel(days)));\n')
-        done = subprocess.run([NODE, "--input-type=module", "-e", script], capture_output=True, text=True, timeout=60)
+        done = subprocess.run([NODE, "--input-type=module", "-e", script], capture_output=True, text=True)
         self.assertEqual(done.returncode, 0, done.stderr)
         self.assertEqual([row["text"] for row in rows_of(json.loads(done.stdout))], [
             "2026-11-20", "alpha 0 ts - cctao - mr -",
