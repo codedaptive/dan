@@ -589,6 +589,11 @@ home = "/Users/bob/devlop/codeteam-jj-backporter"
 herdr_session = "codeteam"
 status_lists = true   # M3 rollout (Bob, 2026-11-24, #16058): fixed task-list ids per seat, after the mortar trial
 
+# The orchestrator gets its own task list; the designer keeps codeteam-jj-milestones (Bob 23:1x, creator #20954:
+# a shared list let each delete the other's tasks).
+[v2.session_env.orc]
+CLAUDE_CODE_TASK_LIST_ID = "codeteam-jj-orc"
+
 [env]
 ZONE_CHECK_CMD = "/Users/bob/devlop/team-codeteam-jj/design/codeteam-jj/bin/py-syntax-check \"$@\" && /Users/bob/devlop/team-codeteam-jj/design/codeteam-jj/bin/codeteam-land /Users/bob/devlop/team-codeteam-jj/design/codeteam-jj/teams/codeteam-jj.toml tool-check"   # the type-check zone-tool runs before a test run (Bob, 2026-11-06), then tm on the same paths (plan 27 §4.1); zone-tool appends "$@" to the end only, so py-syntax-check names it itself
 CLAUDE_AUTOCOMPACT_PCT_OVERRIDE = "52"   # compact at 52% of the 1M window; the window stays 1M (Bob, 2026-10-30; decision 88)

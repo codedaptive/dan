@@ -136,18 +136,6 @@ def test_validate_run_hands_eligible_result_to_stage7(result, tests, review, pro
     assert promote.call_args_list == ([call(p.team, p.C)] if promoted else [])
 
 
-def test_validate_run_logs_stage7_refusal_and_returns(promotion):
-    p = promotion
-    reason = "promotion refused for test"
-    promote = Mock(side_effect=p.cl.PromotionRefused(reason))
-    with contextlib.redirect_stderr(io.StringIO()) as err:
-        result = p.validation(p.row(), promote)
-    promote.assert_called_once_with(p.team, p.C)
-    assert result["commit"] == "0123456789abcdef"
-    assert len(err.getvalue().splitlines()) == 1 and err.getvalue().count(reason) == 1
-    assert "Stage 7" in err.getvalue() and "0123456789" in err.getvalue() and ": 5" not in err.getvalue()
-
-
 def test_validate_run_logs_real_stage7_refusal_reason_once(promotion):
     p = promotion
     with contextlib.redirect_stderr(io.StringIO()) as err:

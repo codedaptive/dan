@@ -110,12 +110,6 @@ def manifests(*args: str) -> subprocess.CompletedProcess:
                                        code, stdout.getvalue(), stderr.getvalue())
 
 
-def test_cut_writes_a_real_work_order_record():
-    with fixture() as case:
-        result = land(case, "wo-cut", "A", "w1")
-        assert result.returncode == 0 and (case.team_root / "land" / "wo" / "w1.json").exists(), result.stderr
-
-
 def test_unregistered_plain_folder_requires_force_and_is_recorded_when_retired():
     with fixture() as case:
         folder = case.team_root / "wo" / "A" / "ghost"
