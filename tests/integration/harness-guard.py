@@ -1,5 +1,5 @@
 #!/opt/homebrew/bin/python3 -u
-"""Harness hook stdin/JSON interface: every original command/cwd/decision is a row."""
+"""Harness hook stdin/JSON interface: each row is a command, its cwd and the expected decision."""
 import sys
 from pathlib import Path
 

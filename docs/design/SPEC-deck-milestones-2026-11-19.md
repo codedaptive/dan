@@ -12,8 +12,8 @@ left-column row (:48), which ends "then one `halted` box": the column goes on af
 As built by status-lists-deck (v2, agent-aaa84766396526868 with agent-a35712dd2aaf04268, tip aabcc590, queued
 2026-11-19); the files named below are in that change.
 - A team's milestone list is the Claude Code task list `<product>-milestones`
-  (`v2/codeteam2/milestones_list_id.py`), the list its designer and orchestrator share when the manifest has
-  `[v2] status_lists = true`.
+  (`v2/codeteam2/milestones_list_id.py`), the list its designers keep when the manifest has
+  `[v2] status_lists = true`. The orchestrator keeps its own list, `<product>-orc`, which the deck does not read.
 - The deck reads it from disk: one JSON file per task in `~/.claude/tasks/<list id>/<n>.json`
   (`read_task_list.py`). It reads `id`, `subject` and `status` (`pending`, `in_progress`, `completed`; anything else
   shows as `?`) and nothing else. A file it cannot read, or that is not a JSON object, is skipped. The deck never
@@ -26,7 +26,7 @@ As built by status-lists-deck (v2, agent-aaa84766396526868 with agent-a35712dd2a
 - The key is absent when `status_lists` is off, or the list is missing or empty. With it absent, the snapshot and the
   render are unchanged.
 - A team the deck reads as v1 (no `v2/launch` folder under the team home, `<worktree_root>/team`; `collect.py:1609`) carries no `milestones`: the
-  list is shared by v2 sessions, so a v1 team has no block in the panel (Coord-v2's deck-interface-doc gaps, item 1).
+  list is kept by v2 sessions, so a v1 team has no block in the panel (Coord-v2's deck-interface-doc gaps, item 1).
 
 ## Where it shows
 - The objective says: "the deck shows each team's milestone list as one panel, read from the list files", and its

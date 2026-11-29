@@ -139,7 +139,7 @@ owns = [
         "zone/tests/integration/test_land_v55_index_root_fs.py",
         "zone/tests/integration/test_land_v55_kong_fix_real.py",
         "zone/tests/integration/test_land_v55_move_zones_onto_record.py",
-        "zone/tests/integration/test_land_v55_publish_tells_dependents.py",
+        "zone/tests/integration/test_land_v55_publish_*",
         "zone/tests/integration/test_land_v55_retry_zone_moves_record.py",
         "zone/tests/integration/test_land_v55_runner_stdout_live.py",
         "zone/tests/integration/test_land_v55_send_back_history.py",
@@ -589,7 +589,7 @@ home = "/Users/bob/devlop/codeteam-jj-backporter"
 herdr_session = "codeteam"
 status_lists = true   # M3 rollout (Bob, 2026-11-24, #16058): fixed task-list ids per seat, after the mortar trial
 
-# The orchestrator gets its own task list; the designer keeps codeteam-jj-milestones (Bob 23:1x, creator #20954:
+# The orchestrator gets its own task list; the designer keeps codeteam-jj-milestones (Bob, 2026-11-28, creator #20954:
 # a shared list let each delete the other's tasks).
 [v2.session_env.orc]
 CLAUDE_CODE_TASK_LIST_ID = "codeteam-jj-orc"

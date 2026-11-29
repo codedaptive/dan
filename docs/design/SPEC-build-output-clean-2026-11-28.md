@@ -14,11 +14,12 @@ cleans a team's build output, and what removing a request folder takes with it.
    - its zone's ZIT lock is free (taken without waiting);
    - no lead is running for that zone;
    - the zone has no open request folder.
-   A zone folder that is not idle is left until the next publish.
+   A lead works inside its own open request folder, so the landing tool reads the last two together from the zone's
+   open request folders. A zone folder that is not idle is left until the next publish.
 3. An idle zone folder runs the repository's own `make clean` in its own tree. It then runs `make clean-builds` too,
    when the repository's Makefile has that target.
-4. A team whose Makefile has no `clean` target keeps the idle clean (section 4) on its zone folders and request
-   folders.
+4. Every team keeps the idle clean (section 4) on its zone folders and request folders, whether or not its Makefile
+   has a `clean` target.
 
 ## 3. Request folders
 1. Every team keeps the idle clean (section 4) on its open request folders, whether or not its Makefile has a
