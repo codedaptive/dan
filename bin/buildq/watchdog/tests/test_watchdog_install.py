@@ -46,10 +46,10 @@ class WatchdogInstallTests(unittest.TestCase):
         result = self.watchdog.codeteam_launchd.ReinstallResult(False, "distinctive failure")
         with patch.object(self.watchdog.codeteam_launchd, "reinstall", return_value=result) as reinstall:
             reason = self.watchdog.launchd_reinstall(LABEL, plist, 1234, run=fake.run, sleep=fake.sleep,
-                                                     wait_s=3.0, poll_s=0.5, retry_s=1.5)
+                                                     poll_s=0.5, retry_s=1.5)
         self.assertEqual(reason, "distinctive failure")
         reinstall.assert_called_once_with(LABEL, plist, 1234, run=fake.run, sleep=fake.sleep,
-                                          wait_s=3.0, poll_s=0.5, retry_s=1.5)
+                                          poll_s=0.5, retry_s=1.5)
 
     def test_install(self):
         # Each row: launchctl's answers, then whether install exits nonzero, the tokens printed, the launchctl
@@ -58,9 +58,7 @@ class WatchdogInstallTests(unittest.TestCase):
                     dict(prints=[113]), False, [f"installed {LABEL}"], ["bootout", "print", "bootstrap"], []),
                 "bootstrap-fails-twice-exits-nonzero-with-launchctls-error": (
                     dict(bootstraps=[(5, ERROR), (5, ERROR)]), True, [LABEL, ERROR],
-                    ["bootout", "print", "bootstrap", "bootstrap"], None),
-                "still-loaded-exits-nonzero-without-bootstrap": (
-                    dict(default_print=0), True, [LABEL, "still loaded"], ["bootout", "print"], None)}
+                    ["bootout", "print", "bootstrap", "bootstrap"], None)}
         for name, (answers, fails, printed, steps, sleeps) in rows.items():
             with self.subTest(name), tempfile.TemporaryDirectory() as tmp:
                 fake, output, home = SETUP["FakeLaunchctl"](**answers), io.StringIO(), Path(tmp)

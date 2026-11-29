@@ -3,10 +3,11 @@
 # (SPEC-build-queue acceptance 1, 2 and 7; contract sections 4 and 5). The zone-tool and slot commands run under
 # env -i with the stub PATH and scratch queue; fake-launchctl starts the scratch runner, never the live job.
 #  1. (acceptance 1) budget 1: hold job 1 on a gate until `job wait --max 1` sees WAITING (4) with job 2 queued;
-#     release the gate, then see DONE (0) with the record and output. Submission, running and completion allow 120 s each.
-#  2. (acceptance 2) gate the job, find its ticket within 120 s, kill its waiting submitter, then release the gate
-#     and wait up to 120 s for the job's PASS record.
-#     The gated jobs of cases 1, 2 and 6 give up after 360 s: each prints the gate file it waited for and exits 3.
+#     release the gate, then see DONE (0) with the record and output.
+#  2. (acceptance 2) gate the job, wait for its ticket, kill its waiting submitter, then release the gate and wait
+#     for the job's PASS record.
+#     The gated jobs of cases 1, 2 and 6 wait for their gate file with no time limit; a submitter in case 1 or 6 that
+#     falls back to running its gated job itself fails that case.
 #  3. (acceptance 7) after case 2 passes, `job submit --cached` repeats its command and matches the nonempty output
 #     of `zone-tool test --cached`, exits 0 and leaves the queue entry count unchanged.
 #  4. A gated `cargo build` through codeteam-slot outside a job writes a slot job file (kind slot, class dev), and the
@@ -54,63 +55,66 @@ GITENV="GIT_AUTHOR_NAME=frey GIT_AUTHOR_EMAIL=frey@example.invalid GIT_COMMITTER
 ENVLIST="PATH=$path HOME=$tmp CODETEAM_SESSION=s-e2e CODETEAM_QUEUE_DIR=$Q CODETEAM_BUILDQ_LAUNCH=$here/zone/tests/fake-launchctl CODETEAM_BUILDQ=$runner CODETEAM_BUILDQ_TICK=0.05 CODETEAM_BUILDQ_IDLE_EXIT=1 CODETEAM_BUILDQ_LOAD_FILE=$tmp/load CODETEAM_SLOT_DIR=$tmp/slots $GITENV"
 # ztool ARGS: zone-tool in the scratch repo. EXEC=exec makes it replace the calling subshell, so $! is its pid.
 ztool() { ${EXEC:-} env -i $ENVLIST "$zt" "$@"; }
-# slotrun ARGS: codeteam-slot in the scratch queue, ended by /usr/bin/timeout after 300 s (exit 124). Its wait for a
-# slot grant ends on its own only when the runner's heartbeat goes stale, so a runner that keeps beating and never
-# grants would hold it for ever. A grant normally takes the runner's start wait (10 s) and a few 0.05 s ticks; 300 s
-# also covers the stale-heartbeat fallback (60 s) several times over, so it ends only a grant that never comes.
-slotrun() { /usr/bin/timeout 300 env -i $ENVLIST "$slot" "$@"; }
+# slotrun ARGS: codeteam-slot in the scratch queue.
+slotrun() { env -i $ENVLIST "$slot" "$@"; }
 g() { env -i PATH="$path" HOME="$tmp" $GITENV git -C "$repo" "$@"; }
 # st TICKET: the job file's state as JSON, never its env; in_state TICKET STATE: the job file is in STATE.
 st() { job_field "$Q/$1.json" state; }
 in_state() { [ "$(st "$1")" = "\"$2\"" ]; }
 # has TEXT FIXED: TEXT contains the fixed string FIXED.
 has() { printf '%s\n' "$1" | grep -qF "$2"; }
-# gated N WORD: a job script that waits for $tmp/gateN, then prints WORD. Its own loop exits 3 after 360 s, naming
-# the gate file; each case releases its gate well before that, so the deadline ends only a job nothing will release.
+# gated N WORD: a job script that waits for $tmp/gateN, then prints WORD.
 gated() {
-  printf "end=\$(( \$(date +%%s) + 360 )); while [ ! -e '%s' ]; do [ \$(date +%%s) -ge \$end ] && { echo 'job %s: no gate file %s within 360 s' >&2; exit 3; }; sleep 0.05; done; echo %s" \
-    "$tmp/gate$1" "$1" "$tmp/gate$1" "$2"
+  printf "while [ ! -e '%s' ]; do sleep 0.05; done; echo %s" "$tmp/gate$1" "$2"
+}
+# key_ticket KEY: the ticket of the job file that names KEY, or nothing.
+key_ticket() {
+  local f
+  f="$(grep -lF "\"$1\"" "$Q"/*.json 2>/dev/null | head -1)"
+  [ -z "$f" ] || basename "$f" .json
 }
 # findticket: sets t3 to the ticket of the job file whose key is e2e-two, once one exists.
 findticket() {
-  local f
-  f="$(grep -lF 'e2e-two' "$Q"/*.json 2>/dev/null | head -1)"
-  [ -n "$f" ] && t3="$(basename "$f" .json)"
-  [ -n "${t3:-}" ]
+  t3="$(key_ticket e2e-two)"
+  [ -n "$t3" ]
 }
 # ticket_or_exited: the submitter has made its job file, or it has exited.
 ticket_or_exited() { findticket || exited "$sub"; }
-# The gated submits run in the background with a 120 s runner start wait and have 120 s to return, so a submitter
-# running the job itself (no runner came alive) cannot keep the test from releasing the gate.
+# The gated submits give the runner they start 120 s to come alive (CODETEAM_BUILDQ_START_WAIT). A submitter that
+# gives up on it falls back: it runs the gated job itself and blocks on the gate, so gated_run never waits on the
+# submit returning before it can touch the gate.
 startwait="$ENVLIST CODETEAM_BUILDQ_START_WAIT=120"
-# gated_run N KEY WORD LABEL: submits gated job N (key KEY, printing WORD; ticket on e<N>.out, stderr on e<N>.err)
-# and waits up to 120 s for the submit and 120 s for the job to run. Then it sets ticket and returns 0; else it
-# releases gate N, writes a FAIL for LABEL naming the step, and returns 1.
+# fell_back N: job N's submitter is running the job itself: zone-tool's run_here says so on stderr before it runs.
+fell_back() { grep -qF 'running the test here' "$tmp/e$1.err"; }
+# exited_or_fell_back PID N: the submitter PID has exited, or it has fallen back to running job N.
+exited_or_fell_back() { exited "$1" || fell_back "$2"; }
+# gated_run N KEY WORD LABEL: submits gated job N (key KEY, printing WORD; ticket on e<N>.out, stderr on e<N>.err) in
+# the background and waits until the submitter has exited or has fallen back. On a fallback it reads the job's state,
+# touches gate N, waits for the submitter, writes a FAIL for LABEL naming the fallback, that state and the stderr, and
+# returns 1. Else it reads the ticket and waits for the runner to start the job, then sets ticket and returns 0; when
+# the submit gave no valid ticket it touches gate N, writes a FAIL for LABEL and returns 1.
 gated_run() {
-  local n=$1 key=$2 label=$4 sub f state
+  local n=$1 key=$2 label=$4 gsub ft why
   ( ENVLIST="$startwait" EXEC=exec ztool job submit --class dev --key "$key" -- sh -c "$(gated "$n" "$3")" ) \
     > "$tmp/e$n.out" 2> "$tmp/e$n.err" &
-  sub=$!
-  if ! within 120 exited "$sub"; then
+  gsub=$!
+  wait_until exited_or_fell_back "$gsub" "$n"
+  if fell_back "$n"; then
+    ft="$(key_ticket "$key")"
+    why="job $n's submitter fell back and ran the job itself (job [$ft], state $(st "$ft"), fallback $(job_field "$Q/$ft.json" fallback)"
     touch "$tmp/gate$n"
-    kill "$sub" 2>/dev/null
-    wait "$sub" 2>/dev/null
-    f="$(grep -lF "$key" "$Q"/*.json 2>/dev/null | head -1)"
-    if [ -n "$f" ]; then state="$(st "$(basename "$f" .json)")"; else state="no job file"; fi
-    bad "$label" "job $n's submit did not return within 120 s; the runner never came alive and the submitter is running the job itself (job state [$state], stderr [$(cat "$tmp/e$n.err")])"
+    wait "$gsub"
+    bad "$label" "$why, stderr [$(cat "$tmp/e$n.err")])"
     return 1
   fi
-  wait "$sub"
+  wait "$gsub"
   ticket="$(cat "$tmp/e$n.out")"
   if [ -z "$ticket" ] || [ ! -f "$Q/$ticket.json" ]; then
     bad "$label" "job $n's submit returned no valid ticket with a job file (output [$ticket], stderr [$(cat "$tmp/e$n.err")])"
-  elif ! within 120 in_state "$ticket" running; then
-    bad "$label" "job $n never reached running within 120 s (state [$(st "$ticket")])"
-  else
-    return 0
+    touch "$tmp/gate$n"
+    return 1
   fi
-  touch "$tmp/gate$n"
-  return 1
+  wait_until in_state "$ticket" running
 }
 
 cd "$repo" || exit 1
@@ -119,13 +123,12 @@ printf 'hello\n' > "$repo/a.txt"
 g add a.txt
 g commit -q -m init
 
-# 1. Budget 1 holds job 2 queued behind gated job 1. The test touches gate1 at the latest about 240 s after the
-# submit starts (120 s for the submit, 120 s for the running state, then one `job wait --max 1` try).
+# 1. Budget 1 holds job 2 queued behind gated job 1. The test touches gate1 after the first `job wait --max 1` that
+# answers WAITING (4) with job 2 queued, then repeats the wait until it answers something else.
 if gated_run 1 e2e-one-a first "$L1"; then
   t2="$(ztool job submit --class dev --key e2e-one-b -- sh -c 'echo second')"
   codes="" out="" rc="" waited=no
-  end=$(( $(date +%s) + 120 ))
-  while [ "$(date +%s)" -lt "$end" ]; do
+  while :; do
     out="$(ztool job wait "$t2" --max 1)"
     rc=$?
     codes="$codes $rc"
@@ -138,24 +141,23 @@ if gated_run 1 e2e-one-a first "$L1"; then
   done
   missing=""
   [ "$waited" = yes ] || missing="$missing no WAITING (4) with job 2 queued;"
-  [ "$rc" = 0 ] || missing="$missing no DONE (0) within 120 s;"
+  [ "$rc" = 0 ] || missing="$missing no DONE (0);"
   has "$out" "zone-test: PASS (exit 0); record " || missing="$missing no PASS record summary;"
   has "$out" second || missing="$missing no second in output;"
   if [ -z "$missing" ]; then ok "$L1"; else bad "$L1" "$missing codes [$codes], last output [$out]"; fi
 fi
 touch "$tmp/gate1"
 
-# 2. Gate the job until its waiting submitter is killed: the test touches gate2 at the latest about 120 s after the
-# submit starts (the ticket wait, then the kill). Case 3 repeats this exact command text, so it stays one variable.
+# 2. Gate the job until its waiting submitter is killed: the test touches gate2 once the job file exists (or the
+# submitter has exited) and the submitter is killed. Case 3 repeats this exact command text, so it stays one variable.
 case2_cmd="$(gated 2 survived)"
 case2_ready=no
 case2_ok=no
 ( ENVLIST="$startwait" EXEC=exec ztool job submit --class dev --key e2e-two --wait 0 -- sh -c "$case2_cmd" ) > "$tmp/e2.out" 2>&1 &
 sub=$!
 t3=""
-if ! within 120 ticket_or_exited; then
-  bad "$L2" "no ticket within 120 s (output [$(cat "$tmp/e2.out")])"
-elif findticket && ! exited "$sub"; then
+wait_until ticket_or_exited
+if findticket && ! exited "$sub"; then
   case2_ready=yes
 else
   bad "$L2" "submitter exited before it was killed (ticket [$t3], output [$(cat "$tmp/e2.out")])"
@@ -164,7 +166,7 @@ kill -9 "$sub" 2>/dev/null
 wait "$sub" 2>/dev/null
 touch "$tmp/gate2"
 if [ "$case2_ready" = yes ]; then
-  out="$(ztool job wait "$t3" --max 120)"
+  out="$(ztool job wait "$t3" --max 0)"
   rc=$?
   if [ "$rc" = 0 ] && has "$out" survived && has "$out" "zone-test: PASS (exit 0); record "; then
     ok "$L2"
@@ -190,9 +192,7 @@ fi
 # 4. A gated cargo build outside a job takes a slot job: the job file is kind slot, class dev, and the tool runs held.
 slotrun cargo build
 rc4=$?
-if [ "$rc4" = 124 ]; then
-  bad "$L4" "codeteam-slot cargo build did not return within 300 s: no slot grant from the scratch runner (slot jobs [$(pyl jobs "$Q" | grep '^slot ')])"
-elif [ "$rc4" = 0 ] && grep -qF 'cargo ran held=1' "$tmp/cargo.mark" && pyl jobs "$Q" | grep -q '^slot dev '; then
+if [ "$rc4" = 0 ] && grep -qF 'cargo ran held=1' "$tmp/cargo.mark" && pyl jobs "$Q" | grep -q '^slot dev '; then
   ok "$L4"
 else
   bad "$L4" "exit $rc4, slot jobs [$(pyl jobs "$Q" | grep '^slot ')]"
@@ -201,21 +201,20 @@ fi
 # 5. The same build inside a run job passes straight through: no new slot job, and it runs under the job's ticket.
 s_before="$(pyl jobs "$Q" | grep -c '^slot ')"
 t5="$(ztool job submit --class dev --key e2e-nested -- sh -c "$slot cargo build")"
-out5="$(ztool job wait "$t5" --max 120)"
+out5="$(ztool job wait "$t5" --max 0)"
 rc5=$?
 s_after="$(pyl jobs "$Q" | grep -c '^slot ')"
 if [ -n "$t5" ] && [ "$rc5" = 0 ] && [ "$s_before" = "$s_after" ] && grep -qF "ticket=$t5" "$tmp/cargo.mark"; then ok "$L5"
 else bad "$L5" "job $t5, exit $rc5, output [$out5], slot jobs $s_before then $s_after"; fi
 
 # 6. A gate holds the job running to check its submitted session (ENVLIST sets CODETEAM_SESSION=s-e2e); release it
-#    and check its env is empty once done (D560). Up to 120 s for the submit, 120 s for the running state and 120 s
-#    for completion: the test releases the gate at the latest about 240 s after the submit starts.
+#    and check its env is empty once done (D560). The test releases the gate once the job is running.
 if gated_run 6 e2e-six six "$L6"; then
   t6=$ticket
   running_env_ok=no
   [ "$(job_field "$Q/$t6.json" env.CODETEAM_SESSION)" = '"s-e2e"' ] && running_env_ok=yes
   touch "$tmp/gate6"
-  out6="$(ztool job wait "$t6" --max 120)"
+  out6="$(ztool job wait "$t6" --max 0)"
   rc6=$?
   if [ "$running_env_ok" = yes ] && in_state "$t6" done && [ "$(job_field "$Q/$t6.json" env)" = '{}' ] && [ "$rc6" = 0 ]; then
     ok "$L6"

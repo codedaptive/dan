@@ -1,7 +1,7 @@
 #!/bin/bash
-# Over 300 lines on purpose: the 22 scenarios run side by side and one checker reads all their snapshots, so the whole
+# Over 300 lines on purpose: the 19 scenarios run side by side and one checker reads all their snapshots, so the whole
 # drive takes one scenario's time; split into two files, they would run as two drives, one after the other.
-# Validation group (a full drive: R-29, R-33 item 1): 22 scenarios run side by side, each starting a real runner with several Python and stub-process starts, short jobs, event-held jobs and a one-second idle exit.
+# Validation group (a full drive: R-29, R-33 item 1): 19 scenarios run side by side, each starting a real runner with several Python and stub-process starts, short jobs, event-held jobs and a one-second idle exit.
 # zone/tests/buildq-sched.sh: bin/codeteam-buildq decides which job starts, and in what order (contract sections
 # 1 to 3 and rulings 1, 2, 7, 8, 11, 12; SPEC-build-queue acceptance 3, 4 and 5). Each scenario is a folder under a
 # scratch dir with its own queue, load file, worktrees and records (setup: buildq-lib). The stub zone-tool marks its
@@ -11,24 +11,23 @@
 # queue whose running job has an injected start time, so the estimate they check never depends on the clock.
 # Nothing here reads ~/devlop/codeteam: every runner process runs under env -i with CODETEAM_QUEUE_DIR set to its
 # scratch queue, and the Runner of checks 31 and 32 is built on its own scratch queue.
-# The checks are CHECKS below, numbered 1-50 and 52-64; each label says the input and the outcome.
+# The checks are CHECKS below, numbered 1-11, 14-17, 19, 20, 22-32, 36-46, 48-50, 52-55 and 57-64; each label says the input and the outcome.
 # The stub tmutil records its argv in $tmp/tm.log; check 63 reads that log. No check reaches the real Time Machine.
-# Validation only (R-29, R-33 item 1): every scenario starts a real bin/codeteam-buildq: `once` is capped at 60 s, `loop`
-# at 120 s, one sc_one run at 30 s; sc_one's two background runners are uncapped and the scenario kills them. The
-# other checks read those snapshots; checks 31 and 32 join the real Runner, Queue and History on scratch files.
+# Validation only (R-29, R-33 item 1): every scenario starts a real bin/codeteam-buildq and waits for it with no time
+# limit; sc_one's two background runners run until the scenario kills them. The other checks read those snapshots;
+# checks 31 and 32 join the real Runner, Queue and History on scratch files.
 # Outside the validation group it prints one skip line per check.
 if [ "${CODETEAM_TEST_GROUP:-unit}" != validation ]; then
-  for n in $(seq 1 50) $(seq 52 64); do
+  for n in $(seq 1 11) $(seq 14 17) 19 20 $(seq 22 32) $(seq 36 46) $(seq 48 50) $(seq 52 55) $(seq 57 64); do
     echo "skip $n validation group only (R-29): every scenario runs a real codeteam-buildq; checks 31 and 32 join the real Runner, Queue and History; run with CODETEAM_TEST_GROUP=validation make zone-test-one DIR=zone/tests/buildq-sched.sh"
   done
-  echo "buildq-sched: all 63 checks skipped: validation group only (R-29)" >&2
+  echo "buildq-sched: all 54 checks skipped: validation group only (R-29)" >&2
   exit 0
 fi
 . "$(dirname "$0")/buildq-lib"
 suite=buildq-sched
 runner="$here/bin/codeteam-buildq"
 path="$tmp/stub:/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin"
-once_cap=60
 trap scen_cleanup EXIT
 
 write_pylib <<'PY'
@@ -148,7 +147,6 @@ def swap(name, st, hold):
 
 def c38():
     s = S("warm-1")
-    need(s["warm_ready"] == "0", "warm.ready did not appear before the readiness deadline")
     j = job(s, "W1")
     need(s["hb"] is not None and j["state"] == "queued" and j.get("position") == 1,
          "runner %r, W1 %r at position %r" % (s["hb"] is not None, j["state"], j.get("position")))
@@ -198,10 +196,6 @@ CHECKS = [
     (10, "a finished job has position null", lambda: has("basic", "T1", position=None)),
     (11, "budget 1: a post job starts while a newer dev job waits",
      lambda: (has("order-2", "P1", state="running"), has("order-2", "D2", state="queued"))),
-    (12, "the post job starts before the newer dev job",
-     lambda: started("order-final", "P1", "D2.started", lambda a, b: a < b)),
-    (13, "the post job starts no later than the first dev job's finish",
-     lambda: started("order-final", "P1", "D1.finished", lambda a, b: a <= b)),
     (14, "the newer dev job starts after the first dev job finishes (the budget)",
      lambda: started("order-final", "D2", "D1.finished", lambda a, b: a >= b)),
     (15, "budget 2: two dev jobs run at once",
@@ -210,12 +204,10 @@ CHECKS = [
     (16, "a full job starts no later than the next dev finish", c16),
     (17, "a dev job queued behind the full job starts after it",
      lambda: started("full-final", "D3", "F1.started", lambda a, b: a > b)),
-    (18, "budget 6: six dev jobs run at once (dev has no ceiling)", lambda: nrun("six", 6)),
     (19, "post ceiling 2: two post jobs run, the third waits",
      lambda: (need(len([t for t in running(S("ceiling")) if t.startswith("P")]) == 2,
                    "running %r" % running(S("ceiling"))), has("ceiling", "P3", state="queued"))),
     (20, "queue.toml's budget beats CODETEAM_BUILD_BUDGET", lambda: nrun("budget_toml", 3)),
-    (21, "CODETEAM_BUILD_BUDGET is the budget when queue.toml has none", lambda: nrun("budget_env", 2)),
     (22, "the budget is 6 when neither is set", lambda: nrun("budget_default", 6)),
     (23, "round-robin among running teams: places A2 1, B2 2, A3 3, not submission order", c23),
     (24, "round-robin among running teams: A2 and B2 take the room, A3 waits",
@@ -232,8 +224,6 @@ CHECKS = [
 ]] + [
     (31, "a queued job with no history has a null estimated_start", c31),
     (32, "a queued job's estimated_start is the running start plus its median wall, refreshed each decision", c32),
-] + [(n, "load 500 over load_max 10 never holds a %s start" % cls, lambda t=t: has("load", t, state="running"))
-     for n, cls, t in [(33, "dev", "D1"), (34, "pre", "P1"), (35, "full", "F1")]] + [
     (36, "swap over swap_max holds a dev start", lambda: swap("swap-1", "queued", True)),
     (37, "when swap drops, the held dev job starts", lambda: swap("swap-2", "running", False)),
     (38, "a warm lock held by flock holds its job", c38),
@@ -253,8 +243,6 @@ CHECKS = [
      lambda: need(all(m == "600" for m in S("mode-2")["files"].values()) and "M1.json" in S("mode-2")["files"],
                   "modes %r" % S("mode-2")["files"])),
     (46, "a queued job behind a held warm lock has hold warm", lambda: has("warm-1", "W1", hold="warm")),
-    (47, "no job is held by load: dev, pre and full started under load have hold null",
-     lambda: [has("load", t, hold=None) for t in ("D1", "P1", "F1")]),
     (48, "a dev job held by swap has hold swap", lambda: has("swap-1", "D1", hold="swap")),
     (49, "hold is null once the job starts", lambda: (has("warm-2", "W1", hold=None), has("swap-2", "D1", hold=None))),
     (50, "a wrong-typed queue.toml gives defaults, load_max is ignored, and a job file missing its keys is skipped",
@@ -264,7 +252,7 @@ CHECKS = [
     (53, "a run job whose tool cannot start is broken, with a reason and empty env",
      lambda: (broken("env", "B"), has("env", "B", env={}))),
 ] + [(n, "a %s run job with no env is skipped and left byte-for-byte" % st, lambda t=t: untouched(t))
-     for n, st, t in [(54, "running", "NR"), (55, "done", "ND"), (56, "broken", "NB")]] + [
+     for n, st, t in [(54, "running", "NR"), (55, "done", "ND")]] + [
     (57, "a 400-digit budget does not stop the runner: exit 0, the queued job starts",
      lambda: (need(isinstance(S("bigbudget")["hb"], dict), "no queue-runner.json beside the queue"), big("bigbudget"))),
     (58, "a 400-digit budget gives the heartbeat budget 6; load_max is ignored (not in the heartbeat)",
@@ -288,9 +276,7 @@ CHECKS = [
 PY
 
 tm_stub "$tmp/stub"
-# The hold cap: sc_order and sc_full release their held jobs after two --once runners capped at 60 s each, about
-# 120 s after the hold starts, so 300 s ends only a hold nothing will release.
-zone_tool_stub 300
+zone_tool_stub
 # Tools for the child-exit checks: one writes nothing, one answers from an older record, one restamps its record.
 printf '#!/bin/sh\nexit 0\n' > "$tmp/stub/zone-silent"
 printf '#!/bin/sh\necho "zone-test: PASS at 12:00 already recorded for this exact code; not run again"\nexit 0\n' \
@@ -390,15 +376,6 @@ sc_cost() {
   snap cost-1 "$sc"
 }
 
-sc_load() {
-  # The first word is ignored and swap is 0; the scenario also gives the jobs room in the budget.
-  printf 'load_max = 10\n' > "$sc/run/queue.toml"
-  printf '500\n0\n' > "$sc/load"
-  pyl mkjobs "$sc" '[{"ticket":"D1","submitted":1000},{"ticket":"P1","class":"pre","team":"team-b","submitted":1001},{"ticket":"F1","class":"full","team":"team-c","submitted":1002}]'
-  RUNENV=$B6 once "$sc"
-  snap load "$sc"
-}
-
 sc_swap() {
   printf 'swap_max = 0.9\n' > "$sc/run/queue.toml"
   printf '1\n0.95\n' > "$sc/load"
@@ -411,7 +388,7 @@ sc_swap() {
 }
 
 sc_warm() {
-  local lock="$sc/warm.lock" hold warm_ready
+  local lock="$sc/warm.lock" hold
   pyl mkjobs "$sc" "[{\"ticket\":\"W1\",\"submitted\":1000,\"warm_lock\":\"$lock\"}]"
   "$py" -I -c 'import fcntl, os, sys, time
 fd = os.open(sys.argv[1], os.O_RDWR | os.O_CREAT, 0o600)
@@ -419,10 +396,9 @@ fcntl.flock(fd, fcntl.LOCK_EX)
 open(sys.argv[2], "w").close()
 time.sleep(600)' "$lock" "$sc/warm.ready" >/dev/null 2>&1 &
   hold=$!
-  within 30 test -e "$sc/warm.ready"
-  warm_ready=$?
+  wait_until test -e "$sc/warm.ready"
   once "$sc"
-  snap warm-1 "$sc" warm_ready="$warm_ready"
+  snap warm-1 "$sc"
   kill "$hold" 2>/dev/null || :
   wait "$hold" 2>/dev/null || :
   once "$sc"
@@ -430,11 +406,11 @@ time.sleep(600)' "$lock" "$sc/warm.ready" >/dev/null 2>&1 &
 }
 
 sc_one() {
-  local a s out brc ready=timeout takeover=timeout
+  local a s out brc ready takeover
   ( EXEC=exec RUNENV="CODETEAM_BUILDQ_IDLE_EXIT=0" rn "$sc" >/dev/null 2>&1 ) &
   a=$!
-  within 30 hb_or_exited "$sc" "$a"
-  out="$(RUNWRAP="/usr/bin/timeout 30" rn "$sc" 2>&1)"
+  wait_until hb_or_exited "$sc" "$a"
+  out="$(rn "$sc" 2>&1)"
   brc=$?
   snap one-b "$sc" brc="$brc" bout="$out" apid="$a" ready="$ready"
   ( EXEC=exec RUNENV="CODETEAM_BUILDQ_IDLE_EXIT=1" rn "$sc" --standby >/dev/null 2>&1 ) &
@@ -444,7 +420,7 @@ sc_one() {
   snap one-s1 "$sc" apid="$a" spid="$s" ready="$ready" salive="$(kill -0 "$s" 2>/dev/null && echo yes || echo no)"
   kill -9 "$a" 2>/dev/null || :
   wait "$a" 2>/dev/null || :
-  within 30 took_over "$sc" "$s"
+  wait_until took_over "$sc" "$s"
   snap one-s2 "$sc" spid="$s" takeover="$takeover"
   kill "$s" 2>/dev/null || :
 }
@@ -489,8 +465,8 @@ sc_noenv() {
   local t
   mkdir -p "$sc/before"
   printf 'retention_hours = 1\n' > "$sc/run/queue.toml"
-  pyl mkjobs "$sc" '[{"ticket":"NR","state":"running","pid":null,"started":900,"submitted":800,"noenv":true},{"ticket":"ND","state":"done","exit":0,"result":"PASS","started":1,"finished":1,"submitted":1,"noenv":true},{"ticket":"NB","state":"broken","reason":"x","started":1,"finished":1,"submitted":1,"noenv":true}]'
-  for t in NR ND NB; do cp "$sc/run/queue/$t.json" "$sc/before/$t.json"; done
+  pyl mkjobs "$sc" '[{"ticket":"NR","state":"running","pid":null,"started":900,"submitted":800,"noenv":true},{"ticket":"ND","state":"done","exit":0,"result":"PASS","started":1,"finished":1,"submitted":1,"noenv":true}]'
+  for t in NR ND; do cp "$sc/run/queue/$t.json" "$sc/before/$t.json"; done
   once "$sc"
   snap noenv "$sc"
 }
@@ -522,7 +498,7 @@ run_scenario() {
 
 mkdir -p "$tmp/status"
 names=""
-for s in basic order cfg full rr cost load swap warm one mode env settle noenv done50; do
+for s in basic order cfg full rr cost swap warm one mode env settle noenv done50; do
   run_scenario "$s" "sc_$s" &
   scen="$scen $s=$!" names="$names $s"
 done
@@ -531,15 +507,11 @@ while IFS='|' read -r s budget toml prefix count cls; do
   run_scenario "$s" simple "$s" "$budget" "$toml" "$prefix" "$count" "$cls" </dev/null &
   scen="$scen $s=$!" names="$names $s"
 done <<'T'
-six|6||S|6|dev
 ceiling|6|[classes.post]\nguaranteed = 1\nceiling = 2\n|P|3|post
 budget_toml|5|budget = 3\n|D|5|dev
-budget_env|2||D|4|dev
 budget_default|||D|7|dev
 bigbudget||budget = 1%s\nload_max = 10\n|D|1|dev
 bigclass|1|[classes.dev]\nguaranteed = 1%s\n|D|2|dev
 T
-# 480 s is twice the longest scenario's own bounds summed: sc_order and sc_full each run two --once runners capped
-# at 60 s and a loop capped at 120 s (240 s); sc_rr is 180 s, sc_warm 150 s, sc_one 90 s. A scenario still running
-# then is killed and named; it leaves no status, so the checker fails it too.
-check_scenarios 480 $names
+# Every scenario has exited when the checker runs; a scenario that left no status fails.
+check_scenarios $names

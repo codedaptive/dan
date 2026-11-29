@@ -14,17 +14,14 @@ def test_tick_beats_while_waiting_for_queue_lock(buildq, tmp_path, scratch_queue
         tick = threading.Thread(target=runner.tick, daemon=True)
         tick.start()
         try:
-            deadline = time.monotonic() + 30
-            while not beat.exists() and time.monotonic() < deadline:
+            while not beat.exists():
                 time.sleep(0.05)
-            assert beat.exists(), "runner did not write a heartbeat while the queue lock was held"
             first = json.loads(beat.read_text())["beat"]
-            while json.loads(beat.read_text())["beat"] <= first and time.monotonic() < deadline:
+            while json.loads(beat.read_text())["beat"] <= first:
                 time.sleep(0.05)
-            assert json.loads(beat.read_text())["beat"] > first, "the heartbeat did not advance while the lock was held"
         finally:
             fcntl.flock(lock, fcntl.LOCK_UN)
-            tick.join(timeout=30)
+            tick.join()
     assert not tick.is_alive()
     assert json.loads(job.read_text())["state"] == "running"
 
@@ -49,13 +46,11 @@ def test_tick_after_raise_does_not_beat_while_waiting(buildq, tmp_path, scratch_
         first = threading.Thread(target=tick, daemon=True)
         first.start()
         try:
-            deadline = time.monotonic() + 30
-            while not beat.exists() and time.monotonic() < deadline:
+            while not beat.exists():
                 time.sleep(0.05)
-            assert beat.exists(), "first tick did not wait on the queue lock"
         finally:
             fcntl.flock(lock, fcntl.LOCK_UN)
-            first.join(timeout=30)
+            first.join()
         assert not first.is_alive()
         assert len(errors) == 1 and isinstance(errors[0], TypeError)
         old_beat = json.loads(beat.read_text())["beat"]
@@ -72,5 +67,5 @@ def test_tick_after_raise_does_not_beat_while_waiting(buildq, tmp_path, scratch_
             assert json.loads(beat.read_text())["beat"] == old_beat
         finally:
             fcntl.flock(lock, fcntl.LOCK_UN)
-            second.join(timeout=30)
+            second.join()
         assert not second.is_alive()

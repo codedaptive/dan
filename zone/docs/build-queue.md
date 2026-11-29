@@ -15,7 +15,18 @@ the runner's own; the
 submitter's environment, its output to `Q/<ticket>.log`), and marks a slot job `running` so the waiting `codeteam-slot`
 execs its tool, or for a gated `xcodebuild` the silence watch, which runs `xcodebuild` (see Known limit).
 
+A cargo call whose git top level is a request folder (`<team root>/wo/<zone>/<order>`, under a `team-*` root) runs
+with `CARGO_INCREMENTAL=0`, whatever the team manifest's `[env]` says (SPEC-cargo-incremental 1.1-1.2).
+`codeteam-slot` sets it in its cargo branch before any exec, so both a build a session runs there and a run job's
+cargo get it. Any other tree, a zone folder included, keeps the value it was given.
+
 The runner's code lives in `bin/buildq/runner/`, behind the thin entry `bin/codeteam-buildq` (the watchdog's in `bin/buildq/watchdog/`, `bin/swift-test-xcode`'s in `bin/buildq/xcode/`); `bin/codeteam-slot` stays one file, and the `xcodebuild` silence watch it execs lives in `bin/buildq/slot/`.
+
+`python3 -m buildq.watchdog.clear_incremental` is run once, by hand, from a checkout's `bin/` (SPEC-cargo-incremental
+2). It is not part of the watchdog's pass. It removes the `cargo-target/<profile>/incremental` and
+`cargo-target/<triple>/<profile>/incremental` folders in each Rust team's `jj-integration` and open request folders;
+a Rust team is one with `[env] CODETEAM_CARGO_TARGET = "1"`. It skips any tree with a queued or running build, and
+prints the bytes freed per folder and in total.
 
 - **Budget.** CPU units, 6 by default. A job's cost is its expected CPU share (cpu seconds over wall seconds of its last
   5 runs, 1 to the budget; 1 with no history, 4 for a `full` job; `slot_cost` (1) for a slot job). Jobs started by the

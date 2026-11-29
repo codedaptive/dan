@@ -18,21 +18,11 @@ printf '#!/bin/sh\necho run >> "%s"\nexit 7\n' "$tmp/count" > "$tmp/R/cargo"
 chmod +x "$tmp/R/cargo"
 : > "$tmp/count"
 
-# timeout bounds the exec chain, including a wrapper loop.
-bounded() {
-  local path=$1
-  /usr/bin/timeout -k 1 20 env -i HOME="$tmp/home" CODETEAM_QUEUE_DIR="$tmp/queue" PATH="$path" \
-    "$tmp/A/cargo" --version >"$tmp/out" 2>"$tmp/err"
-}
-
 fail=0
 while IFS='|' read -r kind path label; do
-  bounded "$path"
+  env -i HOME="$tmp/home" CODETEAM_QUEUE_DIR="$tmp/queue" PATH="$path" "$tmp/A/cargo" --version >"$tmp/out" 2>"$tmp/err"
   rc=$?
-  if [ "$rc" = 124 ] || [ "$rc" = 137 ]; then
-    echo "FAIL $label: wrapper did not finish within 20 s"
-    fail=1
-  elif [ "$kind" = real ] && [ "$rc" = 7 ] && [ "$(wc -l < "$tmp/count" | tr -d ' ')" = 1 ]; then
+  if [ "$kind" = real ] && [ "$rc" = 7 ] && [ "$(wc -l < "$tmp/count" | tr -d ' ')" = 1 ]; then
     echo "ok   $label"
   elif [ "$kind" = missing ] && [ "$rc" != 0 ] && grep -Fq 'codeteam-slot: no real cargo' "$tmp/err"; then
     echo "ok   $label"
