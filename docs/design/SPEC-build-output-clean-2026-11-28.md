@@ -34,3 +34,6 @@ cleans a team's build output, and what removing a request folder takes with it.
 3. A folder that has gone `[land] idle_hours` (6 by default) with no commit and no edit, and that holds build output,
    gets `make zone-clean` once. A zone folder is cleaned only while its zone's ZIT lock is free; when the lock is held,
    it waits for the runner's next pass.
+4. A request folder's idleness is read from jj and git. A record with no workspace, which is a v5.4 tree, is judged
+   by git alone. A tree git cannot read is skipped, and the orchestrator is told once.
+5. A one-shot `queue-run` (`once`) skips the maintenance pass, so it runs no idle clean.
