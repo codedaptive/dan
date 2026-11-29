@@ -12,10 +12,12 @@ class CollectTests(CollectReaderCase):
     def test_read_warm(self):
         rows = [
             ("no lock", None, None, {777}, None),
+            ("no lock, pids unknown", None, None, None, None),
             ("a live holder is held with its elapsed time", "lock", None, {777}, {"state": "held", "elapsed_s": 100}),
             ("a dead holder", "lock", None, set(), None),
-            ("empty and older than 840 seconds", "", NOW - 900, set(), None),
-            ("empty and newer than 840 seconds", "", NOW - 60, set(), {"state": "?"}),
+            ("unreadable holder with known pids, 900 s old", "", NOW - 900, set(), None),
+            ("unreadable holder with known pids, 60 s old", "", NOW - 60, set(), None),
+            ("pids unknown (ps failed): a held-format lock shows ?", "lock", None, None, {"state": "?"}),
         ]
         for i, (name, text, mtime, alive, want) in enumerate(rows):
             wt = self.root / f"wt-{i}"

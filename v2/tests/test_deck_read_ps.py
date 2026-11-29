@@ -5,7 +5,7 @@ from codeteam2.deck.collect.read_ps import read_ps
 
 
 class CollectTests(unittest.TestCase):
-    """The collect package: each reader on fixture files. A failing source gives None or "?", never an exception."""
+    """read_ps on a ps listing: the header and bad lines are skipped and the three elapsed-time forms are read."""
 
     def test_read_ps_skips_the_header_and_bad_lines_and_reads_mm_ss_hh_mm_ss_and_days(self):
         ps = read_ps(

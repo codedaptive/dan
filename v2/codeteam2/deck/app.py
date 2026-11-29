@@ -60,13 +60,13 @@ def _pane(teams, no_motion=False):
     """Reuse or create the `deck` workspace and its `deck` pane, then run the deck in it. Nothing else."""
     herdr = Herdr("codeteam")
     try:
-        workspace = next((w for w in herdr.run("workspace", "list", timeout=10).get("workspaces", [])
+        workspace = next((w for w in herdr.run("workspace", "list").get("workspaces", [])
                           if w.get("label") == DECK), None)
         if workspace is None:
             wid = herdr.workspace_create(str(CT_HOME), DECK)["workspace"]["workspace_id"]
         else:
             wid = workspace["workspace_id"]
-        panes = herdr.run("pane", "list", "--workspace", wid, timeout=10).get("panes", [])
+        panes = herdr.run("pane", "list", "--workspace", wid).get("panes", [])
         running = next((p for p in panes if p.get("label") == DECK), None)
         if running:
             print(f"deck already running in pane {running['pane_id']}")

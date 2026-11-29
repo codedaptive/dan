@@ -18,7 +18,7 @@ def tool_use(name, tool_input=None):
 
 
 class CollectTests(unittest.TestCase):
-    """The collect package: each reader on fixture files. A failing source gives None or "?", never an exception."""
+    """recent_tools on transcript records: the last n tool uses, and older items are not read."""
 
     def test_recent_tools(self):
         """The last n tool uses, each with the first 60 characters of its input; older items are never read."""

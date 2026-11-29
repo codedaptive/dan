@@ -25,7 +25,7 @@ class ModuleTests(unittest.TestCase):
             self.assertIn(JS / name, files)
         for path in files:
             with self.subTest(path.name):
-                done = subprocess.run([NODE, "--check", str(path)], capture_output=True, text=True, timeout=60)
+                done = subprocess.run([NODE, "--check", str(path)], capture_output=True, text=True)
                 self.assertEqual(done.returncode, 0, done.stderr)
 
 

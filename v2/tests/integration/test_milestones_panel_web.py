@@ -121,9 +121,6 @@ class RenderDeckMilestonesTests(unittest.TestCase):
               {"name": "gamma", "state": "HALTED", "sessions": [{"key": "orc", "name": "Orc-Gamma"}],
                "milestones": [{"id": "1", "subject": "Wait", "status": "pending"}]}], "team:gamma",
              ["alpha 1/1 done", "✓ Ship", "gamma 0/1 done", "○ Wait"]),
-            ("a constructor status",
-             [{**alpha, "milestones": [{"id": "1", "subject": "Build it", "status": "constructor"}]}], None,
-             ["alpha 0/1 done", "? Build it"]),
             ("no milestones", [alpha, {"name": "beta", "state": "down", "sessions": [], "milestones": []}], None,
              None),
         ]

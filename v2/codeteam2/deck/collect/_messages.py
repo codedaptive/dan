@@ -15,7 +15,7 @@ def _incremental_messages(path, now, previous):
         return None, None
     mode = "mode=ro" if Path(f"{path}-wal").exists() else "mode=ro&immutable=1"
     try:
-        db = sqlite3.connect(f"file:{quote(str(path.resolve()))}?{mode}", uri=True, timeout=1)
+        db = sqlite3.connect(f"file:{quote(str(path.resolve()))}?{mode}", uri=True)
         try:
             inode = path.stat().st_ino
             summary = previous if previous and previous.inode == inode else _MailSummary(inode)

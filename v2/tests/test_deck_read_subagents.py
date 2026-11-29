@@ -7,7 +7,7 @@ from codeteam2.deck.collect.read_subagents import read_subagents
 
 
 class CollectTests(CollectReaderCase):
-    """The collect package: each reader on fixture files. A failing source gives None or "?", never an exception."""
+    """read_subagents on a session's subagent files: their fields, and which are listed."""
 
     def _subagents(self):
         sdir = self.root / "sid-1"

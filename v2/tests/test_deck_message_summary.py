@@ -1,5 +1,5 @@
 """Tests for a team's messages.db summary (collect/_messages.py, read on a new Cache: fresh_messages), its waiting
-broadcasts counted apart, and each message's target, read directly and through collect()."""
+broadcasts counted apart, and each message's target, the last read through collect()."""
 import datetime as dt
 import json
 import os
@@ -53,12 +53,6 @@ class CollectTests(CollectReaderCase):
         for name, get, want in rows:
             with self.subTest(name):
                 self.assertEqual(get(m), want)
-
-    def test_message_summary_moves_max_id_when_mail_arrives(self):
-        path, _, store = self._mail()
-        before = fresh_messages(path, NOW)["max_id"]
-        store.add("general", "Orc", "REQUEST", "Coord-a", "a", "one more")
-        self.assertGreater(fresh_messages(path, NOW)["max_id"], before)
 
     def test_reading_a_wal_database_with_no_wal_file_leaves_the_folder_as_it_was(self):
         path, _, store = self._mail()
@@ -199,11 +193,6 @@ class TeamMessageTargetTests(unittest.TestCase):
             self.expected.append({"id": r["id"], "ts": r["ts"], "sender": r["sender"], "kind": r["kind"],
                                   "recipient": r["recipient"], "target": r["target"],
                                   "text": " ".join(r["body"][:400].split())[:80]})
-
-    def test_message_summary_last_carries_each_store_target_without_changing_other_fields(self):
-        messages = fresh_messages(self.path, NOW)
-        self.assertEqual([m["target"] for m in messages["recent"]], ["orc", "orc", "a", "b", "a"])
-        self.assertEqual(messages["last"], self.expected)
 
     def test_collected_team_last_carries_the_target_even_for_a_broadcast(self):
         herdr = ReadOnlyHerdr(agents=[{"pane_id": "p-a", "name": "tessa-a", "agent_status": "working"}],

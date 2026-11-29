@@ -71,6 +71,7 @@ class ModelTests(unittest.TestCase):
             ("a build in its worktree", {"last_write": stale}, None, "working", {"/t/wt-a": [4242]}, "stalled",
              False),
             ("a recent write", {"last_write": recent}, None, "working", {}, "stalled", False),
+            ("no write 13 min, no process list", {"last_write": stale}, None, "working", None, "stalled", False),
             ("finished", {"finished": True, "last_write": stale}, None, "working", {}, "stalled", False),
             ("turn ended before the child finished",
              {"agent_id": "p1", "last_write": NOW - 600, "last_state": "ended"},
@@ -144,27 +145,3 @@ class ModelTests(unittest.TestCase):
                 for alerts, now in calls:
                     lines = log.update(alerts, now)
                 self.assertEqual(lines, expected)
-
-
-class SilentAgentTests(unittest.TestCase):
-    """derive over a snapshot whose process list is None: a silent subagent is not stalled (no process list says it
-    has no build)."""
-
-    def setUp(self):
-        from codeteam2.deck import model
-        self.m = model
-
-    def test_a_silent_agent_is_not_stalled_when_the_process_list_is_none(self):
-        agent = {"id": "s1", "type": "coder", "description": "port", "depth": 1, "parent": None, "finished": False,
-                 "worktree": "/t/wt-a", "started": NOW - HOUR, "last_write": NOW - 13 * MIN, "last_state": "in-turn",
-                 "tokens": None}
-        sess = {"team": "tessa", "key": "a", "name": "Coord-a", "role": "lane", "cwd": "/t/wt-s",
-                "herdr": {"status": "working", "since": NOW - 600}, "transcript_state": "in-turn",
-                "transcript_mtime": NOW - 60, "mail": None, "draft_since": None, "api_error": None,
-                "agents": [agent]}
-        team = {"name": "tessa", "state": "up", "heartbeat_age_s": 5, "cap": None, "lanes_running": 0,
-                "sessions": [sess]}
-        snap = {"version": 1, "at": NOW, "teams": [team], "volume": {"free_gb": 200.0},
-                "builds": {"queues": [], "warms": [], "procs": None}, "alerts": []}
-        self.m.derive(snap, NOW, dict(self.m.THRESHOLDS))
-        self.assertFalse(agent["flags"]["stalled"])

@@ -21,7 +21,7 @@ over a fixture passes its own.
   `~/devlop/team-<x>/team/manifest/<x>.toml`, then `<CODETEAM_HOME>/teams/<x>.toml`, then
   `~/devlop/team-<x>/design/*/teams/<x>.toml` (first in sorted order).
 - `now`: epoch seconds the snapshot is as of. Default: `time.time()`.
-- `herdr`: an object with `run(*args, timeout=)`, serving every herdr session. Default: a `Herdr` for the `codeteam`
+- `herdr`: an object with `run(*args)`, serving every herdr session. Default: a `Herdr` for the `codeteam`
   session; a team whose manifest names another session fetches its own.
 - `ps_text`: the text of `ps -axo pid,etime,args`. Default: the deck runs `ps` itself. A `ps_text` the caller gives is
   parsed on every call.
@@ -170,7 +170,8 @@ In `sessions`, one for each session herdr shows, or that ended within the last h
   `estimated_start`, `kind`, `position`, `hold`), with `running_s` and `pid_alive` added to a running job and
   `waiting_s` to a queued one; `waits` is `{n, median_s, max_s, window_h}`; `broken` counts broken jobs in the window.
 - `warms`: the warms in progress, each `{state: "held", pid, team, session, worktree, tool, since, elapsed_s}`, or
-  `{state: "?", worktree}` for a lock whose holder cannot be read.
+  `{state: "?", worktree}` for a lock found while `ps` did not answer, so its holder cannot be checked (an unreadable holder
+  while `ps` answers gives no warm).
 - `procs`: worktree path -> pids of its build processes; None when `ps` did not answer, so no agent is called stalled.
 
 ### alerts (added by `model.derive`)

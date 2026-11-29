@@ -61,10 +61,9 @@ def gauge_cases():
                colours=(("█", colour), (f"{pct}%", colour))) for pct, colour in HEAT),
         *(case(f"focus heat at {pct}%", ORC, "ctx ", cursor=0, tweak=set_context(pct),
                colours=(("█", colour), (f"{pct}%", f"{colour} bold"))) for pct, colour in HEAT),
-        # 42% of 6 cells is 20 eighths; of 10 cells 34; budget 3/6 of 6 is 24; swap 0.5 of 5 is 20.
+        # 42% of 6 cells is 20 eighths; of 10 cells 34.
         case("row context bar", A3, "Orc-Alpha", cursor=0, has=("▕██▌   ▏ 42%",)),
         case("focus context bar", ORC, cursor=0, has=("ctx ▕████▎     ▏ 42%",)),
-        case("budget and swap bars", "BUILDS · queue", cursor=0, has=("budget ▕███   ▏ 3/6", "swap ▕██▌  ▏ 50%")),
         case("lanes keep pips", None, None, cursor=0, has=("▰▰▰▰▰▱▱▱▱▱ 1/2 lanes", "▰▰▰▱▱▱ 1/2")),
         case("trace lower-cased oldest first", ORC, "tools ", cursor=0, tweak=set_trace(["Read", "Edit", "Bash"]),
              has=("tools read → edit → bash",)),

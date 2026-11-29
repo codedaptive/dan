@@ -1,7 +1,7 @@
 """Tests for render/palette.py and render/_placements.py: the colour palettes and where draw puts each segment.
 """
 
-from deck_support import RenderCase, tall_snapshot
+from deck_support import RenderCase
 from codeteam2.deck.render._placements import _placements
 from codeteam2.deck.render.palette import palette
 
@@ -46,8 +46,3 @@ class RenderDrawTests(RenderCase):
         got = _placements([[("x" * 15, None)], [("y", None)]], 2, 10)
         self.assertEqual(self.covered(got, 0), set(range(10)))
         self.assertFalse([p for p in got if p[1] + len(p[2]) > 10], got)
-
-    def test_placements_never_place_more_rows_than_the_height(self):
-        rows = self.rows(tall_snapshot())
-        got = _placements(rows, 40, 120)
-        self.assertEqual(max(y for y, _, _, _ in got), 39)

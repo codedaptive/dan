@@ -48,6 +48,5 @@ class HandleKeyTests(unittest.TestCase):
                   "const before = JSON.stringify(ui);\n"
                   "for (const key of ['j', 'k', 'Enter', 'a', 'T', 't']) handleKey(key, ui, snap);\n"
                   "process.stdout.write(JSON.stringify(JSON.stringify(ui) === before));\n")
-        done = subprocess.run([NODE, "--input-type=module", "-e", script], capture_output=True, text=True,
-                              timeout=60)
+        done = subprocess.run([NODE, "--input-type=module", "-e", script], capture_output=True, text=True)
         self.assertEqual(done.stdout, "true", done.stderr)

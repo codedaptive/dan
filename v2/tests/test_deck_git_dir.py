@@ -6,7 +6,7 @@ from codeteam2.deck.collect.git_dir import git_dir
 
 
 class CollectTests(CollectReaderCase):
-    """The collect package: each reader on fixture files. A failing source gives None or "?", never an exception."""
+    """git_dir on a worktree with a .git folder, a .git file and no .git."""
 
     def test_git_dir(self):
         rows = [("a .git folder", "dir"), ("a .git file", "file"), ("no git", None)]

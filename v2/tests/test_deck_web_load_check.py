@@ -61,7 +61,7 @@ process.stdin.on('end', () => {
     done = subprocess.run(
         [NODE, "-e", script],
         input=json.dumps({"source": source, "event": event, "waiting": waiting, "initial": WAITING}),
-        capture_output=True, text=True, timeout=60,
+        capture_output=True, text=True,
     )
     assert done.returncode == 0, done.stderr
     return json.loads(done.stdout)

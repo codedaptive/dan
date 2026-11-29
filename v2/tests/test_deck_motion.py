@@ -47,7 +47,7 @@ class MotionTests(unittest.TestCase):
     @integration_only
     def test_importing_motion_does_not_import_curses(self):
         code = "import sys; import codeteam2.deck.motion; print('curses' in sys.modules)"
-        out = subprocess.run([sys.executable, "-c", code], cwd=V2, capture_output=True, text=True, timeout=30)
+        out = subprocess.run([sys.executable, "-c", code], cwd=V2, capture_output=True, text=True)
         self.assertEqual(out.stdout.strip(), "False", out.stderr)
 
     def test_enabled_is_off_with_the_flag_a_non_empty_no_motion_or_a_dumb_terminal(self):
