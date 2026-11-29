@@ -119,6 +119,8 @@ by whole runs.
   then does not call `ccjin run`.
   - For a folder zone, G4 learns this from `ccjin status --level zone <zone path> --json`. An answer with an empty
     checks list and no problems means the zone has no zone check.
+  - An answer that lists problems, such as a check file with an error, does not mean "no zone check". G4 runs
+    `ccjin run` as usual, which exits 2 on the problem. Only exit 0 passes, so G4 fails.
   - For an owns zone, G4 learns it from the lane's `zone` ids: the zone has no zone check when the lane lists none.
   - A status answer that has no checks list means `ccjin` could not start. G4 fails, and never records `no zone tests`
     from it.
