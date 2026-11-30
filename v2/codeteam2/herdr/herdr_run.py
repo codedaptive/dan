@@ -9,12 +9,12 @@ from .herdr_error import HerdrError
 # Display-only commands join reads here because they change no list a loop reads.
 _NON_ACTIONS = frozenset({
     ("pane", "list"), ("agent", "list"), ("workspace", "list"), ("tab", "list"),
-    ("pane", "read"), ("agent", "read"), ("agent", "get"),
+    ("pane", "read"), ("agent", "read"), ("agent", "get"), ("pane", "process-info"),
     ("notification", "show"), ("pane", "report-metadata"),
 })
 
 
-def run(self, *args, timeout=60, raw=False):
+def run(self, *args, timeout=None, raw=False):
     """Run one herdr command. JSON commands return their `result`; raw ones their text."""
     try:
         r = subprocess.run([HERDR_BIN, *map(str, args)], capture_output=True, text=True,

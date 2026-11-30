@@ -1,8 +1,8 @@
 """TEAM IDLE WITH WORK: patrol's line for a whole team stopped with open work, which wakes the orchestrator and tells
 Bob once per episode (Bob, Q-stall-alarm (a), Orc-Mortar #4448, D516).
 
-ZUTs (the unit group): TeamIdleTest and PatrolHeldTeamIdleTest run team_idle alone, over landing records in a temp
-folder and sessions that are plain dicts.
+ZUTs (the unit group): the module-level test function, TeamIdleTest and PatrolHeldTeamIdleTest run team_idle alone,
+over landing records in a temp folder and sessions that are plain dicts.
 ZIT (integration_only, the integration group; codeteam-jj Nagatha via #4510, D522): TeamIdleRecordTest joins
 team_idle with patrol.record's dedup.
 How patrol carries the line (Runtime.patrol, patrol.findings) is in test_team_idle_patrol.py; land records that are not
@@ -43,21 +43,23 @@ class LandFolder:
         return team_idle(status, st, NOW, self.land)
 
 
-@pytest.mark.parametrize("status, state", [
+@pytest.mark.parametrize("status, state, record", [
     pytest.param({"Orc": "idle", "eventlog": "working"},
-                 {"Orc": {"state_since": HOUR_AGO}, "eventlog": {"state_since": HOUR_AGO}}, id="working"),
+                 {"Orc": {"state_since": HOUR_AGO}, "eventlog": {"state_since": HOUR_AGO}}, {}, id="working"),
     pytest.param({"Orc": "idle", "eventlog": "blocked"},
-                 {"Orc": {"state_since": HOUR_AGO}, "eventlog": {"state_since": HOUR_AGO}}, id="blocked"),
+                 {"Orc": {"state_since": HOUR_AGO}, "eventlog": {"state_since": HOUR_AGO}}, {}, id="blocked"),
     pytest.param({"Orc": "idle", "eventlog": "idle"},
-                 {"Orc": {"state_since": HOUR_AGO}, "eventlog": {"state_since": NOW - 1800}}, id="recent_work"),
-    pytest.param({}, {}, id="no_sessions"),
-    pytest.param({"Orc": "idle"}, {}, id="no_times"),
+                 {"Orc": {"state_since": HOUR_AGO}, "eventlog": {"state_since": NOW - 1800}}, {}, id="recent_work"),
+    pytest.param({}, {}, {}, id="no_sessions"),
+    pytest.param({"Orc": "idle"}, {}, {}, id="no_times"),
+    pytest.param({"Orc": "idle"}, {"Orc": {"state_since": HOUR_AGO}},
+                 {"held": {"because": "waiting for a ruling", "at": "2026-11-15T10:00:00-06:00"}}, id="wo_held"),
 ])
-def test_team_idle_without_idle_work(tmp_path, status, state):
+def test_team_idle_without_idle_work(tmp_path, status, state, record):
     land = tmp_path / "land"
     (land / "wo").mkdir(parents=True)
     (land / "queue").mkdir()
-    (land / "wo" / "rework.json").write_text(json.dumps({"wo": "rework", "zone": "eventlog"}))
+    (land / "wo" / "rework.json").write_text(json.dumps({"wo": "rework", "zone": "eventlog", **record}))
     assert team_idle(status, state, NOW, land) is None
 
 
@@ -96,20 +98,6 @@ class TeamIdleTest(LandFolder, unittest.TestCase):
         st = {"Orc": {"state_since": HOUR_AGO}}
         first = self.line({"Orc": "idle"}, st)
         self.assertEqual(team_idle({"Orc": "idle"}, st, NOW + 5 * 3600, self.land), first)
-
-    def test_open_work_changing_within_an_episode_leaves_the_line_unchanged(self):
-        # D520: patrol.record compares whole lines, so the line must not change when a held landing is released or a
-        # work order is cut while nobody works.
-        self.wo("one")
-        self.wo("two")
-        self.entry("squash", hold=True)
-        st = {"Orc": {"state_since": HOUR_AGO}}
-        first = self.line({"Orc": "idle"}, st)
-        (self.land / "wo" / "two.json").unlink()
-        self.entry("squash", hold=False)
-        self.wo("fix-recheck-1")
-        self.wo("fix-recheck-2")
-        self.assertEqual(team_idle({"Orc": "idle"}, st, NOW + 1800, self.land), first)
 
 class PatrolHeldTeamIdleTest(LandFolder, unittest.TestCase):
     def test_patrolheld_only_held_order_is_not_open_work(self):

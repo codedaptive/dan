@@ -41,10 +41,7 @@ def test_wake_launch_survives_five_consecutive_held_starts():
 
     def run_launch(argv, **kwargs):
         assert argv[2:] == ["launch", MANIFEST, AGENT]
-        began = clock.t
         cli.cmd_launch(team, rt, SimpleNamespace(targets=[AGENT], now=False, resume=False))
-        if kwargs["timeout"] is not None and clock.t - began > kwargs["timeout"]:
-            raise subprocess.TimeoutExpired(argv, kwargs["timeout"])
         return subprocess.CompletedProcess(argv, 0, stdout="started", stderr="")
 
     def run_child(argv, **kwargs):
@@ -52,7 +49,6 @@ def test_wake_launch_survives_five_consecutive_held_starts():
         plugin.main(argv[3:])
         return mock.Mock()
 
-    timeout = None
     with mock.patch.object(plugin, "focused_team", return_value=MANIFEST), \
             mock.patch.object(plugin, "focused_agent", return_value=AGENT), \
             mock.patch.object(plugin.subprocess, "Popen", side_effect=run_child), \
@@ -60,12 +56,8 @@ def test_wake_launch_survives_five_consecutive_held_starts():
             mock.patch.object(plugin, "notify", side_effect=lambda *args: notifications.append(args)), \
             mock.patch("codeteam2.scheduler.ts", clock.now), \
             mock.patch("codeteam2.up_start.time.sleep", clock.sleep):
-        try:
-            plugin.cmd_wake(SimpleNamespace())
-        except subprocess.TimeoutExpired as exc:
-            timeout = exc
+        plugin.cmd_wake(SimpleNamespace())
 
-    assert timeout is None
     assert [(key, at) for key, _, at, _ in rt.starts] == [("target", 1150.0)]
     assert ("codeteam launch", "started") in notifications
 
@@ -83,7 +75,7 @@ def test_wake_run_launches_without_timeout_and_notifies_output(stdout, stderr, e
         plugin.main(["wake-run", MANIFEST, AGENT])
 
     run.assert_called_once_with([sys.executable, str(plugin.CODETEAM2), "launch", MANIFEST, AGENT],
-                                capture_output=True, text=True, timeout=None)
+                                capture_output=True, text=True)
     notify.assert_called_once_with("codeteam launch", expected)
 
 

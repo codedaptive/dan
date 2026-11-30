@@ -53,20 +53,16 @@ class PluginTests(unittest.TestCase):
         self.assertEqual(calls[0][0][0], "up")
         self.assertIn("--if-was-up", calls[0][0])
         self.assertEqual(result, 0)
-        self.assertEqual(calls[0][1]["timeout"], plugin.STARTUP_UP_TIMEOUT_S)
 
-    def test_startup_timeout_reaches_the_subprocess(self):
+    def test_startup_and_ct2_reach_subprocess_without_time_limit(self):
         from unittest import mock
         from codeteam2 import plugin
-        self.assertEqual(plugin.STARTUP_UP_TIMEOUT_S, 900)
         with mock.patch.object(plugin.subprocess, "run",
                                return_value=SimpleNamespace(stdout="ok", stderr="", returncode=0)) as run:
             self.assertEqual(plugin.cmd_startup(None), 0)
-            self.assertEqual(run.call_count, 1)
-            self.assertEqual(run.call_args.kwargs["timeout"], 900)
             plugin.ct2("status", "x", capture=True)
             self.assertEqual(run.call_count, 2)
-            self.assertEqual(run.call_args.kwargs["timeout"], 120)
+            self.assertEqual([call.kwargs.get("timeout") is None for call in run.call_args_list], [True, True])
 
     def test_startup_goes_on_after_a_failed_up(self):
         from unittest import mock
@@ -119,8 +115,7 @@ class PluginTests(unittest.TestCase):
         self.assertIn("alpha: ok: ok", out.getvalue())
         self.assertIn("delta: ok: ok", out.getvalue())
 
-    def test_startup_goes_on_after_a_team_times_out(self):
-        import subprocess
+    def test_startup_goes_on_after_up_raises(self):
         from unittest import mock
         from codeteam2 import plugin
         root = Path(self.d.name)
@@ -132,7 +127,7 @@ class PluginTests(unittest.TestCase):
         def up(*args, **kwargs):
             calls.append(args)
             if len(calls) == 1:
-                raise subprocess.TimeoutExpired(args, 900)
+                raise OSError("up could not start")
             return SimpleNamespace(stdout="ok", stderr="", returncode=0)
 
         with mock.patch.object(plugin, "ct2", side_effect=up):
@@ -140,8 +135,8 @@ class PluginTests(unittest.TestCase):
         self.assertEqual([Path(call[1]).name for call in calls], ["a.toml", "delta.toml"])
         self.assertEqual(result, 1)
         log = (root / "state" / "startup.log").read_text()
-        self.assertTrue(any("alpha" in line and "failed" in line.lower() for line in log.splitlines()))
-        self.assertTrue(any("delta" in line and "ok" in line.lower() for line in log.splitlines()))
+        self.assertIn("alpha: failed: up could not start", log)
+        self.assertIn("delta: ok: ok", log)
 
     def test_nothing_outside_its_sessions(self):
         import os

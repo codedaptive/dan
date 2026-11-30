@@ -31,7 +31,7 @@ from .cmd_open import PLUGIN_ID, cmd_open  # noqa: F401
 from .cmd_questions import cmd_questions  # noqa: F401
 from .cmd_say import cmd_say  # noqa: F401
 from .cmd_sleep import cmd_sleep  # noqa: F401
-from .cmd_startup import STARTUP_UP_TIMEOUT_S, cmd_startup  # noqa: F401
+from .cmd_startup import cmd_startup  # noqa: F401
 from .cmd_tail import cmd_tail  # noqa: F401
 from .cmd_wake import cmd_wake  # noqa: F401
 from .config_path import config_path  # noqa: F401

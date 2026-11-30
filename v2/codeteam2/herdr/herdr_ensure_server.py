@@ -37,12 +37,18 @@ def ensure_server(self, logfile: str | None = None) -> bool:
             return False
         domain = f"gui/{os.getuid()}"
         target = f"{domain}/{label}"
-        job = subprocess.run(["launchctl", "print", target], capture_output=True, text=True, timeout=15)
-        if not re.search(r"^\s*pid\s*=\s*\d+\s*$", job.stdout, re.MULTILINE):
-            # A job without a pid can remain after exit; request bootout and wait before bootstrap.
-            subprocess.run(["launchctl", "bootout", target], capture_output=True, text=True, timeout=15)
-            if not codeteam_launchd.wait_for_bootout(target, timeout=15):
-                raise HerdrError("server_start", f"{target} still loaded 20 s after bootout; not bootstrapped")
+        # The capture: a job with a pid is starting or running; the readiness poll below waits for it.
+        if _job_pid(target) is None:
+            # The recheck: the job may have started in the meantime (outside this lock: launchd, or a hand),
+            # and a bootout now would stop a process this call never identified, so it is left alone.
+            if (pid := _job_pid(target)) is not None:
+                self.log(f"herdr: {target} started between checks, unknown owner: {pid}; not booted out")
+                raise HerdrError("server_start", f"{target} has a process, unknown owner: {pid}; not booted out")
+            # A job without a pid can remain after exit; request bootout and wait until it has unloaded before
+            # bootstrap, with no cap (SPEC-time-limits §1.1, §3.2).
+            subprocess.run(["launchctl", "bootout", target], capture_output=True, text=True)
+            while not codeteam_launchd.wait_for_bootout(target):
+                pass
             env = self._env()
             # The server may be started from cron (a bare PATH): give it Homebrew's and ~/.local/bin, where
             # claude lives, so herdr finds the agents' binaries for its own integration checks.
@@ -74,10 +80,17 @@ def ensure_server(self, logfile: str | None = None) -> bool:
                 os.replace(temporary, plist)
             finally:
                 Path(temporary).unlink(missing_ok=True)
-            if (err := codeteam_launchd.bootstrap(domain, str(plist), timeout=15)) is not None:
+            if (err := codeteam_launchd.bootstrap(domain, str(plist))) is not None:
                 raise HerdrError("server_start", err)
         for _ in range(50):
             time.sleep(0.2)
             if self.server_running():
                 return True
         raise HerdrError("server_start", f"herdr server --session {self.session} did not come up")
+
+
+def _job_pid(target: str) -> str | None:
+    """The pid `launchctl print` shows for target's job, or None when the job has no process."""
+    job = subprocess.run(["launchctl", "print", target], capture_output=True, text=True)
+    match = re.search(r"^\s*pid\s*=\s*(\d+)\s*$", job.stdout, re.MULTILINE)
+    return match.group(1) if match else None

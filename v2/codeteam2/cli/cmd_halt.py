@@ -1,11 +1,13 @@
+import copy
 import datetime as dt
 import importlib.util
 import os
 import subprocess
 import sys
 import time
-from pathlib import Path
 
+from ..own_work_tree import own_work_tree
+from ..scheduler.identity_refused import identity_refused
 from ..team.constants import CT_HOME
 from ..team.load_v1 import v1
 from .cmd_down import cmd_down
@@ -23,8 +25,9 @@ def _load_zone_folders():
 def cmd_halt(team, rt, a):
     """Shut the team down and keep it down (Bob, 2026-11-04: one command for it): write team/HALTED, send every
     session /exit, answer Claude Code's "Background work is running" with "Exit and stop tasks", and after
-    --grace seconds interrupt a session still mid-turn (Esc, then /exit). Waits up to --wait seconds and says
-    who is left, then removes the build output (`make zone-clean`) of each zone folder no process is working in.
+    --grace seconds interrupt a session still mid-turn (Esc, then /exit). Every one of those keys goes only to a
+    session whose process is the one its start recorded (identity_refused); to any other, none, and its record
+    names the unknown owner. Waits up to --wait seconds and says who is left, then removes the build output (`make zone-clean`) of each zone folder no process is working in.
     cmd_down saves its forced stops, so the loop may answer the same question too, by its stop_reason "asked":
     both answer "Exit and stop tasks".
     `codeteam2 unhalt` undoes the halt."""
@@ -54,18 +57,39 @@ def cmd_halt(team, rt, a):
             except Exception:
                 screen = ""
             if "Exit and stop tasks" in screen:
-                rt.herdr.agent_send_keys(s.agent, "enter")
-                print(f"{s.display}: background work stopped, exiting")
+                if _owned(team, rt, s, "not answered"):
+                    rt.herdr.agent_send_keys(s.agent, "enter")
+                    print(f"{s.display}: background work stopped, exiting")
             elif obs[s.key][0] == "working" and time.time() - start > a.grace and s.key not in nudged:
                 nudged.add(s.key)
-                rt.herdr.agent_send_keys(s.agent, "esc")
-                time.sleep(1)
-                try:
-                    rt.herdr.agent_prompt(s.agent, "/exit")
-                except Exception:
-                    pass
-                print(f"{s.display}: interrupted mid-turn, exiting")
+                if _owned(team, rt, s, "not interrupted"):
+                    _interrupt(rt, s)
         time.sleep(5)
+
+
+def _owned(team, rt, s, refused):
+    """True when s's process is the one its start recorded (identity_refused). Otherwise no key may go to it:
+    the record, now naming the unknown owner, is saved, "<display>: <unknown owner>; <refused>" is printed,
+    and False."""
+    st = team.load_state()
+    base = copy.deepcopy(st)
+    owner = identity_refused(rt, s, st.setdefault(s.key, {}))
+    if not owner:
+        return True
+    team.save_state(st, base)
+    print(f"{s.display}: {owner}; {refused}")
+    return False
+
+
+def _interrupt(rt, s):
+    """Esc, then /exit, to a session still mid-turn."""
+    rt.herdr.agent_send_keys(s.agent, "esc")
+    time.sleep(1)
+    try:
+        rt.herdr.agent_prompt(s.agent, "/exit")
+    except Exception:
+        pass
+    print(f"{s.display}: interrupted mid-turn, exiting")
 
 
 def _clean_build_output(team):
@@ -77,7 +101,7 @@ def _clean_build_output(team):
     folders = zone_folders(v1, team.t, team.team_json()["lanes"])
     env = dict(os.environ, MAKEFILES=str(CT_HOME / "zone" / "zone.mk"), CODETEAM_HOME=str(CT_HOME))
     for folder in folders:
-        if not _own_work_tree(folder):
+        if not own_work_tree(folder):
             continue
         if v1._someone_inside(folder):
             print(f"{team.product}: left build output in {folder} (a process is working there)")
@@ -87,10 +111,3 @@ def _clean_build_output(team):
         print(f"{team.product}: build output cleaned in {folder}" if done.returncode == 0
               else f"{team.product}: make zone-clean failed in {folder}")
 
-
-def _own_work_tree(folder):
-    """zone.mk cleans under `git rev-parse --show-toplevel`, so a folder inside an enclosing repo would clean that
-    repo's top level: only a folder that is its own work tree's top level is cleaned (resolved, as macOS's /var is
-    /private/var)."""
-    top = subprocess.run(["git", "-C", str(folder), "rev-parse", "--show-toplevel"], capture_output=True, text=True)
-    return top.returncode == 0 and Path(top.stdout.strip()).resolve() == folder.resolve()

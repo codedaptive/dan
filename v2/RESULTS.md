@@ -935,3 +935,27 @@ launchd). It was killed by PID, and `herdr session delete bilby-lvk` removed the
 showed no `bilby-lvk`, and `pgrep -fl bilby-lvk` found nothing. No live team, session or server was touched. The
 scratch folder /tmp/bilby-lvk (helper scripts and captures) and the scratch Claude transcript under
 ~/.claude/projects/-private-tmp-bilby-lvk-proj are left as evidence.
+
+## herdr pane process-info and the process start time, live (2026-11-28)
+
+Work order kill-by-identity (loop). What it checks: herdr/herdr_agent_identity.py reads the shape herdr really
+returns, and herdr/process_birth.py's offsets read the right field.
+
+Setup: an isolated herdr 0.9.5 server with its own HOME under /tmp/kbi-probe, session `kbi-scratch`; never a live
+team. One workspace was created and `sleep 300` was run in its pane.
+
+`herdr pane process-info --pane w1:p1` returned:
+
+```
+{"id":"cli:pane:process_info","result":{"process_info":{"foreground_process_group_id":41663,"foreground_processes":[{"argv":["sleep","300"],"argv0":"sleep","cmdline":"sleep 300","cwd":"/private/tmp","name":"sleep","pid":41663}],"pane_id":"w1:p1","shell_pid":41086},"type":"pane_process_info"}}
+```
+
+`herdr agent get` and `herdr pane get` carry no pid.
+
+The start time: libproc's proc_pidinfo(PROC_PIDTBSDINFO) through ctypes gave the test process's start as
+1795887656.769301, the same second `ps -o lstart` showed. A gone pid gave ESRCH (3) and pid 1 (root's) gave EPERM (1);
+both read as no token.
+
+Verdict: the identity reader and the start-time reader match what herdr and the kernel return.
+
+Cleanup: the server was stopped, and `pgrep` found no probe process left.

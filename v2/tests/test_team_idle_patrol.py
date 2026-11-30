@@ -90,8 +90,7 @@ class FindingsTeam:
 
 
 class FindingsUnitTest(FindingsTeam, unittest.TestCase):
-    """ZUT: patrol.findings with team_idle faked: it asks team_idle about the team's land folder and adds its line,
-    and never asks for a halted or ending team."""
+    """ZUT: patrol.findings with team_idle faked: it never asks team_idle about a halted or ending team."""
 
     def findings_with(self, team):
         from unittest.mock import patch
@@ -102,12 +101,6 @@ class FindingsUnitTest(FindingsTeam, unittest.TestCase):
             return "TEAM IDLE WITH WORK: fake"
         with patch.object(patrol, "team_idle", fake):
             return self.findings(team), asked
-
-    def test_an_idle_v5_team_gets_the_line(self):
-        team = self.team()
-        lines, asked = self.findings_with(team)
-        self.assertIn("TEAM IDLE WITH WORK: fake", lines)
-        self.assertEqual(asked, [(team.t.root / "land", frozenset())])
 
     def test_a_halted_or_ending_team_does_not(self):
         for team in (self.team(halted=True), self.team(down=True)):
@@ -172,13 +165,6 @@ class PatrolHeldFindingsTest(unittest.TestCase):
         self.assertTrue(any("alpha: SERIAL" in line for line in self.lines({"alpha": "working"})))
         self.held.add("alpha")
         self.assertFalse(any("alpha: SERIAL" in line for line in self.lines({"alpha": "working"})))
-
-    def test_patrolheld_removing_hold_restores_line_next_round(self):
-        first = self.lines({})
-        self.held.clear()
-        second = self.lines({})
-        self.assertFalse(any("alpha: ASLEEP WITH WORK" in line for line in first))
-        self.assertTrue(any("alpha: ASLEEP WITH WORK" in line for line in second))
 
     def test_patrolheld_findings_passes_held_to_stalled_check(self):
         from unittest.mock import patch

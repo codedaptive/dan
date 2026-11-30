@@ -31,8 +31,8 @@ def _review_requests(self, meta, now):
 
 def _milestones(self, meta, now):
     """The milestone summary (lists/milestone_lines.py) riding along to each designer when it differs from the one
-    kept in meta["milestones"]; an empty summary is kept and sent to nobody. Designers are the staff sessions other
-    than the orchestrator whose launch list is the milestone list (seat_list_ids)."""
+    kept in meta["milestones"]; an empty summary is kept and sent to nobody. Designers are the staff sessions whose
+    launch list is the milestone list (seat_list_ids); the orchestrator has its own list, <product>-orc."""
     try:
         team = self.team
         lines = milestone_lines(team, now)

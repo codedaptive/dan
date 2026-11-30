@@ -1,7 +1,7 @@
 """A transcript's last record, context size and last [codeteam] prompt."""
 import datetime as dt
 
-# _tail_lines is read on the package at call time: test_deck.py's patch of
+# _tail_lines is read on the package at call time: test_deck_cache.py's patch of
 # codeteam2.scheduler._tail_lines must catch any reread.
 from .. import scheduler as _pkg
 from .transcript_scan import _transcript_scan

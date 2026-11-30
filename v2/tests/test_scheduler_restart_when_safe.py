@@ -72,6 +72,9 @@ def test_restart_tick(tmp_path, monkeypatch, case, key, status, exit_sent):
         (team.dir / "down").touch()
     herdr = FakeHerdr({"fake-orc": status if key == "orc" else "absent",
                        "fake-alpha": status if key == "alpha" else "absent"})
+    # The record's start owns the process now in its pane, so a stop's identity check lets the /exit through.
+    herdr.births[f"fake-{key}"] = NOW - 120
+    team.save_state({key: {**rec, "identity": herdr.agent_identity(f"fake-{key}")}})
     if case == "view":
         herdr.screen = SCREEN_SUBAGENT_VIEW
     if case == "draft":

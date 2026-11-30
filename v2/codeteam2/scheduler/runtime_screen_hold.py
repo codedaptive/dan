@@ -15,8 +15,8 @@ def screen_hold(self, s: Session, st, esc_ok=False, leave_view=False):
     2026-10-25: v1 never typed where the user types; v2 holds instead), "task list" while no view is shown and
     the keyboard is in the background-tasks list, "exit dialog" while it shows Claude's "Background work is
     running" question after an /exit (screen.exit_dialog; herdr can show such a session working, so plan may
-    never schedule confirm_exit): that read is answered by Runtime.confirm_exit when plan would call it (a
-    pending stop, or a new episode), and nothing else is read or recorded from it, neither a draft, a view nor
+    never schedule confirm_exit): that read is answered by Runtime.confirm_exit when the session has a pending
+    stop whose record holds an identity (otherwise the dialog is left for a person), and nothing else is read or recorded from it, neither a draft, a view nor
     the task list. With leave_view (deliver, which plan calls when herdr shows the session idle or done, or
     when main's own turn has ended: between_turns) a shown view also gets the next key of the walk back to
     `main` through the agent list (Runtime.leave_view, which stops at its key cap), and stays "agent view"
@@ -42,8 +42,8 @@ def screen_hold(self, s: Session, st, esc_ok=False, leave_view=False):
         return mail[0]
     text = self.screen(s)
     if text and screen_mod.exit_dialog(text):
-        # The dialog's rows are not a draft. They are answered on plan's terms: a pending stop, or once per
-        # episode; a dialog already answered is not answered again (Stay would undo a forced stop's choice).
+        # The dialog's rows are not a draft. Only a pending stop's dialog is answered (confirm_exit, when its record holds an
+        # identity); one with no pending stop, or already answered, is left for a person (Stay would undo a forced stop's choice).
         rec = st.setdefault(s.key, {})
         if (rec.get("stopping_at") and not rec.get("exit_confirmed")
                 or rec.get("dialog_checked") != rec.get("state_since")):

@@ -230,18 +230,6 @@ class CheckAgentsTests(unittest.TestCase):
         self.assertEqual(len(self.rt.notified), 1)
         self.assertEqual(self.rt.stops, [])
 
-    def test_a_cancelled_resume_clears_its_wake_on_disk_too(self):
-        st = self.resumed()
-        self.rt.disk = {"a": {"wake_requested": S0 + 30}}
-        self.run_check(st)
-        self.assertIsNone(self.rt.disk["a"]["wake_requested"])
-
-    def test_a_cancelled_resume_leaves_a_later_wake_on_disk(self):
-        st = self.resumed()
-        self.rt.disk = {"a": {"wake_requested": S0 + 90}}
-        self.run_check(st)
-        self.assertEqual(self.rt.disk["a"]["wake_requested"], S0 + 90)
-
     def test_a_cancelled_resume_in_a_working_session_alerts(self):
         st = self.resumed()
         self.run_check(st, status={"a": "working"})

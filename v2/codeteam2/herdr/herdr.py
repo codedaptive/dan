@@ -1,9 +1,9 @@
-"""Herdr: one herdr session's client. run is in herdr_run.py, server_running in herdr_server_running.py
-and ensure_server in herdr_ensure_server.py, bound here so Herdr.run and patch.object(Herdr, ...) behave as on
+"""Herdr: one herdr session's client. run is in herdr_run.py, server_running in herdr_server_running.py,
+ensure_server in herdr_ensure_server.py and agent_identity in herdr_agent_identity.py, bound here so Herdr.run and patch.object(Herdr, ...) behave as on
 any method."""
 import os
 
-from . import herdr_ensure_server, herdr_run, herdr_server_running
+from . import herdr_agent_identity, herdr_ensure_server, herdr_run, herdr_server_running
 from .herdr_error import HerdrError
 
 
@@ -79,16 +79,16 @@ class Herdr:
     def agent_get(self, target: str) -> dict:
         return self.run("agent", "get", target).get("agent", {})
 
+    agent_identity = herdr_agent_identity.agent_identity
+
     def agent_rename(self, target, name):
         return self.run("agent", "rename", target, name)
 
-    def agent_prompt(self, target, text, wait=False, timeout_ms=None):
+    def agent_prompt(self, target, text, wait=False):
         args = ["agent", "prompt", target, text]
         if wait:
             args.append("--wait")
-        if timeout_ms:
-            args += ["--timeout", timeout_ms]
-        return self.run(*args, timeout=(timeout_ms / 1000 + 15) if timeout_ms else 60)
+        return self.run(*args)
 
     def agent_send_keys(self, target, *keys):
         return self.run("agent", "send-keys", target, *keys)
@@ -99,7 +99,7 @@ class Herdr:
     def agent_screen(self, target, lines=40):
         """What is on the agent's screen now, with its colours (screen.draft reads the input box from it)."""
         return self.run("agent", "read", target, "--source", "visible", "--lines", lines, "--format", "ansi",
-                        raw=True, timeout=20)
+                        raw=True)
 
     def notify(self, title, body=""):
         try:

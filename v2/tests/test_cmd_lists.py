@@ -29,6 +29,8 @@ pytestmark = integration_module
                       ("fixture-alpha", "2", "[M3] b", "in_progress", 0)],
                      ["--milestones"], ("M3: 0 open, 1 in progress, 1 done, 0 stalled",),
                      id="milestone-summary"),
+        pytest.param('status_lists = true\n', [("fixture-orc", "1", "work", "in_progress", 5)],
+                     [], ("LISTS: ", "fixture-orc#1", "4 h"), id="orchestrator-list"),
     ],
 )
 def test_integration_lists(lists_case, capsys, settings, tasks, args, expected):

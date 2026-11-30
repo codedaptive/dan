@@ -31,8 +31,11 @@ def start(self, s: Session, st, resume=False) -> bool:
         # if the start is killed. Only claimed non-runtime mail goes in the first prompt, saving a turn.
         # A staff start killed after this record but before pane_run stays down through the grace period;
         # after that, mail, a wake still pending or an up can bring it back.
+        # A lane ended by clear mode starts fresh on its handoff: "/seat-resume <key>" is its whole first prompt,
+        # and its mail waits in the queue for delivery after that turn.
+        seat = st.get(s.key, {}).get("seat_resume")
         mail = []
-        if getattr(self.team, "mail_in_first_prompt", True):
+        if getattr(self.team, "mail_in_first_prompt", True) and not seat:
             mail = [m for m in self.store.pending(s.key) if m["kind"] != RUNTIME][:BUNDLE_MAX]
         starting_at = _pkg.ts()
         # The claim resets first_turn_seen so a start killed before rec lands cannot pair this starting_at with
@@ -42,16 +45,27 @@ def start(self, s: Session, st, resume=False) -> bool:
                                             "first_turn_seen": False})
         self.team._write_state(fresh)
         mail = [m for m in mail if self.store.mark(m["id"], "delivered", "in the first prompt", only_from="queued")]
+        # first_prompt goes only when set, so a Team stand-in whose write_launch_script takes none still starts.
+        first = {"first_prompt": f"/seat-resume {seat}"} if seat else {}
         script, sid = self.team.write_launch_script(
-            s, resume_sid=st.get(s.key, {}).get("sid") if resume else None,
-            mail=self.message_text(s, mail) if mail else None)
+            s, resume_sid=st.get(s.key, {}).get("sid") if resume and not seat else None,
+            mail=self.message_text(s, mail) if mail else None, **first)
         rec = {"sid": sid, "starting_at": starting_at, "awaiting_turn": False, "alerted": False,
                "starve_alerted": False, "wake_requested": None, "first_turn_seen": False, "last_mid": None,
                "last_mids": [],
                # A stop from before this start that no tick saw end must not answer a later exit dialog.
                "stopping_at": None, "stop_reason": None,
+               # The new start owns the lane's folder: an idle exit before it no longer asks for a clean.
+               "clean_on_exit": None,
                # A start writes a fresh launch script, which is what a restart mark asks for.
                "restart_pending": None,
+               # The handoff a clear-mode exit left is resumed by this start's first prompt, once.
+               "seat_resume": None,
+               # A clear in progress belonged to the run that has ended.
+               "idle_clear": None,
+               # This start owns no earlier process: the tick records the one it puts in the pane
+               # (capture_identity), and until then a stop is refused (identity_refused).
+               "identity": None, "identity_owed": True, "unknown_owner": None,
                "startup_mids": [m["id"] for m in mail],
                # Completed turns are counted per terminal; a larger count proves the first turn ran.
                "start_completion": st.get(s.key, {}).get("completion_seq") or 0,

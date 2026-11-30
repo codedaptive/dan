@@ -1,4 +1,4 @@
-"""Wake's detached launch, its no-focus notice and sleep's 120 s timeout, with no real processes."""
+"""Wake's detached launch, its no-focus notice and sleep's unlimited wait, with no real processes."""
 import importlib
 import subprocess
 import sys
@@ -51,7 +51,7 @@ def test_wake_without_focus_notifies_without_starting(team, agent):
     notify.assert_called_once_with("codeteam", "launch: focus a codeteam session's pane first")
 
 
-def test_sleep_keeps_its_120_second_timeout():
+def test_sleep_runs_without_time_limit():
     result = subprocess.CompletedProcess([], 0, stdout="asleep", stderr="")
     with mock.patch.object(SLEEP, "focused_team", return_value=MANIFEST), \
             mock.patch.object(SLEEP, "focused_agent", return_value=AGENT), \
@@ -59,6 +59,9 @@ def test_sleep_keeps_its_120_second_timeout():
             mock.patch.object(SLEEP, "notify") as notify:
         plugin.cmd_sleep(SimpleNamespace())
 
-    run.assert_called_once_with([sys.executable, str(plugin.CODETEAM2), "sleep", MANIFEST, AGENT],
-                                capture_output=True, text=True, timeout=120)
+    assert run.call_count == 1
+    assert run.call_args.args == ([sys.executable, str(plugin.CODETEAM2), "sleep", MANIFEST, AGENT],)
+    assert run.call_args.kwargs.get("capture_output") is True
+    assert run.call_args.kwargs.get("text") is True
+    assert run.call_args.kwargs.get("timeout") is None
     notify.assert_called_once_with("codeteam sleep", "asleep")

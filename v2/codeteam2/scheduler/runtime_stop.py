@@ -1,4 +1,4 @@
-"""Runtime.stop: /exit to a session."""
+"""Runtime.stop: /exit to a session, only when its process is the one its start recorded."""
 # ts is read on the package at call time, so one patch of codeteam2.scheduler.ts sets the clock for
 # every caller and for up_start (integration/test_loop.py, test_cmd_up_stagger.py).
 from .. import scheduler as _pkg
@@ -6,6 +6,7 @@ from ..herdr import HerdrError
 from ..team import Session
 from .background_tasks import background_tasks
 from .constants import READY
+from .identity_refused import identity_refused
 from .runtime_confirm_exit import BG_HOLD_S
 
 _STOP_FIELDS = ("stopping_at", "exit_confirmed", "stop_reason")
@@ -27,12 +28,18 @@ def stop(self, s: Session, st, reason="asked"):
     fields go back as they were, that is logged, and it is False, the dialog left for a person. Any other
     hold, a screen read that raises, or an /exit herdr refuses puts the stop fields back as they were too.
     Every other reason meets the dialog with False, and screen_hold answers it Stay through confirm_exit when
-    plan would (a pending stop, or once per episode).
+    its stop is pending.
     reason: "asked" stops background work too; "sleep", "idle", "swap" and "agents" (the missing-agent check's
     resume) leave a session whose background work runs (see confirm_exit). Those four first check for that
     work and send no key at all while its hold (bg_until) runs or its transcript shows a background task
     started since it started and not yet ended: then False, and a task seen sets the hold to BG_HOLD_S, since
-    an /exit there opens Claude's "Background work is running" dialog."""
+    an /exit there opens Claude's "Background work is running" dialog.
+    An /exit sent to a lane for "idle" marks it clean_on_exit: once herdr shows it gone, the tick runs zone-clean
+    in its zone folder (clean_idle_lane).
+    Before all of that, for every reason: a session whose process is not the one this start recorded (its pid
+    and birth token, identity_refused) gets no key at all, Esc included, its unknown owner recorded; False."""
+    if identity_refused(self, s, st.setdefault(s.key, {})):
+        return False
     if reason in ("sleep", "idle", "swap", "agents") and _background_held(self, s, st):
         return False
     saved = _force(st, s) if reason == "asked" else None
@@ -53,7 +60,10 @@ def stop(self, s: Session, st, reason="asked"):
         return False
     try:
         self.herdr.agent_prompt(s.agent, "/exit")
-        st.setdefault(s.key, {}).update({"stopping_at": _pkg.ts(), "exit_confirmed": False, "stop_reason": reason})
+        rec = st.setdefault(s.key, {})
+        rec.update({"stopping_at": _pkg.ts(), "exit_confirmed": False, "stop_reason": reason})
+        if reason == "idle" and s.kind == "lane":
+            rec["clean_on_exit"] = True       # the tick cleans its zone folder once it has exited
         self.log(f"stop {s.display} (/exit, {reason})")
         return True
     except HerdrError as e:

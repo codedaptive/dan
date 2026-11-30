@@ -74,6 +74,8 @@ class FakeHerdr:
 
     def __init__(self, agents):
         self.status = dict(agents)          # agent name -> status
+        self.pids = {name: 4100 + i for i, name in enumerate(agents)}
+        self.births = {}
         self.prompts = []                   # (agent, text)
         self.refuse = None
         self.runs = []                      # (pane, command) typed by pane_run
@@ -82,6 +84,7 @@ class FakeHerdr:
         self.list_calls = 0
         self.get_calls = []
         self.pane_calls = []
+        self.workspace_closes = []
         self.keys = []                      # (agent, key) of every agent_send_keys
         self.pane = None                    # a pane model: keys change self.screen as it answers
         self.reads = []                     # texts agent_read returns, one per call, before self.screen
@@ -102,6 +105,9 @@ class FakeHerdr:
 
     def workspaces(self):
         return [{"workspace_id": "w1", "label": "fake"}]
+
+    def workspace_close(self, ws):
+        self.workspace_closes.append(ws)
 
     def panes(self, ws=None):
         self.pane_calls.append(ws)
@@ -126,6 +132,9 @@ class FakeHerdr:
             if row["pane_id"] == target:
                 return row
         raise HerdrError("agent_not_found")
+
+    def agent_identity(self, target):
+        return {"pid": self.pids[target], "birth": self.births.get(target)}
 
     def agent_prompt(self, target, text, **_):
         from codeteam2.herdr import HerdrError
@@ -158,7 +167,12 @@ class FakeHerdr:
         return self.reads.pop(0) if self.reads else self.screen or ""
 
     def pane_run(self, pane, command):
+        from codeteam2 import scheduler
+
         self.runs.append((pane, command))
+        name = pane.removeprefix("p-")
+        if name in self.status:
+            self.births[name] = scheduler.ts()
 
     def pane_rename(self, *a):
         return {}
@@ -168,6 +182,10 @@ class FakeHerdr:
     def pane_close(self, pane):
         (self.closed if self.closed is not None else setattr(self, "closed", []) or self.closed).append(pane)
         return {}
+
+
+def owned(herdr, st, key):
+    st[key]["identity"] = herdr.agent_identity(key)
 
 
 class FakeStore:
