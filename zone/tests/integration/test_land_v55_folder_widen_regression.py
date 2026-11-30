@@ -61,6 +61,9 @@ def test_widen_regression_untracked_owned_glob_file(sandbox):
     (folder / "share").mkdir(exist_ok=True)
     (folder / "share/codeteam_new.py").write_text("new = True\n")
     (folder / "share/other.py").write_text("other = True\n")
+    # Under the owned glob, but ignored by git: never widened.
+    (folder / "share/.gitignore").write_text("codeteam_ignored.py\n")
+    (folder / "share/codeteam_ignored.py").write_text("ignored = True\n")
     cl.widen_request_folder(team, team.wo("untracked"), cl.jj_config(team))
     sparse = sandbox.jj(team, folder, "sparse", "list").splitlines()
     recorded = team.wo("untracked")["paths"]
@@ -68,3 +71,5 @@ def test_widen_regression_untracked_owned_glob_file(sandbox):
     assert "share/codeteam_new.py" in recorded
     assert "share/other.py" not in sparse
     assert "share/other.py" not in recorded
+    assert "share/codeteam_ignored.py" not in sparse
+    assert "share/codeteam_ignored.py" not in recorded

@@ -5,7 +5,7 @@ each name of bin/codeteam-land's namespace (functions, classes, constants, impor
 annotations are the exception: they are never evaluated (from __future__ import annotations) and keep bare names. bind
 sets each file's `host` before the file runs, to an object that reads the namespace it is handed at call time, so a
 patch on the script reaches these functions, and two loads of the script never share one. code_read_docs.py,
-doc_fix_crew_refusal.py, is_module_name.py, owned_glob_matches.py, print_tool_findings.py, receipt_files.py,
+doc_fix_crew_refusal.py, is_module_name.py, lead_running.py, owned_glob_matches.py, print_tool_findings.py, receipt_files.py,
 receipts_file_set.py, replay_receipts.py, runs_ccjin.py, spec_doc.py and zone_folders.py read no host; zone_folders.py is for bin/codeteam's side, loaded by path, so it is not in FILES.
 land_files.py (CONSTANTS) holds no function and reads no host: it names the [land] v55 files and the tool check's
 time limit, and bind hands its names to the script with the functions.
@@ -32,7 +32,7 @@ FILES = (
     "remove_joined", "zone_boundary",
     # landing sets (§17)
     "zone_set", "set_published", "end_set", "set_member_keys", "restamp_set_member", "cmd_set", "set_join",
-    "cmd_squash", "with_doc_levels", "member_descriptions", "squash_paths", "folders_on_work", "partner_folders_home", "commit_trees", "cmd_squash_withdraw", "jj_withdraw", "waiting_landing", "save_withdrawal", "drop_squash_review",
+    "cmd_squash", "with_doc_levels", "member_descriptions", "squash_paths", "folders_on_work", "rework_moving_folders", "lead_running", "partner_folders_home", "commit_trees", "cmd_squash_withdraw", "jj_withdraw", "waiting_landing", "save_withdrawal", "drop_squash_review",
     "approved_commit", "save_approval", "drop_approval", "mark_approval_published", "cmd_show", "cmd_fix_folder", "cmd_approve", "rerecord_approval", "cmd_send_back",
     "sent_back_commit", "sent_back_record", "sent_back_records", "sent_back_open", "cmd_sent_back_drop", "cmd_would_merge",
     # landing
