@@ -73,6 +73,8 @@ def test_join_after_partner_content_rewritten(set_with_lib_change, case):
         joined = box.land("join", "wa")
         assert joined.returncode == 0
         assert joined.stdout == "joined wa: zone/app\n"
+        partner = "app/partner.txt" if case == "in-reach-rewrite" else "lib/b.txt"
+        assert partner not in box.jj("file", "list", "-r", "zone/app").stdout.splitlines()
     elif case == "own-staged-edit":
         (tree / "app/a.txt").write_text("own staged edit\n")
         box.git("add", "app/a.txt", cwd=tree)

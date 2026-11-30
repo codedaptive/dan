@@ -333,7 +333,7 @@ def test_squash_selects_squash_or_rework_and_reports_conflict(seat, capsys, out,
 
 
 # The jj steps of a first squash (no squash out): built from copies, the zone moved sideways onto it, and the
-# originals no working copy sits on abandoned.
+# originals abandoned unless they are a working copy or its ancestor.
 FIRST_SQUASH_STEPS = [("duplicate", "main..zone/app", "--onto", "trial"),
                       ("squash", "--from", "trial+::", "--into", "trial", "-u"),
                       ("bookmark", "set", "zone/app", "-r", "trial", "--allow-backwards"),

@@ -32,7 +32,9 @@ request, and zone_set and set_join exit 2 for a set named before (landing sets w
 
 The request lead joins (SPEC v5.5 §5.2-5.3); the zone coordinator runs the zone's ZITs (§6; a run
 over the slow-tests limit is flagged, never held, with a follow-up for the zone's next squash: zit_slow_tests),
-squashes (§7.1) and withdraws a squash still out, with its reason (squash-withdraw); Kong reads, approves and trial-merges a
+squashes (§7.1; a fold into its squash out moves the zone's idle request folders on that squash onto the new squash,
+and waits while a lead is running in one, as the lane ledger says: rework_moving_folders, lead_running) and withdraws
+a squash still out, with its reason (squash-withdraw); Kong reads, approves and trial-merges a
 squash, or sends its findings back to the zone (§7.3-7.4); he cuts his fix folder with fix-folder, at the
 change's current commit, holding the paths of the zone whose squash it is. An approval is kept in
 approvals/<commit_id>.json under the zone, the squash's identity across its commits (one squash out per zone, S-2):

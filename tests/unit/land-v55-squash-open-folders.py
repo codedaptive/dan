@@ -1,5 +1,6 @@
 """Unit contracts for squash and rework when work folders are open."""
 import importlib
+import json
 import subprocess
 import sys
 from contextlib import contextmanager
@@ -37,12 +38,17 @@ def unit(tmp_path, monkeypatch):
                            squash_out=Mock(return_value=None), squash=Mock(), rework=Mock(),
                            _FOLDER_NAMES=object(), folder_names="", history=Mock(return_value="jj"))
 
+    # The folders on the zone's work (folders_on_work, a first squash) and on the squash out (the rework path).
+    folder_revsets = {"roots(main..zone/app):: & working_copies() ~ @",
+                      "change_id(existing-change):: & working_copies() ~ @"}
+
     def log(folder, revset, template, cfg, limit):
-        if revset == "roots(main..zone/app):: & working_copies() ~ @" and template is fake._FOLDER_NAMES:
+        if revset in folder_revsets and template is fake._FOLDER_NAMES:
             return fake.folder_names
         return ""
 
-    fake._log = log
+    fake._log = Mock(side_effect=log)
+    fake._jj = Mock()
     monkeypatch.setattr(cl, "codeteam_jj", fake)
     monkeypatch.setattr(cl, "require_v55", Mock())
     monkeypatch.setattr(cl, "existing_zone_folder", Mock(return_value=tmp_path / "app"))
@@ -90,6 +96,40 @@ def test_open_folders_waits_and_releases_lock(unit, capsys, monkeypatch):
     assert out.err == stderr
     assert unit.events == ["lock entered", "lock exited", ("die", stderr.removesuffix("\n"), 3)]
     unit.fake.rework.assert_called_once()
+
+
+@pytest.mark.parametrize("stage, trees", [
+    # The ledger's trees column names the folder by its path, or by its work order's name (the patrol's _lead_paths).
+    pytest.param("working: lead abc in wo/app/wo-1", "{folder}", id="running-lead"),
+    pytest.param("working: lead abc in wo/app/wo-1", "wo-1", id="running-lead-by-wo-name"),
+])
+def test_rework_waits_for_running_lead(unit, tmp_path, capsys, stage, trees):
+    folder = tmp_path / "wo/app/wo-1"
+    folder.mkdir(parents=True)
+    unit.team.root = tmp_path
+    records = unit.team.dir / "wo"
+    records.mkdir(exist_ok=True)
+    (records / "wo-1.json").write_text(json.dumps({"wo": "wo-1", "zone": "app", "tree": str(folder),
+                                                   "workspace": "rwt-wo-1"}))
+    ledger = tmp_path / "workcrews/app/.ledger.md"
+    ledger.parent.mkdir(parents=True)
+    ledger.write_text(f"wo-1 · {stage} · {trees.format(folder=folder)}\n")
+    unit.fake.squash_out.return_value = "existing-change"
+    unit.fake.folder_names = "rwt-wo-1\n"
+    unit.fake.rework.return_value = SimpleNamespace(change_id="c", commit_id="k", conflicted=False)
+    try:
+        cl.cmd_squash(unit.team, unit.args)
+    except SystemExit as exc:
+        code = exc.code
+    else:
+        code = 0
+    out = capsys.readouterr()
+    assert code == 3
+    assert "rwt-wo-1" in out.err
+    assert "squash app" in out.err
+    unit.fake.rework.assert_not_called()
+    assert all(call.args[0] != folder for call in unit.fake._log.call_args_list)
+    assert all(call.args[1] != folder for call in unit.fake._jj.call_args_list)
 
 
 @pytest.mark.parametrize("path, has_folders_type", [

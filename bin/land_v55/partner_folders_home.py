@@ -6,8 +6,8 @@ host: object  # bin/codeteam-land's namespace, set by land_v55.bind before this 
 def partner_folders_home(team: Team, zone: str, zone_set: dict | None, cfg: Path) -> None:
     """Before a landing set member's squash (SPEC v5.5 §17 step 4), put each partner zone's folder that a G4 run left
     on its merge back on its own zone (zone/<partner>), as that run's restore would have (§17 step 4): a zit killed
-    before its restore leaves the folder's working copy on the merge, which sits on this zone's work, so a fold into
-    the squash out would wait on it for good (a first squash leaves it in place). A partner whose ZIT lock is held
+    before its restore leaves the folder's working copy on the merge, which sits on this zone's work and keeps the
+    folder off its own zone. A partner whose ZIT lock is held
     (its zit, join or squash is running) is left alone (§9 step 3: a ZWT running ZITs is moved when they finish):
     the lock is tried, never waited on, as this squash already holds its own zone's. Only an empty working copy on a
     merge (two or more parents) is put back; one with changes, or one on a single commit (zone/<partner> or an older

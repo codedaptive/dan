@@ -8,29 +8,28 @@ def cmd_squash(team, a):
     out, fold the new work into that squash (settled S-2); a non-empty -m then also replaces that squash's
     description. Exit 0 clean, 2 conflicted. A first squash takes the joined work and leaves in place the folders
     whose working copies sit on the zone's work (folders_on_work), naming them on stderr (none under history "mr",
-    whose squash leaves the zone where it is); a fold into a squash already out exits 3 while other folders'
-    working copies sit on that squash: the wait line (stderr) names them; run squash again once they have joined and
-    zit has passed. Exit 1 when the squash out is divergent, or not on base yet with
-    no request folder open on it (exit 3, the wait line, when one is); nothing moves on these (rework's refusals; the
-    message says what to do). Exit 3, with nothing made, for a landing set member whose partner zones' newest
-    commits do not hold the trees its last G4 pass ran with (a partner's new commit with the same tree, such as its
-    own squash, counts as unmoved; a pass recorded without trees is checked by the partners' commit IDs), whose own
-    zone has moved onto a new origin since that pass, or that has no G4 pass (with its origin) on record (_require_g4,
-    SPEC v5.5 §17 step 4); a relabel or rework on the same origin needs no new pass. A set member then puts back on
-    their own zones only the partner zone folders left on a G4 merge, when their ZIT lock is free
-    (partner_folders_home).
-    The message it writes carries the Doc-Level lines of the commits it replaces (origin..zone/<zone>, read once
-    under the lock), one per document at its highest level (with_doc_levels), so the docs pass still sees them; a
-    line naming a document the squash's net change from origin leaves untouched (squash_paths, read under the lock
-    only when a member line or -m names a document) is left out, and dropped from the description it keeps. A
-    rework without -m rewrites the description only when that adds or drops a line, and under history "mr" passes no
-    message and adds no member level (mr remakes the squash from its caller text).
-    Each --fixes ID must be an open finding, or for a slow#N ID an open slow-tests follow-up, checked before any jj
-    call (exit 1); the squash or rework records them under its change ID (record_fixes), after the IDs its zone holds
-    from a withdrawn squash, and its publish closes them.
-    A squash or rework that returns widens the zone folder to its zone's paths at the new commit (under history "mr", on team.repo's
-    disk), under the ZIT lock
-    it already holds (widen_zone_folder, held=True)."""
+    whose squash leaves the zone where it is). A fold into a squash already out moves the zone's idle request folders
+    on it onto the reworked squash, naming them on stderr, or exits 3 while a lead is running in one of them or
+    another folder is open on it (rework_moving_folders says how). Exit 1 when the squash out is divergent, or not
+    on base yet with no folder open on it that rework would wait for (exit 3, the wait line, when one is; a request
+    folder of this zone with no lead running is set aside first, so it does not make the refusal exit 3); nothing
+    moves on these (rework's refusals; the message says what to do). Exit 3, with nothing made, for a landing set
+    member whose partner zones' newest commits do not hold the trees its last G4 pass ran with (a partner's new
+    commit with the same tree, such as its own squash, counts as unmoved; a pass recorded without trees is checked by
+    the partners' commit IDs), whose own zone has moved onto a new origin since that pass, or that has no G4 pass
+    (with its origin) on record (_require_g4, SPEC v5.5 §17 step 4); a relabel or rework on the same origin needs no
+    new pass. A set member then puts back on their own zones only the partner zone folders left on a G4 merge, when
+    their ZIT lock is free (partner_folders_home).
+    The message it writes carries the Doc-Level lines of the commits it replaces (origin..zone/<zone>, read once under
+    the lock), one per document at its highest level (with_doc_levels), so the docs pass still sees them; a line naming
+    a document the squash's net change from origin leaves untouched (squash_paths, read under the lock only when a
+    member line or -m names a document) is left out, and dropped from the description it keeps. A rework without -m
+    rewrites the description only when that adds or drops a line, and under history "mr" passes no message and adds no
+    member level (mr remakes the squash from its caller text). Each --fixes ID must be an open finding, or for a slow#N
+    ID an open slow-tests follow-up, checked before any jj call (exit 1); the squash or rework records them under its
+    change ID (record_fixes), after the IDs its zone holds from a withdrawn squash, and its publish closes them. A
+    squash or rework that returns widens the zone folder to its zone's paths at the new commit (under history "mr", on
+    team.repo's disk), under the ZIT lock it already holds (widen_zone_folder, held=True)."""
     host.require_v55("squash", team)
     fixes = _open_fixes(team, a)
     folder = host.existing_zone_folder(team, "squash", a.zone)
@@ -41,44 +40,47 @@ def cmd_squash(team, a):
     # squash and rework are told not to take it again (squash_out takes no lock).
     # FoldersOpen (only rework raises it) is looked up at call time so a share/codeteam_jj.py without it still runs:
     # an empty tuple catches nothing. It is caught inside jj_failures, which would turn it into exit 1, and reported
-    # once the lock is released.
-    folders, left = None, ()
+    # once the lock is released, as are the request folders on the squash out whose leads are running.
+    folders, left, running, moved = None, (), (), ()
     with host.jj_failures(f"squash {a.zone}"), host.codeteam_jj.zit_lock(team.repo, key):
         zone_set = host.zone_set(team, a.zone)
         _require_g4(team, a.zone, zone_set, folder, cfg)
         host.partner_folders_home(team, a.zone, zone_set, cfg)
         # On the rework path this range holds the squash out and the work since it, read before rework moves them.
         # member_descriptions reads it from the history the team keeps (git log under "mr", jj log under "jj"), and
-        # squash_paths the paths its net change touches, only when a line names a document: with no such line there
-        # is nothing to filter.
+        # squash_paths the paths its net change touches, only when a line names a document (else nothing to filter).
         members = host.member_descriptions(team, folder, origin, key, cfg)
         changed = (host.squash_paths(team, folder, origin, key, cfg)
                    if any(path for path, _ in host.DOC_LEVEL.findall(f"{members}\n{a.message or ''}")) else None)
         try:
             if change := host.codeteam_jj.squash_out(team.repo, folder, origin, key, config=cfg):
-                # A message becomes the squash's description, carrying the members' Doc-Level lines for the
-                # documents the squash changes; with nothing to fold, rework then relabels instead of refusing.
-                # Only a non-empty message is passed: rework refuses "" (it would wipe the description), and an
-                # empty -m already means "no message" on the first-squash path below.
+                # A message becomes the squash's description, carrying the members' Doc-Level lines for the documents
+                # the squash changes; with nothing to fold, rework then relabels instead of refusing. Only a non-empty
+                # message is passed: rework refuses "" (it would wipe the description), and an empty -m already means
+                # "no message" on the first-squash path below.
                 relabel = _relabel(a.message, members, changed, folder, change, cfg)
-                verb, made = "rework", host.codeteam_jj.rework(team.repo, folder, origin, key, config=cfg,
-                                                          lock=lambda path: host.nullcontext(), **relabel)
+                made, running, moved = host.rework_moving_folders(team, a.zone, folder, origin, key, change, cfg,
+                                                                  relabel)
             else:
                 left = host.folders_on_work(folder, origin, key, cfg)
-                verb, made = "squash", host.codeteam_jj.squash(team.repo, folder, origin, key,
-                                                          host.with_doc_levels(a.message or f"squash {key}", members,
-                                                                               changed),
-                                                          config=cfg,
-                                                          lock=lambda path: host.nullcontext())
+                message = host.with_doc_levels(a.message or f"squash {key}", members, changed)
+                made = host.codeteam_jj.squash(team.repo, folder, origin, key, message, config=cfg,
+                                               lock=lambda path: host.nullcontext())
         except getattr(host.codeteam_jj, "FoldersOpen", ()) as e:
             folders = e.folders
         else:
-            host.widen_zone_folder(team, a.zone, folder, cfg, held=True)
+            if not running:
+                host.widen_zone_folder(team, a.zone, folder, cfg, held=True)
     if folders is not None:
         host.die(f"squash {a.zone} waits: folders open on its squash out: {', '.join(folders)}; join them first: "
                  "a fold into a squash out waits until they have joined and zit has passed", host.GATE)
+    if running:
+        host.die(f"squash {a.zone} waits: a lead is running in folders on its squash out: {', '.join(running)}; "
+                 f"run squash {a.zone} again once its lead hands back, which moves them onto the squash", host.GATE)
     host.record_fixes(team, made.change_id, fixes, a.zone)
-    print(f"{verb} {made.change_id} {made.commit_id}{' conflicted' if made.conflicted else ''}")
+    print(f"{'rework' if change else 'squash'} {made.change_id} {made.commit_id}{' conflicted' * made.conflicted}")
+    if moved:
+        print(f"squash {a.zone}: moved onto the squash {made.change_id}: {', '.join(moved)}", file=host.sys.stderr)
     if left:
         # A request folder's join moves its work onto the squash; another workspace's work stays where it is.
         print(f"squash {a.zone}: left in place, folders on the zone's work: {', '.join(left)}", file=host.sys.stderr)
