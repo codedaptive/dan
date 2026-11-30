@@ -6,7 +6,7 @@ from types import SimpleNamespace
 ROOT = Path(__file__).resolve().parents[3]
 
 
-def test_plan_check_command_is_rendered_in_zone_role():
+def test_zone_role_renders_plan_check_and_docs_route():
     role = (ROOT / "roles/zone-v55.md").read_text()
     functions = [node for name in ("render", "common_values")
                  for node in ast.parse((ROOT / f"bin/land_v55/session/roles/{name}.py").read_text()).body
@@ -33,3 +33,7 @@ def test_plan_check_command_is_rendered_in_zone_role():
     rendered = namespace["render"](role, values)
     assert "{{plan_check}}" not in rendered
     assert "CT plan-check M" in rendered
+    docs_line = next(line for line in rendered.splitlines() if line.startswith("    - **Docs are written once per zone"))
+    assert f"{values['land']} wo-cut " in docs_line
+    assert f"{values['land']} join <wo>" in docs_line
+    assert "Never commit docs in the zone folder" in docs_line

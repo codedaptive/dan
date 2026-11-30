@@ -428,7 +428,6 @@ def test_unusable_checkpoint_outside_git(module, git_result):
 
 @pytest.mark.parametrize(("git_result", "reason"), [
     ((127, "", "git not found on PATH\n"), "git rev-parse exited 127: git not found on PATH"),
-    ((124, "", "git timed out after 600 s\n"), "git rev-parse exited 124: git timed out after 600 s"),
     ((128, "", "fatal: detected dubious ownership in repository at '/work/tree'\nmore\n"),
      "git rev-parse exited 128: fatal: detected dubious ownership in repository at '/work/tree'"),
     ((0, "maybe\n", ""), "git rev-parse gave no answer"),

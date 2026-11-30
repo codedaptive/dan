@@ -29,7 +29,7 @@ def test_tool_version(case, tmp_path, monkeypatch, load_session_module):
         return subprocess.CompletedProcess(cmd, 0, stdout="faketool 1.2.3\n", stderr="")
 
     host = SimpleNamespace(TOOL_DIR=Path(__file__).resolve().parents[3],
-                           subprocess=SimpleNamespace(run=run, SubprocessError=subprocess.SubprocessError))
+                           subprocess=SimpleNamespace(run=run))
     module = load_session_module("manifest/tool_version", host)
     result = module.tool_version("faketool")
 

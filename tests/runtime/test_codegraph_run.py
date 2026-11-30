@@ -1,4 +1,3 @@
-import subprocess
 from types import SimpleNamespace
 from unittest.mock import Mock
 
@@ -7,9 +6,7 @@ import pytest
 
 @pytest.fixture
 def module(load_session_module):
-    return load_session_module("codegraph_run", SimpleNamespace(
-        subprocess=SimpleNamespace(run=Mock(), TimeoutExpired=subprocess.TimeoutExpired)
-    ))
+    return load_session_module("codegraph_run", SimpleNamespace(subprocess=SimpleNamespace(run=Mock())))
 
 
 def test_run_passes_argv_and_returns_process_result(module):
@@ -22,7 +19,7 @@ def test_run_passes_argv_and_returns_process_result(module):
     assert module.host.subprocess.run.call_args.args == (argv,)
 
 
-def test_run_uses_capture_text_and_timeout_options(module):
+def test_run_uses_capture_and_text_options(module):
     module.host.subprocess.run.return_value = SimpleNamespace(
         returncode=0, stdout="", stderr=""
     )
@@ -32,7 +29,6 @@ def test_run_uses_capture_text_and_timeout_options(module):
     assert module.host.subprocess.run.call_args.kwargs == {
         "capture_output": True,
         "text": True,
-        "timeout": 600,
     }
 
 
@@ -85,11 +81,3 @@ def test_other_start_error_without_strerror_returns_126_with_error_text(module):
 
     assert result == (126, "", "/tool/bin/codeteam-seed-index could not be run: boom")
     assert "None" not in result[2]
-
-
-def test_timeout_returns_124(module):
-    module.host.subprocess.run.side_effect = subprocess.TimeoutExpired("codegraph", 600)
-
-    assert module.codegraph_run(["codegraph"]) == (
-        124, "", "codegraph timed out after 600 s"
-    )

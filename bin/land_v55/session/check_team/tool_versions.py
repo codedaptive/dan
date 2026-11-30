@@ -17,8 +17,8 @@ RELEASE_TAG = re.compile(r"^v?(\d+)\.(\d+)\.(\d+)$")
 
 def _installed(path: str) -> str | None:
     try:
-        out = subprocess.run([path, "--version"], capture_output=True, text=True, timeout=10)
-    except (OSError, subprocess.SubprocessError):
+        out = subprocess.run([path, "--version"], capture_output=True, text=True)
+    except OSError:
         return None
     found = VERSION.search(out.stdout) or VERSION.search(out.stderr)
     return found and found.group()

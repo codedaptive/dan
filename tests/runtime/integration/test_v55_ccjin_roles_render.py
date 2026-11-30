@@ -52,7 +52,7 @@ def test_render_roles_ccjin(runtime_codeteam, role_team, monkeypatch, kind, land
     runtime_codeteam.render_roles(role_team, team)
     rendered = (roles / "cli.md").read_bytes()
     if kind == "pin":
-        assert hashlib.sha256(rendered).hexdigest() == "d9ec147ffa6a0d184d02d696e5d028c57f6078ff600a453248bef7d5f32c09d0"
+        assert hashlib.sha256(rendered).hexdigest() == "79b499965b9f5d20942b65f5dbf0073b9eb01fd00f9871283966d36059ac4602"
         return
 
     text = rendered.decode()

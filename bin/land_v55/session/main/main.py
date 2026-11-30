@@ -167,8 +167,7 @@ def main():
                 print(f"{t.product} runs on codeteam v2: v1's wake stands aside (cron runs codeteam2 ensure-loop)")
                 return
             # cron's minute: keep the team's herdr server and v2 loop running (after a crash or a reboot).
-            host.subprocess.run([host.sys.executable, str(host.TOOL_DIR / "v2" / "bin" / "codeteam2"), "ensure-loop", t.manifest],
-                           timeout=120)
+            host.subprocess.run([host.sys.executable, str(host.TOOL_DIR / "v2" / "bin" / "codeteam2"), "ensure-loop", t.manifest])
             return
         if a.cmd in ("tick", "patrol"):
             return

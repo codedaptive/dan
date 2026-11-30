@@ -19,9 +19,8 @@ def tool_version(name: str) -> str:
     if path is None:
         return f"missing (not on {places[0]} nor in {places[1]})"
     try:
-        r = host.subprocess.run([path, "--version"], capture_output=True, text=True, errors="replace",
-                           timeout=10)
-    except (OSError, host.subprocess.SubprocessError):
+        r = host.subprocess.run([path, "--version"], capture_output=True, text=True, errors="replace")
+    except OSError:
         return f"unknown ({path})"
     lines = (r.stdout.strip() or r.stderr.strip()).splitlines()
     if r.returncode != 0 or not lines:
