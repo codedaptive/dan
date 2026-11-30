@@ -65,7 +65,7 @@ function split(left, right) {
 
 export function focus(s, t, now, expanded, motion, width) {
   const [glyph, word, colour, age] = sessionState(s, now);
-  const flagged = flags(s);
+  const flagged = flags(s, now);
   const flagLine = h.span("flags", "dim") + " "
     + (flagged.length ? flagged.map(([text, words]) => h.span(text, words)).join(" ") : h.span("none", "dim"));
   const lines = [effort(s, t), context(s), cost(s)].map((r) => h.row(r)).concat(focusLines(s));

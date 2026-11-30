@@ -83,6 +83,7 @@ def render_session(team, key, name, role, status="working", since=NOW - 600, fla
                    **fields):
     """A session as collect and model give it. `fields` replace whole top-level keys."""
     base = {"between_turns": False, "blocked": False, "blocked_for_s": None, "held": False, "typing": False,
+            "permission_prompt": False, "permission_prompt_for_s": None,
             "api_error": False, "waiting_on_finished_child": False}
     return {"team": team, "key": key, "name": name, "role": role, "agent": f"{team}-{key}",
             "cwd": f"/t/{team}/{key}", "sid": f"sid-{key}", "model": "claude-opus-5-5", "effort": "high",
@@ -93,7 +94,7 @@ def render_session(team, key, name, role, status="working", since=NOW - 600, fla
             "cost": {"session_usd": 3.2, "seat_today_usd": 10.1, "seat_today_partial": False},
             "mail": {"waiting": held, "held": held, "delivered_today": 4,
                      "oldest_waiting_s": 300 if held else None},
-            "draft_since": None, "api_error": None, "idle_exit_in_s": None,
+            "draft_since": None, "prompt_first_seen": None, "prompt_since": None, "api_error": None, "idle_exit_in_s": None,
             "recent": {"tools": [{"name": "Bash", "summary": "pytest -q"}], "messages": []},
             "agents": list(agents), "flags": {**base, **(flags or {})}, **fields}
 
@@ -261,7 +262,7 @@ def render_snapshot():
     alerts = [{"key": "over_cap:alpha:cap", "kind": "over_cap", "team": "alpha", "session": None,
                "text": "alpha has 3 lanes awake over its cap of 2", "since": NOW - 60},
               {"key": "blocked:alpha:Coord-a", "kind": "blocked", "team": "alpha", "session": "Coord-a",
-               "text": "Coord-a blocked for 3 min: a dialog is waiting on its screen, answer it or tell Bob, now",
+               "text": "Coord-a blocked 3m00s",
                "since": NOW - 180}]
     return {"version": 1, "at": NOW, "took_s": 0.1, "errors": [], "volume": {"free_gb": 300.0},
             "teams": [alpha, beta, gamma], "builds": builds, "alerts": alerts}
@@ -287,13 +288,14 @@ def stress_session(n):
               "context": {"used_pct": 100.0, "window": 1000000, "compactions": 123, "compactions_partial": True}}
     if n == 1:
         flags = {"waiting_on_finished_child": True, "blocked": True, "blocked_for_s": DAY_S, "held": True,
-                 "typing": True, "api_error": True}
+                 "permission_prompt": True, "permission_prompt_for_s": DAY_S, "typing": True, "api_error": True}
         mail = {"waiting": 123, "held": 123, "delivered_today": 123, "oldest_waiting_s": DAY_S}
         tools = [{"name": f"Tool{i}", "summary": f"summary of the tool call number {i}"} for i in range(5)]
         msgs = [{"dir": "in" if i % 2 else "out", "ts": NOW - 60 * i, "peer": stress_name(2), "kind": "REQUEST",
                  "text": f"message number {i} of the detail"} for i in range(5)]
-        fields.update(status="blocked", role="designer", effort="xhigh", draft_since=NOW - 20, api_error="overloaded",
-                      idle_exit_in_s=DAY_S, recent={"tools": tools, "messages": msgs})
+        fields.update(status="blocked", role="designer", effort="xhigh", draft_since=NOW - 20,
+                      prompt_since=NOW - DAY_S, api_error="overloaded", idle_exit_in_s=DAY_S,
+                      recent={"tools": tools, "messages": msgs})
     elif n == 2:
         flags = {"blocked": True, "blocked_for_s": DAY_S}
         fields["status"] = "blocked"
@@ -309,15 +311,18 @@ def stress_session(n):
     elif n == 6:
         flags = {}
         mail = {"waiting": 123, "held": 0, "delivered_today": 123, "oldest_waiting_s": DAY_S}
-    else:
+    elif n == 7:
         flags = {}
         fields.update(status="idle", idle_exit_in_s=DAY_S)
+    else:
+        flags = {"permission_prompt": True, "permission_prompt_for_s": DAY_S}
+        fields.update(status="working", prompt_since=NOW - DAY_S)
     role = fields.pop("role", "lane")
     return render_session(STRESS_TEAM, f"s{n}", name, role, flags=flags, mail=mail, **fields)
 
 
 def stress_snapshot():
-    """The worst case the screen must survive: stress-team-name (up, loop 23h59m) with one session per badge
+    """The worst case the screen must survive: stress-team-name (up, loop 23h59m) with eight sessions, one per badge
     (Lane01 has every flag, held mail, and 5 tools and 5 messages of detail), second-team-long (up) with 20 sessions
     to scroll, two teams not up with 3-digit mail; a running job whose pid is gone,
     12 queued jobs at 2-digit positions with holds, waits of 123 at 23h59m; 123 alerts and 123 source errors."""
@@ -331,9 +336,9 @@ def stress_snapshot():
                 "by_target": {}}
     worktree = "/t/stress/worktree-with-a-very-long-name"
     stress = {"name": STRESS_TEAM, "manifest": "/m/s.toml", "home": "/t/stress/team", "root": "/t/stress",
-              "state": "up", "heartbeat_age_s": DAY_S, "cap": 123, "running": 7, "lanes_running": 12,
+              "state": "up", "heartbeat_age_s": DAY_S, "cap": 123, "running": 8, "lanes_running": 12,
               "mail_waiting": 123, "msgs_last_hour": 123, "messages": messages,
-              "sessions": [stress_session(n) for n in range(1, 8)]}
+              "sessions": [stress_session(n) for n in range(1, 9)]}
     second = {"name": STRESS_TEAM2, "manifest": "/m/s2.toml", "home": "/t/second/team", "root": "/t/second",
               "state": "up", "heartbeat_age_s": 5, "cap": 4, "running": 20, "lanes_running": 2, "mail_waiting": 0,
               "msgs_last_hour": 3, "messages": render_messages(),

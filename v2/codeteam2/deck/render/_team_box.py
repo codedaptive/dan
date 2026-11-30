@@ -20,6 +20,7 @@ from ._mail_counts import _mail_counts
 from ._mapping import _mapping
 from ._num import _num
 from ._pad import _pad
+from ._prompt_dur import _prompt_dur
 from ._pulse import _pulse
 from ._state import _state
 from ._tag import _tag
@@ -44,11 +45,16 @@ def _waiting_badge(mail):
     return []
 
 
-def _badge(s):
-    """The first badge that applies, with its leading gap; ` child done ` is drawn as a chip."""
+def _badge(s, now):
+    """The first badge that applies, with its leading gap; ` child done ` is drawn as a chip. A permission prompt is
+    the short ` prompt <dur>` (at most 14 cells for any wait under 100 days, e.g. ` prompt 23h59m`), so it shows
+    whole at every width test_deck_fit.py checks (80 to 240 columns). It comes before blocked, since herdr shows a
+    permission dialog as blocked."""
     f, m = s.get("flags") or {}, s.get("mail") or {}
     if f.get("waiting_on_finished_child"):
         return _c(" child done ", "salmon bold")
+    if s.get("prompt_since") is not None or s.get("prompt_first_seen") is not None or f.get("permission_prompt"):
+        return _c(f" prompt {_prompt_dur(s, f, now)}", "amber")
     if f.get("blocked") or (s.get("herdr") or {}).get("status") == "blocked":
         return _c(" blocked", "salmon bold")
     if f.get("held") or m.get("held"):
@@ -108,7 +114,7 @@ def _team_box(t, now, current, width, motion, flash):
         rows.append(_c("24h ?", "amber"))
     if isinstance(t.get("landing"), dict):
         rows.append(_landing_line(t["landing"], width - 4))
-    badges = [_badge(s) for s in ss]
+    badges = [_badge(s, now) for s in ss]
     # One name column per box keeps the ages aligned; it narrows so the widest badge shows whole.
     widest = max(map(_len, badges), default=0)
     name_width = max(NAME_FLOOR + 1, min(NAME_COLUMN, width - 4 - SESSION_FIXED - widest))

@@ -140,6 +140,8 @@
             "blocked": false,
             "blocked_for_s": null,
             "held": false,
+            "permission_prompt": false,
+            "permission_prompt_for_s": null,
             "typing": false,
             "waiting_on_finished_child": false
           },
@@ -159,6 +161,8 @@
           },
           "model": null,
           "name": "Coord-a",
+          "prompt_first_seen": null,
+          "prompt_since": null,
           "recent": {
             "messages": [
               {

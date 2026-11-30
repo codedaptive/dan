@@ -28,7 +28,8 @@ class ModelTests(unittest.TestCase):
                 "cwd": "/t/wt-s", "sid": f"sid-{key}", "herdr": {"status": status, "since": since},
                 "transcript_state": transcript, "transcript_mtime": NOW - 60,
                 "mail": {"waiting": held, "held": held, "delivered_today": 0, "oldest_waiting_s": None},
-                "agents": [], "draft_since": None, "api_error": None, "recent": {"tools": [], "messages": []}}
+                "agents": [], "draft_since": None, "prompt_first_seen": None, "prompt_since": None, "api_error": None,
+                "recent": {"tools": [], "messages": []}}
         sess.update(extra)
         return sess
 
@@ -57,6 +58,16 @@ class ModelTests(unittest.TestCase):
             ("working", {"status": "working"}, {"blocked": False, "blocked_for_s": None}),
             ("held mail", {"held": 2}, {"held": True}),
             ("no held mail", {"held": 0}, {"held": False}),
+            ("permission prompt 12m", {"prompt_since": NOW - 720},
+             {"permission_prompt": True, "permission_prompt_for_s": 720, "typing": False}),
+            ("first sighting before no clock", {"prompt_first_seen": NOW - 900, "prompt_since": NOW - 60},
+             {"permission_prompt": True, "permission_prompt_for_s": 900}),
+            ("first sighting only", {"prompt_first_seen": NOW - 900},
+             {"permission_prompt": True, "permission_prompt_for_s": 900}),
+            ("no permission prompt", {"prompt_since": None},
+             {"permission_prompt": False, "permission_prompt_for_s": None}),
+            ("draft only", {"draft_since": NOW - 20},
+             {"typing": True, "permission_prompt": False, "permission_prompt_for_s": None}),
         ]
         for case, sess, expected in rows:
             with self.subTest(case):
@@ -106,7 +117,7 @@ class ModelTests(unittest.TestCase):
                 "working", transcript="in-turn", transcript_mtime=NOW - 600, agents=[child])])]),
              {}, "child_finished", False, None),
             ("blocked 150 s", self._snap([self._team([self._sess("blocked", since=NOW - 150)])]), {}, "blocked",
-             True, None),
+             True, "Coord-a blocked 2m30s"),
             ("blocked 60 s", self._snap([self._team([self._sess("blocked", since=NOW - 60)])]), {}, "blocked", False, None),
             ("held mail", self._snap([self._team([self._sess(held=2)])]), {}, "held", True, None),
             ("no held mail", self._snap([self._team([self._sess(held=0)])]), {}, "held", False, None),
