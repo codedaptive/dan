@@ -19,7 +19,8 @@ walls being a git worktree under ~/devlop or ~/dev_docs (check_package_manager.p
 what it recognises; its accepted
 limits (`cd $VAR`, the words xargs reads from stdin, find's `{}` and similar forms it cannot resolve, interpreter writes (awk among them), git aliases, exclude pathspecs, git
 merge, git add, a branch switch by git switch or checkout <branch>) are listed in orc_package_refusal.py. Sessions codeteam did not start pass straight through. Orchestrator, designer and guard sessions
-get the context and stop hooks (staff_session); the designer and guard sessions get, in pretool, the
+get the context, stop and start hooks (staff_session; start shows the orchestrator and designer the
+product's charter after a compaction); the designer and guard sessions get, in pretool, the
 package-manager and du/df checks and the ccjin receipt refusal alone (mode_packages.py). A lane on a zone (not ".") gets
 everything below. A whole-repo lane (zone ".") with other lanes' folders to respect
 (a walled lane) may run and build anything; its edits and shell writes are walled, it
@@ -119,7 +120,8 @@ event (argv[1]):
             is a command that runs one (runs_push), not text that names it. A Write,
             Edit or MultiEdit of the lane's ledger/memory/pending-moot.md after the push counts
             as filed (the pair parked while moot does not answer).
-  start     SessionStart (startup, resume, compact). The zone brief.
+  start     SessionStart (startup, resume, compact). The zone brief for a lane; for the
+            orchestrator and designer after a compaction, the product's charter.
   subagent  SubagentStart. The zone rule for every agent the lane starts.
 
 Which paths a lane may edit (its zone, `owns`, other lanes' areas, the manifest's

@@ -20,7 +20,7 @@ ignored (walls come only from the manifest's `owns`, Orc #14213).
 - `Walls(lane, zone, owns, lanes, zone_docs, orchestrator_owns=())`: a frozen dataclass of one lane's facts. `lanes` is team.json's
   `"lanes"` as is (an entry may lack `owns` or `path`; one that is not a dict is skipped); `zone_docs` is
   `zone/zone-docs.json` (keys starting `_` are comments); `orchestrator_owns` (a tuple, the last field, default `()`, so an existing
-  `Walls(...)` construction keeps working) is the manifest's list of paths the orchestrator owns (settled S-8). Methods: `others()` is `[(lane, path or glob)]` that
+  `Walls(...)` construction keeps working) is the manifest's list of paths the orchestrator owns (settled S-8); the manifest's top-level `charter` key (read by `share/claude-hooks/zone_guard/charter.py`, not a `Walls` field) is a file path whose text `mode_start.py` shows again to the orchestrator and the designer on a compact start, and unset, empty, unreadable or missing prints nothing. Methods: `others()` is `[(lane, path or glob)]` that
   other lanes own (their zone folder, unless it is `""` or `"."`, and their `owns`); `walled()` is true for a
   whole-repo lane (zone `"."`) when `others()` is not empty; `orchestrator_owned(rel)` is true when `rel` matches an entry of
   `orchestrator_owns` the way `owns` matches (the folder and what is under it, an exact file, or a glob), or matches one with

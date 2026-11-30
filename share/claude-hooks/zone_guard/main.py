@@ -28,7 +28,7 @@ def main():
     watched = (active() or (walls() and mode in ("pretool", "subagent"))
                or ((orc_only() or ORC_ZONE) and mode == "pretool")
                or (lane_session() and mode in ("context", "stop", "start"))
-               or (staff_session() and mode in ("context", "stop")))
+               or (staff_session() and mode in ("context", "stop", "start")))
     packages_only = not watched and mode == "pretool" and (staff_session() or lane_session())
     if not (watched or packages_only):
         return
