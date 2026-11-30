@@ -11,7 +11,7 @@ export function sessionRow(t, s, now, current, lit, motion) {
   const pct = fmt.num((s.context || {}).used_pct);
   const heat = fmt.ctxColour(pct);
   const name = s.name || s.key || "?";
-  const tag = badge(s);
+  const tag = badge(s, now);
   const pulse = motion && word === "working" ? "pulse" : "";
   const classes = ["srow", current ? "current" : "", lit && motion ? "flash" : ""].filter(Boolean).join(" ");
   return `<div class="${classes}" data-id="${h.esc(`${t.name}/${s.key}`)}" title="${h.esc(`${name} · ${word} ${age}`)}">`

@@ -9,7 +9,7 @@ import unittest
 
 from conftest import integration_only
 
-from deck_support import (BASE_UI, JS, NODE, Elements, call_js, classes, needs_node, render_agent,
+from deck_support import (BASE_UI, JS, NODE, NOW, Elements, call_js, classes, needs_node, render_agent,
                           snapshot)
 
 # Box-drawing and block characters the terminal draws with; the page draws bars and boxes with CSS or SVG.
@@ -97,7 +97,7 @@ class RenderDeckTests(DeckCase):
                            "held 2", "queued 2", "bcast 1", "from Orc-Alpha 5 Coord-a 3", "to Coord-a 4"), ()),
             ("disk", None, ("DISK", "300GiB free"), (), ["300GiB free"]),
             ("alerts", None, ("ALERTS", "newest first", "14:59", "alpha has 3 lanes awake over its cap of 2", "14:57",
-                              "Coord-a blocked for 3 min"), ()),
+                              "Coord-a blocked 3m00s"), ()),
             ("keys", None, ("j k move", "expand", "a all agents", "t team agents", "f team filter"), ()),
         ]
         for name, row, facts, markup, *body_rows in rows:
@@ -131,13 +131,51 @@ class RenderDeckTests(DeckCase):
                 if bar:
                     self.assertRegex(el["markup"], bar)
 
+        for case, target, flag, blocked, expected in (
+                ("badge with flag duration", "badge", True, False, "prompt 11m"),
+                ("badge with record duration", "badge", False, False, "prompt 12m"),
+                ("focus with flag duration", "focus", True, False, "permission prompt 11m"),
+                ("focus with record duration", "focus", False, False, "permission prompt 12m"),
+                ("badge first sighting before no clock", "badge", False, False, "prompt 15m"),
+                ("focus first sighting before no clock", "focus", False, False, "permission prompt 15m"),
+                ("badge first sighting only", "badge", False, False, "prompt 15m"),
+                ("focus first sighting only", "focus", False, False, "permission prompt 15m"),
+                ("badge prompt before blocked", "badge", True, True, "prompt 12m"),
+                ("focus prompt before blocked", "focus", True, True, "permission prompt 12m")):
+            with self.subTest(case):
+                snap = snapshot()
+                session = snap["teams"][0]["sessions"][1 if blocked else 2]
+                session["prompt_since"] = NOW - 720
+                if "first sighting" in case:
+                    session["prompt_first_seen"] = NOW - 900
+                    session["prompt_since"] = None if "only" in case else NOW - 60
+                session["flags"].pop("permission_prompt", None)
+                session["flags"].pop("permission_prompt_for_s", None)
+                if flag:
+                    session["flags"].update(permission_prompt=True, permission_prompt_for_s=720 if blocked else 700)
+                _, els = self.render(snap, cursor=1 if blocked else 2)
+                if target == "badge":
+                    row = self.session(els, "alpha/a" if blocked else "alpha/b")
+                    badges = [x for x in self.inside(els, row) if "badge" in classes(x)]
+                    self.assertEqual([(x["text"], "c-amber" in classes(x)) for x in badges],
+                                     [(expected, True)])
+                    self.assertNotIn("permission", row["text"])
+                    self.assertNotIn("typing", row["text"])
+                    self.assertNotIn("blocked", " ".join(x["text"] for x in badges))
+                else:
+                    row = self.row_with(els, self.panel(els, "focus"), "flags")
+                    spans = sorted((x for x in self.inside(els, row) if x["tag"] == "span"),
+                                   key=lambda x: x["start"])
+                    self.assertEqual([(x["text"], "c-amber" in classes(x)) for x in spans[1:3]],
+                                     [(expected, True), ("blocked 3m", False) if blocked else ("typing", True)])
+
     def test_builds_strip_is_three_running_then_three_queued(self):
         strip = re.search(r'<span class="strip">(.*?)</span>', self.panel(self.els, "builds")["markup"])
         self.assertEqual(re.findall(r'<i class="bg-(\w+)', strip.group(1)), ["green"] * 3 + ["faint"] * 3)
 
     def test_alerts_newest_first(self):
         text = self.panel(self.els, "alerts")["text"]
-        self.assertLess(text.index("over its cap of 2"), text.index("Coord-a blocked for 3 min"))
+        self.assertLess(text.index("over its cap of 2"), text.index("Coord-a blocked 3m00s"))
 
     def test_no_terminal_box_or_block_characters(self):
         self.assertEqual([c for c in TERMINAL_GLYPHS if c in self.markup], [])

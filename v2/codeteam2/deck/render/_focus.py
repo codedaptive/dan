@@ -13,6 +13,7 @@ from ._header import ROLE
 from ._mail import _mail
 from ._more import _more
 from ._num import _num
+from ._prompt_dur import _prompt_dur
 from ._pulse import _pulse
 from ._state import _state
 from ._tag import _tag
@@ -21,11 +22,13 @@ from ._usd import _usd
 from ._wrap import _wrap
 
 
-def _flags(s):
+def _flags(s, now):
     f = s.get("flags") or {}
     parts = []
     if f.get("waiting_on_finished_child"):
         parts.append(_c("child done", "salmon bold"))
+    if s.get("prompt_since") is not None or s.get("prompt_first_seen") is not None or f.get("permission_prompt"):
+        parts.append(_c(f"permission prompt {_prompt_dur(s, f, now)}", "amber"))
     if f.get("blocked") or (s.get("herdr") or {}).get("status") == "blocked":
         parts.append(_c(f"blocked {_dur(f.get('blocked_for_s'))}", "salmon bold"))
     if s.get("draft_since") is not None or f.get("typing"):
@@ -101,7 +104,7 @@ def _focus(s, t, now, width, expanded, room, motion):
     effort = s.get("effort") or "?"
     level = {"low": 1, "medium": 2, "high": 3, "xhigh": 4, "max": 5}.get(effort, 0)
     cost = s.get("cost") or {}
-    flags = _flags(s)
+    flags = _flags(s, now)
     rows = [_fit([(_c("effort ", "dim") + _c("▮" * level, "coral") + _c("▯" * (5 - level), "faint")
                    + _c(f" {effort}", "coral bold") + _c("   role ", "dim")
                    + _c(s.get("role") or "?", ROLE.get(s.get("role"), "dim")), 0),

@@ -144,7 +144,7 @@ In `sessions`, one for each session herdr shows, or that ended within the last h
   `{warm, hit_ratio, expires_in_s}`, `cost` `{session_usd, seat_today_usd, seat_today_partial}`: all five are None
   when the session has no status-line record.
 - `mail`: `{waiting, held, delivered_today, oldest_waiting_s, broadcasts, oldest_mail_s}` (`waiting`, `held`, `broadcasts` and the oldest ages leave out ride-along mail), None when the team has no messages.db.
-- `draft_since`, `api_error`, `idle_exit_in_s` (None unless herdr shows the session idle or done and the loop will end it).
+- `draft_since`, `prompt_first_seen` (epoch seconds when the loop first saw the permission question in the session's pane; Nos and retries do not restart it; None when there is none), `prompt_since` (the loop's 2-minute No clock, from state.json; None when there is none), `api_error`, `idle_exit_in_s` (None unless herdr shows the session idle or done and the loop will end it).
 - `recent`: `{"tools", "trace", "messages"}`: up to 5 `{name, summary}` tool calls, up to 12 tool names, oldest first, and up
   to 5 `{ts, dir, peer, kind, text}` messages (`dir` is `in` or `out`).
 - `turns`: up to 12 entries, oldest first, each the turn's output tokens, or `{"compacted": true}` where a compaction fell;
@@ -152,8 +152,13 @@ In `sessions`, one for each session herdr shows, or that ended within the last h
 - `agents`: the session's subagents written within 6 hours, each `{id, type, description, depth, parent, finished,
   worktree, started, last_write, last_state, tokens}`. `last_state` is `"ended"`, `"in-turn"` or `"?"` (always `"?"` for a finished
   agent).
-- `flags` (added by `model.derive`): `{between_turns, blocked, blocked_for_s, held, typing, api_error,
-  waiting_on_finished_child}`. Each agent has `flags` too: `{stalled, waiting_on_finished_child, orphan}`.
+- `flags` (added by `model.derive`): `{between_turns, blocked, blocked_for_s, held, permission_prompt,
+  permission_prompt_for_s, typing, api_error, waiting_on_finished_child}`. Each agent has `flags` too: `{stalled,
+  waiting_on_finished_child, orphan}`. `permission_prompt` is true when the row's `prompt_first_seen` or `prompt_since` is set;
+  `permission_prompt_for_s` is now − `prompt_first_seen`, else now − `prompt_since` (a record from before the loop wrote `prompt_first_seen`), else None. A session at a permission question shows the prompt
+  ahead of blocked, since herdr reports a permission dialog as `blocked`. The team-box row badge is the first that
+  applies of: child done, ` prompt <dur>` (amber), blocked, held, typing, api error, mail, exit. The focus box lists,
+  in order: child done, `permission prompt <dur>` (amber), blocked, typing, api error, exit.
 
 ### builds
 

@@ -8,12 +8,12 @@ from deck_support import (BUDGET_WIDTHS, NOW, RenderCase, STRESS_HOLDS, STRESS_T
 
 
 DAY = "23h59m"
-# One session per badge, first-that-applies order; Lane01 has every flag set. Names are 20 cells, distinct in their
+# One session per badge; Lane01 has every flag set. Names are 20 cells, distinct in their
 # first 11 (what a name column at its floor of 12 keeps before the `…`).
 STRESS_BADGES = {1: "child done", 2: "blocked", 3: "held 123", 4: "typing", 5: "api error", 6: f"✉123 {DAY}",
-                 7: f"exit {DAY}"}
+                 7: f"exit {DAY}", 8: f"prompt {DAY}"}
 STRESS_STATE = {1: "■ blocked", 2: "■ blocked", 3: "● working", 4: "● working", 5: "○ idle", 6: "● working",
-                7: "○ idle"}
+                7: "○ idle", 8: "● working"}
 
 
 class RenderBudgetTests(RenderCase):

@@ -86,6 +86,7 @@ def _session_row(ctx, team_ctx, s, rec, status, since):
             "cwd": str(s.cwd), "worktree": root, "sid": sid, "herdr": {"status": status, "since": since},
             "transcript_state": info["state"] if info else "?", "transcript_mtime": info["mtime"] if info else None,
             **_metric_cells(src, ctx.now), "mail": mail, "draft_since": rec.get("draft_since"),
+            "prompt_since": rec.get("prompt_since"), "prompt_first_seen": rec.get("prompt_first_seen"),
             "api_error": rec.get("api_error"),
             "idle_exit_in_s": _idle_exit(team_ctx, s.key, status, since, mail, ctx.now),
             "recent": {"tools": info["tools"] if info else [], "trace": info["trace"] if info else [],

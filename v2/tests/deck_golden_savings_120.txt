@@ -43,6 +43,6 @@
                                                                    ╰───────────────────────────────────────────────────╯
 ╭─ ALERTS ────────────────────────────────────────────────────────────────────────────────────────────── newest first ─╮
 │ ▲ 14:59 alpha      alpha has 3 lanes awake over its cap of 2                                                         │
-│ ▲ 14:57 alpha      Coord-a blocked for 3 min: a dialog is waiting on its screen, answer it or tell Bob, now          │
+│ ▲ 14:57 alpha      Coord-a blocked 3m00s                                                                             │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
                                 ↑↓ j k move   ⏎ expand   a all agents   t team   q quit                                 

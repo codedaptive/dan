@@ -214,12 +214,17 @@ class CacheRefreshTests(CacheRefreshCase):
         self.assertEqual(before["herdr"]["since"], NOW - 600)
         self.assertFalse(before["flags"]["typing"])
         self.state.write_text(json.dumps(
-            {"a": {"status": "working", "state_since": NOW + 1, "sid": "sid-a", "draft_since": NOW + 1}}))
+            {"a": {"status": "working", "state_since": NOW + 1, "sid": "sid-a", "draft_since": NOW + 1,
+                   "prompt_first_seen": NOW - 900, "prompt_since": NOW - 720}}))
         self.touch(self.state, NOW + 2)
         after = self.row(self.refresh(NOW + 2))
         self.assertEqual(after["herdr"]["since"], NOW + 1)
         self.assertEqual(after["draft_since"], NOW + 1)
         self.assertTrue(after["flags"]["typing"])
+        self.assertEqual(after.get("prompt_since"), NOW - 720)
+        self.assertEqual(after.get("prompt_first_seen"), NOW - 900)
+        self.assertEqual((after["flags"].get("permission_prompt"), after["flags"].get("permission_prompt_for_s")),
+                         (True, 902))
 
     def test_a_message_marked_held_shows_in_the_session_mail_by_the_next_5_second_refresh(self):
         mid = self.store.add("general", "Orc-Tessa", "REQUEST", "Coord-a", "a", "check the dialog")
