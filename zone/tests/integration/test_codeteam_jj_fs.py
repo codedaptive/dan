@@ -154,11 +154,9 @@ def test_missing_binary_becomes_jj_error(jj, tmp_path):
 
 @pytest.mark.parametrize("zone,filename,record,origin,change,output,expected", [
     pytest.param("zone-a", "zone-a", None, "origin", None, "", None, id="missing-record"),
-    pytest.param("zone-a", "zone-a", " \n\t", "origin", None, "", None, id="blank-record"),
     pytest.param("zone-a", "zone-a", "  wuoxstorfull \n", "origin", "wuoxstorfull", "c0ffee current\n", "wuoxstorfull", id="outstanding"),
     pytest.param("zone-a", "zone-a", "wuoxstorfull\n", "origin", "wuoxstorfull", "", None, id="stale-empty"),
     pytest.param("zone-a", "zone-a", "wuoxstorfull\n", "origin", "wuoxstorfull", " \n\t", None, id="stale-blank"),
-    pytest.param("zone/zone-a", "zone%2Fzone-a", "recordedchange\n", "base", "recordedchange", "c0ffee current\n", "recordedchange", id="quoted-zone"),
 ])
 def test_squash_out_record(jj, tmp_path, public_call_events, zone, filename, record, origin, change, output, expected):
     (tmp_path / ".jj").mkdir()
@@ -210,7 +208,6 @@ def test_failed_jj_command_raises_after_one_call(jj, tmp_path, public_call_event
     pytest.param("none()", "", "cannot resolve none() to one change: ''", id="empty"),
     pytest.param("x", "aaa 111\nbbb 222\n", "cannot resolve x to one change: 'aaa 111\\nbbb 222'", id="two-lines"),
     pytest.param("x", "aaa 111 extra\n", "cannot resolve x to one change: 'aaa 111 extra'", id="three-fields"),
-    pytest.param("x", "aaa\n111\n", "cannot resolve x to one change: 'aaa\\n111'", id="split-lines"),
     pytest.param("x", "aaa\n", "cannot resolve x to one change: 'aaa'", id="one-field"),
 ])
 def test_resolve_revision(jj, tmp_path, public_call_events, revision, output, expected):

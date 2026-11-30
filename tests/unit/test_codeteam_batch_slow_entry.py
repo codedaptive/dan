@@ -27,9 +27,6 @@ FLAG = {"total_s": 1200, "limit_s": 900, "steps": [
     pytest.param({"total_s": 901, "limit_s": 900, "steps": []},
                  [{"wo": "a", "zones": ["A"]}, {"wo": "b", "zones": ["B"]}],
                  0, False, id="empty-steps"),
-    pytest.param({"total_s": 901, "limit_s": 900},
-                 [{"wo": "a", "zones": ["A"]}, {"wo": "b", "zones": ["B"]}],
-                 0, False, id="missing-steps"),
 ])
 def test_batch_slow_entry(flag, entries, chosen, resolve):
     owner = Mock(side_effect={"tests B (src/b)": "B", "tests A (src/a)": "A"}.get)

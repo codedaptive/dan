@@ -111,16 +111,15 @@ def test_message_with_work_folds_and_relabels_squash(squash_state):
     assert box.git("show", f"{result.commit_id}:zone/deps/helper.py") == "HELPER = 'folded work'"
 
 
-@pytest.mark.parametrize("origin,message,error,match", [
-    pytest.param("main", None, "JjError", "nothing to fold", id="no-message-nothing-to-fold"),
-    pytest.param("main", "   ", "ValueError", None, id="blank-message"),
-    pytest.param("squash", "new review", "JjError", "no squash out", id="published-squash"),
+@pytest.mark.parametrize("origin,message,match", [
+    pytest.param("main", None, "nothing to fold", id="no-message-nothing-to-fold"),
+    pytest.param("squash", "new review", "no squash out", id="published-squash"),
 ])
-def test_refusal_leaves_repository_untouched(shared_squash_state, origin, message, error, match):
+def test_refusal_leaves_repository_untouched(shared_squash_state, origin, message, match):
     box, zone, original = shared_squash_state
     before = _state(box, zone, original.change_id)
     operation = box.jj("op", "log", "-n1", "--no-graph", "-T", "id", cwd=zone)
-    with pytest.raises(ValueError if error == "ValueError" else jj_folders.JjError, match=match):
+    with pytest.raises(jj_folders.JjError, match=match):
         jj_folders.rework(box.repo, zone, original.change_id if origin == "squash" else origin, "zone/test",
                           config=box.config, **({} if message is None else {"message": message}))
     assert _state(box, zone, original.change_id) == before

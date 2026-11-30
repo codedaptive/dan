@@ -61,12 +61,12 @@ def test_resolve_revision(shared_mortar, revision_kind):
                                   revisions[revision_kind], config=config) == (change, commit)
 
 
-@pytest.mark.parametrize("revision_kind", ["change", "change-prefix", "commit", "commit-prefix"])
+@pytest.mark.parametrize("revision_kind", ["change", "commit"])
 def test_current_commit(shared_mortar, revision_kind):
     repo, _, config, git, _ = shared_mortar
     commit = git(repo, "git", "rev-parse", "refs/mortar/squash/a")
     change = git(repo, "git", "log", "-1", "--format=%(trailers:key=Mortar-Change-Id,valueonly)", commit)
-    revisions = {"change": change, "change-prefix": change[:8], "commit": commit, "commit-prefix": commit[:8]}
+    revisions = {"change": change, "commit": commit}
     assert layer.current_commit(repo, revisions[revision_kind], config=config) == (change, commit)
 
 

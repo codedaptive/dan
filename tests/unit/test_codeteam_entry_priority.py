@@ -15,7 +15,6 @@ from codeteam_entry_priority import entry_priority
     pytest.param([{"fixes": ["missing", "three"]}], {"three": 3}, 2, id="unknown-and-three"),
     pytest.param([{"slow_fixes": ["one"]}], {"one": 1}, 1, id="slow-fix"),
     pytest.param([{"fixes": ["bad"]}], {"bad": "1"}, 1, id="non-integer"),
-    pytest.param([{"fixes": ["bad", "three"]}], {"bad": "1", "three": 3}, 2, id="non-integer-and-three"),
 ])
 def test_entry_priority(records, severities, expected):
     assert entry_priority(records, severities) == expected

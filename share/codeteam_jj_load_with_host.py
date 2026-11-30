@@ -1,6 +1,8 @@
 """codeteam_jj_load_with_host: load a Python file by path with a module-level `host` that is a live view of a caller's namespace,
 so codeteam_jj can move code into a sibling file that still reads codeteam_jj's names."""
 
+from __future__ import annotations
+
 import importlib.util
 from pathlib import Path
 import types

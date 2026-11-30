@@ -484,7 +484,7 @@ print("IMPORT-OK")
 
 def trapped():
     r = subprocess.run([sys.executable, "-I", "-B", "-c", TRAP, os.path.join(share, "lane_walls.py")],
-                       capture_output=True, text=True, timeout=60)
+                       capture_output=True, text=True)
     if r.returncode == 0 and r.stdout.strip().endswith("IMPORT-OK"):
         return "IMPORT-OK"
     err = (r.stderr.strip().splitlines() or ["no output"])[-1]

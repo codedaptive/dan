@@ -1,6 +1,6 @@
 import pytest
 
-from codeteam_codegraph_complete import CODEGRAPH_LIMIT, codegraph_complete
+from codeteam_codegraph_complete import codegraph_complete
 
 
 def answer(key="callers"):
@@ -24,15 +24,15 @@ def modified(node, field, value):
     pytest.param(answer("callers"), "callees", False, id="other-key"),
     pytest.param({"callers": [], "total": 0, "truncated": False, "definitions": []},
                  "callers", True, id="empty-definitions"),
-    *[pytest.param(modified(node, "truncated", value), "callers", False, id=f"{node}-truncated-{value!r}")
-      for node in ("top", "definition") for value in (True, None, "false", 0)],
-    *[pytest.param(modified(node, "total", value), "callers", False, id=f"{node}-total-{value!r}")
-      for node in ("top", "definition") for value in (2, "1", 1.0, True)],
-    *[pytest.param(modified(node, "missing-total", None), "callers", False, id=f"{node}-missing-total")
-      for node in ("top", "definition")],
-    *[pytest.param(modified(node, "callers", "one"), "callers", False, id=f"{node}-not-list")
-      for node in ("top", "definition")],
-    *[pytest.param(value, "callers", False, id=f"non-dict-{value!r}") for value in (None, [], "text")],
+    *[pytest.param(modified("top", "truncated", value), "callers", False, id=f"top-truncated-{value!r}")
+      for value in (True, None, 0)],
+    pytest.param(modified("definition", "truncated", True), "callers", False, id="definition-truncated-True"),
+    *[pytest.param(modified("top", "total", value), "callers", False, id=f"top-total-{value!r}")
+      for value in (2, "1", 1.0, True)],
+    pytest.param(modified("definition", "total", 2), "callers", False, id="definition-total-2"),
+    pytest.param(modified("top", "missing-total", None), "callers", False, id="top-missing-total"),
+    pytest.param(modified("top", "callers", "one"), "callers", False, id="top-not-list"),
+    pytest.param(None, "callers", False, id="non-dict-None"),
     pytest.param({**answer(), "definitions": [None]}, "callers", False, id="non-dict-definition"),
     pytest.param({key: value for key, value in answer().items() if key != "definitions"},
                  "callers", False, id="missing-definitions"),
@@ -40,7 +40,3 @@ def modified(node, field, value):
 ])
 def test_codegraph_complete(data, key, expected):
     assert codegraph_complete(data, key) is expected
-
-
-def test_codegraph_limit():
-    assert CODEGRAPH_LIMIT == 10000

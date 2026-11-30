@@ -1,5 +1,7 @@
 """_process_table: every live process's parent and CPU seconds from ps, for codeteam_hang._process_table."""
 
+from __future__ import annotations
+
 host: object  # a live view of share/codeteam_hang.py's namespace, set before this file runs by codeteam_jj_load_with_host on codeteam_hang's behalf
 
 

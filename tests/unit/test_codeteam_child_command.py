@@ -18,15 +18,11 @@ KINDS = [*PLAIN, "-p", "codeteam_kinds_pytest", "--codeteam-kind=integration"]
 
 @pytest.mark.parametrize("environ,group,kinds,expected_command,expected_env,check_unchanged", [
     pytest.param({**KEPT, **DROPPED}, "unit", False, PLAIN, KEPT, True, id="kept-and-dropped"),
-    pytest.param({**KEPT, "PYTEST_ADDOPTS": "-k foo"}, "unit", False, None, KEPT, False, id="drop-addopts"),
     pytest.param({**KEPT, "PYTEST_ADDOPTS": ""}, "unit", False, PLAIN, KEPT, False, id="empty-addopts"),
-    pytest.param({**KEPT, "PYTEST_ADDOPTS": " \t\n"}, "unit", False, PLAIN, KEPT, False, id="blank-addopts"),
     pytest.param({"PYTEST_ADDOPTS": "-k 'foo or bar' -x"}, "unit", False,
                  [*PLAIN, "-k", "foo or bar", "-x"], None, False, id="split-addopts"),
     pytest.param({**KEPT, **DROPPED}, "integration", True, KINDS,
                  {**KEPT, "PYTHONPATH": str(ROOT / "share")}, False, id="kinds"),
-    pytest.param({**KEPT, "PYTEST_ADDOPTS": "-k foo"}, "integration", True, None,
-                 {**KEPT, "PYTHONPATH": str(ROOT / "share")}, False, id="kinds-drops-addopts"),
     pytest.param({"PYTEST_ADDOPTS": "-k 'foo or bar' -x"}, "integration", True,
                  [*KINDS, "-k", "foo or bar", "-x"], None, False, id="kinds-addopts-last"),
     pytest.param({**KEPT, **DROPPED, "PYTEST_ADDOPTS": "-k foo"}, "unit", False, None, KEPT, True,

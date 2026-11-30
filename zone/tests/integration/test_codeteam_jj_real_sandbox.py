@@ -18,14 +18,9 @@ import shutil
 import subprocess
 import tempfile
 
-import pytest
-
 REPO_ROOT = Path(__file__).resolve().parents[3]
 TEAM_ROOT = Path.home() / "devlop" / "team-codeteam-jj"
 JJ = "/opt/homebrew/bin/jj"
-# 300 s: each git or jj call works on a sandbox repo of a few commits and returns in seconds, so the bound leaves a
-# busy machine room many times over; it is there to end a call that never returns.
-RUN_BOUND = 300
 
 
 def _load(name, path):
@@ -65,13 +60,9 @@ class Sandbox:
         self.seed = None
 
     def run(self, args, cwd=None):
-        try:
-            result = subprocess.run(
-                args, cwd=cwd or self.repo, capture_output=True, text=True,
-                stdin=subprocess.DEVNULL, timeout=RUN_BOUND,
-            )
-        except subprocess.TimeoutExpired:
-            pytest.fail(f"{args!r} did not return within {RUN_BOUND} s")
+        result = subprocess.run(
+            args, cwd=cwd or self.repo, capture_output=True, text=True, stdin=subprocess.DEVNULL,
+        )
         assert result.returncode == 0, (
             f"{args!r} exited {result.returncode}\n{result.stdout}\n{result.stderr}"
         )

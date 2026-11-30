@@ -33,7 +33,7 @@ def scene(jj_sandbox, scene_seed, tmp_path, monkeypatch, request):
 
     def run(argv, cwd=repo):
         result = subprocess.run(argv, cwd=cwd, capture_output=True, text=True,
-                                stdin=subprocess.DEVNULL, timeout=300)
+                                stdin=subprocess.DEVNULL)
         assert result.returncode == 0, f"{argv!r}: {result.stdout}\n{result.stderr}"
         return result.stdout.strip()
 

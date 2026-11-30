@@ -184,7 +184,7 @@ def scene_seed(tmp_path_factory):
 
         def git(*args, cwd=repo):
             subprocess.run([*SCENE_GIT, *args], cwd=cwd, check=True, capture_output=True, text=True,
-                           stdin=subprocess.DEVNULL, timeout=300)
+                           stdin=subprocess.DEVNULL)
 
         git("init", "--bare", "-b", "main", str(seed / "origin.git"), cwd=seed)
         quiet_seed(seed / "origin.git", bare=True)

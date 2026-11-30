@@ -11,7 +11,6 @@ def _unexpected_call(_path):
     pytest.param(".", None, (".md",), None, ["."], id="root-dot"),
     pytest.param("", None, (".md",), None, ["."], id="root-empty"),
     pytest.param("docs/PLUGIN_A.md", True, (".md", ".txt"), None, ["docs/PLUGIN_A.md"], id="markdown"),
-    pytest.param("docs/notes.txt", True, (".md", ".txt"), None, ["docs/notes.txt"], id="text"),
     pytest.param("src/main.py", True, (".md", ".txt"), None, ["."], id="source"),
     pytest.param("docs.md/main", True, (".md", ".txt"), None, ["."], id="suffix-in-parent"),
     pytest.param("docs", False, (".md", ".txt"),

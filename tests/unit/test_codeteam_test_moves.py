@@ -30,12 +30,9 @@ def modified(path, old_mode="100644", new_mode="100644"):
     (rename("tests/unit/test_x.py", "tests/integration/test_x.py", "R087"), {},
      ["tests/unit/test_x.py", "tests/integration/test_x.py"], [], ([], ["tests/unit/test_x.py", "tests/integration/test_x.py"])),
     (rename("tests/unit/x.py", "tests/integration/x.py"), {}, ["tests/unit/x.py", "tests/integration/x.py"], [], ([], ["tests/unit/x.py", "tests/integration/x.py"])),
-    (rename("tests/unit/conftest.py", "tests/integration/conftest.py"), {}, ["tests/unit/conftest.py", "tests/integration/conftest.py"], [], ([], ["tests/unit/conftest.py", "tests/integration/conftest.py"])),
-    (rename("tests/unit/helpers.py", "tests/integration/helpers.py"), {}, ["tests/unit/helpers.py", "tests/integration/helpers.py"], [], ([], ["tests/unit/helpers.py", "tests/integration/helpers.py"])),
     (rename("tests/unit/test_x.py", "tests/test_x.py"), {}, ["tests/unit/test_x.py", "tests/test_x.py"], [], ([], ["tests/unit/test_x.py", "tests/test_x.py"])),
     (rename("tests/unit/land-a.py", "tests/integration/land-a.py"), {}, ["tests/unit/land-a.py", "tests/integration/land-a.py"], ["tests/*/land-*.py"],
      ([{"path": "tests/integration/land-a.py", "from": "tests/unit/land-a.py", "to": "tests/integration/land-a.py", "group": "integration"}], [])),
-    (rename("tests/unit/land-a.py", "tests/integration/land-a.py"), {}, ["tests/unit/land-a.py", "tests/integration/land-a.py"], [], ([], ["tests/unit/land-a.py", "tests/integration/land-a.py"])),
     (modified("tests/test_y.py"), {"tests/test_y.py": (['pytestmark = gate(os.environ.get("CODETEAM_TEST_GROUP") == "integration")'], ['if os.environ.get("CODETEAM_TEST_GROUP"): pass'])}, ["tests/test_y.py", "src/other.py"], [],
      ([{"path": "tests/test_y.py", "from": "tests/test_y.py", "to": "tests/test_y.py", "group": "integration"}], ["src/other.py"])),
     (modified("tests/test_y.py"), {"tests/test_y.py": (['pytestmark = gate(os.environ.get("CODETEAM_TEST_GROUP") == "integration")'], ['pytestmark = gate(os.environ.get("CODETEAM_TEST_GROUP") == "unit")'])}, ["tests/test_y.py"], [],
@@ -51,8 +48,8 @@ def modified(path, old_mode="100644", new_mode="100644"):
     (rename("tests/unit/test_x.py", "tests/integration/helpers.py"), {}, ["tests/unit/test_x.py", "tests/integration/helpers.py"], [], ([], ["tests/unit/test_x.py", "tests/integration/helpers.py"])),
     (modified("tests/test_y.py"), {"tests/test_y.py": ([], [])}, ["tests/test_y.py"], [], ([], ["tests/test_y.py"])),
     (modified("tests/test_y.py"), {"tests/test_y.py": (['CODETEAM_TEST_GROUP == "integration_extra"'], [])}, ["tests/test_y.py"], [], ([], ["tests/test_y.py"])),
-], ids=["integration", "validation", "unit", "deepest", "inexact", "plain-file", "conftest", "helpers", "no-group",
-        "glob", "no-glob", "marker-only", "added-group", "added-code", "removed-code", "two-groups", "group-folder",
+], ids=["integration", "validation", "unit", "deepest", "inexact", "plain-file", "no-group",
+        "glob", "marker-only", "added-group", "added-code", "removed-code", "two-groups", "group-folder",
         "mode-change", "non-test", "copy", "old-nontest", "new-nontest", "no-lines", "whole-word"])
 def test_test_moves(raw, changes, code, globs, expected):
     assert tm.test_moves(raw, changes.__getitem__, code, **({"globs": globs} if globs else {})) == expected

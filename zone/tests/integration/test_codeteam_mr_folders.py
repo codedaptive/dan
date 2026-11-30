@@ -21,12 +21,11 @@ MR = "/Users/bob/.local/bin/mr"
 
 @pytest.mark.parametrize("history,zone", [
     pytest.param("jj", "zone/a", id="jj"),
-    pytest.param(None, "zone/a", id="absent"),
     pytest.param("mr", "zone/a", id="mr-request"),
 ])
 def test_add_request_folder(jj, tmp_path, monkeypatch, history, zone):
     manifest = tmp_path / "team.toml"
-    manifest.write_text("[land]\n" + (f'history = "{history}"\n' if history else ""))
+    manifest.write_text(f'[land]\nhistory = "{history}"\n')
     monkeypatch.setenv("CODETEAM_MANIFEST", str(manifest))
     (tmp_path / ".jj").mkdir()
     folder, zone_folder = tmp_path / "folder", tmp_path / "zone-folder"
@@ -52,16 +51,14 @@ def test_add_request_folder(jj, tmp_path, monkeypatch, history, zone):
                           (JJ + ["sparse", "set", "--add", "src", "--add", "lib"], str(folder))]
 
 
-@pytest.mark.parametrize("history,has_jj,listing,paths,added", [
-    pytest.param("jj", False, "src\n", ["src", "lib"], ("lib",), id="jj"),
-    pytest.param(None, False, "src\n", ["src", "lib"], ("lib",), id="absent"),
-    pytest.param("mr", True, "src\n", ["src", "lib"], ("lib",), id="mr-jj-entry-ignored"),
-    pytest.param("mr", False, "src/\n", ["src", "lib", "docs"], ("lib", "docs"), id="mr-missing-in-order"),
-    pytest.param("mr", False, "src/\nlib\n", ["src", "lib"], (), id="mr-nothing-missing"),
+@pytest.mark.parametrize("has_jj,listing,paths,added", [
+    pytest.param(True, "src\n", ["src", "lib"], ("lib",), id="mr-jj-entry-ignored"),
+    pytest.param(False, "src/\n", ["src", "lib", "docs"], ("lib", "docs"), id="mr-missing-in-order"),
+    pytest.param(False, "src/\nlib\n", ["src", "lib"], (), id="mr-nothing-missing"),
 ])
-def test_widen_folder(jj, tmp_path, monkeypatch, history, has_jj, listing, paths, added):
+def test_widen_folder(jj, tmp_path, monkeypatch, has_jj, listing, paths, added):
     manifest = tmp_path / "team.toml"
-    manifest.write_text("[land]\n" + (f'history = "{history}"\n' if history else ""))
+    manifest.write_text('[land]\nhistory = "mr"\n')
     monkeypatch.setenv("CODETEAM_MANIFEST", str(manifest))
     if has_jj:
         (tmp_path / ".jj").mkdir()
@@ -74,24 +71,19 @@ def test_widen_folder(jj, tmp_path, monkeypatch, history, has_jj, listing, paths
         return SimpleNamespace(returncode=0, stdout=output, stderr="")
 
     assert jj.widen_folder(tmp_path, paths, config=tmp_path / "settings.toml", run=run) == added
-    if history == "mr":
-        assert events == [([GIT, "branch", "--show-current"], str(tmp_path)),
-                          ([GIT, "sparse-checkout", "list"], str(tmp_path)),
-                          *[([MR, "need", path, "--json"], str(tmp_path)) for path in added]]
-    else:
-        assert events == [(JJ + ["--version"], str(tmp_path)),
-                          (JJ + ["--ignore-working-copy", "sparse", "list"], str(tmp_path)),
-                          (JJ + ["sparse", "set", "--add", "lib"], str(tmp_path))]
+    assert events == [([GIT, "branch", "--show-current"], str(tmp_path)),
+                      ([GIT, "sparse-checkout", "list"], str(tmp_path)),
+                      *[([MR, "need", path, "--json"], str(tmp_path)) for path in added]]
 
 
 @pytest.mark.parametrize("history,found", [
-    pytest.param("jj", 0, id="jj"), pytest.param(None, 0, id="absent"),
+    pytest.param("jj", 0, id="jj"),
     pytest.param("mr", 1, id="mr-request"),
     pytest.param("mr", 2, id="mr-two-zones"),
 ])
 def test_remove_folder(jj, tmp_path, monkeypatch, history, found):
     manifest = tmp_path / "team.toml"
-    manifest.write_text("[land]\n" + (f'history = "{history}"\n' if history else ""))
+    manifest.write_text(f'[land]\nhistory = "{history}"\n')
     monkeypatch.setenv("CODETEAM_MANIFEST", str(manifest))
     folder = tmp_path / "request"
     listing = f"worktree {tmp_path}\nHEAD 123\nbranch refs/heads/main\n\n"

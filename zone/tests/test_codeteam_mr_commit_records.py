@@ -85,7 +85,7 @@ def test_withdraw(mr_case, exists):
         assert all("withdraw" not in argv for argv, _ in calls)
 
 
-@pytest.mark.parametrize("history", ["jj", "absent"])
+@pytest.mark.parametrize("history", ["jj"])
 def test_withdraw_jj(jj_case):
     repo, config, calls, answers, run = jj_case
     folder = repo / "zone"

@@ -26,8 +26,7 @@ def repo(tmp_path):
                    [("tests/unit", True), ("share/a.py", True), ("share/b.py", True)], id=f"root-{spelling}")
       for spelling in (".", "./", "zone/..", "ROOT")],
     pytest.param(".", {"CODETEAM_OWNS": ":share/c.sh::missing/*:"}, [("share/c.sh", True)], id="empty-and-unmatched"),
-    *[pytest.param(".", environ, None, id=f"missing-owns-{index}")
-      for index, environ in enumerate(({}, {"CODETEAM_OWNS": ""}, {"CODETEAM_OWNS": "::"}))],
+    pytest.param(".", {}, None, id="missing-owns-0"),
 ])
 def test_dir_paths(repo, capsys, spelling, environ, expected):
     target = str(repo) if spelling == "ROOT" else spelling

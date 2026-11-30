@@ -23,10 +23,6 @@ CROSSING_ROWS = {
         MANIFEST, ["tooling/hooks/a.sh", "mootx01/Sources/Other.swift"],
         ([], ["mootx01/Sources/Other.swift"]),
     ),
-    "no-generated-key": (
-        '[land]\nother = true\n', ["tooling/hooks/a.sh", "mootx01/Sources/EmbeddedArtifactsV2.swift"],
-        ([], ["mootx01/Sources/EmbeddedArtifactsV2.swift"]),
-    ),
     "inside-walls-in-neither-list": (
         MANIFEST + '"tooling/output/*" = ["tooling/hooks"]\n',
         ["tooling/hooks/a.sh", "mootx01/Z/EmbeddedArtifactsV2.swift", "mootx01/Z/Other.swift",

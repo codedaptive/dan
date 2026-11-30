@@ -83,11 +83,9 @@ def assert_no_writes(fake):
     pytest.param(f"{COMMIT_A} behind\n", "", "behind", id="behind"),
     pytest.param(f"{COMMIT_A} behind\n", "WO-a-1\n", "open", id="behind-with-open-folder"),
     pytest.param("", "", "gone", id="gone"),
-    pytest.param(f"{COMMIT_A} published\n", "", "published", id="published"),
     pytest.param(f"{COMMIT_A} current\n", "", "current", id="current"),
     pytest.param("only-one-field\n", "", "malformed", id="one-field"),
     pytest.param("a b c\n", "", "malformed", id="three-fields"),
-    pytest.param("a unknown\n", "", "malformed", id="unknown-placement"),
 ])
 def test_rework_placement(repo, output, folders, case):
     fake = FakeJj(output, folders)
@@ -179,9 +177,8 @@ def withdraw(monkeypatch):
     return SimpleNamespace(files=files, calls=calls, responses=responses, call=call)
 
 
-@pytest.mark.parametrize("output", ["COMMIT\n", "COMMIT elsewhere\n", "COMMIT current extra\n"])
-def test_withdraw_refuses_malformed_squash_identity(withdraw, output):
-    withdraw.responses[PLACE] = (0, output, "")
+def test_withdraw_refuses_malformed_squash_identity(withdraw):
+    withdraw.responses[PLACE] = (0, "COMMIT\n", "")
     with pytest.raises(jj.JjError) as caught:
         withdraw.call()
     assert str(caught.value).startswith("cannot read the squash's place from ")

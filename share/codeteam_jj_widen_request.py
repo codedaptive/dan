@@ -1,6 +1,8 @@
 """jj_widen_request: widen a request folder (a jj one, or a git one under history "mr") to its manifest's current
 sparse paths (codeteam-land folder-widen), best effort, for zone-tool's check and job submit (which put share/ on
-sys.path), and record the request's own files after a widen that succeeds (codeteam_jj.widen_needed reads it)."""
+sys.path), only when codeteam_jj.widen_needed says the jj folder may be missing paths and `folder-widen --check`
+does not say that nothing is missing. After a widen that succeeds it writes the record widen_needed compares (the
+request's own files, the manifest's digest and the working-copy commit), as taken just before the widen ran."""
 
 from collections.abc import Mapping
 import json
@@ -11,17 +13,17 @@ import sys
 
 def _skipped(root, environ: Mapping[str, str]) -> bool:
     """True when no widen runs: CODETEAM_MANIFEST is missing or empty, the landing gate is running
-    (CODETEAM_LANDING=1), a build job is running (CODETEAM_BUILDQ_TICKET is set, even empty), or root has no .jj
-    folder and either the manifest cannot be read or root is not a git folder (a .git entry) of a team whose
-    `[land] history` is "mr"."""
+    (CODETEAM_LANDING=1), a build job is running (CODETEAM_BUILDQ_TICKET is set, even empty), root has a .jj folder
+    and codeteam_jj.widen_needed(root) is False, or root has no .jj folder and either the manifest cannot be read or
+    root is not a git folder (a .git entry) of a team whose `[land] history` is "mr"."""
     if (not environ.get("CODETEAM_MANIFEST") or environ.get("CODETEAM_LANDING") == "1"
             or "CODETEAM_BUILDQ_TICKET" in environ):
         return True
-    if (Path(root) / ".jj").is_dir():
-        return False
     # Imported here, not at the top: zone-tool loads this file for every command, and codeteam_jj loads the whole
-    # layer, which only a root with no .jj folder needs.
+    # layer, which only a command that may widen needs.
     import codeteam_jj
+    if (Path(root) / ".jj").is_dir():
+        return not codeteam_jj.widen_needed(Path(root))
     try:
         codeteam_jj.codeteam_jj_manifest(environ["CODETEAM_MANIFEST"])
     except codeteam_jj.JjError:
@@ -41,17 +43,26 @@ def _report_failure(result) -> None:
 def jj_widen_request(root, environ: Mapping[str, str], run=None) -> None:
     """Run `codeteam-land <manifest> folder-widen <folder name> --tree <root>` for the request folder at root.
 
-    No call for a root with no .jj folder (unless the team's history is "mr" and root holds .git; a manifest that
-    cannot be read means no call), with no CODETEAM_MANIFEST, under the landing gate (CODETEAM_LANDING=1) or inside
-    a running build job (CODETEAM_BUILDQ_TICKET). The child's stdout is printed as is. A failed widen prints one
-    stderr line and does not raise: the widen only adds root_files, deps entries, conftest.py files, the repo-local
-    files its tests load and generated files, so a check that would have worked without it must still run. An
-    unknown `[land] history` in the manifest of a root with no .jj folder is refused with JjError, not guessed.
-    After a widen that exits 0, _record_widen writes the widen record."""
+    No call for a jj folder that codeteam_jj.widen_needed says is missing no paths, for a root with no .jj folder
+    (unless the team's history is "mr" and root holds .git; a manifest that cannot be read means no call), with no
+    CODETEAM_MANIFEST, under the landing gate (CODETEAM_LANDING=1) or inside a running build job
+    (CODETEAM_BUILDQ_TICKET). For a jj folder, _paths_missing runs `folder-widen --check` first, and when it says
+    nothing is missing there is no widen and no record is written. The widen child's stdout is printed as is. A
+    failed widen prints one stderr line and does not raise: the widen only adds root_files, deps entries, conftest.py
+    files, the repo-local files its tests load and generated files, so a check that would have worked without it must
+    still run. An unknown `[land] history` in the manifest of a root with no .jj folder is refused with JjError, not
+    guessed. codeteam_jj.widen_state is taken after the check and just before the widen child runs, and after a widen
+    that exits 0 _record_widen writes it."""
     if _skipped(root, environ):
         return
     # Before the try: an OSError resolving this file is not a widen failure, so the except below must not catch it.
     land = Path(__file__).resolve().parent.parent / "bin" / "codeteam-land"
+    if (Path(root) / ".jj").is_dir() and not _paths_missing(land, root, environ, run):
+        return
+    # Imported here, as in _skipped. Taken after the check and before the widen child: a manifest or tree change made
+    # while the widen runs is not one it saw, so it must not be recorded as widened.
+    import codeteam_jj
+    state = codeteam_jj.widen_state(root)
     try:
         result = (run or subprocess.run)([str(land), environ["CODETEAM_MANIFEST"], "folder-widen", Path(root).name,
                                           "--tree", str(root)],
@@ -64,21 +75,35 @@ def jj_widen_request(root, environ: Mapping[str, str], run=None) -> None:
     if result.returncode:
         _report_failure(result)
         return
-    _record_widen(root)
+    _record_widen(state)
 
 
-def _record_widen(root) -> None:
-    """Write root's widen record, {"own_files": [sorted paths]} at the path widen_state names, when root is a jj
-    request folder whose own files were read; otherwise write nothing. A write that fails prints one stderr line and
+def _paths_missing(land: Path, root, environ: Mapping[str, str], run) -> bool:
+    """False only when `codeteam-land <manifest> folder-widen <folder name> --tree <root> --check` exits 0 (nothing
+    missing). Exit 1 (paths missing), any other exit (could not check, including a land that refuses --check) and an
+    OSError starting it all give True, so a needed widen is never skipped. Prints nothing.
+
+    No record is written on exit 0: the record does not cover the files on the folder's disk outside jj's sparse set
+    that land's target includes (working_copy_matches; in no commit), so a record written on this answer could make
+    widen_needed skip a later widen that a new such file makes needed."""
+    try:
+        result = (run or subprocess.run)([str(land), environ["CODETEAM_MANIFEST"], "folder-widen", Path(root).name,
+                                          "--tree", str(root), "--check"],
+                                         capture_output=True, text=True, env=dict(environ))
+    except OSError:
+        return True
+    return result.returncode != 0
+
+
+def _record_widen(state) -> None:
+    """Write the record now that widen_state gave before the widen ran ({"own_files": [sorted paths], "manifest": its
+    sha256 digest or None, "commit": the working-copy commit id}) at the path it names. Nothing is written when
+    state is None (no jj request folder) or its record now is None. A write that fails prints one stderr line and
     does not raise."""
-    # Imported here, not at the top, as in _skipped: codeteam_jj loads the whole layer, which only a widen that
-    # succeeded needs.
-    import codeteam_jj
-    state = codeteam_jj.widen_state(root)
     if state is None or state[1] is None:
         return
-    record, own = state
+    record, now = state
     try:
-        record.write_text(json.dumps({"own_files": own}))
+        record.write_text(json.dumps(now))
     except OSError as error:
         print(f"zone-tool: widen record not written: {error}", file=sys.stderr)

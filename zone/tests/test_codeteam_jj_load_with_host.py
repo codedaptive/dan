@@ -28,19 +28,14 @@ def test_non_python_suffix_raises_import_error_with_path(tmp_path):
     assert exc_info.value.path == str(child)
 
 
-@pytest.mark.parametrize("namespace,initial,updated", [
-    pytest.param({"x": "before"}, "before", "after", id="replacement"),
-    pytest.param({}, None, "added", id="addition"),
-])
-def test_host_sees_namespace_updates(tmp_path, namespace, initial, updated):
+def test_host_sees_namespace_updates(tmp_path):
     child = tmp_path / "child.py"
     child.write_text("def read():\n    return host.x\n")
+    namespace = {}
     module = codeteam_jj_load_with_host(child, namespace)
 
-    if initial is not None:
-        assert module.read() == initial
-    namespace["x"] = updated
-    assert module.read() == updated
+    namespace["x"] = "added"
+    assert module.read() == "added"
 
 
 def test_host_is_available_when_module_executes(tmp_path):

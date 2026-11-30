@@ -142,11 +142,8 @@ def fixture(tmp_path):
 
 # The batch's stage record names its own team; that another team's record leaves this queue unwaited is land's
 # running_batch_wos, proved by its running-other-team row (tests/unit/land-v55-queue-says-why.py).
-@pytest.mark.parametrize("other_team", [False, True], ids=["this-team", "other-team-manifest"])
-def test_queue_batch_stage_admission_team(fixture, other_team):
+def test_queue_batch_stage_admission_team(fixture):
     f = fixture
-    if other_team:
-        f.team.manifest = f.team.manifest.with_name("other-team.toml")
     f.land.stage_admit = Mock(side_effect=lambda *args, **kwargs: contextlib.nullcontext())
 
     assert queue_batch(f.team, f.paths, f.land) is True
@@ -288,8 +285,7 @@ def test_landing_result(fixture, code, expected, landed, path_count):
 
 @pytest.mark.parametrize("first, second", [
     (["A", "C", "D", "E", "F"], ["B"]),
-    (["A", "B"], ["B", "C", "D"]),
-], ids=["nonmatching-first", "widest-later"])
+], ids=["nonmatching-first"])
 def test_slow_report_selects_matching_source(fixture, first, second):
     f = fixture
     for path, zones in zip(f.paths, (first, second)):

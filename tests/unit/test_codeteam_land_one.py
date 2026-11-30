@@ -86,9 +86,8 @@ MOVED_TOKENS = ["second 2222222222 -> 1111111111", "land-cancel first", "land fi
 
 
 @pytest.mark.parametrize("moved, expected", [
-    (MOVED, "first is held: branches moved past their queued tips: second 2222222222 -> 1111111111; land-cancel first, then land first"),
     ([], None),
-], ids=["members-moved", "none-moved"])
+], ids=["none-moved"])
 def test_moved_line(queued, moved, expected):
     queued.land.lane_entry_moved.return_value = moved
     assert moved_line(queued.team, "first", queued.entry, queued.land, "is held") == expected

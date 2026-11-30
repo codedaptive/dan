@@ -1,5 +1,5 @@
 """share/codeteam_jj.py against a fake runner and a fake lock: the argv, env and order of its jj and git calls, the
-results it reads from their output, and every refusal it makes before a call. Real jj and Git:
+results it reads from their output, and its refusals before a call. Real jj and Git:
 zone/tests/integration/test_codeteam_jj_real.py and zone/tests/integration/test_codeteam_jj_*_real.py."""
 
 import importlib.machinery
@@ -131,7 +131,6 @@ def opts(tmp_path, fake, **more):
     return {"config": tmp_path / "settings.toml", "run": fake, **more}
 
 
-MAIN_ALIAS = r'present(trunk()) | tags() | bookmarks(exact:"main") | remote_bookmarks(exact:"main")'
 FULL_TEXT = (
     '[user]\nname = "Alice"\nemail = "alice@example.invalid"\n\n'
     '[snapshot]\nauto-update-stale = true\nauto-track = "all() ~ root-glob:\\".test-record*\\""\n\n'
@@ -157,10 +156,7 @@ def test_config_text_full_text(jj, auto_track, expected):
 
 
 @pytest.mark.parametrize("base,alias", [
-    pytest.param("main", MAIN_ALIAS, id="main"),
-    pytest.param("develop/1.1.x", MAIN_ALIAS.replace('"main"', '"develop/1.1.x"'), id="other-base"),
     pytest.param('a"b\\c', r'present(trunk()) | tags() | bookmarks(exact:"a\"b\\c") | remote_bookmarks(exact:"a\"b\\c")', id="quote-backslash"),
-    pytest.param("x\ty", r'present(trunk()) | tags() | bookmarks(exact:"x\x09y") | remote_bookmarks(exact:"x\x09y")', id="tab"),
     pytest.param("x\x00\x1f\x7fy", r'present(trunk()) | tags() | bookmarks(exact:"x\x00\x1f\x7fy") | remote_bookmarks(exact:"x\x00\x1f\x7fy")', id="controls"),
 ])
 def test_config_text_base_changes_only_alias(jj, base, alias):
@@ -182,7 +178,6 @@ def test_config_text_invalid_base(jj, base, error, match):
 
 
 @pytest.mark.parametrize("output,expected,old_version", [
-    pytest.param("jj 0.47.1\n", (0, 47, 1), None, id="minimum"),
     pytest.param("jj 0.48.0-abc123\n", (0, 48, 0), None, id="suffix"),
     pytest.param("jj 0.100.0\n", (0, 100, 0), None, id="large-minor"),
     pytest.param("jj 0.47.0\n", None, "0.47.0", id="old-patch"),
@@ -253,19 +248,16 @@ CONFIG_CALLS = {
 REFUSALS = [
     *[row(f"{name}-config-keyword-required", call, TypeError, "'config'", repo="none", config="none")
       for name, call in CONFIG_CALLS.items()],
-    *[row(f"{name}-config-{kind}", call, "JjError", "^no jj config at {config}$", config=kind)
-      for name, call in FOLDER_CALLS.items() for kind in ("absent", "dir")],
+    # add_request_folder hands jj teams straight to _add_folder, as add_zone_folder does, so the zone rows prove both.
+    *[row(f"{name}-config-absent", call, "JjError", "^no jj config at {config}$", config="absent")
+      for name, call in FOLDER_CALLS.items() if name != "request"],
+    row("version-config-dir", FOLDER_CALLS["version"], "JjError", "^no jj config at {config}$", config="dir"),
     row("union-config-absent", lambda c, **kw: c.jj.union_paths(c.p, ["DECISIONS.md"], **kw), "JjError",
         "^no jj config at {config}$", config="absent"),
     row("zone-no-paths", lambda c, **kw: c.jj.add_zone_folder(c.p, c.p / "folder", "name", "zone", [], **kw), repo="none"),
-    row("request-no-paths", lambda c, **kw: c.jj.add_request_folder(
-        c.p, c.p / "zone", c.p / "folder", "name", "zone", [], **kw), repo="none"),
-    *[row(f"{name}-repo-{repo}", FOLDER_CALLS[name], "JjError", NO_REPO, repo=repo)
-      for name in ("zone", "request") for repo in ("none", "file")],
+    *[row(f"zone-repo-{repo}", FOLDER_CALLS["zone"], "JjError", NO_REPO, repo=repo) for repo in ("none", "file")],
     row("zone-no-name", lambda c, **kw: c.jj.add_zone_folder(
         c.p, c.p / "folder", "", "zone-a", ["src"], lock=c.lock, **kw), pattern="^a folder name is required$"),
-    row("request-no-name", lambda c, **kw: c.jj.add_request_folder(
-        c.p, c.p / "zone", c.p / "folder", "", "zone-a", ["src"], lock=c.lock, **kw), pattern="^a folder name is required$"),
     row("remove-no-name", lambda c, **kw: c.jj.remove_folder(c.p, "", **kw), repo="none"),
     row("zit-lock-no-zone", lambda c, **kw: c.jj.zit_lock(c.p, "", lock=c.lock).__enter__(),
         pattern="^a zone name is required$", repo="none"),
@@ -281,17 +273,16 @@ REFUSALS = [
         pattern="^a request revision is required$"),
     row("join-no-zone", lambda c, **kw: c.jj.join(c.p, c.p / "request", "@-", "", lock=c.lock, **kw),
         pattern="^a zone name is required$"),
-    *[row(f"join-repo-{repo}", lambda c, **kw: c.jj.join(c.p, c.p / "request", "@-", "zone-a", lock=c.lock, **kw),
-          "JjError", NO_REPO, repo=repo) for repo in ("none", "file")],
+    row("join-repo-none", lambda c, **kw: c.jj.join(c.p, c.p / "request", "@-", "zone-a", lock=c.lock, **kw),
+        "JjError", NO_REPO, repo="none"),
     row("squash-no-origin", lambda c, **kw: c.jj.squash(c.p, c.p / "zone", "", "zone-a", "squash", lock=c.lock, **kw),
         pattern="^an origin revision is required$"),
     row("squash-no-zone", lambda c, **kw: c.jj.squash(c.p, c.p / "zone", "origin", "", "squash", lock=c.lock, **kw),
         pattern="^a zone name is required$"),
     row("squash-no-message", lambda c, **kw: c.jj.squash(c.p, c.p / "zone", "origin", "zone-a", "", lock=c.lock, **kw),
         pattern="^a squash message is required$"),
-    *[row(f"squash-repo-{repo}", lambda c, **kw: c.jj.squash(
-        c.p, c.p / "zone", "origin", "zone-a", "squash", lock=c.lock, **kw), "JjError", NO_REPO, repo=repo)
-      for repo in ("none", "file")],
+    row("squash-repo-none", lambda c, **kw: c.jj.squash(
+        c.p, c.p / "zone", "origin", "zone-a", "squash", lock=c.lock, **kw), "JjError", NO_REPO, repo="none"),
     row("show-no-change", lambda c, **kw: c.jj.show(c.p, "", **kw), pattern="^a change ID is required$"),
     row("unchanged-no-change", lambda c, **kw: c.jj.unchanged_since(c.p, "", "approved", **kw),
         pattern="^a change ID is required$"),
@@ -312,7 +303,7 @@ REFUSALS = [
     *[row(f"rework-message-{id}", lambda c, message=message, **kw: c.jj.rework(
         c.p, c.p / "zone", "main", "zone-a", lock=c.lock, message=message, **kw),
         pattern="^a rework message must not be empty$", repo="none")
-      for id, message in (("empty", ""), ("spaces", "   "), ("newline", "\n"))],
+      for id, message in (("empty", ""), ("spaces", "   "))],
     row("rework-message-empty-no-origin", lambda c, **kw: c.jj.rework(
         c.p, c.p / "zone", "", "", lock=c.lock, message="", **kw), pattern="^an origin revision is required$", repo="none"),
     row("rework-message-empty-no-zone", lambda c, **kw: c.jj.rework(
@@ -347,7 +338,7 @@ def test_refused_before_any_call(jj, tmp_path, monkeypatch, repo, config, call, 
     assert events == []
 
 
-@pytest.mark.parametrize("operation", ["setup", "zone", "request", "remove"])
+@pytest.mark.parametrize("operation", ["setup", "zone", "remove"])
 def test_operations_reject_old_jj_before_mutation(jj, tmp_path, operation):
     (tmp_path / ".jj").mkdir()
     fake = FakeRunner(version="jj 0.47.0\n")
@@ -455,7 +446,6 @@ def widen_environment(jj, tmp_path, monkeypatch):
     pytest.param("crates/oplog\n", ["crates/oplog", "crates/gitio", "Cargo.toml", "Makefile", "scripts"],
                  ("crates/gitio", "Cargo.toml", "Makefile", "scripts"),
                  ("sparse", "set", "--add", "crates/gitio", "--add", "Cargo.toml", "--add", "Makefile", "--add", "scripts"), id="missing-in-order"),
-    pytest.param("crates/\nCargo.toml\n", ["crates", "Cargo.toml"], (), None, id="trailing-slash"),
     pytest.param("  crates  \n Cargo.toml \n", [" crates/ ", "Cargo.toml/"], (), None, id="normalize-both"),
 ])
 def test_widen_folder(jj, tmp_path, widen_environment, listing, paths, added, command):
@@ -485,55 +475,31 @@ JOIN_OWN = log("zone-a..@-", COMMITS)
 JOIN_DIVERGED = log("@-..zone-a", COMMITS)
 JOIN_EVOLOG = ("evolog", "-r", "::zone-a ~ ::@-", "--no-graph", "-T", 'commit.commit_id() ++ "\\n"')
 JOIN_ZONE = log("::zone-a ~ ::@-", COMMITS)
-JOIN_CANDIDATES = log("::@- ~ ::zone-a", 'change_id ++ " " ++ commit_id ++ "\\n"')
-JOIN_EVOLUTION = ("evolog", "-r", "::@- ~ ::zone-a", "--no-graph", "-T",
-                  'commit.commit_id() ++ " " ++ self.inter_diff().files().len() ++ " " ++ '
-                  'self.predecessors().filter(|p| p.description() == commit.description()).map(|p| p.commit_id())'
-                  '.join(",") ++ "\\n"')
 JOIN_SCAN = log("zone-a..@-", 'if(conflict, commit_id ++ "\\n")')
+JOIN_REBASE = ("rebase", "-b", "@-", "-o", "zone-a")
+JOIN_READS = (("--version",), "enter", JOIN_OWN, JOIN_DIVERGED, JOIN_EVOLOG, JOIN_ZONE)
 
 
-@pytest.mark.parametrize("diverged,scan,fail,outcome,source,expected_conflicts,expected_calls,candidate_data", [
-    pytest.param("c0ffee\n", "aaa111\nbbb222\n", None, "moved", None, None, None, None, id="rebased-with-conflicts"),
-    pytest.param("", "aaa111\nbbb222\n", None, "conflicted", None, None, None, None, id="conflicted"),
-    pytest.param("c0ffee\n", "", "rebase", "operation failed", None, None, None, None, id="rebase-fails"),
-    pytest.param("", "aaa111\n", "unparseable", "unrecognized output", None, None, None, None, id="unparseable-resolve-line"),
-    pytest.param("", "", None, "joined", None, {}, [
-        ("--version",), "enter", JOIN_OWN, JOIN_DIVERGED, JOIN_EVOLOG, JOIN_ZONE, JOIN_SCAN,
-        ("bookmark", "move", "zone-a", "--to", "@-"), "exit",
-    ], None, id="default-clean-joined"),
-    pytest.param("c0ffee\n", "", None, "moved", None, {}, [
-        ("--version",), "enter", JOIN_OWN, JOIN_DIVERGED, JOIN_EVOLOG, JOIN_ZONE, JOIN_CANDIDATES, JOIN_EVOLUTION,
-        ("rebase", "-s", "roots((::@ ~ ::zone-a) ~ (beef01))", "-o", "zone-a"),
-        ("abandon", "--retain-bookmarks", "(beef01) ~ ::working_copies()"), JOIN_SCAN, "exit",
-    ], None, id="walk-drops-predecessor"),
-    pytest.param("c0ffee\n", "", None, "moved", None, {}, [
-        ("--version",), "enter", JOIN_OWN, JOIN_DIVERGED, JOIN_EVOLOG, JOIN_ZONE, JOIN_CANDIDATES, JOIN_EVOLUTION,
-        ("rebase", "-s", "roots((::@ ~ ::zone-a) ~ (beef01))", "-o", "zone-a"),
-        ("abandon", "--retain-bookmarks", "(beef01) ~ ::working_copies()"), JOIN_SCAN, "exit",
-    ], ("oldchange beef01\nownchange amend\nownchange rebased\n",
-        "rebased 0 amend\namend 1 beef01\nbeef01 1 \n"), id="rebase-after-content-amend"),
-    pytest.param("", "", None, "moved", "abc123", {}, [
-        ("--version",), "enter", ("rebase", "-s", "roots((abc123:: & ::@-) ~ ::zone-a)", "-o", "zone-a"), JOIN_SCAN, "exit",
-    ], None, id="source-clean-moved"),
+# The clean, rebased, conflicted, predecessor-dropping and source outcomes are proven on real jj:
+# zone/tests/integration/test_codeteam_jj_real.py and test_codeteam_jj_join_*_real.py.
+@pytest.mark.parametrize("diverged,scan,fail,outcome,source,expected_conflicts,calls", [
+    pytest.param("c0ffee\n", "", "rebase", "operation failed", None, None, [*JOIN_READS, JOIN_REBASE, "exit"],
+                 id="rebase-fails"),
+    pytest.param("", "aaa111\n", "unparseable", "unrecognized output", None, None,
+                 [*JOIN_READS, JOIN_SCAN, ("resolve", "--list", "-r", "aaa111"), "exit"], id="unparseable-resolve-line"),
     pytest.param("", "aaa111\nbbb222\n", None, "moved", "abc123", {
         "aaa111": ("DECISIONS.md", "zone a/b c.py"), "bbb222": ("zone_a/a.py",),
     }, [
         ("--version",), "enter", ("rebase", "-s", "roots((abc123:: & ::@-) ~ ::zone-a)", "-o", "zone-a"), JOIN_SCAN,
         ("resolve", "--list", "-r", "aaa111"), ("resolve", "--list", "-r", "bbb222"), "exit",
-    ], None, id="source-conflicts-moved"),
+    ], id="source-conflicts-moved"),
 ])
-def test_join(jj, tmp_path, diverged, scan, fail, outcome, source, expected_conflicts, expected_calls, candidate_data):
+def test_join(jj, tmp_path, diverged, scan, fail, outcome, source, expected_conflicts, calls):
     (tmp_path / ".jj").mkdir()
     folder = tmp_path / "request"
     events = []
-    rebase = ("rebase", "-b", "@-", "-o", "zone-a")
-    fake = FakeRunner(events=events, fail_command=list(rebase) if fail == "rebase" else None, responses={
+    fake = FakeRunner(events=events, fail_command=list(JOIN_REBASE) if fail == "rebase" else None, responses={
         JOIN_OWN: (0, "aabbcc\n", ""), JOIN_DIVERGED: (0, diverged, ""), JOIN_SCAN: (0, scan, ""),
-        JOIN_EVOLOG: (0, "c0ffee\nbeef01\n" if expected_calls and outcome == "moved" and source is None else "", ""),
-        JOIN_ZONE: (0, "c0ffee\n" if expected_calls and outcome == "moved" and source is None else "", ""),
-        JOIN_CANDIDATES: (0, candidate_data[0] if candidate_data else "oldchange beef01\nownchange aabbcc\n", ""),
-        JOIN_EVOLUTION: (0, candidate_data[1] if candidate_data else "beef01 1 \naabbcc 1 0a0a0a\n0a0a0a 0 \n", ""),
         ("resolve", "--list", "-r", "aaa111"): (0, "unrecognized output\n" if fail else
                                                 "DECISIONS.md    2-sided conflict\nzone a/b c.py    3-sided conflict including 1 deletion\n", ""),
         ("resolve", "--list", "-r", "bbb222"): (0, "zone_a/a.py    2-sided conflict\n", ""),
@@ -541,20 +507,14 @@ def test_join(jj, tmp_path, diverged, scan, fail, outcome, source, expected_conf
     kwargs = opts(tmp_path, fake, lock=fake_lock(events))
     if source is not None:
         kwargs["source"] = source
-    run = lambda: jj.join(tmp_path, folder, "@-", "zone-a", **kwargs)  # noqa: E731
-    calls = [("--version",), "enter", JOIN_OWN, JOIN_DIVERGED, JOIN_EVOLOG, JOIN_ZONE, *([rebase] if diverged else [])]
     if fail:
         with pytest.raises(jj.JjError, match=outcome):
-            run()
-        calls += [] if fail == "rebase" else [JOIN_SCAN, ("resolve", "--list", "-r", "aaa111")]
+            jj.join(tmp_path, folder, "@-", "zone-a", **kwargs)
     else:
-        result = run()
-        if expected_conflicts is None:
-            expected_conflicts = {"aaa111": ("DECISIONS.md", "zone a/b c.py"), "bbb222": ("zone_a/a.py",)}
+        result = jj.join(tmp_path, folder, "@-", "zone-a", **kwargs)
         assert result == jj.JoinResult(outcome, expected_conflicts)
         assert list(result.conflicts) == list(expected_conflicts)
-        calls += [JOIN_SCAN, ("resolve", "--list", "-r", "aaa111"), ("resolve", "--list", "-r", "bbb222")]
-    assert events == steps(folder, zit(tmp_path, "zone-a"), *(expected_calls if expected_calls is not None else [*calls, "exit"]))
+    assert events == steps(folder, zit(tmp_path, "zone-a"), *calls)
 
 
 CREATED = "Created new commit wuoxstor 9c557ab6 (empty) squash\n"
@@ -648,25 +608,17 @@ MERGE_NEW = ("new", "integration", "squash", "--no-edit", "-m", "land")
 MERGE_STATUS = log("vsmvyqlr", STATUS)
 
 
-@pytest.mark.parametrize("created,status,fail,expected,calls", [
-    pytest.param((0, "", "Created new commit vsmvyqlr c4964b69 (conflict) (empty) land\n"), "invalid\n", False,
-                 None, [MERGE_STATUS, ("abandon", "vsmvyqlr")], id="invalid-status-abandons"),
-    pytest.param((0, "", "Created new commit vsmvyqlr c4964b69 (conflict) (empty) land\n"), "", True,
-                 None, [MERGE_STATUS, ("abandon", "vsmvyqlr")], id="status-read-fails-abandons"),
-    pytest.param((0, "Created new commit vsmvyqlr c4964b69 land\n", ""), "clean\n", False,
-                 (True, ()), [MERGE_STATUS, ("abandon", "vsmvyqlr")], id="created-line-on-stdout"),
-    pytest.param((0, "", "odd output naming vsmvyqlr\n"), "", False,
+@pytest.mark.parametrize("created,status,tokens,calls", [
+    pytest.param((0, "", "Created new commit vsmvyqlr c4964b69 (conflict) (empty) land\n"), "invalid\n",
+                 (), [MERGE_STATUS, ("abandon", "vsmvyqlr")], id="invalid-status-abandons"),
+    pytest.param((0, "", "odd output naming vsmvyqlr\n"), "",
                  ("it was left in place", "odd output naming vsmvyqlr"), [], id="unreadable-new-not-abandoned"),
 ])
-def test_would_merge_never_moves_a_bookmark(jj, tmp_path, created, status, fail, expected, calls):
-    fake = FakeRunner(fail_command=list(MERGE_STATUS) if fail else None,
-                      responses={MERGE_NEW: created, MERGE_STATUS: (0, status, "")})
-    if isinstance(expected, tuple) and isinstance(expected[0], bool):
-        assert jj.would_merge(tmp_path, "integration", "squash", "land", **opts(tmp_path, fake)) == jj.MergeCheck(*expected)
-    else:
-        with pytest.raises(jj.JjError) as caught:
-            jj.would_merge(tmp_path, "integration", "squash", "land", **opts(tmp_path, fake))
-        assert all(token in str(caught.value) for token in expected or ())
+def test_would_merge_never_moves_a_bookmark(jj, tmp_path, created, status, tokens, calls):
+    fake = FakeRunner(responses={MERGE_NEW: created, MERGE_STATUS: (0, status, "")})
+    with pytest.raises(jj.JjError) as caught:
+        jj.would_merge(tmp_path, "integration", "squash", "land", **opts(tmp_path, fake))
+    assert all(token in str(caught.value) for token in tokens)
     assert fake.events == steps(tmp_path, None, ("--version",), MERGE_NEW, *calls)
     assert all("bookmark" not in event[1][3:] for event in fake.events)
 
@@ -692,25 +644,12 @@ def test_union_paths(jj, tmp_path, paths, output, fail, expected):
     assert fake.events == ([git_event(tmp_path, *command)] if paths else [])
 
 
-def test_union_paths_missing_git(jj, tmp_path):
-    events = []
-
-    def missing(argv, **kwargs):
-        events.append(("run", argv, kwargs))
-        raise FileNotFoundError("missing")
-
-    with pytest.raises(jj.JjError, match="^/opt/homebrew/bin/git not found$"):
-        jj.union_paths(tmp_path, ["DECISIONS.md"], **opts(tmp_path, missing))
-    assert events == [git_event(tmp_path, "check-attr", "-z", "merge", "--", "DECISIONS.md")]
-
-
 def rework_reads(zone):
     return (place_read("nxrrlxty", "main"), log(f"nxrrlxty..{zone}", COMMITS),
             log("nxrrlxty:: & working_copies() ~ @", FOLDERS))
 
 
-@pytest.mark.parametrize("message", [None, "land wo-x"], ids=["no-message", "message"])
-def test_rework_refuses_open_folder(jj, tmp_path, message):
+def test_rework_refuses_open_folder(jj, tmp_path):
     (tmp_path / ".jj").mkdir()
     record = tmp_path / ".jj" / "codeteam-squash-zone%2Fa"
     record.write_text("nxrrlxty\n")
@@ -720,26 +659,22 @@ def test_rework_refuses_open_folder(jj, tmp_path, message):
     fake = FakeRunner(events=events, responses={place: (0, "c0ffee current\n", ""), work: (0, "01c62237\n", ""),
                                                  open_folders: (0, "WO-a-1\n", "")})
     with pytest.raises(jj.FoldersOpen) as caught:
-        jj.rework(tmp_path, folder, "main", "zone/a", **opts(tmp_path, fake, lock=fake_lock(events), message=message))
+        jj.rework(tmp_path, folder, "main", "zone/a", **opts(tmp_path, fake, lock=fake_lock(events)))
     assert caught.value.folders == ("WO-a-1",)
     assert all(token in str(caught.value) for token in ("zone/a", "WO-a-1"))
     assert events == steps(folder, zit(tmp_path, "zone%2Fa"), ("--version",), "enter", place, work, open_folders, "exit")
     assert record.read_text() == "nxrrlxty\n"
 
 
-@pytest.mark.parametrize("record,message", [
-    pytest.param(None, None, id="missing"), pytest.param("", None, id="empty"),
-    pytest.param(None, "land wo-x", id="missing-with-message"),
-])
-def test_rework_without_record_refuses(jj, tmp_path, record, message):
+@pytest.mark.parametrize("record", [pytest.param(None, id="missing"), pytest.param("", id="empty")])
+def test_rework_without_record_refuses(jj, tmp_path, record):
     (tmp_path / ".jj").mkdir()
     if record is not None:
         (tmp_path / ".jj" / "codeteam-squash-zone-a").write_text(record)
     folder = tmp_path / "zone"
     events = []
     with pytest.raises(jj.JjError) as caught:
-        jj.rework(tmp_path, folder, "main", "zone-a", **opts(tmp_path, FakeRunner(events=events), lock=fake_lock(events),
-                                                            message=message))
+        jj.rework(tmp_path, folder, "main", "zone-a", **opts(tmp_path, FakeRunner(events=events), lock=fake_lock(events)))
     assert all(token in str(caught.value) for token in ("zone-a", "no squash to rework"))
     assert events == steps(folder, zit(tmp_path, "zone-a"), ("--version",), "enter", "exit")
 

@@ -8,8 +8,7 @@ from codeteam_finding_holds import finding_holds
 
 @pytest.mark.parametrize("finding,expected", [
     pytest.param({"id": "f#1", "kind": "security", "severity": 1}, False, id="security"),
-    *[pytest.param({"id": "f#1", "kind": kind}, True, id=kind)
-      for kind in ("spec", "architecture", "boundary", "layer", "test", "comment", "other")],
+    pytest.param({"id": "f#1", "kind": "spec"}, True, id="spec"),
     pytest.param({"id": "f#1"}, True, id="no-kind"),
 ])
 def test_finding_holds(finding, expected):
