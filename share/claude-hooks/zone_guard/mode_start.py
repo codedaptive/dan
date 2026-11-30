@@ -3,9 +3,12 @@ import time
 from pathlib import Path
 
 from zone_guard.active import active
+from zone_guard.charter import charter
+from zone_guard.charter_seat import charter_seat
 from zone_guard.config import LANE, LANE_DIR, PENDING_MOOT, SWT, TEAM_ROOT, ZONE
 from zone_guard.idle_mode import idle_mode
 from zone_guard.lane_rule import lane_rule
+from zone_guard.lane_session import lane_session
 from zone_guard.log import log
 from zone_guard.rule_text import rule_text
 from zone_guard.save_state import save_state
@@ -60,8 +63,20 @@ def _zone_brief(source):
     return "\n\n".join(p for p in parts if p)
 
 
+def _staff_start(source):
+    """A staff session (no lane worktree): the charter again after a compaction, for the orchestrator and the
+    designer only; nothing otherwise. It saves no state, and logs only when it shows the charter."""
+    path, text = charter() if source == "compact" and charter_seat() else ("", "")
+    if text:
+        print(f"## Your product's charter (`{path}`), shown again after compaction:\n\n{text}")
+        log("charter", path)
+
+
 def mode_start(d):
     source = d.get("source", "")
+    if not lane_session():
+        _staff_start(source)
+        return
     if source == "compact":
         save_state({"session": d.get("session_id", "")})
     if active():

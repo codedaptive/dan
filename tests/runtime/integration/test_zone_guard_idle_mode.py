@@ -12,14 +12,17 @@ HOOK = Path(__file__).resolve().parents[3] / "share/claude-hooks/zone-guard.py"
 
 
 @pytest.mark.parametrize("idle_mode,required,forbidden,second_step", [
-    pytest.param('idle_mode = "clear"',
+    pytest.param(b'idle_mode = "clear"',
                  ("/refocus", "/start-clean", ".claude/commands/start-clean.md", "the loop types /refocus", "the loop clears this session"),
                  "prepare-for-compact", "/start-clean", id="clear"),
-    pytest.param('idle_mode = "compact"',
+    pytest.param(b'idle_mode = "compact"',
                  ("/refocus", ".claude/commands/prepare-for-compact.md", "Run /compact now."),
                  "start-clean", "/prepare-for-compact", id="compact"),
-    pytest.param("", ("/refocus", ".claude/commands/prepare-for-compact.md", "Run /compact now."),
+    pytest.param(b"", ("/refocus", ".claude/commands/prepare-for-compact.md", "Run /compact now."),
                  "start-clean", "/prepare-for-compact", id="unset"),
+    pytest.param(b'idle_mode = "clear"\n# \xff',
+                 ("/refocus", ".claude/commands/prepare-for-compact.md", "Run /compact now."),
+                 "start-clean", "/prepare-for-compact", id="unreadable"),
 ])
 def test_context_idle_mode(idle_mode, required, forbidden, second_step):
     with tempfile.TemporaryDirectory(prefix="zone-guard-idle-", dir="/private/tmp") as temp:
@@ -27,7 +30,7 @@ def test_context_idle_mode(idle_mode, required, forbidden, second_step):
         repo = home / "devlop/team-x/workcrews/Widget/repo-Widget"
         repo.mkdir(parents=True)
         manifest = home / "team.toml"
-        manifest.write_text(f"[v2]\n{idle_mode}\n")
+        manifest.write_bytes(b"[v2]\n" + idle_mode + b"\n")
         transcript = home / "transcript.jsonl"
         transcript.write_text(json.dumps({"type": "assistant", "message": {"usage": {
             "input_tokens": 10, "cache_read_input_tokens": 149990, "output_tokens": 0,
