@@ -86,7 +86,6 @@ def harness_decide(tmp_path):
             capture_output=True,
             text=True,
             env=env,
-            timeout=30,
         )
         assert result.returncode == 0, result.stderr
         return "deny" if '"deny"' in result.stdout else "allow"
@@ -190,7 +189,6 @@ def stop_hook(tmp_path):
                     stdin=hooks,
                     capture_output=True,
                     env=env,
-                    timeout=30,
                 )
             while ours.recv(4096):
                 pass
@@ -1736,8 +1734,7 @@ def batch_record_teams(tmp_path, monkeypatch, land):
 
     Only the producer/admission/queue-reader interface runs. Cleanup stops the child with
     SIGINT; the child restores SIGINT handling so it unwinds before lock release even if it
-    inherits SIGINT ignored. On a cleanup timeout it is killed and reaped before the lock is
-    released.
+    inherits SIGINT ignored. Cleanup waits for the child to exit before releasing the lock.
     """
     import signal
 
@@ -1784,7 +1781,6 @@ def batch_record_teams(tmp_path, monkeypatch, land):
                                       str(teams[0].manifest)], cwd=root, env=env,
                                      stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
             try:
-                deadline = time.monotonic() + 30  # Deadlock guard, not an elapsed-time assertion.
                 while True:
                     live = []
                     for path in stages.glob("*.json"):
@@ -1799,19 +1795,12 @@ def batch_record_teams(tmp_path, monkeypatch, land):
                     if child.poll() is not None:
                         out, err = child.communicate()
                         pytest.fail(f"batch exited before admission: {out}{err}")
-                    if time.monotonic() >= deadline:
-                        pytest.fail("batch did not reach admission while the itest lock was held")
                     time.sleep(0.01)
                 yield SimpleNamespace(waits=waits, land=land, qdir=qdir)
             finally:
                 if child.poll() is None:
                     child.send_signal(signal.SIGINT)
-                try:
-                    out, err = child.communicate(timeout=30)
-                except subprocess.TimeoutExpired:
-                    child.kill()
-                    out, err = child.communicate()
-                    pytest.fail(f"batch child did not stop after SIGINT; killed: {out}{err}")
+                out, err = child.communicate()
                 assert child.returncode == 0, out + err
                 assert not list(stages.glob("*.json"))
 

@@ -26,7 +26,10 @@ old prefix to the new one.
 
 ## 3. Installing a job
 1. An install that loads a job under `com.codeteam.` first boots out the same job under `com.bob.`, then removes its
-   plist from `~/Library/LaunchAgents`, then loads the new one. This way no team runs two copies of a runner.
+   plist from the folder that job's plist is installed in, then loads the new one. This way no team runs two copies of
+   a runner. The folder depends on the job:
+   - the herdr server: `~/.local/state/codeteam2/launchd`;
+   - every other job: `~/Library/LaunchAgents`.
 2. The old plist is removed whether or not the bootout worked. A failed bootout means the old job was not loaded.
 3. After the set that switches the readers publishes, creator reinstalls each team's jobs under `com.codeteam.`. That
    is team setup, which belongs to creator.

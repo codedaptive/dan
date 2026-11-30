@@ -1,0 +1,47 @@
+# A build job's record keeps how it ended (2026-11-30)
+
+**Source.** Bob, approved, not marked required, through creator #21344 item D (2026-11-29 14:11): "Record a build
+job's real exit or killing signal, never 'exit None'." Also creator #21257 item 7: `zone-tool job wait` printed
+`FAIL (exit None, record None)` for jobs that ended clean.
+
+The build queue itself is Bob's `SPEC-build-queue-2026-11-03.md` (team codeteam's designer's specs folder), and its
+working description is `zone/docs/build-queue.md`. That spec gives `job wait`'s exit codes but says nothing about the
+exit a job file records. This file adds only that.
+
+## 1. What a settled job records
+1. **A process that exited** records its exit code. This holds for a `done` job and for a `broken` one: a run job
+   settled `broken` keeps the exit code its process returned.
+2. **A process killed by a signal** records the exit as minus the signal number, with the reason
+   `killed by <SIGNAME>`, for example `-9` and `killed by SIGKILL`.
+3. **When nothing can know the exit,** the record says the exit is unknown, with the reason why. That happens with a
+   run job the runner adopted after a restart, and with a slot client killed by SIGKILL. The record never shows an
+   empty exit (`None`) for a job that has ended.
+4. **`job wait` prints what the record holds,** so a job that ended clean prints its exit 0.
+
+## 2. How a slot job knows its exit
+1. **`codeteam-slot` keeps a gated build tool as its child** instead of exec'ing it, so it can collect the tool's
+   exit. A call that only asks the tool for information (a version or help flag) is not gated, and it still execs.
+   Two gated calls exec the tool at once too, because neither has a job file of its own to record into:
+   - a call made inside a job that already holds a turn: a run job the runner started, or a build already in a slot;
+   - a call whose job file could not be written.
+2. **Signals.** The slot passes the signals it receives on to the tool. TERM, HUP, USR1 and USR2 go on at once. A
+   terminal's INT or QUIT already reaches the tool through the process group, so the slot passes those on only if the
+   tool is still running 2 s later, as the xcodebuild watch already does.
+3. **The record.** When the tool ends, the slot writes its exit, or the signal that killed it, into the job file
+   under the queue lock.
+4. **The caller sees the same.** The slot then ends the way the tool did: with the tool's exit code or, when a signal
+   killed the tool, by the same signal. A caller sees what it saw when the slot exec'd the tool.
+   - When the slot's own silence watch ends a hung xcodebuild, the slot exits 124, as `timeout(1)` does, and says why
+     on stderr. The record holds 124 (point 1.1): the job's process exited with it and was not killed.
+5. **What this costs.** A SIGKILL sent to the slot alone cannot be passed on, so the tool runs on without the slot.
+   A kill of the whole process tree reaches the tool too: the runner's hang backstop sends one to a hung run job,
+   and so to any slot inside it. So does a kill of the process group. Only a kill aimed at the slot's own PID leaves
+   the tool behind.
+
+## 3. Done when
+Buildq's tests show:
+- that a run job and a slot job each record their real exit code, including 0;
+- that a job killed by a signal records minus the signal number and `killed by <SIGNAME>`;
+- that a broken run job keeps its exit code;
+- that an adopted run job's record says the exit is unknown, with its reason;
+- that `job wait` prints exit 0 for a clean job.

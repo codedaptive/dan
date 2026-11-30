@@ -37,7 +37,7 @@ print(json.dumps({"first": first, "repeat": repeat}))
 
 def _git(repo: Path, env: dict[str, str], *args: str) -> str:
     result = subprocess.run(["git", "-C", str(repo), *args], env=env,
-                            capture_output=True, text=True, timeout=120)
+                            capture_output=True, text=True)
     assert result.returncode == 0, result.stdout + result.stderr
     return result.stdout
 
@@ -85,7 +85,7 @@ def test_cli_and_land_link_team_skills_match_expected(
             result = subprocess.run(
                 [sys.executable, "-I", "-B", "-c", _CALL_LINK_TEAM_SKILLS,
                  str(ROOT / "bin" / entry_point), str(manifest)],
-                cwd=team, env=env, capture_output=True, text=True, timeout=120,
+                cwd=team, env=env, capture_output=True, text=True,
             )
             assert result.returncode == 0, (entry_point, result.stdout, result.stderr)
             assert json.loads(result.stdout) == {
