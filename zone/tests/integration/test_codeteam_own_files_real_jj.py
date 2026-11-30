@@ -19,8 +19,7 @@ def test_codeteam_own_files_real_jj(jj_sandbox):
 
     def jj(*args):
         result = subprocess.run(["jj", "--no-pager", *args], cwd=tree,
-                                capture_output=True, text=True, stdin=subprocess.DEVNULL,
-                                timeout=30, check=True)
+                                capture_output=True, text=True, stdin=subprocess.DEVNULL, check=True)
         return result.stdout.strip()
 
     jj("git", "init", ".")
@@ -37,4 +36,4 @@ def test_codeteam_own_files_real_jj(jj_sandbox):
     (tree / "edited.txt").write_text("edited\n")
 
     record = {"bookmark": "zone/shared", "merge_parents": [base, partner]}
-    assert codeteam_own_files(tree, record, timeout=30) == ["edited.txt", "own.txt"]
+    assert codeteam_own_files(tree, record) == ["edited.txt", "own.txt"]

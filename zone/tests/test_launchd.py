@@ -61,16 +61,16 @@ def polls(count, sleep=0.2, event=PRINT):
     return [event, ("sleep", sleep)] * (count - 1) + [event]
 
 
-@pytest.mark.parametrize("prints, default, target, options, expected, events", [
-    pytest.param([113], 113, "gui/501/sample", {}, True, polls(1), id="gone-first"),
-    pytest.param([0, 0, 113], 113, "gui/501/sample", {}, True, polls(3), id="gone-third"),
-    pytest.param([], 0, "gui/501/sample", {}, False, polls(100), id="default-bound"),
-    pytest.param([], 0, "target", {"polls": 2, "poll_s": 0.5}, False,
-                 polls(2, 0.5, ("run", ["launchctl", "print", "target"])), id="custom-bound"),
+@pytest.mark.parametrize("prints, target, options, events", [
+    pytest.param([113], "gui/501/sample", {}, polls(1), id="gone-first"),
+    pytest.param([0, 0, 113], "gui/501/sample", {}, polls(3), id="gone-third"),
+    pytest.param([0, 113], "target", {"poll_s": 0.5},
+                 polls(2, 0.5, ("run", ["launchctl", "print", "target"])), id="custom-poll"),
+    pytest.param([0] * 150 + [1], "gui/501/sample", {}, polls(151), id="polls-past-150-until-unloaded"),
 ])
-def test_wait_for_bootout(prints, default, target, options, expected, events):
-    fake = FakeLaunchctl(prints=prints, default_print=default)
-    assert launchd.wait_for_bootout(target, run=fake.run, sleep=fake.sleep, **options) is expected
+def test_wait_for_bootout(prints, target, options, events):
+    fake = FakeLaunchctl(prints=prints)
+    assert launchd.wait_for_bootout(target, run=fake.run, sleep=fake.sleep, **options) is True
     assert fake.events == events
 
 
@@ -96,12 +96,6 @@ def bootstrap_failed(stderr):
                  id="waits-for-unload-ignores-bootout-failure"),
     pytest.param(dict(bootstraps=[(5, "first"), (0, "")]), {}, True, None,
                  [BOOTOUT, PRINT, BOOTSTRAP, ("sleep", 2.0), BOOTSTRAP], id="retries-bootstrap-after-delay"),
-    pytest.param(dict(default_print=0), {"wait_s": 0.6, "poll_s": 0.2}, False,
-                 lambda reason: "still loaded 0.6 s after bootout; not reinstalled" in reason, [BOOTOUT, *polls(3)],
-                 id="still-loaded-never-bootstraps"),
-    pytest.param(dict(default_print=0), {}, False,
-                 lambda reason: "still loaded 20 s after bootout; not reinstalled" in reason, [BOOTOUT, *polls(100)],
-                 id="still-loaded-default-wait"),
     pytest.param(dict(bootstraps=[(5, "first"), (7, " bootstrap failure 2 \n")]), {}, False,
                  bootstrap_failed("bootstrap failure 2"), [BOOTOUT, PRINT, BOOTSTRAP, ("sleep", 2.0), BOOTSTRAP],
                  id="second-bootstrap-fails"),
@@ -117,20 +111,16 @@ def test_reinstall(fake, options, installed, reason, events):
     assert fake.events == events
 
 
-@pytest.mark.parametrize("timeout,expected", [
-    (None, {"capture_output": True, "text": True}),
-    (15, {"capture_output": True, "text": True, "timeout": 15}),
-])
 @pytest.mark.parametrize("operation", ["wait", "bootstrap", "reinstall"])
-def test_launchctl_kwargs_for_each_operation(operation, timeout, expected):
+def test_launchctl_kwargs_for_each_operation(operation):
     fake = FakeLaunchctl(prints=[0, 113], bootstraps=[(5, "first"), (0, "")])
     if operation == "wait":
-        assert launchd.wait_for_bootout("gui/501/sample", run=fake.run, sleep=fake.sleep, timeout=timeout) is True
+        assert launchd.wait_for_bootout("gui/501/sample", run=fake.run, sleep=fake.sleep) is True
     elif operation == "bootstrap":
-        assert launchd.bootstrap("gui/501", PLIST, run=fake.run, sleep=fake.sleep, timeout=timeout) is None
+        assert launchd.bootstrap("gui/501", PLIST, run=fake.run, sleep=fake.sleep) is None
     else:
-        assert launchd.reinstall("sample", PLIST, 501, run=fake.run, sleep=fake.sleep, timeout=timeout).installed is True
-    assert [kwargs for _, kwargs in fake.calls] == [expected] * len(fake.calls)
+        assert launchd.reinstall("sample", PLIST, 501, run=fake.run, sleep=fake.sleep).installed is True
+    assert [kwargs for _, kwargs in fake.calls] == [{"capture_output": True, "text": True}] * len(fake.calls)
     assert len(fake.calls) >= 2
 
 

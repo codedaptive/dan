@@ -62,16 +62,15 @@ def _references(record: dict) -> list[str] | str:
     return [record[key], *parents[1:]]
 
 
-def codeteam_own_files(tree, record: dict, *, timeout: float | None = None,
-                       report: Callable[[str], None] | None = None, run=subprocess.run) -> list[str] | None:
+def codeteam_own_files(tree, record: dict, *, report: Callable[[str], None] | None = None,
+                       run=subprocess.run) -> list[str] | None:
     """The sorted repo-relative paths request folder tree changed itself, by one `jj log` through run.
 
     None, after passing report a one-line reason when report is given, when the record's bookmark or merge_parents
     is malformed, after a join its zone_boundary (base when zone_boundary is absent) is not a commit id, or tree
     has no .jj; jj is not run then.
     None, with jj's exit code and first stderr line passed to report when given, when jj log exits non-zero. Raises
-    OSError when jj cannot start, and subprocess.TimeoutExpired when it runs past timeout (None: no bound); a caller
-    holding an agent's tool call, such as a pretool hook, passes a timeout.
+    OSError when jj cannot start.
     """
     references = _references(record)
     if isinstance(references, str):
@@ -88,7 +87,7 @@ def codeteam_own_files(tree, record: dict, *, timeout: float | None = None,
     # the partner's commits as own. jj log snapshots the working copy first, so an own edit not yet committed counts.
     # jj prints paths relative to its cwd, not to -R, so it runs in the tree to print repo-relative ones.
     log = run(["jj", "log", "-R", str(tree), "--no-graph", "-r", f"::@ ~ ::({'|'.join(references)})", "-T", _FILES],
-              cwd=tree, capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=timeout)
+              cwd=tree, capture_output=True, text=True, stdin=subprocess.DEVNULL)
     if log.returncode != 0:
         if report is not None:
             report(f"jj log exited {log.returncode}: {(log.stderr.splitlines() or [''])[0]}")

@@ -13,7 +13,7 @@ def exclude(paths: host.Iterable[host.Path]) -> int:
     left = host.mark(paths)
     for i in range(0, len(left), host.BATCH):
         try:
-            host.subprocess.run(["tmutil", "addexclusion", *left[i:i + host.BATCH]], capture_output=True, timeout=120)
-        except (OSError, host.subprocess.SubprocessError):
+            host.subprocess.run(["tmutil", "addexclusion", *left[i:i + host.BATCH]], capture_output=True)
+        except OSError:
             return len(paths) - len(left) + i
     return len(paths)

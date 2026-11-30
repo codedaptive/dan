@@ -38,7 +38,7 @@ def folder_sparse(tmp_path):
     pytest.param(False, "src\n", ("src",), id="explicit-config"),
     pytest.param(True, "docs/\n", ("docs",), id="config-via-manifest"),
 ])
-def test_default_runner_reads_paths_with_the_team_config_and_30_second_deadline(
+def test_default_runner_reads_paths_with_the_team_config(
         folder_sparse, tmp_path, monkeypatch, via_manifest, output, expected):
     config = tmp_path / "team" / "land" / "jj-config.toml"
     config.parent.mkdir(parents=True)
@@ -55,13 +55,11 @@ def test_default_runner_reads_paths_with_the_team_config_and_30_second_deadline(
 
     monkeypatch.setattr(subprocess, "run", run)
     assert folder_sparse.jj_folder_sparse(tmp_path, environ) == expected
-    assert [(call["env"]["JJ_CONFIG"], call["timeout"]) for call in calls] == [(str(config), 30)]
-    assert folder_sparse.JJ_DEADLINE == 30
+    assert [call["env"]["JJ_CONFIG"] for call in calls] == [str(config)]
 
 
 @pytest.mark.parametrize("failure", [
     pytest.param(None, id="nonzero-exit"),
-    pytest.param(subprocess.TimeoutExpired(cmd="jj", timeout=30), id="timeout"),
     pytest.param(OSError("unavailable"), id="os-error"),
     pytest.param(FileNotFoundError("missing jj"), id="file-not-found"),
 ])

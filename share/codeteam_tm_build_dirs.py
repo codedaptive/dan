@@ -12,9 +12,9 @@ def build_dirs(tree: host.Path) -> list[host.Path]:
     try:
         r = host.subprocess.run(["git", "-C", str(tree), "ls-files", "-z", "--",
                                  *(f":(glob)**/{m}" for m in host.BESIDE)],
-                                capture_output=True, text=True, timeout=60)
+                                capture_output=True, text=True)
         names = r.stdout.split("\0") if r.returncode == 0 else []
-    except (OSError, host.subprocess.SubprocessError):
+    except OSError:
         names = []
     for name in filter(None, names):
         p = host.Path(name)

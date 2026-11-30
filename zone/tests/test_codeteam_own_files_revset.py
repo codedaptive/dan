@@ -29,7 +29,7 @@ def test_codeteam_own_files(tmp_path, record, has_jj, revset, run_result, expect
         (tmp_path / ".jj").mkdir()
     run = Mock(return_value=run_result or SimpleNamespace(returncode=0, stdout="b.txt\na.txt\n\nb.txt\n"))
     report = Mock()
-    result = codeteam_own_files(tmp_path, record, timeout=30, report=report, run=run)
+    result = codeteam_own_files(tmp_path, record, report=report, run=run)
     if revset is None:
         assert result is None
         run.assert_not_called()
@@ -40,7 +40,7 @@ def test_codeteam_own_files(tmp_path, record, has_jj, revset, run_result, expect
         run.assert_called_once_with(
             ["jj", "log", "-R", str(tmp_path), "--no-graph", "-r", revset,
              "-T", 'self.diff().files().map(|e| e.path() ++ "\\n").join("")'],
-            cwd=tmp_path, capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=30,
+            cwd=tmp_path, capture_output=True, text=True, stdin=subprocess.DEVNULL,
         )
         if expected_report is None:
             assert result == ["a.txt", "b.txt"]

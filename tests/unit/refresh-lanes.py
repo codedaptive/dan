@@ -1,6 +1,5 @@
 #!/opt/homebrew/bin/python3 -u
 """The promote-time lane refresh selects manifests and reports failures."""
-import subprocess
 import sys
 import tempfile
 from pathlib import Path
@@ -27,7 +26,6 @@ def test_refresh_lanes():
         ("nonzero", ["teams/sample.toml"], ["main"],
          SimpleNamespace(returncode=1, stdout="stdout-tail", stderr="stderr-tail"), None, "nonzero"),
         ("oserror", ["teams/sample.toml"], ["main"], OSError("cannot start"), None, "cannot start"),
-        ("timeout", ["teams/sample.toml"], ["main"], subprocess.TimeoutExpired("codeteam", 60), None, "timeout"),
         ("two-successes", ["teams/sample.toml", "teams/other.toml"], ["main", "other"], ok, 2, ""),
     ]
     for case, changed, names, response, count, detail in rows:
@@ -43,11 +41,11 @@ def test_refresh_lanes():
                 assert len(messages) == 1 and str(manifest) in messages[0], case
                 if detail == "nonzero":
                     assert "stderr-tail" in messages[0] or "stdout-tail" in messages[0], case
-                elif detail != "timeout":
+                else:
                     assert detail in messages[0], case
             if detail == "command":
                 assert run.call_args_list == [call([str(codeteam), "sync-lanes", str(manifest)],
-                                                   capture_output=True, text=True, timeout=60)], case
+                                                   capture_output=True, text=True)], case
 
 
 if __name__ == "__main__":

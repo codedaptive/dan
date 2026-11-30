@@ -31,7 +31,7 @@ def test_codeteam_own_files(tmp_path, record, field):
     (tmp_path / ".jj").mkdir()
     run = Mock()
     report = Mock()
-    result = codeteam_own_files(tmp_path, record, timeout=30, report=report, run=run)
+    result = codeteam_own_files(tmp_path, record, report=report, run=run)
     assert result is None
     run.assert_not_called()
     report.assert_called_once()
