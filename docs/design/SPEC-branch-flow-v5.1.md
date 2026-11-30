@@ -376,11 +376,9 @@ v1/v2 `push-up`, `pull-down` and `integrate` refuse for a team with `[land] enab
 file names push-up or pull-down; v2 teams' role files are unchanged (D221). Receipts by level (D234): request check
 by coders and leads; the landing gate is the lane receipt; the background full suite is the integration receipt.
 
-Process is team codeteam's. A team that needs a process change sends one REQUEST (problem, evidence, cost), routed by
-its kind (creator #19428). A change to a stage, a gate, a lane cut or a check rule (what is checked, how strictly) goes
-to Orc-Codeteam, who brings it to Bob before any work (D231). A team's setup (its manifest values such as root_files,
-env such as ZONE_CHECK_CMD, the queue dir; installs; hooks paths; services) goes to creator, who fixes it with no wait
-on Bob. A bug in the tools (codeteam-jj code doing the wrong thing) goes to Orc-Codeteam-jj, who fixes it.
+Process is team codeteam's. Every process, tool or setup request goes to creator as one REQUEST: what is wrong, the
+evidence and the cost. That covers a change to a stage, a gate, a lane cut or a check rule, a team's setup, and a bug
+in the tools. Creator lists it for Bob, and only what Bob approves is acted on. The mission never waits on it.
 
 Mail between teams (D248): `codeteam2 say` hands a message that names another team to that team's own store. That
 means `Orc-<Product>` of any kind, and `codeteam` or `Orc-Codeteam` with a REQUEST from a product team. It reaches that

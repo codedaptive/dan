@@ -53,9 +53,9 @@ We rebuild each design in our own code. Nothing is copied.
 - **When the check fails.** A mismatch, a missing token or a lock now held by someone else sends no signal. The tool
   writes `unknown owner: <pid>` in its record, and leaves the process alone. It never stops a process on its PID
   alone, because a stale PID may belong to another process by then (Gortex `docs/daemon-shutdown.md`:65-67).
-- **Typing into a session's pane.** The same check guards the keys the harness types into a session, starting with
-  `/exit`. Before it types, runtime checks two things. The named tmux pane's process must be the recorded PID, or a
-  process in its process group. Its start time must match the recorded one. Otherwise nothing is typed and the record
+- **Typing into a session's pane.** The same check guards the keys the harness types into a session to stop, compact
+  or resume it, starting with `/exit`. Before it types, the harness checks two things. The process in the pane it types
+  into must be the recorded PID, or a process in its process group. Its start time must match the recorded one. Otherwise nothing is typed and the record
   says `unknown owner`. The `/compact` and resume sends take the same check later.
 - **Done when:** tests show that a PID reused by another process, so that the start time differs, is not signalled;
   that a matching process is signalled; and that a record with no birth token is refused, with `unknown owner` in the

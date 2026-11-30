@@ -8,8 +8,9 @@ compilation, for every team whose manifest sets `CARGO_INCREMENTAL` in its `[env
    value.
 2. A build in a request folder (`<root>/wo/...`) runs with `CARGO_INCREMENTAL=0`, whatever the manifest says. This
    covers builds a session runs there and jobs the build queue runs for that folder.
-3. Every build the landing tool runs or queues also runs with `CARGO_INCREMENTAL=0`, whatever the manifest says and
-   whatever folder it runs in. This covers:
+3. Every build of a landing, run or queued by the landing tool, also runs with `CARGO_INCREMENTAL=0`, whatever the
+   manifest says and whatever folder it runs in. A landing command typed at a shell outside a landing, such as
+   `g7-check`, is not a build of a landing. This covers:
    - G4, including its run in a zone folder;
    - G7 and every build in `jj-integration`;
    - validation runs and rechecks.
