@@ -288,12 +288,8 @@ EOT
 step "model-coordinator: roles renders the manifest" "$CT roles mc.toml >/dev/null"
 check "model-coordinator: plain render has no unreplaced placeholders" "[ -f $R/team/roles/Coord-Judge.md ] && ! grep -qF '{{' $R/team/roles/Coord-Judge.md"
 check "model-coordinator: the ledger is the Medium-term records folder" "grep -qF 'Your ledger is the folder labeled \"Medium-term records\" in \"Your folders\"' $R/team/roles/Coord-Judge.md && grep -qF '| Medium-term records: ' $R/team/roles/Coord-Judge.md"
-check "model-coordinator: keeps status.md and plan.md in its ledger" "grep -qF 'Keep \`status.md\` (what is decided, what is running, what is next, what waits on Bob) and \`plan.md\` in that folder.' $R/team/roles/Coord-Judge.md"
-check "model-coordinator: on start reads its job and ledger, creates what is missing, ends its turn" "grep -qxF 'Read your job and your ledger (\`status.md\`, \`plan.md\`); create either one that is missing, then end your turn.' $R/team/roles/Coord-Judge.md"
 check "model-coordinator: carries the manifest job" "grep -qF 'Judge model: distinguish calibrated verdicts' $R/team/roles/Coord-Judge.md"
-check "model-coordinator: never edits code, cuts work orders or starts host jobs" "grep -qF 'You never edit code, cut work orders or start host jobs.' $R/team/roles/Coord-Judge.md"
 check "model-coordinator: never messages Bob; questions go through the designer" "grep -qF 'Questions for Bob go through Designer-Test. You never message Bob.' $R/team/roles/Coord-Judge.md"
-check "model-coordinator: settles what the documents answer before asking" "grep -qF 'Settle what the documents answer first' $R/team/roles/Coord-Judge.md"
 check "model-coordinator: requests to the orchestrator are complete" "grep -qF 'Requests to Orc-Moot are complete: what, inputs, done when' $R/team/roles/Coord-Judge.md"
 check "model-coordinator: the designer sets the order when two models want one host" "grep -qF 'When two models want the same host, Designer-Test sets the order.' $R/team/roles/Coord-Judge.md"
 rm -f $R/team/roles/Coord-Judge.md

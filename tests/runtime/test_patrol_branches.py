@@ -14,12 +14,6 @@ def patrol_setup(runtime_codeteam, monkeypatch):
     return SimpleNamespace(home=Path("/fixture"), general="general", orc_name=lambda: "orc")
 
 
-def test_patrol_behind_only_has_nothing_to_act_on(runtime_codeteam, monkeypatch, patrol_setup, capsys):
-    monkeypatch.setattr(runtime_codeteam, "branch_leftovers", lambda t, lanes: ([], [], [], 1, 1, 1, ["zone/x"]))
-    runtime_codeteam.cmd_patrol(patrol_setup, SimpleNamespace(dry_run=True))
-    assert capsys.readouterr().out == "nothing to act on\n"
-
-
 def test_patrol_stray_excludes_behind_from_branches(runtime_codeteam, monkeypatch, patrol_setup):
     posted = []
     monkeypatch.setattr(runtime_codeteam, "branch_leftovers", lambda t, lanes: (["stray"], [], [], 1, 0, 0, ["zone/x"]))

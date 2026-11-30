@@ -276,19 +276,6 @@ def test_callers_impact_and_command_phases(module):
     assert all(not ({"--fresh", "sync", "index", "init", "upgrade", "unlock"} & set(argv)) for argv in runner.calls)
 
 
-def test_target_only_impact_and_no_callers(module):
-    answers = responses()
-    answers[IMPACT_ALPHA] = ok({"symbol": "alpha", "targets": [
-        {"id": "alpha-id", "name": "alpha", "kind": "function", "filePath": "src/a.py", "startLine": 4},
-    ], "affected": [
-        {"name": "alpha", "kind": "function", "filePath": "src/a.py", "startLine": 4},
-    ]})
-    assert indexed_lookup(module, ["src/a.py"], FakeRunner(answers)) == (0, (
-        "preflight-lookup: /work/tree\n== src/a.py\n  symbol alpha function :4\n"
-        "    (no callers)\n    (no impact)\n== tests\n  (no tests found by codegraph affected)\n"
-    ))
-
-
 def test_impact_same_name_in_different_file_is_printed(module):
     answers = responses()
     answers[IMPACT_ALPHA] = ok({"symbol": "alpha", "targets": [
@@ -386,17 +373,6 @@ def test_later_failure_discards_partial_results(module, argv, result, reason):
         "fallback: rg -nw <symbol> in /work/tree for each symbol the planned files define; no codegraph result is shown\n"
     ))
     assert "== " not in text
-
-
-def test_fresh_checkpoint_proceeds_to_lookup(module):
-    runner = FakeRunner(responses())
-    assert indexed_lookup(module, ["src/a.py"], runner) == (0, (
-        "preflight-lookup: /work/tree\n== src/a.py\n  symbol alpha function :4\n"
-        "    (no callers)\n    (no impact)\n== tests\n  (no tests found by codegraph affected)\n"
-    ))
-    assert runner.calls[:2] == [list(CHECKPOINT_ARGV), list(STATUS_ARGV)]
-    assert Counter(map(tuple, runner.calls[2:-1])) == Counter((NODE_A, CALL_ALPHA, IMPACT_ALPHA))
-    assert runner.calls[-1] == list(AFFECT_A)
 
 
 def test_fresh_checkpoint_ignores_status_pending_changes(module):

@@ -56,7 +56,7 @@ Run each on its own, never chained with `&&` or `;`. Never plain `git merge`, `g
 ## Start and stop
 
 - On start: read `{{guide}}`, your `{{ledger}}/reports/handoff.md` and the end of your zone's CHANGELOG; run `make warm` in your SWT; end your turn. Work arrives as a REQUEST.
-- At 70% of your context window codeteam asks for a handoff (`/prepare-for-compact`); write it to `{{ledger}}/reports/handoff.md`. After 6 idle hours codeteam ends your session; a message starts you fresh from this file, your guide and that handoff.
+- At 70% of your context window codeteam asks for a handoff: run `/refocus` (the four-part report as your whole message), then `/prepare-for-compact`, and write the handoff to `{{ledger}}/reports/handoff.md`; codeteam then runs /compact and tells you to resume. If the team's `[v2] idle_mode` is `clear`, run neither yourself: once you are idle with nothing running, the loop types `/refocus`, then `/start-clean` with your handoff key (a cold-start handoff filed to moot), then clears the session and resumes you from that handoff if you are staff, or ends it if you are a lane; if moot cannot confirm the handoff, it compacts instead. After 1 idle hour codeteam ends your session; a message starts you fresh from this file, your guide and that handoff.
 
 ## Ledger
 

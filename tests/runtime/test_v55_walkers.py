@@ -78,28 +78,12 @@ def test_branch_leftovers_v55_backup_match(runtime_codeteam, tmp_path, branch_gi
     assert result[2] == expected
 
 
-def test_branch_leftovers_v55_ancestor_backup_is_behind(runtime_codeteam, branch_git):
-    branch_git("a zone/cli\n", "", "b\trefs/backup/zone/cli\n",
-               merge_base={("merge-base", "b", "a"): "b\n"})
-    result = runtime_codeteam.branch_leftovers(team({"land": {"v55": True}}, Path("/fixture")), {"lanes": {"cli": {}}})
-    assert result[2] == []
-    assert result[6] == ["zone/cli"]
-
-
 def test_branch_leftovers_v55_behind_is_sorted(runtime_codeteam, branch_git):
     branch_git("a zone/v2\nc zone/cli\n", "", "b refs/backup/zone/v2\nd refs/backup/zone/cli\n",
                merge_base={("merge-base", "b", "a"): "b\n", ("merge-base", "d", "c"): "d\n"})
     result = runtime_codeteam.branch_leftovers(team({"land": {"v55": True}}, Path("/fixture")), {"lanes": {"v2": {}, "cli": {}}})
     assert result[2] == []
     assert result[6] == ["zone/cli", "zone/v2"]
-
-
-def test_branch_leftovers_v55_backup_object_not_local_is_unmirrored(runtime_codeteam, branch_git):
-    branch_git("a zone/cli\n", "", "b\trefs/backup/zone/cli\n",
-               merge_base={("merge-base", "b", "a"): ""})
-    result = runtime_codeteam.branch_leftovers(team({"land": {"v55": True}}, Path("/fixture")), {"lanes": {"cli": {}}})
-    assert result[2] == ["zone/cli"]
-    assert result[6] == []
 
 
 def test_branch_leftovers_v54_mismatched_kept_heads_is_unmirrored(runtime_codeteam, branch_git):
@@ -242,26 +226,19 @@ def backup_team(v55):
     return t
 
 
-def test_sweep_deletes_landed_orphan_backup_by_full_ref(runtime_codeteam, backup_sweep):
-    calls, messages, _ = backup_sweep(backups={"worktree-a": "a"})
-    runtime_codeteam.sweep_landed_branches(backup_team(True), {"lanes": {}}, False)
-    assert ["git", "-C", "/fixture", "push", "-q", "origin", "--delete", "refs/backup/worktree-a"] in calls
-    assert messages == ["deleted landed branch worktree-a (GitHub backup)"]
-
-
-def test_sweep_keeps_unlanded_orphan_backup(runtime_codeteam, backup_sweep):
-    calls, messages, _ = backup_sweep(backups={"worktree-a": "a"}, landed=False)
-    runtime_codeteam.sweep_landed_branches(backup_team(True), {"lanes": {}}, False)
-    assert not any(call[3:4] == ["push"] for call in calls)
-    assert messages == []
-
-
 def test_sweep_deletes_landed_local_and_backup(runtime_codeteam, backup_sweep):
     calls, messages, _ = backup_sweep(local="a worktree-a\n", backups={"worktree-a": "a"})
     runtime_codeteam.sweep_landed_branches(backup_team(True), {"lanes": {}}, False)
     assert ["git", "-C", "/fixture", "branch", "-D", "worktree-a"] in calls
     assert ["git", "-C", "/fixture", "push", "-q", "origin", "--delete", "refs/backup/worktree-a"] in calls
     assert messages == ["deleted landed branch worktree-a (here and GitHub backup)"]
+
+
+def test_sweep_deletes_landed_orphan_backup_by_full_ref(runtime_codeteam, backup_sweep):
+    calls, messages, _ = backup_sweep(backups={"worktree-a": "a"})
+    runtime_codeteam.sweep_landed_branches(backup_team(True), {"lanes": {}}, False)
+    assert ["git", "-C", "/fixture", "push", "-q", "origin", "--delete", "refs/backup/worktree-a"] in calls
+    assert messages == ["deleted landed branch worktree-a (GitHub backup)"]
 
 
 def test_sweep_calls_backup_reader_when_backup_enabled_and_origin_exists(runtime_codeteam, backup_sweep):

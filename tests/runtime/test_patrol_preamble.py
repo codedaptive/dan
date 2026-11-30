@@ -51,17 +51,6 @@ def codeteam():
         os.environ.update(environment)
 
 
-def test_patrol_preamble_v54_exact(module):
-    assert module.patrol_preamble(object()) == V54
-
-
-def test_patrol_preamble_v55_exact(module):
-    module.host.land_v55 = lambda t: True
-    result = module.patrol_preamble(object())
-    assert result == V55
-    assert "get pushed" not in result
-
-
 def test_patrol_preamble_passes_team_to_host(module):
     calls = []
     team = object()

@@ -3,15 +3,17 @@ host: object  # set by bin/codeteam-rt before this file runs: its globals, read 
 __all__ = ('COMPACT_AFTER', 'EXIT_AFTER', 'EXIT_WAIT', 'cmd_tick')
 
 COMPACT_AFTER = float(host.os.environ.get("CT_COMPACT_HOURS", "3")) * host.HOUR
-EXIT_AFTER = float(host.os.environ.get("CT_EXIT_HOURS", "6")) * host.HOUR
+EXIT_AFTER = float(host.os.environ.get("CT_EXIT_HOURS", "1")) * host.HOUR
 EXIT_WAIT = float(host.os.environ.get("CT_EXIT_WAIT", "15"))
 
 
 def cmd_tick(args):
     """Check awake sessions: record compact attempts or request an idle reply before a precise kill.
 
-    The default thresholds are 3 and 6 hours; type_line is a no-op. Clean a session's
-    worktree when it is put to sleep, not on subsequent ticks while it is asleep.
+    The default exit threshold is 1 hour; compaction at 3 hours is reached only when
+    CT_EXIT_HOURS is set above CT_COMPACT_HOURS, since exit is checked first. type_line
+    is a no-op. Clean a session's worktree when it is put to sleep, not on subsequent
+    ticks while it is asleep.
     """
     with host.registry(args) as reg:
         for name, e in sorted(reg["sessions"].items()):

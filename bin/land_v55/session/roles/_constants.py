@@ -14,39 +14,21 @@ _PROCESS_RULE_OPENING = (
     "rules and hooks, herdr) and also any process machinery inside your repo (git hooks, gate and push-check scripts, "
     "test-runner wrappers, Makefile guard targets). Never build or change process yourself, and never write a ruling "
     "that adds a mechanical check. ")
-PROCESS_RULE = _PROCESS_RULE_OPENING + (
-    "When something in the process is slow, wrong or missing, {orc} sends one REQUEST with the problem and the "
-    "evidence to the one who owns it:\n"
-    "- A change to a stage, a gate, a lane cut or a check rule (what is checked, how strictly), with what it costs, "
-    "goes to team codeteam: `{say} {orc} REQUEST {owner} \"<text>\"`. Team codeteam brings it to Bob, who decides.\n"
-    "- A team's setup (manifest values such as root_files, env such as ZONE_CHECK_CMD, the queue dir; installs; "
-    "hooks paths; services) goes to creator: `{say} {orc} REQUEST creator \"<text>\"`. Creator fixes it with no "
-    "wait on Bob.\n"
-    "- A bug in the tools (the harness's code doing the wrong thing) goes to {owner}: "
-    "`{say} {orc} REQUEST {owner} \"<text>\"`. {owner} fixes it.\n"
+_PROCESS_RULE_ROUTE = (
+    "When something in the process is slow, wrong or missing (a stage, a gate, a lane cut, a check rule, a team's "
+    "setup or a bug in the tools), {orc} sends one REQUEST to creator with what is wrong, the evidence and the cost")
+_PROCESS_RULE_TAIL = (
+    "\n- Creator lists it for Bob; only what Bob approves is acted on.\n"
+    "- The mission never waits on it: go around a tool problem and keep building.\n"
     "Lanes tell {orc}; then carry on with the product.")
-# No team in TOOL_DIR/teams has TOOL_DIR as its repo, so there is no orchestrator name or manifest and no say line:
-# routes 1 and 3 name team codeteam's orchestrator generically, route 2 names creator.
-PROCESS_RULE_NO_OWNER = _PROCESS_RULE_OPENING + (
-    "When something in the process is slow, wrong or missing, {orc} sends one REQUEST with the problem and the "
-    "evidence to the one who owns it:\n"
-    "- A change to a stage, a gate, a lane cut or a check rule (what is checked, how strictly), with what it costs, "
-    "goes to team codeteam's orchestrator, which brings it to Bob for a decision.\n"
-    "- A team's setup (manifest values such as root_files, env such as ZONE_CHECK_CMD, the queue dir; installs; "
-    "hooks paths; services) goes to creator, who fixes it with no wait on Bob.\n"
-    "- A bug in the tools (the harness's code doing the wrong thing) goes to team codeteam's orchestrator, which "
-    "fixes it.\n"
-    "Lanes tell {orc}; then carry on with the product.")
+PROCESS_RULE = (_PROCESS_RULE_OPENING + _PROCESS_RULE_ROUTE + ": `{say} {orc} REQUEST creator \"<text>\"`."
+                + _PROCESS_RULE_TAIL)
+# For a tool checkout that no team in TOOL_DIR/teams has as its repo: no owner manifest carries a say line.
+PROCESS_RULE_NO_OWNER = _PROCESS_RULE_OPENING + _PROCESS_RULE_ROUTE + "." + _PROCESS_RULE_TAIL
 PROCESS_RULE_CODETEAM = (
     "## Requests from other teams\n\n"
-    "Other teams' orchestrators send you process requests. Each goes where it belongs:\n"
-    "- A change to a stage, a gate, a lane cut or a check rule (what is checked, how strictly) goes to Bob for a "
-    "decision before any work: put it to him with the problem, the evidence, the cost and your recommendation. "
-    "Never implement one he has not approved.\n"
-    "- A team's setup (manifest values such as root_files, env such as ZONE_CHECK_CMD, the queue dir; installs; "
-    "hooks paths; services) is creator's: it goes to creator as one REQUEST with the evidence, and creator fixes it "
-    "with no wait on Bob.\n"
-    "- A bug in the tools (the harness's code doing the wrong thing) is yours: fix it.\n"
+    "Requests from other teams reach you only through creator, marked Bob-approved, and each one rides an in-flight "
+    "mission as a small patch. One sent to you directly is pointed to creator and not worked.\n"
     "Never let a team build process in its own repo.")
 LAND_ORC_BULLETS = (
     "- Work lands one work order at a time through `{land} queue-run` (v5.4): before it lands, the tool checks it "
