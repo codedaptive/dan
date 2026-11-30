@@ -54,12 +54,15 @@ We rebuild each design in our own code. Nothing is copied.
   writes `unknown owner: <pid>` in its record, and leaves the process alone. It never stops a process on its PID
   alone, because a stale PID may belong to another process by then (Gortex `docs/daemon-shutdown.md`:65-67).
 - **Typing into a session's pane.** The same check guards the keys the harness types into a session to stop, compact
-  or resume it, starting with `/exit`. Before it types, the harness checks two things. The process in the pane it types
-  into must be the recorded PID, or a process in its process group. Its start time must match the recorded one. Otherwise nothing is typed and the record
-  says `unknown owner`. The `/compact` and resume sends take the same check later.
+  or resume it, starting with `/exit`, and every message it types into a pane (`prompt_transport`). The `/compact`,
+  `/clear` and resume sends are messages, so they take the check too. Before it types, the harness checks two things.
+  The process in the pane it types into must be the recorded PID, or a process in its process group. Its start time
+  must match the recorded one. Otherwise nothing is typed and the record says `unknown owner`. The one exception is
+  mail to a session started before this change: point 7 below.
 - **Done when:** tests show that a PID reused by another process, so that the start time differs, is not signalled;
-  that a matching process is signalled; and that a record with no birth token is refused, with `unknown owner` in the
-  record.
+  that a matching process is signalled; that a record with no birth token is refused, with `unknown owner` in the
+  record; that a message is not typed into a pane whose process fails the check; and that a session from before
+  this change with no recorded identity gets its message, with a log line.
 
 ### How the loop applies it to herdr sessions
 1. **Reading identity.** `herdr agent get` gives the session's pane, and `herdr pane process-info` gives the pane's
@@ -73,17 +76,33 @@ We rebuild each design in our own code. Nothing is copied.
    - A session not yet seen stays owed for up to `START_GRACE_S` (120 s).
 3. **When it is checked.** Every stop, for every reason, checks identity before it sends any key, Esc included.
    - That covers a halt's mid-turn `/exit` and the Enter that answers its "Exit and stop tasks" prompt.
-   - `confirm_exit` answers only a pending stop whose check has already passed.
+   - `confirm_exit` answers a pending stop whose check has already passed.
+   - With no stop pending, `confirm_exit` may answer Claude's exit dialog with Stay, only after the same check
+     passes. It sends nothing else.
 4. **When the check fails.** Nothing is sent, and `unknown owner: <pid>` goes to the record and the log.
    `down --close` keeps the workspace if any of its stops was refused.
 5. **No lock.** Neither a session nor the herdr server holds a lock the loop records, so for these the check is the
    PID and start time alone.
 6. **The herdr server's job.** `ensure_server` boots out only a launchd job that `launchctl print` shows with no PID,
    and it prints the job again just before the bootout. A PID there then means `unknown owner: <pid>`, and no bootout.
+   - The session's job under the old label prefix, `com.bob.` (SPEC-launchd-labels §3.1), takes the same check before
+     it is retired. A PID there means `unknown owner: <pid>`: it is not booted out, its plist stays, and the server is
+     not started.
 7. **Sessions started before this change.** A record from before it has `starting_at` and no identity. It is adopted
    at a tick when its process started within `START_GRACE_S` after `starting_at`: the token is recorded, and the
    adoption is logged once. A record outside the grace, or with no `starting_at`, stays `unknown owner` and is never
    stopped.
+   - Its mail still goes through (Bob, 2026-11-30, Q-unrecorded-mail (b)). Every message, `/compact` included, is
+     typed into its pane with a log line each time saying the session has no recorded identity.
+   - The keys the loop sends only so that mail can be typed go with the mail: the Esc that takes the keyboard out of
+     the background-tasks list, and the walk back to `main` through the agent list. They are sent after the mail's
+     own check, so they reach such a session too.
+   - Every other key keeps the strict check, so none reaches such a session: a stop's keys (point 3), Stay, and the
+     No to a permission question (SPEC-permission-prompt-2026-11-30).
+   - From the session's next start it is recorded and guarded like any other.
+   - Publishing this change restarts no session.
+   - The exception covers only these records from before the change. A session started after it whose identity
+     was not recorded (point 2) gets no mail.
 8. **Tests.** `v2/tests/test_scheduler_kill_by_identity.py` and `v2/tests/test_herdr_process_birth.py`, with the
    integration marker. Loop owns only the files listed by name under `v2/tests/integration/`, so these sit in
    `v2/tests/`.

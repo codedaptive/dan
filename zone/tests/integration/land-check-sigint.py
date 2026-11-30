@@ -41,7 +41,7 @@ def test_land_check_suite_child_signals(tmp_path):
              f"echo $? > {shlex.quote(str(sigxfsz))}")
     want = hashlib.sha1(b"").hexdigest()[:16]
     result = subprocess.run(["sh", ".git/land-check", commit, suite, "true", want], cwd=repo,
-                            capture_output=True, text=True, env=env, timeout=120)
+                            capture_output=True, text=True, env=env)
     row = json.loads(result.stdout.strip().splitlines()[-1])
     assert row["result"] == "pass", (row, result.stderr)
     assert sigint.read_text().strip() == "True", "suite child inherited SIGINT ignored"

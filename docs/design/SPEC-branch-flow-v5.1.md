@@ -4,7 +4,8 @@
 `SPEC-branch-flow-v5.2.md`, which is built (decisions 314 to 327) and live on main. Those are §4 the check before a
 merge, §8 the full test run, and the review rules (v5.2, line 4), together with what v5.2's "Removed from v5.1" table
 lists. Worktree cutting, warm clones and disk cleanup still stand as in §2. This file stays as the record of v5.1 as
-built. Where it and v5.2 differ, v5.2 describes the code.
+built. Where it and v5.2 differ, v5.2 describes the code. Every time limit this file sets on a local command or a
+test run (`step_timeout_s`, `tests_timeout_s`, `interface_timeout_s`) is removed by `SPEC-time-limits-2026-11-28.md`.
 
 What `codeteam-land` does today, on the eight teams. It replaces one of v5's rules, by Bob's decision: a work order waits for Kong's verdict only when it is one of
 the blocking kinds in §4 (review after landing, D272). Otherwise it replaces nothing in v5's rules. It writes down everything
@@ -105,6 +106,7 @@ of its own on the wait for a queued test; the gate's limits are below), `GROUP=u
 - a zone with no test folder runs nothing; so does a lane with `path = "."` and no `owns` (the whole repo), whose
   gate is then the type check and the repo gates (D246).
 
+**No longer in force: `SPEC-time-limits-2026-11-28.md` removes the limits in this paragraph.**
 The type check and each repo gate are bounded by `[land] step_timeout_s` (7200); a step past it is killed and fails
 the gate (D247). The zones' tests share `[land] tests_timeout_s` (900, all zones together). A zone's test run that a
 time limit ends (that limit, zone-tool's TIMEOUT or its idle watch) with no failing test recorded is UNFINISHED, not
@@ -298,7 +300,7 @@ After each landing the newest tip is checked in the team's full-suite tier, and 
 
 - The local full suite (`codeteam-land <m> full-suite`) is the gate's own check (§4) run on every zone, in
   build-queue class `full`, in the gate's environment. So it runs the unit group only, leaves out `skip_tests`
-  folders, gives all the zones' tests `tests_timeout_s` (900) together, and counts a zone's run that a time limit
+  folders, gives all the zones' tests `tests_timeout_s` (900, removed by `SPEC-time-limits-2026-11-28.md`) together, and counts a zone's run that a time limit
   ended as UNFINISHED, not failed (D285, D288). A run with unfinished zones and no failing step is recorded as
   `pass` and marks the hash green: on 2026-11-09 codeteam's `9e89d3d` was recorded `pass`, and is in `land/green`,
   with five of its seven zones unfinished. The integration and validation groups are in no full run (§4). moot's
@@ -340,7 +342,7 @@ After each landing the newest tip is checked in the team's full-suite tier, and 
 | Rule | |
 |---|---|
 | one per repo | `land/queue/<timestamp>-<wo>.json`; `queue` lists it |
-| runner | `queue-run` under launchd (`service install`: `com.bob.codeteam-land.<team>`, KeepAlive, ProcessType Interactive: D294, which found that Standard, D250's choice, runs a job and everything it starts at priority 20 with coalesced timers); polls every `poll_s` (15); lands nothing while `team/HALTED` exists |
+| runner | `queue-run` under launchd (`service install`: `<prefix>.codeteam-land.<team>`, the prefix as SPEC-launchd-labels gives it, KeepAlive, ProcessType Interactive: D294, which found that Standard, D250's choice, runs a job and everything it starts at priority 20 with coalesced timers); polls every `poll_s` (15); lands nothing while `team/HALTED` exists |
 | entries that cannot land | on each pass the runner, and `queue` when it lists, removes an entry whose work orders have all landed (a copy left when `land-next` renamed an entry while it was landing made codegraph's runner die at every start), and moves an entry naming a work order with no record, or an unreadable one, to `land/queue-stale/`, telling the orchestrator; neither stops the queue (D288) |
 | notices | to zones, the orchestrator and Bob: started and not waited for, so a slow one never stops the runner (D246) |
 | serial | one batch holds `land/lock` from stacking to landing |
@@ -411,7 +413,8 @@ A new team starts on v5 (`docs/new-team.md` §10a): no migrate.
 `[land]`: `enabled`, `integration`, `check`, `gates`, `test`, `prepare`, `prepare_key`, `batch_max`, `poll_s`,
 `review_timeout_min`, `idle_hours`, `interface`, `interface_timeout_s`, `codegraph`, `seed_index`,
 `docs_only_suffixes`, `step_timeout_s`, `tests_timeout_s`, `skip_tests` (globs of folders, §4), `reach` (`direct`, or `chain`: §5), `test_globs`, `rit_test`, `rit_selector` (§5), `allow_committers`, `guard_base`, `guard_ledger`, `revert_pattern`, `kong`, `orchestrator`,
-`notify`, `bob_notify`.
+`notify`, `bob_notify`. `interface_timeout_s`, `step_timeout_s` and `tests_timeout_s` are removed by
+`SPEC-time-limits-2026-11-28.md`.
 `[land.docs]`: `enabled`, `after`.  `[land.validate]` / `[land.alphallm]`: `local`, `host`, `path`, `suite`,
 `toolchain`, `keep`, `slow_ms`, `remote_env`, `timeout_s`.  `[land.contracts]`: `"<path or glob>" = ["<zone>", ...]`
 (§5).  `[land.review_after]`: `enabled` (true), `first_time_days` (7), `feature_wait_hours` (4), `security`, `formats`,

@@ -41,7 +41,7 @@ A test with no output and under 1% CPU for 10 minutes is killed and recorded as 
 
 ## Stage 3: Landing
 
-**Who:** the team's landing runner (`com.bob.codeteam-land.<team>`), one queue entry at a time. **Where:** no worktree. It only moves the `integration` pointer.
+**Who:** the team's landing runner (`<prefix>.codeteam-land.<team>`, the prefix as SPEC-launchd-labels gives it), one queue entry at a time. **Where:** no worktree. It only moves the `integration` pointer.
 
 1. Take the oldest queue entry.
 2. Merge the work order's tip into the current `integration` with git.
