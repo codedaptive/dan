@@ -41,7 +41,7 @@ def cmd_launch(t: Team, args):
             host.say_line(f"{display}: started less than two minutes ago; left alone")
             continue
         had = host.transcript_exists(sid)
-        resume = had and args.resume
+        resume = host.resume_here(display, cwd, sid, args.resume, had)
         if had and not resume and not args.dry_run:
             # Fresh by default: a new session reads its role, guide and handoff
             # instead of reloading a long history.

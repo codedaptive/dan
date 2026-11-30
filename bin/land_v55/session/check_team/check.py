@@ -66,10 +66,9 @@ def check(team):
     # make targets (codeteam's zone.mk is loaded through MAKEFILES)
     mk = dict(host.os.environ, MAKEFILES=str(host.CT / "zone" / "zone.mk"), CODETEAM_HOME=str(host.CT))
     for tgt, extra in (("zone-test-one", ["DIR=."]), ("zone-test-status", []), ("zone-clean", []), ("warm", [])):
-        r = host.subprocess.run(["make", "-n", "-C", str(repo), tgt, *extra], env=mk, capture_output=True, text=True,
-                                timeout=30)
+        r = host.subprocess.run(["make", "-n", "-C", str(repo), tgt, *extra], env=mk, capture_output=True, text=True)
         host.say(r.returncode == 0 or "No rule" not in r.stderr, f"make {tgt}", (r.stderr.strip().splitlines() or [""])[-1][:100])
-    r = host.subprocess.run(["make", "-n", "-C", str(repo), "check"], env=mk, capture_output=True, text=True, timeout=30)
+    r = host.subprocess.run(["make", "-n", "-C", str(repo), "check"], env=mk, capture_output=True, text=True)
     host.say(True if "No rule" not in r.stderr else None, "make check (the quick type-check)",
         "none: the push gate is the manifest's `gate`")
 

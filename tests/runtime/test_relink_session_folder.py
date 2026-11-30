@@ -53,17 +53,22 @@ def test_relink_creates_session_folder_but_skips_other_missing_folders(runtime_c
 
 
 @pytest.mark.parametrize(
-    ("v55", "zone_exists", "foreign", "expected"),
+    ("v55", "zone_exists", "foreign", "real_cwd", "ready", "expected"),
     [
-        pytest.param(True, True, False, "linked", id="v55-existing-zone"),
-        pytest.param(True, False, False, "absent", id="v55-missing-zone"),
-        pytest.param(True, True, True, "foreign", id="v55-foreign-claude"),
-        pytest.param(False, True, False, "unlinked", id="non-v55-existing-zone"),
+        pytest.param(True, True, False, False, False, "linked", id="v55-existing-zone"),
+        pytest.param(True, False, False, False, False, "absent", id="v55-missing-zone"),
+        pytest.param(True, True, True, False, False, "foreign", id="v55-foreign-claude"),
+        pytest.param(False, True, False, False, False, "unlinked", id="non-v55-existing-zone"),
+        pytest.param(True, True, False, True, False, "linked", id="v55-lane-cwd-workspace"),
+        pytest.param(True, False, False, True, False, "absent", id="v55-lane-cwd-missing-zone"),
+        pytest.param(True, True, False, True, True, "linked-once", id="v55-lane-cwd-ready-zone"),
     ],
 )
-def test_relink_lane_zone_folder(runtime_codeteam, monkeypatch, tmp_path, v55, zone_exists, foreign, expected):
+def test_relink_lane_zone_folder(runtime_codeteam, monkeypatch, tmp_path, v55, zone_exists, foreign, real_cwd,
+                                 ready, expected):
     class FakeTeam:
-        m = {"land": {"v55": True}} if v55 else {}
+        # real_cwd rows run the real lane_cwd, which needs a landing team for a zone-folder lane
+        m = ({"land": {"enabled": True, "v55": True}} if real_cwd else {"land": {"v55": True}}) if v55 else {}
         root = tmp_path / "root"
         repo = tmp_path / "repo"
         home = tmp_path / "home"
@@ -74,6 +79,9 @@ def test_relink_lane_zone_folder(runtime_codeteam, monkeypatch, tmp_path, v55, z
 
         def ledger(self, name):
             return tmp_path / "ledgers" / name
+
+        def lane_dir(self, name):
+            return tmp_path / "root" / "workcrews" / name
 
     t = FakeTeam()
     t.repo.mkdir()
@@ -86,16 +94,29 @@ def test_relink_lane_zone_folder(runtime_codeteam, monkeypatch, tmp_path, v55, z
     if foreign:
         (zone / ".claude").mkdir()
         (zone / ".claude" / ".gitignore").write_text("local\n")
-    monkeypatch.setattr(runtime_codeteam, "lane_cwd", lambda team, name, lane: tmp_path / "missing-lane")
-    monkeypatch.setattr(runtime_codeteam, "say_line", lambda line: None)
+    if real_cwd and zone_exists:
+        (zone / ".jj").mkdir()
+        (zone / ".git").write_text("gitdir: /repo/.git/worktrees/training\n")
+    if ready:
+        # ready for lane_cwd: the start-folder step, not the zone-folder pass, is the first to provision it
+        (zone / ".claude").mkdir()
+        (zone / ".claude" / ".gitignore").write_text("*\n")
+    if not real_cwd:
+        monkeypatch.setattr(runtime_codeteam, "lane_cwd", lambda team, name, lane: tmp_path / "missing-lane")
+    said = []
+    monkeypatch.setattr(runtime_codeteam, "say_line", said.append)
 
     runtime_codeteam.relink_claude(t, {"lanes": {"training": {}}})
 
-    if expected == "linked":
+    if expected == "linked-once":
+        assert (zone / ".claude" / "agents").resolve() == t.home / "claude" / "agents"
+        assert said == ["claude links: updated in training"]
+    elif expected == "linked":
         assert (zone / ".claude" / "agents").resolve() == t.home / "claude" / "agents"
         assert (zone / ".claude" / "agent-memory").resolve() == t.ledger("training") / "memory"
     elif expected == "absent":
         assert not zone.exists()
+        assert not (t.root / "zwt").exists()
     elif expected == "foreign":
         assert (zone / ".claude" / ".gitignore").read_text() == "local\n"
         assert not (zone / ".claude" / "agents").exists()

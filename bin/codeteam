@@ -110,11 +110,11 @@ if "BatchMode=yes" not in _ssh or "timeout" not in _ssh:
 # Mac's own agent (launchd's, which holds the key through the keychain) whenever the herdr one is in place.
 if "herdr" in os.environ.get("SSH_AUTH_SOCK", ""):
     try:
-        _sock = subprocess.run(["launchctl", "getenv", "SSH_AUTH_SOCK"], capture_output=True, text=True,
-                               timeout=5).stdout.strip()
+        _sock = subprocess.run(["launchctl", "getenv", "SSH_AUTH_SOCK"], capture_output=True,
+                               text=True, errors="replace").stdout.strip()
         if _sock:
             os.environ["SSH_AUTH_SOCK"] = _sock
-    except Exception:
+    except OSError:
         pass
 
 if sys.version_info < (3, 11):

@@ -13,10 +13,12 @@ def relink_claude(t, team):
 
     Order, the first of a folder wins: tier checkouts (design, then integration and exchange for non-lab
     teams); managed assistants in manifest order, using their own homes unless those hold another product's
-    .claude, or their v5 session folders when different from their tier checkout; then lane start folders;
-    then, on a v5.5 team only, each lane's existing zone folder (zwt/<lane>), skipped when its .claude exists and
-    is not codeteam's. Init's own provisioning loops skip own-home assistants. External assistants are never
-    touched."""
+    .claude, or their v5 session folders when different from their tier checkout; then lane start folders
+    (lane_cwd: on a v5.5 team, the lane's zone folder when it is ready: a jj workspace with a .git file and
+    codeteam's .claude); then, on a v5.5 team only,
+    each lane's existing zone folder (zwt/<lane>), skipped when its .claude exists and is not codeteam's, and
+    skipped for one the start-folder step already provisioned. Init's own provisioning loops skip own-home
+    assistants. External assistants are never touched."""
     seen, changed = set(), []
 
     def run(d: Path, memory: Path, *, create=False):

@@ -68,10 +68,10 @@ def test_real_run_sh_concurrent_selectors_both_succeed(tmp_path, selector_env, s
                 env=selector_env(CONCURRENT_SELECTOR, shared_run_env(log_dir)),
                 stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, start_new_session=True,
             ))
-        results = [(process, *process.communicate(timeout=1800)) for process in processes]
+        results = [(process, *process.communicate()) for process in processes]
     finally:
-        # A run still going here was cut short (a timeout, or the other spawn failing); its leader is alive, so
-        # its group id is still its own.
+        # A run still going here was cut short (the other spawn failing, or an error); its leader is alive, so its
+        # group id is still its own.
         for process in processes:
             if process.poll() is None:
                 os.killpg(process.pid, signal.SIGKILL)

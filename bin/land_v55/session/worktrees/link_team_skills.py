@@ -20,7 +20,7 @@ def link_team_skills(tree, skills_home):
         if not todo:
             return linked, refused
         gd = host.subprocess.run(["git", "-C", str(tree), "rev-parse", "--path-format=absolute", "--git-common-dir"],
-                            capture_output=True, text=True, timeout=10).stdout.strip()
+                            capture_output=True, text=True).stdout.strip()
         if not gd:
             return linked, refused
         ex = host.Path(gd) / "info" / "exclude"
@@ -33,12 +33,12 @@ def link_team_skills(tree, skills_home):
             ex.write_text(text + "".join(w + "\n" for w in want))
         for n in todo:
             (d / n).symlink_to(home / n)
-            r = host.subprocess.run(["git", "-C", str(tree), "check-ignore", "-q", f".claude/skills/{n}"], timeout=10)
+            r = host.subprocess.run(["git", "-C", str(tree), "check-ignore", "-q", f".claude/skills/{n}"])
             if r.returncode == 0:
                 linked.append(n)
             else:
                 (d / n).unlink()
                 refused.append(n)
-    except (OSError, host.subprocess.SubprocessError):
+    except OSError:
         pass
     return linked, refused

@@ -9,8 +9,8 @@ def seed_codegraph(path: Path):
     index, so 28 of moot's 41 lane worktrees never had one (Bob, 2026-11-06). Best effort."""
     tool = host.TOOL_DIR / "bin" / "codeteam-seed-index"
     try:
-        r = host.subprocess.run([str(tool), str(path)], capture_output=True, text=True, timeout=120,
+        r = host.subprocess.run([str(tool), str(path)], capture_output=True, text=True,
                            env=dict(host.os.environ, DO_NOT_TRACK="1"))
         host.say_line((r.stdout or r.stderr).strip() or f"worktree {path.name}: codegraph seed rc {r.returncode}")
-    except (OSError, host.subprocess.TimeoutExpired) as e:
+    except OSError as e:
         host.warn(f"worktree {path.name}: codegraph seed: {e}")

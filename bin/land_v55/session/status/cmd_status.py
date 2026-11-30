@@ -27,7 +27,7 @@ def cmd_status(t: Team, args):
         sid = sessions.get(n, {}).get("id", "")
         state = "external" if not t.managed(n) else (
             "running" if sid and host.session_live(sid) else (
-                "resumable" if sid and host.transcript_exists(sid) else "not started"))
+                "resumable" if sid and host.transcript_here(cwd, sid) else "not started"))
         if not cwd.exists():
             print(f"{display:<24}{'no folder':<13}")
             continue

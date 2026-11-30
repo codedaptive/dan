@@ -45,8 +45,10 @@ def write_launch_script(t, name, cwd, display, agent, role, mode, model, sid, re
     flags += ["--settings", host.json.dumps(settings)]
     if host.MCP_FILE.exists():
         flags += ["--mcp-config", str(host.MCP_FILE)]
-    # A lane reads its whole lane folder (worktrees, ledger, scratchpad); the
-    # orchestrator and staff read the whole team folder.
+    # A lane adds its lane folder (ledger, scratchpad). On a v5.5 team whose zone
+    # folder is ready, that is not the folder it starts in (its zone folder);
+    # otherwise it starts in its lane folder. The orchestrator and staff read
+    # the whole team folder.
     team_lanes = host.load_json(t.team_file, {}).get("lanes", {})
     flags += ["--add-dir", str(t.lane_dir(name) if name in team_lanes else t.root)]
     flags += ["--name", display, "--append-system-prompt-file", str(role)]

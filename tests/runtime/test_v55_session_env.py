@@ -51,7 +51,7 @@ def test_ensure_jj_config_on_runs_once(runtime_codeteam, team, calls):
     assert calls == [[f"{runtime_codeteam.TOOL_DIR}/bin/codeteam-land", str(team.manifest), "jj-config"]]
 
 
-@pytest.mark.parametrize("error", [FileNotFoundError("missing"), subprocess.TimeoutExpired("codeteam-land", 10)], ids=["missing", "timeout"])
+@pytest.mark.parametrize("error", [FileNotFoundError("missing")], ids=["missing"])
 def test_ensure_jj_config_run_errors_raise_runtime_error(runtime_codeteam, team, monkeypatch, error):
     team.m = ON
 

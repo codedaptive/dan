@@ -12,8 +12,8 @@ def build_running(cwd):
         return False
     try:
         out = host.subprocess.run(["ps", "-axo", "args="], capture_output=True,
-                                  text=True, timeout=10).stdout
-    except Exception:
+                                  text=True, errors="replace").stdout
+    except OSError:
         return True          # cannot tell -> assume alive, never false-stall
     base = host.os.path.basename(cwd.rstrip("/"))
     for line in out.splitlines():

@@ -1,9 +1,9 @@
 """The CODETEAM_RIT_SELECTOR hook, shared runtime module loaders, the selector run fixtures, the v5.5 sweep
 test's git team fixture, the branch audit's team helper and git fixture, the zone guard's generated-writes request
 folder, the plan-check sandbox and the set-member plan-check run on it, the manifest-history checker run, the v5.5
-session-env tests' team, set_manifest, calls, launch and jj_calls, the no-home cwd local-bin fixture, the zone guard's
-`guard` team with `shell_expansion`, the `pinned_git` runner, the preflight CLI's `fake_codegraph` and
-`preflight_cli_tree`, and the role render's `role_team`."""
+zone-folder lane's real team (`v55_zone_team`), the v5.5 session-env tests' team, set_manifest, calls, launch and
+jj_calls, the no-home cwd local-bin fixture, the zone guard's `guard` team with `shell_expansion`, the `pinned_git`
+runner, the preflight CLI's `fake_codegraph` and `preflight_cli_tree`, and the role render's `role_team`."""
 # Over 150 lines: this is the folder's one setup file (small-files rules 3 and 4).
 import ast
 from contextlib import redirect_stdout
@@ -15,6 +15,7 @@ import json
 import os
 from pathlib import Path
 import pwd
+import shlex
 import shutil
 import subprocess
 import sys
@@ -183,7 +184,7 @@ with open(os.environ["CASE_PY_LOG"], "a") as log:
 def run_with_selector(selector_env):
     def run(selector, extra_env=None):
         return subprocess.run(["bash", str(ROOT / "tests" / "run.sh")], env=selector_env(selector, extra_env),
-                              capture_output=True, text=True, timeout=1800)
+                              capture_output=True, text=True)
     return run
 
 
@@ -440,6 +441,60 @@ def manifest_history_check(request, tmp_path_factory):
 
 
 @pytest.fixture
+def v55_zone_team(runtime_codeteam, monkeypatch, tmp_path):
+    """A real Team on a v5.5 landing manifest with one zone-folder lane, `runtime` (path runtime/), on a tmp git repo
+    whose `main` holds runtime/. The environment is cut off from the caller's: CODETEAM_, HERDR_, GIT_ and JJ_
+    variables dropped, HOME (so Path.home()) and CODETEAM_CLAUDE_JSON (`{}`) in tmp, no system or global git config,
+    and stubs first on PATH for the machine's programs: `tmutil` does nothing (make_session_folders' Time Machine
+    exclusion), `pgrep` finds no process (session_live), and `open` and `osascript` (open_terminal, osa) only append
+    their name and argv as one line to `programs`, so no Terminal window opens and no session starts. claude_source
+    has agents/. Returns team, root, home, programs, zone (root/zwt/runtime, not created) and workspace(ours), which
+    makes zone a jj workspace shape (.jj folder, .git file) holding codeteam's .claude when ours."""
+    home, stubs, template = tmp_path / "home", tmp_path / "stubs", tmp_path / "git-template"
+    for folder in (home, stubs, template, tmp_path / "claude-source" / "agents"):
+        folder.mkdir(parents=True)
+    for key in list(os.environ):
+        if key.startswith(("CODETEAM_", "HERDR_", "GIT_", "JJ_")) or key == "SSH_AUTH_SOCK":
+            monkeypatch.delenv(key)
+    programs = tmp_path / "programs.log"
+    logged = f'#!/bin/sh\necho "$(basename "$0") $*" >> {shlex.quote(str(programs))}\nexit 0\n'
+    for name, body in {"tmutil": "#!/bin/sh\nexit 0\n", "pgrep": "#!/bin/sh\nexit 1\n",
+                       "open": logged, "osascript": logged}.items():
+        (stubs / name).write_text(body)
+        (stubs / name).chmod(0o755)
+    (tmp_path / "claude.json").write_text("{}")
+    for key, value in {
+        "HOME": str(home), "PATH": f"{stubs}{os.pathsep}{os.environ['PATH']}", "XDG_CONFIG_HOME": str(home),
+        "CODETEAM_CLAUDE_JSON": str(tmp_path / "claude.json"), "GIT_CONFIG_NOSYSTEM": "1",
+        "GIT_CONFIG_GLOBAL": os.devnull, "GIT_TEMPLATE_DIR": str(template), "GIT_CEILING_DIRECTORIES": str(tmp_path),
+        "GIT_AUTHOR_NAME": "test", "GIT_AUTHOR_EMAIL": "test@example.invalid",
+        "GIT_COMMITTER_NAME": "test", "GIT_COMMITTER_EMAIL": "test@example.invalid",
+    }.items():
+        monkeypatch.setenv(key, value)
+    repo, root = tmp_path / "repo", tmp_path / "team"
+    (repo / "runtime").mkdir(parents=True)
+    (repo / "runtime" / "README").write_text("runtime\n")
+    for argv in (["init", "-q", "-b", "main"], ["add", "runtime"], ["commit", "-q", "-m", "base"]):
+        subprocess.run(["git", "-C", str(repo), *argv], check=True)
+    manifest = tmp_path / "team.toml"
+    manifest.write_text(f'product = "p"\nrepo = {json.dumps(str(repo))}\nbase = "main"\n'
+                        f'worktree_root = {json.dumps(str(root))}\n'
+                        f'claude_source = {json.dumps(str(tmp_path / "claude-source"))}\n'
+                        '[[lanes]]\nname = "runtime"\npath = "runtime"\n[land]\nenabled = true\nv55 = true\n')
+    zone = root / "zwt" / "runtime"
+
+    def workspace(ours):
+        (zone / ".jj").mkdir(parents=True)
+        (zone / ".git").write_text(f"gitdir: {repo / '.git' / 'worktrees' / 'runtime'}\n")
+        if ours:
+            (zone / ".claude").mkdir()
+            (zone / ".claude" / ".gitignore").write_text("*\n")
+
+    return SimpleNamespace(team=runtime_codeteam.Team(manifest), root=root, home=home, programs=programs, zone=zone,
+                           workspace=workspace)
+
+
+@pytest.fixture
 def team(tmp_path):
     """The team object the launch and session-env code reads, rooted in tmp_path with an empty manifest."""
     (tmp_path / "launch").mkdir()
@@ -586,7 +641,7 @@ def pinned_git(tmp_path):
             GIT_AUTHOR_NAME="Test", GIT_AUTHOR_EMAIL="test@example.invalid",
             GIT_COMMITTER_NAME="Test", GIT_COMMITTER_EMAIL="test@example.invalid",
         )
-        return subprocess.run(["git", *args], cwd=cwd, check=True, timeout=30, capture_output=True, env=env).stdout
+        return subprocess.run(["git", *args], cwd=cwd, check=True, capture_output=True, env=env).stdout
     return git
 
 
@@ -604,7 +659,7 @@ def fake_codegraph(monkeypatch, runtime_codeteam):
         code, out = replies[tuple(argv[:2])]
         return SimpleNamespace(returncode=code, stdout=out, stderr="")
 
-    monkeypatch.setattr(runtime_codeteam, "subprocess", SimpleNamespace(run=run, TimeoutExpired=subprocess.TimeoutExpired))
+    monkeypatch.setattr(runtime_codeteam, "subprocess", SimpleNamespace(run=run))
     return replies
 
 

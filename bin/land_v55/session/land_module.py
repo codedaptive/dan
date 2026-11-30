@@ -13,8 +13,8 @@ def land_module() -> ModuleType:
     """bin/codeteam-land loaded as the module codeteam_land, once per bind; later calls return the same module.
 
     Loading it is not free: at import codeteam-land sets GIT_SSH_COMMAND and PATH, inserts into sys.path, binds
-    land_v55, and may run `launchctl getenv SSH_AUTH_SOCK` with a 5 s timeout. So a caller loads it only when it needs
-    it (plan-check, only when it has findings to file)."""
+    land_v55, and may run `launchctl getenv SSH_AUTH_SOCK`. So a caller loads it only when it needs it (plan-check,
+    only when it has findings to file)."""
     global _LAND
     if _LAND is None:
         loader = SourceFileLoader("codeteam_land", str(host.TOOL_DIR / "bin" / "codeteam-land"))
