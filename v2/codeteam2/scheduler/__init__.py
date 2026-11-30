@@ -55,9 +55,14 @@ facts instead of guesses:
 - no stop (idle, swap, sleep, down, halt, restart-when-safe) sends /exit or Esc to a session unless herdr's pid and
   birth token for its pane equal the identity the tick recorded for its start, checked before the /exit
   (capture_identity.py, identity_refused.py; a session started before identities were recorded is adopted by the
-  tick when its process was born within START_GRACE_S of its start record, else refused); a dialog answer follows only such a checked stop (confirm_exit answers only a pending stop whose record holds an
+  tick when its process was born within START_GRACE_S of its start record, else its stop is refused); a dialog answer follows only such a checked stop (confirm_exit answers only a pending stop whose record holds an
   identity; any other dialog is left for a person), and halt's Enter is checked again itself; otherwise its record gets `unknown owner: <pid>`, logged, and the session is left running
-  (`down --close` then keeps the workspace);
+  (`down --close` then keeps the workspace). Mail is checked the same way, before any key: no text and no key go
+  into a pane that fails it, and its messages are held with `unknown owner: <pid>` as the note (runtime_deliver.py).
+  A permission prompt's No and its Enter take the same check: a refused No sends no key and no mail and is checked
+  again after another 2 min (runtime_permission_no.py). The one exception is mail to a session with a start record
+  from before identities were recorded and not adopted: it is never stopped, but its mail is typed with a log line
+  each time until its next start (typing_refused.py; SPEC-gortex-additions-2026-11-28, section 3, point 7);
 - a session marked by `codeteam2 restart-when-safe` is ended once it is idle with no queued mail and no
   background work, and starts fresh on its next message (restart_marked.py);
 - v1's patrol checks run every patrol_min; with `[v2] status_lists` on, the task lists' exception lines ride

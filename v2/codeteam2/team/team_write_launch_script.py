@@ -17,7 +17,8 @@ def write_launch_script(self, s: Session, resume_sid=None, mail=None, first_prom
     the inbox: v2 knows the session's state from herdr and delivers messages as prompts. `mail`
     (a [codeteam] prompt) goes at the end of the first prompt, so a session started for mail
     takes it in its first turn. `first_prompt`, on a fresh start, is the whole first prompt instead
-    (a lane ended by clear mode starts on `/seat-resume <key>`)."""
+    (a lane ended by clear mode starts on `/seat-resume <key>`). `resume_sid` resumes only when its transcript is
+    under the launch cwd; otherwise the start is fresh."""
     t, team = self.t, self.team_json()
     # v1 decides whether [land] v55 needs a jj config; its failure is this launch's failure, text unchanged.
     v1.ensure_jj_config(t)
@@ -50,7 +51,9 @@ def write_launch_script(self, s: Session, resume_sid=None, mail=None, first_prom
     flags += ["--name", display, "--append-system-prompt-file", str(role)]
     handoff = t.ledger(s.key) / "reports" / "handoff.md"
     tail = f"\n\nMail waiting for you:\n{mail}" if mail else ""
-    if resume_sid:
+    # Claude Code finds a transcript only under the cwd the session runs in; a sid recorded under another cwd
+    # (the lane's folder moved) cannot be resumed, so it starts fresh with a new sid.
+    if resume_sid and v1.transcript_of(os.path.realpath(cwd), resume_sid).exists():
         sid = resume_sid
         flags += ["--resume", sid, "codeteam v2 restarted you. Carry on with the work in progress; "
                   "new messages arrive as prompts that begin with [codeteam]." + tail]

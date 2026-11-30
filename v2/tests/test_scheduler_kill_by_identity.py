@@ -3,12 +3,96 @@ from types import SimpleNamespace
 
 import pytest
 
-from conftest import Clock, FakeHerdr, SCREEN_EMPTY, SCREEN_TYPED, integration_module
+from conftest import (Clock, FakeHerdr, NOW, PermissionPromptPane, SCREEN_EMPTY, SCREEN_MAIN_VIEW,
+                      SCREEN_PERMISSION, SCREEN_TYPED, integration_module)
 from codeteam2 import scheduler
 from codeteam2.cli.cmd_halt import cmd_halt
 from codeteam2.cli.cmd_down import cmd_down
 
 pytestmark = integration_module
+
+
+@pytest.mark.parametrize("case, pid, birth, owner", [
+    pytest.param("match", 4100, 1000.0, None, id="match"),
+    pytest.param("reused-pid", 4100, 1001.0, "unknown owner: 4100", id="reused-pid"),
+    pytest.param("new-process", 4101, 1000.0, "unknown owner: 4101", id="new-process"),
+    pytest.param("pre-change-unrecorded", 4100, 1000.0, None, id="pre-change-unrecorded"),
+    pytest.param("pre-change-compact", 4100, 1000.0, None, id="pre-change-compact"),
+    pytest.param("pre-change-left-alone", 4100, 1121.0, None, id="pre-change-left-alone"),
+    pytest.param("post-change-unrecorded", 4100, 1000.0, "unknown owner: 4100", id="post-change-unrecorded"),
+    pytest.param("no-start-record", 4100, 1000.0, "unknown owner: 4100", id="no-start-record"),
+    pytest.param("pre-change-then-restarted", 4100, 1999.0, "unknown owner: 4100", id="pre-change-then-restarted"),
+])
+def test_deliver_identity(exit_dialog_setup, monkeypatch, case, pid, birth, owner):
+    setup = exit_dialog_setup
+    monkeypatch.setattr(scheduler, "ts", lambda: 2000.0)
+    st = {"extract": {"starting_at": 1000.0, "status": "working"}}
+    if case in ("match", "reused-pid", "new-process"):
+        st["extract"]["identity"] = {"pid": 4100, "birth": 1000.0}
+    elif case == "post-change-unrecorded":
+        st["extract"]["identity_owed"] = False
+    elif case == "no-start-record":
+        del st["extract"]["starting_at"]
+    setup.herdr.pids["extract"] = pid
+    setup.herdr.births["extract"] = birth
+    setup.herdr.screen = (SCREEN_MAIN_VIEW.replace("  ⏺ main", "❯ ⏺ main")
+                          if case in ("reused-pid", "new-process") else SCREEN_EMPTY)
+    if case in ("pre-change-left-alone", "pre-change-then-restarted"):
+        setup.team.save_state(st)
+        if case == "pre-change-then-restarted":
+            setup.herdr.status["extract"] = "absent"
+            assert setup.rt.start(setup.session, st)
+            setup.herdr.births["extract"] = birth
+        setup.herdr.status["extract"] = "working"
+        setup.rt.tick()
+        st = setup.team.load_state()
+
+    body = "/compact" if case == "pre-change-compact" else "check this message"
+    kind = "RUNTIME" if case == "pre-change-compact" else "REQUEST"
+    mids = []
+    for _ in range(2 if case == "pre-change-unrecorded" else 1):
+        mid = setup.store.add("general", "Orc", kind, "Coord-extract", "extract", body)
+        mids.append(mid)
+        setup.rt.deliver(setup.session, [mid], st)
+
+    if owner is None:
+        assert len(setup.herdr.prompts) == len(mids)
+        assert all(target == setup.session.agent and body in text for target, text in setup.herdr.prompts)
+        assert all(setup.store.get(mid)["state"] == "delivered" for mid in mids)
+        if case.startswith("pre-change"):
+            assert "unknown_owner" not in st["extract"]
+            assert len([line for line in setup.logs if "no recorded identity" in line]) == len(mids)
+    else:
+        assert setup.herdr.prompts == []
+        assert setup.herdr.keys == []
+        assert setup.store.get(mids[0])["state"] == "held"
+        assert setup.store.get(mids[0])["note"] == owner
+        assert st["extract"]["unknown_owner"] == owner
+        assert any(owner in line for line in setup.logs)
+
+
+@pytest.mark.parametrize("case, birth, keys", [
+    pytest.param("match", 1000.0, [("extract", "2")], id="match"),
+    pytest.param("reused-pid", 1001.0, [], id="reused-pid"),
+    pytest.param("pre-change-unrecorded", 1000.0, [], id="pre-change-refused"),
+])
+def test_permission_no_identity(exit_dialog_setup, monkeypatch, case, birth, keys):
+    setup = exit_dialog_setup
+    monkeypatch.setattr(scheduler, "ts", lambda: NOW)
+    setup.herdr.births["extract"] = birth
+    setup.herdr.pane = PermissionPromptPane(SCREEN_PERMISSION, "close")
+    setup.herdr.screen = setup.herdr.pane.screen()
+    st = {"extract": {"starting_at": 1000.0, "prompt_since": NOW - 121}}
+    if case != "pre-change-unrecorded":
+        st["extract"]["identity"] = {"pid": 4100, "birth": 1000.0}
+
+    assert setup.rt.screen_hold(setup.session, st) == "permission prompt"
+    assert setup.herdr.keys == keys
+    if case != "match":
+        assert setup.store.pending("extract") == []
+        assert setup.store.pending("orc") == []
+        assert st["extract"]["unknown_owner"] == "unknown owner: 4100"
+        assert st["extract"]["prompt_since"] == NOW
 
 
 @pytest.mark.parametrize("reason", ["asked", "sleep", "idle", "swap", "agents"])

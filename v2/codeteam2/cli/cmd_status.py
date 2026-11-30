@@ -29,7 +29,9 @@ def cmd_status(team, rt, a):
         if team.held(s.key):
             notes.append("HELD")
         # Only for a session herdr shows running: the state file can be stale while the loop is down.
-        if status != "absent" and rec.get("draft_since"):
+        if status != "absent" and rec.get("prompt_first_seen"):
+            notes.append(f"permission prompt {int((now - rec['prompt_first_seen']) / 60)}m")
+        elif status != "absent" and rec.get("draft_since"):
             notes.append(f"TYPING {int((now - rec['draft_since']) / 60)}m (mail held)")
         if status != "absent" and rec.get("view_since"):
             notes.append(f"SHOWS {rec.get('view')}'s VIEW {int((now - rec['view_since']) / 60)}m (mail held)")

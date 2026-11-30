@@ -2,7 +2,7 @@
 import unittest
 from types import SimpleNamespace
 
-from conftest import FakeHerdr, FakePath, FakeStore, FakeTeam  # noqa: E402
+from conftest import FakeHerdr, FakePath, FakeStore, FakeTeam, seed_owned  # noqa: E402
 from codeteam2.scheduler import Runtime  # noqa: E402
 
 
@@ -89,6 +89,7 @@ class RealTickRunTests(unittest.TestCase):
         self.team.dir = FakePath()
         self.team.poll_s = 30.0
         self.herdr = FakeHerdr({"a": "idle", "b": "idle", "c": "idle"})
+        seed_owned(self.herdr, self.team)
         self.herdr.ensure_server = lambda _log: None
         self.store = FakeStore()
         self.logs = []

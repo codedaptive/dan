@@ -16,9 +16,20 @@ def screen_hold(self, s: Session, st, esc_ok=False, leave_view=False):
     the keyboard is in the background-tasks list, "exit dialog" while it shows Claude's "Background work is
     running" question after an /exit (screen.exit_dialog; herdr can show such a session working, so plan may
     never schedule confirm_exit): that read is answered by Runtime.confirm_exit when the session has a pending
-    stop whose record holds an identity (otherwise the dialog is left for a person), and nothing else is read or recorded from it, neither a draft, a view nor
-    the task list. With leave_view (deliver, which plan calls when herdr shows the session idle or done, or
-    when main's own turn has ended: between_turns) a shown view also gets the next key of the walk back to
+    stop whose record holds an identity (otherwise the dialog is left for a person), and nothing else is read
+    or recorded from it, neither a draft, a view nor the task list, and prompt_since, prompt_first_seen and
+    prompt_pending stay as they were; "permission prompt" while it shows Claude Code's "Do you want to proceed?"
+    question (screen.permission_prompt; its ❯ choice row is not a draft): prompt_since is set when the loop first
+    sees it and restarted by Runtime.permission_no at each No not confirmed by the question going away,
+    prompt_first_seen is set when the loop first sees it (or on the next read, for a record that has none) and no
+    No restarts it (SPEC-permission-prompt-2026-11-30, section 1, point 2), Runtime.permission_no answers No once
+    it has stood long enough and the identity check passes (identity_refused; a refusal sends no key and times it
+    again), and
+    no view or task list is read from that screen; its draft record (draft_since, draft_alerted) is cleared. A read
+    of a screen that shows no such question (and no exit dialog) goes to Runtime.permission_no with no prompt, which
+    clears prompt_since, prompt_first_seen and prompt_pending and sends no mail; an unreadable screen (None) calls
+    nothing. With leave_view (deliver, which plan calls when herdr shows the session idle or done, or when
+    main's own turn has ended: between_turns) a shown view also gets the next key of the walk back to
     `main` through the agent list (Runtime.leave_view, which stops at its key cap), and stays "agent view"
     until main's conversation shows; while its input box holds a draft the walk waits, sending no key,
     whatever typing_guard says. esc_ok sends Esc to take the keyboard out of the background-tasks list, only
@@ -52,6 +63,19 @@ def screen_hold(self, s: Session, st, esc_ok=False, leave_view=False):
             except HerdrError as e:
                 self.log(f"confirm exit {s.display}: {e}")
         return "exit dialog"
+    prompt = screen_mod.permission_prompt(text) if text is not None else None
+    if prompt is not None:
+        rec = st.setdefault(s.key, {})
+        rec.update({"draft_since": None, "draft_alerted": False})
+        if not rec.get("prompt_since"):
+            rec["prompt_since"] = _pkg.ts()
+            self.log(f"{s.display}: stopped at a permission prompt; holding its mail")
+        if not rec.get("prompt_first_seen"):
+            rec["prompt_first_seen"] = _pkg.ts()
+        self.permission_no(s, st, prompt)
+        return "permission prompt"
+    if text is not None:
+        self.permission_no(s, st, None)
     view = screen_mod.agent_view(text) if text else None
     listed = bool(text and screen_mod.task_list_focused(text) and not view)
     if listed and esc_ok:

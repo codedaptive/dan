@@ -45,6 +45,6 @@ def _left_running_line(s, st, base, force):
     held = bg_until > (base.get(s.key, {}).get("bg_until") or 0)
     if not force and (held or bg_until > time.time()):
         return f"{s.display}: left running: background work is running in it; --force ends it with its work"
-    return (f"{s.display}: not ended (unsent text in its input box, its pane shows a subagent's view, "
-            f"an unknown owner in its pane, herdr refused, or its exit question went before it was answered); "
-            f"try again")
+    return (f"{s.display}: not ended (unsent text in its input box, a permission prompt, its pane shows a "
+            f"subagent's view, an unknown owner in its pane, herdr refused, or its exit question went before it "
+            f"was answered); try again")

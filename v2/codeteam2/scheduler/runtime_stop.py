@@ -13,12 +13,13 @@ _STOP_FIELDS = ("stopping_at", "exit_confirmed", "stop_reason")
 
 
 def stop(self, s: Session, st, reason="asked"):
-    """/exit, unless someone is typing into it or its pane shows a subagent's view (where /exit would reach
-    that agent, not the session): then False, with no key sent (the walk back to main is deliver's). With the
-    keyboard in the background-tasks list it sends Esc back to the input box only when the session's recorded
-    herdr status is idle or done (Esc would interrupt a turn), otherwise no key; either way False. plan passes
-    over a lane recorded in a subagent's view or with a draft until the tick clears the record (its screen
-    read, or the session no longer running; DECISIONS 104).
+    """/exit, unless someone is typing into it, it stands at a permission prompt, or its pane
+    shows a subagent's view (where /exit would reach that agent, not the session): then False, and no /exit is
+    sent (the walk back to main is deliver's); a permission prompt past its wait is answered No by that same
+    screen_hold read. With the keyboard in the background-tasks list it sends Esc back to the input box only when
+    the session's recorded herdr status is idle or done (Esc would interrupt a turn), otherwise no key; either way
+    False. plan passes over a lane recorded in a subagent's view or with a draft until the tick clears the record
+    (its screen read, or the session no longer running; DECISIONS 104).
     While it shows Claude's "Background work is running" question, stop sends no /exit. A forced stop
     (reason "asked": sleep --force, down, halt) on a session whose stop is not already answered records itself
     as a pending asked stop before the screen read, so screen_hold has confirm_exit answer "1. Exit and stop

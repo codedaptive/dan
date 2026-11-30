@@ -39,17 +39,20 @@ def start(self, s: Session, st, resume=False) -> bool:
             mail = [m for m in self.store.pending(s.key) if m["kind"] != RUNTIME][:BUNDLE_MAX]
         starting_at = _pkg.ts()
         # The claim resets first_turn_seen so a start killed before rec lands cannot pair this starting_at with
-        # the old flag, which would show a first turn that never ran; sid stays, so a retry can resume the old
-        # conversation until rec replaces it.
+        # the old flag, which would show a first turn that never ran; sid stays, so until rec replaces it a retry
+        # can resume the old conversation when its transcript is under the launch cwd. It clears
+        # unrecorded_before_change too: a process this start puts in the pane is owed its own identity, and mail
+        # after its first prompt is typed into it only once that identity is recorded (SPEC-gortex-additions-2026-11-28,
+        # section 3, point 7).
         fresh.setdefault(s.key, {}).update({"starting_at": starting_at, "startup_mids": [m["id"] for m in mail],
-                                            "first_turn_seen": False})
+                                            "first_turn_seen": False, "unrecorded_before_change": None})
         self.team._write_state(fresh)
         mail = [m for m in mail if self.store.mark(m["id"], "delivered", "in the first prompt", only_from="queued")]
         # first_prompt goes only when set, so a Team stand-in whose write_launch_script takes none still starts.
         first = {"first_prompt": f"/seat-resume {seat}"} if seat else {}
+        resume_sid = st.get(s.key, {}).get("sid") if resume and not seat else None
         script, sid = self.team.write_launch_script(
-            s, resume_sid=st.get(s.key, {}).get("sid") if resume and not seat else None,
-            mail=self.message_text(s, mail) if mail else None, **first)
+            s, resume_sid=resume_sid, mail=self.message_text(s, mail) if mail else None, **first)
         rec = {"sid": sid, "starting_at": starting_at, "awaiting_turn": False, "alerted": False,
                "starve_alerted": False, "wake_requested": None, "first_turn_seen": False, "last_mid": None,
                "last_mids": [],
@@ -64,8 +67,10 @@ def start(self, s: Session, st, resume=False) -> bool:
                # A clear in progress belonged to the run that has ended.
                "idle_clear": None,
                # This start owns no earlier process: the tick records the one it puts in the pane
-               # (capture_identity), and until then a stop is refused (identity_refused).
-               "identity": None, "identity_owed": True, "unknown_owner": None,
+               # (capture_identity), and until then a stop, and mail or a key typed into the pane, is refused
+               # (identity_refused, typing_refused); the mail exception for a session from before identities
+               # were recorded ends here.
+               "identity": None, "identity_owed": True, "unknown_owner": None, "unrecorded_before_change": None,
                "startup_mids": [m["id"] for m in mail],
                # Completed turns are counted per terminal; a larger count proves the first turn ran.
                "start_completion": st.get(s.key, {}).get("completion_seq") or 0,
@@ -77,6 +82,7 @@ def start(self, s: Session, st, resume=False) -> bool:
             raise HerdrError("pane", f"no pane labelled {s.agent} after setup")
         self.herdr.pane_run(pane, f"bash {script}")
         st.setdefault(s.key, {}).update(rec)
-        self.log(f"start {s.display} in {pane}{' (resume)' if resume else ''}"
+        # A resume falls back to a fresh sid when no transcript is under the launch cwd; only a kept sid resumed.
+        self.log(f"start {s.display} in {pane}{' (resume)' if resume_sid and sid == resume_sid else ''}"
                  + (f" with {', '.join('#%d' % m['id'] for m in mail)} in its first prompt" if mail else ""))
         return True
