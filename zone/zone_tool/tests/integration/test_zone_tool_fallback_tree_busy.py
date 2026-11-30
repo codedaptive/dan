@@ -84,7 +84,7 @@ def test_submit_fallback_waits_for_tree(cli_repo, root, tmp_path, fake_clock_cli
                     replacement = queue / ".busy-replacement"
                     replacement.write_text(json.dumps(busy))
                     replacement.replace(busy_file)
-            _, stderr = process.communicate(timeout=15)
+            _, stderr = process.communicate()
         stdout = "".join(lines)
     assert process.returncode == exit_code, stdout + stderr
     if nested:

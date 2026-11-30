@@ -53,7 +53,7 @@ zone_skip_no_exec = skip=; first=1; for w in $$MAKEFLAGS; do case "$$w" in --|*=
 # In a repo with no Makefile, a zone of `.` runs the lane's CODETEAM_OWNS (test-one below),
 # so the same code can need a different answer when only CODETEAM_OWNS changes. The suite
 # record keeps its one name (.test-record.json) and its hash stays the code's alone (push-up's
-# covered check and test-status compare it in sessions without CODETEAM_OWNS), so OWNS goes
+# covered check and test-status compare it in sessions without CODETEAM_OWNS; on a ccjin team they read ccjin), so OWNS goes
 # in as a salt: a record answers --cached or --single only for the same OWNS. A repo with its
 # own Makefile gets no salt and its zone-tool arguments are as they were.
 # Opt-in variables (Orc-Moot #3989, D353): an environment variable that turns tests on (moot's
@@ -80,7 +80,7 @@ zone-test:
 	@$(zone_skip_no_exec) cd $(ZONE_ROOT) && $(ZONE_TOOL) job submit --class $(or $(CLASS),full) --wait $(ZONE_JOB_WAIT) $(ZONE_TEST_SALT) $(ZONE_TEST_FLAGS) -- sh -c '$(ZONE_TEST)'
 
 # One package or a filter, through the same record and lock: a repeat of the same command on
-# unchanged code answers from its record (a changed ZONE_TEST_ONE_CMD runs; D386). make zone-test-one DIR=<pkg> [SWIFT_TEST_ARGS=...] [CARGO_TEST_ARGS=...] [PYTEST_ARGS=...] [CLASS=...]
+# unchanged code answers from its record (a changed ZONE_TEST_ONE_CMD runs; D386; on a ccjin team receipts answer, INTERFACE.md). make zone-test-one DIR=<pkg> [SWIFT_TEST_ARGS=...] [CARGO_TEST_ARGS=...] [PYTEST_ARGS=...] [CLASS=...]
 # Class dev by default (the first class to hold back when the machine is busy); CLASS=pre or CLASS=post
 # queues the run in that class instead.
 # --scope: the record stands until something DIR's tests can touch changes (Bob, 2026-11-01).
@@ -88,7 +88,7 @@ zone-test:
 # in a repo with none; a team may set ZONE_TEST_ONE_CMD instead. A DIR of placeholder files only, outside any
 # package, runs neither: zone-tool test records NO TESTS (placeholder_only).
 # SWIFT_TEST_ARGS, CARGO_TEST_ARGS and PYTEST_ARGS reach a repo Makefile's test-one (moot's
-# moot-test reads PYTEST_ARGS), and all three key the record. Of the three, zone.mk's own test-one narrows
+# moot-test reads PYTEST_ARGS), and all three key the record (on a ccjin team they narrow nothing and no record is kept). Of the three, zone.mk's own test-one narrows
 # its run by PYTEST_ARGS only, in zone-tool test-one's environment: words naming pytest files make the run those files
 # only, one pytest process per folder's files as planned files run (INTERFACE.md), and a named file of another
 # group than the run's is refused (exit 2); otherwise its words join each pytest command before the test paths, and with
@@ -111,7 +111,21 @@ ZONE_ROOT_MAKEFILE := $(wildcard $(ZONE_ROOT)/GNUmakefile $(ZONE_ROOT)/makefile 
 # only the tests named the group (an unnamed test runs only in the unit run, unless its own markers keep it out of
 # one). Without it, a DIR=. run still skips an owned path named another group and ignores another group's folders below an owned folder. Keep their key terms separate. Non-unit values go in the key so a unit record never answers for an
 # integration run; unset or unit keeps the existing key so no record is invalidated.
-ZONE_TEST_GROUP_KEY = $(if $(filter-out unit,$(GROUP)), group=$(GROUP))$(if $(filter-out unit,$(CODETEAM_TEST_GROUP)), test-group=$(CODETEAM_TEST_GROUP))
+# With CODETEAM_KINDS_BY_NAME=1, zone.mk's own test-one and a DIR that is an existing .py or .sh file (not a folder)
+# whose folder kind (the deepest folder of its parent named unit, integration or validation, as
+# share/codeteam_folder_kind.py reads it) is another group than the run's, the run is the one
+# `CODETEAM_TEST_GROUP=<kind> make zone-test-one DIR=<file>` makes: the job gets CODETEAM_TEST_GROUP=<kind> and the
+# key's group words are test-group=<kind> alone (none for unit; a GROUP's group= word is left out). zone-tool test-one's group then decides the rest, so the file runs as its kind
+# instead of running no tests. A script (a .sh, or a .py not named test_*.py or *_test.py) directly in a tests/<kind>
+# folder is left as it is: it already runs in any group
+# (_test_one_plan), and its key stays byte for byte. An absolute DIR under ZONE_ROOT is read relative to it. A
+# CODETEAM_TEST_GROUP given on make's command line would reach the job's nested make through MAKEFLAGS and win there,
+# so such a run is refused (exit 2, nothing submitted) with the environment spelling to use instead.
+ZONE_TEST_DIR_REL = $(patsubst $(ZONE_ROOT)/%,%,$(DIR))
+ZONE_TEST_RUN_GROUP = $(or $(strip $(CODETEAM_TEST_GROUP)),$(strip $(GROUP)),unit)
+ZONE_TEST_REPO_SCRIPT = $(and $(or $(filter %.sh,$(ZONE_TEST_DIR_REL)),$(filter-out test_%.py %_test.py,$(filter %.py,$(notdir $(ZONE_TEST_DIR_REL))))),$(filter $(foreach k,unit integration validation,tests/$(k)/ %/tests/$(k)/),$(dir $(ZONE_TEST_DIR_REL))))
+ZONE_TEST_FILE_KIND = $(if $(and $(ZONE_TEST_KINDS_WORD),$(if $(ZONE_ROOT_MAKEFILE),,1),$(filter %.py %.sh,$(ZONE_TEST_DIR_REL)),$(if $(ZONE_TEST_REPO_SCRIPT),,1),$(wildcard $(ZONE_ROOT)/$(ZONE_TEST_DIR_REL)),$(if $(wildcard $(ZONE_ROOT)/$(ZONE_TEST_DIR_REL)/.),,1)),$(filter-out $(ZONE_TEST_RUN_GROUP),$(lastword $(filter unit integration validation,$(subst /, ,$(dir $(ZONE_TEST_DIR_REL)))))))
+ZONE_TEST_GROUP_KEY = $(if $(ZONE_TEST_FILE_KIND),$(if $(filter-out unit,$(ZONE_TEST_FILE_KIND)), test-group=$(ZONE_TEST_FILE_KIND)),$(if $(filter-out unit,$(GROUP)), group=$(GROUP))$(if $(filter-out unit,$(CODETEAM_TEST_GROUP)), test-group=$(CODETEAM_TEST_GROUP)))
 # Unset, empty or whitespace-only values add nothing, keeping the key byte for byte. Labels distinguish pytest terms
 # from the unlabelled SWIFT/CARGO terms. Accepted limits: a value containing a label word can
 # still collide, and zone-tool job submit collapses whitespace in --key, so values differing
@@ -133,11 +147,13 @@ ZONE_TEST_CMD_KEY = $(if $(and $(findstring $(ZONE_TEST_ONE_DEFAULT_CMD),$(ZONE_
 # Single-quote the key, escaping embedded quotes: quotes, backticks and $(...) in values
 # must reach zone-tool literally rather than be interpreted by the shell.
 # DIR is one path: zone-tool test-one and --scope take one, so a DIR of more than one word is refused (exit 2) before
-# anything is submitted.
+# anything is submitted. zone-tool test-one itself refuses a DIR holding a comma that is not an existing path (exit 2,
+# which zone-tool test records as FAIL).
 zone-test-one:
 	@test -n "$(DIR)" || { echo "zone-test-one: set DIR"; exit 2; }
 	@test $(words $(DIR)) -eq 1 || { echo 'zone-test-one: DIR takes one path; got: $(subst ','\'',$(DIR))' >&2; exit 2; }
-	@$(zone_skip_no_exec) cd $(ZONE_ROOT) && $(ZONE_TOOL) job submit --class $(or $(CLASS),dev) --wait $(ZONE_JOB_WAIT) --key '$(subst ','\'',$(ZONE_TEST_ONE_KEY))' --scope "$(DIR)" $(ZONE_TEST_ONE_FLAGS) -- sh -c '$(ZONE_TEST_ONE_CMD)'
+	@$(if $(and $(ZONE_TEST_FILE_KIND),$(filter command line,$(origin CODETEAM_TEST_GROUP))),echo 'zone-test-one: a CODETEAM_TEST_GROUP on the command line would override the file'\''s kind in the job; run CODETEAM_TEST_GROUP=$(ZONE_TEST_FILE_KIND) make zone-test-one DIR=$(subst ','\'',$(DIR))' >&2; exit 2,:)
+	@$(zone_skip_no_exec) cd $(ZONE_ROOT) && $(if $(ZONE_TEST_FILE_KIND),CODETEAM_TEST_GROUP=$(ZONE_TEST_FILE_KIND) )$(ZONE_TOOL) job submit --class $(or $(CLASS),dev) --wait $(ZONE_JOB_WAIT) --key '$(subst ','\'',$(ZONE_TEST_ONE_KEY))' --scope "$(DIR)" $(ZONE_TEST_ONE_FLAGS) -- sh -c '$(ZONE_TEST_ONE_CMD)'
 
 # zone-check: the type-check zone-tool runs before every test run (the product's `make check`, or the manifest's
 # ZONE_CHECK_CMD); a test run on code that fails it is refused (Bob, 2026-11-06). Run it after each batch of edits.

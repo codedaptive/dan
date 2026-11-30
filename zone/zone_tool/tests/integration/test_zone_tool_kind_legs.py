@@ -1,6 +1,7 @@
 """Real test-one kind selection and per-file run records."""
 import json
 import re
+import subprocess
 import sys
 
 import pytest
@@ -108,6 +109,33 @@ def test_pytest_args_file_narrowing(kind_legs, root, group, args, files, unfilte
             line.startswith("FAIL ") and "pkg/tests/unit/test_u.py" in line for line in record["tail"]
         )
     assert observed == expected, run.stdout + run.stderr
+
+
+def test_make_named_integration_file_uses_integration_record(kind_legs, root, tmp_path):
+    repo, env, _, _, executions = kind_legs
+    groups = tmp_path / "groups.log"
+    groups.write_text("")
+    env.update(MAKEFILES=str(root / "zone/zone.mk"), ZONE_TOOL=str(root / "bin/zone-tool"),
+               ZONE_CHECK="0", ZONE_JOB_WAIT="0", CODETEAM_BUILDQ_LAUNCH="/nonexistent",
+               CODETEAM_OWNS="", TEST_GROUP_LOG=str(groups), PYTHONDONTWRITEBYTECODE="1")
+    env.pop("GROUP", None)
+    env.pop("CODETEAM_TEST_GROUP", None)
+    integration_test = repo / "pkg/tests/integration/test_i.py"
+    integration_test.write_text(integration_test.read_text() +
+                                "    with Path(os.environ['TEST_GROUP_LOG']).open('a') as log: "
+                                "log.write(os.environ.get('CODETEAM_TEST_GROUP', '') + '\\n')\n")
+    command = ["make", "--no-print-directory", "zone-test-one", "DIR=pkg/tests/integration/test_i.py"]
+    first = subprocess.run(command, cwd=repo, env=env, capture_output=True, text=True)
+    record = json.loads(next(repo.glob(".test-record-*.json")).read_text())
+    observed = {"first_exit": first.returncode, "first_executions": executions.read_text().splitlines(),
+                "first_groups": groups.read_text().splitlines(), "result": record["result"], "group": record["group"]}
+    second = subprocess.run(command, cwd=repo, env=dict(env, CODETEAM_TEST_GROUP="integration"),
+                            capture_output=True, text=True)
+    observed.update(second_exit=second.returncode, executions=executions.read_text().splitlines(),
+                    groups=groups.read_text().splitlines(), records=len(list(repo.glob(".test-record-*.json"))))
+    assert observed == {"first_exit": 0, "first_executions": ["i"], "first_groups": ["integration"],
+                        "result": "PASS", "group": "integration", "second_exit": 0, "executions": ["i"],
+                        "groups": ["integration"], "records": 1}, first.stdout + first.stderr + second.stdout + second.stderr
 
 
 @pytest.mark.parametrize("nested_kind_legs,unnamed", [

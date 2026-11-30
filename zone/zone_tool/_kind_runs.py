@@ -48,7 +48,8 @@ def _kind_runs(runs: list[tuple[str, str]], root: Path, group: str) \
     """The runs of a kinds-by-name run (CODETEAM_KINDS_BY_NAME=1), or of owned paths in any run, the paths it skips
     as (rel, kind) and the words every pytest leg gets, so pytest never imports a test file of another kind.
 
-    A pytest file whose folder names a kind other than `group` is skipped with that kind. For a pytest folder under
+    A pytest file whose folder names a kind other than `group` is skipped with that kind; zone.mk's
+    own `make zone-test-one` of such a file alone makes its kind the group, so there it is kept. For a pytest folder under
     no named folder, a region root is a folder below it whose kind differs from its parent's. Every region root of
     another kind is ignored (--ignore). In an integration or validation run of a folder that holds unnamed test files
     and some `group` region root holding tests, the folder is split: the folder itself, then each `group` region root

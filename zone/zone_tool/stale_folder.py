@@ -7,7 +7,6 @@ import re
 import subprocess
 
 import codeteam_jj
-from codeteam_jj_folder_sparse import JJ_DEADLINE
 from team_jj_config import team_jj_config
 
 _OPERATION = re.compile(r'^Current operation: OperationId\("([0-9a-f]+)"\)', re.MULTILINE)
@@ -22,7 +21,7 @@ def stale_folder(root, environ: Mapping[str, str]) -> str | None:
     folder moves @ that way while the files on disk and git's HEAD and index stay; either parent of a merge moving
     counts, which a git HEAD comparison would miss.
     Fails open (None, so the run goes ahead as it would without the check) for a root with no .jj folder, when no
-    team jj config is found, when jj fails, times out or cannot be started, when the operation line does not parse,
+    team jj config is found, when jj fails or cannot be started, when the operation line does not parse,
     and when that operation can no longer be read (garbage-collected). The landing gate gets the check too: land's own
     rewrites of a folder run jj in it, which updates it, so a stale folder there was moved from elsewhere."""
     if not (Path(root) / ".jj").is_dir():
@@ -30,14 +29,14 @@ def stale_folder(root, environ: Mapping[str, str]) -> str | None:
     try:
         # codeteam_jj has no public reader for @ at an operation; _jj is its one runner for every jj command.
         jj = functools.partial(codeteam_jj._jj, cwd=root, config=team_jj_config(environ),
-                               run=functools.partial(subprocess.run, timeout=JJ_DEADLINE))
+                               run=subprocess.run)
         op = _OPERATION.search(jj(["--ignore-working-copy", "debug", "working-copy"]).stdout)
         if op is None:
             return None
         at = ["log", "--no-graph", "-r", "@", "-T", "commit_id"]
         old = jj(["--ignore-working-copy", "--at-op", op[1], *at]).stdout.strip()
         new = jj(["--ignore-working-copy", *at]).stdout.strip()
-    except (codeteam_jj.JjError, subprocess.TimeoutExpired, OSError):
+    except (codeteam_jj.JjError, OSError):
         return None
     if old == new:
         return None

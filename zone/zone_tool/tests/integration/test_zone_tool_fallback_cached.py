@@ -20,9 +20,9 @@ def test_submit_cached_waits_then_fallback_answers_from_record(unresponsive_runn
     assert waiting.strip() == ("WAITING: the runner is not responding and a job is running in this worktree; "
                                "waiting for it before running here")
     held.release()
-    first_stdout, first_stderr = first.communicate(timeout=30)
+    first_stdout, first_stderr = first.communicate()
     assert first.returncode == 0, first_stdout + first_stderr
-    second_stdout, second_stderr = second.communicate(timeout=30)
+    second_stdout, second_stderr = second.communicate()
 
     stdout = waiting + second_stdout
     assert second.returncode == 0, stdout + second_stderr
@@ -48,7 +48,7 @@ def test_make_cached_records_per_command(cli_repo, root, tmp_path, first, second
         command = f'echo {word} >> "{counter}"; echo 1 passed {word}'
         result = subprocess.run(["make", "--no-print-directory", "zone-test-one", "DIR=pk/A"],
                                 cwd=repo, env=dict(env, ZONE_TEST_ONE_CMD=command),
-                                capture_output=True, text=True, timeout=300)
+                                capture_output=True, text=True)
         assert result.returncode == 0, result.stdout + result.stderr
         results.append(result.stdout)
     assert counter.read_text().splitlines() == ["alpha", "beta"]

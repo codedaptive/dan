@@ -1,8 +1,13 @@
 """zone-tool covered: whether the code as it stands is tested."""
 import json
+import os
 
+from zone_tool._zone_dir import _zone_dir
+from zone_tool.ccjin_json import ccjin_json
+from zone_tool.ccjin_selector import ccjin_selector
 from zone_tool.code_hash import code_hash
 from zone_tool.cmd_test_status import PASSING
+from zone_tool.jin_team import jin_team
 from zone_tool.top import top
 
 
@@ -12,8 +17,11 @@ def cmd_covered(args):
     this code and none recorded on it failed, printing each such record with its own result so a
     NO TESTS never reads as PASS; exit 1 otherwise, naming what is missing. push-up runs it
     on the tree it is about to push (TF1, 2026-10-25: a record for the tree before
-    an exchange merge passed for the merged tree, and 22 red tests sat on exchange)."""
+    an exchange merge passed for the merged tree, and 22 red tests sat on exchange).
+    On a ccjin team (jin_team) ccjin answers instead (_jin_covered); on a lane listing jin_checks, by its unit ids."""
     root = top()
+    if jin_team(os.environ):
+        return _jin_covered(root)
     here = code_hash(root)
     passed, failed, stale = [], [], 0
     for path in sorted(root.glob(".test-record*.json")):
@@ -36,4 +44,29 @@ def cmd_covered(args):
               + (f" ({stale} older record(s) are for code before the last change or merge)" if stale else ""))
         return 1
     print("covered: on this exact code: " + "; ".join(passed))
+    return 0
+
+
+# The verdicts that leave the code not covered; unproven (no receipt for this code) only fails to count as covered.
+NOT_COVERED = ("failed", "hung", "broken", "disputed", "not available")
+
+
+def _jin_covered(root):
+    """`ccjin status --level unit <the lane's zone>`: exit 0, printing `covered: ...`, when at least one check is
+    proven and none is failed, hung, broken, disputed or not available; else exit 1 with `not covered: ...` naming
+    them (or saying none is proven). On a lane listing jin_checks the lane's unit ids select (ccjin_selector); a
+    lane listing none exits 2 after the selector's line."""
+    words = ccjin_selector(os.environ, _zone_dir(), "unit")
+    if words is None:
+        return 2
+    checks = ccjin_json(root, ["status", "--level", "unit", *words]).get("checks", [])
+    bad = [f"{c['id']} ({c['verdict']})" for c in checks if c["verdict"] in NOT_COVERED]
+    proven = [f"{c['id']} (proven)" for c in checks if c["verdict"] == "proven"]
+    if bad:
+        print("not covered: on this exact code, " + "; ".join(bad))
+        return 1
+    if not proven:
+        print("not covered: no unit check is proven on this exact code")
+        return 1
+    print("covered: on this exact code: " + "; ".join(proven))
     return 0

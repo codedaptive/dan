@@ -1,6 +1,7 @@
 #!/bin/bash
 # The zone-test-one record key carries PYTEST_ARGS, PYTEST_ADDOPTS and the test groups (GROUP's group=,
-# CODETEAM_TEST_GROUP's test-group= when not unit) and cmd= for a non-default ZONE_TEST_ONE_CMD; unset preserves the existing key byte for byte, and zone-tool
+# CODETEAM_TEST_GROUP's test-group= when not unit; with kinds by name, a file DIR redirected to another named kind carries
+# test-group=<kind> alone, and no group word when that kind is unit) and cmd= for a non-default ZONE_TEST_ONE_CMD; unset preserves the existing key byte for byte, and zone-tool
 # receives it literally. A two-path DIR (the second path's test-one would fail) is refused (exit 2) and records nothing.
 set -u
 unset MAKEFILES MAKEFLAGS MFLAGS MAKELEVEL MAKEOVERRIDES DIR CODETEAM_OWNS GROUP \
@@ -78,6 +79,14 @@ run_key repo kinds-on-env '[one pkg   env:CODETEAM_KINDS_BY_NAME=1]' CODETEAM_KI
 run_key repo kinds-on-command '[one pkg   env:CODETEAM_KINDS_BY_NAME=1]' UNUSED=1 CODETEAM_KINDS_BY_NAME=1
 run_key repo kinds-on-listed '[one pkg   env:CODETEAM_KINDS_BY_NAME=1]' CODETEAM_KINDS_BY_NAME=1 ZONE_TEST_KEY_VARS=CODETEAM_KINDS_BY_NAME
 run_key no-make kinds-on-no-make '[one pkg owns= env:CODETEAM_KINDS_BY_NAME=1]' CODETEAM_KINDS_BY_NAME=1
+mkdir -p "$tmp/no-make/pkg/tests/integration/deep"
+touch "$tmp/no-make/pkg/tests/integration/test_i.py" "$tmp/no-make/pkg/tests/integration/x.sh" "$tmp/no-make/pkg/tests/integration/deep/x.sh"
+run_key no-make named-integration-file '[one pkg/tests/integration/test_i.py owns= test-group=integration env:CODETEAM_KINDS_BY_NAME=1]' CODETEAM_KINDS_BY_NAME=1 DIR=pkg/tests/integration/test_i.py
+run_key no-make named-integration-file-kinds-off '[one pkg/tests/integration/test_i.py owns=]' UNUSED=1 DIR=pkg/tests/integration/test_i.py
+run_key no-make named-integration-deep-shell '[one pkg/tests/integration/deep/x.sh owns= test-group=integration env:CODETEAM_KINDS_BY_NAME=1]' CODETEAM_KINDS_BY_NAME=1 DIR=pkg/tests/integration/deep/x.sh
+run_key no-make named-integration-direct-shell '[one pkg/tests/integration/x.sh owns= env:CODETEAM_KINDS_BY_NAME=1]' CODETEAM_KINDS_BY_NAME=1 DIR=pkg/tests/integration/x.sh
+touch "$tmp/no-make/pkg/tests/integration/land-x.py"
+run_key no-make named-integration-direct-script '[one pkg/tests/integration/land-x.py owns= env:CODETEAM_KINDS_BY_NAME=1]' CODETEAM_KINDS_BY_NAME=1 DIR=pkg/tests/integration/land-x.py
 run_key repo kinds-empty '[one pkg  ]' CODETEAM_KINDS_BY_NAME=
 run_key repo kinds-zero '[one pkg  ]' CODETEAM_KINDS_BY_NAME=0
 run_key repo kinds-yes '[one pkg  ]' CODETEAM_KINDS_BY_NAME=yes
@@ -97,6 +106,18 @@ if [ "$rc" = 2 ] && [[ $out == *'DIR takes one path'* ]] && [ ! -e "$tmp/multi-d
   echo 'ok   multi-dir-failing-second'
 else
   echo "FAIL multi-dir-failing-second: exit $rc, want 2 and no record; output: $out"
+  fail=1
+fi
+out="$(env -i PATH="$PATH" HOME="$HOME" TMPDIR="${TMPDIR:-/tmp}" \
+  KEY_MARK="$tmp/command-line-group.key" ZONE_CHECK=0 CODETEAM_KINDS_BY_NAME=1 \
+  make -C "$tmp/no-make" -f "$zone_mk" --no-print-directory zone-test-one \
+  DIR=pkg/tests/integration/test_i.py CODETEAM_TEST_GROUP=unit \
+  ZONE_TOOL="$tmp/zone-tool" ZONE_ROOT="$tmp/no-make" ZONE=z 2>&1)"
+rc=$?
+if [ "$rc" = 2 ] && [ ! -e "$tmp/command-line-group.key" ] && [[ $out == *'CODETEAM_TEST_GROUP=integration'* ]]; then
+  echo 'ok   command-line-group-refused'
+else
+  echo "FAIL command-line-group-refused: exit $rc, want 2, no key and CODETEAM_TEST_GROUP=integration; output: $out"
   fail=1
 fi
 exit "$fail"

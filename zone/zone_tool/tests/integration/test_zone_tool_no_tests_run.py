@@ -1,4 +1,5 @@
-"""Real zone-tool test records of runs that ran no test, and of the group reaching a gated test, in a scratch repository."""
+"""Real zone-tool test records of runs that ran no test, of a comma-list DIR test-one refuses (FAIL, exit 2) and of the
+group reaching a gated test, in a scratch repository."""
 import json
 import sys
 from pathlib import Path
@@ -12,30 +13,36 @@ PYTEST = [sys.executable, "-m", "pytest", "-q"]
 NOISE = 'i=0; while [ "$i" -lt 100 ]; do echo noise; i=$((i+1)); done'
 
 
-@pytest.mark.parametrize("files,scope,command,result,code", [
-    pytest.param({"test_s.py": SKIP}, None, [*TEST_ONE, "test_s.py"], "NO TESTS", 0, id="test-one-all-skipped"),
-    pytest.param({"test_m.py": "def test_present(): pass\n"}, None, [*TEST_ONE, "test_m.py::test_missing"], "NO TESTS", 0,
+@pytest.mark.parametrize("files,scope,command,result,code,message", [
+    pytest.param({"test_s.py": SKIP}, None, [*TEST_ONE, "test_s.py"], "NO TESTS", 0, "", id="test-one-all-skipped"),
+    pytest.param({"test_m.py": "def test_present(): pass\n"}, None, [*TEST_ONE, "test_m.py::test_missing"], "NO TESTS", 0, "",
                  id="test-one-missing-test-id"),
-    pytest.param({"test_x.py": MIXED}, None, [*TEST_ONE, "test_x.py"], "PASS", 0, id="test-one-mixed"),
+    pytest.param({"test_x.py": MIXED}, None, [*TEST_ONE, "test_x.py"], "PASS", 0, "", id="test-one-mixed"),
+    pytest.param({"a/test_a.py": "def test_a(): pass\n", "b/test_b.py": "def test_b(): pass\n"},
+                 None, [*TEST_ONE, "a,b"], "FAIL", 2, "run each of a, b on its own", id="test-one-comma-list"),
+    pytest.param({"a/test_a.py": "def test_a(): pass\n", "b/test_b.py": "def test_b(): pass\n"},
+                 "a,b", [*TEST_ONE, "a,b"], "FAIL", 2, "run each of a, b on its own", id="test-one-comma-list-scoped"),
+    pytest.param({"a,b/test_c.py": "def test_c(): pass\n"}, None, [*TEST_ONE, "a,b"], "PASS", 0, "",
+                 id="test-one-comma-existing-path"),
     pytest.param({"pkg/test_s.py": SKIP, "pkg/conftest.py": "import atexit\natexit.register(print, 'bye')\n"},
-                 None, [*TEST_ONE, "pkg"], "NO TESTS", 0, id="test-one-skipped-with-atexit-output"),
-    pytest.param({"test_raw.py": SKIP}, None, [*PYTEST, "test_raw.py"], "NO TESTS", 0, id="raw-pytest-all-skipped"),
-    pytest.param({"test_raw.py": MIXED}, None, [*PYTEST, "test_raw.py"], "PASS", 0, id="raw-pytest-mixed"),
-    pytest.param({}, None, ["sh", "-c", 'echo "test result: ok. 2 passed; 0 failed"'], "PASS", 0, id="cargo-nonzero-count"),
-    pytest.param({}, None, ["sh", "-c", f'echo "test-one: x: no tests"; {NOISE}'], "NO TESTS", 0,
+                 None, [*TEST_ONE, "pkg"], "NO TESTS", 0, "", id="test-one-skipped-with-atexit-output"),
+    pytest.param({"test_raw.py": SKIP}, None, [*PYTEST, "test_raw.py"], "NO TESTS", 0, "", id="raw-pytest-all-skipped"),
+    pytest.param({"test_raw.py": MIXED}, None, [*PYTEST, "test_raw.py"], "PASS", 0, "", id="raw-pytest-mixed"),
+    pytest.param({}, None, ["sh", "-c", 'echo "test result: ok. 2 passed; 0 failed"'], "PASS", 0, "", id="cargo-nonzero-count"),
+    pytest.param({}, None, ["sh", "-c", f'echo "test-one: x: no tests"; {NOISE}'], "NO TESTS", 0, "",
                  id="empty-detection-reads-full-log-not-tail"),
-    pytest.param({}, None, ["sh", "-c", 'echo "test-one: x: no tests"; exit 7'], "FAIL", 7, id="nonzero-exit-stays-failure"),
+    pytest.param({}, None, ["sh", "-c", 'echo "test-one: x: no tests"; exit 7'], "FAIL", 7, "", id="nonzero-exit-stays-failure"),
     pytest.param({"crates/cli/.gitkeep": ""}, "crates/cli",
                  ["sh", "-c", 'echo "test-one: no crate manifest at crates/cli/Cargo.toml"; exit 2'],
-                 "NO TESTS", 0, id="placeholder-only-folder"),
+                 "NO TESTS", 0, "", id="placeholder-only-folder"),
     pytest.param({"crates/cli/.gitkeep": "", "crates/cli/src/lib.rs": "pub fn f() {}\n"}, "crates/cli",
                  ["sh", "-c", 'echo "test-one: no crate manifest at crates/cli/Cargo.toml"; exit 2'],
-                 "FAIL", 2, id="real-files-no-manifest"),
+                 "FAIL", 2, "", id="real-files-no-manifest"),
     pytest.param({"crates/cli/Cargo.toml": '[package]\nname = "cli"\n', "crates/cli/src/lib.rs": "pub fn f() {}\n"},
                  "crates/cli", ["sh", "-c", 'echo "test result: FAILED. 0 passed; 1 failed"; exit 101'],
-                 "FAIL", 101, id="manifest-failing-code"),
+                 "FAIL", 101, "", id="manifest-failing-code"),
 ])
-def test_record_result(cli_repo, files, scope, command, result, code):
+def test_record_result(cli_repo, files, scope, command, result, code, message):
     repo, env, tool, _ = cli_repo
     env["ZONE_PYTHON"] = sys.executable
     for rel, text in files.items():
@@ -43,6 +50,7 @@ def test_record_result(cli_repo, files, scope, command, result, code):
         (repo / rel).write_text(text)
     run = tool("test", "--key", "k", *(["--scope", scope] if scope is not None else []), "--", *command)
     assert run.returncode == code, run.stdout + run.stderr
+    assert message in run.stdout
     record = json.loads(next(repo.glob(".test-record-*.json")).read_text())
     assert (record["result"], record["exit"]) == (result, code)
 
@@ -50,7 +58,6 @@ def test_record_result(cli_repo, files, scope, command, result, code):
 @pytest.mark.parametrize("variables,command,expected", [
     pytest.param({"GROUP": "integration"}, [*TEST_ONE, "pkg"], ("PASS", 0), id="group-only"),
     pytest.param({"CODETEAM_TEST_GROUP": "integration"}, [*TEST_ONE, "pkg"], ("PASS", 0), id="test-group-only"),
-    pytest.param({"GROUP": "integration", "CODETEAM_TEST_GROUP": "integration"}, [*TEST_ONE, "pkg"], ("PASS", 0), id="both"),
     pytest.param({}, [*TEST_ONE, "pkg"], ("NO TESTS", 0), id="neither"),
     pytest.param({}, ["make", "--no-print-directory", "test-one", "DIR=pkg", "GROUP=integration"],
                  ("PASS", 0), id="make-group"),

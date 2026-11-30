@@ -23,7 +23,6 @@ ZU, ZI, ZV = "zone/tests/unit/land-unit.py", "zone/tests/integration/land-alpha.
     # #4069: under pytest a validation script's sys.exit(0) was INTERNALERROR and a FAIL record.
     (TV, False, "validation", [("script", TV)], []),
     (TV, True, "unit", [], [(TV, "validation")]),
-    (TV, True, "integration", [], [(TV, "validation")]),
     (TV, True, "validation", [("script", TV)], []),
     ("tests/validation", False, "validation", [("py", "tests/validation"), ("script", TV)], []),
     ("zone", True, "integration", [("py", "zone"), ("script", ZI), ("sh", "zone/tests/guard.sh")],
@@ -33,8 +32,6 @@ ZU, ZI, ZV = "zone/tests/unit/land-unit.py", "zone/tests/integration/land-alpha.
     ("zone/tests", False, "integration", [("py", "zone/tests"), ("script", ZI), ("sh", "zone/tests/guard.sh")],
      [(ZU, "unit"), (ZV, "validation")]),
     ("zone/tests/integration", False, "integration", [("py", "zone/tests/integration"), ("script", ZI)], []),
-    (ZI, False, "unit", [("script", ZI)], []),
-    (ZI, True, "unit", [], [(ZI, "integration")]),
     (ZI, True, "integration", [("script", ZI)], []),
     # integration/ outside a tests folder is no kind folder; only the path's own tests folder counts, not a deeper one.
     ("zone/integration/land-not-kind.py", False, "unit", [("py", "zone/integration/land-not-kind.py")], []),

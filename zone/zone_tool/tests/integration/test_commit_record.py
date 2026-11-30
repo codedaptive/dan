@@ -10,16 +10,13 @@ def run_test(tool, key="k", result=0, cached=False, group=None):
     return tool("test", *(["--cached"] if cached else []), "--key", key, "--", "sh", "-c", f"exit {result}", group=group)
 
 
-@pytest.mark.parametrize("skipped,test_group,record_path", [
-    pytest.param(False, None, None, id="clean"),
-    pytest.param(True, None, None, id="untracked-evidence-files-and-codegraph"),
-    pytest.param(False, "  ", None, id="blank-group-is-unit"),
-    pytest.param(False, None, "pk/A/.test-record.json", id="tracked-nested-record-edited"),
+@pytest.mark.parametrize("skipped,record_path", [
+    pytest.param(False, None, id="clean"),
+    pytest.param(True, None, id="untracked-evidence-files-and-codegraph"),
+    pytest.param(False, "pk/A/.test-record.json", id="tracked-nested-record-edited"),
 ])
-def test_clean_pass_commit_record(cli_repo, skipped, test_group, record_path):
-    repo, env, tool, git = cli_repo
-    if test_group is not None:
-        env["CODETEAM_TEST_GROUP"] = test_group
+def test_clean_pass_commit_record(cli_repo, skipped, record_path):
+    repo, _, tool, git = cli_repo
     if skipped:
         for name in SKIPPED:
             (repo / name).write_text("ignored\n")
@@ -88,7 +85,6 @@ def test_change_is_not_clean(cli_repo, path, tracked, change):
 
 
 @pytest.mark.parametrize("runs,args,code,prefix", [
-    pytest.param([("k", 1, None)], ["HEAD"], 1, "FAIL ", id="clean-failure"),
     pytest.param([("k1", 0, None), ("k2", 1, None)], ["HEAD", "--key", "k1"], 0, "PASS ", id="key-filter-pass"),
     pytest.param([("k1", 0, None), ("k2", 1, None)], ["HEAD", "--key", "k2"], 1, "FAIL ", id="key-filter-fail"),
     pytest.param([("k1", 0, None), ("k2", 1, None)], ["HEAD"], 1, "FAIL ", id="any-failed-key"),

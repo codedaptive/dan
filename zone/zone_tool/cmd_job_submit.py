@@ -1,16 +1,18 @@
-"""zone-tool job submit: queue `zone-tool test` for a class, or answer from a record."""
+"""zone-tool job submit: queue `zone-tool test` for a class, or answer from a record (on a ccjin team, from receipts)."""
 import os
 import time
 
-from codeteam_jj_widen_request import jj_widen_request
 from zone_tool.answer_from_record import answer_from_record
-from zone_tool.cmd_test_run import REFUSED, cmd_test
+from zone_tool.ccjin_all_proven import ccjin_all_proven
+from zone_tool.cmd_test_run import COULD_NOT_RUN, REFUSED, cmd_test
 from zone_tool.code_hash import code_hash
+from zone_tool.could_not_run_refusal import CouldNotRunRefusal
 from zone_tool.enqueue import enqueue
 from zone_tool.ensure_runner import ensure_runner
 from zone_tool.git_dir import git_dir
 from zone_tool.guard_file import GUARD_FILE
 from zone_tool.guard_run import guard_run
+from zone_tool.jin_team import jin_team
 from zone_tool.new_job import new_job
 from zone_tool.parse_submit import parse_submit
 from zone_tool.queue_dir import queue_dir
@@ -22,6 +24,7 @@ from zone_tool.snapshot import snapshot
 from zone_tool.stale_folder import stale_folder
 from zone_tool.top import top
 from zone_tool.wait_job import wait_job
+from zone_tool.widen_once import widen_once
 
 
 def _guard_refusal(root, key, tree_hash, joined):
@@ -46,19 +49,28 @@ def cmd_job_submit(args):
 
     Queue `zone-tool test` with these options for the class C. Prints the ticket and returns; with --wait waits
     like `job wait` (0: no limit; auto: wait_seconds) and exits 0 when the test passed, 1 when it ran and did
-    not, 4 still waiting, 3 broken. When the runner stops beating while the job is queued, the test runs here
-    (run_fallback), once no live job it sees holds its worktree and port: with --wait it waits for that job until the
+    not, 4 still waiting, 3 broken. When the runner stops beating while the job is queued, the test runs without
+    the runner (run_fallback: in a detached child that finishes and settles the job even if this client is
+    killed; in this client when no child can start), once no live job it sees holds its worktree and port: with
+    --wait it waits for that job until the
     call's one deadline, --wait seconds after the submit (starting the runner and waiting on it count against
-    it; a job claimed to run here still runs to completion), without --wait a QUEUED line and the ticket are
-    printed and the job stays queued.
-    A record that answers --cached or --single is printed as `zone-tool test` prints it, with no job.
-    Inside a running job (CODETEAM_BUILDQ_TICKET, also set by a fallback run here) the test just runs here. Otherwise a stale jj
-    folder (stale_folder) prints its refusal and exits 5 (REFUSED) first: nothing is widened, no record answers and
-    nothing is queued, with or without --cached, --single and --wait (under the team's auto-update-stale the widen's
-    sparse change would update a stale folder, leaving an edit jj has not seen only in a divergent commit). Else a jj
-    request folder is widened (jj_widen_request), so the record and the run see the widened tree.
+    it; a claimed job still runs to completion), without --wait a QUEUED line and the ticket are printed and
+    the job stays queued.
+    A record that answers --cached or --single is printed as `zone-tool test` prints it, with no job. On a ccjin team
+    (jin_team) no record answers: when ccjin proves every check the run selects (ccjin_all_proven), `zone-tool test`
+    runs here, answered from receipts, with no job and no guard; otherwise the guards (guard_run) and the queue go on
+    as below.
+    Inside a running job (CODETEAM_BUILDQ_TICKET, also set for a fallback run's test) the test just runs here.
+    Otherwise a stale jj folder (stale_folder) prints its refusal and exits 5 (REFUSED) first: nothing is widened,
+    no record answers and nothing is queued, with or without --cached, --single and --wait (under the team's
+    auto-update-stale the widen's sparse change would update a stale folder, leaving an edit jj has not seen only in
+    a divergent commit). Else the
+    request folder is widened (widen_once; a jj folder only when widen_needed says so: no widen record yet, its own
+    files changed since the last widen, or either cannot be read), so the record (or ccjin's status) and the run see
+    the widened tree.
     --timeout S and --timeout=S pass through unchanged and have no effect since v5.2.
-    Exits 5 (REFUSED) on any guard refusal. A damaged or unreadable guard file is one too: the refusal names the file
+    Exits 5 (REFUSED) on any guard refusal but one: a type-check that could not run (CouldNotRunRefusal) exits 7
+    (COULD_NOT_RUN). A damaged or unreadable guard file is a refusal that exits 5: it names the file
     and leaves it unchanged; when the file is found damaged at submit, no check runs."""
     o = parse_submit(args)
     deadline = time.time() + o["wait"] if o["wait"] else None
@@ -69,10 +81,14 @@ def cmd_job_submit(args):
     if stale := stale_folder(root, os.environ):
         print(stale, flush=True)
         return REFUSED
-    # A v5.5 request folder cut under an older manifest gains new root_files and deps entries here
-    # (codeteam-land folder-widen), before its tests run.
-    jj_widen_request(root, os.environ)
-    if o["cached"] or o["single"]:
+    # The request folder is widened here, before its tests run; a jj folder whose widen record matches its own files,
+    # both readable, is left as it is.
+    widen_once(root, os.environ)
+    if jin_team(os.environ):
+        if ccjin_all_proven(root, o["scope"]):
+            return cmd_test(test_args)
+        tree_hash = None                # guard_run runs no type check on a ccjin team, so it reads no tree hash
+    elif o["cached"] or o["single"]:
         hit, _, before, _, _ = record_hit(root, o["key"], o["salt"], o["scope"], " ".join(o["cmd"]))
         if hit:
             answer_from_record(root, o["key"], hit, before)
@@ -86,7 +102,7 @@ def cmd_job_submit(args):
     refusal = _guard_refusal(root, o["key"], tree_hash, joined)
     if refusal:
         print(refusal, flush=True)
-        return REFUSED
+        return COULD_NOT_RUN if isinstance(refusal, CouldNotRunRefusal) else REFUSED
     record = str(record_path(root, o["key"]))
     ticket = why = None
     try:

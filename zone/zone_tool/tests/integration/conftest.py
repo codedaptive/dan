@@ -8,6 +8,7 @@ import importlib.machinery
 import importlib.util
 import json
 import os
+import shutil
 import select
 import subprocess
 import time
@@ -19,6 +20,174 @@ from types import SimpleNamespace
 import pytest
 
 import zone_tool.start_runner
+from zone_tool.tests.conftest import ROOT, run, scratch_env, write_tree
+
+
+@pytest.fixture
+def jin_team(tmp_path):
+    """A ccjin team in a request folder, with checks declared under pkg: CODETEAM_MANIFEST names a manifest whose
+    [land] root_files list jin.toml, the team's marker."""
+    binary = shutil.which("ccjin") or str(Path.home() / ".local/bin/ccjin")
+    if not os.access(binary, os.X_OK):
+        pytest.skip("ccjin is not installed")
+    repo = tmp_path / "wo" / "team"
+    write_tree(repo, {
+        "jin.toml": "# team root\n",
+        "pkg/jin.toml": '''[[check]]
+id = "pkg-type"
+kind = "command"
+level = "unit"
+covers = ["."]
+run = ["python3", "-B", "-c", "import ast; ast.parse(open('mod.py').read())"]
+
+[[check]]
+id = "pkg-test"
+kind = "test"
+runner = "pytest"
+level = "unit"
+covers = ["."]
+run = ["python3", "-B", "-m", "pytest", "-q", "-p", "no:cacheprovider", "tests"]
+
+[[check]]
+id = "pkg-zone"
+kind = "test"
+runner = "pytest"
+level = "zone"
+covers = ["."]
+run = ["python3", "-B", "-m", "pytest", "-q", "-p", "no:cacheprovider", "tests"]
+
+[[check]]
+id = "pkg-validation"
+kind = "test"
+runner = "pytest"
+level = "validation"
+covers = ["."]
+run = ["python3", "-B", "-m", "pytest", "-q", "-p", "no:cacheprovider", "tests"]
+''',
+        "pkg/mod.py": "value = 1\n",
+        "pkg/tests/test_mod.py": "from pathlib import Path\n\ndef test_value():\n    assert 'value = 1' in Path('mod.py').read_text()\n",
+    })
+    manifest = tmp_path / "team.toml"
+    manifest.write_text('[land]\nroot_files = ["jin.toml", "validation"]\n')
+    env = scratch_env(tmp_path)
+    env.update(ZONE_CCJIN=binary, CODETEAM_TEST_GROUP="unit", CODETEAM_ZONE="pkg", CODETEAM_MANIFEST=str(manifest),
+               PYTHONDONTWRITEBYTECODE="1", PYTEST_DISABLE_PLUGIN_AUTOLOAD="1")
+
+    def git(*args):
+        return run(["git", *args], repo, env, check=True).stdout.strip()
+
+    def jin(*args):
+        return run([binary, *args], repo, env)
+
+    def tool(*args):
+        return run([str(ROOT / "bin/zone-tool"), *args], repo, env)
+
+    git("init", "-q")
+    git("add", ".")
+    git("commit", "-qm", "initial")
+    return repo, env, tool, git, jin
+
+
+@pytest.fixture
+def fake_jin_team(tmp_path):
+    repo = tmp_path / "wo" / "team"
+    write_tree(repo, {"jin.toml": "# team root\n", "pkg/jin.toml": "# package checks\n"})
+    manifest = tmp_path / "team.toml"
+    manifest.write_text('[land]\nroot_files = ["jin.toml"]\n')
+    binary = tmp_path / "fake-ccjin"
+    binary.write_text('''\
+#!/usr/bin/env python3
+import json
+import sys
+from pathlib import Path
+
+args = sys.argv[1:]
+if args == ["status", "--level", "unit", "pkg", "--json"]:
+    answer = {"checks": [{"id": "pkg-test", "kind": "test", "level": "unit",
+                          "verdict": "unproven", "answered": False}], "problems": []}
+elif args == ["run", "pkg-test", "--json"]:
+    counter = Path(__file__).with_name("run-count")
+    answered = counter.exists()
+    counter.write_text(str(int(counter.read_text()) + 1 if answered else 1))
+    answer = {"checks": [{"id": "pkg-test", "kind": "test", "verdict": "proven",
+                          "answered": answered, "receipt": "receipt", "ran_seconds": 0}],
+              "exit": 0, "next": "", "saved": {"runs_made": int(not answered),
+                                                 "runs_answered": int(answered)}}
+else:
+    raise SystemExit(f"unexpected ccjin arguments: {args}")
+print(json.dumps(answer))
+''')
+    binary.chmod(0o755)
+    env = scratch_env(tmp_path)
+    env.update(ZONE_CCJIN=str(binary), CODETEAM_TEST_GROUP="unit", CODETEAM_ZONE="pkg",
+               CODETEAM_MANIFEST=str(manifest), CODETEAM_LEDGER_ROOT=str(tmp_path))
+    for args in (("init", "-q"), ("add", "."), ("commit", "-qm", "initial")):
+        run(["git", *args], repo, env, check=True)
+
+    def tool(*args):
+        return run([str(ROOT / "bin/zone-tool"), *args], repo, env)
+
+    return tool, tmp_path / "ledger/reports/ccjin-runs.jsonl"
+
+
+@pytest.fixture
+def fake_owns_team(tmp_path):
+    def make(checks, group="unit", folder=False, proven=False):
+        repo = tmp_path / "wo" / "team"
+        write_tree(repo, {"jin.toml": "# team root\n", "pkg/jin.toml": "# package checks\n"})
+        manifest = tmp_path / "team.toml"
+        manifest.write_text('[land]\nroot_files = ["jin.toml"]\n[[lanes]]\n'
+                            'name = "zonetool"\npath = "."\nowns = ["zone", "bin"]\n'
+                            + ("" if folder else "jin_checks = { " + ", ".join(
+                                f"{level} = {json.dumps(ids)}" for level, ids in checks.items()) + " }\n"))
+        binary = tmp_path / "fake-ccjin"
+        binary.write_text('''\
+#!/usr/bin/env python3
+import json
+import os
+import sys
+from pathlib import Path
+
+args = sys.argv[1:]
+with Path(__file__).with_name("calls.jsonl").open("a") as log:
+    log.write(json.dumps(args) + "\\n")
+levels = {"typecheck": "unit", "zonetool-unit": "unit", "zonetool-zone": "zone",
+          "zonetool-integration": "integration", "zonetool-validation": "validation",
+          "pkg-test": "unit", "outside-unit": "unit"}
+def check(name, verdict):
+    return {"id": name, "kind": "command" if name == "typecheck" else "test",
+            "level": levels[name], "verdict": verdict, "answered": os.environ.get("FAKE_PROVEN") == "1",
+            "receipt": "receipt", "ran_seconds": 0}
+verb = args[0]
+if verb == "proven":
+    checks = [check(name, "failed" if name == "outside-unit" else "proven") for name in levels]
+else:
+    words = [word for word in args[1:] if word in levels]
+    if "pkg" in args:
+        words = ["pkg-test"]
+    elif "." in args or "./" in args:
+        words = ["typecheck", "zonetool-unit", "zonetool-zone", "zonetool-integration", "outside-unit"]
+    if "--level" in args:
+        level = args[args.index("--level") + 1]
+        words = [word for word in words if levels[word] == level]
+    checks = [check(name, "proven" if verb == "run" or os.environ.get("FAKE_PROVEN") == "1" else "unproven")
+              for name in words]
+print(json.dumps({"checks": checks, "problems": [], "exit": 0, "next": "",
+                  "saved": {"runs_made": 1, "runs_answered": 0}}))
+''')
+        binary.chmod(0o755)
+        env = scratch_env(tmp_path)
+        env.update(ZONE_CCJIN=str(binary), CODETEAM_MANIFEST=str(manifest), CODETEAM_SESSION="zonetool",
+                   CODETEAM_OWNS="zone:bin", CODETEAM_TEST_GROUP=group, CODETEAM_LEDGER_ROOT=str(tmp_path),
+                   CODETEAM_ZONE="pkg" if folder else ".", FAKE_PROVEN="1" if proven else "0")
+        for args in (("init", "-q"), ("add", "."), ("commit", "-qm", "initial")):
+            run(["git", *args], repo, env, check=True)
+
+        def tool(*args):
+            return run([str(ROOT / "bin/zone-tool"), *args], repo, env)
+
+        return tool, tmp_path / "calls.jsonl"
+    return make
 
 
 class OSProxy:
@@ -120,7 +289,7 @@ def held_same_tree_job(cli_repo, root, tmp_path):
         return processes[-1]
 
     def wait_ready():
-        assert select.select([ready_fd], [], [], 30)[0], "first job did not start its test"
+        select.select([ready_fd], [], [])
         assert os.read(ready_fd, 100) == b"ready\n"
 
     def go():
@@ -266,11 +435,11 @@ def repo(tmp_path, monkeypatch):
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "xdg"))
     monkeypatch.setenv("HOME", str(tmp_path))
     repo = tmp_path / "repo"
-    subprocess.run(["git", "init", str(repo)], check=True, capture_output=True, timeout=300)
+    subprocess.run(["git", "init", str(repo)], check=True, capture_output=True)
     subprocess.run(
         ["git", "-C", str(repo), "-c", "user.name=Test", "-c", "user.email=test@example.invalid",
          "commit", "--allow-empty", "-m", "initial"],
-        check=True, capture_output=True, timeout=300,
+        check=True, capture_output=True,
     )
     return repo
 

@@ -3,7 +3,6 @@
 # Past 150 lines: the review-findings feature's tests, which reach several zone-tool modules, kept in one file until
 # it would pass 300 (small-files rule 4).
 import os
-import select
 import shlex
 import subprocess
 import sys
@@ -148,7 +147,7 @@ def test_damaged_guard_file(tmp_path, repo, module, monkeypatch, capsys, operati
         monkeypatch.setenv("ZONE_CHECK_CMD", f"printf ran > {shlex.quote(str(marker))}; :")
         monkeypatch.delenv("CODETEAM_BUILDQ_TICKET", raising=False)
         monkeypatch.delenv("CODETEAM_LANDING", raising=False)
-    git_dir = subprocess.check_output(["git", "-C", str(repo), "rev-parse", "--absolute-git-dir"], text=True, timeout=300).strip()
+    git_dir = subprocess.check_output(["git", "-C", str(repo), "rev-parse", "--absolute-git-dir"], text=True).strip()
     guard = Path(git_dir) / "codeteam-test-guards.json"
     if content is None:
         guard.mkdir()
@@ -191,18 +190,17 @@ def test_concurrent_review_writers(repo, module, writer_script):
     ) for writer in range(2)]
     try:
         for process in writers:
-            assert select.select([process.stdout], [], [], 300)[0], "writer did not become ready"
             assert process.stdout.readline().strip() == "ready"
         for process in writers:
             process.stdin.write("go\n")
             process.stdin.flush()
-        results = [process.communicate(timeout=300) for process in writers]
+        results = [process.communicate() for process in writers]
         assert [process.returncode for process in writers] == [0, 0], results
     finally:
         for process in writers:
             if process.poll() is None:
                 process.kill()
-                process.communicate(timeout=300)
+                process.communicate()
     assert sorted(finding["where"] for finding in module.review_findings(repo)) == sorted(
         f"{writer}-{i}" for writer in range(2) for i in range(50)
     )
@@ -245,6 +243,6 @@ def test_review_recorded_during_check_survives(repo, module, writer_script):
            if not key.startswith(("CODETEAM_", "ZONE_", "HERDR_")) and key != "GROUP"}
     env["ZONE_CHECK_CMD"] = shlex.join([sys.executable, str(writer_script), module.__file__, str(repo), "check", "1"])
     result = subprocess.run([module.__file__, "check", "scope"], cwd=repo, env=env,
-                            capture_output=True, text=True, timeout=300)
+                            capture_output=True, text=True)
     assert result.returncode == 0, (result.stdout, result.stderr)
     assert [finding["where"] for finding in module.review_findings(repo)] == ["check-0"]

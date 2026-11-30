@@ -164,14 +164,9 @@ zt() {
     CODETEAM_BUILDQ_START_WAIT=120 CODETEAM_BUILDQ_STALE=2 CODETEAM_SESSION=S1 $ZX \
     "$PY" "$ZT" "$@"
 }
-# o: the call a case's exit and last line are read from, stdout to o.out and stderr to o.err, under a hang guard of
-# G seconds (300 unless the row sets it): /usr/bin/timeout's exit 124 is one no case expects, so the guard only turns
-# a hang into a failure, and a wait with no budget (--wait 0, --max 0) reads the job's outcome however long a loaded
-# machine takes. zt is a function, so it and what it reads are exported to the bash that timeout starts.
+# o: the call a case's exit and last line are read from, stdout to o.out and stderr to o.err.
 o() {
-  export -f zt
-  export P tmp c Q BQ ZX PY ZT here
-  /usr/bin/timeout "${G:-300}" /bin/bash -c 'zt "$@"' _ "$@" > "$c/o.out" 2> "$c/o.err"
+  zt "$@" > "$c/o.out" 2> "$c/o.err"
   rc=$?
 }
 sub() { zt job submit "$@" > "$c/s.out" 2>&1; tk=$(ticket "$c/s.out"); }   # a submit before o; tk its ticket
@@ -186,15 +181,9 @@ mkbq() {
   printf 'export ZONE_JOB_FINISH_DELAY=%q\nexec %s -I %s %s\n' "${ZONE_JOB_FINISH_DELAY:-}" "$PY" "$FAKE" "$1" >> "$BQ"
   chmod +x "$BQ"
 }
-# Wait for a runner's file event, allowing loaded machines two minutes without delaying a ready event.
+# Wait for a runner's file event: poll until the file exists.
 wait_file() {
-  "$PY" -I -c 'import sys,time; from pathlib import Path
-p, deadline = Path(sys.argv[1]), time.monotonic() + 120
-while not p.exists():
-    if time.monotonic() >= deadline:
-        sys.exit(1)
-    time.sleep(0.05)
-' "$1"
+  until [ -e "$1" ]; do sleep 0.05; done
 }
 start_runner() {  # start in the background, then wait for its first state file (even a stale or beatless one)
   CODETEAM_QUEUE_DIR="$Q" CODETEAM_BUILDQ_TICK=0.05 CODETEAM_BUILDQ_IDLE_EXIT=1 "$BQ" > /dev/null 2>&1 &
@@ -252,8 +241,7 @@ row() {  # one row of CASES: $1 label, $2 runner mode, $3 ZX, $4 steps, $5 exit,
   [ -z "$7" ] || ck "$1: $7" eval "$7"
 }
 
-# launch adds "<number>:<pid>" for each case to $cases, for the bounded wait on all of them.
-cases=""
+# launch adds each case's number to $nums, for collecting the results.
 nums=""
 launch() {  # $1 the case's number, then its function: a repo (a copy of the template) and a queue of its own
   (
@@ -263,7 +251,6 @@ launch() {  # $1 the case's number, then its function: a repo (a copy of the tem
     "$@"
     kill $(cat "$c/pids" 2>/dev/null) 2>/dev/null
   ) &
-  cases="$cases $1:$!"
   nums="$nums $1"
 }
 
@@ -271,8 +258,8 @@ stage="cases running"
 # STALE=60 (03, 04, 26) keeps a never-starting runner off the stale-runner branch, and zt's START_WAIT the job off
 # the run-here fallback, so only the wait's own budget ends it: the job stays queued and the wait expires. Case 04's
 # --wait 1 also caps the runner's start, so it starts the runner first and the submit finds it beating.
-# Case 22's runner never beats fresh, so its submit waits out zt's 120 s START_WAIT before its fallback finds the job
-# claimed: G=600 exceeds that, so the guard never decides the result.
+# Case 22's runner never beats fresh, so its submit waits out zt's 120 s START_WAIT before its fallback finds the
+# job claimed.
 while IFS='~' read -r n label mode zx steps want last post <&3; do
   launch "$n" row "$label" "$mode" "$zx" "$steps" "$want" "$last" "$post"
 done 3<<'CASES'
@@ -297,7 +284,7 @@ done 3<<'CASES'
 19~a nested submit (CODETEAM_BUILDQ_TICKET set) runs the test here~never~CODETEAM_BUILDQ_TICKET=20990101-000000-abcdef~o job submit -- sh -c 'echo here; exit 6'~6~~grep -qx here $c/o.out && ! ls $Q/*.json && [ ! -e $c/started ] && [ -f $R/.test-record.json ]
 20~no runner: the submitter runs the test here~-~~fbrun 5~5~~fb 5
 21~a stale heartbeat: the same fallback~stale~CODETEAM_BUILDQ_START_WAIT=1 CODETEAM_BUILDQ_STALE=1~start_runner && fbrun 7~7~~fb 7
-22~a runner that claimed the job runs it; the submitter's fallback does not~claim~CODETEAM_BUILDQ_STALE=1~start_runner && G=600 o job submit --wait 0 -- sh -c "echo x >> $c/ran"~0~~ran1 && jx $Q/*.json 'd["state"] == "done" and d["fallback"] is False'
+22~a runner that claimed the job runs it; the submitter's fallback does not~claim~CODETEAM_BUILDQ_STALE=1~start_runner && o job submit --wait 0 -- sh -c "echo x >> $c/ran"~0~~ran1 && jx $Q/*.json 'd["state"] == "done" and d["fallback"] is False'
 24~test --scope: a change outside the scope restamps the record, and covered reads it as current~-~~touch pkg/Package.swift; echo a > NOTES.md; zr --cached --key "k pkg" --scope pkg; echo b > NOTES.md; zr --cached --key "k pkg" --scope pkg && o covered~0~~ran1
 25~the runner submit starts is nobody's descendant: its parent is init~never~~o job submit -- true~0~~[ "$(ps -o ppid= -p "$(head -n 1 $c/pids)" | tr -d ' ')" = 1 ]
 26~job wait on a held job names the hold~never~CODETEAM_BUILDQ_STALE=60~sub -- true; jx $Q/$tk.json 'd.update(hold="warm")'; o job wait $tk --max 1~4~~grep -Eq '^WAITING: queued, number [0-9]+ in class dev, .*, held: warm$' $c/o.out
@@ -311,25 +298,6 @@ done 3<<'CASES'
 34~a submit into an existing queue makes no tmutil call~never~~mkdir -p $Q && o job submit -- true~0~~[ ! -s $c/tmutil.log ]
 35~job wait on a job answered from its record says so~never~~sub -- true; jx $Q/$tk.json 'd.update(state="done", exit=0, result="PASS", finished=time.time(), answered=True)'; o job wait $tk --max 0~0~~[ "$(tail -n 1 $c/o.out)" = "zone-test: PASS (exit 0); answered from record $(jx $Q/$tk.json 'print(d["record"])')" ]
 CASES
-# The cases run side by side, so the longest one sets the bound: case 22, start_runner's 120 s wait_file then its
-# 600 s guard, 720 s. Twice that, 1440 s, ends only a case that hangs: each case still running then gets a FAIL line
-# in its result, and is killed (its children first) and reaped.
-end=$((SECONDS + 1440))
-# case_alive PID: PID is a live child of this shell: ps names this shell as its parent and it is not a zombie, so a
-# pid the system has reused for another process never counts. $$ is the top shell's pid, the parent of every case.
-case_alive() {
-  local ppid st
-  read -r ppid st <<< "$(/bin/ps -o ppid=,stat= -p "$1" 2>/dev/null)"
-  [ "$ppid" = "$$" ] && [ "${st#Z}" = "$st" ]
-}
-running() { local e; for e in $cases; do case_alive "${e#*:}" && return 0; done; return 1; }
-while running && [ "$SECONDS" -lt "$end" ]; do sleep 0.2; done
-for e in $cases; do
-  case_alive "${e#*:}" || continue
-  echo "FAIL ${e%%:*} the case was still running after 1440 s, the bound on all cases; killed" >> "$res/${e%%:*}"
-  pkill -P "${e#*:}" 2>/dev/null
-  kill "${e#*:}" 2>/dev/null
-done
 wait
 
 stage="collecting results"

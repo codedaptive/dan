@@ -1,15 +1,22 @@
 """Type-check scope and cache behavior through the zone-tool check command."""
 import json
+import os
 import shlex
 import subprocess
 
 import pytest
+
+from zone_tool.check_could_not_run import CHECK_COULD_NOT_RUN
+from zone_tool.guard_run import guard_run
+from zone_tool.run_check import run_check
 
 
 @pytest.mark.parametrize("steps,expected_codes,expected_runs", [
     pytest.param([("a", "pk/A", None, None), ("b", "pk/A", None, None)], [0, 1], ["a|pk/A|unit", "b|pk/A|unit"],
                  id="changed-command"),
     pytest.param([("a", "pk/A", None, None)] * 2, [0, 0], ["a|pk/A|unit"], id="same-command"),
+    pytest.param([("a-broken", "pk/A", None, None), ("upgrade", "pk/A", None, None)], [0, 1],
+                 ["a|pk/A|unit"], id="earlier-checker-not-reused"),
     pytest.param([("b", "pk/A", None, None), ("legacy", "pk/A", None, None)], [1, 1], ["b|pk/A|unit", "b|pk/A|unit"],
                  id="legacy-no-command"),
     pytest.param([("a", d, None, None) for d in ("pk/A", "pk/B", "pk/A", "pk/B", "edit")], [0, 0, 0, 0, 0],
@@ -22,19 +29,25 @@ import pytest
     pytest.param([("a", "pk/A", None, "integration")], [0], ["a|pk/A|integration"], id="run-group-default"),
     pytest.param([("a", "pk/A", "unit", "integration")], [0], ["a|pk/A|unit"], id="caller-group-kept"),
 ])
-def test_check_cache(cli_repo, tmp_path, steps, expected_codes, expected_runs):
+def test_check_cache(cli_repo, tmp_path, root, steps, expected_codes, expected_runs):
     """Each step: (check script, DIR, GROUP, CODETEAM_TEST_GROUP); None sets neither, so the check gets the run's
     group (CODETEAM_TEST_GROUP, else unit), and a caller's GROUP is kept. "legacy" reruns b after its saved result
     is rewritten as a clean one with no command (a guard file from before commands were kept); DIR "edit" changes
-    pk/A/test_a.py and checks pk/A."""
+    pk/A/test_a.py and checks pk/A. "a-broken" checks a syntax error with a; "upgrade" replaces a in place
+    with the real Python checker and checks the unchanged tree."""
     repo, env, tool, _ = cli_repo
     log = tmp_path / "checks.log"
+    log.write_text("")
     for name, status in (("a", 0), ("b", 1)):
         (tmp_path / name).write_text(f"#!/bin/sh\nprintf '%s|%s|%s\\n' {name} \"$DIR\" \"${{GROUP-unset}}\" >> '{log}'\n"
                                      f"exit {status}\n")
         (tmp_path / name).chmod(0o755)
     codes = []
-    for name, directory, group, test_group in steps:
+    for (name, directory, group, test_group), expected_code in zip(steps, expected_codes):
+        if name == "a-broken":
+            (repo / "pk/A/test_a.py").write_text("def broken(:\n")
+        if name == "upgrade":
+            (tmp_path / "a").write_bytes((root / "bin/py-syntax-check").read_bytes())
         if name == "legacy":
             guards = repo / ".git/codeteam-test-guards.json"
             state = json.loads(guards.read_text())
@@ -45,14 +58,16 @@ def test_check_cache(cli_repo, tmp_path, steps, expected_codes, expected_runs):
         if directory == "edit":
             (repo / "pk/A/test_a.py").write_text("changed\n")
             directory = "pk/A"
-        env["ZONE_CHECK_CMD"] = str(tmp_path / name)
+        env["ZONE_CHECK_CMD"] = str(tmp_path / ("a" if name in ("a-broken", "upgrade") else name))
         if test_group is None:
             env.pop("CODETEAM_TEST_GROUP", None)
         else:
             env["CODETEAM_TEST_GROUP"] = test_group
         result = tool("check", directory, group=group)
         codes.append(result.returncode)
-        assert ("zone-check: clean" if name == "a" else "zone-check: FAILS") in result.stdout
+        assert ("zone-check: clean" if expected_code == 0 else "zone-check: FAILS") in result.stdout
+        if name == "upgrade":
+            assert "pk/A/test_a.py" in result.stdout
     assert codes == expected_codes
     assert log.read_text().splitlines() == expected_runs
     if ("a", "edit", None, None) in steps:
@@ -105,3 +120,38 @@ def test_check_shows_quoted_path(cli_repo):
     result = tool("check", "pkg space")
     assert result.returncode == 0, result.stderr
     assert "zone-check: clean (true 'pkg space')" in result.stdout.splitlines()
+
+
+@pytest.mark.parametrize("observation", ["refusal", "cache", "status", "check-cli"])
+def test_check_exit_five_could_not_run(cli_repo, tmp_path, monkeypatch, observation):
+    repo, env, tool, _ = cli_repo
+    for name in list(os.environ):
+        if name.startswith(("CODETEAM_", "ZONE_", "GIT_")) or name == "GROUP":
+            monkeypatch.delenv(name)
+    for name, value in env.items():
+        monkeypatch.setenv(name, value)
+    monkeypatch.setenv("CODETEAM_TEST_GROUP", "unit")
+    script = tmp_path / "check-five"
+    script.write_text("#!/bin/sh\nprintf 'last-out\\n'\nprintf 'last-err\\n' >&2\nexit 5\n")
+    script.chmod(0o755)
+    monkeypatch.setenv("ZONE_CHECK_CMD", shlex.quote(str(script)))
+    if observation == "check-cli":
+        env["ZONE_CHECK_CMD"] = shlex.quote(str(script))
+        result = tool("check", "pk/A")
+        assert result.returncode == 7
+        assert "zone-check: could not run (" in result.stdout
+        assert "FAILS" not in result.stdout
+        assert "last-out" in result.stdout
+        assert "last-err" in result.stdout
+        return
+    refusal = guard_run(repo, "one pk/A", "tree", False)
+    if observation == "refusal":
+        assert refusal is not None and "REFUSED" in refusal
+        assert "could not run" in refusal
+        assert "fails on this code" not in refusal
+        assert "last-out" in refusal and "last-err" in refusal
+    elif observation == "cache":
+        assert "pk/A" not in json.loads((repo / ".git/codeteam-test-guards.json").read_text())["checks"]
+    else:
+        ok, _, _ = run_check(repo, "pk/A", "tree", {})
+        assert ok is CHECK_COULD_NOT_RUN
