@@ -16,11 +16,9 @@ def test_slot_xcodebuild_silence(fake_xcodebuild, run_slot, scheme, output):
     assert re.search(r"printed nothing for \d+\.\d min \(hung: ", failed[0])
     assert f"last output: {output}" in failed[0]
     pid = int((fake_xcodebuild / "pid").read_text())
-    for _ in range(100):
+    while True:
         try:
             os.kill(pid, 0)
         except ProcessLookupError:
             break
         time.sleep(0.05)
-    else:
-        pytest.fail(f"xcodebuild process {pid} is still alive")

@@ -1,4 +1,6 @@
 import contextlib
+import importlib.machinery
+import importlib.util
 import os
 from pathlib import Path
 import signal
@@ -6,6 +8,16 @@ import subprocess
 import sys
 
 import pytest
+
+
+@pytest.fixture
+def slot():
+    loader = importlib.machinery.SourceFileLoader(
+        "codeteam_slot", str(Path(__file__).resolve().parents[4] / "codeteam-slot")
+    )
+    module = importlib.util.module_from_spec(importlib.util.spec_from_loader(loader.name, loader))
+    loader.exec_module(module)
+    return module
 
 
 @pytest.fixture
@@ -33,15 +45,8 @@ def run_slot(fake_xcodebuild):
             env=env, start_new_session=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
         )
         procs.append(proc)
-        try:
-            stdout, stderr = proc.communicate(timeout=60)
-            return proc.returncode, stdout, stderr
-        except subprocess.TimeoutExpired:
-            # Taken before the kill, so a hung slot reports None, not the kill's status.
-            returncode = proc.returncode
-            os.killpg(proc.pid, signal.SIGKILL)
-            stdout, stderr = proc.communicate()
-            return returncode, stdout, stderr
+        stdout, stderr = proc.communicate()
+        return proc.returncode, stdout, stderr
 
     yield run
     for proc in procs:

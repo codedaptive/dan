@@ -101,14 +101,22 @@ def cargo_target():
 
 
 def build_worktree():
-    """The git top level of the build's folder, or None when it cannot be told. Never raises and gives up
-    after 2 seconds, because this runs on every gated build."""
+    """The git top level of the build's folder, or None when it cannot be told. Never raises: it runs on every
+    gated build."""
     try:
-        top = subprocess.run(["git", "rev-parse", "--show-toplevel"], capture_output=True, text=True,
-                             timeout=2)
+        top = subprocess.run(["git", "rev-parse", "--show-toplevel"], capture_output=True, text=True)
         return top.stdout.strip() or None if top.returncode == 0 else None
     except Exception:
         return None
+
+
+def request_folder(top):
+    """True when top is a request folder, <root>/wo/<zone>/<order> under a team-* root: its cargo builds run with
+    CARGO_INCREMENTAL=0 whatever the manifest says (docs/design/SPEC-cargo-incremental-2026-11-28.md, 1.2)."""
+    if not top:
+        return False
+    wo = Path(top).parent.parent
+    return wo.name == "wo" and wo.parent.name.startswith("team-")
 
 
 def queue_dir():
@@ -144,7 +152,7 @@ def warm_lock():
         return None
     try:
         gd = subprocess.run(["git", "rev-parse", "--path-format=absolute", "--git-dir"], capture_output=True,
-                            text=True, timeout=2)
+                            text=True)
         lock = Path(gd.stdout.strip()) / "codeteam-warm.lock"
         return str(lock) if gd.returncode == 0 and gd.stdout.strip() and lock.exists() else None
     except Exception:
@@ -354,6 +362,8 @@ def main():
         args = with_jobs(name, args)
     if name == "cargo":
         cargo_target()
+        if request_folder(build_worktree()):
+            os.environ["CARGO_INCREMENTAL"] = "0"
     argv = [tool, *args]
     if name == "xcodebuild" and gated(name, args):
         # An exec, not a child of this process: the pid the slot job file names lives until the build ends, and the

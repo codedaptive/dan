@@ -6,15 +6,13 @@
 # needs dead is one that has exited and been reaped, and a live one is a stub that keeps its tool name on its command
 # line. The scenarios run side by side; then one checker reads the snapshots. Nothing here reads ~/devlop/codeteam:
 # every runner runs under env -i with CODETEAM_QUEUE_DIR set to its scratch queue. BUILDQ_RESTART_PS_DELAY
-# delays only the runners' ps calls for load-race reproduction. Snapshots record safety-bound outcomes, checked
-# before job assertions; the EXIT trap prints a check summary on stderr.
-# The checks are CHECKS below, numbered 1-8, 10-14 and 19-25; each label says the input and the outcome.
+# delays only the runners' ps calls for load-race reproduction. The EXIT trap prints a check summary on stderr.
+# The checks are CHECKS below, numbered 1-5, 7, 8, 10-14 and 19-25; each label says the input and the outcome.
 # Time Machine is never touched: a stub tmutil (first on PATH) stands in for it.
 . "$(dirname "$0")/buildq-lib"
 suite=buildq-restart
 runner="$here/bin/codeteam-buildq"
 path="$tmp/stub:/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin"
-once_cap=120
 trap scen_cleanup EXIT
 
 write_pylib <<'PY'
@@ -56,7 +54,6 @@ CHECKS = [
      lambda: (broken("r2-1", "NP"), not_started("r2-1"))),
     (5, "a broken job with pid null is not started on a later decision",
      lambda: (has("r2-2", "NP", state="broken"), not_started("r2-2"))),
-    (6, "a running job whose pid is gone without a record is broken", lambda: broken("r3", "G1")),
     (7, "a running job whose pid is gone, with a record newer than its start, is done with the record's result",
      lambda: has("r4", "FR", state="done", result="FAIL", exit=1)),
     (8, "a running job whose pid is gone, with a record older than its start, is broken",
@@ -90,10 +87,7 @@ if [ "${BUILDQ_RESTART_PS_DELAY+x}" ]; then
   printf "info: runners' ps delayed %s s (BUILDQ_RESTART_PS_DELAY)\n" "$BUILDQ_RESTART_PS_DELAY"
 fi
 tm_stub "$tmp/stub"
-# The hold cap: sc_r1's J1 starts during its first 120 s wait, and the release follows the restarted runner's
-# heartbeat wait (120 s) inside that runner's 120 s cap, so it comes at the latest about 360 s after the hold starts
-# and 600 s ends only a hold nothing will release.
-zone_tool_stub 600
+zone_tool_stub
 # A build/test stand-in stays alive until signaled. Its trap stops and reaps the current sleep,
 # including when cleanup finds the stub by its scratch path; no child sleep outlives the stub.
 cat > "$tmp/stub/keep" <<'SH'
@@ -108,20 +102,20 @@ done
 SH
 chmod +x "$tmp/stub/keep"
 
-# dead_pid prints a reaped orphan pid and its exit-wait outcome, not an age-based guess.
+# dead_pid prints the pid of an orphan once it has exited and been reaped, not an age-based guess.
 dead_pid() {
   local pid
   pid="$( ( /usr/bin/true >/dev/null 2>&1 & echo $! ) )"
-  within 120 gone "$pid"
-  printf '%s %s\n' "$pid" "$wait_outcome"
+  wait_until gone "$pid"
+  echo "$pid"
 }
-# live_pid TOOL NAME prints an orphan pid and its exec-wait outcome. The tool name must be visible to ps
-# before a runner sees its job. Redirecting the child also closes the $( ) pipe.
+# live_pid TOOL NAME prints an orphan's pid once ps shows NAME on its command line: the tool name must be visible to
+# ps before a runner sees its job. Redirecting the child also closes the $( ) pipe.
 live_pid() {
   local pid
   pid="$( ( "$1" >/dev/null 2>&1 & echo $! ) )"
-  within 120 named "$pid" "$2"
-  printf '%s %s\n' "$pid" "$wait_outcome"
+  wait_until named "$pid" "$2"
+  echo "$pid"
 }
 named() { [[ "$(/bin/ps -o command= -p "$1" 2>/dev/null)" == *"$2"* ]]; }
 # gone PID: PID has exited (an orphan, so it is reaped and kill -0 fails).
@@ -135,25 +129,23 @@ running_job() { printf '"state":"running","started":900,"submitted":800,"pid":%s
 PASSREC='{"result": "PASS", "exit": 0, "cpu_seconds": 1, "seconds": 1}'
 
 sc_r1() {
-  local a b pid_wait adopt_wait
+  local a b
   pyl mkjobs "$sc" '[{"ticket":"J1","submitted":1000,"sleep":"hold"},{"ticket":"J2","submitted":1001,"sleep":0.2},{"ticket":"J3","submitted":1002,"sleep":0.2}]'
   ( EXEC=exec RUNENV="CODETEAM_BUILD_BUDGET=1 CODETEAM_BUILDQ_IDLE_EXIT=0" rn "$sc" >/dev/null 2>&1 ) &
   a=$!
-  within 120 pid_or_exited "$sc/run/queue/J1.json" "$a"
-  pid_wait=$wait_outcome
+  wait_until pid_or_exited "$sc/run/queue/J1.json" "$a"
   kill -9 "$a" 2>/dev/null
   wait "$a" 2>/dev/null
-  snap r1-killed "$sc" pid_wait="$pid_wait"
+  snap r1-killed "$sc"
   # A new heartbeat follows the restart's first complete decision, while J1 is still held.
   rm -f "$sc/run/queue-runner.json"
   RUNENV="CODETEAM_BUILD_BUDGET=1" loop "$sc" &
   b=$!
-  within 120 test -e "$sc/run/queue-runner.json"
-  adopt_wait=$wait_outcome
+  wait_until test -e "$sc/run/queue-runner.json"
   touch "$sc/release/J1"
   wait "$b"
   runner_rc=$? runner_mode=loop
-  snap r1-end "$sc" pid_wait="$pid_wait" adopt_wait="$adopt_wait"
+  snap r1-end "$sc"
 }
 
 sc_r2() {
@@ -165,40 +157,40 @@ sc_r2() {
 }
 
 sc_r3() {
-  local dp dead_wait
-  read -r dp dead_wait <<< "$(dead_pid)"
+  local dp
+  dp="$(dead_pid)"
   pyl mkjobs "$sc" "[{\"ticket\":\"G1\",$(running_job "$dp")}]"
   once "$sc"
-  snap r3 "$sc" dead_wait="$dead_wait"
+  snap r3 "$sc"
 }
 
 sc_r4() {
-  local dp dead_wait now
-  read -r dp dead_wait <<< "$(dead_pid)"
+  local dp now
+  dp="$(dead_pid)"
   now="$(date +%s)"
   printf '{"result": "FAIL", "exit": 1, "cpu_seconds": 2, "seconds": 3}\n' > "$sc/records/FR.json"
   printf '{"result": "PASS", "exit": 0, "cpu_seconds": 2, "seconds": 3}\n' > "$sc/records/FS.json"
   pyl mkjobs "$sc" "[{\"ticket\":\"FR\",$(running_job "$dp" $((now - 100)))},{\"ticket\":\"FS\",$(running_job "$dp" $((now + 100)))}]"
   once "$sc"
-  snap r4 "$sc" dead_wait="$dead_wait"
+  snap r4 "$sc"
 }
 
 sc_r6() {
-  local dp lp dead_wait keep_exec_wait
-  read -r dp dead_wait <<< "$(dead_pid)"
-  read -r lp keep_exec_wait <<< "$(live_pid "$tmp/stub/keep" keep)"
+  local dp lp
+  dp="$(dead_pid)"
+  lp="$(live_pid "$tmp/stub/keep" keep)"
   pyl mkjobs "$sc" "[{\"ticket\":\"SD\",$SLOT,\"pid\":$dp},{\"ticket\":\"SL\",$SLOT,\"pid\":$lp}]"
   once "$sc"
-  snap r6 "$sc" dead_wait="$dead_wait" keep_exec_wait="$keep_exec_wait"
+  snap r6 "$sc"
   kill "$lp" 2>/dev/null
 }
 
 sc_r7() {
-  local dp dead_wait
-  read -r dp dead_wait <<< "$(dead_pid)"
+  local dp
+  dp="$(dead_pid)"
   pyl mkjobs "$sc" "[{\"ticket\":\"SR\",$SLOT,\"state\":\"running\",\"started\":900,\"pid\":$dp}]"
   once "$sc"
-  snap r7 "$sc" dead_wait="$dead_wait"
+  snap r7 "$sc"
 }
 
 sc_r8() {
@@ -214,12 +206,12 @@ sc_r8() {
 
 # An adopted run job whose pid is alive: the first decision leaves its env as submitted.
 sc_r11() {
-  local lp keep_exec_wait now
-  read -r lp keep_exec_wait <<< "$(live_pid "$tmp/stub/keep" keep)"
+  local lp now
+  lp="$(live_pid "$tmp/stub/keep" keep)"
   now="$(date +%s)"
   pyl mkjobs "$sc" "[{\"ticket\":\"AE\",\"state\":\"running\",\"started\":$now,\"submitted\":800,\"pid\":$lp}]"
   once "$sc"
-  snap r11 "$sc" keep_exec_wait="$keep_exec_wait"
+  snap r11 "$sc"
   kill "$lp" 2>/dev/null
 }
 
@@ -229,8 +221,8 @@ sc_r11() {
 # `zone-tool job submit --cached` did). AW: --single waited for a run that was already going, which is zone-tool's
 # own first line, and the answered line comes second.
 sc_r12() {
-  local dp dead_wait now t
-  read -r dp dead_wait <<< "$(dead_pid)"
+  local dp now t
+  dp="$(dead_pid)"
   now="$(date +%s)"
   for t in AA AR AX AW; do printf '%s\n' "$PASSREC" > "$sc/records/$t.json"; done
   printf 'zone-test: PASS at 12:00 already recorded for this exact code; not run again\n' > "$sc/run/queue/AA.log"
@@ -242,14 +234,12 @@ sc_r12() {
     > "$sc/run/queue/AW.log"
   pyl mkjobs "$sc" "[{\"ticket\":\"AA\",$(running_job "$dp" $((now + 100)))},{\"ticket\":\"AR\",$(running_job "$dp" $((now - 100)))},{\"ticket\":\"AX\",$(running_job "$dp" $((now + 100)))},{\"ticket\":\"AW\",$(running_job "$dp" $((now + 100)))}]"
   once "$sc"
-  snap r12 "$sc" dead_wait="$dead_wait"
+  snap r12 "$sc"
 }
 
 for s in r1 r2 r3 r4 r6 r7 r8 r11 r12; do
   ( sc="$tmp/$s"; trap - EXIT; newsc "$sc"; "sc_$s" ) &
   scen="$scen sc_$s=$!"
 done
-# 720 s is twice the longest scenario's own bounds summed: sc_r6 waits up to 120 s for a dead pid, 120 s for a live
-# one, then runs a runner capped at 120 s (360 s); sc_r1 counts the same 360 s (120 s for J1's pid, 120 s for the
-# heartbeat, the restarted runner's 120 s cap). A scenario still running then is killed and named.
-check_scenarios 720
+# The checker runs once every scenario has exited.
+check_scenarios

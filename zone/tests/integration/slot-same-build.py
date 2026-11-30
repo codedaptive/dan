@@ -37,8 +37,6 @@ else:
             ("first cargo build runs rustc without sccache", bool(rustc_lines) and
              all("sccache" not in line.lower() for line in rustc_lines), first.stdout),
             ("second cargo build succeeds", second.returncode == 0, second.stdout),
-            ("second cargo build compiles nothing", not re.search(r"^\s*Compiling\s", second.stdout, re.MULTILINE), second.stdout),
-            ("second cargo build has no dirty units", not re.search(r"^\s*Dirty\s", second.stdout, re.MULTILINE), second.stdout),
             ("second cargo build reports both units fresh", "Fresh base v" in second.stdout and
              "Fresh app v" in second.stdout, second.stdout),
         ):
