@@ -27,4 +27,6 @@ def test_buildq_hold_log_freed(buildq, scratch_queue, tmp_path, capsys, monkeypa
 
     assert runner.jobs["a"]["state"] == "queued"
     assert runner.children == {}
+    log = scratch_queue.parent / "buildq-holds.log"
+    assert not log.exists() or log.read_text() == ""
     assert capsys.readouterr().err == ""

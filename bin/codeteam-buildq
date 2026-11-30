@@ -3,11 +3,11 @@
 
 One runner per queue folder (Q, default <codeteam>/run/queue). It decides which queued job file starts, starts
 `zone-tool test` for run jobs as detached children, marks slot jobs (codeteam-slot's builds) running so their
-waiting process execs its tool, and settles every job from the files alone, so it can die and come back at any
-time. Every read-modify-write of a job file holds flock(Q/.lock) and replaces the file atomically; the deck and the
-clients read only Q/*.json, so everything else in Q is a dot-file. A run job carries the submitter's environment
-(`env`) while it is queued or running, and the runner hands it to the child it starts; the env is emptied when the
-job settles, and the runner empties settled records' env when it starts (D560). The runner's heartbeat is
+waiting process execs run_tool.py, which runs its tool, and settles every job from the files alone, so it can die and
+come back at any time. Every read-modify-write of a job file holds flock(Q/.lock) and replaces the file atomically;
+the deck and the clients read only Q/*.json, so everything else in Q is a dot-file. A run job carries the submitter's
+environment (`env`) while it is queued or running, and the runner hands it to the child it starts; the env is emptied
+when the job settles, and the runner empties settled records' env when it starts (D560). The runner's heartbeat is
 Q/../queue-runner.json: budget, use, swap, and each team's running and waiting jobs. A decision lists and reads Q
 once.
 

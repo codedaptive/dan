@@ -90,7 +90,8 @@ class RunnerStart:
         if guarantee:
             marked["guarantee"] = guarantee
         if job.get("kind") == "slot":
-            self.write(ticket, marked, expect="queued")               # the waiting codeteam-slot execs its tool (xcodebuild under its watch)
+            # the waiting codeteam-slot execs run_tool.py, which runs its tool
+            self.write(ticket, marked, expect="queued")
             return
         marked |= {"pid": None, "record_mtime": record_mtime(job.get("record"))}
         if self.write(ticket, marked, expect="queued") is None:

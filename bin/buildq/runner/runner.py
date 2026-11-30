@@ -33,6 +33,7 @@ class Runner(RunnerReconcile, RunnerHang, RunnerStart, RunnerHoldLog, RunnerHear
         self.watches: dict[str, codeteam_hang.HangWatch] = {}
         self.log_sizes: dict[str, int] = {}
         self.holds: dict[str, tuple] = {}
+        self.trimmed_at: float | None = None
         self.waiting: Callable[[], None] | None = None
         self.finished = True
 

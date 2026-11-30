@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 import json
-import sys
+from pathlib import Path
 import time
 
 import codeteam_startable
@@ -12,11 +12,16 @@ from buildq.runner.constants import CLASSES
 from buildq.runner.guard import Guard
 from buildq.runner.hkey import hkey
 from buildq.runner.hold_reason import hold_reason
+from buildq.runner.trim_hold_log import trim_hold_log
+
+TRIM_EVERY = 3600  # seconds between trims: the trim rereads the whole file, the retention is hours
 
 
 class RunnerHoldLog:
-    """Runner's hold log: why each job still queued after a decision waits, written to stderr (run/buildq.log under
-    launchd, kept past the job file's retention) when it changes."""
+    """Runner's hold log: why each job still queued after a decision waits, appended when it changes to
+    buildq-holds.log beside the queue folder. The runner holds Q/.runner.lock, so it is the file's only writer. A
+    restart appends after the lines already there. A line is kept while its job file is, or while within the
+    config's retention_hours, whichever is longer; a restart does not empty it."""
 
     def log_holds(self, cfg: Config, guard: Guard, warm: Callable[[object], bool],
                   port: Callable[[dict], str | None]) -> None:
@@ -25,7 +30,16 @@ class RunnerHoldLog:
         again logs afresh. A queued job whose class is not one of CLASSES (CODETEAM_SLOT_CLASS takes any value) has
         no class head and no pool share to be judged against, so it logs nothing and is not kept. warm is read once
         per lock path and port once per job, per call, so the heads and each hold share one snapshot; a job
-        hold_reason finds no hold for logs nothing and is forgotten."""
+        hold_reason finds no hold for logs nothing and is forgotten.
+        The lines are appended to self.q.parent / "buildq-holds.log" in one write per call, flushed on close. Before
+        that, on this Runner's first call and then at most once every TRIM_EVERY seconds, the file is rewritten
+        keeping only lines whose ticket is still in self.jobs (tick has pruned it already, so a line lives while its
+        job file does) or whose time is within cfg.retention_hours of now. Hold lines are stamped while the job is
+        queued and its file is pruned retention_hours after it finishes, so age alone would drop them first. The
+        config is known only per decision, so the trim runs here rather than at start."""
+        log = self.q.parent / "buildq-holds.log"
+        self._trim_hold_log(log, cfg)
+        lines: list[str] = []
         jobs = list(self.jobs.values())
         warms: dict[object, bool] = {}
         ports: dict[str, str | None] = {}
@@ -42,8 +56,17 @@ class RunnerHoldLog:
             if (hold, behind) == self.holds.get(job["ticket"]):
                 continue
             self.holds[job["ticket"]] = (hold, behind)
-            print(json.dumps({"event": "hold", "time": time.time(), "ticket": job["ticket"], "hkey": hkey(job),
-                              "worktree": job.get("worktree"), "hold": hold, "behind": behind, "value": value}),
-                  file=sys.stderr, flush=True)
+            lines.append(json.dumps({"event": "hold", "time": time.time(), "ticket": job["ticket"], "hkey": hkey(job),
+                                     "worktree": job.get("worktree"), "hold": hold, "behind": behind,
+                                     "value": value}) + "\n")
+        if lines:
+            with log.open("a") as out:
+                out.write("".join(lines))
         waiting = {j["ticket"] for j in queued}
         self.holds = {t: h for t, h in self.holds.items() if t in waiting}
+
+    def _trim_hold_log(self, log: Path, cfg: Config) -> None:
+        now = time.time()
+        if self.trimmed_at is None or now - self.trimmed_at >= TRIM_EVERY:
+            trim_hold_log(log, now - cfg.retention_hours * 3600, frozenset(self.jobs))
+            self.trimmed_at = now

@@ -27,6 +27,9 @@ cp "$here/bin/codeteam-slot" "$slot"
 chmod +x "$slot"
 mkdir -p "$tmp/share"
 cp "$here/share/codeteam_pid_alive.py" "$here/share/codeteam_buildq_labels.py" "$tmp/share/"
+# A gated call execs buildq/slot/run_tool.py beside the client once its job is running; it finds bin/ and share/ from
+# its resolved path, so a link to this checkout's buildq package is enough.
+ln -s "$here/bin/buildq" "$tmp/bin/buildq"
 
 # in_dir OUT ERR DIR CMD...: runs CMD in DIR with output in OUT and ERR; returns CMD's exit.
 in_dir() {
@@ -69,13 +72,13 @@ held() {
   jf="$(newest_job)"
 }
 # fallback N LABEL WANT_ENV VAR=VALUE...: run N falls back: exit 7, "build queue unavailable", the tool runs, and the
-# job ends running with fallback true (and env {} when WANT_ENV is yes).
+# job ends done (the slot records the tool's end) with fallback true (and env {} when WANT_ENV is yes).
 fallback() {
   local n=$1 label=$2 want_env=$3
   shift 3
   run "$n" CODETEAM_SESSION=s1 "$@"
   if [ "$rc" = 7 ] && grep -q 'build queue unavailable' "$tmp/c$n.err" && ran "$n" \
-     && [ "$(job_field "$jf" state)" = '"running"' ] && [ "$(job_field "$jf" fallback)" = true ] \
+     && [ "$(job_field "$jf" state)" = '"done"' ] && [ "$(job_field "$jf" fallback)" = true ] \
      && { [ "$want_env" = no ] || [ "$(job_field "$jf" env)" = '{}' ]; }; then ok "$label"
   else bad "$label" "exit $rc, stderr [$(cat "$tmp/c$n.err")], job [$jf] state $(job_field "$jf" state) fallback $(job_field "$jf" fallback) env $(job_field "$jf" env)"; fi
 }
@@ -174,7 +177,7 @@ if [ "$three" = 3 ] && [ "$four" = 4 ]; then ok "$L6"; else bad "$L6" "jobs [$th
 stop_runner
 start_runner '{"hold":[],"delay":0,"stale_after_flip":true}'
 run 10 CODETEAM_SESSION=s1
-if [ "$rc" = 7 ] && ran 10 && [ "$(job_field "$jf" state)" = '"running"' ] \
+if [ "$rc" = 7 ] && ran 10 && [ "$(job_field "$jf" state)" = '"done"' ] \
    && [ "$(job_field "$jf" fallback)" != true ]; then ok "$L10"
 else bad "$L10" "exit $rc, job [$jf] fallback $(job_field "$jf" fallback), stderr [$(cat "$tmp/c10.err")]"; fi
 stop_runner
