@@ -13,14 +13,15 @@ job file in `run/queue/`. A submitter gets a ticket at once and waits in bounded
 job remains queued or running. The runner starts a run job as a detached `zone-tool test` (own session, its class's nice: `land` 0, `full` 2, `pre` and `post` 5, `dev` 10, never below
 the runner's own; the
 submitter's environment, its output to `Q/<ticket>.log`), and marks a slot job `running` so the waiting `codeteam-slot`
-execs its tool, or for a gated `xcodebuild` the silence watch, which runs `xcodebuild` (see Known limit).
+execs `bin/buildq/slot/run_tool.py`, which runs its tool as a child (a gated `xcodebuild` under the silence
+watch, see Known limit), records the tool's exit in the job file and ends the way the tool did.
 
 A cargo call whose git top level is a request folder (`<team root>/wo/<zone>/<order>`, under a `team-*` root) runs
 with `CARGO_INCREMENTAL=0`, whatever the team manifest's `[env]` says (SPEC-cargo-incremental 1.1-1.2).
 `codeteam-slot` sets it in its cargo branch before any exec, so both a build a session runs there and a run job's
 cargo get it. Any other tree, a zone folder included, keeps the value it was given.
 
-The runner's code lives in `bin/buildq/runner/`, behind the thin entry `bin/codeteam-buildq` (the watchdog's in `bin/buildq/watchdog/`, `bin/swift-test-xcode`'s in `bin/buildq/xcode/`); `bin/codeteam-slot` stays one file, and the `xcodebuild` silence watch it execs lives in `bin/buildq/slot/`.
+The runner's code lives in `bin/buildq/runner/`, behind the thin entry `bin/codeteam-buildq` (the watchdog's in `bin/buildq/watchdog/`, `bin/swift-test-xcode`'s in `bin/buildq/xcode/`); `bin/codeteam-slot` stays one file, and the tool runner it execs (`run_tool.py`, with the `xcodebuild` silence watch) lives in `bin/buildq/slot/`.
 
 `python3 -m buildq.watchdog.clear_incremental` is run once, by hand, from a checkout's `bin/` (SPEC-cargo-incremental
 2). It is not part of the watchdog's pass. It removes the `cargo-target/<profile>/incremental` and
@@ -75,12 +76,15 @@ prints the bytes freed per folder and in total.
 - **Fallback.** The queue never fails a build; each client falls back on exactly these, with one line on stderr:
   - `codeteam-slot`: any exception on the queue path; no runner (none alive after `CODETEAM_BUILDQ_START_WAIT`); a
     heartbeat older than `CODETEAM_BUILDQ_STALE` (60 s) while its job is still queued. It marks its job `running` with
-    `fallback: true` (only while it is still `queued`) and execs the tool (`xcodebuild` under the silence watch).
+    `fallback: true` (only while it is still `queued`) and execs `run_tool.py` on the job file it wrote, which runs the tool (`xcodebuild` under the silence watch) and
+    records its exit, so the job ends `done`.
   - `zone-tool job submit`: the same three, and the stale heartbeat counts during `--wait` too, while the job is still
     queued. It marks its job `running` with `fallback: true` and `record_mtime` (only while still `queued` and no live
     running job holds its worktree and port, `tree_busy`; port `*` holds the whole tree) and runs `zone-tool test`
-    in-process with `CODETEAM_BUILDQ_TICKET` set to the job's ticket, so a nested `codeteam-slot` build starts at once
-    and a nested `job submit` runs in place. With no ticket (the queue failed) it runs at once. While the tree is busy,
+    in a detached child in its own session, with `CODETEAM_BUILDQ_TICKET` set to the job's ticket, so a nested
+    `codeteam-slot` build starts at once and a nested `job submit` runs in place; the job's pid becomes the child's,
+    and the child marks the job `done` with its exit (a child that cannot start leaves the test to run in the
+    client's own process). With no ticket (the queue failed) it runs at once. While the tree is busy,
     with `--wait` it prints `WAITING: the runner is not responding and a job is running in this worktree; waiting for it
     before running here` once and retries every `CODETEAM_BUILDQ_TICK` until the `--wait` limit (0: no limit), then
     prints where the job stands and exits 4; without `--wait` it prints `QUEUED: the runner is not responding and a job
@@ -91,8 +95,9 @@ prints the bytes freed per folder and in total.
 - **Why a job waits.** The runner writes `hold` into every queued job file at each decision: `"warm"` (its worktree's
   warm lock is held), `"swap"` (the guard holds its class), or null; null once the job is not queued.
   `job wait` adds `, held: <hold>` to its WAITING line, and `codeteam-slot` says once that the worktree is being warmed.
-- **The hold log.** For each job still queued after a decision's starts, the runner writes one JSON line to its stderr
-  (`run/buildq.log` under launchd, which outlives the job file's retention) when the job's hold changes: `event`
+- **The hold log.** For each job still queued after a decision's starts, the runner appends one JSON line to
+  `run/buildq-holds.log` (beside the queue folder; the runner, which holds `Q/.runner.lock`, is its only writer) when
+  the job's hold changes: `event`
   (`"hold"`), `time`, `ticket`, `hkey`, `worktree`, `hold`, `behind` and `value`. `hold` is the first that applies:
   `"swap"` (the guard holds its class; value the swap fraction), `"unpriced"` (no cost yet), `"warm"` (value the warm
   lock), `"tree"` (`behind` the running job holding its worktree and port; value its port), then the shared pool's
@@ -105,7 +110,12 @@ prints the bytes freed per folder and in total.
   starts when the pool next admits it). Either job is forgotten, so it logs afresh when a hold next applies. The
   runner reads each warm lock once, and each job's port once, per decision for these lines, so the heads and holds
   come from one snapshot.
-  The line is separate from the job file's `hold` field, which it does not change.
+  The line is separate from the job file's `hold` field, which it does not change. A restart appends after the lines
+  already there. At its first decision and then at most once an hour, the runner rewrites the file keeping a line
+  while its ticket is still one of the runner's jobs (its job file is kept), or while the line is within
+  `retention_hours`, whichever is longer. A line that is not a JSON object is dropped, and so is one with no numeric
+  `time` whose ticket is not one of the runner's jobs. The rewrite goes to a temp file and is swapped in, so a reader
+  never sees a partial file.
 - **Starting the runner.** When no runner holds the queue lock, the clients request a start: they run
   `/bin/launchctl kickstart gui/<uid>/<label>`. They find the label from the installed plists in `~/Library/LaunchAgents`
   through `share/codeteam_buildq_labels.py`: a plist that runs this checkout's `bin/codeteam-buildq` on the queue, its
@@ -123,7 +133,8 @@ prints the bytes freed per folder and in total.
   for any queue, given the label only when one was found; see `INTERFACE.md` for the test seam and errors.
 
 Files: Q is `run/queue/` (0700, its files 0600); `run/queue.toml` (config, read at every decision), `run/queue-runner.json` (the runner's
-heartbeat and state, with each team's running and waiting count under `teams`), `run/queue-history.jsonl`, `run/buildq.log`.
+heartbeat and state, with each team's running and waiting count under `teams`), `run/queue-history.jsonl`, `run/buildq-holds.log` (the hold log), `run/buildq.log` (launchd's output for
+the runner).
 The runner writes its heartbeat at the end of each decision, and also rewrites it every `CODETEAM_BUILDQ_TICK` while
 one of the decision's writes waits for `Q/.lock`, so a decision slowed by that wait is not read as a dead runner (one
 slow for another reason beats only at its end). A decision that raises writes no end-of-decision heartbeat, and the
@@ -136,8 +147,18 @@ passes TERM, HUP, USR1 and USR2 on at once, and INT and QUIT after 2 s if the ch
 prints nothing and its tree is under `CODETEAM_HANG_CPU_PCT` for `CODETEAM_XCODEBUILD_SILENCE` seconds (default 1200,
 above moot's own 900 s idle watch so that fires first), the watch prints one `FAILED: <scheme>: xcodebuild printed
 nothing for <M.m> min (...); last output: <line>` line on stderr, ends the tree (TERM, then KILL of what survives after
-10 s) and exits 124. Zone-tool runs, which Stage 1 and land's jobs use, are under the full rule in zone-tool and the
-runner's backstop on run jobs.
+10 s) and exits 124 (the job records exit 124). A gated tool that holds a slot job runs as `run_tool.py`'s child, which passes TERM,
+HUP, USR1 and USR2 on at once and INT and QUIT after 2 s. A gated call inside a runner job, or one with no job file,
+execs the tool at once. A SIGKILL sent to the slot's own pid alone cannot be passed
+on: the tool runs on, and the runner settles the job `done` with exit `"unknown"` (SPEC-build-job-exit §2.5).
+Zone-tool runs, which Stage 1 and land's jobs use, are under the full rule in zone-tool and the runner's backstop on
+run jobs.
+
+**How a job ended.** A settled job file has `exit`: the process's exit code, minus N when signal N killed it, or
+`"unknown"` when nothing could collect it (the job never started; the runner adopted a run job after a restart; a slot
+job's `codeteam-slot` was gone without recording). `exit_reason` says `killed by SIG<NAME>` for a signal on a runner or codeteam-slot job (a zone-tool fallback job killed by a signal records the negative exit only, no reason), why for
+`"unknown"`, and is null for a plain exit code. `reason` keeps its own meaning (why broken, fallback, hung). A broken
+run job keeps its exit code (SPEC-build-job-exit §1).
 
 ## Install (Bob, not run here)
 

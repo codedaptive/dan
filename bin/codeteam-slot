@@ -3,13 +3,14 @@
 their build and test commands through here. A gated command writes a slot job file into the build queue
 (settled S-16), makes sure the queue's runner (bin/codeteam-buildq) is running, and waits until the runner marks
 the job running: that is its turn, and the runner decides it (class shares, swap, a worktree still being warmed).
-Then it sets CODETEAM_SLOT_HELD and execs the real tool, so the tool keeps this process's pid, which the job file
-names and the deck reads; a gated xcodebuild execs instead into buildq/slot/xcodebuild_watch.py, which keeps the
-pid, runs xcodebuild as its child and ends it when it is silent and idle too long. A command that is not gated, or
-that already holds a turn (CODETEAM_SLOT_HELD, or CODETEAM_BUILDQ_TICKET inside a job the runner started), runs at
-once and writes nothing.
+Then it sets CODETEAM_SLOT_HELD and execs buildq/slot/run_tool.py, which keeps this process's pid (the one the job
+file names and the deck reads), runs the real tool as its child (a gated xcodebuild under the silence watch, which
+ends it when it is silent and idle too long), records the tool's exit in the job file and ends the way the tool did.
+A command that is not gated, or that already holds a turn (CODETEAM_SLOT_HELD, or CODETEAM_BUILDQ_TICKET inside a
+job the runner started), execs the real tool at once (a gated xcodebuild, its watch,
+buildq/slot/xcodebuild_watch.py) and writes nothing.
 If the queue folder is unwritable, a runner start fails or the runner goes quiet, the client falls back to
-running the build directly and says why on stderr.
+running the build directly and says why on stderr; a job file it wrote still gets the tool's exit.
 One file, past the 150-line limit: another lane's test (zone/zone_tool/tests/unit/test_drop_tree_class.py) loads
 it by path and patches queue_lock on it and subprocess.run, and zone/docs/build-queue.md keeps the client one file, so
 all its functions stay here."""
@@ -216,8 +217,7 @@ def start_runner(q: Path, agents: "Path | None" = None) -> "str | None":
     argv = [launch or "/bin/launchctl", "kickstart"] + ([f"gui/{os.getuid()}/{label}"] if label else [])
     try:
         r = subprocess.run(argv, capture_output=True, text=True, input="", cwd="/", start_new_session=True,
-                           env=dict(os.environ, CODETEAM_QUEUE_DIR=str(q),
-                                    CODETEAM_BUILDQ_LOG=str(q.parent / "buildq.log")))
+                           env=dict(os.environ, CODETEAM_QUEUE_DIR=str(q)))
     except OSError as e:
         return f"cannot start the runner: {e}"
     out = (r.stderr or r.stdout or "").strip()
@@ -324,6 +324,8 @@ def wait_for_same_build(q, name, args):
 
 
 def wait_for_turn(name, args):
+    """Waits for this build's turn, or falls back to running it now. Returns the job file, or None when none could be
+    written."""
     q = queue_dir()
     jf = None
     try:
@@ -341,6 +343,7 @@ def wait_for_turn(name, args):
         if not granted:
             print(f"codeteam-slot: build queue unavailable ({why}); running the build now", file=sys.stderr,
                   flush=True)
+    return jf
 
 
 def with_jobs(name, args):
@@ -365,14 +368,19 @@ def main():
         if request_folder(build_worktree()):
             os.environ["CARGO_INCREMENTAL"] = "0"
     argv = [tool, *args]
-    if name == "xcodebuild" and gated(name, args):
-        # An exec, not a child of this process: the pid the slot job file names lives until the build ends, and the
-        # process stops reading as codeteam-slot in ps, which moot's idle watch counts as waiting for a slot.
+    watch = name == "xcodebuild" and gated(name, args)
+    if watch:
         argv = [sys.executable, str(HERE / "buildq" / "slot" / "xcodebuild_watch.py"), *argv]
     if os.environ.get("CODETEAM_SLOT_HELD") or os.environ.get("CODETEAM_BUILDQ_TICKET") or not gated(name, args):
         os.execv(argv[0], argv)
-    wait_for_turn(name, args)
+    jf = wait_for_turn(name, args)
     os.environ["CODETEAM_SLOT_HELD"] = "1"
+    if jf:
+        # An exec, not a child of this process: the pid the slot job file names lives until the build ends. The tool's
+        # path stays on the command line, so ps shows the tool (the runner's check that the pid still runs it), and
+        # the process stops reading as codeteam-slot, which moot's idle watch counts as waiting for a slot.
+        flag = ["--watch"] if watch else []
+        argv = [sys.executable, str(HERE / "buildq" / "slot" / "run_tool.py"), str(jf), *flag, tool, *args]
     os.execv(argv[0], argv)
 
 

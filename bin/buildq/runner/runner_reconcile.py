@@ -8,11 +8,17 @@ import time
 import codeteam_hang
 from codeteam_pid_alive import pid_alive
 
+from buildq.exit_fields import exit_fields
 from buildq.runner.config import Config
 from buildq.runner.constants import ANSWERED, LINE_BYTES, SINGLE_WAIT
 from buildq.runner.ps_command import ps_command
 from buildq.runner.read_json import read_json
 from buildq.runner.record_mtime import record_mtime
+
+NEVER_STARTED = "the job never started"
+ADOPTED = "the runner adopted the job after a restart and could not collect its exit"
+SLOT_GONE = ("the codeteam-slot process ended without recording the tool's exit (killed by SIGKILL, or its pid was "
+             "reused)")
 
 
 class RunnerReconcile:
@@ -26,9 +32,14 @@ class RunnerReconcile:
                     (self.q / f"{job['ticket']}.{ext}").unlink(missing_ok=True)
                 del self.jobs[job["ticket"]]
 
-    def settle(self, job: dict, state: str, **fields) -> None:
-        """Moves a job out of queued or running; its job file's env is emptied (D560)."""
-        self.write(job["ticket"], {"state": state, "finished": time.time(), "position": None, "hold": None, **fields})
+    def settle(self, job: dict, state: str, expect: str | None = None, **fields) -> None:
+        """Moves a job out of queued or running; its job file's env is emptied (D560). A caller that passes no `exit`
+        settles a job whose process never ran: exit "unknown", with the reason that the job never started. With
+        `expect`, the job file is changed only while its state on disk is still `expect`."""
+        if "exit" not in fields:
+            fields = {**exit_fields(None, NEVER_STARTED), **fields}
+        self.write(job["ticket"], {"state": state, "finished": time.time(), "position": None, "hold": None, **fields},
+                   expect=expect)
         self.watches.pop(job["ticket"], None)
         self.log_sizes.pop(job["ticket"], None)
 
@@ -77,19 +88,29 @@ class RunnerReconcile:
         which the history learns from. A process that left no fresh record is broken, whatever its exit code. The one
         exception is a job `zone-test` answered from an existing record (it is older, or restamped): done with that
         record's result, flagged `answered`, and no history line, since nothing ran. A job stopped by the hang
-        backstop is broken with its hung reason, even if a record exists."""
+        backstop is broken with its hung reason, even if a record exists. A broken job keeps its process's exit; a done
+        job takes the record's exit, or its process's when the record has none. A process killed by a signal records
+        minus the signal number and `killed by <SIGNAME>`; an adopted job whose exit nothing recorded, exit "unknown"
+        with the reason why."""
+        ran = exit_fields(rc, ADOPTED)
         if job.get("stopped") is not None:
-            return self.settle(job, "broken", reason=job["reason"])
+            return self.settle(job, "broken", reason=job["reason"], **ran)
         record = read_json(Path(job["record"])) if job.get("record") else None
+        recorded = isinstance(record, dict) and record.get("exit") is not None
+        ended = exit_fields(record["exit"], ADOPTED) if recorded else ran
         if isinstance(record, dict) and record.get("result") in ("PASS", "FAIL") and self.answered(job):
-            return self.settle(job, "done", exit=record.get("exit", rc), result=record["result"], answered=True)
+            return self.settle(job, "done", result=record["result"], answered=True, **ended)
         mtime = record_mtime(job.get("record"))
         if not isinstance(record, dict) or mtime is None or mtime <= (job.get("record_mtime") or -math.inf):
-            return self.settle(job, "broken", reason="process gone without a fresh record")
+            return self.settle(job, "broken", reason="process gone without a fresh record", **ran)
         self.history.append(job, record, time.time())
-        self.settle(job, "done", exit=record.get("exit", rc), result=record.get("result"))
+        self.settle(job, "done", result=record.get("result"), **ended)
 
     def reconcile_slot(self, job: dict) -> None:
+        """A slot job settles itself when its tool ends. When its codeteam-slot process is gone, or its pid no longer
+        runs the tool, the runner settles it done with exit "unknown", but only while the job file still says running:
+        a slot that recorded its own exit keeps it, and the snapshot takes what is on disk."""
         pid = job.get("pid")
-        if not pid_alive(pid) or job["tool"] not in ps_command(pid):
-            return self.settle(job, "done", exit=None)
+        if pid_alive(pid) and job["tool"] in ps_command(pid):
+            return
+        self.settle(job, "done", expect="running", **exit_fields(None, SLOT_GONE))
