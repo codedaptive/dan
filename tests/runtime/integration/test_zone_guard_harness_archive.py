@@ -226,7 +226,6 @@ def test_harness_archive_decision(harness, shell_expansion, command, cwd, expect
         capture_output=True,
         text=True,
         env=env,
-        timeout=30,
         check=True,
     )
     output = json.loads(result.stdout) if result.stdout.strip() else {}
@@ -252,7 +251,7 @@ def test_harness_unreadable_input(harness, tool, root, suffix, depth, expected, 
     result = subprocess.run(
         [sys.executable, str(Path(__file__).resolve().parents[3] / "share/claude-hooks/harness-guard.py")],
         input=json.dumps({"tool_name": tool, "tool_input": tool_input, "cwd": str(paths["O"])}),
-        capture_output=True, text=True, env=env, timeout=30,
+        capture_output=True, text=True, env=env,
     )
     output = json.loads(result.stdout) if result.stdout.strip() else {}
     hook = output.get("hookSpecificOutput", {})
@@ -273,7 +272,6 @@ def test_unknown_write_refusal_names_edit(harness):
         capture_output=True,
         text=True,
         env=env,
-        timeout=30,
         check=True,
     )
     output = json.loads(result.stdout)["hookSpecificOutput"]

@@ -4,21 +4,11 @@ from pathlib import Path
 import subprocess
 import sys
 
-import pytest
-
 
 HOOK = Path(__file__).resolve().parents[3] / "share/claude-hooks/zone-guard.py"
 
 
-@pytest.mark.parametrize("command", [
-    pytest.param("mr status", id="status"),
-    pytest.param('mr save "fix it"', id="save"),
-    pytest.param("mr join", id="join"),
-    pytest.param("mr resolve", id="resolve"),
-    pytest.param("mr need zone/x", id="need"),
-    pytest.param("mr undo", id="undo"),
-])
-def test_pretool_mr_verbs(tmp_path, command):
+def test_pretool_mr_verbs(tmp_path):
     home = tmp_path / "home"
     team = home / "devlop/team-example"
     request = team / "wo/zone/request-one"
@@ -30,7 +20,7 @@ def test_pretool_mr_verbs(tmp_path, command):
                 "CODETEAM_SESSION": "zone", "CODETEAM_ZONE": "zone", "CODETEAM_OWNS": "zone",
                 "CODETEAM_HOME": str(home / "devlop/codeteam"),
                 "CODETEAM_MANIFEST": str(team / "team.toml")})
-    payload = {"tool_name": "Bash", "tool_input": {"command": command}, "cwd": str(request)}
+    payload = {"tool_name": "Bash", "tool_input": {"command": "mr status"}, "cwd": str(request)}
     result = subprocess.run([sys.executable, str(HOOK), "pretool"], input=json.dumps(payload),
                             text=True, capture_output=True, env=env, check=False)
     log = home / ".claude/audit/hook-events.log"

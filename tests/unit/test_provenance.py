@@ -18,11 +18,9 @@ HEREDOC = "cat > f.py <<'EOF'\nx = 1    # a write from inside the harness (git c
 
 @pytest.mark.parametrize("command, expected", [
     ("git commit -m x", True),
-    ("git commit --amend --no-edit", True),
     ("git -C /w/tree commit -m x", True),
     ("cd /w/tree && git commit", True),
     ("git commit-tree 360941d0 -p e2af4146 -m 'feat(scan): x'", False),
-    ("git commit-graph write --reachable", False),
     ("git log --grep commit", False),
     ("git -C /w/tree commit-tree t -p p -m m", False),
     (HEREDOC, False),

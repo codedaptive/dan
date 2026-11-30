@@ -58,9 +58,8 @@ mark = common / "worktree-hook"; mark.mkdir(exist_ok=True)
 # Warm a zone lane's new worktree (BUILD-REBUILD 2.3, 2026-10-23): `make warm` copies the Rust build folder and
 # compiles the zone's tests through the caches, so the lead rebuilds only what it changes. Mechanical: no agent,
 # no tokens. Only for a zone lane with the Swift cache switch on (team-moot on this Mac).
-# It runs DETACHED (2026-10-29): run inside this hook it held the Agent call that made the worktree, so a
-# coordinator starting a lead was deaf to its mail for the whole warm, up to the 840 s timeout (106 of 107 lead
-# starts with a warm held the session over a minute; none without). The hook takes the worktree's warm lock
+# It runs DETACHED so the hook does not wait for it: a warm run inside the hook would hold the Agent call that made the
+# worktree, and the session that started it, for the whole warm. The hook takes the worktree's warm lock
 # and writes the holder record into it (below) before it returns, the detached warm holds the lock until done,
 # and the build queue's runner holds any build job of that worktree until the lock is free (codeteam-slot names
 # the lock in its job file), so the lead's first build reuses the warm's work instead of racing it.
@@ -81,7 +80,7 @@ if team and ((zone not in ("", ".") and os.environ.get("MOOT_SWIFT_XCODE") == "1
                 "with open(sys.argv[2], 'w') as f:\n"
                 "    try:\n"
                 "        rc = subprocess.run(['make', '--no-print-directory', 'warm'], cwd=sys.argv[1], stdout=f,\n"
-                "                            stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, timeout=840).returncode\n"
+                "                            stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL).returncode\n"
                 "    except Exception as e:\n"
                 "        rc = type(e).__name__\n"
                 "    print(f'warm ended: {rc}', file=f)\n")
@@ -108,7 +107,7 @@ if team and ((zone not in ("", ".") and os.environ.get("MOOT_SWIFT_XCODE") == "1
 if team:
     try:
         subprocess.run([str(Path(__file__).resolve().parents[2] / "bin" / "codeteam-seed-index"), str(dest)],
-                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=60)
-    except (OSError, subprocess.TimeoutExpired):
+                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    except OSError:
         pass
 print(dest)

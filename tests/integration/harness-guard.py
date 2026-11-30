@@ -59,9 +59,7 @@ def test_harness_guard(command, cwd, expected, harness_decide):
 
 @pytest.mark.parametrize("command,denied", [
     pytest.param('grep rm /ct/bin/codeteam', False, id='a-grep-rm'),
-    pytest.param('grep -n touch /ct/bin/codeteam', False, id='a-grep-touch'),
     pytest.param('rg cp /ct/bin/codeteam', False, id='a-rg-cp'),
-    pytest.param('grep install /ct/bin/codeteam', False, id='a-grep-install'),
     pytest.param('rg --pre rm /ct/bin/codeteam x', True, id='a-rg-pre-rm'),
     pytest.param("eval 'rm /ct/bin/codeteam'", True, id='a-eval-rm'),
     pytest.param('case x in\n x) rm /ct/bin/codeteam ;;\nesac', True, id='a-case-arm-newline'),

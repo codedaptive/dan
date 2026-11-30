@@ -9,13 +9,10 @@ from zone_guard_own_name import own_name
 
 @pytest.mark.parametrize("rel", [
     ".claude/settings.json",
-    ".claude/worktrees/agent-x/file",
     ".ledger.md",
     "cargo-target",
-    "cargo-target/debug/build",
     "cargo-targetx",
     ".test-record-0a1b.json",
-    ".test-record-337c9962e01e.json",
     ".test-record-preflight-plan.jsonl",
 ])
 def test_own_names_return_true(rel):

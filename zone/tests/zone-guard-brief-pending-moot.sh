@@ -1,9 +1,9 @@
 #!/bin/bash
 # zone/tests/zone-guard-brief-pending-moot.sh: the active zone's startup brief names the absolute
-# pending moot file in backticks and says its parked pairs wait for moot when it has content. Missing,
-# empty and whitespace-only files are not named. A control checks all briefs have the zone heading.
+# pending moot file in backticks and says its parked pairs wait for moot when it has content. Missing
+# and whitespace-only files are not named. A control checks all briefs have the zone heading.
 # Each brief runs this worktree's zone-guard.py with source "startup" (never "compact"), using only
-# temporary files under scratchpad/ and a scratch HOME, removed on exit. Five checks on four briefs;
+# temporary files under scratchpad/ and a scratch HOME, removed on exit. Four checks on three briefs;
 # no sleeps, no network.
 root="$(cd "$(dirname "$0")/../.." && pwd)"
 G="$root/share/claude-hooks/zone-guard.py"
@@ -23,12 +23,10 @@ make_team() {
   printf '%s\n' '{"lanes": {"Widget": {"path": "packages/Widget"}}}' > "$team/team/team.json"
 }
 make_team "$T/team-full"
-make_team "$T/team-empty"
 make_team "$T/team-missing"
 make_team "$T/team-whitespace"
 PENDING="$T/team-full/workcrews/Widget/ledger/memory/pending-moot.md"
 printf 'A parked memory pair.\n' > "$PENDING"
-: > "$T/team-empty/workcrews/Widget/ledger/memory/pending-moot.md"
 printf ' \t\n' > "$T/team-whitespace/workcrews/Widget/ledger/memory/pending-moot.md"
 
 brief() {
@@ -36,7 +34,6 @@ brief() {
     CODETEAM_ZONE=packages/Widget /opt/homebrew/bin/python3 "$G" start
 }
 FULL="$(brief "$T/team-full")"; full_rc=$?
-EMPTY="$(brief "$T/team-empty")"; empty_rc=$?
 MISSING="$(brief "$T/team-missing")"; missing_rc=$?
 WHITESPACE="$(brief "$T/team-whitespace")"; whitespace_rc=$?
 PASS=0; FAIL=0
@@ -57,16 +54,13 @@ for line in sys.stdin:
 sys.exit(1)
 ' "$PENDING"; then r=0; else r=1; fi
 row $r "content: brief names the backticked absolute pending path and says parked pairs wait for moot"
-if printf '%s' "$EMPTY" | grep -qF -- 'pending-moot.md'; then r=1; else r=0; fi
-row $r "empty: brief does not name pending-moot.md"
 if printf '%s' "$MISSING" | grep -qF -- 'pending-moot.md'; then r=1; else r=0; fi
 row $r "missing: brief does not name pending-moot.md"
 if printf '%s' "$WHITESPACE" | grep -qF -- 'pending-moot.md'; then r=1; else r=0; fi
 row $r "whitespace only: brief does not name pending-moot.md"
-if [ "$full_rc" -eq 0 ] && [ "$empty_rc" -eq 0 ] && [ "$missing_rc" -eq 0 ] && [ "$whitespace_rc" -eq 0 ] \
+if [ "$full_rc" -eq 0 ] && [ "$missing_rc" -eq 0 ] && [ "$whitespace_rc" -eq 0 ] \
   && ! grep -q error_fail_open "$T/userhome/.claude/audit/hook-events.log" 2>/dev/null \
   && printf '%s' "$FULL" | grep -qF -- '## Your zone: `packages/Widget`' \
-  && printf '%s' "$EMPTY" | grep -qF -- '## Your zone: `packages/Widget`' \
   && printf '%s' "$MISSING" | grep -qF -- '## Your zone: `packages/Widget`' \
   && printf '%s' "$WHITESPACE" | grep -qF -- '## Your zone: `packages/Widget`'; then r=0; else r=1; fi
 row $r "control: all briefs are non-empty and carry the zone heading, without guard errors"

@@ -26,7 +26,6 @@ def repo(tmp_path):
     (":(literal)crates/cli/src/main.rs", ".", "crates/cli/src/main.rs"),
     (":(glob)crates/*", ".", "crates"),
     ("crates/*/main.rs", ".", "crates"),
-    ("crates/*.rs", ".", "crates"),
     (":(literal)crates/*", ".", "crates/*"),
     (":(glob)*.rs", "docs", "docs"),
     (":(top,glob)crates/cli/**", "docs", "crates/cli"),

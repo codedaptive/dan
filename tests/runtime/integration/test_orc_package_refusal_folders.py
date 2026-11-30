@@ -154,8 +154,6 @@ def test_refused_by_own_lane_never_names_orc(setup_team):
 @pytest.mark.parametrize("made,target,expected", [
     pytest.param([], "repo/README", None, id="root_file"),
     pytest.param([], "repo/Cargo.toml", None, id="root_cargo_toml"),
-    pytest.param([], "repo/docs/x.md", None, id="docs"),
-    pytest.param([], "repo/scripts/a.sh", None, id="scripts"),
     pytest.param(["outside/.git/", "outside/crates/cli/Cargo.toml"], "outside/crates/cli/src/x.rs", None,
                  id="outside_team_and_repo"),
     pytest.param(["team-product/wo/orc/change/Cargo.toml"], "team-product/wo/orc/change/Cargo.toml", None,

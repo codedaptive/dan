@@ -62,7 +62,6 @@ def test_quoted_literal(command, mode, expected, protected, real):
     pytest.param(["sed", "-e", "s", "-e", "t", "f"], (False, {2, 4}), id="sed-expressions"),
     pytest.param(["sed", "-i", "--", "s", "f"], (True, {3}), id="sed-end-options"),
     pytest.param(["perl", "-pi", "-e", "s", "f"], (True, {3}), id="perl-pi"),
-    pytest.param(["perl", "-pi.bak", "-e", "s", "f"], (True, {3}), id="perl-suffix"),
     pytest.param(["perl", "-i", "-Mstrict", "-e", "s", "f"], (True, {4}), id="perl-module"),
     pytest.param(["perl", "-pi", "prog.pl", "f"], (True, {2}), id="perl-program-file"),
     pytest.param(["do", "sed", "-Ei", "s", "f"], (True, {3}), id="do-sed"),

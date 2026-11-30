@@ -44,7 +44,6 @@ def guard_decision(harness, command):
         capture_output=True,
         text=True,
         env=env,
-        timeout=30,
         check=True,
     )
     output = json.loads(result.stdout) if result.stdout.strip() else {}

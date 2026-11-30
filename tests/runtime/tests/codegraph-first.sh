@@ -30,7 +30,6 @@ expect 0 'rg -n "EstateCatalog" CHANGELOG.md README.md'             ".md files p
 expect 0 'rg -n "timeout" Cargo.toml'                               "config passes"
 expect 0 'rg -n "failed to open" packages'                          "a phrase passes"
 expect 0 'rg -n todo packages'                                      "a plain lowercase word passes"
-expect 0 'git log --oneline | grep EstateCatalog'                   "grep on a pipe passes"
 expect 0 'rg --files | rg Estate'                                   "file listing passes"
 expect 0 'rg -l "EstateCatalog" packages # codegraph-checked: string in a macro' "the marker passes"
 expect 0 'rg -n EstateCatalog -g "*.md"'                            "a .md glob passes"

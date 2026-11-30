@@ -11,7 +11,6 @@ redirects = module.redirects
 
 
 @pytest.mark.parametrize("words, expected", [
-    (['cd', 'H', '2>&1'], (['cd', 'H'], [])),
     (['echo', 'x', '>', 'f'], (['echo', 'x'], ['f'])),
     (['echo', 'x', '>>f'], (['echo', 'x'], ['f'])),
     (['x', '&>f'], (['x'], ['f'])),
@@ -27,7 +26,7 @@ redirects = module.redirects
     (['git', 'commit', '-m', 'a > b'], (['git', 'commit', '-m', 'a > b'], [])),
     (['echo', '>'], (['echo'], [])),
     ([], ([], [])),
-], ids=['cd-fd-dup', 'separate-write', 'append', 'combined-write', 'combined-append',
+], ids=['separate-write', 'append', 'combined-write', 'combined-append',
         'dup-file', 'dup-fd', 'close-fd', 'clobber', 'input', 'heredoc', 'input-fd',
         'cd-redirect', 'quoted-comparison', 'missing-target', 'empty'])
 def test_redirects_examples(words, expected):

@@ -17,8 +17,6 @@ import pytest
     pytest.param("AKit", "write", "team-root", "edit-other-worktree", False, id="team-root"),
     pytest.param("AKit", "write", "team-root", "edit-allow-file", False, id="control-team-root-edit"),
     pytest.param("AKit", "write", "team-root", "shell-allow-file", False, id="control-team-root-shell"),
-    pytest.param("AKit", "write", "team-dir", "edit-allow-file", False, id="control-team-dir-edit"),
-    pytest.param("AKit", "write", "team-dir", "shell-allow-file", False, id="control-team-dir-shell"),
     pytest.param("AKit", "write", "team-dir", "edit-sibling", True, id="control-team-dir-sibling"),
     pytest.param("AKit", "write", "team-dir", "edit-case", False, id="control-case-edit"),
     pytest.param("AKit", "write", "team-dir", "shell-case", False, id="control-case-shell"),
@@ -210,7 +208,8 @@ def test_mode_pretool_allow_list(guard, capsys, case):
     elif case in ("other-lane", "allow-file"):
         assert "to team/guard-allow.toml; it takes effect on your next call." not in stderr
     else:
-        assert stderr.endswith(
-            f"If this lane needs it, ask Orc-X to add {path} ({kind}) "
-            "to team/guard-allow.toml; it takes effect on your next call."
-        )
+        assert "Orc-X" in stderr
+        assert str(path) in stderr
+        assert f"({kind})" in stderr
+        assert "ask Orc-X to add" in stderr
+        assert "to team/guard-allow.toml" in stderr

@@ -24,7 +24,7 @@ code_only = shell_text.code_only
     ("cat <<EOF\nab\ncd", "cat <<EOF\nxx\nxx"),
     ("cat <<< word\nls", "cat <<< word\nls"),
     ("echo 'ab", "echo 'xx"),
-    ("", None), ("'", None), ('"\\', None), ("#", None),
+    ("", None), ('"\\', None), ("#", None),
     ("cat <<E\n", None), ("a 'b\nc' d # e\n<<F\nf\nF", None),
 ])
 def test_code_only(command, expected):

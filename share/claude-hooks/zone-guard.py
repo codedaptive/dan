@@ -20,7 +20,7 @@ what it recognises; its accepted
 limits (`cd $VAR`, the words xargs reads from stdin, find's `{}` and similar forms it cannot resolve, interpreter writes (awk among them), git aliases, exclude pathspecs, git
 merge, git add, a branch switch by git switch or checkout <branch>) are listed in orc_package_refusal.py. Sessions codeteam did not start pass straight through. Orchestrator, designer and guard sessions
 get the context and stop hooks (staff_session); the designer and guard sessions get, in pretool, the
-package-manager and du/df checks alone (mode_packages.py). A lane on a zone (not ".") gets
+package-manager and du/df checks and the ccjin receipt refusal alone (mode_packages.py). A lane on a zone (not ".") gets
 everything below. A whole-repo lane (zone ".") with other lanes' folders to respect
 (a walled lane) may run and build anything; its edits and shell writes are walled, it
 gets the git checks (the R-1 scratch-clone refusal, the paths of git add, rm and mv, the refusal of a
@@ -42,7 +42,7 @@ git add, rm and mv on them; its git commands that move a zone ref are refused (z
 patch targets are judged as writes (check_git_apply.py), no other git check (git restore, commit and the rest are
 not checked); of jj only the bookmark refusals (zone_bookmark_move.py, jj_config_aliases.py), no make, test or build check, no subagent
 rule. A whole-repo lane with no walls on a manifest with no orchestrator_owns gets, in pretool, the package-manager
-and du/df checks alone: no git or jj refusal. One script, one mode per hook
+and du/df checks and the ccjin receipt refusal alone: no git or jj refusal. One script, one mode per hook
 event (argv[1]):
 
   pretool   PreToolUse on Edit|Write|MultiEdit|NotebookEdit|Bash. Refuses an edit,
@@ -57,13 +57,17 @@ event (argv[1]):
             that file or a folder above it), ends with how to ask Orc to add one. A write to that file by a lane (not the orchestrator's zone) is
             refused wherever a path the guard reads lies, a hard link included
             (is_allow_file.py), with no such ask.
+            On a team whose manifest's [land] root_files holds jin.toml, an Edit, Write, MultiEdit or
+            NotebookEdit under a worktree's validation/jin/ (matched case-folded) is refused to every
+            session the pretool hook judges, the package-manager-only sessions below included: only ccjin
+            writes there (jin_write.py, mode_packages.py); a Bash ccjin run is not refused.
             A walled lane is not
             refused the make, test or build; for an unwalled whole-repo lane a
             write to an orchestrator_owns path is refused (an edit, a shell write, git
             add, rm or mv; an edit or shell write of a generated file as above is let through), and a package manager as below; its other git commands
             are refused when they move a zone ref (zone_ref_move.py), and git apply's
             patch targets are judged as writes (check_git_apply.py); an unwalled lane without
-            orchestrator_owns gets the package-manager and du/df checks alone. Every lane
+            orchestrator_owns gets the package-manager and du/df checks and the ccjin receipt refusal alone. Every lane
             session that reaches these checks is refused a jj bookmark command that can move
             a zone bookmark back or sideways, delete or rename it (zone_bookmark_move.py), or whose own --config or
             --config-file defines an alias that runs one (jj_config_aliases.py), and a command word the shell
@@ -93,7 +97,7 @@ event (argv[1]):
             xcrun and sandbox-exec run; a full path; eval) (check_disk_space.py).
             The designer and guard
             sessions and an unwalled whole-repo lane without orchestrator_owns get
-            these two checks alone, on Bash commands (mode_packages.py).
+            these two checks alone, on Bash commands, and the ccjin receipt refusal above, on the edit tools (mode_packages.py).
             For the orchestrator, besides that, only an edit, a shell write or a git command that
             writes the worktree in a code package folder, or on a folder holding
             one, is refused (D587, orc_git_refusal.py). git rm, mv, restore, checkout and stash push
@@ -106,7 +110,9 @@ event (argv[1]):
             with --pathspec-from-file also judge that top. git merge and add are
             not judged (S-43).
   context   PostToolUse. At 70% of the context window, tells the session to write
-            its handoff (/prepare-for-compact); not posted as an inbox message.
+            its handoff (/prepare-for-compact); when the manifest's [v2] idle_mode is
+            "clear", tells it to finish its step, as the loop then types /refocus and
+            /start-clean once it is idle; not posted as an inbox message.
   stop      Stop. After the handoff ("Ready. Run /compact now."), has codeteam run
             /compact and then the resume line. After a push or a closed request
             with no moot note filed, sends the session back to file it, once. A push

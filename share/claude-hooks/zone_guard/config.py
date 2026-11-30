@@ -37,8 +37,8 @@ ORC_ZONE = LANE == "orc" and not SWT and bool(os.environ.get("CODETEAM_MANIFEST"
 TEST_ROUTE = "TEST:"
 JJ_ROUTE = "JJ:"   # a jj refusal printed as its own text, not as "in another lane's folder"
 GIT_ROUTE = "GIT:"   # a git zone-ref refusal printed as its own text, not as "outside zone"
-# A package-manager, disk-space (du, df) or unreadable-input (decide, mode_packages) refusal starts with this: printed
-# as its own text.
+# A package-manager, disk-space (du, df), unreadable-input (decide, mode_packages) or ccjin receipt (jin_write) refusal
+# starts with this: printed as its own text.
 PKG_ROUTE = "PKG:"
 
 # The JavaScript package managers and their runners: each walks up to the nearest project root and to any workspace
