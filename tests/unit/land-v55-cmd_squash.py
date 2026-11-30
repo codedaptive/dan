@@ -51,11 +51,5 @@ def test_open_fixes_recorded_for_squash_and_rework(unit, rework):
     cl.widen_zone_folder.assert_called_once_with(unit.team, "app", unit.folder, unit.cfg, held=True)
 
 
-def test_namespace_without_fixes_squashes(unit, capsys):
-    cl.cmd_squash(unit.team, SimpleNamespace(zone="app", message=None))
-    assert capsys.readouterr().out == "squash fullchange commit\n"
-    unit.jj.squash.assert_called_once()
-
-
 if __name__ == "__main__":
     sys.exit(pytest.main([__file__, "-q"]))

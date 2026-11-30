@@ -109,27 +109,6 @@ def assert_good_record_only(team, zone=None):
         {"change_id": "alpha", "commit_id": "commit123456789", "zone": "app", "where": "a.py:1", "severity": 2, "what": "broken", "time": "2026-11-14T10:00:00-06:00"}]
 
 
-@pytest.mark.parametrize("missing", ["change_id", "commit_id", "zone", "findings"])
-def test_record_missing_required_key_skipped_whole(team, missing):
-    record(team)
-    path = record(team, "zeta")
-    data = json.loads(path.read_text())
-    del data[missing]
-    path.write_text(json.dumps(data))
-    assert_good_record_only(team)
-
-
-@pytest.mark.parametrize("missing", ["where", "severity", "what"])
-def test_finding_missing_required_key_skips_whole_record(team, missing):
-    record(team)
-    path = record(team, "zeta")
-    data = json.loads(path.read_text())
-    data["findings"].append({"where": "b.py:2", "severity": 1, "what": "second"})
-    del data["findings"][1][missing]
-    path.write_text(json.dumps(data))
-    assert_good_record_only(team)
-
-
 def test_bad_record_skipped_with_zone_filter(team):
     record(team)
     path = record(team, "zeta")

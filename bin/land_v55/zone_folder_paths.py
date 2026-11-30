@@ -23,14 +23,15 @@ def zone_folder_paths(team: Team, zone: str, own: list[str] | None = None, at: s
     commit = None if host.codeteam_jj.history() == "mr" else _commit_at(team, zone, at)
     files = None if commit is None else host.codeteam_jj._jj(["--ignore-working-copy", "file", "list", "-r", commit],
                                                              team.repo, host.jj_config(team), None).stdout.splitlines()
+    tree = None if files is None else _Tree(files)
     # A pattern that matches nothing is dropped: jj's sparse set takes paths, not patterns.
-    paths = [match for p in patterns for match in (_glob(team, p, files) if any(ch in p for ch in "*?[") else [p])]
+    paths = [match for p in patterns for match in (_glob(team, p, tree) if any(ch in p for ch in "*?[") else [p])]
     if not paths:
         host.die(f"zone {zone} has no paths for its folder: its owns, deps and root_files match nothing")
     # A test folder's conftest.py sets up its imports (tests/unit/conftest.py puts the folder's own share/ first on
     # sys.path); without it a test in the folder imports the design checkout's copy instead.
     conftests = [str(d / "conftest.py") for p in paths for d in reversed(PurePosixPath(p).parents)
-                 if _has(team, str(d / "conftest.py"), files)]
+                 if _has(team, str(d / "conftest.py"), tree)]
     loaded = [] if files is None else host.loaded_test_files(team, commit, paths, files)
     return list(dict.fromkeys([*paths, *conftests, *loaded]))
 
@@ -56,14 +57,25 @@ def _commit_at(team: Team, zone: str, at: str | None) -> str:
     return ref.stdout.strip()
 
 
-def _glob(team: Team, pattern: str, files: list[str] | None) -> list[str]:
+class _Tree:
+    """A commit's file list, read once for all of a folder's globs and conftest checks: the files as a set, and the
+    files with their parent folders, each once, grouped by their number of `/`, since a glob part matches one
+    path part and so only paths of its own depth can match."""
+
+    def __init__(self, files: list[str]) -> None:
+        self.files = set(files)
+        self.by_depth: dict[int, list[str]] = {}
+        for path in dict.fromkeys([*files, *(str(d) for f in files for d in PurePosixPath(f).parents if d.name)]):
+            self.by_depth.setdefault(path.count("/"), []).append(path)
+
+
+def _glob(team: Team, pattern: str, tree: _Tree | None) -> list[str]:
     """The pattern's matches, sorted, as glob.glob gives them on disk: among the listed files and their parent
-    folders, or on team.repo's disk when files is None (history "mr")."""
-    if files is None:
+    folders, or on team.repo's disk when tree is None (history "mr")."""
+    if tree is None:
         return sorted(host.glob.glob(pattern, root_dir=team.repo))
-    folders = [str(d) for f in files for d in PurePosixPath(f).parents if d.name]
-    return sorted(host.owned_glob_matches([pattern], [*files, *folders]))
+    return sorted(host.owned_glob_matches([pattern], tree.by_depth.get(pattern.count("/"), [])))
 
 
-def _has(team: Team, path: str, files: list[str] | None) -> bool:
-    return (Path(team.repo) / path).is_file() if files is None else path in files
+def _has(team: Team, path: str, tree: _Tree | None) -> bool:
+    return (Path(team.repo) / path).is_file() if tree is None else path in tree.files

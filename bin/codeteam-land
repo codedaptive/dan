@@ -279,6 +279,7 @@ from codeteam_batch_name import BATCH as _BATCH, batch_name as _batch_name
 from codeteam_refusal_cause import refusal_cause as _refusal_cause
 from codeteam_partner_delta import partner_delta
 from codeteam_jj_at_commit import jj_at_commit
+from codeteam_jj_at_parents import jj_at_parents
 from lane_branch_head import lane_branch_head
 from lane_cleanup_landing import lane_cleanup_landing
 from lane_entry_moved import lane_entry_moved

@@ -12,7 +12,8 @@ def queue_maintenance(team: Team, once: bool, last_house: float, last_clean: flo
         last_clean = time.time()
         # Each in its own try, so one failing stops neither the others nor the landings (D497); git's die() exits.
         for name, step in (("clean_idle", clean_idle), ("finish_ended_folders", finish_ended_folders),
-                           ("remove_finished_v54_trees", remove_finished_v54_trees)):
+                           ("remove_finished_v54_trees", remove_finished_v54_trees),
+                           ("sweep_cache_shells", sweep_cache_shells)):
             try:
                 step(team)
             except (Exception, SystemExit) as ex:

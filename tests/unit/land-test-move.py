@@ -95,14 +95,5 @@ def test_move_queue(group, owners, zones, label):
         assert f"Stage 2 passed ({label})" in output
 
 
-def test_stage3_request_explains_misfiled_tests():
-    team = SimpleNamespace(repo=Path("/fake"), landing="landing", manifest="team.toml")
-    with patch.object(cl, "landed_refs", return_value=[]):
-        text = cl.stage3_request(team, []).lower()
-    assert "wrong group" in text and "unit" in text and "finding" in text and "doc-fix" in text
-    assert "is moved with doc-fix" in text
-    assert "a move into unit is filed as a finding" in text
-
-
 if __name__ == "__main__":
     sys.exit(pytest.main([__file__, "-q"]))

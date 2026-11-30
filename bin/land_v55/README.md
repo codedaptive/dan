@@ -57,13 +57,34 @@ For a team that runs ccjin (jin.toml in its root files), join first puts the rec
 validation/jin/ into the request's commits (carry_receipts, S-92): squashed into the request's last commit (on a
 set member's partner merge too, which jj then rebases onto it), or a receipts-only commit of their own when the zone
 already holds the folder's one parent.
+Such a team's join keeps no exception for test records (SPEC-tatertot-stage5 §4 5.1): it does not untrack them, and a
+root test record counts as uncommitted work, as it does for zit's remove_joined.
+Its zit runs the zone's zone checks in place of the ZITs (ccjin_zit): `ccjin run --level zone <path>` for a folder
+zone (a lane whose path is not "."), and for orc at "." on a team whose lanes all have their own paths; every other
+zone at "." (an owns lane, a lane at "." without owns, orc on a team with a lane at ".") runs `ccjin run <id>...` with
+its lane's jin_checks.zone ids, since any path there selects every zone's checks. Only ccjin's exit 0 passes (Orc
+#20563, SPEC-tensile-2026-11-20.md). "No zone tests" comes only from a level with no check id, and then ccjin run is
+not called: the zone passes unmoved. A zone at "." with no ids (orc has none) calls no ccjin at all; a folder zone
+first asks `ccjin status --level zone <path> --json`, and an answer that lists no check and no problem is no zone
+tests, while one that is not JSON, holds an "error" or names a problem means the run could not start (a fail). After
+exit 0, still under the ZIT lock, it captures the receipts file set of validation/jin/ from the disk (receipt_files, receipts_file_set), puts
+the folder on a new change at the zone's tip, replays the set (replay_receipts) and commits validation/jin/ alone
+as `receipts: G4`, moving the zone bookmark to it (commit_g4_receipts); a set member does so on its own zone, never
+on the partner merge. Any other path the run changed is listed, not committed. Each run writes one G4 row in
+landed.log (zone, commit tested, ccjin's exit, receipts commit, left-out paths). Its commit_trees values leave out
+validation/jin/, so a partner's receipts commit does not count as a move at squash.
+Under history "mr" its zit is refused, as its join is.
 A set member's join (set_join, §5 steps 2-3, §17 step 3) moves the zone bookmark only after G1 passes on the request
-merged with its partner zones. It first rebases each fix made on a partner merge onto its parents without the partner
+merged with its partner zones. It first abandons each empty commit on a partner merge (a merge the lead committed,
+which holds no change of its own), then rebases each fix made on a partner merge onto its parents without the partner
 commits, then, when the request's first commit is not on the zone's current commit, has shared's join rebase the
 request from that commit onto the zone (`jj rebase -s`, which leaves the partners' commits where they are; `-b` would
 carry them too), so no partner commit reaches the zone. A conflicted commit of the request on the zone, left by this
 join or an earlier one, exits 2. After a clean rebase, or when the folder is not on a merge of the request's last
-commit with each partner zone's newest commit (a partner zone that moved since counts as not), it exits 3 and puts
+commit with each partner zone's newest commit (a partner zone that moved since counts as not), or when a partner
+zone's newest commit differs from the one G1 last ran with (merge_parents' entry for it; a renamed file counts by
+its source and its target) in a path of the member zone's scope, even if jj already rebased the folder onto it,
+it exits 3 and puts
 the folder on that merge, where G1 runs; joined again with nothing new on that merge, it moves the zone bookmark to
 the request's last commit and puts the folder on a new partner merge, which join then removes with the folder.
 Parents are compared as a set of commits, so partner zones that sit on one commit count once, as they are one parent
@@ -95,7 +116,10 @@ restarts the codeteam2 loops running from it when it holds v2/bin/codeteam2 and 
 and, in codeteam's own checkout, requests the build queue's restart when the diff touches build-queue code
 (or on a first publish, with no old base, or when the diff or a program file cannot be read); a dirty checkout
 stays put and gets one NOTE naming the dirty paths and, when they would have restarted, the restarts it owes
-(move_live_checkout).
+(move_live_checkout). After the zone moves, whether or not they succeed, each idle zone folder runs the repository's
+own `make clean` where its Makefile has that target, then `make clean-builds` where it has that too (no `clean`
+target, no publish clean: clean_published_zones, SPEC-build-output-clean §2); a failure there is one stderr line and
+the publish stands.
 land-change with no change, or
 --all, lands a batch (§8): every approved squash out in approval order (batch_queue; a squash held with land-hold CHANGE
 counts as unapproved until released, and queue lists it HELD), each landed by land_batch, the
@@ -172,7 +196,7 @@ every fix-forward record and routes it again with route_finding. Under v5.4, cmd
 order, which the guard cuts and lands (land --fixes). On both, any finding on a .md under docs/design/ or
 rules/ (spec_doc) stays its own fix-forward for the file's owner.
 A security finding a review left in a request folder's guard file is read (security_findings) before the folder is
-removed, and a guard file that cannot be read keeps the folder. Once the folder is gone, or retired with the folder kept (folder-remove of a folder that is no jj workspace and holds more than generated caches), each finding goes to the
+removed, and a guard file that cannot be read keeps the folder. Once the folder is gone, or retired with the folder kept (folder-remove of a folder that is no jj workspace and holds more than generated caches and build output, generated_cache), each finding goes to the
 orchestrator at once in one NOTE (raise_security_findings). A joined folder, including one an ended lead's cleanup
 joins, also holds it in `<land dir>/security-held/<zone>.jsonl` before the folder is removed (hold_security_findings;
 a removal that fails takes those lines back out), since its code lands with the zone's next squash; when that squash

@@ -10,10 +10,12 @@ def remove_request_tree(team: Team, rec: dict, cfg: Path) -> None:
     (hold_security_findings), before the removal, since a joined folder's code lands with the zone's next squash; a
     removal that raises or dies takes them back out. The zone tool's test records (each regular, non-symlink
     root-level `.test-record*` file) are deleted next, when the folder exists; a join does not carry an untracked one
-    to the zone (under history mr, a record the request's history tracks rides in the mr join). A folder jj leaves
-    behind because it no longer knows the workspace is deleted by remove_kept_tree. If the folder is still there
-    afterwards, it dies, so the caller records the removal only when this returns. Once it is
-    gone, each finding is raised to the orchestrator (raise_security_findings); an unjoined folder was removed
+    to the zone (under history mr, a record the request's history tracks rides in the mr join). A folder still there
+    after jj's removal (or made again since, as a test run's cache) that is a real directory inside the team's wo/
+    folder holding only generated entries (cache_shell) is deleted here; any other directory jj leaves behind
+    because it no longer knows the workspace is deleted by remove_kept_tree once its guards pass, and otherwise
+    kept. If the folder is still there afterwards, this dies, so the caller records the removal only when this
+    returns. Once it is gone, each finding is raised to the orchestrator (raise_security_findings); an unjoined folder was removed
     without a join, so no publish files its findings: they are raised only."""
     tree = host.Path(rec["tree"])
     try:
@@ -29,8 +31,11 @@ def remove_request_tree(team: Team, rec: dict, cfg: Path) -> None:
                 if record.is_file() and not record.is_symlink():
                     record.unlink()
         host.codeteam_jj.remove_folder(team.repo, rec["workspace"], config=cfg)
-        if tree.is_dir():
+        if host.cache_shell(tree) and (team.root / "wo").resolve() in tree.resolve().parents:
+            host.shutil.rmtree(tree)
+        elif tree.is_dir():
             host.remove_kept_tree(team, rec, cfg)
         if host.os.path.lexists(tree):
             host.die(f"{rec['wo']}: {tree} is still there; nothing recorded")
     host.raise_security_findings(team, rec, findings, states)
+

@@ -10,7 +10,8 @@ def set_join(team: Team, rec: dict, cfg: Path) -> JoinResult:
     The request is the commits of `(<merge_parents> | zone/<partner> for each partner)..@-`, the first being its one
     root: a partner zone's current commit is a parent of the request's merge, never one of its own commits (§17 step
     2: each of the lead's commits holds only its own change), so a partner commit jj rewrote after the merge is not
-    read as the request's. Each later commit made on a partner merge (a fix after a failing G1) is rebased onto
+    read as the request's. Each empty request commit with a partner commit among its parents (such as a partner merge
+    the lead committed, holding no change of its own) is abandoned first. Each later commit made on a partner merge (a fix after a failing G1) is rebased onto
     its parents without the partner commits, and when the first commit does not sit on the zone's current commit,
     shared's join rebases the request from it onto the zone (`-s`, so no partner commit is carried). Returns a
     JoinResult:
@@ -20,6 +21,9 @@ def set_join(team: Team, rec: dict, cfg: Path) -> JoinResult:
     - "moved": something was rebased, or the folder is not on a merge of the request's last commit with each partner
       zone's newest commit (a partner zone that moved since counts as not; partner zones on one commit count once,
       as they are one parent of the merge); the folder goes on that merge, where G1 runs, and the bookmark stays.
+      A partner zone's newest commit that differs from the one G1 last ran with (its merge_parents entry) in a path
+      of the member zone's scope also makes it "moved", even when @'s parents already name it (jj rebased @ onto a
+      rewritten partner commit); a partner move with nothing in that scope does not.
     - "joined": the folder was on that merge with nothing new, so G1 passed there; the bookmark moves to the request's
       last commit and the folder goes on a new merge of the zone with each partner zone's newest commit; "joined" is
       recorded, and cmd_join then removes the folder.
@@ -32,6 +36,7 @@ def set_join(team: Team, rec: dict, cfg: Path) -> JoinResult:
     jj, tree, bookmark, partners = host.codeteam_jj, rec["tree"], rec["bookmark"], rec["merge_parents"][1:]
     with host.jj_failures(f"join {rec['wo']}"), jj.zit_lock(team.repo, bookmark):
         bound = [*rec["merge_parents"], *(f"zone/{p}" for p in rec["partners"])]
+        _drop_partner_merges(tree, bound, cfg)
         first = _first(tree, rec, bound, cfg)
         fixed = _unmerge_fixes(tree, bound, first, cfg)
         zone = jj._log(tree, bookmark, "commit_id", cfg, None)
@@ -52,8 +57,8 @@ def set_join(team: Team, rec: dict, cfg: Path) -> JoinResult:
         # if a partner zone moves meanwhile.
         newest = [jj._log(tree, f"zone/{p}", "commit_id", cfg, None) for p in rec["partners"]]
         # A set, not a list: jj gives a merge one parent per distinct commit, so partners on one commit appear once.
-        status = "moved" if fixed or rebased or set(jj._log(tree, "@-", jj._LIST_COMMITS, cfg, None).split()) \
-            != {last, *newest} else "joined"
+        status = "moved" if fixed or rebased or _moved_in_reach(team, rec, partners, newest, cfg) \
+            or set(jj._log(tree, "@-", jj._LIST_COMMITS, cfg, None).split()) != {last, *newest} else "joined"
         if status == "joined":
             jj._jj(["bookmark", "move", bookmark, "--to", last], tree, cfg, None)
             rec["joined"] = host.now()
@@ -73,6 +78,32 @@ def _first(tree: Path, rec: dict, bound: list, cfg: Path) -> str:
                  else f"join {rec['wo']}: the request has {len(first)} first commits ({', '.join(first)}); "
                       "make its work one line of commits on the merge")
     return first[0]
+
+
+def _drop_partner_merges(tree: Path, bound: list, cfg: Path) -> None:
+    """Abandon each empty request commit with a partner commit among its parents: a commit of an empty partner
+    merge (a merge the lead committed). It holds no change of its own (its tree is its parents' merge), so
+    abandoning it leaves every tree as it was; jj rebases its descendants, @ among them, onto its parents."""
+    revset = f"(({'|'.join(bound)})..@-) & children({'|'.join(bound[1:])}) & empty()"
+    host.codeteam_jj._jj(["abandon", revset], tree, cfg, None)
+
+
+def _moved_in_reach(team: Team, rec: dict, recorded: list, newest: list, cfg: Path) -> bool:
+    """True when a partner zone's newest commit differs from the commit G1 last ran with (recorded, merge_parents'
+    partner entries in rec["partners"]' order) in a path an entry of the member zone's scope holds (SPEC v5.5 §17
+    step 3). jj reads a recorded commit by its id even after a rewrite hid it. A zone with no owns entry (orc, which
+    v55_zones adds) is scoped to the whole tree ("."), as api_delta reads it. Each changed file gives its source and
+    its path, since `diff --name-only` prints only a rename's target and a file moved out of the scope would pass."""
+    scope = team.zones.get(rec["zone"], ["."])
+    for was, now in zip(recorded, newest):
+        if was == now:
+            continue
+        paths = host.codeteam_jj._jj(["diff", "--from", was, "--to", now, "-T",
+                                      'source.path() ++ "\\n" ++ target.path() ++ "\\n"'], rec["tree"], cfg,
+                                     None).stdout.splitlines()
+        if any(host.in_scope(path, entry) for path in paths for entry in scope):
+            return True
+    return False
 
 
 def _unmerge_fixes(tree: Path, bound: list, first: str, cfg: Path) -> bool:

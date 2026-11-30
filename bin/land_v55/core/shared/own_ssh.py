@@ -11,8 +11,8 @@ if "BatchMode=yes" not in _ssh or "timeout" not in _ssh or "codeteam-own" not in
                                      "-o ServerAliveInterval=15 -o ServerAliveCountMax=4 -o BatchMode=yes")
 if not os.environ.get("SSH_AUTH_SOCK") or "herdr" in os.environ.get("SSH_AUTH_SOCK", ""):
     try:
-        _sock = subprocess.run(["launchctl", "getenv", "SSH_AUTH_SOCK"], capture_output=True, text=True,
-                               timeout=5).stdout.strip()
+        _sock = subprocess.run(["launchctl", "getenv", "SSH_AUTH_SOCK"], capture_output=True,
+                               text=True).stdout.strip()
         if _sock:
             os.environ["SSH_AUTH_SOCK"] = _sock
     except Exception:

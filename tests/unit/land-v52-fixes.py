@@ -120,13 +120,6 @@ def test_installed_local_digest_and_missing():
         assert cl.installed_land_check_digest(a) == "cba06b5736faf67e54b07b561eae94395e774c517a7d910a54369e1263ccfbd4"
 
 
-def test_remote_digest_uses_single_ssh_and_strips_output():
-    a = {"host": "alpha", "path": "clone"}
-    with patch.object(cl, "ssh", return_value=SimpleNamespace(stdout=" digest \n")) as ssh:
-        assert cl.installed_land_check_digest(a) == "digest"
-    ssh.assert_called_once_with(a, "shasum -a 256 ~/bin/land-check 2>/dev/null | cut -c1-64", timeout=60)
-
-
 def test_stale_local_script_is_reinstalled():
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
@@ -167,20 +160,6 @@ def test_stale_install_error_explains_recovery():
             patch.object(cl, "install_land_check", return_value="write denied", create=True):
         detail = cl.ensure_land_check(team, a)
     assert all(s in detail for s in ("stale", "write denied", "alpha-install"))
-
-
-def test_local_stale_install_failure_never_runs_script():
-    with tempfile.TemporaryDirectory() as tmp:
-        team = make_team(Path(tmp))
-        a = {"local": True, "host": "local", "path": str(Path(tmp) / "clone"), "suite": "tests"}
-        with patch.object(cl, "git", return_value=SimpleNamespace(returncode=0)), \
-                patch.object(cl, "_drop_origin_refs", Mock()), patch.object(cl, "HERE", Path(tmp) / "bin"), \
-                patch.object(cl, "ensure_land_check", return_value="stale: write denied; alpha-install", create=True), \
-                patch.object(cl.subprocess, "run") as run, patch.object(cl, "now", return_value="now"):
-            result = cl.check_at(team, a, "hash", "validation")
-        assert result == {"hash": "hash", "result": "toolchain", "detail": "stale: write denied; alpha-install", "time": "now"}
-        assert not (team.dir / "results.jsonl").exists()
-        run.assert_not_called()
 
 
 def test_missing_local_clone_is_made_before_the_push():

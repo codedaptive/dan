@@ -173,6 +173,24 @@ def test_publishing_change_is_not_closed_twice(unit, retry_setup):
     cl.close_fixes.assert_called_once_with(unit.team, "change")
 
 
+@pytest.mark.parametrize("move_error", [None, OSError("move failed")], ids=["moves-ok", "moves-failed"])
+def test_clean_runs_once_after_moves_whether_or_not_they_succeed(unit, monkeypatch, move_error):
+    events = []
+    def moves(*args, **kwargs):
+        events.append("moves")
+        if move_error:
+            raise move_error
+    cl.move_zones_onto.side_effect = moves
+    monkeypatch.setattr(cl, "clean_published_zones", Mock(side_effect=lambda team: events.append(("clean", team))))
+    if move_error:
+        with pytest.raises(SystemExit) as exc:
+            cl.publish_landing(unit.team, "change", unit.rec, unit.team.dir, unit.team.dir)
+        assert exc.value.code == 1
+    else:
+        cl.publish_landing(unit.team, "change", unit.rec, unit.team.dir, unit.team.dir)
+    assert events == ["moves", ("clean", unit.team)]
+
+
 @pytest.mark.parametrize("name, text", [
     (cl.PUBLISHED_FILE, "5\n"),
     (cl.FIXES_FILE, "null"),

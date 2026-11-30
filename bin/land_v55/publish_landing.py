@@ -35,7 +35,9 @@ def publish_landing(team: Team, change: str, rec: dict, folder: Path, cfg: Path,
     which zones have a zwt folder decides both parts of the new MOVES_FILE, the failures and published marks it held for
     zones with no folder (folderless_failures, reading the record through moves_record, so one that is missing or not a
     JSON object counts as empty) and "failed-after-publish" for every zone with a folder, carrying PUBLISHED_MARK for
-    rec's zone and for each zone the record already marked (unmoved_published), for the next queue-run pass.
+    rec's zone and for each zone the record already marked (unmoved_published), for the next queue-run pass. After the
+    zone moves, whether or not they succeed (before that exit 1), each idle zone folder gets the repository's own clean
+    once (clean_published_zones); a failure there is one stderr line and the publish stands.
     `step` is the command that published (land-change or land-verdict); it names the move-failure message and is the
     `by` the reset records."""
     base = team.m.get("base", "main")
@@ -99,6 +101,11 @@ def publish_landing(team: Team, change: str, rec: dict, folder: Path, cfg: Path,
         host.die(f"{step} {change}: moves after the publish failed: {e}; every zone with a folder is retried at the "
                  "next queue-run pass that gets past its checks, and a failed zone with no folder stays listed until "
                  "its folder returns", 1)
+    finally:
+        try:
+            host.clean_published_zones(team)
+        except (Exception, SystemExit) as e:
+            print(f"publish clean not run: {type(e).__name__}: {e}", file=host.sys.stderr)
 
 
 def _close_fixes(team: Team, change_id: str) -> None:

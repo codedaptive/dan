@@ -19,7 +19,7 @@ pytestmark = pytest.mark.skipif(os.environ.get("CODETEAM_TEST_GROUP") != "integr
 def test_tool_check_base(tmp_path, version, old_finding, custom_rules, exit_code):
     tree, manifest, env = repo_setup.tool_check_base_repo(tmp_path, version, old_finding, custom_rules)
     result = subprocess.run([sys.executable, str(setup.LAND), str(manifest), "tool-check", "tools/a.py"],
-                            cwd=tree, env=env, capture_output=True, text=True, timeout=300)
+                            cwd=tree, env=env, capture_output=True, text=True)
     assert result.returncode == exit_code, result.stdout + result.stderr
     if exit_code:
         assert "tools/a.py:2 Reason: unused-import " in result.stdout

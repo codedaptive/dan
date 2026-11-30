@@ -3,7 +3,8 @@ def validate_one(team: Team, a: dict, C: str) -> dict:
     """Validate C on tier a and record the row. A failed run's tests are sorted first (sort_failures; SPEC v5.5 Stage 7
     step 5, creator #7311): load failures are recorded as "load", never filed, and a run whose every failure is one
     counts as passed; only the other tests go to the findings, and an open finding of a load-failed test is left as
-    it is."""
+    it is. The row is written on every run; the could-not-run NOTE and tell_bob go out only when the last row for C
+    differs in result or detail, so a repeat of that row is recorded without them."""
     res = check_at(team, a, C, "validation", disk_check if not a.get("local") else None)
     if not a.get("local") and int(a.get("slow_ms", 0)) and res["result"] in ("pass", "fail"):
         try:
@@ -17,12 +18,15 @@ def validate_one(team: Team, a: dict, C: str) -> dict:
         row["v54"] = True
     if res["result"] in ("fail", "hung"):
         sort_failures(team, a, C, row)
+    last = next((earlier for earlier in reversed(validation_rows(team)) if earlier.get("commit") == C), {})
+    repeat = (last.get("result"), last.get("detail")) == (row["result"], row.get("detail"))
     with (team.dir / "validation-results.jsonl").open("a") as file:
         file.write(json.dumps(row) + "\n")
     if res["result"] in ("error", "toolchain"):
-        msg = f"validation could not run on {C[:10]}: {res.get('detail', res['result'])}"
-        team.notify(team.c("orchestrator", "orc"), "NOTE", msg)
-        tell_bob(team, f"codeteam {team.manifest.stem}: validation check not run", msg)
+        if not repeat:
+            msg = f"validation could not run on {C[:10]}: {res.get('detail', res['result'])}"
+            team.notify(team.c("orchestrator", "orc"), "NOTE", msg)
+            tell_bob(team, f"codeteam {team.manifest.stem}: validation check not run", msg)
     else:
         apply_validation_findings(team, C, [test for test in tests if test["result"] != "load"], row["time"],
                                   blame=bisect_blame(team, a, row))

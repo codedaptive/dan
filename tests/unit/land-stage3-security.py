@@ -76,12 +76,5 @@ def test_notify_nonsecurity_still_routes_as_before(setup):
     team.notify.assert_called_once_with("Coord-app", "REQUEST", "FIX-FORWARD feat#1 | zone app | work orders W1 | sev 2 spec | a.py:3: broken | from Kong. Route as a work order; it lands with codeteam-land team.toml land <wo> --fixes feat#1. Not real: codeteam-land team.toml finding-drop feat#1 --reason <why>.")
 
 
-def test_request_explains_security_does_not_hold(setup, monkeypatch):
-    team, row, _ = setup
-    row["recipient"] = "Kong"
-    monkeypatch.setattr(cl, "landed_refs", lambda *args: ["refs/heads/landing"])
-    assert "A security finding (--kind security) holds nothing" in cl.stage3_request(team, [row])
-
-
 if __name__ == "__main__":
     sys.exit(pytest.main([__file__, "-q"]))

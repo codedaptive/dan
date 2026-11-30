@@ -37,7 +37,7 @@ def seed(monkeypatch):
     popen = Mock(return_value=process)
     monkeypatch.setattr(cl, "HERE", here)
     monkeypatch.setattr(cl, "subprocess", SimpleNamespace(
-        Popen=popen, DEVNULL=subprocess.DEVNULL, TimeoutExpired=subprocess.TimeoutExpired))
+        Popen=popen, DEVNULL=subprocess.DEVNULL))
     team = SimpleNamespace(c=lambda key, default: default)
     return SimpleNamespace(team=team, folder=folder, index=index_exists, script=script_exists,
                            process=process, popen=popen)
@@ -65,21 +65,13 @@ def test_missing_script_does_not_spawn(seed):
     seed.popen.assert_not_called()
 
 
-@pytest.mark.parametrize("configured, error, timeout", [
-    pytest.param(False, None, 20.0, id="default"),
-    pytest.param(True, None, 7.0, id="configured"),
-    pytest.param(False, subprocess.TimeoutExpired("seed", 20), 20.0, id="timeout"),
-])
-def test_seed_spawns_and_waits(seed, configured, error, timeout):
-    if configured:
-        seed.team.c = lambda key, default: 7 if key == "seed_wait_s" else default
-    seed.process.wait.side_effect = error
+def test_seed_spawns_and_waits(seed):
     assert cl.seed_folder(seed.team, seed.folder) is None
     seed.popen.assert_called_once_with(
         ["/test/bin/codeteam-seed-index", "/test/folder"],
         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
         start_new_session=True, close_fds=True)
-    seed.process.wait.assert_called_once_with(timeout=timeout)
+    seed.process.wait.assert_called_once_with()
 
 
 def test_wait_false_does_not_wait(seed):

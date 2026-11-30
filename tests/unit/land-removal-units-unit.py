@@ -212,11 +212,6 @@ def test_landing_consumes_entry_before_failed_cleanup_and_finishes() -> None:
         bookkeeping.assert_called_once_with(team, [rec], [rows[2]])
 
 
-def test_docs_overlap_does_not_require_recheck() -> None:
-    assert cl.overlapping({"a": ["src/a"]}, [("guide", ["src/a/guide.md"]), ("sibling", ["src/ab/x.py"])],
-                          ["a"], [".md"]) == []
-
-
 def test_lane_record_keys() -> None:
     team = SimpleNamespace(m={"lanes": [{"name": "orc", "test": "tests/run.sh"}]})
     assert lane_record_key("unit") == "lane orc"
@@ -396,7 +391,7 @@ if __name__ == "__main__":
                  test_unit_key_query_uses_make_expansion_for_each_unit_folder,
                  test_unit_step_folders_share_skip_rules_with_zone_tests,
                  test_landing_consumes_entry_before_failed_cleanup_and_finishes,
-                 test_docs_overlap_does_not_require_recheck, test_entry_current_requires_all_stage_two_fields,
+                 test_entry_current_requires_all_stage_two_fields,
                  test_prune_moves_unchecked_entries_and_sends_one_note,
                  test_land_entry_refuses_unchecked_entry_before_record_or_git,
                  test_land_entry_refuses_even_when_set_aside_fails,

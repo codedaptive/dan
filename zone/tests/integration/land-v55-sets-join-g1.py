@@ -57,6 +57,38 @@ def test_join_waits_for_g1_on_partner_merge(set_with_lib_change, g1_fails):
     assert record["merge_parents"] == [new_app, lib]
 
 
+def test_join_after_two_committed_empty_partner_merges(set_with_lib_change):
+    box, app, lib = set_with_lib_change
+    tree = box.cut("wa")
+    (tree / "app/a.txt").write_text("application change\n")
+    box.jj("commit", "-m", "application change", cwd=tree)
+    first = box.land("join", "wa", expected=3)
+    assert first.returncode == 3
+    assert box.commit_id("zone/app") == app
+
+    box.jj("commit", "-m", "merge", cwd=tree)
+    first_merge = box.commit_id("@-", cwd=tree)
+    box.jj("new", "@-", "zone/lib", cwd=tree)
+    box.jj("commit", "-m", "merge again", cwd=tree)
+    second_merge = box.commit_id("@-", cwd=tree)
+    assert first_merge != second_merge
+    for merge in (first_merge, second_merge):
+        assert box.jj("diff", "-r", merge, "--name-only", cwd=tree).stdout == ""
+        parents = box.jj("log", "--no-graph", "-r", f"parents({merge})",
+                         "-T", 'commit_id ++ "\\n"', cwd=tree).stdout.splitlines()
+        assert len(parents) == 2
+        assert lib in parents
+
+    joined = box.land("join", "wa")
+    assert joined.returncode == 0
+    assert joined.stdout == "joined wa: zone/app\n"
+    commits = box.jj("log", "--no-graph", "-r", f"{app}..zone/app", "-T",
+                     'commit_id ++ "\\n"').stdout.splitlines()
+    assert len(commits) == 1
+    assert box.jj("diff", "-r", commits[0], "--name-only").stdout == "app/a.txt\n"
+    assert box.jj("log", "--no-graph", "-r", f"{lib} & ::zone/app", "-T", "commit_id").stdout == ""
+
+
 def test_join_judges_each_partner_delta(sandbox):
     box = sandbox
     box.manifest.write_text(box.manifest.read_text().replace(

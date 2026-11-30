@@ -11,7 +11,8 @@ def cmd_folder_remove(team, a):
     still there afterwards; it also dies, keeping the folder, when the folder's guard file cannot be read for its
     security findings, and --force does not pass that. A folder gone_workspace names (a real directory with no jj
     workspace of team.repo and no .git entry) goes to retire_gone_workspace instead, with or without --force: it
-    retires the record and deletes the folder only when it holds nothing but generated caches."""
+    retires the record and deletes the folder only when it holds nothing but generated caches and build output
+    (generated_cache)."""
     if not team.v55:
         host.die("folder-remove needs [land] v55")
     rec, retired = host.retired_folder_record(team, a.wo)

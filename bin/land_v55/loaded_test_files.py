@@ -1,8 +1,10 @@
+# Past 150 lines: loaded_test_files and the import, chain and name rules it follows are read as one pass.
 from __future__ import annotations
 
 import ast
 import re
 import sys
+from collections.abc import Callable
 from pathlib import PurePosixPath
 
 host: object  # bin/codeteam-land's namespace, set by land_v55.bind before this file runs
@@ -26,24 +28,28 @@ def loaded_test_files(team: Team, commit: str, paths: list[str], files: list[str
     Each file found is read and followed in turn. Sources are read only for the files followed, one
     `git cat-file --batch` per round in team.repo through the real subprocess module. Best effort: an empty commit,
     a failed read or a file that does not parse loads nothing; nothing here raises."""
-    seeds = [f for f in files if f.endswith(".py") and "tests" in f.split("/") and _covered(f, paths)]
+    covered = _covered_by(paths)
+    seeds = [f for f in files if f.endswith(".py") and "tests" in f.split("/") and covered(f)]
     if not commit or not seeds:
         return []
     known, names = set(files), {}
     for f in files:
         names.setdefault(f.rsplit("/", 1)[-1], []).append(f)
-    found = dict.fromkeys(seeds)
-    wave = seeds
+    found, wave = dict.fromkeys(seeds), seeds
     while wave:
         new = dict.fromkeys(f for path, source in _sources(team, commit, wave).items()
                             for f in _loads(path, source, known, names) if f not in found)
         found.update(new)
         wave = list(new)
-    return [f for f in found if not _covered(f, paths)]
+    return [f for f in found if not covered(f)]
 
 
-def _covered(path: str, paths: list[str]) -> bool:
-    return any(p in (".", "") or path == p.rstrip("/") or path.startswith(p.rstrip("/") + "/") for p in paths)
+def _covered_by(paths: list[str]) -> Callable[[str], bool]:
+    # "." or "" covers all; any other p covers itself, without a trailing "/", and the paths under it.
+    if any(p in (".", "") for p in paths):
+        return lambda path: True
+    tops = {p.rstrip("/") for p in paths}
+    return lambda path: path in tops or any(path[:i] in tops for i, ch in enumerate(path) if ch == "/")
 
 
 def _sources(team: Team, commit: str, wave: list[str]) -> dict[str, str]:
@@ -78,9 +84,9 @@ def _loads(path: str, source: str, known: set[str], names: dict[str, list[str]])
 
 
 def _walk(path: str, tree: ast.AST, known: set[str], names: dict[str, list[str]]) -> list[str]:
-    # A chain's inner `/` nodes are its own left operands: only the whole chain names a path.
-    inner = {id(n.left) for n in ast.walk(tree) if isinstance(n, ast.BinOp) and isinstance(n.op, ast.Div)}
-    loads = []
+    # A chain's inner `/` nodes are its own left operands: only the whole chain names a path. ast.walk meets a node
+    # before its operands, so a chain's inner nodes are known by the time the walk reaches them.
+    inner, loads = set(), []
     for node in ast.walk(tree):
         if isinstance(node, ast.Import):
             loads += [_module(path, alias.name, known, names) for alias in node.names]
@@ -89,8 +95,9 @@ def _walk(path: str, tree: ast.AST, known: set[str], names: dict[str, list[str]]
             loads += [_module(path, f"{node.module}.{alias.name}", known, names) for alias in node.names]
         elif _is_import_module(node):
             loads.append(_module(path, node.args[0].value, known, names))
-        elif isinstance(node, ast.BinOp) and isinstance(node.op, ast.Div) and id(node) not in inner:
-            loads += _chain_files(path, node, known, names)
+        elif isinstance(node, ast.BinOp) and isinstance(node.op, ast.Div):
+            inner.add(id(node.left))
+            loads += [] if id(node) in inner else _chain_files(path, node, known, names)
         elif isinstance(node, ast.Constant) and isinstance(node.value, str) and node.value.endswith(".py"):
             loads.append(_file(node.value, known, names))
     return [f for f in loads if f]
@@ -115,10 +122,16 @@ def _chain_files(path: str, node: ast.BinOp, known: set[str], names: dict[str, l
         return [_file(text, known, names) if text else None]
     if not text.rsplit("/", 1)[-1].replace(_WILD, "").rsplit(".", 1)[0]:
         return []
-    rx = "[^/]*".join(re.escape(piece) for piece in text.split(_WILD))
-    folder = str(PurePosixPath(path).parent)
+    rx, folder = _wild_rx(text), str(PurePosixPath(path).parent)
     tries = ("" if folder == "." else re.escape(folder + "/")) + rx, rx, ".*/" + rx
-    return next((m for t in tries if (m := sorted(f for f in known if re.fullmatch(t, f)))), [])
+    # Every try ends in the last component's pattern, which spans no "/": only files of a matching name can match.
+    last = re.compile(_wild_rx(text.rsplit("/", 1)[-1]))
+    candidates = {f for name, fs in names.items() if last.fullmatch(name) for f in fs}
+    return next((m for t in tries if (m := sorted(f for f in candidates if re.fullmatch(t, f)))), [])
+
+
+def _wild_rx(text: str) -> str:
+    return "[^/]*".join(re.escape(piece) for piece in text.split(_WILD))
 
 
 def _chain(node: ast.AST) -> list[ast.AST]:

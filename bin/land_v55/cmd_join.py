@@ -4,24 +4,30 @@ host: object  # bin/codeteam-land's namespace, set by land_v55.bind before this 
 
 
 def cmd_join(team, a):
-    """Bring a request folder's last committed change, with the ccjin receipts saved since (carry_receipts says how),
-    onto its zone (SPEC v5.5 §5.2-5.3, S-92). Exit 0 joined; 3 rebased
-    onto the moved zone, so the request's tests run again first; 2 conflicted. A landing set member's request
-    (set_join, §17 step 3) exits 3 when it was rebased or its folder was not on a merge with each partner zone's
-    newest commit, the folder now on that merge where G1 runs before it joins again, and 0 when G1 had passed on
-    that merge and the zone moved to it; a request in a member zone is restamped first (restamp_set_member). Every
-    outcome saves the record with zone_boundary: the zone commit read under the ZIT lock, or the boundary already
-    recorded where zone_boundary.py keeps it. A join then removes the folder, its build output with it, and retires the
-    record (_remove_joined_folder); a moved or conflicted request keeps its folder."""
+    """Bring a request folder's last committed change, with the ccjin receipts saved since (carry_receipts says
+    how), onto its zone (SPEC v5.5 §5.2-5.3, S-92); the test records the zone tool wrote are taken out of the
+    request's commits and left out of the uncommitted check, except for a team that runs ccjin (runs_ccjin), whose
+    receipts are work and ride the commits, so a root test record is work there too (SPEC-tatertot-stage5 §4 5.1).
+    Exit 0 joined; 3 rebased onto the moved zone, so the request's tests run again first; 2 conflicted. A landing
+    set member's request (set_join, §17 step 3) exits 3 when it was rebased, its folder was not on a merge with
+    each partner zone's newest commit, or a partner's newest commit differs from the one G1 last ran with in a path
+    of the member zone's scope, the folder now on that merge where G1 runs before it joins again, and 0 when
+    G1 had passed on that merge and the zone moved to it; a request in a member zone is restamped first
+    (restamp_set_member). Every outcome saves the record with zone_boundary: the zone commit read under the ZIT
+    lock, or the boundary already recorded where zone_boundary.py keeps it. A join then removes the folder, its
+    build output with it, and retires the record (_remove_joined_folder); a moved or conflicted request keeps its
+    folder."""
     host.require_v55("join", team)
     rec = team.wo(a.wo)
     if "workspace" not in rec:
         host.die(f"{a.wo} is not a request folder")
     cfg = host.jj_config(team)
+    ccjin = host.runs_ccjin(team)
     with host.jj_failures(f"join {a.wo}"):
-        host.untrack_test_records(rec, cfg)
+        if not ccjin:
+            host.untrack_test_records(rec, cfg)
         host.carry_receipts(team, rec, cfg)
-    dirty = host.uncommitted(rec, except_records=True)
+    dirty = host.uncommitted(rec, except_records=not ccjin)
     if dirty:
         host.die(f"join {a.wo}: uncommitted changes in {rec['tree']}; commit them (jj commit) first\n{dirty[:800]}")
     bookmark = rec["bookmark"]

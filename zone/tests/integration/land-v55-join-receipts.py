@@ -88,5 +88,27 @@ def test_join_set_member_carries_receipts(set_with_lib_change):
     assert box.jj("file", "show", "-r", "zone/app", "validation/jin/run.json").stdout == '{"result":"set pass"}\n'
 
 
+@pytest.mark.parametrize("ccjin", [True, False], ids=["ccjin", "non-ccjin"])
+def test_join_test_records(sandbox, ccjin):
+    box = sandbox
+    if ccjin:
+        box.manifest.write_text(box.manifest.read_text().replace(
+            'root_files = ["README.md"]', 'root_files = ["README.md", "jin.toml", "validation"]'))
+    tree = box.cut("records")
+    box.jj("sparse", "set", "--add", ".test-record-old.json", cwd=tree)
+    (tree / "app/a.txt").write_text("request change\n")
+    (tree / ".test-record-old.json").write_text('old receipt\n')
+    box.jj("--config", 'snapshot.auto-track="all()"', "commit", "-m", "request", cwd=tree)
+    assert ".test-record-old.json" in box.jj("file", "list", "-r", "@-", cwd=tree).stdout.splitlines()
+    result = box.land("join", "records")
+    assert result.returncode == 0
+    paths = box.jj("file", "list", "-r", "zone/app").stdout.splitlines()
+    if ccjin:
+        assert ".test-record-old.json" in paths
+        assert box.jj("file", "show", "-r", "zone/app", ".test-record-old.json").stdout == "old receipt\n"
+    else:
+        assert ".test-record-old.json" not in paths
+
+
 if __name__ == "__main__":
     raise SystemExit(pytest.main([__file__, "-q", "-p", "no:cacheprovider"]))

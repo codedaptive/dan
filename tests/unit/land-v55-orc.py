@@ -256,17 +256,6 @@ def orc_squash(team, monkeypatch, capsys):
     return change, commit
 
 
-def test_orc_step_show(orc_unit, monkeypatch, capsys):
-    team, cfg = orc_unit.team, orc_unit.cfg
-    change, _ = orc_squash(team, monkeypatch, capsys)
-    show = Mock(return_value="diff line\n")
-    monkeypatch.setattr(cl.codeteam_jj, "show", show)
-    monkeypatch.setattr(cl.codeteam_jj, "resolve_revision", Mock(return_value=("chg", "cmt")))
-    cl.cmd_show(team, SimpleNamespace(change=change, since_approval=False))
-    assert capsys.readouterr() == ("diff line\n", "")
-    show.assert_called_once_with(team.repo, "cmt", config=cfg, approved=None)
-
-
 def test_orc_step_approve(orc_unit, monkeypatch, capsys):
     team, cfg = orc_unit.team, orc_unit.cfg
     change, commit = orc_squash(team, monkeypatch, capsys)

@@ -18,7 +18,7 @@ def carry_receipts(team, rec: dict, cfg: Path) -> None:
     rewrites the target even for a squash that moves nothing (checked on jj 0.47.1). Under history "mr" a ccjin team's
     join is refused (exit REFUSED, one line on stderr) before any jj call, since receipts have no git form there."""
     jj, tree = host.codeteam_jj, host.Path(rec["tree"])
-    if "jin.toml" not in (team.c("root_files", []) or []):
+    if not host.runs_ccjin(team):
         return
     if jj.history() == "mr":
         host.die("join refused: ccjin receipts have no git form under history mr yet, and this team's [land] "

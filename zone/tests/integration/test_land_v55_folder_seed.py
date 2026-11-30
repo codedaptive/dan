@@ -36,7 +36,7 @@ def folders(tmp_path, monkeypatch):
     popen = Mock(return_value=process)
     monkeypatch.setattr(cl, "HERE", here)
     monkeypatch.setattr(cl, "subprocess", SimpleNamespace(
-        Popen=popen, DEVNULL=subprocess.DEVNULL, TimeoutExpired=subprocess.TimeoutExpired))
+        Popen=popen, DEVNULL=subprocess.DEVNULL))
     monkeypatch.setattr(cl, "codeteam_tm", SimpleNamespace(build_dirs=Mock(return_value=[]), exclude=Mock()))
     monkeypatch.setattr(cl, "git", Mock(return_value=SimpleNamespace(returncode=0)))
     monkeypatch.setattr(cl, "ensure_jj_repo", Mock())
@@ -79,7 +79,7 @@ def test_missing_index_is_seeded_on_creation_and_reuse(folders, kind):
     if kind == "integration":
         folders.process.wait.assert_not_called()
     else:
-        folders.process.wait.assert_called_once_with(timeout=20.0)
+        folders.process.wait.assert_called_once_with()
     folders.popen.reset_mock()
     assert call_folder(folders, kind) == expected(folders, kind)
     assert_seed_command(folders, kind)

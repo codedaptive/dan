@@ -20,6 +20,8 @@ class FakeTeam:
     wo_file = cl.Team.wo_file
     wo = cl.Team.wo
     save_wo = cl.Team.save_wo
+    c = cl.Team.c
+    cfg = {}
     v55 = True
     zones = {}
 

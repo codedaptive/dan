@@ -14,14 +14,14 @@ def cctao_check_run(top: Path, paths: list[str], rules: str, base: str) -> subpr
     cctao is found by share's find_tool: on PATH, then in ~/.local/bin, where the tools live (a step printed for a
     person to run by hand may run under a PATH without it), which is searched only when a home is known.
 
-    Raises RuntimeError when cctao is in neither place (nothing is run; the message names both places), when the run
-    times out (CCTAO_TIMEOUT seconds) or when it cannot be started (OSError)."""
+    Raises RuntimeError when cctao is in neither place (nothing is run; the message names both places), or when the
+    run cannot be started (OSError)."""
     cctao, places = host.find_tool("cctao")
     if cctao is None:
         raise RuntimeError(f"cctao is not on {places[0]} nor in {places[1]}")
     rel = [host.os.path.relpath(host.Path(p).resolve(), top.resolve()) for p in paths]
     try:
         return host.subprocess.run([cctao, "check", "--json", "--rules", rules, "--base", base, *rel], cwd=top,
-                                   capture_output=True, text=True, timeout=host.CCTAO_TIMEOUT)
-    except (host.subprocess.TimeoutExpired, OSError) as e:
+                                   capture_output=True, text=True)
+    except OSError as e:
         raise RuntimeError(f"cctao check did not finish: {e}") from e

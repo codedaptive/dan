@@ -707,27 +707,46 @@ def test_validate_run_once_runs_one_due_target_without_sleep():
         sleep.assert_not_called()
 
 
-def check_validation_error_notifies(result):
+def test_validation_could_not_run_notifies_once_without_opening_findings():
+    cases = [
+        ("abc", "error", "cannot run", 1, 1),
+        ("abc", "error", "cannot run", 0, 0),
+        ("def", "error", "cannot run", 1, 1),
+        ("def", "toolchain", "cannot run", 1, 1),
+        ("def", "toolchain", "disk gone", 1, 1),
+        ("def", "error", "cannot run", 1, 1),
+        ("ghi", "toolchain", "cannot run", 1, 1),
+    ]
+    failed = []
     with tempfile.TemporaryDirectory() as tmp:
         team = make_team(Path(tmp))
         a = {"local": True, "host": "local", "path": "/clone", "suite": "suite"}
-        res = {"hash": "abc", "result": result, "detail": "cannot run", "time": "now"}
-        with patch.object(cl, "check_at", return_value=res, create=True), patch.object(cl, "tell_bob") as bob:
-            cl.validate_one(team, a, "abc")
-        assert list(cl.all_findings(team)) == []
-        team.notify.assert_called_once()
-        recipient, kind, text = team.notify.call_args.args
-        assert (recipient, kind) == ("Skippy", "NOTE")
-        assert "cannot run" in text
-        bob.assert_called_once()
-
-
-def test_validation_error_notifies_without_opening_findings():
-    check_validation_error_notifies("error")
-
-
-def test_validation_toolchain_notifies_without_opening_findings():
-    check_validation_error_notifies("toolchain")
+        results = team.dir / "validation-results.jsonl"
+        with patch.object(cl, "tell_bob") as bob:
+            for number, (commit, result, detail, notes, bob_calls) in enumerate(cases, 1):
+                row = f"row {number}: {commit}, {result}, {detail}"
+                before_lines = len(results.read_text().splitlines()) if results.exists() else 0
+                before_notes = team.notify.call_count
+                before_bob = bob.call_count
+                res = {"hash": commit, "result": result, "detail": detail, "time": "now"}
+                with patch.object(cl, "check_at", return_value=res, create=True):
+                    cl.validate_one(team, a, commit)
+                try:
+                    assert len(results.read_text().splitlines()) == before_lines + 1, row
+                    assert list(cl.all_findings(team)) == [], row
+                    assert team.notify.call_count - before_notes == notes, f"{row}: NOTE count"
+                    assert bob.call_count - before_bob == bob_calls, f"{row}: tell_bob count"
+                    for call in team.notify.call_args_list[before_notes:]:
+                        recipient, kind, text = call.args
+                        assert (recipient, kind) == ("Skippy", "NOTE"), row
+                        assert detail in text, row
+                except AssertionError:
+                    failed.append(row)
+                    print(f"FAIL {row}")
+                    traceback.print_exc()
+                else:
+                    print(f"PASS {row}")
+    assert not failed, f"failed rows: {', '.join(failed)}"
 
 
 if __name__ == "__main__":

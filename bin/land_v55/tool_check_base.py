@@ -12,7 +12,7 @@ def tool_check_base(team: Team, top: Path) -> str:
     the waiting landing record is a JSON object with a str "base", that base (G7, the base g7_commands reaches from);
     else `git merge-base HEAD <team.integration>` run in top (a v5.4 tree).
 
-    Raises RuntimeError naming why when git merge-base exits non-zero, cannot be started or runs past 60 seconds."""
+    Raises RuntimeError naming why when git merge-base exits non-zero or cannot be started."""
     here = top.resolve()
     for path in sorted((team.dir / "wo").glob("*.json")):
         rec = host.json_or_none(path)
@@ -25,8 +25,8 @@ def tool_check_base(team: Team, top: Path) -> str:
             return rec["base"]
     try:
         git = host.subprocess.run(["git", "merge-base", "HEAD", team.integration], cwd=top, capture_output=True,
-                                  text=True, timeout=60)
-    except (host.subprocess.TimeoutExpired, OSError) as e:
+                                  text=True)
+    except OSError as e:
         raise RuntimeError(f"git merge-base HEAD {team.integration}: {e}") from e
     if git.returncode:
         raise RuntimeError(f"git merge-base HEAD {team.integration} exited {git.returncode}: {git.stderr.strip()}")

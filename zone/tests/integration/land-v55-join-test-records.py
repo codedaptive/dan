@@ -16,12 +16,14 @@ pytestmark = [
 ]
 
 
-def test_join_excludes_test_records_from_zone_tree(tmp_path):
+@pytest.mark.parametrize("ccjin", [False, True], ids=["non-ccjin", "ccjin"])
+def test_join_test_records_by_team_kind(tmp_path, ccjin):
     cut = setup.cut_request(
         tmp_path, {"code.py": "value = 1\n"}, ("Test Author", "author@example.test"),
         'base = "main"\nintegration = "integration"\n'
         '[[lanes]]\nname = "app"\npath = "."\nowns = ["."]\n'
-        '[land]\nv55 = true\ncheck = ""\ngates = ""\nnotify = "true"\nseed_index = false\n',
+        '[land]\nv55 = true\ncheck = ""\ngates = ""\nnotify = "true"\nseed_index = false\n'
+        + ('root_files = ["jin.toml"]\n' if ccjin else ''),
         "app", "ignore-records")
     cut.env["JJ_CONFIG"] = setup.run_ok([setup.LAND, cut.manifest, "jj-config"], cut.repo, cut.env)
     (cut.folder / "code.py").write_text("value = 2\n")
@@ -39,6 +41,12 @@ def test_join_excludes_test_records_from_zone_tree(tmp_path):
 
     result = subprocess.run([str(setup.LAND), str(cut.manifest), "join", "ignore-records"],
                             cwd=cut.repo, env=cut.env, capture_output=True, text=True)
+    if ccjin:
+        assert result.returncode == 5, f"{result.stdout}\n{result.stderr}"
+        assert "uncommitted" in result.stderr
+        assert ".test-record-0a1b.json" in result.stderr
+        assert setup.run_ok([jj, "file", "show", "-r", "zone/app", "code.py"], cut.repo, cut.env) == "value = 1"
+        return
     assert result.returncode == 0, f"{result.stdout}\n{result.stderr}"
     assert "joined ignore-records:" in result.stdout
     paths = setup.run_ok([jj, "file", "list", "-r", "zone/app"], cut.repo, cut.env).splitlines()
