@@ -1,5 +1,5 @@
 """capture_identity: the tick records the process a start put in its pane (SPEC-gortex-additions-2026-11-28,
-section 3), so a later stop can check it is still that process (identity_refused)."""
+section 3), so a later stop or mail delivery can check it is still that process (identity_refused)."""
 from ..herdr import HerdrError
 from ..team import Session
 from .constants import START_GRACE_S
@@ -14,7 +14,8 @@ def capture_identity(rt, sessions: dict[str, Session], status: dict, st: dict, n
     Absent within the grace is still owed: the pane is up before Claude Code has started in it.
     A record written before identities were recorded (a starting_at, no identity, no identity_owed) of a session
     herdr shows running goes to _adopt instead: its process is recorded only when born within START_GRACE_S after
-    its starting_at; otherwise it is left alone, logged, and stays an unknown owner."""
+    its starting_at; otherwise it is left alone, logged, and marked unrecorded_before_change: a stop refuses it,
+    and its mail is typed with a log line (typing_refused) until its next start clears the mark."""
     for k, s in sessions.items():
         rec = st.get(k, {})
         if status.get(k) == "absent":
@@ -55,8 +56,10 @@ def _adopt(rt, s, rec):
     """A session started before identities were recorded is adopted only when its process was born within
     START_GRACE_S of the loop's own start record: the start record and the process's birth token together tie
     the process to that start, which a pid alone never does (it may have been reused). Outside the window,
-    nothing is recorded, so a stop refuses it as an unknown owner; identity_owed False marks the record as
-    looked at, so later ticks neither read herdr for it again nor log it again."""
+    nothing is recorded and the record is marked unrecorded_before_change (SPEC-gortex-additions-2026-11-28,
+    section 3, point 7): a stop refuses it as an unknown owner, and its mail still goes through with a log line
+    (typing_refused) until Runtime.start clears the mark. identity_owed False marks the record as looked at, so
+    later ticks neither read herdr for it again nor log it again."""
     ident = _read(rt, s)
     if ident is None:
         return
@@ -67,5 +70,7 @@ def _adopt(rt, s, rec):
         rt.log(f"identity {s.display}: pid {ident['pid']} adopted, born within {START_GRACE_S} s of its start "
                f"at {start}")
     else:
+        rec["unrecorded_before_change"] = True
         rt.log(f"identity {s.display}: pid {ident['pid']} left alone: born outside {START_GRACE_S} s of its "
-               f"start at {start}; a stop refuses it as an unknown owner")
+               f"start at {start}; a stop refuses it as an unknown owner, and its mail goes through with a log "
+               f"line until its next start")

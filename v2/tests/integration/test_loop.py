@@ -31,6 +31,7 @@ from conftest import (  # noqa: E402
     _record,
     owned,
     real_store,
+    seed_owned,
 )
 
 pytestmark = pytest.mark.skipif(
@@ -44,6 +45,7 @@ class LoopTests(unittest.TestCase):
         self.d = tempfile.TemporaryDirectory()
         self.team = FakeTeam(self.d.name, ["a", "b"])
         self.herdr = FakeHerdr({"a": "idle", "b": "working"})
+        seed_owned(self.herdr, self.team)
         self.store = Store(Path(self.d.name) / "m.db")
         self.rt = Runtime(self.team, log=lambda *_: None, herdr=self.herdr, store=self.store)
         self.rt.workspace = lambda create=True: "w1"
@@ -638,6 +640,7 @@ class LoopTests(unittest.TestCase):
                       _record("assistant", "2026-11-01T10:00:02Z", [{"type": "text", "text": "ok"}]),
                       _record("system", "2026-11-01T10:00:03Z", subtype="turn_duration")])
         self.team.state["a"] = {"sid": "s-a", "transcript": str(path)}
+        seed_owned(self.herdr, self.team)
         return path
 
     @staticmethod
@@ -827,6 +830,7 @@ def test_mail_reaches_main_behind_an_agent_view(tmp_path, main, ended, draft, pi
                       _record("system", "2026-11-01T10:00:03Z", subtype="turn_duration")])
         team.state["a"] = {"sid": "s-a", "transcript": str(path)}
     herdr = FakeHerdr({"a": main})
+    seed_owned(herdr, team)
     herdr.pane = AgentListPane(pills=pills)
     if draft:
         herdr.pane.base = SCREEN_DRAFTED_SUBAGENT_VIEW

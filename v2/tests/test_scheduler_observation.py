@@ -4,7 +4,7 @@ import unittest
 from pathlib import Path
 from types import SimpleNamespace
 
-from conftest import DiskTeam, FakeHerdr, integration_only  # noqa: E402
+from conftest import DiskTeam, FakeHerdr, integration_only, seed_owned  # noqa: E402
 from codeteam2.scheduler import Runtime  # noqa: E402
 from codeteam2.store import Store  # noqa: E402
 
@@ -19,7 +19,9 @@ class ObservationFreshnessFixture:
         self.addCleanup(self.d.cleanup)
         self.team = DiskTeam(self.d.name, ["a", "b"])
         self.team.halted = lambda: False
+        self.team.render_roles = lambda: None
         self.herdr = FakeHerdr({"a": "idle", "b": "idle", "other-team": "working"})
+        seed_owned(self.herdr, self.team)
         self.store = Store(Path(self.d.name) / "m.db")
         self.addCleanup(self.store.db.close)
         self.rt = Runtime(self.team, log=lambda *_: None, herdr=self.herdr, store=self.store)
@@ -266,29 +268,18 @@ class ObservationFreshnessTests(ObservationFreshnessFixture, unittest.TestCase):
         self.assertEqual(self.herdr.runs, [])
 
 
-# Integration: all four run ensure_lane_rendered against a lane folder on the real disk; two create it first.
+# Integration: the session cwd has no .claude, so starting first attempts to render roles.
 @integration_only
 class ObservationFreshnessIntegrationTests(ObservationFreshnessFixture, unittest.TestCase):
-    def test_start_renders_roles_first_when_the_lane_folder_has_no_claude(self):
+    def test_start_renders_roles_first_when_the_session_cwd_has_no_claude(self):
         # codeteam-jj #3802/#3803: a folder made by the lane's first message had no .claude, so its session exited.
         renders = []
-        self.team.t.lane_dir = lambda key: Path(self.d.name) / "workcrews" / key
-        (Path(self.d.name) / "workcrews" / "a").mkdir(parents=True)
         self.team.render_roles = lambda: renders.append(self.herdr.runs[:])
         self.rt.start(self.team.session("a"), {})
         self.assertEqual(renders, [[]])                     # rendered once, before anything ran in the pane
         self.assertEqual(len(self.herdr.runs), 1)
 
-    def test_start_does_not_render_when_the_lane_folder_has_claude(self):
-        renders = []
-        self.team.t.lane_dir = lambda key: Path(self.d.name) / "workcrews" / key
-        (Path(self.d.name) / "workcrews" / "a" / ".claude").mkdir(parents=True)
-        self.team.render_roles = lambda: renders.append(1)
-        self.rt.start(self.team.session("a"), {})
-        self.assertEqual(renders, [])
-
     def test_a_render_error_never_stops_the_start(self):
-        self.team.t.lane_dir = lambda key: Path(self.d.name) / "workcrews" / key
         def broken():
             raise RuntimeError("template missing")
         self.team.render_roles = broken
@@ -296,7 +287,6 @@ class ObservationFreshnessIntegrationTests(ObservationFreshnessFixture, unittest
         self.assertEqual(len(self.herdr.runs), 1)
 
     def test_a_render_refusal_never_stops_the_start(self):
-        self.team.t.lane_dir = lambda key: Path(self.d.name) / "workcrews" / key
         def refused():
             raise SystemExit("template missing")
         self.team.render_roles = refused

@@ -93,3 +93,19 @@ class CliStatusTests(unittest.TestCase):
         self.assertIn("VIEW", lines["b"])
         self.assertNotIn("TYPING", lines["a"])
         self.assertNotIn("VIEW", lines["a"])
+
+    def test_status_shows_permission_prompt_for_a_running_session(self):
+        import contextlib
+        import io
+        from codeteam2.cli import cmd_status
+
+        now = time.time()
+        self.team.state = {k: {"prompt_first_seen": now - 300, "prompt_since": now - 30} for k in ("a", "b")}
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            cmd_status(self.team, self.rt, SimpleNamespace())
+        lines = {k: next(x for x in out.getvalue().splitlines() if f"Coord-{k} " in x) for k in ("a", "b")}
+        self.assertIn("permission prompt 5m", lines["b"])
+        self.assertNotIn("permission prompt", lines["a"])
+        self.assertNotIn("TYPING", lines["a"])
+        self.assertNotIn("TYPING", lines["b"])

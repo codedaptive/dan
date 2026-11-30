@@ -121,12 +121,14 @@ def tick(self):
                     rec["close_pane_at"] = now + PANE_CLOSE_DELAY_S
                 rec["stopping_at"] = None
         if s == "absent":
-            # A session not running holds nothing: its view, walk (view_left, walk_keys, walk_capped) and
-            # draft records clear on every tick it is absent, not only on the change, so a state file saved
-            # already absent (an earlier loop) is cleared too, and a later view starts a fresh walk count.
-            # show_in_herdr runs later in this tick, so the sidebar's hold token goes too (DECISIONS 104).
+            # A session not running holds nothing: its view, walk (view_left, walk_keys, walk_capped), draft
+            # and permission prompt (prompt_since, prompt_first_seen, prompt_pending) records clear on every tick it
+            # is absent, not only on the change, so a state file saved already absent (an earlier loop) is cleared
+            # too, and a later view starts a fresh walk count. show_in_herdr runs later in this tick, so the
+            # sidebar's hold token goes too (DECISIONS 104).
             rec.update({"view": None, "view_since": None, "view_alerted": False, "view_left": False,
-                        "walk_keys": 0, "walk_capped": False, "draft_since": None, "draft_alerted": False})
+                        "walk_keys": 0, "walk_capped": False, "draft_since": None, "draft_alerted": False,
+                        "prompt_since": None, "prompt_first_seen": None, "prompt_pending": None})
         if rec.get("close_pane_at") and now >= rec["close_pane_at"] and not self._waits():
             self._close_exited_pane(k, rec, s, obs[k][1], now)
             if was == "working" and s in READY:
@@ -161,11 +163,15 @@ def tick(self):
     # so the record follows the screen and clears when someone goes back to its main conversation or sends
     # or clears the text (DECISIONS 104). A session with a pending stop (its /exit not yet confirmed) is read
     # too: herdr can show it working rather than blocked, and then plan never schedules confirm_exit, so its
-    # exit dialog is answered by this read (screen_hold). When plan delivers to it, deliver reads the screen
-    # again in the same tick.
+    # exit dialog is answered by this read (screen_hold). A session herdr shows blocked, or recorded at a
+    # permission prompt, is read too: a blocked session with no mail is never delivered to, so its permission
+    # question is seen, timed and answered No by this read (screen_hold, Runtime.permission_no), unless the
+    # identity check refuses the No (identity_refused): then it is timed again. When plan
+    # delivers to it, deliver reads the screen again in the same tick.
     for k, s in sessions.items():
         rec = st.get(k, {})
-        if status.get(k) != "absent" and (rec.get("view") or rec.get("draft_since")
+        if status.get(k) != "absent" and (status.get(k) == "blocked" or rec.get("prompt_since")
+                                          or rec.get("view") or rec.get("draft_since")
                                           or rec.get("stopping_at") and not rec.get("exit_confirmed")):
             try:
                 self.screen_hold(s, st)

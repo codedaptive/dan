@@ -22,8 +22,9 @@ def cmd_down(team, rt, a):
             # identity check (its first step) refused it.
             st.setdefault(s.key, {})["unknown_owner"] = None
             if not rt.stop(s, st):
-                print(f"{s.display}: left running (unsent text in its input box, herdr refused /exit, an unknown "
-                      f"owner in its pane, or its exit question went before it was answered: left for a person)")
+                print(f"{s.display}: left running (unsent text in its input box, a permission prompt, herdr "
+                      f"refused /exit, an unknown owner in its pane, or its exit question went before it was "
+                      f"answered: left for a person)")
             if st[s.key]["unknown_owner"]:
                 unknown.append(s.display)
     # Saved so the loop sees the stops and answers each session's exit question by its stop_reason.

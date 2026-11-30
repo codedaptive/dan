@@ -1,10 +1,62 @@
-"""codeteam v2 unit tests: Team's launch scripts match v1's settings."""
+"""codeteam v2 tests: Team's launch scripts match v1's settings (unit), and a resume needs its transcript under
+the launch cwd (the one integration function, which reads and writes real files)."""
+import json
+import os
+import re
+import shlex
 import tempfile
 import unittest
+import uuid
 from pathlib import Path
 from types import SimpleNamespace
 
-from codeteam2.team import Team  # noqa: E402
+import pytest
+
+from conftest import integration_module
+from codeteam2.team import Session, Team  # noqa: E402
+
+
+@integration_module
+@pytest.mark.parametrize("transcript_at_launch_cwd", [False, True], ids=["no-transcript", "transcript"])
+def test_write_launch_script_resume_requires_transcript_at_launch_cwd(tmp_path, monkeypatch, transcript_at_launch_cwd):
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setattr(Path, "home", classmethod(lambda cls: tmp_path))
+    cwd = tmp_path / "zwt" / "alpha"
+    other_cwd = tmp_path / "old-cwd"
+    cwd.mkdir(parents=True)
+    other_cwd.mkdir()
+    manifest = tmp_path / "team.toml"
+    manifest.write_text(
+        f'product = "fixture"\nrepo = {json.dumps(str(tmp_path / "repo"))}\n'
+        f'worktree_root = {json.dumps(str(tmp_path / "team"))}\nrepo_name = "fixture"\nbase = "main"\n'
+        '[[lanes]]\nname = "alpha"\npath = "."\n'
+        '[v2]\nmcp = false\n'
+    )
+    team = Team(manifest)
+    team.t.team_file.write_text(json.dumps({"lanes": {"alpha": {"path": ".", "workdir": str(cwd)}}}))
+    handoff = team.t.ledger("alpha") / "reports" / "handoff.md"
+    handoff.parent.mkdir(parents=True, exist_ok=True)
+    handoff.write_text("handoff")
+    transcript_cwd = cwd if transcript_at_launch_cwd else other_cwd
+    slug = re.sub(r"[^A-Za-z0-9]", "-", os.path.realpath(transcript_cwd))
+    transcript = tmp_path / ".claude" / "projects" / slug / "sid-old.jsonl"
+    transcript.parent.mkdir(parents=True)
+    transcript.write_text("{}\n")
+
+    path, sid = team.write_launch_script(Session("alpha", "Coord-alpha", "lane", "alpha", other_cwd),
+                                         resume_sid="sid-old")
+    lines = path.read_text().splitlines()
+    assert shlex.split(next(line for line in lines if line.startswith("cd ")).split(" || ")[0]) == ["cd", str(cwd)]
+    words = shlex.split(next(line for line in lines if line.startswith("exec ")))
+    if transcript_at_launch_cwd:
+        assert words[words.index("--resume") + 1] == "sid-old"
+        assert sid == "sid-old"
+    else:
+        assert "--resume" not in words
+        assert words[words.index("--session-id") + 1] == sid
+        assert str(uuid.UUID(sid)) == sid
+        assert sid != "sid-old"
+        assert str(handoff) in words[-1]
 
 
 class LaunchParityTests(unittest.TestCase):

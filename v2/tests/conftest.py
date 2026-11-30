@@ -188,6 +188,15 @@ def owned(herdr, st, key):
     st[key]["identity"] = herdr.agent_identity(key)
 
 
+def seed_owned(herdr, team):
+    st = team.load_state()
+    for session in team.sessions():
+        herdr.births[session.agent] = 1000.0
+        st.setdefault(session.key, {})
+        owned(herdr, st, session.key)
+    team.save_state(st)
+
+
 class FakeStore:
     """The message store's calls that tick and deliver make, over rows in a dict (store.Store's semantics,
     no SQLite). Rows come back as copies, as the real store's fetched rows are snapshots."""
@@ -489,6 +498,7 @@ def exit_dialog_setup():
     with real_store() as store:
         team = DiskTeam(store.path.parent, ["extract"])
         team.t.home = team.dir
+        team.render_roles = lambda: None
         herdr = FakeHerdr({"extract": "idle"})
         logs = []
         rt = Runtime(team, log=logs.append, herdr=herdr, store=store)
@@ -839,3 +849,50 @@ def lists_case(tmp_path, monkeypatch):
         return manifest
 
     return build
+
+
+# Modelled, not captured: Claude Code 2.1.328's component line order, with ANSI SGR and CRLF as herdr sends them.
+PERMISSION_COMMAND = "bash -c 'rm -rf /tmp/scratch'"
+SCREEN_PERMISSION = (
+    "\x1b[33m╭─────────────────────────────────────────────────╮\x1b[0m\r\n"
+    "│  Bash command\r\n"
+    "│  \x1b[2mRemove the scratch folder\x1b[0m\r\n"
+    f"│  {PERMISSION_COMMAND}  \r\n"
+    "│  Dangerous rm operation not ruled out\r\n"
+    "│  Do you want to proceed?\r\n"
+    "│  \x1b[36m❯ 1. Yes\x1b[0m\r\n"
+    "│    2. No, and tell Claude what to do differently (esc)\r\n"
+    "╰─────────────────────────────────────────────────╯\r\n"
+    "  Esc to cancel\r\n"
+)
+SCREEN_PERMISSION_THREE = SCREEN_PERMISSION.replace(
+    "│    2. No,", "│    2. Yes, and don't ask again for rm commands in /tmp\r\n"
+                   "│    3. No,"
+)
+SCREEN_PERMISSION_FITTED = SCREEN_PERMISSION.replace("Bash command", "Run command")
+SCREEN_PERMISSION_NO_COMMAND = (SCREEN_PERMISSION.replace("Bash command", "Tool permission")
+                                .replace("│  \x1b[2mRemove the scratch folder\x1b[0m\r\n", "")
+                                .replace(f"│  {PERMISSION_COMMAND}  \r\n", ""))
+SCREEN_PERMISSION_QUOTED = "Earlier this dialog appeared:\r\n" + SCREEN_PERMISSION + "\r\n" + SCREEN_EMPTY
+
+
+class PermissionPromptPane:
+    """Model a digit closing, selecting (Enter closes), selecting with the dialog still shown after Enter
+    (select-stays), or leaving a permission dialog unchanged."""
+
+    def __init__(self, text, mode):
+        self.text, self.mode = text, mode
+
+    def screen(self):
+        return self.text
+
+    def press(self, key):
+        if self.mode == "unchanged":
+            return self.text
+        if key == "esc" or key == "enter" and self.mode == "select":
+            self.text = SCREEN_EMPTY
+        elif key in ("1", "2", "3") and self.mode == "close":
+            self.text = SCREEN_EMPTY
+        elif key in ("1", "2", "3") and self.mode in ("select", "select-stays"):
+            self.text = self.text.replace("❯ 1.", "  1.").replace(f"   {key}.", f" ❯ {key}.")
+        return self.text
