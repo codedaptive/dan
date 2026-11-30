@@ -15,4 +15,11 @@
     there. The spec named only one folder.
   - Booting out the old job stops a process just as booting out the new one does. Item 6's rule against stopping a
     process with an unknown owner applies the same way to both. Loop built it so; the spec did not say it.
+- **Later the same day** (Kong via shared #21845, Orc-Codeteam-jj #21848):
+  - SPEC-launchd-labels §1.2 said the old prefix is read only for the move. It also names the readers' match under
+    both prefixes (§2), until §5 drops it.
+  - §3.2 said a failed bootout means the old job was not loaded. Shared's helper checks that once with
+    `launchctl print`, and an install whose old job is still loaded installs nothing (land's `cmd_service`), which
+    keeps §3.1's promise of no two copies. The spec now says so, and that the herdr server's old job follows item 6
+    of SPEC-gortex-additions, which prints before the bootout.
 - **What it replaces:** nothing in behaviour. Both lines now describe what loop's member does.
