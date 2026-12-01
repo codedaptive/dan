@@ -82,7 +82,7 @@ class TestHerdrActionTracking(unittest.TestCase):
 
 class TestLaunchdLabel(unittest.TestCase):
     def test_examples_and_distinct_labels(self):
-        prefix = "com.bob.codeteam2.herdr."
+        prefix = "com.codeteam.codeteam2.herdr."
         examples = {
             "codeteam": "codeteam",
             "a_b": "a_5fb",

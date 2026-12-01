@@ -28,7 +28,8 @@ def sender_refusal(team, a, kind: str, text: str, environ) -> str | None:
     own = _own_team(team, environ)
     me = own.session(key)
     if me is None:
-        manifest = environ.get("CODETEAM_MANIFEST") or team.manifest
+        manifest = environ.get("CODETEAM_MANIFEST")
+        manifest = str(Path(manifest).expanduser()) if manifest else team.manifest
         return f"codeteam2 say: CODETEAM_SESSION={key} names no session of team {manifest}; nothing was sent."
     named = own.session(a.sender)
     if named is not None and named.key == me.key:

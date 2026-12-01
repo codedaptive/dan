@@ -22,12 +22,12 @@ were not touched.
 
 ```bash
 herdr session attach codeteam                 # two workspaces: smoke and fulcrumcopy (ctrl+b q detaches)
-~/devlop/codeteam/v2/bin/codeteam2 status ~/devlop/codeteam/v2/teams/smoke.toml
-~/devlop/codeteam/v2/bin/codeteam2 status ~/devlop/codeteam/v2/teams/fulcrum-copy.toml
+~/devlop/team-codeteam-jj/design/codeteam-jj/v2/bin/codeteam2 status ~/devlop/team-codeteam-jj/design/codeteam-jj/v2/teams/smoke.toml
+~/devlop/team-codeteam-jj/design/codeteam-jj/v2/bin/codeteam2 status ~/devlop/team-codeteam-jj/design/codeteam-jj/v2/teams/fulcrum-copy.toml
 tail -30 ~/devlop/sandbox/team-smoke/team/v2/messages.log     # every message, readable
 git -C ~/devlop/sandbox/smoke-project log --oneline main      # what the smoke team landed
-python3 ~/devlop/codeteam/v2/smoke/run.py --name myrun --keep            # a fresh team from nothing, one task, checked (~4 min)
-python3 ~/devlop/codeteam/v2/smoke/run.py --name myfab --factory --keep  # the same on moot's flow, with Kong and Nagatha (~8 min)
+python3 ~/devlop/team-codeteam-jj/design/codeteam-jj/v2/smoke/run.py --name myrun --keep            # a fresh team from nothing, one task, checked (~4 min)
+python3 ~/devlop/team-codeteam-jj/design/codeteam-jj/v2/smoke/run.py --name myfab --factory --keep  # the same on moot's flow, with Kong and Nagatha (~8 min)
 ```
 
 ## Read, in this order

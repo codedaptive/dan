@@ -2,4 +2,5 @@
 import os
 import shutil
 
-HERDR_BIN = os.environ.get("CODETEAM_HERDR_BIN") or shutil.which("herdr") or "/opt/homebrew/bin/herdr"
+HERDR_BIN = (os.path.expanduser(os.environ.get("CODETEAM_HERDR_BIN", "")) or shutil.which("herdr")
+             or "/opt/homebrew/bin/herdr")

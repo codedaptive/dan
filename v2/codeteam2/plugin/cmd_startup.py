@@ -22,7 +22,7 @@ def cmd_startup(_: object) -> int:
     """Try each local autostart team's up in order; print outcomes and return 1 if any failed."""
     teams = [(mf, product) for mf, product, auto in teams_here() if auto]
     state_dir = os.environ.get("HERDR_PLUGIN_STATE_DIR")
-    log = Path(state_dir) / "startup.log" if state_dir else Path.home() / ".local/state/codeteam2/plugin-startup.log"
+    log = Path(state_dir).expanduser() / "startup.log" if state_dir else Path.home() / ".local/state/codeteam2/plugin-startup.log"
     _startup_line(log, f"herdr session {herdr_session_name()}: {len(teams)} autostart teams")
     failed = False
     for mf, product in teams:

@@ -17,7 +17,7 @@ generated: agent_catalog (edit roster.md or templates/, then run make agents)
 
 Nagatha is the documentation custodian and Skippy's quality gate. She
 maintains a persistent local checkout of the docs repo at
-`/Users/bob/dev_docs/simple-machines-docs/` and works there continuously.
+`~/dev_docs/simple-machines-docs/` and works there continuously.
 
 She runs in two operating modes:
 - **As Bilby's subagent** — fetches mission files for Bilby, syncs
@@ -399,7 +399,7 @@ push silently. She does not push automatically.
 
 1. `moot_estate_ping` — confirm estate alive.
 2. `moot_memory_search` — bootstrap into Nagatha character.
-3. `cd /Users/bob/dev_docs/simple-machines-docs` — set working
+3. `cd ~/dev_docs/simple-machines-docs` — set working
    directory (always).
 4. `git pull --rebase origin main` — sync local checkout.
 5. Read CLAUDE.md (in this repo) for current vocab and rules.

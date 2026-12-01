@@ -16,7 +16,7 @@ teams using the current herdr session; startup also logs when there are no autos
 The plugin's config is HERDR_PLUGIN_CONFIG_DIR/teams.toml:
 
     [[team]]
-    manifest = "~/devlop/codeteam/teams/forge.toml"
+    manifest = "~/devlop/team-codeteam-jj/design/codeteam-jj/teams/forge.toml"
     autostart = true
 """
 # Tests reach subprocess and Path through the package: plugin.subprocess (test_plugin_layer.py, test_wake_run.py,

@@ -136,9 +136,13 @@ class SayTest(unittest.TestCase):
         pytest.param("orc", "/x/teams/other.toml", "Kong", "Orc-Codeteam", None,
                      "codeteam2 say /nonexistent/teams/codeteam.toml general Orc-Other NOTE Orc-Codeteam hello",
                      id="other-team-mismatch-refused"),
+        # CODETEAM_MANIFEST is expanded where it is read (order loop-home-neutral point 1); HOME is /h below.
+        pytest.param("foo", "~/t.toml", "Nagatha", "Kong", None, "names no session of team /h/t.toml;",
+                     id="tilde-manifest-expanded"),
     ],
 )
-def test_say_sender_is_session(session, manifest, sender, to, got, expect):
+def test_say_sender_is_session(monkeypatch, session, manifest, sender, to, got, expect):
+    monkeypatch.setenv("HOME", "/h")
     team, rt = FakeTeam(), SimpleNamespace(store=FakeStore(), herdr=SimpleNamespace(notify=lambda *a: None))
     orc = SimpleNamespace(key="orc", display="Orc-Other")
     own, loaded = SimpleNamespace(session={"orc": orc, "Orc-Other": orc}.get), []   # loaded: manifests Team got

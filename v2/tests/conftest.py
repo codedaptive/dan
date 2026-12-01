@@ -896,3 +896,13 @@ class PermissionPromptPane:
         elif key in ("1", "2", "3") and self.mode in ("select", "select-stays"):
             self.text = self.text.replace("❯ 1.", "  1.").replace(f"   {key}.", f" ❯ {key}.")
         return self.text
+
+
+@pytest.fixture
+def tilde_home(tmp_path, monkeypatch):
+    """HOME at tmp_path/home, and the cwd at tmp_path, so a path left as ~/... lands in ./~ and not under HOME."""
+    home = tmp_path / "home"
+    home.mkdir()
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.chdir(tmp_path)
+    return home

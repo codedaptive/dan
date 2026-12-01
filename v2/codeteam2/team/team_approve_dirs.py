@@ -8,7 +8,7 @@ def approve_dirs(self):
     """Every session folder trusted, and its .claude links (outside the folder) approved as
     imports, so no session starts on a dialog (codeteam v1 trusts only)."""
     dirs = sorted({str(s.cwd) for s in self.sessions()})
-    cfg_path = Path(os.environ.get("CODETEAM_CLAUDE_JSON", Path.home() / ".claude.json"))
+    cfg_path = Path(os.environ.get("CODETEAM_CLAUDE_JSON", Path.home() / ".claude.json")).expanduser()
     flags = ("hasTrustDialogAccepted", "hasClaudeMdExternalIncludesApproved",
              "hasClaudeMdExternalIncludesWarningShown")
     for _ in range(5):

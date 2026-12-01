@@ -36,8 +36,11 @@ class FakeCommands:
         self.print_responses = deque()
         self.process_info = {}
         self.loaded_after_bootout = loaded_after_bootout
-        self.remaining_loaded = None
-        self.booted_out = False
+        self.remaining_loaded = {}
+        self.print_stdout_by_target = {}
+        self.bootout_returncodes = {}
+        self.loaded_after_failed_bootout = set()
+        self.plist_exists_at_bootout = {}
         self.bootstrap_returncodes = deque(bootstrap_returncodes)
         self.bootstrap_attempts = 0
         self.calls = []
@@ -61,23 +64,32 @@ class FakeCommands:
             return subprocess.CompletedProcess(argv, 0, json.dumps({"result": {"process_info": self.process_info}}), "")
         if argv[:2] == ["launchctl", "print"]:
             self.print_kwargs.append(kwargs)
-            if self.booted_out and self.remaining_loaded == 0:
-                return subprocess.CompletedProcess(argv, 113, "", "Could not find service")
-            if self.booted_out:
-                self.remaining_loaded -= 1
-            stdout = self.print_responses.popleft() if self.print_responses else self.print_stdout
+            target = argv[2]
+            if target in self.remaining_loaded:
+                if self.remaining_loaded[target] == 0:
+                    return subprocess.CompletedProcess(argv, 113, "", "Could not find service")
+                self.remaining_loaded[target] -= 1
+            stdout = self.print_stdout_by_target.get(target, self.print_stdout)
+            if self.print_responses:
+                stdout = self.print_responses.popleft()
             return subprocess.CompletedProcess(argv, 0, stdout, "")
         if argv[:2] == ["launchctl", "bootout"]:
             self.bootout_kwargs.append(kwargs)
-            self.booted_out = True
-            self.remaining_loaded = self.loaded_after_bootout
-            return subprocess.CompletedProcess(argv, 0, "", "")
+            target = argv[2]
+            self.plist_exists_at_bootout[target] = (
+                herdr_ensure_server.LAUNCHD_DIR / f"{target.rsplit('/', 1)[-1]}.plist"
+            ).exists()
+            rc = self.bootout_returncodes.get(target, 0)
+            self.remaining_loaded[target] = self.loaded_after_bootout if rc == 0 and "com.codeteam." in target else 0
+            if rc and target in self.loaded_after_failed_bootout:
+                self.remaining_loaded[target] = 1
+            return subprocess.CompletedProcess(argv, rc, "", "Boot-out failed: 3: No such process" if rc else "")
         if argv[:2] == ["launchctl", "bootstrap"]:
             self.bootstrap_kwargs.append(kwargs)
             self.bootstrap_attempts += 1
             rc = self.bootstrap_returncodes.popleft() if self.bootstrap_returncodes else 0
             if rc == 0:
-                self.booted_out = False
+                self.remaining_loaded.clear()
             stderr = self.bootstrap_stderr
             if stderr is None:
                 stderr = f" bootstrap failure {self.bootstrap_attempts} \n"
@@ -94,9 +106,12 @@ class TestHerdrLaunchd(unittest.TestCase):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
         self.launchd_dir = Path(self.temp.name) / "nested" / "launchd"
-        self.label = "com.bob.codeteam2.herdr.a_5fb"
+        self.label = "com.codeteam.codeteam2.herdr.a_5fb"
+        self.old_label = "com.bob.codeteam2.herdr.a_5fb"
         self.target = f"gui/{os.getuid()}/{self.label}"
+        self.old_target = f"gui/{os.getuid()}/{self.old_label}"
         self.plist = self.launchd_dir / f"{self.label}.plist"
+        self.old_plist = self.launchd_dir / f"{self.old_label}.plist"
         self.commands = FakeCommands()
         self.addCleanup(patch.stopall)
         patch("codeteam2.herdr.herdr_ensure_server.LAUNCHD_DIR", self.launchd_dir, create=True).start()
@@ -116,6 +131,9 @@ class TestHerdrLaunchd(unittest.TestCase):
             ["launchctl", "print", self.target],
             ["launchctl", "bootout", self.target],
             ["launchctl", "print", self.target],
+            ["launchctl", "print", self.old_target],
+            ["launchctl", "bootout", self.old_target],
+            ["launchctl", "print", self.old_target],
             ["launchctl", "bootstrap", f"gui/{os.getuid()}", str(self.plist)],
         ])
         with self.plist.open("rb") as stream:
@@ -192,17 +210,18 @@ class TestHerdrLaunchd(unittest.TestCase):
 
         def wait_for_bootout(target):
             self.commands.events.append(("wait_for_bootout", target))
-            return next(results)
+            return True if target == self.old_target else next(results)
 
         with patch.object(herdr_ensure_server.codeteam_launchd, "wait_for_bootout",
                           side_effect=wait_for_bootout) as wait:
             self.assertTrue(self.client.ensure_server())
-        self.assertEqual(wait.call_args_list, [call(self.target)] * 3)
+        self.assertEqual(wait.call_args_list, [call(self.target)] * 3 + [call(self.old_target)])
         bootstrap = ["launchctl", "bootstrap", f"gui/{os.getuid()}", str(self.plist)]
         self.assertEqual(self.commands.launchctl_calls.count(bootstrap), 1)
         self.assertEqual(self.commands.events.count(wait_event), 3)
         self.assertGreater(self.commands.events.index(bootstrap),
-                           max(i for i, event in enumerate(self.commands.events) if event == wait_event))
+                           max(i for i, event in enumerate(self.commands.events)
+                               if event in (wait_event, ("wait_for_bootout", self.old_target))))
 
     def test_bootstrap_retry_succeeds(self):
         self.commands.bootstrap_returncodes.extend([5, 0])
@@ -295,57 +314,105 @@ def launchd_case():
         case.doCleanups()
 
 
-@pytest.mark.parametrize("recheck_owner", [False, True], ids=["restart", "unknown-owner"])
-def test_restart_after_exit_bootstraps_again(launchd_case, recheck_owner):
+@pytest.mark.parametrize("scenario", ["restart", "unknown-owner", "old-unknown-owner"])
+def test_restart_after_exit_bootstraps_again(launchd_case, scenario):
     case = launchd_case
     case.commands.statuses.extend([False, False, True, False, False, True])
     case.commands.print_stdout = "state = not running\n"
     logs = []
     case.client.log = logs.append
     printed = ["launchctl", "print", case.target]
-    if recheck_owner:
-        case.commands.print_responses.extend(["state = not running\n", "state = running\n    pid = 4343\n"])
+    old_printed = ["launchctl", "print", case.old_target]
+    if scenario != "restart":
+        if scenario == "unknown-owner":
+            case.commands.print_responses.extend(["state = not running\n", "state = running\n    pid = 4343\n"])
+            pid = 4343
+        else:
+            case.launchd_dir.mkdir(parents=True)
+            case.old_plist.write_text("old plist")
+            case.commands.print_stdout_by_target[case.old_target] = "state = running\n    pid = 4545\n"
+            pid = 4545
         error = None
         try:
             case.client.ensure_server()
         except herdr.HerdrError as exc:
             error = exc
-        assert case.commands.launchctl_calls == [printed, printed]
+        assert case.commands.launchctl_calls == [printed, printed] + (
+            [["launchctl", "bootout", case.target], printed, old_printed] if pid == 4545 else []
+        )
         assert error is not None
         assert error.code == "server_start"
-        assert "unknown owner: 4343" in error.message
-        assert any("unknown owner: 4343" in line for line in logs)
+        assert f"unknown owner: {pid}" in error.message
+        if pid == 4343:
+            assert any("unknown owner: 4343" in line for line in logs)
+        else:
+            assert case.old_plist.exists()
     else:
         assert case.client.ensure_server()
         assert case.client.ensure_server()
         one_launch = [printed, printed, ["launchctl", "bootout", case.target], printed,
+                      old_printed, ["launchctl", "bootout", case.old_target], old_printed,
                       ["launchctl", "bootstrap", f"gui/{os.getuid()}", str(case.plist)]]
         assert case.commands.launchctl_calls == one_launch * 2
 
 
-@pytest.mark.parametrize("scenario", ["with-log", "without-log", "bootout-gone", "bootout-lingers"])
+@pytest.mark.parametrize("scenario", ["with-log", "without-log", "bootout-gone", "bootout-lingers",
+                                      "old-plist-removed", "old-bootout-fails", "old-still-loaded"])
 def test_ensure_server_launch(launchd_case, scenario):
     case = launchd_case
     if scenario in ("with-log", "without-log"):
         logfile = str(Path(case.temp.name) / "herdr.log") if scenario == "with-log" else None
         case.assert_launch(logfile)
-        assert len(case.commands.bootout_kwargs) == 1
-        assert case.commands.bootout_kwargs[0].get("timeout") is None
+        assert len(case.commands.bootout_kwargs) == 2
+        assert all(kwargs.get("timeout") is None for kwargs in case.commands.bootout_kwargs)
         assert len(case.commands.bootstrap_kwargs) == 1
         assert case.commands.bootstrap_kwargs[0].get("timeout") is None
         return
     lingering = scenario == "bootout-lingers"
+    still_loaded = scenario == "old-still-loaded"
+    old_failure = scenario in ("old-bootout-fails", "old-still-loaded")
+    if scenario in ("old-plist-removed", "old-bootout-fails", "old-still-loaded"):
+        case.launchd_dir.mkdir(parents=True)
+        case.old_plist.write_text("old plist")
+    if old_failure:
+        case.commands.bootout_returncodes[case.old_target] = 3
+    if still_loaded:
+        case.commands.loaded_after_failed_bootout.add(case.old_target)
     case.commands.loaded_after_bootout = 3 if lingering else 0
     case.commands.statuses.extend([False, False, True])
-    assert case.client.ensure_server()
+    error = None
+    try:
+        started = case.client.ensure_server()
+    except herdr.HerdrError as exc:
+        error = exc
+        started = False
     printed = ["launchctl", "print", case.target]
+    old_printed = ["launchctl", "print", case.old_target]
     bootstrap = ["launchctl", "bootstrap", f"gui/{os.getuid()}", str(case.plist)]
     assert case.commands.launchctl_calls == [printed, printed, ["launchctl", "bootout", case.target],
-                                             *([printed] * (4 if lingering else 1)), bootstrap]
+                                             *([printed] * (4 if lingering else 1)), old_printed,
+                                             ["launchctl", "bootout", case.old_target], old_printed,
+                                             *([] if still_loaded else [bootstrap])]
+    if scenario in ("old-plist-removed", "old-bootout-fails", "old-still-loaded"):
+        assert case.commands.plist_exists_at_bootout[case.old_target] is True
+        assert not case.old_plist.exists()
+    if still_loaded:
+        assert error is not None
+        assert error.code == "server_start"
+        assert case.old_target in error.message
+        assert "still loaded" in error.message
+        return
+    assert error is None
+    assert started is True
+    if scenario in ("old-plist-removed", "old-bootout-fails"):
+        with case.plist.open("rb") as stream:
+            assert plistlib.load(stream)["Label"] == "com.codeteam.codeteam2.herdr.a_5fb"
     assert case.sleep.call_args_list == [call(0.2)] * (4 if lingering else 1)
     if lingering:
-        assert case.commands.events[5:13] == [printed, call(0.2), printed, call(0.2),
-                                               printed, call(0.2), printed, bootstrap]
-    else:
-        assert case.commands.print_kwargs == [{"capture_output": True, "text": True}] * 3
+        new_bootout = ["launchctl", "bootout", case.target]
+        start = case.commands.events.index(new_bootout) + 1
+        assert case.commands.events[start:start + 8] == [printed, call(0.2), printed, call(0.2),
+                                                         printed, call(0.2), printed, old_printed]
+    elif not old_failure:
+        assert case.commands.print_kwargs == [{"capture_output": True, "text": True}] * 5
 

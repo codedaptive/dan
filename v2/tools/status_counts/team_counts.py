@@ -1,6 +1,7 @@
 """One team's counts over a window: Orc<->Designer messages from the store and the channel logs, and per main
 session its lead traffic, its own tokens and its subagents' tokens by agent type. Opens every source read-only."""
 from datetime import datetime, timezone, tzinfo
+import os
 from pathlib import Path
 import sqlite3
 import tomllib
@@ -25,7 +26,7 @@ def team_counts(team: str, team_root: Path, manifest: Path, projects_root: Path,
     config = tomllib.loads(manifest.read_text())
     orc, designer, log_paths = manifest_roles(config, team_root)
     sources = [str(manifest)]
-    transcripts = team_transcripts(projects_root, team, config["repo"], start.timestamp(), home=home,
+    transcripts = team_transcripts(projects_root, team, os.path.expanduser(config["repo"]), start.timestamp(), home=home,
                                    homes=seat_homes(config))
     lead_ids = {agent["agent_id"] for entry in transcripts for agent in entry["subagents"]
                 if agent["agent_type"] == "request-lead"}
