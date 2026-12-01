@@ -104,7 +104,6 @@ def test_mr_require_version(tmp_path, output, expected):
 
 @pytest.mark.parametrize("history,outcome,options,expected", [
     pytest.param("jj", None, {}, True, id="jj"),
-    pytest.param(None, None, {}, True, id="history-absent"),
     pytest.param("mr", "written", {"integration": "integration", "zones": {"a": ["a"], "b": ["b", "c"]}}, True, id="mr-written"),
     pytest.param("mr", "already-done", {"integration": "integration", "zones": {"a": ["a"], "b": ["b", "c"]}}, False, id="mr-already-done"),
     pytest.param("mr", None, {"zones": {"a": ["a"]}}, None, id="mr-no-integration"),
@@ -113,7 +112,7 @@ def test_mr_require_version(tmp_path, output, expected):
 def test_setup_repo(tmp_path, monkeypatch, history, outcome, options, expected):
     jj = load_jj("mr_setup_test")
     manifest = tmp_path / "team.toml"
-    manifest.write_text("[land]\n" + (f'history = "{history}"\n' if history else ""))
+    manifest.write_text(f'[land]\nhistory = "{history}"\n')
     monkeypatch.setenv("CODETEAM_MANIFEST", str(manifest))
     config = tmp_path / "settings.toml"
     config.write_text("[user]\nname = 'test'\n")

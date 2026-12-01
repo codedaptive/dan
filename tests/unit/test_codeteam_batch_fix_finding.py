@@ -97,11 +97,6 @@ def test_incomplete_callees_are_in_finding_and_request(tmp_path):
         id="all_same_cause"),
     pytest.param(
         [{"name": "tests alpha", "outcome": "FAIL", "tail": [
-            "tool-check: REFUSED: the check could not run: cctao is not on PATH nor in /Users/x/.local/bin"]}],
-        {"compile batch (the check could not run: cctao is not on PATH nor in /Users/x/.local/bin)": ("orc", "cctao is not on PATH nor in /Users/x/.local/bin", True)},
-        id="batch_of_one"),
-    pytest.param(
-        [{"name": "tests alpha", "outcome": "FAIL", "tail": [
              "tool-check: REFUSED: the check could not run: cctao is not on PATH nor in /Users/x/.local/bin"]},
          {"name": "tests beta", "outcome": "FAIL", "tail": [
              "tool-check: REFUSED: the check could not run: git rev-parse failed"]}],

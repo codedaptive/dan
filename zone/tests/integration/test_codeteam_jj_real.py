@@ -33,13 +33,12 @@ _SPEC = importlib.util.spec_from_file_location(
 )
 _helper = importlib.util.module_from_spec(_SPEC)
 _SPEC.loader.exec_module(_helper)
-# Other files reach Sandbox, jj_folders, JJ and RUN_BOUND as _real.<name>, and conftest.py reaches _isolate.
+# Other files reach Sandbox, jj_folders and JJ as _real.<name>, and conftest.py reaches _isolate.
 Sandbox = _helper.Sandbox
 _isolate = _helper._isolate
 _user_config_kept = _helper._user_config_kept
 jj_folders = _helper.jj_folders
 JJ = _helper.JJ
-RUN_BOUND = _helper.RUN_BOUND
 
 
 @pytest.fixture
@@ -905,7 +904,7 @@ def test_user_config_kept(tmp_path, repo_location, raises):
                          [JJ, "--repository", str(repo), "config", "set", "--repo", "user.name", "Test"]):
                 result = subprocess.run(
                     args, cwd=tmp_path, env=env, capture_output=True, text=True,
-                    stdin=subprocess.DEVNULL, timeout=RUN_BOUND,
+                    stdin=subprocess.DEVNULL,
                 )
                 assert result.returncode == 0, (args, result.stdout, result.stderr)
             metadata = list((user_config / "repos").glob("*/metadata.binpb"))

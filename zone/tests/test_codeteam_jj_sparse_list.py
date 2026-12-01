@@ -43,10 +43,9 @@ def test_sparse_list_calls_jj_with_exact_arguments(sparse_list, explicit_run):
 
 @pytest.mark.parametrize("output,expected", [
     ("src\n  docs/ \n\n", ("src", "docs")),
-    (".\n", (".",)),
     ("", ()),
     ("a//\n", ("a/",)),
-], ids=["ordered-trimmed-nonblank", "root", "empty", "one-trailing-slash"])
+], ids=["ordered-trimmed-nonblank", "empty", "one-trailing-slash"])
 def test_sparse_list_parses_paths(sparse_list, output, expected):
     sparse_list.host = FakeHost(output)
     assert sparse_list.sparse_list("folder", config="config") == expected

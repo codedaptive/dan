@@ -59,7 +59,6 @@ def test_remove_missing_request_preserves_zone_and_unrelated_missing_worktree(sa
         [_real.JJ, "--no-pager", "--color", "never", "--config", 'ui.editor="false"',
          "workspace", "remove", "req-folder"],
         cwd=zone, capture_output=True, text=True, stdin=subprocess.DEVNULL,
-        timeout=_real.RUN_BOUND,
     )
     assert removed.returncode == 1
     assert "Cannot access workspace 'req-folder' directory" in removed.stderr

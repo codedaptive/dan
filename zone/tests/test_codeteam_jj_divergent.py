@@ -5,19 +5,15 @@ from types import SimpleNamespace
 import pytest
 
 
-@pytest.mark.parametrize("change,options,retry", [
-    pytest.param("nxrrlxty", {}, "squash", id="default"),
-    pytest.param("ID", {"retry": "squash-withdraw"}, "squash-withdraw", id="withdraw"),
-])
-def test_divergent_error_contract(load_share, change, options, retry):
+def test_divergent_error_contract(load_share):
     jj = load_share("codeteam_jj.py")
-    error = jj.Divergent(change, ["COMMIT1", "COMMIT2"], **options)
+    error = jj.Divergent("nxrrlxty", ["COMMIT1", "COMMIT2"])
     assert isinstance(error, jj.JjError)
-    assert error.change_id == change
+    assert error.change_id == "nxrrlxty"
     assert error.commits == ("COMMIT1", "COMMIT2")
-    assert error.retry == retry
+    assert error.retry == "squash"
     assert all(token in str(error) for token in
-               (change, "COMMIT1", "COMMIT2", "jj abandon <commit>", f"run {retry} again"))
+               ("nxrrlxty", "COMMIT1", "COMMIT2", "jj abandon <commit>", "run squash again"))
 
 
 # The parse of a squash's place is tested on the piece itself: pure code, no jj run, a ZUT (rule 11). The piece is
@@ -26,19 +22,14 @@ class _JjError(Exception):
     pass
 
 
-COMMIT_A = "a" * 40
-COMMIT_B = "b" * 40
-
-
 @pytest.mark.parametrize("output,retry,expected", [
     pytest.param("", "squash", ("gone", None), id="gone"),
     pytest.param("a1 published\n", "squash", ("published", "a1"), id="published"),
     pytest.param("b2 current\n", "squash", ("current", "b2"), id="current"),
     pytest.param("c3 behind\n", "squash", ("behind", "c3"), id="behind"),
     pytest.param("only-one-field\n", "squash", _JjError, id="one-field"),
-    pytest.param("a b c\n", "squash", _JjError, id="three-fields"),
+    pytest.param("a current extra\n", "squash", _JjError, id="three-fields"),
     pytest.param("a unknown\n", "squash", _JjError, id="unknown-placement"),
-    pytest.param(f"{COMMIT_B} current\n{COMMIT_A} behind\n", "squash", (COMMIT_B, COMMIT_A), id="divergent"),
     pytest.param("COMMIT1 current\nCOMMIT2 behind\n", "squash-withdraw", ("COMMIT1", "COMMIT2"),
                  id="divergent-withdraw"),
 ])

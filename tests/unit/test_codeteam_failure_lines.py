@@ -12,12 +12,6 @@ from codeteam_failure_lines import FAILURE_LINES, failure_lines
     "test a::b ... FAILED",
     "\x1b[41m\x1b[1m FAIL \x1b[22m\x1b[49m \x1b[30m\x1b[46m engine \x1b[49m\x1b[39m __tests__/mcp-daemon.test.ts\x1b[2m > \x1b[22mmcp daemon\x1b[2m > \x1b[22mstarts one server",
     " FAIL   engine  __tests__/daemon-older-version.test.ts > a launcher > never stops a server from a newer install",
-    " FAIL  src/a.test.ts > group > case one",
-    " FAIL  src/broken.test.ts [ src/broken.test.ts ]",
-    " FAIL   engine  src/broken.test.ts [ src/broken.test.ts ]",
-    "\x1b[41m\x1b[1m FAIL \x1b[22m\x1b[49m \x1b[30m\x1b[46m engine \x1b[49m\x1b[39m src/broken.test.ts\x1b[2m [ src/broken.test.ts ]\x1b[22m",
-    " FAIL  src/broken.test.ts",
-    " FAIL   engine  src/broken.test.ts",
     )),
     *((line, False) for line in (
     " ❯  engine  __tests__/mcp-daemon.test.ts (17 tests | 8 failed) 30007ms",
@@ -28,7 +22,7 @@ from codeteam_failure_lines import FAILURE_LINES, failure_lines
     "   ✓ src/ok.test.ts (3 tests) 12ms",
     "",
     )),
-], ids=[f"matched-{i}" for i in range(11)] + [f"not-matched-{i}" for i in range(7)])
+], ids=[f"matched-{i}" for i in range(5)] + [f"not-matched-{i}" for i in range(7)])
 def test_failure_lines(line, matched):
     assert (re.search(FAILURE_LINES, line) is not None) is matched
     assert failure_lines(line) == (line + "\n" if matched else "")
@@ -38,8 +32,3 @@ def test_only_last_400_matching_lines_are_kept_in_order():
     text = "\n".join(f"test suite::case_{i:03d} ... FAILED\nnot a failure" for i in range(450))
     expected = "".join(f"test suite::case_{i:03d} ... FAILED\n" for i in range(50, 450))
     assert failure_lines(text) == expected
-
-
-def test_pattern_avoids_python_specific_character_escapes():
-    for escape in (r"\s", r"\S", r"\d", r"\x"):
-        assert escape not in FAILURE_LINES

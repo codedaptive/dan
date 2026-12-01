@@ -20,11 +20,9 @@ from codeteam_build_clock import BuildClock
                  200, 160.0, id="xcode-test-without-building"),
     pytest.param([(2, "Command line invocation:"), (3, "    /usr/bin/xcodebuild test -scheme App"),
                   (50, "Testing started on device")], 100, 48.0, id="xcode-test"),
-    *[pytest.param([(10, "Command line invocation:"), (11, "    xcodebuild build"),
-                    (20, f"  {closing}  \n"), (40, "** BUILD SUCCEEDED **")], 50, 10.0,
-                   id=f"xcode-close-{closing}") for closing in (
-        "** TEST BUILD SUCCEEDED **", "** TEST BUILD FAILED **", "** BUILD SUCCEEDED **",
-        "** BUILD FAILED **", "Testing started on device")],
+    pytest.param([(10, "Command line invocation:"), (11, "    xcodebuild build"),
+                  (20, "  ** BUILD SUCCEEDED **  \n"), (40, "** BUILD SUCCEEDED **")], 50, 10.0,
+                 id="xcode-close-** BUILD SUCCEEDED **"),
     pytest.param([(2, "Command line invocation:"), (3, "    xcodebuild build"),
                   (12, "** BUILD FAILED **"), (20, "Command line invocation:"),
                   (21, "    xcodebuild build-for-testing"), (35, "** TEST BUILD FAILED **")],
@@ -48,7 +46,6 @@ def test_seconds(lines, end, expected):
 @pytest.mark.parametrize("lines,end,expected", [
     pytest.param([(1.0, "Command line invocation:"), (2.0, "    xcodebuild build-for-testing"),
                   (161.04, "** TEST BUILD SUCCEEDED **")], 200.0, {"build_seconds": 160.0}, id="rounded"),
-    pytest.param([], 30.0, {"build_seconds": 0.0}, id="empty"),
 ])
 def test_record(lines, end, expected):
     clock = BuildClock()

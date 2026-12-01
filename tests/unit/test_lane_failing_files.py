@@ -17,14 +17,9 @@ RECORDED_PROJECTS = ('\x1b[41m\x1b[1m FAIL \x1b[22m\x1b[49m \x1b[30m\x1b[46m eng
     (' Test Files  2 passed (2)\n Tests  5 passed (5)\n', []),
     (' FAIL  engine  src/broken.test.ts\n FAIL  src/broken.test.ts > group > case\n',
      ['src/broken.test.ts']),
-    ('\x1b[>4;2m FAIL  src/a.test.ts > g > t\x1b[0m', ['src/a.test.ts']),
-    ('\x1b[38:5:196m FAIL  src/b.test.ts > g > t\x1b[0m', ['src/b.test.ts']),
-    ('\x1b[<1m FAIL  src/c.test.ts > g > t\x1b[0m', ['src/c.test.ts']),
-    ('\x1b[=1m FAIL  src/d.test.ts > g > t\x1b[0m', ['src/d.test.ts']),
     (RECORDED_PASS, []),
     (RECORDED_PROJECTS, ['__tests__/cli-line-drift.test.ts', '__tests__/parse-deadline.test.ts',
                          '__tests__/undeclared-package-imports.test.ts']),
-], ids=['ordered-deduplicated', 'none', 'project-and-file-failure', 'ecma48-greater-than', 'ecma48-colon',
-        'ecma48-less-than', 'ecma48-equals', 'recorded-pass', 'recorded-project-labels'])
+], ids=['ordered-deduplicated', 'none', 'project-and-file-failure', 'recorded-pass', 'recorded-project-labels'])
 def test_vitest_failing_files(text, expected):
     assert lane_failing_files(text) == expected

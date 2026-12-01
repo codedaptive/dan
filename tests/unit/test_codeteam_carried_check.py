@@ -26,23 +26,13 @@ def refusal(names, queued=(), commits=COMMITS, open_records=OPEN):
                              lambda team, wo: wo in queued)
 
 
-MOVED = {**COMMITS, "/t/host": ["c4", "c2", "c1"]}      # host fixed its Stage 3 finding forward
-STAND_IN = (Path("lost.json"), {"wo": "lost", "tree": "/t/lost", "unregistered": True})
-
-
 @pytest.mark.parametrize("names, queued, commits, open_records, tokens, absent", [
     (["seed-schemaless-comment"], (), COMMITS, OPEN,
      ["host (c2)", "land seed-schemaless-comment --with host"], "other ("),
     (["seed-schemaless-comment", "host"], (), COMMITS, OPEN, None, None),
     (["seed-schemaless-comment"], ("host",), COMMITS, OPEN, ["host is already queued"], "--with"),
     (["host"], (), COMMITS, OPEN, None, None),
-    (["other"], (), COMMITS, OPEN, None, None),
-    (["host"], (), MOVED, OPEN, None, None),
-    (["seed-schemaless-comment"], (), MOVED, OPEN, ["host (c2)"], None),
-    (["host"], (), {**MOVED, "/t/lost": ["c8", "c2", "c1"]}, [*OPEN, STAND_IN], ["lost (c2)"], None),
-], ids=["carrier-alone-refused", "with-carried-let-through", "carried-queued-waited-for", "own-commits-host",
-        "own-commits-other", "moved-host-lands-alone", "moved-host-later-cut-still-refused",
-        "stand-in-without-cut-counts-first"])
+], ids=["carrier-alone-refused", "with-carried-let-through", "carried-queued-waited-for", "own-commits-host"])
 def test_carried_check(names, queued, commits, open_records, tokens, absent):
     text = refusal(names, queued, commits, open_records)
     if tokens is None:

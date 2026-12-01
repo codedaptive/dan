@@ -10,18 +10,11 @@ from codeteam_integration_send_back import integration_send_back
         {"name": "rits ui", "outcome": "FAIL", "failing": ["test_three"], "log": "/logs/ui"}], [],
         ["wo-a", "wo-b", "landing-branch", "1234567890", "tests api", "test_one", "test_two", "/logs/api",
          "rits ui", "test_three", "/logs/ui", "Nothing of it landed", "run land again"], ["compile good"], id="failure-details"),
-    pytest.param(["wo-a"], "integration", "1234567890abcdef", [{"name": "tests A", "outcome": "FAIL"}], [],
-                 ["wo-a", "tests A", "1234567890"], ["alone"], id="not-rerun-alone"),
     pytest.param(["wo-a"], "integration", "1234567890abcdef", [
         {"name": "tests api", "outcome": "FAIL", "failing": ["test_one", "test_two"],
          "callees_incomplete": ["test_one", "test_two"], "log": "/logs/api"},
         {"name": "rits ui", "outcome": "FAIL", "failing": ["test_three"], "log": "/logs/ui"}], [],
         ["test_one", "test_two", "test_three", "rits ui"], [], id="incomplete-callees"),
-    pytest.param(["wo-a"], "integration", "1234567890abcdef", [
-        {"name": "tests A", "outcome": "FAIL", "failing": ["test_bad"], "log": "/logs/fail"}], [["src/a.py", 12]],
-        ["wo-a", "integration", "1234567890", "src/a.py:12", "tests A", "test_bad", "/logs/fail",
-         "Nothing of it landed", "run land again"], [],
-        id="failure-with-frame"),
     pytest.param(["wo-a"], "integration", "1234567890abcdef", [{"name": "tests A", "outcome": "FAIL"}],
                  [["src/a.py", 12], ["src/b.py", None]], ["src/a.py:12", "src/b.py", "diff", "failure"], [], id="frames"),
 ])

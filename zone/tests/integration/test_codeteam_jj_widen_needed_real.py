@@ -22,9 +22,14 @@ pytestmark = [
     pytest.param("never", True, id="never-widened"),
     pytest.param("widened", False, id="widened-unchanged"),
     pytest.param("changed", True, id="widened-then-own-file-changed"),
+    pytest.param("edited", True, id="widened-then-own-file-edited"),
+    pytest.param("manifest-changed", True, id="widened-then-manifest-changed"),
     pytest.param("failed", True, id="widen-exits-nonzero"),
 ])
-def test_widen_needed_real_jj(jj_sandbox, state, expected):
+def test_widen_needed_real_jj(jj_sandbox, monkeypatch, state, expected):
+    manifest = jj_sandbox / "team.toml"
+    manifest.write_text('[land]\nhistory = "jj"\n')
+    monkeypatch.setenv("CODETEAM_MANIFEST", str(manifest))
     tree = jj_sandbox / "wo" / "shared" / "request-42"
     tree.mkdir(parents=True)
     if state != "plain":
@@ -43,21 +48,28 @@ def test_widen_needed_real_jj(jj_sandbox, state, expected):
         record.write_text(json.dumps({"bookmark": "zone/shared"}))
 
     widen_record = tree / ".jj" / "codeteam-widen.json"
-    if state in ("widened", "changed", "failed"):
-        manifest = str(jj_sandbox / "team.toml")
+    if state in ("widened", "changed", "edited", "manifest-changed", "failed"):
         calls = []
 
         def run(argv, **kwargs):
             calls.append(argv)
-            assert argv == [str(Path(codeteam_jj_widen_request.__file__).resolve().parent.parent
-                                / "bin" / "codeteam-land"), manifest, "folder-widen", "request-42",
-                            "--tree", str(tree)]
+            if "--check" in argv:
+                return SimpleNamespace(returncode=1, stdout="", stderr="")
             return SimpleNamespace(returncode=1 if state == "failed" else 0, stdout="", stderr="")
 
-        codeteam_jj_widen_request.jj_widen_request(tree, {"CODETEAM_MANIFEST": manifest}, run=run)
-        assert len(calls) == 1
+        codeteam_jj_widen_request.jj_widen_request(tree, {"CODETEAM_MANIFEST": str(manifest)}, run=run)
+        assert calls == [
+            [str(Path(codeteam_jj_widen_request.__file__).resolve().parent.parent / "bin" / "codeteam-land"),
+             str(manifest), "folder-widen", "request-42", "--tree", str(tree), "--check"],
+            [str(Path(codeteam_jj_widen_request.__file__).resolve().parent.parent / "bin" / "codeteam-land"),
+             str(manifest), "folder-widen", "request-42", "--tree", str(tree)],
+        ]
         if state == "changed":
             (tree / "new.txt").write_text("new\n")
+        if state == "edited":
+            (tree / "a.txt").write_text("a2\n")
+        if state == "manifest-changed":
+            manifest.write_text('[land]\nhistory = "jj"\nroot_files = ["new.txt"]\n')
 
     assert codeteam_jj.widen_needed(tree) is expected
     if state == "widened":

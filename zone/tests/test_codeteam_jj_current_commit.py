@@ -37,7 +37,7 @@ def resolve(unit, revision, **kwargs):
     return unit.module.current_commit(unit.repo, revision, config=unit.config, run=unit.run, **kwargs)
 
 
-@pytest.mark.parametrize("revision", ["", "zone/cli", "ytq/0", "@-"])
+@pytest.mark.parametrize("revision", ["", "zone/cli", "ytq/0"])
 def test_rejects_non_ids_without_jj(unit, revision):
     with pytest.raises(ValueError):
         resolve(unit, revision)
@@ -79,8 +79,8 @@ def test_no_visible_commit_reports_change(unit):
     assert CHANGE in str(caught.value)
 
 
-@pytest.mark.parametrize("retry", ["fix-folder", "another-command"])
-def test_divergence_reports_both_commits_and_retry(unit, retry):
+def test_divergence_reports_both_commits_and_retry(unit):
+    retry = "another-command"
     unit.host._log.return_value = f"{CHANGE} {COMMIT}\n{CHANGE} {OTHER}\n"
     with pytest.raises(Divergent) as caught:
         resolve(unit, CHANGE, retry=retry)

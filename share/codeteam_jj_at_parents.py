@@ -1,5 +1,6 @@
 """jj_at_parents: the parent commit IDs of a jj folder's @, or None when they cannot be read, for jj_seen_changes
-(zone-tool's clean check, which puts share/ on sys.path)."""
+(zone-tool's clean check, which puts share/ on sys.path) and for land's uncommitted check
+(bin/land_v55/uncommitted.py, its _partner_delta)."""
 
 from collections.abc import Mapping
 import subprocess

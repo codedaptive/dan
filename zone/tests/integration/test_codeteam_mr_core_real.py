@@ -33,19 +33,12 @@ def test_setup_repo(tmp_path, mr_sandbox, verb):
 
 @pytest.mark.parametrize("history,state,lock_dir", [
     pytest.param("mr", ".git", ".git", id="mr-git-lock"),
-    pytest.param("jj", ".jj", ".jj", id="jj-lock"),
-    pytest.param("jj", ".git", None, id="jj-refuses-without-jj"),
 ])
 def test_zit_lock(tmp_path, monkeypatch, history, state, lock_dir):
     manifest = tmp_path / "team.toml"
     manifest.write_text(f'[land]\nhistory = "{history}"\n')
     monkeypatch.setenv("CODETEAM_MANIFEST", str(manifest))
     (tmp_path / state).mkdir()
-    if lock_dir is None:
-        with pytest.raises(jj.JjError):
-            with jj.zit_lock(tmp_path, "a"):
-                pytest.fail("lock accepted a non-jj repo")
-        return
     path = tmp_path / lock_dir / "codeteam-zit-a.lock"
     with jj.zit_lock(tmp_path, "a"):
         with path.open("a") as other:

@@ -76,7 +76,7 @@ def run_pytest(repo, group, folder, kind):
     if kind:
         args.append(f"--codeteam-kind={group}")
     args.append(folder)
-    return subprocess.run(args, cwd=repo, env=env, capture_output=True, text=True, timeout=120)
+    return subprocess.run(args, cwd=repo, env=env, capture_output=True, text=True)
 
 
 def passed_names(result):

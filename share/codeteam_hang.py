@@ -1,5 +1,7 @@
 """Shared, conservative hang decisions for test process trees."""
 
+from __future__ import annotations
+
 from collections import defaultdict, deque
 from collections.abc import Mapping
 import ctypes

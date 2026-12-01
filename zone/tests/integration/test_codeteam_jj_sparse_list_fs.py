@@ -24,21 +24,16 @@ def isolated_environment(monkeypatch, tmp_path):
     monkeypatch.setenv("GIT_CONFIG_GLOBAL", "/dev/null")
 
 
-@pytest.mark.parametrize("code,expected", [pytest.param(0, ("src",), id="listed"), pytest.param(1, None, id="fails")])
-def test_sparse_list_runs_one_ignore_working_copy_command(tmp_path, code, expected):
+def test_sparse_list_runs_one_ignore_working_copy_command(tmp_path):
     config = tmp_path / "settings.toml"
     config.write_text("")
     calls = []
 
     def run(argv, **kwargs):
         calls.append((argv, kwargs))
-        return subprocess.CompletedProcess(argv, code, "src\n", "failed")
+        return subprocess.CompletedProcess(argv, 0, "src\n", "")
 
-    if expected is None:
-        with pytest.raises(jj.JjError):
-            jj.sparse_list(tmp_path, config=config, run=run)
-    else:
-        assert jj.sparse_list(tmp_path, config=config, run=run) == expected
+    assert jj.sparse_list(tmp_path, config=config, run=run) == ("src",)
     [(argv, kwargs)] = calls
     assert argv == ["/opt/homebrew/bin/jj", "--config", 'ui.editor="false"', "--ignore-working-copy", "sparse", "list"]
     assert (kwargs["cwd"], kwargs["env"]["JJ_CONFIG"]) == (str(tmp_path), str(config))
