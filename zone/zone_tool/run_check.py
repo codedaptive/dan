@@ -82,8 +82,8 @@ def _verdict(root, r):
 
 def run_check(root, d, tree_hash, g, target=None):
     """(ok, tail, shown) for DIR's check; reuse the latest clean result for the same tree, scope, command and
-    checker (checker_identity: the text and the programs it starts directly, by path, contents and committed repo
-    tree).
+    checker (checker_identity: the text and every file its words name, by path, contents and committed repo tree,
+    except output-redirect targets).
 
     ZONE_CHECK_CMD receives DIR's paths as arguments; unmatched root owns is clean without
     running it. The command's environment carries DIR, and GROUP: the caller's, else this run's group.

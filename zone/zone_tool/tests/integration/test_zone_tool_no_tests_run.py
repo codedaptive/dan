@@ -32,6 +32,16 @@ NOISE = 'i=0; while [ "$i" -lt 100 ]; do echo noise; i=$((i+1)); done'
     pytest.param({}, None, ["sh", "-c", f'echo "test-one: x: no tests"; {NOISE}'], "NO TESTS", 0, "",
                  id="empty-detection-reads-full-log-not-tail"),
     pytest.param({}, None, ["sh", "-c", 'echo "test-one: x: no tests"; exit 7'], "FAIL", 7, "", id="nonzero-exit-stays-failure"),
+    # Shared's run_planned is outside this worktree, so feed its documented leg output through sh.
+    pytest.param({}, None, ["sh", "-c", 'echo "test-one: run tests/test_a.py"; '
+                 'echo "FAIL tests/test_a.py (exit 5, ran no test, 0.2 s)"; '
+                 'echo "test-one: 0 legs ok, 1 failed: tests/test_a.py"; exit 2'],
+                 "FAIL", 1, "zone-test: FAIL: ran no test: tests/test_a.py", id="ran-no-test-file-leg"),
+    pytest.param({}, None, ["sh", "-c", 'echo "test-one: run tests/test_a.py tests/test_b.py"; '
+                 'echo "FAIL tests/test_a.py (exit 5, ran no test, 0.2 s)"; '
+                 'echo "FAIL tests/test_b.py (exit 1, 0.3 s)"; '
+                 'echo "test-one: 1 legs ok, 2 failed: tests/test_a.py tests/test_b.py"; exit 2'],
+                 "FAIL", 2, "", id="ran-no-test-with-real-failure"),
     pytest.param({"crates/cli/.gitkeep": ""}, "crates/cli",
                  ["sh", "-c", 'echo "test-one: no crate manifest at crates/cli/Cargo.toml"; exit 2'],
                  "NO TESTS", 0, "", id="placeholder-only-folder"),
@@ -53,6 +63,36 @@ def test_record_result(cli_repo, files, scope, command, result, code, message):
     assert message in run.stdout
     record = json.loads(next(repo.glob(".test-record-*.json")).read_text())
     assert (record["result"], record["exit"]) == (result, code)
+    if "ran no test" in " ".join(command):
+        if code == 1:
+            assert record["reason"] == "ran no test: tests/test_a.py"
+        else:
+            assert "zone-test: FAIL: ran no test" not in run.stdout
+            assert record["reason"] is None
+
+
+@pytest.mark.parametrize("variables,output,result,code", [
+    pytest.param({}, "test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 3 filtered out; finished in 0.00s",
+                 "FAIL", 1, id="filtered-unselected"),
+    pytest.param({"CODETEAM_RIT_SELECTOR": "rit_"},
+                 "test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 3 filtered out; finished in 0.00s",
+                 "NO TESTS", 0, id="filtered-rit"),
+    pytest.param({}, "test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+                 "NO TESTS", 0, id="unfiltered-unselected"),
+])
+def test_cargo_filtered_zero_record(cli_repo, variables, output, result, code):
+    repo, env, tool, _ = cli_repo
+    env.update(variables)
+    env["ZONE_PYTHON"] = sys.executable
+    run = tool("test", "--key", "k", "--", "sh", "-c", f'echo "{output}"')
+    record = json.loads(next(repo.glob(".test-record-*.json")).read_text())
+    assert (record["result"], record["exit"]) == (result, code)
+    assert run.returncode == code, run.stdout + run.stderr
+    if result == "FAIL":
+        assert "no test" in record["reason"]
+        assert "filtered out" in record["reason"]
+        assert "3" in record["reason"]
+        assert any(line.startswith("zone-test: FAIL: ") for line in run.stdout.splitlines())
 
 
 @pytest.mark.parametrize("variables,command,expected", [

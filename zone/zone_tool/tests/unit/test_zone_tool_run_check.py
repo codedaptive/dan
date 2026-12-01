@@ -1,11 +1,44 @@
-"""The process invocation used by a scoped check, and the could-not-run values it and guard_run return."""
+"""The process invocation used by a scoped check, could-not-run values, and checker identity's candidate words."""
 import subprocess
 
 import pytest
 
 from zone_tool.check_could_not_run import CHECK_COULD_NOT_RUN
+from zone_tool.checker_identity import _words
 from zone_tool.could_not_run_refusal import CouldNotRunRefusal
 from zone_tool.run_check import run_check
+
+
+@pytest.mark.parametrize("text, includes, excludes", [
+    pytest.param("case x in (a) cmd_a;; esac", ["cmd_a"], [], id="case-pattern"),
+    pytest.param("f() { cmd_fn; }", ["cmd_fn"], [], id="function-body"),
+    pytest.param("echo $(a)>f; case x in b) cmd_b;; esac", ["a", "cmd_b"], ["f"], id="subst-then-case"),
+    pytest.param("x=${a#b} cmd_after", ["cmd_after"], [], id="hash-in-word"),
+    pytest.param("p >out 2>err &>both >>app >|clob 2>&1 cmd_z", ["cmd_z"],
+                 ["out", "err", "both", "app", "clob"], id="redirect-targets"),
+    pytest.param("tee >(cmd_ps) <in", ["cmd_ps", "in"], [], id="process-subst"),
+    pytest.param("CC=bin/cc make", ["bin/cc", "make"], [], id="assignment-value"),
+    pytest.param("a \\\nb", ["a", "b"], [], id="continuation"),
+    pytest.param("# note \\\ncmd_real", ["cmd_real"], [], id="comment-ends-at-newline"),
+    pytest.param("cmd\\\\\ncmd_real", ["cmd_real"], [], id="escaped-backslash-then-newline"),
+    pytest.param("a\\\n#x ; cmd_real", ["cmd_real"], [], id="hash-after-continuation"),
+    pytest.param("for f in a; do cmd_do; done", ["cmd_do"], [], id="for-do"),
+    pytest.param("if cmd_if; then cmd_then; fi", ["cmd_if", "cmd_then"], [], id="if-then"),
+    pytest.param("! cmd_neg", ["cmd_neg"], [], id="bang"),
+    pytest.param("time cmd_time", ["cmd_time"], [], id="time"),
+    pytest.param("python3 bin/tool.py", ["python3", "bin/tool.py"], [], id="interpreted-script"),
+    pytest.param("# don't\nmake&&cmd_y", ["cmd_y"], [], id="quote-in-comment"),
+    pytest.param("# don't\nmake&&cmd_y\n# it's", ["make", "cmd_y"], [], id="quotes-across-comments"),
+    pytest.param("# don't\nmake \\\ncmd_z", ["make", "cmd_z"], [], id="continuation-after-comment"),
+    pytest.param("./bin/cmd\\\n-check.sh", ["./bin/cmd-check.sh"], ["./bin/cmd"], id="continuation-inside-word"),
+    pytest.param('echo "x\ny" ; cmd_real "z\nw"', ["cmd_real"], [], id="multi-line-quote"),
+    pytest.param('echo "a\n# b" ; cmd_real', ["cmd_real"], [], id="hash-in-open-quote"),
+    pytest.param('echo "a # b" cmd_q', ["cmd_q"], [], id="hash-in-quote"),
+])
+def test_words(text, includes, excludes):
+    words = _words(text)
+    assert all(word in words for word in includes)
+    assert all(word not in words for word in excludes)
 
 
 @pytest.mark.parametrize("holds", [

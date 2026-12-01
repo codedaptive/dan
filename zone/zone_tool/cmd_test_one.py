@@ -1,4 +1,6 @@
-"""zone-tool test-one <DIR>: run the tests in one folder or file, from the repo root (on a ccjin team, its checks)."""
+"""zone-tool test-one <DIR>: run the tests in one folder or file, from the repo root (on a ccjin team, its checks).
+
+Over 150 lines: cmd_test_one's docstring is test-one's whole contract, which zone/docs/INTERFACE.md mirrors."""
 import os
 import sys
 
@@ -30,9 +32,9 @@ def cmd_test_one(args):
     """zone-tool test-one <DIR>: run the tests in one folder or file, from the repo root.
 
     A folder runs pytest once over it when it holds test_*.py or *_test.py anywhere below
-    (dot folders, __pycache__, node_modules, cargo-target and .build are not searched;
-    pytest's exit 5, no tests collected, or exit 0 with a summary counting only skipped tests, is not a failure), then each *.sh, sorted, in the
-    folder itself when it is named tests, else in <folder>/tests/, each as `bash <file>`.
+    (dot folders, __pycache__, node_modules, cargo-target and .build are not searched; pytest's exit 5, no tests
+    collected, or exit 0 with a summary counting only skipped tests, is not a failure), then each *.sh, sorted, in the folder
+    itself when it is named tests, else in <folder>/tests/, each as `bash <file>`.
     tests/unit, tests/integration and tests/validation (REPO_TEST_FOLDERS), as a folder or inside
     one, and the same kind folders in the folder's own tests folder (zone/tests/integration for
     DIR=zone; D501), also run each script directly in them as the landing tool does: a .py that is not a pytest
@@ -81,13 +83,17 @@ def cmd_test_one(args):
     The pytest files planned (a .py given as DIR or owned) run as one pytest process per folder's files, at that folder's
     first file's place, with --continue-on-collection-errors when a process has two or more files; a file whose basename
     is already in its folder's batch runs alone; a folder, script or .sh is a process of its own. Each
-    that counts ends with one ok or FAIL line carrying its wall seconds (a pytest run that ran no test prints neither).
+    that counts ends with one ok or FAIL line carrying its wall seconds. A pytest run that ran no test prints
+    neither, except a planned file leg a -k or -m filter deselected to none: `FAIL <files> (exit <rc>, ran no test,
+    <s> s)`, counted as failed. Tests of another group (kinds plugin, CODETEAM_RIT_SELECTOR) and all-skipped files
+    stay no tests.
     The "skipped N test file(s) in <folder>" line covers every skipped planned test file there of one group: pytest
     files, scripts and .sh files alike.
     Every pytest command carries --durations=0 --durations-min=0 --rootdir=. (DURATIONS): its record gives seconds per
     file, and its nodeids are repo-relative.
-    Exit 1 if any test failed, else 0. The paths, the children's command and environment, and the run and its
-    report are share/codeteam_dir_paths.py, codeteam_child_command.py and codeteam_run_planned.py (D526).
+    Exit 1 if any leg failed otherwise, else 6 when such a file leg ran no test (make turns it into 2; zone-tool
+    test records FAIL, exit 1, reason "ran no test"), else 0. The paths, the children's command and environment, and
+    the run and its report are share/codeteam_dir_paths.py, codeteam_child_command.py and codeteam_run_planned.py (D526).
     The children run with their own TMPDIR, a fresh folder under the caller's (the system's when the caller's names
     no existing folder), removed when the run ends, so side-by-side runs never share pytest's basetemp. Only here, not
     in `zone-tool test`, so a build run outside test-one keeps the caller's TMPDIR: SwiftPM's build-folder locks live

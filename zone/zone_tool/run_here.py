@@ -16,8 +16,15 @@ from zone_tool.update_job import update_job
 
 TICKET = "CODETEAM_BUILDQ_TICKET"
 _ZONE = Path(__file__).resolve().parent.parent
+# bin goes last on sys.path, in this process and the child alike, so buildq imports without shadowing zone_tool or the
+# stdlib.
+sys.path.append(str(_ZONE.parent / "bin"))
+from buildq.exit_fields import exit_fields  # noqa: E402
+
+_NO_EXIT = "no exit code was collected"
 # The child's first lines: the zone and share folders go on sys.path (argv 1 and 2) as bin/zone-tool puts them, not
-# on PYTHONPATH, which cmd_test's own child would inherit and so see an environment a runner's run does not.
+# on PYTHONPATH, which cmd_test's own child would inherit and so see an environment a runner's run does not; this
+# module then adds bin itself.
 _BOOT = ("import runpy, sys; sys.path[0:0] = sys.argv[1:3]; sys.argv = ['zone_tool.run_here', *sys.argv[3:]]; "
          "runpy.run_module('zone_tool.run_here', run_name='__main__')")
 
@@ -30,7 +37,8 @@ def run_here(q, ticket, why, test_args):
     and settles the job done (_settle) itself. Its environment has CODETEAM_BUILDQ_TICKET set to the ticket, as the
     runner sets it for the jobs it starts, so a `zone-tool job submit` inside the test runs in place instead of
     waiting on this job's own claim; this process's environment is not changed. This process waits for the child
-    and settles the job with the child's exit code only if it is still running (the child died before settling);
+    and settles the job with the child's exit code only if it is still running (the child died before settling; a
+    killed child's exit is minus the signal number, with its killed-by reason);
     then print_done shows the caller what a queued job's wait shows: the log, the queued/ran line (left out for a
     job answered from a record, since nothing ran) and the summary. A child that cannot start (an OSError from
     _spawn; one from the wait is not caught, so the test never runs twice) leaves the test to run in this process
@@ -52,7 +60,7 @@ def run_here(q, ticket, why, test_args):
         job = read_job(q, ticket)
         if job is None or job["state"] == "running":
             job = _settle(q, ticket, rc)
-    print_done(q, job or {"ticket": ticket, "exit": rc, "record": None})
+    print_done(q, job or {"ticket": ticket, "record": None, **exit_fields(rc, _NO_EXIT)})
     return rc
 
 
@@ -99,9 +107,9 @@ def _settle(q, ticket, rc):
     """Mark the job done. When the test answered from an existing record (the job log says so, see log_answered)
     and that record says PASS or FAIL, the job settles as the runner's finish_run settles an answered job: the
     record's result and exit, flagged answered; this comes first, since a restamped record is fresh but still answered.
-    Otherwise the exit is rc, with the record's result only when this run wrote the record (its mtime is newer
-    than the claim's record_mtime). A record it cannot read leaves the result out, never the settle. The updated
-    job, or None."""
+    Otherwise the exit is rc (a kill by signal N is -N, with its killed-by reason in exit_reason), with the record's
+    result only when this run wrote the record (its mtime is newer than the claim's record_mtime). A record it cannot
+    read leaves the result out, never the settle. The updated job, or None."""
     job = read_job(q, ticket) or {}
     path = job.get("record")
     record, fresh = {}, False
@@ -111,9 +119,9 @@ def _settle(q, ticket, rc):
             fresh = os.path.getmtime(path) > (job.get("record_mtime") or -math.inf)
     if not isinstance(record, dict):
         record, fresh = {}, False
-    changes = {"exit": rc}
+    changes = exit_fields(rc, _NO_EXIT)
     if record.get("result") in ("PASS", "FAIL") and log_answered(q / f"{ticket}.log"):
-        changes = {"exit": record.get("exit", rc), "result": record["result"], "answered": True}
+        changes = {**exit_fields(record.get("exit", rc), _NO_EXIT), "result": record["result"], "answered": True}
     elif fresh:
         changes["result"] = record.get("result")
     return update_job(q, ticket, state="done", finished=time.time(), **changes)

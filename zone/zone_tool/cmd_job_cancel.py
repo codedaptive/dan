@@ -11,8 +11,8 @@ from zone_tool.update_job import update_job
 def cmd_job_cancel(args):
     """zone-tool job cancel <ticket>... | --worktree [PATH]: take queued jobs out of the queue (a running one is left
     to finish). --worktree: every queued job of this worktree (or PATH). Each cancelled job is marked broken,
-    reason "cancelled", so a `job wait` on it returns 3. Bob, 2026-11-04: a lane that queued a batch by mistake
-    had no way to withdraw it."""
+    reason "cancelled", with exit "unknown" and exit_reason "cancelled", so a `job wait` on it returns 3. Bob,
+    2026-11-04: a lane that queued a batch by mistake had no way to withdraw it."""
     q = queue_dir()
     if args[:1] == ["--worktree"]:
         wt = str(Path(args[1]).resolve()) if len(args) > 1 else str(top())
@@ -23,6 +23,7 @@ def cmd_job_cancel(args):
         print("nothing queued to cancel")
         return 0
     for t in tickets:
-        done = update_job(q, t, when="queued", state="broken", reason="cancelled", finished=time.time())
+        done = update_job(q, t, when="queued", state="broken", reason="cancelled", exit="unknown",
+                          exit_reason="cancelled", finished=time.time())
         print(f"{t}: {'cancelled' if done else 'not queued (running, finished or unknown); left as it is'}")
     return 0

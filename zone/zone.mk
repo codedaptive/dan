@@ -117,14 +117,13 @@ ZONE_ROOT_MAKEFILE := $(wildcard $(ZONE_ROOT)/GNUmakefile $(ZONE_ROOT)/makefile 
 # `CODETEAM_TEST_GROUP=<kind> make zone-test-one DIR=<file>` makes: the job gets CODETEAM_TEST_GROUP=<kind> and the
 # key's group words are test-group=<kind> alone (none for unit; a GROUP's group= word is left out). zone-tool test-one's group then decides the rest, so the file runs as its kind
 # instead of running no tests. A script (a .sh, or a .py not named test_*.py or *_test.py) directly in a tests/<kind>
-# folder is left as it is: it already runs in any group
-# (_test_one_plan), and its key stays byte for byte. An absolute DIR under ZONE_ROOT is read relative to it. A
+# folder is kinded the same way: zone-tool's _test_one_plan runs it whatever the group, and the kind sets the group its
+# gates read. An absolute DIR under ZONE_ROOT is read relative to it. A
 # CODETEAM_TEST_GROUP given on make's command line would reach the job's nested make through MAKEFLAGS and win there,
 # so such a run is refused (exit 2, nothing submitted) with the environment spelling to use instead.
 ZONE_TEST_DIR_REL = $(patsubst $(ZONE_ROOT)/%,%,$(DIR))
 ZONE_TEST_RUN_GROUP = $(or $(strip $(CODETEAM_TEST_GROUP)),$(strip $(GROUP)),unit)
-ZONE_TEST_REPO_SCRIPT = $(and $(or $(filter %.sh,$(ZONE_TEST_DIR_REL)),$(filter-out test_%.py %_test.py,$(filter %.py,$(notdir $(ZONE_TEST_DIR_REL))))),$(filter $(foreach k,unit integration validation,tests/$(k)/ %/tests/$(k)/),$(dir $(ZONE_TEST_DIR_REL))))
-ZONE_TEST_FILE_KIND = $(if $(and $(ZONE_TEST_KINDS_WORD),$(if $(ZONE_ROOT_MAKEFILE),,1),$(filter %.py %.sh,$(ZONE_TEST_DIR_REL)),$(if $(ZONE_TEST_REPO_SCRIPT),,1),$(wildcard $(ZONE_ROOT)/$(ZONE_TEST_DIR_REL)),$(if $(wildcard $(ZONE_ROOT)/$(ZONE_TEST_DIR_REL)/.),,1)),$(filter-out $(ZONE_TEST_RUN_GROUP),$(lastword $(filter unit integration validation,$(subst /, ,$(dir $(ZONE_TEST_DIR_REL)))))))
+ZONE_TEST_FILE_KIND = $(if $(and $(ZONE_TEST_KINDS_WORD),$(if $(ZONE_ROOT_MAKEFILE),,1),$(filter %.py %.sh,$(ZONE_TEST_DIR_REL)),$(wildcard $(ZONE_ROOT)/$(ZONE_TEST_DIR_REL)),$(if $(wildcard $(ZONE_ROOT)/$(ZONE_TEST_DIR_REL)/.),,1)),$(filter-out $(ZONE_TEST_RUN_GROUP),$(lastword $(filter unit integration validation,$(subst /, ,$(dir $(ZONE_TEST_DIR_REL)))))))
 ZONE_TEST_GROUP_KEY = $(if $(ZONE_TEST_FILE_KIND),$(if $(filter-out unit,$(ZONE_TEST_FILE_KIND)), test-group=$(ZONE_TEST_FILE_KIND)),$(if $(filter-out unit,$(GROUP)), group=$(GROUP))$(if $(filter-out unit,$(CODETEAM_TEST_GROUP)), test-group=$(CODETEAM_TEST_GROUP)))
 # Unset, empty or whitespace-only values add nothing, keeping the key byte for byte. Labels distinguish pytest terms
 # from the unlabelled SWIFT/CARGO terms. Accepted limits: a value containing a label word can

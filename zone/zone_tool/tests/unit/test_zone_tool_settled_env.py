@@ -34,6 +34,8 @@ def test_cancel_queued_job_writes_empty_env(zt, tmp_path, monkeypatch, capsys):
     saved = read(tmp_path)
     assert saved["state"] == "broken"
     assert saved["reason"] == "cancelled"
+    assert saved.get("exit") == "unknown"
+    assert saved.get("exit_reason") == "cancelled"
     assert saved["env"] == {}
 
 
