@@ -19,7 +19,7 @@ if not name:
 # Branch flow v5 (Bob, 2026-11-06): a team whose manifest has [land] enabled = true cuts every work order tree
 # from integration's tip with codeteam-land, never from the session's own tree. Before the git checks: a v5
 # coordinator works in its zone folder, which is not a checkout.
-manifest = os.environ.get("CODETEAM_MANIFEST", "")
+manifest = os.path.expanduser(os.environ.get("CODETEAM_MANIFEST", ""))
 if manifest and os.path.exists(manifest):
     import tomllib
     try:

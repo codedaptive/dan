@@ -34,7 +34,7 @@ def read_request_record(record: Path, root: Path) -> tuple[str | None, str | Non
         return None, f"its `bookmark` ({bookmark!r}) is not a bookmark name"
     # A NUL in `tree` makes realpath raise ValueError; it is answered here as a tree that is not this folder.
     try:
-        here = isinstance(tree, str) and Path(os.path.realpath(tree)) == root
+        here = isinstance(tree, str) and Path(os.path.realpath(os.path.expanduser(tree))) == root
     except ValueError:
         here = False
     if not here:
