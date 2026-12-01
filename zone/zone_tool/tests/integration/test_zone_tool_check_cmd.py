@@ -1,4 +1,5 @@
-"""Type-check scope and cache behavior through the zone-tool check command."""
+"""Type-check scope and cache behavior through the zone-tool check command, and checker_identity on file contents and
+an unreadable file (called directly)."""
 import json
 import os
 import shlex
@@ -7,8 +8,32 @@ import subprocess
 import pytest
 
 from zone_tool.check_could_not_run import CHECK_COULD_NOT_RUN
+from zone_tool.checker_identity import checker_identity
 from zone_tool.guard_run import guard_run
 from zone_tool.run_check import run_check
+
+
+@pytest.mark.skipif(os.geteuid() == 0, reason="root can read mode-000 files")
+def test_checker_identity_unreadable_file(tmp_path):
+    secret = tmp_path / "secret"
+    secret.write_text("secret contents")
+    readable = checker_identity(tmp_path, "cat secret")
+    st = secret.stat()
+    secret.write_text("public contents")  # the same length, and the mtime is put back: only the bytes differ
+    os.utime(secret, ns=(st.st_atime_ns, st.st_mtime_ns))
+    rewritten = checker_identity(tmp_path, "cat secret")
+    assert rewritten != readable
+    secret.chmod(0o000)
+    try:
+        unreadable = checker_identity(tmp_path, "cat secret")
+        secret.unlink()
+        deleted = checker_identity(tmp_path, "cat secret")
+        assert len(unreadable) == 64 and all(c in "0123456789abcdef" for c in unreadable)
+        assert unreadable != deleted
+        assert unreadable != readable
+    finally:
+        if secret.exists():
+            secret.chmod(0o600)
 
 
 @pytest.mark.parametrize("steps,expected_codes,expected_runs", [

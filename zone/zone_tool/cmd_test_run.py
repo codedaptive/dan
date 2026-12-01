@@ -19,6 +19,7 @@ from lane_ran_no_tests import lane_ran_no_tests
 from zone_tool._file_seconds import DURATION_LINE, DURATIONS_HEADER
 from zone_tool._test_options import _test_options
 from zone_tool.answer_from_record import answer_from_record
+from zone_tool.cargo_filtered_none import cargo_filtered_none
 from zone_tool.ccjin_zone_run import ccjin_zone_test
 from zone_tool.commit_state import commit_state
 from zone_tool.git_dir import git_dir
@@ -30,6 +31,7 @@ from zone_tool.kill_tree import kill_tree
 from zone_tool.load_span import LoadSpan
 from zone_tool.now import now
 from zone_tool.placeholder_only import placeholder_only
+from zone_tool.ran_no_test import ran_no_test
 from zone_tool.record_hit import record_hit
 from zone_tool.record_path import record_path
 from zone_tool.run_group import test_group
@@ -86,9 +88,13 @@ def cmd_test(args):
                HUNG: no output and tree CPU below the threshold over a whole window. There is
                no absolute runtime limit. A nonzero run matching an OUT_OF_SPACE, package-resolution or build-database phrase is BROKEN unless
                it is HUNG; neither HUNG nor BROKEN answers --cached or --single.
-               Any other run is FAIL when it exits nonzero; else FAIL with exit 1 when its group is integration
+               Any other nonzero run whose test-one output holds 'ran no test' legs and no other failed test-one leg
+               (ran_no_test) is FAIL with exit 1 and that reason; any other nonzero run is FAIL with its own exit. A run that exits
+               0 is FAIL with exit 1 when its group is integration
                or validation, its --scope DIR's Package.swift (the worktree's own when no package lies between) declares a test target of that group and its whole
-               output counts no test (group_ran_none); else NO TESTS when its whole output says no test
+               output counts no test (group_ran_none); in any group, FAIL with exit 1 when its whole output
+               shows no test ran and its cargo test-result lines filtered out more than 0 tests
+               (cargo_filtered_none), unless CODETEAM_RIT_SELECTOR is set to a non-blank value; else NO TESTS when its whole output says no test
                ran (lane_ran_no_tests), else PASS. A --scope DIR that placeholder_only accepts is NO TESTS
                without running the command: `test-one: DIR: no tests` goes to stdout and the log. NO TESTS
                keeps exit 0 and answers neither --cached nor --single, so it runs again.
@@ -211,14 +217,22 @@ def cmd_test(args):
             label, excerpt = out_of_space
             print(f"zone-test: BROKEN ({label}): {excerpt}", flush=True)
             return rc, "BROKEN", f"{label}: {excerpt}"
+        # The whole log, not the 80-line tail: test-one's "no tests" and leg lines can sit above a long build's output.
+        lines = log_path.read_text(errors="replace").splitlines()
+        # Exit 1, not 0 or run_planned's own: the run's exit is what a landing's step reads (bin/land_v55/core/landing/step_outcome.py).
+        if rc != 0 and (no_test := ran_no_test(lines)):
+            print(f"zone-test: FAIL: {no_test}", flush=True)
+            return 1, "FAIL", no_test
         if rc != 0:
             return rc, "FAIL", None
-        # The whole log, not the 80-line tail: test-one's "no tests" line can sit above a long build's output.
-        lines = log_path.read_text(errors="replace").splitlines()
-        # Exit 1, not 0: the run's exit is what a landing's step reads (bin/land_v55/zit_passes.py).
+        # Exit 1, not 0, for the same reason.
         if ran_none := group_ran_none(root, scope_arg, group, lines):
             print(f"zone-test: FAIL: {ran_none}", flush=True)
             return 1, "FAIL", ran_none
+        # Exit 1, not 0, for the same reason.
+        if filtered := cargo_filtered_none(lines, os.environ):
+            print(f"zone-test: FAIL: {filtered}", flush=True)
+            return 1, "FAIL", filtered
         return rc, "NO TESTS" if lane_ran_no_tests(lines) else "PASS", None
 
     rc, result, reason = run_result()

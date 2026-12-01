@@ -24,10 +24,10 @@ from zone_tool.whole_rerun_clears import whole_rerun_clears
 #      arguments; for a root DIR, the CODETEAM_OWNS matches (none matched: skipped, counted clean; owns empty: no
 #      arguments). `make check` gets DIR in its environment. ZONE_CHECK=0, or neither a check target nor
 #      ZONE_CHECK_CMD, means no gate. One result is kept per scope (DIR, plus CODETEAM_OWNS at the root and a group
-#      other than unit) for the current tree hash, check command and checker (the check text and the programs it
-#      starts directly); only a clean result is reused. A key with no DIR checks the lane's zone (D354). A check that
-#      exits 5 could not run: that is not a failure of the code, no check result is kept, and the run is refused
-#      (exit 7) with the check's verdict lines, to be submitted again once the check can run.
+#      other than unit) for the current tree hash, check command and checker (the check text and every file its
+#      words name, except output-redirect targets); only a clean result is reused. A key with no DIR checks the lane's
+#      zone (D354). A check that exits 5 could not run: that is not a failure of the code, no check result is kept, and
+#      the run is refused (exit 7) with the check's verdict lines, to be submitted again once the check can run.
 #   2. after a whole-zone FAIL whose failure lines (test-one's FAIL, pytest's FAILED and ERROR, read from the run's
 #      whole log and its last lines) or failing_files name an existing path under DIR, the next whole run of that
 #      DIR waits for a pass in the same groups of any filtered run of DIR or of one of those named paths, a whole

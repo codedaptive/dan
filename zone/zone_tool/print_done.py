@@ -26,7 +26,8 @@ def print_done(q, job):
     A job that ran and whose record holds a numeric build_seconds gets `, build B s` inside the parentheses (R-26,
     D585); a record that is missing, unreadable or without the number leaves the line as it was. The build part sits
     inside the parentheses because JOB_RAN (share/codeteam_ran.py) and QUEUED (bin/codeteam-land) read
-    `[^)\\n]+` after "job ", so both still parse the line."""
+    `[^)\\n]+` after "job ", so both still parse the line. A non-null exit_reason follows the exit code inside the
+    parentheses, `(exit -9, killed by SIGKILL)`, where the SUMMARY pattern (share/codeteam_record_paths.py) reads it."""
     with contextlib.suppress(FileNotFoundError):
         log = (q / f"{job['ticket']}.log").read_text(errors="replace")
         sys.stdout.write(log if log.endswith("\n") or not log else log + "\n")
@@ -38,4 +39,6 @@ def print_done(q, job):
               f"(job {job['ticket']}{built})")
     code = job.get("exit")
     source = "answered from record" if job.get("answered") else "record"
-    print(f"zone-test: {job.get('result') or ('PASS' if code == 0 else 'FAIL')} (exit {code}); {source} {job['record']}")
+    why = f", {job['exit_reason']}" if job.get("exit_reason") is not None else ""
+    print(f"zone-test: {job.get('result') or ('PASS' if code == 0 else 'FAIL')} (exit {code}{why}); "
+          f"{source} {job['record']}")

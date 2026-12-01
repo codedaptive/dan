@@ -25,8 +25,7 @@ def start_runner(q: Path, agents: "Path | None" = None) -> "str | None":
     argv = [launch or "/bin/launchctl", "kickstart"] + ([f"gui/{os.getuid()}/{label}"] if label else [])
     try:
         r = subprocess.run(argv, capture_output=True, text=True, input="", cwd="/", start_new_session=True,
-                           env=dict(os.environ, CODETEAM_QUEUE_DIR=str(q),
-                                    CODETEAM_BUILDQ_LOG=str(q.parent / "buildq.log")))
+                           env=dict(os.environ, CODETEAM_QUEUE_DIR=str(q)))
     except OSError as e:
         return f"cannot start the runner: {e}"
     out = (r.stderr or r.stdout or "").strip()

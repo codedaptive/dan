@@ -53,7 +53,6 @@ def test_launch_installed_job(launch, monkeypatch, root, tmp_path, plists, overr
         args, kwargs = launch.calls[0]
         assert args == argv
         assert kwargs["env"]["CODETEAM_QUEUE_DIR"] == str(q)
-        assert kwargs["env"]["CODETEAM_BUILDQ_LOG"] == str(q.parent / "buildq.log")
         assert kwargs["cwd"] == "/"
     if tokens is None:
         assert reason is None

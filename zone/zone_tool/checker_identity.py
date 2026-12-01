@@ -1,93 +1,132 @@
-"""checker_identity: a digest of a check's shell text and of the programs that text starts directly (the first word of
-each simple command), so a changed one re-runs the check. A program another program starts, or an import from outside
-the program's repo, is not in the digest."""
+"""checker_identity: a digest of a check's shell text and of every file its words name (path, contents and the
+committed tree of the file's repo), except output-redirect targets, so a changed checker re-runs the check. Every word
+is a candidate, not only a command's first word: a file named by mistake costs a rerun, a file missed would reuse a
+stale clean result. Not covered: a program reached only through a variable at run time or a path relative to a `cd`,
+imports from outside a file's repo, uncommitted edits to imported modules, a program a named file starts, a
+module run with -m, a toolchain behind a proxy (rustup's cargo) beyond the cross check's `rustc -vV`, a quoted
+path with a space in a text shlex cannot split, a glob or `~` word (joined to root literally, never expanded), and a
+heredoc body holding a quote (its quote characters are read as quotes)."""
 import hashlib
 import os
+import re
 import shlex
 import shutil
 import subprocess
 from pathlib import Path
 
-# Shell operators that end one simple command and start the next.
-_SEPARATORS = set("&|;()")
+# Every character shlex's punctuation_chars gathers into an operator token.
+_OPERATOR_CHARS = frozenset("();<>|&")
+# The fallback split: whitespace, the operator characters and a backtick separate words.
+_FALLBACK_SPLIT = re.compile(r"[\s();<>|&`]+")
+# One piece of shell text: an escape, a quoted span (to the text's end if unclosed), a run free of quotes, escapes and
+# #, or one other character.
+_PIECE = re.compile(r"""\\.|'[^']*'?|"(?:\\.|[^"\\])*"?|[^\\'"#]+|.""", re.S)
+# A # after one of these starts a word, so it starts a comment.
+_WORD_BREAK = frozenset(" \t\n") | _OPERATOR_CHARS
+# One escape pair inside a double-quoted span, so an escaped backslash is never read as the start of a continuation.
+_QUOTED_ESCAPE = re.compile(r"\\.", re.S)
 
 
-def _words(line):
-    """The line's shell tokens; a line shlex cannot split (an open quote, a trailing backslash) splits on spaces."""
-    lexer = shlex.shlex(line, posix=True, punctuation_chars=True)
+def _join_continuation(piece):
+    """piece with each line continuation (an unquoted or double-quoted backslash-newline) removed, as the shell does;
+    a single-quoted span is literal."""
+    if piece == "\\\n":
+        return ""
+    if piece.startswith('"'):
+        return _QUOTED_ESCAPE.sub(lambda m: "" if m.group() == "\\\n" else m.group(), piece)
+    return piece
+
+
+def _strip_comments(text):
+    """text with its comments dropped and its line continuations joined. A comment is a # that starts a word outside
+    any quote, through to the end of its line; its newline stays and a backslash in it is literal. Quotes are tracked
+    across lines; a backslash escapes the next character except inside single quotes."""
+    kept, pos = [], 0
+    while pos < len(text):
+        piece = _PIECE.match(text, pos).group()
+        if piece == "#" and (not kept or (kept[-1][0] not in "\\'\"" and kept[-1][-1] in _WORD_BREAK)):
+            end = text.find("\n", pos)
+            pos = len(text) if end < 0 else end
+            continue
+        kept.append(piece)
+        pos += len(piece)
+    # Joined only now, so a # right after a continuation is glued to the word before it, as in the shell.
+    return "".join(_join_continuation(piece) for piece in kept)
+
+
+def _tokens(text):
+    """The text's shell tokens, split once over the whole text after comments are dropped and line continuations
+    joined, so a quote may span lines. A text shlex cannot split (an open quote) splits on whitespace, the operator
+    characters and a backtick, with the quote characters stripped; it yields no operators, so a redirect target there
+    is kept, which costs only a rerun."""
+    stripped = _strip_comments(text)
+    lexer = shlex.shlex(stripped, posix=True, punctuation_chars=True)
     lexer.whitespace_split = True
+    lexer.commenters = ""
     try:
         return list(lexer)
     except ValueError:
-        return line.split()
+        pieces = (p.replace("'", "").replace('"', "") for p in _FALLBACK_SPLIT.split(stripped))
+        return [piece for piece in pieces if piece]
 
 
-def _is_assignment(word):
-    """A leading VAR=value word, which sets a variable for the command rather than naming it."""
-    name, eq, _ = word.partition("=")
-    return bool(eq) and name.isidentifier()
+def _is_operator(token):
+    return set(token) <= _OPERATOR_CHARS
 
 
-def _redirect_length(words, i):
-    """How many tokens the redirection starting at words[i] spans (operator and target, plus a descriptor such as the
-    2 of 2>file, which shlex splits off as its own token), or 0 when words[i] starts no redirection."""
-    if words[i].isascii() and words[i].isdigit() and words[i + 1:i + 2] and words[i + 1].startswith(("<", ">")):
-        return 3
-    return 2 if words[i].startswith(("<", ">")) else 0
-
-
-def _line_first_words(words):
-    """Each simple command's first word in one line's tokens, after its leading assignments and redirections."""
-    firsts, i, found = [], 0, False
-    while i < len(words):
-        word, step = words[i], 1
-        if word and set(word) <= _SEPARATORS:
-            found = False
-        elif found:
-            pass
-        elif redirect := _redirect_length(words, i):
-            step = redirect
-        elif not _is_assignment(word):
-            firsts.append(word)
-            found = True
-        i += step
-    return firsts
-
-
-def _first_words(text):
-    """Each simple command's first word, line by line."""
-    return [word for line in text.splitlines() for word in _line_first_words(_words(line))]
+def _words(text):
+    """The text's words that may name a file: every token but operators and the target of an output redirect (the
+    word after an operator containing > that does not end in `(`, so a >(...) substitution's command stays). A word
+    with = also yields its value, the part after the first =."""
+    words, after_redirect = [], False
+    for token in _tokens(text):
+        if _is_operator(token):
+            after_redirect = ">" in token and not token.endswith("(")
+            continue
+        if not after_redirect:
+            words.append(token)
+            if "=" in token:
+                words.append(token.partition("=")[2])
+        after_redirect = False
+    return words
 
 
 def _resolve(root, word):
-    """The program file a command word runs (symlinks followed), or None for a shell builtin or a missing program."""
-    found = str(Path(root) / word) if "/" in word else shutil.which(word)
-    if found is None or not os.path.isfile(found):
-        return None
-    return os.path.realpath(found)
+    """The regular files a word names (symlinks followed): root/word (an absolute word as itself) and, for a word with
+    no slash, also the PATH lookup, since the shell runs the PATH program while the word may also name a root file."""
+    candidates = [str(Path(root) / word)] + ([shutil.which(word)] if "/" not in word else [])
+    # os.path.isfile, not Path.is_file: it answers False for a word too long to be a file name instead of raising.
+    return [os.path.realpath(found) for found in candidates if found is not None and os.path.isfile(found)]
 
 
-def _file_part(path):
-    """A program file's path, the sha256 of its contents, and, when it is in a git repo, that repo's committed HEAD
-    tree, which names the committed code it imports from that repo; uncommitted edits are not in the tree."""
-    digest = hashlib.sha256(Path(path).read_bytes()).hexdigest()
-    r = subprocess.run(["git", "-C", os.path.dirname(path), "rev-parse", "HEAD^{tree}"], capture_output=True,
-                       text=True)
-    tree = r.stdout.strip() if r.returncode == 0 else ""
-    return f"file {path} {digest} {tree}"
+def _repo_tree(directory, trees):
+    """The committed HEAD tree of directory's git repo, or "" outside one; asked once per directory (trees)."""
+    if directory not in trees:
+        r = subprocess.run(["git", "-C", directory, "rev-parse", "HEAD^{tree}"], capture_output=True, text=True)
+        trees[directory] = r.stdout.strip() if r.returncode == 0 else ""
+    return trees[directory]
+
+
+def _file_part(path, trees):
+    """A file's path, the sha256 of its contents, and its repo's committed HEAD tree, which names the committed code
+    it imports from that repo; uncommitted edits are not in the tree. A file that cannot be read gives a fixed marker,
+    so the identity still exists and changes when the file becomes readable."""
+    try:
+        digest = hashlib.sha256(Path(path).read_bytes()).hexdigest()
+    except OSError:
+        return f"file {path} unreadable"
+    return f"file {path} {digest} {_repo_tree(os.path.dirname(path), trees)}"
 
 
 def checker_identity(root, text: str) -> str:
-    """sha256 hex digest of text and of each program it starts directly (the first word of each simple command): a
-    file by its path, contents and repo tree (each file once), a word that resolves to no file (a builtin or a missing
-    program) by its name. root is the check's cwd, which a word with a slash is relative to; other words are looked up
-    on PATH."""
-    parts, seen = [f"text {text}"], set()
-    for word in _first_words(text):
-        path = _resolve(root, word)
-        if path is None:
-            parts.append(f"name {word}")
-        elif path not in seen:
-            seen.add(path)
-            parts.append(_file_part(path))
+    """sha256 hex digest of text and of every file its words name, except output-redirect targets: each file once, in
+    first-seen order, by path, contents and committed repo tree. root is the check's cwd, which a relative word is
+    taken against; a word with no slash names both the root file and the PATH program, each that exists. A word that
+    names no file adds nothing: the text covers it."""
+    parts, seen, trees = [f"text {text}"], set(), {}
+    for word in _words(text):
+        for path in _resolve(root, word):
+            if path not in seen:
+                seen.add(path)
+                parts.append(_file_part(path, trees))
     return hashlib.sha256("\n".join(parts).encode()).hexdigest()

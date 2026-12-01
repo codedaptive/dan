@@ -2,6 +2,7 @@
 
 One line per accepted change: date and one sentence.
 
+2026-11-30 INTERFACE names codeteam-jj's build queue job by the new launchd prefix, `com.codeteam.codeteam-jj-buildq` (`com.bob.` until creator reinstalls the team's jobs), in set launchd-label-neutral (SPEC-launchd-labels-2026-11-28 §4.3; docs only, no tests).
 2026-11-29 py-syntax-check now compiles untracked, not-ignored `.py` files, so zone-check fails on a new file with a syntax error before it is added.
 2026-11-29 zone-tool test-one refuses a comma-list DIR that is not an existing path (exit 2, recorded FAIL), so a list DIR never records NO TESTS or PASS for tests that did not run.
 2026-11-29 zone-tool check keys its cached clean result on the checker's identity (the programs the check command starts, by contents and repo tree), so a fixed checker re-checks an unchanged tree.

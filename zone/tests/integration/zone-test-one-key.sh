@@ -1,8 +1,9 @@
 #!/bin/bash
 # The zone-test-one record key carries PYTEST_ARGS, PYTEST_ADDOPTS and the test groups (GROUP's group=,
-# CODETEAM_TEST_GROUP's test-group= when not unit; with kinds by name, a file DIR redirected to another named kind carries
+# CODETEAM_TEST_GROUP's test-group= when not unit; with kinds by name, a file or script DIR redirected to another named kind carries
 # test-group=<kind> alone, and no group word when that kind is unit) and cmd= for a non-default ZONE_TEST_ONE_CMD; unset preserves the existing key byte for byte, and zone-tool
-# receives it literally. A two-path DIR (the second path's test-one would fail) is refused (exit 2) and records nothing.
+# receives it literally. A named direct script's gated case runs in integration, but skips with kinds off.
+# A two-path DIR (the second path's test-one would fail) is refused (exit 2) and records nothing.
 set -u
 unset MAKEFILES MAKEFLAGS MFLAGS MAKELEVEL MAKEOVERRIDES DIR CODETEAM_OWNS GROUP \
   CODETEAM_TEST_GROUP CODETEAM_KINDS_BY_NAME SWIFT_TEST_ARGS CARGO_TEST_ARGS PYTEST_ARGS PYTEST_ADDOPTS CLASS
@@ -28,6 +29,7 @@ while [ "$#" -gt 0 ]; do
   if [ "$1" = --key ]; then
     shift
     printf '[%s]\n' "$1" > "$KEY_MARK"
+    printf '%s' "${CODETEAM_TEST_GROUP-unset}" > "$KEY_MARK.group"
     exit 0
   fi
   shift
@@ -36,9 +38,12 @@ exit 1
 STUB
 chmod +x "$tmp/zone-tool"
 fail=0
-run_key() { # branch, label, expected (bracketed), environment assignment, make arguments
-  local branch=$1 label=$2 expected=$3 assignment=$4 out rc got
+run_key() { # branch, label, expected (bracketed), environment assignment, optional expected group, make arguments
+  local branch=$1 label=$2 expected=$3 assignment=$4 out rc got group expected_group= skip_group=1
   shift 4
+  case "${1-}" in
+    --expect-group=*) expected_group=${1#--expect-group=}; skip_group=0; shift ;;
+  esac
   local makefile="$tmp/$branch/Makefile"
   if [ "$branch" = no-make ]; then makefile="$zone_mk"; fi
   out="$(env -i PATH="$PATH" HOME="$HOME" TMPDIR="${TMPDIR:-/tmp}" \
@@ -46,10 +51,11 @@ run_key() { # branch, label, expected (bracketed), environment assignment, make 
     make -C "$tmp/$branch" -f "$makefile" --no-print-directory zone-test-one \
     DIR=pkg ZONE_TOOL="$tmp/zone-tool" ZONE_ROOT="$tmp/$branch" ZONE=z "$@" 2>&1)"; rc=$?
   got="$(cat "$tmp/$label.key" 2>/dev/null)"
-  if [ "$rc" -eq 0 ] && [ "$got" = "$expected" ]; then
+  group="$(cat "$tmp/$label.key.group" 2>/dev/null)"
+  if [ "$rc" -eq 0 ] && [ "$got" = "$expected" ] && { [ "$skip_group" = 1 ] || [ "$group" = "$expected_group" ]; }; then
     echo "ok   $label"
   else
-    echo "FAIL $label: exit $rc, got $got, expected $expected; output: $out"
+    echo "FAIL $label: exit $rc, got $got, expected $expected; group $group, expected $expected_group; output: $out"
     fail=1
   fi
 }
@@ -78,15 +84,39 @@ run_key no-make n-backticks '[one pkg owns= pytest=-k `echo x`]' UNUSED=1 'PYTES
 run_key repo kinds-on-env '[one pkg   env:CODETEAM_KINDS_BY_NAME=1]' CODETEAM_KINDS_BY_NAME=1
 run_key repo kinds-on-command '[one pkg   env:CODETEAM_KINDS_BY_NAME=1]' UNUSED=1 CODETEAM_KINDS_BY_NAME=1
 run_key repo kinds-on-listed '[one pkg   env:CODETEAM_KINDS_BY_NAME=1]' CODETEAM_KINDS_BY_NAME=1 ZONE_TEST_KEY_VARS=CODETEAM_KINDS_BY_NAME
-run_key no-make kinds-on-no-make '[one pkg owns= env:CODETEAM_KINDS_BY_NAME=1]' CODETEAM_KINDS_BY_NAME=1
+run_key no-make kinds-on-no-make '[one pkg owns= env:CODETEAM_KINDS_BY_NAME=1]' CODETEAM_KINDS_BY_NAME=1 --expect-group=unset
 mkdir -p "$tmp/no-make/pkg/tests/integration/deep"
 touch "$tmp/no-make/pkg/tests/integration/test_i.py" "$tmp/no-make/pkg/tests/integration/x.sh" "$tmp/no-make/pkg/tests/integration/deep/x.sh"
 run_key no-make named-integration-file '[one pkg/tests/integration/test_i.py owns= test-group=integration env:CODETEAM_KINDS_BY_NAME=1]' CODETEAM_KINDS_BY_NAME=1 DIR=pkg/tests/integration/test_i.py
 run_key no-make named-integration-file-kinds-off '[one pkg/tests/integration/test_i.py owns=]' UNUSED=1 DIR=pkg/tests/integration/test_i.py
 run_key no-make named-integration-deep-shell '[one pkg/tests/integration/deep/x.sh owns= test-group=integration env:CODETEAM_KINDS_BY_NAME=1]' CODETEAM_KINDS_BY_NAME=1 DIR=pkg/tests/integration/deep/x.sh
-run_key no-make named-integration-direct-shell '[one pkg/tests/integration/x.sh owns= env:CODETEAM_KINDS_BY_NAME=1]' CODETEAM_KINDS_BY_NAME=1 DIR=pkg/tests/integration/x.sh
+run_key no-make named-integration-direct-shell '[one pkg/tests/integration/x.sh owns= test-group=integration env:CODETEAM_KINDS_BY_NAME=1]' CODETEAM_KINDS_BY_NAME=1 --expect-group=integration DIR=pkg/tests/integration/x.sh
+run_key no-make named-integration-direct-kinds-off '[one pkg/tests/integration/x.sh owns=]' UNUSED=1 DIR=pkg/tests/integration/x.sh
+cat > "$tmp/no-make/pkg/tests/integration/gated.sh" <<'SCRIPT'
+#!/bin/bash
+if [ "${CODETEAM_TEST_GROUP:-}" = integration ]; then
+  echo ran > "$GATED_MARK"
+else
+  echo skipped > "$GATED_MARK"
+fi
+SCRIPT
+for row in 'gated-case-runs CODETEAM_KINDS_BY_NAME=1 ran' 'kinds-off-gated-case-skips UNUSED=1 skipped'; do
+  read -r label assignment expected <<< "$row"
+  out="$(env -i PATH="$PATH" HOME="$HOME" TMPDIR="${TMPDIR:-/tmp}" \
+    RECORD_MARK="$tmp/$label.record" GATED_MARK="$tmp/$label.mark" ZONE_CHECK=0 "$assignment" \
+    make -C "$tmp/no-make" -f "$zone_mk" --no-print-directory zone-test-one \
+    DIR=pkg/tests/integration/gated.sh 'ZONE_TEST_ONE_CMD=bash $(DIR)' \
+    ZONE_TOOL="$tmp/zone-tool" ZONE_ROOT="$tmp/no-make" ZONE=z 2>&1)"; rc=$?
+  got="$(cat "$tmp/$label.mark" 2>/dev/null)"
+  if [ "$rc" -eq 0 ] && [ "$(cat "$tmp/$label.record" 2>/dev/null)" = PASS ] && [ "$got" = "$expected" ]; then
+    echo "ok   $label"
+  else
+    echo "FAIL $label: exit $rc, got $got, expected $expected; output: $out"
+    fail=1
+  fi
+done
 touch "$tmp/no-make/pkg/tests/integration/land-x.py"
-run_key no-make named-integration-direct-script '[one pkg/tests/integration/land-x.py owns= env:CODETEAM_KINDS_BY_NAME=1]' CODETEAM_KINDS_BY_NAME=1 DIR=pkg/tests/integration/land-x.py
+run_key no-make named-integration-direct-script '[one pkg/tests/integration/land-x.py owns= test-group=integration env:CODETEAM_KINDS_BY_NAME=1]' CODETEAM_KINDS_BY_NAME=1 --expect-group=integration DIR=pkg/tests/integration/land-x.py
 run_key repo kinds-empty '[one pkg  ]' CODETEAM_KINDS_BY_NAME=
 run_key repo kinds-zero '[one pkg  ]' CODETEAM_KINDS_BY_NAME=0
 run_key repo kinds-yes '[one pkg  ]' CODETEAM_KINDS_BY_NAME=yes

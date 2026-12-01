@@ -9,13 +9,16 @@ under no such folder gets `--ignore` for each folder below it that starts anothe
 with or without `CODETEAM_KINDS_BY_NAME=1`, and with `CODETEAM_OWNS` empty `DIR=.` is refused.
 In a repo with its own Makefile, that Makefile's `test-one` decides. A DIR outside every package that holds only
 placeholder files (`.gitkeep`, `.keep`, `.DS_Store`) runs no `test-one` at all: its record is NO TESTS, exit 0.
+A planned pytest file whose tests a `-k` or `-m` filter in `PYTEST_ARGS` deselected to none is not no tests:
+`test-one` prints `FAIL <files> (exit <rc>, ran no test, <s> s)` and exits 6 (2 under make), and the record is FAIL,
+exit 1, reason `ran no test: <files>`.
 With zone.mk's `test-one`, run a group with `CODETEAM_TEST_GROUP=integration make zone-test-one DIR=<path>`; the group
 reaches the tests through the build queue and `test-one`. Non-unit groups have separate records; unset and `unit` share one.
 With `CODETEAM_KINDS_BY_NAME=1` (separate records), `test-one` runs only the tests named the group: under a folder
 named `unit`, `integration` or `validation`. An unnamed test runs only in the unit run, unless its own markers keep
 it out of a unit run (pytest) or it reads `$CODETEAM_TEST_GROUP` or `$GROUP` (shell). A pytest file under another kind's
 folder does not run, nor does a `.sh` whose `shell_test_kind` is another kind (one that reads the group runs in every
-group; but `make zone-test-one DIR=<that .py or .sh file>` with zone.mk's own test-one runs it as its kind, `CODETEAM_TEST_GROUP=<kind>`, and is refused with `CODETEAM_TEST_GROUP` on make's command line; a script directly in a `tests/<kind>` folder keeps its key and is unchanged), nor a script or `.sh` directly in a repo test folder of another kind unless it is given as DIR (the run lists
+group; but `make zone-test-one DIR=<that .py or .sh file>` with zone.mk's own test-one runs it as its kind, `CODETEAM_TEST_GROUP=<kind>`, and is refused with `CODETEAM_TEST_GROUP` on make's command line), nor a script or `.sh` directly in a repo test folder of another kind unless it is given as DIR (the run lists
 each in a `skipped N test file(s) in <folder>` line), and a folder
 below DIR that starts another kind's tests gets `--ignore`, so pytest never collects it; `INTERFACE.md` (zone.mk) has
 the legs a non-unit run splits into.
@@ -62,7 +65,10 @@ record, and after `jj workspace update-stale` the run goes ahead.
 fresh watches after restart, slot jobs never being killed and spawn not adding a time limit, using fake CPU samples
 and signals with no real clock waits.
 `zone/tests/test_launchd.py` checks the bootout wait's counts and sleeps, the one bootstrap retry, the combined
-reinstall's order and reasons, the exact launchctl arguments (no timeout), and that import starts no
+reinstall's order and reasons (a `LABEL_PREFIX` label retires its `OLD_LABEL_PREFIX` copy before the bootstrap,
+installs nothing while that copy stays loaded, and an `OLD_LABEL_PREFIX` label has no retire step),
+`retire_old_label`'s bootout, plist removal and verdict (with the new label's plist left alone, and a label not under `LABEL_PREFIX` refused with ValueError), the exact launchctl
+arguments (no timeout), and that import starts no
 process, through a fake launchctl and sleep; it runs no launchctl and no real sleep.
 `bin/buildq/runner/tests/test_buildq_team_slot.py` is a pytest unit test of the runner's team guarantee (who starts, over the budget
 and ceilings, the holds it obeys, `guarantee: "team"` in the first running write) and of the quick lane (cargo slot jobs
