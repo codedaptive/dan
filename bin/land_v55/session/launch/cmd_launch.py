@@ -40,6 +40,7 @@ def cmd_launch(t: Team, args):
         if started.exists() and host.time.time() - started.stat().st_mtime < 120 and not args.dry_run:
             host.say_line(f"{display}: started less than two minutes ago; left alone")
             continue
+        if n in team["lanes"] and not args.dry_run: host.say_zone_fallback(t, n, team["lanes"][n])
         had = host.transcript_exists(sid)
         resume = host.resume_here(display, cwd, sid, args.resume, had)
         if had and not resume and not args.dry_run:
