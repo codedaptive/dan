@@ -14,7 +14,7 @@
     load leaves behind.
   - Buildq's lead built `codeteam-watchdog install` to remove its new `com.codeteam.` plist and exit 1 on either
     failure. A plist left in place would load at login as a job that was never checked.
-  - Kong found that shared's reinstall (`share/codeteam_launchd_reinstall.py:20`) boots out the running job before its
+  - Kong found that shared's reinstall (`reinstall` in `share/codeteam_launchd_reinstall.py`) boots out the running job before its
     check can refuse, so a refusal left the buildq watchdog stopped. A refusal that stops the running job breaks §3.1's
     aim as surely as two copies would. Orc has ordered shared to run the check first (#22282).
 - **Not chosen:** reloading the replaced job after a failed load. The spec has never asked for it, so the line states

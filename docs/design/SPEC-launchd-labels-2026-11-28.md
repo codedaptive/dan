@@ -16,6 +16,10 @@ old prefix to the new one.
 3. Both prefixes are defined in one place, `share/codeteam_runner_jobs.py`: `LABEL_PREFIX` (`com.codeteam`) and
    `OLD_LABEL_PREFIX` (`com.bob`). Code that names a label imports them and never writes either string out. A plist
    file in `share/` holds its label as text, so its file name and its `Label` key use the new prefix.
+   - The build-queue runner's plist is not kept in `share/`. launchd does not expand `~`, and the plist names paths
+     under the machine's home, so `codeteam-buildq install` generates it from that home when it installs the job
+     (Bob, 2026-12-01, creator #22505 (3)). Its label comes from `LABEL_PREFIX`, and it is installed in
+     `~/Library/LaunchAgents` (section 3).
 4. Only the prefix changes. Each label keeps the rest of its name, so `com.bob.codeteam-land.<team>` becomes
    `com.codeteam.codeteam-land.<team>`.
 
@@ -50,8 +54,9 @@ old prefix to the new one.
 2. The ssh-agent link's plist is renamed to `share/com.codeteam.ssh-agent-link.plist`, and its `Label` key changes
    with it, in the same set.
 3. Zonetool's member updates `zone/docs/INTERFACE.md` so it names the new labels, and adds one CHANGELOG line.
-4. Buildq's member updates `zone/docs/build-queue.md`, which buildq owns, so that its label and plist path lines
-   name the new prefix.
+4. Buildq's member updates `zone/docs/build-queue.md`, which buildq owns, so that its label line names the new
+   prefix, and its plist line names the plist `codeteam-buildq install` generates in `~/Library/LaunchAgents`
+   (section 1.3), not a file in `share/`.
 5. Dated reports and CHANGELOG history stay as written.
 
 ## 5. Dropping the old prefix
