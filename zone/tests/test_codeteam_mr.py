@@ -81,6 +81,26 @@ def test_history(tmp_path, monkeypatch, manifest, expected, error):
         assert jj.history() == "jj"
 
 
+def test_history_home_manifest(tmp_path, monkeypatch):
+    monkeypatch.setenv("HOME", str(tmp_path))
+    manifest = tmp_path / "m" / "team.toml"
+    manifest.parent.mkdir()
+    manifest.write_text('[land]\nhistory = "mr"\n')
+    jj = load_jj("history_home_test")
+    try:
+        result = jj.codeteam_jj_history({"CODETEAM_MANIFEST": "~/m/team.toml"})
+    except jj.JjError as error:
+        result = str(error)
+    assert result == "mr"
+
+
+@pytest.mark.parametrize("home,expected", [("absolute", "local"), ("relative", "mr")], ids=["home-absolute", "home-relative"])
+def test_mr_home(tmp_path, monkeypatch, home, expected):
+    monkeypatch.setenv("HOME", str(tmp_path) if home == "absolute" else "relative")
+    jj = load_jj("mr_home_test")
+    assert jj.MR == (str(tmp_path / ".local" / "bin" / "mr") if expected == "local" else "mr")
+
+
 @pytest.mark.parametrize("output,expected", [
     pytest.param('{"verb":"version","ok":true,"version":"0.3.0"}', (0, 3, 0), id="minimum"),
     pytest.param('{"verb":"version","ok":true,"version":"0.2.9"}', None, id="old"),

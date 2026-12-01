@@ -6,8 +6,11 @@ host: object  # a live view of share/codeteam_jj.py's namespace, set before this
 @host.dataclass(frozen=True)
 class ZoneMove:
     status: str  # "moved", "later" (ZIT lock held), "requests" (a request folder sits on the work), "conflicted"
-    # (mr: the zone left in place) or "failed"
-    conflicts: dict  # commit ID -> paths still conflicted after the union step (mr: mr's replay), oldest commit first
+    # (the move refused, the zone left in place) or "failed"
+    conflicts: dict  # commit ID -> the files to resolve, oldest commit first. jj: only for "conflicted", the zone's
+    # commit with its conflicted paths, as it is or would be on origin, and the .jjconflict-* paths it brought in. mr:
+    # the commit whose replay conflicts and its files ("conflicted"), or the old squash commit and its files ("moved"
+    # with squash "conflicted"); "failed" when mr stopped the zone's folder keeps either. Empty otherwise
     squash: str | None  # None, "unchanged", "changed", "conflicted" or "pending"
     squash_commit: str | None
     error: str | None

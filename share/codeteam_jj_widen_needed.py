@@ -11,7 +11,7 @@ host: object  # a live view of share/codeteam_jj.py's namespace, set before this
 def widen_needed(folder: Path) -> bool:
     """False when folder is not a jj request folder (widen_state returns None). True when the record now cannot be
     read (own files or commit id), its widen record (<folder>/.jj/codeteam-widen.json) cannot be read as JSON, or
-    that record is not equal to the record now (the own files, the digest of the manifest CODETEAM_MANIFEST names,
+    that record is not equal to the record now (the own files, the digest of the manifest CODETEAM_MANIFEST names with ~ expanded,
     which widen_state reads from os.environ, and the working-copy commit id). Else False."""
     state = host.widen_state(folder)
     if state is None:

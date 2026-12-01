@@ -139,8 +139,9 @@ def prune_reused_trees(manifests, q, queued_trees, runs_from, clones, held_by, n
     build queued or running (queued_trees) and that no live Stage 5 or 6 run holds (held_by), then empties each
     root's .trash that received a folder in the background. Prints and returns one line per clone pruned; dry_run
     removes, moves and starts nothing and says what it would prune. When q is not a folder it removes nothing and
-    reads no manifest."""
-    if not Path(q).is_dir():
+    reads no manifest. q is read with ~ expanded."""
+    q = Path(q).expanduser()
+    if not q.is_dir():
         return []
     now = time.time() if now is None else now
     results = [_prune_team(m, q, queued_trees, runs_from, clones, held_by, now, dry_run) for m in manifests]

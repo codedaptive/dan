@@ -253,8 +253,11 @@ def test_move_zones_fails_divergent_squash_before_rebase_and_moves_the_rest(jj, 
     (tmp_path / ".jj" / "codeteam-squash-zone%2Fa").write_text("zvkzwmto\n")
     events = []
     folders = {"zone/a": tmp_path / "a", "zone/b": tmp_path / "b"}
+    origin = "5eed0a1c5eed"
+    pin = ("log", "--no-graph", "-r", "main", "-T", 'commit_id ++ "\\n"')
     fake = FakeRunner(events=events, responses={
-        place_read("zvkzwmto", "main"): (0, "1111aaaa behind\n2222bbbb current\n", ""),
+        pin: (0, f"{origin}\n", ""),
+        place_read("zvkzwmto", origin): (0, "1111aaaa behind\n2222bbbb current\n", ""),
     })
     result = jj.move_zones(tmp_path, "main", folders, config=tmp_path / "settings.toml", run=fake, try_lock=fake_lock(events))
     failure = result["zone/a"]
@@ -264,14 +267,22 @@ def test_move_zones_fails_divergent_squash_before_rebase_and_moves_the_rest(jj, 
                ("zvkzwmto", "1111aaaa", "2222bbbb", "jj abandon <commit>", "run squash again"))
     assert result["zone/b"] == jj.ZoneMove("moved", {}, None, None, None)
     assert set(result) == {"zone/a", "zone/b"}
+    work = f"{origin}..(zone/b | @)"
     assert events == [jj_event(tmp_path, "--version"),
         ("enter", tmp_path / ".jj" / "codeteam-zit-zone%2Fa.lock"),
-        jj_event(folders["zone/a"], *place_read("zvkzwmto", "main")),
+        jj_event(folders["zone/a"], *pin),
+        jj_event(folders["zone/a"], *place_read("zvkzwmto", origin)),
         ("exit", tmp_path / ".jj" / "codeteam-zit-zone%2Fa.lock"),
         ("enter", tmp_path / ".jj" / "codeteam-zit-zone%2Fb.lock"),
-        jj_event(folders["zone/b"], "log", "--no-graph", "-r", "roots(main..(zone/b | @)):: & working_copies() ~ @", "-T", 'commit_id ++ "\\n"'),
-        jj_event(folders["zone/b"], "rebase", "-s", "roots(main..(zone/b | @))", "-o", "main"),
-        jj_event(folders["zone/b"], "log", "--no-graph", "--reversed", "-r", "main..(zone/b | @)", "-T", 'if(conflict, change_id ++ "\\n")'),
-        jj_event(folders["zone/b"], "log", "--no-graph", "-r", "main..zone/b", "-T", 'commit_id ++ "\\n"'),
-        jj_event(folders["zone/b"], "bookmark", "move", "zone/b", "--to", "main"),
+        jj_event(folders["zone/b"], *pin),
+        jj_event(folders["zone/b"], "log", "--no-graph", "-r", f"roots({work}):: & working_copies() ~ @", "-T", 'commit_id ++ "\\n"'),
+        jj_event(folders["zone/b"], "log", "--no-graph", "-r", f"roots({work})::", "-T",
+                 'commit_id ++ " " ++ change_id ++ " " ++ if(conflict, "conflicted", "clean") ++ "\\n"'),
+        jj_event(folders["zone/b"], "log", "--no-graph", "-r", "zone/b", "-T", 'commit_id ++ "\\n"'),
+        jj_event(folders["zone/b"], "log", "--no-graph", "-r", "@", "-T", 'commit_id ++ "\\n"'),
+        jj_event(folders["zone/b"], "log", "--no-graph", "-r", f"roots({work})::", "-T", 'commit_id ++ " " ++ change_id ++ "\\n"'),
+        jj_event(folders["zone/b"], "rebase", "-s", f"roots({work})", "-o", origin),
+        jj_event(folders["zone/b"], "log", "--no-graph", "--reversed", "-r", work, "-T", 'if(conflict, change_id ++ "\\n")'),
+        jj_event(folders["zone/b"], "log", "--no-graph", "-r", f"{origin}..zone/b", "-T", 'commit_id ++ "\\n"'),
+        jj_event(folders["zone/b"], "bookmark", "move", "zone/b", "--to", origin),
         ("exit", tmp_path / ".jj" / "codeteam-zit-zone%2Fb.lock")]

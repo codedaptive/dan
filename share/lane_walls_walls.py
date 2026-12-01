@@ -14,15 +14,18 @@ class Walls:
     """One lane's facts. `lanes` is team.json's "lanes" as is (an entry may lack "owns" or
     "path"; one that is not a dict is skipped); `zone_docs` is zone-docs.json (keys starting
     "_" are comments); `orchestrator_owns` is the manifest's top-level list of paths the
-    orchestrator owns on every lane (S-8), matched as `owns` is; empty by default.
-    Methods: others, walled, in_area, owns_doc, lockfile, and orchestrator_owned (is a path one
-    the orchestrator owns), which refused_by asks first."""
+    orchestrator owns on every lane (S-8), matched as `owns` is; `lane_shared` is the manifest's
+    top-level list of paths any lane may edit, matched as `owns` is; both empty by default.
+    Methods: others, walled, in_area, owns_doc, lockfile, orchestrator_owned (is a path one the
+    orchestrator owns), which refused_by asks first, and lane_shared_path (is a path any lane may
+    edit), which it asks next."""
     lane: str
     zone: str
     owns: tuple[str, ...]
     lanes: Mapping[str, Mapping]
     zone_docs: Mapping[str, str]
     orchestrator_owns: tuple[str, ...] = ()
+    lane_shared: tuple[str, ...] = ()
 
     def others(self):
         """[(lane, path or glob)] that the other lanes own: their zone folder and their `owns`."""
@@ -42,6 +45,12 @@ class Walls:
         tool's wall check asks this too, so a work order may commit the lock its build
         regenerates (D431, D540)."""
         return os.path.basename(rel) in host.LOCKFILES and not self.orchestrator_owned(rel)
+
+    def lane_shared_path(self, rel):
+        """True when rel matches an entry of lane_shared (the folder and what is under it, an exact
+        file or a glob), case exact, and the orchestrator does not own it: every lane may edit it.
+        The landing tool's wall check can ask this beside lockfile; it reads nothing but this object."""
+        return any(host._matches(rel, p) for p in self.lane_shared) and not self.orchestrator_owned(rel)
 
     def walled(self):
         """A whole-repo lane (zone ".") on a team where other lanes own folders: it edits

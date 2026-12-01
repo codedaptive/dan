@@ -11,7 +11,8 @@ import codeteam_runner_jobs as module
 @pytest.mark.parametrize("attribute, expected", [
     ("LABEL_PREFIX", "com.codeteam"),
     ("OLD_LABEL_PREFIX", "com.bob"),
-    ("LABELS", ("com.bob.codeteam-land", "com.bob.codeteam-recheck", "com.bob.codeteam-validate")),
+    ("LABELS", ("com.codeteam.codeteam-land", "com.codeteam.codeteam-recheck", "com.codeteam.codeteam-validate",
+                "com.bob.codeteam-land", "com.bob.codeteam-recheck", "com.bob.codeteam-validate")),
 ])
 def test_launchd_label_constants(attribute, expected):
     assert getattr(module, attribute) == expected
@@ -47,6 +48,12 @@ def test_the_program_matches_through_a_symlinked_checkout(tmp_path):
     assert module.runner_jobs(real, agents) == [(tmp_path / "a.toml", "recheck-run")]
 
 
+def test_a_home_manifest_is_read_from_home(tmp_path, monkeypatch):
+    monkeypatch.setenv("HOME", str(tmp_path))
+    repo, agents = tmp_path / "repo", tmp_path / "LaunchAgents"
+    job(agents, "com.codeteam.codeteam-land.a", repo / "bin/codeteam-land", "~/teams/a.toml", "queue-run")
+    assert module.runner_jobs(repo, agents) == [(tmp_path / "teams/a.toml", "queue-run")]
+
 def test_other_jobs_and_unreadable_files_are_not_runners(tmp_path):
     repo, agents = tmp_path / "repo", tmp_path / "LaunchAgents"
     job(agents, "com.bob.codeteam-buildq", repo / "bin/codeteam-buildq", tmp_path / "x.toml", "run")
@@ -63,3 +70,24 @@ def test_truncated_runner_plist_is_skipped_beside_good_job(tmp_path):
     data = (agents / "com.bob.codeteam-land.good.plist").read_bytes()
     (agents / "com.bob.codeteam-land.a-truncated.plist").write_bytes(data[:len(data) // 2])
     assert module.runner_jobs(repo, agents) == [(tmp_path / "a.toml", "queue-run")]
+
+
+@pytest.mark.parametrize("jobs, expected", [
+    pytest.param([("com.bob.codeteam-land.zulu", "repo", "old.toml"),
+                  ("com.codeteam.codeteam-land.alpha", "repo", "new.toml")],
+                 ["old.toml", "new.toml"], id="both-prefixes-in-file-order"),
+    pytest.param([("com.bob.codeteam-land.mortar", "repo", "old.toml"),
+                  ("com.codeteam.codeteam-land.mortar", "repo", "new.toml")], ["new.toml"], id="new-wins"),
+    pytest.param([("com.bob.codeteam-land.mortar", "repo", "old.toml"),
+                  ("com.codeteam.codeteam-land.mortar", "other", "new.toml")], ["old.toml"], id="other-checkout"),
+    pytest.param([("com.bob.codeteam-land.mortar", "repo", "old.toml"),
+                  ("com.codeteam.codeteam-land.mortar", "broken", "new.toml")], ["old.toml"], id="broken-plist"),
+])
+def test_runner_jobs_prefix_selection(tmp_path, jobs, expected):
+    repo, agents = tmp_path / "repo", tmp_path / "LaunchAgents"
+    for label, owner, manifest in jobs:
+        if owner == "broken":
+            (agents / f"{label}.plist").write_text("not a plist")
+        else:
+            job(agents, label, tmp_path / owner / "bin/codeteam-land", tmp_path / manifest, "queue-run")
+    assert module.runner_jobs(repo, agents) == [(tmp_path / name, "queue-run") for name in expected]

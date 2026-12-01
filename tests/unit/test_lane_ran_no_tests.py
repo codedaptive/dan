@@ -5,12 +5,15 @@ import pytest
 import lane_ran_no_tests as module
 
 ZERO = "test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 85 filtered out; finished in 0.00s"
+TESSERA_ZERO = "test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 3 filtered out; finished in 0.00s"
 
 
 @pytest.mark.parametrize("lines, expected", [
     (["test-one: crates/oplog: no tests"], True),
     ([ZERO, ZERO], True),
     ([ZERO, "test result: ok. 3 passed; 0 failed; ..."], False),
+    ([TESSERA_ZERO], True),
+    ([TESSERA_ZERO, "test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.13s"], False),
     (["===== no tests ran in 0.01s ====="], True),
     (["ok   tests/a.sh"], False),
     ([], False),
@@ -46,7 +49,7 @@ ZERO = "test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 85 filtered 
     (["Executed 0 tests, with 0 failures (0 unexpected) in 0.000 (0.001) seconds", "Test run with 10 tests in 4 suites passed after 0.025 seconds.", "test-one: rust: no tests"], False),
     (["89 skipped in 1.20s", "ok   tests/a.sh (0.1 s)", "test-one: 1 legs ok, 0 failed"], False),
     (["test-one: x: no tests", "test-one: 0 passed, 0 failed"], True),
-], ids=[f'whole-{i}' for i in (0, 1, 2, 3, 4, 5, 6, 8, 9, 11, 12, 13, 14, 16, 18, 19, 21, 23, 24, 25, 26)] + [
+], ids=['whole-0', 'whole-1', 'whole-2', 'tessera-zero', 'tessera-zero-and-pass'] + [f'whole-{i}' for i in (3, 4, 5, 6, 8, 9, 11, 12, 13, 14, 16, 18, 19, 21, 23, 24, 25, 26)] + [
     'plain-pass', 'none', 'skipped', 'coloured-skipped', 'skipped-todo',
     'files-todo', 'files-skipped-tests-pass',
     'files-pass-only', 'tests-pass-overrides-none', 'files-pass-tests-skipped',

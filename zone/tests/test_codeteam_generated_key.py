@@ -11,6 +11,7 @@ KEY_ROWS = {
     ),
     "mapping-without-generated": ({}, {}),
     "land-without-generated": ({"land": {"other": True}}, {}),
+    "home-file": (("home-file",), {"g/*.json": ("in/a", "in/b")}),
     "missing-file": (("file", None), {}),
     "unreadable-file": (("dir",), {}),
     "bad-toml": (("file", b"[land"), {}),
@@ -26,8 +27,13 @@ KEY_ROWS = {
 
 
 @pytest.mark.parametrize("manifest, expected", KEY_ROWS.values(), ids=KEY_ROWS)
-def test_generated_key(manifest, expected, tmp_path):
-    if manifest == ("dir",):
+def test_generated_key(manifest, expected, tmp_path, monkeypatch):
+    monkeypatch.setenv("HOME", str(tmp_path))
+    if manifest == ("home-file",):
+        (tmp_path / "m").mkdir()
+        (tmp_path / "m" / "team.toml").write_text('[land.generated]\n"g/*.json" = ["in/a", "in/b"]\n')
+        manifest = "~/m/team.toml"
+    elif manifest == ("dir",):
         manifest = tmp_path
     elif isinstance(manifest, tuple) and manifest[0] == "file":
         content = manifest[1]

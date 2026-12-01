@@ -36,6 +36,14 @@ def test_exception_propagates_after_cleanup(operations):
                           ("remove", "/caller/zt-fresh", {"ignore_errors": True})]
 
 
+
+def test_home_caller_parent_is_read_from_home(operations, monkeypatch):
+    monkeypatch.setenv("HOME", "/")
+    with module.lane_run_tmpdir({"TMPDIR": "~/caller"}):
+        pass
+    assert operations[0] == ("make", {"prefix": "zt-", "dir": "/caller"})
+
+
 @pytest.mark.parametrize("environ", [{}, {"TMPDIR": ""}, {"TMPDIR": "/missing"}], ids=["missing", "empty", "not-directory"])
 def test_invalid_caller_parent_uses_gettempdir(operations, environ):
     with module.lane_run_tmpdir(environ) as result:

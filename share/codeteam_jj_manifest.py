@@ -6,8 +6,8 @@ host: object  # a live view of share/codeteam_jj.py's namespace, set before this
 
 
 def codeteam_jj_manifest(path) -> dict:
-    """Return the manifest at path (the value of CODETEAM_MANIFEST) as a dict; one that cannot be read or parsed raises
-    JjError naming it."""
+    """Return the manifest at path (the value codeteam_manifest_path gives) as a dict; one that cannot be read or
+    parsed raises JjError naming it."""
     try:
         return tomllib.loads(host.Path(path).read_text(encoding="utf-8"))
     except (OSError, UnicodeDecodeError, tomllib.TOMLDecodeError) as error:

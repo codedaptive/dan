@@ -42,17 +42,38 @@ def test_skipped_roots_and_environments_do_not_run(root, environ, needed, widen_
         widen_needed.assert_called_once_with(FOLDER)
 
 
-@pytest.mark.parametrize("extra, stdout", [({"EXAMPLE": "value"}, ""), ({"CODETEAM_LANDING": "0"}, "folder widened\n")],
-                         ids=["copied-environment", "landing-zero-stdout-printed"])
-def test_invokes_land_with_exact_arguments_and_copied_environment(capsys, finished, extra, stdout):
+@pytest.mark.parametrize("extra, stdout, home_call", [
+    pytest.param({"EXAMPLE": "value"}, "", None, id="copied-environment"),
+    pytest.param({"CODETEAM_LANDING": "0"}, "folder widened\n", None, id="landing-zero-stdout-printed"),
+    pytest.param({}, "", 0, id="home-manifest-check"),
+    pytest.param({}, "", 1, id="home-manifest-widen"),
+])
+def test_invokes_land_with_exact_arguments_and_copied_environment(capsys, finished, extra, stdout, home_call, tmp_path, monkeypatch):
     calls = []
+    root = FOLDER
     environ = {"CODETEAM_MANIFEST": MANIFEST, **extra}
+    if home_call is not None:
+        monkeypatch.undo()
+        monkeypatch.setenv("HOME", str(tmp_path))
+        manifest = tmp_path / "m" / "team.toml"
+        manifest.parent.mkdir()
+        manifest.write_text("")
+        root = tmp_path / "team" / "wo" / "z" / "request-42"
+        (root / ".jj").mkdir(parents=True)
+        record = tmp_path / "team" / "land" / "wo" / "request-42.json"
+        record.parent.mkdir(parents=True)
+        record.write_text("invalid json")
+        environ = {"CODETEAM_MANIFEST": "~/m/team.toml"}
 
     def run(argv, **kwargs):
         calls.append((argv, kwargs))
         return finished(returncode=1) if "--check" in argv else finished(stdout=stdout)
 
-    assert widen.jj_widen_request(FOLDER, environ, run=run) is None
+    assert widen.jj_widen_request(root, environ, run=run) is None
+    if home_call is not None:
+        assert len(calls) == 2
+        assert calls[home_call][0][1] == str(manifest)
+        return
     assert calls == [
         ([LAND, MANIFEST, "folder-widen", "request-42", "--tree", str(FOLDER), "--check"],
          {"capture_output": True, "text": True, "env": environ}),

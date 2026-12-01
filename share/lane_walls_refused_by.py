@@ -17,6 +17,11 @@ def refused_by(rel: str, walls: host.Walls) -> str | None:
     case folded on both sides (Walls.orchestrator_owned). This holds for every lane: zoned,
     walled or whole-repo.
 
+    Next, every lane (zoned, walled or whole-repo) may edit a path that matches an entry of
+    walls.lane_shared the same way, case exact (Walls.lane_shared_path), ahead of every rule
+    below: so a listed path is let through even when it is a reference doc another lane's name
+    claims (S-7) or lies in another lane's area.
+
     Otherwise allowed: a lockfile anywhere, a path in the lane's area, the lane's own reference docs. A
     walled lane's area does not include a reference doc named for another lane (S-7): that
     goes to the owner, found by rule a below.
@@ -31,6 +36,8 @@ def refused_by(rel: str, walls: host.Walls) -> str | None:
     A zoned lane may be named by c (`V2/x` for the lane whose zone is `v2`)."""
     if walls.orchestrator_owned(rel):
         return host.ORCHESTRATOR
+    if walls.lane_shared_path(rel):
+        return None
     claim = walls._doc_claim(rel)
     if walls.lockfile(rel) or walls.owns_doc(rel):
         return None

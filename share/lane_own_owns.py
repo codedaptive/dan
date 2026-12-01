@@ -6,6 +6,7 @@ launch; it is the fallback when team.json says nothing usable about the lane. An
 is an answer (the lane owns nothing more), not a reason to fall back.
 """
 import json
+import os
 from pathlib import Path
 
 
@@ -15,10 +16,10 @@ def _clean(entries) -> tuple[str, ...]:
 
 
 def lane_own_owns(team_json: Path | None, lane: str, fallback) -> tuple[str, ...]:
-    """lanes[lane]["owns"] from team_json, or the fallback when it has none to give. Never raises."""
+    """lanes[lane]["owns"] from team_json (read with ~ expanded), or the fallback when it has none to give. Never raises."""
     # A non-object document, lanes or entry fails the subscript with TypeError; None as the path too.
     try:
-        owns = json.loads(Path(team_json).read_text(encoding="utf-8"))["lanes"][lane]["owns"]
+        owns = json.loads(Path(os.path.expanduser(team_json)).read_text(encoding="utf-8"))["lanes"][lane]["owns"]
     except (TypeError, OSError, ValueError, KeyError):
         return _clean(fallback)
     if owns is None:

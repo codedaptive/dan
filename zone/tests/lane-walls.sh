@@ -2,7 +2,7 @@
 # zone/tests/lane-walls.sh: share/lane_walls.py, the ownership rule the zone guard, push-up and landing share
 # (R-3, S-7, S-8). Table cases in one inline python run with /opt/homebrew/bin/python3, each reported by name:
 # the constants and the frozen Walls; refused_by for zoned, walled and '.' lanes (areas, owns, case folding,
-# reference docs, lockfiles, orchestrator_owns); owns_doc, lockfile, orchestrator_owned, walled() and others();
+# reference docs, lockfiles, orchestrator_owns, lane_shared); owns_doc, lockfile, orchestrator_owned, walled() and others();
 # load_walls (fallbacks, zone-docs.json, stripping, team.json, the manifest); an import that reads nothing.
 # No git, no network. The only files are in a mktemp dir that is removed on exit.
 root="$(cd "$(dirname "$0")/../.." && pwd)"
@@ -180,10 +180,12 @@ def frozen():
     return (immutable, tuple(f.name for f in dataclasses.fields(w)))
 
 
-check("Walls is a frozen dataclass: lane, zone, owns, lanes, zone_docs, orchestrator_owns",
-      (True, ("lane", "zone", "owns", "lanes", "zone_docs", "orchestrator_owns")), frozen)
+check("Walls is a frozen dataclass: lane, zone, owns, lanes, zone_docs, orchestrator_owns, lane_shared",
+      (True, ("lane", "zone", "owns", "lanes", "zone_docs", "orchestrator_owns", "lane_shared")), frozen)
 check("Walls.orchestrator_owns defaults to () (a Walls built without it, as before)", (),
       lambda: W(lane="v2", zone="v2", owns=(), lanes=TEAM, zone_docs={}).orchestrator_owns)
+check("Walls.lane_shared defaults to ()", (),
+      lambda: W(lane="v2", zone="v2", owns=(), lanes=TEAM, zone_docs={}).lane_shared)
 
 # ---- a zoned lane (v2 in team.json)
 for name, path, walls, owner in [
@@ -363,6 +365,37 @@ BADT.write_text('orchestrator_owns = [\n')
 NOFILE_TOML = tmp / "no-such-manifest.toml"
 DIRM = tmp / "manifest-is-a-folder"
 DIRM.mkdir()
+SHARED_TOML = tmp / "shared.toml"
+SHARED_TOML.write_text('lane_shared = [" /Cargo.toml/ ", "", "  ", "rust-toolchain.toml"]\n')
+BOTH_TOML = tmp / "both.toml"
+BOTH_TOML.write_text('orchestrator_owns = [" /protected/ "]\n'
+                     'lane_shared = [" /Cargo.toml/ ", "rust-toolchain.toml"]\n')
+SHARED_NONLIST_TOML = tmp / "shared-nonlist.toml"
+SHARED_NONLIST_TOML.write_text('lane_shared = "Cargo.toml"\n')
+
+for name, walls, shared, path, expected in [
+    ("zoned Cargo.toml", VO, ("Cargo.toml",), "Cargo.toml", None),
+    ("walled other area", ZLO, ("v2/x",), "v2/x", None),
+    ("zoned empty", VO, (), "Cargo.toml", ORC),
+    ("zoned case mismatch", VO, ("Cargo.toml",), "cargo.toml", ORC),
+    ("zoned shared folder", VO, ("shared",), "shared", None),
+    ("zoned shared folder child", VO, ("shared",), "shared/x.txt", None),
+]:
+    check(f"lane_shared refused_by {name}", expected,
+          lambda: refused(path, dataclasses.replace(walls(), lane_shared=shared)))
+for name, walls in [("walled", ZLO), ("zoned", VO)]:
+    check(f"lane_shared refused_by orchestrator wins {name}", ORC,
+          lambda: refused("Cargo.toml", dataclasses.replace(walls("Cargo.toml"), lane_shared=("Cargo.toml",))))
+
+check("load_walls lane_shared strips entries, drops empties, and keeps order",
+      ("Cargo.toml", "rust-toolchain.toml"), lambda: loaded(SHARED_TOML).lane_shared)
+check("load_walls reads orchestrator_owns and lane_shared from one manifest",
+      (("protected",), ("Cargo.toml", "rust-toolchain.toml")),
+      lambda: (lambda w: (w.orchestrator_owns, w.lane_shared))(loaded(BOTH_TOML)))
+check("load_walls lane_shared with no manifest argument", (), lambda: teamw().lane_shared)
+for name, manifest in [("missing", NOFILE_TOML), ("directory", DIRM), ("bad TOML", BADT),
+                       ("no key", NOKEY_TOML), ("non-list", SHARED_NONLIST_TOML)]:
+    check(f"load_walls lane_shared manifest {name}", (), lambda: loaded(manifest).lane_shared)
 
 check("load_walls with no manifest argument: orchestrator_owns is (), refused_by as before",
       UNCHANGED, lambda: probe(teamw()))
