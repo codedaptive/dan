@@ -90,6 +90,8 @@ Measured 2026-11-10 (moot): the full checkout is 0.88 GB, of which about 650 MB 
 
 **Who:** the zone coordinator makes the squash; Kong reviews, his comment-integrity subagent fixes doc and comment findings, and his test-mover helper moves misfiled tests (step 3). **Where:** the shared repository; Kong reads with no folder, and each of his fixes is made in a folder of its own (step 3).
 
+On a team with approval by the landing tool (`[land] approval = "scripted"`), §21 takes the place of steps 2 to 5: the tool approves the squash, and no model reviews it before it lands.
+
 1. Make the squash on the current origin from the zone's own changes:
    - `jj new <origin> --no-edit`
    - `jj squash --from '<origin>..<zone>' --into <squash>`
@@ -133,7 +135,7 @@ Measured 2026-11-10 (moot): the full checkout is 0.88 GB, of which about 650 MB 
      - G8 still reads each member's review again before the move (step 4).
      - The ZIT run was for later work. Once the publish moves the ZWT onto the new origin (Stage 6 step 3), G4 runs again on the new zone tip before the zone's next squash (Stage 3 step 5).
    - Marked conflicted: that squash goes back to its zone and integration stays where it was before it; the rest of the batch goes on.
-   - Conflicted only in `Cargo.toml`, `Cargo.lock` and shared list files (§20 step 4): never sent back to a zone, whatever the conflict, the same entry included (Bob, 2026-11-30, creator #22110 (2), #22158 and #22176 (2); see §20). Kong resolves it at landing, and the batch goes on with the resolved merge. If he cannot finish it, he approves the squash and passes it to Nagatha with the resolution, and she makes it at landing. A squash that also conflicts in any other file goes back for that file, as above.
+   - Conflicted only in `Cargo.toml`, `Cargo.lock` and shared list files (§20 step 4): never sent back to a zone, whatever the conflict, the same entry included (Bob, 2026-11-30, creator #22110 (2), #22158 and #22176 (2); see §20). Kong resolves it at landing, and the batch goes on with the resolved merge. If he cannot finish it, he approves the squash and passes it to Nagatha with the resolution, and she makes it at landing. On a team with approval by the landing tool, Nagatha makes it (§21 step 2). A squash that also conflicts in any other file goes back for that file, as above.
      - `Cargo.lock`: cargo regenerates it (`cargo metadata` or `cargo check`), never by hand.
      - `Cargo.toml`: both sides' changes are kept. Where both changed the same value:
        - a dependency's version takes the newer version that satisfies both (Bob, #22158);
@@ -221,8 +223,8 @@ Every build output folder (`.build`, `target`, `cargo-target`, `DerivedData`, `n
 | G2 | Change review; none for a comment-only request (§4 step 5) | change reviewer | RWT | lead reworks, 3 tries |
 | G3 | Join the zone | request lead | RWT onto zone | back to the coders |
 | G4 | ZITs; a set member's on the merge with its partners (§17); again on a squash that keeps a change back (§19) | zone coordinator | ZWT | same lead resumed, in a new RWT |
-| G5 | Approval; the first review is the whole review | Kong | squash, read-only; each fix in its own folder (§7 step 3) | code findings back to the zone (a `roles/` finding is code), or, under `review = "fix-forward"`, approved and each code finding filed forward after publish, an interface flaw as a severity-1 boundary finding with its calling zones warned (§7 step 3); doc and comment findings fixed, misfiled tests moved, by Kong's helpers; a `docs/design/` or `rules/` `.md` finding, which his doc fix refuses, a fix-forward for its owner after publish, nothing back (§7 step 3) |
-| G6 | Landing, one batch of approved squashes (§8) | landing script | integration | the conflicted squash back to its zone (a set: every member, §17); the rest go on; a conflict only in `Cargo.toml`, `Cargo.lock` and shared list files never goes back: Kong resolves it at landing, or Nagatha makes his resolution (§8 step 1); the zone's ZIT lock never holds a landing (§8 step 1) |
+| G5 | Approval; the first review is the whole review. With approval by the landing tool (§21): a clean merge onto integration and, on a ccjin team, `ccjin proven`, with the model reviews after publish | Kong; the landing tool under §21 | squash, read-only; each fix in its own folder (§7 step 3) | under §21: back to the zone only when it would not merge or ccjin does not prove it, with the files or checks named; every review finding fix-forward after publish. Otherwise: code findings back to the zone (a `roles/` finding is code), or, under `review = "fix-forward"`, approved and each code finding filed forward after publish, an interface flaw as a severity-1 boundary finding with its calling zones warned (§7 step 3); doc and comment findings fixed, misfiled tests moved, by Kong's helpers; a `docs/design/` or `rules/` `.md` finding, which his doc fix refuses, a fix-forward for its owner after publish, nothing back (§7 step 3) |
+| G6 | Landing, one batch of approved squashes (§8) | landing script | integration | the conflicted squash back to its zone (a set: every member, §17); the rest go on; a conflict only in `Cargo.toml`, `Cargo.lock` and shared list files never goes back: Kong resolves it at landing, or Nagatha makes his resolution, and under §21 Nagatha makes it (§8 step 1); the zone's ZIT lock never holds a landing (§8 step 1) |
 | G7 | Integration tests, once per batch; none for a comment-only squash (§8 step 5) | Nagatha | integration | the squash owning the failing code back to its zone (a set: every member, §17); integration back to origin; the rest land through G8 |
 | G8 | Publish, once per batch | landing script | origin | integration back to origin; the batch lands again; a member sent back or withdrawn since it landed leaves, with its set (§8 step 4) |
 | G9 | Full build, RITs and validation | alphaLLM | its clone | fix forward |
@@ -336,3 +338,78 @@ Bob, 2026-11-30 (creator #22110 (2)), from Tessera: a root `Cargo.toml` that no 
    - **What an entry is:** a key of a JSON or TOML table, an item of a list in one, or a line of a plain-text list.
    - **At landing:** a conflict in these files never sends a squash back, the same entry included. It is resolved at landing by keeping both sides' entries (§8 step 1).
    - **Edit rights:** the list grants none. Which lanes may change each file is still the walls' call.
+
+## 21. Approval by the landing tool
+
+Bob, 2026-12-01 (creator #22485, from creator's inventory `~/dev_docs/forge-design/kong-scripted-checks/INVENTORY.md`):
+no model decides whether a squash lands. The landing tool approves a squash from what tools can answer, and the model
+reviews run after the publish, where they only file findings, and every finding is fix-forward.
+
+1. **Which teams.** A team runs this section when its manifest sets `[land] approval = "scripted"`, which creator sets
+   as team setup. Unset (or `"kong"`), Kong's review stands. Mortar is the trial, then every team. On such a team this
+   section takes the place of §7 steps 2 to 5 (Kong's review, his fixes, the re-review and his approval). The `review`
+   setting (§7 step 3), whether unset (send-back) or `"fix-forward"`, changes nothing there: no seat reviews before
+   the landing, so nothing can be sent back, and every finding is fix-forward. §7 steps 1 and 6, and every other
+   stage, stand as written.
+2. **Approval.** When the zone sends its squash for approval, the landing tool approves it itself, with no seat
+   between the squash and Nagatha, once both of these hold:
+   - the squash would merge onto integration cleanly (`share/codeteam_jj_would_merge.py` on a jj team, `mr
+     would-merge` on a Mortar team), with a set member's partners merged too (§17 step 5). A conflict only in the
+     files §8 step 1 resolves at landing (`Cargo.toml`, `Cargo.lock` and shared list files) counts as clean;
+   - on a ccjin team, `ccjin proven` passes on the squash for its zone's unit and zone checks. Its integration checks
+     run at G7, after the merge, so none of them can be proven before it.
+   - Approved: the approval is recorded against the change ID and the commit ID, and the tool sends Nagatha the
+     READY, as §7 step 5 does. Each new commit of the squash, a rework included, is approved again the same way.
+   - Not approved: the tool tells the zone coordinator what failed, by the conflicted files or the unproven checks,
+     and the zone makes the squash again (§7 step 1). Nothing else sends a squash back before it lands.
+   - At G6, Nagatha makes the resolution of a conflict in those files, by §8 step 1's rules, since no review comes
+     before the landing.
+3. **After each publish** (Stage 6), for each published squash, with the squash's parent as the base.
+   - **The team's settings,** in `[land.review]`, set by creator as team setup:
+     - `spec_paths`: the folders and files that hold the team's spec. Absent: `["docs/spec/", "docs/design/"]`, the
+       two homes the product rules name.
+     - `spec_authors`: the zones whose squashes may change a file under `spec_paths`. Absent: that check does not run,
+       and the record says so.
+     - `co_change`: a table from a code path to the doc paths that must change with it, in the form a cctao co-change
+       rule will take. Absent: that check does not run, and the record says so.
+   - **Scripted checks first:**
+     - `cctao check --kind security --base <rev>`;
+     - `cctao rules --loosened --base <rev>`, for a check made looser;
+     - **a public symbol changed without its doc:** each public symbol the squash changed, from Tessera (`blast --base`
+       or `impact`), whose file lies under a `co_change` key while none of that key's doc paths changed in the squash.
+       Until cctao has a co-change rule, land keeps this as a small script beside its interface check
+       (`bin/land_v55/core/interface_changes/`). Then the pairs move into the team's rule file, and the script goes;
+     - **a spec changed by a zone off the list:** a squash that changed a file under `spec_paths`, from a zone not in
+       `spec_authors`. Every commit on this machine carries one git author, so the squash's zone is the author the
+       check can read.
+   - **Then up to three short headless model reviews,** each a fresh run with a tight brief. Each run starts with no
+     earlier conversation and edits nothing. It gets the squash's diff against its parent, the squash's zone, the
+     finding line form and the severity scale below, and it may read the published tree. In addition:
+     - **spec conformance** gets the `spec_paths`, to read the parts of the spec the diff is built to;
+     - **spec consistency** runs only when the squash changed a file under `spec_paths`, and checks the changed spec
+       lines against the rest of the files there;
+     - **security judgement** gets cctao's security findings for the squash.
+     - **Where the briefs live:** one file per review, in land's walls, read by the runner. A `.md` file the code reads
+       is code (§8 step 5).
+     - A run that fails, or returns no line it can read, is named in the landing record. Nothing is filed for it.
+   - **Findings.** Each check and review returns finding lines: file, line, severity, and what is wrong.
+     - **Severity** runs 1 to 3, as `codeteam-land finding` takes it, 1 the highest. A cctao security error is 1 and a
+       cctao warning 3. A loosened rule is 2, and so is a spec changed by a zone off the list. A public symbol changed
+       without its doc is 3. The model runs give their own, by their briefs.
+     - **Duplicates:** two findings at the same file and line are one. It keeps the higher severity and both
+       descriptions.
+     - **Filing:** each finding is filed as fix-forward to the coordinator of the zone that owns the code, by §9 step
+       7's rules for code findings, a comment or doc finding included (step 4 below). Severity 3 is low, and is batched into one order per zone per day. Severity 1 and 2 are one order
+       each. No finding is dropped for its severity. A security finding also goes to the Kong seat, which raises it
+       (rule 12).
+   - Nothing waits for these checks and reviews. They are not a gate, and the next landing and Stage 7 go on without
+     them.
+4. **The Kong seat** keeps only answering questions and raising security findings. Comment and doc fixes, and tests
+   in the wrong group, become ordinary fix-forward work for the zone's coordinator (a comment-only request, §4 step 5).
+   The request leads' Kong check in Stage 1 (`spec-guard-check`) is unchanged.
+5. **Where a tool already answers, codeteam drops its own copy:**
+   - **Test selection.** Where a gate picks the tests a change reaches (G1, §4 step 3; G7, §8 steps 2 and 3), the
+     tests come from Tessera (`ts affected <changed files>`), and on a ccjin team from ccjin's declared coverage
+     (SPEC-tatertot-stage5 §1). What each gate runs is unchanged; only who picks the tests changes.
+   - **Layer direction.** `bin/land_v55/core/review/layer_violations.py` retires once each team's rule file carries
+     its layer rules (`cctao rules`), which the team's tooling lane writes. Until then it stays for that team.

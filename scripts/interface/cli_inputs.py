@@ -14,7 +14,7 @@ def cli_inputs(argv: list[str] | None, description: str, docs_option: str,
     parser = argparse.ArgumentParser(description=description)
     parser.add_argument("--repo", type=Path, default=SCRIPTS.parent)
     parser.add_argument("--manifest", type=Path)
-    parser.add_argument("--teams-root", type=Path, default=Path("/Users/bob/devlop"))
+    parser.add_argument("--teams-root", type=Path, default=Path.home() / "devlop")
     parser.add_argument("--launchd-dir", type=Path, default=Path.home() / "Library" / "LaunchAgents")
     parser.add_argument(docs_option, dest="docs", type=Path)
     args = parser.parse_args(argv)
