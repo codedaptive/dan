@@ -164,7 +164,8 @@ by whole runs.
 - **Folder:** integration, after the merges.
 - **What runs:** `ccjin run <each reached zone's integration checks>`: `--level integration <zone path>` for folder
   zones, each reached lane's `integration` ids for owns zones. The landing script runs it itself; every receipt is
-  signed by the build that writes it (5.5).
+  signed by the build that writes it (5.5). It takes the place of zone-tool's test steps only. G7's compile and check
+  steps run beside it as before, so no team loses a G7 check while its check files declare none for them.
 - **Receipts written in:** the integration folder's working copy.
 - **How they reach the published commit:** the landing script commits them as one receipts-only commit on
   integration before G8, with any G9 receipts that are waiting (G9 below), under the land lock.
@@ -293,7 +294,12 @@ A finding that says the code does the wrong thing carries one field, `receipt`. 
 - `none`, meaning no run shows it. Such a finding is still a finding (objective 5.3).
 
 The field is recorded with the finding (`codeteam-land finding`, and Kong's and Nagatha's records). The findings
-count (tatertot 1.2) counts each kind.
+count (tatertot 1.2) counts each kind. On a ccjin team it gives three counts:
+- the findings that name a receipt;
+- those that say `none`;
+- those recorded without the field.
+
+The findings inside a sent-back round carry no receipt field and are not in it.
 
 **Done when:** the landing records carry the field, and the count of each kind is known.
 
