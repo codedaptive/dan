@@ -22,4 +22,9 @@
     `launchctl print`, and an install whose old job is still loaded installs nothing (land's `cmd_service`), which
     keeps §3.1's promise of no two copies. The spec now says so, and that the herdr server's old job follows item 6
     of SPEC-gortex-additions, which prints before the bootout.
+- **Also later** (Orc-Codeteam-jj #22077, on Kong's reading of the word "instead"): §3.2 said the herdr server's
+  old job follows item 6 "instead", which can be read as exempting it from the check after a failed bootout. That
+  was not meant. The print before the bootout (item 6) covers a job with a process. The check after a failed bootout
+  covers a job that is still loaded, and §3.2 gives it for the same reason it gives it for every other job: no team
+  runs two copies. §3.2 now says the herdr server's old job takes both. Loop's `_retire_old_job` already does.
 - **What it replaces:** nothing in behaviour. Both lines now describe what loop's member does.

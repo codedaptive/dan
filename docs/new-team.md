@@ -38,7 +38,8 @@ answers four questions before any lane exists:
   on top. The product ships the same.
 - Each lane owns its package folder and its tests (`path` lanes where the package is a folder; `owns` only where a
   lane's code is scattered). The orchestrator owns the workspace root (`Cargo.toml`, `Package.swift`, the
-  Makefile) and whatever no lane owns.
+  Makefile) and whatever no lane owns. Any lane may also edit the paths the manifest's `lane_shared` lists
+  (`Cargo.toml` on a Rust team; SPEC-branch-flow-v5.5 §20).
 
 ## 4. Build setup (the manifest's [env]; moot's proven settings)
 

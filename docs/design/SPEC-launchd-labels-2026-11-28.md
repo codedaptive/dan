@@ -33,8 +33,9 @@ old prefix to the new one.
    - every other job: `~/Library/LaunchAgents`.
 2. The old plist is removed whether or not the bootout worked. A failed bootout is checked once with
    `launchctl print`, and the old job counts as not loaded only when print finds none. When it is still loaded, the
-   new job is not installed and the install says so, so no team runs two copies. The herdr server's old job follows
-   SPEC-gortex-additions-2026-11-28 item 3, point 6 instead: its print comes before the bootout.
+   new job is not installed and the install says so, so no team runs two copies. The herdr server's old job is also
+   printed before its bootout (SPEC-gortex-additions-2026-11-28 item 3, point 6). A bootout that then fails takes
+   the check above as well: while the old job is still loaded, the server is not started and it says so.
 3. After the set that switches the readers publishes, creator reinstalls each team's jobs under `com.codeteam.`. That
    is team setup, which belongs to creator.
 

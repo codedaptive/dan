@@ -25,6 +25,8 @@ max_awake_lanes = 8   # raised for the conversion's eight lanes (Bob #7653, plan
 backup = true
 guard = "Kong"
 guard_per = "feature"
+review = "fix-forward"   # Bob, 2026-11-30 (creator #22052): fix-forward review on every team
+charter = "/Users/bob/dev_docs/forge-design/charters/CHARTER-dan.md"   # Bob's charter, Code Chi Dan (SPEC-gortex-additions §2; creator #22271)
 branch_allow = ["unit/*"]
 # Every push-up, squash and promote: v2's unit tests, v1 still parses, and each zone/tests/*.sh once (R-4; about 1-4 min, more under load).
 gate = "/opt/homebrew/bin/python3 -m pytest -q v2/tests && /opt/homebrew/bin/python3 -m py_compile bin/codeteam && for f in zone/tests/*.sh; do bash \"$f\" || exit 1; done"
