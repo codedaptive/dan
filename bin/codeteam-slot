@@ -28,7 +28,8 @@ from codeteam_pid_alive import pid_alive
 JOBS = int(os.environ.get("CODETEAM_JOBS_PER_SLOT", "4"))
 GATED = {
     "swift": {"build", "test", "run"},
-    "cargo": {"build", "b", "test", "t", "check", "c", "run", "r", "clippy", "bench"},
+    # check/c/clippy run straight away, never queued behind builds and tests (Bob, 2026-12-01, creator hotfix).
+    "cargo": {"build", "b", "test", "t", "run", "r", "bench"},
 }
 
 
