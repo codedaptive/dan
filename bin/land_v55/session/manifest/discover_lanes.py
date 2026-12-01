@@ -14,7 +14,9 @@ def discover_lanes(t: Team, base_ref: str) -> dict:
       name = "harness", repo = "...", ref = "..."   pinned to another repo's ref
     Optional on any: role (default "owner"), job, guide (default <path>/AGENTS.md),
     workdir (a folder outside the repo where the session starts, such as a data
-    folder; code changes still go through the lane's worktree).
+    folder; code changes still go through the lane's worktree), jin_checks (a ccjin
+    team's check ids by level, e.g. { unit = ["typecheck"] }; the record carries it
+    only when the entry has it).
     """
     lanes = {}
 
@@ -28,7 +30,8 @@ def discover_lanes(t: Team, base_ref: str) -> dict:
         return {"path": path, "role": spec.get("role", "owner"),
                 "job": spec.get("job", ""), "guide": guide,
                 "repo": spec.get("repo", ""), "ref": spec.get("ref", ""),
-                "workdir": spec.get("workdir", ""), "owns": spec.get("owns", []), "test": spec.get("test", "")}
+                "workdir": spec.get("workdir", ""), "owns": spec.get("owns", []), "test": spec.get("test", ""),
+                **({"jin_checks": spec["jin_checks"]} if "jin_checks" in spec else {})}
 
     for spec in t.lane_specs:
         if spec.get("repo"):

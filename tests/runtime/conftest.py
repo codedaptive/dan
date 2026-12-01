@@ -3,7 +3,8 @@ test's git team fixture, the branch audit's team helper and git fixture, the zon
 folder, the plan-check sandbox and the set-member plan-check run on it, the manifest-history checker run, the v5.5
 zone-folder lane's real team (`v55_zone_team`), the v5.5 session-env tests' team, set_manifest, calls, launch and
 jj_calls, the no-home cwd local-bin fixture, the zone guard's `guard` team with `shell_expansion`, the `pinned_git`
-runner, the preflight CLI's `fake_codegraph` and `preflight_cli_tree`, and the role render's `role_team`."""
+runner, the preflight CLI's `fake_codegraph` and `preflight_cli_tree`, the role render's `role_team`, and the real
+ccjin role render's `jin_team`."""
 # Over 150 lines: this is the folder's one setup file (small-files rules 3 and 4).
 import ast
 from contextlib import redirect_stdout
@@ -643,6 +644,51 @@ def pinned_git(tmp_path):
         )
         return subprocess.run(["git", *args], cwd=cwd, check=True, capture_output=True, env=env).stdout
     return git
+
+
+@pytest.fixture
+def jin_team(runtime_codeteam, tmp_path, monkeypatch, pinned_git):
+    """Build a real ccjin team on a scratch git repository with isolated session environment."""
+    def build(lanes, records, ccjin=True):
+        home, stubs, template = (tmp_path / n for n in ("home", "stubs", "git-template"))
+        for folder in (home, stubs, template, tmp_path / "claude-source" / "agents"):
+            folder.mkdir(parents=True)
+        for key in list(os.environ):
+            if key.startswith(("CODETEAM_", "HERDR_", "GIT_", "JJ_")) or key == "SSH_AUTH_SOCK":
+                monkeypatch.delenv(key)
+        for name, code in (("tmutil", 0), ("pgrep", 1), ("open", 0), ("osascript", 0)):
+            stub = stubs / name
+            stub.write_text(f"#!/bin/sh\nexit {code}\n")
+            stub.chmod(0o755)
+        (tmp_path / "claude.json").write_text("{}")
+        for key, value in {
+            "HOME": str(home), "XDG_CONFIG_HOME": str(home), "PATH": f"{stubs}{os.pathsep}{os.environ['PATH']}",
+            "CODETEAM_CLAUDE_JSON": str(tmp_path / "claude.json"), "GIT_CONFIG_NOSYSTEM": "1",
+            "GIT_CONFIG_GLOBAL": os.devnull, "GIT_TEMPLATE_DIR": str(template),
+            "GIT_CEILING_DIRECTORIES": str(tmp_path),
+        }.items():
+            monkeypatch.setenv(key, value)
+        repo = tmp_path / "repo"
+        for path in ("crates/cli/README", "crates/gitio/README", "bin/x"):
+            file = repo / path
+            file.parent.mkdir(parents=True, exist_ok=True)
+            file.write_text("scratch\n")
+        for args in (("init", "-q", "-b", "main"), ("add", "."), ("commit", "-q", "-m", "base")):
+            pinned_git(repo, *args)
+        manifest = tmp_path / "team.toml"
+        manifest.write_text(
+            f'product = "p"\nrepo = {json.dumps(str(repo))}\nbase = "main"\n'
+            f'worktree_root = {json.dumps(str(tmp_path / "team"))}\n'
+            f'claude_source = {json.dumps(str(tmp_path / "claude-source"))}\n'
+            + lanes + '\n[land]\nenabled = true\nv55 = true\n'
+            + ('root_files = ["jin.toml"]\n' if ccjin else '')
+        )
+        team = runtime_codeteam.Team(manifest)
+        team.home.mkdir(parents=True)
+        data = {"lanes": records}
+        team.team_file.write_text(json.dumps(data))
+        return team, data
+    return build
 
 
 @pytest.fixture

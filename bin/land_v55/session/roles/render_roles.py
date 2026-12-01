@@ -3,9 +3,29 @@ from __future__ import annotations
 host: object  # bin/codeteam's namespace, set by bind in land_v55/session/__init__.py before this file runs
 
 
+def _jin_checks_refusal(n, r):
+    """Why lane `n` of a ccjin team cannot be rendered, or None. Any lane's jin_checks, pinned ones included, must
+    hold a non-empty `unit` list of check ids, which select its unit checks. An owns lane (an owns list, or the whole
+    repo) has nothing else, since "." selects every zone's checks and a folder path misses the owned files outside it
+    (SPEC-tatertot-stage5 §1); a pinned lane (a read-only checkout of another repo's ref) owns no zone, so it may go
+    without."""
+    checks = r.get("jin_checks")
+    if checks:
+        unit = checks.get("unit") if isinstance(checks, dict) else None
+        if not (isinstance(unit, list) and unit and all(isinstance(x, str) for x in unit)):
+            return f"lane '{n}': jin_checks.unit must be a non-empty list of check ids"
+    elif (r.get("owns") or r["path"] == ".") and not r.get("ref"):
+        return (f"lane '{n}': a ccjin team's owns lane needs `jin_checks` with its unit check ids in the manifest "
+                "(jin_checks = { unit = [...] }); `ccjin run <path>` cannot select one owns zone "
+                "(SPEC-tatertot-stage5 §1)")
+    return None
+
+
 def _lane_template(t, n, r):
-    """The role template for lane `n`, or exit naming the lane when there is none or a ccjin team's owns lane
-    cannot be rendered."""
+    """The role template for lane `n`, or exit naming the lane when there is none or a ccjin team's lane cannot
+    select its unit checks."""
+    if host.runs_ccjin(t) and (refusal := _jin_checks_refusal(n, r)):
+        host.sys.exit(refusal)
     if host.landing(t) and not r.get("ref"):
         # every landing lane, zone or owner, lands the same way: zone-v55.md, which only [land] v55 selects.
         # zone.md is the push-up role, so a landing lane never falls back to it.
@@ -13,12 +33,6 @@ def _lane_template(t, n, r):
         if tpl is None:
             host.sys.exit(f"lane '{n}': no role template {host.ROLES_DIR / 'zone-v55.md'}" if host.land_v55(t)
                           else f"lane '{n}': no landing role template; a landing lane needs [land] v55")
-        if (r.get("owns") or r["path"] == ".") and host.runs_ccjin(t):
-            # an owns lane (an owns list, or the whole repo) is checked by its unit check ids, never a path: "."
-            # selects every zone's checks, and a folder path misses the owned files outside it
-            host.sys.exit(f"lane '{n}': a ccjin team's owns lane needs its unit check ids in the manifest, and no "
-                          "manifest key holds them yet; `ccjin run <path>` cannot select one owns zone "
-                          "(SPEC-tatertot-stage5 §1)")
         return tpl
     tpl = host.ROLES_DIR / ("lane-owner.md" if r["role"] == "owner" else f"{r['role']}.md")
     if not tpl.exists():
@@ -91,7 +105,7 @@ def render_roles(t, team):
         if pinned:
             walls = f"Read-only checkout of `{host.lane_repo(t, r)}` at `{r['ref']}`"
         (outd / f"{n}.md").write_text(host.render(tpls[n].read_text(), {
-            **common, **(host.ccjin_values(r["path"], common["ccjin"]) if host.runs_ccjin(t) else {}),
+            **common, **(host.ccjin_values(r, common["ccjin"]) if host.runs_ccjin(t) else {}),
             "lane": n, "lane_path": r["path"],
             "job": r["job"] or f"Own `{r['path']}`: its code, tests and documents.",
             "walls": walls, "guide": r["guide"],
