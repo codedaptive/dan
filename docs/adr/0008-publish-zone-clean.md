@@ -20,3 +20,7 @@
     job.
 - **Not chosen:** letting a coordinator run `make clean` and `make clean-builds` in its own zone folder and request
   folders (Orc-Moot's first form).
+
+## Later
+
+2026-12-01: the clean after each publish is gone (ADR 0039, Bob through creator's hotfix 5). The rest stands.

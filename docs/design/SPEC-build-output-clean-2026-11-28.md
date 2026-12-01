@@ -7,23 +7,15 @@ cleans a team's build output, and what removing a request folder takes with it.
 1. The landing tool cleans. A lane, a coordinator or a lead never runs a clean target for disk's sake.
 
 ## 2. After each publish
-1. After each G8 publish, the landing tool cleans every idle zone folder (`<root>/zwt/<zone>`) of the team that
-   published. It cleans only that team's zone folders: a publish never cleans another team's folders, and never
-   cleans request folders (section 3 says who cleans those).
-2. A zone folder is idle when all of these hold:
-   - its zone's ZIT lock is free (taken without waiting);
-   - no lead is running for that zone;
-   - the zone has no open request folder.
-   A lead works inside its own open request folder, so the landing tool reads the last two together from the zone's
-   open request folders. A zone folder that is not idle is left until the next publish.
-3. An idle zone folder runs the repository's own `make clean` in its own tree. It then runs `make clean-builds` too,
-   when the repository's Makefile has that target.
-4. Every team keeps the idle clean (section 4) on its zone folders and request folders, whether or not its Makefile
-   has a `clean` target.
+1. A publish cleans nothing (Bob, 2026-12-01, creator hotfix 5). Zone folders keep their build output across a
+   publish, so each zone's next build starts warm. The landing tool runs no `make clean` and no `make clean-builds`
+   after a publish, in any folder.
+2. Every team keeps the idle clean (section 4) on its zone folders and request folders, whether or not its Makefile
+   has a `clean` target. It is the only clean of a zone folder.
 
 ## 3. Request folders
 1. Every team keeps the idle clean (section 4) on its open request folders, whether or not its Makefile has a
-   `clean` target. The repository's own `make clean` runs only in zone folders after a publish (section 2).
+   `clean` target.
 2. `folder-remove` deletes the whole request folder. That includes its build output and its generated caches, such as
    `.codegraph`.
 
