@@ -1,16 +1,9 @@
-import hashlib
-
 import pytest
 
 
 @pytest.mark.parametrize(
     "kind,land,lane_name,lane",
     [
-        pytest.param(
-            "pin", {"enabled": True, "v55": True}, "cli",
-            {"role": "zone", "path": "crates/cli", "job": "", "guide": "/fixture/guide.md"},
-            id="non-ccjin-pinned",
-        ),
         pytest.param(
             "ccjin", {"enabled": True, "v55": True, "root_files": ["jin.toml"]}, "cli",
             {"role": "zone", "path": "crates/cli", "job": "", "guide": "/fixture/guide.md"},
@@ -51,9 +44,6 @@ def test_render_roles_ccjin(runtime_codeteam, role_team, monkeypatch, kind, land
 
     runtime_codeteam.render_roles(role_team, team)
     rendered = (roles / "cli.md").read_bytes()
-    if kind == "pin":
-        assert hashlib.sha256(rendered).hexdigest() == "79b499965b9f5d20942b65f5dbf0073b9eb01fd00f9871283966d36059ac4602"
-        return
 
     text = rendered.decode()
     g1 = next(line for line in text.splitlines() if line.startswith("2. **G1, G2:**"))

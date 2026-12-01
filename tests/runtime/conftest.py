@@ -496,6 +496,43 @@ def v55_zone_team(runtime_codeteam, monkeypatch, tmp_path):
 
 
 @pytest.fixture
+def home_paths_team(v55_zone_team, runtime_codeteam, load_session_module, monkeypatch, tmp_path, request):
+    """A real Team whose manifest paths are all `~/...`, under a HOME of its own in /private/tmp (removed at teardown),
+    with TOOL_DIR and the tool paths in that home and AUTO_MODE_ENVIRONMENT rebuilt from them. Returns team, home,
+    tools (the TOOL_DIR) and lanes (discover_lanes' result, also written to the team file)."""
+    temporary_home =tempfile.TemporaryDirectory(prefix="home-paths-", dir="/private/tmp")
+    request.addfinalizer(temporary_home.cleanup)
+    home = Path(temporary_home.name)
+    monkeypatch.setenv("HOME", str(home))
+    (home / "devlop").mkdir()
+    (home / "devlop" / "repo").symlink_to(tmp_path / "repo", target_is_directory=True)
+    (home / "claude-source").symlink_to(tmp_path / "claude-source", target_is_directory=True)
+    manifest = home / "team.toml"
+    manifest.write_text(
+        'product = "p"\nrepo = "~/devlop/repo"\nbase = "main"\n'
+        'worktree_root = "~/devlop/team-p"\nclaude_source = "~/claude-source"\n'
+        '[[assistants]]\nname = "helper"\nhome = "~/helper"\n'
+        '[[lanes]]\nname = "runtime"\npath = "runtime"\nrepo = "~/devlop/repo"\nref = "main"\nworkdir = "~/lane-cwd"\n'
+        '[env]\nRUSTC_WRAPPER = "~/bin/wrapper"\n'
+        '[land]\nenabled = true\nv55 = true\n'
+    )
+    tools = home / "tools"
+    (tools / "bin").mkdir(parents=True)
+    (tools / "bin" / "codeteam-land").symlink_to(ROOT / "bin" / "codeteam-land")
+    monkeypatch.setattr(runtime_codeteam, "TOOL_DIR", tools)
+    monkeypatch.setattr(runtime_codeteam, "TOOL", tools / "bin" / "codeteam")
+    monkeypatch.setattr(runtime_codeteam, "MCP_FILE", tools / "mcp.json")
+    monkeypatch.setattr(runtime_codeteam, "CLAUDE_BIN", str(home / "bin" / "claude"))
+    constants = load_session_module("launch/_constants", runtime_codeteam)
+    monkeypatch.setattr(runtime_codeteam, "AUTO_MODE_ENVIRONMENT", constants.AUTO_MODE_ENVIRONMENT)
+    team = runtime_codeteam.Team("~/team.toml")
+    (team.home / "launch").mkdir(parents=True)
+    lanes = runtime_codeteam.discover_lanes(team, team.base)
+    team.team_file.write_text(json.dumps({"lanes": lanes}))
+    return SimpleNamespace(team=team, home=home, tools=tools, lanes=lanes)
+
+
+@pytest.fixture
 def team(tmp_path):
     """The team object the launch and session-env code reads, rooted in tmp_path with an empty manifest."""
     (tmp_path / "launch").mkdir()
