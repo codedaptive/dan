@@ -90,7 +90,7 @@ ignored (walls come only from the manifest's `owns`, Orc #14213).
   INTERFACE and their copies live, named for the zone.
 
 The guard (`share/claude-hooks/zone_guard/lane_rule.py`) builds its `Walls` through `load_walls` and passes `manifest=manifest()`, which is
-`CODETEAM_MANIFEST` when set (both launchers export it), else `<codeteam home>/teams/<team>.toml`. Its `holds_zone`
+`CODETEAM_MANIFEST` when set (zone-tool reads a leading `~` as HOME; both launchers export it), else `<codeteam home>/teams/<team>.toml`. Its `holds_zone`
 (staging a folder that holds the zone or its docs is fine) treats `docs`, each `OWNED_DOC_DIRS` folder and their
 parents (`docs/_public`, `docs/internal`) alike.
 
@@ -1179,6 +1179,7 @@ stays tracked. `zone-tool`'s test-record hash skips both files while they are un
 
 `zone-tool test` writes `.test-record.json`, or `.test-record-<key hash>.json` for a keyed run (not on a ccjin team:
 see `bin/zone-tool on a ccjin team`).
+`ZONE_KEY_DIRS` (a keyed run's key folders): colon-separated entries, each relative to the worktree top, absolute, or led by `~` (under HOME); the hash keys on the entry as written.
 These fields belong to the test record, not the queue job:
 
 | field | meaning |
@@ -1219,6 +1220,8 @@ working copy does: `zone-tool check`'s widen can run `jj sparse set` (with no st
 folder and puts an edit jj has not yet seen in a divergent commit, as `jj workspace update-stale` does. It runs under the landing
 gate (`CODETEAM_LANDING=1`) too, is skipped for a root with no `.jj`, and fails open (the run goes ahead) when no team jj config is found, jj
 fails or cannot start, the line does not parse, or that operation cannot be read (garbage-collected).
+
+Next, a request folder's run outside the unit group of a folder or the lane's whole set is refused: REFUSED on stderr, exit 5, no lock, no record, and the command is not run. This applies when the folder's real path holds a `wo` folder, `CODETEAM_LANDING` is not 1, the group is not unit, and the target (`--scope DIR`, else the lane's zone) names the folder's root or any existing folder, a `~` form included; a file target is allowed (`zone/zone_tool/whole_set_refused.py`).
 
 `--timeout N` and `--timeout=N` are accepted and ignored, with no effect since v5.2. There is no absolute runtime
 limit. The hang rule requires both no output line for at least the whole window and CPU used by the root and
@@ -1296,12 +1299,12 @@ whole runs plus its grants. Past it, `zone-tool job submit` exits 5 with
 
 ## bin/zone-tool on a ccjin team (SPEC-tatertot-stage5 5.1)
 
-A ccjin team is one whose manifest (`CODETEAM_MANIFEST`) lists `jin.toml` in `[land] root_files`; a `jin.toml` on disk
+A ccjin team is one whose manifest (`CODETEAM_MANIFEST`, a leading `~` read as HOME) lists `jin.toml` in `[land] root_files`; a `jin.toml` on disk
 alone does not make one. Land's `carry_receipts` reads the same list. With no manifest, an unreadable one or no such
 entry, zone-tool works as the sections above say.
 
 **`test` and `test-one`** (and so `make zone-test-one` and `make zone-test`, whose queued job runs `test`). In `test` the stale
-folder refusal comes first (exit 5). After it no record answers, the given command does not run, and no `.test-record*`
+folder refusal comes first (exit 5), then a request folder's non-unit-group run of a folder or the lane's whole set is refused (`whole_set_refused`, exit 5, as `zone-tool test` above says). After them no record answers, the given command does not run, and no `.test-record*`
 file and no `zone-test-commits.jsonl` line is written. zone-tool runs `ccjin` on DIR (`--scope DIR`, else the lane's
 zone `CODETEAM_ZONE`, else `.`) at the run's level: group `unit` is ccjin level `unit`, `integration` is `zone`, and
 `validation` is `validation`. The binary is `ZONE_CCJIN`, else `ccjin` on PATH. The steps:
@@ -1316,8 +1319,8 @@ zone `CODETEAM_ZONE`, else `.`) at the run's level: group `unit` is ccjin level 
 
 On an owns lane (its manifest `[[lanes]]` entry has `jin_checks`; the lane is the entry whose owns, joined with ':',
 equal `CODETEAM_OWNS`, else the one named `CODETEAM_SESSION`; an entry with `jin_checks` needs a `name` key, since the reader finds the lane by its owns, else by its name, and takes the lane's name from that key) whose DIR is the lane's zone (its `path`, default `.`,
-which is also the default scope), ccjin is given the ids `jin_checks` lists for the run's level, in full and in listed
-order, in place of `--level <level> <DIR>` and `<DIR>`. A DIR narrower than the zone keeps the folder form, and exits 2
+which is also the default scope) or the repo root (`.`, `./`, the root's absolute path, or a `~` form of it, a leading `~` read as HOME), ccjin is given the ids `jin_checks` lists for the run's level, in full and in listed
+order, in place of `--level <level> <DIR>` and `<DIR>`. Any other DIR (any other folder, or a file) keeps the folder form, and exits 2
 when it selects no check at any level. A lane that lists no checks for the level prints
 `ccjin: lane <name> lists no <level> checks (jin_checks.<level>)`, exits 2 and makes no ccjin call.
 The manifest's `[[lanes]]` key `jin_checks` is a table of level to check ids; team.json carries it only when the
@@ -1402,12 +1405,12 @@ to call it on a request folder or work order tree before any command removes it 
 ## The build queue: job files, the runner's state, and `zone-tool job` (settled S-16)
 
 Every test run and every gated build (`swift`, `cargo`, `xcodebuild` through `bin/codeteam-slot`) is one job file in the
-queue folder Q. One runner (`bin/codeteam-buildq`) decides which job starts; nothing else starts a queued job.
+queue folder Q. One runner (`bin/codeteam-buildq`) decides which job starts; nothing else starts a queued job. `codeteam-buildq install` generates the runner's launchd plist from the machine's home (SPEC-launchd-labels 1.3).
 Design: `zone/docs/build-queue.md`; decisions 134-160 in v2/DECISIONS.md, results in v2/RESULTS.md.
 
 **sccache wrapper.** `bin/sccache-wt/sccache` (the `RUSTC_WRAPPER`) ends by running the sccache binary (`CODETEAM_SCCACHE_BIN`, under Environment knobs below, which also names the fixed `TMPDIR` it sets); that applies only to a call that reaches sccache (a non-incremental compile), not to an incremental one, which runs rustc directly. Tests set the knob to stand in for sccache.
 
-**Paths.** Q is `$CODETEAM_QUEUE_DIR`, else `<codeteam>/run/queue`, created 0700 because a queued or running run job holds the
+**Paths.** Q is `$CODETEAM_QUEUE_DIR` (zone-tool reads a leading `~` as HOME; `codeteam-slot` and the runner read it raw until buildq expands it), else `<codeteam>/run/queue`, created 0700 because a queued or running run job holds the
 submitter's whole environment. `Q/..` is `<codeteam>/run`. The config is `$CODETEAM_QUEUE_CONF`, else `Q/../queue.toml`; it is read at
 every decision, and a missing or unreadable file means the defaults.
 
@@ -1516,7 +1519,7 @@ still `queued` (`zone-tool`'s also only while no live running job it sees holds 
 the one start it can miss), and a job the runner already started is the runner's (it is never run twice).
 
 **Starting the runner.** When no runner holds the queue lock, the clients request a start. `zone-tool`
-(`zone/zone_tool/start_runner.py`) and `codeteam-slot` each call `start_runner(Q)`; its optional second argument `agents` defaults to
+(`zone/zone_tool/start_runner.py`) and `codeteam-slot` (its own copy of `start_runner`, same rule) each start it with `start_runner(Q)`; its optional second argument `agents` defaults to
 `~/Library/LaunchAgents`. They run `/bin/launchctl kickstart gui/<uid>/<label>`. `<label>` is the first of
 `buildq_labels(root, Q, agents)` (`share/codeteam_buildq_labels.py`), where `root` is the client's own checkout, the one
 holding its `bin/codeteam-buildq`: the `Label` of each plist, in name order, that runs that checkout's
@@ -1535,7 +1538,8 @@ A submitter falls back to running the build or test with `build queue unavailabl
 
 `CODETEAM_BUILDQ_LAUNCH` selects a program in place of `/bin/launchctl` for any queue, with `CODETEAM_QUEUE_DIR` in its
 environment and the arguments `kickstart`, plus `gui/<uid>/<label>` only when a label is
-found; with the override and no label there is no target.
+found; with the override and no label there is no target. `zone-tool` reads a leading `~` in it as HOME, as it reads
+`CODETEAM_QUEUE_DIR`; `codeteam-slot`'s own copy of `start_runner` reads it as written.
 The test seam `zone/tests/fake-launchctl` starts `$CODETEAM_BUILDQ` (default `<repo>/bin/codeteam-buildq`) in the
 background, or exits 113 with `Could not find service` if it is not executable. The fake appends the runner output to `buildq.log` beside `CODETEAM_QUEUE_DIR`, or to `/dev/null` when it is unset. Only the fake reads `CODETEAM_BUILDQ`.
 When a label was found, a not-loaded job (exit 113 or `Could not find service`) reports that `build-queue runner job
@@ -1569,7 +1573,7 @@ decision is seen at the next (one tick later).
   except a type-check that could not run (the check command exited 5), which exits 7 (COULD_NOT_RUN) the same way,
   with REFUSED on stdout and nothing queued; for a damaged or unreadable guard file the refusal names the file, which is
   left unchanged, and no check runs. A stale jj folder (`stale_folder`, under `zone-tool test` above) exits 5 the same
-  way, before the widen and before any record answers: REFUSED on stdout and nothing queued. `--wait S` then waits like `job wait`: exit 0 when the test
+  way, before the widen and before any record answers: REFUSED on stdout and nothing queued. Next, a request folder's non-unit-group run of a folder or the lane's whole set (`whole_set_refused`, under `zone-tool test` above; target `--scope DIR`, else the lane's zone) exits 5 the same way: REFUSED on stderr, nothing widened, queued, locked or recorded. `--wait S` then waits like `job wait`: exit 0 when the test
   passed, 1 when it ran and did not (never 3 or
   4), 4 still waiting (last line `WAITING: zone-tool job wait <ticket>`), 3 broken; `--wait 0` waits with no limit.
   Inside a running job (`CODETEAM_BUILDQ_TICKET` set, also a zone-tool fallback run's child, which has it set to its ticket) it runs `zone-tool test` in-process, with no job file. Otherwise
@@ -1605,7 +1609,7 @@ still waiting then makes make fail with zone-tool's exit 4 (make reports "Error 
 `WAITING: zone-tool job wait <ticket>`; `ZONE_JOB_WAIT=0` waits until the job is done (gates and scripts).
 `make zone-test-one` passes its DIR as `--scope`, so a DIR `placeholder_only` accepts records NO TESTS without running
 the repo's `test-one` (`zone-tool test`'s `--scope`, above). A DIR of more than one word is refused, exit 2, nothing
-submitted. `zone-tool test-one` refuses a DIR holding a comma that is not an existing path the same way: exit 2, one stderr line naming each part to run on its own, nothing run; under `zone-tool test` that exit records FAIL.
+submitted. `zone-tool test-one` refuses a DIR holding a comma that is not an existing path the same way: exit 2, one stderr line naming each part to run on its own, nothing run; under `zone-tool test` that exit records FAIL. Next, a request folder's non-unit-group run of a folder or the lane's whole set (`whole_set_refused`, under `zone-tool test` above; target DIR, a file allowed) is refused: REFUSED on stderr, exit 5, nothing run.
 `zone-tool test-one` gives its children `CODETEAM_TEST_GROUP` set to the run's group (`CODETEAM_TEST_GROUP`, else
 `GROUP`, else `unit`), so `GROUP=integration` alone reaches the tests too; `CODETEAM_TEST_GROUP`'s non-unit value adds
 ` test-group=<group>` to the `zone-test-one` record key, separate from `GROUP`'s ` group=<group>` term. With kinds by name (zone.mk's own test-one), a `DIR` that is an existing `.py` or `.sh` file of another named kind is keyed ` test-group=<kind>` alone (nothing for `unit`; a `GROUP` term is left out). Unset or
@@ -1714,11 +1718,11 @@ every zone target, `DIR` values containing whitespace or `;` are not supported.
 `CODETEAM_BUILDQ_IDLE_EXIT` (seconds of an empty queue before the runner exits, 0 = never);
 `CODETEAM_BUILDQ_LOAD_FILE` (a file whose second whitespace-separated word is the swap fraction, read instead of the machine; the first word is ignored; a missing second word gives 0.0, and an unreadable file or invalid fraction falls back to the machine);
 `CODETEAM_BUILDQ_START_WAIT` (seconds a client waits for a runner it started, 10; `zone-tool job submit --wait` and `job wait --max` stop at their limit if sooner); `CODETEAM_BUILDQ_STALE` (60);
-`CODETEAM_BUILDQ_LAUNCH` (launchctl substitute for any queue; with no installed job serving the queue, it is run with `kickstart` and no target); `CODETEAM_BUILDQ` (runner used only by the test fake,
+`CODETEAM_BUILDQ_LAUNCH` (launchctl substitute for any queue; zone-tool reads a leading `~` as HOME; with no installed job serving the queue, it is run with `kickstart` and no target); `CODETEAM_BUILDQ` (runner used only by the test fake,
 default `<repo>/bin/codeteam-buildq`); `CODETEAM_JOBS_PER_SLOT` (compiler jobs per build, 4);
 `CODETEAM_SLOT_CLASS` (when not empty, the class of a `bin/codeteam-slot` job, over `slot_class`'s own choice; below);
 `CODETEAM_XCODEBUILD_SILENCE` (seconds of silence and low CPU before the watch ends a gated xcodebuild, 1200; a value that is not a number, not finite or not above 0 gives the default);
-`CODETEAM_SCCACHE_BIN` (the sccache binary `bin/sccache-wt/sccache` runs, else `/opt/homebrew/bin/sccache`; for a call that reaches sccache the wrapper also sets its own fixed `TMPDIR`, `~/Library/Caches/codeteam-sccache-tmp`, so the shared sccache server never keeps a session's scratch `TMPDIR`).
+`CODETEAM_SCCACHE_BIN` (the sccache binary `bin/sccache-wt/sccache` runs, else `/opt/homebrew/bin/sccache`; a leading `~/` is expanded against HOME; for a call that reaches sccache the wrapper also sets its own fixed `TMPDIR`, `~/Library/Caches/codeteam-sccache-tmp`, so the shared sccache server never keeps a session's scratch `TMPDIR`).
 
 **`bin/codeteam-slot`.** A gated command writes a slot job, makes sure a runner runs, waits until the job is
 `running`, sets `CODETEAM_SLOT_HELD=1` and execs `bin/buildq/slot/run_tool.py`, which runs the tool as its child (a gated xcodebuild under the silence watch), records its exit in the job file and ends the way the tool did. A call with no job file execs the tool directly (a gated xcodebuild into `xcodebuild_watch.py`, as on the held path); only an ungated xcodebuild execs xcodebuild directly. A command that is not gated, or that has `CODETEAM_SLOT_HELD` or
@@ -1746,9 +1750,11 @@ so a reader can see an empty file or the previous holder's record for a moment; 
 means unknown. The flock is the only truth: the runner probes it (try, release at once) to keep a job queued while its
 worktree is still being warmed, and readers never take, test or release it for any other reason.
 
-Tests: `zone/zone_tool/tests/integration/test_zone_tool_buildq_launch.py` (zone-tool's kickstart and its label from the installed plists, the no-job reason, override and errors), `bin/buildq/runner/tests/test_slot_start_runner.py` (the same for `codeteam-slot`), `bin/buildq/runner/tests/test_buildq_team_slot.py`
+`CODETEAM_EXCHANGE` is the exchange worktree `zone-tool warm` also clones from; a leading `~` is read as HOME.
+
+Tests: `zone/zone_tool/tests/integration/test_zone_tool_buildq_launch.py` (zone-tool's kickstart and its label from the installed plists, the no-job reason, override and errors), `zone/zone_tool/tests/unit/test_zone_tool_start_runner.py` (a leading `~` in the override expands to HOME), `bin/buildq/runner/tests/test_slot_start_runner.py` (the same for `codeteam-slot`), `bin/buildq/runner/tests/test_buildq_team_slot.py`
 (the team guarantee, the quick lane and the heartbeat's `teams`), `zone/zone_tool/tests/unit/test_zone_tool_job_line.py` (the status line's `guarantee`),
-`tests/unit/test_codeteam_job_team.py`, `test_codeteam_team_slot.py`, `test_codeteam_team_counts.py`, `test_codeteam_startable.py`, `test_codeteam_class_pick.py`, `test_codeteam_pool_admits.py` (the share modules), `zone/tests/buildq-sched.sh`, `buildq-restart.sh`, `buildq-plist.sh`, `buildq-e2e.sh` (the runner),
+`tests/unit/test_codeteam_job_team.py`, `test_codeteam_team_slot.py`, `test_codeteam_team_counts.py`, `test_codeteam_startable.py`, `test_codeteam_class_pick.py`, `test_codeteam_pool_admits.py` (the share modules), `zone/tests/buildq-sched.sh`, `buildq-restart.sh`, `bin/buildq/runner/tests/test_buildq_install.py`, `buildq-e2e.sh` (the runner),
 `zone-job.sh`, `zone-job-mk.sh` (the verbs and make targets), `slot-queue.sh`, `slot-record.sh` (codeteam-slot),
 `warm-lock-record.sh` (the warm lock record).
 

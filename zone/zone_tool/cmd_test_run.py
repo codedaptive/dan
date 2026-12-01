@@ -18,6 +18,7 @@ from lane_ran_no_tests import lane_ran_no_tests
 
 from zone_tool._file_seconds import DURATION_LINE, DURATIONS_HEADER
 from zone_tool._test_options import _test_options
+from zone_tool._zone_dir import _zone_dir
 from zone_tool.answer_from_record import answer_from_record
 from zone_tool.cargo_filtered_none import cargo_filtered_none
 from zone_tool.ccjin_zone_run import ccjin_zone_test
@@ -38,6 +39,7 @@ from zone_tool.run_group import test_group
 from zone_tool.stale_folder import stale_folder
 from zone_tool.top import top
 from zone_tool.wait_for_lock import wait_for_lock
+from zone_tool.whole_set_refused import whole_set_refused
 from zone_tool.write_run_record import write_run_record
 
 
@@ -52,9 +54,9 @@ PACKAGE_FAULT_RE = _re.compile(_re.escape("could not resolve package dependencie
 # And xcodebuild's refusal when another build holds the same build database: nothing was built or tested (moot #3870,
 # 2026-11-11: nine recheck builds fell back to running at once in land/itest and one was cached as FAIL).
 BUILD_DB_RE = _re.compile(_re.escape("two concurrent builds running in the same filesystem location"), _re.I)
-# The exit code of a run that is refused rather than run: a stale jj folder here and in job submit, and in job submit
-# also the test guards' refusals, except a check that could not run (COULD_NOT_RUN, below; guard_run.py says what
-# they are).
+# The exit code of a run that is refused rather than run: a stale jj folder and a request folder's non-unit run of
+# a folder (whole_set_refused) here and in job submit, and in job submit also the test guards' refusals, except a check
+# that could not run (COULD_NOT_RUN, below; guard_run.py says what they are).
 REFUSED = 5
 # The exit of zone-tool check, and of a job submit refused, when the check could not run (the check command exited 5):
 # not a failure of the code.
@@ -106,8 +108,10 @@ def cmd_test(args):
     pytest's durations lines and their header go to the log only, not to stdout or the record's tail; the record's
     file_seconds gives the seconds per test file read from the whole log (_file_seconds; {} when none).
     A stale jj folder (stale_folder) prints its refusal and returns 5 (REFUSED) before any record answers or the
-    command runs, and no record is written.
-    On a ccjin team (jin_team), after that refusal, ccjin answers instead (ccjin_zone_test): no lock, no record
+    command runs, and no record is written. Next, a request folder's non-unit-group run of a folder or the lane's whole
+    set (whole_set_refused, on the --scope DIR, else the lane's zone) is refused the same way: its REFUSED line, exit 5,
+    no lock, no record, the command not run.
+    On a ccjin team (jin_team), after those refusals, ccjin answers instead (ccjin_zone_test): no lock, no record
     answers, the given command is not run and nothing is written under .test-record* or zone-test-commits.jsonl.
     With no options: run, record, return the exit code."""
     import signal
@@ -119,6 +123,8 @@ def cmd_test(args):
     root = top()
     if stale := stale_folder(root, os.environ):
         print(stale, flush=True)
+        return REFUSED
+    if whole_set_refused(root, scope_arg or _zone_dir()):
         return REFUSED
     if jin_team(os.environ):
         return ccjin_zone_test(root, key, scope_arg)

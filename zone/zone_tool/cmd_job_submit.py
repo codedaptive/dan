@@ -2,6 +2,7 @@
 import os
 import time
 
+from zone_tool._zone_dir import _zone_dir
 from zone_tool.answer_from_record import answer_from_record
 from zone_tool.ccjin_all_proven import ccjin_all_proven
 from zone_tool.cmd_test_run import COULD_NOT_RUN, REFUSED, cmd_test
@@ -24,6 +25,7 @@ from zone_tool.snapshot import snapshot
 from zone_tool.stale_folder import stale_folder
 from zone_tool.top import top
 from zone_tool.wait_job import wait_job
+from zone_tool.whole_set_refused import whole_set_refused
 from zone_tool.widen_once import widen_once
 
 
@@ -64,7 +66,8 @@ def cmd_job_submit(args):
     Otherwise a stale jj folder (stale_folder) prints its refusal and exits 5 (REFUSED) first: nothing is widened,
     no record answers and nothing is queued, with or without --cached, --single and --wait (under the team's
     auto-update-stale the widen's sparse change would update a stale folder, leaving an edit jj has not seen only in
-    a divergent commit). Else the
+    a divergent commit). Next, a request folder's non-unit-group run of a folder or the lane's whole set
+    (whole_set_refused, on --scope DIR, else the lane's zone) prints its REFUSED line and exits 5 the same way. Else the
     request folder is widened (widen_once; a jj folder only when widen_needed says so: no widen record yet, its own
     files changed since the last widen, or either cannot be read), so the record (or ccjin's status) and the run see
     the widened tree.
@@ -80,6 +83,8 @@ def cmd_job_submit(args):
     root = top()
     if stale := stale_folder(root, os.environ):
         print(stale, flush=True)
+        return REFUSED
+    if whole_set_refused(root, o["scope"] or _zone_dir()):
         return REFUSED
     # The request folder is widened here, before its tests run; a jj folder whose widen record matches its own files,
     # both readable, is left as it is.

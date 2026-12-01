@@ -22,6 +22,12 @@ if sys.version_info < (3, 11):
                 os.execv(_exe, [_exe, __file__, *sys.argv[1:]])
     sys.exit("zone-tool needs Python 3.11+, and none was found")
 
+# Paths a team sets as `~/...` so it can move between Macs: expanded once here, before anything reads them, since the
+# share/ modules read the raw env in-process and a queued job runs with this process's env.
+for _name in ("CODETEAM_MANIFEST", "CODETEAM_QUEUE_DIR", "CODETEAM_EXCHANGE", "JJ_CONFIG"):
+    if os.environ.get(_name):
+        os.environ[_name] = os.path.expanduser(os.environ[_name])
+
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "share"))
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "zone"))
 from zone_tool.cmd_backlog import cmd_backlog

@@ -1,4 +1,4 @@
-"""The build queue's folder: CODETEAM_QUEUE_DIR, else <repo>/run/queue."""
+"""The build queue's folder: CODETEAM_QUEUE_DIR (a leading `~` read as HOME), else <repo>/run/queue."""
 import os
 from pathlib import Path
 
@@ -10,4 +10,4 @@ HERE = Path(__file__).resolve().parents[2] / "bin"
 
 
 def queue_dir():
-    return Path(os.environ.get("CODETEAM_QUEUE_DIR") or HERE.parent / "run" / "queue")
+    return Path(os.path.expanduser(os.environ.get("CODETEAM_QUEUE_DIR") or HERE.parent / "run" / "queue"))

@@ -48,10 +48,11 @@ def code_hash(root, scope=None, snap=None):
             h.update(rel.encode())
             h.update(p.read_bytes())
     # Checkouts outside the worktree that the code builds against (fulcrum's ../moot-pin):
-    # their commit is part of the code, so moving a pin makes the record stale (2026-10-24).
+    # their commit is part of the code, so moving a pin makes the record stale (2026-10-24). An entry is relative to
+    # the worktree top unless absolute or led by `~` (expanded as os.path.expanduser does: `~/` under HOME); the hash keys on the entry as written.
     for rel in os.environ.get("ZONE_KEY_DIRS", "").split(":"):
         if rel.strip():
-            head = subprocess.run(["git", "-C", str((root / rel.strip()).resolve()), "rev-parse", "HEAD"],
+            head = subprocess.run(["git", "-C", str((root / os.path.expanduser(rel.strip())).resolve()), "rev-parse", "HEAD"],
                                   capture_output=True, text=True).stdout.strip()
             h.update(f"{rel.strip()}={head}".encode())
     return h.hexdigest()

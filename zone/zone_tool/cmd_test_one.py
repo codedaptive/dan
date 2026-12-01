@@ -19,6 +19,7 @@ from zone_tool.comma_dir_refused import comma_dir_refused
 from zone_tool.jin_team import jin_team
 from zone_tool.run_group import test_group
 from zone_tool.top import top
+from zone_tool.whole_set_refused import whole_set_refused
 
 # Every pytest leg reports each test's setup, call and teardown seconds, however short, so the record can give the
 # seconds per test file (zone-tool test's file_seconds); zone-tool test keeps these lines out of its tail and stdout.
@@ -46,6 +47,8 @@ def cmd_test_one(args):
     convention it is a manual runner for the folder's other tests (codeteam's tests/run.sh is slow and makes worktrees).
     A DIR holding a comma that is not an existing path is refused before any run starts, ccjin team or not: exit 2,
     one stderr line naming each comma-separated part to run on its own, nothing run.
+    Next, a request folder's non-unit-group run of a folder or the repo root is refused (whole_set_refused): REFUSED on
+    stderr, exit 5, nothing run, ccjin team or not; a file DIR and any run in a landing (CODETEAM_LANDING=1) are not.
     A missing path, or one with no tests (or whose runs all skipped every test), prints "no tests" and exits 0.
     A DIR that resolves to the repo root (., ./, zone/.., the root's absolute path) means
     the lane's owned paths: each colon-separated entry of CODETEAM_OWNS, glob-expanded from
@@ -99,23 +102,15 @@ def cmd_test_one(args):
     in `zone-tool test`, so a build run outside test-one keeps the caller's TMPDIR: SwiftPM's build-folder locks live
     there (DECISIONS 395). sccache is not one of them: its wrapper starts it with its own fixed TMPDIR. A build a test-one child starts gets the run's folder.
     On a ccjin team (jin_team) none of the above applies: the exit is ccjin_test's rc for DIR's checks at the run's
-    group's level. DIR the zone of an owns lane names the ids the manifest's jin_checks lists for the level, in full;
-    any other DIR is the folder form, `--level <level> <DIR>`. An owns lane listing no checks for the level exits 2."""
+    group's level. DIR the zone of an owns lane, or the repo root (ccjin_selector), names the ids the manifest's jin_checks lists
+    for the level, in full; any other DIR is the folder form, `--level <level> <DIR>`. An owns lane listing no checks for the level exits 2."""
     if len(args) != 1 or not args[0]:
         sys.exit("usage: zone-tool test-one <DIR>")
     target = args[0]
     root = top()
     if comma_dir_refused(root, target):
         return 2
-    # Bob, 2026-12-01 (creator hotfix): a request folder never runs the lane's whole test set in the integration
-    # group. A request check runs the changed files' unit tests and the order's own tests; integration runs at landing.
-    if (os.sep + "wo" + os.sep in os.path.realpath(root) + os.sep and os.environ.get("CODETEAM_LANDING") != "1"
-            and test_group() != "unit"
-            and (os.path.realpath(os.path.join(root, target)) == os.path.realpath(root)
-                 or os.path.isdir(os.path.join(root, target)))):
-        print("REFUSED: a request folder runs integration or validation tests only by file, never a whole folder or "
-              "the lane's whole set. Run the changed files' unit tests and the order's own tests by file; integration "
-              "runs at landing.", file=sys.stderr)
+    if whole_set_refused(root, target):
         return 5
     if jin_team(os.environ):
         return ccjin_test(root, target, test_group(), ccjin_run_log, os.environ)[0]
