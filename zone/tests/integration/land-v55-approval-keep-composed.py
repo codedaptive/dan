@@ -16,7 +16,7 @@ cl = setup.load_entry("cl_integration_approval_keep", env={"SSH_AUTH_SOCK": "/tm
 def state(monkeypatch, tmp_path):
     """The real approval_record reads zone app's record from a temporary approvals folder; jj is faked, and so is
     save_approval, whose call the cases assert."""
-    team = SimpleNamespace(repo=Path("repo"), dir=tmp_path)
+    team = SimpleNamespace(repo=Path("repo"), dir=tmp_path, m={})
     (tmp_path / "approvals").mkdir()
     (tmp_path / "approvals" / "A.json").write_text(json.dumps({"commit_id": "A", "zone": "app", "reviewed": "R", "fix": "fix\n"}))
     jj = SimpleNamespace(unchanged_since=Mock(return_value=False), show=Mock(return_value="fix\n"))

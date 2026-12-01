@@ -14,7 +14,11 @@ def cmd_folder_widen(team, a):
     job (share/codeteam_jj_widen_request.py), so a request folder cut earlier gains them before
     ZONE_CHECK_CMD or its tests run. That runs it for zone and other jj folders too, so it returns quietly for a team
     that is not v5.5 or a work order with no file; it exits 2 when the record has no request folder or --tree is not
-    it. No lock: the request folder is its lead's own, and widen_folder only adds."""
+    it. No lock: the request folder is its lead's own, and widen_folder only adds.
+    With --check it writes nothing to the request folder or its record (no widen, no record save): it lists the paths
+    of request_folder_target that the folder's sparse set lacks, stripped and ordered as widen_folder compares them,
+    and exits 0 when none is missing, 1 when some are, 2 on the argument refusals above and 3 when it could not check
+    (a jj failure, a ValueError or an OSError, writing the jj config included)."""
     if not team.v55 or not team.wo_file(a.wo).exists():
         return
     rec = team.wo(a.wo)
@@ -24,6 +28,8 @@ def cmd_folder_widen(team, a):
                  f"{rec.get('tree', 'none')}", 2)
     if host.Path(rec["tree"]).resolve() != host.Path(a.tree).resolve():
         host.die(f"folder-widen {a.wo}: --tree {a.tree} is not {a.wo}'s request folder {rec['tree']}", 2)
+    if a.check:
+        return _check(team, rec, a.wo)
     # Outside jj_failures: a ValueError from writing the config (an empty base) is not a folder-widen failure.
     cfg = host.jj_config(team)
     with host.jj_failures(f"folder-widen {a.wo}"):
@@ -33,3 +39,21 @@ def cmd_folder_widen(team, a):
     else:
         print(f"{a.wo}: nothing to widen: checked {len(rec['paths'])} paths "
               "(own, owned tests, root_files, deps, conftests, loaded test files, generated)")
+
+
+def _check(team, rec, wo):
+    # Exit 3, not jj_failures' 1: under --check, 1 means paths are missing, so a config, target or sparse failure
+    # must not exit 1.
+    try:
+        cfg = host.jj_config(team)
+        target = host.request_folder_target(team, rec)
+        have = set(host.codeteam_jj.sparse_list(rec["tree"], config=cfg))
+    except (host.codeteam_jj.JjError, ValueError, OSError) as e:
+        host.die(f"folder-widen {wo}: {e}", 3)
+    # The same stripping and order as widen_folder's missing-path comparison; no version gate and no `mr folder
+    # refresh`, which widen_folder may run first.
+    missing = [p for p in (path.strip().rstrip("/") for path in target) if p not in have]
+    if missing:
+        print(f"{wo}: paths missing: {', '.join(missing)}")
+        raise SystemExit(1)
+    print(f"{wo}: nothing missing: checked {len(target)} paths")

@@ -9,6 +9,7 @@ setup = importlib.import_module("land-v55-setup")
 cl = setup.load_entry("cl_counts_unit")
 
 
+@pytest.mark.parametrize("receipts", [False, True], ids=["non-ccjin", "ccjin"])
 @pytest.mark.parametrize("findings,sent,expected,ordered", [
     pytest.param([], [], {"total": 0, "findings": 0, "sent_back": 0, "kind": {}, "reason": {}, "by": {}}, {}, id="empty"),
     pytest.param([
@@ -44,13 +45,16 @@ cl = setup.load_entry("cl_counts_unit")
                  {"total": 2, "findings": 2, "sent_back": 0, "kind": {"(none)": 2},
                   "reason": {"(none)": 2}, "by": {"(none)": 2}}, {}, id="missing-non-string"),
 ])
-def test_finding_counts(findings, sent, expected, ordered):
-    result = cl.finding_counts(findings, sent)
+def test_finding_counts(findings, sent, expected, ordered, receipts):
+    result = cl.finding_counts(findings, sent, receipts=True) if receipts else cl.finding_counts(findings, sent)
+    assert ("receipt" in result) == receipts
+    if receipts and not findings:
+        assert result["receipt"] == {}
     assert {key: result[key] for key in expected} == expected
     for key, items in ordered.items():
         assert list(result[key].items()) == items
     if len(expected) == 6:
-        assert len(result) == 6
+        assert len(result) == (7 if receipts else 6)
 
 
 if __name__ == "__main__":

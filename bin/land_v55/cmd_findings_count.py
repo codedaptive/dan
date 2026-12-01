@@ -6,7 +6,8 @@ host: object  # bin/codeteam-land's namespace, set by land_v55.bind before this 
 
 def cmd_findings_count(team: Team, a: object) -> None:
     """Count every finding row and every sent-back round, whatever their state and whatever team.v55 is, with
-    --zone and --until filters; print four lines of counts, or the counts as JSON with --json.
+    --zone and --until filters; print four lines of counts (five on a team that runs ccjin, whose counts add
+    "receipt" and a `by receipt:` line), or the counts as JSON with --json.
 
     --until keeps only what was filed at or before the time; a row or round whose time is missing or does not parse
     is left out, since it cannot be shown to be before it. A naive time, given or recorded, is local time."""
@@ -16,15 +17,16 @@ def cmd_findings_count(team: Team, a: object) -> None:
         if until is None:
             host.die(f"findings-count: --until {a.until!r} is not an ISO 8601 time")
     counts = host.finding_counts(_kept(list(host.all_findings(team)), a.zone, until),
-                                 _kept(host.sent_back_records(team), a.zone, until))
+                                 _kept(host.sent_back_records(team), a.zone, until), host.runs_ccjin(team))
     if a.json:
         print(host.json.dumps(counts, indent=1))
     elif not counts["total"]:
         print("no findings")
     else:
         print(f"findings {counts['total']}: land/findings {counts['findings']}, sent-back {counts['sent_back']}")
-        for label, key in (("kind", "kind"), ("Reason", "reason"), ("raiser", "by")):
-            print(f"by {label}: " + ", ".join(f"{name} {n}" for name, n in counts[key].items()))
+        for label, key in (("kind", "kind"), ("Reason", "reason"), ("raiser", "by"), ("receipt", "receipt")):
+            if key in counts:
+                print(f"by {label}: " + ", ".join(f"{name} {n}" for name, n in counts[key].items()))
 
 
 def _kept(items: list[dict], zone: str | None, until: dt.datetime | None) -> list[dict]:

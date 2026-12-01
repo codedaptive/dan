@@ -51,7 +51,7 @@ def test_skip_precedes_stage_admission_and_promotes(v55):
 
 @pytest.mark.parametrize('v55', [False, True])
 def test_validate_one_sorts_before_recording_and_excludes_load_findings(tmp_path, v55):
-    team = SimpleNamespace(v55=v55, lab=v55, dir=tmp_path, notify=Mock())
+    team = SimpleNamespace(v55=v55, lab=v55, dir=tmp_path, notify=Mock(), c=lambda key, default=None: default)
     tier = {'local': True}
     tests = [{'name': 'a', 'result': 'fail', 'seconds': 2}]
     def sort(team, tier, commit, row):
@@ -152,7 +152,8 @@ def test_v54_promotion_accepts_load_row():
 
 @pytest.mark.parametrize('v55', [False, True])
 def test_real_failure_reaches_open_validation_finding(tmp_path, v55):
-    team = SimpleNamespace(v55=v55, lab=v55, dir=tmp_path, repo=tmp_path, notify=Mock())
+    team = SimpleNamespace(v55=v55, lab=v55, dir=tmp_path, repo=tmp_path, notify=Mock(),
+                           c=lambda key, default=None: default)
     tests = [{'name': 'a', 'result': 'fail', 'seconds': 2}]
     from contextlib import nullcontext
     with patch.object(cl, 'check_at', return_value={'result': 'fail', 'time': 'now'}), \

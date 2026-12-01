@@ -18,6 +18,9 @@ route_team = support.route_team
 _args = support._args
 _published = support._published
 _backlog_team = support._backlog_team
+sets_setup = importlib.import_module("land-v55-sets-setup")
+sandbox = sets_setup.sandbox
+repository_seed = sets_setup.repository_seed
 
 pytestmark = pytest.mark.skipif(
     os.environ.get("CODETEAM_TEST_GROUP") != "integration", reason="zone integration group only"
@@ -156,6 +159,49 @@ def test_v55_docs_request_route_joins_real_folder(route_team):
     retired = json.loads((team.dir / "wo" / f"{wo}.retired.json").read_text())
     assert retired["joined"]
     assert retired["removed_by"] == "join"
+
+
+@pytest.mark.parametrize("receipt,ccjin,what,refused", [
+    ("2884a7a6bc875e1b", True, "broken", False),
+    ("none", True, "broken", False),
+    (None, False, "broken", False),
+    (None, True, "broken", False),
+    (None, True, "Reason: code-wrong", True),
+])
+def test_finding_receipt(sandbox, monkeypatch, receipt, ccjin, what, refused):
+    box = sandbox
+    processes = []
+    popen = subprocess.Popen
+    def track(*args, **kwargs):
+        process = popen(*args, **kwargs)
+        if kwargs.get("shell"):
+            processes.append(process)
+        return process
+    monkeypatch.setattr(subprocess, "Popen", track)
+    box.env["CODETEAM_SESSION"] = "Reviewer"
+    box.land_dir.mkdir(parents=True, exist_ok=True)
+    if ccjin:
+        box.manifest.write_text(box.manifest.read_text().replace('root_files = ["README.md"]',
+                                                                'root_files = ["README.md", "jin.toml"]'))
+    (box.land_dir / "v55-published.jsonl").write_text(json.dumps({"change_id": "changeone", "commit": "commit123"}) + "\n")
+    argv = ["finding", "changeone", "--zone", "app", "--where", "app/a.txt:1", "--severity", "2",
+            "--kind", "spec", "--what", what]
+    if receipt is not None:
+        argv += ["--receipt", receipt]
+    result = box.land(*argv, expected=5 if refused else 0)
+    for process in processes:
+        process.wait()
+    path = box.land_dir / "findings/changeone.json"
+    if refused:
+        assert "--receipt" in result.stderr
+        assert not path.exists()
+    else:
+        row = json.loads(path.read_text())[0]
+        if ccjin:
+            assert "receipt" in row
+            assert row["receipt"] == receipt
+        else:
+            assert "receipt" not in row
 
 
 if __name__ == "__main__":

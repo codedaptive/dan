@@ -15,7 +15,7 @@ cl = setup.load_entry("cl_rerecord_fix", env={"SSH_AUTH_SOCK": "/tmp/test-agent.
 
 @pytest.fixture
 def state(monkeypatch):
-    team = SimpleNamespace(repo=Path("repo"))
+    team = SimpleNamespace(repo=Path("repo"), m={})
     jj = SimpleNamespace(unchanged_since=Mock(return_value=False), show=Mock(return_value="fix\n"))
     monkeypatch.setattr(cl, "codeteam_jj", jj)
     monkeypatch.setattr(cl, "approval_record", Mock(return_value={"reviewed": "R", "fix": "fix\n"}))

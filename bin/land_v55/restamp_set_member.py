@@ -14,7 +14,7 @@ def restamp_set_member(team: Team, rec: dict, cfg: Path) -> bool:
     base stale; a publish that rewrote the zone commit under the folder leaves the cut's base the one it sits on), read
     without snapshotting the folder, or the cut's base when the folder is gone (it is not a jj workspace of team.repo,
     jj_workspace_of: missing, or left with no workspace in it). Then, per partner in set order, the
-    record's commit for that partner, else the partner zone's newest. Then each departed partner's commit (one the
+    record's commit for that partner, else the partner zone's newest (set_member_keys; the next join reads each partner's side again, set_join). Then each departed partner's commit (one the
     record holds for a zone that is no longer a partner) while it is still in the folder's ancestry: the folder sits on
     a merge with it until the next join, and set_join excludes every merge_parents entry after the first, so the
     request's root stays its own commit rather than the departed partner's. The folder's sparse set gains the partners'

@@ -6,7 +6,8 @@ host: object  # bin/codeteam-land's namespace, set by land_v55.bind before this 
 def change_finding(team: Team, a) -> None:
     """finding under [land] v55: a finding on a published change (a.feature, its ID or a unique prefix), filed as
     <change ID>#<n> in findings/<change ID>.json and sent on by route_finding, which names its routes; stdout is its
-    id. --same-as adds the filer to a finding already filed on the change instead."""
+    id. On a ccjin team it carries finding_receipt's "receipt" (a receipt id, none, or null when not given).
+    --same-as adds the filer to a finding already filed on the change instead."""
     me = host.os.environ.get("CODETEAM_SESSION") or host.die("set CODETEAM_SESSION to your session name")
     if a.wo:
         host.die("v5.5 findings name the change, not work orders: drop --wo")
@@ -16,10 +17,11 @@ def change_finding(team: Team, a) -> None:
         host.agree_finding(team, change, a.same_as, me)
         return
     _check_fields(team, a)
+    receipt = host.finding_receipt(team, a)
     finding, = host.append_findings(team, change, lambda items: [{
         "id": f"{change}#{len(items) + 1}", "time": host.now(), "by": me, "also": [], "feature": change,
         "change_id": change, "commit": row["commit"], "wos": [], "zone": a.zone, "where": a.where,
-        "severity": a.severity, "kind": a.kind, "what": a.what, "belongs": a.belongs, "state": "open",
+        "severity": a.severity, "kind": a.kind, "what": a.what, "belongs": a.belongs, **receipt, "state": "open",
         "fixed_by": None, "closed": None, "reason": None}])
     host.route_finding(team, finding, me)
     print(finding["id"])

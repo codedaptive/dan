@@ -13,7 +13,7 @@ cl = importlib.import_module("land-v55-setup").load_entry("cl_publish_batch", en
 def setup(monkeypatch):
     class PublishRefused(Exception):
         position = "MOVED"
-    team = SimpleNamespace(dir=Path("/team"), m={"base": "main"}, integration="integration")
+    team = SimpleNamespace(dir=Path("/team"), m={"base": "main"}, integration="integration", c=lambda key, default: default)
     rec = {"base": "BASE", "time": "TIME", "batch": [{"change_id": "A", "zone": "app", "position": "P1", "commit": "CA"}, {"change_id": "B", "zone": "lib", "position": "P2", "commit": "CB", "no_build": "comment-only"}]}
     jj = SimpleNamespace(publish=Mock(return_value="TARGET"), PublishRefused=PublishRefused)
     monkeypatch.setattr(cl, "codeteam_jj", jj)

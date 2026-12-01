@@ -10,8 +10,9 @@ def cmd_join(team, a):
     receipts are work and ride the commits, so a root test record is work there too (SPEC-tatertot-stage5 §4 5.1).
     Exit 0 joined; 3 rebased onto the moved zone, so the request's tests run again first; 2 conflicted. A landing
     set member's request (set_join, §17 step 3) exits 3 when it was rebased, its folder was not on a merge with
-    each partner zone's newest commit, or a partner's newest commit differs from the one G1 last ran with in a path
-    of the member zone's scope, the folder now on that merge where G1 runs before it joins again, and 0 when
+    each partner's side (the partner's open set-member folder's committed work when there is one, else the partner
+    zone's newest commit), or a partner's side differs from the one G1 last ran with in a path of the member zone's
+    scope, the folder now on that merge where G1 runs before it joins again, and 0 when
     G1 had passed on that merge and the zone moved to it; a request in a member zone is restamped first
     (restamp_set_member). Every outcome saves the record with zone_boundary: the zone commit read under the ZIT
     lock, or the boundary already recorded where zone_boundary.py keeps it. A join then removes the folder, its
@@ -41,8 +42,9 @@ def cmd_join(team, a):
             print(f"joined {a.wo}: {bookmark}")
             _remove_joined_folder(team, rec, cfg)
             return
-        print(f"moved {a.wo}: run G1 on the merge with "
-              f"{' '.join(f'zone/{p}' for p in rec['partners'])}, then join again")
+        with host.jj_failures(f"join {a.wo}"):
+            sides = _partner_sides(team, rec, cfg)
+        print(f"moved {a.wo}: run G1 on the merge with {sides}, then join again")
         host.sys.exit(host.GATE)
     jj = host.codeteam_jj
     with host.jj_failures(f"join {a.wo}"), jj.zit_lock(team.repo, bookmark):
@@ -65,6 +67,17 @@ def cmd_join(team, a):
         host.sys.exit(host.GATE)
     _conflicted(f"moved {a.wo}: rebased onto {bookmark} with conflicts; resolve, test, join again"
                 if result.status == "moved" else f"conflicted {a.wo}: resolve, test, join again", result.conflicts)
+
+
+def _partner_sides(team: Team, rec: dict, cfg: Path) -> str:
+    """Each partner side set_join merged (merge_parents[1:], in rec["partners"]' order), named as its open folder's
+    wo when it is not the partner zone's commit and the zone's landing set still names that wo, else as
+    zone/<partner> (a set that has ended names no member)."""
+    members = {member["zone"]: member["wo"]
+               for member in (host.zone_set(team, rec["zone"]) or {}).get("members", [])}
+    return " ".join(f"zone/{p}" if side == host.codeteam_jj._log(rec["tree"], f"zone/{p}", "commit_id", cfg, None)
+                    else members.get(p, f"zone/{p}")
+                    for p, side in zip(rec["partners"], rec["merge_parents"][1:]))
 
 
 def _remove_joined_folder(team: Team, rec: dict, cfg: Path) -> None:

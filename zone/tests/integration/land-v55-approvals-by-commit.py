@@ -64,7 +64,7 @@ def test_fail_then_withdraw_records_no_approval(landing):
 
 def test_batch_publication_preserves_other_approval_of_member_zone(tmp_path, monkeypatch):
     cl = importlib.import_module("land-v55-setup").load_entry("cl_batch_approval", env={"SSH_AUTH_SOCK": "/tmp/test-agent.sock"})
-    team = SimpleNamespace(dir=tmp_path, m={"base": "main"}, integration="integration")
+    team = SimpleNamespace(dir=tmp_path, m={"base": "main"}, integration="integration", c=lambda key, default=None: default)
     approvals = tmp_path / "approvals"
     cl.save_approval(team, "app", "A1", "review", None)
     cl.save_approval(team, "app", "A2", "review", "A1")

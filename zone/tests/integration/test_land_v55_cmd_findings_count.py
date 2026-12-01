@@ -9,6 +9,9 @@ from types import SimpleNamespace
 import pytest
 
 setup = importlib.import_module("land-v55-setup")
+sets_setup = importlib.import_module("land-v55-sets-setup")
+sandbox = sets_setup.sandbox
+repository_seed = sets_setup.repository_seed
 
 pytestmark = pytest.mark.skipif(
     os.environ.get("CODETEAM_TEST_GROUP", "unit") != "integration",
@@ -19,7 +22,7 @@ cl = setup.load_entry("cl_cmd_counts_zit")
 
 @pytest.fixture
 def team(tmp_path):
-    return SimpleNamespace(v55=True, dir=tmp_path)
+    return SimpleNamespace(v55=True, dir=tmp_path, c=lambda key, default: default)
 
 
 def args(zone=None, until=None, json=False):
@@ -119,6 +122,29 @@ def test_empty_output_and_no_created_folder(team, capsys):
     assert capsys.readouterr().out == "no findings\n"
     assert snapshot(team.dir) == before
     assert not (team.dir / "sent-back").exists()
+
+
+@pytest.mark.parametrize("ccjin", [False, True], ids=["non-ccjin", "ccjin"])
+@pytest.mark.parametrize("rows,expected", [
+    ([{"receipt": "abc"}, {"receipt": "def"}, {"receipt": "none"}, {"receipt": None}, {}],
+     [("(not given)", 2), ("id", 2), ("none", 1)]),
+    ([], []),
+])
+def test_findings_count_receipts(sandbox, rows, expected, ccjin):
+    box = sandbox
+    if ccjin:
+        box.manifest.write_text(box.manifest.read_text().replace('root_files = ["README.md"]',
+                                                                'root_files = ["README.md", "jin.toml"]'))
+    folder = box.land_dir / "findings"
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / "changeone.json").write_text(json.dumps(rows))
+    result = box.land("findings-count", "--json")
+    counts = json.loads(result.stdout)
+    if ccjin:
+        assert "receipt" in counts
+        assert list(counts["receipt"].items()) == expected
+    else:
+        assert "receipt" not in counts
 
 
 if __name__ == "__main__":
