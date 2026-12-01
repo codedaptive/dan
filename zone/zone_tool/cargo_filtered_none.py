@@ -16,6 +16,10 @@ def cargo_filtered_none(lines: list[str], environ) -> str | None:
     selector filtered on purpose, so the result is None."""
     if environ.get("CODETEAM_RIT_SELECTOR", "").strip():
         return None
+    # Bob, 2026-12-01 (creator hotfix, empty group skipped): an integration or validation run filters by group on
+    # purpose, so a crate with nothing in that group has nothing to run there; it is skipped, not a FAIL.
+    if (environ.get("CODETEAM_TEST_GROUP", "").strip() or environ.get("GROUP", "").strip() or "unit") != "unit":
+        return None
     plain = [lane_strip_colour(line) for line in lines]
     if any(lane_shows_ran(line) for line in plain):
         return None
