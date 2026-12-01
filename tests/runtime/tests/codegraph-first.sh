@@ -3,7 +3,7 @@
 # config, logs, pipes and marked commands pass (Bob, 2026-11-05).
 # Run with CODETEAM_TEST_GROUP=integration make zone-test-one DIR=tests/runtime/tests/codegraph-first.sh
 if [ "${CODETEAM_TEST_GROUP:-unit}" = unit ]; then
-  echo "skip codegraph-first.sh: runs the real codegraph-first hook as a subprocess: integration and validation groups only; run with CODETEAM_TEST_GROUP=integration make zone-test-one DIR=tests/runtime/tests/codegraph-first.sh"
+  echo "skip codegraph-first.sh: runs the real codegraph-first hook as a subprocess: every group but unit; run with CODETEAM_TEST_GROUP=integration make zone-test-one DIR=tests/runtime/tests/codegraph-first.sh"
   exit 0
 fi
 H="$(cd "$(dirname "$0")/../../.." && pwd)/share/claude-hooks/codegraph-first.py"
