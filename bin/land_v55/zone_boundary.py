@@ -10,8 +10,9 @@ def zone_boundary(rec: dict, zone: str, cfg: Path) -> str:
     and the answer is zone. For a joined request (a folder kept after its
     join and joined again), its own commits are those after the recorded boundary (zone_boundary, else base) up to the
     folder's last commit (@-; under history "mr", where the folder is a plain git worktree, HEAD); a set member's
-    first commit is the merge with its partner zones and after a join the last commit also names each partner zone's
-    newest commit; the partners' history, `::(merge_parents[1:])`, is not the request's own, so it is left out. The
+    first commit is the merge with its partner zones and after a join the last commit also names each partner's
+    side; the partners' history (`::(merge_parents[1:])`, and in jj `::` of partner_bound, which adds their current
+    versions and the partner zones) is not the request's own, so it is left out. The
     recorded boundary is kept when zone, the zone commit read under the ZIT lock, is one of the request's own
     commits, or when the request has own commits and every one of them is already on the zone (its work landed,
     perhaps under another request's). Otherwise, or with no boundary recorded, zone: the request has work not on the
@@ -27,7 +28,9 @@ def zone_boundary(rec: dict, zone: str, cfg: Path) -> str:
         def zone_own() -> bool:
             return zone in own()
     else:
-        mine = f"({boundary}..@-)" + (f" ~ ::({'|'.join(partners)})" if partners else "")
+        # partner_bound also reaches a partner commit a partner's join rewrote under this folder since.
+        bound = host.partner_bound(tree, rec, cfg) if partners else []
+        mine = f"({boundary}..@-)" + (f" ~ ::({'|'.join(bound)})" if bound else "")
 
         def own(*past: str) -> list[str]:
             revset = f"{mine} ~ ::{past[0]}" if past else mine

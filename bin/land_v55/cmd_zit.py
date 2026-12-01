@@ -14,7 +14,7 @@ def cmd_zit(team, a):
     folder loses exactly the paths that widen added (_narrow), so join and squash see the zone folder as before.
     Under history "mr" widen_folder ignores the paths (it runs `mr folder refresh`). A zone in a landing set runs
     them on the merge with its partner zones instead (_zit_on_merge, SPEC v5.5 §17 step 4), and its pass is recorded
-    for the set unless the set has ended meanwhile (_record_g4). On a pass it removes any of the zone's joined
+    for the set unless the set has ended meanwhile (record_set_g4). On a pass it removes any of the zone's joined
     request folders whose removal at join failed (remove_joined). A team that runs ccjin (runs_ccjin) runs ccjin
     instead (_run), and its receipts and G4 row are written (_carry); under history "mr" its zit is refused (exit 5)
     before any jj call: receipts have no git form there. Exit 0 pass, 3 fail."""
@@ -66,25 +66,27 @@ def _run(team: Team, folder: Path, zone: str, cfg: Path, commit: str | None) -> 
 
 
 def _carry(team: Team, folder: Path, zone: str, g4: dict, cfg: Path) -> None:
-    """Commit a ccjin G4's receipts on the zone (commit_g4_receipts), print them, write the G4 row in landed.log."""
-    receipts = host.commit_g4_receipts(folder, zone, g4["file_set"], cfg)
+    """Commit a ccjin G4's receipts on the zone (commit_receipts), print them, write the G4 row in landed.log (with
+    "merge", the merge the checks ran on, for a set member)."""
+    receipts = host.commit_receipts(folder, f"zone/{zone}", "G4", g4["file_set"], cfg)
     if receipts:
         print(f"zit {zone}: receipts: G4 {receipts}")
     for path in g4["left_out"]:
         print(f"zit {zone}: left out of the receipts commit: {path}")
-    team.log({"time": host.now(), "zit": f"zone/{zone}", "commit": g4["commit"], "ccjin": g4["ccjin"],
-              "receipts": receipts, "left_out": g4["left_out"]})
+    team.log({"time": host.now(), "zit": f"zone/{zone}", **{key: g4[key] for key in g4 if key != "file_set"},
+              "receipts": receipts})
 
 
 def _zit_on_merge(team: Team, folder: Path, zone: str, zone_set: dict, cfg: Path,
                   ccjin: bool) -> tuple[bool, dict | None]:
     """G4 for a landing set member: widen the folder with each partner zone's paths and the zone tip's files its own
     owns globs match (_tip_owned, as cmd_zit does), put it on a new merge of the zone's and each partner's newest
-    commit, and run G4 there (_run: the ZITs, or ccjin's zone checks for a ccjin team). Afterwards, pass or fail,
-    the folder goes back on the zone alone and loses the paths this widen added (paths the zone's own folder already
-    had stay), so the next request's join and the zone's squash see the zone folder as before. On a pass the commits
-    the run used, the partners' trees and the zone's origin go in the set's "g4" record (_record_g4), which squash
-    checks the partners' trees and the origin against."""
+    commit, and run G4 there (_run: the ZITs, or ccjin's zone checks for a ccjin team, whose G4 entry gets the merge's
+    commit ID as "merge"). Afterwards, pass or fail, a ccjin team's merge change has its validation/jin/ put back to
+    its parents' content, so no change left behind holds receipts, and the folder goes back on the zone alone and
+    loses the paths this widen added (paths the zone's own folder already had stay), so the next request's join and
+    the zone's squash see the zone folder as before. On a pass the commits the run used, the partners' trees and the zone's origin go in
+    the set's "g4" record (record_set_g4), which squash checks the partners' trees and the origin against."""
     partners = zone_set["partners"]
     added = host.codeteam_jj.widen_folder(
         folder, [*(path for partner in partners for path in host.zone_folder_paths(team, partner)),
@@ -98,12 +100,18 @@ def _zit_on_merge(team: Team, folder: Path, zone: str, zone_set: dict, cfg: Path
         origin = host.codeteam_jj._log(folder, f"heads(::zone/{zone} & ::{team.m.get('base', 'main')})",
                                        "commit_id", cfg, None)
         host.codeteam_jj._jj(["new", *commits.values()], folder, cfg, None)
+        # Read before the run: a jj call after it snapshots the run's receipts into @, a new commit ID.
+        merge = host.codeteam_jj._log(folder, "@", "commit_id", cfg, None) if ccjin else None
         passed, g4 = _run(team, folder, zone, cfg, commits[zone] if ccjin else None)
+        g4 = g4 and {**g4, "merge": merge}
     finally:
+        if ccjin:
+            # The receipts reach the zone through its receipts commit (commit_receipts), not through this change.
+            host.codeteam_jj._jj(["restore", "--", 'root:"validation/jin"'], folder, cfg, None)
         host.codeteam_jj.put_folder_on(folder, f"zone/{zone}", config=cfg)
         _narrow(folder, added, cfg)
     if passed:
-        _record_g4(team, zone_set["name"], zone, commits, trees, origin)
+        host.record_set_g4(team, zone_set["name"], zone, commits, trees, origin)
     return passed, g4
 
 
@@ -123,25 +131,3 @@ def _narrow(folder: Path, added: tuple[str, ...], cfg: Path) -> None:
     if added:
         host.codeteam_jj._jj(["sparse", "set", *(arg for path in added for arg in ("--remove", path))], folder, cfg,
                              None)
-
-
-def _record_g4(team: Team, name: str, zone: str, commits: dict, trees: dict, origin: str) -> None:
-    """Write the zone's G4 pass into set name's "g4": the zone's commit, each partner's, each partner's tree (which
-    squash compares, so a partner's new commit with the same tree, such as its own squash, counts as unmoved), the
-    zone's origin (the newest base commit in its ancestry, which squash compares to tell a move onto a new origin) and
-    the time. The sets file is read again here, not taken from before the run, which narrows the window in which a
-    partner's G4 written meanwhile is lost; no lock covers the read-modify-write, so two partner zits writing at once
-    can still lose one pass. A lost pass is safe: squash then refuses for want of it and asks for zit again. A set
-    ended or renamed during the run gets nothing: the pass is for a set that no longer exists, and the line says
-    so."""
-    path = team.dir / host.SETS_FILE
-    sets = host.json.loads(path.read_text())
-    if name not in sets:
-        print(f"zit {zone}: set {name} is gone; the pass is not recorded")
-        return
-    sets[name]["g4"][zone] = {"zone": commits[zone],
-                              "partners": {partner: commit for partner, commit in commits.items() if partner != zone},
-                              "trees": trees,
-                              "origin": origin,
-                              "time": host.now()}
-    host.save_record(path, sets)

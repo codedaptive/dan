@@ -28,7 +28,7 @@ def setup(monkeypatch):
     rec = {"workspace": "request-w", "tree": str(base / "request"), "paths": ["app"], "zone": "app"}
     file = SimpleNamespace(exists=Mock(return_value=True))
     team = SimpleNamespace(v55=True, wo_file=Mock(return_value=file), wo=Mock(return_value=rec))
-    args = SimpleNamespace(wo="w", tree=str(base / "request"))
+    args = SimpleNamespace(wo="w", tree=str(base / "request"), check=False)
     widen = Mock(return_value=())
     config = Mock(return_value=sentinel.cfg)
     monkeypatch.setattr(cl, "widen_request_folder", widen, raising=False)
@@ -106,6 +106,30 @@ def test_widen_error_exits_one_with_command_context(setup, capsys):
     out = capsys.readouterr()
     assert out.out == ""
     assert out.err == "folder-widen w: set failed\n"
+
+
+@pytest.mark.parametrize("case", ["config-value-error", "target-os-error", "sparse-jj-error"])
+def test_check_error_exits_three(setup, capsys, monkeypatch, case):
+    setup.args.check = True
+    target = Mock(return_value=["app"])
+    sparse = Mock(return_value=["app"])
+    if case == "config-value-error":
+        setup.config.side_effect = ValueError("empty base")
+    elif case == "target-os-error":
+        target.side_effect = OSError("unreadable")
+    else:
+        sparse.side_effect = cl.codeteam_jj.JjError("sparse failed")
+    monkeypatch.setattr(cl, "request_folder_target", target, raising=False)
+    monkeypatch.setattr(cl.codeteam_jj, "sparse_list", sparse)
+
+    with pytest.raises(SystemExit) as exc:
+        cl.cmd_folder_widen(setup.team, setup.args)
+    assert exc.value.code == 3
+    out = capsys.readouterr()
+    assert out.out == ""
+    assert len(out.err.splitlines()) == 1
+    assert out.err.startswith("folder-widen w: ")
+    setup.widen.assert_not_called()
 
 
 if __name__ == "__main__":

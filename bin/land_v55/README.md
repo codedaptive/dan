@@ -28,6 +28,13 @@ partners' paths. The folder is never moved then (§9 step 4); its next join puts
 Under [land] history = "mr" no set is named: set refuses (exit 2), set --end refuses while a member zone has a live
 request, and zone_set and set_join exit 2 for a set named before (landing sets wait for Mortar G6/G7).
 
+folder-widen adds to a request folder the paths its checks and tests need that its cut left out; zone-tool runs it on
+a request folder before a check or a test submit. With --check it writes nothing to the request folder or its record
+(no widen, no record save) and answers by exit code: 0 nothing missing, 1 paths missing (named on stdout), 2 an
+argument refusal (the work order has no request folder, or PATH is not it), 3 it could not check (a jj failure, a bad
+config or an OS error; on stderr), 5 a refusal while reading the target. The widen and the check compute the target
+with the same helper, request_folder_target.
+
 ## Seat commands
 
 The request lead joins (SPEC v5.5 §5.2-5.3); the zone coordinator runs the zone's ZITs (§6; a run
@@ -68,12 +75,13 @@ its lane's jin_checks.zone ids, since any path there selects every zone's checks
 #20563, SPEC-tensile-2026-11-20.md). "No zone tests" comes only from a level with no check id, and then ccjin run is
 not called: the zone passes unmoved. A zone at "." with no ids (orc has none) calls no ccjin at all; a folder zone
 first asks `ccjin status --level zone <path> --json`, and an answer that lists no check and no problem is no zone
-tests, while one that is not JSON, holds an "error" or names a problem means the run could not start (a fail). After
-exit 0, still under the ZIT lock, it captures the receipts file set of validation/jin/ from the disk (receipt_files, receipts_file_set), puts
+tests; one that is not JSON, holds an "error" or has no checks list means the run could not start (a fail); one that
+names a problem runs ccjin run as usual, which exits 2 on it and fails (ccjin_has_checks decides all of these, for G7
+and G9 too). After exit 0, still under the ZIT lock, it captures the receipts file set of validation/jin/ from the disk (receipt_files, receipts_file_set), puts
 the folder on a new change at the zone's tip, replays the set (replay_receipts) and commits validation/jin/ alone
-as `receipts: G4`, moving the zone bookmark to it (commit_g4_receipts); a set member does so on its own zone, never
-on the partner merge. Any other path the run changed is listed, not committed. Each run writes one G4 row in
-landed.log (zone, commit tested, ccjin's exit, receipts commit, left-out paths). Its commit_trees values leave out
+as `receipts: G4`, moving the zone bookmark to it (commit_receipts); a set member does so on its own zone, never
+on the partner merge, and the merge change its checks ran on has validation/jin/ put back to its parents, so it holds no receipts. Any other path the run changed is listed, not committed. Each run writes one G4 row in
+landed.log (zone, commit tested, ccjin's exit, receipts commit, left-out paths, and for a set member the merge the checks ran on). Its commit_trees values leave out
 validation/jin/, so a partner's receipts commit does not count as a move at squash.
 Under history "mr" its zit is refused, as its join is.
 A set member's join (set_join, §5 steps 2-3, §17 step 3) moves the zone bookmark only after G1 passes on the request
@@ -107,7 +115,22 @@ refused publish, then origin moved again), land-change first puts integration on
 other landing waits in LANDING_FILE for land-verdict, which takes her verdict (§8.3, G7) after flagging a G7 run over
 the slow-tests limit (g7_slow_tests, S-37): fail (fail_landing) puts integration back on base and sends the squash
 back when it owns a failure (as below), and otherwise publishes it as a pass does; pass publishes the base
-(§8.4, G8). g7-run
+(§8.4, G8). On a team that runs ccjin, land-change and land_batch also record G6 on each landed squash: its "g6", ccjin's
+`proven <commit> --json` answer for the squash commit (ccjin_proven): its exit and one entry per check (id, kind, level,
+verdict, receipt id), or an "error" line when ccjin is not found or its answer cannot be read; the landing goes on
+whatever it says. Its G7 steps are ccjin's, in place of the zone-tool steps (ccjin_g7_steps): one `ccjin run --level
+integration <path>` (or `ccjin run <id>...` with the lane's jin_checks.integration ids) step per reached zone, run once
+when zones share a command. A zone with no check at that level runs nothing and prints `G7 <zone>: no integration
+check, nothing runs`; the waiting record's "g7_no_checks" lists those zones ([] when every zone has one). On such a
+record land-verdict pass first commits G7's receipts, with the G9 receipts held (below), on integration as one
+`receipts: G7` commit (commit_g7_receipts, commit_receipts), records integration's new position for the next
+land-change's guard; the commit and the held paths it took go on the record as "g7_receipts", and the held set stays until base has
+moved onto that commit: publish_landing and publish_batch then drop it (drop_taken_receipts), but a refused publish, a
+comment-only squash published at land-change and a publish with no such commit keep it; paths outside validation/jin/ that the run changed are listed, not committed,
+and a G7 row in landed.log names the changes, the commit and those paths. G8 asks `ccjin proven` for integration's commit
+just before base moves (integration_proven), so it is the receipts commit when there is one, and keeps the answer as the
+landing's "g8" (a batch asks once for all its members); the publish goes on whatever it says, and the published row
+(published_row) carries "g6" and "g8". g7-run
 (cmd_g7_run) runs the waiting landing's stored G7 steps side by side (step_results) instead of by hand (exit 3: a step
 did not pass). A
 publish tells the zones it reaches and moves every zone with a folder onto it (§9). It also moves the team's live
@@ -151,7 +174,10 @@ out is at a commit is zone_at_commit's,
 which land-change, approve, show, send-back and fix-folder share, and a G7 fail's relanding finds a member's zone by
 its change (zone_for_squash, through member_set; a batch from the queue lands each member under the zone batch_queue
 queued it from);
-land-change also holds the zone's ZIT lock while it lands.
+land-change also holds the zone's ZIT lock while it lands. approve, each time it saves an approval (a plain one, --with-fix, or a re-record at a moved
+commit; one already at the current commit tells no one), sends the integration builder (the [[assistants]] entry whose
+agent is integration-builder) one READY naming the zone, the change and the commit (ready_to_builder); a team with no
+such entry is told nothing, and the approval stands.
 
 Sets (SPEC v5.5 §17): batch_queue holds a set until every member's squash is approved (a held member's squash is not,
 so a hold keeps its whole set out) and queues it whole in set order
@@ -183,8 +209,10 @@ A publish closes the open findings its squash named with squash --fixes and
 the slow-tests follow-ups it named the same way (record_fixes keeps them in FIXES_FILE by change ID, close_fixes
 closes them; a publish also retries the leftover entries of earlier published changes; squash-withdraw carries the
 entry to the zone's next squash, drop_fixes) and asks the reviewers after publish (owners) to read the change
-(ask_review); nothing waits for
-them. Under [land] v55 finding, findings, reviewed and layers --change name a published change by its ID or a unique
+(ask_review; on a team that runs ccjin its request names the finding command's --receipt <id>|none); nothing waits for
+them. On a team that runs ccjin, finding's --receipt <id>|none (finding_receipt) is stored as the finding's "receipt"
+(null when not given) and a `Reason: code-wrong` finding without it is refused, exit 5; any other team's row has no
+receipt key. Under [land] v55 finding, findings, reviewed and layers --change name a published change by its ID or a unique
 prefix (published_change): change_finding files a finding on it and route_finding sends the fix to the zone's coordinator for the
 zone's next squash (a security finding through security_fix_forward, which also tells the orchestrator when it is not
 the coordinator: rule 12), except that a severity 3 code finding joins the zone's fix-forward for the day
@@ -223,8 +251,8 @@ covers_nothing lines. Before it runs, the [land] root_files the top lacks (missi
 shares) are printed, and under cctao a rule file missing at the top means the check could not run. The findings
 command's listing helpers (findings_key, filtered_findings, print_findings, finding_line) serve v5.4 and v5.5
 alike: bind runs for every team, and findings_key resolves a published change only under [land] v55. findings-count
-(cmd_findings_count, finding_counts) counts every finding and sent-back round by kind, Reason: and raiser, under
-either, and writes nothing.
+(cmd_findings_count, finding_counts) counts every finding and sent-back round by kind, Reason: and raiser, and on a team that runs ccjin the findings rows by receipt
+("id", "none" or "(not given)"), under either, and writes nothing.
 
 ## Bisect (§10.4)
 
@@ -245,6 +273,17 @@ The zone a fix-forward or tool finding goes to is fix_forward_owner's: the one z
 the orchestrator when none does or when zones tie at that length (a tied path has no fix-forward owner). The test owner
 map's zone for a path (path_test_owner, asked with the file stem, or the path as given when the stem has a ".") is
 used by G7's owners (g7_owner_zones), not by fix_forward_owner.
+
+## Validation on a ccjin team (G9)
+
+validate_one runs a ccjin team's validation through ccjin_validate, never the tier's suite, on a local tier only (a
+remote tier's row is an error: the receipts are read off the clone's disk). land-check only checks the toolchain fingerprint (a mismatch is a toolchain row) and
+then checks the clone out at the commit (suite ":"); ccjin_validation_runs then runs `ccjin run --level validation` there, when `ccjin status --level
+validation --json` lists a check or a problem, and `ccjin run <id>...` for every check `ccjin proven` calls unproven or
+disputed; the row carries both exits under "ccjin", and any exit other than 0 fails it; a status or proven answer that cannot be read makes the row an error, with nothing
+held. The clone's validation/jin/ against
+the tested commit's tree (tree_receipts, receipts_file_set) is held outside the integration folder (hold_receipts, in
+held_receipts_file under the team's land dir, base64) until the next G7 receipts commit takes it (held_receipts).
 
 ## Validation load failures
 

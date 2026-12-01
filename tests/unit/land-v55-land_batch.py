@@ -12,7 +12,7 @@ cl = importlib.import_module("land-v55-setup").load_entry("cl_land_batch", env={
 
 @pytest.fixture
 def setup(tmp_path, monkeypatch):
-    team = SimpleNamespace(dir=tmp_path / "team", root=tmp_path, repo=tmp_path / "repo", integration="integration", m={"base": "main"})
+    team = SimpleNamespace(dir=tmp_path / "team", root=tmp_path, repo=tmp_path / "repo", integration="integration", m={"base": "main"}, c=lambda key, default: default)
     for z in ["app", "lib", "bad", "locked"]:
         (tmp_path / "zwt" / z).mkdir(parents=True)
     monkeypatch.setattr(cl, "v55_zones", lambda team: ["app", "lib", "bad", "locked"])

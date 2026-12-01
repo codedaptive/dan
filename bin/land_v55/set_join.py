@@ -5,12 +5,14 @@ host: object  # bin/codeteam-land's namespace, set by land_v55.bind before this 
 
 def set_join(team: Team, rec: dict, cfg: Path) -> JoinResult:
     """Join a landing set member's request onto its zone (SPEC v5.5 §5 steps 2-3, §17 step 3), under the zone's ZIT
-    lock. The zone bookmark moves only once G1 has passed on the request merged with its partner zones.
+    lock. The zone bookmark moves only once G1 has passed on the request merged with each partner's side: the last
+    commit of the partner's open set-member request folder (partner_folder_tip, §17 step 2) when there is one, else
+    the partner zone's newest commit.
 
-    The request is the commits of `(<merge_parents> | zone/<partner> for each partner)..@-`, the first being its one
-    root: a partner zone's current commit is a parent of the request's merge, never one of its own commits (§17 step
-    2: each of the lead's commits holds only its own change), so a partner commit jj rewrote after the merge is not
-    read as the request's. Each empty request commit with a partner commit among its parents (such as a partner merge
+    The request is the commits of `(<merge_parents' first entry> | <partner_bound>)..@-`, the first being its one
+    root: a partner's side is a parent of the request's merge, never one
+    of its own commits (§17 step 2: each of the lead's commits holds only its own change), so a partner commit jj
+    rewrote after the merge is not read as the request's. Each empty request commit with a partner commit among its parents (such as a partner merge
     the lead committed, holding no change of its own) is abandoned first. Each later commit made on a partner merge (a fix after a failing G1) is rebased onto
     its parents without the partner commits, and when the first commit does not sit on the zone's current commit,
     shared's join rebases the request from it onto the zone (`-s`, so no partner commit is carried). Returns a
@@ -18,16 +20,16 @@ def set_join(team: Team, rec: dict, cfg: Path) -> JoinResult:
     - "conflicted": a commit of the request on the zone is conflicted ({commit: paths}), whether a rebase here left
       it or an earlier one did; merge_parents' first entry becomes the zone commit, so the next join finds the same
       first commit.
-    - "moved": something was rebased, or the folder is not on a merge of the request's last commit with each partner
-      zone's newest commit (a partner zone that moved since counts as not; partner zones on one commit count once,
-      as they are one parent of the merge); the folder goes on that merge, where G1 runs, and the bookmark stays.
-      A partner zone's newest commit that differs from the one G1 last ran with (its merge_parents entry) in a path
-      of the member zone's scope also makes it "moved", even when @'s parents already name it (jj rebased @ onto a
-      rewritten partner commit); a partner move with nothing in that scope does not.
+    - "moved": something was rebased, or the folder is not on a merge of the request's last commit with each
+      partner's side (a partner side that moved since counts as not; partner sides on one commit count once, as they
+      are one parent of the merge); the folder goes on that merge, where G1 runs, and the bookmark stays. A
+      partner's side that differs from the one G1 last ran with (its merge_parents entry) in a path of the member
+      zone's scope also makes it "moved", even when @'s parents already name it (jj rebased @ onto a rewritten
+      partner commit); a partner move with nothing in that scope does not.
     - "joined": the folder was on that merge with nothing new, so G1 passed there; the bookmark moves to the request's
-      last commit and the folder goes on a new merge of the zone with each partner zone's newest commit; "joined" is
+      last commit and the folder goes on a new merge of the zone with each partner's side; "joined" is
       recorded, and cmd_join then removes the folder.
-    merge_parents is [the zone commit, those partner commits] after every outcome, and zone_boundary the zone commit
+    merge_parents is [the zone commit, those partner sides] after every outcome, and zone_boundary the zone commit
     read under the lock, or the boundary already recorded where zone_boundary.py keeps it.
     Under Mortar history it exits 2 (CONFLICT) before any jj call: landing sets wait for Mortar G6/G7."""
     if host.codeteam_jj.history() == "mr":
@@ -35,7 +37,7 @@ def set_join(team: Team, rec: dict, cfg: Path) -> JoinResult:
                  host.CONFLICT)
     jj, tree, bookmark, partners = host.codeteam_jj, rec["tree"], rec["bookmark"], rec["merge_parents"][1:]
     with host.jj_failures(f"join {rec['wo']}"), jj.zit_lock(team.repo, bookmark):
-        bound = [*rec["merge_parents"], *(f"zone/{p}" for p in rec["partners"])]
+        bound = [rec["merge_parents"][0], *host.partner_bound(tree, rec, cfg)]
         _drop_partner_merges(tree, bound, cfg)
         first = _first(tree, rec, bound, cfg)
         fixed = _unmerge_fixes(tree, bound, first, cfg)
@@ -53,9 +55,11 @@ def set_join(team: Team, rec: dict, cfg: Path) -> JoinResult:
             team.save_wo(rec)
             return jj.JoinResult("conflicted", conflicts)
         last = jj._log(tree, f"heads(({'|'.join([bookmark, *bound[1:]])})..@-)", "commit_id", cfg, None)
-        # Read once, so the merge G1 is judged on, the new merge and merge_parents name the same partner commits even
-        # if a partner zone moves meanwhile.
-        newest = [jj._log(tree, f"zone/{p}", "commit_id", cfg, None) for p in rec["partners"]]
+        # Each partner's side: the committed work of its open set-member folder (partner_folder_tip) when there is
+        # one, else its zone's newest commit. Read once, so the merge G1 is judged on, the new merge and
+        # merge_parents name the same partner commits even if a partner folder or zone moves meanwhile.
+        newest = [host.partner_folder_tip(team, rec, p, f"{bookmark}..{last}", cfg)
+                  or jj._log(tree, f"zone/{p}", "commit_id", cfg, None) for p in rec["partners"]]
         # A set, not a list: jj gives a merge one parent per distinct commit, so partners on one commit appear once.
         status = "moved" if fixed or rebased or _moved_in_reach(team, rec, partners, newest, cfg) \
             or set(jj._log(tree, "@-", jj._LIST_COMMITS, cfg, None).split()) != {last, *newest} else "joined"
@@ -89,7 +93,7 @@ def _drop_partner_merges(tree: Path, bound: list, cfg: Path) -> None:
 
 
 def _moved_in_reach(team: Team, rec: dict, recorded: list, newest: list, cfg: Path) -> bool:
-    """True when a partner zone's newest commit differs from the commit G1 last ran with (recorded, merge_parents'
+    """True when a partner's side (newest: a partner folder's last commit or its zone's newest) differs from the commit G1 last ran with (recorded, merge_parents'
     partner entries in rec["partners"]' order) in a path an entry of the member zone's scope holds (SPEC v5.5 §17
     step 3). jj reads a recorded commit by its id even after a rewrite hid it. A zone with no owns entry (orc, which
     v55_zones adds) is scoped to the whole tree ("."), as api_delta reads it. Each changed file gives its source and
@@ -107,9 +111,8 @@ def _moved_in_reach(team: Team, rec: dict, recorded: list, newest: list, cfg: Pa
 
 
 def _unmerge_fixes(tree: Path, bound: list, first: str, cfg: Path) -> bool:
-    """Rebase each request commit after the first that has a partner commit (bound[1:]: merge_parents' partner
-    entries and each partner zone's current commit) among its parents onto its other parents, oldest first, so the
-    request is one line; True when any was rebased."""
+    """Rebase each request commit after the first that has a partner commit (bound[1:]: partner_bound) among its
+    parents onto its other parents, oldest first, so the request is one line; True when any was rebased."""
     jj, partners = host.codeteam_jj, "|".join(bound[1:])
     revset = f"roots((({'|'.join(bound)})..@-) & children({partners}) ~ {first})"
     fixed = False

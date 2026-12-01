@@ -7,6 +7,7 @@ def cmd_finding(team, a):
     order of its feature with a Stage 3 review row or a landed record. Except for a backlog or security finding, a
     --wo outside the feature's review that is landed, sent back or held by its set is refused with review_refusal's
     line.
+    On a ccjin team it carries finding_receipt's "receipt" (a receipt id, none, or null when not given).
     stdout is the finding's id. Under [land] v55 a finding names a published change instead (change_finding)."""
     if team.v55:
         return change_finding(team, a)
@@ -32,12 +33,13 @@ def cmd_finding(team, a):
         agree_finding(team, a.feature, a.same_as, me)
         return
     validate_finding(team, a, in_feature, backlog=backlog)
+    receipt = finding_receipt(team, a)
     with FindingsLock(team):
         items = load_findings(team, a.feature)
         fid = f"{a.feature}#{len(items) + 1}"
         x = {"id": fid, "time": now(), "by": me, "also": [], "feature": a.feature, "wos": a.wo, "zone": a.zone,
              "where": a.where, "severity": a.severity, "kind": a.kind, "what": a.what, "belongs": a.belongs,
-             "state": "open", "fixed_by": None, "closed": None, "reason": None}
+             **receipt, "state": "open", "fixed_by": None, "closed": None, "reason": None}
         items.append(x)
         save_findings(team, a.feature, items)
     if not held_for_verdict(a.wo, pending, x):

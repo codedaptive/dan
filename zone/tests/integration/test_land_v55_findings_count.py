@@ -55,6 +55,7 @@ def snapshot(root):
     return {str(p.relative_to(root)): p.read_bytes() if p.is_file() else None for p in root.rglob("*")}
 
 
+@pytest.mark.parametrize("ccjin", [False, True], ids=["non-ccjin", "ccjin"])
 @pytest.mark.parametrize("options,expected", [
     ([], "findings 4: land/findings 3, sent-back 1\n"
          "by kind: comment 2, (none) 1, test 1\n"
@@ -70,7 +71,17 @@ def snapshot(root):
          "by Reason: comment-false 2, code-wrong 1\n"
          "by raiser: Kong 3\n"),
 ], ids=["text", "json", "until"])
-def test_cli_output_and_no_land_writes(findings_team, options, expected):
+def test_cli_output_and_no_land_writes(findings_team, options, expected, ccjin):
+    if ccjin:
+        with findings_team.manifest.open("a") as manifest:
+            manifest.write('root_files = ["jin.toml"]\n')
+        count = 2 if "--until" in options else 3
+        if "--json" in options:
+            value = json.loads(expected)
+            value["receipt"] = {"(not given)": count}
+            expected = json.dumps(value, indent=1) + "\n"
+        else:
+            expected += f"by receipt: (not given) {count}\n"
     before = snapshot(findings_team.land)
     for name in ("queue", "reviews", "wo"):
         assert not (findings_team.land / name).exists()

@@ -1,6 +1,11 @@
-"""Sandbox and external ccjin probe for the G4 receipt tests."""
+"""Sandbox and external ccjin probes shared by the G4, G7 and G9 receipt tests.
+
+This setup exceeds 150 lines because it holds the shared probes for these integration tests.
+"""
 import importlib
 import os
+
+import pytest
 
 sets_setup = importlib.import_module("land-v55-sets-setup")
 sandbox = sets_setup.sandbox
@@ -26,20 +31,41 @@ def configure(box, scenario, ccjin=True):
     log = box.root / "ccjin.log"
     program = fake / "ccjin"
     program.write_text(f'''#!/usr/bin/env python3
-import json, pathlib, sys
+import json, pathlib, subprocess, sys
 cwd = pathlib.Path.cwd()
+merge = subprocess.run(["/opt/homebrew/bin/jj", "log", "--no-graph", "-r", "@", "-T", "commit_id"],
+                       capture_output=True, text=True, check=True).stdout
+parents = subprocess.run(["/opt/homebrew/bin/jj", "log", "--no-graph", "-r", "parents(@)", "-T", 'commit_id ++ "\\\\n"'],
+                         capture_output=True, text=True, check=True).stdout.splitlines()
 with pathlib.Path({str(log)!r}).open("a") as out:
-    out.write(json.dumps({{"argv": sys.argv[1:], "cwd": str(cwd),
+    out.write(json.dumps({{"argv": sys.argv[1:], "cwd": str(cwd), "merge": merge, "parents": parents,
                           "lib": (cwd / "lib/l.txt").read_text()}}) + "\\n")
 scenario = {scenario!r}
+if sys.argv[1] == "proven":
+    print(json.dumps({{"verb": "proven", "commit": sys.argv[2], "checks": [], "problems": [], "exit": 0}}))
+    sys.exit(0)
 if sys.argv[1] == "status":
-    empty = scenario == "no-zone-check"
-    code = 2 if empty else 6
+    if scenario == "status-not-json":
+        print("not json")
+        sys.exit(2)
+    if scenario == "status-error":
+        print(json.dumps({{"error": "bad configuration", "checks": []}}))
+        sys.exit(2)
+    if scenario == "status-no-checks":
+        print(json.dumps({{"verb": "status", "problems": []}}))
+        sys.exit(2)
+    empty = scenario in ("no-zone-check", "problems-empty") or (scenario == "integration-empty" and sys.argv[3] == "integration")
+    problem = scenario.startswith("problems")
+    code = 2 if empty or problem else 6
     checks = [] if empty else [{{"id": "a-zone", "kind": "command", "level": "zone", "verdict": "unproven"}}]
-    print(json.dumps({{"verb": "status", "commit": None, "checks": checks, "problems": [],
+    problems = [{{"file": "app/jin.toml", "line": 1, "col": 1, "what": "bad check", "fix": "fix it"}}] if problem else []
+    print(json.dumps({{"verb": "status", "commit": None, "checks": checks, "problems": problems,
                       "partial": False, "exit": code,
                       "next": "no check matches: see ccjin checks" if empty else "ccjin run"}}))
     sys.exit(code)
+if scenario.startswith("problems"):
+    print("ccjin: bad check")
+    sys.exit(2)
 receipts = cwd / "validation/jin"
 receipts.mkdir(parents=True, exist_ok=True)
 (receipts / (sys.argv[-1] + ".json" if scenario == "set" else "new.json")).write_text("new\\n")
@@ -53,3 +79,96 @@ sys.exit(2 if scenario == "run-exit-2" else 4 if scenario == "no-tests" else 1 i
     program.chmod(0o755)
     box.env["PATH"] = f'{fake}{os.pathsep}{box.env["PATH"]}'
     return log
+
+
+def configure_proven(box, case):
+    fake = box.root / "fake-ccjin-bin"
+    fake.mkdir()
+    log = box.root / "ccjin-argv.jsonl"
+    program = fake / "ccjin"
+    program.write_text(f'''#!/usr/bin/env python3
+import json, sys
+with open({str(log)!r}, "a") as f: f.write(json.dumps(sys.argv[1:]) + "\\n")
+if {case!r} == "invalid":
+    print("not-json")
+    sys.exit(2)
+print(json.dumps({{"verb": "proven", "commit": sys.argv[2], "checks": [
+    {{"id": "i", "kind": "test", "level": "integration", "verdict": "proven", "receipt": "2884a7a6bc875e1b"}},
+    {{"id": "u", "kind": "", "level": None, "verdict": "unproven", "receipt": None}}],
+    "problems": [], "partial": False, "exit": 6}}))
+sys.exit(6)
+''')
+    program.chmod(0o755)
+    box.env["PATH"] = f'{fake}{os.pathsep}{box.env["PATH"]}'
+    return log
+
+
+def configure_validation_fake(box, case):
+    fake = box.root / "fake-bin"
+    fake.mkdir()
+    log = box.root / "ccjin.jsonl"
+    program = fake / "ccjin"
+    program.write_text(f'''#!/usr/bin/env python3
+import json, pathlib, subprocess, sys
+args = sys.argv[1:]
+root = pathlib.Path.cwd()
+commit = subprocess.run(["git", "rev-parse", "HEAD"], capture_output=True, text=True, check=True).stdout.strip()
+with pathlib.Path({str(log)!r}).open("a") as out:
+    out.write(json.dumps({{"args": args, "cwd": str(root), "commit": commit}}) + "\\n")
+case = {case!r}
+if args[0] == "status":
+    checks = [] if case in ("no-checks", "problem") else [{{"id": "validation", "level": "validation"}}]
+    problems = [{{"what": "bad check"}}] if case == "problem" else []
+    print(json.dumps({{"checks": checks, "problems": problems, "exit": 2 if problems or not checks else 6}}))
+    sys.exit(2 if problems or not checks else 6)
+if args[0] == "proven":
+    if case == "proven-not-json":
+        print("not-json")
+        sys.exit(2)
+    checks = [{{"id": "stale", "verdict": "unproven"}}, {{"id": "disputed", "verdict": "disputed"}},
+              {{"id": "done", "verdict": "proven"}}] if case in ("receipts", "rerun-exit-2", "rerun-exit-4") else []
+    print(json.dumps({{"verb": "proven", "commit": args[1], "checks": checks, "problems": [], "exit": 6 if checks else 0}}))
+    sys.exit(6 if checks else 0)
+folder = root / "validation/jin"
+folder.mkdir(parents=True, exist_ok=True)
+(folder / "new.json").write_text("new\\n")
+(folder / "keep.json").write_text("after\\n")
+(folder / "old.json").unlink(missing_ok=True)
+if args[1:] == ["--level", "validation"]:
+    sys.exit(2 if case in ("problem", "validation-exit-2") else 4 if case == "validation-exit-4" else 0)
+sys.exit(2 if case == "rerun-exit-2" else 4 if case == "rerun-exit-4" else 0)
+''')
+    program.chmod(0o755)
+    return fake, log
+
+
+@pytest.fixture
+def g7_box(tmp_path, repository_seed, request):
+    scenario, ids = request.param
+    box = sets_setup.helpers.TeamSandbox(tmp_path, repository_seed)
+    log = configure(box, scenario, ccjin=scenario != "non-ccjin")
+    box.manifest.write_text(box.manifest.read_text().replace(
+        'path = "app"\nowns = ["app"]', 'path = "app"\nowns = ["app"]\ntest = "true"').replace(
+        'deps = ["lib"]\n[[lanes]]\nname = "lib"\npath = "lib"\n', '')
+        + '\n[env]\nZONE_CHECK_CMD = "true"\n')
+    if ids is not None:
+        box.manifest.write_text(box.manifest.read_text().replace(
+            'path = "app"\nowns = ["app"]',
+            'path = "."\nowns = ["app"]\njin_checks = { integration = ' + ids + ' }'))
+    for branch in ("integration", "landing"):
+        box.git("branch", "-f", branch, "main")
+    box.git("push", "origin", "main")
+    box.seed = box.git("rev-parse", "main").stdout.strip()
+    tree = box.cut("g7work")
+    if scenario == "comment-only":
+        (tree / "app/notes.md").write_text("# notes\n")
+    else:
+        (tree / "app/a.txt").write_text("g7 change\n")
+    box.jj("commit", "-m", "g7 change", cwd=tree)
+    if scenario == "no-g7":
+        (tree / "app/a.txt").write_text("app seed\n")
+        box.jj("commit", "-m", "revert change", cwd=tree)
+    box.land("join", "g7work")
+    _, change, commit = box.land("squash", "app", "-m", "g7 squash").stdout.split()
+    box.land("approve", change, commit)
+    return box, change, log

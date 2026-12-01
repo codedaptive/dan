@@ -29,19 +29,25 @@ agents that run this checkout's build queue on the queue's folder, not a fixed l
                                              wait for Mortar G6/G7)
   codeteam-land MANIFEST folder-remove WO [--force]   [land] v55: remove a request folder and retire its record
   codeteam-land MANIFEST fix-folder CHANGE   [land] v55: Kong's fix folder on the change's current commit
-  codeteam-land MANIFEST folder-widen WO --tree PATH   [land] v55: add to WO's request folder at PATH the zone's
-                                             owned test paths, the root_files and deps entries added since its
-                                             cut, the conftest.py files above its paths and the repo-local files
-                                             its tests load; when it adds
+  codeteam-land MANIFEST folder-widen WO --tree PATH [--check]   [land] v55: add to WO's request folder at PATH
+                                             the zone's owned test paths, the root_files and deps entries added
+                                             since its cut, the conftest.py files above its paths and the
+                                             repo-local files its tests load; when it adds
                                              none it prints `<WO>: nothing to widen: checked N paths` (quiet for
                                              a non-v55 team or a WO with no record; exit 2: WO has no request
-                                             folder or PATH is not it)
+                                             folder or PATH is not it); --check writes nothing to the request
+                                             folder or its record and exits 0 when nothing is missing
+                                             (`<WO>: nothing missing: checked N paths`), 1 when paths are missing
+                                             (`<WO>: paths missing: a, b`), 2 as above, 3 when it could not check
+                                             (a jj failure, a bad config or an OS error; on stderr as
+                                             `folder-widen <WO>: <error>`), 5 a refusal while reading the target
   codeteam-land MANIFEST jj-config               [land] v55: write the team's jj config and print its path (no jj call)
   codeteam-land MANIFEST join WO                 [land] v55: put the request folder's last commit on its zone
                                              (exit 3: rebased onto the moved zone; 2: conflicted); a set member's
                                              request is rebased onto the zone if it is not on it, without its
                                              partners' commits, and exits 3, its folder on a merge with each
-                                             partner zone's newest commit for G1; joined again with nothing new on
+                                             partner's side for G1 (the last commit of the partner's open set
+                                             member folder, else the partner zone's newest commit); joined again with nothing new on
                                              that merge, it moves the zone (exit 0)
   codeteam-land MANIFEST zit ZONE               [land] v55: the zone's integration tests under its ZIT lock; on a
                                              pass, remove its joined request folders; a landing set member's ZITs

@@ -16,7 +16,8 @@ def team(tmp_path, monkeypatch):
     monkeypatch.setattr(cl, "ra", lambda team: {"enabled": True})
     monkeypatch.setattr(cl, "owners", lambda team: ["Alice", "Bob"])
     monkeypatch.setattr(cl, "now", lambda: "now")
-    return SimpleNamespace(repo=tmp_path / "repo", manifest="team.toml", notify=Mock(), log=Mock())
+    return SimpleNamespace(repo=tmp_path / "repo", manifest="team.toml", notify=Mock(), log=Mock(),
+                           c=lambda key, default: default)
 
 
 @pytest.mark.parametrize(("record", "diff"), [

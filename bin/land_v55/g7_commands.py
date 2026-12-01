@@ -45,14 +45,17 @@ def g7_commands(team: Team, folder: Path, base: str, paths: list[str]) -> list[d
     not documents (the zones holding such a path and every zone whose package depends on one, directly unless [land]
     reach is "chain"), else for the zones. Then the integration test steps for the zones,
     production's zone_steps with the arguments the queue run's recheck_steps gives it, but with _code_read_view's
-    team and paths. Each command runs in a subshell that exports GROUP=integration and
+    team and paths; on a ccjin team (runs_ccjin) instead ccjin_g7_steps' one ccjin step per reached zone with an
+    integration check, and no zone-tool test step. Each command runs in a subshell that exports GROUP=integration and
     CODETEAM_TEST_GROUP=integration, so all of it sees them and the shell that runs it keeps neither; the closing
     `)` is on a line of its own. Each command prints verbatim, with no indent, between a line
     "--- G7 step <i> of <n>: <step> ---" and a line "--- end of G7 step <i> ---". Then, with check steps, one line on
     giving their errors' places to land-verdict fail (_CHECK_GUIDE), and always one line on giving every failure to
     land-verdict fail, a placeless one too, which the verdict files to orc (_PLACELESS_GUIDE).
-    No paths, or no steps: one line that no integration tests reach, and []."""
-    checks, steps = [], []
+    No paths, or no steps: one line that no integration tests reach, and []. The list's no_checks names, on a ccjin
+    team, the reached zones with no integration check (ccjin_g7_steps; [] when every one has one), and is None on any
+    other team or with no paths."""
+    checks, steps, no_checks = [], [], None
     if paths:
         step_team, step_paths = _code_read_view(team, paths)
         zones = host.g7_owner_zones(team, folder, paths)
@@ -62,16 +65,19 @@ def g7_commands(team: Team, folder: Path, base: str, paths: list[str]) -> list[d
             if step_team is not team:
                 zones = sorted(set(zones) | set(host.reach(step_team, folder, step_paths, base=base)))
         checks = _check_steps(team, folder, base, paths, zones, owned)
-        steps = checks + host.zone_steps(step_team, folder, zones, step_paths, in_scope=host.in_scope,
-                                         zone_tests=host.zone_tests, test_folders=host.test_folders,
-                                         rit_roots=host.rit_roots, lane_rec=host.lane_rec,
-                                         lane_test_key=host.lane_test_key,
-                                         repo_integration_steps=host.repo_integration_steps,
-                                         zone_tool=str(host.HERE / "zone-tool"), test_template=host.TEST_TEMPLATE)
+        if host.runs_ccjin(team):
+            tests, no_checks = host.ccjin_g7_steps(team, folder, zones)
+        else:
+            tests = host.zone_steps(step_team, folder, zones, step_paths, in_scope=host.in_scope,
+                                    zone_tests=host.zone_tests, test_folders=host.test_folders,
+                                    rit_roots=host.rit_roots, lane_rec=host.lane_rec, lane_test_key=host.lane_test_key,
+                                    repo_integration_steps=host.repo_integration_steps,
+                                    zone_tool=str(host.HERE / "zone-tool"), test_template=host.TEST_TEMPLATE)
+        steps = checks + tests
     if not steps:
         print("G7: no integration tests reach this landing")
-        return []
-    commands = [{"step": name, "command": _IN_ENV.format(command)} for name, command in steps]
+        return _Steps([], no_checks)
+    commands = _Steps([{"step": name, "command": _IN_ENV.format(command)} for name, command in steps], no_checks)
     print(f"G7: run these commands in {folder}, and only these:")
     # Verbatim, not indented: a here-document terminator or a multiline quoted string must reach the shell unchanged
     # when the block is copied whole.
@@ -127,3 +133,12 @@ class _DocsAsCode:
 
     def __getattr__(self, name: str) -> object:
         return getattr(self._team, name)
+
+
+class _Steps(list):
+    """g7_commands' steps, with no_checks: the reached zones that have no integration check on a ccjin team, else
+    None."""
+
+    def __init__(self, steps: list[dict], no_checks: list[str] | None) -> None:
+        super().__init__(steps)
+        self.no_checks = no_checks

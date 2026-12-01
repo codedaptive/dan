@@ -42,7 +42,7 @@ def publishing(tmp_path, monkeypatch):
     monkeypatch.setattr(cl, "squash_wos", Mock(return_value=None), raising=False)
     monkeypatch.setattr(subprocess, "run", Mock(side_effect=AssertionError("unexpected subprocess")))
     team = SimpleNamespace(dir=tmp_path, root=tmp_path, m={"base": "main"},
-                           integration="integration", zones={"app": []}, notify=Mock())
+                           integration="integration", zones={"app": []}, notify=Mock(), c=lambda key, default: default)
     (tmp_path / "findings").mkdir()
     cl.save_findings(team, "f", [{"id": "f#1", "state": "open"}, {"id": "f#3", "state": "open"}])
     (tmp_path / cl.FIXES_FILE).write_text(json.dumps({"A": ["f#1"], "C": ["f#3"]}))

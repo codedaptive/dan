@@ -13,7 +13,7 @@ cl = setup.load_entry("cl_cmd_approve_fix", env={"SSH_AUTH_SOCK": "/tmp/test-age
 
 @pytest.fixture
 def state(monkeypatch):
-    team = SimpleNamespace(repo=Path("repo"))
+    team = SimpleNamespace(repo=Path("repo"), m={})
     jj = SimpleNamespace(resolve_revision=Mock(side_effect=[("id", "R"), ("parent", "R")]),
                          show=Mock(return_value="fix\n"), fix_diff=Mock(return_value="fix\n"))
     monkeypatch.setattr(cl, "codeteam_jj", jj)

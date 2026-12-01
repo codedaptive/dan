@@ -4,8 +4,10 @@ def validate_one(team: Team, a: dict, C: str) -> dict:
     step 5, creator #7311): load failures are recorded as "load", never filed, and a run whose every failure is one
     counts as passed; only the other tests go to the findings, and an open finding of a load-failed test is left as
     it is. The row is written on every run; the could-not-run NOTE and tell_bob go out only when the last row for C
-    differs in result or detail, so a repeat of that row is recorded without them."""
-    res = check_at(team, a, C, "validation", disk_check if not a.get("local") else None)
+    differs in result or detail, so a repeat of that row is recorded without them. A ccjin team (runs_ccjin) validates
+    through ccjin_validate, whose ccjin runs the row carries under "ccjin" (SPEC-tatertot-stage5 §2 G9)."""
+    res = (ccjin_validate(team, a, C) if runs_ccjin(team)
+           else check_at(team, a, C, "validation", disk_check if not a.get("local") else None))
     if not a.get("local") and int(a.get("slow_ms", 0)) and res["result"] in ("pass", "fail"):
         try:
             slow_report(team, a, C)
@@ -13,7 +15,7 @@ def validate_one(team: Team, a: dict, C: str) -> dict:
             res["slow_report_error"] = f"{type(ex).__name__}: {ex}"
     tests = validation_test_rows(team, a, C, res)
     row = {"time": res["time"], "commit": C, "result": res["result"], "seconds": res.get("seconds"), "tests": tests}
-    row.update({key: res[key] for key in ("detail", "disk", "slow_report_error") if key in res})
+    row.update({key: res[key] for key in ("detail", "disk", "slow_report_error", "ccjin") if key in res})
     if not team.lab:
         row["v54"] = True
     if res["result"] in ("fail", "hung"):

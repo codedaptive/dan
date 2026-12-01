@@ -75,7 +75,9 @@ def _land_queue(team: Team, queue: dict[str, str], cfg: Path) -> None:
 
 
 def _land_one(team: Team, change: str, cfg: Path) -> None:
-    """Land one named change and leave it waiting for its verdict, or published when it is comment-only."""
+    """Land one named change and leave it waiting for its verdict, or published when it is comment-only. On a team
+    that runs ccjin its record carries "g6", ccjin's proven answer for the squash commit landed (ccjin_proven,
+    SPEC-tatertot-stage5 §5.4)."""
     what = f"land-change {change}"
     with host.jj_failures(what):
         change_id, commit = host.codeteam_jj.resolve_revision(team.repo, change, config=cfg)
@@ -95,4 +97,6 @@ def _land_one(team: Team, change: str, cfg: Path) -> None:
     # §8 step 2 (the change list) runs for every landing, comment-only or not.
     rec = {"change_id": change_id, "commit": current, "zone": zone, "position": landing.position, "base": base,
            "changed": host.landing_list(team, folder, base, landing.position), "time": host.now()}
+    if host.runs_ccjin(team):
+        rec["g6"] = host.ccjin_proven(team, current, folder)
     host.wait_for_verdict(team, change, rec, folder, cfg, "land-change")

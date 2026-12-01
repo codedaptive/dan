@@ -64,7 +64,8 @@ def _origin(team: Team, name: str | None, members: list[dict]) -> str | None:
 def _land_member(team: Team, change_id: str, zone: str, name: str | None, cfg: Path,
                  conflicted: list[str] | None) -> tuple[Path, dict] | str:
     """Land one member and print what happened; its folder and member entry ({change_id, commit, zone, position,
-    changed: its own commit's files}, and "v55_set": `name` for a set member), or "skipped" or "conflicted"."""
+    changed: its own commit's files}, "v55_set": `name` for a set member, and on a team that runs ccjin "g6", ccjin's
+    proven answer for the squash commit landed, ccjin_proven), or "skipped" or "conflicted"."""
     try:
         folder, current, landing = host.land_under_zit_lock(team, change_id, change_id, zone, cfg)
     except SystemExit:
@@ -80,8 +81,11 @@ def _land_member(team: Team, change_id: str, zone: str, name: str | None, cfg: P
     if landing.resolved:
         print(f"union-resolved: {', '.join(landing.resolved)}")
     changed = [f for f in host.out(team.repo, "diff", "--name-only", f"{current}^", current).splitlines() if f]
-    return folder, {"change_id": change_id, "commit": current, "zone": zone, "position": landing.position,
-                    "changed": changed, **({} if name is None else {"v55_set": name})}
+    member = {"change_id": change_id, "commit": current, "zone": zone, "position": landing.position,
+              "changed": changed, **({} if name is None else {"v55_set": name})}
+    if host.runs_ccjin(team):
+        member["g6"] = host.ccjin_proven(team, current, folder)
+    return folder, member
 
 
 def _set_out(team: Team, folder: Path | None, name: str | None, why: tuple[str, str], gone: dict, members: list[dict],

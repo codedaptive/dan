@@ -14,6 +14,11 @@ pytestmark = setup.pytestmark
     ("receipts", True, 0, None, [["status", "--level", "zone", "app", "--json"], ["run", "--level", "zone", "app"]]),
     ("stray", True, 0, None, [["status", "--level", "zone", "app", "--json"], ["run", "--level", "zone", "app"]]),
     ("run-exit-2", True, 3, None, [["status", "--level", "zone", "app", "--json"], ["run", "--level", "zone", "app"]]),
+    ("problems-empty", True, 3, None, [["status", "--level", "zone", "app", "--json"], ["run", "--level", "zone", "app"]]),
+    ("problems-checks", True, 3, None, [["status", "--level", "zone", "app", "--json"], ["run", "--level", "zone", "app"]]),
+    ("status-not-json", True, 3, None, [["status", "--level", "zone", "app", "--json"]]),
+    ("status-error", True, 3, None, [["status", "--level", "zone", "app", "--json"]]),
+    ("status-no-checks", True, 3, None, [["status", "--level", "zone", "app", "--json"]]),
     ("no-tests", True, 3, None, [["status", "--level", "zone", "app", "--json"], ["run", "--level", "zone", "app"]]),
     ("failure", True, 3, None, [["status", "--level", "zone", "app", "--json"], ["run", "--level", "zone", "app"]]),
     ("no-zone-check", True, 0, None, [["status", "--level", "zone", "app", "--json"]]),
@@ -22,7 +27,7 @@ pytestmark = setup.pytestmark
                        'path = "."\nowns = ["app"]\njin_checks = { zone = ["app-zone", "app-zone-2"] }'),
      [["run", "app-zone", "app-zone-2"]]),
     ("dot-no-ids", True, 0, ('path = "app"\nowns = ["app"]', 'path = "."'), []),
-], ids=["receipts", "left-out", "run-exit-2", "no-tests", "failure", "no-zone-check", "non-ccjin", "owns-ids", "dot-no-ids"])
+], ids=["receipts", "left-out", "run-exit-2", "problems-empty", "problems-checks", "status-not-json", "status-error", "status-no-checks", "no-tests", "failure", "no-zone-check", "non-ccjin", "owns-ids", "dot-no-ids"])
 def test_zit_ccjin_receipts(sandbox, scenario, ccjin, exit_code, manifest_edit, calls_expected):
     box = sandbox
     log = setup.configure(box, scenario, ccjin)
@@ -43,11 +48,21 @@ def test_zit_ccjin_receipts(sandbox, scenario, ccjin, exit_code, manifest_edit, 
     assert [call["argv"] for call in calls] == calls_expected
     assert all(call["cwd"] == str(box.team / "zwt/app") for call in calls)
     after = box.commit_id("zone/app")
-    if exit_code:
-        assert after == before
-        return
     rows = [json.loads(line) for line in (box.land_dir / "landed.log").read_text().splitlines()]
     row = next(row for row in rows if row.get("zit") == "zone/app")
+    assert "merge" not in row
+    if exit_code:
+        assert after == before
+        if scenario.startswith("problems"):
+            assert row["ccjin"] == 2
+            assert row["receipts"] is None
+            assert "ccjin: bad check" in result.stdout
+            assert "could not start" not in result.stdout
+        if scenario.startswith("status-"):
+            assert row["ccjin"] == 127
+            assert row["receipts"] is None
+            assert "could not start" in result.stdout
+        return
     if scenario == "no-zone-check":
         assert "zit app: no zone tests" in result.stdout
         assert after == before
@@ -89,6 +104,10 @@ def test_set_g4_receipts_stay_on_each_zone_and_do_not_move_partner(sandbox):
     assert [call["argv"] for call in calls] == [
         ["status", "--level", "zone", "app", "--json"], ["run", "--level", "zone", "app"]]
     assert all(call["lib"] == "lib change\n" for call in calls)
+    rows = [json.loads(line) for line in (box.land_dir / "landed.log").read_text().splitlines()]
+    row = next(row for row in rows if row.get("zit") == "zone/app")
+    assert row.get("merge") == calls[1]["merge"]
+    assert set(calls[1]["parents"]) == {app_before, lib_before}
     assert box.commit_id("zone/app-") == app_before
     assert box.jj("log", "--no-graph", "-r", "zone/app", "-T", "description").stdout.strip() == "receipts: G4"
     assert box.jj("file", "show", "-r", "zone/app", "lib/l.txt").stdout == "dependency\n"
