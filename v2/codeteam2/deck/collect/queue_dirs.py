@@ -35,12 +35,14 @@ def queue_dirs(queue_dir, manifests, *, home=None):
     """[(label, folder)] of the build queue folders to read, in order. An explicit queue_dir (a path, or a list or
     tuple of paths) gives exactly those; else $CODETEAM_QUEUE_DIR (one path, or several joined by os.pathsep) gives
     exactly those; else run/queue under home (default CT_HOME) comes first, then each manifest's (_discovered). The
-    label is the checkout the folder sits in: <checkout>/run/queue gives <checkout>'s name."""
+    label is the checkout the folder sits in: <checkout>/run/queue gives <checkout>'s name. A leading ~ in a given or
+    $CODETEAM_QUEUE_DIR path is the user's home."""
     env = os.environ.get("CODETEAM_QUEUE_DIR")
     if queue_dir:
-        folders = [Path(p) for p in queue_dir] if isinstance(queue_dir, (list, tuple)) else [Path(queue_dir)]
+        given = queue_dir if isinstance(queue_dir, (list, tuple)) else [queue_dir]
+        folders = [Path(p).expanduser() for p in given]
     elif env:
-        folders = [Path(p) for p in env.split(os.pathsep) if p]
+        folders = [Path(p).expanduser() for p in env.split(os.pathsep) if p]
     else:
         folders = _discovered(manifests, home or CT_HOME)
     return [(folder.parent.parent.name, folder) for folder in folders]

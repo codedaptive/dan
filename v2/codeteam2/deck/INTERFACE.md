@@ -13,7 +13,10 @@ Import it by path: put `<CODETEAM_HOME>/v2` on `sys.path` and `from codeteam2.de
 metrics_dir=None, projects_dir=None, cache=None, thresholds=None, tasks_dir=None, state_dir=None)`
 
 Every keyword is optional. A falsy value (`None`, `""`) takes the default for every keyword except `teams_dir` and `ps_text`, which take it only when `None`; `now` is defaulted only when `None`. Every folder defaults to the live one; a test
-over a fixture passes its own.
+over a fixture passes its own. A path given as an argument (`teams_dir`, `queue_dir`, `queue_conf`, `metrics_dir`,
+`projects_dir`, `tasks_dir`, `state_dir`) or by a variable (`$CODETEAM_QUEUE_DIR`, `$CODETEAM_QUEUE_CONF`,
+`$CLAUDE_METRICS_DIR`, `$CODETEAM_DECK_LOG`) may start with `~`, read as the user's home; so may a manifest's `repo`
+and `worktree_root`. No default names a fixed user's folder: each home default is under the running user's home.
 
 - `names`: team names (manifest file stems) to show. Empty (the default) shows every manifest. It filters only
   `teams`; `savings` places lines under every manifest's team whatever `names` is.

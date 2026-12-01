@@ -64,7 +64,8 @@ def collect(names=(), *, teams_dir=None, now=None, herdr=None, ps_text=None, que
     or empty with no live runner, is left out. tasks_dir is Claude Code's task lists folder (else ~/.claude/tasks), read for each team's milestone list (not for task_lists, which loop's functions find themselves). state_dir holds
     the tools' savings.jsonl folders (else ~/.local/state); their last seven days, placed under every manifest's team whatever names shows and read at most every 30 s, are
     "savings" (no key when none of the lines the deck reads, those with a non-empty `session`, fall in those days). A loaded team whose land folder (the manifest's
-    worktree_root, else ~/devlop/team-<stem>, + land) is a folder gets "landing" (add_landing)."""
+    worktree_root, else ~/devlop/team-<stem>, + land) is a folder gets "landing" (add_landing). A leading ~ in any
+    folder given, or in $CLAUDE_METRICS_DIR, $CODETEAM_QUEUE_DIR or $CODETEAM_QUEUE_CONF, is the user's home."""
     started = time.monotonic()
     now = time.time() if now is None else now
     cache = cache or Cache()
@@ -74,10 +75,10 @@ def collect(names=(), *, teams_dir=None, now=None, herdr=None, ps_text=None, que
     with ThreadPoolExecutor(max_workers=6) as pool:
         ctx = SimpleNamespace(
             now=now, cache=cache, herdr=herdr, views={}, errors=errors, pool=pool, alive=None,
-            projects=Path(projects_dir or Path.home() / ".claude" / "projects"), project_dirs=None,
-            tasks=Path(tasks_dir or Path.home() / ".claude" / "tasks"),
-            metrics=Path(metrics_dir or os.environ.get("CLAUDE_METRICS_DIR")
-                         or Path.home() / "devlop" / "ddfactory" / "control" / "gauntlet" / "statusline"),
+            projects=Path(projects_dir or Path.home() / ".claude" / "projects").expanduser(), project_dirs=None,
+            tasks=Path(tasks_dir or Path.home() / ".claude" / "tasks").expanduser(),
+            metrics=Path(metrics_dir or os.environ.get("CLAUDE_METRICS_DIR") or Path.home() / "devlop"
+                         / "ddfactory" / "control" / "gauntlet" / "statusline").expanduser(),
             queue_dirs=partial(queue_dirs, queue_dir, manifests, home=CT_HOME),
             queue_conf=queue_conf or os.environ.get("CODETEAM_QUEUE_CONF"))
         # ps every 5 s, the spec's cadence; a ps_text the caller gives is always the one parsed.
@@ -85,7 +86,7 @@ def collect(names=(), *, teams_dir=None, now=None, herdr=None, ps_text=None, que
             ctx.cache.every("ps", now, 5, lambda: pool.submit(_read_ps, None))
         _start_herdr(ctx, DEFAULT_HERDR_SESSION)
         teams = [_team_row(ctx, p) for p in manifests if not names or p.stem in names]
-        state = Path(state_dir or Path.home() / ".local" / "state")
+        state = Path(state_dir or Path.home() / ".local" / "state").expanduser()
         days = ctx.cache.every("savings", now, 30, lambda: savings_by_day(read_savings(state), savings_teams(
             manifests, teams, lambda p: _load_team(ctx.cache, p)[0]), now))
         ps, ps_error = ps_job.result()
