@@ -36,6 +36,11 @@ old prefix to the new one.
    new job is not installed and the install says so, so no team runs two copies. The herdr server's old job is also
    printed before its bootout (SPEC-gortex-additions-2026-11-28 item 3, point 6). A bootout that then fails takes
    the check above as well: while the old job is still loaded, the server is not started and it says so.
+   - An install makes that check before it boots out any job, so an install that is refused leaves the job that was
+     running loaded.
+   - An install that is refused, or whose load of the new job fails, leaves no new plist installed, so nothing
+     half-installed loads at login. It exits non-zero and names why.
+   - A load that fails comes after the bootouts, so the job it was to replace is no longer running then.
 3. After the set that switches the readers publishes, creator reinstalls each team's jobs under `com.codeteam.`. That
    is team setup, which belongs to creator.
 

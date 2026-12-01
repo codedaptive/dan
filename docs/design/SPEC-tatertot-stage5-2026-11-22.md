@@ -61,7 +61,9 @@ and exits 2. What a gate names depends on the team's zones, in one of two forms.
 
 The form is a lane's, not a team's: one team can hold both. In a team with folder zones, a lane cut by folder paths
 over a shared path (mortar's `gitio`) is an owns zone. Its checks sit in the top `jin.toml`, and it is named by the
-ids its manifest lists, while the team's folder zones are named by path.
+ids its manifest lists, while the team's folder zones are named by path. A lane whose manifest entry lists
+`jin_checks` is named by those ids, whatever its path, even a folder zone with a `jin.toml` of its own. Such an entry
+also has a `name` key, because the reader finds a lane by its `owns`, else by its name.
 
 Sources: map note P, both forms; Designer-Tensile's `ledger/reports/M3-starter-check-files.md` §2.
 
@@ -155,6 +157,8 @@ by whole runs.
 - Kong reads the squash. `validation/jin/** -diff` keeps receipts out of the diff he reads (Tensile §7, "Out of
   review").
 - His code-wrong findings follow 5.3.
+- On a team with approval by the landing tool (v5.5 §21), no one reads the squash before it lands. The tool asks
+  `ccjin proven` of the squash for its zone's unit and zone checks, and approves it when they pass.
 
 **G6** (v5.5 §8 step 1)
 - For each squash, `ccjin proven <squash> --json` for its landing record (5.4).
