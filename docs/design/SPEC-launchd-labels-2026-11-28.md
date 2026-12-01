@@ -11,7 +11,8 @@ old prefix to the new one.
    - the herdr server;
    - the ssh-agent link;
    - any job added later.
-2. The old prefix is `com.bob.`. Code reads it only for the move in section 3. No job is installed under it.
+2. The old prefix is `com.bob.`. Code reads it only for two things: the readers' match under both prefixes (section
+   2) and the move (section 3), until section 5 drops it. No job is installed under it.
 3. Both prefixes are defined in one place, `share/codeteam_runner_jobs.py`: `LABEL_PREFIX` (`com.codeteam`) and
    `OLD_LABEL_PREFIX` (`com.bob`). Code that names a label imports them and never writes either string out. A plist
    file in `share/` holds its label as text, so its file name and its `Label` key use the new prefix.
@@ -30,7 +31,10 @@ old prefix to the new one.
    a runner. The folder depends on the job:
    - the herdr server: `~/.local/state/codeteam2/launchd`;
    - every other job: `~/Library/LaunchAgents`.
-2. The old plist is removed whether or not the bootout worked. A failed bootout means the old job was not loaded.
+2. The old plist is removed whether or not the bootout worked. A failed bootout is checked once with
+   `launchctl print`, and the old job counts as not loaded only when print finds none. When it is still loaded, the
+   new job is not installed and the install says so, so no team runs two copies. The herdr server's old job follows
+   SPEC-gortex-additions-2026-11-28 item 3, point 6 instead: its print comes before the bootout.
 3. After the set that switches the readers publishes, creator reinstalls each team's jobs under `com.codeteam.`. That
    is team setup, which belongs to creator.
 

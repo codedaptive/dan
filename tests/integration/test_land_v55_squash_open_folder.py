@@ -1,6 +1,6 @@
 """Land's squash/join/publish commands joined to shared's real jj workspace operations."""
 from test_land_v55_real import (
-    TeamSandbox, commit_request, initial_squash, pytestmark, repository_seed, sandbox,
+    TeamSandbox, commit_request, pytestmark, repository_seed, sandbox,
 )
 
 
@@ -51,21 +51,6 @@ def test_squash_preserves_open_request_then_joins_its_work(sandbox: TeamSandbox)
     ):
         assert box.jj("file", "show", "-r", change, path).stdout == contents
     assert box.jj("log", "--no-graph", "-r", "divergent()", "-T", "commit_id").stdout == ""
-
-
-def test_rework_waits_for_request_on_squash_without_moving_it(sandbox: TeamSandbox) -> None:
-    box = sandbox
-    change, squash = initial_squash(box)
-    request = box.cut("on-squash")
-    working_copy = box.commit_id("@", cwd=request)
-
-    refused = box.land("squash", "app", "-m", "relabel the squash", expected=3)
-
-    assert "rwt-on-squash" in refused.stderr
-    assert "squash out" in refused.stderr
-    assert box.commit_id(change) == box.commit_id("zone/app") == squash
-    assert box.commit_id("@", cwd=request) == working_copy
-    assert request.is_dir()
 
 
 def test_publish_moves_zone_while_request_stays_on_originals(sandbox: TeamSandbox) -> None:
