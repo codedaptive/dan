@@ -3,7 +3,8 @@
 d=$(cd "$(dirname "$0")" && pwd)
 runner="${CODETEAM_BUILDQ:-$d/../../bin/codeteam-buildq}"
 if [ ! -x "$runner" ]; then
-  echo "Could not find service \"com.bob.codeteam-buildq\" in domain for user gui: $(id -u)" >&2
+  prefix=$(/opt/homebrew/bin/python3 -c 'import runpy, sys; print(runpy.run_path(sys.argv[1])["LABEL_PREFIX"])' "$d/../../share/codeteam_runner_jobs.py")
+  echo "Could not find service \"$prefix.codeteam-buildq\" in domain for user gui: $(id -u)" >&2
   exit 113
 fi
 # The runner's output goes beside its queue, as launchd's buildq.log does for the live one.

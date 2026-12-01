@@ -1,6 +1,16 @@
 import pytest
 
 
+@pytest.mark.parametrize("value, expected", [("~/q", "home"), (None, "default")], ids=["home", "default"])
+def test_queue_dir(slot, tmp_path, monkeypatch, value, expected):
+    monkeypatch.setenv("HOME", str(tmp_path))
+    if value is None:
+        monkeypatch.delenv("CODETEAM_QUEUE_DIR", raising=False)
+    else:
+        monkeypatch.setenv("CODETEAM_QUEUE_DIR", value)
+    assert slot.queue_dir() == (tmp_path / "q" if expected == "home" else slot.HERE.parent / "run" / "queue")
+
+
 @pytest.mark.parametrize(
     "env, expected",
     [

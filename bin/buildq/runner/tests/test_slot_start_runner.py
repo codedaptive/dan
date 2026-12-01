@@ -7,6 +7,10 @@ from types import SimpleNamespace
 
 import pytest
 
+from codeteam_runner_jobs import LABEL_PREFIX
+
+TEAM_LABEL = f"{LABEL_PREFIX}.codeteam-jj-buildq"
+
 
 def _write_plist(agents, root, label, queue=None):
     plist = {
@@ -22,16 +26,17 @@ def _write_plist(agents, root, label, queue=None):
 @pytest.mark.parametrize(
     "labels,default_queue,override,returncode,expected_label,reason",
     [
-        pytest.param(["com.bob.codeteam-jj-buildq"], True, False, 0,
-                     "com.bob.codeteam-jj-buildq", None, id="team-label"),
+        pytest.param([TEAM_LABEL], True, False, 0,
+                     TEAM_LABEL, None, id="team-label"),
         pytest.param([], False, False, 0, None, "no-label", id="no-label"),
         pytest.param(["com.b-buildq", "com.a-buildq"], False, False, 0,
                      "com.a-buildq", None, id="several-labels"),
         pytest.param([], False, True, 0, None, None, id="override-no-label"),
-        pytest.param(["com.bob.codeteam-jj-buildq"], True, True, 0,
-                     "com.bob.codeteam-jj-buildq", None, id="override-with-label"),
-        pytest.param(["com.bob.codeteam-jj-buildq"], True, False, 113,
-                     "com.bob.codeteam-jj-buildq", "not-loaded", id="not-loaded"),
+        pytest.param([], False, "~/launch", 0, None, None, id="override-home"),
+        pytest.param([TEAM_LABEL], True, True, 0,
+                     TEAM_LABEL, None, id="override-with-label"),
+        pytest.param([TEAM_LABEL], True, False, 113,
+                     TEAM_LABEL, "not-loaded", id="not-loaded"),
     ],
 )
 def test_start_runner(slot, tmp_path, monkeypatch, labels, default_queue, override,
@@ -43,12 +48,13 @@ def test_start_runner(slot, tmp_path, monkeypatch, labels, default_queue, overri
     for label in labels:
         _write_plist(agents, root, label, None if default_queue else q)
 
+    monkeypatch.setenv("HOME", str(tmp_path))
     if override:
-        monkeypatch.setenv("CODETEAM_BUILDQ_LAUNCH", "/x/fake-launchctl")
+        monkeypatch.setenv("CODETEAM_BUILDQ_LAUNCH", override if isinstance(override, str) else "/x/fake-launchctl")
     else:
         monkeypatch.delenv("CODETEAM_BUILDQ_LAUNCH", raising=False)
     calls = []
-    stderr = 'Could not find service "com.bob.codeteam-jj-buildq" in domain for user gui: 501'
+    stderr = f'Could not find service "{TEAM_LABEL}" in domain for user gui: 501'
 
     def run(argv, **kwargs):
         calls.append((argv, kwargs))
@@ -64,15 +70,17 @@ def test_start_runner(slot, tmp_path, monkeypatch, labels, default_queue, overri
         assert "CODETEAM_BUILDQ_LAUNCH" in result
         return
 
-    argv = ["/x/fake-launchctl" if override else "/bin/launchctl", "kickstart"]
+    executable = str(tmp_path / "launch") if isinstance(override, str) else (
+        "/x/fake-launchctl" if override else "/bin/launchctl")
+    argv = [executable, "kickstart"]
     if expected_label:
         argv.append(f"gui/{os.getuid()}/{expected_label}")
     assert len(calls) == 1
     assert calls[0][0] == argv
     assert calls[0][1]["env"]["CODETEAM_QUEUE_DIR"] == str(q)
     if reason == "not-loaded":
-        assert "com.bob.codeteam-jj-buildq" in result
-        assert str(agents / "com.bob.codeteam-jj-buildq.plist") in result
+        assert TEAM_LABEL in result
+        assert str(agents / f"{TEAM_LABEL}.plist") in result
     else:
         assert result is None
 

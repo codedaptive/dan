@@ -2,8 +2,27 @@
 codeteam2 command runs."""
 
 import json
+from pathlib import Path
 
 import pytest
+
+
+@pytest.mark.parametrize("value", ["~/q"], ids=["home"])
+def test_sweep_queue_expands_home(watchdog, tmp_path, monkeypatch, value):
+    wd, _ = watchdog
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("CODETEAM_QUEUE_DIR", value)
+    (tmp_path / "q").mkdir()
+    paths = []
+    glob = Path.glob
+
+    def recording_glob(path, pattern):
+        paths.append((path, pattern))
+        return glob(path, pattern)
+
+    monkeypatch.setattr(Path, "glob", recording_glob)
+    wd.sweep_queue()
+    assert paths == [(tmp_path / "q", "*.json")]
 
 
 @pytest.mark.parametrize(

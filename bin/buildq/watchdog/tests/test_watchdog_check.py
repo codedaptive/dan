@@ -8,15 +8,22 @@ import json
 import os
 from pathlib import Path
 import runpy
+import sys
 import tempfile
 import unittest
 from unittest.mock import patch
 
 
 SETUP = runpy.run_path(str(Path(__file__).with_name("conftest.py")))
-LAND = "com.bob.codeteam-land.demo"
-RECHECK = "com.bob.codeteam-recheck.demo"
-VALIDATE = "com.bob.codeteam-validate.demo"
+sys.path.insert(0, str(SETUP["SCRIPT"].parents[1] / "share"))
+from codeteam_runner_jobs import LABEL_PREFIX, OLD_LABEL_PREFIX
+
+LAND = f"{LABEL_PREFIX}.codeteam-land.demo"
+RECHECK = f"{LABEL_PREFIX}.codeteam-recheck.demo"
+VALIDATE = f"{LABEL_PREFIX}.codeteam-validate.demo"
+OLD_LAND = f"{OLD_LABEL_PREFIX}.codeteam-land.demo"
+OLD_RECHECK = f"{OLD_LABEL_PREFIX}.codeteam-recheck.demo"
+OLD_VALIDATE = f"{OLD_LABEL_PREFIX}.codeteam-validate.demo"
 DOWN = ["landing queue runner not running", "recheck runner not running", "validation runner not running"]
 FULL = OSError(28, "No space left on device")
 
@@ -54,23 +61,32 @@ class RunnerProblemsTests(unittest.TestCase):
         self.assertEqual(output, "")
 
     def test_runner_problems(self):
-        # Each row: launchctl print's (returncode, output) for the runners it names (others: 0, state = running).
-        rows = {"all-running-has-no-problems": ({}, []),
-                "waiting-recheck-is-the-only-problem": ({RECHECK: (0, "state = waiting")}, DOWN[1:2]),
-                "failed-print-is-a-problem-even-if-output-says-running": ({VALIDATE: (1, "state = running")},
-                                                                          DOWN[2:]),
-                "all-down-in-order": ({label: (0, "state = waiting") for label in (LAND, RECHECK, VALIDATE)}, DOWN)}
-        for name, (answers, problems) in rows.items():
+        running = (0, "state = running")
+        rows = {
+            "new-only": ({LAND: running, RECHECK: running, VALIDATE: running}, [],
+                         [LAND, RECHECK, VALIDATE]),
+            "old-only": ({OLD_LAND: running, OLD_RECHECK: running, OLD_VALIDATE: running}, [],
+                         [LAND, OLD_LAND, RECHECK, OLD_RECHECK, VALIDATE, OLD_VALIDATE]),
+            "both": ({LAND: running, RECHECK: running, VALIDATE: running,
+                      OLD_LAND: running, OLD_RECHECK: running, OLD_VALIDATE: running}, [],
+                     [LAND, RECHECK, VALIDATE]),
+            "neither": ({}, DOWN, [LAND, OLD_LAND, RECHECK, OLD_RECHECK, VALIDATE, OLD_VALIDATE]),
+            "new-waiting-old-running": ({LAND: running, RECHECK: (0, "state = waiting"),
+                                         OLD_RECHECK: running, VALIDATE: running},
+                                        ["recheck runner not running"], [LAND, RECHECK, VALIDATE]),
+            "failed-print": ({LAND: running, RECHECK: running, VALIDATE: (1, "state = running")},
+                             ["validation runner not running"], [LAND, RECHECK, VALIDATE, OLD_VALIDATE]),
+        }
+        for name, (answers, problems, labels) in rows.items():
             with self.subTest(name):
                 calls = []
 
                 def run(argv, **kwargs):
                     calls.append(argv)
-                    return SETUP["done"](*answers.get(argv[-1].rsplit("/", 1)[-1], (0, "state = running")))
+                    return SETUP["done"](*answers.get(argv[-1].rsplit("/", 1)[-1], (113, "")))
 
                 self.assertEqual(self.watchdog.runner_problems("demo", run=run, uid=1234), problems)
-                self.assertEqual(calls, [["launchctl", "print", f"gui/1234/{label}"]
-                                         for label in (LAND, RECHECK, VALIDATE)])
+                self.assertEqual(calls, [["launchctl", "print", f"gui/1234/{label}"] for label in labels])
 
     def test_check_teams_respects_up_marker_for_placed_manifest(self):
         for name, marked in (("unmarked placed: not revived or told", False),
@@ -195,16 +211,38 @@ class TellOrchestratorTests(unittest.TestCase):
                 self.assertEqual(self.passes(problem_lists, times), told)
 
     def test_the_note_goes_through_the_teams_own_codeteam2_to_its_orchestrator(self):
-        printed = "com.bob.codeteam-land.demo = {\n\tstate = spawn scheduled\n\tlast exit code = 1\n}\n"
-        started = []
-        self.watchdog.tell_orchestrator(Path("/x/jj"), Path("/x/jj/teams/demo.toml"), Path("/x/team-demo"), "demo",
-                                        DOWN[0], run=lambda argv, **kw: SETUP["done"](stdout=printed),
-                                        popen=lambda argv, **kw: started.append(argv))
-        argv = started[0]
-        self.assertEqual(argv[:7], ["/x/jj/v2/bin/codeteam2", "say", "/x/jj/teams/demo.toml", "general", "codeteam",
-                                    "NOTE", "orc"])
-        self.assertIn("spawn scheduled", argv[7])
-        self.assertIn("last exit code 1", argv[7])
+        new = (0, f"{LAND} = {{\n\tstate = spawn scheduled\n\tlast exit code = 1\n}}\n")
+        old = (0, f"{OLD_LAND} = {{\n\tstate = waiting\n\tlast exit code = 2\n}}\n")
+        rows = {
+            "new-found": ({LAND: new, OLD_LAND: old}, [LAND], "spawn scheduled", "last exit code 1", "waiting"),
+            "old-found": ({LAND: (113, ""), OLD_LAND: old}, [LAND, OLD_LAND], "waiting", "last exit code 2",
+                          "spawn scheduled"),
+        }
+        for name, (answers, labels, state, exit_code, other_state) in rows.items():
+            with self.subTest(name):
+                started, calls = [], []
+
+                def run(argv, **kwargs):
+                    calls.append(argv)
+                    return SETUP["done"](*answers.get(argv[-1].rsplit("/", 1)[-1], (113, "")))
+
+                self.watchdog.tell_orchestrator(Path("/x/jj"), Path("/x/jj/teams/demo.toml"), Path("/x/team-demo"),
+                                                "demo", DOWN[0], run=run, popen=lambda argv, **kw: started.append(argv))
+                argv = started[0]
+                self.assertEqual(argv[:7], ["/x/jj/v2/bin/codeteam2", "say", "/x/jj/teams/demo.toml", "general",
+                                            "codeteam", "NOTE", "orc"])
+                self.assertIn(state, argv[7])
+                self.assertIn(exit_code, argv[7])
+                self.assertNotIn(other_state, argv[7])
+                self.assertEqual(calls, [["launchctl", "print", f"gui/{os.getuid()}/{label}"] for label in labels])
+
+    def test_tell_orchestrator_expands_checkout_home(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ, {"HOME": tmp}):
+            started = []
+            self.watchdog.tell_orchestrator("~/jj", Path(tmp) / "demo.toml", Path(tmp), "demo", DOWN[0],
+                                            run=lambda *args, **kwargs: SETUP["done"](0, ""),
+                                            popen=lambda argv, **kwargs: started.append(argv))
+            self.assertEqual(started[0][0], str(Path(tmp) / "jj" / "v2" / "bin" / "codeteam2"))
 
 
 if __name__ == "__main__":

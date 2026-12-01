@@ -3,7 +3,7 @@ import os
 from pathlib import Path
 
 FALLBACK = 87
-CAS = os.environ.get("MOOT_SWIFT_CAS") or str(Path.home() / "Library/Developer/moot-compilation-cache")
+CAS = os.path.expanduser(os.environ.get("MOOT_SWIFT_CAS") or str(Path.home() / "Library/Developer/moot-compilation-cache"))
 # Xcode's COMPILATION_CACHE_LIMIT_SIZE (measured 2026-10-23): once the cache passes the limit,
 # new output goes to a fresh generation; the old one stays readable (what is still used is
 # copied forward) and is deleted when the new one reaches the limit too. So the cache holds

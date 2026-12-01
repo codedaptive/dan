@@ -4,7 +4,7 @@
 # alone (contract section 3 reconcile, rulings 5, 9 and 10; SPEC-build-queue acceptance 6). Each scenario is a folder
 # under a scratch dir with its own queue (setup: buildq-lib). Running jobs are stub zone-tools; a pid the scenario
 # needs dead is one that has exited and been reaped, and a live one is a stub that keeps its tool name on its command
-# line. The scenarios run side by side; then one checker reads the snapshots. Nothing here reads ~/devlop/codeteam:
+# line. The scenarios run side by side; then one checker reads the snapshots. Nothing here reads the live queue:
 # every runner runs under env -i with CODETEAM_QUEUE_DIR set to its scratch queue. BUILDQ_RESTART_PS_DELAY
 # delays only the runners' ps calls for load-race reproduction. The EXIT trap prints a check summary on stderr.
 # The checks are CHECKS below, numbered 1-5, 7, 8, 10-14 and 19-25; each label says the input and the outcome.

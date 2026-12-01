@@ -10,6 +10,10 @@ import sys
 import tomllib
 from pathlib import Path
 
+from buildq.repo_root import ROOT
+
+# Run with -m from bin/, share/ is not on the path; prefer this checkout's share over one in the working directory.
+sys.path.insert(0, str(ROOT / "share"))
 from buildq.watchdog.queued_trees import queued_trees
 from buildq.watchdog.runs_from import runs_from
 
@@ -86,6 +90,6 @@ def clear_incremental(manifest_paths, q, runs_from=runs_from, out=sys.stdout) ->
 
 
 if __name__ == "__main__":
-    from buildq.repo_root import ROOT
+    from buildq.queue_dir import queue_dir
     from buildq.watchdog.manifests import manifests
-    clear_incremental(manifests(), Path(os.environ.get("CODETEAM_QUEUE_DIR") or ROOT / "run" / "queue"))
+    clear_incremental(manifests(), queue_dir())

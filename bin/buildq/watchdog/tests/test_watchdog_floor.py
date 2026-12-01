@@ -9,12 +9,15 @@ import os
 from pathlib import Path
 import plistlib
 import runpy
+import sys
 import tempfile
 import unittest
 from unittest.mock import patch
 
 
 SETUP = runpy.run_path(str(Path(__file__).with_name("conftest.py")))
+sys.path.insert(0, str(SETUP["SCRIPT"].parents[1] / "share"))
+from codeteam_runner_jobs import LABEL_PREFIX, OLD_LABEL_PREFIX
 
 
 class LandCloneFloorTests(unittest.TestCase):
@@ -155,20 +158,30 @@ class RunsFromTests(unittest.TestCase):
 
     def test_runs_from_reads_the_land_job(self):
         with tempfile.TemporaryDirectory() as tmp:
-            agents, other = Path(tmp) / "agents", Path(tmp) / "jj"
+            agents, other, newer = Path(tmp) / "agents", Path(tmp) / "jj", Path(tmp) / "newer"
             agents.mkdir()
-            for stem, args in (("t", ["/py", str(other / "bin" / "codeteam-land"), str(other / "teams" / "t.toml"),
-                                      "queue-run"]),
-                               ("own", ["/py", str(SETUP["SCRIPT"].parent / "codeteam-land"), "/x/teams/t.toml",
-                                        "queue-run"])):
-                (agents / f"com.bob.codeteam-land.{stem}.plist").write_bytes(plistlib.dumps({"ProgramArguments": args}))
-            (agents / "com.bob.codeteam-land.bad.plist").write_text("not a plist")
-            rows = {"another-checkouts-tool": ("t", (other, other / "teams" / "t.toml")),
-                    "no-land-job": ("none", None), "unreadable-plist": ("bad", None),
-                    "this-checkouts-own-tool": ("own", None)}
-            for name, (stem, found) in rows.items():
-                with self.subTest(name):
-                    self.assertEqual(self.watchdog.runs_from(stem, agents), found)
+            rows = {
+                "old-only": ({OLD_LABEL_PREFIX: other}, (other, other / "teams" / "t.toml")),
+                "new-only": ({LABEL_PREFIX: newer}, (newer, newer / "teams" / "t.toml")),
+                "home-paths": ({LABEL_PREFIX: Path("~/other")},
+                               (Path(tmp) / "other", Path(tmp) / "other/teams/t.toml")),
+                "both": ({OLD_LABEL_PREFIX: other, LABEL_PREFIX: newer}, (newer, newer / "teams" / "t.toml")),
+                "no-land-job": ({}, None),
+                "unreadable-plist": ({LABEL_PREFIX: None}, None),
+                "new-unreadable-old-read": ({LABEL_PREFIX: None, OLD_LABEL_PREFIX: other}, (other, other / "teams" / "t.toml")),
+                "this-checkouts-own-tool": ({LABEL_PREFIX: SETUP["SCRIPT"].parent.parent}, None),
+            }
+            for name, (jobs, found) in rows.items():
+                with self.subTest(name), tempfile.TemporaryDirectory(dir=agents) as folder, patch.dict(os.environ, {"HOME": tmp}):
+                    for prefix, checkout in jobs.items():
+                        path = Path(folder) / f"{prefix}.codeteam-land.t.plist"
+                        if checkout is None:
+                            path.write_text("not a plist")
+                        else:
+                            args = ["/py", str(checkout / "bin" / "codeteam-land"),
+                                    str(checkout / "teams" / "t.toml"), "queue-run"]
+                            path.write_bytes(plistlib.dumps({"ProgramArguments": args}))
+                    self.assertEqual(self.watchdog.runs_from("t", Path(folder)), found)
 
     def test_a_dead_loop_starts_with_the_checkout_its_runners_run(self):
         with tempfile.TemporaryDirectory() as tmp:

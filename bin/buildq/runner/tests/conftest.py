@@ -5,13 +5,28 @@ import importlib.machinery
 import importlib.util
 import os
 from pathlib import Path
+import runpy
 import sys
+import tempfile
+from unittest.mock import patch
 
 import pytest
 
 BIN = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(BIN.parent / "share"))
 sys.path.insert(0, str(BIN))
+
+
+@pytest.fixture
+def install_tmp_path():
+    with tempfile.TemporaryDirectory(dir="/tmp") as path:
+        yield Path(path)
+
+
+@pytest.fixture
+def fake_launchctl():
+    with patch.dict(sys.modules):
+        return runpy.run_path(str(BIN / "buildq" / "watchdog" / "tests" / "conftest.py"))["FakeLaunchctl"]
 
 
 @pytest.fixture

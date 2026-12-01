@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """codeteam-buildq: the build queue's runner (settled S-16, SPEC-build-queue).
 
-One runner per queue folder (Q, default <codeteam>/run/queue). It decides which queued job file starts, starts
+One runner per queue folder (Q, default <checkout>/run/queue). It decides which queued job file starts, starts
 `zone-tool test` for run jobs as detached children, marks slot jobs (codeteam-slot's builds) running so their
 waiting process execs run_tool.py, which runs its tool, and settles every job from the files alone, so it can die and
 come back at any time. Every read-modify-write of a job file holds flock(Q/.lock) and replaces the file atomically;
@@ -14,6 +14,9 @@ once.
   codeteam-buildq [--once | --standby]
     --once     one decision, then exit.
     --standby  wait for the runner lock instead of exiting when another runner holds it (launchd's copy).
+  codeteam-buildq install
+    write this checkout's launchd job to ~/Library/LaunchAgents from this Mac's home and load it, retiring the
+    old-prefix job first (buildq/runner/install.py); it takes no runner lock.
 """
 import os
 import sys
@@ -56,6 +59,7 @@ from buildq.runner.constants import (
     ANSWERED, CLASS_NICE, CLASSES, DEFAULT_BUDGET, KILL_AFTER, LINE_BYTES, REQUIRED, SHARES, SINGLE_WAIT, UNITS)
 from buildq.runner.guard import Guard
 from buildq.runner.history import History
+from buildq.runner.install import install
 from buildq.runner.hkey import hkey
 from buildq.runner.load_config import load_config
 from buildq.runner.main import main
@@ -78,4 +82,7 @@ from buildq.runner.well_formed import well_formed
 
 
 if __name__ == "__main__":
-    sys.exit(main(sys.argv[1:]))
+    if sys.argv[1:] == ["install"]:
+        install()
+    else:
+        sys.exit(main(sys.argv[1:]))

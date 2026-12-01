@@ -7,7 +7,7 @@ from pathlib import Path
 
 from codeteam_order_trees import order_trees
 
-from buildq.repo_root import ROOT
+from buildq.queue_dir import queue_dir
 from buildq.watchdog.busy_land_clones import busy_land_clones
 from buildq.watchdog.constants import BUILD_DIRS, DISK_IDLE_S, DISK_MIN_GB, LAND_DISK_MIN_GB
 from buildq.watchdog.free_gb import free_gb
@@ -35,7 +35,7 @@ def sweep_disk(teams=None, q=None, min_gb=None, idle_s=None, free=None, land_min
         return []
     if have >= min_gb:
         return []
-    q = Path(q or os.environ.get("CODETEAM_QUEUE_DIR") or ROOT / "run" / "queue")
+    q = Path(q) if q else queue_dir()
     land_busy = busy_land_clones(q.parent / "restart" / "stages") if have < land_min_gb else set()
     held = {(p if p == "*" else Path(p).stem, kind) for p, kind in land_busy}
     busy = queued_trees(q)

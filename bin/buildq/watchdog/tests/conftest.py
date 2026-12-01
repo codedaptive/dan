@@ -10,12 +10,21 @@ import importlib.util
 import io
 import os
 import sys
+import tempfile
 from pathlib import Path
+
+import pytest
 from types import ModuleType, SimpleNamespace
 from unittest.mock import patch
 
 
 SCRIPT = Path(__file__).resolve().parents[3] / "codeteam-watchdog"
+
+
+@pytest.fixture
+def watchdog_install_tmp_path():
+    with tempfile.TemporaryDirectory(dir="/tmp") as path:
+        yield Path(path)
 
 
 def unpatched_disk_free(path):
@@ -68,11 +77,12 @@ class FakeTmutil:
 
 
 class FakeLaunchctl:
-    """launchctl: bootout fails as for a job not loaded; print answers `prints` in turn, then `default_print`;
-    bootstrap answers `bootstraps` (returncode, stderr) in turn, then success. Sleeps are recorded, not slept."""
+    """launchctl: bootout fails as for a job not loaded; print answers `prints` in turn, then 113
+    (job not loaded); bootstrap answers `bootstraps` (returncode, stderr) in turn, then success. Sleeps are recorded,
+    not slept."""
 
-    def __init__(self, prints=(), bootstraps=(), default_print=113):
-        self.prints, self.bootstraps, self.default_print = iter(prints), iter(bootstraps), default_print
+    def __init__(self, prints=(), bootstraps=()):
+        self.prints, self.bootstraps = iter(prints), iter(bootstraps)
         self.calls, self.sleeps = [], []
 
     def run(self, argv, **kwargs):
@@ -82,7 +92,7 @@ class FakeLaunchctl:
         if argv[1] == "print":
             # An unbounded poll fails here instead of hanging the test.
             assert sum(c[0][1] == "print" for c in self.calls) <= 300, "print polling did not stop at the bound"
-            return done(next(self.prints, self.default_print))
+            return done(next(self.prints, 113))
         if argv[1] == "bootstrap":
             rc, stderr = next(self.bootstraps, (0, ""))
             return done(rc, stderr=stderr)
