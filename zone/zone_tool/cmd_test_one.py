@@ -107,6 +107,14 @@ def cmd_test_one(args):
     root = top()
     if comma_dir_refused(root, target):
         return 2
+    # Bob, 2026-12-01 (creator hotfix): a request folder never runs the lane's whole test set in the integration
+    # group. A request check runs the changed files' unit tests and the order's own tests; integration runs at landing.
+    if (os.sep + "wo" + os.sep in os.path.realpath(root) + os.sep and os.environ.get("CODETEAM_LANDING") != "1"
+            and test_group() == "integration"
+            and os.path.realpath(os.path.join(root, target)) == os.path.realpath(root)):
+        print("REFUSED: a request folder does not run the lane's whole test set in the integration group. Run the "
+              "changed files' unit tests and the order's own tests by file; integration runs at landing.", file=sys.stderr)
+        return 5
     if jin_team(os.environ):
         return ccjin_test(root, target, test_group(), ccjin_run_log, os.environ)[0]
     paths = dir_paths(target, root, os.environ)
