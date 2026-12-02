@@ -60,12 +60,22 @@ env    = { CODETEAM_TEST_GROUP = "integration", PYTHONPATH = "share" }
 run    = ["/opt/homebrew/bin/python3", "-m", "pytest", "-p", "no:cacheprovider", "--rootdir=.", "-p", "codeteam_kinds_pytest", "--codeteam-kind=integration", "tests/runtime", "--ignore=tests/runtime/integration", "--ignore=tests/runtime/tests"]
 covers = ["bin/", "share/", "zone/zone*", "roles/", "teams/", "tests/runtime/*.*", "tests/runtime/*-fake"]
 
+# tests/runtime/integration is cut by lane, so each lane's zit runs only its own: hooks' files are the two globs its
+# owns names there (test_orc_*, test_zone_guard_*), selected with python_files; runtime's check is the folder with the
+# same two globs ignored, so each file is in exactly one of the two.
 [[check]]
-id     = "tests-runtime-integration"
+id     = "tests-runtime-integration-runtime"
 level  = "zone"
 env    = { CODETEAM_TEST_GROUP = "integration" }
-run    = ["/opt/homebrew/bin/python3", "-m", "pytest", "-p", "no:cacheprovider", "--rootdir=.", "tests/runtime/integration"]
+run    = ["/opt/homebrew/bin/python3", "-m", "pytest", "-p", "no:cacheprovider", "--rootdir=.", "tests/runtime/integration", "--ignore-glob=tests/runtime/integration/test_orc_*", "--ignore-glob=tests/runtime/integration/test_zone_guard_*"]
 covers = ["bin/", "share/", "zone/zone*", "roles/", "teams/", "v2/codeteam2/", "tests/runtime/*.*", "tests/runtime/*-fake", "tests/runtime/integration/"]
+
+[[check]]
+id     = "tests-runtime-integration-hooks"
+level  = "zone"
+env    = { CODETEAM_TEST_GROUP = "integration" }
+run    = ["/opt/homebrew/bin/python3", "-m", "pytest", "-p", "no:cacheprovider", "--rootdir=.", "tests/runtime/integration", "-o", "python_files=test_orc_*.py test_zone_guard_*.py"]
+covers = ["bin/", "share/", "zone/zone*", "roles/", "teams/", "v2/codeteam2/", "tests/runtime/*.*", "tests/runtime/*-fake", "tests/runtime/integration/test_orc_*", "tests/runtime/integration/test_zone_guard_*"]
 
 [[check]]
 id     = "tests-runtime-tests"
@@ -159,13 +169,53 @@ env    = { CODETEAM_TEST_GROUP = "validation" }
 run    = ["bash", "-c", '''rc=0; for f in $(grep -l 'CODETEAM_TEST_GROUP:-' "$1"/*.sh); do bash "$f" || { echo "FAIL $f"; rc=1; }; done; exit $rc''', "bash", "zone/tests"]
 covers = ["bin/", "share/", "zone/zone*", "teams/", "v2/codeteam2/", "zone/tests/*.*", "zone/tests/*-*"]
 
+# zone/tests/integration holds five lanes' ZITs, so it is cut by lane: one check per lane, each running only the files
+# its owns names there, so a lane's zit runs its own and no other lane's. Every check runs the folder as the kind-folder
+# rule above says, with two words before the globs: the folder, and `only` (the files whose names match a glob) or
+# `except` (the files that match none). pytest still collects the folder, so its conftest's collect_ignore holds, with
+# --ignore for each test_*.py or *_test.py outside the check; with none inside it pytest is not started. land's check
+# is `except` the other four's globs: each file is in exactly one check, and a file no glob names runs in land's.
+# covers: the code the folder's tests drive as before; land's and shared's take the whole folder (land's tests load
+# shared's conftest.py and test_codeteam_jj_real.py), the others their own files and what they load.
 [[check]]
-id     = "zone-tests-integration"
+id     = "zone-tests-integration-land"
 kind   = "command"
 level  = "zone"
 env    = { CODETEAM_TEST_GROUP = "integration" }
-run    = ["bash", "-c", 'rc=0; /opt/homebrew/bin/python3 -m pytest -q -p no:cacheprovider --rootdir=. "$@" || rc=1; for f in "$1"/*.py "$1"/*.sh; do [ -f "$f" ] || continue; case "${f##*/}" in test_*.py|*_test.py|conftest.py|__init__.py|run.sh) continue ;; *.sh) bash "$f" ;; *) /opt/homebrew/bin/python3 "$f" ;; esac || { echo "FAIL $f"; rc=1; }; done; exit $rc', "bash", "zone/tests/integration"]
-covers = ["bin/", "share/", "zone/zone*", "roles/", "teams/", "v2/codeteam2/", "zone/tests/conftest.py", "zone/tests/buildq-*", "zone/tests/integration/"]
+run    = ["bash", "-c", 'rc=0; d=$1; mode=$2; shift 2; tests=0; skip=(); scripts=(); for f in "$d"/*.py "$d"/*.sh; do [ -f "$f" ] || continue; b=${f##*/}; hit=except; for g in "$@"; do case "$b" in $g) hit=only; break ;; esac; done; case "$b" in conftest.py|__init__.py|run.sh) ;; test_*.py|*_test.py) if [ "$hit" = "$mode" ]; then tests=$((tests+1)); else skip+=("--ignore=$f"); fi ;; *) if [ "$hit" = "$mode" ]; then scripts+=("$f"); fi ;; esac; done; if [ "$tests" -gt 0 ]; then /opt/homebrew/bin/python3 -m pytest -q -p no:cacheprovider --rootdir=. "$d" "${skip[@]}" || rc=1; fi; for f in "${scripts[@]}"; do case "$f" in *.sh) bash "$f" ;; *) /opt/homebrew/bin/python3 "$f" ;; esac || { echo "FAIL $f"; rc=1; }; done; exit $rc', "bash", "zone/tests/integration", "except", "test_codeteam_*", "test_jj_*", "test_lane_branch_head.py", "test_lane_hold_moved.py", "test_team_jj_config.py", "test_land_v55_zit_vitest.py", "zone-*", "disk-and-gate.py", "queue-sweeper.py", "slot-same-build.py", "test_agent_effort_guard_hook.py"]
+covers = ["bin/", "share/", "zone/zone*", "roles/", "teams/", "v2/codeteam2/", "zone/tests/conftest.py", "zone/tests/buildq-*", "zone/tests/integration/", "tests/integration/quiet_seed.py"]
+
+[[check]]
+id     = "zone-tests-integration-shared"
+kind   = "command"
+level  = "zone"
+env    = { CODETEAM_TEST_GROUP = "integration" }
+run    = ["bash", "-c", 'rc=0; d=$1; mode=$2; shift 2; tests=0; skip=(); scripts=(); for f in "$d"/*.py "$d"/*.sh; do [ -f "$f" ] || continue; b=${f##*/}; hit=except; for g in "$@"; do case "$b" in $g) hit=only; break ;; esac; done; case "$b" in conftest.py|__init__.py|run.sh) ;; test_*.py|*_test.py) if [ "$hit" = "$mode" ]; then tests=$((tests+1)); else skip+=("--ignore=$f"); fi ;; *) if [ "$hit" = "$mode" ]; then scripts+=("$f"); fi ;; esac; done; if [ "$tests" -gt 0 ]; then /opt/homebrew/bin/python3 -m pytest -q -p no:cacheprovider --rootdir=. "$d" "${skip[@]}" || rc=1; fi; for f in "${scripts[@]}"; do case "$f" in *.sh) bash "$f" ;; *) /opt/homebrew/bin/python3 "$f" ;; esac || { echo "FAIL $f"; rc=1; }; done; exit $rc', "bash", "zone/tests/integration", "only", "test_codeteam_*", "test_jj_*", "test_lane_branch_head.py", "test_lane_hold_moved.py", "test_team_jj_config.py"]
+covers = ["bin/", "share/", "zone/zone*", "roles/", "teams/", "v2/codeteam2/", "zone/tests/conftest.py", "zone/tests/integration/", "tests/integration/quiet_seed.py"]
+
+[[check]]
+id     = "zone-tests-integration-zonetool"
+kind   = "command"
+level  = "zone"
+env    = { CODETEAM_TEST_GROUP = "integration" }
+run    = ["bash", "-c", 'rc=0; d=$1; mode=$2; shift 2; tests=0; skip=(); scripts=(); for f in "$d"/*.py "$d"/*.sh; do [ -f "$f" ] || continue; b=${f##*/}; hit=except; for g in "$@"; do case "$b" in $g) hit=only; break ;; esac; done; case "$b" in conftest.py|__init__.py|run.sh) ;; test_*.py|*_test.py) if [ "$hit" = "$mode" ]; then tests=$((tests+1)); else skip+=("--ignore=$f"); fi ;; *) if [ "$hit" = "$mode" ]; then scripts+=("$f"); fi ;; esac; done; if [ "$tests" -gt 0 ]; then /opt/homebrew/bin/python3 -m pytest -q -p no:cacheprovider --rootdir=. "$d" "${skip[@]}" || rc=1; fi; for f in "${scripts[@]}"; do case "$f" in *.sh) bash "$f" ;; *) /opt/homebrew/bin/python3 "$f" ;; esac || { echo "FAIL $f"; rc=1; }; done; exit $rc', "bash", "zone/tests/integration", "only", "test_land_v55_zit_vitest.py", "zone-*"]
+covers = ["bin/", "share/", "zone/zone*", "roles/", "teams/", "v2/codeteam2/", "zone/tests/conftest.py", "zone/tests/integration/conftest.py", "zone/tests/integration/test_codeteam_jj_real.py", "zone/tests/integration/test_land_v55_zit_vitest.py", "zone/tests/integration/zone-*"]
+
+[[check]]
+id     = "zone-tests-integration-buildq"
+kind   = "command"
+level  = "zone"
+env    = { CODETEAM_TEST_GROUP = "integration" }
+run    = ["bash", "-c", 'rc=0; d=$1; mode=$2; shift 2; tests=0; skip=(); scripts=(); for f in "$d"/*.py "$d"/*.sh; do [ -f "$f" ] || continue; b=${f##*/}; hit=except; for g in "$@"; do case "$b" in $g) hit=only; break ;; esac; done; case "$b" in conftest.py|__init__.py|run.sh) ;; test_*.py|*_test.py) if [ "$hit" = "$mode" ]; then tests=$((tests+1)); else skip+=("--ignore=$f"); fi ;; *) if [ "$hit" = "$mode" ]; then scripts+=("$f"); fi ;; esac; done; if [ "$tests" -gt 0 ]; then /opt/homebrew/bin/python3 -m pytest -q -p no:cacheprovider --rootdir=. "$d" "${skip[@]}" || rc=1; fi; for f in "${scripts[@]}"; do case "$f" in *.sh) bash "$f" ;; *) /opt/homebrew/bin/python3 "$f" ;; esac || { echo "FAIL $f"; rc=1; }; done; exit $rc', "bash", "zone/tests/integration", "only", "disk-and-gate.py", "queue-sweeper.py", "slot-same-build.py"]
+covers = ["bin/", "share/", "zone/zone*", "roles/", "teams/", "v2/codeteam2/", "zone/tests/buildq-*", "zone/tests/integration/disk-and-gate.py", "zone/tests/integration/queue-sweeper.py", "zone/tests/integration/slot-same-build.py"]
+
+[[check]]
+id     = "zone-tests-integration-hooks"
+kind   = "command"
+level  = "zone"
+env    = { CODETEAM_TEST_GROUP = "integration" }
+run    = ["bash", "-c", 'rc=0; d=$1; mode=$2; shift 2; tests=0; skip=(); scripts=(); for f in "$d"/*.py "$d"/*.sh; do [ -f "$f" ] || continue; b=${f##*/}; hit=except; for g in "$@"; do case "$b" in $g) hit=only; break ;; esac; done; case "$b" in conftest.py|__init__.py|run.sh) ;; test_*.py|*_test.py) if [ "$hit" = "$mode" ]; then tests=$((tests+1)); else skip+=("--ignore=$f"); fi ;; *) if [ "$hit" = "$mode" ]; then scripts+=("$f"); fi ;; esac; done; if [ "$tests" -gt 0 ]; then /opt/homebrew/bin/python3 -m pytest -q -p no:cacheprovider --rootdir=. "$d" "${skip[@]}" || rc=1; fi; for f in "${scripts[@]}"; do case "$f" in *.sh) bash "$f" ;; *) /opt/homebrew/bin/python3 "$f" ;; esac || { echo "FAIL $f"; rc=1; }; done; exit $rc', "bash", "zone/tests/integration", "only", "test_agent_effort_guard_hook.py"]
+covers = ["bin/", "share/", "zone/zone*", "roles/", "teams/", "v2/codeteam2/", "zone/tests/conftest.py", "zone/tests/integration/conftest.py", "zone/tests/integration/test_codeteam_jj_real.py", "zone/tests/integration/test_agent_effort_guard_hook.py"]
 
 # --- zone/zone_tool/tests: the zone tool -------------------------------------------------------------------------
 
