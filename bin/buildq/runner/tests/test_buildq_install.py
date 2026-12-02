@@ -99,3 +99,68 @@ def test_install(answers, exit_code, existing, steps, error, agents_exist, fake_
     }
     for key, value in expected.items():
         assert values[key] == value
+
+
+
+SUFFIXED = f"{OLD_LABEL_PREFIX}.codeteam-jj-buildq"
+HERE, OTHER = True, False
+
+
+@pytest.mark.parametrize(
+    "plists,prints,exit_code,targets,kept",
+    [
+        pytest.param({f"{SUFFIXED}.plist": (SUFFIXED, HERE)}, [113], 0, [OLD_LABEL, SUFFIXED, OLD_LABEL, LABEL], [],
+                     id="suffixed-retired"),
+        pytest.param({f"{SUFFIXED}.plist": (SUFFIXED, OTHER)}, [113], 0, [OLD_LABEL, OLD_LABEL, LABEL],
+                     [f"{SUFFIXED}.plist"], id="other-checkout-left"),
+        pytest.param({f"{OLD_LABEL}.plist": (OLD_LABEL, OTHER), f"{SUFFIXED}.plist": (SUFFIXED, OTHER)}, [113], 0,
+                     [OLD_LABEL, OLD_LABEL, LABEL], [f"{SUFFIXED}.plist"], id="derived-other-checkout-retired"),
+        pytest.param({"old-runner.plist": (SUFFIXED, HERE)}, [113], 0, [OLD_LABEL, SUFFIXED, OLD_LABEL, LABEL], [],
+                     id="file-named-apart-removed"),
+        pytest.param({f"{SUFFIXED}.plist": (SUFFIXED, HERE)}, [113, 0], 1, [OLD_LABEL, SUFFIXED], [],
+                     id="suffixed-still-loaded"),
+        pytest.param({"old-runner.plist": (SUFFIXED, HERE)}, [113, 0], 1, [OLD_LABEL, SUFFIXED], [],
+                     id="file-named-apart-still-loaded"),
+    ],
+)
+def test_install_retires_suffixed_old_job(plists, prints, exit_code, targets, kept, fake_launchctl,
+                                          install_tmp_path, monkeypatch, capsys):
+    tmp_path = install_tmp_path
+    root = tmp_path / "checkout"
+    agents = tmp_path / "Library" / "LaunchAgents"
+    agents.mkdir(parents=True)
+    plist = agents / f"{LABEL}.plist"
+    for name, (label, here) in plists.items():
+        program = (root if here else tmp_path / "other") / "bin" / "codeteam-buildq"
+        (agents / name).write_bytes(plistlib.dumps({"Label": label, "ProgramArguments": ["python3", str(program)]}))
+    fake = fake_launchctl(prints=prints)
+    new_plist_at_bootout = []
+
+    def run(argv, **kwargs):
+        if argv[1] == "bootout":
+            new_plist_at_bootout.append(plist.exists())
+        return fake.run(argv, **kwargs)
+
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setattr(Path, "home", lambda: tmp_path)
+    monkeypatch.setattr(install_module, "ROOT", root)
+    monkeypatch.setattr(os, "getuid", lambda: 1234)
+    monkeypatch.setattr(subprocess, "run", run)
+    monkeypatch.setattr(time, "sleep", fake.sleep)
+
+    try:
+        install_module.install()
+        code = 0
+    except SystemExit as raised:
+        code = raised.code
+    output = capsys.readouterr()
+
+    assert code == exit_code
+    assert [argv[2] for argv, _ in fake.calls if argv[1] == "bootout"] == [f"gui/1234/{t}" for t in targets]
+    assert {name: (agents / name).exists() for name in plists} == {name: name in kept for name in plists}
+    # The retire-first bootouts (all but shared reinstall's last two on success) come before the new plist exists.
+    assert not any(new_plist_at_bootout[:len(targets) - (0 if exit_code else 2)])
+    assert plist.is_file() == (exit_code == 0)
+    if exit_code:
+        assert SUFFIXED in output.err
+        assert not (root / "run").exists()

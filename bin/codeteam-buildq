@@ -15,8 +15,11 @@ once.
     --once     one decision, then exit.
     --standby  wait for the runner lock instead of exiting when another runner holds it (launchd's copy).
   codeteam-buildq install
-    write this checkout's launchd job to ~/Library/LaunchAgents from this Mac's home and load it, retiring the
-    old-prefix job first (buildq/runner/install.py); it takes no runner lock.
+    write this checkout's launchd job to ~/Library/LaunchAgents from this Mac's home and load it. First it retires,
+    through shared's retire_old_label, the old-prefix job of the same label whatever it runs, and every other
+    old-prefix job whose plist runs this checkout's codeteam-buildq, whatever its suffix; another checkout's suffixed
+    job is left alone. While any stays loaded it exits 1 before any plist is written (buildq/runner/install.py). It
+    takes no runner lock.
 """
 import os
 import sys

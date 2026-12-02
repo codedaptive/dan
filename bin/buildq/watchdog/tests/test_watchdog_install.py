@@ -149,5 +149,69 @@ def test_install(answers, fails, printed, steps, targets, sleeps, old_plist_exis
         assert values["StandardErrorPath"] == str(root / "run" / "watchdog.log")
 
 
+SUFFIXED = f"{OLD_LABEL_PREFIX}.codeteam-jj-watchdog"
+HERE, OTHER = True, False
+
+
+@pytest.mark.parametrize(
+    "plists,prints,fails,targets,kept",
+    [
+        pytest.param({f"{SUFFIXED}.plist": (SUFFIXED, HERE)}, [113], False, [OLD_LABEL, SUFFIXED, OLD_LABEL, LABEL],
+                     [], id="suffixed-retired"),
+        pytest.param({f"{SUFFIXED}.plist": (SUFFIXED, OTHER)}, [113], False, [OLD_LABEL, OLD_LABEL, LABEL],
+                     [f"{SUFFIXED}.plist"], id="other-checkout-left"),
+        pytest.param({f"{OLD_LABEL}.plist": (OLD_LABEL, OTHER), f"{SUFFIXED}.plist": (SUFFIXED, OTHER)}, [113], False,
+                     [OLD_LABEL, OLD_LABEL, LABEL], [f"{SUFFIXED}.plist"], id="derived-other-checkout-retired"),
+        pytest.param({"old-watchdog.plist": (SUFFIXED, HERE)}, [113], False, [OLD_LABEL, SUFFIXED, OLD_LABEL, LABEL],
+                     [], id="file-named-apart-removed"),
+        pytest.param({f"{SUFFIXED}.plist": (SUFFIXED, HERE)}, [113, 0], True, [OLD_LABEL, SUFFIXED], [],
+                     id="suffixed-still-loaded"),
+        pytest.param({"old-watchdog.plist": (SUFFIXED, HERE)}, [113, 0], True, [OLD_LABEL, SUFFIXED], [],
+                     id="file-named-apart-still-loaded"),
+    ],
+)
+def test_install_retires_suffixed_old_job(plists, prints, fails, targets, kept, watchdog_install_tmp_path):
+    tmp_path = watchdog_install_tmp_path
+    watchdog, _ = SETUP["load_watchdog"]()
+    install_module = SETUP["module"]("install")
+    root = tmp_path / "checkout"
+    fake, output = SETUP["FakeLaunchctl"](prints=prints), io.StringIO()
+    agents = tmp_path / "Library" / "LaunchAgents"
+    agents.mkdir(parents=True)
+    plist = agents / f"{LABEL}.plist"
+    for name, (label, here) in plists.items():
+        program = (root if here else tmp_path / "other") / "bin" / "codeteam-watchdog"
+        (agents / name).write_bytes(plistlib.dumps({"Label": label, "ProgramArguments": [str(program)]}))
+    new_plist_at_bootout = []
+
+    def run(argv, **kwargs):
+        if argv[1] == "bootout":
+            new_plist_at_bootout.append(plist.exists())
+        return fake.run(argv, **kwargs)
+
+    with (patch.object(Path, "home", return_value=tmp_path),
+          patch.dict(os.environ, {"HOME": str(tmp_path)}),
+          patch.object(install_module, "ROOT", root),
+          patch.object(install_module, "BIN", root / "bin"),
+          patch("os.getuid", return_value=1234),
+          patch("subprocess.run", side_effect=run),
+          patch("time.sleep", side_effect=fake.sleep),
+          contextlib.redirect_stdout(output), contextlib.redirect_stderr(output)):
+        try:
+            watchdog.install()
+            exited = None
+        except SystemExit as raised:
+            exited = raised.code
+    assert (exited not in (None, 0)) == fails
+    assert [argv[2] for argv, _ in fake.calls if argv[1] == "bootout"] == [f"gui/1234/{t}" for t in targets]
+    assert {name: (agents / name).exists() for name in plists} == {name: name in kept for name in plists}
+    # The retire-first bootouts (all but shared reinstall's last two on success) come before the new plist exists.
+    assert not any(new_plist_at_bootout[:len(targets) - (2 if not fails else 0)])
+    assert plist.is_file() != fails
+    if fails:
+        assert SUFFIXED in output.getvalue()
+        assert not (root / "run").exists()
+
+
 if __name__ == "__main__":
     unittest.main()
