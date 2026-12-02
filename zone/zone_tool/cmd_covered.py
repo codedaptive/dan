@@ -56,7 +56,7 @@ def _jin_covered(root):
     proven and none is failed, hung, broken, disputed or not available; else exit 1 with `not covered: ...` naming
     them (or saying none is proven). On a lane listing jin_checks the lane's unit ids select (ccjin_selector); a
     lane listing none exits 2 after the selector's line."""
-    words = ccjin_selector(os.environ, _zone_dir(), "unit")
+    words = ccjin_selector(os.environ, root, _zone_dir(), "unit")
     if words is None:
         return 2
     checks = ccjin_json(root, ["status", "--level", "unit", *words]).get("checks", [])

@@ -13,10 +13,11 @@ def start_runner(q: Path, agents: "Path | None" = None) -> "str | None":
     """Ask launchd to kickstart the installed job that serves q, outside the client's process tree, so a tree kill
     does not take the runner and its jobs with it. The job's label comes from the plists in agents (default
     ~/Library/LaunchAgents) that run this checkout's bin/codeteam-buildq on q (share/codeteam_buildq_labels.py).
-    CODETEAM_BUILDQ_LAUNCH, when set, is run instead of launchctl for any queue, including scratch queues.
+    CODETEAM_BUILDQ_LAUNCH, when set, is run instead of launchctl for any queue, including scratch queues; a leading
+    ~ or ~user in it is expanded as os.path.expanduser does.
     Return None if the command succeeds, or the reason it failed."""
     agents = agents or Path.home() / "Library" / "LaunchAgents"
-    launch = os.environ.get("CODETEAM_BUILDQ_LAUNCH")
+    launch = os.path.expanduser(os.environ.get("CODETEAM_BUILDQ_LAUNCH", ""))
     # .runner.lock lets at most one runner serve q, so the first label is safe; refusing would leave q with no runner.
     label = next(iter(buildq_labels(ROOT, q, agents)), None)
     if not label and not launch:

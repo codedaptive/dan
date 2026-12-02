@@ -16,8 +16,9 @@ def ccjin_test(root: Path, target: str, group: str, call: Callable[[Path, list[s
     (ccjin_run_log, which calls ccjin_json).
 
     The selector words (ccjin_selector) name the checks, in one of two forms:
-    - owns lane, target its zone: the ids the manifest's jin_checks lists for the level, in full and in listed order;
-    - otherwise the folder form, `--level <level> <target>`.
+    - owns lane, target its zone or the repo root (ccjin_selector): the ids the manifest's jin_checks lists for the
+      level, in full and in listed order;
+    - otherwise (any other folder, or a file) the folder form, `--level <level> <target>`.
     An owns lane that lists no checks for the level prints one line naming `jin_checks.<level>` and gives rc 2, with
     no ccjin call. `status --level <level> <words>` selects the checks: a check file's problems print and give rc 2.
     With no check selected, `status <words>` asks for one at any level: none (ccjin selects a check by the folder of
@@ -33,7 +34,7 @@ def ccjin_test(root: Path, target: str, group: str, call: Callable[[Path, list[s
     (the last) ran a check (`"answered": false`). The type-check call and the --failed calls never count, so one
     test counts at most one whole run against the budget."""
     level = ccjin_level(group)
-    words = ccjin_selector(environ, target, level)
+    words = ccjin_selector(environ, root, target, level)
     if words is None:
         return 2, False
     status = call(root, ["status", "--level", level, *words])
@@ -69,7 +70,7 @@ def _unit_status(root: Path, target: str, words: list[str], environ: Mapping[str
     found = lane_jin_checks(environ)
     if words != [target] and found is not None and not found[1].get("unit"):
         return {"checks": []}
-    return call(root, ["status", "--level", "unit", *(ccjin_selector(environ, target, "unit") or [target])])
+    return call(root, ["status", "--level", "unit", *(ccjin_selector(environ, root, target, "unit") or [target])])
 
 
 def _none_at_level(root: Path, target: str, words: list[str], call) -> int:

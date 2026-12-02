@@ -45,3 +45,31 @@ def test_ccjin_test(case, verdict, answered, expected_rc, expected_made, capsys)
             assert len(runs) == 1
         else:
             assert any("pkg-test" in words for words in runs[1:])
+
+
+@pytest.mark.parametrize("target,expected", [
+    pytest.param(".", ["status", "--level", "unit", "pkg-type", "pkg-test"], id="dot"),
+    pytest.param("./", ["status", "--level", "unit", "pkg-type", "pkg-test"], id="dot-slash"),
+    pytest.param("absolute-root", ["status", "--level", "unit", "pkg-type", "pkg-test"], id="absolute-root"),
+    pytest.param("home-root", ["status", "--level", "unit", "pkg-type", "pkg-test"], id="home-root"),
+    pytest.param("pkg", ["status", "--level", "unit", "pkg-type", "pkg-test"], id="lane-path"),
+    pytest.param("pkg/sub", ["status", "--level", "unit", "pkg/sub"], id="subfolder"),
+    pytest.param("pkg/a.py", ["status", "--level", "unit", "pkg/a.py"], id="file"),
+])
+def test_ccjin_test_folder_lane_root(target, expected, tmp_path, monkeypatch):
+    manifest = tmp_path / "team.toml"
+    manifest.write_text(
+        '[[lanes]]\nname = "pkg-lane"\npath = "pkg"\nowns = ["pkg"]\n'
+        'jin_checks = { unit = ["pkg-type", "pkg-test"] }\n', encoding="utf-8"
+    )
+    monkeypatch.setenv("HOME", str(tmp_path.parent))
+    environ = {"CODETEAM_MANIFEST": str(manifest), "CODETEAM_OWNS": "pkg", "HOME": str(tmp_path.parent)}
+    target = {"absolute-root": str(tmp_path), "home-root": f"~/{tmp_path.name}"}.get(target, target)
+    calls = []
+
+    def call(root, words):
+        calls.append(list(words))
+        return {"verb": words[0], "checks": [], "problems": [], "exit": 0}
+
+    ccjin_test(tmp_path, target, "unit", call, environ)
+    assert calls[0] == expected

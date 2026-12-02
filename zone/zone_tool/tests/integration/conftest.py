@@ -132,7 +132,7 @@ print(json.dumps(answer))
 
 @pytest.fixture
 def fake_owns_team(tmp_path):
-    def make(checks, group="unit", folder=False, proven=False):
+    def make(checks, group="unit", folder=False, proven=False, landing=False):
         repo = tmp_path / "wo" / "team"
         write_tree(repo, {"jin.toml": "# team root\n", "pkg/jin.toml": "# package checks\n"})
         manifest = tmp_path / "team.toml"
@@ -180,6 +180,8 @@ print(json.dumps({"checks": checks, "problems": [], "exit": 0, "next": "",
         env.update(ZONE_CCJIN=str(binary), CODETEAM_MANIFEST=str(manifest), CODETEAM_SESSION="zonetool",
                    CODETEAM_OWNS="zone:bin", CODETEAM_TEST_GROUP=group, CODETEAM_LEDGER_ROOT=str(tmp_path),
                    CODETEAM_ZONE="pkg" if folder else ".", FAKE_PROVEN="1" if proven else "0")
+        if landing:
+            env["CODETEAM_LANDING"] = "1"
         for args in (("init", "-q"), ("add", "."), ("commit", "-qm", "initial")):
             run(["git", *args], repo, env, check=True)
 

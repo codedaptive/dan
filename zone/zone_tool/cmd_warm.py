@@ -31,7 +31,7 @@ def cmd_warm(args):
         # Take the freshest build among this lane's other worktrees, then exchange's (Bob, 2026-11-06).
         cands = [p_ / dst_rel for p_ in top().parent.iterdir() if p_.is_dir() and p_ != top()]
         if os.environ.get("CODETEAM_EXCHANGE"):
-            cands.append(Path(os.environ["CODETEAM_EXCHANGE"]) / dst_rel)
+            cands.append(Path(os.path.expanduser(os.environ["CODETEAM_EXCHANGE"])) / dst_rel)
         built = [c for c in cands if (c / "debug").is_dir()]
         if not built:
             print(f"warm: nothing to clone at {source}, nor in this lane's other worktrees or exchange")

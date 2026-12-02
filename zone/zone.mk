@@ -2,6 +2,7 @@
 # MAKEFILES=<codeteam>/zone/zone.mk, so make reads this file in every worktree.
 # A repo Makefile may also include it: -include $(CODETEAM_HOME)/zone/zone.mk
 # The launch script sets CODETEAM_HOME and CODETEAM_ZONE (the zone's path in the repo).
+# CODETEAM_HOME must be an absolute path (launchers set it from the machine's home): a ~ is not expanded where it is quoted, as in warm-build's swift-test-xcode path.
 # One file over 150 lines: the launch script's MAKEFILES names this single file, which every team's worktrees read;
 # its targets share the variables set at the top.
 ifndef ZONE_MK_LOADED

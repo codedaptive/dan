@@ -93,7 +93,7 @@ PATH it gives them, as a guard, so no test can reach the real one.
 `buildq-sched.sh` (order, budget, the team guarantee and the heartbeat's `teams`, cost, load, swap, warm lock, the `hold` field, modes, a malformed config or job file,
 `env` kept while queued or running and `{}` once settled (D560), a too-big number in queue.toml, a child that leaves no fresh record or answers from a record,
 fifty finished files), `buildq-restart.sh` (20 checks across nine scenarios: a dead runner, adopted and broken jobs,
-slot liveness, pruning, adopted jobs answered from a record and `env` kept while queued or running and `{}` once settled), `buildq-plist.sh` (the launchd
+slot liveness, pruning, adopted jobs answered from a record and `env` kept while queued or running and `{}` once settled), `bin/buildq/runner/tests/test_buildq_install.py` (the launchd
 file), `buildq-e2e.sh` (the real runner with `zone-tool job` and `codeteam-slot`), `zone-job.sh` and `zone-job-mk.sh`
 (the verbs and the make targets), `slot-queue.sh` and `slot-record.sh` (`codeteam-slot`), `warm-lock-record.sh` (the warm lock record).
 `zone/zone_tool/tests/integration/test_zone_tool_check_cmd.py` checks that `run_check` reuses a clean result only for the same command and checker: a

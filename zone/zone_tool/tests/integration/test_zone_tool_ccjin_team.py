@@ -18,6 +18,8 @@ import pytest
 ])
 def test_ccjin_team_test(jin_team, variables, selected, via_path):
     repo, env, tool, _, _ = jin_team
+    if selected != "pkg-test":      # a request folder runs a folder outside the unit group only as a landing's run
+        env["CODETEAM_LANDING"] = "1"
     env.pop("CODETEAM_TEST_GROUP")
     env.update(variables)
     if via_path:
@@ -129,6 +131,21 @@ def test_ccjin_team_marker_is_manifest(jin_team):
     assert "ccjin run " not in result.stdout
 
 
+@pytest.mark.parametrize("args", [
+    pytest.param(("test-one", "."), id="test-one"),
+    pytest.param(("test", "--scope", ".", "--", "true"), id="test"),
+    pytest.param(("job", "submit", "--class", "dev", "--scope", ".", "--", "true"), id="job-submit"),
+])
+def test_ccjin_team_refuses_request_whole_integration(fake_owns_team, tmp_path, args):
+    tool, log = fake_owns_team({"unit": ["typecheck"], "zone": ["zonetool-zone"]}, group="integration")
+    result = tool(*args)
+    assert result.returncode == 5, result.stdout + result.stderr
+    assert "REFUSED" in result.stderr
+    assert not log.exists() or not log.read_text()
+    assert not list((tmp_path / "queue").glob("*.json"))
+    assert not list((tmp_path / "wo" / "team").rglob(".test-record*"))
+
+
 @pytest.mark.parametrize("checks,group,folder,target,expected,rc", [
     pytest.param({"unit": ["typecheck", "zonetool-unit"], "zone": ["zonetool-zone"]}, "unit", False, ".",
                  [["status", "--level", "unit", "typecheck", "zonetool-unit", "--json"],
@@ -143,7 +160,7 @@ def test_ccjin_team_marker_is_manifest(jin_team):
                  0, id="folder-zone"),
 ])
 def test_ccjin_team_owns_test_one(fake_owns_team, checks, group, folder, target, expected, rc):
-    tool, log = fake_owns_team(checks, group, folder)
+    tool, log = fake_owns_team(checks, group, folder, landing=group == "integration")
     result = tool("test-one", target)
     calls = [json.loads(line) for line in log.read_text().splitlines()] if log.exists() else []
     assert result.returncode == rc, result.stdout + result.stderr
@@ -170,7 +187,7 @@ def test_ccjin_team_owns_readings(fake_owns_team, tmp_path, args, expected, empt
     checks = {} if empty else {"unit": ["typecheck", "zonetool-unit"], "zone": ["zonetool-zone"],
                                "integration": ["zonetool-unit", "zonetool-integration"],
                                "validation": ["zonetool-validation"]}
-    tool, log = fake_owns_team(checks, group="integration" if job else "unit", proven=job)
+    tool, log = fake_owns_team(checks, group="integration" if job else "unit", proven=job, landing=job)
     result = tool(*args)
     calls = [json.loads(line) for line in log.read_text().splitlines()] if log.exists() else []
     if empty:
