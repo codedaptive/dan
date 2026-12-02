@@ -1,0 +1,169 @@
+# A session stuck in Claude Code's API retry wait (2026-12-02)
+
+**Source.** Creator #23781 (2026-12-02 10:59, the mail watch acting for creator while Bob is away; required,
+throughput). It builds Bob's order of 2026-11-19 to the old production team, after an outage of the same kind:
+- once any model call on the machine succeeds, a main session stuck on an API error gets Esc and "continue";
+- a stuck background agent is stopped by its parent and started again;
+- every action is logged.
+
+Bob called a one-hour wait "way too long". On 12-02, calls through the proxy failed between 09:00 and 09:30. After
+that, 48 seats on seven teams sat on `API error · retrying in 2h · attempt 1/300` for close to four hours, although
+the API was answering again by 10:20.
+
+Creator #23790 (2026-12-02, the mail watch) confirms that Bob's order also covers the other way a call fails: "a
+session whose last turn ended on an API error gets the resume line once any model call on the machine succeeds"
+(section 3).
+
+The loop's code is in `v2/codeteam2/`. Claude Code's unattended retry mode (`retry_watchdog`, on by default) stays
+on. That mode is what holds a session in this wait. This file says how the loop ends the wait, and how it resumes a
+session whose turn ended on an API error.
+
+## 1. The retry line
+1. **What it is.** While Claude Code waits to retry a refused call, the bottom of the session's pane shows a line
+   that reads, in any case, `retrying in <time>` and `attempt <n>/<m>`. Claude Code 2.1.328 shows, for example,
+   `API error · retrying in 2h · attempt 1/300`. During the wait:
+   - herdr shows the session `working`;
+   - the session's transcript ends on the `api-request` entry for that call, with nothing after it.
+2. **How the loop finds it.** The loop reads the pane of each session herdr shows `working`. To keep reads few, it
+   may read only the panes of sessions whose transcript ends on an `api-request` with nothing after it: a session in
+   the wait is always in that state.
+3. **An episode.** An episode begins when the loop first sees the line. It ends when a read shows the line gone, or
+   the session absent.
+   - A loop that starts and finds the line already there begins the episode at that sighting.
+   - The countdown in the line changes as it runs, and that does not begin a new episode.
+4. **Status.** For the whole episode, `codeteam2 status` shows the session's note `API ERROR: <the line>`, and the
+   deck shows its `api error` flag.
+
+## 2. Ending the wait
+1. **When the loop acts.** It acts once both of these hold:
+   - the line has stood 5 minutes from the start of the episode;
+   - a seat of the same model family has finished a turn after the episode began.
+
+   What those words mean:
+   - **A seat** is any session that a codeteam loop runs on this machine, for any team.
+   - **A finished turn** is one whose last answer came from the model. A turn that ended on an API error does not
+     count.
+   - **The family** is the model's name without its version, so `claude-opus-5-5` is `opus`. For the stuck session,
+     it is the model named in its unanswered `api-request`. For the other seat, it is the model that wrote that
+     seat's last answer, as its transcript shows.
+   - **Machine-wide proof.** Each team's loop runs only its own sessions. So every loop writes to one record that
+     all loops on the machine share: for each family, the time one of its seats last finished such a turn. Every
+     loop reads that record for the second condition. The loop lane picks the file.
+2. **The keys.** The loop sends Esc to interrupt the wait.
+   - Every session here runs Claude Code in vim editor mode. There, an Esc while the input box shows `-- INSERT --`
+     only switches the box to normal mode and interrupts nothing.
+   - So the loop sends a second Esc when the box showed `-- INSERT --` before the first Esc and the line still
+     stands after it.
+   - It never sends a second Esc in any other case, because two Escs at an idle prompt open the rewind menu.
+3. **Confirming the interrupt.** The interrupt has taken when a read shows the line gone and herdr no longer shows
+   the session `working`. Only then does the loop type the resume line (point 4). If it cannot see that, it types
+   nothing and tries again after another 5 minutes, for as long as the line stands.
+4. **The resume line.** The loop types this one line: "codeteam: Claude Code was waiting out an API retry since
+   <HH:MM> (<the line>); the API answers again, so codeteam interrupted the wait. Continue the work in progress where
+   it stopped."
+5. **Typing into the pane.**
+   - The Esc is a key sent without mail. So it takes the strict identity check of SPEC-gortex-additions-2026-11-28
+     item 3, the same check as the No to a permission question.
+   - A session with no recorded identity gets no Esc. The loop leaves it in the wait, its status note stays, and
+     the orchestrator is told (point 7).
+   - The resume line is a message, and the loop types it the way it types every message.
+6. **Not an ended turn.** A turn the loop interrupted here is not a turn that ended on an API error. Section 3 does
+   not apply to it.
+7. **The orchestrator.** Once per episode, when the line has stood 5 minutes, the loop leaves the team's
+   orchestrator one NOTE for its next prompt, the same way it reports an ended turn. The NOTE gives:
+   - the session, the line, and since when;
+   - either that the loop has interrupted the wait, or that it is waiting for a seat of the same family to finish a
+     turn.
+
+   When the stuck session is the orchestrator, there is no NOTE about it.
+
+## 3. A turn that ended on an API error
+1. **What it is.** When a call fails and Claude Code does not wait to retry it, the turn ends. The session sits idle
+   at its prompt with the error at the bottom of its pane.
+2. **Where the check runs.** The loop's check for such a turn reads the pane when a working session's turn ends.
+   Today the call to it sits inside the pane-close block (`v2/codeteam2/scheduler/runtime_tick.py:132-135`), where
+   the session is absent, so it never runs when a turn ends. It moves to where the loop sees a turn end.
+3. **A stall.** A stall begins when the check finds the error at a turn's end. It ends when the session finishes a
+   turn (§2.1), or is absent.
+4. **The report** keeps today's rule. The loop reports the stall once: in its log, with a herdr notice, and with one
+   NOTE for the orchestrator's next prompt. When the session is the orchestrator, there is no NOTE about it. The
+   session takes mail as usual all the while.
+5. **The resume line.** The loop types this one line once a seat of the same family has finished a turn after the
+   stall began: "codeteam: your last turn ended on an API error at <HH:MM> (<the error line>); the API answers again.
+   Continue the work in progress where it stopped."
+   - The family is the model named in the session's last `api-request`. Seat, finished turn, family and the
+     machine-wide record mean what they mean in §2.1.
+   - There is no Esc. The turn has ended, so the line is a message, and the loop types it the way it types every
+     message.
+6. **Once per stall.** The loop types the resume line once in a stall. If the resumed turn also ends on an API
+   error, the stall goes on. The loop types nothing more, and leaves the orchestrator one NOTE that the resume did
+   not take. Mail still reaches the session as usual, and a turn it finishes ends the stall.
+
+## 4. Helper agents
+1. **Where a helper's record is.** A helper agent is an agent that a session started. Its transcript is in the
+   `subagents` folder beside the session's transcript, and a `.meta.json` file beside the transcript holds its
+   description.
+2. **When a helper is hung.** A helper is hung when both of these hold:
+   - its transcript ends on an `api-request` written more than 15 minutes ago, with nothing after it;
+   - a seat of the same family (§2.1) has finished a turn after the loop first found the helper in that state.
+
+   A helper whose transcript was last written before the session's current start is gone, not hung.
+3. **The NOTE.** The loop sends the session one NOTE naming every helper of that session it found hung.
+   - For each helper, the NOTE gives its id, its description, and since when.
+   - A helper inside another helper is named together with the session's own helper that it runs under.
+   - The session stops each of its own helpers that is hung or holds a hung one, and starts it again. Bob: "a stuck
+     background agent is stopped by its parent and started again".
+   - The NOTE is mail, so it reaches the session as every message does.
+   - A helper is named once. A helper found hung later goes in a NOTE of its own.
+
+## 5. The log
+Every sighting, key, resume line and NOTE goes to the loop's log, with the session and the time. Bob: "every action
+is logged".
+
+## 6. Done when
+Loop's tests show:
+- that a pane showing the retry line while herdr shows the session `working` begins an episode, and that status
+  shows `API ERROR: <the line>` for it, as one episode however the countdown changes;
+- that nothing is sent before the line has stood 5 minutes;
+- that nothing is sent before a seat of the same family has finished a turn after the episode began, and that this
+  includes a seat of another team, through the machine-wide record;
+- that a seat of another family does not count, and neither does a turn that ended on an API error;
+- that the loop then sends Esc;
+- that it sends a second Esc only when the box showed `-- INSERT --` before the first and the line still stands,
+  and never a second Esc otherwise;
+- that the resume line is typed only once the interrupt is confirmed, and that an interrupt that is not confirmed is
+  tried again after another 5 minutes, with nothing typed;
+- that a session that fails the identity check gets no Esc and keeps its status note;
+- that the orchestrator gets one NOTE per episode, and none about itself;
+- that a turn the loop interrupted is not reported as a turn that ended on an API error;
+- that the check for a turn that ended on an API error runs when a working session's turn ends, and reports the
+  stall once;
+- that such a session gets the resume line, with no Esc, once a seat of the same family has finished a turn after
+  the stall began, and nothing before;
+- that the resume line is typed once in a stall: a resumed turn that ends on an API error again gets no second line,
+  and the orchestrator gets one NOTE that the resume did not take;
+- that a helper whose transcript ends on an `api-request` more than 15 minutes old is named in one NOTE to its
+  session when a turn of the same family has finished since, together with the session's own helper it runs under;
+- that a helper transcript last written before the session's current start is not named;
+- that a helper is named once;
+- that each action is in the loop's log.
+
+The loop's README rows for stuck agents and for rate limits say what this file says.
+
+## 7. Not chosen
+1. **Turning `retry_watchdog` off.** Claude Code would then end the turn on the error after its own short retries.
+   The session would sit idle at the prompt with nothing to wake it, so one stall would replace another.
+2. **A fixed backoff, or a cap on resumes per tick, as v1's typed resume had.** Every episode waits for fresh proof
+   that the model answers. So if the outage comes back, it holds every stuck seat again without a backoff or a cap.
+3. **Proof from any Claude Code transcript on the machine, Bob's own sessions included.** The seats of every
+   codeteam team are proof enough, and a loop reads only the sessions it runs.
+4. **Acting on the transcript alone.** A long answer can also leave a transcript ending on its `api-request` for
+   minutes. Only the line on the screen shows the wait.
+   - A helper has no screen. For that reason it waits 15 minutes rather than 5, so a helper in the middle of a long
+     answer is rarely named.
+5. **The loop stopping a hung helper itself.** Bob's order gives that to the parent, which knows what the helper was
+   doing.
+6. **An Esc before the resume line after an ended turn.** There is nothing to interrupt, and an Esc at an idle
+   prompt can open the rewind menu.
+7. **A second resume line in the same stall.** An error the session's own call causes, such as a request too large,
+   would come back after every resume line, and every turn another seat finished would set off the next one.
