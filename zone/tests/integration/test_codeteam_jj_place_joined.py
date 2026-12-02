@@ -147,6 +147,9 @@ def withdraw(monkeypatch):
     def no_files(*args, **kwargs):
         raise AssertionError("unexpected real filesystem or subprocess access")
 
+    # The fake files hold no manifest, so the session's CODETEAM_MANIFEST is cleared: history() then answers "jj"
+    # without reading one.
+    monkeypatch.delenv("CODETEAM_MANIFEST", raising=False)
     monkeypatch.setattr(Path, "is_file", lambda path: files.get(path) is not None)
     monkeypatch.setattr(Path, "is_dir", lambda path: path in files and files[path] is None)
     monkeypatch.setattr(Path, "read_text", read_text)
