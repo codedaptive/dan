@@ -247,6 +247,8 @@ def test_clear_follows_new_transcript(scenario, clear_record):
     old.write_text(json.dumps({"type": "system", "timestamp": stamp(NOW - 60)}) + "\n")
     os.utime(old, (NOW - 60, NOW - 60))
     rec = team.state["a"]
+    herdr.births["a"] = NOW - 3600
+    owned(herdr, team.state, "a")           # the process in its pane is the one its start recorded
     mid = store.add("runtime", "codeteam", RUNTIME, session.display, session.key, "/clear")
     rt.deliver(session, mid, team.state)
     assert herdr.prompts == [("a", "/clear")]
