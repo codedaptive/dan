@@ -10,7 +10,7 @@ def cmd_land_verdict(team, a):
     limit (g7_slow_tests), which never holds the verdict, then restores the files the [land.docs] after step rebuilt in
     the integration folder's working copy for G7 (drop_docs_rebuild; the whole working copy when the changed files
     could not be read), before anything moves integration. A pass on a ccjin team's landing (its record has
-    "g7_no_checks", which wait_for_verdict writes only on such a team) first commits G7's receipts, with any G9 set
+    "g7_no_checks", which wait_for_verdict and g7-run write only on such a team) first commits G7's receipts, with any G9 set
     held, on integration (commit_g7_receipts, which runs drop_docs_rebuild after capturing them), so G8 publishes that
     commit when there is one.
     Exit 0 done, 2 a fail without failures, 3 publish refused (base moved, or a member sent back or withdrawn after it

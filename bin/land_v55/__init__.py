@@ -5,7 +5,7 @@ each name of bin/codeteam-land's namespace (functions, classes, constants, impor
 annotations are the exception: they are never evaluated (from __future__ import annotations) and keep bare names. bind
 sets each file's `host` before the file runs, to an object that reads the namespace it is handed at call time, so a
 patch on the script reaches these functions, and two loads of the script never share one. code_read_docs.py,
-doc_fix_crew_refusal.py, held_receipts_file.py, is_module_name.py, lead_running.py, owned_glob_matches.py, print_tool_findings.py,
+doc_fix_crew_refusal.py, held_receipts_file.py, is_module_name.py, lane_jin_toml.py, lead_running.py, owned_glob_matches.py, print_tool_findings.py,
 receipt_files.py, receipts_file_set.py, replay_receipts.py, runs_ccjin.py, spec_doc.py, zone_folders.py and zone_origin.py read no host; zone_folders.py is for bin/codeteam's side, loaded by path, so it is not in FILES.
 land_files.py (CONSTANTS) holds no function and reads no host: it names the [land] v55 files and the tool check's
 time limit, and bind hands its names to the script with the functions.
@@ -22,7 +22,7 @@ from types import ModuleType
 
 FILES = (
     # folders
-    "jj_config", "cmd_jj_config", "ensure_jj_repo", "lane_deps", "zone_folder_paths", "ensure_zone_folder",
+    "jj_config", "cmd_jj_config", "ensure_jj_repo", "lane_deps", "zone_folder_paths", "lane_jin_toml", "ensure_zone_folder",
     "widen_zone_folder", "loaded_test_files",
     "wo_cut_folder", "clone_build_output", "refuse_request_folder", "in_sparse", "cmd_folder_remove", "uncommitted",
     "retire_request", "retired_folder_record", "jj_workspace_of", "gone_workspace", "retire_gone_workspace", "workspace_listed", "remove_kept_tree", "own_work_tree", "remove_request_tree",
@@ -45,7 +45,7 @@ FILES = (
     "rebuild_landed_docs",
     "drop_docs_rebuild",
     "land_under_zit_lock", "integration_onto_base", "check_landing_approval", "refuse_conflicted_landing", "landing_list", "landing_blast",
-    "check_slot_command", "check_slot_steps", "g7_check_step", "cmd_g7_check", "g7_commands", "g7_owner_zones", "record_row", "g7_slow_tests",
+    "check_slot_command", "check_slot_steps", "g7_check_step", "cmd_g7_check", "g7_commands", "g7_steps", "g7_owner_zones", "record_row", "g7_slow_tests",
     "landing_members", "squash_holds", "unknown_revision", "hold_squash", "release_squash", "hold_stamp", "held_squash_rows", "batch_queue", "member_set", "land_batch", "wait_for_verdict",
     "cmd_land_verdict", "cmd_g7_run",
     "unapproved_members", "reland_rest", "reset_batch", "fail_batch", "failing_members", "unowned_failure", "g7_fix_forward", "placed_failures",

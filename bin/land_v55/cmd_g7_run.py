@@ -1,4 +1,4 @@
-"""cmd_g7_run: G7's stored steps of the waiting landing, run side by side in the integration folder."""
+"""cmd_g7_run: G7's steps of the waiting landing, run side by side in the integration folder."""
 from __future__ import annotations
 
 host: object  # bin/codeteam-land's namespace, set by land_v55.bind before this file runs
@@ -11,18 +11,23 @@ def cmd_g7_run(team: Team, a: object) -> None:
     step_results in team.root / INTEGRATION_FOLDER, with the integration group's team_env, and print each step as it
     ends: a "PASS" step's step_lines; any other step's outcome line, then every line of its output prefixed "  | ",
     since a check step's error <path>:<line> findings, which land-verdict fail --failure needs, can sit before the
-    last 30 lines step_lines prints. Each command is run as stored: it already exports GROUP=integration in its own subshell,
+    last 30 lines step_lines prints. Each command is run as recorded: it already exports GROUP=integration in its own subshell,
     and its make zone-test-one submits to the build queue.
+
+    On a team that runs ccjin now (runs_ccjin), the steps are worked out again before they run (g7_steps) and saved
+    in the record with its "g7_no_checks", so a landing that waited across the team's move to ccjin runs ccjin's steps,
+    not the zone-tool ones saved when it landed, and land-verdict commits G7's receipts. That read, rework and save
+    hold the landing lock, which land-verdict and land-change take to rewrite the same record; any other team runs
+    the saved steps and writes nothing.
 
     No landing record: die "g7-run: no landing waits for a verdict". No steps: print "g7-run: no G7 steps wait" and
     exit 0. Otherwise the last line is "g7-run: <p> of <n> steps passed", and the exit is 0 when every step's outcome
-    is "PASS", 3 otherwise. No landing lock is held: the steps run for tens of minutes, and the verdict takes the lock itself.
-    The folder is never made here (integration_folder would make it, under the lock): the landing that waits made it."""
+    is "PASS", 3 otherwise. The steps run with no landing lock held: they run for tens of minutes, and the verdict
+    takes the lock itself. The folder is never made here (integration_folder would make it, under the lock): the
+    landing that waits made it."""
     host.require_v55("g7-run", team)
-    path = team.dir / host.LANDING_FILE
-    if not path.is_file():
-        host.die("g7-run: no landing waits for a verdict")
-    steps = [(s["step"], s["command"]) for s in host.json.loads(path.read_text()).get("g7", [])]
+    rec = _landing(team)
+    steps = [(s["step"], s["command"]) for s in rec.get("g7", [])]
     if not steps:
         print("g7-run: no G7 steps wait")
         host.sys.exit(PASSED)
@@ -31,6 +36,24 @@ def cmd_g7_run(team: Team, a: object) -> None:
     passed = sum(r["outcome"] == "PASS" for r in results)
     print(f"g7-run: {passed} of {len(results)} steps passed", flush=True)
     host.sys.exit(PASSED if passed == len(results) else FAILED)
+
+
+def _landing(team: Team) -> dict:
+    """The waiting landing's record; on a ccjin team, with its G7 steps worked out again and saved under the lock."""
+    if not host.runs_ccjin(team):
+        return _read(team)
+    with host.Lock(team):
+        rec = _read(team)
+        host.g7_steps(team, team.root / host.INTEGRATION_FOLDER, rec)
+        host.save_record(team.dir / host.LANDING_FILE, rec)
+    return rec
+
+
+def _read(team: Team) -> dict:
+    path = team.dir / host.LANDING_FILE
+    if not path.is_file():
+        host.die("g7-run: no landing waits for a verdict")
+    return host.json.loads(path.read_text())
 
 
 def _print_result(result: dict) -> None:
