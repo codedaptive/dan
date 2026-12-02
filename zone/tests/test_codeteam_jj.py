@@ -133,7 +133,7 @@ def opts(tmp_path, fake, **more):
 
 FULL_TEXT = (
     '[user]\nname = "Alice"\nemail = "alice@example.invalid"\n\n'
-    '[snapshot]\nauto-update-stale = true\nauto-track = "all() ~ root-glob:\\".test-record*\\""\n\n'
+    '[snapshot]\nauto-update-stale = true\nmax-new-file-size = "16MiB"\nauto-track = "all() ~ root-glob:\\".test-record*\\""\n\n'
     '[git]\nabandon-unreachable-commits = false\n\n'
     '[ui]\neditor = "sh -c \'echo codeteam: jj has no editor for agents, give the message with -m >&2; exit 1\'"\n\n'
     '[revset-aliases]\n"immutable_heads()" = "present(trunk()) | tags() | bookmarks(exact:\\"main\\") | remote_bookmarks(exact:\\"main\\")"\n\n'
