@@ -454,9 +454,9 @@ reviews run after the publish, where they only file findings, and every finding 
 5. **Where a tool already answers, codeteam drops its own copy:**
    - **Test selection.** Where a gate picks the tests a change reaches (G1, §4 step 3; G7, §8 steps 2 and 3), on
      every ccjin team the tests come from ccjin's declared coverage (SPEC-tatertot-stage5 §1). What each gate runs is
-     unchanged; only who picks the tests changes. Tessera picks none: "Ting guides investigation; it does not decide
-     which tests run until its answers are proven complete" (Bob, 2026-12-02, creator #23385, from an outside review
-     of Ting). It stays in step 3's checks as information, such as the public symbols a squash changed and their
+     unchanged; only who picks the tests changes. Tessera, whose product name is Code Chi Ting and whose tool is
+     `ts`, picks none: "Ting guides investigation; it does not decide which tests run until its answers are proven
+     complete" (Bob, 2026-12-02, creator #23385, from an outside review of Ting). It stays in step 3's checks as information, such as the public symbols a squash changed and their
      callers, and is never a reason to skip a test.
    - **Layer direction.** `bin/land_v55/core/review/layer_violations.py` retires once each team's rule file carries
      its layer rules (`cctao rules`), which the team's tooling lane writes. Until then it stays for that team.
