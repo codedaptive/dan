@@ -1,0 +1,228 @@
+# codeteam-jj's checks for ccjin: one check per test folder, run with pytest or bash directly (never through
+# zone-tool or make, which would hand the run back to ccjin). Every check runs from the repository's top.
+#
+# Levels (rule 11): a unit folder is "unit"; a zone's own integration folder (<...>/integration beside its unit
+# tests) is "zone"; tests/integration is "integration"; tests/validation is "validation". CODETEAM_TEST_GROUP is set
+# to the group zone-tool would give the same run (zone runs as "integration").
+#
+# Each folder runs as zone-tool test-one runs it: pytest on the folder's test_*.py and *_test.py files (its
+# subfolders are their own checks, so they are --ignore'd); and in a kind folder (tests/unit, tests/integration,
+# tests/validation, <...>/tests/<kind>) every other .py as `python3 FILE` and every .sh as `bash FILE`, except
+# conftest.py, __init__.py and run.sh. In a folder named tests, every .sh runs with bash.
+#
+# Two kinds of test in a unit folder decide their own group at run time, so they get a second check at their level:
+# a pytest test whose marker skips it outside CODETEAM_TEST_GROUP=integration (v2/tests, tests/runtime), selected
+# with share/'s codeteam_kinds_pytest plugin as zone-tool selects them; and a shell test that reads
+# CODETEAM_TEST_GROUP (zone/tests, tests/runtime/tests).
+#
+# covers: the code the folder's tests drive, plus the folder itself. A change under covers runs the check again; a
+# folder whose covers did not change answers from its receipt in validation/jin/.
+
+# --- tests/: the repository's unit, integration and validation folders -------------------------------------------
+
+[[check]]
+id     = "tests-unit"
+kind   = "command"
+level  = "unit"
+env    = { CODETEAM_TEST_GROUP = "unit" }
+run    = ["bash", "-c", 'rc=0; /opt/homebrew/bin/python3 -m pytest -q -p no:cacheprovider --rootdir=. "$@" || rc=1; for f in "$1"/*.py "$1"/*.sh; do [ -f "$f" ] || continue; case "${f##*/}" in test_*.py|*_test.py|conftest.py|__init__.py|run.sh) continue ;; *.sh) bash "$f" ;; *) /opt/homebrew/bin/python3 "$f" ;; esac || { echo "FAIL $f"; rc=1; }; done; exit $rc', "bash", "tests/unit"]
+covers = ["bin/", "share/", "zone/zone*", "roles/", "teams/", "tests/unit/"]
+
+[[check]]
+id     = "tests-integration"
+kind   = "command"
+level  = "integration"
+env    = { CODETEAM_TEST_GROUP = "integration" }
+run    = ["bash", "-c", 'rc=0; /opt/homebrew/bin/python3 -m pytest -q -p no:cacheprovider --rootdir=. "$@" || rc=1; for f in "$1"/*.py "$1"/*.sh; do [ -f "$f" ] || continue; case "${f##*/}" in test_*.py|*_test.py|conftest.py|__init__.py|run.sh) continue ;; *.sh) bash "$f" ;; *) /opt/homebrew/bin/python3 "$f" ;; esac || { echo "FAIL $f"; rc=1; }; done; exit $rc', "bash", "tests/integration"]
+covers = ["bin/", "share/", "zone/zone*", "roles/", "teams/", "v2/", "tests/integration/"]
+
+[[check]]
+id     = "tests-validation"
+kind   = "command"
+level  = "validation"
+env    = { CODETEAM_TEST_GROUP = "validation" }
+run    = ["bash", "-c", 'rc=0; /opt/homebrew/bin/python3 -m pytest -q -p no:cacheprovider --rootdir=. "$@" || rc=1; for f in "$1"/*.py "$1"/*.sh; do [ -f "$f" ] || continue; case "${f##*/}" in test_*.py|*_test.py|conftest.py|__init__.py|run.sh) continue ;; *.sh) bash "$f" ;; *) /opt/homebrew/bin/python3 "$f" ;; esac || { echo "FAIL $f"; rc=1; }; done; exit $rc', "bash", "tests/validation"]
+covers = ["bin/", "share/", "zone/zone*", "roles/", "teams/", "v2/", "tests/validation/"]
+
+# --- tests/runtime and tests/run.sh: the runtime lane (bin/codeteam and its tools) -------------------------------
+
+[[check]]
+id     = "tests-runtime"
+level  = "unit"
+env    = { CODETEAM_TEST_GROUP = "unit" }
+run    = ["/opt/homebrew/bin/python3", "-m", "pytest", "-p", "no:cacheprovider", "--rootdir=.", "tests/runtime", "--ignore=tests/runtime/integration", "--ignore=tests/runtime/tests"]
+covers = ["bin/", "share/", "zone/zone*", "roles/", "teams/", "tests/runtime/*.*", "tests/runtime/*-fake"]
+
+[[check]]
+id     = "tests-runtime-zone"
+level  = "zone"
+env    = { CODETEAM_TEST_GROUP = "integration", PYTHONPATH = "share" }
+run    = ["/opt/homebrew/bin/python3", "-m", "pytest", "-p", "no:cacheprovider", "--rootdir=.", "-p", "codeteam_kinds_pytest", "--codeteam-kind=integration", "tests/runtime", "--ignore=tests/runtime/integration", "--ignore=tests/runtime/tests"]
+covers = ["bin/", "share/", "zone/zone*", "roles/", "teams/", "tests/runtime/*.*", "tests/runtime/*-fake"]
+
+[[check]]
+id     = "tests-runtime-integration"
+level  = "zone"
+env    = { CODETEAM_TEST_GROUP = "integration" }
+run    = ["/opt/homebrew/bin/python3", "-m", "pytest", "-p", "no:cacheprovider", "--rootdir=.", "tests/runtime/integration"]
+covers = ["bin/", "share/", "zone/zone*", "roles/", "teams/", "v2/codeteam2/", "tests/runtime/*.*", "tests/runtime/*-fake", "tests/runtime/integration/"]
+
+[[check]]
+id     = "tests-runtime-tests"
+kind   = "command"
+level  = "unit"
+env    = { CODETEAM_TEST_GROUP = "unit" }
+run    = ["bash", "-c", 'rc=0; for f in "$1"/*.sh; do bash "$f" || { echo "FAIL $f"; rc=1; }; done; exit $rc', "bash", "tests/runtime/tests"]
+covers = ["bin/", "share/", "zone/zone*", "teams/", "tests/runtime/tests/*.sh"]
+
+[[check]]
+id     = "tests-runtime-tests-zone"
+kind   = "command"
+level  = "zone"
+env    = { CODETEAM_TEST_GROUP = "integration" }
+run    = ["bash", "tests/runtime/tests/codegraph-first.sh"]
+covers = ["share/claude-hooks/", "tests/runtime/tests/codegraph-first.sh"]
+
+[[check]]
+id     = "tests-runtime-tests-unit"
+kind   = "command"
+level  = "unit"
+env    = { CODETEAM_TEST_GROUP = "unit" }
+run    = ["bash", "-c", 'rc=0; /opt/homebrew/bin/python3 -m pytest -q -p no:cacheprovider --rootdir=. "$@" || rc=1; for f in "$1"/*.py "$1"/*.sh; do [ -f "$f" ] || continue; case "${f##*/}" in test_*.py|*_test.py|conftest.py|__init__.py|run.sh) continue ;; *.sh) bash "$f" ;; *) /opt/homebrew/bin/python3 "$f" ;; esac || { echo "FAIL $f"; rc=1; }; done; exit $rc', "bash", "tests/runtime/tests/unit"]
+covers = ["bin/", "share/", "tests/runtime/*.*", "tests/runtime/tests/unit/"]
+
+[[check]]
+id     = "tests-runtime-tests-integration"
+kind   = "command"
+level  = "zone"
+env    = { CODETEAM_TEST_GROUP = "integration" }
+run    = ["bash", "-c", 'rc=0; /opt/homebrew/bin/python3 -m pytest -q -p no:cacheprovider --rootdir=. "$@" || rc=1; for f in "$1"/*.py "$1"/*.sh; do [ -f "$f" ] || continue; case "${f##*/}" in test_*.py|*_test.py|conftest.py|__init__.py|run.sh) continue ;; *.sh) bash "$f" ;; *) /opt/homebrew/bin/python3 "$f" ;; esac || { echo "FAIL $f"; rc=1; }; done; exit $rc', "bash", "tests/runtime/tests/integration"]
+covers = ["bin/", "share/", "tests/runtime/*.*", "tests/runtime/tests/integration/"]
+
+# The runtime lane's suite: slow, makes git worktrees in scratchpad/. Its validation-group cases (real tmutil and
+# tmux) are left to a person; this check runs the default group.
+[[check]]
+id     = "tests-run-sh"
+kind   = "command"
+level  = "zone"
+env    = { CODETEAM_TEST_GROUP = "integration" }
+run    = ["bash", "tests/run.sh"]
+covers = ["bin/", "share/", "zone/zone*", "roles/", "teams/", "tests/run.sh", "tests/runtime/"]
+
+# --- v2/tests: codeteam2, the loop and the deck ------------------------------------------------------------------
+
+[[check]]
+id     = "v2-tests"
+level  = "unit"
+env    = { CODETEAM_TEST_GROUP = "unit" }
+run    = ["/opt/homebrew/bin/python3", "-m", "pytest", "-p", "no:cacheprovider", "--rootdir=.", "v2/tests", "--ignore=v2/tests/integration"]
+covers = ["v2/bin/", "v2/codeteam2/", "v2/plugin/", "v2/teams/", "v2/tools/", "bin/", "share/", "teams/", "v2/tests/*.*"]
+
+[[check]]
+id     = "v2-tests-zone"
+level  = "zone"
+env    = { CODETEAM_TEST_GROUP = "integration", PYTHONPATH = "share" }
+run    = ["/opt/homebrew/bin/python3", "-m", "pytest", "-p", "no:cacheprovider", "--rootdir=.", "-p", "codeteam_kinds_pytest", "--codeteam-kind=integration", "v2/tests", "--ignore=v2/tests/integration"]
+covers = ["v2/bin/", "v2/codeteam2/", "v2/plugin/", "v2/teams/", "v2/tools/", "bin/", "share/", "teams/", "v2/tests/*.*"]
+
+[[check]]
+id     = "v2-tests-integration"
+level  = "zone"
+env    = { CODETEAM_TEST_GROUP = "integration" }
+run    = ["/opt/homebrew/bin/python3", "-m", "pytest", "-p", "no:cacheprovider", "--rootdir=.", "v2/tests/integration"]
+covers = ["v2/bin/", "v2/codeteam2/", "v2/plugin/", "v2/teams/", "v2/tools/", "bin/", "share/", "teams/", "v2/tests/conftest.py", "v2/tests/deck_*", "v2/tests/integration/"]
+
+# --- zone/tests: the zone tool, the build queue, the hooks and share/ through zone.mk ----------------------------
+
+[[check]]
+id     = "zone-tests"
+kind   = "command"
+level  = "unit"
+env    = { CODETEAM_TEST_GROUP = "unit" }
+run    = ["bash", "-c", 'rc=0; /opt/homebrew/bin/python3 -m pytest -q -p no:cacheprovider --rootdir=. "$@" || rc=1; for f in "$1"/*.sh; do bash "$f" || { echo "FAIL $f"; rc=1; }; done; exit $rc', "bash", "zone/tests", "--ignore=zone/tests/integration"]
+covers = ["bin/", "share/", "zone/zone*", "teams/", "v2/codeteam2/", "zone/tests/*.*", "zone/tests/*-*"]
+
+# zone/tests' shell tests that read CODETEAM_TEST_GROUP: warm-lock-record.sh is the one with integration-group cases.
+[[check]]
+id     = "zone-tests-zone"
+kind   = "command"
+level  = "zone"
+env    = { CODETEAM_TEST_GROUP = "integration" }
+run    = ["bash", "zone/tests/warm-lock-record.sh"]
+covers = ["bin/", "share/", "zone/zone*", "zone/tests/warm-lock-record.sh"]
+
+[[check]]
+id     = "zone-tests-validation"
+kind   = "command"
+level  = "validation"
+env    = { CODETEAM_TEST_GROUP = "validation" }
+run    = ["bash", "-c", '''rc=0; for f in $(grep -l 'CODETEAM_TEST_GROUP:-' "$1"/*.sh); do bash "$f" || { echo "FAIL $f"; rc=1; }; done; exit $rc''', "bash", "zone/tests"]
+covers = ["bin/", "share/", "zone/zone*", "teams/", "v2/codeteam2/", "zone/tests/*.*", "zone/tests/*-*"]
+
+[[check]]
+id     = "zone-tests-integration"
+kind   = "command"
+level  = "zone"
+env    = { CODETEAM_TEST_GROUP = "integration" }
+run    = ["bash", "-c", 'rc=0; /opt/homebrew/bin/python3 -m pytest -q -p no:cacheprovider --rootdir=. "$@" || rc=1; for f in "$1"/*.py "$1"/*.sh; do [ -f "$f" ] || continue; case "${f##*/}" in test_*.py|*_test.py|conftest.py|__init__.py|run.sh) continue ;; *.sh) bash "$f" ;; *) /opt/homebrew/bin/python3 "$f" ;; esac || { echo "FAIL $f"; rc=1; }; done; exit $rc', "bash", "zone/tests/integration"]
+covers = ["bin/", "share/", "zone/zone*", "roles/", "teams/", "v2/codeteam2/", "zone/tests/conftest.py", "zone/tests/buildq-*", "zone/tests/integration/"]
+
+# --- zone/zone_tool/tests: the zone tool -------------------------------------------------------------------------
+
+[[check]]
+id     = "zone-tool-tests-unit"
+level  = "unit"
+env    = { CODETEAM_TEST_GROUP = "unit" }
+run    = ["/opt/homebrew/bin/python3", "-m", "pytest", "-p", "no:cacheprovider", "--rootdir=.", "zone/zone_tool/tests/unit"]
+covers = ["zone/zone_tool/*.py", "zone/zone_tool/tests/conftest.py", "zone/zone_tool/tests/unit/", "bin/zone-tool", "bin/buildq/", "share/*.py"]
+
+[[check]]
+id     = "zone-tool-tests-integration"
+level  = "zone"
+env    = { CODETEAM_TEST_GROUP = "integration" }
+run    = ["/opt/homebrew/bin/python3", "-m", "pytest", "-p", "no:cacheprovider", "--rootdir=.", "zone/zone_tool/tests/integration"]
+covers = ["zone/zone_tool/*.py", "zone/zone.mk", "zone/zone_tool/tests/conftest.py", "zone/zone_tool/tests/integration/", "bin/zone-tool", "bin/py-syntax-check", "bin/buildq/", "bin/codeteam-buildq", "share/*.py"]
+
+# --- bin/buildq/*/tests: the build queue's runner, slot and watchdog ---------------------------------------------
+
+[[check]]
+id     = "buildq-runner-tests"
+level  = "unit"
+env    = { CODETEAM_TEST_GROUP = "unit" }
+run    = ["/opt/homebrew/bin/python3", "-m", "pytest", "-p", "no:cacheprovider", "--rootdir=.", "bin/buildq/runner/tests", "--ignore=bin/buildq/runner/tests/integration"]
+covers = ["bin/buildq/", "bin/codeteam-buildq", "bin/zone-tool", "share/*.py"]
+
+[[check]]
+id     = "buildq-runner-tests-integration"
+level  = "zone"
+env    = { CODETEAM_TEST_GROUP = "integration" }
+run    = ["/opt/homebrew/bin/python3", "-m", "pytest", "-p", "no:cacheprovider", "--rootdir=.", "bin/buildq/runner/tests/integration"]
+covers = ["bin/buildq/", "bin/codeteam-buildq", "share/*.py"]
+
+[[check]]
+id     = "buildq-slot-tests"
+level  = "unit"
+env    = { CODETEAM_TEST_GROUP = "unit" }
+run    = ["/opt/homebrew/bin/python3", "-m", "pytest", "-p", "no:cacheprovider", "--rootdir=.", "bin/buildq/slot/tests", "--ignore=bin/buildq/slot/tests/integration"]
+covers = ["bin/buildq/", "bin/codeteam-slot", "share/*.py"]
+
+[[check]]
+id     = "buildq-slot-tests-integration"
+level  = "zone"
+env    = { CODETEAM_TEST_GROUP = "integration" }
+run    = ["/opt/homebrew/bin/python3", "-m", "pytest", "-p", "no:cacheprovider", "--rootdir=.", "bin/buildq/slot/tests/integration"]
+covers = ["bin/buildq/", "bin/codeteam-slot", "share/*.py"]
+
+[[check]]
+id     = "buildq-watchdog-tests"
+level  = "unit"
+env    = { CODETEAM_TEST_GROUP = "unit" }
+run    = ["/opt/homebrew/bin/python3", "-m", "pytest", "-p", "no:cacheprovider", "--rootdir=.", "bin/buildq/watchdog/tests", "--ignore=bin/buildq/watchdog/tests/integration"]
+covers = ["bin/buildq/", "bin/codeteam-watchdog", "bin/codeteam", "bin/land_v55/", "share/*.py", "teams/", "v2/codeteam2/"]
+
+[[check]]
+id     = "buildq-watchdog-tests-integration"
+level  = "zone"
+env    = { CODETEAM_TEST_GROUP = "integration" }
+run    = ["/opt/homebrew/bin/python3", "-m", "pytest", "-p", "no:cacheprovider", "--rootdir=.", "bin/buildq/watchdog/tests/integration"]
+covers = ["bin/buildq/", "bin/codeteam-watchdog", "share/*.py", "v2/codeteam2/"]

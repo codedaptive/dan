@@ -9,7 +9,7 @@ reaches every team. Started 2026-10-21; extend it as the contract grows.
 | Piece | Where |
 |---|---|
 | Agent worktree location (WorktreeCreate, WorktreeRemove) | `~/.claude/settings.json` hooks; source `codeteam/share/claude-hooks/`. Team sessions get `<lane folder>/requests/<name>`; other repos get Claude Code's default `<repo>/.claude/worktrees/<name>` |
-| Auto-mode context for lanes: lane checkouts, codeteam lane commands, zone-tool, starting request leads | `~/.claude/settings.json` `autoMode.environment`. Claude Code reads auto-mode context only from user settings, so it cannot live in a team |
+| Auto-mode context for lanes: lane checkouts, codeteam lane commands, zone-tool, starting request leads | `autoMode.environment` in each session's launch `--settings`: `$defaults` plus codeteam's one list, `AUTO_MODE_ENVIRONMENT` (`bin/land_v55/session/launch/_constants.py`), written by the launch script (v1 `bin/land_v55/session/launch/write_launch_script.py`, v2 `v2/codeteam2/team/team_launch_settings.py`). Claude Code reads auto-mode context from user settings or `--settings`, so every team's sessions get the same list from codeteam |
 | Allow rules for codeteam lane subcommands and zone-tool | `~/.claude/settings.json` `permissions.allow` |
 | Cron: wake (each minute), tick (hourly :13), rotate (:07), sweep (:23) | One crontab line each, looping over `codeteam/teams/*.toml` |
 | Status line: metrics, effort, open questions for the user | `codeteam/bin/codeteam-statusline`, set as `statusLine` in each session's launch `--settings` (v1 `bin/codeteam`, v2 `v2/codeteam2/team.py`) |

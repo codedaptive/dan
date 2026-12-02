@@ -141,10 +141,8 @@ restarts the codeteam2 loops running from it when it holds v2/bin/codeteam2 and 
 and, in codeteam's own checkout, requests the build queue's restart when the diff touches build-queue code
 (or on a first publish, with no old base, or when the diff or a program file cannot be read); a dirty checkout
 stays put and gets one NOTE naming the dirty paths and, when they would have restarted, the restarts it owes
-(move_live_checkout). After the zone moves, whether or not they succeed, each idle zone folder runs the repository's
-own `make clean` where its Makefile has that target, then `make clean-builds` where it has that too (no `clean`
-target, no publish clean: clean_published_zones, SPEC-build-output-clean §2); a failure there is one stderr line and
-the publish stands.
+(move_live_checkout). After the zone moves, the publish runs no clean of a zone folder: zone build output stays
+across a publish (SPEC-build-output-clean §2).
 land-change with no change, or
 --all, lands a batch (§8): every approved squash out in approval order (batch_queue; a squash held with land-hold CHANGE
 counts as unapproved until released, and queue lists it HELD), each landed by land_batch, the

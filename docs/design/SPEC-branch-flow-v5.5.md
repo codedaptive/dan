@@ -50,7 +50,7 @@ Measured 2026-11-10 (moot): the full checkout is 0.88 GB, of which about 650 MB 
 
 **Who:** the request lead and its crew (Bob's request lead loop). **Where:** the RWT.
 
-1. The RWT is made at the zone's newest commit: `jj workspace add <folder> -r <zone> --sparse-patterns empty`, then `jj sparse set --add` for the paths the request needs. Folders are made one at a time. A file the lead creates outside the sparse set joins it at the next folder-widen, when the zone's walls match it and git does not ignore it.
+1. The RWT is made at the zone's newest commit: `jj workspace add <folder> -r <zone> --sparse-patterns empty`, then `jj sparse set --add` for the paths the request needs. Folders are made one at a time. A cut holds neither the landing lock nor its zone's ZIT lock, so it never waits for a landing or a ZIT run, and neither waits for it (Bob, 2026-12-01, creator #22757 (c)). A file the lead creates outside the sparse set joins it at the next folder-widen, when the zone's walls match it and git does not ignore it.
    A zone may hold several requests at once, and their leads run side by side, even on the same files: overlap never makes a request wait (Bob, 2026-11-30, creator #22139 (A) and #22162). The later one to join rebases onto the zone, and a conflict goes back to that request's lead (Stage 2 step 2).
 2. The lead plans, codes and tests by its loop.
 3. **G1, ZUTs.** The unit tests of each changed file, plus every test the request added or changed, and nothing more (Bob, 2026-11-29, creator #21424 item 2). No other ZIT or integration test runs here, even when CodeGraph names it for a changed file: ZITs run at G4, and integration tests run once, at G7. Not green: root cause, then fix or return.
@@ -125,7 +125,7 @@ On a team with approval by the landing tool (`[land] approval = "scripted"`), §
 
 **Who:** Nagatha and the landing script. **Where:** the integration folder. One landing at a time.
 
-**A landing is a batch** (Bob, 2026-11-17; rule 13). When Nagatha is free, she takes every squash Kong has approved that is waiting, as one batch, so the batch costs one integration test pass. A squash approved while a batch is landing waits for the next one, unless the batch's G7 has not started: then the orchestrator may add every approved squash that is waiting to it (`codeteam-land land-change --all`), under rule 13 (creator #20142, on Orc-Moot #18229). A squash the orchestrator holds (`codeteam-land land-hold <change> --because <reason>`, held with its whole set, §17) is not waiting until it is released (`land-hold <change> --release`), as the queue's hold is in SPEC v5.1:352 (S-108). With one squash waiting, the batch is that squash and nothing below changes. A set (§17) lands whole in one batch, in its own order, and goes back whole.
+**A landing is a batch** (Bob, 2026-11-17; rule 13). When Nagatha is free, she takes every squash Kong has approved that is waiting, as one batch, so the batch costs one integration test pass. A squash approved while a batch is landing waits for the next one, unless the batch's G7 has not started: then the orchestrator may add every approved squash that is waiting to it (`codeteam-land land-change --all`), under rule 13 (creator #20142, on Orc-Moot #18229). A squash the orchestrator holds (`codeteam-land land-hold <change> --because <reason>`, held with its whole set, §17) is not waiting until it is released (`land-hold <change> --release`), as the queue's hold is in SPEC v5.1:352 (S-108). With one squash waiting, the batch is that squash and nothing below changes. A set (§17) lands whole in one batch, in its own order, and goes back whole. A hotfix (§22) is not a landing: it takes no place in a batch and waits for none.
 
 1. **G6, landing.** The script merges the batch's squashes onto integration in order, the order Kong approved them (for each, `jj new integration <squash> --no-edit`, then `jj bookmark move integration --to <merge>`), and puts the integration folder on the result.
    - **The zone's ZIT lock never holds a landing** (Bob, 2026-11-30, creator #22176 (1), from aimodel #21669: an approved squash was skipped twice while its zone ran ZITs for later work, and the machine sat idle for over 2 h).
@@ -167,12 +167,14 @@ On a team with approval by the landing tool (`[land] approval = "scripted"`), §
 
 ## 9. Stage 6: After a publish
 
-**Who:** the landing script; Nagatha for step 6. **Where:** the shared repository.
+**Who:** the landing script; Nagatha for step 6; the loop for step 9's restarts. **Where:** the shared repository.
+
+**The moves hold no landing lock** (Bob, 2026-12-01, creator #22757 (c)). Steps 2 to 4 move zones and folders after the publish has released the landing lock, so the next landing never waits for a move and a move never waits for a landing. A hotfix's moves (§22 step 5) run the same way. A zone's move still waits for its own ZIT run, and for its open request folders except after a hotfix, as step 3 says.
 
 1. Tell the zones whose code, or code they call, the published squashes changed (the list from Stage 5 step 2). Lanes with a conflict are told as well.
 2. Each publishing zone starts again at origin: its newer work is moved onto the new origin, as step 3 does.
-3. Every other ZWT that is not running ZITs and has no request folder open is moved onto the new origin (`jj rebase -s <first zone commit> -o <origin>`). Its next squash waits for G4 to pass again (Stage 3 step 5). A ZWT running ZITs is moved when they finish; one with request folders open, when they have joined. A request folder is removed by its join (Stage 2 step 4), so a joined one never holds its zone's move (Bob, 2026-11-23, creator #14925; it replaces Orc-Codeteam-jj's #14365, fact 21992ca0, and S-96). A move is refused when any commit it moves is, or would be on the new origin, one jj marks as conflicted (`conflicts()` over those commits), or when the zone's tree would hold a `.jjconflict-*` path. The zone stays where it was and is told the files to resolve, as step 1 tells lanes with a conflict (Bob, 2026-12-01, creator #22242, from aimodel #21704; the squash refuses the same, §7 step 1).
-4. RWTs are not moved under a working agent. An RWT reaches the new origin when its lead joins the zone (Stage 2 step 2).
+3. Every other ZWT that is not running ZITs and has no request folder open is moved onto the new origin (`jj rebase -s <first zone commit> -o <origin>`). Its next squash waits for G4 to pass again (Stage 3 step 5). A ZWT running ZITs is moved when they finish; one with request folders open, when they have joined. A request folder is removed by its join (Stage 2 step 4), so a joined one never holds its zone's move (Bob, 2026-11-23, creator #14925; it replaces Orc-Codeteam-jj's #14365, fact 21992ca0, and S-96). A move is refused when any commit it moves is, or would be on the new origin, one jj marks as conflicted (`conflicts()` over those commits), or when the zone's tree would hold a `.jjconflict-*` path. The zone stays where it was and is told the files to resolve, as step 1 tells lanes with a conflict (Bob, 2026-12-01, creator #22242, from aimodel #21704; the squash refuses the same, §7 step 1). After a hotfix, a zone moves with its request folders open (§22 step 5).
+4. RWTs are not moved under a working agent. An RWT reaches the new origin when its lead joins the zone (Stage 2 step 2). A hotfix is the one exception: it moves every open request folder (§22 step 5).
 5. A folder moved from another workspace stays stale until a jj command in it updates it. `snapshot.auto-update-stale = true` makes any jj command that snapshots the folder update it; zone-tool reads with `--ignore-working-copy`, so its reads never do. Zone-tool therefore refuses to test a stale folder (exit 5), and the landing script updates a folder it moved before it tests that folder at G4 or Stage 2 (Coord-zonetool #20205, Orc-Codeteam-jj #20208).
 6. **Review after landing** (Bob, 2026-11-14). The script asks Nagatha to review each published squash: her round after landing in v5.4 (SPEC v5.4: "Nagatha's rounds after landing"), once for each squash. She reads the squash and edits nothing. Each finding becomes fix work for the zone that owns the code, in the work orders step 7 gives. Nothing waits for her: the review is not a gate, and steps 1 to 5, the next landing and Stage 7 go on without it.
 7. **Findings with no squash to fold into** (Bob, 2026-11-21, creator #8294). Two reviews find things in code that has already landed. One is the review after landing (step 6). The other is Kong's review of a team's v5.4 backlog when the team moves to v5.5: each zone's whole diff, recorded as `finding v54-backlog-<zone>`. Their findings become work orders as follows, and no other way:
@@ -180,6 +182,45 @@ On a team with approval by the landing tool (`[land] approval = "scripted"`), §
    - **Severity 3 code findings,** from either review: one fix-forward work order per zone per day holds all of that zone's severity 3 code findings from that day. It lands with `--fixes` for each finding it closes. Once every finding in that day's order has closed, a severity 3 finding that comes later the same day opens a second such order, since the landed one can take no more (creator #20142). A severity 3 finding is never sent to a zone as a fix-forward on its own.
    - **Severity 1 and 2 code findings** stay one fix-forward work order each.
 8. **The live checkout follows the base.** The team's live checkout (its manifest repository) is put on the published base, once per batch right after G8's move, when its working copy is clean: `jj new <base>` in a jj checkout, `git checkout --detach <base>` in a git-only one. When the checkout holds `v2/bin/codeteam2` and the publish changed the loops' code, the codeteam2 loops running from it restart (kill, then ensure-loop with each loop's own manifest; no session ends): the team loops whose code changed, as R-8 has it (SPEC v5.2:95), decided by `bin/land_v55/core/validation/restart_targets.py`, which counts `bin/codeteam`, `bin/land_v55/session/` and `share/codeteam_launchd*` as loop code besides `v2/`. The runners and the build queue follow too, as SPEC v5.2:95 has them (S-53). When the checkout holds `bin/codeteam-land` and the publish changed the landing tool, every landing, recheck and validation runner whose program it is gets a restart request, and each restarts between jobs. When it is codeteam's own checkout and the publish changed the build queue's code, the build queue's restart is requested. A publish that cannot tell what it changed (a first publish, or a diff it cannot read) owes every restart that applies. A dirty checkout stays where it is and gets one NOTE naming its paths. An unstaged LFS file, smudged or holding its committed pointer, whose pointer the base keeps, is not a change: it does not hold the checkout back, and its content stays; a base that changes that pointer still holds it back (S-102 and its addendum). A failure becomes a NOTE, never a stop. The call is in the v5.5 publish, not in Stage 7's promote, which never runs on a v5.5 team (land #18111, `workcrews/land/ledger/reports/promote-moves-questions.md`; the call site, fact 241f1bf2; the restart condition, Orc-Codeteam-jj #18131 and #18132 on land #18130).
+9. **Rapid reload** (Bob, 2026-12-01, creator #22623 (B)). Every publish, a hotfix's (§22) included, brings the live
+   seats onto what it changed, right after step 8 has put the live checkout on the new base. A seat here is a session
+   the loop has running, on any team that runs from that checkout. A lead or other subagent reads its files when it
+   next starts.
+   - **Scripts:** nothing to do. A tool or hook script runs from the live checkout on each call, so the next call runs
+     the published code.
+   - **Role text, rules and skills.** The tool renders the role files of each such team again, as the loop does when
+     a manifest changes. It compares the files each seat reads for its role text, its rules and its skills, as they
+     were before the publish and as they are after it. Each live seat with a changed file gets one message, `re-read
+     your role: <files>`, naming each changed file at the path the seat reads it from. Nothing restarts for these.
+     - Role text is the seat's rendered role file (`roles/<seat>.md` in the team's home).
+     - Rules and skills are the files under `rules/` and `skills/` that the seat's `.claude` folder resolves to,
+       links followed.
+   - **Agent types, settings, MCP and environment.** A seat whose agent definitions, `settings.json`, MCP
+     configuration or environment changed is marked for restart, with the time and the changed files, and told so in
+     one message.
+     - Agent definitions are the files under `agents/` that the seat's `.claude` folder resolves to, links followed.
+     - Settings are its `.claude/settings.json`, hooks and permissions included.
+     - The MCP configuration is the MCP file the seat starts with.
+     - Its environment is the manifest's `[env]` and what codeteam's launch script sets for the seat.
+     - Each is compared by content, before the publish and after.
+   - **The restart.** While the mark stands, the seat starts no new lead: a start is refused, saying why. Its
+     running leads go on. Once every agent it started has handed back, the loop restarts it at the end of its turn,
+     resuming its conversation (a session whose launch folder has moved starts fresh, from its handoff, §3). Queued
+     mail does not hold the restart: it is delivered after.
+   - **The deadline.** A seat not restarted one hour after its mark is restarted by the loop at the end of its current
+     turn, whatever is running. Its leads end with it and start again in their own folders, which keep their
+     committed work: the restarted seat's first prompt names each one (its work order and folder), and the seat
+     starts a lead in each at once.
+     - **The leads named** are the seat's open request folders whose lead had not handed back, from the landing
+       records.
+     - **Each is a new lead,** started from its work order in the folder its predecessor left. Its brief says the
+       folder holds that lead's work (its commits and its snapshotted working copy) and points to the order's plan
+       memory (§15 step 2). No lead's own conversation is resumed.
+   - The deadline holds for every restart mark, whoever made it, a mark from `codeteam2 restart-when-safe` included
+     (that command's restart still starts the session fresh). A mark already standing when this is built gets its
+     hour from the loop's first run with this code. No mark stands longer than an hour and one turn: on 12-01, five
+     of codeteam-jj's seats had shown `restart pending` since 11-30, in sessions started 11-20 and 11-21.
+   - A failure becomes a NOTE, never a stop, as in step 8.
 
 ## 10. Stage 7: Full build and test
 
@@ -230,6 +271,9 @@ Every build output folder (`.build`, `target`, `cargo-target`, `DerivedData`, `n
 | G9 | Full build, RITs and validation | alphaLLM | its clone | fix forward |
 
 A security finding never holds a gate (G1 to G9): it is recorded and fixed forward by a fix order in the owning zone (rule 12; Bob, 2026-11-17, creator #4573). G8 publishes to origin's base branch. In a tool repo that is `develop`, which is public once the Backporter makes the repo public, as it is, with no scrubbing; a leak into it gets a GitHub delete request (Bob, 2026-11-19, creator #6024 and #6034). The Backporter's move from `candidate` to `main` refuses a change that still carries an open security finding, and it is the only step that does: G8's move of `develop`, public or not, and any push of `develop` are never held for one (Bob, 2026-11-20, Q-develop-publish-gate (a), creator #7283: "main is stable and secure; develop is fast-moving develop with no promises and no social contract"; catalog rule 12).
+
+A hotfix (§22) goes through none of G1 to G7. Only its own compile and the tests of the files it changes run, then G8
+publishes it alone, and it is reviewed after it publishes, every finding fix-forward.
 
 ## 13. What jj removes from our code
 
@@ -413,3 +457,76 @@ reviews run after the publish, where they only file findings, and every finding 
      (SPEC-tatertot-stage5 §1). What each gate runs is unchanged; only who picks the tests changes.
    - **Layer direction.** `bin/land_v55/core/review/layer_violations.py` retires once each team's rule file carries
      its layer rules (`cctao rules`), which the team's tooling lane writes. Until then it stays for that team.
+
+## 22. The hotfix lane
+
+Bob, 2026-12-01 (creator #22623 (A)): a fix that cannot wait for the queue ships at once. His example: moot is a week
+into a feature build when a security fix is found. The fix ships through the hotfix lane, and the Backporter releases
+it without waiting for the feature.
+
+1. **Who and what.** `codeteam-land <manifest> hotfix <commit>`, on every team. Only creator and the team's
+   orchestrator may run it; the tool refuses anyone else. `<commit>` is one commit holding the fix, with the base as
+   its parent. A commit made on an older base is rebased onto the base first, and a conflict refuses the hotfix,
+   naming the files.
+   - **How the tool knows its caller:** by `CODETEAM_SESSION`, as the landing commands that record who ran them do.
+     `orc` is the team's orchestrator, and `creator` is creator, who sets it on the call when its session does not.
+     Any other value, or none, is refused with a line naming who may run it. The check stops a wrong caller by
+     mistake; it is not a security boundary.
+2. **What it skips.** It waits for no queue and no batch, and nothing reviews it before it publishes: no Kong
+   approval (§7), no approval by the landing tool (§21), and none of G1 to G7. Squashes that are waiting stay where
+   they are and land in their own batch after it.
+   - **A squash that is out, approved or not,** is neither rebased nor approved again by the hotfix itself. Stage 6's
+     moves after it (step 5) treat it as after any publish. A squash moved with its zone keeps its approval when its
+     `jj interdiff` against the approved commit is empty, and is approved again otherwise (§7 step 4; under §21, by
+     the landing tool, §21 step 2).
+   - **A squash in a running landing** belongs to that landing, which lands again from G6 on the new base (step 4).
+     A conflict there with the hotfix sends that squash back like any G6 conflict.
+3. **Its checks.** The tool runs only these, in a folder of its own on the hotfix, made as an RWT is and removed
+   after. The hotfix is never merged onto integration: its checks run on the base with the hotfix on top.
+   - **The compile:** the compile and check steps the team's G7 runs (its manifest's), for the zones whose files the
+     hotfix changes. Each port compiles as its team's G7 does, for example a Rust crate's `cargo check`.
+   - **The tests of the files it changes:** each changed file's unit tests and every test the hotfix adds or changes,
+     as G1 picks them (§4 step 3). On a ccjin team they run through `ccjin run`, which answers unchanged checks from
+     their receipts.
+   - **A failure refuses the hotfix,** whether a compile, a test, or a conflict rebasing it onto the base. Nothing
+     publishes and no folder moves. The caller gets the records and the files, and runs `hotfix` again with a fixed
+     commit.
+4. **The publish.** The tool moves the base to the hotfix as G8 moves it (§8 step 4): under the landing lock, refused
+   when the base is not where the tool last saw it, and pushed as G8 pushes.
+   - The ref guard allows the move because the landing tool makes it. The tool records the base's new position, so the
+     next landing finds the base where the tool last put it (§14 item 1).
+   - Integration follows the base when no landing is running. A landing that is running finds the base moved at its
+     G8 and lands again from step 1, on the new base, as §8 step 4 says.
+   - The landing record names the hotfix: its change ID and commit, its files, who ran it, and its check records.
+5. **After the publish.** Stage 6 runs as after any publish (steps 1, 8 and 9 included), except for the moves:
+   - Every zone moves onto the new base, request folders open or not, and so does every open request folder: its own
+     commits go onto its zone's new tip (`jj rebase -s <first own commit> -o <zone>`). For a hotfix only, this
+     replaces §9 step 3's wait for a zone's open request folders and §9 step 4's rule that no request folder is moved
+     under its lead.
+   - A zone running ZITs still moves when they finish, with its folders. A zone's move is still refused when its own
+     commits would be conflicted (§9 step 3). Then the zone and its folders stay where they are, and its coordinator
+     is told the files.
+   - The move loses no edit in a folder and makes no divergent change while a lead works there. The builder's
+     real-jj test proves it: start an edit in a folder, make the hotfix's move, finish the edit, then run a jj command
+     in the folder. The folder is stale until that command updates it (§9 step 5).
+   - **Who is told.** The tool tells a request folder's lead in three cases, and the notice names which case it is,
+     the hotfix's change ID and the files:
+     - **dependant:** the folder moved cleanly, and its own changes touch files the hotfix changed. The files are
+       those, so the lead fixes what depends on them in its own folder;
+     - **conflict:** the folder holds a conflict after the move. The files are the conflicted ones;
+     - **held back:** its zone's move was refused, so the folder stayed where it was. The files are the zone's
+       conflicted ones, which its coordinator resolves first.
+     A folder that fits none of these is moved and not told.
+   - **How the lead is told.** A lead is a subagent and gets no mail, so the notice is left in its folder and shown
+     to it once, at its next tool call there. Its zone coordinator gets the same line.
+   - **A conflicted folder** is resolved there by its lead, as after a conflicted join, and G1 runs again (§5 step 2).
+6. **Review after.** On a team with Kong's review, Kong reviews the published hotfix, and each finding is
+   fix-forward by §9 step 7. On a team with approval by the landing tool, §21 step 3's checks and reviews run on it as
+   on a published squash. Nothing is sent back.
+7. **The Backporter.** On a team with a Backporter (an assistant whose manifest role is `backporter`), the tool then
+   sends it one REQUEST with the hotfix's change ID and commit. The Backporter releases that commit on its own,
+   ahead of anything else it has waiting and without the work around it on the base; its role text says so. The tool
+   does not wait for the release. How the Backporter releases is its own orders' call (`BACKPORTER.md` in its folder).
+   The security gate on its move to `main` stands (rule 12, §12).
+8. **Stage 7** tests the new base as its step 1 says: a run starts when the hotfix changed product code or a
+   validation test.

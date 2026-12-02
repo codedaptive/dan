@@ -2435,12 +2435,8 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
     `bin/land_v55/folderless_failures.py` `folderless_failures(zones, with_folder, previous)`, which reads no disk,
     keeps a listed zone outside that snapshot that holds a failure (a string starting `"failed"`: `"failed: <error>"`
     or `"failed-after-publish"`) as it is, with no print and no NOTE, until a pass finds its folder and moves it or a
-    pass's zones omit it; a put-off zone with no folder leaves the record. After the moves, whether or not they
-    succeed (and before that exit 1), `publish_landing` calls `bin/land_v55/core/review/clean_published_zones.py`
-    `clean_published_zones(team)` once (SPEC-build-output-clean §2): each idle zone folder runs the repository's own
-    `make clean` when its Makefile has a `clean` target, then `make clean-builds` when it has that too (none without
-    `clean`). A target that fails is one stderr line and the next folder goes on; a call that itself raises is one
-    stderr line. The publish stands either way.
+    pass's zones omit it; a put-off zone with no folder leaves the record. After the moves, `publish_landing` cleans
+    no zone folder: no `make clean` and no `make clean-builds` (SPEC-build-output-clean §2).
 - **A landing is a batch (rule 13, SPEC v5.5 §8, Bob 2026-11-17).**
   - **`codeteam-land <m> land-change [CHANGE] [--all]`.** With CHANGE it lands that one squash as before (exit 2 for a landing set's member: see Landing sets). With no
     CHANGE, or `--all`, it lands every approved squash that waits as one batch: `bin/land_v55/batch_queue.py`
