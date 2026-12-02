@@ -3,6 +3,8 @@
 set -u
 HERE=$(cd "$(dirname "$0")/../../.." && pwd)
 ZT="$HERE/bin/zone-tool"
+# An outer ccjin manifest (CODETEAM_MANIFEST) sends zone-tool down the ccjin path; the scratch repos test the other one.
+unset CODETEAM_MANIFEST
 PY=/opt/homebrew/bin/python3
 W=$(mktemp -d); trap 'rm -rf "$W"' EXIT
 export GIT_CEILING_DIRECTORIES="$W"

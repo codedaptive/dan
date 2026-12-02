@@ -10,7 +10,8 @@ cd "$R" && git init -q && echo a > pk/A/a.rs && printf 'check:\n\t@test ! -f BRO
 git add -A && git -c user.email=t@t -c user.name=t commit -qm init
 # CODETEAM_LANDING=1 or a buildq ticket makes guard_run stand aside, and ZONE_CHECK=0 turns its check off: a run
 # from inside a landing or a queued job must not pass them on to the guards under test.
-unset ZONE_CHECK_CMD ZONE_CHECK ZONE_WHOLE_BUDGET CODETEAM_BUILDQ_TICKET CODETEAM_LANDING
+# An outer ccjin manifest (CODETEAM_MANIFEST) sends zone-tool down the ccjin path; the scratch repos test the other one.
+unset ZONE_CHECK_CMD ZONE_CHECK ZONE_WHOLE_BUDGET CODETEAM_BUILDQ_TICKET CODETEAM_LANDING CODETEAM_MANIFEST
 /opt/homebrew/bin/python3 - "$HERE/bin/zone-tool" "$R" <<'PY'
 import contextlib, io, json, sys, os
 from pathlib import Path

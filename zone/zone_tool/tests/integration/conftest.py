@@ -23,6 +23,13 @@ import zone_tool.start_runner
 from zone_tool.tests.conftest import ROOT, run, scratch_env, write_tree
 
 
+@pytest.fixture(autouse=True)
+def no_session_manifest(monkeypatch):
+    """Drop the session's CODETEAM_MANIFEST, so in-process zone-tool calls do not take a ccjin team's branch from
+    the team running the tests; a test that needs a team sets its own."""
+    monkeypatch.delenv("CODETEAM_MANIFEST", raising=False)
+
+
 @pytest.fixture
 def jin_team(tmp_path):
     """A ccjin team in a request folder, with checks declared under pkg: CODETEAM_MANIFEST names a manifest whose

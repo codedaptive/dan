@@ -154,7 +154,6 @@ def test_damaged_guard_file(tmp_path, repo, module, monkeypatch, capsys, operati
     else:
         guard.write_bytes(content)
     if operation == "submit":
-        monkeypatch.delenv("CODETEAM_MANIFEST", raising=False)
         monkeypatch.setenv("CODETEAM_QUEUE_DIR", str(tmp_path / "queue"))
         assert module.cmd_job_submit(["--class", "dev", "--scope", "zone", "--", "true"]) == 5
         out = capsys.readouterr().out
