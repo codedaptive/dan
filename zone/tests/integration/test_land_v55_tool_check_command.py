@@ -17,6 +17,8 @@ cl = importlib.import_module("land-v55-setup").load_entry("cl_tool_check_command
 
 @pytest.mark.parametrize("case,code,report_exit,expected", [
     pytest.param("clean", 0, 0, 0, id="clean"),
+    pytest.param("home-command", 0, 0, 0, id="home-command"),
+    pytest.param("home-rules", 0, 0, 0, id="home-rules"),
     pytest.param("finding", 1, 1, 1, id="refuse-finding"),
     pytest.param("security", 4, 4, 0, id="pass-4"),
     pytest.param("uncovered", 6, 6, 0, id="pass-6"),
@@ -36,7 +38,7 @@ def test_tool_check_command(tmp_path, monkeypatch, capsys, mr_sandbox, case, cod
     cctao_dir.mkdir()
     cctao_marker = tmp_path / "cctao-ran"
     cctao = cctao_dir / "cctao"
-    cctao.write_text(f'#!/bin/sh\ntouch "{cctao_marker}"\nprintf \'%s\\n\' \'{{"exit":0,"findings":[]}}\'\n')
+    cctao.write_text(f'#!/bin/sh\nprintf \'%s\\n\' "$@" > "{cctao_marker}"\nprintf \'%s\\n\' \'{{"exit":0,"findings":[]}}\'\n')
     cctao.chmod(0o755)
     monkeypatch.setenv("PATH", f"{cctao_dir}:/usr/bin:/bin")
     manifest = tmp_path / "land-team.toml"
@@ -61,8 +63,15 @@ print(json.dumps(report))
 sys.exit({code})
 ''')
     script.chmod(0o755)
-    command = [str(script), "--root", ".", "--base", "{base}", "--json", "pre-{base}-{base}"]
-    team.cfg["check_command"] = {"empty": [], "string": "a string", "mixed": ["x", 1], "dict": {}}.get(case, command)
+    command = ["~/check-tree" if case == "home-command" else str(script),
+               "--root", ".", "--base", "{base}", "--json", "pre-{base}-{base}"]
+    team.cfg["check_command"] = {"empty": [], "string": "a string", "mixed": ["x", 1], "dict": {},
+                                 "home-rules": None}.get(case, command)
+    if case == "home-rules":
+        rules_dir = tmp_path / "rules"
+        rules_dir.mkdir()
+        (rules_dir / "tao.toml").write_text("")
+        team.cfg["check_rules"] = "~/rules/tao.toml"
     attempts = []
     if case == "oserror":
         run = subprocess.run
@@ -79,6 +88,12 @@ sys.exit({code})
         cl.cmd_tool_check(team, SimpleNamespace(wo="W", paths=["pkg/ignored.py"]))
     output = capsys.readouterr().out
     assert exc.value.code == expected
+    if case == "home-rules":
+        assert cctao_marker.exists()
+        args = cctao_marker.read_text().splitlines()
+        assert args[args.index("--rules") + 1] == str(tmp_path / "rules" / "tao.toml")
+        assert output == "tool-check: clean\n"
+        return
     assert not cctao_marker.exists(), "cctao ran instead of the configured check_command"
     if case in ("empty", "string", "mixed", "dict"):
         assert output.splitlines()[-1].startswith("tool-check: REFUSED: the check could not run: ")
@@ -91,7 +106,7 @@ sys.exit({code})
     else:
         assert marker.exists(), "the configured command did not run"
         assert json.loads(marker.read_text()) == {"cwd": str(repo), "args": ["--root", ".", "--base", "base-sha", "--json", "pre-base-sha-base-sha"]}
-        if case == "clean":
+        if case in ("clean", "home-command"):
             assert output == "tool-check: clean\n"
         elif case == "finding":
             assert "pkg/a.py:3 Reason: q1 base-sha (quality)" in output.splitlines()

@@ -12,13 +12,18 @@ setup = importlib.import_module("land-v55-setup")
 cl = setup.load_entry("cl_v55_cmd_zit")
 
 
-@pytest.mark.parametrize("owns, glob_files, added, narrow_calls", [
-    (["tests/x/integration/test_*"], ["tests/x/integration/test_a.py"], ("tests/x/integration/test_a.py",),
+@pytest.mark.parametrize("owns, own_files, tip_files, added, narrow_calls", [
+    # The glob's match and the zone's own changed files, widened once each, glob matches first.
+    (["tests/x/integration/test_*"], ["tests/x/integration/test_a.py", "tests/y/test_c.py"],
+     ["tests/x/integration/test_a.py", "tests/y/test_c.py"], ("tests/x/integration/test_a.py",),
      [call.jj(["sparse", "set", "--remove", "tests/x/integration/test_a.py"],
               Path("zone-folder"), Path("config"), None)]),
-    (["tests/x/integration"], [], (), []),
+    # No glob: the zone's own changed files alone.
+    (["tests/x/integration"], ["tests/y/test_c.py"], ["tests/y/test_c.py"], ("tests/y/test_c.py",),
+     [call.jj(["sparse", "set", "--remove", "tests/y/test_c.py"], Path("zone-folder"), Path("config"), None)]),
 ])
-def test_zit_widens_zone_folder_under_lock_before_put(monkeypatch, capsys, owns, glob_files, added, narrow_calls):
+def test_zit_widens_zone_folder_under_lock_before_put(monkeypatch, capsys, owns, own_files, tip_files, added,
+                                                      narrow_calls):
     team = SimpleNamespace(repo=Path("repo"), zones={"z": owns}, c=lambda key, default: default)
     folder = Path("zone-folder")
     cfg = Path("config")
@@ -30,14 +35,18 @@ def test_zit_widens_zone_folder_under_lock_before_put(monkeypatch, capsys, owns,
     put = Mock()
     run = Mock(return_value=True)
 
-    file_list = Mock(return_value=["tests/x/integration/test_a.py", "tests/x/integration/other.py",
-                                   "tests/x/integration/sub/test_b.py", "tests/y/test_c.py"])
+    listed = ["tests/x/integration/test_a.py", "tests/x/integration/other.py", "tests/x/integration/sub/test_b.py",
+              "tests/y/test_c.py"]
+    file_list = Mock(return_value=listed)
+    own = Mock(return_value=own_files)
     jj_command = Mock()
     events.attach_mock(widen, "widen")
     events.attach_mock(put, "put")
     events.attach_mock(run, "run")
     events.attach_mock(jj_command, "jj")
     events.attach_mock(file_list, "file_list")
+    events.attach_mock(own, "own")
+    monkeypatch.setattr(cl, "zone_own_files", own)
     monkeypatch.setattr(cl, "require_v55", Mock())
     monkeypatch.setattr(cl, "existing_zone_folder", Mock(return_value=folder))
     monkeypatch.setattr(cl, "zone_set", Mock(return_value=None))  # the zone is in no landing set
@@ -58,8 +67,8 @@ def test_zit_widens_zone_folder_under_lock_before_put(monkeypatch, capsys, owns,
     zone_paths.assert_called_once_with(team, "z")
     assert events.mock_calls == [call.lock.__enter__(), call.widen(folder, paths, config=cfg),
                                  call.put(folder, "zone/z", config=cfg),
-                                 *([call.file_list(folder, "zone/z", config=cfg),
-                                    call.widen(folder, glob_files, config=cfg)] if glob_files else []),
+                                 call.file_list(folder, "zone/z", config=cfg),
+                                 call.own(team, folder, "z", cfg, listed), call.widen(folder, tip_files, config=cfg),
                                  call.run(team, folder, "z"), *narrow_calls, call.lock.__exit__(None, None, None)]
 
 

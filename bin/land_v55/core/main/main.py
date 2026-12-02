@@ -119,7 +119,7 @@ def main(argv):
     # The command's run reads the team from CODETEAM_MANIFEST (codeteam_jj.history() among others), so it names this
     # manifest for the run; restored after, so an in-process caller of main sees its own value again.
     previous = os.environ.get("CODETEAM_MANIFEST")
-    os.environ["CODETEAM_MANIFEST"] = os.path.abspath(a.manifest)
+    os.environ["CODETEAM_MANIFEST"] = os.path.abspath(os.path.expanduser(a.manifest))
     try:
         # migrate plan and findings-count only read, and folder-widen (which zone-tool runs before each check and test
         # submit) exits before any write off a v5.5 team or record, so they make no land/ folders.

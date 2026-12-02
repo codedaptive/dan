@@ -6,7 +6,7 @@ annotations are the exception: they are never evaluated (from __future__ import 
 sets each file's `host` before the file runs, to an object that reads the namespace it is handed at call time, so a
 patch on the script reaches these functions, and two loads of the script never share one. code_read_docs.py,
 doc_fix_crew_refusal.py, held_receipts_file.py, is_module_name.py, lead_running.py, owned_glob_matches.py, print_tool_findings.py,
-receipt_files.py, receipts_file_set.py, replay_receipts.py, runs_ccjin.py, spec_doc.py and zone_folders.py read no host; zone_folders.py is for bin/codeteam's side, loaded by path, so it is not in FILES.
+receipt_files.py, receipts_file_set.py, replay_receipts.py, runs_ccjin.py, spec_doc.py, zone_folders.py and zone_origin.py read no host; zone_folders.py is for bin/codeteam's side, loaded by path, so it is not in FILES.
 land_files.py (CONSTANTS) holds no function and reads no host: it names the [land] v55 files and the tool check's
 time limit, and bind hands its names to the script with the functions.
 
@@ -29,7 +29,7 @@ FILES = (
     # seat commands
     "require_v55", "jj_failures", "existing_zone_folder", "cmd_join", "untrack_test_records", "carry_receipts", "runs_ccjin", "cmd_zit", "ccjin_zit", "receipt_files",
     "receipts_file_set", "replay_receipts", "owned_glob_matches", "zit_passes", "missing_root_files", "zone_zit_steps", "zit_log_lines", "zit_slow_tests", "slow_squash_request",
-    "remove_joined", "zone_boundary",
+    "remove_joined", "zone_boundary", "zone_own_files", "zone_origin",
     # G6 and G8 records, the approval's READY, the finding's receipt
     "ccjin_proven", "integration_proven", "ready_to_builder", "finding_receipt",
     # ccjin levels, G7 receipts, the held receipts and the set's G4 record
