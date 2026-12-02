@@ -247,7 +247,7 @@ These settings live in a config file in the team folder that JJ_CONFIG points to
 [snapshot]
 auto-update-stale = true
 auto-track = "<source paths only>"     # build output is never snapshotted
-max-new-file-size = "1MiB"             # jj's default, kept
+max-new-file-size = "16MiB"            # above jj's 1MiB default: ccjin receipts pass 1 MiB
 
 [fix.tools.<formatter>]                # one per language; formatting stops being a review finding
 command = ["..."]
