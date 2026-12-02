@@ -1,0 +1,2 @@
+bin/buildq/xcode/tests/test_constants.py::test_cas_expands_home[default]
+bin/buildq/xcode/tests/test_constants.py::test_cas_expands_home[home]

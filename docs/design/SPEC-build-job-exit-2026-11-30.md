@@ -6,7 +6,7 @@ job's real exit or killing signal, never 'exit None'." Also creator #21257 item 
 
 The build queue itself is Bob's `SPEC-build-queue-2026-11-03.md` (team codeteam's designer's specs folder), and its
 working description is `zone/docs/build-queue.md`. That spec gives `job wait`'s exit codes but says nothing about the
-exit a job file records. This file adds only that.
+exit a job file records. This file adds that, and how a run job on a ccjin team settles (section 3).
 
 ## 1. What a settled job records
 1. **A process that exited** records its exit code. This holds for a `done` job and for a `broken` one: a run job
@@ -38,10 +38,33 @@ exit a job file records. This file adds only that.
    and so to any slot inside it. So does a kill of the process group. Only a kill aimed at the slot's own PID leaves
    the tool behind.
 
-## 3. Done when
+## 3. A run job on a ccjin team
+**Source.** Creator #23470 (2026-12-02, required, a throughput fast pass). On a ccjin team, run jobs that ccjin had
+proven were settled `broken` ("process gone without a fresh record"), and lanes read that as a failed G1 and
+stopped. Buildq builds this section (`ccjin-run-settles`, buildq #23480).
+
+1. **Which jobs.** A run job whose manifest, the `CODETEAM_MANIFEST` in the job's own submitted `env`, has `jin.toml`
+   in its `[land] root_files`.
+2. **There is no record file.** zone-tool's ccjin run writes none: ccjin's receipts are the record, and the run's
+   exit carries its verdict. SPEC-build-queue's "died without a record" therefore means, for such a job, that it
+   ended with no verdict.
+3. **How the runner settles it,** from its exit alone:
+   - exit 0: `done`, result PASS;
+   - exit 1: `done`, result FAIL;
+   - any other exit, a signal, or an adopted job whose exit is unknown: `broken`.
+
+   The record keeps the exit and the reason as section 1 says.
+4. **Every other run job** keeps the fresh-record rule: a job whose process is gone without a record newer than
+   `record_mtime` is `broken`, whatever its exit.
+
+## 4. Done when
 Buildq's tests show:
 - that a run job and a slot job each record their real exit code, including 0;
 - that a job killed by a signal records minus the signal number and `killed by <SIGNAME>`;
 - that a broken run job keeps its exit code;
 - that an adopted run job's record says the exit is unknown, with its reason;
-- that `job wait` prints exit 0 for a clean job.
+- that `job wait` prints exit 0 for a clean job;
+- that a run job on a ccjin team, with no record file, settles `done` PASS on exit 0 and `done` FAIL on exit 1, and
+  `broken` on any other exit, a signal or adoption;
+- that a run job whose manifest has no `jin.toml` among its `root_files`, or that has no manifest, still settles
+  `broken` without a fresh record.

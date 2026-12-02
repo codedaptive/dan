@@ -183,7 +183,7 @@ env    = { CODETEAM_TEST_GROUP = "integration" }
 run    = ["/opt/homebrew/bin/python3", "-m", "pytest", "-p", "no:cacheprovider", "--rootdir=.", "zone/zone_tool/tests/integration"]
 covers = ["zone/zone_tool/*.py", "zone/zone.mk", "zone/zone_tool/tests/conftest.py", "zone/zone_tool/tests/integration/", "bin/zone-tool", "bin/py-syntax-check", "bin/buildq/", "bin/codeteam-buildq", "share/*.py"]
 
-# --- bin/buildq/*/tests: the build queue's runner, slot and watchdog ---------------------------------------------
+# --- bin/buildq/*/tests: the build queue's runner, slot, xcode and watchdog --------------------------------------
 
 [[check]]
 id     = "buildq-runner-tests"
@@ -219,6 +219,13 @@ level  = "unit"
 env    = { CODETEAM_TEST_GROUP = "unit" }
 run    = ["/opt/homebrew/bin/python3", "-m", "pytest", "-p", "no:cacheprovider", "--rootdir=.", "bin/buildq/watchdog/tests", "--ignore=bin/buildq/watchdog/tests/integration"]
 covers = ["bin/buildq/", "bin/codeteam-watchdog", "bin/codeteam", "bin/land_v55/", "share/*.py", "teams/", "v2/codeteam2/"]
+
+[[check]]
+id     = "buildq-xcode-tests"
+level  = "unit"
+env    = { CODETEAM_TEST_GROUP = "unit" }
+run    = ["/opt/homebrew/bin/python3", "-m", "pytest", "-p", "no:cacheprovider", "--rootdir=.", "bin/buildq/xcode/tests"]
+covers = ["bin/buildq/", "bin/swift-test-xcode"]
 
 [[check]]
 id     = "buildq-watchdog-tests-integration"
