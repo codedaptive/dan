@@ -4,7 +4,7 @@ import signal
 import time
 from pathlib import Path
 
-from buildq.repo_root import ROOT
+from buildq.queue_dir import queue_dir
 from buildq.watchdog.cancel_job import cancel_job
 from codeteam_pid_alive import pid_alive
 from buildq.watchdog.notify import notify
@@ -17,7 +17,7 @@ def sweep_queue(q=None):
     (zone-tool job cancel); of the same build running more than once in one tree, all but the newest are stopped.
     Test jobs are left alone: an identical one is joined at submit, and its record answers the next run. Returns the
     removal lines it logged; a cancel that fails is logged by cancel_job and its job is left queued."""
-    q = Path(q or os.environ.get("CODETEAM_QUEUE_DIR") or ROOT / "run" / "queue")
+    q = Path(q) if q else queue_dir()
     jobs = []
     for f in q.glob("*.json"):
         try:  # the build queue prunes finished jobs' files, so a listed file can be gone by now (D418)

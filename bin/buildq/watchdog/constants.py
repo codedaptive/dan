@@ -3,6 +3,7 @@ import re
 from pathlib import Path
 
 from buildq.repo_root import ROOT
+from codeteam_runner_jobs import LABEL_PREFIX
 
 TEAMS = ROOT / "teams"
 # Every team-<x> folder lives here: the same default as the deck's (v2/codeteam2/deck/collect/team_manifests.py).
@@ -37,5 +38,5 @@ SCCACHE_DIR = Path.home() / "Library" / "Caches" / "Mozilla.sccache"
 SCCACHE_CONFIG = Path.home() / "Library" / "Application Support" / "Mozilla.sccache" / "config"
 SNAPSHOT_DATE = re.compile(r"\d{4}-\d{2}-\d{2}-\d{6}")
 GENERATION = re.compile(r"v(\d+)\.(\d+)")
-LABEL = "com.bob.codeteam-watchdog"
+LABEL = f"{LABEL_PREFIX}.codeteam-watchdog"
 LAUNCH_AGENTS = Path.home() / "Library" / "LaunchAgents"

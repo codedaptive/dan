@@ -9,7 +9,7 @@
 # queues and record failed steps and exit status; the checker names failures, and the EXIT trap prints a summary.
 # Checks 31 and 32 start no runner: they load the runner as a module and call Runner.refresh_queued on a scratch
 # queue whose running job has an injected start time, so the estimate they check never depends on the clock.
-# Nothing here reads ~/devlop/codeteam: every runner process runs under env -i with CODETEAM_QUEUE_DIR set to its
+# Nothing here reads the live checkout's queue: every runner process runs under env -i with CODETEAM_QUEUE_DIR set to its
 # scratch queue, and the Runner of checks 31 and 32 is built on its own scratch queue.
 # The checks are CHECKS below, numbered 1-11, 14-17, 19, 20, 22-32, 36-46, 48-50, 52-55 and 57-64; each label says the input and the outcome.
 # The stub tmutil records its argv in $tmp/tm.log; check 63 reads that log. No check reaches the real Time Machine.

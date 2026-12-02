@@ -4,6 +4,30 @@ import time
 import pytest
 
 
+@pytest.mark.parametrize("home_value", ["queue", "config"])
+def test_main_expands_home_paths(buildq, tmp_path, monkeypatch, home_value):
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("CODETEAM_QUEUE_DIR", "~/q" if home_value == "queue" else str(tmp_path / "q"))
+    monkeypatch.setenv("CODETEAM_QUEUE_CONF", "~/c.toml" if home_value == "config" else str(tmp_path / "c.toml"))
+    (tmp_path / "c.toml").write_text("budget = 37\n")
+    (tmp_path / "load").write_text("0 0.0")
+    monkeypatch.setenv("CODETEAM_BUILDQ_LOAD_FILE", str(tmp_path / "load"))
+    assert buildq.main(["--once"]) == 0
+    q = tmp_path / "q"
+    assert q.is_dir()
+    assert q.stat().st_mode & 0o777 == 0o700
+    assert json.loads((tmp_path / "queue-runner.json").read_text())["budget"] == 37
+
+
+@pytest.mark.parametrize("value,contents,expected", [("~/load", "0 0.25", 0.25)], ids=["home"])
+def test_read_swap_expands_home(buildq, tmp_path, monkeypatch, value, contents, expected):
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("CODETEAM_BUILDQ_LOAD_FILE", value)
+    (tmp_path / "load").write_text(contents)
+    assert buildq.read_swap() == expected
+
+
 @pytest.mark.parametrize(
     ("second_key", "expected_states"),
     [

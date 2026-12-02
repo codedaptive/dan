@@ -1,11 +1,9 @@
-import os
 import time
-from pathlib import Path
 
 from codeteam_prune_reused import prune_reused_trees
 from codeteam_stale_target import sweep_stale_targets
 
-from buildq.repo_root import ROOT
+from buildq.queue_dir import queue_dir
 from buildq.watchdog.busy_land_clones import busy_land_clones
 from buildq.watchdog.check_teams import check_teams
 from buildq.watchdog.constants import DISK_IDLE_S
@@ -28,7 +26,7 @@ def check():
     and the prune make no free-space judgment and run every pass; the stale sweep gets the figure, or None, for its
     log line. Each part runs even when one before it fails, and the failure is logged when the log can be written: on
     a full disk the state file cannot be written, and the floor after it must still run (Orc-Moot #4108, D403)."""
-    q = Path(os.environ.get("CODETEAM_QUEUE_DIR") or ROOT / "run" / "queue")
+    q = queue_dir()
     have = _free()
     floors = (("disk_emergency", lambda: disk_emergency(free=lambda: have)),
               ("sweep_disk", lambda: sweep_disk(free=lambda: have)))

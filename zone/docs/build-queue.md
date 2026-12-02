@@ -162,16 +162,12 @@ run job keeps its exit code (SPEC-build-job-exit §1).
 
 ## Install (Bob, not run here)
 
-On this team the installed job is `com.bob.codeteam-jj-buildq`, at `~/Library/LaunchAgents/com.bob.codeteam-jj-buildq.plist`.
-It runs `/opt/homebrew/bin/python3` on `/Users/bob/devlop/team-codeteam-jj/design/codeteam-jj/bin/codeteam-buildq`
-with `--standby`, KeepAlive and no `CODETEAM_QUEUE_DIR`, so it serves that checkout's `run/queue`; standby waits for
-the runner lock.
-Bob installs or updates it using the instructions in `share/codeteam-buildq.plist`; updating a loaded job first
-unloads it, stopping the runner.
-
-The repo's `share/codeteam-buildq.plist` is the live checkout's job (label `com.bob.codeteam-buildq`); this team's installed job
-differs from it in label and paths. With `CODETEAM_BUILDQ_LAUNCH` unset and no plist that serves the queue, the
+`codeteam-buildq install` writes the runner's launchd job from this Mac's home and the checkout it runs from, and loads it. It first boots out the `com.bob.codeteam-buildq` job and removes its plist, through shared's `retire_old_label`; while launchd still has that job loaded it writes no plist, exits 1 and says so, so the running job and its plist stay as they were. Otherwise it creates `~/Library/LaunchAgents` and `<checkout>/run` if missing, writes `~/Library/LaunchAgents/<LABEL_PREFIX>.codeteam-buildq.plist` (`LABEL_PREFIX` of `share/codeteam_runner_jobs.py`, now `com.codeteam`) and loads it through shared's reinstall; when the reinstall gives a reason (the bootstrap fails, or the old job is found loaded again) it removes the new plist, prints the reason and exits 1. Nothing is kept in `share/`: the plist is generated at install, never copied.
+The job runs the interpreter that ran `install` (3.11+) on `<checkout>/bin/codeteam-buildq` with `--standby`, with KeepAlive, RunAtLoad, ProcessType Interactive and no `WorkingDirectory` and no `CODETEAM_QUEUE_DIR`, so it serves that checkout's `run/queue`; standby waits for the runner lock. `PATH` (`~/.cargo/bin:/opt/homebrew/bin:~/.local/bin:/usr/bin:/bin:/usr/sbin:/sbin`) and `HOME` are written from the machine home as absolute paths, and stdout and stderr go to `<checkout>/run/buildq.log`. Run it from the checkout the team runs from; installing again replaces the job, which stops the runner while the job reloads.
+The clients find the job by its ProgramArguments, not its label, so they serve under any label whose plist runs this checkout's `bin/codeteam-buildq` on the queue. With `CODETEAM_BUILDQ_LAUNCH` unset and no plist that serves the queue, the
 clients find no label and refuse without calling launchctl, their reason saying no installed launchd job serves the
 queue; with the plist there but not bootstrapped, launchctl answers 113 ("Could not find service") and the reason
 says the job is not loaded, naming `<agents>/<label>.plist`. Either way the build or test falls back to running locally.
 A waiter finding the runner dead attempts to start it again.
+
+The watchdog reads land, recheck and validate jobs under either prefix: the `com.codeteam` job decides whenever launchd answers for it, and the `com.bob` job is read only when it does not (or, for `runs_from`, when the `com.codeteam` plist does not read). `codeteam-watchdog install` first boots out the `com.bob` watchdog job and removes its plist whether or not that bootout succeeded. While launchd still has that job loaded, it writes no plist, exits non-zero and says why. Otherwise it creates `<checkout>/run` if missing, writes its plist and loads it through shared's reinstall; when the reinstall gives a reason (the bootstrap fails, or the old job is found loaded again) it removes the new plist and exits non-zero (a missing job or file is not an error).

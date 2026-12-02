@@ -1,7 +1,10 @@
 #!/opt/homebrew/bin/python3
 """codeteam-watchdog: outside every loop, so a dead or stuck loop is seen (problem 15: on 11-04 a loop hung 4 h at an
 ssh prompt and the patrol, which runs inside the loop, saw nothing). Run by launchd every 5 minutes
-(`codeteam-watchdog install`, which polls after bootout before reinstalling and exits non-zero on failure).
+(`codeteam-watchdog install`, which first retires the old-prefix job through shared, refusing with no plist written
+and a non-zero exit while that job stays loaded, then writes and loads its plist through shared's reinstall, and
+removes that plist and exits non-zero when the reinstall gives a reason: the bootstrap fails, or the old job is found
+loaded again).
 For each team that is up (team/v2/up, no team/v2/down, no team/HALTED): a loop heartbeat
 older than 10 minutes, or a landing queue, recheck or validation runner that launchd shows as not running, is told
 to Bob once per episode (a herdr notice); a runner that is down is also told to the team's orchestrator (a NOTE with

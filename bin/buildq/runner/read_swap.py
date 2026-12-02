@@ -11,7 +11,7 @@ def read_swap() -> float:
     path = os.environ.get("CODETEAM_BUILDQ_LOAD_FILE")
     if path:
         try:
-            words = Path(path).read_text().split()
+            words = Path(os.path.expanduser(path)).read_text().split()
             return float(words[1]) if len(words) > 1 else 0.0
         except (OSError, ValueError):
             pass

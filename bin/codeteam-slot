@@ -18,8 +18,10 @@ import contextlib, fcntl, json, os, secrets, subprocess, sys, time
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-# This checkout's share/ holds codeteam_pid_alive and codeteam_buildq_labels; put it first on sys.path.
-sys.path.insert(0, str(HERE.parent / "share"))
+# This checkout's share/ holds codeteam_pid_alive and codeteam_buildq_labels, and bin/ holds buildq.queue_dir, the one
+# reader of CODETEAM_QUEUE_DIR; put both first on sys.path.
+sys.path[:0] = [str(HERE), str(HERE.parent / "share")]
+from buildq.queue_dir import queue_dir
 from codeteam_buildq_labels import buildq_labels
 from codeteam_pid_alive import pid_alive
 # Jobs per build (Bob, 2026-11-02): a build is one tool call, and each tool defaults to one job per core (18), so four
@@ -121,10 +123,6 @@ def request_folder(top):
     return wo.name == "wo" and wo.parent.name.startswith("team-")
 
 
-def queue_dir():
-    return Path(os.environ.get("CODETEAM_QUEUE_DIR") or HERE.parent / "run" / "queue")
-
-
 @contextlib.contextmanager
 def queue_lock(q):
     """Q/.lock, held only for one read-modify-write of a job file, never across a wait or a build: the runner
@@ -209,7 +207,7 @@ def start_runner(q: Path, agents: "Path | None" = None) -> "str | None":
     CODETEAM_BUILDQ_LAUNCH, when set, is run instead of launchctl for any queue, including scratch queues.
     Return None if the command succeeds, or the reason it failed."""
     agents = agents or Path.home() / "Library" / "LaunchAgents"
-    launch = os.environ.get("CODETEAM_BUILDQ_LAUNCH")
+    launch = os.path.expanduser(os.environ.get("CODETEAM_BUILDQ_LAUNCH") or "") or None
     # .runner.lock lets at most one runner serve q, so the first label is safe; refusing would leave q with no runner.
     label = next(iter(buildq_labels(HERE.parent, q, agents)), None)
     if not label and not launch:
