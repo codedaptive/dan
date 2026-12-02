@@ -178,8 +178,9 @@ only by whole runs.
     they declare none at level `zone`.
   - A check file with an error does not mean "no zone check", nor does a problem ccjin reports for one. G4 fails.
   - For an owns zone, G4 learns it from the lane's `zone` ids: the zone has no zone check when the lane lists none.
-  - A status answer that has no checks list means `ccjin` could not start. G4 fails, and never records `no zone tests`
-    from it.
+  - G4 makes no `ccjin status` call to learn either. `ccjin` could not start when it is missing, or when
+    `ccjin run <ids>` exits other than 0 or 1. G4 then fails, and never records `no zone tests` from it. G7 and G9
+    keep their own status calls.
 - **Exit 4 is not a pass:** `ccjin` exit 4 means a selected check ran to its end and ran no test (SPEC-tensile :307,
   verdict `no tests` :288). G4 does not pass it, and exit 4 never proves (:245). A `--level` that selects no check is
   exit 2 (:302).
@@ -284,7 +285,8 @@ G4, G7 and G9 use it.
 ## 3. A batch made smaller at G7
 
 v5.5 §8 step 3 stands as that spec now gives it:
-- the failing squash goes back;
+- each squash the step traces the failure to goes back. A failure that names a missing item goes first to each
+  squash whose diff removed that name, whichever zone owns the file that failed;
 - integration returns to origin;
 - the rest of the batch is merged again;
 - "the rest lands through G8".
