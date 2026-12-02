@@ -45,10 +45,10 @@
     "level": "integration"
   },
   "code": {
-    "after": "488a15ed6502ba04cf53fa04570e6539702e64ec9e2c4cc72976d832d738593b",
-    "before": "488a15ed6502ba04cf53fa04570e6539702e64ec9e2c4cc72976d832d738593b",
+    "after": "60e69d4a9d4faeb7646f00d1ebe5a2b0b4b4144cc574e67d7fba07e9d33c1b04",
+    "before": "60e69d4a9d4faeb7646f00d1ebe5a2b0b4b4144cc574e67d7fba07e9d33c1b04",
     "clean": true,
-    "commit": "4bc187276ef4de3726218eb523b4d4c70ac4afa1",
+    "commit": "96cec3818e8b90080e1b82e786146a1f5f032a77",
     "cover": "declared",
     "files": {
       "bin/buildq/__init__.py": "c3bbf24b7cef13e35a9386c2d99bafedeba2bfe7bf3f647de17c12083adb0cb4",
@@ -58,6 +58,7 @@
       "bin/buildq/repo_root.py": "2dd6616762f52b90fb33b3564daa3d58b87dcc73eb66e21974d7faac7ef63bce",
       "bin/buildq/runner/__init__.py": "5a3ccf1f9d5f8c8b9672c9e70e0b16c1822b8cae837f94bd514bb88302133d81",
       "bin/buildq/runner/atomic_write.py": "d0f7d1ddc349c9f1e145c9a3cd5422f1367d75f5a8de1b25ccd133180bc3e525",
+      "bin/buildq/runner/ccjin_run.py": "4fc171cc2535b4889c2193db8753d66affdb9f849c8a590eeac91e2de59cee37",
       "bin/buildq/runner/config.py": "26d88311cdddd2af7a636ef09d09b164ef8813a75cc1729978a6d28c7bd59190",
       "bin/buildq/runner/constants.py": "9d519948c0e9cb5ebe7ab9f76699ca112f1d03e460a010af3ac10be02f285734",
       "bin/buildq/runner/guard.py": "cccfbff29af4d243b07ae3ff9876c3100ae12365ee00ca5a3792301c07ace2d3",
@@ -83,7 +84,7 @@
       "bin/buildq/runner/runner_hang.py": "109ede50edd48b7680393a84bdc6b0c489c0c8336099b330f4db9614c2124259",
       "bin/buildq/runner/runner_heartbeat.py": "9fdc59e9a2459f33958377ac399df23776d5b7398ea6dffe8b90cf6e03d3d977",
       "bin/buildq/runner/runner_hold_log.py": "f511a88570ed36b27e7271a93a1a3ef8111c44cd922d1c2f81666f0cb458d49b",
-      "bin/buildq/runner/runner_reconcile.py": "3537662d0eb8f8d1973f9ddde51bf50d3d1d56a6b275d5c3c6d1362d88690653",
+      "bin/buildq/runner/runner_reconcile.py": "de89e683c94179cdcff83380f17cfceb3f74b74bb9f009927e6e037a6640a31f",
       "bin/buildq/runner/runner_start.py": "9343fe03f5bf873ec7d8a3313f88af7f885605745cb2bafe6174f9f2f235a3c4",
       "bin/buildq/runner/serve.py": "b4d1007f5e4f37ed81f7f97edb29588a7a7922239f420de69ebd02660a6a2642",
       "bin/buildq/runner/swap_fraction.py": "48176505c2b33add75d5ccae7b1b8dd2b22bc9f9389a510736c46fe1cad9d0d7",
@@ -98,7 +99,7 @@
       "bin/buildq/runner/tests/test_buildq_hold_reason.py": "1863394238cd887d134c7d18824c51e530bc8acfd5e779ae23bd3d2789e1d234",
       "bin/buildq/runner/tests/test_buildq_idle_exit.py": "42e1c5bde2a70c55e253d405361d9acecf493eecc260bf75f578d6927c3c2fe2",
       "bin/buildq/runner/tests/test_buildq_install.py": "acb5f6a688bf7bc48ba9917e1573a1c4dade4afe7acb5249b2bab36001195aa5",
-      "bin/buildq/runner/tests/test_buildq_job_exit.py": "19ef63c060bac234c601b13010b60ccd6d61c28bc4063f28c3e05b9146019315",
+      "bin/buildq/runner/tests/test_buildq_job_exit.py": "e6efc1c941143ebb29fce66e48bfd894d54c62ad973df715e7f520b351013190",
       "bin/buildq/runner/tests/test_buildq_settled_env.py": "18566475adda13881583dfeac25f1375791a90dd1e7b70bc124d15e48adffb6d",
       "bin/buildq/runner/tests/test_buildq_team_slot.py": "f6c88cb0edda95385d3fa71c5a6e7f11c37f7d933d9bb2aee1527608353eb45b",
       "bin/buildq/runner/tests/test_slot_class.py": "4d0572016cd0250a238c7433d39b4a4177168542d850cb62b6eca3b5be4e8886",
@@ -1900,7 +1901,7 @@
       "teams/ccjin.toml": "daeaadb12b8d922051fa25603889318783e5b3a0ee497f908332b446aa9e5723",
       "teams/ccvcslib.toml": "f341de7d170479c2eeb1d776eeac7a0541013637f1aab0780408a86ce47fc96b",
       "teams/codegraph.toml": "a7cb76963791eaa5a3abae7e4b880c671d9b846048de4e362bd2e5f74e387e33",
-      "teams/codeteam-jj.toml": "486ec918c5b1d264b4afa457cc45422a061130b2a489e7c5a2f6deef970e0f6f",
+      "teams/codeteam-jj.toml": "1869aeaf2dd7f66407cb928592008e0d328c96028777219c9655eda6ff18c2b5",
       "teams/forge.toml": "0d2c51df2fe91ef776e5abbd06488385576e28e9a9231bdd1f9f40e95a55fe12",
       "teams/fulcrum.toml": "5626f97dda09e401165c2f91b00bc82a56080a48f27c9a5ee2bd2c0feb7e5d21",
       "teams/moot.toml": "87f964ff25bc9b3ab270428f59ff8fa96f4541973e54e7b64fc544b4a82e8fb3",
@@ -2932,10 +2933,10 @@
     ],
     "sealed": false
   },
-  "id": "3c2c06e847569ecf",
+  "id": "5fb3c364784977dc",
   "log": {
-    "chars": 8966,
-    "hash": "e36141e4b74cf3ab67389192af8bd7f3e9152eb38d1bad147fa2ebb6c6afc1e2"
+    "chars": 8990,
+    "hash": "624a01abdc9df5bfda449b0f312323131de891a964e926897c70163b6d356316"
   },
   "machine": "33874ca7ef37",
   "outcome": {
@@ -2945,7 +2946,7 @@
   },
   "platform": "macos-arm64",
   "selection": "all",
-  "signature": "0c5033b39d14afc02f2dda8b40e1cb23b90265d2ab572e3dbb2fd09a254bd001",
+  "signature": "653c6addde55d35ea5da7e944fae22d387b69890910d6a39bba00910752eb9ff",
   "tests": {
     "earlier_list": "e3b0c44298fc1c14",
     "failed": 0,
@@ -2957,10 +2958,10 @@
   },
   "time": {
     "build_seconds": null,
-    "cpu_seconds": 97.69,
+    "cpu_seconds": 124.13,
     "load": null,
-    "started_ms": 1796209490996,
-    "wall_seconds": 1465.757748084
+    "started_ms": 1796215873594,
+    "wall_seconds": 2473.572601417
   },
   "tools": {}
 }
