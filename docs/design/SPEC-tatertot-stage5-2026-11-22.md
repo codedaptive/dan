@@ -97,7 +97,8 @@ Land builds G4's selection (`g4-own-checks`).
 
 The form is a lane's, not a team's: one team can hold both. In a team with folder zones, a lane cut by folder paths
 over a shared path (mortar's `gitio`) is an owns zone. Its checks sit in the top `jin.toml`, and it is named by the
-ids its manifest lists, while the team's folder zones are named by path. A lane whose manifest entry lists
+ids its manifest lists, while the team's folder zones are named by the ids of their own checks (above), never by
+path. A lane whose manifest entry lists
 `jin_checks` is named by those ids, whatever its path, even a folder zone with a `jin.toml` of its own. Such an entry
 also has a `name` key, because the reader finds a lane by its `owns`, else by its name.
 - **An entry with `jin_checks` and no `name` is refused** (Orc-Codeteam-jj #23279, from Kong #23199 and zonetool
@@ -282,7 +283,7 @@ G4, G7 and G9 use it.
 
 ## 3. A batch made smaller at G7
 
-v5.5 §8 step 3 stands as Bob wrote it:
+v5.5 §8 step 3 stands as that spec now gives it:
 - the failing squash goes back;
 - integration returns to origin;
 - the rest of the batch is merged again;

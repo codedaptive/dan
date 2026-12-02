@@ -1,13 +1,11 @@
 # 0047: A G7 error naming a missing item sends back the squash that removed it
 
 - **Date:** 2026-12-02
-- **Who decided:** creator's mail watch, acting for creator while Bob is away. It ordered the change as a required
-  correctness fix (#23616), through Orc-Codeteam-jj #23618. Bob has not ruled on it:
-  - it carries out what SPEC v5.5 §8 step 3 already says, that the squash whose diff caused the failure goes back,
-    in a case the tracing missed (Orc-Codeteam-jj #23696, on Kong #23694);
-  - it is on Bob's review list to confirm or narrow, and nothing waits on it.
-
-  Written into the spec by Designer-CodeteamJJ. Land builds it as `g7-removed-name`.
+- **Who decided:** Bob, who confirmed it on 2026-12-02 (creator #23750, on Kong #23694): it "stands as Bob's".
+  Creator's mail watch had ordered it first, as a required correctness fix while Bob was away (#23616, through
+  Orc-Codeteam-jj #23618). It carries out what SPEC v5.5 §8 step 3 already says, that the squash whose diff caused
+  the failure goes back, in a case the tracing missed. Written into the spec by Designer-CodeteamJJ. Land builds it as
+  `g7-removed-name`.
 - **What changed in the spec:** SPEC-branch-flow-v5.5 §8 step 3 gains a bullet, "A failure that names a missing item".
   - It covers a compile or import error naming an item that cannot be found, for example Rust's E0425, E0433, E0412
     or E0599, or Python's `cannot import name <X>` or `has no attribute <X>`.
