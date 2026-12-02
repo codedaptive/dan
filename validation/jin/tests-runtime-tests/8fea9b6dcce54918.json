@@ -43,10 +43,10 @@
     "level": "unit"
   },
   "code": {
-    "after": "3c0317beba4b0455d054f89198c6844ccd7e628655dada71b0611b328816c8e0",
-    "before": "3c0317beba4b0455d054f89198c6844ccd7e628655dada71b0611b328816c8e0",
+    "after": "b867f9b46d1b2aecd31ce88a0cfe494b7bd63533d62bb84e368b08e6efa2f8e0",
+    "before": "b867f9b46d1b2aecd31ce88a0cfe494b7bd63533d62bb84e368b08e6efa2f8e0",
     "clean": false,
-    "commit": "95123d07de7e14db0691ec194b2c870b4bef19db",
+    "commit": "700fa54ac88a8a6a9b774a69703e270afaf86855",
     "cover": "declared",
     "files": {
       "bin/buildq/__init__.py": "c3bbf24b7cef13e35a9386c2d99bafedeba2bfe7bf3f647de17c12083adb0cb4",
@@ -1881,7 +1881,7 @@
       "teams/ccjin.toml": "daeaadb12b8d922051fa25603889318783e5b3a0ee497f908332b446aa9e5723",
       "teams/ccvcslib.toml": "f341de7d170479c2eeb1d776eeac7a0541013637f1aab0780408a86ce47fc96b",
       "teams/codegraph.toml": "a7cb76963791eaa5a3abae7e4b880c671d9b846048de4e362bd2e5f74e387e33",
-      "teams/codeteam-jj.toml": "710a538c41d53c7c2fc462f2847c95101b253eb68b1fb95d245f5c5c5c5dfa1e",
+      "teams/codeteam-jj.toml": "1869aeaf2dd7f66407cb928592008e0d328c96028777219c9655eda6ff18c2b5",
       "teams/forge.toml": "0d2c51df2fe91ef776e5abbd06488385576e28e9a9231bdd1f9f40e95a55fe12",
       "teams/fulcrum.toml": "5626f97dda09e401165c2f91b00bc82a56080a48f27c9a5ee2bd2c0feb7e5d21",
       "teams/moot.toml": "87f964ff25bc9b3ab270428f59ff8fa96f4541973e54e7b64fc544b4a82e8fb3",
@@ -2076,7 +2076,7 @@
     ],
     "sealed": false
   },
-  "id": "3ae48d9f811e21fd",
+  "id": "8fea9b6dcce54918",
   "log": {
     "chars": 2475,
     "hash": "6bd4e243651f1c6979f83f394f1e7d178d17ce2bc5c559d978e5cb4f6e33e3a8"
@@ -2089,9 +2089,9 @@
   },
   "platform": "macos-arm64",
   "selection": "all",
-  "signature": "86e57f683cd66d33c4a6d33c20df937fe7ce61e9f2ac53d85a8670d5221f09da",
+  "signature": "6fb417230d655aaa6301f444512531e35efd14517793bd7f6ab106498608b767",
   "tests": {
-    "earlier_list": null,
+    "earlier_list": "e3b0c44298fc1c14",
     "failed": 0,
     "failures": [],
     "list": "e3b0c44298fc1c14",
@@ -2101,10 +2101,10 @@
   },
   "time": {
     "build_seconds": null,
-    "cpu_seconds": 1.07,
+    "cpu_seconds": 1.26,
     "load": null,
-    "started_ms": 1796210660329,
-    "wall_seconds": 16.940657208
+    "started_ms": 1796218942832,
+    "wall_seconds": 18.834864083
   },
   "tools": {}
 }
