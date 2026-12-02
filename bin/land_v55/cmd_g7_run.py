@@ -15,10 +15,10 @@ def cmd_g7_run(team: Team, a: object) -> None:
     and its make zone-test-one submits to the build queue.
 
     On a team that runs ccjin now (runs_ccjin), the steps are worked out again before they run (g7_steps) and saved
-    in the record with its "g7_no_checks", so a landing that waited across the team's move to ccjin runs ccjin's steps,
-    not the zone-tool ones saved when it landed, and land-verdict commits G7's receipts. That read, rework and save
-    hold the landing lock, which land-verdict and land-change take to rewrite the same record; any other team runs
-    the saved steps and writes nothing.
+    in the record, with its "g7_no_checks" when the landing reaches paths, so a landing that waited across the team's
+    move to ccjin runs ccjin's steps, not the zone-tool ones saved when it landed, and land-verdict commits G7's
+    receipts. That read, rework and save hold the landing lock, which land-verdict and land-change take to rewrite
+    the same record; any other team runs the saved steps and writes nothing.
 
     No landing record: die "g7-run: no landing waits for a verdict". No steps: print "g7-run: no G7 steps wait" and
     exit 0. Otherwise the last line is "g7-run: <p> of <n> steps passed", and the exit is 0 when every step's outcome
