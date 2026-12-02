@@ -23,12 +23,12 @@ def _builds(ctx, teams, ps):
 
 def _queues(ctx):
     """Each folder of ctx.queue_dirs() that read_queue gives a row for (it holds a job or has a live runner), in
-    order, as {"label", **read_queue}. ctx.queue_conf (the caller's or $CODETEAM_QUEUE_CONF) configures the first
-    folder only; every other folder, and the first when no config is given, reads queue.toml in its own parent,
-    since each runner reads its own."""
+    order, as {"label", **read_queue}. ctx.queue_conf (the caller's or $CODETEAM_QUEUE_CONF, ~ expanded)
+    configures the first folder only; every other folder, and the first when no config is given, reads queue.toml
+    in its own parent, since each runner reads its own."""
     queues = []
     for i, (label, folder) in enumerate(ctx.queue_dirs()):
-        conf = Path(ctx.queue_conf) if i == 0 and ctx.queue_conf else folder.parent / "queue.toml"
+        conf = Path(ctx.queue_conf).expanduser() if i == 0 and ctx.queue_conf else folder.parent / "queue.toml"
         queue = read_queue(folder, conf, ctx.alive, ctx.now)
         if queue is not None:
             queues.append({"label": label, **queue})

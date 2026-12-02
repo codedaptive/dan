@@ -5,8 +5,10 @@ from pathlib import Path
 
 
 def _log(text):
-    """Append an error to the deck's log: $CODETEAM_DECK_LOG, else ~/Library/Logs/codeteam-deck.log."""
-    path = Path(os.environ.get("CODETEAM_DECK_LOG") or Path.home() / "Library" / "Logs" / "codeteam-deck.log")
+    """Append an error to the deck's log: $CODETEAM_DECK_LOG (a leading ~ is the user's home), else
+    ~/Library/Logs/codeteam-deck.log."""
+    path = Path(os.environ.get("CODETEAM_DECK_LOG")
+                or Path.home() / "Library" / "Logs" / "codeteam-deck.log").expanduser()
     try:
         path.parent.mkdir(parents=True, exist_ok=True)
         with path.open("a") as f:

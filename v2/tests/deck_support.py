@@ -2,12 +2,13 @@
 (jsonl, manifests, messages, queue jobs, the build queue's files), the fixture snapshots and session rows render and
 the page draw, the fake herdrs, the screen readers (rows, boxes, colours), the screen-table rows (case and its fixture
 tweaks) RenderCase checks, the collect() fixtures and the readers' base cases, the transcript records, the motion
-grid, landing collection scenarios and environment, the task-lists team and its fake codeteam2.lists, and the page
+grid, landing collection scenarios and environment, the home-neutral team and HOME fixture, the task-lists team and its fake codeteam2.lists, and the page
 helpers that run web/js under node. It holds no tests.
 Kept as one file well past the 150- and 300-line limits: it is the one setup file the small-files rule gives the
 deck tests' folder (work order Step 1.5).
 """
 import datetime as dt
+import importlib
 import json
 import math
 import os
@@ -22,6 +23,8 @@ from html.parser import HTMLParser
 from pathlib import Path
 from types import ModuleType, SimpleNamespace
 from unittest.mock import Mock, patch
+
+import pytest
 
 from codeteam2.herdr import Herdr
 
@@ -1346,3 +1349,73 @@ def rows_of(markup):
 
 def panel(markup, name):
     return next((el for el in Elements(markup).found if el["attrs"].get("data-panel") == name), None)
+
+# The home-neutral fixtures: team tessa under a home folder, with every folder collect() reads holding something
+# the snapshot shows and the manifest naming its repo and worktree_root with ~, and the `home` pytest fixture that
+# makes HOME a tmp folder. test_deck_home_expansion and integration/test_deck_home_neutral use them.
+# Where each folder sits under home: the ~/<rel> path a test passes for it.
+# metrics_dir is collect's default folder, so a test that gives neither it nor $CLAUDE_METRICS_DIR reads it too.
+REL = {"teams_dir": "teams", "projects_dir": "projects", "metrics_dir": "devlop/ddfactory/control/gauntlet/statusline",
+       "queue_dir": "run/queue", "state_dir": "state", "tasks_dir": "tasks", "queue_conf": "conf.toml"}
+MILESTONES = [{"id": "2", "subject": "Plan", "status": "completed"}]
+SAVINGS = [{"team": "other", "total": 15, "tools": {"ts": 15}}]
+
+
+@pytest.fixture
+def home(tmp_path, monkeypatch):
+    """HOME is tmp_path (so Path.home() is), with none of the deck's path variables set and the free-space probe
+    answering 100 GiB."""
+    monkeypatch.setenv("HOME", str(tmp_path))
+    for key in ("CODETEAM_QUEUE_DIR", "CODETEAM_QUEUE_CONF", "CLAUDE_METRICS_DIR", "CODETEAM_DECK_LOG"):
+        monkeypatch.delenv(key, raising=False)
+    # The package's name _free_gb is the function it imports, so the module is fetched by its full name.
+    monkeypatch.setattr(importlib.import_module("codeteam2.deck.collect._free_gb"), "disk_free_gib",
+                        lambda *a, **k: 100.0)
+    return tmp_path
+
+
+def home_fixture(home):
+    """The folders collect() reads, as absolute paths under home (a dict of collect's keyword arguments)."""
+    dirs, _, repo = orc_team(home)
+    (dirs["teams_dir"] / "tessa.toml").write_text(
+        'product = "tessa"\nrepo = "~/repo-tessa"\nbase = "main"\nrepo_name = "tessa"\n'
+        'worktree_root = "~/team-tessa"\n[v2]\nstatus_lists = true\n')
+    transcript = dirs["projects_dir"] / "-tessa" / "sid-orc.jsonl"
+    write_jsonl(transcript, [{"type": "user", "timestamp": iso(NOW - 700), "message": {"content": "hi"}}])
+    os.utime(transcript, (NOW - 689, NOW - 689))
+    metrics = home / REL["metrics_dir"]
+    metrics.mkdir(parents=True)
+    write_jsonl(metrics / "repo-tessa.jsonl", [{
+        "ts": iso(NOW - 60), "session_id": "sid-orc", "cwd": str(repo),
+        "raw": {"session_id": "sid-orc", "context_window": {"used_percentage": 42.0, "context_window_size": 1000000},
+                "cost": {"total_cost_usd": 3.2}, "model": {"id": "claude-opus"}}}])
+    put_job(dirs["queue_dir"], "t1", job("t1", submitted=NOW - 60))
+    (home / REL["queue_conf"]).write_text("[classes.full]\nceiling = 9\n")
+    (home / "tasks" / "tessa-milestones").mkdir(parents=True)
+    (home / "tasks" / "tessa-milestones" / "2.json").write_text(
+        '{"id":"2", "subject":"Plan", "status":"completed"}')
+    (home / "state" / "tessera").mkdir(parents=True)
+    write_jsonl(home / "state" / "tessera" / "savings.jsonl", [{
+        "session": "Coord-a", "time": dt.datetime.fromtimestamp(NOW - 60, dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "folder": "/elsewhere", "output_tokens": 10,
+        "baseline_tokens": 25}])
+    return {key: home / rel for key, rel in REL.items()}
+
+
+def seen(snap):
+    """What the snapshot shows from each folder home_fixture fills, keyed by the folder's collect argument."""
+    team = snap["teams"][0] if snap["teams"] else {}
+    orc = next((s for s in team.get("sessions", []) if s["key"] == "orc"), {})
+    queues = snap["builds"]["queues"]
+    return {"teams_dir": [t["name"] for t in snap["teams"]],
+            "projects_dir": orc.get("transcript_mtime"),
+            "metrics_dir": (orc.get("cost") or {}).get("session_usd"),
+            "queue_dir": [tickets(queue_class(q, "full")["queued"]) for q in queues],
+            "queue_conf": [queue_class(q, "full")["ceiling"] for q in queues],
+            "tasks_dir": team.get("milestones"),
+            "state_dir": snap.get("savings", [{}])[0].get("teams")}
+
+
+# What seen() gives when every folder was read: written out from home_fixture's contents.
+SEEN = {"teams_dir": ["tessa"], "projects_dir": NOW - 689, "metrics_dir": 3.2, "queue_dir": [["t1"]],
+        "queue_conf": [9], "tasks_dir": MILESTONES, "state_dir": SAVINGS}
