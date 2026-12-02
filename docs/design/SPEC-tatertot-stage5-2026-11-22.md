@@ -106,8 +106,8 @@ never every kit", holds on 0.4.0 through the checks' covers. On 0.3.0 it gives w
 an unrun integration test is worse than an extra one.
 
 ccjin's first release has no `--reach`, `--reach-ok` or `--only` (map note Q). They wait on Tessera, in Tensile's
-milestone 4. `--reach` runs only the tests Tessera names, so no gate uses it until Tessera's answers are proven
-complete: "Ting guides investigation; it does not decide which tests run until its answers are proven complete" (Bob,
+milestone 4. `--reach` runs only the tests Tessera (Code Chi Ting, tool `ts`) names, so no gate uses it until
+Tessera's answers are proven complete: "Ting guides investigation; it does not decide which tests run until its answers are proven complete" (Bob,
 2026-12-02, creator #23385). After that, it may be used only at the integration level. Unit and zone checks are proven
 only by whole runs.
 
