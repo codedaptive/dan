@@ -408,7 +408,8 @@ Under `[land] history = "mr"` these functions start no jj:
   `ValueError`.
 - `write_config(path, *, user_name, user_email, base_bookmark, auto_track=()) -> bool`: writes the team's jj
   config at `path`, the text `config_text` returns for the same arguments: `[user]` with `name` and `email`;
-  `[snapshot]` with `auto-update-stale = true`, and `auto-track`, always written: `all() ~ root-glob:".test-record*"`
+  `[snapshot]` with `auto-update-stale = true`, `max-new-file-size = "16MiB"` (jj's 1 MiB default refused 1.3 MiB ccjin
+  receipts), and `auto-track`, always written: `all() ~ root-glob:".test-record*"`
   when `auto_track` is empty, otherwise `(glob:"<glob>" | ...) ~ root-glob:".test-record*"`; auto-track never starts tracking
   zone-tool's `.test-record*` files at the workspace root (one in a subfolder is not excluded), and one it already
   tracks stays tracked: `codeteam-land join` untracks those, taking them out of the request change before it joins
