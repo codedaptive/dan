@@ -95,7 +95,8 @@ def cmd_test_one(args):
     Every pytest command carries --durations=0 --durations-min=0 --rootdir=. (DURATIONS): its record gives seconds per
     file, and its nodeids are repo-relative.
     Exit 1 if any leg failed otherwise, else 6 when such a file leg ran no test (make turns it into 2; zone-tool
-    test records FAIL, exit 1, reason "ran no test"), else 0. The paths, the children's command and environment, and
+    test records FAIL, exit 1, reason "ran no test"), else 0; exit 5 is the whole_set_refused refusal above.
+    The paths, the children's command and environment, and
     the run and its report are share/codeteam_dir_paths.py, codeteam_child_command.py and codeteam_run_planned.py (D526).
     The children run with their own TMPDIR, a fresh folder under the caller's (the system's when the caller's names
     no existing folder), removed when the run ends, so side-by-side runs never share pytest's basetemp. Only here, not

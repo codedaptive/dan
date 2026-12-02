@@ -8,6 +8,7 @@ import subprocess
 from zone_tool.code_hash import code_hash
 from zone_tool.jin_team import jin_team
 from zone_tool.lane_jin_checks import lane_jin_checks
+from zone_tool.nameless_lane import nameless_lane
 from zone_tool.record_current import record_current
 from zone_tool.snapshot import snapshot
 from zone_tool.top import top
@@ -25,10 +26,15 @@ def cmd_test_status(args):
     On a ccjin team (jin_team): `ccjin status <args>` (ZONE_CCJIN, else ccjin on PATH), its plain answer passed
     through to stdout; its exit 0 and 1 are kept, any other is 2. With no args on a lane listing jin_checks
     (lane_jin_checks), the args are every id it lists: unit, zone, integration, then validation, each once; a lane
-    listing no id exits 2 with one line saying so, since a bare `ccjin status` would select every check."""
+    listing no id exits 2 with one line saying so, since a bare `ccjin status` would select every check. With no
+    args on a nameless lane (nameless_lane: a jin_checks table but no name), it exits 2 without calling ccjin;
+    lane_jin_checks's stderr line naming the lane's owns is the one line of output. A session with no lane entry runs
+    a bare `ccjin status`. A ccjin that cannot start (OSError) exits 2 with one line naming ccjin and the error."""
     root = top()
     if jin_team(os.environ):
         found = lane_jin_checks(os.environ)
+        if not args and found is None and nameless_lane(os.environ):
+            return 2
         if not args and found:
             name, checks = found
             levels = ("unit", "zone", "integration", "validation")
@@ -36,7 +42,11 @@ def cmd_test_status(args):
             if not args:
                 print(f"ccjin: lane {name} lists no checks (jin_checks)", flush=True)
                 return 2
-        rc = subprocess.run([os.environ.get("ZONE_CCJIN", "").strip() or "ccjin", "status", *args], cwd=root).returncode
+        try:
+            rc = subprocess.run([os.environ.get("ZONE_CCJIN", "").strip() or "ccjin", "status", *args], cwd=root).returncode
+        except OSError as err:
+            print(f"ccjin could not start: {err}", flush=True)
+            return 2
         return rc if rc in (0, 1) else 2
     recs = sorted(root.glob(".test-record*.json"), key=lambda p: p.stat().st_mtime, reverse=True)
     if not recs:

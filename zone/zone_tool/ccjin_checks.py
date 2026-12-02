@@ -20,7 +20,8 @@ def ccjin_test(root: Path, target: str, group: str, call: Callable[[Path, list[s
       level, in full and in listed order;
     - otherwise (any other folder, or a file) the folder form, `--level <level> <target>`.
     An owns lane that lists no checks for the level prints one line naming `jin_checks.<level>` and gives rc 2, with
-    no ccjin call. `status --level <level> <words>` selects the checks: a check file's problems print and give rc 2.
+    no ccjin call; so does a nameless lane (nameless_lane) with target its zone or the repo root, its one line the
+    stderr line of lane_jin_checks. `status --level <level> <words>` selects the checks: a check file's problems print and give rc 2.
     With no check selected, `status <words>` asks for one at any level: none (ccjin selects a check by the folder of
     its jin.toml, and target holds none at or under it) prints one line saying so and gives rc 2; some prints
     `test-one: <target>: no tests` and gives rc 0, since no check at a level is nothing to run. Then, each `run`
