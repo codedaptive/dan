@@ -106,8 +106,10 @@ never every kit", holds on 0.4.0 through the checks' covers. On 0.3.0 it gives w
 an unrun integration test is worse than an extra one.
 
 ccjin's first release has no `--reach`, `--reach-ok` or `--only` (map note Q). They wait on Tessera, in Tensile's
-milestone 4. When `--reach` comes, it may be used only at the integration level. Unit and zone checks are proven only
-by whole runs.
+milestone 4. `--reach` runs only the tests Tessera names, so no gate uses it until Tessera's answers are proven
+complete: "Ting guides investigation; it does not decide which tests run until its answers are proven complete" (Bob,
+2026-12-02, creator #23385). After that, it may be used only at the integration level. Unit and zone checks are proven
+only by whole runs.
 
 ## 2. Each gate
 
@@ -270,7 +272,7 @@ There is no second G7.
 3. The script never calls `ccjin run` on a check that no stored whole-run receipt answers. That would be a second G7.
 4. Every check left unproven is named at G8, and G9 runs it.
 
-**When `--reach` comes,** a reach receipt still never answers a `ccjin run` (Tensile §13). It reaches the smaller tree
+**Once a gate uses `--reach`** (section 1), a reach receipt still never answers a `ccjin run` (Tensile §13). It reaches the smaller tree
 only through a Tensile operation that writes it without running anything. Until there is one, its check is unproven
 at G8 and runs at G9.
 
@@ -448,8 +450,9 @@ Designer-CodeteamJJ, 2026-11-22. Each decision fills a gap the objective and Ten
    - Not chosen: a publish of their own. It adds a publish with no code in it.
    - Not chosen: keeping them on the host. They would be lost to every other clone.
 4. **Integration checks are picked by cover of the batch's changed files** (2026-12-01, Orc-Codeteam-jj #23250). On
-   ccjin 0.3.0, which cannot select by file, every integration check runs. When `--reach` comes, it may be used only
-   at the integration level. Unit and zone checks are proven by whole runs.
+   ccjin 0.3.0, which cannot select by file, every integration check runs. `--reach` is used only as section 1 says:
+   not until Tessera's answers are proven complete, and then only at the integration level. Unit and zone checks are
+   proven by whole runs.
    - Not chosen: picking them zone by zone from v5.5's reach, as first written. A check declared in the top
      `jin.toml` belongs to no zone's path, so it was never picked.
 5. **A smaller batch carries nothing until Tensile's write-back is built.** After that, it carries the whole-run

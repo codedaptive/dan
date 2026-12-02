@@ -29,7 +29,7 @@ def patrol_team(tmp_path):
     (tree / "work.txt").write_text("work\n")
     subprocess.run(["git", "-C", str(tree), "add", "work.txt"], check=True)
     subprocess.run(["git", "-C", str(tree), "-c", "user.name=Test", "-c", "user.email=test@example.invalid",
-                    "commit", "-qm", "work"], check=True)
+                    "-c", "maintenance.auto=false", "commit", "-qm", "work"], check=True)
     wo = root / "land" / "wo"
     wo.mkdir(parents=True)
     for name in ("A", "B"):

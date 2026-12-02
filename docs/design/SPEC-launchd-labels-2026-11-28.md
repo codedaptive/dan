@@ -31,11 +31,12 @@ old prefix to the new one.
 
 ## 3. Installing a job
 1. An install that loads a job under `com.codeteam.` first boots out the same job under `com.bob.`, then removes its
-   plist from the folder that job's plist is installed in, then loads the new one. This way no team runs two copies of
+   plists from the folder that job's plist is installed in, then loads the new one. This way no team runs two copies of
    a runner. The folder depends on the job:
    - the herdr server: `~/.local/state/codeteam2/launchd`;
    - every other job: `~/Library/LaunchAgents`.
-2. The old plist is removed whether or not the bootout worked. A failed bootout is checked once with
+2. The old plists are removed whether or not the bootout worked: every plist in that folder whose `Label` is the old
+   label, whatever its file name, and the file named after the old label. A failed bootout is checked once with
    `launchctl print`, and the old job counts as not loaded only when print finds none. When it is still loaded, the
    new job is not installed and the install says so, so no team runs two copies. The herdr server's old job is also
    printed before its bootout (SPEC-gortex-additions-2026-11-28 item 3, point 6). A bootout that then fails takes
