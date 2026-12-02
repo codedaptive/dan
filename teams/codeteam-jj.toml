@@ -157,6 +157,7 @@ owns = [
         "zone/tests/integration/test_land_v55_join_after_squash.py"
         ]
 deps = ["shared", "buildq", "runtime", "zonetool"]
+jin_checks = { unit = ["tests-unit"], zone = ["zone-tests-integration"] }
 job = "Landing: bin/codeteam-land and bin/land_v55 (v5.4 and v5.5 stages: queue, check, land, promote; findings, results and validation records; every jj seat command), and their tests."
 
 # bin/land_v55/session is bin/codeteam's (since 11-11, 7 of its 9 commits came with bin/codeteam; the other two,
@@ -261,6 +262,7 @@ owns = [
         "tests/run.sh"
         ]
 deps = ["shared", "land", "zonetool", "hooks", "loop", "buildq"]
+jin_checks = { unit = ["tests-unit", "tests-runtime", "tests-runtime-tests-unit", "zone-tests"], zone = ["tests-runtime-zone", "tests-runtime-integration", "tests-runtime-tests-integration", "tests-run-sh"] }
 # The line reaches make (zone.mk, $ expands) and plain sh (Stage 2): printenv in backticks reads the same in both (Coord-runtime #7829).
 # The group is CODETEAM_TEST_GROUP, else GROUP, else unit, an empty or blank value counting as unset, as zone-tool's test_group() (zone/zone_tool/run_group.py) reads it; a unit run skips tests/run.sh (slow#18).
 test = '"`printenv CODETEAM_HOME`/bin/zone-tool" test-one tests/runtime && if [ "`(printenv CODETEAM_TEST_GROUP; printenv GROUP; echo unit) | tr -d " \t" | grep -m 1 .`" != unit ]; then bash tests/run.sh; fi'
@@ -284,6 +286,7 @@ owns = [
         "zone/tests/zone-tool-*"
         ]
 deps = ["shared", "runtime", "buildq", "land", "hooks"]
+jin_checks = { unit = ["zone-tool-tests-unit", "zone-tests"], zone = ["zone-tool-tests-integration", "zone-tests-integration"] }
 job = "Zone tool: bin/zone-tool (test runs and their records), zone/zone.mk and its targets, the type-check bin/py-syntax-check, the zone docs, and their tests."
 
 [[lanes]]
@@ -311,6 +314,7 @@ owns = [
         "zone/tests/slot-*"
         ]
 deps = ["shared", "runtime", "land", "zonetool"]
+jin_checks = { unit = ["buildq-runner-tests", "buildq-slot-tests", "buildq-xcode-tests", "buildq-watchdog-tests", "zone-tests"], zone = ["buildq-runner-tests-integration", "buildq-slot-tests-integration", "buildq-watchdog-tests-integration", "zone-tests-integration"] }
 job = "Build queue: codeteam-buildq and codeteam-slot, the throttle, the swift, cargo and xcodebuild wrappers, swift-test-xcode, sccache-wt, codeteam-watchdog and the queue's launchd job, and their tests."
 
 [[lanes]]
@@ -382,6 +386,7 @@ owns = [
         "v2/tests/test_team_merge_*"
         ]
 deps = ["deck", "runtime", "land", "buildq", "zonetool", "hooks", "shared"]
+jin_checks = { unit = ["v2-tests"], zone = ["v2-tests-zone", "v2-tests-integration"] }
 job = "Loop: codeteam2, the herdr loop (scheduler, store, delivery, patrol, backup) except its deck, its plugin, smoke runs, tools and team files, and their tests; v2/DECISIONS.md and v2/RESULTS.md."
 
 [[lanes]]
@@ -408,6 +413,7 @@ owns = [
         "v2/tests/test_teams_chips.py"
         ]
 deps = ["loop", "runtime", "buildq"]
+jin_checks = { unit = ["v2-tests"], zone = ["v2-tests-zone", "v2-tests-integration"] }
 job = "Deck: v2/codeteam2/deck, the loop's status deck (collect, panels, web view), and its tests and goldens."
 
 [[lanes]]
@@ -439,6 +445,7 @@ owns = [
         "zone/tests/zone-guard-*"
         ]
 deps = ["shared", "buildq", "runtime", "land", "zonetool", "loop"]
+jin_checks = { unit = ["tests-unit", "tests-runtime", "tests-runtime-tests", "zone-tests"], zone = ["tests-runtime-zone", "tests-runtime-integration", "tests-runtime-tests-zone", "zone-tests-zone", "zone-tests-integration"], integration = ["tests-integration"] }
 job = "Hooks: share/claude-hooks, the session hooks (zone-guard, harness-guard, codegraph-first, agent-effort and the rest), and their tests."
 
 [[lanes]]
@@ -550,6 +557,7 @@ owns = [
         "zone/tests/integration/conftest.py"
         ]
 deps = ["land", "buildq", "zonetool", "runtime"]
+jin_checks = { unit = ["tests-unit", "zone-tests"], zone = ["zone-tests-integration"] }
 job = "Shared: the share/ modules outside the hooks (the walls rule lane_walls, the jj library and wrapper, and the codeteam_* and lane_* helpers the landing tool, zone-tool and the build queue import), and their tests."
 
 # Assistants.
@@ -607,7 +615,7 @@ CODETEAM_KINDS_BY_NAME = "1"   # the runner picks one kind by name; Stage 2 take
 
 # Branch flow v5 (Bob, 2026-11-06; docs/design/SPEC-branch-flow-v5.md). Not enabled yet: `enabled = true` switches
 # the team from push-up to codeteam-land, after `codeteam-land ... migrate`. Stage 6 validation runs in a clone on
-# this Mac (`validate-run`), the default tier (spec v5.2).
+# this Mac (`validate-run`), [land.validate] below (spec v5.2).
 [land]
 enabled = true   # switched on at the v5 move-over, 2026-11-08
 check = "/Users/bob/devlop/team-codeteam-jj/design/codeteam-jj/bin/py-syntax-check"
@@ -623,9 +631,20 @@ rit_selector = "rit_"
 # (230c1f1f, 2026-11-25). root_files (land's answer to #16164, workcrews/land/ledger/reports/v55-switch-answer-16164.md):
 # tao.toml (the rule file, renamed from temperare.toml at the tao switch S1, Orc-Temperare #19617) is the one root
 # file under no zone and not orchestrator-owned, read by tool-check from every folder;
-# .gitignore keeps build output out of jj snapshots, as aimodel, bench, codegraph, forge, fulcrum and moot list it.
+# .gitignore keeps build output out of jj snapshots, as aimodel, bench, codegraph, forge, fulcrum and moot list it;
+# jin.toml and validation/ (ccjin's checks need them in every folder) and .gitattributes (its line keeps receipts out
+# of diffs), as the other ccjin teams list them (creator #23475).
 v55 = true
-root_files = ["tao.toml", ".gitignore"]
+root_files = ["tao.toml", ".gitignore", "jin.toml", "validation", ".gitattributes"]
+
+# Branch flow v5.5 G9 on a ccjin team (SPEC-tatertot-stage5 G9; creator #23475): the validation clone runs ccjin at
+# the validation level; the landing tool adds the checks ccjin proven calls unproven or disputed, in the
+# team's land/validate clone.
+[land.validate]
+local = true
+path = "~/devlop/team-codeteam-jj/land/validate"
+suite = "ccjin run --level validation"
+toolchain = ["python3 --version", "ccjin --version"]
 
 # Contract files (spec v5 §4; v5.1 §5): a change to one also runs its consumer zones' tests. From Designer-Codeteam #1952; D257.
 [land.contracts]
