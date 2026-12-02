@@ -9,6 +9,7 @@ import codeteam_hang
 from codeteam_pid_alive import pid_alive
 
 from buildq.exit_fields import exit_fields
+from buildq.runner.ccjin_run import ccjin_run
 from buildq.runner.config import Config
 from buildq.runner.constants import ANSWERED, LINE_BYTES, SINGLE_WAIT
 from buildq.runner.ps_command import ps_command
@@ -17,6 +18,8 @@ from buildq.runner.record_mtime import record_mtime
 
 NEVER_STARTED = "the job never started"
 ADOPTED = "the runner adopted the job after a restart and could not collect its exit"
+CCJIN_NO_VERDICT = ("ccjin gave no pass or fail verdict (exit 2: a check-file or lane problem; 5: refused before any "
+                    "run)")
 SLOT_GONE = ("the codeteam-slot process ended without recording the tool's exit (killed by SIGKILL, or its pid was "
              "reused)")
 
@@ -85,16 +88,22 @@ class RunnerReconcile:
     def finish_run(self, job: dict, rc: int | None) -> None:
         """A run job's process is over (rc is its exit code when the runner started it, None when it adopted it).
         Done needs a record this run wrote: one newer than `record_mtime`, whose result and exit are the job's and
-        which the history learns from. A process that left no fresh record is broken, whatever its exit code. The one
-        exception is a job `zone-test` answered from an existing record (it is older, or restamped): done with that
-        record's result, flagged `answered`, and no history line, since nothing ran. A job stopped by the hang
-        backstop is broken with its hung reason, even if a record exists. A broken job keeps its process's exit; a done
-        job takes the record's exit, or its process's when the record has none. A process killed by a signal records
-        minus the signal number and `killed by <SIGNAME>`; an adopted job whose exit nothing recorded, exit "unknown"
-        with the reason why."""
+        which the history learns from. A process that left no fresh record is broken, whatever its exit code. The
+        exceptions are a ccjin job (last sentence) and a job `zone-test` answered from an existing record (it is older,
+        or restamped): done with that record's result, flagged `answered`, and no history line, since nothing ran. A
+        job stopped by the hang backstop is broken with its hung reason, even if a record exists. A broken job keeps
+        its process's exit; a done job takes the record's exit, or its process's when the record has none. A process
+        killed by a signal records minus the signal number and `killed by <SIGNAME>`; an adopted job whose exit nothing
+        recorded, exit "unknown" with the reason why. A ccjin job (ccjin_run) settles by its process's exit, with no
+        record read and no history line: exit 0 is done PASS, exit 1 done FAIL, and any other exit, a signal or an
+        adopted job is broken, since ccjin gave no verdict."""
         ran = exit_fields(rc, ADOPTED)
         if job.get("stopped") is not None:
             return self.settle(job, "broken", reason=job["reason"], **ran)
+        if ccjin_run(job):
+            if rc in (0, 1):
+                return self.settle(job, "done", result=("PASS", "FAIL")[rc], **ran)
+            return self.settle(job, "broken", reason=CCJIN_NO_VERDICT, **ran)
         record = read_json(Path(job["record"])) if job.get("record") else None
         recorded = isinstance(record, dict) and record.get("exit") is not None
         ended = exit_fields(record["exit"], ADOPTED) if recorded else ran

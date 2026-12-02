@@ -1,8 +1,8 @@
 #!/bin/bash
 # Two wrapper folders on PATH: with a real cargo behind them, it runs once and exits 7;
 # without one, the wrapper exits nonzero with the no-real-cargo message, not a loop.
-# cargo --version is ungated: codeteam-slot exits in PATH search or execs the tool before queue code,
-# so it needs no tmutil stub or runner.
+# cargo --version is ungated: codeteam-slot imports its buildq package (linked beside each copy), then exits in
+# PATH search or execs the tool before any queue code runs, so it needs no tmutil stub or runner.
 set -u
 here="$(cd "$(dirname "$0")/../.." && pwd)"
 tmp="$(mktemp -d)"
@@ -13,6 +13,7 @@ cp "$here/share/codeteam_pid_alive.py" "$here/share/codeteam_buildq_labels.py" "
 for dir in A B; do
   cp "$here/bin/cargo" "$here/bin/swift" "$here/bin/xcodebuild" "$here/bin/codeteam-slot" "$tmp/$dir/"
   chmod +x "$tmp/$dir/"{cargo,swift,xcodebuild,codeteam-slot}
+  ln -s "$here/bin/buildq" "$tmp/$dir/buildq"
 done
 printf '#!/bin/sh\necho run >> "%s"\nexit 7\n' "$tmp/count" > "$tmp/R/cargo"
 chmod +x "$tmp/R/cargo"

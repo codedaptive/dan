@@ -59,8 +59,8 @@ prints the bytes freed per folder and in total.
   warmed (its `codeteam-warm.lock` is flock-held) is skipped until the warm ends.
 - **Restart.** The runner settles every job from the files alone: its own children by `Popen.poll`, adopted ones by pid and
   the record's mtime. A run job (its own child or an adopted one) whose process is gone without a fresh record, newer
-  than `record_mtime`, is `broken` ("process gone without a fresh record"), whatever its exit code; none runs twice. The
-  exception to the fresh-record rule is a job `zone-test` answered from an existing record (decision 159 in v2/DECISIONS.md): `done`, `answered: true`.
+  than `record_mtime`, is `broken` ("process gone without a fresh record"), whatever its exit code; none runs twice. A ccjin run job (its env's `CODETEAM_MANIFEST` names a manifest whose `[land] root_files` lists `jin.toml`) writes no test record, so the fresh-record rule does not apply to it: it settles by its process's exit (see "How a job ended"). The
+  other exception to the fresh-record rule is a job `zone-test` answered from an existing record (decision 159 in v2/DECISIONS.md): `done`, `answered: true`.
   A run job stopped by the runner's hang backstop settles `broken` with its `hung:` reason when its process is gone.
 - **Hang backstop.** The runner judges a run job using the shared `CODETEAM_HANG_WINDOW` and `CODETEAM_HANG_CPU_PCT`
   settings from the job's submitted `env` only, the environment handed to the child; the runner's own environment
@@ -158,7 +158,7 @@ run jobs.
 `"unknown"` when nothing could collect it (the job never started; the runner adopted a run job after a restart; a slot
 job's `codeteam-slot` was gone without recording). `exit_reason` says `killed by SIG<NAME>` for a signal on a runner or codeteam-slot job (a zone-tool fallback job killed by a signal records the negative exit only, no reason), why for
 `"unknown"`, and is null for a plain exit code. `reason` keeps its own meaning (why broken, fallback, hung). A broken
-run job keeps its exit code (SPEC-build-job-exit §1).
+run job keeps its exit code (SPEC-build-job-exit §1). A ccjin run job is settled by its process's exit alone: no record is read and no history line is written. Exit 0 is `done` with result `PASS`, exit 1 is `done` with result `FAIL`. Any other exit, a kill by signal, or a job the runner adopted after a restart is `broken`, with the reason "ccjin gave no pass or fail verdict (exit 2: a check-file or lane problem; 5: refused before any run)", and keeps its `exit` and `exit_reason` as above. A ccjin job stopped by the hang backstop is `broken` with its `hung:` reason, as for any run job.
 
 ## Install (Bob, not run here)
 

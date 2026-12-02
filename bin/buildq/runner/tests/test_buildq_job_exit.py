@@ -7,24 +7,44 @@ from buildq.runner import runner_reconcile
 
 
 @pytest.mark.parametrize(
-    "kind, child_exit, record, settled, state, exit_code, exit_reason",
-    [
+    "kind, child_exit, record, settled, state, exit_code, exit_reason, manifest, result, reason, stopped",
+    [pytest.param(*row.values, None, None, None, None, id=row.id) for row in [
         pytest.param("run", 0, {"result": "PASS", "exit": 0}, False, "done", 0, None, id="child-pass"),
         pytest.param("run", 3, {"result": "FAIL", "exit": 3}, False, "done", 3, None, id="child-fail"),
         pytest.param("run", -9, None, False, "broken", -9, "killed by SIGKILL", id="child-signal"),
         pytest.param("run", 2, None, False, "broken", 2, None, id="child-no-record"),
         pytest.param("run", None, None, False, "broken", "unknown", "adopted", id="adopted-no-record"),
         pytest.param("slot", None, None, True, "done", 0, None, id="slot-already-settled"),
+    ]] + [
+        pytest.param("run", 0, None, False, "done", 0, None, ["jin.toml"], "PASS", None, None, id="ccjin-pass"),
+        pytest.param("run", 1, None, False, "done", 1, None, ["jin.toml"], "FAIL", None, None, id="ccjin-fail"),
+        pytest.param("run", 2, None, False, "broken", 2, None, ["jin.toml"], None,
+                     runner_reconcile.CCJIN_NO_VERDICT, None, id="ccjin-no-verdict"),
+        pytest.param("run", -9, None, False, "broken", -9, "killed by SIGKILL", ["jin.toml"], None,
+                     runner_reconcile.CCJIN_NO_VERDICT, None, id="ccjin-signal"),
+        pytest.param("run", None, None, False, "broken", "unknown", "adopted", ["jin.toml"], None,
+                     runner_reconcile.CCJIN_NO_VERDICT, None, id="ccjin-adopted"),
+        pytest.param("run", 0, None, False, "broken", 0, None, ["jin.toml"], None,
+                     "hung: silent idle run", 20, id="ccjin-hung"),
+        pytest.param("run", 0, None, False, "broken", 0, None, ["other.toml"], None, None, None,
+                     id="manifest-without-jin"),
+        pytest.param("run", 0, None, False, "broken", 0, None, None, None, None, None, id="non-ccjin"),
     ],
 )
 def test_reconcile_job_exit(buildq, monkeypatch, tmp_path, kind, child_exit, record, settled,
-                            state, exit_code, exit_reason):
+                            state, exit_code, exit_reason, manifest, result, reason, stopped):
     q = tmp_path / "queue"
     q.mkdir()
     record_path = tmp_path / "record.json"
     job = {"ticket": "T", "kind": kind, "class": "dev", "state": "running", "key": "one zone/tests",
            "command": ["swift", "test"], "submitted": 0, "started": 0, "tool": "swift",
            "env": {}, "pid": 999999, "record": str(record_path), "exit": None, "exit_reason": None}
+    if manifest is not None:
+        manifest_path = tmp_path / "team.toml"
+        manifest_path.write_text(f"[land]\nroot_files = {json.dumps(manifest)}\n")
+        job["env"] = {"CODETEAM_MANIFEST": str(manifest_path)}
+    if stopped is not None:
+        job.update(stopped=stopped, reason=reason)
     (q / "T.json").write_text(json.dumps(job))
     if record is not None:
         record_path.write_text(json.dumps(record))
@@ -42,6 +62,10 @@ def test_reconcile_job_exit(buildq, monkeypatch, tmp_path, kind, child_exit, rec
 
     saved = runner.queue.read("T")
     assert (saved["state"], saved["exit"]) == (state, exit_code)
+    if result is not None:
+        assert saved["result"] == result
+    if reason is not None:
+        assert saved["reason"] == reason
     if exit_reason == "adopted":
         assert "adopted" in saved["exit_reason"]
     else:
