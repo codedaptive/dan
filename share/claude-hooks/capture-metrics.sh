@@ -4,7 +4,7 @@
 #
 # Claude Code pipes a JSON payload to the statusline script on stdin after
 # every turn: model, context_window, cost, rate limits. We append it to a
-# per-session JSONL so gauntlet arms carry cost and token data without any
+# JSONL named after the working folder's basename so gauntlet arms carry cost and token data without any
 # manual step, then print one line for the terminal.
 #
 # Known upstream bug (anthropics/claude-code#13783): context_window carries
@@ -17,11 +17,7 @@
 
 set -uo pipefail
 
-INPUT=$(cat)
-LOG_DIR="${CLAUDE_METRICS_DIR:-/Users/bob/devlop/ddfactory/control/gauntlet/statusline}"
-mkdir -p "$LOG_DIR" 2>/dev/null || true
-
-printf '%s' "$INPUT" | python3 -c '
+printf '%s' "$(cat)" | python3 -c '
 import json, sys, os, datetime
 raw = sys.stdin.read()
 try:
@@ -51,8 +47,8 @@ rec = {
     "total_cost_usd": usd,
     "raw": d,
 }
-log_dir = os.environ.get("CLAUDE_METRICS_DIR",
-                         "/Users/bob/devlop/ddfactory/control/gauntlet/statusline")
+log_dir = os.path.expanduser(os.environ.get("CLAUDE_METRICS_DIR",
+                                            "~/devlop/ddfactory/control/gauntlet/statusline"))
 try:
     os.makedirs(log_dir, exist_ok=True)
     stream = os.path.basename(cwd)

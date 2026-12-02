@@ -21,7 +21,7 @@ _BACKPORTER = "Backporter"
 def main():
     d = json.load(sys.stdin)
     if os.environ.get("CODETEAM_PROVENANCE_DEBUG"):
-        open(os.environ["CODETEAM_PROVENANCE_DEBUG"], "a").write(json.dumps({k: v for k, v in d.items() if k not in ("tool_input", "tool_response")}) + "\n")
+        open(os.path.expanduser(os.environ["CODETEAM_PROVENANCE_DEBUG"]), "a").write(json.dumps({k: v for k, v in d.items() if k not in ("tool_input", "tool_response")}) + "\n")
     ev, tool = d.get("hook_event_name"), d.get("tool_name")
     inp = d.get("tool_input") or {}; cwd = d.get("cwd") or os.getcwd()
     agent = d.get("agent_type") or ""

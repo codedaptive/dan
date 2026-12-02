@@ -1,4 +1,7 @@
-"""The zone guard's settings, read once per process at import from the environment, HOME and this file's place."""
+"""The zone guard's settings, read once per process at import from the environment, HOME and this file's place.
+
+The folder and file paths read from the environment (CODETEAM_SWT, CODETEAM_HOME, CODETEAM_BIN) are expanded with
+expanduser, so a `~/...` value resolves under the session's HOME."""
 import os
 import sys
 from pathlib import Path
@@ -12,11 +15,11 @@ if _SHARE not in sys.path:
 
 HOME = Path.home()
 ZONE = os.environ.get("CODETEAM_ZONE", "").strip().strip("/")
-SWT = os.environ.get("CODETEAM_SWT", "")
+SWT = os.path.expanduser(os.environ.get("CODETEAM_SWT", ""))
 LANE = os.environ.get("CODETEAM_SESSION", "")
-CT_HOME = Path(os.environ.get("CODETEAM_HOME", str(HOME / "devlop" / "codeteam")))
+CT_HOME = Path(os.environ.get("CODETEAM_HOME", str(HOME / "devlop" / "codeteam"))).expanduser()
 # The codeteam command hooks call (say, compact-now): v1, or codeteam2 for a team on herdr (2026-10-24).
-CT_BIN = os.environ.get("CODETEAM_BIN") or str(CT_HOME / "bin" / "codeteam")
+CT_BIN = os.path.expanduser(os.environ.get("CODETEAM_BIN") or str(CT_HOME / "bin" / "codeteam"))
 LOG = HOME / ".claude" / "audit" / "hook-events.log"
 LANE_DIR = Path(SWT).parent if SWT else None
 # Where a lane parks its moot memory pairs while moot does not answer, to file them when it does.
