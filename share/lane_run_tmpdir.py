@@ -19,10 +19,11 @@ from collections.abc import Iterator, Mapping
 def lane_run_tmpdir(environ: Mapping[str, str]) -> Iterator[dict[str, str]]:
     """Yield a copy of environ whose TMPDIR is a fresh folder; remove the folder on leaving, error or not.
 
-    The folder is made under environ's TMPDIR when that names an existing directory, else under
+    The folder is made under environ's TMPDIR (read with ~ expanded) when that names an existing directory,
+    else under
     tempfile.gettempdir(). environ itself is never changed.
     """
-    caller = environ.get("TMPDIR", "")
+    caller = os.path.expanduser(environ.get("TMPDIR", ""))
     folder = tempfile.mkdtemp(prefix="zt-", dir=caller if caller and os.path.isdir(caller) else tempfile.gettempdir())
     try:
         yield {**environ, "TMPDIR": folder}

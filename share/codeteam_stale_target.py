@@ -45,8 +45,10 @@ def sweep_stale_targets(manifests, q, queued_trees, runs_from, have_gb: float | 
     checkout's tool (runs_from) has its builds read from that checkout's queue too. Prints and returns one line per
     folder removed. have_gb is the caller's free-space figure, printed rounded in each line as "<n> GB free"; None
     means the free space is unknown, and the sweep runs the same. When q is not a folder it removes nothing and reads
-    no manifest: with no queue to read it cannot tell a tree with a build queued or running from an idle one."""
-    if not Path(q).is_dir():
+    no manifest: with no queue to read it cannot tell a tree with a build queued or running from an idle one. q is
+    read with ~ expanded."""
+    q = Path(q).expanduser()
+    if not q.is_dir():
         return []
     now = time.time() if now is None else now
     stamp = time.localtime(now)

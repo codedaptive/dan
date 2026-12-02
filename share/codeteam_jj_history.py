@@ -7,7 +7,7 @@ def codeteam_jj_history(environ) -> str:
     """Return the CODETEAM_MANIFEST team's `[land] history`, "jj" or "mr"; "jj" when the variable is unset or empty
     (no team context) or the key is absent. A manifest that cannot be read or parsed raises codeteam_jj_manifest's
     JjError; any other value, or a `land` that is not a table, raises JjError naming it: it is refused, not guessed."""
-    path = environ.get("CODETEAM_MANIFEST")
+    path = host.codeteam_manifest_path(environ)
     if not path:
         return "jj"
     land = host.codeteam_jj_manifest(path).get("land", {})

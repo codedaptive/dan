@@ -1,12 +1,12 @@
 """The one rule for "what may this lane edit" (REQUEST #834, ruling R-3).
 
 zone-guard.py asks it before every edit. `codeteam push-up` asks it too (walls_refusals in
-bin/codeteam, cli lane), by path import (`share/lane_walls.py`), before a push
+bin/land_v55/session/doors/, cli lane), by path import (`share/lane_walls.py`), before a push
 goes up (ruling R-3), so the hook and the push give one answer.
 Pure stdlib. Importing it reads no environment and none of the lane's facts files (team.json, the
 zone-docs mapping, the manifest); it loads its own sibling pieces by path. The caller passes the lane's
 facts (lane, zone, owns, team.json's lanes, the zone-docs mapping, the manifest's
-orchestrator_owns) as arguments, or builds them with load_walls(), which reads the two JSON
+orchestrator_owns and lane_shared) as arguments, or builds them with load_walls(), which reads the two JSON
 files and the manifest TOML it is pointed at, only when called.
 
 Paths are repo-relative, as git records them (`V2/x` is not inside `v2`). Case is never

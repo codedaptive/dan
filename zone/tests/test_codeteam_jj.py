@@ -788,11 +788,24 @@ def test_publish_refused_when_base_moved_during_move(jj, tmp_path):
     assert all("push" not in event[1] for event in fake.events)
 
 
+MOVED_ROW = 'commit_id ++ " " ++ change_id ++ " " ++ ' + STATUS
+MARKERS = 'root-glob:"**/.jjconflict-*" | root-glob:"**/.jjconflict-*/**"'
+COMMIT_CHANGE = 'commit_id ++ " " ++ change_id ++ "\\n"'
+# _move_zone reads origin's commit once per zone (PIN) and moves that zone onto that commit.
+ORIGIN = "5eed0a1c5eed"
+PIN = log("main", COMMITS)
+
+
 def move_reads(zone):
-    return (log(f"roots(main..({zone} | @)):: & working_copies() ~ @", COMMITS),
-            ("rebase", "-s", f"roots(main..({zone} | @))", "-o", "main"),
-            ("log", "--no-graph", "--reversed", "-r", f"main..({zone} | @)", "-T", 'if(conflict, change_id ++ "\\n")'),
-            log(f"main..{zone}", COMMITS))
+    # The calls of a clean move after PIN (and a squash's place read): the blocking read, the refusal's set read, the
+    # three reads kept for a restore, the rebase, the settle and the forward check.
+    work = f"{ORIGIN}..({zone} | @)"
+    return (log(f"roots({work}):: & working_copies() ~ @", COMMITS),
+            log(f"roots({work})::", MOVED_ROW),
+            log(zone, COMMITS), log("@", COMMITS), log(f"roots({work})::", COMMIT_CHANGE),
+            ("rebase", "-s", f"roots({work})", "-o", ORIGIN),
+            ("log", "--no-graph", "--reversed", "-r", work, "-T", 'if(conflict, change_id ++ "\\n")'),
+            log(f"{ORIGIN}..{zone}", COMMITS))
 
 
 @pytest.mark.parametrize("case", ["no-record", "published", "pending", "unchanged"])
@@ -802,11 +815,12 @@ def test_move_zones_squash_states(jj, tmp_path, case):
         (tmp_path / ".jj" / "codeteam-squash-zone%2Fa").write_text("zvkzwmto\n")
     folder = tmp_path / "zone"
     events = []
-    read_squash = log("present(zvkzwmto) ~ ::main", 'commit_id ++ " " ++ ' + STATUS)
+    read_squash = log(f"present(zvkzwmto) ~ ::{ORIGIN}", 'commit_id ++ " " ++ ' + STATUS)
     fake = FakeRunner(events=events, responses={
-        log("main..zone/a", COMMITS): (0, "" if case == "no-record" else "63066422\n", ""),
+        PIN: (0, f"{ORIGIN}\n", ""),
+        log(f"{ORIGIN}..zone/a", COMMITS): (0, "" if case == "no-record" else "63066422\n", ""),
         read_squash: (0, "" if case == "published" else "63066422 clean\n", ""),
-        place_read("zvkzwmto", "main"): (0, "c0ffee published\n" if case == "published" else "c0ffee behind\n", ""),
+        place_read("zvkzwmto", ORIGIN): (0, "c0ffee published\n" if case == "published" else "c0ffee behind\n", ""),
     })
     approved = {"zone/a": "f61cd845"} if case == "unchanged" else {}
     result = jj.move_zones(tmp_path, "main", {"zone/a": folder}, **opts(tmp_path, fake, approved=approved,
@@ -816,8 +830,8 @@ def test_move_zones_squash_states(jj, tmp_path, case):
     if state:
         commit_record = tmp_path / ".jj" / "codeteam-commit-zone%2Fa"
         assert commit_record.exists() and commit_record.read_text() == "zvkzwmto 63066422\n"
-    calls = [*([place_read("zvkzwmto", "main")] if case != "no-record" else []), *move_reads("zone/a"),
-             ("bookmark", "move", "zone/a", "--to", "main") if case == "no-record" else read_squash,
+    calls = [PIN, *([place_read("zvkzwmto", ORIGIN)] if case != "no-record" else []), *move_reads("zone/a"),
+             ("bookmark", "move", "zone/a", "--to", ORIGIN) if case == "no-record" else read_squash,
              *([("interdiff", "--from", "f61cd845", "--to", "zvkzwmto")] if case == "unchanged" else [])]
     assert events == [jj_event(tmp_path, "--version"), *steps(folder, zit(tmp_path, "zone%2Fa"), "enter", *calls, "exit")]
 
@@ -832,8 +846,8 @@ def test_move_zones_later_requests_failure_continues(jj, tmp_path, closed_option
     events = []
     folders = {f"zone/{name}": tmp_path / name for name in "abcd"}
     reads = {zone: move_reads(zone) for zone in folders}
-    fake = FakeRunner(events=events, fail_command=list(reads["zone/c"][1]),
-                      responses={reads["zone/b"][0]: (0, "5b9ac35cdb51\n", "")})
+    fake = FakeRunner(events=events, fail_command=list(reads["zone/c"][5]),
+                      responses={PIN: (0, f"{ORIGIN}\n", ""), reads["zone/b"][0]: (0, "5b9ac35cdb51\n", "")})
     result = jj.move_zones(tmp_path, "main", folders, **opts(tmp_path, fake, try_lock=fake_lock(
         events, {"codeteam-zit-zone%2Fa.lock"})), **closed_options)
     assert list(result) == ["zone/a", "zone/b", "zone/c", "zone/d"]
@@ -843,30 +857,92 @@ def test_move_zones_later_requests_failure_continues(jj, tmp_path, closed_option
 
     def zone_steps(zone, *calls):
         return steps(folders[zone], zit(tmp_path, zone.replace("/", "%2F")), "enter", *calls, "exit")
-    assert events == [jj_event(tmp_path, "--version"), *zone_steps("zone/a"), *zone_steps("zone/b", reads["zone/b"][0]),
-                      *zone_steps("zone/c", *reads["zone/c"][:2]),
-                      *zone_steps("zone/d", *reads["zone/d"], ("bookmark", "move", "zone/d", "--to", "main"))]
+    assert events == [jj_event(tmp_path, "--version"), *zone_steps("zone/a"),
+                      *zone_steps("zone/b", PIN, reads["zone/b"][0]), *zone_steps("zone/c", PIN, *reads["zone/c"][:6]),
+                      *zone_steps("zone/d", PIN, *reads["zone/d"], ("bookmark", "move", "zone/d", "--to", ORIGIN))]
 
 
 def test_move_zones_union_resolved_and_non_union_left_conflicted(jj, tmp_path):
+    # The zone's commits are clean as they are, so they are tried on origin as copies: the union path resolves there,
+    # what is left refuses the move keyed by the zone's own commits, and the copies are abandoned with no rebase run.
     (tmp_path / ".jj").mkdir()
     folder = tmp_path / "b"
     events = []
-    roots, rebase, conflicted, work = move_reads("zone/b")
-    remaining = ("log", "--no-graph", "--reversed", "-r", "main..(zone/b | @)", "-T", 'if(conflict, commit_id ++ "\\n")')
+    roots, moved = move_reads("zone/b")[:2]
+    originals = ("aaaa1111aaaa1111", "bbbb2222bbbb2222")
+    copies = "zvkzwmto | kzwprvzr"
+    duplicate = ("duplicate", "-r", f"roots({ORIGIN}..(zone/b | @))::", "-o", ORIGIN,
+                 "--config", 'templates.commit_summary="change_id ++ \\" \\" ++ commit_id"')
+    conflicted = ("log", "--no-graph", "--reversed", "-r", copies, "-T", 'if(conflict, change_id ++ "\\n")')
+    remaining = ("log", "--no-graph", "--reversed", "-r", copies, "-T", 'if(conflict, commit_id ++ "\\n")')
     attributes = ("check-attr", "-z", "merge", "--", "DECISIONS.md", "shared.txt")
+
+    def markers(commit):
+        return jj_event(tmp_path, "--ignore-working-copy", "file", "list", "-r", commit, MARKERS)
     fake = FakeRunner(events=events, responses={
+        PIN: (0, f"{ORIGIN}\n", ""),
+        moved: (0, f"{originals[1]} rlpmtnvo clean\n{originals[0]} qkxxzzon clean\n", ""),
+        duplicate: (0, "", "Duplicated aaaa1111aaaa as zvkzwmto 0c0c0c0c\nDuplicated bbbb2222bbbb as kzwprvzr 0d0d0d0d\n"),
         conflicted: (0, "zvkzwmto\nkzwprvzr\n", ""),
         log("zvkzwmto", STATUS): (0, "conflicted\n", ""), log("kzwprvzr", STATUS): (0, "clean\n", ""),
         ("resolve", "--list", "-r", "zvkzwmto"): (0, "DECISIONS.md    2-sided conflict\nshared.txt    2-sided conflict\n", ""),
         attributes: (0, "DECISIONS.md\0merge\0union\0shared.txt\0merge\0unspecified\0", ""),
         remaining: (0, "c11dcf3b\n", ""), ("resolve", "--list", "-r", "c11dcf3b"): (0, "shared.txt    2-sided conflict\n", ""),
-        work: (0, "c11dcf3b\n", ""),
+        log(copies, MOVED_ROW): (0, "c22d0e0f kzwprvzr clean\nc11dcf3b zvkzwmto conflicted\n", ""),
+        tuple(markers("c22d0e0f")[1][3:]): (0, "docs/.jjconflict-base-0/a.md\ndocs/.jjconflict-base-0/b.md\n", ""),
     })
     assert jj.move_zones(tmp_path, "main", {"zone/b": folder}, **opts(tmp_path, fake, try_lock=fake_lock(events))) == \
-        {"zone/b": jj.ZoneMove("moved", {"c11dcf3b": ("shared.txt",)}, None, None, None)}
+        {"zone/b": jj.ZoneMove("conflicted", {"aaaa1111aaaa1111": ("shared.txt",),
+                                              "bbbb2222bbbb2222": ("docs/.jjconflict-base-0",)}, None, None, None)}
     assert events == [jj_event(tmp_path, "--version"), *steps(
-        folder, zit(tmp_path, "zone%2Fb"), "enter", roots, rebase, conflicted, log("zvkzwmto", STATUS),
+        folder, zit(tmp_path, "zone%2Fb"), "enter", PIN, roots, moved, markers(originals[0]), markers(originals[1]),
+        duplicate, conflicted, log("zvkzwmto", STATUS),
         ("resolve", "--list", "-r", "zvkzwmto"), git_event(tmp_path, *attributes),
         ("resolve", "-r", "zvkzwmto", "--tool", "union", "DECISIONS.md"), log("kzwprvzr", STATUS), remaining,
-        ("resolve", "--list", "-r", "c11dcf3b"), work, "exit")]
+        ("resolve", "--list", "-r", "c11dcf3b"), log(copies, MOVED_ROW), ("resolve", "--list", "-r", "c11dcf3b"),
+        markers("c11dcf3b"), markers("c22d0e0f"), ("abandon", copies), "exit")]
+
+
+def test_move_zones_restores_zone_when_rebase_settles_conflicted(jj, tmp_path):
+    # The trial on the pinned origin is clean but the rebase still settles conflicted: the zone bookmark and working
+    # copy go back to their commits, the rewritten ones are abandoned, and the move is refused keyed by the originals.
+    (tmp_path / ".jj").mkdir()
+    folder = tmp_path / "b"
+    events = []
+    work, moved = f"{ORIGIN}..(zone/b | @)", f"roots({ORIGIN}..(zone/b | @))::"
+    zone_commit, at_commit = "aaaa1111aaaa1111", "bbbb2222bbbb2222"
+    copies = "zvkzwmto | kzwprvzr"
+    duplicate = ("duplicate", "-r", moved, "-o", ORIGIN,
+                 "--config", 'templates.commit_summary="change_id ++ \\" \\" ++ commit_id"')
+    copy_conflicts = ("log", "--no-graph", "--reversed", "-r", copies, "-T", 'if(conflict, change_id ++ "\\n")')
+    conflicted = ("log", "--no-graph", "--reversed", "-r", work, "-T", 'if(conflict, change_id ++ "\\n")')
+    remaining = ("log", "--no-graph", "--reversed", "-r", work, "-T", 'if(conflict, commit_id ++ "\\n")')
+    attributes = ("check-attr", "-z", "merge", "--", "src/a.py")
+
+    def markers(commit):
+        return jj_event(tmp_path, "--ignore-working-copy", "file", "list", "-r", commit, MARKERS)
+    fake = FakeRunner(events=events, responses={
+        PIN: (0, f"{ORIGIN}\n", ""),
+        log(moved, MOVED_ROW): (0, f"{at_commit} rlpmtnvo clean\n{zone_commit} qkxxzzon clean\n", ""),
+        duplicate: (0, "", "Duplicated aaaa1111aaaa as zvkzwmto 0c0c0c0c\nDuplicated bbbb2222bbbb as kzwprvzr 0d0d0d0d\n"),
+        log(copies, MOVED_ROW): (0, "0d0d0d0d kzwprvzr clean\n0c0c0c0c zvkzwmto clean\n", ""),
+        log("zone/b", COMMITS): (0, f"{zone_commit}\n", ""), log("@", COMMITS): (0, f"{at_commit}\n", ""),
+        log(moved, COMMIT_CHANGE): [(0, f"{at_commit} rlpmtnvo\n{zone_commit} qkxxzzon\n", ""),
+                                    (0, "eeee2222 rlpmtnvo\ndddd1111 qkxxzzon\n", "")],
+        conflicted: (0, "qkxxzzon\n", ""), log("qkxxzzon", STATUS): (0, "conflicted\n", ""),
+        ("resolve", "--list", "-r", "qkxxzzon"): (0, "src/a.py    2-sided conflict\n", ""),
+        attributes: (0, "src/a.py\0merge\0unspecified\0", ""),
+        remaining: (0, "dddd1111\n", ""), ("resolve", "--list", "-r", "dddd1111"): (0, "src/a.py    2-sided conflict\n", ""),
+    })
+    assert jj.move_zones(tmp_path, "main", {"zone/b": folder}, **opts(tmp_path, fake, try_lock=fake_lock(events))) == \
+        {"zone/b": jj.ZoneMove("conflicted", {zone_commit: ("src/a.py",)}, None, None, None)}
+    assert events == [jj_event(tmp_path, "--version"), *steps(
+        folder, zit(tmp_path, "zone%2Fb"), "enter", PIN, log(f"{moved} & working_copies() ~ @", COMMITS),
+        log(moved, MOVED_ROW), markers(zone_commit), markers(at_commit), duplicate, copy_conflicts,
+        log(copies, MOVED_ROW), markers("0c0c0c0c"), markers("0d0d0d0d"), ("abandon", copies),
+        log("zone/b", COMMITS), log("@", COMMITS), log(moved, COMMIT_CHANGE),
+        ("rebase", "-s", f"roots({work})", "-o", ORIGIN), conflicted, log("qkxxzzon", STATUS),
+        ("resolve", "--list", "-r", "qkxxzzon"), git_event(tmp_path, *attributes), remaining,
+        ("resolve", "--list", "-r", "dddd1111"), log(moved, COMMIT_CHANGE),
+        ("bookmark", "set", "zone/b", "-r", zone_commit, "--allow-backwards"), ("edit", at_commit),
+        ("abandon", "eeee2222 | dddd1111"), "exit")]

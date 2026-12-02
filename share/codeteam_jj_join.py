@@ -10,8 +10,9 @@ request's own. It rebases the rest onto the zone with `rebase -s` and returns "m
 source form joins a landing set member (SPEC v5.5 §17 step 3): its tree sits on a merge with its partner zones, so
 `request..zone` can be empty and `rebase -b` would carry the partners' commits onto the zone too. It always rebases the
 request's commits from `source` on that the zone does not hold, with `rebase -s`, and never moves the bookmark; the
-caller moves it once G1 passes on the merge of the zone's new tip with its partners' newest commits that follows the
-rebase. Under history "mr" only the default form exists: the source form raises JjError."""
+caller moves it once G1 passes on the merge of the zone's new tip with each partner's side (its open set-member
+folder's last commit, else the partner zone's newest) that follows the rebase. Under history "mr" only the default
+form exists: the source form raises JjError."""
 
 host: object  # a live view of share/codeteam_jj.py's namespace, set before this file runs by codeteam_jj_load_with_host on codeteam_jj's behalf
 

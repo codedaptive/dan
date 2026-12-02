@@ -32,8 +32,9 @@ JJ = "/opt/homebrew/bin/jj"
 # commits, diffs, branches, worktrees, sparse list and file lists that mr has no verb to read.
 GIT = "/opt/homebrew/bin/git"
 MIN_VERSION = (0, 47, 1)
-# The installed Mortar; its --json answers are what codeteam_mr reads.
-MR = "/Users/bob/.local/bin/mr"
+# The installed Mortar; its --json answers are what codeteam_mr reads. With no absolute home (HOME relative, or no home
+# found for the user) the bare name is looked up on PATH: a relative path would run whatever sits under the current folder.
+MR = _mr if os.path.isabs(_mr := os.path.expanduser("~/.local/bin/mr")) else "mr"
 MR_MIN_VERSION = (0, 3, 0)
 # mr's --actor on the verbs codeteam runs for the team; a request's own verbs (need, join, save, status) carry none.
 ACTOR = "codeteam-land"
@@ -107,7 +108,8 @@ def _take(file_name, names):
 # subprocess ...) reaches the moved code.
 # Listed in load order: a class, and a function annotated with one, loads after the names it uses as it is made.
 for _stem, _names in (
-        ("manifest", "codeteam_jj_manifest"), ("history", "codeteam_jj_history"),
+        ("manifest_path", "codeteam_manifest_path"), ("manifest", "codeteam_jj_manifest"),
+        ("history", "codeteam_jj_history"),
         ("folders_open", "FoldersOpen"), ("sparse_list", "sparse_list"), ("file_list", "file_list"),
         ("fix_diff", "fix_diff"),
         ("current_commit", "current_commit"), ("fix_folder", "fix_folder"), ("run", "_run"), ("jj", "_jj"),
@@ -130,7 +132,8 @@ for _stem, _names in (
         ("conflict_lines", "_conflict_lines"), ("union_paths", "union_paths"), ("union_step", "_union_step"),
         ("state", "_state"), ("landing", "Landing"), ("land", "_settle_merge land"),
         ("reset_integration", "reset_integration"), ("publish_refused", "PublishRefused"), ("publish", "publish"),
-        ("zone_move", "ZoneMove"), ("move_zones", "_settle_moved _squash_after_move _move_zone move_zones"),
+        ("zone_move", "ZoneMove"), ("move_refusal", "_move_refusal"),
+        ("restore_zone", "_COMMIT_CHANGE _restore_zone"), ("move_zones", "_settle_moved _squash_after_move _move_zone move_zones"),
         ("mr_move_zones", "_mr_move_zones"),
         ("config_text", "_toml_string _revset_string config_text"), ("write_config", "write_config")):
     _take(f"codeteam_jj_{_stem}.py", _names)

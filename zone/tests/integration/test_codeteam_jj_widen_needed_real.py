@@ -24,12 +24,16 @@ pytestmark = [
     pytest.param("changed", True, id="widened-then-own-file-changed"),
     pytest.param("edited", True, id="widened-then-own-file-edited"),
     pytest.param("manifest-changed", True, id="widened-then-manifest-changed"),
+    pytest.param("home-manifest-changed", True, id="home-manifest-widened-then-changed"),
     pytest.param("failed", True, id="widen-exits-nonzero"),
 ])
 def test_widen_needed_real_jj(jj_sandbox, monkeypatch, state, expected):
     manifest = jj_sandbox / "team.toml"
     manifest.write_text('[land]\nhistory = "jj"\n')
-    monkeypatch.setenv("CODETEAM_MANIFEST", str(manifest))
+    # A ~ manifest is read from HOME: its digest is taken, so a change after the widen is seen.
+    monkeypatch.setenv("HOME", str(jj_sandbox))
+    named = "~/team.toml" if state.startswith("home-") else str(manifest)
+    monkeypatch.setenv("CODETEAM_MANIFEST", named)
     tree = jj_sandbox / "wo" / "shared" / "request-42"
     tree.mkdir(parents=True)
     if state != "plain":
@@ -48,7 +52,7 @@ def test_widen_needed_real_jj(jj_sandbox, monkeypatch, state, expected):
         record.write_text(json.dumps({"bookmark": "zone/shared"}))
 
     widen_record = tree / ".jj" / "codeteam-widen.json"
-    if state in ("widened", "changed", "edited", "manifest-changed", "failed"):
+    if state in ("widened", "changed", "edited", "manifest-changed", "home-manifest-changed", "failed"):
         calls = []
 
         def run(argv, **kwargs):
@@ -57,7 +61,7 @@ def test_widen_needed_real_jj(jj_sandbox, monkeypatch, state, expected):
                 return SimpleNamespace(returncode=1, stdout="", stderr="")
             return SimpleNamespace(returncode=1 if state == "failed" else 0, stdout="", stderr="")
 
-        codeteam_jj_widen_request.jj_widen_request(tree, {"CODETEAM_MANIFEST": str(manifest)}, run=run)
+        codeteam_jj_widen_request.jj_widen_request(tree, {"CODETEAM_MANIFEST": named}, run=run)
         assert calls == [
             [str(Path(codeteam_jj_widen_request.__file__).resolve().parent.parent / "bin" / "codeteam-land"),
              str(manifest), "folder-widen", "request-42", "--tree", str(tree), "--check"],
@@ -68,7 +72,7 @@ def test_widen_needed_real_jj(jj_sandbox, monkeypatch, state, expected):
             (tree / "new.txt").write_text("new\n")
         if state == "edited":
             (tree / "a.txt").write_text("a2\n")
-        if state == "manifest-changed":
+        if state in ("manifest-changed", "home-manifest-changed"):
             manifest.write_text('[land]\nhistory = "jj"\nroot_files = ["new.txt"]\n')
 
     assert codeteam_jj.widen_needed(tree) is expected

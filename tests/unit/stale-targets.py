@@ -86,6 +86,12 @@ class StaleTargetsTests(unittest.TestCase):
         self.runs.assert_not_called()
         self.popen.assert_not_called()
 
+    def test_home_queue_folder_is_read_from_home(self):
+        self.queue = Path("~/queue")
+        with patch.dict(os.environ, {"HOME": str(self.base)}):
+            result = self.sweep()
+        self.assertEqual(result, [f"removed {self.tree}/target (beside cargo-target; no build queued or running)"])
+
     def test_queued_tree_is_kept(self):
         self.queued.return_value = {os.path.realpath(self.tree)}
         self.assertEqual(self.sweep(), [])

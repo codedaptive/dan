@@ -5,7 +5,7 @@ from types import SimpleNamespace
 import pytest
 
 # configured_environment is autouse: importing it writes the jj config and environment for every test here.
-from test_codeteam_jj import configured_environment, fake_lock, jj  # noqa: F401
+from test_codeteam_jj import configured_environment, fake_lock, jj, load_jj  # noqa: F401
 
 
 pytestmark = pytest.mark.skipif(
@@ -16,7 +16,7 @@ pytestmark = pytest.mark.skipif(
 
 JJ = ["/opt/homebrew/bin/jj", "--config", 'ui.editor="false"']
 GIT = "/opt/homebrew/bin/git"
-MR = "/Users/bob/.local/bin/mr"
+MR = load_jj("codeteam_mr_folders_mr").MR
 
 
 @pytest.mark.parametrize("history,zone", [

@@ -25,7 +25,7 @@ def _skipped(root, environ: Mapping[str, str]) -> bool:
     if (Path(root) / ".jj").is_dir():
         return not codeteam_jj.widen_needed(Path(root))
     try:
-        codeteam_jj.codeteam_jj_manifest(environ["CODETEAM_MANIFEST"])
+        codeteam_jj.codeteam_jj_manifest(codeteam_jj.codeteam_manifest_path(environ))
     except codeteam_jj.JjError:
         # The widen is best effort: an unreadable manifest names no team to widen for, so nothing runs.
         return True
@@ -52,20 +52,22 @@ def jj_widen_request(root, environ: Mapping[str, str], run=None) -> None:
     files, the repo-local files its tests load and generated files, so a check that would have worked without it must
     still run. An unknown `[land] history` in the manifest of a root with no .jj folder is refused with JjError, not
     guessed. codeteam_jj.widen_state is taken after the check and just before the widen child runs, and after a widen
-    that exits 0 _record_widen writes it."""
+    that exits 0 _record_widen writes it. The manifest argument is codeteam_jj.codeteam_manifest_path's value
+    (CODETEAM_MANIFEST with ~ expanded): a child process never expands it."""
     if _skipped(root, environ):
         return
     # Before the try: an OSError resolving this file is not a widen failure, so the except below must not catch it.
     land = Path(__file__).resolve().parent.parent / "bin" / "codeteam-land"
-    if (Path(root) / ".jj").is_dir() and not _paths_missing(land, root, environ, run):
-        return
-    # Imported here, as in _skipped. Taken after the check and before the widen child: a manifest or tree change made
-    # while the widen runs is not one it saw, so it must not be recorded as widened.
+    # Imported here, as in _skipped.
     import codeteam_jj
+    manifest = codeteam_jj.codeteam_manifest_path(environ)
+    if (Path(root) / ".jj").is_dir() and not _paths_missing(land, manifest, root, environ, run):
+        return
+    # Taken after the check and before the widen child: a manifest or tree change made while the widen runs is not one
+    # it saw, so it must not be recorded as widened.
     state = codeteam_jj.widen_state(root)
     try:
-        result = (run or subprocess.run)([str(land), environ["CODETEAM_MANIFEST"], "folder-widen", Path(root).name,
-                                          "--tree", str(root)],
+        result = (run or subprocess.run)([str(land), manifest, "folder-widen", Path(root).name, "--tree", str(root)],
                                          capture_output=True, text=True, env=dict(environ))
     except OSError as error:
         print(f"zone-tool: request folder not widened: {error}", file=sys.stderr)
@@ -78,7 +80,7 @@ def jj_widen_request(root, environ: Mapping[str, str], run=None) -> None:
     _record_widen(state)
 
 
-def _paths_missing(land: Path, root, environ: Mapping[str, str], run) -> bool:
+def _paths_missing(land: Path, manifest: str, root, environ: Mapping[str, str], run) -> bool:
     """False only when `codeteam-land <manifest> folder-widen <folder name> --tree <root> --check` exits 0 (nothing
     missing). Exit 1 (paths missing), any other exit (could not check, including a land that refuses --check) and an
     OSError starting it all give True, so a needed widen is never skipped. Prints nothing.
@@ -87,8 +89,8 @@ def _paths_missing(land: Path, root, environ: Mapping[str, str], run) -> bool:
     that land's target includes (working_copy_matches; in no commit), so a record written on this answer could make
     widen_needed skip a later widen that a new such file makes needed."""
     try:
-        result = (run or subprocess.run)([str(land), environ["CODETEAM_MANIFEST"], "folder-widen", Path(root).name,
-                                          "--tree", str(root), "--check"],
+        result = (run or subprocess.run)([str(land), manifest, "folder-widen", Path(root).name, "--tree", str(root),
+                                          "--check"],
                                          capture_output=True, text=True, env=dict(environ))
     except OSError:
         return True

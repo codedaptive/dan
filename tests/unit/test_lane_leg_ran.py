@@ -7,12 +7,13 @@ import lane_leg_ran as module
 
 @pytest.mark.parametrize("rc, lines, expected", [
     (5, ["2 passed in 0.10s"], False),
+    (5, ["3 deselected in 0.01s"], False),
     (0, ["89 skipped in 1.20s"], False),
     (0, ["89 skipped in 1.20s", "bye from atexit"], False),
     (0, ["2 passed, 1 skipped in 0.10s"], True),
     (0, ["89 skipped in 1.20s", "1 xfailed in 0.01s"], True),
     (1, ["89 skipped in 1.20s"], True),
     (0, [], True),
-], ids=["exit-five", "skipped", "skipped-atexit", "passed", "xfailed", "exit-one", "empty"])
+], ids=["exit-five", "deselected", "skipped", "skipped-atexit", "passed", "xfailed", "exit-one", "empty"])
 def test_leg_ran(rc, lines, expected):
     assert module.lane_leg_ran(rc, lines) is expected

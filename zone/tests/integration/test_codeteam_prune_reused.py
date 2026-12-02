@@ -47,3 +47,24 @@ def test_prune_reused_trees(tmp_path, hold, kind, elsewhere, kept):
     expected = [] if kept else [f"pruned {tree}: 0 files in 0 old copies, 1 incremental folders, 3 bytes freed"]
     assert lines == expected
     assert stale.exists() is kept
+
+
+def test_prune_reused_trees_home_queue(tmp_path, monkeypatch):
+    monkeypatch.setenv("HOME", str(tmp_path))
+    root = tmp_path / "devlop" / "team-x"
+    manifest = root / "team" / "manifest" / "x.toml"
+    manifest.parent.mkdir(parents=True)
+    manifest.write_text(f'worktree_root = "{root}"\n[land]\n')
+    (tmp_path / "run" / "queue").mkdir(parents=True)
+    tree = root / "land" / "validate"
+    stale = tree / "target" / "debug" / "incremental" / "old"
+    stale.mkdir(parents=True)
+    (stale / "artifact").write_text("old")
+    now = 1704067200
+    os.utime(stale / "artifact", (now - 90000, now - 90000))
+    os.utime(stale, (now - 90000, now - 90000))
+
+    lines = prune_reused_trees([manifest], "~/run/queue", lambda q: set(), lambda team: None,
+                               lambda cfg, root: {"validate": tree}, lambda stages: set(), now=now, popen=Mock())
+
+    assert lines == [f"pruned {tree}: 0 files in 0 old copies, 1 incremental folders, 3 bytes freed"]

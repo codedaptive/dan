@@ -91,24 +91,48 @@ def bootstrap_failed(stderr):
     return lambda reason: reason.startswith("launchctl bootstrap failed:") and reason.partition(":")[2].strip() == stderr
 
 
-@pytest.mark.parametrize("fake, options, installed, reason, events", [
-    pytest.param(dict(prints=[0, 0, 113], bootout=5), {}, True, None, [BOOTOUT, *polls(3), BOOTSTRAP],
-                 id="waits-for-unload-ignores-bootout-failure"),
-    pytest.param(dict(bootstraps=[(5, "first"), (0, "")]), {}, True, None,
-                 [BOOTOUT, PRINT, BOOTSTRAP, ("sleep", 2.0), BOOTSTRAP], id="retries-bootstrap-after-delay"),
-    pytest.param(dict(bootstraps=[(5, "first"), (7, " bootstrap failure 2 \n")]), {}, False,
+@pytest.mark.parametrize("label, fake, options, installed, reason, events, old_removed", [
+    pytest.param("sample", dict(prints=[0, 0, 113], bootout=5), {}, True, None,
+                 [BOOTOUT, *polls(3), BOOTSTRAP], False, id="waits-for-unload-ignores-bootout-failure"),
+    pytest.param("sample", dict(bootstraps=[(5, "first"), (0, "")]), {}, True, None,
+                 [BOOTOUT, PRINT, BOOTSTRAP, ("sleep", 2.0), BOOTSTRAP], False, id="retries-bootstrap-after-delay"),
+    pytest.param("sample", dict(bootstraps=[(5, "first"), (7, " bootstrap failure 2 \n")]), {}, False,
                  bootstrap_failed("bootstrap failure 2"), [BOOTOUT, PRINT, BOOTSTRAP, ("sleep", 2.0), BOOTSTRAP],
-                 id="second-bootstrap-fails"),
-    pytest.param(dict(bootstraps=[(5, "first"), (7, "")]), {}, False,
+                 False, id="second-bootstrap-fails"),
+    pytest.param("sample", dict(bootstraps=[(5, "first"), (7, "")]), {}, False,
                  bootstrap_failed(""), [BOOTOUT, PRINT, BOOTSTRAP, ("sleep", 2.0), BOOTSTRAP],
-                 id="second-bootstrap-fails-empty-stderr"),
+                 False, id="second-bootstrap-fails-empty-stderr"),
+    pytest.param("com.codeteam.codeteam-land.x", dict(bootout=0, prints=[113, 113]), {}, True, None, [
+        ("run", ["launchctl", "bootout", "gui/501/com.bob.codeteam-land.x"]),
+        ("run", ["launchctl", "print", "gui/501/com.bob.codeteam-land.x"]),
+        ("run", ["launchctl", "bootout", "gui/501/com.codeteam.codeteam-land.x"]),
+        ("run", ["launchctl", "print", "gui/501/com.codeteam.codeteam-land.x"]), BOOTSTRAP,
+    ], True, id="retires-old-before-new-bootout"),
+    pytest.param("com.codeteam.codeteam-land.x", dict(bootout=5, prints=[0]), {}, False,
+                 lambda reason: "com.bob.codeteam-land.x" in reason, [
+        ("run", ["launchctl", "bootout", "gui/501/com.bob.codeteam-land.x"]),
+        ("run", ["launchctl", "print", "gui/501/com.bob.codeteam-land.x"]),
+    ], True, id="refused-keeps-running-job"),
+    pytest.param("com.bob.codeteam-land.x", dict(bootout=5, prints=[113]), {}, True, None, [
+        ("run", ["launchctl", "bootout", "gui/501/com.bob.codeteam-land.x"]),
+        ("run", ["launchctl", "print", "gui/501/com.bob.codeteam-land.x"]), BOOTSTRAP,
+    ], False, id="old-prefix-does-not-retire"),
 ])
-def test_reinstall(fake, options, installed, reason, events):
+def test_reinstall(tmp_path, label, fake, options, installed, reason, events, old_removed):
+    agents = tmp_path / "agents"
+    agents.mkdir()
+    plist = agents / "job.plist"
+    old = agents / "com.bob.codeteam-land.x.plist"
+    plist.write_text("new")
+    old.write_text("old")
     fake = FakeLaunchctl(**fake)
-    result = launchd.reinstall("sample", PLIST, 501, run=fake.run, sleep=fake.sleep, **options)
+    result = launchd.reinstall(label, plist, 501, run=fake.run, sleep=fake.sleep, **options)
     assert result.installed is installed
     assert result.reason is None if reason is None else reason(result.reason)
-    assert fake.events == events
+    assert fake.events == [("run", ["launchctl", "bootstrap", "gui/501", str(plist)])
+                           if event == BOOTSTRAP else event for event in events]
+    assert old.exists() is not old_removed
+    assert plist.read_text() == "new"
 
 
 @pytest.mark.parametrize("operation", ["wait", "bootstrap", "reinstall"])
@@ -157,3 +181,40 @@ def test_result_is_frozen_and_success_reason_defaults_to_none():
     assert (result.installed, result.reason) == (True, None)
     with pytest.raises(dataclasses.FrozenInstanceError):
         result.installed = False
+
+
+@pytest.mark.parametrize("bootout, prints, old_present, expected, events", [
+    pytest.param(0, [0, 0, 113], True, True, [
+        ("run", ["launchctl", "bootout", "gui/501/com.bob.codeteam-land.x"]),
+        *polls(3, event=("run", ["launchctl", "print", "gui/501/com.bob.codeteam-land.x"])),
+    ], id="bootout-waits"),
+    pytest.param(1, [113], True, True, [
+        ("run", ["launchctl", "bootout", "gui/501/com.bob.codeteam-land.x"]),
+        ("run", ["launchctl", "print", "gui/501/com.bob.codeteam-land.x"]),
+    ], id="failed-bootout-not-loaded"),
+    pytest.param(1, [0], True, False, [
+        ("run", ["launchctl", "bootout", "gui/501/com.bob.codeteam-land.x"]),
+        ("run", ["launchctl", "print", "gui/501/com.bob.codeteam-land.x"]),
+    ], id="failed-bootout-still-loaded"),
+    pytest.param(1, [113], False, True, [
+        ("run", ["launchctl", "bootout", "gui/501/com.bob.codeteam-land.x"]),
+        ("run", ["launchctl", "print", "gui/501/com.bob.codeteam-land.x"]),
+    ], id="no-old-plist"),
+])
+def test_retire_old_label(tmp_path, bootout, prints, old_present, expected, events):
+    old = tmp_path / "com.bob.codeteam-land.x.plist"
+    new = tmp_path / "com.codeteam.codeteam-land.x.plist"
+    if old_present:
+        old.write_text("old")
+    new.write_text("new")
+    fake = FakeLaunchctl(bootout=bootout, prints=prints)
+    assert launchd.retire_old_label("com.codeteam.codeteam-land.x", tmp_path, 501,
+                                    run=fake.run, sleep=fake.sleep) is expected
+    assert fake.events == events
+    assert not old.exists()
+    assert new.read_text() == "new"
+
+
+def test_retire_old_label_rejects_other_prefix(tmp_path):
+    with pytest.raises(ValueError):
+        launchd.retire_old_label("com.bob.codeteam-land.x", tmp_path, 501)

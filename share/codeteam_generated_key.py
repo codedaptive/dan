@@ -13,10 +13,11 @@ from collections.abc import Mapping
 
 
 def generated_key(manifest: str | os.PathLike | Mapping | None) -> dict[str, tuple[str, ...]]:
-    """{generated glob: (input glob, ...)} from `[land] generated` of manifest (a TOML path or a parsed mapping)."""
+    """{generated glob: (input glob, ...)} from `[land] generated` of manifest (a TOML path, read with ~ expanded,
+    or a parsed mapping)."""
     if not isinstance(manifest, Mapping):
         try:
-            with open(manifest, "rb") as f:
+            with open(os.path.expanduser(manifest), "rb") as f:
                 manifest = tomllib.load(f)
         except (TypeError, OSError, ValueError):   # ValueError: bad TOML, or bytes that are not UTF-8
             return {}

@@ -25,7 +25,7 @@ def widen_state(folder) -> tuple[Path, dict | None] | None:
     parents[2] (the team layout <team root>/wo/<zone>/<name>), or its land record <team root>/land/wo/<name>.json
     does not exist. Else the widen record's path, <folder>/.jj/codeteam-widen.json, and the record now:
     {"own_files": codeteam_own_files on the land record, sorted (jj log snapshots, so an uncommitted own edit
-    counts), "manifest": the sha256 hex digest of the file os.environ["CODETEAM_MANIFEST"] names, or None when that
+    counts), "manifest": the sha256 hex digest of the file os.environ["CODETEAM_MANIFEST"] names (as codeteam_manifest_path gives it), or None when that
     variable is unset or empty or the file cannot be read, "commit": the folder's working-copy commit id}. The record
     now is None when the land record cannot be read as a JSON object, codeteam_own_files returns None, jj cannot
     start, or the commit id cannot be read. All three are in the record because the paths a widen adds come from the
@@ -65,7 +65,7 @@ def _commit(folder: Path) -> str | None:
 
 
 def _manifest_digest() -> str | None:
-    manifest = os.environ.get("CODETEAM_MANIFEST")
+    manifest = host.codeteam_manifest_path(os.environ)
     if not manifest:
         return None
     try:
