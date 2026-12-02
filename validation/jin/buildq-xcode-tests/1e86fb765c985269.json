@@ -42,10 +42,10 @@
     "level": "unit"
   },
   "code": {
-    "after": "1816da274e099aa61991091666cd26cfde1d9a373036c1058200063b3f4adf65",
-    "before": "1816da274e099aa61991091666cd26cfde1d9a373036c1058200063b3f4adf65",
+    "after": "bc0e2bd28051b6335e1aad92228b567ffe3ca5efdb884f1cc4355293012db336",
+    "before": "bc0e2bd28051b6335e1aad92228b567ffe3ca5efdb884f1cc4355293012db336",
     "clean": false,
-    "commit": "2ef3938f3a2af8173560dbfcc036578f06f87534",
+    "commit": "95123d07de7e14db0691ec194b2c870b4bef19db",
     "cover": "declared",
     "files": {
       "bin/buildq/__init__.py": "c3bbf24b7cef13e35a9386c2d99bafedeba2bfe7bf3f647de17c12083adb0cb4",
@@ -135,14 +135,14 @@
       "bin/buildq/watchdog/install.py": "a3b45089413a0566244878eb6a856aaf3da9e44702f4fe7d829605527ad09c3b",
       "bin/buildq/watchdog/land_clones.py": "e95111aca219178e36bd2249e8ca486afa1d405036bee8d0f5c4569d4fbdefb9",
       "bin/buildq/watchdog/last_active.py": "f22666c43159ed03e0d37b35eb4cf488009aeb042557b7b1236dddff44bb763e",
+      "bin/buildq/watchdog/launchd_old_prefix_labels.py": "21306b3060ce3fc4a3118b60b8b7061d0157efd3df61434dd8d45acb7f6d83d7",
       "bin/buildq/watchdog/launchd_reinstall.py": "51dad2a1095afa4444b301b77fd190f21659e1ed680113512dab0fea3613379b",
       "bin/buildq/watchdog/launchd_retire_old_label.py": "d68c1f8272c39d76879d4900b54f852640067b7233d769bf7b28a7f751787fdb",
       "bin/buildq/watchdog/manifests.py": "ec1dfd4fb86bf23cfa4944f67e9f2cd4866be03e30796c30f0e31d127c371be1",
       "bin/buildq/watchdog/notify.py": "a9cf6e6b3eb29a6a4966c7edef25d7b20334842f6059eb33c5d6f23c76c91311",
       "bin/buildq/watchdog/old_generations.py": "50093f628c36bdce107ade376f9c7713f964de021486a963d19dfc9f905d3ddc",
-      "bin/buildq/watchdog/old_prefix_labels.py": "1b3a59121aab985acfb4df8947b178c3a56471d04dc9355454b07fa8712827c1",
       "bin/buildq/watchdog/queued_trees.py": "83343c2316cff46c2d9246612585fe9918f6eb4693f5b6cd71298afae3f5f47c",
-      "bin/buildq/watchdog/retire_old_jobs.py": "96dce0242465574dd0437db013cd09ed092dca3e851dfc1e265d335aaf79e564",
+      "bin/buildq/watchdog/retire_old_jobs.py": "df237184f9412abc484940e12441b82b06fb13ffd097dfca1287c73f422fc487",
       "bin/buildq/watchdog/runner_problems.py": "5101a66896539415f3cc12eecdea943d38a6e125ddde5c51cb8c91466fd4c23d",
       "bin/buildq/watchdog/runs.py": "314917d27aba62840eb93fd05461ffee40a45a106227bf3137bb54942fb34e1c",
       "bin/buildq/watchdog/runs_from.py": "bb8a89f182bcae83e4dcf594c68f86fed125c6ab0a921de1fbcef07b22d26106",
@@ -158,7 +158,6 @@
       "bin/buildq/watchdog/tests/integration/test_disk_emergency_unknown.py": "a03e60eeaa7534f368e3466081424a0fdfb0c2280139fcb03fafa62acb75cd15",
       "bin/buildq/watchdog/tests/integration/test_sweep_disk_unknown.py": "d4b05ce8e2585769b83429597221874c122204d970df09a0f2bcc287433fee69",
       "bin/buildq/watchdog/tests/test_clear_incremental.py": "baf095e8b2e5bf3ee0d1027b04a91e8d5f2e53ec8d6aa6a43be89d46d9908482",
-      "bin/buildq/watchdog/tests/test_old_prefix_labels.py": "69a0c9e940af0f3c1efb9d02fe626c1ac6c4285642cfb9e988c4a1b2ebccda7c",
       "bin/buildq/watchdog/tests/test_retire_old_jobs.py": "99232bd0b309620e75e0da88205fd610b6982d624c72924c4bbc36c0ff6a38d7",
       "bin/buildq/watchdog/tests/test_watchdog_check.py": "867a8aebf76bbf22770436ebc9e67acef39610e64d3e9098c14c15b987e32298",
       "bin/buildq/watchdog/tests/test_watchdog_disk_emergency.py": "c7d07c3b235a28a6fa7e31a3f2520c99417a93e7d67aa08ee7fc2654fa73fbba",
@@ -185,10 +184,10 @@
     ],
     "sealed": false
   },
-  "id": "6e9d15d352f5d247",
+  "id": "1e86fb765c985269",
   "log": {
-    "chars": 548,
-    "hash": "027527fd0f96308646479e1bd3453401083b9e25462accf9f0782bd86e06b58f"
+    "chars": 535,
+    "hash": "3230e40f2989f94cd13e5d13ca359ca3454cacec7eda8d6a593716ab1fc989ec"
   },
   "machine": "33874ca7ef37",
   "outcome": {
@@ -198,9 +197,9 @@
   },
   "platform": "macos-arm64",
   "selection": "all",
-  "signature": "b62dedd5d4b9b5c19a9d5a4ef40a636f4e3ac45c6c82e0029da365555145bcbc",
+  "signature": "d8f389c065bb94dbed2912e1b0565f7329874bf66113922ba41f71faab190613",
   "tests": {
-    "earlier_list": null,
+    "earlier_list": "400c12a11dbd583f",
     "failed": 0,
     "failures": [],
     "list": "400c12a11dbd583f",
@@ -210,10 +209,10 @@
   },
   "time": {
     "build_seconds": null,
-    "cpu_seconds": 0.17,
+    "cpu_seconds": 0.01,
     "load": null,
-    "started_ms": 1796201240684,
-    "wall_seconds": 3.135061625
+    "started_ms": 1796214256508,
+    "wall_seconds": 1.365603791
   },
   "tools": {
     "pytest": "9.1.1"

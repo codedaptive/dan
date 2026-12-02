@@ -1,5 +1,8 @@
 bin/buildq/runner/tests/integration/test_buildq_hold_log_freed.py::test_buildq_hold_log_freed
 bin/buildq/runner/tests/integration/test_buildq_lock_wait_beat.py::test_tick_after_raise_does_not_beat_while_waiting
 bin/buildq/runner/tests/integration/test_buildq_lock_wait_beat.py::test_tick_beats_while_waiting_for_queue_lock
+bin/buildq/runner/tests/integration/test_runner_lane_repo_ports.py::test_main_expands_home_paths[config]
+bin/buildq/runner/tests/integration/test_runner_lane_repo_ports.py::test_main_expands_home_paths[queue]
+bin/buildq/runner/tests/integration/test_runner_lane_repo_ports.py::test_read_swap_expands_home[home]
 bin/buildq/runner/tests/integration/test_runner_lane_repo_ports.py::test_tick_lane_and_repo_ports[lane-and-repo]
 bin/buildq/runner/tests/integration/test_runner_lane_repo_ports.py::test_tick_lane_and_repo_ports[two-lanes]
