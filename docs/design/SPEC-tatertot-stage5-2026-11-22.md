@@ -50,9 +50,11 @@ Section 7 lists what the two maps answered and what is still to be built.
 
 A check of kind `command` at level `unit` holds the type check. So "type-check first" (5.1) is a check like any other.
 
-**How a gate selects a zone's checks.** `ccjin run <path>` selects the checks whose check file sits at or under that path,
-not by what a check covers (map note P). So a gate never names a changed file: a changed file's path selects nothing
-and exits 2. What a gate names depends on the team's zones, in one of two forms.
+**How a gate selects a zone's checks.** In ccjin 0.3.0, `ccjin run <path>` selects the checks whose check file sits at
+or under that path, not by what a check covers (map note P), so a changed file's path selects nothing and exits 2. So
+the zone gates (G1, G3, G4) never name a changed file. G7's integration run is the one gate that selects by the
+changed files, as "Which integration checks run" below says. What the zone gates name depends on the team's zones, in
+one of two forms.
 
 | Zones | Check files | Checks named | "The zone's `<level>` checks" in section 2 means |
 |---|---|---|---|
@@ -64,6 +66,11 @@ over a shared path (mortar's `gitio`) is an owns zone. Its checks sit in the top
 ids its manifest lists, while the team's folder zones are named by path. A lane whose manifest entry lists
 `jin_checks` is named by those ids, whatever its path, even a folder zone with a `jin.toml` of its own. Such an entry
 also has a `name` key, because the reader finds a lane by its `owns`, else by its name.
+- **An entry with `jin_checks` and no `name` is refused** (Orc-Codeteam-jj #23279, from Kong #23199 and zonetool
+  #23278). A call for its zone, or for the repository's root, exits 2 with one line on stderr naming the entry, and
+  makes no ccjin call. A nameless entry is not taken for "no lane": then a bare `ccjin status` would select every
+  zone's checks for that session.
+- A session whose lane has no manifest entry at all keeps the path for a session with no lane.
 
 Sources: map note P, both forms; Designer-Tensile's `ledger/reports/M3-starter-check-files.md` §2.
 
@@ -83,9 +90,20 @@ cost of runs.
 **Cover.** A unit or zone check covers its zone's paths, by `"package"` or by declared paths (Tensile §8). It never
 covers the whole repository, because a receipt for the whole repository goes stale on any change anywhere.
 
-**Which integration checks run.** v5.5 §8 step 2 picks them, as Bob ruled (D615, creator #8297): "integration tests
-only the changed kit and the kits that touch it, never every kit". Its reach names the zones, and G7 runs each reached
-zone's integration checks, in the form of the table above (map row 15).
+**Which integration checks run.** G7 on a ccjin team runs, from the top of the integration folder, every integration
+check whose covers take in a file the batch changed, whatever form its lanes take (Orc-Codeteam-jj #23249 and #23250,
+for creator #23226). Moot and aimodel declare their cross-zone checks in the top `jin.toml`. G7 named zones by path
+and lanes by ids, so it never selected those checks, and batches published with their integration tests unrun.
+- **ccjin 0.4.0 or later** selects by cover. G7 passes it the batch's changed files that exist in the tree:
+  `ccjin run --level integration <files>`. Exit 2 means no check covers them, and nothing runs.
+- **ccjin 0.3.0** cannot select by file. G7 runs `ccjin run --level integration .` on every batch, so every
+  integration check the team declares runs. That is slower, and never silent.
+- The landing script reads the installed ccjin's version and takes the matching form.
+
+v5.5 §8 step 2's reach still lists the changed functions and the kits that call them, for routing failures (v5.5 §8
+step 3). Bob's rule for it (D615, creator #8297), "integration tests only the changed kit and the kits that touch it,
+never every kit", holds on 0.4.0 through the checks' covers. On 0.3.0 it gives way until 0.4.0 is installed, because
+an unrun integration test is worse than an extra one.
 
 ccjin's first release has no `--reach`, `--reach-ok` or `--only` (map note Q). They wait on Tessera, in Tensile's
 milestone 4. When `--reach` comes, it may be used only at the integration level. Unit and zone checks are proven only
@@ -166,8 +184,9 @@ by whole runs.
 
 **G7** (v5.5 §8 step 3)
 - **Folder:** integration, after the merges.
-- **What runs:** `ccjin run <each reached zone's integration checks>`: `--level integration <zone path>` for folder
-  zones, each reached lane's `integration` ids for owns zones. The landing script runs it itself; every receipt is
+- **What runs:** the integration checks that cover the batch's changed files, as section 1 says: `ccjin run --level
+  integration <files>` on ccjin 0.4.0 or later, `ccjin run --level integration .` on 0.3.0. The landing script runs it
+  itself; every receipt is
   signed by the build that writes it (5.5). It takes the place of zone-tool's test steps only. G7's compile and check
   steps run beside it as before, so no team loses a G7 check while its check files declare none for them.
 - **Receipts written in:** the integration folder's working copy.
@@ -244,8 +263,8 @@ There is no second G7.
 - This costs G9 runs and is never wrong.
 
 **Once the write-back is built** (section 7, item 2), the receipts the smaller tree can still use are carried:
-1. After the merge again, the script asks `ccjin status <each reached zone's integration checks> --json` in the
-   integration folder, in section 1's form.
+1. After the merge again, the script asks `ccjin status --level integration <the smaller batch's changed files>
+   --json` in the integration folder, or `.` in place of the files on ccjin 0.3.0, as section 1 says.
 2. For each check that a stored whole-run receipt answers for the new tree, marked by its own `--json` member, the
    script runs `ccjin run <check>`. That writes the receipt in and runs nothing.
 3. The script never calls `ccjin run` on a check that no stored whole-run receipt answers. That would be a second G7.
@@ -428,8 +447,11 @@ Designer-CodeteamJJ, 2026-11-22. Each decision fills a gap the objective and Ten
      `publish`.
    - Not chosen: a publish of their own. It adds a publish with no code in it.
    - Not chosen: keeping them on the host. They would be lost to every other clone.
-4. **Integration checks are picked by v5.5's own reach (D615), zone by zone.** When `--reach` comes, it may be used
-   only at the integration level. Unit and zone checks are proven by whole runs.
+4. **Integration checks are picked by cover of the batch's changed files** (2026-12-01, Orc-Codeteam-jj #23250). On
+   ccjin 0.3.0, which cannot select by file, every integration check runs. When `--reach` comes, it may be used only
+   at the integration level. Unit and zone checks are proven by whole runs.
+   - Not chosen: picking them zone by zone from v5.5's reach, as first written. A check declared in the top
+     `jin.toml` belongs to no zone's path, so it was never picked.
 5. **A smaller batch carries nothing until Tensile's write-back is built.** After that, it carries the whole-run
    receipts that still answer (section 3).
    - Not chosen: carrying through today's `ccjin run`. It would run the checks, and that is a second G7.
