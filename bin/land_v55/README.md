@@ -122,11 +122,11 @@ back when it owns a failure (as below), and otherwise publishes it as a pass doe
 (§8.4, G8). On a team that runs ccjin, land-change and land_batch also record G6 on each landed squash: its "g6", ccjin's
 `proven <commit> --json` answer for the squash commit (ccjin_proven): its exit and one entry per check (id, kind, level,
 verdict, receipt id), or an "error" line when ccjin is not found or its answer cannot be read; the landing goes on
-whatever it says. Its G7 steps are ccjin's, in place of the zone-tool steps (ccjin_g7_steps): one `ccjin run --level
-integration <path>` (or `ccjin run <id>...` with the lane's jin_checks.integration ids) step per reached zone, run once
-when zones share a command. A zone with no check at that level runs nothing and prints `G7 <zone>: no integration
-check, nothing runs`; the waiting record's "g7_no_checks" lists those zones ([] when every zone has one). On such a
-record land-verdict pass first commits G7's receipts, with the G9 receipts held (below), on integration as one
+whatever it says. Its G7 step is ccjin's, in place of the zone-tool steps (ccjin_g7_steps): one `ccjin run --level
+integration <files>` over the batch's changed files that exist in the tree with ccjin 0.4.0 or later, else `ccjin run
+--level integration .`, whatever the lanes' form. When no integration check covers them it runs nothing and prints `G7:
+no integration check covers this batch, nothing runs`; the waiting record's "g7_no_checks" then lists the reached
+zones, else []. On such a record land-verdict pass first commits G7's receipts, with the G9 receipts held (below), on integration as one
 `receipts: G7` commit (commit_g7_receipts, commit_receipts), records integration's new position for the next
 land-change's guard; the commit and the held paths it took go on the record as "g7_receipts", and the held set stays until base has
 moved onto that commit: publish_landing and publish_batch then drop it (drop_taken_receipts), but a refused publish, a
@@ -137,7 +137,8 @@ landing's "g8" (a batch asks once for all its members); the publish goes on what
 (published_row) carries "g6" and "g8". g7-run
 (cmd_g7_run) runs the waiting landing's G7 steps side by side (step_results) instead of by hand (exit 3: a step
 did not pass): the stored ones, or on a team that runs ccjin at run time the steps worked out again (g7_steps) and
-saved with their "g7_no_checks" under the landing lock, so a landing that waited across the move to ccjin runs ccjin. A
+saved, with their "g7_no_checks" when the landing reaches paths, under the landing lock, so a landing that waited
+across the move to ccjin runs ccjin. A
 publish tells the zones it reaches and moves every zone with a folder onto it (§9). It also moves the team's live
 checkout (its manifest repo) onto base (jj new, or git checkout --detach) when its working copy is clean; an unstaged
 LFS file, smudged or holding the committed pointer itself, whose pointer the base keeps does not count and keeps

@@ -2,12 +2,18 @@
 landing saved, and keeps them in the landing record; any other team runs the saved steps and leaves the record alone."""
 import importlib
 import json
+import os
 import sys
 from types import SimpleNamespace
 
 import pytest
 
 cl = importlib.import_module("land-v55-setup").load_entry("cl_g7_run")
+
+pytestmark = pytest.mark.skipif(
+    os.environ.get("CODETEAM_TEST_GROUP", "unit") != "integration",
+    reason="integration group only; run with CODETEAM_TEST_GROUP=integration",
+)
 
 SAVED = [{"step": "zone-tool land", "command": "zone-tool job --key k"}]
 CCJIN = [{"step": "ccjin land", "command": "ccjin run land"}]

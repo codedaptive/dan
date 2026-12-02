@@ -13,9 +13,11 @@ repository_seed = sets_setup.repository_seed
 pytestmark = sets_setup.pytestmark
 
 
-def configure(box, scenario, ccjin=True):
+def configure(box, scenario, ccjin=True, version=None):
     if ccjin:
-        (box.repo / "jin.toml").write_text("# checks\n")
+        (box.repo / "jin.toml").write_text(
+            '[[check]]\nid = "app-integration"\nkind = "command"\nlevel = "integration"\n'
+            'run = ["true"]\ncovers = ["app/"]\n' if scenario.startswith("cover") else "# checks\n")
         receipts = box.repo / "validation/jin"
         receipts.mkdir(parents=True)
         (receipts / "old.json").write_text("old\n")
@@ -41,6 +43,9 @@ with pathlib.Path({str(log)!r}).open("a") as out:
     out.write(json.dumps({{"argv": sys.argv[1:], "cwd": str(cwd), "merge": merge, "parents": parents,
                           "lib": (cwd / "lib/l.txt").read_text()}}) + "\\n")
 scenario = {scenario!r}
+if sys.argv[1] == "--version":
+    print("ccjin {version or '0.3.0'} (build abc)")
+    sys.exit(0)
 if sys.argv[1] == "proven":
     print(json.dumps({{"verb": "proven", "commit": sys.argv[2], "checks": [], "problems": [], "exit": 0}}))
     sys.exit(0)
@@ -55,9 +60,12 @@ if sys.argv[1] == "status":
         print(json.dumps({{"verb": "status", "problems": []}}))
         sys.exit(2)
     empty = scenario in ("no-zone-check", "problems-empty") or (scenario == "integration-empty" and sys.argv[3] == "integration")
+    if scenario.startswith("cover") and sys.argv[3] == "integration":
+        empty = scenario == "cover-empty" or not {{"app/a.txt", "."}} & set(sys.argv[4:])
     problem = scenario.startswith("problems")
     code = 2 if empty or problem else 6
-    checks = [] if empty else [{{"id": "a-zone", "kind": "command", "level": "zone", "verdict": "unproven"}}]
+    checks = [] if empty else [{{"id": "app-integration" if scenario.startswith("cover") and sys.argv[3] == "integration" else "a-zone",
+                                 "kind": "command", "level": sys.argv[3], "verdict": "unproven"}}]
     problems = [{{"file": "app/jin.toml", "line": 1, "col": 1, "what": "bad check", "fix": "fix it"}}] if problem else []
     print(json.dumps({{"verb": "status", "commit": None, "checks": checks, "problems": problems,
                       "partial": False, "exit": code,
@@ -144,17 +152,18 @@ sys.exit(2 if case == "rerun-exit-2" else 4 if case == "rerun-exit-4" else 0)
 
 @pytest.fixture
 def g7_box(tmp_path, repository_seed, request):
-    scenario, ids = request.param
+    scenario, ids, *versions = request.param
     box = sets_setup.helpers.TeamSandbox(tmp_path, repository_seed)
-    log = configure(box, scenario, ccjin=scenario != "non-ccjin")
+    log = configure(box, scenario, ccjin=scenario != "non-ccjin", version=versions[0] if versions else None)
     box.manifest.write_text(box.manifest.read_text().replace(
         'path = "app"\nowns = ["app"]', 'path = "app"\nowns = ["app"]\ntest = "true"').replace(
         'deps = ["lib"]\n[[lanes]]\nname = "lib"\npath = "lib"\n', '')
         + '\n[env]\nZONE_CHECK_CMD = "true"\n')
     if ids is not None:
-        box.manifest.write_text(box.manifest.read_text().replace(
-            'path = "app"\nowns = ["app"]',
-            'path = "."\nowns = ["app"]\njin_checks = { integration = ' + ids + ' }'))
+        lane = 'glob = "ap*"' if ids == "glob" else 'path = "."\nowns = ["app"]'
+        if ids != "glob":
+            lane += '\njin_checks = { integration = ' + ids + ' }'
+        box.manifest.write_text(box.manifest.read_text().replace('path = "app"\nowns = ["app"]', lane))
     for branch in ("integration", "landing"):
         box.git("branch", "-f", branch, "main")
     box.git("push", "origin", "main")
@@ -164,6 +173,8 @@ def g7_box(tmp_path, repository_seed, request):
         (tree / "app/notes.md").write_text("# notes\n")
     else:
         (tree / "app/a.txt").write_text("g7 change\n")
+    if scenario == "cover-delete":
+        (tree / "app/b.txt").unlink()
     box.jj("commit", "-m", "g7 change", cwd=tree)
     if scenario == "no-g7":
         (tree / "app/a.txt").write_text("app seed\n")

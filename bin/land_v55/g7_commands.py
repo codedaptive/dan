@@ -45,15 +45,15 @@ def g7_commands(team: Team, folder: Path, base: str, paths: list[str]) -> list[d
     not documents (the zones holding such a path and every zone whose package depends on one, directly unless [land]
     reach is "chain"), else for the zones. Then the integration test steps for the zones,
     production's zone_steps with the arguments the queue run's recheck_steps gives it, but with _code_read_view's
-    team and paths; on a ccjin team (runs_ccjin) instead ccjin_g7_steps' one ccjin step per reached zone with an
-    integration check, and no zone-tool test step. Each command runs in a subshell that exports GROUP=integration and
+    team and paths; on a ccjin team (runs_ccjin) instead ccjin_g7_steps' one ccjin step over the integration checks
+    that cover paths, and no zone-tool test step. Each command runs in a subshell that exports GROUP=integration and
     CODETEAM_TEST_GROUP=integration, so all of it sees them and the shell that runs it keeps neither; the closing
     `)` is on a line of its own. Each command prints verbatim, with no indent, between a line
     "--- G7 step <i> of <n>: <step> ---" and a line "--- end of G7 step <i> ---". Then, with check steps, one line on
     giving their errors' places to land-verdict fail (_CHECK_GUIDE), and always one line on giving every failure to
     land-verdict fail, a placeless one too, which the verdict files to orc (_PLACELESS_GUIDE).
     No paths, or no steps: one line that no integration tests reach, and []. The list's no_checks names, on a ccjin
-    team, the reached zones with no integration check (ccjin_g7_steps; [] when every one has one), and is None on any
+    team, the reached zones when no integration check covers paths (ccjin_g7_steps; else []), and is None on any
     other team or with no paths."""
     checks, steps, no_checks = [], [], None
     if paths:
@@ -66,7 +66,7 @@ def g7_commands(team: Team, folder: Path, base: str, paths: list[str]) -> list[d
                 zones = sorted(set(zones) | set(host.reach(step_team, folder, step_paths, base=base)))
         checks = _check_steps(team, folder, base, paths, zones, owned)
         if host.runs_ccjin(team):
-            tests, no_checks = host.ccjin_g7_steps(team, folder, zones)
+            tests, no_checks = host.ccjin_g7_steps(team, folder, zones, paths)
         else:
             tests = host.zone_steps(step_team, folder, zones, step_paths, in_scope=host.in_scope,
                                     zone_tests=host.zone_tests, test_folders=host.test_folders,
