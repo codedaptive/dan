@@ -11,7 +11,8 @@ host: object  # bin/codeteam-land's namespace, set by land_v55.bind before this 
 # is never clean. tool-check exits ENGINE_FAILED on cctao's 5 and COULD_NOT_RUN on every other cause.
 CLEAN, QUALITY, SECURITY_ONLY, COVERS_NOTHING = 0, 1, 4, 6
 # The default of [land] check_rules: the rule file cctao_check_run passes to cctao as --rules, relative to the repository
-# top, and named on each covers_nothing line and in the findings record, whichever check runs.
+# top (a check_rules starting with ~ is expanded to this machine's home), and named on each covers_nothing line and in
+# the findings record, whichever check runs.
 RULES_FILE = "tao.toml"
 PASS, REFUSE, COULD_NOT_RUN = 0, 1, 2
 # cctao's 5 passed through as tool-check's exit, so a caller can tell an engine that failed (5) from a check that
@@ -47,7 +48,7 @@ def cmd_tool_check(team: Team, a: object) -> None:
     First the root files top lacks (missing_root_files) print as "tool-check: <top> lacks <files> that the repo has";
     then, under cctao, a missing rule file means the check could not run: "<rules> missing at the repository top"."""
     top = _top()
-    rules = team.c("check_rules", RULES_FILE)
+    rules = host.os.path.expanduser(team.c("check_rules", RULES_FILE))
     command = team.c("check_command", None)
     lacks = host.missing_root_files(team, top)
     if lacks:

@@ -8,7 +8,7 @@ def ccjin_g7_steps(team: Team, folder: Path, zones: list[str]) -> tuple[list[tup
     ("ccjin integration <zone>", command) step per reached zone with an integration check, its command ccjin's path
     (find_tool; "ccjin" when it is not found, so the step fails when run) and ccjin_run_args at level integration, each
     word shell-quoted; a command two zones share runs once, under the first one's step. Returned with the reached zones
-    that have no integration check, in zones' order: a zone at "." with no jin_checks.integration ids, or a folder
+    that have no integration check, in zones' order: a zone named by ids with no jin_checks.integration ids, or a folder
     zone whose `ccjin status --level integration <path> --json` in folder lists no check and no problem
     (ccjin_has_checks). Such a zone runs nothing, with a line printed: `G7 <zone>: no integration check, nothing
     runs`. A status answer that cannot be read prints one line and keeps the step, which then fails at G7 on its own."""

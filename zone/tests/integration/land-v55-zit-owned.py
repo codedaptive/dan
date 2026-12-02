@@ -75,7 +75,12 @@ def test_zit_passes_owned_files(tmp_path, monkeypatch, capsys, zone, owns, files
 
 @pytest.mark.skipif(os.environ.get("CODETEAM_TEST_GROUP", "unit") != "integration", reason="zone integration only")
 @pytest.mark.skipif(not Path("/opt/homebrew/bin/jj").is_file(), reason="jj is not installed")
-def test_zit_runs_owned_file_added_after_sparse_cut(tmp_path, monkeypatch, capsys):
+@pytest.mark.parametrize("owns,include_other", [
+    (["app/tests/integration/root", "app/tests/integration/suite/test_*"], False),
+    (["app/tests/integration/root", "app/a*.txt"], True),
+    (["app/tests/integration/root"], False),
+], ids=["matching-glob", "unmatched-glob", "no-glob"])
+def test_zit_runs_owned_file_added_after_sparse_cut(tmp_path, monkeypatch, capsys, owns, include_other):
     ticket = os.environ.get("CODETEAM_BUILDQ_TICKET")
     with setup.v55_team(tmp_path, cl) as team:
         if ticket:
@@ -84,13 +89,16 @@ def test_zit_runs_owned_file_added_after_sparse_cut(tmp_path, monkeypatch, capsy
         team.manifest.write_text(
             f'repo = {json.dumps(str(team.repo))}\nworktree_root = {json.dumps(str(team.root))}\n'
             '[land]\nv55 = true\nseed_index = false\n'
+            'root_files = ["app/tests/integration/suite/test_existing.py"]\n'
             '[env]\nCODETEAM_KINDS_BY_NAME = "1"\n'
-            '[[lanes]]\nname = "app"\npath = "."\nowns = ["app/tests/integration/test_*"]\n'
+            f'[[lanes]]\nname = "app"\npath = "."\nowns = {json.dumps(owns)}\n'
+            '[[lanes]]\nname = "other"\npath = "."\nowns = ["other"]\n'
         )
         team = cl.Team(team.manifest)
-        existing = team.repo / "app/tests/integration/test_existing.py"
+        existing = team.repo / "app/tests/integration/suite/test_existing.py"
         existing.parent.mkdir(parents=True)
         existing.write_text('from pathlib import Path\ndef test_existing():\n    Path(".ran-existing").touch()\n')
+        (existing.parent.parent / "root").symlink_to("suite", target_is_directory=True)
         setup.git_out(team.repo, "add", ".")
         setup.git_out(team.repo, "commit", "-qm", "existing integration test")
         setup.git_out(team.repo, "branch", "-f", "integration", "HEAD")
@@ -98,21 +106,30 @@ def test_zit_runs_owned_file_added_after_sparse_cut(tmp_path, monkeypatch, capsy
         cl.cmd_wo_cut(team, SimpleNamespace(zone="app", wo="added-zit", paths=None, staff_as_orc=False))
         request = Path(team.wo("added-zit")["tree"])
         cfg = cl.jj_config(team)
-        cl.codeteam_jj._jj(["sparse", "set", "--add", "app/tests/integration/test_new.py"], request, cfg, None)
-        new = request / "app/tests/integration/test_new.py"
-        new.write_text('from pathlib import Path\ndef test_new():\n    Path(".ran-new").touch()\n')
+        cl.codeteam_jj._jj(["sparse", "set", "--add", "app/tests/integration/suite/test_new.py",
+                            *(["--add", "other/thing.txt"] if include_other else [])], request, cfg, None)
+        new = request / "app/tests/integration/suite/test_new.py"
+        new.write_text('from pathlib import Path\ndef test_new():\n    Path(".ran-new").touch()\n'
+                       '    if Path("other/thing.txt").exists():\n        Path(".saw-other").touch()\n')
+        if include_other:
+            other = request / "other/thing.txt"
+            other.parent.mkdir(parents=True, exist_ok=True)
+            other.write_text("value = 1\n")
         cl.codeteam_jj._jj(["commit", "-m", "add integration test"], request, cfg, None)
         capsys.readouterr()
         cl.cmd_join(team, SimpleNamespace(wo="added-zit"))
         assert capsys.readouterr().out == "joined added-zit: zone/app\n"
         listed = cl.codeteam_jj._jj(["file", "list", "-r", "zone/app"], team.repo, cfg, None)
-        assert "app/tests/integration/test_new.py" in listed.stdout.splitlines()
+        assert "app/tests/integration/suite/test_new.py" in listed.stdout.splitlines()
+        if include_other:
+            assert "other/thing.txt" in listed.stdout.splitlines()
 
         cl.cmd_zit(team, SimpleNamespace(zone="app"))
         folder = team.root / "zwt/app"
         assert "zit app: PASS" in capsys.readouterr().out
         assert (folder / ".ran-existing").is_file()
         assert (folder / ".ran-new").is_file()
+        assert not (folder / ".saw-other").exists()
 
 
 if __name__ == "__main__":

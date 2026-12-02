@@ -27,7 +27,11 @@ pytestmark = setup.pytestmark
                        'path = "."\nowns = ["app"]\njin_checks = { zone = ["app-zone", "app-zone-2"] }'),
      [["run", "app-zone", "app-zone-2"]]),
     ("dot-no-ids", True, 0, ('path = "app"\nowns = ["app"]', 'path = "."'), []),
-], ids=["receipts", "left-out", "run-exit-2", "problems-empty", "problems-checks", "status-not-json", "status-error", "status-no-checks", "no-tests", "failure", "no-zone-check", "non-ccjin", "owns-ids", "dot-no-ids"])
+    ("folder-ids", True, 0, ('path = "app"\nowns = ["app"]',
+                             'path = "app"\nowns = ["app"]\njin_checks = { zone = ["app-zone", "app-zone-2"] }'),
+     [["run", "app-zone", "app-zone-2"]]),
+], ids=["receipts", "left-out", "run-exit-2", "problems-empty", "problems-checks", "status-not-json", "status-error", "status-no-checks", "no-tests", "failure", "no-zone-check", "non-ccjin", "owns-ids", "dot-no-ids",
+        "folder-ids"])
 def test_zit_ccjin_receipts(sandbox, scenario, ccjin, exit_code, manifest_edit, calls_expected):
     box = sandbox
     log = setup.configure(box, scenario, ccjin)

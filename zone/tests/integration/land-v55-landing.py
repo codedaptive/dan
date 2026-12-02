@@ -506,7 +506,12 @@ def test_zit_checks_version_before_new_in_zone_folder(landing, monkeypatch, caps
                              (("--ignore-working-copy", "sparse", "list"), str(landing.team.root / "zwt" / "app")),
                              (("sparse", "set", "--add", "app"), str(landing.team.root / "zwt" / "app")),
                              (("--version",), str(landing.team.root / "zwt" / "app")),
-                             (("new", "zone/app"), str(landing.team.root / "zwt" / "app"))]
+                             (("new", "zone/app"), str(landing.team.root / "zwt" / "app")),
+                             (("--ignore-working-copy", "file", "list", "-r", "zone/app"),
+                              str(landing.team.root / "zwt" / "app")),
+                             (("--ignore-working-copy", "diff", "--name-only", "--from",
+                               "heads(::zone/app & ::main)", "--to", "zone/app"),
+                              str(landing.team.root / "zwt" / "app"))]
 
 
 def test_land_change_rereads_commit_under_zit_lock(landing, monkeypatch, capsys):

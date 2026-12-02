@@ -34,6 +34,26 @@ rec = W / ".test-record-1.json"
 rec.write_text(json.dumps({"result": "PASS"}))
 out = f"lines\nzone-test: PASS (exit 0); record {rec}\n"
 t("named PASS records count as a pass", cl.records_pass(out))
+rec2 = W / ".test-record-2.json"
+rec2.write_text(json.dumps({"result": "PASS"}))
+t("a killed job after a PASS record fails",
+  cl.records_pass(out + f"zone-test: FAIL (exit -9, killed by SIGKILL); record {rec2}\n") is False)
+t("a cancelled job after a PASS record fails",
+  cl.records_pass(out + f"zone-test: FAIL (exit unknown, cancelled); record {rec2}\n") is False)
+t("a timed-out job after a PASS record fails",
+  cl.records_pass(out + f"zone-test: TIMEOUT (exit 124); record {rec2}\n") is False)
+rec3 = W / ".test-record-3.json"
+rec3.write_text(json.dumps({"result": "NO TESTS"}))
+t("a NO TESTS run before a PASS record passes",
+  cl.records_pass(f"zone-test: NO TESTS (exit 0); record {rec3}\n" + out) is True)
+rec4 = W / ".test-record-4.json"
+rec4.write_text(json.dumps({"result": "FAIL"}))
+t("a NO TESTS summary whose record says FAIL fails",
+  cl.records_pass(f"zone-test: NO TESTS (exit 0); record {rec4}\n") is False)
+t("a FAIL answered from its record before a PASS record fails",
+  cl.records_pass(f"zone-test: FAIL (exit 1); answered from record {rec2}\n" + out) is False)
+t("a timed-out job before a PASS record fails",
+  cl.records_pass(f"zone-test: TIMEOUT (exit 124); record {rec2}\n" + out) is False)
 rec.write_text(json.dumps({"result": "FAIL"}))
 t("a record that says FAIL does not", not cl.records_pass(out))
 t("output naming no record does not", not cl.records_pass("FAIL something\n"))

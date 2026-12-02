@@ -68,13 +68,16 @@ set member's partner merge too, which jj then rebases onto it), or a receipts-on
 already holds the folder's one parent.
 Such a team's join keeps no exception for test records (SPEC-tatertot-stage5 §4 5.1): it does not untrack them, and a
 root test record counts as uncommitted work, as it does for zit's remove_joined.
-Its zit runs the zone's zone checks in place of the ZITs (ccjin_zit): `ccjin run --level zone <path>` for a folder
-zone (a lane whose path is not "."), and for orc at "." on a team whose lanes all have their own paths; every other
-zone at "." (an owns lane, a lane at "." without owns, orc on a team with a lane at ".") runs `ccjin run <id>...` with
-its lane's jin_checks.zone ids, since any path there selects every zone's checks. Only ccjin's exit 0 passes (Orc
+A lane's G1 and G3 run its `jin_checks.unit` ids (`ccjin run <ids>`, `ccjin status <ids>`). A lane without them runs
+`--level unit <path>`. An owns lane without them is refused at render, naming the lane.
+Its zit runs the zone's zone checks in place of the ZITs (ccjin_zit, ccjin_run_args): a lane whose manifest entry has
+jin_checks runs `ccjin run <id>...` with its jin_checks.zone ids, whatever its path (SPEC-tatertot-stage5 §1). A lane
+without jin_checks runs `ccjin run --level zone <path>` when it is a folder zone (path not "."), as does orc at "." on
+a team whose lanes all have their own paths; any other zone at "." has no ids, so no check, since any path there
+selects every zone's checks. Only ccjin's exit 0 passes (Orc
 #20563, SPEC-tensile-2026-11-20.md). "No zone tests" comes only from a level with no check id, and then ccjin run is
-not called: the zone passes unmoved. A zone at "." with no ids (orc has none) calls no ccjin at all; a folder zone
-first asks `ccjin status --level zone <path> --json`, and an answer that lists no check and no problem is no zone
+not called: the zone passes unmoved. A zone named by ids with none (orc has none) calls no ccjin at all; a folder
+zone without jin_checks first asks `ccjin status --level zone <path> --json`, and an answer that lists no check and no problem is no zone
 tests; one that is not JSON, holds an "error" or has no checks list means the run could not start (a fail); one that
 names a problem runs ccjin run as usual, which exits 2 on it and fails (ccjin_has_checks decides all of these, for G7
 and G9 too). After exit 0, still under the ZIT lock, it captures the receipts file set of validation/jin/ from the disk (receipt_files, receipts_file_set), puts
@@ -242,8 +245,9 @@ fix_forward_owner, a security finding open and raised through security_fix_forwa
 rule-file row, so findings-count counts them with the reviewers'. The
 tool-check command (cmd_tool_check), the command a team's ZONE_CHECK_CMD can call for the check slot, runs cctao at the
 git top (cctao_check_run), or, when [land] check_command is set, that argv with {base} replaced by tool_check_base's
-commit, at the top with no paths (check_command_run), and hands a report of exit 1, 4 or 6 to record_tool_findings
-under tool_check_key's key. The rule file is [land] check_rules (default tao.toml), and cctao's --base is
+commit and a leading ~ in each part expanded, at the top with no paths (check_command_run), and hands a report of exit
+1, 4 or 6 to record_tool_findings under tool_check_key's key. The rule file is [land] check_rules (default tao.toml;
+a leading ~ is expanded, else it is relative to the top), and cctao's --base is
 tool_check_base's commit; with check_command, check_rules is only the rule file named in the record and on
 covers_nothing lines. Before it runs, the [land] root_files the top lacks (missing_root_files, which zit_passes
 shares) are printed, and under cctao a rule file missing at the top means the check could not run. The findings

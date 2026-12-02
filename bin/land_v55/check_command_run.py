@@ -5,15 +5,16 @@ host: object  # bin/codeteam-land's namespace, set by land_v55.bind before this 
 
 
 def check_command_run(top: Path, command: object, base: str) -> subprocess.CompletedProcess:
-    """Run command, [land] check_command's argv with each "{base}" in it replaced by base, in top, and return the
-    finished process whatever its exit code. It is given no paths.
+    """Run command, [land] check_command's argv with each "{base}" in it replaced by base and a leading ~ in each part
+    expanded to this machine's home, in top, and return the finished process whatever its exit code. It is given no
+    paths.
 
     Raises RuntimeError when command is not a non-empty list of str (nothing is run) or when the run
     cannot be started (OSError)."""
     if not (isinstance(command, list) and command and all(isinstance(part, str) for part in command)):
         raise RuntimeError("[land] check_command is not a non-empty list of strings")
     try:
-        return host.subprocess.run([part.replace("{base}", base) for part in command], cwd=top, capture_output=True,
-                                   text=True)
+        return host.subprocess.run([host.os.path.expanduser(part.replace("{base}", base)) for part in command], cwd=top,
+                                   capture_output=True, text=True)
     except OSError as e:
         raise RuntimeError(f"check_command did not finish: {e}") from e

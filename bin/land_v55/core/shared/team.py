@@ -4,7 +4,7 @@ class Team:
     """What this tool needs from a codeteam manifest: the repo, the integration branch, the zones and [land]."""
 
     def __init__(self, manifest, create=True):
-        self.manifest = Path(manifest).resolve()
+        self.manifest = Path(manifest).expanduser().resolve()
         m = tomllib.loads(self.manifest.read_text())
         self.m = m
         self.repo = Path(os.path.expanduser(m["repo"])).resolve()

@@ -12,8 +12,8 @@ def ccjin_zit(team: Team, folder: Path, zone: str) -> int | None:
     """G4 for a team that runs ccjin (SPEC-tatertot-stage5 §1, §2 G4): the zone's zone checks run in folder with the
     team's integration env, ccjin's output printed and its exit code returned (only 0 passes, Orc #20563).
     ccjin_run_args says which form. None, with `zit <zone>: no zone tests` printed and no ccjin run, when the level
-    has no check id: a zone at "." with no jin_checks.zone ids (nothing is checked or called), or a folder zone whose
-    `ccjin status --level zone <path> --json` lists no check and no problem. Nothing runs, and the result is 127,
+    has no check id: a zone named by ids that has no jin_checks.zone ids (nothing is checked or called), or a
+    folder zone whose `ccjin status --level zone <path> --json` lists no check and no problem. Nothing runs, and the result is 127,
     when folder lacks a root file the repo has (missing_root_files), ccjin is neither on PATH nor in the local bin dir
     (find_tool), or ccjin status answers with no checks list, not JSON or with an "error" (ccjin_has_checks); one
     `could not start` line each. A status answer that lists a problem runs ccjin as usual, which exits 2 on it."""

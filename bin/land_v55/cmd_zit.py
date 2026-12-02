@@ -5,19 +5,19 @@ host: object  # bin/codeteam-land's namespace, set by land_v55.bind before this 
 
 def cmd_zit(team, a):
     """Run the zone's integration tests in its folder on the zone's newest commit, holding the zone's ZIT lock so no
-    join moves the zone meanwhile (SPEC v5.5 §6, §5.4). The folder is first widened to the zone's paths, its deps',
-    root_files and the conftest.py files above them, so a folder made earlier builds. For the run only it is also
-    widened with each file of the zone's tip that one of the zone's own owns globs matches (_tip_owned,
-    owned_glob_matches). Under jj the zone's paths are read from the tree of zone/<zone>'s commit, so the first
-    widen already holds those matches and this one normally adds none. Only matching files are added, never a glob's
-    whole directory, which would bring other lanes' files into the walled folder. After the run, pass or fail, the
-    folder loses exactly the paths that widen added (_narrow), so join and squash see the zone folder as before.
-    Under history "mr" widen_folder ignores the paths (it runs `mr folder refresh`). A zone in a landing set runs
-    them on the merge with its partner zones instead (_zit_on_merge, SPEC v5.5 §17 step 4), and its pass is recorded
-    for the set unless the set has ended meanwhile (record_set_g4). On a pass it removes any of the zone's joined
-    request folders whose removal at join failed (remove_joined). A team that runs ccjin (runs_ccjin) runs ccjin
-    instead (_run), and its receipts and G4 row are written (_carry); under history "mr" its zit is refused (exit 5)
-    before any jj call: receipts have no git form there. Exit 0 pass, 3 fail."""
+    join moves the zone meanwhile (SPEC v5.5 §6; §5 step 1, G3). The folder is first widened to the zone's paths, its
+    deps', root_files and the conftest.py files above them, so a folder made earlier builds. For the run only it is also
+    widened with the zone tip's files that one of its owns globs matches and the files its own commits added or changed
+    since its origin that no other zone owns (_tip_owned), so a file a request joined outside the zone's owns entries
+    runs too. Only those files are added, never a glob's or a file's whole directory, which would bring other lanes'
+    files into the walled folder. After the run, pass or fail, the folder loses exactly the paths that widen added
+    (_narrow), so join and squash see the zone folder as before. Under history "mr" widen_folder ignores the paths (it
+    runs `mr folder refresh`). A zone in a landing set runs them on the merge with its partner zones instead
+    (_zit_on_merge, SPEC v5.5 §17 step 4), and its pass is recorded for the set unless the set has ended meanwhile
+    (record_set_g4). On a pass it removes any of the zone's joined request folders whose removal at join failed
+    (remove_joined). A team that runs ccjin (runs_ccjin) runs ccjin instead (_run), and its receipts and G4 row are
+    written (_carry); under history "mr" its zit is refused (exit 5) before any jj call: receipts have no git form
+    there. Exit 0 pass, 3 fail."""
     host.require_v55("zit", team)
     ccjin = host.runs_ccjin(team)
     if ccjin and host.codeteam_jj.history() == "mr":
@@ -32,7 +32,7 @@ def cmd_zit(team, a):
             passed, g4 = _zit_on_merge(team, folder, a.zone, zone_set, cfg, ccjin)
         else:
             host.codeteam_jj.put_folder_on(folder, key, config=cfg)
-            # No owned glob match: no widen, so a zone with none makes no jj call for it.
+            # Nothing of the tip to add (history "mr", orc, or no such file): no widen.
             tip = _tip_owned(team, folder, a.zone, cfg)
             added = host.codeteam_jj.widen_folder(folder, tip, config=cfg) if tip else ()
             try:
@@ -80,13 +80,14 @@ def _carry(team: Team, folder: Path, zone: str, g4: dict, cfg: Path) -> None:
 def _zit_on_merge(team: Team, folder: Path, zone: str, zone_set: dict, cfg: Path,
                   ccjin: bool) -> tuple[bool, dict | None]:
     """G4 for a landing set member: widen the folder with each partner zone's paths and the zone tip's files its own
-    owns globs match (_tip_owned, as cmd_zit does), put it on a new merge of the zone's and each partner's newest
-    commit, and run G4 there (_run: the ZITs, or ccjin's zone checks for a ccjin team, whose G4 entry gets the merge's
-    commit ID as "merge"). Afterwards, pass or fail, a ccjin team's merge change has its validation/jin/ put back to
-    its parents' content, so no change left behind holds receipts, and the folder goes back on the zone alone and
-    loses the paths this widen added (paths the zone's own folder already had stay), so the next request's join and
-    the zone's squash see the zone folder as before. On a pass the commits the run used, the partners' trees and the zone's origin go in
-    the set's "g4" record (record_set_g4), which squash checks the partners' trees and the origin against."""
+    owns globs match and the zone's own changed files (_tip_owned), put it on a new merge of the zone's and each
+    partner's newest commit, and run G4 there (_run: the ZITs, or ccjin's zone checks for a ccjin team, whose G4
+    entry gets the merge's commit ID as "merge"). Afterwards, pass or fail, a ccjin team's merge change has its
+    validation/jin/ put back to its parents' content, so no change left behind holds receipts, and the folder goes
+    back on the zone alone and loses the paths this widen added (paths the zone's own folder already had stay), so
+    the next request's join and the zone's squash see the zone folder as before. On a pass the commits the run used,
+    the partners' trees and the zone's origin go in the set's "g4" record (record_set_g4), which squash checks the
+    partners' trees and the origin against."""
     partners = zone_set["partners"]
     added = host.codeteam_jj.widen_folder(
         folder, [*(path for partner in partners for path in host.zone_folder_paths(team, partner)),
@@ -97,8 +98,7 @@ def _zit_on_merge(team: Team, folder: Path, zone: str, zone_set: dict, cfg: Path
         commits = {name: host.codeteam_jj._log(folder, f"zone/{name}", "commit_id", cfg, None)
                    for name in (zone, *partners)}
         trees = host.commit_trees(team, {name: commits[name] for name in partners}, cfg)
-        origin = host.codeteam_jj._log(folder, f"heads(::zone/{zone} & ::{team.m.get('base', 'main')})",
-                                       "commit_id", cfg, None)
+        origin = host.codeteam_jj._log(folder, host.zone_origin(team, zone), "commit_id", cfg, None)
         host.codeteam_jj._jj(["new", *commits.values()], folder, cfg, None)
         # Read before the run: a jj call after it snapshots the run's receipts into @, a new commit ID.
         merge = host.codeteam_jj._log(folder, "@", "commit_id", cfg, None) if ccjin else None
@@ -116,14 +116,15 @@ def _zit_on_merge(team: Team, folder: Path, zone: str, zone_set: dict, cfg: Path
 
 
 def _tip_owned(team: Team, folder: Path, zone: str, cfg: Path) -> list[str]:
-    """The files of zone/<zone>'s commit (codeteam_jj.file_list) that one of the zone's wildcard owns entries
-    matches, in jj's listing order; a zone with no wildcard entry (orc has no owns) gets none, and its tip is not
-    listed; so does history "mr", whose widen_folder ignores paths and whose folders are not jj workspaces."""
-    owns = team.zones.get(zone, [])
-    if host.codeteam_jj.history() == "mr" or not any(ch in entry for entry in owns for ch in "*?["):
+    """From zone/<zone>'s file list (codeteam_jj.file_list, read once): the files one of the zone's wildcard owns
+    entries matches (owned_glob_matches), then the zone's own changed files (zone_own_files), once each. An empty
+    list for history "mr", whose widen_folder ignores paths and whose folders are not jj workspaces, and for a zone
+    the manifest does not name (orc, whose folder is the whole tree)."""
+    if host.codeteam_jj.history() == "mr" or zone not in team.zones:
         return []
     listed = host.codeteam_jj.file_list(folder, f"zone/{zone}", config=cfg)
-    return host.owned_glob_matches(owns, listed)
+    return list(dict.fromkeys([*host.owned_glob_matches(team.zones[zone], listed),
+                               *host.zone_own_files(team, folder, zone, cfg, listed)]))
 
 
 def _narrow(folder: Path, added: tuple[str, ...], cfg: Path) -> None:
