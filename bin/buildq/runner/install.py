@@ -17,11 +17,11 @@ from pathlib import Path
 import plistlib
 import sys
 
-from codeteam_runner_jobs import LABEL_PREFIX, OLD_LABEL_PREFIX
+from codeteam_runner_jobs import LABEL_PREFIX
 
 from buildq.repo_root import ROOT
 from buildq.watchdog.launchd_reinstall import launchd_reinstall
-from buildq.watchdog.launchd_retire_old_label import launchd_retire_old_label
+from buildq.watchdog.retire_old_jobs import retire_old_jobs
 
 
 def install() -> None:
@@ -29,11 +29,14 @@ def install() -> None:
     home = Path.home()
     plist = home / "Library" / "LaunchAgents" / f"{label}.plist"
     log = str(ROOT / "run" / "buildq.log")
-    # SPEC-launchd-labels 3.2: while the old-prefix job stays loaded the install is refused before any plist is
-    # written, so a plist already in place (the running job's) is left as it is.
-    if not launchd_retire_old_label(label, plist.parent, os.getuid()):
-        print(f"{label} not installed: {OLD_LABEL_PREFIX}.codeteam-buildq is still loaded after its bootout",
-              file=sys.stderr)
+    program = ROOT / "bin" / "codeteam-buildq"
+    # SPEC-launchd-labels 3.2: the old-prefix job of this label is booted out whatever it runs, and every other
+    # old-prefix job whose plist runs this checkout's runner, whatever its suffix; another checkout's suffixed job is
+    # left alone. While any of them stays loaded the install is refused before any plist is written, so a plist
+    # already in place (the running job's) is left as it is.
+    loaded = retire_old_jobs(label, program, plist.parent, os.getuid())
+    if loaded is not None:
+        print(f"{label} not installed: {loaded} is still loaded after its bootout", file=sys.stderr)
         sys.exit(1)
     # A new home has no LaunchAgents folder yet, and a new checkout no run folder; launchd cannot open a log in a
     # folder that does not exist, so the job would never start.
@@ -41,7 +44,7 @@ def install() -> None:
     (ROOT / "run").mkdir(parents=True, exist_ok=True)
     plist.write_bytes(plistlib.dumps({
         "Label": label,
-        "ProgramArguments": [sys.executable, str(ROOT / "bin" / "codeteam-buildq"), "--standby"],
+        "ProgramArguments": [sys.executable, str(program), "--standby"],
         "EnvironmentVariables": {
             "PATH": f"{home}/.cargo/bin:/opt/homebrew/bin:{home}/.local/bin:/usr/bin:/bin:/usr/sbin:/sbin",
             "HOME": str(home),
