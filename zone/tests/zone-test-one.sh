@@ -10,10 +10,10 @@ if [ "${CODETEAM_TEST_GROUP:-unit}" != validation ]; then
   echo "skip zone-test-one.sh: every check runs real nested make and zone-tool commands: validation group only (R-29); run with CODETEAM_TEST_GROUP=validation make zone-test-one DIR=zone/tests/zone-test-one.sh"
   exit 0
 fi
-# The outer session's make, zone, queue, type-check and record-key variables must not leak into the scratch runs;
+# The outer session's make, zone, queue, manifest, type-check and record-key variables must not leak into the scratch runs;
 # the group variables (Stage 2 sets them) stay unexported so the children's record keys do not change. ZONE_CHECK=0
 # below turns the type-check gate off (ZONE_CHECK_CMD is unset just below): the scratch repos have no type-check of their own.
-unset MAKEFLAGS MFLAGS MAKELEVEL MAKEOVERRIDES DIR MAKEFILES PYTEST_ARGS CODETEAM_ZONE CODETEAM_OWNS \
+unset MAKEFLAGS MFLAGS MAKELEVEL MAKEOVERRIDES DIR MAKEFILES PYTEST_ARGS CODETEAM_ZONE CODETEAM_OWNS CODETEAM_MANIFEST \
       ZONE ZONE_ROOT ZONE_TOOL ZONE_TEST ZONE_TEST_FLAGS CODETEAM_BUILDQ_TICKET CODETEAM_SLOT_HELD \
       CODETEAM_LANDING CODETEAM_KINDS_BY_NAME ZONE_CHECK_CMD CLASS ZONE_MK_LOADED \
       SWIFT_TEST_ARGS CARGO_TEST_ARGS ZONE_TEST_ONE_CMD ZONE_TEST_ONE_FLAGS

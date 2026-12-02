@@ -175,10 +175,13 @@ Import by path: put `<CODETEAM_HOME>/share` on `sys.path` and `import codeteam_l
 - `ReinstallResult` is a frozen dataclass `(installed: bool, reason: str | None = None)`; results returned by `reinstall` have reason None on success and a string on failure.
 - `retire_old_label(label, agents, uid, *, run=None, sleep=None) -> bool`: for a `label` under `LABEL_PREFIX`,
   boots out `gui/<uid>/<old>`, where `<old>` is the same label under `OLD_LABEL_PREFIX`, and deletes
-  `<agents>/<old>.plist` whether or not the bootout worked; `label`'s own job and plist are left alone. Buildq's runner and watchdog installs (`bin/buildq/watchdog/retire_old_jobs.py`) call it for each old label and also retire every other `OLD_LABEL_PREFIX` job in `agents` whose plist runs this checkout's program (`bin/codeteam-buildq`, `bin/codeteam-watchdog`), found by program path, whatever its suffix, removing each plist found; one still loaded after its bootout refuses the install (exit 1). True when the
+  every plist in `<agents>` whose Label is `<old>`, whatever its file name, and `<agents>/<old>.plist`, whether or not the bootout worked; `label`'s own job and plist are left alone. Buildq's runner and watchdog installs (`bin/buildq/watchdog/retire_old_jobs.py`) call it for the old label of their own suffix and for every other `OLD_LABEL_PREFIX` job in `agents` whose plist runs this checkout's program (`bin/codeteam-buildq`, `bin/codeteam-watchdog`), found by `old_prefix_labels` with `program`, whatever its suffix, removing each plist found; one still loaded after its bootout refuses the install (exit 1). True when the
   old job is no longer loaded (after a bootout that worked, through `wait_for_bootout`; after one that failed, when
   `launchctl print` on it fails), False when launchd still has it loaded. A `label` not starting with `LABEL_PREFIX`
   and a dot raises ValueError.
+- `old_prefix_labels(old_prefix: str, agents: Path, program=None) -> list[tuple[str, Path]]`: the Label and path of every
+  plist in `agents`, in name order, whose Label starts with `old_prefix` and a dot and, when `program` is given, whose
+  ProgramArguments hold it; unreadable, non-dict and Label-less plists are skipped.
 - `LABEL_PREFIX` (`com.codeteam`) and `OLD_LABEL_PREFIX` (`com.bob`) are defined in `share/codeteam_runner_jobs.py`,
   for other code to import rather than copy; its `LABELS` holds the landing, recheck and validation runner labels
   under both prefixes, and `runner_jobs` reads jobs under both, taking the `LABEL_PREFIX` one when the same job is
@@ -940,7 +943,7 @@ passes through, because git reads `XDG_CONFIG_HOME` too), and the same errors, w
   a refusal in the target read.
 - **`widen_request_folder(team, rec, cfg) -> tuple[str, ...]`** (`bin/land_v55/widen_request_folder.py`) widens
   `rec["tree"]` to `zone_folder_paths(team, rec["zone"], own)` plus `working_copy_matches(team, rec, own)` (files on the folder's disk that a glob of `own` or of the zone's owned test entries matches, leaving out untracked files git ignores; none for a record with no tree on disk or under history "mr") and `generated_targets(team, rec)`, where `own` is the record's `cut_paths` (the zone's owns when None) plus its `paths`, and a record without `cut_paths` (cut before it was kept) gives its `paths` alone and keeps that earlier widen, so a re-cut picks up new files: `own` plus the zone's owned test paths (owns entries with a tests path part, for a non-orc zone), its
-  current deps' paths, root_files, the `conftest.py` files above its paths and the repo-local files its tests import
+  current deps' paths, root_files, on a ccjin team the lane's `jin.toml` (`<lane path>/jin.toml`; none for a lane at the root), the `conftest.py` files above its paths and the repo-local files its tests import
   or load by path (a `/` chain with an f-string part is a pattern, matched beside the reading file, then at the repo root, then by ending; orc: its own plus root_files, the `conftest.py` files above them and the repo-local files its tests
   load; an orc folder with no own paths, or with "." among them, stays whole), read at the folder's own working-copy commit (`<workspace>@`, without a
   snapshot; under history "mr", on `team.repo`'s disk, with no test loads), so a request
@@ -2242,7 +2245,7 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
   variables as Stage 2 does. The export (not an assignment prefix, which binds to a leading `export` only in bash and
   zsh) reaches every part of a compound command; the parentheses run it in a subshell, so a G7 command run by hand in
   a persistent shell leaves neither variable set.
-  `codeteam-land <m> g7-run` (the next bullet) is the other way to run the same saved steps.
+  `codeteam-land <m> g7-run` (the next bullet) is the other way to run the same steps; on a team that runs ccjin at run time it works them out again first.
   The check steps are returned even when no integration test reaches the landing; with neither it prints
   `G7: no integration tests reach this landing` and returns `[]`. With check steps it prints one line telling Nagatha
   to give each error's `<path>:<line>` (not a warning's) to `land-verdict fail` as a `--failure`, wherever it falls
@@ -2259,7 +2262,7 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
   lies on no squash: the verdict files it to orc as a finding on the landing's first change, which holds nothing, so
   when no failure names a place nothing goes back and the landing lands through G8. A check that could not run is not
   such a failure: it holds the verdict.` The waiting record
-  (`v55-landing.json`) keeps the commands as `"g7": [{"step", "command"}]`. A comment-only landing or batch has no G7
+  (`v55-landing.json`) keeps the commands as `"g7": [{"step", "command"}]`. On a team that runs ccjin it also keeps `"g7_no_checks"` when the landing reaches paths: the reached zones when no integration check covers the batch, else `[]`; `bin/land_v55/g7_steps.py` `g7_steps` works out both, for a single landing and a batch alike (a batch drops the files only comment-only members changed). A comment-only landing or batch has no G7
   lines and no `"g7"`, so it skips the check slot too. Before the G7 commands are printed, a landing that is not
   comment-only runs the `[land.docs]` after step in the integration folder (`bin/land_v55/rebuild_landed_docs.py`
   `rebuild_landed_docs`) and keeps its output in that folder's working copy, with integration and the recorded
@@ -2282,16 +2285,19 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
   `comment_only_squash` count
   the `docs/design/` and `rules/` documents as code only when a team's `code_read_docs` names them.
 - **G7's steps run side by side (`codeteam-land <m> g7-run`, `bin/land_v55/cmd_g7_run.py`).** Needs `[land] v55`. It reads
-  the `"g7"` list of the waiting record (`v55-landing.json` in the team's folder; the commands `land-change` stores) and runs
+  the `"g7"` list of the waiting record (`v55-landing.json` in the team's folder; the commands `land-change` or `land_batch` stores) and runs
   every step at once (`step_results`, concurrent) in the integration folder, with the integration group's environment, each
-  command as stored (it exports `GROUP=integration` itself). A step's `make zone-test-one` submits to the build queue, so
-  the queue, not `g7-run`, decides how many builds run together. It takes no landing lock: the steps run for tens of
+  command as recorded (it exports `GROUP=integration` itself). On a team that runs ccjin at run time (`runs_ccjin`), it first
+  works the steps out again (`g7_steps`) and saves them, with `"g7_no_checks"` when the landing reaches paths, so a landing that waited across the team's move to
+  ccjin runs ccjin's steps and `land-verdict` commits G7's receipts. That read, rework and save hold the landing lock; any other team
+  runs the saved steps and writes nothing. A step's `make zone-test-one` submits to the build queue, so
+  the queue, not `g7-run`, decides how many builds run together. The steps run with no landing lock held: they run for tens of
   minutes, and `land-verdict` takes the lock itself. Each step is printed as it ends: a step that passed with its usual
   lines; any other step with its outcome line, then every line of its output prefixed `  | `, because the
   `<path>:<line>` findings of a check step that `land-verdict fail --failure` needs can sit before the last 30 lines
   `step_lines` keeps. The last line is `g7-run: <p> of <n> steps passed`. Exit 0 when every step passed, 3 when one
   did not. With no record it refuses (`g7-run: no landing waits for a verdict`); with a record that has no steps it
-  prints `g7-run: no G7 steps wait` and exits 0. The printed G7 path (`land-change`'s lines above) is unchanged.
+  prints `g7-run: no G7 steps wait` and exits 0. The printed G7 path (`land-change`'s lines above) is unchanged, except that on a ccjin team g7-run's steps are the ones worked out at run time.
 - **The G7 slow flag (S-37 (a)).** `codeteam-land <m> land-verdict`, on a pass or a fail, first runs
   `bin/land_v55/g7_slow_tests.py` `g7_slow_tests(team, folder, rec)`. It reads the integration folder's
   `.test-record*.json` records of the commands `land-change` printed (a command's `--key`, or its `DIR=<d>` word
@@ -2661,12 +2667,12 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
     (exit 3). When the zone's level has no check id, G4 prints `zit <zone>: no zone tests`, passes and never calls
     `ccjin run`. For a folder zone without `jin_checks` that is read from `ccjin status --level zone <path> --json`: an empty checks list
     and no problems. A status answer with no checks list or an `error` is could-not-start; one that lists a problem runs `ccjin run`, which exits 2 and fails. Could-not-start
-    (a folder lacking a root file the repo has, ccjin not found, or such a status answer) prints one
+    (a folder lacking a root file the repo has or the lane's `jin.toml` the repo has, ccjin not found, or such a status answer) prints one
     `could not start` line each and fails with result 127 (exit 3). Under history `mr` zit is refused (exit 5)
     before any jj call.
   - G6 to G9 are built below; the records gain `g6`, `g8`, `g7_no_checks` and `g7_receipts`, and G7 commits `receipts: G7` with the held G9 set.
   - **G6** records `ccjin proven <squash> --json` per check: kind, level, verdict and receipt id.
-  - **G7** runs `ccjin run --level integration <zone path>` for each reached zone, then makes one receipts-only commit
+  - **G7** runs one step chosen by cover, whatever form the lanes take: with `ccjin --version` 0.4.0 or later, `ccjin run --level integration <the batch's changed files that exist in the integration folder>`; otherwise `ccjin run --level integration .`. When `ccjin status --level integration <the same selectors> --json` lists no check and no problem, nothing runs, `G7: no integration check covers this batch, nothing runs` is printed, and `g7_no_checks` lists the reached zones (else `[]`; written only when the landing reaches paths). A status answer that cannot be read keeps the step, which then fails. It then makes one receipts-only commit
     on integration before G8, taking any waiting G9 file set with it.
   - **G8** records `ccjin proven <integration> --json` check by check, and publishes whatever it says.
   - **G9** runs `ccjin run --level validation` plus every check `ccjin proven` calls unproven or disputed, and holds its

@@ -2,7 +2,7 @@
 # zone-tool check's DIR scope, cache, root owns and argv, and the pre-test guard, in a scratch repository: a/ and c/
 # are clean, b/bad.py has a syntax error. zone.mk's make check fallback is test_zone_check_linter.py's.
 set -u
-unset MAKEFLAGS MFLAGS MAKELEVEL MAKEOVERRIDES DIR MAKEFILES ZONE_CHECK ZONE_CHECK_CMD CODETEAM_OWNS \
+unset MAKEFLAGS MFLAGS MAKELEVEL MAKEOVERRIDES DIR MAKEFILES ZONE_CHECK ZONE_CHECK_CMD CODETEAM_OWNS CODETEAM_MANIFEST \
       CODETEAM_BUILDQ_TICKET CODETEAM_LANDING ZONE_WHOLE_BUDGET
 # Stage 2 (v5.2) sets GROUP and CODETEAM_TEST_GROUP: children must not inherit them or their record keys change.
 export -n GROUP CODETEAM_TEST_GROUP

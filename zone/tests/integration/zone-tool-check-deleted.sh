@@ -2,7 +2,7 @@
 # zone-tool check skips deleted and ignored Python files, but reports syntax errors in tracked and untracked files.
 # Integration: it runs real git and zone-tool processes.
 set -u
-unset MAKEFLAGS MFLAGS MAKELEVEL MAKEOVERRIDES DIR MAKEFILES ZONE_CHECK ZONE_CHECK_CMD CODETEAM_OWNS \
+unset MAKEFLAGS MFLAGS MAKELEVEL MAKEOVERRIDES DIR MAKEFILES ZONE_CHECK ZONE_CHECK_CMD CODETEAM_OWNS CODETEAM_MANIFEST \
       CODETEAM_BUILDQ_TICKET CODETEAM_LANDING ZONE_WHOLE_BUDGET
 export -n GROUP CODETEAM_TEST_GROUP
 HERE=$(cd "$(dirname "$0")/../../.." && pwd)

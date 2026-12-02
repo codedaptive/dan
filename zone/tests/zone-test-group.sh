@@ -4,7 +4,8 @@
 # 3. A unit PASS record cannot answer an integration key.
 # 4. Key parsing excludes test-group words while preserving real filters.
 # 5. Key group extraction returns sorted group words, or an empty tuple.
-# 6. A retry guard accepts a later narrower PASS only when its groups match the FAIL.
+# 6. A retry guard accepts a later narrower PASS only when its groups match the FAIL; a ccjin team has no
+#    whole-rerun lock, so a FAIL never locks its retry.
 # 7. A recorded FAIL answers a --cached run only for the command it ran: the same code with a corrected
 #    command runs (Orc-Codeteam-jj #4069, D386), and the same command is still answered.
 # zone.mk's test-group key words are rows of zone-test-one-key.sh.
@@ -15,7 +16,8 @@ set -u
 # The group is read before the unset, in zone-tool's order (CODETEAM_TEST_GROUP, else GROUP, else unit): the unset
 # keeps the outer value out of every case (case 1 sets its own), and the outer value still picks which cases run.
 test_group="${CODETEAM_TEST_GROUP:-${GROUP:-unit}}"
-unset MAKEFLAGS MFLAGS MAKELEVEL MAKEOVERRIDES DIR MAKEFILES CODETEAM_ZONE CODETEAM_OWNS \
+# Case 6 tests a non-ccjin team's lock; an outer ccjin manifest turns it off.
+unset MAKEFLAGS MFLAGS MAKELEVEL MAKEOVERRIDES DIR MAKEFILES CODETEAM_ZONE CODETEAM_OWNS CODETEAM_MANIFEST \
       ZONE ZONE_ROOT ZONE_TOOL ZONE_TEST ZONE_TEST_FLAGS CODETEAM_BUILDQ_TICKET CODETEAM_SLOT_HELD \
       CODETEAM_LANDING CODETEAM_TEST_GROUP CODETEAM_KINDS_BY_NAME GROUP ZONE_CHECK_CMD CLASS ZONE_MK_LOADED \
       SWIFT_TEST_ARGS CARGO_TEST_ARGS ZONE_TEST_ONE_CMD ZONE_TEST_ONE_FLAGS
@@ -89,6 +91,14 @@ for label, narrow, unlocks in (('6 different group PASS does not unlock retry', 
     refusal = guard_run(root, unit, 'test-hash', False)
     check(label, refusal is None if unlocks else 'REFUSED' in (refusal or ''))
     record_path(root, narrow).unlink()
+manifest = root.parent / 'ccjin.toml'
+manifest.write_text('[land]\nroot_files = ["jin.toml"]\n')
+os.environ['CODETEAM_MANIFEST'] = str(manifest)
+narrow = 'one pkg/test_x.py owns= test-group=integration'
+save(narrow, 'PASS', '2026-01-02T00:00:00', tail=[])
+check('6 ccjin team: a FAIL does not lock its retry', guard_run(root, unit, 'test-hash', False) is None)
+os.environ.pop('CODETEAM_MANIFEST')
+record_path(root, narrow).unlink()
 sys.exit(1 if failed else 0)
 PY
 
