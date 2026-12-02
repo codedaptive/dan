@@ -45,7 +45,18 @@ old prefix to the new one.
    - An install that is refused, or whose load of the new job fails, leaves no new plist installed, so nothing
      half-installed loads at login. It exits non-zero and names why.
    - A load that fails comes after the bootouts, so the job it was to replace is no longer running then.
-3. After the set that switches the readers publishes, creator reinstalls each team's jobs under `com.codeteam.`. That
+3. **Old build-queue jobs under other labels** (Orc-Codeteam-jj #23183, from creator #23167 and buildq #23182). The
+   build-queue runner and its watchdog run once per machine, and an old one can carry a label that item 1's swap of
+   the prefix does not give: on 2026-12-01 this Mac's old runner was `com.bob.codeteam-jj-buildq`, so it stayed up
+   beside the new `com.codeteam.codeteam-buildq` until creator booted it out by hand. Their installs therefore retire
+   two kinds of `com.bob.` job:
+   - the job whose label is the new label with the old prefix, whatever program it runs, as item 1 says;
+   - every other `com.bob.` job whose installed plist runs this checkout's program for that job
+     (`bin/codeteam-buildq` for the runner, `bin/codeteam-watchdog` for the watchdog), whatever the rest of its
+     label. A `com.bob.` job that runs another checkout's program is left alone: it belongs to that checkout.
+   Each is retired as item 1 retires a job: booted out, checked as item 2 says, and its plist, the file it was found
+   in, removed.
+4. After the set that switches the readers publishes, creator reinstalls each team's jobs under `com.codeteam.`. That
    is team setup, which belongs to creator.
 
 ## 4. How the switch lands
