@@ -2,12 +2,15 @@
 before its result came back: the deaf window. From coordag.py (spend crew, 2026-10-29), with the team, the
 start time and the sessions as arguments. Main-session transcripts only (not subagents/).
 Run: python3 -I agentgap.py <team> [since-ISO-UTC] [session-substring]"""
-import glob, json, os, sys, datetime as D
+import glob, json, os, re, sys, datetime as D
 team = sys.argv[1]; since = sys.argv[2] if len(sys.argv) > 2 else "2026-10-28T22:00"; only = sys.argv[3] if len(sys.argv) > 3 else ""
 P = os.path.expanduser("~/.claude/projects"); rows = []
 iso = lambda s: D.datetime.fromisoformat(s.replace("Z", "+00:00"))
-for f in glob.glob(P + f"/-Users-bob-devlop-team-{team}-*/*.jsonl"):
-    who = f.split(f"team-{team}-")[1].split("/")[0]
+# The project folder Claude Code names for ~/devlop/team-<team>-<session>: every character but a letter or digit
+# becomes "-" (the rule bin/land_v55/session/runtime/transcript_of.py resumes by).
+prefix = re.sub(r"[^A-Za-z0-9]", "-", os.path.expanduser(f"~/devlop/team-{team}")) + "-"
+for f in glob.glob(os.path.join(P, glob.escape(prefix) + "*", "*.jsonl")):
+    who = os.path.basename(os.path.dirname(f))[len(prefix):]
     if only and only not in who:
         continue
     st = {}

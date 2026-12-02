@@ -26,6 +26,8 @@ pytestmark = integration_module
                      "that approval, or on Kong's review of def456. Find out why; codeteam does not ask again.",
                      id="earlier_commit"),
         pytest.param("abc123 def456\n", "def456", "cli", False, None, id="matching_commit"),
+        pytest.param("abc123 def456\n", "def456", "cli", True, None, id="matching_commit_published"),
+        pytest.param("abc123 def456\n", "0aa111", "cli", True, "no_approval", id="earlier_commit_published"),
     ],
 )
 def test_squash_held_approval(tmp_path, commit_record, approval_commit, zone, published, expected_line):

@@ -5,7 +5,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "/opt/homebrew/bin/python3 /Users/bob/devlop/codeteam/share/claude-hooks/zone-guard.py start",
+            "command": "/opt/homebrew/bin/python3 \"$CODETEAM_HOME/share/claude-hooks/zone-guard.py\" start",
             "timeout": 10
           }
         ]
@@ -16,7 +16,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "/opt/homebrew/bin/python3 /Users/bob/devlop/codeteam/share/claude-hooks/zone-guard.py subagent",
+            "command": "/opt/homebrew/bin/python3 \"$CODETEAM_HOME/share/claude-hooks/zone-guard.py\" subagent",
             "timeout": 10
           }
         ]
@@ -27,7 +27,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "/opt/homebrew/bin/python3 /Users/bob/devlop/codeteam/share/claude-hooks/zone-guard.py pretool",
+            "command": "/opt/homebrew/bin/python3 \"$CODETEAM_HOME/share/claude-hooks/zone-guard.py\" pretool",
             "timeout": 10
           }
         ],
@@ -39,7 +39,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "/opt/homebrew/bin/python3 /Users/bob/devlop/codeteam/share/claude-hooks/zone-guard.py stop",
+            "command": "/opt/homebrew/bin/python3 \"$CODETEAM_HOME/share/claude-hooks/zone-guard.py\" stop",
             "timeout": 15
           }
         ]
@@ -50,7 +50,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "/opt/homebrew/bin/python3 /Users/bob/devlop/codeteam/share/claude-hooks/zone-guard.py context",
+            "command": "/opt/homebrew/bin/python3 \"$CODETEAM_HOME/share/claude-hooks/zone-guard.py\" context",
             "timeout": 10
           }
         ]

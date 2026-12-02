@@ -1,9 +1,12 @@
 """codeteam v2 tests: Team's launch scripts match v1's settings (unit), and a resume needs its transcript under
-the launch cwd (the one integration function, which reads and writes real files)."""
+the launch cwd, and a script written with HOME elsewhere expands ~ under that HOME and names no other home.
+The integration functions read and write real files."""
 import json
 import os
 import re
 import shlex
+import subprocess
+import sys
 import tempfile
 import unittest
 import uuid
@@ -57,6 +60,45 @@ def test_write_launch_script_resume_requires_transcript_at_launch_cwd(tmp_path, 
         assert str(uuid.UUID(sid)) == sid
         assert sid != "sid-old"
         assert str(handoff) in words[-1]
+
+
+@integration_module
+@pytest.mark.parametrize("check", [
+    pytest.param("env-expanded", id="env-expanded"),
+    pytest.param("no-real-home", id="no-real-home"),
+])
+def test_write_launch_script_uses_isolated_home(request, check):
+    from codeteam2.team import CT_HOME
+
+    real_home = os.path.expanduser("~")
+    temporary_home = tempfile.TemporaryDirectory(dir="/tmp")
+    request.addfinalizer(temporary_home.cleanup)
+    home = Path(temporary_home.name).resolve()
+    (home / "team.toml").write_text(
+        'product = "fixture"\nrepo = "~/repo"\nworktree_root = "~/team"\n'
+        'repo_name = "fixture"\nbase = "main"\n'
+        '[[lanes]]\nname = "alpha"\npath = "."\n'
+        '[env]\nEXAMPLE_PATH = "~/e"\n[v2]\nmcp = false\n'
+    )
+    program = """
+import json
+from pathlib import Path
+from codeteam2.team import Session, Team
+home = Path.home()
+team = Team(home / 'team.toml')
+team.t.team_file.write_text(json.dumps({'lanes': {'alpha': {'path': '.'}}}))
+path, _ = team.write_launch_script(Session('alpha', 'Coord-alpha', 'lane', 'alpha', home / 'team'))
+print(path.read_text())
+"""
+    env = {"HOME": str(home), "PATH": "/usr/bin:/bin:/opt/homebrew/bin",
+           "PYTHONPATH": str(Path(__file__).resolve().parents[1])}
+    script = subprocess.run([sys.executable, "-c", program], env=env, cwd=home,
+                            check=True, capture_output=True, text=True).stdout.replace(str(CT_HOME), "")
+    if check == "env-expanded":
+        assert f"export EXAMPLE_PATH={home / 'e'}" in script
+    else:
+        assert real_home not in script
+        assert "/Users/bob" not in script
 
 
 class LaunchParityTests(unittest.TestCase):

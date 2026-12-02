@@ -13,6 +13,7 @@ from pathlib import Path
 if (share := str(Path(__file__).resolve().parents[3] / "share")) not in sys.path:
     sys.path.insert(0, share)
 import codeteam_launchd
+from codeteam_runner_jobs import OLD_LABEL_PREFIX
 
 from .constants import HERDR_BIN
 from .herdr_error import HerdrError
@@ -49,6 +50,7 @@ def ensure_server(self, logfile: str | None = None) -> bool:
             subprocess.run(["launchctl", "bootout", target], capture_output=True, text=True)
             while not codeteam_launchd.wait_for_bootout(target):
                 pass
+            _retire_old_job(self, domain)
             env = self._env()
             # The server may be started from cron (a bare PATH): give it Homebrew's and ~/.local/bin, where
             # claude lives, so herdr finds the agents' binaries for its own integration checks.
@@ -87,6 +89,35 @@ def ensure_server(self, logfile: str | None = None) -> bool:
             if self.server_running():
                 return True
         raise HerdrError("server_start", f"herdr server --session {self.session} did not come up")
+
+
+def _retire_old_job(self, domain: str) -> None:
+    """Remove the session's job under the old label prefix before the new one starts (SPEC-launchd-labels §3.1).
+
+    Raises HerdrError when the old job has a process, or is still loaded after a failed bootout (§3.2).
+    """
+    old_label = launchd_label(self.session, OLD_LABEL_PREFIX)
+    old_target = f"{domain}/{old_label}"
+    # Only a job with no process is booted out (SPEC-gortex-additions §3, herdr item 6):
+    # a running one has an unknown owner.
+    if (pid := _job_pid(old_target)) is not None:
+        self.log(f"herdr: {old_target} has a process, unknown owner: {pid}; not booted out")
+        raise HerdrError("server_start", f"{old_target} has a process, unknown owner: {pid}; not booted out")
+    still_loaded = False
+    if subprocess.run(["launchctl", "bootout", old_target], capture_output=True, text=True).returncode == 0:
+        while not codeteam_launchd.wait_for_bootout(old_target):
+            pass
+    else:
+        # A failed bootout is checked once: the job counts as not loaded only when print finds none
+        # (SPEC-launchd-labels §3.2).
+        printed = subprocess.run(["launchctl", "print", old_target], capture_output=True, text=True)
+        still_loaded = printed.returncode == 0
+    # The old .lock stays: an old-code loop may hold it until its restart, and an empty lock file is harmless.
+    (LAUNCHD_DIR / f"{old_label}.plist").unlink(missing_ok=True)
+    if still_loaded:
+        message = f"{old_target} is still loaded after a failed bootout; {launchd_label(self.session)} not installed"
+        self.log(f"herdr: {message}")
+        raise HerdrError("server_start", message)
 
 
 def _job_pid(target: str) -> str | None:

@@ -1,11 +1,11 @@
 # codeteam v2 smoke team (2026-10-24): the made-up smoke-project in ~/devlop/sandbox, never a real repo.
 product = "smoke"
 mode = "lab"
-repo = "/Users/bob/devlop/sandbox/smoke-project"
+repo = "~/devlop/sandbox/smoke-project"
 base = "main"
 lane_branch_prefix = "lane/"
 worktree_root = "~/devlop/sandbox/team-smoke"
-claude_source = "/Users/bob/devlop/codeteam/v2/smoke/claude"
+claude_source = "~/devlop/team-codeteam-jj/design/codeteam-jj/v2/smoke/claude"
 orc_agent = ""
 lane_agent = ""
 lane_coder = ""

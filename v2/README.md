@@ -29,7 +29,7 @@ as a library) and replaces the runtime with herdr:
 ## Running a team on v2 (runbook)
 
 ```bash
-V2=~/devlop/codeteam/v2
+V2=~/devlop/team-codeteam-jj/design/codeteam-jj/v2
 # 1. Give the manifest a [v2] table (herdr_session = "codeteam" is enough), then:
 $V2/bin/codeteam2 up teams/<team>.toml --loop-only   # the loop only; sessions start when mail comes
 #    or: $V2/bin/codeteam2 up teams/<team>.toml       # and start the staff now, one at a time
@@ -49,7 +49,7 @@ brings it back within a minute for teams that are up).
 ## Use
 
 ```bash
-V2=~/devlop/codeteam/v2
+V2=~/devlop/team-codeteam-jj/design/codeteam-jj/v2
 $V2/bin/codeteam2 up <manifest>          # workspace, roles, staff sessions, and the loop in its own pane;
                                          # each staff start waits until the one before shows its first turn,
                                          # 30 s (START_STAGGER_S) at most
@@ -130,13 +130,13 @@ Process commands stay v1's: `codeteam unit|squash|push-up|integrate|promote|appr
 The plugin is a thin layer over the commands above: `codeteam2 plugin <command>`, run by herdr.
 
 ```bash
-herdr plugin link ~/devlop/codeteam/v2/plugin               # once; global to your user, inert until teams are listed
+herdr plugin link ~/devlop/team-codeteam-jj/design/codeteam-jj/v2/plugin               # once; global to your user, inert until teams are listed
 $EDITOR "$(herdr plugin config-dir codeteam.v2)/teams.toml"  # the teams it manages
 ```
 
 ```toml
 [[team]]
-manifest = "~/devlop/codeteam/teams/forge.toml"
+manifest = "~/devlop/team-codeteam-jj/design/codeteam-jj/teams/forge.toml"
 autostart = true      # on herdr server start, try to bring the team back if it was up
 ```
 

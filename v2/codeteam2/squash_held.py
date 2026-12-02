@@ -34,18 +34,20 @@ def _published(land_dir):
 
 
 def _approvals(land_dir):
-    # Zone -> the commit IDs of its unpublished approval records in approvals/*.json (keyed by commit ID, carrying its
-    # zone and commit_id); a file that cannot be read, is not JSON, is not an object or has no zone (an old change-ID
-    # record) is skipped. glob yields nothing for a missing folder.
-    out = {}
+    # approvals/*.json as zone -> the commit IDs of its unpublished records, and the (zone, commit_id) pairs land marked
+    # published once base moved onto them; an unreadable, non-object or zone-less (old change-ID) record is skipped.
+    approved, on_base = {}, set()
     for p in (land_dir / "approvals").glob("*.json"):
         try:
             rec = json.loads(p.read_text())
         except (OSError, UnicodeDecodeError, ValueError):
             continue
-        if isinstance(rec, dict) and "zone" in rec and rec.get("published") is not True:
-            out.setdefault(rec.get("zone"), set()).add(rec.get("commit_id"))
-    return out
+        if isinstance(rec, dict) and "zone" in rec:
+            if rec.get("published") is True:
+                on_base.add((rec.get("zone"), rec.get("commit_id")))
+            else:
+                approved.setdefault(rec.get("zone"), set()).add(rec.get("commit_id"))
+    return approved, on_base
 
 
 def _landing(land_dir):
@@ -116,24 +118,25 @@ def _waits(back, zone_commits, commit):
 def squash_held(land_dir: str | os.PathLike[str], jj_dir: str | os.PathLike[str], now: float,
                 hours: float = _HELD_H) -> list[str]:
     """One line per zone squash recorded in jj_dir that land_dir does not show as published, withdrawn, approved or
-    landing, and whose newest touch (the record's mtime or Kong's send-back) is at least `hours` old. Approved means an
-    approval file named by the squash's change ID, or an unpublished approval record of the squash's zone at the commit
-    in its commit record (codeteam-commit-zone%2F<zone>, when readable and of the same change ID); published,
-    withdrawn and landing are matched by change ID.
+    landing, and whose newest touch (the record's mtime or Kong's send-back) is at least `hours` old. Its commit is the
+    one _commit reads. Approved: an approval file named by its change ID, or an unpublished approval of its zone at its
+    commit (with no commit, at any). Published: its change ID in v55-published.jsonl, or its zone's approval at its
+    commit marked published (land marks it when base moves onto the commit). Withdrawn and landing match by change ID.
 
-    Two gaps: (1) with no usable commit record the match is by zone only, so an approval at an earlier commit of the
-    zone hides the squash. (2) land's kept_approval (an unchanged diff, or only Kong's recorded fix, since the approved
-    commit) needs a jj diff, so it is not read here: a squash whose earlier-commit approval land would keep shows held
-    until that approval is re-recorded at its current commit (codeteam-land approve, or land's own check at landing);
-    its line, unless Kong sent it back, names the zone's approved commits and the squash's commit."""
+    Two gaps: (1) with no usable commit record the match is by zone only: an approval at an earlier commit of the zone
+    hides the squash, and, as the published mark is matched by commit (an old-form approval is never marked), a
+    published squash reports until its v55-published.jsonl row is written. (2) land's kept_approval (an unchanged diff,
+    or only Kong's recorded fix, since the approved commit) needs a jj diff, so is not read here: a squash whose
+    earlier-commit approval land would keep shows held until it is re-recorded at its commit (codeteam-land approve, or
+    land's check at landing); its line, unless sent back, names the zone's approved commits and its own."""
     land_dir, jj_dir = Path(land_dir), Path(jj_dir)
     if not land_dir.is_dir():
         return []
-    published, landing, approved = _published(land_dir), _landing(land_dir), _approvals(land_dir)
+    published, landing, (approved, on_base) = _published(land_dir), _landing(land_dir), _approvals(land_dir)
     out = []
     for zone, cid, mtime, commit in _records(jj_dir):
-        if (cid in published or cid == landing or _approved(approved, zone, commit)
-                or (land_dir / "withdrawn" / f"{cid}.json").exists()
+        if (cid in published or (commit and (zone, commit) in on_base) or _approved(approved, zone, commit)
+                or cid == landing or (land_dir / "withdrawn" / f"{cid}.json").exists()
                 or (land_dir / "approvals" / f"{cid}.json").exists()):
             continue
         back = _sent_back(land_dir, cid)

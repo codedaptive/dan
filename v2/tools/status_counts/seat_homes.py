@@ -3,5 +3,5 @@ from pathlib import Path
 
 
 def seat_homes(config: dict) -> list[Path]:
-    return [Path(seat["home"]) for seat in [*config.get("assistants", []), *config.get("lanes", [])]
+    return [Path(seat["home"]).expanduser() for seat in [*config.get("assistants", []), *config.get("lanes", [])]
             if "home" in seat]

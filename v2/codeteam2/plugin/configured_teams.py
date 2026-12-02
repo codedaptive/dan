@@ -8,7 +8,7 @@ EXAMPLE_CONFIG = '''# Teams the codeteam herdr plugin manages (codeteam v2).
 # autostart: on server start, try codeteam2 up --resume --if-was-up for this team.
 #
 # [[team]]
-# manifest = "~/devlop/codeteam/teams/forge.toml"
+# manifest = "~/devlop/team-codeteam-jj/design/codeteam-jj/teams/forge.toml"
 # autostart = true
 '''
 

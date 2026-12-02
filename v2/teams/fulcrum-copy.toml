@@ -3,11 +3,11 @@
 # reach GitHub. Never the real fulcrum. Three package lanes, lab mode, to keep the demo small.
 product = "fulcrumcopy"
 mode = "lab"
-repo = "/Users/bob/devlop/sandbox/fulcrum-copy"
+repo = "~/devlop/sandbox/fulcrum-copy"
 base = "develop"
 lane_branch_prefix = "lane/"
 worktree_root = "~/devlop/sandbox/team-fulcrumcopy"
-claude_source = "/Users/bob/devlop/team-fulcrum/team/claude"
+claude_source = "~/devlop/team-fulcrum/team/claude"
 orc_agent = ""
 lane_agent = ""
 lane_coder = ""
@@ -22,11 +22,11 @@ orc_compact_window = 300000
 
 # The packages reach MOOT's kits at ../../moot-pin: the real team's read-only pin, shared.
 [root_links]
-moot-pin = "/Users/bob/devlop/team-fulcrum/moot/current"
+moot-pin = "~/devlop/team-fulcrum/moot/current"
 
 [env]
 MOOT_SWIFT_XCODE = "1"
-ZONE_TEST = "python3 /Users/bob/devlop/codeteam/bin/swift-test-xcode $(ZONE)"
+ZONE_TEST = "python3 ~/devlop/team-codeteam-jj/design/codeteam-jj/bin/swift-test-xcode $(ZONE)"
 ZONE_TEST_FLAGS = "--single --timeout 3600"
 ZONE_KEY_DIRS = "../moot-pin"
 
