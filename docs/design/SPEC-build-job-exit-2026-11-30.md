@@ -41,7 +41,8 @@ exit a job file records. This file adds that, and how a run job on a ccjin team 
 ## 3. A run job on a ccjin team
 **Source.** Creator #23470 (2026-12-02, required, a throughput fast pass). On a ccjin team, run jobs that ccjin had
 proven were settled `broken` ("process gone without a fresh record"), and lanes read that as a failed G1 and
-stopped. Buildq builds this section (`ccjin-run-settles`, buildq #23480).
+stopped. Buildq builds items 1 to 3 and 5 (`ccjin-run-settles`, buildq #23480). Zonetool builds item 4's exits
+(`zone-tool-ccjin-exits`, Orc-Codeteam-jj #23662), and land builds its reading of the no-check code.
 
 1. **Which jobs.** A run job whose manifest, the `CODETEAM_MANIFEST` in the job's own submitted `env`, has `jin.toml`
    in its `[land] root_files`.
@@ -54,7 +55,25 @@ stopped. Buildq builds this section (`ccjin-run-settles`, buildq #23480).
    - any other exit, a signal, or an adopted job whose exit is unknown: `broken`.
 
    The record keeps the exit and the reason as section 1 says.
-4. **Every other run job** keeps the fresh-record rule: a job whose process is gone without a record newer than
+4. **What zone-tool's ccjin run exits** (zonetool #23678, Orc-Codeteam-jj #23679). The runner reads nothing but the
+   exit, so the exit says exactly what ccjin found:
+   - **0** only when every check the run selected is proven.
+   - **1** only when at least one selected check failed. This includes a run where one check failed and another was
+     neither proven nor failed (no tests, hung, broke, disputed, unproven, flaky or not available): the failure is a
+     fact, and it stops the lane as any FAIL does.
+   - **A code of its own for "no check to run",** when the run selects no check at its level. That is when the lane
+     lists no check id at that level, or when ccjin's status for the run's selection answers with an empty checks
+     list and no problems. It is the same test SPEC-tatertot-stage5 §2 gives G4 for a zone with no zone check.
+     zone-tool's INTERFACE gives the number. The code is neither PASS nor FAIL:
+     - the runner settles it `broken` (item 3), as it settles any exit other than 0 and 1;
+     - a caller that reads zone-tool's exit itself, such as the landing tool's zone-test steps, records that step
+       as skipped. A skipped step proves nothing and holds nothing back. Bob's rule is that a group with nothing in
+       it is skipped, not FAIL: "a crate or folder with no tests in the group being run is SKIPPED, not FAIL (it has
+       nothing to run there)" (creator #22517, 2026-12-01).
+   - **Another code for every other end.** That covers a run where no check failed but one was neither proven nor
+     failed, ccjin's `no tests` (4), a ccjin error, a status answer that lists problems or has no checks list, and an error in
+     zone-tool itself. None of these exits 0, 1 or the no-check code, so the runner settles each `broken`.
+5. **Every other run job** keeps the fresh-record rule: a job whose process is gone without a record newer than
    `record_mtime` is `broken`, whatever its exit.
 
 ## 4. Done when
@@ -68,3 +87,13 @@ Buildq's tests show:
   `broken` on any other exit, a signal or adoption;
 - that a run job whose manifest has no `jin.toml` among its `root_files`, or that has no manifest, still settles
   `broken` without a fresh record.
+
+Zonetool's tests show that zone-tool's ccjin run exits:
+- 0 when every selected check is proven;
+- 1 when a check failed, including a run where one check failed and another was neither proven nor failed;
+- the no-check code when the lane lists no id at the run's level, and when the status answers an empty checks list
+  with no problems;
+- a code other than 0, 1 and the no-check code for `no tests`, a ccjin error, a status answer with problems, and an
+  error in zone-tool itself.
+
+Land's tests show that its zone-test steps record the no-check code as skipped, neither a pass nor a failure.
