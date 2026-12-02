@@ -1,0 +1,73 @@
+"""g7-run on a team that is a ccjin team at run time runs the G7 steps worked out now (g7_commands), not the ones the
+landing saved, and keeps them in the landing record; any other team runs the saved steps and leaves the record alone."""
+import importlib
+import json
+import sys
+from types import SimpleNamespace
+
+import pytest
+
+cl = importlib.import_module("land-v55-setup").load_entry("cl_g7_run")
+
+SAVED = [{"step": "zone-tool land", "command": "zone-tool job --key k"}]
+CCJIN = [{"step": "ccjin land", "command": "ccjin run land"}]
+MEMBERS = [{"change_id": "A", "commit": "CA", "changed": ["a.py", "shared.py"], "no_build": "comment-only"},
+           {"change_id": "B", "commit": "CB", "changed": ["b.py", "shared.py"]}]
+
+
+class _Steps(list):
+    def __init__(self, steps, no_checks):
+        super().__init__(steps)
+        self.no_checks = no_checks
+
+
+# (root_files, the record on disk, the paths g7_commands gets (None: not called), the steps run, the record after)
+ROWS = {
+    "single-ccjin": (
+        ["jin.toml"], {"base": "BASE", "changed": ["a.py", "b.py"], "g7": SAVED},
+        ["a.py", "b.py"], [("ccjin land", "ccjin run land")],
+        {"base": "BASE", "changed": ["a.py", "b.py"], "g7": CCJIN, "g7_no_checks": ["docs"]}),
+    "batch-ccjin": (
+        ["jin.toml"], {"base": "BASE", "changed": ["a.py", "shared.py", "b.py"], "batch": MEMBERS, "g7": SAVED},
+        ["shared.py", "b.py"], [("ccjin land", "ccjin run land")],
+        {"base": "BASE", "changed": ["a.py", "shared.py", "b.py"], "batch": MEMBERS, "g7": CCJIN,
+         "g7_no_checks": ["docs"]}),
+    "single-zone-tool": (
+        [], {"base": "BASE", "changed": ["a.py", "b.py"], "g7": SAVED},
+        None, [("zone-tool land", "zone-tool job --key k")],
+        {"base": "BASE", "changed": ["a.py", "b.py"], "g7": SAVED}),
+}
+
+
+@pytest.mark.parametrize("row", ROWS)
+def test_g7_run_steps(tmp_path, monkeypatch, row):
+    root_files, record, paths, run, after = ROWS[row]
+    (tmp_path / "team.toml").write_text(
+        f'repo = "{tmp_path / "repo"}"\nworktree_root = "{tmp_path / "work"}"\n'
+        f'[land]\nv55 = true\nroot_files = {json.dumps(root_files)}\n')
+    team = cl.Team(str(tmp_path / "team.toml"), create=True)
+    path = team.dir / cl.LANDING_FILE
+    path.write_text(json.dumps(record))
+    asked, ran = [], []
+
+    def g7_commands(team_, folder, base, changed):
+        asked.append((team_, folder, base, changed))
+        return _Steps(CCJIN, ["docs"])
+
+    def step_results(folder, steps, env, **_):
+        ran.extend(steps)
+        return [{"outcome": "PASS"} for _ in steps]
+
+    monkeypatch.setattr(cl, "g7_commands", g7_commands)
+    monkeypatch.setattr(cl, "step_results", step_results)
+    monkeypatch.setattr(cl, "team_env", lambda team_, group: {})
+    with pytest.raises(SystemExit) as exit_:
+        cl.cmd_g7_run(team, SimpleNamespace())
+    assert exit_.value.code == 0
+    assert asked == ([] if paths is None else [(team, (tmp_path / "work").resolve() / "jj-integration", "BASE", paths)])
+    assert ran == run
+    assert json.loads(path.read_text()) == after
+
+
+if __name__ == "__main__":
+    sys.exit(pytest.main([__file__, "-q"]))

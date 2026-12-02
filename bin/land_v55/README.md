@@ -78,7 +78,8 @@ selects every zone's checks. Only ccjin's exit 0 passes (Orc
 #20563, SPEC-tensile-2026-11-20.md). "No zone tests" comes only from a level with no check id, and then ccjin run is
 not called: the zone passes unmoved. A zone named by ids with none (orc has none) calls no ccjin at all; a folder
 zone without jin_checks first asks `ccjin status --level zone <path> --json`, and an answer that lists no check and no problem is no zone
-tests; one that is not JSON, holds an "error" or has no checks list means the run could not start (a fail); one that
+tests; one that is not JSON, holds an "error" or has no checks list means the run could not start (a fail), as does a
+folder lacking a root file or the lane's jin.toml (lane_jin_toml) that the repo has; one that
 names a problem runs ccjin run as usual, which exits 2 on it and fails (ccjin_has_checks decides all of these, for G7
 and G9 too). After exit 0, still under the ZIT lock, it captures the receipts file set of validation/jin/ from the disk (receipt_files, receipts_file_set), puts
 the folder on a new change at the zone's tip, replays the set (replay_receipts) and commits validation/jin/ alone
@@ -134,8 +135,9 @@ and a G7 row in landed.log names the changes, the commit and those paths. G8 ask
 just before base moves (integration_proven), so it is the receipts commit when there is one, and keeps the answer as the
 landing's "g8" (a batch asks once for all its members); the publish goes on whatever it says, and the published row
 (published_row) carries "g6" and "g8". g7-run
-(cmd_g7_run) runs the waiting landing's stored G7 steps side by side (step_results) instead of by hand (exit 3: a step
-did not pass). A
+(cmd_g7_run) runs the waiting landing's G7 steps side by side (step_results) instead of by hand (exit 3: a step
+did not pass): the stored ones, or on a team that runs ccjin at run time the steps worked out again (g7_steps) and
+saved with their "g7_no_checks" under the landing lock, so a landing that waited across the move to ccjin runs ccjin. A
 publish tells the zones it reaches and moves every zone with a folder onto it (§9). It also moves the team's live
 checkout (its manifest repo) onto base (jj new, or git checkout --detach) when its working copy is clean; an unstaged
 LFS file, smudged or holding the committed pointer itself, whose pointer the base keeps does not count and keeps

@@ -14,8 +14,9 @@ def ccjin_zit(team: Team, folder: Path, zone: str) -> int | None:
     ccjin_run_args says which form. None, with `zit <zone>: no zone tests` printed and no ccjin run, when the level
     has no check id: a zone named by ids that has no jin_checks.zone ids (nothing is checked or called), or a
     folder zone whose `ccjin status --level zone <path> --json` lists no check and no problem. Nothing runs, and the result is 127,
-    when folder lacks a root file the repo has (missing_root_files), ccjin is neither on PATH nor in the local bin dir
-    (find_tool), or ccjin status answers with no checks list, not JSON or with an "error" (ccjin_has_checks); one
+    when folder lacks a root file the repo has (missing_root_files) or the lane's jin.toml the repo has
+    (lane_jin_toml), ccjin is neither on PATH nor in the local bin dir (find_tool), or ccjin status answers with no
+    checks list, not JSON or with an "error" (ccjin_has_checks); one
     `could not start` line each. A status answer that lists a problem runs ccjin as usual, which exits 2 on it."""
     args = host.ccjin_run_args(team, zone, "zone")
     if args == ["run"]:
@@ -23,6 +24,9 @@ def ccjin_zit(team: Team, folder: Path, zone: str) -> int | None:
         return None
     lacks = [f"folder too narrow: {folder} lacks {path} that the repo has"
              for path in host.missing_root_files(team, folder)]
+    lacks += [f"folder too narrow: {folder} lacks {p} that the repo has"
+              for p in host.lane_jin_toml(host.lane_rec(team, zone).get("path"), host.runs_ccjin(team))
+              if (team.repo / p).exists() and not (folder / p).exists()]
     ccjin, places = host.find_tool("ccjin")
     if ccjin is None:
         lacks.append(f"ccjin is not on {places[0]} nor in {places[1]}")
