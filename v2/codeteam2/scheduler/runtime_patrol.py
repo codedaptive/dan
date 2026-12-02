@@ -71,7 +71,7 @@ def patrol(self, status, st, now):
         return
     meta["at"] = now
     try:
-        lines = patrol_mod.findings(self.team, status, st, self.store, now)
+        lines = patrol_mod.findings(self.team, status, st, self.store, now, self.log)
     except Exception as e:      # a patrol must never stop the loop
         self.log(f"patrol skipped: {type(e).__name__}: {e}")
         return

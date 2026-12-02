@@ -145,6 +145,28 @@ def test_evidence_findings_includes_real_stalled_wait():
     assert "A wait for it" in lines[0]
 
 
+def test_findings_logs_stalled_wait_failure():
+    t = SimpleNamespace(root=Path("/team"), lab=False, m={"land": {"enabled": True}})
+    team = SimpleNamespace(t=t, dir=Path("/team/v2"), manifest="fake.toml",
+                           team_json=lambda: {"lanes": {}}, halted=lambda: False)
+    store = SimpleNamespace(pending=lambda held=True: [])
+    logged = []
+
+    def glob(path, pattern):
+        if path == Path("/team/land/reviews"):
+            raise RuntimeError("broken")
+        return []
+
+    with mock.patch.object(Path, "is_dir", return_value=True), \
+            mock.patch.object(Path, "exists", return_value=False), \
+            mock.patch.object(Path, "glob", glob), \
+            mock.patch("subprocess.run", return_value=SimpleNamespace(stdout="", returncode=0)):
+        lines = patrol.findings(team, {}, {}, store, NOW, logged.append)
+
+    assert "patrol stalled waits skipped: RuntimeError: broken" in logged
+    assert all("STALLED WAIT" not in line for line in lines)
+
+
 def test_evidence_glue_returns_empty_for_non_landing_team():
     with mock.patch.object(Path, "is_dir", return_value=True), \
             mock.patch.object(v1, "landing", return_value=False), \
@@ -178,10 +200,12 @@ def test_evidence_glue_skips_missing_target_tree():
 
 def test_guard_glue_swallows_unexpected_review_error():
     t = SimpleNamespace(root=Path("/team"))
+    logged = []
     with mock.patch.object(Path, "is_dir", return_value=True), \
             mock.patch.object(v1, "landing", return_value=True), \
             mock.patch("codeteam2.patrol_stalled_waits._sets", side_effect=RuntimeError("broken")) as sets:
-        assert patrol_stalled_waits(t, {}, RECORDS, frozenset(), frozenset(), NOW) == []
+        assert patrol_stalled_waits(t, {}, RECORDS, frozenset(), frozenset(), NOW, log=logged.append) == []
+    assert logged == ["patrol stalled waits skipped: RuntimeError: broken"]
     sets.assert_called_once()
 
 
