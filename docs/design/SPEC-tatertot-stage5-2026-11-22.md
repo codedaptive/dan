@@ -50,16 +50,50 @@ Section 7 lists what the two maps answered and what is still to be built.
 
 A check of kind `command` at level `unit` holds the type check. So "type-check first" (5.1) is a check like any other.
 
+**The level a test group runs** (Orc-Codeteam-jj #23709, from creator #23706 and Orc-Tessera #23626). zone-tool's
+test runs (`make zone-test-one`, `make zone-test`, and the proven reading of `job submit`) still name a test group
+(`GROUP`, `CODETEAM_TEST_GROUP`). zone-tool turns that group into a ccjin level:
+- `unit` is level `unit`, and `validation` is level `validation`.
+- `integration` depends on what the run's target selects:
+  - a target that selects a check at level `zone` runs its zone checks, the ZITs;
+  - a target that selects none at `zone` runs its level `integration` checks, the RITs. Tessera's cross-zone test
+    folders, `crates/tessera/tests/<lane>/`, are this case;
+  - a target that selects checks at both levels runs only its ZITs. RITs are run by the landing check (rule 11),
+    once for each batch at G7, not in a lane's test run;
+  - a target that selects neither has no check to run (SPEC-build-job-exit §3 item 4).
+- The target's checks are the ones its selector names, in the two forms below. For an owns lane at its zone or the
+  root, those are its `jin_checks.zone` ids, else its `jin_checks.integration` ids. For a folder zone's own path,
+  they are the zone's own checks at that level (below). For any other folder or file, they are the checks ccjin's
+  status selects for it at that level.
+- The gates name their levels themselves (section 2): G4 runs level `zone`, and G7 runs level `integration`, whatever
+  a group says.
+
 **How a gate selects a zone's checks.** In ccjin 0.3.0, `ccjin run <path>` selects the checks whose check file sits at
-or under that path, not by what a check covers (map note P), so a changed file's path selects nothing and exits 2. So
-the zone gates (G1, G3, G4) never name a changed file. G7's integration run is the one gate that selects by the
+or under that path, not by what a check covers (map note P), so a changed file's path selects nothing and exits 2.
+ccjin 0.4.0 selects a path by what the checks cover instead, so there a zone's path also selects other zones' checks.
+So the zone gates (G1, G3, G4) never name a changed file, and name a folder zone's checks by id (below). G7's integration run is the one gate that selects by the
 changed files, as "Which integration checks run" below says. What the zone gates name depends on the team's zones, in
 one of two forms.
 
 | Zones | Check files | Checks named | "The zone's `<level>` checks" in section 2 means |
 |---|---|---|---|
-| **Folder zones:** each zone has a folder of its own (tensile) | One `jin.toml` per zone, in the zone's folder, with that zone's unit, zone and integration checks. The top one holds only the root's (the orc zone's) | as the team likes | `--level <level> <zone path>`. A sparse zone folder sees only its own zone's check file and the root's |
+| **Folder zones:** each zone has a folder of its own (tensile) | One `jin.toml` per zone, in the zone's folder, with that zone's unit, zone and integration checks. The top one holds only the root's (the orc zone's) | as the team likes | the zone's own checks at that level (below), named by id: `ccjin run <id> <id> …`. A sparse zone folder sees only its own zone's check file and the root's |
 | **Owns zones:** zones are `owns` lists over one folder (codeteam-jj: every lane at `path = "."`) | One `jin.toml` at the top, with every zone's checks | as the team likes; each id is unique | the ids the lane lists for that level in the manifest (below), named in full: `ccjin run <id> <id> …`. Never a path: with every zone at `.`, any path selects every zone's checks |
+
+**A folder zone's own checks** (Orc-Codeteam-jj #23713, from creator #23707 and Orc-Moot #23698):
+- **Which checks.** A folder zone's checks at a level are the checks of that level declared in the check files at or
+  under the zone's path. Checks under the path of another zone nested inside it are not the zone's. So the root's
+  checks (the orc zone's) are those of the top `jin.toml`, and of any check file under no lane's path.
+- **Never chosen by cover.** Another zone's check can cover this zone's files, since a downstream zone's checks cover
+  what it depends on. A selection by cover takes those in as well. On moot under ccjin 0.4.0,
+  `ccjin status packages/kits/CorpusKit --level zone` selected 24 zone checks across 14 zones, and not CorpusKit's own
+  3. Running other zones' checks breaks rule 11 (a ZIT stays inside its zone) and the 30-minute cap.
+- **How a gate names them.** A zone gate never passes a folder zone's path to ccjin. It reads the zone's checks from
+  the zone's own check files and names them by id.
+- **No check at a level.** A zone has no check at a level when its own check files declare none there, as with G4's
+  `no zone tests` (section 2).
+
+Land builds G4's selection (`g4-own-checks`).
 
 The form is a lane's, not a team's: one team can hold both. In a team with folder zones, a lane cut by folder paths
 over a shared path (mortar's `gitio`) is an owns zone. Its checks sit in the top `jin.toml`, and it is named by the
@@ -115,8 +149,8 @@ only by whole runs.
 
 **G1** (v5.5 §4 step 3)
 - **Folder:** the RWT.
-- **What runs:** `ccjin run <the zone's unit checks>`, in the form section 1 gives: `ccjin run --level unit <zone path>`
-  for a folder zone, `ccjin run <the lane's unit ids>` for an owns zone. After a failure, `ccjin run <check> --failed`,
+- **What runs:** `ccjin run <the zone's unit checks>`, in the form section 1 gives: the ids of the zone's own unit
+  checks for a folder zone, `ccjin run <the lane's unit ids>` for an owns zone. After a failure, `ccjin run <check> --failed`,
   then the whole check, for a `pytest` check; a `command` check runs again whole.
 - **Receipts written in:** the RWT's working copy.
 - **How they reach the published commit:** they are saved into the request's commits like any edit (jj snapshots the
@@ -135,14 +169,13 @@ only by whole runs.
 **G4** (v5.5 §6)
 - **Folder:** the ZWT, at the zone's tip. For a member of a landing set, on the merge of the zone with its partners
   (v5.5 §17 step 4).
-- **What runs:** `ccjin run <the zone's zone checks>`: `--level zone <zone path>` for a folder zone, the lane's `zone`
-  ids for an owns zone.
+- **What runs:** `ccjin run <the zone's zone checks>`: the ids of the zone's own zone checks for a folder zone
+  (section 1), the lane's `zone` ids for an owns zone. Never `--level zone <zone path>`.
 - **A zone with no zone check:** G4 records `no zone tests` only when the zone has no check id at level `zone`. It
   then does not call `ccjin run`.
-  - For a folder zone, G4 learns this from `ccjin status --level zone <zone path> --json`. An answer with an empty
-    checks list and no problems means the zone has no zone check.
-  - An answer that lists problems, such as a check file with an error, does not mean "no zone check". G4 runs
-    `ccjin run` as usual, which exits 2 on the problem. Only exit 0 passes, so G4 fails.
+  - For a folder zone, G4 learns this from the zone's own check files (section 1): the zone has no zone check when
+    they declare none at level `zone`.
+  - A check file with an error does not mean "no zone check", nor does a problem ccjin reports for one. G4 fails.
   - For an owns zone, G4 learns it from the lane's `zone` ids: the zone has no zone check when the lane lists none.
   - A status answer that has no checks list means `ccjin` could not start. G4 fails, and never records `no zone tests`
     from it.
