@@ -175,7 +175,7 @@ Import by path: put `<CODETEAM_HOME>/share` on `sys.path` and `import codeteam_l
 - `ReinstallResult` is a frozen dataclass `(installed: bool, reason: str | None = None)`; results returned by `reinstall` have reason None on success and a string on failure.
 - `retire_old_label(label, agents, uid, *, run=None, sleep=None) -> bool`: for a `label` under `LABEL_PREFIX`,
   boots out `gui/<uid>/<old>`, where `<old>` is the same label under `OLD_LABEL_PREFIX`, and deletes
-  `<agents>/<old>.plist` whether or not the bootout worked; `label`'s own job and plist are left alone. True when the
+  `<agents>/<old>.plist` whether or not the bootout worked; `label`'s own job and plist are left alone. Buildq's runner and watchdog installs (`bin/buildq/watchdog/retire_old_jobs.py`) call it for each old label and also retire every other `OLD_LABEL_PREFIX` job in `agents` whose plist runs this checkout's program (`bin/codeteam-buildq`, `bin/codeteam-watchdog`), found by program path, whatever its suffix, removing each plist found; one still loaded after its bootout refuses the install (exit 1). True when the
   old job is no longer loaded (after a bootout that worked, through `wait_for_bootout`; after one that failed, when
   `launchctl print` on it fails), False when launchd still has it loaded. A `label` not starting with `LABEL_PREFIX`
   and a dot raises ValueError.
@@ -1300,14 +1300,15 @@ whole runs plus its grants. Past it, `zone-tool job submit` exits 5 with
 ## bin/zone-tool on a ccjin team (SPEC-tatertot-stage5 5.1)
 
 A ccjin team is one whose manifest (`CODETEAM_MANIFEST`, a leading `~` read as HOME) lists `jin.toml` in `[land] root_files`; a `jin.toml` on disk
-alone does not make one. Land's `carry_receipts` reads the same list. With no manifest, an unreadable one or no such
-entry, zone-tool works as the sections above say.
+alone does not make one. Land's `carry_receipts` reads the same list. With no manifest or no such
+entry, zone-tool works as the sections above say; so it does when a manifest is named but cannot be read or parsed, and then it
+prints one stderr line per process, `zone-tool: CODETEAM_MANIFEST <path> cannot be read or parsed: <error>`.
 
 **`test` and `test-one`** (and so `make zone-test-one` and `make zone-test`, whose queued job runs `test`). In `test` the stale
 folder refusal comes first (exit 5), then a request folder's non-unit-group run of a folder or the lane's whole set is refused (`whole_set_refused`, exit 5, as `zone-tool test` above says). After them no record answers, the given command does not run, and no `.test-record*`
 file and no `zone-test-commits.jsonl` line is written. zone-tool runs `ccjin` on DIR (`--scope DIR`, else the lane's
 zone `CODETEAM_ZONE`, else `.`) at the run's level: group `unit` is ccjin level `unit`, `integration` is `zone`, and
-`validation` is `validation`. The binary is `ZONE_CCJIN`, else `ccjin` on PATH. The steps:
+`validation` is `validation`. The binary is `ZONE_CCJIN`, else `ccjin` on PATH. A binary that cannot start prints `ccjin could not start: <error>` on stderr and is read as ccjin's `broken` answer (exit 1): `test` and `test-one` then give rc 1, and `covered` and `commit-record` give their own failing exit after that line. The steps:
 1. `ccjin status --level <level> <DIR>`. A problem in a check file exits 2. No check selected at the level: if
    `ccjin status <DIR>` finds none at any level either (no `jin.toml` at or under DIR), one printed line says so and it
    exits 2; else it prints `test-one: <DIR>: no tests` and exits 0.
@@ -1318,7 +1319,7 @@ zone `CODETEAM_ZONE`, else `.`) at the run's level: group `unit` is ccjin level 
 4. The rest run in one `ccjin run <ids>`.
 
 On an owns lane (its manifest `[[lanes]]` entry has `jin_checks`; the lane is the entry whose owns, joined with ':',
-equal `CODETEAM_OWNS`, else the one named `CODETEAM_SESSION`; an entry with `jin_checks` needs a `name` key, since the reader finds the lane by its owns, else by its name, and takes the lane's name from that key) whose DIR is the lane's zone (its `path`, default `.`,
+equal `CODETEAM_OWNS`, else the one named `CODETEAM_SESSION`; an entry with `jin_checks` needs a `name` key, since the reader finds the lane by its owns, else by its name, and takes the lane's name from that key; a nameless entry, a `jin_checks` table and no `name`, prints one stderr line, `ccjin: lane with owns <owns> has jin_checks but no name`, and for its zone or the repo root refuses with exit 2 and no ccjin call: `test`, `test-one`, `covered`, `commit-record`, `test-status` with no args, and `job submit`'s proven reading, which leaves the job to `test`; any other DIR keeps the folder form; a session with no lane entry at all acts as for no lane) whose DIR is the lane's zone (its `path`, default `.`,
 which is also the default scope) or the repo root (`.`, `./`, the root's absolute path, or a `~` form of it, a leading `~` read as HOME), ccjin is given the ids `jin_checks` lists for the run's level, in full and in listed
 order, in place of `--level <level> <DIR>` and `<DIR>`. Any other DIR (any other folder, or a file) keeps the folder form, and exits 2
 when it selects no check at any level. A lane that lists no checks for the level prints
@@ -1338,22 +1339,22 @@ count of `whole[key]` rises only after a `zone-tool test` on a folder DIR, whate
 nothing), whose whole call (step 4) ran a check (`"answered": false`). The type-check call and the `--failed` calls
 never count, so one test counts at most one whole run. A run answered wholly from receipts costs nothing. Submit answers
 at once, with no job and no guard, when `ccjin status` says every selected check is proven. On an owns lane the selected checks are its ids for the level.
-A lane listing none is not proven, so the job goes on and `zone-tool test` refuses it (exit 2). The type-check guard
+A lane listing none is not proven (nor is a nameless lane's zone or the repo root), so the job goes on and `zone-tool test` refuses it (exit 2). The type-check guard
 (`ZONE_CHECK_CMD` / `make check`) and the whole-rerun lock do not apply: step 2's level-`unit` `command` checks and
 step 3's `--failed` run take their place.
 
 **Reading the proof.**
-- `zone-tool test-status` passes `ccjin status <args>` through: its exits 0 and 1 are kept, any other exit is 2. With no args on a lane
+- `zone-tool test-status` passes `ccjin status <args>` through: its exits 0 and 1 are kept, any other exit is 2; a ccjin that cannot start exits 2 with one line, `ccjin could not start: <error>`. With no args on a lane
   listing `jin_checks`, the args are every id it lists: unit, zone, integration, then validation, each once. A lane listing no id
-  exits 2 with the line `ccjin: lane <name> lists no checks (jin_checks)` and makes no ccjin call.
+  exits 2 with the line `ccjin: lane <name> lists no checks (jin_checks)` and makes no ccjin call. On a nameless lane with no args it exits 2 with no ccjin call, the stderr line its one line; a session with no lane entry runs a bare `ccjin status`.
 - `zone-tool covered` reads `ccjin status --level unit <zone>` (on an owns lane, the lane's unit ids in its place; a lane listing no unit
-  checks prints one line and exits 2): exit 0 when at least one check is proven and none is
+  checks prints one line and exits 2; a nameless lane with its zone or the repo root as DIR exits 2 after the stderr line): exit 0 when at least one check is proven and none is
   failed, hung, broken, disputed or not available, else 1. Push-up's record door reads it unchanged.
 - `zone-tool commit-record <commit>` reads `ccjin proven <commit>`'s level-`unit` checks: any failed exits 1; at least
   one proven and none failed exits 0; none proven exits 2 with `none: no clean unit-group record at <sha>`. `--key`
   cannot narrow under ccjin; it is ignored, with one printed line.
   On a lane listing `jin_checks`, only the checks whose id is in its unit list count; a lane listing none exits 2 with
-  `ccjin: lane <name> lists no unit checks (jin_checks.unit)`.
+  `ccjin: lane <name> lists no unit checks (jin_checks.unit)`. On a nameless lane it exits 2 with no ccjin call, the stderr line its one line.
 
 **Counting runs.** Each `ccjin run --json` that made or answered a check and did not exit 2 carries `saved.runs_made` and
 `saved.runs_answered` (SPEC-tatertot-stage5 4, 5.1 "Done when"). ccjin also appends one line to `~/.local/state/ccjin/savings.jsonl` for each `ccjin run` call that
@@ -1410,7 +1411,7 @@ Design: `zone/docs/build-queue.md`; decisions 134-160 in v2/DECISIONS.md, result
 
 **sccache wrapper.** `bin/sccache-wt/sccache` (the `RUSTC_WRAPPER`) ends by running the sccache binary (`CODETEAM_SCCACHE_BIN`, under Environment knobs below, which also names the fixed `TMPDIR` it sets); that applies only to a call that reaches sccache (a non-incremental compile), not to an incremental one, which runs rustc directly. Tests set the knob to stand in for sccache.
 
-**Paths.** Q is `$CODETEAM_QUEUE_DIR` (zone-tool reads a leading `~` as HOME; `codeteam-slot` and the runner read it raw until buildq expands it), else `<codeteam>/run/queue`, created 0700 because a queued or running run job holds the
+**Paths.** Q is `$CODETEAM_QUEUE_DIR` (land and zone-tool read a leading `~` as HOME; `codeteam-slot` and the runner read it raw until buildq expands it), else `<codeteam>/run/queue`, created 0700 because a queued or running run job holds the
 submitter's whole environment. `Q/..` is `<codeteam>/run`. The config is `$CODETEAM_QUEUE_CONF`, else `Q/../queue.toml`; it is read at
 every decision, and a missing or unreadable file means the defaults.
 
@@ -1713,7 +1714,7 @@ The latest result is stored in the worktree's git dir (`codeteam-test-guards.jso
 at the root. It also stores the checker: a digest of the check's shell text (for `make check`, what `make -n check` prints) and of every file its words name, except output-redirect targets (each file once, by its path, contents and committed git repo tree; a word with no slash names both the file in the check's directory and the PATH program; a word with `=` also names its value; a file that cannot be read gives a fixed marker; a word that names no file adds nothing). Not covered: a program reached only through a variable at run time or a path relative to a `cd`, imports from outside a file's repo, uncommitted edits to imported modules, a program a named file starts, a module run with -m, a toolchain behind a proxy (rustup's cargo) beyond the cross check's `rustc -vV`, a quoted path with a space in a text shlex cannot split, a glob or `~` word (joined to the check's directory literally, never expanded), and a heredoc body holding a quote (its quote characters are read as quotes). For a `TARGET` cross check the digest also covers the toolchain `rustc -vV` reports. A stored result without a command or without a checker is not reused. Only a clean result is reused, and only for the same tree, scope, command and checker; a check on another tree drops it, and a check of the same scope with another command or checker replaces it. As with
 every zone target, `DIR` values containing whitespace or `;` are not supported.
 
-**Environment knobs** (defaults are production): `CODETEAM_QUEUE_DIR`, `CODETEAM_QUEUE_CONF`, `CODETEAM_BUILD_BUDGET`
+**Environment knobs** (defaults are production): `CODETEAM_QUEUE_DIR` (land and zone-tool read a leading `~` as HOME), `CODETEAM_QUEUE_CONF`, `CODETEAM_BUILD_BUDGET`
 (budget when `queue.toml` has none); `CODETEAM_BUILDQ_TICK` (seconds between decisions and polls, 1.0);
 `CODETEAM_BUILDQ_IDLE_EXIT` (seconds of an empty queue before the runner exits, 0 = never);
 `CODETEAM_BUILDQ_LOAD_FILE` (a file whose second whitespace-separated word is the swap fraction, read instead of the machine; the first word is ignored; a missing second word gives 0.0, and an unreadable file or invalid fraction falls back to the machine);
@@ -2590,7 +2591,7 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
     0; zit's next pass removes the folder. Exits 3 and 2 keep the folder. After a failed G4, `wo-cut ZONE WO` cuts the
     request again from the zone's newest commit.
   - **`zit ZONE`** for a zone in a set (`bin/land_v55/cmd_zit.py`) runs the ZITs on a new merge of the zone's and each
-    partner zone's newest commit, with the partners' paths and the files of the zone's tip that its own owns globs match (`_tip_owned`) added to the folder for the run; afterwards, pass or fail,
+    partner zone's newest commit, with the partners' paths, the files of the zone's tip that its own owns globs match and the files its own commits added or changed since its origin that no other zone owns (`_tip_owned`) added to the folder for the run; afterwards, pass or fail,
     the folder is back on the zone and those added paths are removed. A pass writes the zone's entry in the set's
     `g4`: the commits it ran on (`zone`, and `partners` by zone), the partners' `trees` (tree ID by zone), the zone's
     `origin` (the newest base commit in its ancestry) and the `time`. A set ended or renamed during the run records
@@ -2629,7 +2630,7 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
   with `kept WO: cannot check for changes in TREE; folder-remove WO --force removes it` (or `... folder-remove WO retires it` when the folder has no jj workspace and no `.git`). Both keep their records live.
   The ones removed are retired with `removed_by` "zit".
 - **`bin/land_v55/zone_folders.py` `zone_folders(codeteam, t, lanes) -> list[Path]`**: each lane's standing worktree (`lane_wt`), then on a v5.5 team each folder in `<root>/zwt`, sorted; loaded by path, given bin/codeteam's namespace.
-- **Kinds in zit and G9 (D494, D495).** `codeteam-land <m> zit <zone>` (`zit_passes`), set member or not, first widens the folder with the files of the zone's tip that its own owns globs match (`_tip_owned`, `owned_glob_matches`; none when no entry has a wildcard) and removes exactly those paths after the run, pass or fail (`_narrow`); it runs the zone's integration
+- **Kinds in zit and G9 (D494, D495).** `codeteam-land <m> zit <zone>` (`zit_passes`), set member or not, first widens the folder with the files of the zone's tip that its own owns globs match (`owned_glob_matches`) and the files its own commits added or changed since its origin that no other zone owns (`zone_own_files`), both through `_tip_owned` (none for history mr or for a zone the manifest does not name), and removes exactly those paths after the run, pass or fail (`_narrow`); it runs the zone's integration
   steps with `team_env(team, "integration")`, each zone root of a two-port kit followed by its `rust/` crate
   (`test_folders`, `nested_crate_root`: a root with a `Package.swift` whose `rust/` has a `Cargo.toml` and no
   `Package.swift`), so zit runs both the Swift and the Rust integration groups of such a kit; this holds for a zone the manifest
@@ -2650,14 +2651,14 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
   Not covered (D495): a lane's own `test` command, a product Makefile's own test-one, a tier's own configured suite.
 - **ccjin teams at G4 and the landing (SPEC-tatertot-stage5 2, 5.1, 5.4).** For a team whose `[land] root_files` hold
   `jin.toml`:
-  - **G4** (`codeteam-land <m> zit <zone>`) runs `ccjin run --level zone <zone path>` in the zone folder. After the
+  - **G4** (`codeteam-land <m> zit <zone>`) runs `ccjin run --level zone <zone path>` in the zone folder; a lane whose manifest entry has `jin_checks`, whatever its path, runs `ccjin run` with its `jin_checks.zone` ids instead. After the
     pass, under the ZIT lock, it captures the receipts file set under `validation/jin/` (new, changed and removed
     files, untracked ones included; never from `git diff`), puts the folder on `jj new <zone>`, replays the set,
     commits `validation/jin` alone as `receipts: G4` and moves the zone bookmark to `@-`. Any other difference is
     listed by path in the G4 record; it never refuses. A G4 row (zone, tested commit, ccjin exit, receipts commit,
     paths left out) goes in landed.log, on a fail too (receipts null). G4 passes only on ccjin exit 0: exit 2, exit 4 and any other exit fail
     (exit 3). When the zone's level has no check id, G4 prints `zit <zone>: no zone tests`, passes and never calls
-    `ccjin run`. For a folder zone that is read from `ccjin status --level zone <path> --json`: an empty checks list
+    `ccjin run`. For a folder zone without `jin_checks` that is read from `ccjin status --level zone <path> --json`: an empty checks list
     and no problems. A status answer with no checks list or an `error` is could-not-start; one that lists a problem runs `ccjin run`, which exits 2 and fails. Could-not-start
     (a folder lacking a root file the repo has, ccjin not found, or such a status answer) prints one
     `could not start` line each and fails with result 127 (exit 3). Under history `mr` zit is refused (exit 5)

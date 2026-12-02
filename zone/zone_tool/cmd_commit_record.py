@@ -10,6 +10,7 @@ from zone_tool.git import git
 from zone_tool.jin_team import jin_team
 from zone_tool.lane_jin_checks import lane_jin_checks
 from zone_tool.latest_commit_records import latest_commit_records
+from zone_tool.nameless_lane import nameless_lane
 from zone_tool.top import top
 
 
@@ -42,10 +43,13 @@ def _jin_record(root, commit: str, key: str | None) -> int:
     """`ccjin proven <commit>`'s level-unit checks: exit 1 when any failed, 0 when at least one is proven, else 2 with
     the `none:` line. ccjin selects no checks by key, so --key prints one line saying so and narrows nothing.
     On a lane listing jin_checks (lane_jin_checks) the checks whose id is in its unit list count instead; a lane
-    listing none exits 2 with one line saying so."""
+    listing none exits 2 with one line saying so. On a nameless lane (nameless_lane: jin_checks but no name) it exits
+    2 without calling ccjin and with no further line: lane_jin_checks's stderr line naming its owns is the one."""
+    found = lane_jin_checks(os.environ)
+    if found is None and nameless_lane(os.environ):
+        return 2
     if key is not None:
         print(f"commit-record: --key {key} cannot narrow under ccjin: it is ignored")
-    found = lane_jin_checks(os.environ)
     ids = found[1].get("unit") if found else None
     if found and not ids:
         print(f"ccjin: lane {found[0]} lists no unit checks (jin_checks.unit)")

@@ -13,7 +13,9 @@ def cargo_filtered_none(lines: list[str], environ) -> str | None:
     test ran (lane_shows_ran), and its cargo "test result:" lines that the shared rule reads as running no test
     (lane_ran_no_tests) filtered out more than 0 tests in all. Such a green run proved nothing: a filter selected
     none of the tests cargo had. A RIT run is exempt: a CODETEAM_RIT_SELECTOR set non-empty (after strip) means its
-    selector filtered on purpose, so the result is None."""
+    selector filtered on purpose, so the result is None. So is a run whose group (CODETEAM_TEST_GROUP, else GROUP, else
+    unit) is not unit: integration and validation filter by group on purpose, so a crate with nothing in its group is not
+    a FAIL; a unit run keeps the check."""
     if environ.get("CODETEAM_RIT_SELECTOR", "").strip():
         return None
     # Bob, 2026-12-01 (creator hotfix, empty group skipped): an integration or validation run filters by group on

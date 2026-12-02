@@ -2,6 +2,7 @@
 import json
 import os
 import subprocess
+import sys
 from pathlib import Path
 
 
@@ -10,10 +11,17 @@ def ccjin_json(root: Path, words: list[str]) -> dict:
 
     ccjin's stderr passes through. Output that is not one JSON object is a broken answer: its last lines are
     printed and the answer is ccjin's seam error shape (its crates/cli/JSON.md) with exit 1, so a caller reads it as a
-    failure, never as an empty selection."""
+    failure, never as an empty selection. A binary that cannot start (OSError) gets the same shape, its reason
+    "ccjin could not start: <error>", also printed as one stderr line, so a caller that reads only the exit (covered,
+    commit-record, job submit) still shows the cause."""
     binary = os.environ.get("ZONE_CCJIN", "").strip() or "ccjin"
-    out = subprocess.run([binary, *words, "--json"], cwd=root, stdout=subprocess.PIPE, text=True,
-                         errors="replace").stdout
+    try:
+        out = subprocess.run([binary, *words, "--json"], cwd=root, stdout=subprocess.PIPE, text=True,
+                             errors="replace").stdout
+    except OSError as err:
+        reason = f"ccjin could not start: {err}"
+        print(reason, file=sys.stderr, flush=True)
+        return {"verb": words[0], "error": "broken", "reason": reason, "exit": 1, "next": ""}
     try:
         answer = json.loads(out)
     except ValueError:
