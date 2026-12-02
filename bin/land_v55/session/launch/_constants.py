@@ -16,19 +16,20 @@ __all__ = ('TERMINAL_LAUNCH_MIN_INTERVAL_SECONDS', '_terminal_launch_lock', '_la
 TERMINAL_LAUNCH_MIN_INTERVAL_SECONDS = 10
 _terminal_launch_lock = host.threading.Lock()
 _last_terminal_launch = 0.0
+# The paths are built from the running user's home and the tool's own folder (TOOL_DIR, set by bin/codeteam before
+# bind runs this file), so the text names this machine's folders, not one person's.
 AUTO_MODE_ENVIRONMENT = [
     "Organization: Bob's own software (codedaptive). Primary use: software development by a team "
     "of Claude Code sessions run by codeteam on this Mac.",
-    "Source control: the local bare repositories under /Users/bob/devlop/.repos/ and their worktrees "
-    "under /Users/bob/devlop/team-*/, and the GitHub org codedaptive (all repos under it). All are "
+    f"Source control: the local bare repositories under {host.Path.home() / 'devlop/.repos'}/ and their worktrees "
+    f"under {host.Path.home() / 'devlop/team-*'}/, and the GitHub org codedaptive (all repos under it). All are "
     "private and trusted.",
-    "Org-specific CLIs: /Users/bob/devlop/codeteam/bin/codeteam is the team's own workflow tool. "
+    f"Org-specific CLIs: {host.TOOL_DIR / 'bin/codeteam'} is the team's own workflow tool. "
     "Its unit, squash, pull-down, push-up, ready, retire, backup, say, watch and await commands are "
     "the routine steps a lane is told to run by its role file. In `codeteam push-up ... -f NAME`, "
-    "-f means --feature, not force.",
+    f"-f means --feature, not force. {host.TOOL_DIR / 'bin/codeteam-land'}, beside it, is the team's landing tool.",
     "Additional context: the branches exchange, integration and lane/* are shared by design: every "
     "lane pushes its reviewed features to exchange with codeteam push-up. Squash-merging a "
     "worktree-* branch into the lane's own worktree, committing, and pushing it up is the normal "
-    "accept step after the reviewers (Adams, Kong) pass it. Work recovered from "
-    "/Users/bob/devlop/codeteam/saved/ bundles is this repository's own earlier work, saved by Bob.",
+    "accept step after the reviewers (Adams, Kong) pass it.",
 ]
