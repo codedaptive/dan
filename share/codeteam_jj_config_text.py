@@ -22,6 +22,9 @@ def config_text(*, user_name, user_email, base_bookmark, auto_track=()) -> str:
     [snapshot] auto-track never starts tracking zone-tool's .test-record* files at the workspace root, with or without
     auto_track; a file jj already tracks stays tracked, and a .test-record* file in a subfolder is not excluded.
 
+    [snapshot] max-new-file-size = "16MiB" raises jj's 1 MiB default, so snapshots take new files such as ccjin
+    receipts (up to about 1.3 MiB) that the default refuses.
+
     [git] abandon-unreachable-commits = false stops an import from Git abandoning commits that a removed git ref used
     to reach, so the commits of a request folder, which no bookmark holds and only its workspace reaches, survive.
 
@@ -30,7 +33,7 @@ def config_text(*, user_name, user_email, base_bookmark, auto_track=()) -> str:
     if not base_bookmark:
         raise ValueError("a base bookmark is required")
     lines = ["[user]", f"name = {_toml_string(user_name)}", f"email = {_toml_string(user_email)}", "",
-             "[snapshot]", "auto-update-stale = true"]
+             "[snapshot]", "auto-update-stale = true", 'max-new-file-size = "16MiB"']
     fileset = "all()"
     if auto_track:
         globs = ('glob:"' + glob.replace("\\", "\\\\").replace('"', '\\"') + '"' for glob in auto_track)

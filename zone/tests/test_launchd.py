@@ -1,6 +1,7 @@
 import dataclasses
 import importlib.machinery
 import importlib.util
+import plistlib
 from pathlib import Path
 import subprocess
 import sys
@@ -183,6 +184,39 @@ def test_result_is_frozen_and_success_reason_defaults_to_none():
         result.installed = False
 
 
+@pytest.mark.parametrize("files, program, expected", [
+    pytest.param({"job.plist": {"Label": "com.bob.x", "ProgramArguments": ["env", "/opt/worker"]}},
+                 Path("/opt/worker"), [("com.bob.x", "job.plist")], id="program-match"),
+    pytest.param({"a.plist": {"Label": "com.bob.a", "ProgramArguments": ["/opt/other"]},
+                  "b.plist": {"Label": "com.bob.b"}},
+                 None, [("com.bob.a", "a.plist"), ("com.bob.b", "b.plist")], id="any-program"),
+    pytest.param({"job.plist": {"Label": "com.bob.x", "ProgramArguments": ["/opt/other"]}},
+                 Path("/opt/worker"), [], id="other-program"),
+    pytest.param({"job.plist": {"Label": "com.codeteam.x"}}, None, [], id="other-prefix"),
+    pytest.param({"job.plist": {"Label": "com.bobby.x"}}, None, [], id="prefix-dot-boundary"),
+    pytest.param({"different.plist": {"Label": "com.bob.x"}},
+                 None, [("com.bob.x", "different.plist")], id="filename-differs"),
+    pytest.param({"bad.plist": b"not a plist", "array.plist": ["com.bob.x"],
+                  "no-label.plist": {"ProgramArguments": ["/opt/worker"]},
+                  "good.plist": {"Label": "com.bob.good"}},
+                 None, [("com.bob.good", "good.plist")], id="malformed-skipped"),
+    pytest.param({"z.plist": {"Label": "com.bob.a"}, "a.plist": {"Label": "com.bob.z"},
+                  "m.plist": {"Label": "com.bob.m"}},
+                 None, [("com.bob.z", "a.plist"), ("com.bob.m", "m.plist"),
+                        ("com.bob.a", "z.plist")], id="filename-order"),
+])
+def test_old_prefix_labels(tmp_path, files, program, expected):
+    for name, contents in files.items():
+        with (tmp_path / name).open("wb") as stream:
+            if isinstance(contents, bytes):
+                stream.write(contents)
+            else:
+                plistlib.dump(contents, stream)
+    assert launchd.old_prefix_labels("com.bob", tmp_path, program) == [
+        (label, tmp_path / name) for label, name in expected
+    ]
+
+
 @pytest.mark.parametrize("bootout, prints, old_present, expected, events", [
     pytest.param(0, [0, 0, 113], True, True, [
         ("run", ["launchctl", "bootout", "gui/501/com.bob.codeteam-land.x"]),
@@ -200,12 +234,21 @@ def test_result_is_frozen_and_success_reason_defaults_to_none():
         ("run", ["launchctl", "bootout", "gui/501/com.bob.codeteam-land.x"]),
         ("run", ["launchctl", "print", "gui/501/com.bob.codeteam-land.x"]),
     ], id="no-old-plist"),
+    pytest.param(1, [113], "with-suffixed", True, [
+        ("run", ["launchctl", "bootout", "gui/501/com.bob.codeteam-land.x"]),
+        ("run", ["launchctl", "print", "gui/501/com.bob.codeteam-land.x"]),
+    ], id="matching-label-different-filename"),
 ])
 def test_retire_old_label(tmp_path, bootout, prints, old_present, expected, events):
     old = tmp_path / "com.bob.codeteam-land.x.plist"
     new = tmp_path / "com.codeteam.codeteam-land.x.plist"
     if old_present:
         old.write_text("old")
+    if old_present == "with-suffixed":
+        for name, label in [("suffixed.plist", "com.bob.codeteam-land.x"),
+                            ("other.plist", "com.bob.codeteam-land.y")]:
+            with (tmp_path / name).open("wb") as stream:
+                plistlib.dump({"Label": label}, stream)
     new.write_text("new")
     fake = FakeLaunchctl(bootout=bootout, prints=prints)
     assert launchd.retire_old_label("com.codeteam.codeteam-land.x", tmp_path, 501,
@@ -213,6 +256,10 @@ def test_retire_old_label(tmp_path, bootout, prints, old_present, expected, even
     assert fake.events == events
     assert not old.exists()
     assert new.read_text() == "new"
+    if old_present == "with-suffixed":
+        assert not (tmp_path / "suffixed.plist").exists()
+        with (tmp_path / "other.plist").open("rb") as stream:
+            assert plistlib.load(stream) == {"Label": "com.bob.codeteam-land.y"}
 
 
 def test_retire_old_label_rejects_other_prefix(tmp_path):

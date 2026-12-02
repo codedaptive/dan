@@ -30,7 +30,7 @@ def no_process(monkeypatch):
 @pytest.mark.parametrize("kwargs,expected", [
     pytest.param({"user_name": 'Bo "B" \\x', "auto_track": ['a"b', "it's/**", r"c\d"]},
                  {"user": {"name": 'Bo "B" \\x', "email": "alice@example.invalid"},
-                  "snapshot": {"auto-update-stale": True, "auto-track": '(glob:"a\\"b" | glob:"it\'s/**" | glob:"c\\\\d") ~ root-glob:".test-record*"'}},
+                  "snapshot": {"auto-update-stale": True, "max-new-file-size": "16MiB", "auto-track": '(glob:"a\\"b" | glob:"it\'s/**" | glob:"c\\\\d") ~ root-glob:".test-record*"'}},
                  id="escapes-name-and-globs"),
 ])
 def test_write_config_writes_toml(tmp_path, kwargs, expected):
@@ -66,7 +66,7 @@ def test_write_config_idempotent(tmp_path, old_text):
     path = tmp_path / "written.toml"
     expected = (
         '[user]\nname = "Alice"\nemail = "alice@example.invalid"\n\n'
-        '[snapshot]\nauto-update-stale = true\nauto-track = "all() ~ root-glob:\\".test-record*\\""\n\n'
+        '[snapshot]\nauto-update-stale = true\nmax-new-file-size = "16MiB"\nauto-track = "all() ~ root-glob:\\".test-record*\\""\n\n'
         '[git]\nabandon-unreachable-commits = false\n\n'
         '[ui]\neditor = "sh -c \'echo codeteam: jj has no editor for agents, give the message with -m >&2; exit 1\'"\n\n'
         '[revset-aliases]\n"immutable_heads()" = "present(trunk()) | tags() | bookmarks(exact:\\"main\\") | remote_bookmarks(exact:\\"main\\")"\n\n'

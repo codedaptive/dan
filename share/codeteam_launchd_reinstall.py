@@ -9,7 +9,7 @@ def reinstall(label: str, plist, uid: int, *, run=None, sleep=None,
               poll_s: float = host.POLL_S, retry_s: float = host.RETRY_S) -> host.ReinstallResult:
     """Boot a job out, wait for it to unload, then bootstrap it again; a LABEL_PREFIX job retires its old copy first.
 
-    A label under LABEL_PREFIX first has its OLD_LABEL_PREFIX copy booted out and that copy's plist, beside
+    A label under LABEL_PREFIX first has its OLD_LABEL_PREFIX copy booted out and every plist of that copy, beside
     `plist`, removed (retire_old_label). When the old job is still loaded after its bootout, the result is False,
     naming the old label, and the job under `label` is neither booted out nor bootstrapped, so a running one stays
     loaded. Any other label is reinstalled without the retire step.
