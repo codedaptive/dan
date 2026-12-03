@@ -26,6 +26,11 @@ def ccjin_widen_call(call: Callable, folder, *, request=None, files=None, widen=
     what the state file lists, then its removal. A failed narrow prints one line and keeps the state file for the next
     run; the run's answer or exception stands.
 
+    A run answering error "not checked out" with a "path" (a path ccjin takes in beyond the listed covers, such as a
+    top-level file of a covers = "package" check, which `checks` lists with no covers when no receipt answers) has
+    that path widened the same way (files(folder, [path]), or [path] itself when that gives nothing), the added paths
+    written to the state file, and runs again. The first such answer whose widen adds nothing is returned.
+
     The defaults: request, a jj request folder (codeteam_jj.widen_state) under a history other than "mr", whose
     folders keep what `mr need` adds; files, codeteam_jj.file_list at @; widen, codeteam_jj.widen_folder; narrow,
     jj sparse set --remove; lock, codeteam_jj._exclusive on <folder>/.jj/codeteam-ccjin-widen.lock. Each covers entry
@@ -46,17 +51,28 @@ def ccjin_widen_call(call: Callable, folder, *, request=None, files=None, widen=
             ids = set(words[1:])
             covers = [cover for check in call(root, ["checks"])["checks"] if check["id"] in ids
                       for cover in check.get("covers", [])]
-            added = tuple(widen(folder, files(folder, covers))) if covers else ()
-            if added:
-                # A leftover a failed narrow kept stays listed beside this run's paths.
-                left = json.loads(state.read_text()) if state.exists() else []
-                state.write_text(json.dumps([*left, *added]))
+            if covers:
+                _record(state, widen(folder, files(folder, covers)))
             try:
                 with _sigterm_interrupts():
-                    return call(root, words)
+                    answer = call(root, words)
+                    while (answer.get("error") == "not checked out" and answer.get("path")
+                           and _record(state, widen(folder, files(folder, [answer["path"]]) or [answer["path"]]))):
+                        answer = call(root, words)
+                    return answer
             finally:
                 _narrow_state(state, folder, narrow)
     return new_call
+
+
+def _record(state: Path, added) -> tuple[str, ...]:
+    """Append the widened paths to the state file, for the finally to narrow; return them."""
+    added = tuple(added)
+    if added:
+        # A leftover a failed narrow kept stays listed beside this run's paths.
+        left = json.loads(state.read_text()) if state.exists() else []
+        state.write_text(json.dumps([*left, *added]))
+    return added
 
 
 def _narrow_state(state: Path, folder: Path, narrow) -> None:

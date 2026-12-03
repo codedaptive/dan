@@ -7,8 +7,12 @@ import tempfile
 import warnings
 from pathlib import Path
 
+# How many of ccjin's last stderr lines a stderr_tail keeps.
+_TAIL = 20
 
-def ccjin_json(root: Path, words: list[str], timeout: float | None = None) -> dict:
+
+def ccjin_json(root: Path, words: list[str], timeout: float | None = None,
+               stderr_tail: list[str] | None = None) -> dict:
     """The parsed object of `ccjin <words> --json` run in root (for `run -- <command>`, `ccjin run --json --
     <command>`): the binary ZONE_CCJIN, else `ccjin` on PATH.
 
@@ -22,14 +26,22 @@ def ccjin_json(root: Path, words: list[str], timeout: float | None = None) -> di
     in a session of its own with its stdout and its stderr each in a file, so a ccjin still running holds neither of
     the caller's output streams open; its stderr is passed on once it answers. When it has not answered within timeout
     it is left running to its own end, untouched, nothing of its stderr is passed on, and the answer is the same broken
-    shape, its reason "ccjin <verb> did not answer within <timeout> s", printed as one stderr line."""
+    shape, its reason "ccjin <verb> did not answer within <timeout> s", printed as one stderr line.
+
+    stderr_tail, an empty list, gets ccjin's last 20 stderr lines (newlines stripped, in order) when there is no
+    timeout; with timeout it is not filled. Its stderr goes to a file, passed on once ccjin answers. The answer is
+    the same either way."""
     binary = os.environ.get("ZONE_CCJIN", "").strip() or "ccjin"
     # --json goes before a `--`: after it, the word would reach the command `run -- <command>` runs as a check.
     end = words.index("--") if "--" in words else len(words)
     argv = [binary, *words[:end], "--json", *words[end:]]
     try:
-        out = (subprocess.run(argv, cwd=root, stdout=subprocess.PIPE, text=True, errors="replace").stdout
-               if timeout is None else _bounded(argv, root, timeout))
+        if timeout is not None:
+            out = _bounded(argv, root, timeout)
+        elif stderr_tail is None:
+            out = subprocess.run(argv, cwd=root, stdout=subprocess.PIPE, text=True, errors="replace").stdout
+        else:
+            out = _tailed(argv, root, stderr_tail)
     except OSError as err:
         return _broken(words, f"ccjin could not start: {err}")
     if out is None:
@@ -45,10 +57,23 @@ def ccjin_json(root: Path, words: list[str], timeout: float | None = None) -> di
     return {"verb": words[0], "error": "broken", "reason": "ccjin's answer is not JSON", "exit": 2, "next": ""}
 
 
+def _tailed(argv: list[str], root: Path, tail: list[str]) -> str:
+    """ccjin's stdout, with the stderr it wrote to a file copied to ours once it ends and its last _TAIL lines kept
+    in tail. subprocess.run kills and waits for ccjin on any exception, so no caller goes on under a live ccjin."""
+    with tempfile.TemporaryFile("w+", errors="replace") as err:
+        out = subprocess.run(argv, cwd=root, stdout=subprocess.PIPE, stderr=err, text=True, errors="replace").stdout
+        err.seek(0)
+        text = err.read()
+    sys.stderr.write(text)
+    sys.stderr.flush()
+    tail.extend(text.splitlines()[-_TAIL:])
+    return out
+
+
 def _bounded(argv: list[str], root: Path, timeout: float) -> str | None:
     """ccjin's stdout, read from the file it writes to, with the stderr it wrote to its other file copied to ours;
-    or None when it did not finish within timeout: it is then left running to its own end, both files stay open to
-    it after ours close, and nothing of its stderr is copied."""
+    or None when it did not finish within timeout: it is then left running to its own end, both files stay open to it
+    after ours close, and nothing of its stderr is copied."""
     with (tempfile.TemporaryFile("w+", errors="replace") as out,
           tempfile.TemporaryFile("w+", errors="replace") as err):
         proc = subprocess.Popen(argv, cwd=root, stdout=out, stderr=err, text=True, start_new_session=True)

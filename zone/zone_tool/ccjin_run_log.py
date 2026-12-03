@@ -11,14 +11,21 @@ from zone_tool.ledger_root import ledger_root
 
 # SPEC-tatertot-stage5's after count reads these from ccjin's answer (INTERFACE "Counting runs"), nested under saved.
 _SAVED = ("runs_made", "runs_answered")
+# A failed run's answer keys that say why, copied as ccjin gave them.
+_DETAILS = ("error", "path", "reason")
 
 
-def ccjin_run_log(root: Path, words: list[str], call=ccjin_json) -> dict:
-    """call(root, words), unchanged; a `run` also appends one row to ledger_root()/ledger/reports/ccjin-runs.jsonl.
+def ccjin_run_log(root: Path, words: list[str], call=None) -> dict:
+    """call(root, words)'s answer, unchanged, or with call None ccjin_json(root, words) keeping ccjin's last
+    20 stderr lines (its stderr passed on once it answers); a `run` also appends one row to
+    ledger_root()/ledger/reports/ccjin-runs.jsonl.
 
-    The row: time, zone, words, exit, and saved's runs_made and runs_answered where the answer has them. Without
+    The row: time, zone, words, exit, and saved's runs_made and runs_answered where the answer has them. When the
+    exit is not 0 it also has the answer's "error", "path" and "reason", each where the answer has it, and, when
+    ccjin wrote to its stderr (call None only), "stderr", those last lines in order. Without
     CODETEAM_LEDGER_ROOT, or when the write fails, one line on stderr and no row; nothing on stdout."""
-    answer = call(root, words)
+    tail: list[str] = []
+    answer = ccjin_json(root, words, stderr_tail=tail) if call is None else call(root, words)
     if words[0] != "run":
         return answer
     # ledger_root falls back to the git top or the cwd, a request folder that is removed: rows written there are lost.
@@ -30,6 +37,10 @@ def ccjin_run_log(root: Path, words: list[str], call=ccjin_json) -> dict:
            "exit": answer.get("exit")}
     # Copied only when ccjin gave them: an invented 0 would count as a real run answered or made.
     row.update({key: saved[key] for key in _SAVED if key in saved})
+    if answer.get("exit") != 0:
+        row.update({key: answer[key] for key in _DETAILS if key in answer})
+        if tail:
+            row["stderr"] = tail
     # CODETEAM_LEDGER_ROOT is the lane folder for a lane without a ref on a landing team (INTERFACE "the ledger files
     # are git-excluded"); the coordinator's reports, beside stage5-before-runs.md, are under its ledger/.
     reports = ledger_root() / "ledger" / "reports"

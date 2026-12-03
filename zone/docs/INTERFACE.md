@@ -867,10 +867,12 @@ passes through, because git reads `XDG_CONFIG_HOME` too), and the same errors, w
   `JjError("zone <zone> has no squash to withdraw")`), `keep(<that commit>)` when given, then `mr withdraw <zone
   without "zone/">` in `repo`. Returns `Squash(<mr's change_id>, <that commit>, False)`; `zone_folder` is not
   used and `origin` only checked non-empty.
-- codeteam-land's `squash-withdraw` passes a `keep` that writes `refs/archive/squash/<change ID>` (`git update-ref`),
-  so the squash's commit is kept before the `metaedit` rewrites it (the withdrawn commit stays reachable under that ref). A failed update-ref exits 1 with `squash-withdraw <zone>: could
+- codeteam-land's `squash-withdraw` passes a `keep` that, in one hold of the approvals lock (`approvals_lock`), refuses
+  (exit 5) a commit already on the base branch (`commit_on_base`) or saves the withdrawal record, then writes
+  `refs/archive/squash/<change ID>` (`git update-ref`), so the squash's commit is kept before the `metaedit` rewrites it
+  (the withdrawn commit stays reachable under that ref). A failed update-ref exits 1 with `squash-withdraw <zone>: could
   not keep <commit> as <ref>: <git stderr>; nothing is withdrawn: <change ID> is still out and its review stands;
-  withdraw again`, leaving the squash out and its approval; a rerun finishes.
+  withdraw again`, removing the withdrawal record and leaving the squash out and its approval; a rerun finishes.
 
 ## bin/land_v55/seed_folder.py: a CodeGraph index for v5.5's jj folders (S-59)
 
@@ -880,7 +882,7 @@ passes through, because git reads `XDG_CONFIG_HOME` too), and the same errors, w
   none of the caller's lock files) and stdout and stderr discarded. With `wait` it waits until the seed has finished;
   without it the seed goes on in the background. A start failure (`OSError`) is not an error.
 - `integration_folder` (`bin/land_v55/integration_folder.py`) seeds `<root>/jj-integration` on every call, without
-  waiting: both its callers hold the landing lock, and `land_under_zit_lock` also the zone's ZIT lock.
+  waiting: both its callers hold the landing lock (`team.dir/lock`) and no ZIT lock.
 - `ensure_zone_folder` (`bin/land_v55/ensure_zone_folder.py`) seeds `<root>/zwt/<zone>` on every call, after its jj
   folder lock is released and after prepare, with the wait: its caller, v5.5's `wo-cut`, holds no lock. An existing
   zone folder is first widened to the zone's paths, its deps', root_files, the `conftest.py` files above them and the repo-local files their tests load (`widen_zone_folder`) under that folder lock, with the zone's
@@ -1338,7 +1340,7 @@ manifest has it. On a ccjin team, any lane's `jin_checks.unit` must be a non-emp
 rule. An entry carrying `jin_checks` with no `name` makes `sync_lanes`, and through it the render and
 `codeteam sync-lanes`, refuse before anything is written.
 
-In a jj request folder (not under `[land] history = "mr"`, whose folders keep what `mr need` adds), a `ccjin run <ids>` from `test` or `test-one` first adds the files the named checks cover that the folder lacks: the covers come from `ccjin checks --json`, are expanded to files at `@` and never widened as a folder, and the work runs under a lock in `.jj`, with the added paths in `.jj/codeteam-ccjin-widen.json`. After the run, also on failure, interrupt or SIGTERM, it removes exactly those paths. A narrow that fails prints one line and keeps the file, and the next run narrows the leftovers first. A `ccjin run -- <command>` (a file, a command check) adds nothing.
+In a jj request folder (not under `[land] history = "mr"`, whose folders keep what `mr need` adds), a `ccjin run <ids>` from `test` or `test-one` first adds the files the named checks cover that the folder lacks: the covers come from `ccjin checks --json`, are expanded to files at `@` and never widened as a folder, and the work runs under a lock in `.jj`, with the added paths in `.jj/codeteam-ccjin-widen.json`. After the run, also on failure, interrupt or SIGTERM, it removes exactly those paths. A `ccjin run` that answers `not checked out` with a `path` (a path beyond the named checks' covers, such as a top-level file of a `covers = "package"` check, which `ccjin checks --json` lists with no covers when no receipt answers) has that path widened the same way: its files at `@`, or the path itself when there are none, are added and recorded in the same file, and the run is repeated. This repeats while a refusal adds a path; the first refusal that adds none is the answer. A narrow that fails prints one line and keeps the file, and the next run narrows the leftovers first. A `ccjin run -- <command>` (a file, a command check) adds nothing.
 
 Each call prints `ccjin run <words>`, then one line per check. The exit is 0 only when every selected check is proven; 1 when any check failed, a mixed run included; 8 when the run selects no check at its level; 2 for every other end (no tests, a check neither proven nor failed, a ccjin error, a status with problems, an error in zone-tool itself). The runner settles 8 and 2 broken; land records 8 as skipped. `zone-tool test` with a non-blank `PYTEST_ARGS`, `SWIFT_TEST_ARGS` or `CARGO_TEST_ARGS`, or with a `--scope` that is an existing folder and no zone, runs the given command as one command check, `ccjin run -- env CODETEAM_CCJIN_INNER=1 PYTHONDONTWRITEBYTECODE=1 [NAME=value ...] <command>`, where each of `PYTEST_ARGS`, `SWIFT_TEST_ARGS` and `CARGO_TEST_ARGS` that is non-blank rides in the prefix as `NAME=value`, its value stripped, in that order, so a narrowed run's receipt is kept apart from the full run's; exit 0 is 0, 1 is 1, any other 2. `zone-tool test-one <DIR>` of an existing folder that is no zone runs the same way, with the command `<ZONE_PYTHON, else /opt/homebrew/bin/python3> <this tree's bin/zone-tool> test-one <DIR>`. A `test-one` with `CODETEAM_CCJIN_INNER=1` takes the planned run (the one the sections above describe, which honours `PYTEST_ARGS`) and does not start ccjin again.
 
@@ -1368,7 +1370,7 @@ step 3's `--failed` run take their place.
 made a run or was answered from a receipt and did not exit 2; each line holds `time`, `folder`, `verb`,
 `output_tokens` and `baseline_tokens`.
 
-**zone-tool's run log.** Each `ccjin run` zone-tool makes on a ccjin team (`zone-tool test` and `test-one`, through `ccjin_test` or `ccjin_command_run`) appends one JSON line to `<CODETEAM_LEDGER_ROOT>/ledger/reports/ccjin-runs.jsonl`, beside the coordinator's other reports. Each line holds `time` (ISO 8601 UTC, seconds), `zone`, `words`, `exit`, and `runs_made` and `runs_answered` copied from the answer's `saved` object when ccjin gave them (absent stays absent). It is written only when `CODETEAM_LEDGER_ROOT` is set. Unset or blank, or when the write fails, zone-tool prints one stderr line and writes no row; the rc and output do not change. `status`, `show`, `proven` and `covered` calls are not logged, and neither are codeteam-land's own `ccjin run` calls (G4/G7/G9, in the "ccjin teams at G4 and the landing" bullet under the land section).
+**zone-tool's run log.** Each `ccjin run` zone-tool makes on a ccjin team (`zone-tool test` and `test-one`, through `ccjin_test` or `ccjin_command_run`) appends one JSON line to `<CODETEAM_LEDGER_ROOT>/ledger/reports/ccjin-runs.jsonl`, beside the coordinator's other reports. Each line holds `time` (ISO 8601 UTC, seconds), `zone`, `words`, `exit`, and `runs_made` and `runs_answered` copied from the answer's `saved` object when ccjin gave them (absent stays absent). When `exit` is not 0 the row also holds the answer's `error`, `path` and `reason`, each where the answer has it, and, when ccjin wrote to its stderr, `stderr`: the last 20 of those lines, newlines stripped, in order. It is written only when `CODETEAM_LEDGER_ROOT` is set. Unset or blank, or when the write fails, zone-tool prints one stderr line and writes no row; the rc does not change. Each ccjin call zone-tool makes through this log (`status`, `checks`, `show` and `run`) passes ccjin's stderr on once ccjin has answered, not as it is written. `status`, `show`, `proven` and `covered` calls are not logged, and neither are codeteam-land's own `ccjin run` calls (G4/G7/G9, in the "ccjin teams at G4 and the landing" bullet under the land section).
 
 ## bin/zone-tool review_findings: review findings in a request folder's guard file (SPEC-tatertot-stage4 §4.2)
 
@@ -1898,14 +1900,14 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
     (feature review, backlog) is sent through `security_fix_forward` too.
   - **`send-back` is not for a security finding.** Kong files one after publish with `codeteam-land <m> finding
     <change> --kind security`, where it holds nothing. `send-back`'s findings carry no kind and hold the change
-    until Kong approves again. `send-back` takes the landing lock: it waits for a running land-change or land-verdict, then records the round and drops the approval, so G8's recheck and base move never split it. `approve`, `land-change`, `land-verdict` and `publish` do not stop on an open finding, so
+    until Kong approves again. `send-back` takes no landing lock: under the approvals lock (`approvals_lock`) it refuses (exit 5, nothing recorded) a change whose commit is already on the base branch (`commit_on_base`), else writes the round, then drops the approval. It waits at most for G8's approvals window, from G8's second review read until base has moved, so a send-back before that read takes the change out of its batch. `approve`, `land-change`, `land-verdict` and `publish` do not stop on an open finding, so
     none holds on a security finding.
   - **`codeteam-land <m> sent-back-drop <change> --reason <why>`** ([land] v55) marks the latest round of
     `land/sent-back/<change>.json` dropped, for a send-back filed in error: it sets the record's `dropped` to `{by, reason,
     time}` (`by` is `$CODETEAM_SESSION`, `?` when unset; `time` is now) and writes the record back whole, its earlier rounds
     and every other field unchanged, and prints `sent-back <change>: latest round dropped`. `<change>` is the file's name as
-    given, so it is the full change ID; it is not resolved from a prefix. It runs under the landing lock, as `send-back`
-    does. `findings --open` stops listing the round; `findings-count`, `show --since-approval` (which still reads its
+    given, so it is the full change ID; it is not resolved from a prefix. It runs under the landing lock and, inside it, the
+    approvals lock, the lock `send-back` writes its round under. `findings --open` stops listing the round; `findings-count`, `show --since-approval` (which still reads its
     commit) and G8's recheck still see it, and the recheck still holds a landing member at that commit until Kong approves
     again, since the approval `send-back` removed is not restored. Refused (exit 5, nothing written; messages on stderr):
     `sent-back-drop needs [land] v55` on a team without [land] v55; `sent-back-drop <change>: no sent-back record at
@@ -2086,7 +2088,13 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
   the squash's own commits (the highest wins; with none the level is patch, or hand when the version was changed by hand), so a replaced commit's line would otherwise be lost.
   A first squash does not wait for request folders open on the zone's work: it squashes the
   joined work (from copies, per `codeteam_jj.squash`) and leaves those folders where they are. stdout is
-  `squash <change> <commit>[ conflicted]`. A squash or rework that returns first widens the zone folder, best effort,
+  `squash <change> <commit>[ conflicted]`, and exit 2 when the squash made is conflicted. Under history jj it also exits 2
+  with nothing made and no stdout, right after the G4 check (`refuse_conflicted_squash`), when any commit in
+  `origin..zone/<zone>`, the tip included, is conflicted or the tip's tree holds a `.jjconflict-*` path; stderr is
+  `squash <zone>: conflicts to resolve in <commit>: <files>[; <commit>: <files>]...`, oldest commit first (the tip's
+  `.jjconflict-*` paths under its commit ID), and, when the tip is clean and only older commits are conflicted, ends with
+  `; zone/<zone>'s tip <tip> is clean and only older commits are conflicted: fold them into it with jj squash --from
+  '<oldest>::<tip>-' --into <tip>`. A squash or rework that returns first widens the zone folder, best effort,
   to the zone's folder paths at the new commit (under history "mr", on `team.repo`'s disk) under the ZIT lock it
   already holds (`widen_zone_folder`). When any were left, stderr carries
   `squash <zone>: left in place, folders on the zone's work: <name>, <name>` (the workspace names whose working copies sit on
@@ -2112,8 +2120,8 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
   Exit codes are unchanged.
 - **The withdraw.** `codeteam-land <m> squash-withdraw <zone>` holds the withdrawn squash's entry in
   `land/v55-fixes.json` under the key `zone/<zone>`, after any ids already held there, once each, since the withdrawn work stays on the zone
-  (`drop_fixes` in `bin/land_v55/drop_fixes.py`, under the findings lock, inside the withdraw's queue and ZIT
-  locks; no file or no entry: no write). The zone's next squash carries the held ids onto its own change ID ahead of its own `--fixes`
+  (`drop_fixes` in `bin/land_v55/drop_fixes.py`, under the findings lock, inside the withdraw's ZIT
+  lock; no file or no entry: no write). The zone's next squash carries the held ids onto its own change ID ahead of its own `--fixes`
   (`record_fixes` in `bin/land_v55/record_fixes.py`), so the findings and slow-tests follow-ups the withdrawn squash named stay open until that squash is
   published; the held key is never closed by itself, since a publish's leftover pass reads only keys a row of `land/v55-published.jsonl` names. An error
   reading or writing the record is one stderr line, `squash-withdraw <zone>: <change ID> withdrawn, but its fixes entry
@@ -2388,6 +2396,20 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
     commit=None)` removes the zone's unpublished records and the old-form record at `commit`; `send-back`,
     `squash-withdraw` (through `drop_squash_review`) and `land-verdict fail` (`fail_landing`; `fail_batch`, for each
     failing member with failures of its own) call it.
+  - **`bin/land_v55/approvals_lock.py` `approvals_lock(team)`** is a context manager holding an exclusive flock on
+    `<team dir>/approvals.lock` for the block only. It serialises an approval's removal (`drop_approval`) with a moved
+    zone's re-record (`rerecord_if_approved`), which runs after the landing lock is released, so a re-record cannot bring
+    back an approval dropped while the zone moved. G8 (`publish_landing`, `publish_batch`) holds it from its second review
+    read through the move of base (under mr, the push), so an approval dropped during that window waits for the move;
+    `send-back` holds it across its git read of base and its record write, `squash-withdraw` across its git read of base
+    and its withdrawal record's write (and again to remove that record when the withdraw fails after that write with the
+    squash still out), and `sent-back-drop` across its record's read and write. The flock is not re-entrant: nothing run
+    inside it takes it again, and the landing lock is never taken inside it (the order is landing, then approvals).
+  - **`bin/land_v55/commit_on_base.py` `commit_on_base(team, commit, what) -> bool`** is whether `commit` is on the
+    team's base branch (`git merge-base --is-ancestor` against `refs/heads/<base>`, base from the manifest, `main` by
+    default): git's exit 0 is True and 1 is False. Any other exit is a read that cannot answer: it dies (exit 1) with
+    `<what>: cannot tell whether <commit> is on <base>: git merge-base exited <n>` and git's first stderr line after a
+    colon when there is one. It takes no lock: its callers hold the approvals lock around it.
   - **The hold.** While the record has a `reviewed` and a non-empty `fix` and the change is unchanged since
     `reviewed` (`unchanged_since`: the fix is not folded in yet), `land-change`'s approval check exits 3 with
     `land-change <change>: held: the fix approved with it at <reviewed> is not folded in yet; fold it into
@@ -2445,10 +2467,17 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
     `retry_zone_moves(team)` retries them at each queue-run pass that gets past its restart and position checks: each
     listed zone that has a folder is tried onto base again (one put off or failed again stays listed), and a zone with
     no folder that holds a failure stays listed, unmoved, until its folder returns or a publish's zones omit it (a
-    put-off one with no folder leaves the record). A moved zone leaves the record and its folder is widened, best effort,
+    put-off one with no folder leaves the record). A zone with a folder whose squash a running landing holds (the waiting
+    landing record names it, from G6 until G8 publishes it or it is sent back, withdrawn or failed by `land-verdict`) is not
+    moved: it is kept as `later` (`published: later` when it is the published or a marked zone) and retried each pass,
+    printing `zone/<zone>: not moved: a running landing holds its squash; it moves once that landing lets it go` once.
+    A moved zone leaves the record and its folder is widened, best effort,
     to its zone's folder paths at the new base (`widen_zone_folder`), and `move_zones_onto` removes a
     record left empty; `publish_landing`'s raise path (below) can write `{}` when it keeps nothing, and the next pass
-    past its checks removes it when jj's checks pass (when jj refuses, it stays). A failure prints `zone/<zone>: failed: <error>` and sends
+    past its checks removes it when jj's checks pass (when jj refuses, it stays). Before its first move, `move_zones_onto`
+    records each zone it is about to move as `failed-after-publish` (with the published mark, `published: `, for the
+    published zone and for zones already marked), so a command that dies mid-moves leaves them for `retry_zone_moves`; its
+    final save takes those values as its own. A failure prints `zone/<zone>: failed: <error>` and sends
     the orchestrator `NOTE move of zone/<zone> failed: <error>` unless the record already holds that same failure for
     the zone; a pass that puts the zone off in between replaces it, so the same failure after that is sent again.
     `bin/land_v55/moves_record.py` `moves_record(path)` is the one reader of the record (for `move_zones_onto`,
@@ -2475,7 +2504,7 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
     and exits 0; one waiting is exactly `land-change <it>`. CHANGE with `--all` exits 2 with `land-change: name a
     change or --all, not both`. A waiting landing refuses, naming every waiting change ID.
   - **G6 for a batch.** `bin/land_v55/land_batch.py` `land_batch(team, change_ids, cfg, conflicted=None, zones=None)` lands each member in order
-    under its ZIT lock. A member whose ZIT lock is held or whose approval no longer holds prints `skipped <id>: it
+    holding no ZIT lock: `squash_out` is asked in `team.repo`, reads the squash change ID and resolves it to its commit, then reads the change ID again, which must still match (a withdrawn change ID is retired and never returns, SPEC v5.5 §7 step 6). A member whose change ID no longer matches or whose approval no longer holds prints `skipped <id>: it
     waits for the next batch`, and the rest go on; only a skipped member's own landing set waits with it (see Landing sets); a conflicted member is sent back to its zone (`conflicted <id>: back to zone/<zone>`,
     `refuse_conflicted_landing` with `go_on=True`) and the rest go on (a skip lets them too; a skipped or conflicted landing set member also
     takes its set's landed members off: see Landing sets); each landed member prints `landed <id> on
@@ -2567,7 +2596,7 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
     Exit 2, with nothing written: an argument that is not ZONE:WO, fewer than two members, two members in one zone, a
     zone that is not one of the team's v5.5 zones, or a zone already in another set (`set NAME: <zones> already in set
     <other>; end it first`). **`set NAME --end`** removes it and prints `set NAME: ended`; exit 2 when members are
-    given or no set has that name. Under history "mr", naming exits 2, and `--end` exits 2 while a member zone has a live
+    given or no set has that name. `set NAME --end`, and naming NAME again without a member's zone, first take each live request of the released zones (held ones too) out of the set: its committed work and uncommitted edits move off the partner commits onto its zone's side, so a plain join carries no partner's work. A folder whose work is already conflicted, or conflicts there, keeps the set's name, and stdout names it in one line (`set NAME: <wo> stays stamped with set NAME: its <why>`); the set still ends or is replaced. Under history "mr", naming exits 2, and `--end` exits 2 while a member zone has a live
     request (`set NAME: its zones have live requests; landing sets wait for Mortar G6/G7`). The publish after which every member has a published row of its zone since the set was
     named that names the member's wo in its `wos` or carries a change ID other than the one `squashed` holds for the zone (`set_published`; in a batch, the last member's) also ends it (`end_set`, called by `publish_landing`),
     printing the same line. An older squash of a member zone still landing when the set was named does not end it. `bin/land_v55/zone_set.py` `zone_set(team, zone)` reads it: the set holding the
@@ -2597,7 +2626,10 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
     join, that leaves no conflict, or when the folder is not on a merge of the request's last commit with each partner's
     side (a partner side that moved since counts as not, and so does a partner side that differs from the one G1 last ran with in a path of the zone's scope, even when the folder's parents already name it), the folder goes on that merge, the zone
     bookmark stays, and it exits 3 printing `moved WO: run G1 on the merge with <partner's folder or zone/<P>> ..., then join again`. That merge is
-    judged by its set of distinct parent commits, so partner sides on one commit count once. Every
+    judged by its set of distinct parent commits, so partner sides on one commit count once. The request's first commit, the partner commits and its last commit are checked just before use
+    (`current_commits`): when a jj rewrite has hidden one since it was read, `set_join` exits 1 naming the change, the commit read and its
+    current commit, before shared's join rebases the request (first commit), the bookmark moves, a new merge is made or the record is saved;
+    the steps before (abandoned partner merges, fixes rebased off the merge) may already have run, and the next join starts from them. Every
     join, a set member's or not, runs `bin/land_v55/carry_receipts.py` after untracking the test records: when `[land]
     root_files` lists `jin.toml` and the folder's `@` holds ccjin receipts under `validation/jin/` (new, changed
     or deleted), they are squashed into the request's last commit (the one head of `(<zone> | <partner_bound>)..@-`, where `partner_bound` is the partner commits G1 last ran with, their current versions and the partner zones)
@@ -2613,8 +2645,9 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
     0; zit's next pass removes the folder. Exits 3 and 2 keep the folder. After a failed G4, `wo-cut ZONE WO` cuts the
     request again from the zone's newest commit.
   - **`zit ZONE`** for a zone in a set (`bin/land_v55/cmd_zit.py`) runs the ZITs on a new merge of the zone's and each
-    partner zone's newest commit, with the partners' paths, the files of the zone's tip that its own owns globs match and the files its own commits added or changed since its origin that no other zone owns (`_tip_owned`) added to the folder for the run; afterwards, pass or fail,
-    the folder is back on the zone and those added paths are removed. A pass writes the zone's entry in the set's
+    partner zone's newest commit, with the partners' paths, the files of the zone's tip that its own owns globs match and the files its own commits added or changed since its origin that no other zone owns (`_tip_owned`) and the tip files its ccjin zone checks cover (`zit_cover_paths`) added to the folder for the run; afterwards, pass or fail,
+    the folder is back on the zone and those added paths are removed. When a jj rewrite has hidden a zone commit read for the merge by the time the merge is made, zit exits 1
+    naming the change, the commit read and its current commit, before any merge or run (`current_commits`). A pass writes the zone's entry in the set's
     `g4`: the commits it ran on (`zone`, and `partners` by zone), the partners' `trees` (tree ID by zone), the zone's
     `origin` (the newest base commit in its ancestry) and the `time`. A set ended or renamed during the run records
     nothing, and it prints `zit ZONE: set NAME is gone; the pass is not recorded`.
@@ -2686,7 +2719,7 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
     before any jj call.
   - G6 to G9 are built below; the records gain `g6`, `g8`, `g7_no_checks` and `g7_receipts`, and G7 commits `receipts: G7` with the held G9 set.
   - **G6** records `ccjin proven <squash> --json` per check: kind, level, verdict and receipt id.
-  - **G7** runs one step chosen by cover, whatever form the lanes take: with `ccjin --version` 0.4.0 or later, `ccjin run --level integration <the batch's changed files that exist in the integration folder>`; otherwise `ccjin run --level integration .`. When `ccjin status --level integration <the same selectors> --json` lists no check and no problem, nothing runs, `G7: no integration check covers this batch, nothing runs` is printed, and `g7_no_checks` lists the reached zones (else `[]`; written only when the landing reaches paths). A status answer that cannot be read keeps the step, which then fails. It then makes one receipts-only commit
+  - **G7** runs one step chosen by cover, whatever form the lanes take: with `ccjin --version` 0.4.0 or later, `ccjin run --level integration <the batch's changed files that exist in the integration folder, then the ids, from `ccjin checks --json`, of the integration checks whose covers take in a path the batch deleted or are empty>` (`ccjin run --level integration .` when that answer cannot be read); otherwise `ccjin run --level integration .`. When `ccjin status --level integration <the same selectors> --json` lists no check and no problem, nothing runs, `G7: no integration check covers this batch, nothing runs` is printed, and `g7_no_checks` lists the reached zones (else `[]`; written only when the landing reaches paths). A status answer that cannot be read keeps the step, which then fails. It then makes one receipts-only commit
     on integration before G8, taking any waiting G9 file set with it.
   - **G8** records `ccjin proven <integration> --json` check by check, and publishes whatever it says.
   - **G9** (`ccjin_validate`) on a local tier runs in the tier's clone at the commit `ccjin run --level integration`, then `ccjin run --level validation` (`ccjin_validation_runs`), each path-less, with its own level's `CODETEAM_TEST_GROUP`, and only when `ccjin status --level <level> --json` lists a check or a problem (else that level is recorded as `no checks`, which is not a failure); both levels' status is asked before anything runs. Any run that exits other than 0 makes the result `fail`; a status answer that cannot be read, or ccjin not found, makes it `error` and nothing is held. It holds the run's receipts file set outside the integration folder for the next G7 commit. On a remote tier it runs the tier's own suite and keeps no receipts and no `ccjin` runs.
