@@ -95,6 +95,8 @@ prints the bytes freed per folder and in total.
     heartbeat older than `CODETEAM_BUILDQ_STALE` (60 s) while its job is still queued. It marks its job `running` with
     `fallback: true` (only while it is still `queued`) and execs `run_tool.py` on the job file it wrote, which runs the tool (`xcodebuild` under the silence watch) and
     records its exit, so the job ends `done`.
+    It reads a blank `CODETEAM_BUILDQ_START_WAIT`, `CODETEAM_BUILDQ_TICK`, `CODETEAM_BUILDQ_STALE` or
+    `CODETEAM_JOBS_PER_SLOT` as unset (the default); any other value it cannot read as a number is an error.
   - `zone-tool job submit`: the same three, and the stale heartbeat counts during `--wait` too, while the job is still
     queued. It marks its job `running` with `fallback: true` and `record_mtime` (only while still `queued` and no live
     running job holds its worktree and port, `tree_busy`; port `*` holds the whole tree) and runs `zone-tool test`

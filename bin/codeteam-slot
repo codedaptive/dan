@@ -23,12 +23,13 @@ HERE = Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE), str(HERE.parent / "share")]
 from buildq.pid_started import pid_started
 from buildq.queue_dir import queue_dir
+from buildq.slot.env_seconds import env_seconds
 from codeteam_buildq_labels import buildq_labels
 from codeteam_pid_alive import pid_alive
 # Jobs per build (Bob, 2026-11-02): a build is one tool call, and each tool defaults to one job per core (18), so four
 # concurrent builds were 70+ compilers and the Mac ran out of memory (127 of 128 GB, 35 GB compressed) with half the CPU
 # idle. Every gated tool, warm builds included, gets this many parallel jobs unless the caller already set it.
-JOBS = int(os.environ.get("CODETEAM_JOBS_PER_SLOT", "4"))
+JOBS = int(os.environ.get("CODETEAM_JOBS_PER_SLOT", "").strip() or "4")
 GATED = {
     "swift": {"build", "test", "run"},
     # check/c/clippy run straight away, never queued behind builds and tests (Bob, 2026-12-01, creator hotfix).
@@ -238,7 +239,7 @@ def ensure_runner(q):
         return 0.0
     if (why := start_runner(q)):
         raise QueueUnavailable(why)
-    wait = float(os.environ.get("CODETEAM_BUILDQ_START_WAIT", "10"))
+    wait = env_seconds("CODETEAM_BUILDQ_START_WAIT", 10)
     deadline = time.time() + wait
     while time.time() < deadline:
         if runner_alive(q):
@@ -257,8 +258,8 @@ def heartbeat_age(q):
 def wait_in_queue(q, jf, quiet_until):
     """Polls the job file until the runner marks it running. The runner writes the job's place among the queued
     jobs of its class (a place of 1 is next in line and says nothing) and a hold of "warm" while the worktree's warm runs."""
-    tick = float(os.environ.get("CODETEAM_BUILDQ_TICK", "1.0"))
-    stale = float(os.environ.get("CODETEAM_BUILDQ_STALE", "60"))
+    tick = env_seconds("CODETEAM_BUILDQ_TICK", 1.0)
+    stale = env_seconds("CODETEAM_BUILDQ_STALE", 60)
     told, warned = None, False
     while True:
         job = json.loads(jf.read_text())

@@ -6,7 +6,7 @@
       "broken_when": [],
       "cover": [
         "bin/buildq",
-        "bin/codeteam-slot",
+        "bin/codeteam-buildq",
         "share/*.py"
       ],
       "env": {
@@ -14,7 +14,7 @@
       },
       "file": "jin.toml",
       "fresh": null,
-      "id": "buildq-slot-tests-integration",
+      "id": "buildq-runner-tests-integration",
       "ignore": [],
       "kind": "test",
       "level": "zone",
@@ -31,22 +31,22 @@
         "-p",
         "no:cacheprovider",
         "--rootdir=.",
-        "bin/buildq/slot/tests/integration"
+        "bin/buildq/runner/tests/integration"
       ],
       "runner": "pytest",
       "starts": null,
       "tools": []
     },
-    "definition_hash": "9cd1e66b6a823168a2af08f58dc0f46cb5d05352a12ecc6bcb01d6ada58067bb",
-    "id": "buildq-slot-tests-integration",
+    "definition_hash": "d1cb9b39f9f57519ad4b260a24c107d63cb21014e145b1ad963d2e2ce1f42e57",
+    "id": "buildq-runner-tests-integration",
     "kind": "test",
     "level": "zone"
   },
   "code": {
-    "after": "07ebd2aa1273bd1e91141f37c6343e79850427df24e8820ed99a797449d89371",
-    "before": "07ebd2aa1273bd1e91141f37c6343e79850427df24e8820ed99a797449d89371",
+    "after": "e9023ffdc1fd555e5b8dbe9a3d470ffda733b7a9f4ad44f4059a89712a63088f",
+    "before": "e9023ffdc1fd555e5b8dbe9a3d470ffda733b7a9f4ad44f4059a89712a63088f",
     "clean": false,
-    "commit": "870f2e94d138a9df69705f2c0a39c473b08a8d39",
+    "commit": "aeef2658fa9976f7b83309c1a96f581a9fb67fac",
     "cover": "declared",
     "files": {
       "bin/buildq/__init__.py": "c3bbf24b7cef13e35a9386c2d99bafedeba2bfe7bf3f647de17c12083adb0cb4",
@@ -122,6 +122,7 @@
       "bin/buildq/runner/well_formed.py": "3f78c77218aa0cda82a3377ef197618357fcdd9534f8bfd0a0431b0d16a5a330",
       "bin/buildq/slot/__init__.py": "9c95632b074060a0ad253232679052a8779c29276f672162c727e47075278151",
       "bin/buildq/slot/descendants.py": "d9439a96534c38d97d9f93af0f981c47d589f98fa88fb835dcced9794dddb493",
+      "bin/buildq/slot/env_seconds.py": "77c23bcb414ef879d2dab3d24440216bec4caffdca87765679edbb69808431e4",
       "bin/buildq/slot/exit_like_tool.py": "45d00b1f3b72ba53c6db83cc14b33b47be1994a7975a87bb9d18a76e38609024",
       "bin/buildq/slot/forward_signals.py": "e1dd76ce05837435a2a411e9eba756061c4e1998abae8ea3f72bbcd73e11c626",
       "bin/buildq/slot/output_copy.py": "6b061e8cb687cb8928f206a9becb3e04cb3754de896645de435e4f92868ae617",
@@ -137,6 +138,8 @@
       "bin/buildq/slot/tests/test_record_exit.py": "6ad6535fa84055c22fd5f0166c6e3511b39e48e8313278cc49d3663fdb4c4370",
       "bin/buildq/slot/tests/test_request_folder.py": "844421d7363cdd9246a6593b5103ea79240ef4da7ceaef3a6ac6f339c855452f",
       "bin/buildq/slot/tests/test_silence_limit.py": "00e67b609c38c81560ae6a31a17319f3ee4995bf999c312ebc9823d9ec7caa22",
+      "bin/buildq/slot/tests/test_slot_env_seconds.py": "4d071a124ce2df131914a0b44cdf326e5896e8ac443d0f62944fa12bd9fe587d",
+      "bin/buildq/slot/tests/test_slot_knob_defaults.py": "275f5287a0b31787e055151cfb4ec5e9774140f6f5c945aff175667d6cc76c8d",
       "bin/buildq/slot/watch_build.py": "2644120a8b735c98ef16a7bfac3037a92880f2e76799f5f8ffb2fd26f5bdd3f5",
       "bin/buildq/slot/xcodebuild_watch.py": "a40f21d6e732435105f57475b82e3cdc91a621e47cf6f38deb2c364d94d5b3d6",
       "bin/buildq/watchdog/__init__.py": "5dfee401b8661e6733e6e3e768b4ed98be06ffb62fb1e2dc9ef74e2874ccc8de",
@@ -193,19 +196,19 @@
       "bin/buildq/xcode/tests/conftest.py": "b6283a09c5f4a8e7f79c0ad4cf1be5bf8ac62a5e95939e243d673eb68630c736",
       "bin/buildq/xcode/tests/test_constants.py": "bdcbd2a6b7d3b7dbf0e7f50b78fa2bffd4d95e91fb476112d48e83a826bfdd35",
       "bin/buildq/xcode/trait_defines.py": "b64dabd56dc7dde94458e1ab0a5b0538a71c0b45a5a4aea361129564e31c71b1",
-      "bin/codeteam-slot": "9ab74380266e3debf276d22e7905fb398652030558cf651c2ac75f9c1797756a",
+      "bin/codeteam-buildq": "7836a1ee5b90a8b661eda89f6fbc2ccdc439a85b9f3e103a7d886e2dbaf2a5f2",
       "share/codeteam_add_recheck_commit.py": "c980f83394c11b05be64f277622ab92bdab5d4746653d05512d480259d9e3000",
       "share/codeteam_batch_causes.py": "09fe0a06c20753ade59f0772b332a7d9cebbcb9879dcf74d4229b0e49437be74",
       "share/codeteam_batch_culprits.py": "4efb4a92fcd23c42b222a5910df98092f6d35b83a9afea1245c203d87f2bfc43",
-      "share/codeteam_batch_fix_finding.py": "8a4bc22df3ae46206fa81a5aab3a5ab6e1e562a3f9fef66bf076410c087461a1",
+      "share/codeteam_batch_fix_finding.py": "36651a376d0da46696d98454850bcfbec72101fb861b1eb281e3e9a28f073516",
       "share/codeteam_batch_landed.py": "ac4803e89072283a9018abba5a6c06fe31afcb142be6376631409f25b5ba0a7e",
       "share/codeteam_batch_name.py": "80dcc3314ac8e51401bb7dc32b8a9c1af02338409b3ed06bcd19599a0aff2584",
       "share/codeteam_batch_owner.py": "113aded113b06b86ff75c5765d11846e102cc197e60c488636e28f143c0c90d2",
       "share/codeteam_batch_row.py": "6418b012cc3cd738afe2c4aa3248392b84ec7e797188cda17a10af2d65b56bc1",
-      "share/codeteam_batch_send_back.py": "f8c2e1a369a00068068df6954d622c84561a36dc49311fe43656189b303f290c",
+      "share/codeteam_batch_send_back.py": "b65503b10a788e8264885a03ee7adb1767bad2487792b736a80fec75ac44a6d4",
       "share/codeteam_batch_slow_entry.py": "faede15262da36e003979711a318f90c68d7f2bc6ed80c7ad70eb641c1a1ee1e",
       "share/codeteam_batch_tree.py": "2f011643b326e9b6caf04694eac0b4bf8812855ceb935615294e2ec0823fe407",
-      "share/codeteam_batch_verdict.py": "2adca8e0641f45b543d6ced7f925dcaa1c9026f470a3abcb08396d174d2ba10f",
+      "share/codeteam_batch_verdict.py": "6ae3a4f0368adf72b40a600b9853612c82fefa2b4b3f2ff1003417a57d648568",
       "share/codeteam_build_clock.py": "d3e18a901dd546ad40a17844745e196fde19ddbd88101261a2c9193400905e4f",
       "share/codeteam_build_part.py": "a799bd57858b619e3b1bcca2b3e0a5c148b71397688d59a30416d37c27437d72",
       "share/codeteam_build_seconds.py": "61d13be9a71ce73aaf193495a06a84d2476f0445596c50382c928c805ae777b3",
@@ -255,10 +258,10 @@
       "share/codeteam_hang_settings.py": "422ef9ff24dd62b93560a083056e59cbc40d98de8f53809e8bb3def512f8d622",
       "share/codeteam_hang_tree_cpu.py": "4625b3fda842ce4b5e4af350c113ab6898e8dcdf6ab10218fac44464c9eaca35",
       "share/codeteam_host_reservation.py": "27139100864b4eb5465a2e39ca8c975c538a826a97eef547a71835631d98319b",
-      "share/codeteam_integration_send_back.py": "32821a6124c3e782997859075237549e31593db381a9519901c3f687e14e88ef",
+      "share/codeteam_integration_send_back.py": "9a2298e355b191e5e8e81505029aa6138ce82c679be96d66d6c7b40d5fdf5cb5",
       "share/codeteam_interface_blast.py": "b5ce5abaf9a4215d220bf070d5180afa56645f507b482e9dd4d7955dcaa1d2ce",
       "share/codeteam_itest_lock.py": "fe65d92e112f02eb7b8fd2783441290644bdfca7775f22c290ee64438a66801c",
-      "share/codeteam_jj.py": "19127a685ffc4cba50e3bac27ef7d851a4c183a39d59c5f3540681b0d647ef69",
+      "share/codeteam_jj.py": "a704d5d391ed126364a1f79846cce893388cc1be2f742b9e3e4595cb247f7dbb",
       "share/codeteam_jj_add_folder.py": "5577c6c4732c0c8538ed49664ad86caedf258a9071334ce877b089bc330db49d",
       "share/codeteam_jj_add_request_folder.py": "d228c0ddbabd028659ff53d2e9b9a43c6f440f4a4800e244f01cf5c248a02083",
       "share/codeteam_jj_add_zone_folder.py": "6a875489a8f3f52e43da4c36b3883b7975a262d40ef2f851e250445a3e3a3cb7",
@@ -380,7 +383,7 @@
       "share/codeteam_pool_admits.py": "0862a414c67bff1e69b3a42bafe7e17779ded0c97481e6c1a3736ce8cfc27977",
       "share/codeteam_program_modules.py": "2fbf56a1683bf16c094dd6c4c4572cda1b843980afb398e3d57d4306c4678567",
       "share/codeteam_prune_reused.py": "c932f06fb0eed962cd3a04eae8dfee99f1ebb6c27c4fbb010adb6a35035280dc",
-      "share/codeteam_queue_batch.py": "1ead6fed053b0f666055671ad9a27a690414e9e587a23ec4480aef0eed0942f5",
+      "share/codeteam_queue_batch.py": "abad1d8bb61dbf74393139b361de8ec7972771b502f2385077a8dce4b25a5a6b",
       "share/codeteam_ran.py": "42e65ba0ea81a0d6f66e80dc40a0f60468fc02daf2dcacd9c9f834cd7920751e",
       "share/codeteam_reached_roots.py": "c179d980fb2c0de8fcabca463eee78d4d59c82ae1810bbf9b5269d14c7730351",
       "share/codeteam_reached_zone_steps.py": "a87df923617060c819b6f59e59af7cfb761af2de4f2870aeabb2fb4e94d88ceb",
@@ -416,6 +419,7 @@
       "share/codeteam_stale_copies.py": "d973524501b0f8a6462e7b4bcfe56280a4b4e162492b6a3dd137fc2e9ca6afff",
       "share/codeteam_stale_target.py": "bb932fe41700aa0173507b19e1ff009aa1c45589c141aec6c32a80fb08a5d0e9",
       "share/codeteam_startable.py": "3bf8eb00fc9ffb879b1ba095421d2785a8678141cd10ad664955d4741433c786",
+      "share/codeteam_step_failed.py": "aef0cc1c1a70233b4ff2f8ae9eb6de9492a02db3bd98d2e22185809f73534bf5",
       "share/codeteam_step_timing.py": "15f3497f94914467b80062f70c73adba3d1453baff12b6aa61d102fc257115db",
       "share/codeteam_step_zone.py": "d29ace9208cf0913afe1d1a954b40e57700044d0c3be810405d97eb0f2f817d8",
       "share/codeteam_sync_lanes.py": "125cc00549b4ca60f20f2bcead9ff49fe1b725a257e80b0925a224728b0d9330",
@@ -477,7 +481,7 @@
     },
     "paths": [
       "bin/buildq",
-      "bin/codeteam-slot",
+      "bin/codeteam-buildq",
       "share/*.py"
     ],
     "sealed": false
@@ -487,10 +491,10 @@
     "cpu": "measured",
     "wall": "measured"
   },
-  "id": "fb0cb77a242b087f",
+  "id": "842cd64ae43e7d1a",
   "log": {
-    "chars": 1604,
-    "hash": "c2e7d06c0e47c118cee0a0d389fb70ee7840a75696c6dd758a7224063ac3cc3e"
+    "chars": 1334,
+    "hash": "7b4b6c2f612169c51beb6524e2c3ceef1160bde2bd553a5a459008e72546d057"
   },
   "machine": "33874ca7ef37",
   "outcome": {
@@ -500,22 +504,22 @@
   },
   "platform": "macos-arm64",
   "selection": "all",
-  "signature": "6b53709474cd77e2ef5fc20262ad66eb1f1843226cb3262ed44edd3969242d9e",
+  "signature": "26b5f5ea42f754bdebf071350915736e50c4222839756c85055c153c661210ed",
   "tests": {
-    "earlier_list": "e9104287ca5d3388",
+    "earlier_list": "a26d589bfb9f87d8",
     "failed": 0,
     "failures": [],
-    "list": "2618bb8d7efb2109",
+    "list": "a26d589bfb9f87d8",
     "missing": [],
-    "passed": 10,
+    "passed": 8,
     "skipped": 0
   },
   "time": {
     "build_seconds": null,
-    "cpu_seconds": 2.56,
+    "cpu_seconds": 0.81,
     "load": null,
-    "started_ms": 1796300190800,
-    "wall_seconds": 76.506395833
+    "started_ms": 1796320278190,
+    "wall_seconds": 13.61820425
   },
   "tools": {
     "pytest": "9.1.1"
