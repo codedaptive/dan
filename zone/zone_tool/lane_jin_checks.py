@@ -8,8 +8,8 @@ from zone_tool.session_lane import session_lane
 def lane_jin_checks(environ: Mapping[str, str]) -> tuple[str, dict[str, list[str]]] | None:
     """(name, jin_checks) of the session's lane (session_lane: owns first, else name), when that `[[lanes]]` entry
     has a `jin_checks` table: its values are check ids, its keys the ccjin levels a run reads (unit, zone,
-    validation; the integration group reads level zone, ccjin_level) and integration, which the spec's example also
-    lists and only test-status's id list reads here.
+    validation, and integration, which the integration group reads when it selects no zone check: ccjin_level;
+    test-status's id list reads all four).
     None when there is no manifest, no lane matches, or the lane has no jin_checks table; also None when the lane has
     a jin_checks table but no name, with one stderr line naming its owns, since the name is what the caller reports.
     test-status with no args, commit-record, and ccjin_selector for the lane's zone or the repo root refuse on a

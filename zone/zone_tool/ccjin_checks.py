@@ -5,6 +5,7 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import Callable
 
+from zone_tool.ccjin_exit import NO_CHECKS, NO_VERDICT
 from zone_tool.ccjin_level import ccjin_level
 from zone_tool.ccjin_selector import ccjin_selector
 from zone_tool.lane_jin_checks import lane_jin_checks
@@ -12,56 +13,60 @@ from zone_tool.lane_jin_checks import lane_jin_checks
 
 def ccjin_test(root: Path, target: str, group: str, call: Callable[[Path, list[str]], dict],
                environ: Mapping[str, str]) -> tuple[int, bool]:
-    """(rc, made) for target's checks of group's level, asking ccjin through call(root, words)
+    """(rc, made) for target's checks at the level group's run resolves to, asking ccjin through call(root, words)
     (ccjin_run_log, which calls ccjin_json).
 
-    The selector words (ccjin_selector) name the checks, in one of two forms:
-    - owns lane, target its zone or the repo root (ccjin_selector): the ids the manifest's jin_checks lists for the
-      level, in full and in listed order;
+    ccjin_level resolves the level (for the integration group, zone when the target selects a check there, else
+    integration), the selector words (ccjin_selector) and their status at that level:
+    - owns lane, target its zone or the repo root: the ids the manifest's jin_checks lists for the level, in full and
+      in listed order; a lane listing none gives NO_CHECKS with no ccjin call, and a nameless lane (nameless_lane)
+      NO_VERDICT, its one line the stderr line of lane_jin_checks;
     - otherwise (any other folder, or a file) the folder form, `--level <level> <target>`.
-    An owns lane that lists no checks for the level prints one line naming `jin_checks.<level>` and gives rc 2, with
-    no ccjin call; so does a nameless lane (nameless_lane) with target its zone or the repo root, its one line the
-    stderr line of lane_jin_checks. `status --level <level> <words>` selects the checks: a check file's problems print and give rc 2.
-    With no check selected, `status <words>` asks for one at any level: none (ccjin selects a check by the folder of
-    its jin.toml, and target holds none at or under it) prints one line saying so and gives rc 2; some prints
-    `test-one: <target>: no tests` and gives rc 0, since no check at a level is nothing to run. Then, each `run`
-    printed as `ccjin run <words>` and its answer after it:
+    A status with an error, with problems or with no checks list prints why and gives NO_VERDICT; an empty checks
+    list prints `test-one: <target>: no <level> checks` and gives NO_CHECKS. Then, each `run` printed as
+    `ccjin run <words>` and its answer after it:
     - the type check first: the level-unit checks of kind command that the unit selector words select, in one call
-      (an owns lane that lists no unit checks has none); a nonzero exit stops here, rc 1;
+      (an owns lane that lists no unit checks has none); exit 1 stops here with rc 1, any other nonzero exit with
+      NO_VERDICT;
     - each other check whose last receipt failed and whose runner is pytest runs `<id> --failed` alone: exit 1 is
       that check's failure, with no whole run; any other exit sends it to the whole call;
-    - the rest in one call.
-    rc is 0 when every call without --failed exited 0 and no --failed call exited 1, else 1. made: the whole call
-    (the last) ran a check (`"answered": false`). The type-check call and the --failed calls never count, so one
-    test counts at most one whole run against the budget."""
-    level = ccjin_level(group)
-    words = ccjin_selector(environ, root, target, level)
-    if words is None:
-        return 2, False
-    status = call(root, ["status", "--level", level, *words])
+    - the rest in one call: exit 1 is a failure, any exit but 0 and 1 leaves a check with no verdict.
+    rc (SPEC-build-job-exit section 3 item 4): 1 when any check failed, else NO_VERDICT when one has no verdict, else
+    0. made: the whole call (the last) ran a check (`"answered": false`). The type-check call and the --failed calls
+    never count, so one test counts at most one whole run against the budget."""
+    resolved = ccjin_level(environ, root, target, group, call)
+    if isinstance(resolved, int):
+        return resolved, False
+    level, words, status = resolved
     if (stop := _stop(status)) is not None:
         return stop, False
     if not status["checks"]:
-        return _none_at_level(root, target, words, call), False
+        print(f"test-one: {target}: no {level} checks", flush=True)
+        return NO_CHECKS, False
     unit = status if level == "unit" else _unit_status(root, target, words, environ, call)
     if (stop := _stop(unit)) is not None:
         return stop, False
     typed = [c["id"] for c in unit["checks"] if c["kind"] == "command" and c.get("level") == "unit"]
-    if typed and _run(root, typed, call)["exit"] != 0:
-        return 1, False
-    rc, whole, made = 0, [], False
-    for check in status["checks"]:
-        if check["id"] in typed:
-            continue
+    if typed and (typed_exit := _run(root, typed, call)["exit"]) != 0:
+        return (1 if typed_exit == 1 else NO_VERDICT), False
+    return _checks_rc(root, [c for c in status["checks"] if c["id"] not in typed], call)
+
+
+def _checks_rc(root: Path, checks: list[dict], call) -> tuple[int, bool]:
+    """(rc, made) for the checks after the type check: the --failed runs, then the whole call."""
+    failed, no_verdict, made, whole = False, False, False, []
+    for check in checks:
         if _failed_pytest(root, check, call) and _run(root, [check["id"], "--failed"], call)["exit"] == 1:
-            rc = 1
+            failed = True
             continue
         whole.append(check["id"])
     if whole:
         answer = _run(root, whole, call)
         made = any(not c.get("answered") for c in answer.get("checks", []))
-        rc = rc or int(answer["exit"] != 0)
-    return rc, made
+        failed = failed or answer["exit"] == 1
+        no_verdict = answer["exit"] not in (0, 1)
+    # SPEC-build-job-exit section 3 item 4's choice: a failure is a fact, so it wins over a check with no verdict.
+    return (1 if failed else NO_VERDICT if no_verdict else 0), made
 
 
 def _unit_status(root: Path, target: str, words: list[str], environ: Mapping[str, str], call) -> dict:
@@ -74,31 +79,22 @@ def _unit_status(root: Path, target: str, words: list[str], environ: Mapping[str
     return call(root, ["status", "--level", "unit", *(ccjin_selector(environ, root, target, "unit") or [target])])
 
 
-def _none_at_level(root: Path, target: str, words: list[str], call) -> int:
-    """The rc when words select no check at the run's level: 2 when they select none at any level either (a DIR
-    with no jin.toml at or under it is a wrong DIR, not a pass), else 0 with the `no tests` line."""
-    anywhere = call(root, ["status", *words])
-    if (stop := _stop(anywhere)) is not None:
-        return stop
-    if not anywhere["checks"]:
-        print(f"test-one: {target}: ccjin selects checks by the folder of their jin.toml, and {target} holds none "
-              "at or under it", flush=True)
-        return 2
-    print(f"test-one: {target}: no tests", flush=True)
-    return 0
-
-
 def _stop(answer: dict) -> int | None:
-    """The rc for an answer that selects nothing to run, after printing why: 1 for ccjin's error answer (a missing
-    tool, a broken seam, a usage error, output that is not JSON), 2 for problems in a check file; else None."""
+    """NO_VERDICT for an answer that gives no checks to run, after printing why: ccjin's error answer (a missing
+    tool, a broken seam, a usage error, output that is not JSON), problems in a check file, or no checks list; else
+    None."""
     if "error" in answer:
         detail = answer.get("reason") or answer.get("what") or answer.get("tool") or ""
         print(f"ccjin {answer.get('verb', '')}: {answer['error']}" + (f": {detail}" if detail else ""), flush=True)
-        return 1
+        return NO_VERDICT
     if problems := answer.get("problems"):
         for p in problems:
-            print(f"{p['file']}:{p['line']}:{p['col']}: {p['what']} ({p['fix']})", flush=True)
-        return 2
+            print(f"{p['file']}:{p['line']}:{p['col']}: {p['what']} ({p['fix']})" if isinstance(p, dict) else p,
+                  flush=True)
+        return NO_VERDICT
+    if "checks" not in answer:
+        print(f"ccjin {answer.get('verb', '')}: the answer has no checks list", flush=True)
+        return NO_VERDICT
     return None
 
 

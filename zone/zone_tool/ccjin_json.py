@@ -10,8 +10,8 @@ def ccjin_json(root: Path, words: list[str]) -> dict:
     """The parsed object of `ccjin <words> --json` run in root: the binary ZONE_CCJIN, else `ccjin` on PATH.
 
     ccjin's stderr passes through. Output that is not one JSON object is a broken answer: its last lines are
-    printed and the answer is ccjin's seam error shape (its crates/cli/JSON.md) with exit 1, so a caller reads it as a
-    failure, never as an empty selection. A binary that cannot start (OSError) gets the same shape, its reason
+    printed and the answer is ccjin's seam error shape (its crates/cli/JSON.md) with exit 2, ccjin's own exit for a
+    problem: a caller reads it as no verdict, never as a failed check nor as an empty selection. A binary that cannot start (OSError) gets the same shape, its reason
     "ccjin could not start: <error>", also printed as one stderr line, so a caller that reads only the exit (covered,
     commit-record, job submit) still shows the cause."""
     binary = os.environ.get("ZONE_CCJIN", "").strip() or "ccjin"
@@ -21,7 +21,7 @@ def ccjin_json(root: Path, words: list[str]) -> dict:
     except OSError as err:
         reason = f"ccjin could not start: {err}"
         print(reason, file=sys.stderr, flush=True)
-        return {"verb": words[0], "error": "broken", "reason": reason, "exit": 1, "next": ""}
+        return {"verb": words[0], "error": "broken", "reason": reason, "exit": 2, "next": ""}
     try:
         answer = json.loads(out)
     except ValueError:
@@ -30,4 +30,4 @@ def ccjin_json(root: Path, words: list[str]) -> dict:
         return answer
     for line in out.splitlines()[-20:]:
         print(f"  | {line}", flush=True)
-    return {"verb": words[0], "error": "broken", "reason": "ccjin's answer is not JSON", "exit": 1, "next": ""}
+    return {"verb": words[0], "error": "broken", "reason": "ccjin's answer is not JSON", "exit": 2, "next": ""}

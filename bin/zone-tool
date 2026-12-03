@@ -90,4 +90,5 @@ COMMANDS = {
 if __name__ == "__main__":
     if len(sys.argv) < 2 or sys.argv[1] not in COMMANDS:
         sys.exit("usage: zone-tool " + " | ".join(COMMANDS))
-    sys.exit(COMMANDS[sys.argv[1]](sys.argv[2:]))
+    from zone_tool.exit_on_crash import exit_on_crash
+    sys.exit(exit_on_crash(COMMANDS[sys.argv[1]], sys.argv[2:], os.environ))
