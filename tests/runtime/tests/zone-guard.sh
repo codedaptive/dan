@@ -92,7 +92,7 @@ check "and only once" "[ -z \"\$S2\" ]"
 echo '{"type":"assistant","message":{"usage":{"input_tokens":10,"cache_read_input_tokens":149990,"output_tokens":0}}}' > "$T/t2.jsonl"
 rm -f "$T/team-x/workcrews/AKit/ledger/ctx-state.json"
 C3=$(echo "{\"session_id\":\"s9\",\"transcript_path\":\"$T/t2.jsonl\"}" | CODETEAM_ZONE=. CODETEAM_CTX_WINDOW=200000 /opt/homebrew/bin/python3 "$G" context)
-check "a whole-repo lane is still prompted to prepare for compaction" "echo \"\$C3\" | grep -q 'prepare-for-compact.md'"
+check "a whole-repo lane is still prompted to prepare for compaction" "echo \"\$C3\" | grep -q '/recover-from-compact'"
 echo "== zone-guard: $PASS passed, $FAIL failed"
 rm -rf "$T"
 [ "$FAIL" = 0 ]

@@ -9,11 +9,12 @@ from zone_guard.log import log
 from zone_guard.save_state import save_state
 from zone_guard.tail_lines import tail_lines
 
-_COMPACT_STEPS = ("Then, in this order (Bob, 2026-11-04): first /refocus (read and follow "
-                  ".claude/skills/refocus/SKILL.md: the four-part report as your whole message), then "
-                  "/prepare-for-compact (read and follow .claude/commands/prepare-for-compact.md: the handoff). When "
-                  "you end with 'Ready. Run /compact now.', codeteam runs /compact, keeping the Refocus report and "
-                  "the handoff, and then tells you to resume.")
+_COMPACT_STEPS = ("Then end your turn. Once you are idle with nothing running, the loop types, one per turn, "
+                  "/refocus (read and follow .claude/skills/refocus/SKILL.md: the four-part report as your whole "
+                  "message), then /prepare-for-compact (read and follow .claude/commands/prepare-for-compact.md: "
+                  "the handoff), then /compact (it keeps the Refocus report and the handoff), then "
+                  "/recover-from-compact (read and follow .claude/commands/recover-from-compact.md); follow each "
+                  "as it comes and do not run them yourself before then.")
 # The loop types both commands itself: it passes /start-clean the seat's handoff key and reads that key back,
 # so a bare /start-clean run early would file its handoff under the session's own key, which the loop does not read.
 _CLEAR_STEPS = ("Once you are idle with nothing running, the loop types /refocus (read and follow "

@@ -1,5 +1,5 @@
 {
-  "build": "src+bdf968e91e01",
+  "build": "src+e7049aef4a59",
   "check": {
     "definition": {
       "also": [],
@@ -37,10 +37,10 @@
     "level": "zone"
   },
   "code": {
-    "after": "ec02fb64ca648f1a8d9063658d5ed89af3874743f96853958f988ba674c967fc",
-    "before": "ec02fb64ca648f1a8d9063658d5ed89af3874743f96853958f988ba674c967fc",
+    "after": "100dddd4797e4e08d974c922297be6751da17ad4b987074142aea81556ae2861",
+    "before": "100dddd4797e4e08d974c922297be6751da17ad4b987074142aea81556ae2861",
     "clean": false,
-    "commit": "95123d07de7e14db0691ec194b2c870b4bef19db",
+    "commit": "28df506523130a395600c6df35b0ddd4e5b83520",
     "cover": "declared",
     "files": {
       "share/claude-hooks/agent-effort-guard.py": "01d60243ef932c78061ca3f9bf47ea58020f24f0c6164895b6bac475292275ff",
@@ -166,7 +166,7 @@
       "share/claude-hooks/tar_targets.py": "7c16bf254d81d2c34f27f7b68f4424d3405feadb9fa144e0c5a31cc43e314878",
       "share/claude-hooks/worktree-create.py": "e43f122bce0531d8837044ef0034bc02a2526ee44253cd7032b3c84d8fe38e05",
       "share/claude-hooks/worktree-remove.py": "6c52d6ed03d547bcac634732c29f5f0b270824bcaaa6fe08a046693f03f7e546",
-      "share/claude-hooks/zone-guard.py": "05596640cd7b2de6c9f4d80a113d2b8e9961b8218204ae16bb88ae3cce762654",
+      "share/claude-hooks/zone-guard.py": "fc106dea0a650da471c8487eb78cf338b45f1ed5d35fc8bbd6fcfd969f1ffa7b",
       "share/claude-hooks/zone_guard/__init__.py": "6921c13d8a9996b71971eeee34f7f008609e56c23dc3a961f9a3aa599dda5234",
       "share/claude-hooks/zone_guard/active.py": "b7167c7af09e57614440393152cd891cbdc66cec7e6ca85abcb1ec8db920316f",
       "share/claude-hooks/zone_guard/argument_commands.py": "acdd1369fbcf6b7a65079910a0c3042ddc2259f5146b6761dcb777d41996f6ca",
@@ -253,10 +253,10 @@
       "share/claude-hooks/zone_guard/main.py": "1f41af2f64be6c908f1afff848f5645f46cbcde2f147b5c69be68343c1817b8d",
       "share/claude-hooks/zone_guard/manifest.py": "969eca884838226e6f4a13527592799efa646e1d34ba560f8f7dfb7b9316c8bf",
       "share/claude-hooks/zone_guard/manifest_table.py": "ce6edb586e045879fd4a8c04a0f5a8a6f1b212c906e57704693694201e54cc4a",
-      "share/claude-hooks/zone_guard/mode_context.py": "a04900b616a5a7579b5bc6add91ae5b2fa9939482d51025ff13a2fc0964f5f5c",
+      "share/claude-hooks/zone_guard/mode_context.py": "e14b4dcbbb7dad7d803ce683ef7b68b9223a7aa6d3811d974b2dae85b12e51b9",
       "share/claude-hooks/zone_guard/mode_packages.py": "8a4a753c77958fa1cb4858ea8389946407a32cbb8b46688b8c60f004a43898a1",
       "share/claude-hooks/zone_guard/mode_pretool.py": "dc39d3e5d0d8805e01427e46a33204e0c6f0f8bf9dd6d4362af3bcaab2734784",
-      "share/claude-hooks/zone_guard/mode_start.py": "eec89d7d5b6ce60eb444183e1473a0af57575f7975e62af647d91b409068433a",
+      "share/claude-hooks/zone_guard/mode_start.py": "00e125ac931ef39efdafc7cd4d8620f3fc295d425e4b0af069694416b38bd5e2",
       "share/claude-hooks/zone_guard/mode_stop.py": "06ca97881f64f1f5b32db1e22b558ceae825987ce0d3158607a4cd59540ce428",
       "share/claude-hooks/zone_guard/mode_subagent.py": "7ff9e3fca2d6a148b77840f3930e583cd4272151dbd6590075dd3a49c732d159",
       "share/claude-hooks/zone_guard/mortar_request.py": "2ff952d86804eea4e790f16be2d5575fd5534b7f4231bfd2e747bd241b2c943d",
@@ -353,7 +353,12 @@
     ],
     "sealed": false
   },
-  "id": "1dcfb7407d138926",
+  "durations": {
+    "build": "not_observed",
+    "cpu": "measured",
+    "wall": "measured"
+  },
+  "id": "383e83474f5f91e0",
   "log": {
     "chars": 1030,
     "hash": "b4bb59e2951d4cea7105cf770baef7ba31a34c263b13a9d98b864e09437a0c30"
@@ -366,9 +371,9 @@
   },
   "platform": "macos-arm64",
   "selection": "all",
-  "signature": "ca78d6bffa8f34704d64014d8c40cd1dbb4d0ba9714382e831b19890826cfece",
+  "signature": "e47c65281d276453969f67ca864283dc7763970ba8f1d9b99a7de9b26602da1e",
   "tests": {
-    "earlier_list": null,
+    "earlier_list": "e3b0c44298fc1c14",
     "failed": 0,
     "failures": [],
     "list": "e3b0c44298fc1c14",
@@ -378,10 +383,10 @@
   },
   "time": {
     "build_seconds": null,
-    "cpu_seconds": 0.07,
+    "cpu_seconds": 0.68,
     "load": null,
-    "started_ms": 1796210678795,
-    "wall_seconds": 2.440389083
+    "started_ms": 1796316121775,
+    "wall_seconds": 25.332803
   },
   "tools": {}
 }
