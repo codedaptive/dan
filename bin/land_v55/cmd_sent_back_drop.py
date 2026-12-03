@@ -9,10 +9,12 @@ def cmd_sent_back_drop(team, a):
     findings --open stops listing it; otherwise only Kong's next approval of the zone closes a round. The record's
     other fields, its earlier rounds included, stay as they are, and so does the dropped round: findings-count still
     counts it, show --since-approval still reads its commit, and G8's recheck (unapproved_members) still holds a
-    landing member at its commit until Kong approves again, since send-back removed the approval. Refused (host.die)
-    when the change has no sent-back record, the file is not one, or its latest round is already dropped."""
+    landing member at its commit until Kong approves again, since send-back removed the approval. The read, the checks
+    and the write run under the landing lock and, inside it, the approvals lock (landing then approvals, as in G8), the
+    lock send-back writes its round under, so neither write loses the other's. Refused (host.die) when the change has
+    no sent-back record, the file is not one, or its latest round is already dropped."""
     host.require_v55("sent-back-drop", team)
-    with host.Lock(team):
+    with host.Lock(team), host.approvals_lock(team):
         path = team.dir / "sent-back" / f"{a.change}.json"
         record = host.sent_back_record(path) if path.exists() else None
         if record is None:

@@ -25,9 +25,10 @@ agents that run this checkout's build queue on the queue's folder, not a fixed l
                                              members compile only together, in the order they land (naming NAME
                                              again replaces it; exit 2: an argument error or a zone already in
                                              another set), or end it; ending it or dropping a zone takes that
-                                             zone's open requests, held ones too, out of the set (uncommitted
-                                             edits move with the folder off the partner merge; a folder whose
-                                             edits conflict there stays stamped, named); under Mortar
+                                             zone's open requests, held ones too, out of the set (committed
+                                             work and uncommitted edits move off the partner merge onto the
+                                             zone's side; a folder whose work is already conflicted, or
+                                             conflicts there, stays stamped, named); under Mortar
                                              history naming exits 2, and
                                              --end exits 2 while a member zone has a live request (landing sets
                                              wait for Mortar G6/G7)
@@ -62,7 +63,11 @@ agents that run this checkout's build queue on the queue's folder, not a fixed l
                                              fold new work into its squash still out (a first squash leaves in place
                                              the folders on the zone's work, named on stderr, none under history
                                              "mr"; a fold into a squash out moves the zone's idle request folders
-                                             on it onto the new squash, named on stderr; exit 2: conflicted; 3: a
+                                             on it onto the new squash, named on stderr; exit 2: conflicted (a
+                                             commit since origin, tip included, or a .jjconflict-* path in the
+                                             tip's tree), refused before anything is made, naming the files, plus
+                                             the fold when the tip is clean; or the squash made is conflicted;
+                                             3: a
                                              fold into a squash out with a lead running in a request folder on it
                                              (run squash again once it hands back) or another folder open on it
                                              (join it first), or a

@@ -12,8 +12,11 @@ def move_published_zones(team: Team, zone: str, change: str, step: str, cfg: Pat
     counts as empty) and "failed-after-publish" for every zone with a folder, carrying PUBLISHED_MARK for `zone` and for
     each zone the record already marked (unmoved_published), for the next queue-run pass, saved through
     save_moves_record, which keeps a value another writer recorded since that read where this call keeps none or the
-    value carries PUBLISHED_MARK and this call's does not. A publish cleans no zone folder's build output
-    (SPEC-build-output-clean §2). publish_landing calls it, or moves_after_lock once the landing lock is released."""
+    value carries PUBLISHED_MARK and this call's does not. move_zones_onto itself first saves
+    every zone it is about to move as "failed-after-publish" (PUBLISHED_MARK for the published and marked ones), so a
+    command that dies mid-moves, which this failure path does not catch, leaves them for retry_zone_moves. A publish
+    cleans no zone folder's build output (SPEC-build-output-clean §2). publish_landing calls it, or moves_after_lock
+    once the landing lock is released and before its command returns."""
     try:
         host.move_zones_onto(team, team.m.get("base", "main"), host.v55_zones(team), cfg, published=zone)
     except (host.codeteam_jj.JjError, ValueError, OSError) as e:

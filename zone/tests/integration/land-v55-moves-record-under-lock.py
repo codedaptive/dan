@@ -55,7 +55,7 @@ def test_moves_record_under_lock(monkeypatch, tmp_path, operation):
         assert exc.value.code == 1
 
     path = team.dir / "v55-moves.json"
-    assert locks == [team.dir / "v55-moves.json.lock"]
+    assert locks == [team.dir / "v55-moves.json.lock"] * 2  # once per save: before the moves, and after (or on failure)
     assert (path, True) in reads
     assert (path, True) in saves
 

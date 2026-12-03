@@ -8,8 +8,9 @@ def owned_glob_matches(owns: list[str], paths: list[str]) -> list[str]:
     component by component: the same number of `/` parts, each part fnmatchcase'd, so `*` never crosses a `/`
     (`tests/x/test_*` matches `tests/x/test_a.py`, not `tests/x/sub/test_b.py`), and a part starting with "." only
     by a pattern part starting with ".", as glob.glob matches dot names. Entries without a wildcard match
-    nothing here. zone_folder_paths expands a folder's globs with it over a commit's file list (and its folders), and
-    zit widens its folder for the run with the zone tip's files that its owns match."""
+    nothing here. zone_folder_paths expands a folder's globs with it over a commit's file list (and its folders), zit
+    widens its folder for the run with the zone tip's files that its owns match, and covered_files matches a ccjin
+    check's glob covers with it."""
     patterns = [entry.split("/") for entry in owns if any(ch in entry for ch in "*?[")]
     return list(dict.fromkeys(path for path in paths if _matches(path.split("/"), patterns)))
 

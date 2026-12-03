@@ -4,43 +4,50 @@ host: object  # bin/codeteam-land's namespace, set by land_v55.bind before this 
 
 
 def publish_batch(team: Team, rec: dict, folder: Path, cfg: Path, step: str = "land-verdict") -> None:
-    """G8 for a batch record (SPEC v5.5 §8 step 4). First the review is read again (its callers hold the landing lock):
-    when a member was sent back or withdrawn after it landed (unapproved_members), base does not move here; that member
-    and its set partners leave (_without) and the rest land again from G6 and publish on their own, or, with no rest or
-    none of it landing again, the publish refuses (exit 3). Otherwise, on a team that runs ccjin, G8 asks once for the
-    batch (integration_proven) and its "g8" goes to each member's record; then base moves once, to integration, only if
-    it is still where this tool recorded it, the new position is recorded, the held G9 set is dropped if the batch's G7
-    receipts commit took it (drop_taken_receipts; members' records do not carry that commit), and, when base moved from
-    its recorded position, the team's live checkout moves onto base and, once it has moved, its loops restart, its
-    landing runners are asked to restart and, in codeteam's own checkout, the build queue's restart is requested
-    (move_live_checkout) if the diff from the recorded base touches their code (or there is
-    no recorded base, or the diff or a program file cannot be read); each member's own approval (this squash's approval)
-    is marked published (mark_approval_published). Refused: integration goes back to the base where it is now
-    (reset_batch) and the batch lands again from G6 after accept-positions (exit 3). Then each member in order is saved
-    alone in LANDING_FILE and handed to publish_landing with recheck=False (base has moved and the approvals are marked
-    published), whose own publish is now a no-op move (base is already at integration, its recorded position), so it
-    writes the member's PUBLISHED_FILE row, removes LANDING_FILE, prints `published <id> ...`, runs §9 for the member
-    and moves the zones naming the member's zone as published, or, under moves_after_lock (its callers hold the landing
-    lock inside one), queues those moves for after the lock is released (a repeat move moves no commit again, but it
-    re-reads every zone and rewrites the moves record). A member whose
-    publish_landing exits (its inline zone moves failed after the publish, exit 1) does not stop the rest, so every
-    member gets its row; the first such exit code is then raised.
+    """G8 for a batch record (SPEC v5.5 §8 step 4; its callers hold the landing lock). First, on a team that runs
+    ccjin, G8 asks once for the batch (integration_proven), outside the approvals lock, and its "g8" goes to each
+    member's record. Then, in one holding of approvals_lock (so a send-back or withdraw lands either before the read or
+    after base has moved), the review is read again and, when no member left it, base moves once, to integration, only
+    if it is still where this tool recorded it; nothing else runs under the lock. When a member was sent back or
+    withdrawn after it landed (unapproved_members), base does not move; once the lock is released that member and its
+    set partners leave (_without) and the rest land again from G6 and publish on their own, or, with no rest or none of
+    it landing again, the publish refuses (exit 3). Moved, the new position is recorded, the held G9 set is dropped if
+    the batch's G7 receipts commit took it (drop_taken_receipts; members' records do not carry that commit), and, when
+    base moved from its recorded position, the team's live checkout moves onto base and, once it has moved, its loops
+    restart, its landing runners are asked to restart and, in codeteam's own checkout, the build queue's restart is
+    requested (move_live_checkout) if the diff from the recorded base touches their code (or there is no recorded base,
+    or the diff or a program file cannot be read); each member's own approval (this squash's approval) is marked
+    published (mark_approval_published). Refused: once the lock is released, integration goes back to the base where it
+    is now (reset_batch) and the batch lands again from G6 after accept-positions (exit 3). Then each member in order is
+    saved alone in LANDING_FILE and handed to publish_landing with recheck=False (base has moved and the approvals are
+    marked published), whose own publish is now a no-op move (base is already at integration, its recorded position),
+    so it writes the member's PUBLISHED_FILE row, removes LANDING_FILE, prints `published <id> ...`, runs §9 for the
+    member and moves the zones naming the member's zone as published, or, under moves_after_lock (its callers hold the
+    landing lock inside one), queues those moves for after the lock is released (a repeat move moves no commit
+    again, but it re-reads every zone and rewrites the moves record). A member whose publish_landing exits
+    (its inline zone moves failed after the publish, exit 1) does not stop the rest, so every member gets its row;
+    the first such exit code is then raised.
     Each member's call names its own change ID, and its record carries review_commit, its own squash commit, so the
     review request reads that member's diff, not the batch's."""
     base = team.m.get("base", "main")
     base_ref = f"refs/heads/{base}"
     expected = (host.recorded_positions(team.dir / host.POSITIONS_FILE) or {}).get(base_ref)
-    left = host.unapproved_members(team, rec)
+    host.integration_proven(team, rec, folder)
+    refused = None
+    with host.approvals_lock(team):
+        left = host.unapproved_members(team, rec)
+        if not left:
+            try:
+                target = host.codeteam_jj.publish(folder, base, team.integration, expected, config=cfg)
+            except host.codeteam_jj.PublishRefused as e:
+                refused = e
     if left:
         _without(team, rec, left, folder, cfg, expected, step)
         return
-    host.integration_proven(team, rec, folder)
-    try:
-        target = host.codeteam_jj.publish(folder, base, team.integration, expected, config=cfg)
-    except host.codeteam_jj.PublishRefused as e:
-        host.reset_batch(team, rec, folder, cfg, origin=e.position, step=step)
-        host.die(f"publish refused: {e}; integration reset to {e.position}; once the orchestrator accepts the moved "
-                 f"{base} (accept-positions), land the batch again from G6: land-change --all", host.GATE)
+    if refused:
+        host.reset_batch(team, rec, folder, cfg, origin=refused.position, step=step)
+        host.die(f"publish refused: {refused}; integration reset to {refused.position}; once the orchestrator accepts "
+                 f"the moved {base} (accept-positions), land the batch again from G6: land-change --all", host.GATE)
     host.record_positions(team, {base_ref: target}, "publish")
     host.drop_taken_receipts(team, rec)
     if target != expected:

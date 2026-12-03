@@ -142,8 +142,8 @@ class _DocsAsCode:
 
 
 class _Steps(list):
-    """g7_commands' steps, with no_checks: the reached zones that have no integration check on a ccjin team, else
-    None."""
+    """g7_commands' steps, with no_checks: on a ccjin team, the reached zones when no integration check covers the
+    batch (nothing runs), [] when the ccjin step runs; None on any other team or with no paths."""
 
     def __init__(self, steps: list[dict], no_checks: list[str] | None) -> None:
         super().__init__(steps)

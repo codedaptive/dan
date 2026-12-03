@@ -1,14 +1,12 @@
-# Past 150 lines: loaded_test_files and the import, chain and name rules it follows are read as one pass.
 from __future__ import annotations
 
-import ast
 import re
 import sys
 from collections.abc import Callable
 from pathlib import PurePosixPath
 
 host: object  # bin/codeteam-land's namespace, set by land_v55.bind before this file runs
-_WILD = "\0"  # a formatted value's place in a chain's joined text; no path holds a NUL
+_WILD = "\0"  # raw_test_loads's mark for a formatted value's place in a chain's text; no path holds a NUL
 
 
 def loaded_test_files(team: Team, commit: str, paths: list[str], files: list[str]) -> list[str]:
@@ -25,9 +23,11 @@ def loaded_test_files(team: Team, commit: str, paths: list[str], files: list[str
     a chain with an f-string (_here / f"m_{x}.py") is a pattern: it loads all the files it matches under the reading
     file's folder, else at the repo root, else those ending in /<it>, and none when its last component has no
     literal text besides the extension (_chain_files).
-    Each file found is read and followed in turn. Sources are read only for the files followed, one
-    `git cat-file --batch` per round in team.repo through the real subprocess module. Best effort: an empty commit,
-    a failed read or a file that does not parse loads nothing; nothing here raises."""
+    Each file found is read and followed in turn. raw_test_loads walks the files followed: one `git ls-tree -r` of
+    commit per call, then, per round that has blobs it has not walked before in this process, one
+    `git cat-file --batch`, in team.repo through the real subprocess module. Only the raw walk is kept by blob id; what
+    it names is resolved against files on each call. Best effort: an empty commit, a failed read or a file that does not
+    parse loads nothing; nothing here raises."""
     covered = _covered_by(paths)
     seeds = [f for f in files if f.endswith(".py") and "tests" in f.split("/") and covered(f)]
     if not commit or not seeds:
@@ -35,10 +35,10 @@ def loaded_test_files(team: Team, commit: str, paths: list[str], files: list[str
     known, names = set(files), {}
     for f in files:
         names.setdefault(f.rsplit("/", 1)[-1], []).append(f)
-    found, wave = dict.fromkeys(seeds), seeds
+    found, wave, walks = dict.fromkeys(seeds), seeds, host.raw_test_loads(team, commit)
     while wave:
-        new = dict.fromkeys(f for path, source in _sources(team, commit, wave).items()
-                            for f in _loads(path, source, known, names) if f not in found)
+        new = dict.fromkeys(f for path, events in walks(wave).items()
+                            for f in _resolved(path, events, known, names) if f not in found)
         found.update(new)
         wave = list(new)
     return [f for f in found if not covered(f)]
@@ -52,72 +52,24 @@ def _covered_by(paths: list[str]) -> Callable[[str], bool]:
     return lambda path: path in tops or any(path[:i] in tops for i, ch in enumerate(path) if ch == "/")
 
 
-def _sources(team: Team, commit: str, wave: list[str]) -> dict[str, str]:
-    """wave's sources at commit, by path; a path git cannot read is left out, and a failed run reads none."""
-    try:
-        run = host.subprocess.run(["git", "cat-file", "--batch"], cwd=team.repo, capture_output=True, check=False,
-                                  input="".join(f"{commit}:{path}\n" for path in wave).encode())
-    except OSError:
-        return {}
-    if run.returncode:
-        return {}
-    out, pos, sources = run.stdout, 0, {}
-    for path in wave:
-        end = out.find(b"\n", pos)
-        if end < 0:
-            break
-        header, pos = out[pos:end].split(), end + 1
-        if len(header) == 3 and header[1] == b"blob":
-            size = int(header[2])
-            sources[path] = out[pos:pos + size].decode("utf-8", "replace")
-            pos += size + 1
-    return sources
-
-
-def _loads(path: str, source: str, known: set[str], names: dict[str, list[str]]) -> list[str]:
-    """The files of known that path's source loads, in the order ast.walk meets them; a source that does not parse,
-    or whose tree is too deep to walk (_chain recurses down each `/` chain), loads nothing."""
-    try:
-        return _walk(path, ast.parse(source), known, names)
-    except (SyntaxError, ValueError, RecursionError):
-        return []
-
-
-def _walk(path: str, tree: ast.AST, known: set[str], names: dict[str, list[str]]) -> list[str]:
-    # A chain's inner `/` nodes are its own left operands: only the whole chain names a path. ast.walk meets a node
-    # before its operands, so a chain's inner nodes are known by the time the walk reaches them.
-    inner, loads = set(), []
-    for node in ast.walk(tree):
-        if isinstance(node, ast.Import):
-            loads += [_module(path, alias.name, known, names) for alias in node.names]
-        elif isinstance(node, ast.ImportFrom) and node.level == 0 and node.module:
-            loads.append(_module(path, node.module, known, names))
-            loads += [_module(path, f"{node.module}.{alias.name}", known, names) for alias in node.names]
-        elif _is_import_module(node):
-            loads.append(_module(path, node.args[0].value, known, names))
-        elif isinstance(node, ast.BinOp) and isinstance(node.op, ast.Div):
-            inner.add(id(node.left))
-            loads += [] if id(node) in inner else _chain_files(path, node, known, names)
-        elif isinstance(node, ast.Constant) and isinstance(node.value, str) and node.value.endswith(".py"):
-            loads.append(_file(node.value, known, names))
+def _resolved(path: str, events: list[tuple[str, str]], known: set[str], names: dict[str, list[str]]) -> list[str]:
+    """The files of known that path's raw_test_loads events name, in the events' order."""
+    loads = []
+    for kind, text in events:
+        if kind == "module":
+            loads.append(_module(path, text, known, names))
+        elif kind == "chain":
+            loads += _chain_files(path, text, known, names)
+        else:
+            loads.append(_file(text, known, names))
     return [f for f in loads if f]
 
 
-def _is_import_module(node: ast.AST) -> bool:
-    return (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr == "import_module"
-            and isinstance(node.func.value, ast.Name) and node.func.value.id == "importlib" and len(node.args) == 1
-            and isinstance(node.args[0], ast.Constant) and isinstance(node.args[0].value, str))
-
-
-def _chain_files(path: str, node: ast.BinOp, known: set[str], names: dict[str, list[str]]) -> list[str | None]:
-    """The files a `/` chain names. Its str constants and f-strings are joined with "/", each formatted value as a
+def _chain_files(path: str, text: str, known: set[str], names: dict[str, list[str]]) -> list[str | None]:
+    """The files a `/` chain's text names: its str constants and f-strings joined with "/", each formatted value as a
     _WILD that stands for any text inside one path component. A plain path is one file, as _file finds it. A pattern
     loads all its matches under path's folder, else at the repo root, else those ending in /<pattern>; none when its
     last component has no literal text besides the extension, so f"{x}.py" never pulls in a whole folder."""
-    text = "/".join(p.value if isinstance(p, ast.Constant) else
-                    "".join(v.value if isinstance(v, ast.Constant) else _WILD for v in p.values)
-                    for p in _chain(node) if isinstance(p, ast.JoinedStr)
-                    or isinstance(p, ast.Constant) and isinstance(p.value, str))
     if _WILD not in text:
         return [_file(text, known, names) if text else None]
     if not text.rsplit("/", 1)[-1].replace(_WILD, "").rsplit(".", 1)[0]:
@@ -132,12 +84,6 @@ def _chain_files(path: str, node: ast.BinOp, known: set[str], names: dict[str, l
 
 def _wild_rx(text: str) -> str:
     return "[^/]*".join(re.escape(piece) for piece in text.split(_WILD))
-
-
-def _chain(node: ast.AST) -> list[ast.AST]:
-    if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Div):
-        return [*_chain(node.left), node.right]
-    return [node]
 
 
 def _module(importer: str, module: str, known: set[str], names: dict[str, list[str]]) -> str | None:

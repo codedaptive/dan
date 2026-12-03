@@ -24,7 +24,8 @@ def cmd_land_verdict(team, a):
     re-checked publishes the rest at once; else they publish at once), pass is publish_batch; a pass first
     reads the review again (unapproved_members): a single landing sent back or withdrawn after it landed is refused
     with base unmoved, and a batch member so found leaves with its set partners while the rest land again and publish.
-    The verdict holds the landing lock; a publish's zone moves run after it is released (moves_after_lock). The first
+    The verdict holds the landing lock; a publish's zone moves run after it is released, before the command returns
+    (moves_after_lock). The first
     move failure is raised after the rest ran: exit 1 for a jj, value or OS error (move_published_zones), else the
     error itself; the publish stands."""
     what = "land-verdict" if a.change is None else f"land-verdict {a.change}"

@@ -1,6 +1,7 @@
 """Unit contracts for dropping an approval (drop_approval) and a withdrawn squash's review (drop_squash_review)."""
 import importlib
 import subprocess
+from contextlib import nullcontext
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock
@@ -33,6 +34,8 @@ def test_drop_approval_removes_each_record_of_the_zone_missing_ok(tmp_path, monk
 
 def test_drop_squash_review_drops_the_approval_and_the_sent_back_record(monkeypatch, removed):
     monkeypatch.setattr(cl, "drop_approval", Mock())
+    # Where the unlink holds the approvals lock is land-v55-rerecord-under-approvals-lock.py's; /team is no folder.
+    monkeypatch.setattr(cl, "approvals_lock", lambda _team: nullcontext())
     assert cl.drop_squash_review(TEAM, "app", "C", "ID") is None
     cl.drop_approval.assert_called_once_with(TEAM, "app", "C")
     assert removed == [(Path("/team/sent-back/ID.json"), True)]

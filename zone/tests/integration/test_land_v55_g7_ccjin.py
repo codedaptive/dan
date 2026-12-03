@@ -1,6 +1,8 @@
 """G7 selects integration checks and publishes their receipts with real jj."""
 import importlib
 import json
+from pathlib import Path
+import shlex
 from unittest.mock import patch
 
 import pytest
@@ -19,11 +21,14 @@ pytestmark = setup.pytestmark
     (("cover", "[]", "0.3.0"), "ccjin run --level integration .", [], "0.3.0"),
     (("cover", "[]", "0.4.0"), "ccjin run --level integration app/a.txt", [], "0.4.0"),
     (("cover-empty", None, "0.4.0"), None, ["app"], "0.4.0"),
-    (("cover-delete", None, "0.4.0"), "ccjin run --level integration app/a.txt", [], "0.4.0"),
+    (("cover-delete", None, "0.4.0"), "ccjin run --level integration app/a.txt app-integration", [], "0.4.0"),
+    (("cover-delete-only", None, "0.4.0"), "ccjin run --level integration app-integration", [], "0.4.0"),
+    (("cover-repo", None, "0.4.0"), "ccjin run --level integration app/a.txt repo-integration", [], "0.4.0"),
     (("non-ccjin", None), "zone-tool job submit", [], None),
     (("comment-only", None), "held-comment", [], None),
 ], indirect=["g7_box"], ids=["folder-030", "folder-040", "glob-030", "glob-040", "ids-030", "ids-040",
-                             "folder-no-check-040", "deleted-040", "non-ccjin", "held-comment"])
+                             "folder-no-check-040", "deleted-040", "delete-only-040", "no-covers-040",
+                             "non-ccjin", "held-comment"])
 def test_land_change_ccjin_g7(g7_box, expected, no_checks, version):
     box, change, log = g7_box
     if expected == "held-comment":
@@ -37,11 +42,9 @@ def test_land_change_ccjin_g7(g7_box, expected, no_checks, version):
         assert change in [json.loads(line)["change_id"] for line in (box.land_dir / "v55-published.jsonl").read_text().splitlines()]
         assert all(path.is_file() and path.read_bytes() == data for path, data in held_files.items())
         return
-    result = box.land("land-change", change)
+    box.land("land-change", change)
     record = json.loads((box.land_dir / "v55-landing.json").read_text())
     commands = [step["command"] for step in record["g7"]]
-    if version and expected:
-        assert "nothing runs" not in result.stdout
     assert (record["g7_no_checks"] if version else record.get("g7_no_checks", [])) == no_checks
     assert record["g7"][0]["step"] == "compile app (app)"
     assert "ZONE_CHECK_CMD=true" in commands[0] and "g7-check app=app" in commands[0]
@@ -51,18 +54,35 @@ def test_land_change_ccjin_g7(g7_box, expected, no_checks, version):
         return
     assert all("zone-test-one" not in command and "zone-tool job submit" not in command for command in commands)
     if expected:
-        assert sum(expected in command for command in commands) == 1
-        assert all("app/b.txt" not in command for command in commands)
+        words = [shlex.split(command) for command in commands]
+        runs = [["ccjin", *word[at + 1:-1]] for word in words for at, part in enumerate(word)
+                if Path(part).name == "ccjin" and word[at + 1:at + 2] == ["run"]]
+        assert runs.count(expected.split()) == 1
+        assert all("app/b.txt" not in word for word in words)
     else:
         assert all("ccjin run" not in command for command in commands)
     box.land("g7-run")
     calls = [json.loads(line)["argv"] for line in log.read_text().splitlines()] if log.exists() else []
     if version == "0.4.0":
-        assert ["status", "--level", "integration", "app/a.txt", "--json"] in calls
+        selectors = expected.split()[4:] if expected else ["app/a.txt"]
+        assert ["status", "--level", "integration", *selectors, "--json"] in calls
     if expected:
-        assert ["run", "--level", "integration", "app/a.txt" if version == "0.4.0" else "."] in calls
+        assert expected.split()[1:] in calls
     else:
         assert all(call[0] != "run" for call in calls)
+
+
+@pytest.mark.parametrize("g7_box, zones, name", [
+    (("cover", None, "0.4.0"), [], "ccjin integration"),
+    (("cover", None, "0.4.0"), ["app", "lib"], "ccjin integration (app, lib)"),
+], indirect=["g7_box"], ids=["no-zones", "two-zones"])
+def test_ccjin_g7_step_name(g7_box, zones, name):
+    box, change, _ = g7_box
+    box.land("land-change", change)
+    cl = setup.sets_setup.helpers.cl
+    with patch.dict("os.environ", box.env, clear=True):
+        steps, _ = cl.ccjin_g7_steps(cl.Team(box.manifest), box.team / "jj-integration", zones, ["app/a.txt"])
+    assert steps[0][0] == name
 
 
 @pytest.mark.parametrize("g7_box, case", [

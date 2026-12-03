@@ -14,7 +14,7 @@ cl = setup.load_entry("cl_v55_squash_withdraw")
 
 
 @pytest.fixture
-def unit(monkeypatch):
+def unit(monkeypatch, tmp_path):
     class JjError(Exception):
         pass
 
@@ -44,24 +44,35 @@ def unit(monkeypatch):
     fake = SimpleNamespace(JjError=JjError, FoldersOpen=FoldersOpen, zit_lock=Mock(side_effect=zit_lock),
                            squash_out=Mock(return_value="ID"),
                            withdraw=Mock(return_value=SimpleNamespace(change_id="ID", commit_id="COMMIT", conflicted=False)))
-    team = SimpleNamespace(repo=Path("/repo"), m={"base": "main"},
+    team = SimpleNamespace(repo=Path("/repo"), dir=tmp_path, m={"base": "main"},
                            c=Mock(side_effect=lambda key, default: default),
                            notify=Mock(side_effect=lambda *args: events.append(("notify", *args))))
     args = SimpleNamespace(zone="app", reason="reason")
     monkeypatch.setattr(cl, "codeteam_jj", fake)
     monkeypatch.setattr(cl, "jj_withdraw", fake.withdraw, raising=False)
     monkeypatch.setattr(cl, "Lock", queue_lock)
+    # Lock placement is checked in land-v55-rerecord-under-approvals-lock.py.
+    monkeypatch.setattr(cl, "approvals_lock", lambda _team: nullcontext())
     monkeypatch.setattr(cl, "require_v55", Mock(side_effect=lambda *args: events.append(("require", *args))))
     monkeypatch.setattr(cl, "existing_zone_folder", Mock(return_value=Path("/folder")))
     monkeypatch.setattr(cl, "jj_config", Mock(return_value=Path("/config")))
     monkeypatch.setattr(cl, "approved_commit", Mock(return_value=None))
     monkeypatch.setattr(cl, "waiting_landing", Mock(return_value=[]), raising=False)
-    monkeypatch.setattr(cl, "save_withdrawal", Mock(side_effect=lambda *args: events.append(("save", *args))), raising=False)
+    def save_withdrawal(team, record):
+        events.append(("save", team, record))
+        path = team.dir / "withdrawn" / f"{record['change_id']}.json"
+        path.parent.mkdir(exist_ok=True)
+        path.write_text("record")
+        return path
+
+    monkeypatch.setattr(cl, "save_withdrawal", Mock(side_effect=save_withdrawal), raising=False)
     monkeypatch.setattr(cl, "drop_squash_review", Mock(side_effect=lambda *args: events.append(("drop", *args))), raising=False)
     monkeypatch.setattr(cl, "drop_fixes", Mock(side_effect=lambda *args: events.append(("drop fixes", *args))), raising=False)
     git_result = SimpleNamespace(returncode=0, stdout="", stderr="")
 
     def git(*args, **kwargs):
+        if args[1] == "merge-base":
+            return SimpleNamespace(returncode=1, stdout="", stderr="")
         events.append(("git", *args, kwargs))
         return git_result
 
@@ -158,10 +169,10 @@ def test_success_records_archives_and_notifies_in_order(unit, capsys):
     assert unit.events == [
         ("require", "squash-withdraw", unit.team),
         ("zit enter", Path("/repo"), "zone/app", cl.try_exclusive), "withdraw enter",
-        ("git", Path("/repo"), "update-ref", "refs/archive/squash/ID", "COMMIT", {"check": False}),
-        "withdraw return",
         ("save", unit.team, {"change_id": "ID", "commit_id": "COMMIT", "zone": "app", "reason": "reason",
                              "time": "TIME", "ref": "refs/archive/squash/ID", "approved": None}),
+        ("git", Path("/repo"), "update-ref", "refs/archive/squash/ID", "COMMIT", {"check": False}),
+        "withdraw return",
         ("drop", unit.team, "app", "COMMIT", "ID"), ("drop fixes", unit.team, "ID", "app"), "zit exit",
         ("notify", "Kong", "NOTE", "ID (zone app) withdrawn at COMMIT: reason. Its review is closed; the zone's next squash is a new change"),
     ]
@@ -196,11 +207,15 @@ def test_withdraw_keep_git_failure_preserves_review_and_releases_locks(unit, cap
     assert unit.events == [
         ("require", "squash-withdraw", unit.team),
         ("zit enter", Path("/repo"), "zone/app", cl.try_exclusive), "withdraw enter",
+        ("save", unit.team, {"change_id": "ID", "commit_id": "COMMIT", "zone": "app", "reason": "reason",
+                             "time": "TIME", "ref": "refs/archive/squash/ID", "approved": None}),
         ("git", Path("/repo"), "update-ref", "refs/archive/squash/ID", "COMMIT", {"check": False}),
         "zit exit",
     ]
-    cl.git.assert_called_once_with(Path("/repo"), "update-ref", "refs/archive/squash/ID", "COMMIT", check=False)
-    cl.save_withdrawal.assert_not_called()
+    assert [call.args for call in cl.git.call_args_list if call.args[1] == "update-ref"] == [
+        (Path("/repo"), "update-ref", "refs/archive/squash/ID", "COMMIT")]
+    cl.save_withdrawal.assert_called_once()
+    assert not (unit.team.dir / "withdrawn" / "ID.json").exists()
     cl.drop_squash_review.assert_not_called()
     cl.drop_fixes.assert_not_called()
     unit.team.notify.assert_not_called()
@@ -216,8 +231,9 @@ def test_withdraw_keep_retry_after_git_failure_finishes_normally(unit, capsys):
     captured = capsys.readouterr()
     assert captured.out == "withdrew ID COMMIT; kept as refs/archive/squash/ID\n"
     assert captured.err == ""
-    assert cl.git.call_count == 2
-    cl.save_withdrawal.assert_called_once_with(unit.team, {
+    assert sum(call.args[1] == "update-ref" for call in cl.git.call_args_list) == 2
+    assert cl.save_withdrawal.call_count == 2
+    cl.save_withdrawal.assert_called_with(unit.team, {
         "change_id": "ID", "commit_id": "COMMIT", "zone": "app", "reason": "reason",
         "time": "TIME", "ref": "refs/archive/squash/ID", "approved": None,
     })

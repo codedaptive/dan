@@ -9,15 +9,19 @@ def cmd_zit(team, a):
     deps', root_files and the conftest.py files above them, so a folder made earlier builds. For the run only it is also
     widened with the zone tip's files that one of its owns globs matches and the files its own commits added or changed
     since its origin that no other zone owns (_tip_owned), so a file a request joined outside the zone's owns entries
-    runs too. Only those files are added, never a glob's or a file's whole directory, which would bring other lanes'
-    files into the walled folder. After the run, pass or fail, the folder loses exactly the paths that widen added
-    (_narrow), so join and squash see the zone folder as before. Under history "mr" widen_folder ignores the paths (it
-    runs `mr folder refresh`). A zone in a landing set runs them on the merge with its partner zones instead
+    runs too. The folder at rest holds only its zone paths, never a glob's or a file's whole directory, which would
+    bring other lanes' files into the walled folder; the walls are on edits, and a zone may read any file, so for the
+    run it also takes every file its ccjin zone checks cover (zit_cover_paths: directory and glob covers expanded
+    against the zone tip's files, and its partners' for a set member), walked before the ZIT lock is taken. After the
+    run, pass or fail, the folder loses exactly the paths that widen added (_narrow), so join and squash see the zone
+    folder as before. Under history "mr" widen_folder ignores the paths (it runs `mr folder refresh`). A zone in a
+    landing set runs them on the merge with its partner zones instead
     (_zit_on_merge, SPEC v5.5 §17 step 4), and its pass is recorded for the set unless the set has ended meanwhile
     (record_set_g4). On a pass it removes any of the zone's joined request folders whose removal at join failed
     (remove_joined). A team that runs ccjin (runs_ccjin) runs ccjin instead (_run), and its receipts and G4 row are
     written (_carry); under history "mr" its zit is refused (exit 5) before any jj call: receipts have no git form
-    there. Exit 0 pass, 3 fail."""
+    there. Exit 0 pass, 3 fail; 1 for a jj failure, or for a set member when a jj rewrite hid a zone commit it read
+    for the merge before the merge was made (_zit_on_merge)."""
     host.require_v55("zit", team)
     ccjin = host.runs_ccjin(team)
     if ccjin and host.codeteam_jj.history() == "mr":
@@ -26,14 +30,15 @@ def cmd_zit(team, a):
     cfg = host.jj_config(team)
     key = f"zone/{a.zone}"
     zone_set = host.zone_set(team, a.zone)
+    covers = host.zit_cover_paths(team, a.zone, folder, [a.zone, *(zone_set["partners"] if zone_set else [])])
     with host.jj_failures(f"zit {a.zone}"), host.codeteam_jj.zit_lock(team.repo, key):
         host.codeteam_jj.widen_folder(folder, host.zone_folder_paths(team, a.zone), config=cfg)
         if zone_set:
-            passed, g4 = _zit_on_merge(team, folder, a.zone, zone_set, cfg, ccjin)
+            passed, g4 = _zit_on_merge(team, folder, a.zone, zone_set, cfg, ccjin, covers)
         else:
             host.codeteam_jj.put_folder_on(folder, key, config=cfg)
-            # Nothing of the tip to add (history "mr", orc, or no such file): no widen.
-            tip = _tip_owned(team, folder, a.zone, cfg)
+            # Nothing of the tip or covers to add (history "mr", orc, or no such file): no widen.
+            tip = list(dict.fromkeys([*_tip_owned(team, folder, a.zone, cfg), *covers]))
             added = host.codeteam_jj.widen_folder(folder, tip, config=cfg) if tip else ()
             try:
                 passed, g4 = _run(team, folder, a.zone, cfg,
@@ -77,28 +82,31 @@ def _carry(team: Team, folder: Path, zone: str, g4: dict, cfg: Path) -> None:
               "receipts": receipts})
 
 
-def _zit_on_merge(team: Team, folder: Path, zone: str, zone_set: dict, cfg: Path,
-                  ccjin: bool) -> tuple[bool, dict | None]:
-    """G4 for a landing set member: widen the folder with each partner zone's paths and the zone tip's files its own
-    owns globs match and the zone's own changed files (_tip_owned), put it on a new merge of the zone's and each
-    partner's newest commit, and run G4 there (_run: the ZITs, or ccjin's zone checks for a ccjin team, whose G4
+def _zit_on_merge(team: Team, folder: Path, zone: str, zone_set: dict, cfg: Path, ccjin: bool,
+                  covers: list[str]) -> tuple[bool, dict | None]:
+    """G4 for a landing set member: widen the folder with each partner zone's paths, the zone tip's files its own
+    owns globs match, the zone's own changed files (_tip_owned) and covers (the zone's and partners' tip files its
+    ccjin zone checks cover, zit_cover_paths), put it on a new merge of the zone's and each partner's newest commit,
+    and run G4 there (_run: the ZITs, or ccjin's zone checks for a ccjin team, whose G4
     entry gets the merge's commit ID as "merge"). Afterwards, pass or fail, a ccjin team's merge change has its
     validation/jin/ put back to its parents' content, so no change left behind holds receipts, and the folder goes
     back on the zone alone and loses the paths this widen added (paths the zone's own folder already had stay), so
     the next request's join and the zone's squash see the zone folder as before. On a pass the commits the run used,
     the partners' trees and the zone's origin go in the set's "g4" record (record_set_g4), which squash checks the
-    partners' trees and the origin against."""
+    partners' trees and the origin against. A zone commit read for the merge that a jj rewrite has hidden by the time
+    the merge is made raises JjError (current_commits) before any merge or run, rather than reviving it."""
     partners = zone_set["partners"]
     added = host.codeteam_jj.widen_folder(
         folder, [*(path for partner in partners for path in host.zone_folder_paths(team, partner)),
-                 *_tip_owned(team, folder, zone, cfg)], config=cfg)
+                 *_tip_owned(team, folder, zone, cfg), *covers], config=cfg)
     try:
         # Read once and merged by commit ID, so the record names exactly the commits the ZITs ran on even when a
-        # partner zone moves during the run.
+        # partner zone moves during the run; one hidden by a rewrite before the merge is refused, not revived.
         commits = {name: host.codeteam_jj._log(folder, f"zone/{name}", "commit_id", cfg, None)
                    for name in (zone, *partners)}
         trees = host.commit_trees(team, {name: commits[name] for name in partners}, cfg)
         origin = host.codeteam_jj._log(folder, host.zone_origin(team, zone), "commit_id", cfg, None)
+        host.current_commits(folder, list(commits.values()), cfg, exact=True)
         host.codeteam_jj._jj(["new", *commits.values()], folder, cfg, None)
         # Read before the run: a jj call after it snapshots the run's receipts into @, a new commit ID.
         merge = host.codeteam_jj._log(folder, "@", "commit_id", cfg, None) if ccjin else None

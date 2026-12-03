@@ -31,7 +31,7 @@ def cmd_land_change(team, a):
     withdrawn change ID is retired and never returns (SPEC v5.5 §7 step 6), and
     the approval check at that commit runs once, at G6, and exactly that commit lands and is recorded; neither waits
     for the zone's squash command. A comment-only publish's zone moves run after the
-    landing lock is released (moves_after_lock)."""
+    landing lock is released, before the command returns (moves_after_lock)."""
     host.require_v55("land-change", team)
     every = getattr(a, "all", False)
     if a.change is not None and every:

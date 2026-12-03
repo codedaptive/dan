@@ -1,4 +1,5 @@
 """One batch publication and per-member finalization."""
+from contextlib import nullcontext
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock
@@ -21,6 +22,8 @@ def setup(monkeypatch):
     monkeypatch.setattr(cl, "record_positions", Mock())
     monkeypatch.setattr(cl, "reset_batch", Mock(), raising=False)
     monkeypatch.setattr(cl, "move_live_checkout", Mock())
+    # Where G8 holds the approvals lock is land-v55-g8-window.py's; /team is no folder to lock in.
+    monkeypatch.setattr(cl, "approvals_lock", lambda _team: nullcontext())
     events = []
     monkeypatch.setattr(cl, "mark_approval_published", Mock(side_effect=lambda team, zone, commit: events.append(("published", zone, commit))))
     monkeypatch.setattr(cl, "save_record", Mock(side_effect=lambda path, rec: events.append(("save", path, rec.copy()))))

@@ -155,7 +155,12 @@ def test_existing_landing_refuses_another(landing, capsys):
 def test_withdraw_during_landing_removes_member_before_publish(landing, monkeypatch):
     squash(landing)
     approval = approve_zone(landing)
-    monkeypatch.setattr(jj, "withdraw", lambda *args, **kwargs: jj.Squash("fullchange", "currentcommit", False))
+    def withdraw(*args, keep, **kwargs):
+        keep("currentcommit")  # as codeteam_jj.withdraw does before any write: the withdrawal is recorded there
+        return jj.Squash("fullchange", "currentcommit", False)
+
+    monkeypatch.setattr(jj, "withdraw", withdraw)
+    monkeypatch.setattr(cl, "commit_on_base", lambda *args: False)  # the fixture's git answers 0 to every ancestry ask
     monkeypatch.setattr(jj, "reset_integration", lambda *args, **kwargs: "baseold")
     published = Mock(return_value="publishedcommit")
     monkeypatch.setattr(jj, "publish", published)
@@ -361,6 +366,7 @@ def test_moved_squash_outcomes(landing, monkeypatch, capsys, state):
 def test_deferred_move_is_retried_for_that_zone_only(landing, monkeypatch, capsys, status, conflicts, output):
     pending(landing, [])
     publish_fake(monkeypatch)
+    monkeypatch.setattr(cl, "fold_hint", Mock(return_value=None))  # a refused zone's tip is conflicted too: no fold
     moves = Mock(side_effect=[{"zone/web": jj.ZoneMove(status, conflicts, None, None, None)}, {"zone/web": jj.ZoneMove("moved", {}, None, None, None)}])
     monkeypatch.setattr(jj, "move_zones", moves)
     monkeypatch.setattr(cl, "prune_queue", Mock())

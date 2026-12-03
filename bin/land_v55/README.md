@@ -26,11 +26,18 @@ cut's, usually the zone commit the request is based on (the cut's base when the 
 commit the record already holds, else the partner zone's newest commit, and the folder's sparse set gains the
 partners' paths. The folder is never moved then (§9 step 4); its next join puts it on the partner merge (exit 3).
 Ending a set, or naming it again without some of its zones, takes those zones' live requests out of it, held ones
-too, before the set file changes (release_set_folders): a folder whose @ is a partner merge has @ put on its first
-parent, the request's own side (a new change when @ is empty, else @ rebased there with its edits), and the record
-loses v55_set, partners and merge_parents; when the edits conflict off the partner merge, @ is rebased back onto its
-original parents, giving back its tree, and the record stays stamped with the set's name (the set itself may already
-be gone), named on stdout with the advice to commit the edits, then join.
+too, before the set file changes (release_set_folders). A request or @ already conflicted is not moved at all and
+its record stays stamped, named on stdout. Otherwise the request's committed work first leaves the partner commits,
+so a plain join never carries another zone's work: its empty partner merges are abandoned, its first commit is
+rebased onto merge_parents' first entry's current commit (a rewrite may have hidden the recorded one), and each later
+commit made on a partner merge onto its other parents, @ moving with them; when that leaves the request or @
+conflicted, every commit is rebased back onto its original
+parents, @ with them, giving back each tree, and the record stays stamped (as it does when the request has more than
+one first commit), named on stdout with the advice to commit or resolve, then join. Then a folder whose @ is a partner merge has @ put on its first parent, the request's own side
+(a new change when @ is empty, else @ rebased there with its edits), and the record loses v55_set, partners and
+merge_parents; when the edits conflict off the partner merge, @ is rebased back onto its original parents, giving
+back its tree, and the record stays stamped with the set's name (the set itself may already be gone), named on stdout
+with the advice to commit the edits, then join.
 Under [land] history = "mr" no set is named: set refuses (exit 2), set --end refuses while a member zone has a live
 request, and zone_set and set_join exit 2 for a set named before (landing sets wait for Mortar G6/G7).
 
@@ -81,12 +88,12 @@ always as `ccjin run <id>...` (SPEC-tatertot-stage5 §1 "A folder zone's own che
 has jin_checks runs its jin_checks.zone ids, whatever its path. A folder zone without jin_checks (path not "."; orc at
 "." too, on a team whose lanes all have their own paths) runs the ids of the level-zone checks in the jin.toml files at
 or under its path, leaving out the folders of the zones nested in it. Any other zone at "." has no ids, so no check,
-since any path there selects every zone's checks. No `ccjin status` call is made, and no path is passed. Only ccjin's
+since any path there selects every zone's checks. The run makes no `ccjin status` call and passes no path. Only ccjin's
 exit 0 passes (Orc #20563, SPEC-tensile-2026-11-20.md). "No zone tests" comes only from a zone with no zone-level check
 id, and then ccjin is not called: the zone passes unmoved. It is a fail (could not start, 127) when a check file cannot
 be read or parsed, or a folder lacks a root file or the lane's jin.toml (lane_jin_toml) that the repo has. A run that
 exits neither 0 nor 1 also prints a `could not start` line, and ccjin's own exit is returned. (ccjin_has_checks, which
-asks `ccjin status`, serves G7 and G9 only.) After exit 0, still under the ZIT lock, it captures the receipts file set of validation/jin/ from the disk (receipt_files, receipts_file_set), puts
+asks `ccjin status`, serves G7 and G9 only.) Before the ZIT lock, zit asks `ccjin status <id>... --json` for those checks' covers and widens the zone folder, for the run only, to the tip files they cover, narrowing it after; wo-cut puts into the request folder the root files the zone's unit and zone checks cover. After exit 0, still under the ZIT lock, it captures the receipts file set of validation/jin/ from the disk (receipt_files, receipts_file_set), puts
 the folder on a new change at the zone's tip, replays the set (replay_receipts) and commits validation/jin/ alone
 as `receipts: G4`, moving the zone bookmark to it (commit_receipts); a set member does so on its own zone, never
 on the partner merge, and the merge change its checks ran on has validation/jin/ put back to its parents, so it holds no receipts. Any other path the run changed is listed, not committed. Each run writes one G4 row in
@@ -107,7 +114,11 @@ current side), or when a partner zone's newest commit differs from the one G1 la
 it; a renamed file counts by its source and its target) in a path of the member zone's scope, even if jj already
 rebased the folder onto it, it exits 3 and puts
 the folder on that merge, where G1 runs; joined again with nothing new on that merge, it moves the zone bookmark to
-the request's last commit and puts the folder on a new partner merge, which join then removes with the folder.
+the request's last commit and puts the folder on a new partner merge, which join then removes with the folder. When a jj rewrite has hidden the request's first commit (the one handed to shared's join), a partner's side or the
+request's last commit since join read it (current_commits), join exits 1 naming the change, the commit read and its
+current commit, before it rebases the request (first commit), moves the bookmark, makes the new merge or saves the
+record; a set member's zit does the same for a zone commit it read
+for its merge, before it makes the merge.
 Parents are compared as a set of commits, so partner zones that sit on one commit count once, as they are one parent
 of the merge.
 The findings command, which is not a seat command, also lists the findings sent back, not approved since and not dropped
@@ -130,16 +141,19 @@ back when it owns a failure (as below), and otherwise publishes it as a pass doe
 `proven <commit> --json` answer for the squash commit (ccjin_proven): its exit and one entry per check (id, kind, level,
 verdict, receipt id), or an "error" line when ccjin is not found or its answer cannot be read; the landing goes on
 whatever it says. Its G7 step is ccjin's, in place of the zone-tool steps (ccjin_g7_steps): one `ccjin run --level
-integration <files>` over the batch's changed files that exist in the tree with ccjin 0.4.0 or later, else `ccjin run
---level integration .`, whatever the lanes' form. When no integration check covers them it runs nothing and prints `G7:
-no integration check covers this batch, nothing runs`; the waiting record's "g7_no_checks" then lists the reached
-zones, else []. On such a record land-verdict pass first commits G7's receipts, with the G9 receipts held (below), on integration as one
+integration <selectors>` with ccjin 0.4.0 or later, else `ccjin run --level integration .`, whatever the lanes' form.
+The selectors are the batch's changed files that exist in the tree, then the ids (`ccjin checks --json`) of the
+integration checks whose covers match a file the batch deleted and of every integration check with no covers, which
+runs on every batch; `.` when the checks answer cannot be read. With no selectors, or no check for them, it runs
+nothing and prints `G7: no integration check covers this batch, nothing runs`; the waiting record's "g7_no_checks"
+then lists the reached zones, else [].
+On such a record land-verdict pass first commits G7's receipts, with the G9 receipts held (below), on integration as one
 `receipts: G7` commit (commit_g7_receipts, commit_receipts), records integration's new position for the next
 land-change's guard; the commit and the held paths it took go on the record as "g7_receipts", and the held set stays until base has
 moved onto that commit: publish_landing and publish_batch then drop it (drop_taken_receipts), but a refused publish, a
 comment-only squash published at land-change and a publish with no such commit keep it; paths outside validation/jin/ that the run changed are listed, not committed,
 and a G7 row in landed.log names the changes, the commit and those paths. G8 asks `ccjin proven` for integration's commit
-just before base moves (integration_proven), so it is the receipts commit when there is one, and keeps the answer as the
+before G8 reads the review again and moves base (integration_proven, outside the approvals lock), so it is the receipts commit when there is one, and keeps the answer as the
 landing's "g8" (a batch asks once for all its members); the publish goes on whatever it says, and the published row
 (published_row) carries "g6" and "g8". g7-run
 (cmd_g7_run) runs the waiting landing's G7 steps side by side (step_results) instead of by hand (exit 3: a step
@@ -157,10 +171,12 @@ tool, and otherwise asks each such runner whose own teams/<team>.toml in that ch
 codeteam's own checkout, requests the build queue's restart when the diff touches build-queue code
 (each of these also on a first publish, with no old base, or when the diff or a program file cannot be read); a dirty checkout
 stays put and gets one NOTE naming the dirty paths and, when they would have restarted, the restarts it owes
-(move_live_checkout). After the zone moves (made once the landing lock is released, moves_after_lock), the publish
+(move_live_checkout). After the zone moves (made once the landing lock is released, before the command returns: moves_after_lock), the publish
 runs no clean of a zone folder: zone build output stays across a publish (SPEC-build-output-clean §2). A moved
 zone's approval is re-recorded (rerecord_if_approved) under approvals_lock, which drop_approval also takes, and only
-while the approval read before the move still stands; the landing lock is not taken.
+while the approval read before the move still stands; the landing lock is not taken. G8 holds approvals_lock from its
+second review read (unapproved_members) until base has moved (the jj move, or the push under mr) and runs nothing
+else under it, so a send-back or withdraw lands either before that read or after the move.
 land-change with no change, or
 --all, lands a batch (§8): every approved squash out in approval order (batch_queue; a squash held with land-hold CHANGE
 counts as unapproved until released, and queue lists it HELD), each landed by land_batch, the
@@ -184,7 +200,7 @@ failing test's path (unowned_failure, the one place of Bob's V55-BATCH-1 rule, o
 failing_test_callees and squash_hunks); when none does, nothing goes back for it and g7_fix_forward files it as a G7
 finding for the failing test's fix_forward_owner, with one FIX-FORWARD REQUEST (finding-drop withdraws it), and files
 nothing more while that finding is open (a failure naming no place and no removed item, split off by placed_failures, is filed the same
-way to orc); a batch pass first reads each member's review again (unapproved_members: withdrawn, or sent back at its commit and not approved at it since), and a member found so leaves with its set partners, the rest landing again from G6 and publishing on their own (exit 3 when none is left), else moves base once and publishes each member (publish_batch); a single pass (publish_landing) refuses, exit 3, a change so found, with base unmoved and integration back on base. That one move of base also
+way to orc); a batch pass first reads each member's review again, under approvals_lock until base has moved (unapproved_members: withdrawn, or sent back at its commit and not approved at it since), and a member found so leaves with its set partners, the rest landing again from G6 and publishing on their own (exit 3 when none is left), else moves base once and publishes each member (publish_batch); a single pass (publish_landing) refuses, exit 3, a change so found, with base unmoved and integration back on base. That one move of base also
 moves the team's live checkout (its manifest repo) onto base (jj new, or git checkout --detach) when its working copy is clean; an unstaged
 LFS file, smudged or holding the committed pointer itself, whose pointer the base keeps does not count and keeps
 its content; restarts the codeteam2 loops running from it when it holds v2/bin/codeteam2 and the publish's diff
@@ -193,7 +209,7 @@ otherwise asks each such runner whose own teams/<team>.toml in that checkout it 
 codeteam's own checkout, requests the build queue's restart when it touches build-queue code
 (each of these also on a first publish, with no old base, or when the diff or a program file cannot be read),
 and otherwise sends one NOTE naming the dirty paths and any restart owed; each member's own publish then leaves
-it. One landing or batch waits at a time, and both commands hold the queue's lock; send-back and squash-withdraw take no landing lock and never wait for a landing (SPEC v5.5 §8 step 1). A zone's squash out is the
+it. One landing or batch waits at a time, and both commands hold the queue's lock; send-back and squash-withdraw take no landing lock (SPEC v5.5 §8 step 1) and wait at most for G8's approvals window (its second review read and the move of base), under which each refuses, exit 5, a change already on base. A zone's squash out is the
 library's squash_out, asked in team.repo so no zone folder's working copy is snapshotted, and its current commit is zone_squash_commit's; the zone whose squash
 out is at a commit is zone_at_commit's,
 which land-change, approve, show, send-back and fix-folder share, and a G7 fail's relanding finds a member's zone by

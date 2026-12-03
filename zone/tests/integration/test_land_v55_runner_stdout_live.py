@@ -43,7 +43,13 @@ cl.codeteam_jj.move_zones = lambda *args, **kwargs: {
     "zone/web": cl.codeteam_jj.ZoneMove("later", {}, None, None, None)
 }
 
+saves = []
+
 def hold_after_print(*args):
+    # the first save is move_zones_onto's record before the moves; the later ones follow a move
+    saves.append(args)
+    if len(saves) == 1:
+        return
     print("after-move", file=sys.stderr, flush=True)
     sys.stdin.readline()
 
