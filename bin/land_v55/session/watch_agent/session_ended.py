@@ -8,8 +8,9 @@ from datetime import datetime, timezone
 from types import SimpleNamespace
 
 # The records are SPEC-api-retry-wait §4.4's (Dead); the confirmation is runtime's own: a seat must read absent on
-# answered herdr reads this many seconds apart before its session counts as ended, so one read never ends a session;
-# a read that lists none of the team's other seats is not an answered read (_absence).
+# answered herdr reads this many seconds apart before its session counts as ended (unless the seat has started since
+# under a newer session, which needs no read), so one read never ends a session; a read that lists none of the team's
+# other seats is not an answered read (_absence).
 GRACE_S = 60
 # The first answered absence of each session, kept by runtime under the team folder; the loop's files are never written.
 # Each judgement (the clock, the herdr read, and the sidecar's read, change and write) runs under an flock on
@@ -55,13 +56,19 @@ def _write(path, firsts):
 
 
 def session_ended(session_id: str, now: float | None = None) -> str | None:
-    """Why the session session_id has ended, read from the loop's records (never a transcript), or None: its seat's
-    pane closed, or the seat is absent from herdr, on answered reads at least GRACE_S apart. A session no team's state
-    records, or a read herdr did not answer, gives None and leaves the kept first absence as it is; a live seat clears
-    it."""
+    """Why the session session_id has ended, read from the loop's records (never a transcript), or None: its seat has
+    started since under a newer session (session_id is among the seat's earlier sessions; no herdr read, no grace),
+    or its seat's pane closed, or the seat is absent from herdr, on answered reads at least GRACE_S apart. A session
+    no team's state records, or a read herdr did not answer, gives None and leaves the kept first absence as it is; a
+    live seat clears it."""
     seat = host.seat_of(session_id)
     if seat is None:
         return None
+    if seat["newer"]:
+        ended = seat["ended_at"]
+        at = (f" (at {datetime.fromtimestamp(ended, timezone.utc).isoformat(timespec='seconds')})"
+              if isinstance(ended, (int, float)) else "")
+        return f"session ended: seat {seat['key']} started since under session {seat['newer']}{at}"
     path = seat["team"] / SIDECAR
     with open(path.with_name(f"{path.name}.lock"), "a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
