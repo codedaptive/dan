@@ -4,8 +4,8 @@ host: object  # a live view of share/codeteam_jj.py's namespace, set before this
 
 
 def _settle_moved(repo, folder, work, config, run):
-    # work is a revset: a zone's moved work, or _move_refusal's trial copies of it. Returns {commit ID: paths still
-    # conflicted after the union step}, oldest commit first.
+    # work is a revset: a zone's moved work. Returns {commit ID: paths still conflicted after the union step}, oldest
+    # commit first.
     changes = host._jj(["log", "--no-graph", "--reversed", "-r", work, "-T", 'if(conflict, change_id ++ "\\n")'],
                        folder, config, run).stdout.split()
     if not changes:
@@ -61,7 +61,8 @@ def _clean_closed(folder, zone, names, config, run):
 def _move_zone(repo, folder, origin, zone, approved, closed, config, run):
     # Every command runs in the zone's folder so jj snapshots its unsaved edits before rewriting (jj-land-publish-hand1.log:336-356).
     # `@` is the folder's working copy, so a folder with no work of its own also lands on origin.
-    # origin is read once, so the trial and the rebase see the same commit even if another lane publishes meanwhile.
+    # origin is read once, so the rebase, the forward check and the squash read see the same commit even if another
+    # lane publishes meanwhile.
     pinned = host._log(folder, origin, host._LIST_COMMITS, config, run).split()
     if len(pinned) != 1:
         raise host.JjError(f"origin {origin} is not one commit: {pinned}")
@@ -79,25 +80,19 @@ def _move_zone(repo, folder, origin, zone, approved, closed, config, run):
     blocking = f"roots({work}):: & working_copies() ~ @{_clean_closed(folder, zone, closed, config, run)}"
     if host._log(folder, blocking, host._LIST_COMMITS, config, run).strip():
         return host.ZoneMove("requests", {}, None, None, None)
-    # SPEC v5.5 §9 step 3: a move whose commits are, or would be on origin, conflicted, or whose tree would hold a
-    # .jjconflict-* path, is refused before anything is rewritten, naming the files to resolve.
-    refusal = host._move_refusal(repo, folder, origin, work, config, run)
+    # SPEC v5.5 §9 step 3: a move is refused before anything is rewritten only when a commit it would move is already
+    # conflicted or its tree holds a .jjconflict-* path, naming the files to resolve. Conflicts the move brings are
+    # recorded by jj in the commits that hold them, and the zone moves all the same.
+    refusal = host._move_refusal(repo, folder, work, config, run)
     if refusal:
         return host.ZoneMove("conflicted", refusal, None, None, None)
-    before = (host._log(folder, zone, host._LIST_COMMITS, config, run).strip(),
-              host._log(folder, "@", host._LIST_COMMITS, config, run).strip(),
-              {change: commit for commit, change in (line.split() for line in host._log(
-                  folder, f"roots({work})::", host._COMMIT_CHANGE, config, run).splitlines())})
     host._jj(["rebase", "-s", f"roots({work})", "-o", origin], folder, config, run)
     conflicts = _settle_moved(repo, folder, work, config, run)
-    if conflicts:
-        # Conflicted despite the clean trial on the same pinned origin; the cause is not known here: put back, refused.
-        return host.ZoneMove("conflicted", host._restore_zone(folder, zone, work, before, conflicts, config, run), None, None, None)
     if not host._log(folder, f"{origin}..{zone}", host._LIST_COMMITS, config, run).strip():
         # The zone has nothing of its own, so the move is forward (jj-land-publish-hand1.log:557-561).
         host._jj(["bookmark", "move", zone, "--to", origin], folder, config, run)
     squash_state, squash_commit = _squash_after_move(repo, folder, origin, zone, approved, config, run)
-    return host.ZoneMove("moved", {}, squash_state, squash_commit, None)
+    return host.ZoneMove("moved", conflicts, squash_state, squash_commit, None)
 
 
 def move_zones(repo, origin, folders, *, config, approved=None, run=None, try_lock=None, published=None,
@@ -116,11 +111,12 @@ def move_zones(repo, origin, folders, *, config, approved=None, run=None, try_lo
 
     Under jj, each zone's move reads origin's commit once and moves onto that commit. A zone is "later" while its ZIT
     lock is held, "requests" while a request folder's working copy sits on its work, and "failed" with jj's error. A
-    zone is "conflicted", left where it was (bookmark, working copy, tree), when a commit the move would carry is
-    conflicted, or would be on origin after the union step, or its tree holds a path with a segment starting
-    .jjconflict-; a rebase that settles conflicted all the same is put back there by commit ID. conflicts then maps each
-    such commit, oldest first, to its conflicted paths and the .jjconflict-* paths it brought in, the files the zone
-    must resolve (SPEC v5.5 §9 step 3). A "moved" zone has no conflicts.
+    zone is "conflicted", left where it was (bookmark, working copy, tree), only when a commit the move would carry is
+    already conflicted or its tree holds a path with a segment starting .jjconflict-; conflicts then maps each such
+    commit, oldest first, to its conflicted paths and the .jjconflict-* paths it brought in, the files the zone must
+    resolve (SPEC v5.5 §9 step 3). A zone whose commits settle conflicted on origin after the union step is "moved",
+    and conflicts maps each commit still conflicted, as it is after the move, oldest first, to its conflicted paths;
+    a "moved" zone that settled clean has no conflicts.
 
     Under jj, closed maps a zone of folders to the jj workspace names to treat as closed (a zone's value None or
     missing: no names): a named workspace that holds no non-empty commit the zone lacks, as jj last recorded it, no

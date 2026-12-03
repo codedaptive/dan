@@ -745,11 +745,6 @@ def test_move_zones_joins_real_jj_rebase_git_attributes_and_remaining_conflicts(
     )
     working_before = box.commit_id(cwd=zone)
     zone_before = box.commit_id("zone-test", cwd=zone)
-    files_before = {
-        file.relative_to(zone): file.read_bytes()
-        for directory in (zone / "zone", zone / "docs")
-        for file in directory.rglob("*") if file.is_file()
-    }
 
     moved = jj_folders.move_zones(
         box.repo, "main", {"zone-test": zone}, config=box.config,
@@ -770,20 +765,19 @@ def test_move_zones_joins_real_jj_rebase_git_attributes_and_remaining_conflicts(
         assert box.jj("log", "--no-graph", "-r", squash.change_id, "-T", "conflict", cwd=zone) == "false"
         assert box.jj("log", "--no-graph", "-r", "@", "-T", "conflict", cwd=zone) == "false"
     else:
-        assert moved.status == "conflicted"
-        assert moved.conflicts == {squash.commit_id: (path,), working_before: (path,)}
-        assert moved.squash is None
-        assert moved.squash_commit is None
+        # The squash and the working copy on it settle conflicted on origin: the zone moves, and both are named as
+        # they are after the move; the squash stays out, conflicted.
+        moved_squash = box.commit_id(squash.change_id, cwd=zone)
+        moved_working = box.commit_id(cwd=zone)
+        assert moved.status == "moved"
+        assert moved.conflicts == {moved_squash: (path,), moved_working: (path,)}
+        assert moved.squash == "conflicted"
+        assert moved.squash_commit == moved_squash
         assert moved.error is None
-        assert box.commit_id("zone-test", cwd=zone) == zone_before
-        assert box.commit_id(cwd=zone) == working_before
-        assert {
-            file.relative_to(zone): file.read_bytes()
-            for directory in (zone / "zone", zone / "docs")
-            for file in directory.rglob("*") if file.is_file()
-        } == files_before
-        assert box.jj("log", "--no-graph", "-r", "conflicts()", "-T", "commit_id") == ""
-        assert box.jj("log", "--no-graph", "-r", f"({published}::) ~ {published} ~ @", "-T", "commit_id") == ""
+        assert box.commit_id("zone-test", cwd=zone) == moved_squash
+        assert box.commit_id("zone-test-", cwd=zone) == published
+        assert moved_squash not in (squash.commit_id, zone_before)
+        assert moved_working != working_before
 
 
 @pytest.mark.parametrize("scenario", ["existing-conflict", "conflict-marker"])
@@ -831,51 +825,6 @@ def test_move_zones_refuses_existing_conflict_or_conflict_marker(zone_only, scen
         for directory in (zone / "zone", zone / "docs")
         for file in directory.rglob("*") if file.is_file()
     } == files_before
-
-
-def test_move_zones_restores_real_jj_when_edit_after_trial_conflicts(zone_only):
-    box, zone = zone_only
-    (zone / "zone/deps/helper.py").write_text("zone work\n")
-    zone_before = _record(box, zone, "zone-test", "independent zone work")
-    box.jj("new", "zone-test", cwd=zone)
-    (zone / "zone/src/wip.py").write_text("unsaved work\n")
-    published = _advance_local_base(box, "zone/src/widget.py", "published side\n")
-    box.commit_id(cwd=zone)
-    files_before = {
-        file.relative_to(zone): file.read_bytes()
-        for directory in (zone / "zone", zone / "docs")
-        for file in directory.rglob("*") if file.is_file()
-    }
-    files_before[Path("zone/src/widget.py")] = b"late zone edit\n"
-    edited = False
-
-    def run_with_edit(*args, **kwargs):
-        nonlocal edited
-        result = subprocess.run(*args, **kwargs)
-        if not edited and "abandon" in args[0]:
-            (zone / "zone/src/widget.py").write_text("late zone edit\n")
-            edited = True
-        return result
-
-    moved = jj_folders.move_zones(
-        box.repo, "main", {"zone-test": zone}, config=box.config, run=run_with_edit,
-    )["zone-test"]
-    working_after = box.commit_id(cwd=zone)
-    assert moved.status == "conflicted"
-    assert moved.conflicts == {working_after: ("zone/src/widget.py",)}
-    assert moved.squash is None
-    assert moved.squash_commit is None
-    assert moved.error is None
-    assert box.commit_id("zone-test", cwd=zone) == zone_before
-    assert box.commit_id("@-", cwd=zone) == zone_before
-    assert box.jj("log", "--no-graph", "-r", "@", "-T", "conflict", cwd=zone) == "false"
-    assert {
-        file.relative_to(zone): file.read_bytes()
-        for directory in (zone / "zone", zone / "docs")
-        for file in directory.rglob("*") if file.is_file()
-    } == files_before
-    assert box.jj("log", "--no-graph", "-r", "conflicts()", "-T", "commit_id") == ""
-    assert box.jj("log", "--no-graph", "-r", f"({published}::) ~ {published} ~ @", "-T", "commit_id") == ""
 
 
 @pytest.mark.parametrize("retirement", ["published", "abandoned"])

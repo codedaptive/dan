@@ -133,7 +133,7 @@ for _stem, _names in (
         ("state", "_state"), ("landing", "Landing"), ("land", "_settle_merge land"),
         ("reset_integration", "reset_integration"), ("publish_refused", "PublishRefused"), ("publish", "publish"),
         ("zone_move", "ZoneMove"), ("move_refusal", "_move_refusal"),
-        ("restore_zone", "_COMMIT_CHANGE _restore_zone"), ("move_zones", "_settle_moved _squash_after_move _move_zone move_zones"),
+        ("move_zones", "_settle_moved _squash_after_move _move_zone move_zones"),
         ("mr_move_zones", "_mr_move_zones"),
         ("config_text", "_toml_string _revset_string config_text"), ("write_config", "write_config")):
     _take(f"codeteam_jj_{_stem}.py", _names)
