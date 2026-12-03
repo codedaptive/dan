@@ -138,23 +138,29 @@ session whose turn ended on an API error.
      from loop #23940).
 
    The states:
-   - **Handed back:** its transcript holds its hand-back, either Claude Code's hand-back call (`SubagentHandback`),
-     or a last answer that ends its turn while nothing it started is still running: no helper of its own, and no
-     command it left running in the background.
+   - **Handed back:** its transcript holds its hand-back. That is Claude Code's hand-back call (`SubagentHandback`),
+     or a last answer that ends its turn, when either:
+     - nothing it started is still running: no helper of its own, and no command it left running in the
+       background; or
+     - Claude Code has closed it since (`"finished": true` in the `.meta.json` beside its transcript), whatever it
+       left running. Its session has its answer. A command left in the background can end with no notification
+       written, as an auto-backgrounded Bash does, and a helper of its own is judged by its own records (loop #24495,
+       Orc-Codeteam-jj #24505).
    - **In the retry wait:** its last entry is an unanswered `api-request`, and every tool call before it has its
      result. It is alive: Claude Code is waiting out an API retry. The retry line shows only on a screen, and a helper
      has none. Points 2 and 3 cover it, and it is never called dead.
    - **Blocked:** it is alive and waiting. Its transcript ends on a tool call with no result yet, which is a command
      still running or a helper of its own that it called and waits on. Or it ended its turn while something it started
-     is still running: a helper of its own, or a command it left running in the background. It is named with what it
-     waits on and since when:
+     is still running, a helper of its own or a command it left running in the background, and Claude Code has not
+     closed it. It is named with what it waits on and since when:
      - for a command, the command, plus a build-queue job's ticket when the command or its output names one;
      - for a helper of its own, that helper, with that helper's state under this point.
      A blocked helper is never called dead, and no new helper is started for it, however long it waits.
    - **Dead:** it has not handed back, and one of these records shows it gone:
      - its transcript ends on Claude Code's interrupt entry, `[Request interrupted by user]`;
      - its session's transcript stops it (`TaskStop` naming its id);
-     - Claude Code has closed it (`"finished": true` in the `.meta.json` beside its transcript);
+     - Claude Code has closed it (`"finished": true` in the `.meta.json` beside its transcript) with no last answer
+       that ends its turn;
      - the session that started it has been replaced since: the helper's transcript was last written before the
        session's current start, a startup or a resume recorded in the session's own transcript;
      - the session that started it has ended: the process that ran it is gone, so every helper inside it is gone too.
@@ -229,8 +235,10 @@ Loop's tests show:
   named dead (point 4);
 - that a helper is named once;
 - that a helper whose transcript ends on a tool call with no result, or on a turn it ended while a helper or a
-  background command it started still runs, is named blocked with what it waits on, and is never named dead however
-  long it is quiet;
+  background command it started still runs and that Claude Code has not closed, is named blocked with what it waits
+  on, and is never named dead however long it is quiet;
+- that a helper whose last answer ends its turn and that Claude Code has closed since is handed back, whatever
+  command or helper of its own it left running, and is never named dead;
 - that a helper is named dead only on one of point 4's records: the interrupt entry, its session's `TaskStop`, closed
   without a hand-back, or its session replaced or ended since it started;
 - that a helper is named dead when the loop's records show its session ended: the seat's pane closed, the seat absent
@@ -280,3 +288,8 @@ The loop's README rows for stuck agents and for rate limits say what this file s
 9. **A limit on how long a helper may stay blocked.** What it waits on has its own limits, such as the build runner's
    hang backstop (SPEC-build-job-exit-2026-11-30). A job that never returns is that tool's fault to fix, and naming
    the wait is what lets the session see it.
+10. **Holding a closed helper as running until its background work sends a notification.** A command left in the
+   background can end with none written, so such a helper went from running to dead once Claude Code closed it. From
+   loop's publish of 046e5653 on, the dead NOTE named helpers dead that had finished their work: three of runtime's,
+   one of them under a live lead (runtime #24493, loop #24495). Acting on it restarts finished work or stops a live
+   lead, the costly mistake point 8 names.
