@@ -30,6 +30,7 @@ def patrol_setup(runtime_codeteam, monkeypatch, tmp_path, watch_transcript):
     ("retry", "parent123", "current", 0, ["r"], [], 0),
     ("quiet", "parent123", "current", 0, ["r"], [], 0),
     ("quiet-ended", "parent123", "current", 0, [], ["r"], 0),
+    ("restarted", "parent123", "current", 0, [], ["r"], 0),
     ("answer", "parent123", "current", 0, [], [], 0),
     ("handback", "parent123", "current", 0, [], [], 0),
     ("missing", "absent", "current", 0, ["r"], [], 0),
@@ -40,6 +41,7 @@ def patrol_setup(runtime_codeteam, monkeypatch, tmp_path, watch_transcript):
     ("taskstop", "parent123", "current", 2, [], ["r"], 0),
     ("taskstop-no-tree", "parent123", "current", 2, [], [], 1),
 ], ids=["taskstop", "finished", "interrupt", "resume", "blocked", "retry", "quiet-old-tree", "quiet-session-ended",
+        "restarted-seat",
         "answer", "handback", "missing-tree", "partial-id", "mixed-live-and-dead",
         "no-session", "other-session", "dead-over-day-with-tree", "dead-over-day-no-tree"])
 def test_lane_work_helper_states(runtime_codeteam, watch_transcript, monkeypatch, tmp_path,
@@ -61,13 +63,23 @@ def test_lane_work_helper_states(runtime_codeteam, watch_transcript, monkeypatch
         transcript.path.with_name("agent-other.jsonl").write_text(transcript.path.read_text())
         transcript.build("taskstop")
     elif case != "missing":
-        transcript.build({"taskstop-no-tree": "taskstop", "quiet-ended": "quiet"}.get(case, case))
+        transcript.build({"taskstop-no-tree": "taskstop", "quiet-ended": "quiet", "restarted": "quiet"}.get(case, case))
     session = transcript.path.parent.parent.with_suffix(".jsonl")
     if session_kind == "none":
         session = None
     elif session_kind == "other":
         session = session.with_name("another-session.jsonl")
     (ledger / ".ledger.md").write_text(f"r · lead · agent-{token}\n")
+    if case == "restarted":
+        # The seat started since under another session id (SPEC-api-retry-wait §4.4, Dead) is read from loop's record
+        # alone: a herdr read would fail the row.
+        (tmp_path / "teams").mkdir()
+        (tmp_path / "teams" / "t.toml").write_text(f'product = "t"\nworktree_root = "{tmp_path / "root"}"\n')
+        state = tmp_path / "root" / "team" / "v2" / "state.json"
+        state.parent.mkdir(parents=True)
+        state.write_text(json.dumps({"lane": {"sid": "newer", "earlier_sids": [{"sid": "session", "ended_at": 900}]},
+                                     "orc": {"sid": "other"}}))
+        monkeypatch.setattr(ct, "herdr_of", lambda session: pytest.fail("case 3 read herdr"))
     if case == "quiet-ended":
         (tmp_path / "teams").mkdir()
         (tmp_path / "teams" / "t.toml").write_text(
@@ -89,6 +101,10 @@ def test_lane_work_helper_states(runtime_codeteam, watch_transcript, monkeypatch
                                                                  session=session)
     assert rows == [["r", "lead", f"agent-{token}"]]
     assert (got_active, got_dead, got_parked, queued) == (active, dead, parked, [])
+    if case == "restarted":
+        _, kind, what, _ = ct.lead_states(f"agent-{token}", session)[0]
+        assert (kind, what.partition("; ")[0]) == (
+            "dead", "session ended: seat lane started since under session newer (at 1970-01-01T00:15:00+00:00)")
 
 
 @pytest.mark.parametrize("ledger,active,parked", [

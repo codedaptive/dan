@@ -33,6 +33,30 @@ def test_helper_state_session_ended(watch_transcript, session_team, reads, kind,
         assert reason in what
 
 
+@pytest.mark.parametrize("seat,kind,reason", [
+    ({"sid": "newer", "earlier_sids": [{"sid": "session", "ended_at": 900}]}, "dead",
+     "session ended: seat lane started since under session newer (at 1970-01-01T00:15:00+00:00)"),
+], ids=["restarted-session"])
+def test_helper_state_restarted_session(watch_transcript, session_team, seat, kind, reason):
+    path = watch_transcript.build("quiet")
+    module, view, team = session_team("set")
+    (team / "v2" / "state.json").write_text(json.dumps({"lane": seat, "orc": {"sid": "other"}}))
+    view.now, view.state = 1000, "closed"
+    actual_kind, what, _ = module.helper_state(path)
+    assert not (team / "watch-agent-absent.json").exists()
+    assert actual_kind == kind
+    assert what.partition("; ")[0] == reason
+
+
+@pytest.mark.parametrize("seat,sid,expected", [
+    ({"sid": "newer", "earlier_sids": [{"sid": "session", "ended_at": 900}]}, "nobody", None),
+], ids=["unrecorded-session"])
+def test_session_ended_unrecorded(session_team, seat, sid, expected):
+    module, _, team = session_team("set")
+    (team / "v2" / "state.json").write_text(json.dumps({"lane": seat, "orc": {"sid": "other"}}))
+    assert module.session_ended(sid, 1000) == expected
+
+
 @pytest.mark.parametrize("kept,then_state,then_sidecar,sidecar,ended", [
     ({}, "closed", {"other": 5}, {"other": 5, "session": 1000}, None),
     ({"session": 900}, "live", {}, {}, None),
