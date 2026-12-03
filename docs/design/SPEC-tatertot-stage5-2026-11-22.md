@@ -63,8 +63,11 @@ test runs (`make zone-test-one`, `make zone-test`, and the proven reading of `jo
   - a target that selects neither has no check to run (SPEC-build-job-exit §3 item 4).
 - The target's checks are the ones its selector names, in the two forms below. For an owns lane at its zone or the
   root, those are its `jin_checks.zone` ids, else its `jin_checks.integration` ids. For a folder zone's own path,
-  they are the zone's own checks at that level (below). For any other folder or file, they are the checks ccjin's
-  status selects for it at that level.
+  they are the zone's own checks at that level (below). Any other folder or file runs as one command check,
+  `ccjin run -- <command>`, under the run's group. The command is the team's test-one command for a file, or its test
+  command for a folder. Only that file's or folder's tests run, and ccjin keeps the run's receipt. No check is
+  selected by what it covers. Under ccjin 0.4.0, selecting by cover made one file of `zone/tests/integration` run two
+  whole suites, stopped at 33 minutes (creator #23716, Orc-Codeteam-jj #23718).
 - The gates name their levels themselves (section 2): G4 runs level `zone`, and G7 runs level `integration`, whatever
   a group says.
 

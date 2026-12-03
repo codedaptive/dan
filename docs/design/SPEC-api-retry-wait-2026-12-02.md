@@ -115,19 +115,20 @@ session whose turn ended on an API error.
 1. **Where a helper's record is.** A helper agent is an agent that a session started. Its transcript is in the
    `subagents` folder beside the session's transcript, and a `.meta.json` file beside the transcript holds its
    description.
-2. **When a helper is hung.** A helper is hung when both of these hold:
+2. **When a helper in the retry wait is named.** The loop names a helper in the retry wait (point 4) when both of
+   these hold:
    - its transcript ends on an `api-request` written more than 15 minutes ago, with nothing after it;
    - a seat of the same family (§2.1) has finished a turn after the loop first found the helper in that state.
 
-   A helper whose transcript was last written before the session's current start is gone, not hung: point 4 counts it
-   dead.
-3. **The NOTE.** The loop sends the session one NOTE naming every helper of that session it found hung.
+   A helper whose transcript was last written before the session's current start is not in the retry wait: point 4
+   counts it dead.
+3. **The NOTE.** The loop sends the session one NOTE naming every helper of that session that point 2 names.
    - For each helper, the NOTE gives its id, its description, and since when.
    - A helper inside another helper is named together with the session's own helper that it runs under.
-   - The session stops each of its own helpers that is hung or holds a hung one, and starts it again. Bob: "a stuck
-     background agent is stopped by its parent and started again".
+   - The session stops each of its own helpers that is named, or that holds a named one, and starts it again. Bob: "a
+     stuck background agent is stopped by its parent and started again".
    - The NOTE is mail, so it reaches the session as every message does.
-   - A helper is named once. A helper found hung later goes in a NOTE of its own.
+   - A helper is named once. A helper named later goes in a NOTE of its own.
 4. **A quiet helper: handed back, in the retry wait, blocked or dead.** A helper that writes nothing for a while is one
    of these, read from its records and its session's. Neither quiet nor a missing process proves anything:
    - a helper runs inside its session's own `claude` process, so it has no process of its own to look for;
@@ -154,14 +155,18 @@ session whose turn ended on an API error.
      - its transcript ends on Claude Code's interrupt entry, `[Request interrupted by user]`;
      - its session's transcript stops it (`TaskStop` naming its id);
      - Claude Code has closed it (`"finished": true` in the `.meta.json` beside its transcript);
-     - the session that started it has ended or been replaced since: the helper's transcript was last written before
-       the session's current start.
+     - the session that started it has been replaced since: the helper's transcript was last written before the
+       session's current start, a startup or a resume recorded in the session's own transcript;
+     - the session that started it has ended: the process that ran it is gone, so every helper inside it is gone too.
+       Claude Code writes no record when a session ends, so this is read from the loop's own records, never from a
+       transcript. They show the seat's pane closed, the seat absent from herdr, or the seat started since under
+       another session id. A fresh start writes a new transcript, so the old one never shows a later start.
    - **Quiet, in none of these states:** it is named with its last entry and since when. It is never called dead,
      however long it is quiet. Only a record of a helper's end shows it dead.
 
    No new helper is started in a folder whose helper is in the retry wait, blocked or quiet. It would overwrite the
    working copy of the helper still there (Orc-Codeteam-jj #23938: a second lead in one folder did). Point 3's restart
-   stops the hung helper first, and that stop makes it dead.
+   stops the named helper first, and that stop makes it dead.
 5. **Telling the session of a dead helper.** Within 5 minutes of finding a helper dead, the loop sends its session, as
    it runs now, one NOTE naming it.
    - The NOTE gives the helper's id, its description, its folder, the time of its last transcript entry, and what that
@@ -216,14 +221,16 @@ Loop's tests show:
   and the orchestrator gets one NOTE that the resume did not take;
 - that a helper whose transcript ends on an `api-request` more than 15 minutes old is named in one NOTE to its
   session when a turn of the same family has finished since, together with the session's own helper it runs under;
-- that a helper transcript last written before the session's current start is not named hung, and is named dead
-  (point 4);
+- that a helper transcript last written before the session's current start is not named under point 2, and is
+  named dead (point 4);
 - that a helper is named once;
 - that a helper whose transcript ends on a tool call with no result, or on a turn it ended while a helper or a
   background command it started still runs, is named blocked with what it waits on, and is never named dead however
   long it is quiet;
 - that a helper is named dead only on one of point 4's records: the interrupt entry, its session's `TaskStop`, closed
-  without a hand-back, or its session ended or replaced since it started;
+  without a hand-back, or its session replaced or ended since it started;
+- that a helper is named dead when the loop's records show its session ended: the seat's pane closed, the seat absent
+  from herdr, or the seat started since under another session id, with no Claude Code record needed;
 - that a dead helper is named in one NOTE to its session within 5 minutes, and that no NOTE goes for one its session
   stopped itself or named in its first prompt after a restart;
 - that a helper in the retry wait, or quiet in none of point 4's states, is never named dead however long it is
@@ -251,7 +258,7 @@ The loop's README rows for stuck agents and for rate limits say what this file s
    minutes. Only the line on the screen shows the wait.
    - A helper has no screen. For that reason it waits 15 minutes rather than 5, so a helper in the middle of a long
      answer is rarely named.
-5. **The loop stopping a hung helper itself.** Bob's order gives that to the parent, which knows what the helper was
+5. **The loop stopping a named helper itself.** Bob's order gives that to the parent, which knows what the helper was
    doing.
 6. **An Esc before the resume line after an ended turn.** There is nothing to interrupt, and an Esc at an idle
    prompt can open the rewind menu.
