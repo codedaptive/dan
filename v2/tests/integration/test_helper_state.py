@@ -27,8 +27,8 @@ def call(t, name="Bash", command="make zone-test-one", ident="toolu_1"):
                                     "input": {"command": command, "run_in_background": True}}])
 
 
-def result(t, text):
-    return record("user", t, [{"type": "tool_result", "tool_use_id": "toolu_1", "content": text}])
+def result(t, text, ident="toolu_1"):
+    return record("user", t, [{"type": "tool_result", "tool_use_id": ident, "content": text}])
 
 
 def write(folder, ident, rows, meta, modified):
@@ -44,6 +44,15 @@ def write(folder, ident, rows, meta, modified):
     ("background", "blocked", NOW - 600, "command make zone-test-one", "answer"),
     ("notified", "handed back", None, None, "answer"),
     ("child", "blocked", NOW - 600, "helper child17 (inspect cache), blocked", "answer"),
+    ("a734cf015a47614e7", "handed back", None, None, "answer"),
+    ("a000a134b81324289", "handed back", None, None, "answer"),
+    ("aad63385cdda48a94", "handed back", None, None, "answer"),
+    ("a511d1157a1ff8fb7", "handed back", None, None, "answer"),
+    ("a0d800746e23b809b", "handed back", None, None, "answer"),
+    ("a5b078d47eed687cc", "handed back", None, None, "answer"),
+    ("finished-child", "handed back", None, None, "answer"),
+    ("finished-tool-call", "dead", None, None, "tool call Bash"),
+    ("resumed-after-answer", "retry wait", NOW - 596, None, "api-request"),
     ("handback", "handed back", None, None, "tool call SubagentHandback"),
     ("interrupt", "dead", None, None, "interrupt"),
     ("stopped", "dead", None, None, "prompt"),
@@ -61,17 +70,49 @@ def test_helper_state(tmp_path, case, state, since, waits, last_what):
     prompt = record("user", t, "continue")
     rows = [prompt]
     meta = {"description": "top task"}
-    if case in ("tool-call", "old-blocked"):
+    real_launches = {
+        "a734cf015a47614e7": [("ccjin status --json", "180s timeout", "bsapqti8h")],
+        "a000a134b81324289": [("ccjin status --json", "30s timeout", "bo8egkpkq")],
+        "aad63385cdda48a94": [("watch-agent a567d7c47372b5d5c", None, "b8e4ynarl"),
+                              ("watch-agent a7e909a4756d07d70", "600s timeout", "bbmjhxqnp")],
+        "a511d1157a1ff8fb7": [("watch-agent a0d800746e23b809b", None, "bjkmt3xlm"),
+                              ("ccjin run tests-unit --fresh", None, "buz9kt022")],
+        "a0d800746e23b809b": [("make zone-test-one", "180s timeout", "b16hexm5r"),
+                              ("zone-tool job wait", "600s timeout", "b2ufrgngu")],
+        "a5b078d47eed687cc": [("ccjin status --json", "120s timeout", "b1v9nwtxm"),
+                              ("ccjin status tests/runtime/test_watch_agent_states.py --json",
+                               "30s timeout", "bnluh7wq9")],
+    }
+    if case in real_launches:
+        rows = []
+        for i, (command, timeout, task) in enumerate(real_launches[case]):
+            ident = f"toolu_{i}"
+            rows.append(record("assistant", t, [{"type": "tool_use", "id": ident, "name": "Bash",
+                                                  "input": {"command": command}}]))
+            prefix = f"Command did not complete within its {timeout} and was" if timeout else "Command was"
+            rows.append(result(t + 1, f"{prefix} moved to the background (ID: {task})", ident))
+        rows.append(answer)
+        meta["finished"] = True
+    elif case in ("tool-call", "old-blocked", "finished-tool-call"):
         rows = [call(t)]
-    elif case in ("ticket", "background", "notified", "child"):
-        text = ("Async agent launched agentId: child17" if case == "child" else
+        if case == "finished-tool-call":
+            meta["finished"] = True
+    elif case in ("ticket", "background", "notified", "child", "finished-child", "resumed-after-answer"):
+        is_child = case in ("child", "finished-child")
+        text = ("Async agent launched agentId: child17" if is_child else
                 "running in background with ID: task9" +
                 (" WAITING: zone-tool job wait abc123" if case == "ticket" else ""))
-        rows = [call(t, "Agent" if case == "child" else "Bash"), result(t + 1, text)]
+        rows = [call(t, "Agent" if is_child else "Bash"), result(t + 1, text)]
+        if case == "finished-child":
+            meta["finished"] = True
         if case == "notified":
             rows.append({"type": "attachment", "timestamp": stamp(t + 1), "attachment": {"prompt":
                         "<task-notification><task-id>task9</task-id><status>completed</status></task-notification>"}})
         rows.append(answer)
+        if case == "resumed-after-answer":
+            rows.append({"type": "attachment", "timestamp": stamp(t + 3), "attachment": {"prompt":
+                        "<task-notification><task-id>task9</task-id><status>completed</status></task-notification>"}})
+            rows.append(record("api-request", t + 4))
     elif case == "handback":
         rows = [call(t, "SubagentHandback")]
     elif case == "retry-wait":
@@ -87,10 +128,12 @@ def test_helper_state(tmp_path, case, state, since, waits, last_what):
                                          "input": {"task_id": "top"}}])
         (tmp_path / "sid.jsonl").write_text(json.dumps(stop) + "\n")
     write(folder, "top", rows, meta, t)
-    if case == "child":
+    if case in ("child", "finished-child"):
         write(folder, "child17", [call(NOW - 60)],
               {"description": "inspect cache", "parentAgentId": "top", "toolUseId": "toolu_1"}, NOW - 60)
-    last_at = t + 2 if case in ("ticket", "background", "notified", "child") else t
+    last_at = t + 2 if case in real_launches or case in ("ticket", "background", "notified", "child", "finished-child") else t
+    if case == "resumed-after-answer":
+        last_at = t + 4
     started_at = NOW - 100 if case == "previous-start" else None
     assert helper_state(folder, "top", started_at) == {
         "state": state, "since": since, "waits_on": waits, "last_at": last_at,

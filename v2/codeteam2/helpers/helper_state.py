@@ -17,8 +17,11 @@ TAIL = 4_000_000
 def helper_state(folder, agent, started_at=None, _seen=frozenset()) -> dict:
     """{state, since, waits_on, last_at, last_what, stopped} for helper `agent` of the `subagents` folder `folder`
     (its session's transcript is `folder.parent.with_suffix(".jsonl")`); `started_at` is the session's current
-    start. State, the first that holds: "handed back", "dead", "retry wait", "blocked", "quiet". Quiet time never
-    makes a helper dead: only a record of its end does. `_seen` guards the walk into helpers of its own."""
+    start. State, the first that holds: "handed back", "dead", "retry wait", "blocked", "quiet". Handed back is a
+    SubagentHandback, or a last answer that ends its turn when nothing it started still runs or Claude Code has
+    closed it (meta "finished": true), whatever it left running. Dead's "finished": true thus means closed with no
+    such answer; a closed helper is never blocked. Quiet time never makes a helper dead: only a record of its end
+    does. `_seen` guards the walk into helpers of its own."""
     folder = Path(folder)
     path = folder / f"agent-{agent}.jsonl"
     s = _scan(_tail_lines(path, TAIL) or [])
@@ -30,14 +33,14 @@ def helper_state(folder, agent, started_at=None, _seen=frozenset()) -> dict:
     last_at = _epoch(s.last) if s.last else None
     out = {"state": "quiet", "since": None, "waits_on": None, "last_at": last_at, "last_what": _what(s.last),
            "stopped": False}
-    ended = s.last_assistant is not None and not _blocks(s.last_assistant, "tool_use")
-    running = _running(s, state_of) if ended else []
-    if s.handback or (ended and not running):
-        return {**out, "state": "handed back"}
     meta = helper_meta(folder, agent)
+    closed = meta.get("finished") is True
+    running = _running(s, state_of) if s.answered and not closed else []
+    if s.handback or (s.answered and (closed or not running)):
+        return {**out, "state": "handed back"}
     if _stopped(folder, agent, meta.get("parentAgentId")):
         return {**out, "state": "dead", "stopped": True}
-    if _interrupted(s.last) or meta.get("finished") is True or _before(path, started_at):
+    if _interrupted(s.last) or closed or _before(path, started_at):
         return {**out, "state": "dead"}
     if last_at is not None and s.last.get("type") == "api-request" and all(tool in s.results for tool in s.calls):
         return {**out, "state": "retry wait", "since": last_at}

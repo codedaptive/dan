@@ -128,7 +128,7 @@ class CheckAgentsTests(unittest.TestCase):
         self.assertQuiet()
 
     def test_missing_resumes_once(self):
-        st = {"a": self.started("a", ["request-lead", "change-reviewer"])}
+        st = {"a": self.started("a", ["change-reviewer"])}
         self.run_check(st)
         self.assertEqual(self.rt.stops, [("a", "agents", st)])
         self.assertEqual(self.rt.notes, [])
@@ -173,7 +173,7 @@ class CheckAgentsTests(unittest.TestCase):
     # ---------------------------------------------------------------- the resume waits or fails
     def test_no_stop_while_the_loop_waits_for_a_fresh_observation(self):
         self.rt.waits = True
-        st = {"a": self.started("a", ["request-lead"])}
+        st = {"a": self.started("a", ["change-reviewer"])}
         self.run_check(st)
         self.assertQuiet()
         self.assertNotEqual(st["a"].get("agents_checked"), S0)
@@ -181,7 +181,7 @@ class CheckAgentsTests(unittest.TestCase):
 
     def test_a_refused_stop_marks_nothing(self):
         self.rt.stop_result = False
-        st = {"a": self.started("a", ["request-lead"])}
+        st = {"a": self.started("a", ["change-reviewer"])}
         self.run_check(st)
         self.assertEqual(self.rt.stops, [("a", "agents", st)])
         self.assertNotEqual(st["a"].get("agents_checked"), S0)
@@ -195,9 +195,9 @@ class CheckAgentsTests(unittest.TestCase):
 
     # ---------------------------------------------------------------- the resume cancelled for background work
     def test_the_resume_records_the_missing_names(self):
-        st = {"a": self.started("a", ["request-lead"])}
+        st = {"a": self.started("a", ["change-reviewer"])}
         self.run_check(st)
-        self.assertEqual(st["a"]["agents_missing"], ["change-reviewer", "test-runner"])
+        self.assertEqual(st["a"]["agents_missing"], ["request-lead", "test-runner"])
 
     def resumed(self, **fields):
         """A start the check stopped for its resume, whose exit confirm_exit then cancelled (unless fields say)."""
@@ -300,7 +300,7 @@ class CheckAgentsTests(unittest.TestCase):
         self.run_check(st, now=S1 + 120)
         s2 = S1 + 600
         st["a"].update({"starting_at": s2, "first_turn_seen": True})
-        self.records["/t/a.jsonl"] = [listing("2026-11-19T19:55:04Z", ["request-lead"])]
+        self.records["/t/a.jsonl"] = [listing("2026-11-19T19:55:04Z", ["change-reviewer"])]
         self.run_check(st, now=s2 + 60)
         self.assertEqual(self.rt.stops, [("a", "agents", st)])
         self.assertEqual(self.rt.notes, [])
@@ -355,13 +355,13 @@ class CheckAgentsTests(unittest.TestCase):
                 self.assertEqual(st["a"].get("agents_checked"), fields.get("agents_checked"))
 
     def test_done_is_ready(self):
-        st = {"a": self.started("a", ["request-lead"])}
+        st = {"a": self.started("a", ["change-reviewer"])}
         self.run_check(st, status={"a": "done"})
         self.assertEqual(self.rt.stops, [("a", "agents", st)])
 
     def test_an_error_in_one_session_does_not_stop_the_next(self):
         self.agent_files["a"] = RuntimeError("boom")
-        st = {"a": self.started("a", ["request-lead"]), "b": self.started("b", ["request-lead"])}
+        st = {"a": self.started("a", ["request-lead"]), "b": self.started("b", ["change-reviewer"])}
         self.run_check(st)
         self.assertEqual([(k, r) for k, r, _ in self.rt.stops], [("b", "agents")])
         self.assertTrue(any("boom" in line for line in self.rt.logs), self.rt.logs)

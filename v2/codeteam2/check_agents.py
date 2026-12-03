@@ -4,12 +4,11 @@ agent listings on top of the list saved for the seat (agents_listed), which is k
 A resumed start whose transcript lists nothing since the resume keeps the list it last showed: the saved list, or
 else the one replayed from the whole transcript. Missing ones get one resume, one seat at a time across the machine:
 the stop waits for the turn (agent_check_resume), never the start, and a seat waiting its turn is not checked
-again until the turn is open to it (waits_resume_turn). A seat whose list has both request-lead and
-preflight-checker is never resumed and never reported: its lack is logged and the start settled. The resume is
-withheld, with no /exit, while the session's background work runs or its hold (bg_until) lasts. Still missing
-after it, or the resume cancelled by confirm_exit because background work runs in the session: the orchestrator
-gets one NOTE naming the missing types (none when it is the session missing agents), and Bob one notice, and the
-session is left as it is."""
+again until the turn is open to it (waits_resume_turn). A seat whose list has request-lead is never resumed: its
+lack is logged, reported once (as below) and the start settled. The resume is withheld, with no /exit, while the
+session's background work runs or its hold (bg_until) lasts. Still missing after it, or the resume cancelled by
+confirm_exit because background work runs in the session: the orchestrator gets one NOTE naming the missing types
+(none when it is the session missing agents), and Bob one notice, and the session is left as it is."""
 import json
 from pathlib import Path
 
@@ -99,10 +98,10 @@ def _check(rt, s, st: dict, now: float, grace_s: float) -> None:
     action = agent_check_action(rec, missing)
     if action == "ok":
         _settle(rec)
-    elif action in ("resume", "alert") and {"request-lead", "preflight-checker"} <= listed:
-        # A resume can lose the types a seat needs to start a lead, so such a seat is neither resumed nor reported.
-        rt.log(f"agent check {s.display}: missing {', '.join(missing)}; not resumed or reported, it has "
-               "request-lead and preflight-checker")
+    elif action == "resume" and "request-lead" in listed:
+        # A resume can lose request-lead itself (SPEC-agent-check §2.2), so the seat is reported, not resumed.
+        rt.log(f"agent check {s.display}: missing {', '.join(missing)}; not resumed, it has request-lead")
+        agent_check_alert(rt, s, missing, "It was not resumed because it has request-lead")
         _settle(rec)
     elif action == "alert":
         agent_check_alert(rt, s, missing, "One resume did not bring them back")

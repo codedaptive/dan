@@ -20,13 +20,16 @@ pytestmark = integration_module
     pytest.param("a", True, None, ["request-lead", "change-reviewer"], ["test-writer"], ["request-lead"],
                  {"test-writer", "change-reviewer"}, {"request-lead", "preflight-checker"}, True, id="base-delta"),
     pytest.param("a", False, ["request-lead", "preflight-checker"], None, [], [],
-                 {"request-lead", "preflight-checker"}, {"test-writer", "change-reviewer"}, False, id="first-check"),
+                 {"request-lead", "preflight-checker"}, {"test-writer", "change-reviewer"}, True, id="first-check"),
+    pytest.param("a", False, ["request-lead", "test-writer"], None, [], [],
+                 {"request-lead", "test-writer"}, {"preflight-checker", "change-reviewer"}, True,
+                 id="first-check-lead-only"),
     pytest.param("orc", True, ["request-lead", "preflight-checker", "test-writer", "change-reviewer"], None,
                  [], ["request-lead", "preflight-checker"], {"test-writer", "change-reviewer"},
                  {"request-lead", "preflight-checker"}, False, id="orc"),
     pytest.param("a", True, ["request-lead", "preflight-checker", "test-writer", "change-reviewer"], None,
                  [], ["test-writer"], {"request-lead", "preflight-checker", "change-reviewer"},
-                 {"test-writer"}, False, id="resume-lead-capable"),
+                 {"test-writer"}, True, id="resume-lead-capable"),
     pytest.param("a", True, ["test-writer", "change-reviewer"], None, None, [],
                  {"test-writer", "change-reviewer"}, {"request-lead", "preflight-checker"}, True,
                  id="resume-no-delta"),
@@ -70,16 +73,20 @@ def test_check_agents_resume(tmp_path, key, resumed, initial, base, added, remov
         check_agents(rt, {key: session}, {key: "idle"}, state, start + 121, set())
     assert stops == []
     assert rec.get("agents_checked") == start
+    assert not any(rec.get(name) for name in ("agents_resume", "wake_requested", "agents_waiting"))
     assert set(rec.get("agents_listed") or []) == listed
     if resumed and key != "orc":
         assert not any("listed no agents" in line for line in logs)
         assert any(all(name in line for name in listed) for line in logs)
-        if not note:
-            assert any(all(name in line for name in missing) for line in logs)
     assert len(notes) == (1 if note else 0)
     if note:
         assert notes[0][2:5] == ("NOTE", "Orc-Fake", "orc")
         assert all(name in notes[0][5] for name in missing)
+        reason = "One resume did not bring them back" if resumed else "It was not resumed because it has request-lead"
+        assert reason in notes[0][5]
+    if not resumed:
+        assert any("not resumed, it has request-lead" in line and all(name in line for name in missing)
+                   for line in logs)
 
 
 @pytest.mark.parametrize("case, first_b, waits", [

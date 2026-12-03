@@ -21,7 +21,7 @@ class Scan:
     finished: set = field(default_factory=set)      # task ids a notification shows finished
     handback: bool = False
     last: dict | None = None                        # the last record
-    last_assistant: dict | None = None
+    answered: bool = False                          # the last turn is an answer: see _opens_turn
     last_message: dict | None = None                # the last user or assistant record
 
 
@@ -35,8 +35,15 @@ def _finished(line: str) -> set:
     return out
 
 
+def _opens_turn(r: dict, line: str) -> bool:
+    """A record that starts a turn after an answer: a prompt or tool result, a task notification (Claude Code writes
+    some as attachments), or a request to the API. Other attachments, system lines and api-request-blob do not."""
+    return r.get("type") in ("user", "api-request") or "<task-notification>" in line
+
+
 def _assistant(s: Scan, r: dict) -> None:
-    s.last_assistant = s.last_message = r
+    s.last_message = r
+    s.answered = not _blocks(r, "tool_use")
     for b in _blocks(r, "tool_use"):
         s.calls[b.get("id")] = (r, b)
         s.handback = s.handback or b.get("name") == "SubagentHandback"
@@ -67,6 +74,8 @@ def _scan(lines) -> Scan:
             s.finished |= _finished(line)
         if r.get("type") == "assistant":
             _assistant(s, r)
-        elif r.get("type") == "user":
-            _user(s, r)
+        else:
+            s.answered = s.answered and not _opens_turn(r, line)
+            if r.get("type") == "user":
+                _user(s, r)
     return s
