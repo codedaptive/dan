@@ -5,23 +5,23 @@ host: object  # bin/codeteam's namespace, set by bind in land_v55/session/__init
 
 def deliver(t, team, chan, sender, kind, to, text):
     """Copy a message into the inbox of each session it concerns.
-    general: the orchestrator always; sessions named in TO; for TO=all, every
-    staff session (held: it does not wake them). lane:/assistant: channels: the
-    owner and the orchestrator. Links: the other side. Never the sender."""
+    general: the orchestrator always; for TO=all, every staff session and
+    assistant (held: it does not wake them); else the sessions named in TO.
+    lane:/assistant: channels: the owner, the orchestrator and the sessions
+    named in TO. Links: the other side only. Names in TO and the sender match
+    without regard to case. Never the sender."""
     msg = {"time": f"{host.datetime.now():%Y-%m-%d %H:%M}", "team": t.product, "chan": chan,
            "from": sender, "type": kind, "to": to, "text": text}
     boxes = set()
     keys = set()
+    named = {k for w in to.split(",") if (k := host.session_of(t, team, w))}
     if chan == "general":
         keys.add("orc")
-        if to.strip() == "all":
-            keys |= set(t.staff()) | set(t.assistants)
-        else:
-            keys |= {k for w in to.split(",") if (k := host.session_of(t, team, w))}
+        keys |= set(t.staff()) | set(t.assistants) if to.strip() == "all" else named
     elif chan.startswith("lane:"):
-        keys |= {"orc", chan[5:]}
+        keys |= {"orc", chan[5:]} | named
     elif chan.startswith("assistant:"):
-        keys |= {"orc", chan[10:]}
+        keys |= {"orc", chan[10:]} | named
     elif chan.startswith("link:") or chan.startswith("alink:"):
         other = chan.split(":")[-1]
         box = host.peer_inbox(t, other)

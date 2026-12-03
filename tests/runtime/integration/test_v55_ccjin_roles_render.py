@@ -62,3 +62,26 @@ def test_render_roles_ccjin(runtime_codeteam, role_team, monkeypatch, kind, land
                and "ccjin run" not in line for line in lines)
     assert "{{" not in text
     assert "}}" not in text
+
+
+def test_render_roles_without_ccjin(runtime_codeteam, role_team, monkeypatch):
+    role_team.m = {"land": {"enabled": True, "v55": True}}
+    role_team.lane_channel = lambda name: role_team.root / name / "channel"
+    role_team.lane_class_of = lambda name: ("", "", "coder")
+    role_team.unit_wt = lambda name, feature: role_team.root / name / feature
+    role_team.prefix = "example-"
+    monkeypatch.setattr(runtime_codeteam, "lane_wt", lambda t, name, rec: t.root / name)
+    monkeypatch.setattr(runtime_codeteam, "lane_cwd", lambda t, name, rec: t.root / name)
+    monkeypatch.setattr(runtime_codeteam, "lane_branch", lambda t, name, rec: t.prefix + name)
+    monkeypatch.setattr(runtime_codeteam, "branch_rows", lambda t, lane_branch="Lane branches": "")
+    monkeypatch.setattr(runtime_codeteam, "coord_name", lambda name: "Simms")
+    team = {"lanes": {"cli": {"role": "zone", "path": "crates/cli", "job": "", "guide": "/fixture/guide.md"}}}
+
+    runtime_codeteam.render_roles(role_team, team)
+    text = (role_team.home / "roles" / "cli.md").read_text()
+    g1 = next(line for line in text.splitlines() if line.startswith("2. **G1, G2:**"))
+    assert "test-runner" in g1
+    assert "ccjin run" not in g1
+    assert "ccjin status" not in g1
+    assert "{{" not in text
+    assert "}}" not in text
