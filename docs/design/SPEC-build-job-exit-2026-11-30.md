@@ -54,7 +54,9 @@ stopped. Buildq builds items 1 to 3 and 5 (`ccjin-run-settles`, buildq #23480). 
    - exit 1: `done`, result FAIL;
    - any other exit, a signal, or an adopted job whose exit is unknown: `broken`.
 
-   The record keeps the exit and the reason as section 1 says.
+   The record keeps the exit and the reason as section 1 says. One rule comes before the exit, for every run job,
+   ccjin or not: a job the runner's hang backstop stopped is `broken` with its `hung:` reason, whatever its exit
+   (SPEC-build-queue, Restart). A run stopped while hung gave no verdict.
 4. **What zone-tool's ccjin run exits** (zonetool #23678, Orc-Codeteam-jj #23679). The runner reads nothing but the
    exit, so the exit says exactly what ccjin found:
    - **0** only when every check the run selected is proven.
@@ -79,7 +81,10 @@ stopped. Buildq builds items 1 to 3 and 5 (`ccjin-run-settles`, buildq #23480). 
      failed, ccjin's `no tests` (4), a ccjin error, a status answer that lists problems or has no checks list, and an error in
      zone-tool itself. None of these exits 0, 1 or the no-check code, so the runner settles each `broken`.
 5. **Every other run job** keeps the fresh-record rule: a job whose process is gone without a record newer than
-   `record_mtime` is `broken`, whatever its exit.
+   `record_mtime` is `broken`, whatever its exit. SPEC-build-queue (Restart) gives it two exceptions:
+   - a job the hang backstop stopped is `broken` with its `hung:` reason, even when a record exists (item 3);
+   - a job `zone-test` answered from an existing record instead of running (`--cached` or `--single`, as its log
+     says) is `done` with that record's PASS or FAIL, flagged `answered`, with no history line, since nothing ran.
 
 ## 4. Done when
 Buildq's tests show:

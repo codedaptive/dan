@@ -350,6 +350,7 @@ in the tool".
 | Type-check first | The lead runs the `command` check at level `unit` before the others |
 | The budget of whole runs, and the coordinator's grant | Counted from each `ccjin run` whose `--json` says `"answered": false` for a whole run (map row 19). An answer from a receipt is free, as now. Receipts in commits under-count, because a replaced receipt leaves the working copy before any commit |
 | The failing tests alone before the whole zone | `ccjin run <check> --failed`, then the whole check, for a `pytest` check. A `command` check runs again whole |
+| An answer from a receipt before a job is queued (`job submit --cached`) | `job submit` asks `ccjin status` whether the run's checks are proven, and when they are, prints the answer and writes no job. The lookup never keeps a job off the queue: when `ccjin status` has not answered within `CODETEAM_CCJIN_STATUS_WAIT` seconds (default 10), submit reads the checks as not proven and queues the job, which answers for itself. Only this lookup is bounded, and the bound ends only the waiting (SPEC-time-limits §3 item 2): the lookup is not stopped, and runs to its end. On moot, the lookup took 45 and then 20 minutes in CorpusKit's folder, with the job off the queue meanwhile (creator #24439 (2), zonetool #24521) |
 
 `.test-record*` and `zone-test-commits.jsonl` stop being written for a team on Tensile. The join's exceptions for
 records (`untrack_test_records`, and `uncommitted(except_records=True)`) go for that team, because receipts are work
