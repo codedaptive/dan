@@ -1,3 +1,5 @@
+import os
+import stat
 import subprocess
 from types import SimpleNamespace
 
@@ -58,15 +60,13 @@ def test_ccjin_json_timeout(tmp_path, monkeypatch, capsys, timeout, reason):
     class Process:
         pid = 12345
 
-        def communicate(self, timeout=None):
-            if timeout is not None:
-                raise subprocess.TimeoutExpired("ccjin", timeout)
-            return "", None
-
         def wait(self, timeout=None):
             raise subprocess.TimeoutExpired("ccjin", timeout)
 
     def popen(argv, **kwargs):
+        for name in ("stdout", "stderr"):
+            stream = kwargs[name]
+            assert hasattr(stream, "fileno") and stat.S_ISREG(os.fstat(stream.fileno()).st_mode), f"{name} is not a regular file"
         outputs.append(kwargs["stdout"])
         return Process()
 
@@ -78,4 +78,4 @@ def test_ccjin_json_timeout(tmp_path, monkeypatch, capsys, timeout, reason):
     assert answer == {"verb": "status", "error": "broken", "reason": reason, "exit": 2, "next": ""}
     assert capsys.readouterr().err == reason + "\n"
     assert killed == []
-    assert len(outputs) == 1 and outputs[0] != subprocess.PIPE
+    assert len(outputs) == 1
