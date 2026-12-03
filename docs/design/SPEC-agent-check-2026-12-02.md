@@ -18,6 +18,16 @@ Why a start gets a short list is not known.
    file beside it. A type allowed but not listed is missing.
 3. **The resume.** A start missing a type is stopped and started again once, as a resume of its conversation, except
    as point 2.2 says. The resume waits while background work runs in the session.
+   - **One at a time across the machine.** The check stops one seat for its resume at a time, across every team's
+     loop on this machine. It stops the next seat only once the seat stopped before it has had its check after the
+     resume, or 60 seconds after that stop, whichever comes first. Every loop reads and writes one record that all
+     loops on the machine share, as for the finished turns in SPEC-api-retry-wait §2.1. A seat waiting its turn keeps
+     working as it is.
+   - **Why.** Claude Code drops agents from a start that takes longer than about 4 seconds, and a burst of starts
+     makes each one slower (`v2/codeteam2/start_held.py:4-6`). Each team's stagger covers only its own starts. At
+     19:45 on 12-02 the check stopped and resumed about twenty seats on several teams together, and resumed seats
+     lost agents (loop #24173, from creator #24149). The link to the burst is likely but not proven. The cost
+     accepted: with twenty seats due at once, the last waits about 20 minutes.
 4. **No listing.** A first start whose transcript lists no types within 120 seconds is logged and left unchecked.
 
 ## 2. After a resume, and which seats are resumed
@@ -41,7 +51,10 @@ Loop's tests show:
 - that a seat whose list has `request-lead` and `preflight-checker` is never stopped and resumed, whatever else it
   lacks;
 - that a seat still lacking a type after its resume, `request-lead` included, or whose resume was not made, gives
-  one NOTE to the orchestrator naming the types it lacks, once per start, and none when it is the orchestrator.
+  one NOTE to the orchestrator naming the types it lacks, once per start, and none when it is the orchestrator;
+- that the check stops one seat at a time across the machine, through the shared record: a seat due in another
+  team's loop is not stopped until the seat stopped before it has had its check, or 60 seconds have passed since
+  that stop.
 
 The loop's README row for `resume` says what this file says.
 
@@ -50,3 +63,5 @@ The loop's README row for `resume` says what this file says.
    lose the types a seat needs to start a lead.
 2. **Reporting a seat that has `request-lead` and `preflight-checker` but lacks other types.** It is not resumed
    (point 2.2), so it is not reported either. It can do its work, and the loop's log records what it lacks.
+3. **One resume at a time per team.** It is cheaper, since it needs no shared record. But every team's loop could
+   still stop a seat at the same moment, and the burst at 19:45 crossed teams.
