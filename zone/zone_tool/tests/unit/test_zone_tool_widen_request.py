@@ -98,3 +98,32 @@ def test_running_job_goes_directly_to_cmd_test_without_widening(zt, calls, patch
     assert zt.cmd_job_submit(["--", "test-command"]) == 17
     assert forwarded == [["--", "test-command"]]
     assert calls == []
+
+
+@pytest.mark.parametrize("scope", [
+    pytest.param("pkg", id="folder-with-no-own-checks-at-level"),
+    pytest.param("pkg/test_one.py", id="existing-file"),
+    pytest.param("pkg/tests", id="existing-non-zone-folder"),
+])
+def test_ccjin_all_proven_empty_folder_or_file(scope, tmp_path, monkeypatch):
+    import importlib
+
+    module = importlib.import_module("zone_tool.ccjin_all_proven")
+    manifest = tmp_path / "team.toml"
+    manifest.write_text('[[lanes]]\nname = "pkg"\npath = "pkg"\n', encoding="utf-8")
+    (tmp_path / "pkg" / "tests").mkdir(parents=True)
+    (tmp_path / "pkg" / "test_one.py").touch()
+    (tmp_path / "pkg" / "jin.toml").write_text(
+        '[[check]]\nid = "pkg-zone"\nlevel = "zone"\n', encoding="utf-8"
+    )
+    monkeypatch.setenv("CODETEAM_MANIFEST", str(manifest))
+    monkeypatch.setenv("CODETEAM_TEST_GROUP", "unit")
+    calls = []
+
+    def call(root, words):
+        calls.append((root, words))
+        return {"exit": 0}
+
+    monkeypatch.setattr(module, "ccjin_json", call)
+    assert module.ccjin_all_proven(tmp_path, scope) is False
+    assert calls == []

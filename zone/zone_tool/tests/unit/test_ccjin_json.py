@@ -27,3 +27,21 @@ def test_ccjin_json_missing_binary(tmp_path, monkeypatch, capsys, words, verb):
     assert reason.startswith("ccjin could not start: ")
     assert str(missing) in reason
     assert capsys.readouterr().err.splitlines() == [reason]
+
+
+@pytest.mark.parametrize("words,argv", [
+    (["status", "--level", "unit", "pkg-test"], ["status", "--level", "unit", "pkg-test", "--json"]),
+    (["run", "--", "bash", "pkg/check.sh"], ["run", "--json", "--", "bash", "pkg/check.sh"]),
+])
+def test_ccjin_json_flag_place(tmp_path, monkeypatch, words, argv):
+    # --json after a `--` would reach the command run as a check, not ccjin.
+    monkeypatch.setenv("ZONE_CCJIN", "ccjin")
+    seen = []
+
+    def fake(args, **kwargs):
+        seen.append(args)
+        return SimpleNamespace(stdout='{"verb": "run", "exit": 0}')
+
+    monkeypatch.setattr(ccjin_json_module, "subprocess", SimpleNamespace(run=fake, PIPE=subprocess.PIPE))
+    ccjin_json_module.ccjin_json(tmp_path, words)
+    assert seen == [["ccjin", *argv]]

@@ -11,10 +11,12 @@ def test_manifest_from_home(jin_team, tmp_path):
     home.mkdir()
     (home / "team.toml").write_text('[land]\nroot_files = ["jin.toml"]\n')
     env.update(HOME=str(home), CODETEAM_MANIFEST="~/team.toml")
-    result = tool("test", "--key", "one pkg", "--scope", "pkg", "--", "sh", "-c", "touch ran")
-    assert "ccjin run pkg-test" in result.stdout, result.stdout + result.stderr
+    # The ~ manifest is read (a ccjin team): pkg, which no lane in it names, runs as one command check of the given
+    # command. `true` writes nothing: a command that writes into the tree breaks its own check.
+    result = tool("test", "--key", "one pkg", "--scope", "pkg", "--", "true")
+    assert "ccjin run -- env CODETEAM_CCJIN_INNER=1 PYTHONDONTWRITEBYTECODE=1 true" in result.stdout, \
+        result.stdout + result.stderr
     assert result.returncode == 0
-    assert not (repo / "ran").exists()
     assert not (repo / "~").exists()
 
 

@@ -2,6 +2,7 @@
 
 Over 150 lines: cmd_test_one's docstring is test-one's whole contract, which zone/docs/INTERFACE.md mirrors."""
 import os
+from pathlib import Path
 import sys
 
 from codeteam_child_command import child_command
@@ -14,12 +15,16 @@ from zone_tool._pytest_args import _pytest_args
 from zone_tool._pytest_files import _pytest_files
 from zone_tool._test_one_plan import _test_one_plan
 from zone_tool.ccjin_checks import ccjin_test
+from zone_tool.ccjin_command_run import ccjin_command_run
 from zone_tool.ccjin_run_log import ccjin_run_log
+from zone_tool.ccjin_widen_call import ccjin_widen_call
 from zone_tool.comma_dir_refused import comma_dir_refused
+from zone_tool.is_zone_target import is_zone_target
 from zone_tool.jin_team import jin_team
 from zone_tool.run_group import test_group
 from zone_tool.top import top
 from zone_tool.whole_set_refused import whole_set_refused
+from zone_tool.zone_python import zone_python
 
 # Every pytest leg reports each test's setup, call and teardown seconds, however short, so the record can give the
 # seconds per test file (zone-tool test's file_seconds); zone-tool test keeps these lines out of its tail and stdout.
@@ -27,6 +32,9 @@ from zone_tool.whole_set_refused import whole_set_refused
 # may appear; with none, it is the rootdir pytest picks anyway (the common ancestor of its paths and its cwd), so
 # conftest.py files still load from the repo root down.
 DURATIONS = ["--durations=0", "--durations-min=0", "--rootdir=."]
+# This tree's bin/zone-tool, the one whose zone/ holds this package, so the test-one a ccjin command check runs is
+# this tree's, wherever the caller's argv[0] points.
+_ZONE_TOOL = Path(__file__).resolve().parents[2] / "bin" / "zone-tool"
 
 
 def cmd_test_one(args):
@@ -102,11 +110,18 @@ def cmd_test_one(args):
     no existing folder), removed when the run ends, so side-by-side runs never share pytest's basetemp. Only here, not
     in `zone-tool test`, so a build run outside test-one keeps the caller's TMPDIR: SwiftPM's build-folder locks live
     there (DECISIONS 395). sccache is not one of them: its wrapper starts it with its own fixed TMPDIR. A build a test-one child starts gets the run's folder.
-    On a ccjin team (jin_team) none of the above applies: the exit is ccjin_test's rc for DIR's checks at the level the
-    run's group resolves to (ccjin_level; integration runs level zone, else level integration): 0 all proven, 1 a
-    check failed, NO_CHECKS when the run selects no check at that level, NO_VERDICT for every other end. DIR the zone
-    of an owns lane, or the repo root (ccjin_selector), names the ids the manifest's jin_checks lists for the level,
-    in full; any other DIR is the folder form, `--level <level> <DIR>`."""
+    On a ccjin team (jin_team) none of the above applies, unless CODETEAM_CCJIN_INNER is "1" (the test-one inside
+    the one command check ccjin_command_run runs, which takes the run above and so honours PYTEST_ARGS, and never
+    starts ccjin again): the exit is ccjin_test's rc (ccjin_command_run's for a folder that is no zone) for DIR's
+    checks at the level the run's group resolves to (ccjin_level; integration runs level zone, else level
+    integration): 0 all proven, 1 a check failed, NO_CHECKS when the run selects no check at that level, NO_VERDICT
+    for every other end. DIR the zone of an owns lane, or the repo root (ccjin_selector), names the ids the
+    manifest's jin_checks lists for the level, in full; another folder zone's DIR names the ids of its own checks
+    (folder_zone_checks), a file DIR runs alone (ccjin_file_run), an existing folder that is no zone
+    (is_zone_target) runs `<ZONE_PYTHON or python3> <this tree's bin/zone-tool> test-one <DIR>` as one command check
+    (ccjin_command_run), and a missing DIR is the folder form, `--level <level> <DIR>`.
+    A ccjin run in a request folder that names check ids is first widened to the files those
+    checks cover, and narrowed back after (ccjin_widen_call)."""
     if len(args) != 1 or not args[0]:
         sys.exit("usage: zone-tool test-one <DIR>")
     target = args[0]
@@ -115,8 +130,11 @@ def cmd_test_one(args):
         return 2
     if whole_set_refused(root, target):
         return 5
-    if jin_team(os.environ):
-        return ccjin_test(root, target, test_group(), ccjin_run_log, os.environ)[0]
+    if jin_team(os.environ) and os.environ.get("CODETEAM_CCJIN_INNER") != "1":
+        call = ccjin_widen_call(ccjin_run_log, root)
+        if (root / target).is_dir() and not is_zone_target(os.environ, root, target):
+            return ccjin_command_run(root, [zone_python(os.environ), str(_ZONE_TOOL), "test-one", target], call)[0]
+        return ccjin_test(root, target, test_group(), call, os.environ)[0]
     paths = dir_paths(target, root, os.environ)
     if paths is None:
         return 2

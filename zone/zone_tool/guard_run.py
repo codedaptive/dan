@@ -55,7 +55,8 @@ def guard_run(root, key, tree_hash, joined):
     if not jin and (refusal := _check_refusal(root, key, d, tree_hash, g)):
         return refusal
     # A DIR that is one test file is already the narrow run (#1854): only a folder is a whole run. On a ccjin team
-    # filter words narrow nothing (ccjin runs whole checks), so a folder DIR is a whole run whatever they say.
+    # a folder DIR is counted as a whole run whatever its filter words (count_ccjin_run counts each ccjin run that
+    # ran a check), so its budget is read whatever they say.
     if d is None or (filters and not jin) or not (root / d).is_dir():
         return None
     rec = None if jin else read_record(root, key)

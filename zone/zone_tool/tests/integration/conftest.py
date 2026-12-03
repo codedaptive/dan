@@ -32,7 +32,7 @@ def no_session_manifest(monkeypatch):
 
 @pytest.fixture
 def jin_team(tmp_path):
-    """A ccjin team in a request folder, with checks declared under pkg: CODETEAM_MANIFEST names a manifest whose
+    """A ccjin team in a request folder, with checks declared under pkg, a lane's path: CODETEAM_MANIFEST names a manifest whose
     [land] root_files list jin.toml, the team's marker."""
     binary = shutil.which("ccjin") or str(Path.home() / ".local/bin/ccjin")
     if not os.access(binary, os.X_OK):
@@ -75,7 +75,8 @@ run = ["python3", "-B", "-m", "pytest", "-q", "-p", "no:cacheprovider", "tests"]
         "pkg/tests/test_mod.py": "from pathlib import Path\n\ndef test_value():\n    assert 'value = 1' in Path('mod.py').read_text()\n",
     })
     manifest = tmp_path / "team.toml"
-    manifest.write_text('[land]\nroot_files = ["jin.toml", "validation"]\n')
+    # pkg is a folder zone (its lane's path), so a run on it names the checks of pkg/jin.toml by id.
+    manifest.write_text('[land]\nroot_files = ["jin.toml", "validation"]\n[[lanes]]\nname = "pkg"\npath = "pkg"\n')
     env = scratch_env(tmp_path)
     env.update(ZONE_CCJIN=binary, CODETEAM_TEST_GROUP="unit", CODETEAM_ZONE="pkg", CODETEAM_MANIFEST=str(manifest),
                PYTHONDONTWRITEBYTECODE="1", PYTEST_DISABLE_PLUGIN_AUTOLOAD="1")
@@ -109,10 +110,8 @@ import sys
 from pathlib import Path
 
 args = sys.argv[1:]
-if args == ["status", "--level", "unit", "pkg", "--json"]:
-    answer = {"checks": [{"id": "pkg-test", "kind": "test", "level": "unit",
-                          "verdict": "unproven", "answered": False}], "problems": []}
-elif args == ["run", "pkg-test", "--json"]:
+# pkg is no zone (the manifest lists no lane), so test-one pkg is one command check: `run --json -- ... test-one pkg`.
+if args[:3] == ["run", "--json", "--"] and args[-2:] == ["test-one", "pkg"]:
     counter = Path(__file__).with_name("run-count")
     answered = counter.exists()
     counter.write_text(str(int(counter.read_text()) + 1 if answered else 1))

@@ -7,6 +7,7 @@ secret-a6a512d694c13208
 secret-ba7ffae3332fc480
 secret-dabde5588645a9c3
 secret-f60018623132d94b
+zone/zone_tool/tests/integration/test_ccjin_widen_real.py::test_ccjin_widen_call_real_jj
 zone/zone_tool/tests/integration/test_commit_record.py::test_change_is_not_clean[staged-hash-ignore-change]
 zone/zone_tool/tests/integration/test_commit_record.py::test_change_is_not_clean[tracked-change]
 zone/zone_tool/tests/integration/test_commit_record.py::test_change_is_not_clean[tracked-deletion-with-untracked-cargo]
@@ -107,8 +108,8 @@ zone/zone_tool/tests/integration/test_zone_tool_ccjin_team.py::test_ccjin_team_o
 zone/zone_tool/tests/integration/test_zone_tool_ccjin_team.py::test_ccjin_team_owns_readings[test-status-args]
 zone/zone_tool/tests/integration/test_zone_tool_ccjin_team.py::test_ccjin_team_owns_readings[test-status-default]
 zone/zone_tool/tests/integration/test_zone_tool_ccjin_team.py::test_ccjin_team_owns_readings[test-status-empty-jin-checks]
-zone/zone_tool/tests/integration/test_zone_tool_ccjin_team.py::test_ccjin_team_owns_test_one[folder-zone]
 zone/zone_tool/tests/integration/test_zone_tool_ccjin_team.py::test_ccjin_team_owns_test_one[missing-zone]
+zone/zone_tool/tests/integration/test_zone_tool_ccjin_team.py::test_ccjin_team_owns_test_one[non-zone-folder]
 zone/zone_tool/tests/integration/test_zone_tool_ccjin_team.py::test_ccjin_team_owns_test_one[owns-integration]
 zone/zone_tool/tests/integration/test_zone_tool_ccjin_team.py::test_ccjin_team_owns_test_one[owns-unit]
 zone/zone_tool/tests/integration/test_zone_tool_ccjin_team.py::test_ccjin_team_refuses_request_whole_integration[job-submit]
@@ -307,5 +308,18 @@ zone/zone_tool/tests/integration/test_zone_tool_stale_folder.py::test_cached_rec
 zone/zone_tool/tests/integration/test_zone_tool_stale_folder.py::test_cached_record_in_jj_workspace[merged-in-from-another-workspace]
 zone/zone_tool/tests/integration/test_zone_tool_stale_folder.py::test_cached_record_in_jj_workspace[partner-side-moved]
 zone/zone_tool/tests/integration/test_zone_tool_stale_folder.py::test_cached_record_in_jj_workspace[unmoved]
+zone/zone_tool/tests/integration/test_zone_tool_wait_dead_job.py::test_wait_reports_runner_could_not_start
+zone/zone_tool/tests/integration/test_zone_tool_wait_dead_job.py::test_waiting_cli_reports_dead_job[submit-killed-beating-0-1-none]
+zone/zone_tool/tests/integration/test_zone_tool_wait_dead_job.py::test_waiting_cli_reports_dead_job[wait-killed-beating-0-1-ccjin]
+zone/zone_tool/tests/integration/test_zone_tool_wait_dead_job.py::test_waiting_cli_reports_dead_job[wait-killed-beating-0-1-fresh]
+zone/zone_tool/tests/integration/test_zone_tool_wait_dead_job.py::test_waiting_cli_reports_dead_job[wait-killed-beating-0-1-none]
+zone/zone_tool/tests/integration/test_zone_tool_wait_dead_job.py::test_waiting_cli_reports_dead_job[wait-killed-beating-0-1-stale]
+zone/zone_tool/tests/integration/test_zone_tool_wait_dead_job.py::test_waiting_cli_reports_dead_job[wait-killed-beating-0-1-stopped]
+zone/zone_tool/tests/integration/test_zone_tool_wait_dead_job.py::test_waiting_cli_reports_dead_job[wait-killed-beating-600-1-none]
+zone/zone_tool/tests/integration/test_zone_tool_wait_dead_job.py::test_waiting_cli_reports_dead_job[wait-killed-hung-0-600-none]
+zone/zone_tool/tests/integration/test_zone_tool_wait_dead_job.py::test_waiting_cli_reports_dead_job[wait-null-absent-0-1-none]
+zone/zone_tool/tests/integration/test_zone_tool_wait_dead_job.py::test_waiting_cli_reports_dead_job[wait-null-beating-3-1-none]
+zone/zone_tool/tests/integration/test_zone_tool_wait_dead_job.py::test_waiting_cli_reports_dead_job[wait-null-hung-0-600-none]
+zone/zone_tool/tests/integration/test_zone_tool_wait_dead_job.py::test_waiting_cli_reports_dead_job[wait-zombie-beating-0-1-none]
 zone/zone_tool/tests/integration/test_zone_tool_warm_fresh_tree.py::test_warm_fresh_tree_without_cargo_target[dot]
 zone/zone_tool/tests/integration/test_zone_tool_warm_fresh_tree.py::test_warm_fresh_tree_without_cargo_target[unset]

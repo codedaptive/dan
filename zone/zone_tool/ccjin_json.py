@@ -7,7 +7,8 @@ from pathlib import Path
 
 
 def ccjin_json(root: Path, words: list[str]) -> dict:
-    """The parsed object of `ccjin <words> --json` run in root: the binary ZONE_CCJIN, else `ccjin` on PATH.
+    """The parsed object of `ccjin <words> --json` run in root (for `run -- <command>`, `ccjin run --json --
+    <command>`): the binary ZONE_CCJIN, else `ccjin` on PATH.
 
     ccjin's stderr passes through. Output that is not one JSON object is a broken answer: its last lines are
     printed and the answer is ccjin's seam error shape (its crates/cli/JSON.md) with exit 2, ccjin's own exit for a
@@ -15,8 +16,10 @@ def ccjin_json(root: Path, words: list[str]) -> dict:
     "ccjin could not start: <error>", also printed as one stderr line, so a caller that reads only the exit (covered,
     commit-record, job submit) still shows the cause."""
     binary = os.environ.get("ZONE_CCJIN", "").strip() or "ccjin"
+    # --json goes before a `--`: after it, the word would reach the command `run -- <command>` runs as a check.
+    end = words.index("--") if "--" in words else len(words)
     try:
-        out = subprocess.run([binary, *words, "--json"], cwd=root, stdout=subprocess.PIPE, text=True,
+        out = subprocess.run([binary, *words[:end], "--json", *words[end:]], cwd=root, stdout=subprocess.PIPE, text=True,
                              errors="replace").stdout
     except OSError as err:
         reason = f"ccjin could not start: {err}"
