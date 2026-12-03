@@ -18,6 +18,12 @@ import pytest
 # Appending preserves the existing search-path precedence used by deck tests.
 sys.path.append(str(Path(__file__).resolve().parent.parent))
 
+
+@pytest.fixture(autouse=True)
+def isolate_model_turns(tmp_path, monkeypatch):
+    monkeypatch.setenv("CODETEAM_MODEL_TURNS", str(tmp_path / "model-turns.json"))
+    monkeypatch.setenv("CODETEAM_RESUME_TURN", str(tmp_path / "resume-turn.json"))
+
 # A unit test uses for real only pure code; a case that needs anything real beyond the code under test (files,
 # processes, network, timing, herdr, the build queue) belongs in integration (D281, rule 11).
 # This marker skips them unless CODETEAM_TEST_GROUP=integration; zone-tool test-one passes that variable through
@@ -411,6 +417,24 @@ class ExitDialogPane:
         return self.text
 
 
+BG_TOOL_USE = (b'{"type":"tool_use","id":"toolu_01XYN4DX2qMzXJ3yUvuGH1zj","name":"Agent",'
+               b'"input":{"description":"Preflight flagged-lane filter","run_in_background":true,'
+               b'"prompt":"Preflight the work order"}}')
+BG_TOOL_ERROR = (b'{"type":"tool_result","content":"Agent type \'preflight-checker\' not found.",'
+                 b'"is_error":true,"tool_use_id":"toolu_01XYN4DX2qMzXJ3yUvuGH1zj"}')
+BG_CALL = (b'{"type":"assistant","timestamp":"2026-12-02T14:46:51.668Z","message":{"content":['
+           + BG_TOOL_USE + b']}}')
+BG_ERROR = (b'{"type":"user","timestamp":"2026-12-02T14:46:52.443Z","message":{"content":['
+            + BG_TOOL_ERROR + b']}}')
+BG_BLOB_CALL = b'{"type":"api-request-blob","message":{"content":[' + BG_TOOL_USE + b']}}'
+BG_BLOB_ERROR = b'{"type":"api-request-blob","message":{"content":[' + BG_TOOL_ERROR + b']}}'
+BG_STARTED = (b'{"type":"user","message":{"content":[{"type":"tool_result",'
+              b'"tool_use_id":"toolu_01XYN4DX2qMzXJ3yUvuGH1zj","content":"Started in background"}]}}')
+BG_NOTIFICATION = (b'{"type":"user","message":{"content":"<task-notification>'
+                   b'<tool-use-id>toolu_01XYN4DX2qMzXJ3yUvuGH1zj</tool-use-id>'
+                   b'<status>completed</status></task-notification>"}}')
+
+
 def _record(kind, stamp, content=None, **extra):
     """One Claude Code transcript record, with the fields transcript_state reads."""
     r = {"type": kind, "timestamp": stamp, **extra}
@@ -727,6 +751,31 @@ def squash_held_test_no_send_back_line(zone, cid, stamp):
     return (f"{zone}: SQUASH HELD {cid}, out and not approved, untouched since {rendered}: "
             "waits on Kong's review (no approval or send-back recorded). Find out why; "
             "codeteam does not ask again.")
+
+
+@pytest.fixture
+def quiet_judge_transcript(tmp_path):
+    folder = tmp_path / "session" / "subagents"
+    folder.mkdir(parents=True)
+
+    def write(tree, state):
+        stamp = "1970-01-12T11:46:40+00:00"
+        prompt = {"type": "user", "timestamp": stamp, "message": {"content": f"Work in {tree}"}}
+        tail = {
+            "retry wait": {"type": "api-request", "timestamp": stamp},
+            "quiet": prompt,
+            "dead": {"type": "user", "timestamp": stamp,
+                     "message": {"content": "[Request interrupted by user]"}},
+            "blocked": {"type": "assistant", "timestamp": stamp, "message": {"content": [
+                {"type": "tool_use", "id": "tool1", "name": "Bash", "input": {"command": "build"}}]}},
+            "handed back": {"type": "assistant", "timestamp": stamp,
+                            "message": {"content": [{"type": "text", "text": "done"}]}},
+        }[state]
+        (folder / "agent-lead42.jsonl").write_text(json.dumps(prompt) + "\n" + json.dumps(tail) + "\n")
+        (folder / "agent-lead42.meta.json").write_text(json.dumps({"description": "repair"}))
+        return {"transcript": str(tmp_path / "session.jsonl"), "state_since": 998200}
+
+    return write
 
 
 @pytest.fixture

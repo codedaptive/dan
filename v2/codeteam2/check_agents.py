@@ -1,19 +1,28 @@
-"""The missing-agent check: after a start's first turn, the agents its transcript listed are compared with its
-agent file's Agent(...) allow-list. Claude Code can start a session without some of the agents its role allows
-(a slow start drops them). Missing ones get one resume. The resume is withheld, with no /exit, while the session's
-background work runs or its hold (bg_until) lasts. Still missing after it, or the resume cancelled by confirm_exit
-because background work runs in the session: the orchestrator gets one NOTE (none when it is the session missing
-agents), and Bob one notice, and the session is left as it is."""
+"""The missing-agent check (docs/design/SPEC-agent-check-2026-12-02.md): after a start's first turn, the agents
+the session has are compared with its agent file's Agent(...) allow-list. The list is replayed from the transcript's
+agent listings on top of the list saved for the seat (agents_listed), which is kept and logged whenever it is known.
+A resumed start whose transcript lists nothing since the resume keeps the list it last showed: the saved list, or
+else the one replayed from the whole transcript. Missing ones get one resume, one seat at a time across the machine:
+the stop waits for the turn (agent_check_resume), never the start, and a seat waiting its turn is not checked
+again until the turn is open to it (waits_resume_turn). A seat whose list has both request-lead and
+preflight-checker is never resumed and never reported: its lack is logged and the start settled. The resume is
+withheld, with no /exit, while the session's background work runs or its hold (bg_until) lasts. Still missing
+after it, or the resume cancelled by confirm_exit because background work runs in the session: the orchestrator
+gets one NOTE naming the missing types (none when it is the session missing agents), and Bob one notice, and the
+session is left as it is."""
 import json
 from pathlib import Path
 
 from .agent_check_action import agent_check_action
+from .agent_check_alert import agent_check_alert
+from .agent_check_resume import agent_check_resume
 from .allowed_agents import allowed_agents
 from .clear_wake import clear_wake
-from .herdr import HerdrError
+from .end_resume_turn import end_resume_turn
 from .initial_agents import initial_agents
 from .resume_cancelled import resume_cancelled
 from .session_agent_file import session_agent_file
+from .waits_resume_turn import waits_resume_turn
 
 
 def _read_text(path: Path) -> str:
@@ -55,45 +64,51 @@ def _settle(rec: dict) -> None:
                 "agents_missing": None})
 
 
-def _alert(rt, s, missing: list[str], why: str) -> None:
-    text = (f"{s.display} started without agents its role allows: {', '.join(missing)}. {why}; codeteam leaves it "
-            "as it is and reports this once.")
-    if s.key != "orc":
-        rt.store.add("general", "codeteam", "NOTE", rt.team.t.orc_name(), "orc", text)
-    try:
-        rt.herdr.notify(f"codeteam: {s.display} is missing agents", text)
-    except HerdrError as e:
-        rt.log(f"agent check {s.display}: notice: {e}")
+def _listed(rt, s, rec: dict, now: float, grace_s: float) -> set[str] | None:
+    """The agents the seat has, saved as agents_listed and logged; None while not known. Past the grace with no
+    listing since the start, a resumed start keeps the list it last showed (the saved list, else the whole
+    transcript's); a start with no list at all is settled unchecked."""
+    p = rt.transcript(rec)
+    records = _read_records(p) if p else []
+    saved = rec.get("agents_listed")
+    listed = initial_agents(records, rec["starting_at"], saved)
+    if listed is None and now - rec["starting_at"] >= grace_s:
+        if rec.get("agents_resumed"):
+            listed = set(saved) if saved is not None else initial_agents(records, float("-inf"))
+        if listed is None:
+            # Giving up settles like any outcome: a resume left pending would make every later start a --resume.
+            _settle(rec)
+            rt.log(f"agent check {s.display}: its transcript listed no agents {int(grace_s)}s after its start; "
+                   "not checked")
+    if listed is not None:
+        rec["agents_listed"] = sorted(listed)
+        rt.log(f"agent check {s.display}: has {', '.join(rec['agents_listed'])}")
+    return listed
 
 
 def _check(rt, s, st: dict, now: float, grace_s: float) -> None:
     rec = st[s.key]
     expected = _expected(rt, s)
-    # Giving up settles like any outcome: a resume left pending would make every later start a --resume.
     if not expected:
         _settle(rec)
         return
-    p = rt.transcript(rec)
-    listed = initial_agents(_read_records(p), rec["starting_at"]) if p else None
+    listed = _listed(rt, s, rec, now, grace_s)
     if listed is None:
-        if now - rec["starting_at"] >= grace_s:
-            _settle(rec)
-            rt.log(f"agent check {s.display}: its transcript listed no agents {int(grace_s)}s after its start; "
-                   "not checked")
         return
     missing = [n for n in expected if n not in listed]
     action = agent_check_action(rec, missing)
     if action == "ok":
         _settle(rec)
-    elif action == "alert":
-        _alert(rt, s, missing, "One resume did not bring them back")
+    elif action in ("resume", "alert") and {"request-lead", "preflight-checker"} <= listed:
+        # A resume can lose the types a seat needs to start a lead, so such a seat is neither resumed nor reported.
+        rt.log(f"agent check {s.display}: missing {', '.join(missing)}; not resumed or reported, it has "
+               "request-lead and preflight-checker")
         _settle(rec)
-    elif action == "resume" and not rt._waits() and rt.stop(s, st, "agents") is True:
-        # plan starts a session (staff or lane) again once it asked for a wake; start_resumes makes that start a
-        # --resume.
-        rec.update({"agents_checked": rec["starting_at"], "agents_resumed": rec["starting_at"],
-                    "agents_resume": True, "wake_requested": now, "agents_missing": missing})
-        rt.log(f"agent check {s.display}: missing {', '.join(missing)}; stopped to resume once")
+    elif action == "alert":
+        agent_check_alert(rt, s, missing, "One resume did not bring them back")
+        _settle(rec)
+    elif action == "resume" and not rt._waits():
+        agent_check_resume(rt, s, st, missing, now)
 
 
 def _due(rec: dict, status: str | None, ready: tuple, held: bool, now: float) -> bool:
@@ -112,15 +127,18 @@ def check_agents(rt, sessions: dict, status: dict, st: dict, now: float, held: s
         rec = st.get(k) or {}
         try:
             if status.get(k) != "absent" and resume_cancelled(rec, now):
-                _alert(rt, s, rec.get("agents_missing") or [],
-                       "The resume was not made because background work is running in its session")
+                agent_check_alert(rt, s, rec.get("agents_missing") or [],
+                                  "The resume was not made because background work is running in its session")
                 upto = rec.get("wake_requested")
                 rec.update({"agents_resumed": None, "agents_resume": False, "wake_requested": None,
                             "agents_missing": None})
                 # The disk copy too: save_state's merge would copy the wake on disk back into st.
                 if upto:
                     clear_wake(rt.team, k, upto)
-            elif _due(rec, status.get(k), READY, k in held, now):
+            elif _due(rec, status.get(k), READY, k in held, now) and not waits_resume_turn(rt.team, k, rec, now):
+                resumed = rec.get("agents_resumed")      # read first: settling clears it
                 _check(rt, s, st, now, START_GRACE_S)
+                if resumed and resumed != rec["starting_at"] and rec.get("agents_checked") == rec["starting_at"]:
+                    end_resume_turn(rt.team, k, resumed)   # the check after the resume frees the turn
         except Exception as e:          # one session's check never stops the others or the loop
             rt.log(f"agent check {s.display}: {type(e).__name__}: {e}")

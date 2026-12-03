@@ -20,6 +20,8 @@ def stop(self, s: Session, st, reason="asked"):
     the session's recorded herdr status is idle or done (Esc would interrupt a turn), otherwise no key; either way
     False. plan passes over a lane recorded in a subagent's view or with a draft until the tick clears the record
     (its screen read, or the session no longer running; DECISIONS 104).
+    The loop's own unsent delivery in its input box gets Enter from a forced stop (reason "asked") and the /exit
+    follows; any other reason leaves it unsent, held as "typing" (screen_hold's own_paste, SPEC-v2-idle 1.2).
     While it shows Claude's "Background work is running" question, stop sends no /exit. A forced stop
     (reason "asked": sleep --force, down, halt) on a session whose stop is not already answered records itself
     as a pending asked stop before the screen read, so screen_hold has confirm_exit answer "1. Exit and stop
@@ -45,7 +47,8 @@ def stop(self, s: Session, st, reason="asked"):
         return False
     saved = _force(st, s) if reason == "asked" else None
     try:
-        hold = self.screen_hold(s, st, esc_ok=st.get(s.key, {}).get("status") in READY)
+        hold = self.screen_hold(s, st, esc_ok=st.get(s.key, {}).get("status") in READY,
+                                own_paste="key" if reason == "asked" else None)
     except Exception:
         _restore(st, s, saved)
         raise

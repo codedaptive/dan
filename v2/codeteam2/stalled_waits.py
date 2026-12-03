@@ -16,7 +16,7 @@ STALLED_WAIT_H = 4
 # No other part counts, so "Rust-half" names only Rust-half.
 _TOKEN = re.compile(r"[A-Za-z0-9._-]+")
 
-# (someone inside the tree, last activity, last commit or None when unknown), or None when not judged at all.
+# (a lead at work on the tree, last activity, last commit or None when unknown), or None when not judged at all.
 _Q = tuple[bool, float, float | None] | None
 _Quiet = Callable[[Mapping], _Q]
 
@@ -56,12 +56,12 @@ def _named_waits(records: Mapping[str, Mapping], waits: Mapping[str, str]) -> di
 
 
 def _committed(q: _Q, requested: float) -> bool:
-    """A known commit after the request; whether someone is inside the tree does not matter."""
+    """A known commit after the request; whether a lead is at work does not matter."""
     return q is not None and q[2] is not None and q[2] > requested
 
 
 def _stalled(q: _Q, requested: float, now: float, hours: float) -> bool:
-    """Judged, nobody inside, a known commit no later than the request, and quiet for `hours`."""
+    """Judged, no lead at work, a known commit no later than the request, and quiet for `hours`."""
     return (q is not None and not q[0] and q[2] is not None and q[2] <= requested
             and now - q[1] >= hours * 3600)
 
@@ -79,9 +79,9 @@ def _set_state(records: Mapping[str, Mapping], members: Iterable[str], requested
 def _set_waits(records: Mapping[str, Mapping], sets: Iterable[tuple[Iterable[str], float, Iterable[str]]],
                quiet: _Quiet, now: float, skip: frozenset, hours: float) -> dict[str, set[str]]:
     """target wo -> the ready members of a --with set it belongs to, for each member that owes rework (`owing`), has
-    nobody inside and has made no commit since the request. A member is ready when it is queued, owes none (its last
-    commit rightly stays before the request) or has a known commit after the request, whether or not someone is
-    inside. An owing member whose last commit is unknown (None) is not judged: neither ready nor stalled; one that owes
+    no lead at work and has made no commit since the request. A member is ready when it is queued, owes none (its last
+    commit rightly stays before the request) or has a known commit after the request, whether or not a lead is at
+    work. An owing member whose last commit is unknown (None) is not judged: neither ready nor stalled; one that owes
     none is ready whatever its commit. Its own hold does not excuse a member: in the moot case every member carried a
     hold reason."""
     out: dict[str, set[str]] = {}
@@ -98,7 +98,7 @@ def _set_waits(records: Mapping[str, Mapping], sets: Iterable[tuple[Iterable[str
 
 
 def _idle(q: _Q, now: float, hours: float) -> bool:
-    """A named target's judgement: judged, nobody inside, and last activity `hours` old, whatever its commit."""
+    """A named target's judgement: judged, no lead at work, and last activity `hours` old, whatever its commit."""
     return q is not None and not q[0] and now - q[1] >= hours * 3600
 
 
@@ -133,9 +133,9 @@ def stalled_waits(records: Iterable[Mapping], waits: Mapping[str, str],
     been quiet for `hours`. A target that waits itself (in `staged`, the work orders whose tree a waiting ledger row
     stages; a held or a queued record) is not judged: its own wait is followed instead (a set member that owes rework
     is judged even when held). A ledger row's name alone excuses nothing; `waits` only names targets. quiet(rec) gives
-    (someone inside, last activity, last commit or None when unknown), or None when the record is not judged at all;
-    it is called at most once per record. A named target is stalled when nobody is inside and its last activity is
-    `hours` old, whatever its commit. The line carries no changing number, so patrol.record reports it once."""
+    (a lead at work, by its own records or, with no lead found, someone inside; last activity; last commit or None),
+    or None when not judged; it is called at most once per record. A named target is stalled when no lead is at work
+    and its last activity is `hours` old, whatever its commit. patrol.record reports the line once."""
     by_wo = {r["wo"]: r for r in records}
     cache: dict[str, _Q] = {}
 

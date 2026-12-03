@@ -9,8 +9,9 @@ _TASK_ID = re.compile(rb"<tool-use-id>(.*?)</tool-use-id>")
 def background_tasks(path, since) -> list[str]:
     """The descriptions of the background tasks (a tool_use with run_in_background true, in practice Bash or
     Agent) started after `since` (epoch seconds; None counts every task) and not yet ended by a later record that
-    is not the assistant's and carries a <task-notification> naming its tool-use id (a user message, a
-    queue-operation or an attachment record). A missing or unreadable transcript has none."""
+    is not the assistant's and either carries a <task-notification> naming its tool-use id (a user message, a
+    queue-operation or an attachment record) or holds its tool_result with is_error true (a call refused at once,
+    which never gets a notification). A missing or unreadable transcript has none."""
     if not path:
         return []
     running = {}
@@ -18,7 +19,7 @@ def background_tasks(path, since) -> list[str]:
         with open(path, "rb") as f:
             for raw in f:
                 # Transcripts reach 300 MB: only the lines that can start or end a task are decoded.
-                if b"run_in_background" in raw or b"task-notification" in raw:
+                if b"run_in_background" in raw or b"task-notification" in raw or b"is_error" in raw:
                     _apply(raw, since, running)
     except OSError:
         return []
@@ -33,6 +34,9 @@ def _apply(raw, since, running):
             if b"<task-notification>" in raw:
                 for tid in _TASK_ID.findall(raw):
                     running.pop(tid.decode(), None)
+            for block in _blocks(rec):
+                if block.get("type") == "tool_result" and block.get("is_error") is True:
+                    running.pop(block.get("tool_use_id"), None)
         elif _after(rec.get("timestamp"), since):
             running.update(_started(rec))
     except ValueError:

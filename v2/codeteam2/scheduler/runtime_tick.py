@@ -1,6 +1,6 @@
 """Runtime.tick: one observation of the team and the actions it calls for.
 
-Over 150 lines: tick is one function of 218 lines, and cutting it would move logic, so it
+Over 150 lines: tick is one function of 242 lines, and cutting it would move logic, so it
 stays whole in this file."""
 import copy
 import datetime as dt
@@ -17,6 +17,7 @@ from .clean_idle_lane import clean_idle_lane
 from .constants import GATHER_S, READY, START_GRACE_S, WARM_S
 from .exited_idle_lanes import exited_idle_lanes
 from .last_turn_end import last_turn_end
+from .pending_request import pending_request
 from .plan import plan
 from .prompt_names import prompt_names
 from .restart_marked import restart_marked
@@ -120,6 +121,12 @@ def tick(self):
                 if rec.get("stopping_at"):
                     rec["close_pane_at"] = now + PANE_CLOSE_DELAY_S
                 rec["stopping_at"] = None
+        # A turn's end: a finished turn goes to the machine-wide record (record_turn), and a working session that
+        # turned ready is checked for a turn that ended on an API error (SPEC-api-retry-wait-2026-12-02 §2.1, §3.2).
+        if turned or was == "working" and s in READY:
+            self.record_turn(k, rec)
+        if was == "working" and s in READY:
+            self.check_api_error(k, rec)
         if s == "absent":
             # A session not running holds nothing: its view, walk (view_left, walk_keys, walk_capped), draft
             # and permission prompt (prompt_since, prompt_first_seen, prompt_pending) records clear on every tick it
@@ -131,8 +138,6 @@ def tick(self):
                         "prompt_since": None, "prompt_first_seen": None, "prompt_pending": None})
         if rec.get("close_pane_at") and now >= rec["close_pane_at"] and not self._waits():
             self._close_exited_pane(k, rec, s, obs[k][1], now)
-            if was == "working" and s in READY:
-                self.check_api_error(k, rec)
         # Recover delivered first-prompt mail only when no newer start owns it; dropped mail stays dropped.
         if rec.get("startup_mids") and s == "absent" and now - (rec.get("starting_at") or 0) >= START_GRACE_S:
             self._put_back_startup_mail(k, rec)
@@ -167,7 +172,9 @@ def tick(self):
     # permission prompt, is read too: a blocked session with no mail is never delivered to, so its permission
     # question is seen, timed and answered No by this read (screen_hold, Runtime.permission_no), unless the
     # identity check refuses the No (identity_refused): then it is timed again. When plan
-    # delivers to it, deliver reads the screen again in the same tick.
+    # delivers to it, deliver reads the screen again in the same tick. A session in an API retry episode, or one
+    # herdr shows working whose transcript ends on an unanswered api-request, has its pane read by api_retry
+    # (SPEC-api-retry-wait-2026-12-02 §1.2); an open stall (api_stall) and helpers (hung_helpers) read transcripts.
     for k, s in sessions.items():
         rec = st.get(k, {})
         if status.get(k) != "absent" and (status.get(k) == "blocked" or rec.get("prompt_since")
@@ -177,6 +184,17 @@ def tick(self):
                 self.screen_hold(s, st)
             except HerdrError as e:
                 self.log(f"screen {s.display}: {e}")
+    for k, s in sessions.items():
+        rec, here = st.get(k, {}), status.get(k)
+        p = self.transcript(rec) if here == "working" and not rec.get("api_retry") else None
+        # Every tick, every working session: a 64 KB tail holds an api-request record (a few KB) whole.
+        retry = rec.get("api_retry") or p and pending_request(p, tail=65_536)
+        for act, due in (("api_stall", rec.get("api_stall")), ("api_retry", retry), ("hung_helpers", here != "absent")):
+            try:
+                if due:
+                    getattr(self, act)(s, st, here)
+            except (HerdrError, OSError) as e:  # a file gone or unwritable is logged like herdr's error
+                self.log(f"{act} {s.display}: {e}")
     between = set()
     if getattr(self.team, "cfg", {}).get("deliver_between_turns", True):
         for k in sessions:

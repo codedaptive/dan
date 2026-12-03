@@ -9,6 +9,7 @@ from collections.abc import Callable, Iterable, Mapping
 from pathlib import Path
 from typing import Any, Protocol
 
+from .lead_state import at_work, lead_state
 from .staged_trees import staged_trees
 from .stalled_waits import stalled_waits
 
@@ -96,26 +97,30 @@ def _sets(land: Path, open_wos: set[str]) -> list[tuple[list[str], float, set[st
     return list(newest.values())
 
 
-def _quiet(v1: Any) -> Callable[[Mapping], tuple[bool, float, float | None] | None]:
-    """quiet(rec) for stalled_waits: (someone inside, last activity, last commit or None) of rec's tree, or None when
-    the tree is missing."""
+def _quiet(v1: Any, st: Mapping[str, Mapping]) -> Callable[[Mapping], tuple[bool, float, float | None] | None]:
+    """quiet(rec) for stalled_waits: (a lead at work, last activity, last commit or None) of rec's tree, or None when
+    the tree is missing. Whether a lead is at work is at_work's answer for the lead its lane session's records show
+    for the tree (lead_state), whoever is inside the tree; when those records show no lead, someone inside it."""
 
     def quiet(rec: Mapping) -> tuple[bool, float, float | None] | None:
         tree = Path(rec["tree"])
         if not tree.is_dir():
             return None
-        # _someone_inside reads its lsof listing once per patrol round: patrol.findings clears v1._CWDS at the
-        # start of each round.
-        return v1._someone_inside(tree), v1._last_activity(tree), _commit_time(tree)
+        # _someone_inside reads its lsof listing once per patrol round: patrol.findings clears v1._CWDS at the start
+        # of each round.
+        return (at_work(lead_state(st.get(rec["zone"], {}), [tree]), lambda: v1._someone_inside(tree)),
+                v1._last_activity(tree), _commit_time(tree))
 
     return quiet
 
 
 def patrol_stalled_waits(t: _Team, lanes: Mapping[str, Any], records: Iterable[Mapping], held: frozenset,
-                         landing: Iterable[str], now: float, log: Callable[[str], None] | None = None) -> list[str]:
+                         landing: Iterable[str], now: float, st: Mapping[str, Mapping],
+                         log: Callable[[str], None] | None = None) -> list[str]:
     """stalled_waits' lines for a team that lands with codeteam-land; [] for any other team, or when the check fails
     (then one line to log, when log is given). records: the open work-order records read this round; held: the lanes
-    the user holds; landing: work orders a live land names. It passes the ledger rows as names, and as `staged` the
+    the user holds; landing: work orders a live land names; st: the loop's state per session, keyed by lane, whose
+    records show each lane's leads (lead_state). It passes the ledger rows as names, and as `staged` the
     records whose tree a waiting row of their own lane stages (staged_trees)."""
     from .team import v1
     try:
@@ -125,7 +130,7 @@ def patrol_stalled_waits(t: _Team, lanes: Mapping[str, Any], records: Iterable[M
         records = [r for r in records if r["zone"] not in held]
         sets = _sets(land, {r["wo"] for r in records})
         trees = staged_trees(v1, t, lanes, held)
-        return stalled_waits(records, _waits(v1, t, lanes, held), sets, _quiet(v1), now, skip=frozenset(landing),
+        return stalled_waits(records, _waits(v1, t, lanes, held), sets, _quiet(v1, st), now, skip=frozenset(landing),
                              staged=frozenset(r["wo"] for r in records if Path(r["tree"]) in trees))
     except Exception as e:      # a patrol never fails on one check
         if log:

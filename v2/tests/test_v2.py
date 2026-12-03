@@ -1,40 +1,72 @@
 """codeteam v2 unit tests of screen and patrol, which have no test file of their own."""
 import tempfile
 import unittest
+import pytest
 from pathlib import Path
 from types import SimpleNamespace
 
 from conftest import SCREEN_EMPTY, SCREEN_MAIN_VIEW, SCREEN_SUBAGENT_VIEW, SCREEN_SUGGESTION, SCREEN_TYPED  # noqa: E402
 
 
-class ScreenTests(unittest.TestCase):
+class ScreenTests:
+    __test__ = True
+
     def test_draft(self):
         from codeteam2 import screen
-        self.assertEqual(screen.draft(SCREEN_SUGGESTION), "")           # Claude Code's faint suggestion
-        self.assertEqual(screen.draft(SCREEN_EMPTY), "")
-        self.assertEqual(screen.draft(SCREEN_TYPED), "please also check the")
-        self.assertIsNone(screen.draft("no input box here\n"))
+        assert screen.draft(SCREEN_SUGGESTION) == ""           # Claude Code's faint suggestion
+        assert screen.draft(SCREEN_EMPTY) == ""
+        assert screen.draft(SCREEN_TYPED) == "please also check the"
+        assert screen.draft("no input box here\n") is None
         two = SCREEN_TYPED.replace("please also check the\x1b[0m\n",
                                    "first line\x1b[0m\n  second line\x1b[0m\n")
-        self.assertEqual(screen.draft(two), "first line second line")
+        assert screen.draft(two) == "first line second line"
 
-    def test_api_error(self):
-        from codeteam2 import screen
-        self.assertIn("API Error", screen.api_error("⏺ done\n  ⎿  API Error: 529 Overloaded\n"))
-        self.assertIsNone(screen.api_error("⏺ We talked about a 429 earlier.\n"))
+    @pytest.mark.parametrize("text, expected", [
+        ("⏺ done\n  ⎿  API Error: 529 Overloaded\n", "⎿  API Error: 529 Overloaded"),
+        ("⏺ We talked about a 429 earlier.\n", None),
+        ("API error · retrying in 2h · attempt 1/300", None),
+    ])
+    def test_api_error(self, text, expected):
+        from codeteam2.screen import api_error
+        assert api_error(text) == expected
+
+    @pytest.mark.parametrize("text, expected", [
+        (" API error · retrying in 2h · attempt 1/300 \n────\n❯ \n────\nstatus", "API error · retrying in 2h · attempt 1/300"),
+        ("RETRYING IN 2H · ATTEMPT 1/300\n────\n❯ \n────", "RETRYING IN 2H · ATTEMPT 1/300"),
+        ("retrying in 1h 59m · attempt 2/300\n────\n❯ \n────", "retrying in 1h 59m · attempt 2/300"),
+        ("retrying in 2h\n────\n❯ \n────", None),
+        ("nothing\n────\n❯ \n────", None),
+        ("retrying in 2h · attempt 1/300\n" + "other\n" * 15 + "────\n❯ \n────", None),
+        ("\x1b[31mretrying in 2h · attempt 1/300\x1b[0m\n────\n❯ \n────", "retrying in 2h · attempt 1/300"),
+        ("retrying in 2h · attempt 1/300\nretrying in 1h · attempt 2/300\n────\n❯ \n────", "retrying in 1h · attempt 2/300"),
+        ("retrying in 2h · attempt 1/300\nanswer\nworking\n────\n❯ \n────", None),
+        ("retrying in 2h · attempt 1/300", None),
+    ])
+    def test_retry_line(self, text, expected):
+        from codeteam2.screen import retry_line
+        assert retry_line(text) == expected
+
+    @pytest.mark.parametrize("text, expected", [
+        ("prompt\n\x1b[32m-- INSERT --\x1b[0m", True),
+        ("prompt", False),
+        ("-- INSERT --\n" + "other\n" * 15, False),
+    ])
+    def test_insert_mode(self, text, expected):
+        from codeteam2.screen import insert_mode
+        assert insert_mode(text) is expected
 
     def test_agent_view(self):
         from codeteam2 import screen
-        self.assertEqual(screen.agent_view(SCREEN_SUBAGENT_VIEW), "request-lead")
-        self.assertIsNone(screen.agent_view(SCREEN_MAIN_VIEW))
-        self.assertIsNone(screen.agent_view(SCREEN_SUGGESTION))           # no agent list, a faint suggestion
-        self.assertIsNone(screen.agent_view(SCREEN_TYPED))
+        assert screen.agent_view(SCREEN_SUBAGENT_VIEW) == "request-lead"
+        assert screen.agent_view(SCREEN_MAIN_VIEW) is None
+        assert screen.agent_view(SCREEN_SUGGESTION) is None           # no agent list, a faint suggestion
+        assert screen.agent_view(SCREEN_TYPED) is None
         # No agent list: Claude Code's faint `Message @<name>…` placeholder alone says whose view it is.
         faint = SCREEN_SUGGESTION.replace("Smoke task 4", "Message @kong…")
-        self.assertEqual(screen.agent_view(faint), "kong")
+        assert screen.agent_view(faint) == "kong"
         # The same words at normal intensity are a person's draft, not a view.
         typed = SCREEN_SUGGESTION.replace("\x1b[2mSmoke task 4", "Message @kong…")
-        self.assertIsNone(screen.agent_view(typed))
+        assert screen.agent_view(typed) is None
 
     def test_view_key(self):
         """The next key back to `main` through the agent list: down from the box, up from any other row, enter
@@ -49,8 +81,7 @@ class ScreenTests(unittest.TestCase):
                 ("no agent list", SCREEN_SUGGESTION, None),
                 ("a main bullet above the box", "⏺ main is green\n" + SCREEN_SUGGESTION, None)]
         for name, text, key in rows:
-            with self.subTest(name):
-                self.assertEqual(screen.view_key(text), key)
+            assert screen.view_key(text) == key, name
 
 
 class PatrolTests(unittest.TestCase):

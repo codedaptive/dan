@@ -1,0 +1,104 @@
+"""Patrol lead counts and lines from the lane's helper transcripts."""
+import time
+
+import pytest
+
+from conftest import integration_module
+from codeteam2.lane_lines import lane_lines
+from codeteam2.open_work_order_leads import open_work_order_leads
+from codeteam2.team import v1
+
+pytestmark = integration_module
+NOW = 1_000_000.0
+
+
+@pytest.mark.parametrize("state,inside,activity,expected", [
+    ("retry wait", False, 990_000, ["repair"]),
+    ("blocked", False, 990_000, ["repair"]),
+    ("quiet", False, 990_000, ["repair"]),
+    ("handed back", False, 990_000, []),
+    ("dead", True, 990_000, []),
+    ("dead", False, 999_900, []),
+], ids=["retry-quiet-tree", "blocked-quiet-tree", "quiet-quiet-tree", "handback-not-counted",
+        "dead-not-counted-occupied-tree", "dead-recent-tree"])
+def test_open_work_order_leads(tmp_path, monkeypatch, quiet_judge_transcript, state, inside, activity, expected):
+    tree = tmp_path / "repair"
+    tree.mkdir()
+    rec = quiet_judge_transcript(tree, state)
+    monkeypatch.setattr(v1, "_landing_holds", lambda *_: False)
+    monkeypatch.setattr(v1, "_someone_inside", lambda *_: inside)
+    monkeypatch.setattr(v1, "_last_activity", lambda *_: activity)
+    monkeypatch.setattr(v1, "PATROL_DEAD_MIN", 60)
+    records = [{"wo": "repair", "zone": "alpha", "tree": str(tree)}]
+    assert open_work_order_leads(object(), "alpha", records, set(), NOW, rec) == expected
+
+
+@pytest.mark.parametrize("shape", ["today", "narrowed"])
+@pytest.mark.parametrize("state,status,source,expected", [
+    ("blocked", "working", "ledger", [
+        "alpha: BLOCKED LEAD on repair: waits on command build since 12:00",
+        "alpha: SERIAL, 1 lead running and 2 queued (q1, q2)"]),
+    ("retry wait", "working", "ledger", [
+        "alpha: LEAD IN RETRY WAIT on repair: helper lead42 waits out an API retry since 12:00",
+        "alpha: SERIAL, 1 lead running and 2 queued (q1, q2)"]),
+    ("quiet", "working", "ledger", [
+        "alpha: QUIET LEAD on repair: helper lead42 last wrote at 12:00 (prompt)",
+        "alpha: SERIAL, 1 lead running and 2 queued (q1, q2)"]),
+    ("dead", "working", "ledger", [
+        "alpha: DEAD LEAD on repair: helper lead42 (repair) last wrote at 12:00 (interrupt)",
+        "alpha: SERIAL, 0 lead running and 2 queued (q1, q2)"]),
+    ("handed back", "working", "ledger", [
+        "alpha: HANDED BACK LEAD on repair: helper lead42 (repair) handed back, last wrote at 12:00",
+        "alpha: SERIAL, 0 lead running and 2 queued (q1, q2)"]),
+    ("blocked", "idle", "ledger", ["alpha: BLOCKED LEAD on repair: waits on command build since 12:00"]),
+    ("retry wait", "idle", "ledger", [
+        "alpha: LEAD IN RETRY WAIT on repair: helper lead42 waits out an API retry since 12:00"]),
+    ("quiet", "idle", "ledger", ["alpha: QUIET LEAD on repair: helper lead42 last wrote at 12:00 (prompt)"]),
+    ("dead", "idle", "ledger", [
+        "alpha: IDLE WITH WORK, idle 30 min, 2 queued (q1, q2)",
+        "alpha: DEAD LEAD on repair: helper lead42 (repair) last wrote at 12:00 (interrupt)"]),
+    ("handed back", "idle", "ledger", [
+        "alpha: IDLE WITH WORK, idle 30 min, 2 queued (q1, q2)",
+        "alpha: HANDED BACK LEAD on repair: helper lead42 (repair) handed back, last wrote at 12:00"]),
+    ("retry wait", "working", "open", ["alpha: SERIAL, 1 lead running and 2 queued (q1, q2)"]),
+    ("blocked", "working", "unlisted", [
+        "alpha: BLOCKED LEAD on repair: waits on command build since 12:00",
+        "alpha: SERIAL, 1 lead running and 2 queued (q1, q2)"]),
+    ("retry wait", "working", "unlisted", [
+        "alpha: LEAD IN RETRY WAIT on repair: helper lead42 waits out an API retry since 12:00",
+        "alpha: SERIAL, 1 lead running and 2 queued (q1, q2)"]),
+    ("quiet", "working", "unlisted", [
+        "alpha: QUIET LEAD on repair: helper lead42 last wrote at 12:00 (prompt)",
+        "alpha: SERIAL, 1 lead running and 2 queued (q1, q2)"]),
+    ("dead", "working", "skipped", ["alpha: SERIAL, 0 lead running and 2 queued (q1, q2)"]),
+], ids=["blocked-serial", "retry-serial", "quiet-serial", "dead-serial", "handback-serial",
+        "blocked-idle", "retry-idle", "quiet-idle", "dead-idle", "handback-idle", "open-retry-serial",
+        "unlisted-blocked", "unlisted-retry", "unlisted-quiet", "landing-wait-skipped"])
+def test_lane_lines(tmp_path, monkeypatch, quiet_judge_transcript, shape, state, status, source, expected):
+    tree = tmp_path / "repair"
+    tree.mkdir()
+    rec = quiet_judge_transcript(tree, state)
+    monkeypatch.setattr(time, "localtime", lambda _: time.struct_time((1970, 1, 1, 12, 0, 0, 3, 1, -1)))
+    rows = [["q1", "queued", "-"], ["q2", "queued", "-"]]
+    active, dead, records = [], [], []
+    if source == "ledger":
+        rows.insert(0, ["repair", "building", "tree-id"])
+        if shape == "today" or state == "dead":
+            dead = ["repair"]
+        else:
+            active = ["repair"]
+    elif source == "open":
+        records = [{"wo": "repair", "zone": "alpha", "tree": str(tree)}]
+    else:
+        rows.insert(0, ["repair", "waits for review" if source == "skipped" else "building", "tree-id"])
+    parked = int(source == "unlisted")
+    monkeypatch.setattr(v1, "lane_work", lambda *_: (rows, active, dead, parked, ["q1", "q2"]))
+    monkeypatch.setattr(v1, "awaited", lambda *_: set())
+    monkeypatch.setattr(v1, "landing", lambda *_: source == "skipped")
+    monkeypatch.setattr(v1, "_lead_paths", lambda _t, _n, ids: [tree] if ids else [])
+    monkeypatch.setattr(v1, "_landing_holds", lambda *_: False)
+    monkeypatch.setattr(v1, "_someone_inside", lambda *_: False)
+    monkeypatch.setattr(v1, "_last_activity", lambda *_: 990_000)
+    monkeypatch.setattr(v1, "PATROL_DEAD_MIN", 60)
+    assert lane_lines(object(), "alpha", {}, {"alpha": status}, {"alpha": rec}, {}, NOW, 20,
+                      records=records) == expected

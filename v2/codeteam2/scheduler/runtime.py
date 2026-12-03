@@ -1,12 +1,14 @@
 """Runtime: a team's sessions in herdr, and the loop that runs them. Each public method lives in its own
 runtime_<method>.py file (a private helper shares its method's file) and is bound here, so Runtime.<method>, patch.object(Runtime, ...) and subclasses see one class."""
-from . import (runtime_alert, runtime_backup, runtime_backup_branches, runtime_between_turns, runtime_check_api_error,
+from . import (runtime_alert, runtime_api_retry, runtime_api_stall, runtime_backup, runtime_backup_branches,
+               runtime_between_turns, runtime_check_api_error,
                runtime_close_exited_pane, runtime_confirm_exit, runtime_deliver, runtime_disk_watch,
-               runtime_ensure_daemon_pane, runtime_ensure_lane_rendered, runtime_ensure_pane, runtime_idle_clear,
-               runtime_ingest_v1_inboxes,
+               runtime_ensure_daemon_pane, runtime_ensure_lane_rendered, runtime_ensure_pane, runtime_hung_helpers,
+               runtime_idle_clear, runtime_ingest_v1_inboxes,
                runtime_init, runtime_leave_view, runtime_loop_alive, runtime_manifest_mtime, runtime_message_text,
                runtime_observe, runtime_panes_by_label, runtime_patrol, runtime_permission_no, runtime_prompt_ran,
-               runtime_put_back_startup_mail, runtime_redeliver, runtime_refresh_idle, runtime_reload, runtime_run,
+               runtime_put_back_startup_mail, runtime_record_turn, runtime_redeliver, runtime_refresh_idle,
+               runtime_reload, runtime_run,
                runtime_screen, runtime_screen_hold, runtime_show_in_herdr, runtime_start, runtime_starve, runtime_stop,
                runtime_tab_id, runtime_tab_of, runtime_tick, runtime_transcript, runtime_waits, runtime_workspace)
 
@@ -53,6 +55,10 @@ class Runtime:
     _put_back_startup_mail = runtime_put_back_startup_mail._put_back_startup_mail
     tick = runtime_tick.tick
     check_api_error = runtime_check_api_error.check_api_error
+    record_turn = runtime_record_turn.record_turn
+    api_retry = runtime_api_retry.api_retry
+    api_stall = runtime_api_stall.api_stall
+    hung_helpers = runtime_hung_helpers.hung_helpers
     backup_branches = runtime_backup_branches.backup_branches
     _mirrorable = staticmethod(runtime_backup_branches._mirrorable)
     PUSH_THEN_SWEEP = runtime_backup.PUSH_THEN_SWEEP

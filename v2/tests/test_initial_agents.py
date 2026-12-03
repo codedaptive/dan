@@ -1,6 +1,6 @@
-"""initial_agents (work order start-agent-check): the agent list a session started with, from its transcript's last
-initial agent_listing_delta at or after the start and the deltas after it. Unit tests: the pure function over
-in-memory records shaped like a real transcript's (Model-Extractor, 2026-11-19, the isInitial line)."""
+"""initial_agents: replay a transcript's agent listings, including deltas written after a resume.
+A resumed session writes no first listing, only change lines (none when its list is unchanged), to the same
+transcript. Unit tests use in-memory transcript records."""
 import datetime as dt
 import sys
 import pytest
@@ -60,11 +60,21 @@ RESUMED_AT = dt.datetime(2026, 11, 19, 20, 0, 0, tzinfo=UTC).timestamp()
                   listing("2026-11-19T19:51:00Z", ["e"])], START, {"b", "e"}, id="last-initial"),
     pytest.param([listing("2026-11-19T19:42:05Z", ["a", "b", "c"], initial=True)], RESUMED_AT, None,
                  id="resume-before-listing"),
+    # An initial listing written after the resume (a resume writes no first listing) resets the list.
     pytest.param([listing("2026-11-19T19:42:05Z", ["a", "b", "c"], initial=True),
                   listing("2026-11-19T20:00:04Z", ["a"], initial=True)], RESUMED_AT, {"a"}, id="resume-listed"),
+    pytest.param([listing("2026-11-19T19:42:05Z", ["change-reviewer", "mechanical-coder-1", "mechanical-coder-2",
+                                                  "port-coder-2", "port-coder-3", "preflight-checker", "request-lead",
+                                                  "root-cause-investigator", "spec-guard-check", "test-runner"], initial=True),
+                  listing("2026-11-19T20:00:04Z", [], removed=["mechanical-coder-1", "mechanical-coder-2",
+                          "port-coder-2", "preflight-checker", "request-lead"])], RESUMED_AT,
+                 {"change-reviewer", "port-coder-3", "root-cause-investigator", "spec-guard-check", "test-runner"},
+                 id="resume-delta"),
+    pytest.param({"records": [listing("2026-11-19T20:00:04Z", ["c"], removed=["a"])],
+                  "since": RESUMED_AT, "base": {"a", "b"}}, RESUMED_AT, {"b", "c"}, id="base-delta"),
 ])
 def test_initial_agents(records, since, expected):
-    actual = initial_agents(records, since)
+    actual = initial_agents(**records) if isinstance(records, dict) else initial_agents(records, since)
     if expected is None:
         assert actual is None
     else:

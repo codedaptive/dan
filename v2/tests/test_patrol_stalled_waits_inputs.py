@@ -29,7 +29,7 @@ def _evidence_glue(records, lanes, held, texts, rows=(), activity=NOW - 12 * 360
                        side_effect=lambda path: texts.get(path.parent.name, "")), \
             mock.patch("codeteam2.patrol_stalled_waits._review_rows", return_value=list(rows)), \
             mock.patch("codeteam2.patrol_stalled_waits._commit_time", return_value=NOW - 12 * 3600):
-        return patrol_stalled_waits(SimpleNamespace(root=Path("/team")), lanes, records, held, frozenset(), NOW)
+        return patrol_stalled_waits(SimpleNamespace(root=Path("/team")), lanes, records, held, frozenset(), NOW, {})
 
 
 def test_evidence_glue_ignores_held_lane_ledger():
