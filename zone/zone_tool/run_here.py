@@ -84,7 +84,8 @@ def _spawn(q, ticket, test_args):
 
 
 def _run_with_ticket(q, ticket, test_args):
-    """cmd_test in this process with CODETEAM_BUILDQ_TICKET set to the ticket, so a nested submit runs in place, and
+    """cmd_test in this process (through exit_on_crash, as the child runs it, so on a ccjin team a crash returns
+    no verdict and the job still settles) with CODETEAM_BUILDQ_TICKET set to the ticket, so a nested submit runs in place, and
     sys.stdout and sys.stderr pointed at the job log (appended), so _settle sees an answered run there as it does
     for the child; both are restored after. The log is flushed, not closed: cmd_test's pump holds it as its sink and
     may still write after its join. A log that cannot be opened (most likely what stopped _spawn) leaves the output
@@ -97,7 +98,7 @@ def _run_with_ticket(q, ticket, test_args):
         log = None
     try:
         with contextlib.redirect_stdout(log or sys.stdout), contextlib.redirect_stderr(log or sys.stderr):
-            return cmd_test(test_args)
+            return exit_on_crash(cmd_test, test_args, os.environ)
     finally:
         if log:
             log.flush()
