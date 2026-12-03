@@ -1,3 +1,5 @@
+import subprocess
+
 import pytest
 
 from test_codeteam_jj import load_jj
@@ -142,3 +144,16 @@ def test_mr_contract_remove_folder(joined_zone, name):
     assert layer.remove_folder(repo, name, config=config) is None
     assert git(repo, "git", "worktree", "list", "--porcelain") == before
     assert zone.is_dir() and request.is_dir()
+
+
+@pytest.mark.parametrize("floor, expected", [
+    ("9000000000000000", ['"outcome":"refused"', "under the floor"]),
+], ids=["floor-refusal"])
+def test_mr_failure_message_carries_answer(mr_folders, floor, expected):
+    _, repo, _, _, mr = mr_folders
+    mr(repo, "init", "--origin", "main", "--integration", "integration", "--remote", "origin",
+       "--zone", "a=a", "--floor-bytes", floor, "--replace", "--actor", "codeteam-land")
+    with pytest.raises(subprocess.CalledProcessError) as error:
+        mr(repo, "folder", "zone", "a", str(repo.parent / "zone"), "--actor", "codeteam-land")
+    for text in expected:
+        assert text in str(error.value)
