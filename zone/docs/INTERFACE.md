@@ -1449,7 +1449,7 @@ once the runner marks it running: it execs `bin/buildq/slot/run_tool.py`, which 
 | `env` {str: str} | run: the submitter's whole environment while the job is queued or running, adopted and fallback jobs included, so a job can be re-run exactly (Bob, Q-18); `{}` once it settles (done or broken, a cancel included), and the runner empties every settled record already in Q when it starts (D560); slot: `{}`. The deck never shows it (S-16) |
 | `team` str or null | the first `team-<x>` folder in `worktree`. The runner takes a job's team from this field when it is a non-empty string, else from that folder; a job with neither has no team |
 | `session` str or null | `CODETEAM_SESSION`; empty is null |
-| `submitted`, `started`, `finished` | `started` and `finished` are null until they happen |
+| `submitted`, `started`, `finished` | `started` and `finished` are null until they happen; a run job's `started` is stamped again just after its process is spawned |
 | `pid` int or null | run: the `zone-tool test` child (null from marking to spawn; zone-tool fallback: the submitter's pid from the claim, then the detached child's once it starts); slot: the waiting `codeteam-slot` process, which execs `bin/buildq/slot/run_tool.py` and keeps the pid; `run_tool.py` runs the tool as its child (a gated xcodebuild under its watch); zone-tool's `job wait` and `job submit --wait` read it: a running job whose pid is null (buildq's mark before the spawn) is live to them while a runner serves the queue, and one whose pid names no live process, or a zombie, is gone (see `job wait`) |
 | `state` | `"queued"`, `"running"`, `"done"`, `"broken"` |
 | `record` str or null | run: the record path; null for a ccjin team's run job (ccjin's receipts are the record); slot: null |
@@ -1473,7 +1473,7 @@ once the runner marks it running: it execs `bin/buildq/slot/run_tool.py`, which 
 States. A submitter writes `queued`. The runner marks `running` (a run job gets its `pid` a moment later), then `done`
 or `broken`. A submitter or `codeteam-slot` that cannot get a runner marks its own job `running` with `fallback: true`
 only while it is still `queued` (a compare-and-swap under `Q/.lock`), runs the work itself (zone-tool: in a detached child in its own session, which marks `done` itself even if the submitter is killed; the submitter settles a child killed before it settles with exit minus the signal number and its `killed by SIG<NAME>` reason; codeteam-slot: in its own process, through `run_tool.py`, which marks `done` with the tool's exit), and marks `done` at the end. The zone-tool child's environment is the client's plus `CODETEAM_BUILDQ_TICKET`; the zone and share folders go on its `sys.path`, not `PYTHONPATH`, and `run_here` adds `bin` (for `buildq.exit_fields`) last.
-`broken` means the job cannot finish: pid null while running (reason `the runner stopped before it started this job`); on a ccjin team (the record rule below does not apply: its run job has no record), a run job whose exit is anything but 0 or 1, or a signal (reason `ccjin gave no pass or fail verdict (exit 2: a check-file or lane problem; 5: refused before any run)` as the runner settles it, `ccjin gave no pass or fail verdict` as the fallback's `settle_ccjin` does; 0 settles it done PASS and 1 done FAIL, by `settle_ccjin` too); a run job, one the runner started or one it adopted after a
+`broken` means the job cannot finish: pid null while running and no child of the runner's (reason `the runner stopped before it started this job`); a queued job whose write gave up waiting for `Q/.lock` (reason naming `Q/.lock`); a queued job whose own work raised in 3 decisions running (the error in its reason); a running slot job in either case, once its process is gone; a running run job in either case whose process is over and which no fresh record settles (for ccjin: no exit 0 or 1), with the reason naming `Q/.lock`, or the error; on a ccjin team (the record rule below does not apply: its run job has no record), a run job whose exit is anything but 0 or 1, or a signal (reason `ccjin gave no pass or fail verdict (an exit other than 0 or 1, zone-tool's no-check code among them, a kill by signal, or a job the runner adopted after a restart)` as the runner settles it, `ccjin gave no pass or fail verdict` as the fallback's `settle_ccjin` does; 0 settles it done PASS and 1 done FAIL, by `settle_ccjin` too); a run job, one the runner started or one it adopted after a
 restart, whose process is gone without a fresh record (the record's mtime not newer than `record_mtime`; reason
 `process gone without a fresh record`), whatever the exit code; a run job stopped by the hang backstop whose process is gone (with its `hung:` reason);
 a queued slot job whose submitter is gone; or a start that failed. The one exception to the record rule is a job `zone-test`
@@ -1584,7 +1584,7 @@ decision is seen at the next (one tick later).
   left unchanged, and no check runs. A stale jj folder (`stale_folder`, under `zone-tool test` above) exits 5 the same
   way, before the widen and before any record answers: REFUSED on stdout and nothing queued. Next, a request folder's non-unit-group run of a folder or the lane's whole set (`whole_set_refused`, under `zone-tool test` above; target `--scope DIR`, else the lane's zone) exits 5 the same way: REFUSED on stderr, nothing widened, queued, locked or recorded. `--wait S` then waits like `job wait`: exit 0 when the test
   passed, 1 when it ran and did not (never 3 or
-  4), 4 still waiting (last line `WAITING: zone-tool job wait <ticket>`), 3 broken, except that on a ccjin team a job settled broken with exit 8 (no check at its level) exits 8, which land records as skipped; `--wait 0` waits with no limit. A running job whose process is gone is answered as `job wait` says below (a zombie counts as gone), whatever the deadline: broken exits 3, and a fresh record makes it done, so the submit exits 0, or 1 for a FAIL record; zone-tool never writes the job file. When the runner cannot start while the job is queued, a `--wait S` wait goes on restarting it until its deadline, and `--wait 0` runs the test here (the fallback below).
+  4), 4 still waiting (last line `WAITING: zone-tool job wait <ticket>`), 3 broken, except that on a ccjin team a job settled broken with exit 8 (no check at its level) exits 8; `--wait 0` waits with no limit. On a ccjin team, when `zone-tool job submit` exits 8 (NO_CHECKS: the run selects no check at its level), it prints `zone-test: SKIPPED (no check at this level)` as its last line, on its own line. Through `make zone-test-one`, make reports Error 8 and exits 2, and this line is how a caller that sees only make's exit tells no check from a failure. No other exit prints it, and neither does an exit 8 on a team that is not ccjin. The text is a contract with land, never reworded. Land's `step_outcome` records a step whose command exits 8 as `SKIPPED` and does not read this line. A running job whose process is gone is answered as `job wait` says below (a zombie counts as gone), whatever the deadline: broken exits 3, and a fresh record makes it done, so the submit exits 0, or 1 for a FAIL record; zone-tool never writes the job file. When the runner cannot start while the job is queued, a `--wait S` wait goes on restarting it until its deadline, and `--wait 0` runs the test here (the fallback below).
   Inside a running job (`CODETEAM_BUILDQ_TICKET` set, also a zone-tool fallback run's child, which has it set to its ticket) it runs `zone-tool test` in-process, with no job file. Otherwise
   a request folder is first widened (`widen_once`, `zone/zone_tool/widen_once.py`): a jj folder only when `codeteam_jj.widen_needed`
   says so (no widen record yet, its own files changed since the last widen, or either cannot be read; a jj folder with no land
@@ -1609,9 +1609,9 @@ decision is seen at the next (one tick later).
   at once when the runner is hung (it holds its lock and has not beaten within `CODETEAM_BUILDQ_STALE`) and the job is not a fallback, else after
   `CODETEAM_BUILDQ_GONE_GRACE` seconds gone. A null pid is never answered while a runner serves the queue and beats. The job file is not written.
   A fresh record (newer than `record_mtime`) makes a job with a pid done (exit 0, as a done job prints) unless it is stopped or a ccjin job. Otherwise the line is
-  `BROKEN: <reason> (exit unknown, the job's process is gone and zone-tool could not collect its exit)`, where `<reason>` is the one the runner settles that job with
+  `BROKEN: <reason> (exit unknown, the runner adopted the job after a restart and could not collect its exit)`, where `<reason>` is the one the runner settles that job with
   (the list under States, above): `the runner stopped before it started this job` for a null pid; the job's own `hung:` reason for a stopped job;
-  `ccjin gave no pass or fail verdict (exit 2: a check-file or lane problem; 5: refused before any run)` for a ccjin job; else `process gone without a fresh record`.
+  `ccjin gave no pass or fail verdict (an exit other than 0 or 1, zone-tool's no-check code among them, a kill by signal, or a job the runner adopted after a restart)` for a ccjin job; else `process gone without a fresh record`.
   2 no such ticket. A wait that finds the
   runner dead starts it again; on a stale beat it prints `WAITING: the runner is not responding (last beat N s ago)` and
   exits 4. It never runs the test.
@@ -1623,7 +1623,7 @@ decision is seen at the next (one tick later).
 `--wait $(ZONE_JOB_WAIT)`. `ZONE_JOB_WAIT` is `auto` by default: the session's own shell limit minus a minute (1740 s
 where `BASH_DEFAULT_TIMEOUT_MS` is 1800000, never under 30 s), else 100 s for Claude Code's default 120 s limit. A job
 still waiting then makes make fail with zone-tool's exit 4 (make reports "Error 4") and print
-`WAITING: zone-tool job wait <ticket>`; `ZONE_JOB_WAIT=0` waits until the job is done (gates and scripts).
+`WAITING: zone-tool job wait <ticket>`; `ZONE_JOB_WAIT=0` waits until the job is done (gates and scripts). When zone-tool returns its no-check code on a ccjin team, `make zone-test-one` ends zone-tool's output with the line `zone-test: SKIPPED (no check at this level)` (printed by `zone-tool job submit`, not by zone.mk; see `job submit` above) and keeps zone-tool's exit, so make reports Error 8 and exits 2.
 `make zone-test-one` passes its DIR as `--scope`, so a DIR `placeholder_only` accepts records NO TESTS without running
 the repo's `test-one` (`zone-tool test`'s `--scope`, above). A DIR of more than one word is refused, exit 2, nothing
 submitted. `zone-tool test-one` refuses a DIR holding a comma that is not an existing path the same way: exit 2, one stderr line naming each part to run on its own, nothing run; under `zone-tool test` that exit records FAIL. Next, a request folder's non-unit-group run of a folder or the lane's whole set (`whole_set_refused`, under `zone-tool test` above; target DIR, a file allowed) is refused: REFUSED on stderr, exit 5, nothing run.
@@ -1735,6 +1735,7 @@ every zone target, `DIR` values containing whitespace or `;` are not supported.
 `CODETEAM_BUILDQ_IDLE_EXIT` (seconds of an empty queue before the runner exits, 0 = never);
 `CODETEAM_BUILDQ_LOAD_FILE` (a file whose second whitespace-separated word is the swap fraction, read instead of the machine; the first word is ignored; a missing second word gives 0.0, and an unreadable file or invalid fraction falls back to the machine);
 `CODETEAM_BUILDQ_START_WAIT` (seconds a client waits for a runner it started, 10; `zone-tool job submit --wait` and `job wait --max` stop at their limit if sooner); `CODETEAM_BUILDQ_STALE` (60);
+`CODETEAM_BUILDQ_LOCK_WAIT` (seconds a runner write waits for `Q/.lock` before it gives up; 30 by default; 0 or less gives up at once; a value above `threading.TIMEOUT_MAX` is clamped to it; a value that is not a finite number gives 30);
 `CODETEAM_BUILDQ_GONE_GRACE` (seconds zone-tool's `job wait` and `job submit --wait` watch a running job's gone process before answering it, 10; the answer is at once, not after this, when the runner is hung and the job is not a fallback);
 `CODETEAM_BUILDQ_LAUNCH` (launchctl substitute for any queue; zone-tool reads a leading `~` as HOME; with no installed job serving the queue, it is run with `kickstart` and no target); `CODETEAM_BUILDQ` (runner used only by the test fake,
 default `<repo>/bin/codeteam-buildq`); `CODETEAM_JOBS_PER_SLOT` (compiler jobs per build, 4);
@@ -2306,11 +2307,11 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
   ccjin runs ccjin's steps and `land-verdict` commits G7's receipts. That read, rework and save hold the landing lock; any other team
   runs the saved steps and writes nothing. A step's `make zone-test-one` submits to the build queue, so
   the queue, not `g7-run`, decides how many builds run together. The steps run with no landing lock held: they run for tens of
-  minutes, and `land-verdict` takes the lock itself. Each step is printed as it ends: a step that passed with its usual
-  lines; any other step with its outcome line, then every line of its output prefixed `  | `, because the
+  minutes, and `land-verdict` takes the lock itself. Each step is printed as it ends: a step that passed or was skipped (outcome `SKIPPED`: its command exited 8, zone-tool's no check to run) with its outcome line alone;
+  a failed step (any outcome but `PASS` and `SKIPPED`) with its outcome line, then every line of its output prefixed `  | `, because the
   `<path>:<line>` findings of a check step that `land-verdict fail --failure` needs can sit before the last 30 lines
-  `step_lines` keeps. The last line is `g7-run: <p> of <n> steps passed`. Exit 0 when every step passed, 3 when one
-  did not. With no record it refuses (`g7-run: no landing waits for a verdict`); with a record that has no steps it
+  `step_lines` keeps. The last line is `g7-run: <p> of <n> steps passed` (`<p>` counts `PASS` steps only: a skipped step proves nothing). Exit 0 when no step failed (a skipped step does not fail), 3 when one
+  did; the names of the failed steps are saved on the waiting record as `"g7_failed"`. With no record it refuses (`g7-run: no landing waits for a verdict`); with a record that has no steps it
   prints `g7-run: no G7 steps wait` and exits 0. The printed G7 path (`land-change`'s lines above) is unchanged, except that on a ccjin team g7-run's steps are the ones worked out at run time.
 - **The G7 slow flag (S-37 (a)).** `codeteam-land <m> land-verdict`, on a pass or a fail, first runs
   `bin/land_v55/g7_slow_tests.py` `g7_slow_tests(team, folder, rec)`. It reads the integration folder's
@@ -2588,12 +2589,12 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
     when the request has own commits and all are already on the zone, and otherwise it becomes the zone commit. A record with none reads `base` in its place until a `join` records it.
   - **`join WO`** for such a folder (`bin/land_v55/cmd_join.py`, `bin/land_v55/set_join.py` `set_join`, under the
     zone's ZIT lock; under history "mr" `set_join` exits 2 before any jj call) moves the zone bookmark only on the join that follows G1 on the request merged with each partner's
-    side (the last commit of the partner's open set-member request folder, else the partner zone's newest commit), when the folder is already on that merge with nothing new. It first rebases each fix made on a partner
-    merge onto its parents without the partner commits. When the request's first commit is not on the zone's current
+    side (the last commit of the partner's open set-member request folder, else the partner zone's newest commit), when the folder is already on that merge with nothing new. It first abandons each empty request commit with a partner commit among its parents, then rebases each commit made on a partner
+    merge (a fix, or ccjin's receipts) onto its parents without the partner commits, the first commit only when it holds nothing outside `validation/jin/`. When the request's first commit is not on the zone's current
     commit, shared's join rebases the request from that commit onto the zone with `jj rebase -s`, so the partners'
     commits stay out. A conflicted commit of the request on the zone, left by this join or an earlier one: exit 2, the
-    zone does not move, and it prints `conflicted WO: resolve, test, join again`. After a rebase here or in shared's
-    join that leaves no conflict, or when the folder is not on a merge of the request's last commit with each partner's
+    zone does not move, and it prints `conflicted WO: resolve, test, join again`. After a rebase here of a fix that changes a path outside `validation/jin/`, or in shared's
+    join, that leaves no conflict, or when the folder is not on a merge of the request's last commit with each partner's
     side (a partner side that moved since counts as not, and so does a partner side that differs from the one G1 last ran with in a path of the zone's scope, even when the folder's parents already name it), the folder goes on that merge, the zone
     bookmark stays, and it exits 3 printing `moved WO: run G1 on the merge with <partner's folder or zone/<P>> ..., then join again`. That merge is
     judged by its set of distinct parent commits, so partner sides on one commit count once. Every
@@ -2672,27 +2673,25 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
   Not covered (D495): a lane's own `test` command, a product Makefile's own test-one, a tier's own configured suite.
 - **ccjin teams at G4 and the landing (SPEC-tatertot-stage5 2, 5.1, 5.4).** For a team whose `[land] root_files` hold
   `jin.toml`:
-  - **G4** (`codeteam-land <m> zit <zone>`) runs `ccjin run --level zone <zone path>` in the zone folder; a lane whose manifest entry has `jin_checks`, whatever its path, runs `ccjin run` with its `jin_checks.zone` ids instead. After the
+  - **G4** (`codeteam-land <m> zit <zone>`) (`ccjin_zit`) runs `ccjin run <id>...` in the zone folder, with the team's integration environment, naming the zone's own zone-level checks by id: a lane whose manifest entry has `jin_checks`, whatever its path, runs its `jin_checks.zone` ids; a folder zone runs the zone-level checks of the `jin.toml` files at or under its own folder (`own_check_ids`: in the order of their folder-relative paths, file order within each; dot-directories and the folders of the zones nested in it are not walked). A zone at `.` is a folder zone only when it has no lane record and every lane has its own folder (a glob, or a path other than `.`); any other zone at `.` is named by ids (`own_checks_scope`). After the
     pass, under the ZIT lock, it captures the receipts file set under `validation/jin/` (new, changed and removed
     files, untracked ones included; never from `git diff`), puts the folder on `jj new <zone>`, replays the set,
     commits `validation/jin` alone as `receipts: G4` and moves the zone bookmark to `@-`. Any other difference is
     listed by path in the G4 record; it never refuses. A G4 row (zone, tested commit, ccjin exit, receipts commit,
     paths left out) goes in landed.log, on a fail too (receipts null). G4 passes only on ccjin exit 0: exit 2, exit 4 and any other exit fail
-    (exit 3). When the zone's level has no check id, G4 prints `zit <zone>: no zone tests`, passes and never calls
-    `ccjin run`. For a folder zone without `jin_checks` that is read from `ccjin status --level zone <path> --json`: an empty checks list
-    and no problems. A status answer with no checks list or an `error` is could-not-start; one that lists a problem runs `ccjin run`, which exits 2 and fails. Could-not-start
-    (a folder lacking a root file the repo has or the lane's `jin.toml` the repo has, ccjin not found, or such a status answer) prints one
-    `could not start` line each and fails with result 127 (exit 3). Under history `mr` zit is refused (exit 5)
+    (exit 3). When the zone has no zone-level check id, G4 prints `zit <zone>: no zone tests`, passes and never calls
+    `ccjin run` (no `ccjin status` is asked). Could-not-start
+    (a folder lacking a root file the repo has or the lane's `jin.toml` the repo has, a check file that cannot be read or parsed, or ccjin not found) prints one
+    `could not start` line each and fails with result 127 (exit 3). A run that exits neither 0 nor 1 also prints a `could not start` line naming the exit and fails with that exit code (exit 3). Under history `mr` zit is refused (exit 5)
     before any jj call.
   - G6 to G9 are built below; the records gain `g6`, `g8`, `g7_no_checks` and `g7_receipts`, and G7 commits `receipts: G7` with the held G9 set.
   - **G6** records `ccjin proven <squash> --json` per check: kind, level, verdict and receipt id.
   - **G7** runs one step chosen by cover, whatever form the lanes take: with `ccjin --version` 0.4.0 or later, `ccjin run --level integration <the batch's changed files that exist in the integration folder>`; otherwise `ccjin run --level integration .`. When `ccjin status --level integration <the same selectors> --json` lists no check and no problem, nothing runs, `G7: no integration check covers this batch, nothing runs` is printed, and `g7_no_checks` lists the reached zones (else `[]`; written only when the landing reaches paths). A status answer that cannot be read keeps the step, which then fails. It then makes one receipts-only commit
     on integration before G8, taking any waiting G9 file set with it.
   - **G8** records `ccjin proven <integration> --json` check by check, and publishes whatever it says.
-  - **G9** runs `ccjin run --level validation` plus every check `ccjin proven` calls unproven or disputed, and holds its
-    receipts file set outside the integration folder for the next G7 commit.
+  - **G9** (`ccjin_validate`) on a local tier runs in the tier's clone at the commit `ccjin run --level integration`, then `ccjin run --level validation` (`ccjin_validation_runs`), each path-less, with its own level's `CODETEAM_TEST_GROUP`, and only when `ccjin status --level <level> --json` lists a check or a problem (else that level is recorded as `no checks`, which is not a failure); both levels' status is asked before anything runs. Any run that exits other than 0 makes the result `fail`; a status answer that cannot be read, or ccjin not found, makes it `error` and nothing is held. It holds the run's receipts file set outside the integration folder for the next G7 commit. On a remote tier it runs the tier's own suite and keeps no receipts and no `ccjin` runs.
   - `codeteam-land finding` takes `--receipt ID` or `none`, and the row's `receipt` field exists only on a ccjin team; the findings count counts each kind.
-  - At G7 and G9, a level with no check at or under the zone path (ccjin exits 2, nothing selected) runs nothing; the
+  - At G7 and G9, a level whose `ccjin status` lists no check and no problem runs nothing; the
     record says so, and it is never a failure.
   - The `.test-record` and `zone-test-commits.jsonl` writes, the `untrack_test_records` exception and the
     `uncommitted(except_records)` exception do not apply. Every other team works as above.

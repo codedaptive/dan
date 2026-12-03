@@ -17,3 +17,21 @@ def test_submit_exit(tmp_path, code, state, job_exit, ccjin, expected):
     manifest.write_text('[land]\nroot_files = ["jin.toml"]\n')
     environ = {"CODETEAM_MANIFEST": str(manifest)} if ccjin else {}
     assert submit_exit(code, {"ticket": "T", "state": state, "exit": job_exit}, environ) == expected
+
+
+@pytest.mark.parametrize("rc,ccjin,expected_rc,stdout", [
+    (8, True, 8, "zone-test: SKIPPED (no check at this level)\n"),
+    (8, False, 8, ""),
+    (0, True, 0, ""),
+    (1, True, 1, ""),
+    (2, True, 2, ""),
+    (3, True, 3, ""),
+])
+def test_skipped_line(tmp_path, capsys, rc, ccjin, expected_rc, stdout):
+    from zone_tool.skipped_line import skipped_line
+
+    manifest = tmp_path / "team.toml"
+    manifest.write_text('[land]\nroot_files = ["jin.toml"]\n')
+    environ = {"CODETEAM_MANIFEST": str(manifest)} if ccjin else {}
+    assert skipped_line(rc, environ) == expected_rc
+    assert capsys.readouterr().out == stdout

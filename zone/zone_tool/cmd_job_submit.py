@@ -21,6 +21,7 @@ from zone_tool.read_jobs import read_jobs
 from zone_tool.record_hit import record_hit
 from zone_tool.record_path import record_path
 from zone_tool.run_fallback import run_fallback
+from zone_tool.skipped_line import skipped_line
 from zone_tool.snapshot import snapshot
 from zone_tool.stale_folder import stale_folder
 from zone_tool.submit_exit import submit_exit
@@ -54,16 +55,18 @@ def cmd_job_submit(args):
     like `job wait` (0: no limit; auto: wait_seconds) and exits 0 when the test passed, 1 when it ran and did
     not, 4 still waiting, 3 broken (also when the job's process is gone and the queue still shows it running, unless
     a fresh record answers a job with a pid: answer_gone_job gives 0, or 1 for a FAIL record, by submit_exit),
-    except that on a ccjin team a job that settled broken with exit 8 (no check to run) exits 8, so the landing
-    tool's zone-test steps record the step as skipped (submit_exit). A run in place (a fallback run, or the
-    ccjin_all_proven answer below) returns the test's own exit, which on a ccjin team can also be 2 (no verdict) or
-    8 (no check to run). When the runner stops beating while the job is queued, or cannot start at the submit or in
-    a wait with no limit (--wait 0; with a deadline the wait goes on restarting it), the test runs without the runner
-    (run_fallback: in a detached child that finishes and settles the job even if this client is killed; in this
-    client when no child can start), once no live job it sees holds its worktree and port: with --wait it waits for
-    that job until the call's one deadline, --wait seconds after the submit (starting the runner and waiting on it
-    count against it; a claimed job still runs to completion), without --wait a QUEUED line and the ticket are
-    printed and the job stays queued.
+    except that on a ccjin team a job that settled broken with exit 8 (no check to run) exits 8 (submit_exit): a
+    caller reading this exit, such as the landing tool's step_outcome, records the step skipped. A run in place
+    (a fallback run, or the ccjin_all_proven answer below) returns the test's own exit, which on a ccjin team can
+    also be 2 (no verdict) or 8 (no check to run). Whenever it exits 8 on a ccjin team, by any of these paths,
+    zone-tool itself prints `zone-test: SKIPPED (no check at this level)` as its last line (skipped_line), for a
+    caller of `make zone-test-one`, where make exits 2. When the runner stops beating while the job is queued, or cannot
+    start at the submit or in a wait with no limit (--wait 0; with a deadline the wait goes on restarting it), the
+    test runs without the runner (run_fallback: in a detached child that finishes and settles the job even if this
+    client is killed; in this client when no child can start), once no live job it sees holds its worktree and port:
+    with --wait it waits for that job until the call's one deadline, --wait seconds after the submit (starting the
+    runner and waiting on it count against it; a claimed job still runs to completion), without --wait a QUEUED line
+    and the ticket are printed and the job stays queued.
     A record that answers --cached or --single is printed as `zone-tool test` prints it, with no job. On a ccjin team
     (jin_team) no record answers: when ccjin proves every check the run selects (ccjin_all_proven), `zone-tool test`
     runs here, answered from receipts, with no job and no guard; otherwise the guards (guard_run) and the queue go on
@@ -82,6 +85,11 @@ def cmd_job_submit(args):
     Exits 5 (REFUSED) on any guard refusal but one: a type-check that could not run (CouldNotRunRefusal) exits 7
     (COULD_NOT_RUN). A damaged or unreadable guard file is a refusal that exits 5: it names the file
     and leaves it unchanged; when the file is found damaged at submit, no check runs."""
+    return skipped_line(_submit(args), os.environ)
+
+
+def _submit(args):
+    """cmd_job_submit's exit, before skipped_line."""
     o = parse_submit(args)
     deadline = time.time() + o["wait"] if o["wait"] else None
     test_args = [*o["flags"], "--", *o["cmd"]]

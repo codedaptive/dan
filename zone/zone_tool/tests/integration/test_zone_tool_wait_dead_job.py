@@ -117,11 +117,12 @@ def test_waiting_cli_reports_dead_job(cli_repo, root, tmp_path, verb, death, run
                 elif record_case == "stopped":
                     reason = "hung: no output for 900 s, 0.0 CPU s (threshold 900 s)"
                 elif record_case == "ccjin":
-                    reason = ("ccjin gave no pass or fail verdict (exit 2: a check-file or lane problem; 5: refused "
-                              "before any run)")
+                    reason = ("ccjin gave no pass or fail verdict (an exit other than 0 or 1, zone-tool's no-check "
+                              "code among them, a kill by signal, or a job the runner adopted after a restart)")
                 else:
                     reason = "process gone without a fresh record"
-                assert any(line.startswith(f"BROKEN: {reason} (exit unknown, ") for line in lines), stdout
+                adopted = "the runner adopted the job after a restart and could not collect its exit"
+                assert lines.count(f"BROKEN: {reason} (exit unknown, {adopted})") == 1, stdout
         finally:
             if process is not None and process.poll() is None:
                 process.kill()
