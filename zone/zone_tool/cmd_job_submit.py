@@ -67,7 +67,8 @@ def cmd_job_submit(args):
     A record that answers --cached or --single is printed as `zone-tool test` prints it, with no job. On a ccjin team
     (jin_team) no record answers: when ccjin proves every check the run selects (ccjin_all_proven), `zone-tool test`
     runs here, answered from receipts, with no job and no guard; otherwise the guards (guard_run) and the queue go on
-    as below.
+    as below. ccjin_all_proven's status is bounded (CODETEAM_CCJIN_STATUS_WAIT): a status that does not answer in time
+    is not proven, so the job is queued.
     Inside a running job (CODETEAM_BUILDQ_TICKET, also set for a fallback run's test) the test just runs here.
     Otherwise a stale jj folder (stale_folder) prints its refusal and exits 5 (REFUSED) first: nothing is widened,
     no record answers and nothing is queued, with or without --cached, --single and --wait (under the team's
