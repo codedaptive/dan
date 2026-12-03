@@ -4,7 +4,7 @@ drop_zone_copy and land_v55's withdraw. codeteam_jj's current_commit (for fix_fo
 
 Divergent names a copy safe to drop only when there are exactly two copies, exactly one of them in origin
 (published), and the approval points at that published commit; the other copy is then the zone's copy, to drop with
-codeteam-land's drop_zone_copy once its interdiff against the published copy is empty. With no approval, or in
+`codeteam-land <manifest> drop-zone-copy <zone> <change id>` once its interdiff against the published copy is empty. With no approval, or in
 every other case, it names none and its message says to abandon neither copy and wait for the squash to publish."""
 
 host: object  # a live view of share/codeteam_jj.py's namespace, set before this file runs by codeteam_jj_load_with_host on codeteam_jj's behalf
@@ -25,8 +25,8 @@ class Divergent(host.JjError):
         else:
             published = ", ".join(commit for commit in self.commits if commit != safe)
             hint = (f"{published} is published and {safe} is the zone's copy, safe to drop once "
-                    f"`jj interdiff --name-only --from {published} --to {safe}` is empty: drop it with codeteam-land's "
-                    f"drop_zone_copy, which moves the zone bookmark and the work above it onto {published} first, "
+                    f"`jj interdiff --name-only --from {published} --to {safe}` is empty: drop it with "
+                    f"`codeteam-land <manifest> drop-zone-copy <zone> {change_id}`, which moves the zone bookmark and the work above it onto {published} first, "
                     f"then run {retry} again")
         super().__init__(f"change {change_id} is divergent: commits {', '.join(self.commits)}; nothing moved: {hint}")
 

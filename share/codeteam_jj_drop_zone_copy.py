@@ -18,7 +18,7 @@ def drop_zone_copy(repo, origin, zone_folder, zone, squash_id, *, config, run=No
     copy or its descendants. After the writes it raises JjError if the zone bookmark no longer resolves to one commit
     (`jj op revert` undoes the drop).
 
-    It takes no lock: its caller holds the zone's ZIT lock. Land is to call it; nothing in the tree calls it yet.
+    It takes no lock: its caller holds the zone's ZIT lock. Land's `codeteam-land drop-zone-copy` verb calls it.
     It is jj-only: under history "mr" it raises JjError, since mr keeps a squash as a ref and has no divergent change
     to drop."""
     if not origin:

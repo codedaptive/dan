@@ -58,7 +58,8 @@ def test_squash_place(load_share, output, retry, approved, expected):
         assert isinstance(error, _JjError)
         assert (error.change_id, error.commits, error.retry, error.safe) == (
             "nxrrlxty", expected.commits, retry, expected.safe)
-        said = (f"{expected.safe} is the zone's copy", "drop_zone_copy") if expected.safe else ("wait",)
+        verb = "codeteam-land <manifest> drop-zone-copy <zone> nxrrlxty"
+        said = (f"{expected.safe} is the zone's copy", verb) if expected.safe else ("wait",)
         assert all(token in str(error) for token in ("nxrrlxty", *expected.commits, *said, f"run {retry} again"))
-        assert expected.safe or "drop_zone_copy" not in str(error)
+        assert expected.safe or "drop-zone-copy" not in str(error)
         assert "jj abandon" not in str(error)

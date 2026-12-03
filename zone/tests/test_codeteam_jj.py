@@ -619,7 +619,9 @@ def test_would_merge_never_moves_a_bookmark(jj, tmp_path, created, status, token
     with pytest.raises(jj.JjError) as caught:
         jj.would_merge(tmp_path, "integration", "squash", "land", **opts(tmp_path, fake))
     assert all(token in str(caught.value) for token in tokens)
-    assert fake.events == steps(tmp_path, None, ("--version",), MERGE_NEW, *calls)
+    visible = ("log", "--ignore-working-copy", "--no-graph", "-r", "present(squash)",
+               "-T", 'commit_id ++ " " ++ hidden ++ " " ++ change_id ++ "\\n"')
+    assert fake.events == steps(tmp_path, None, ("--version",), visible, MERGE_NEW, *calls)
     assert all("bookmark" not in event[1][3:] for event in fake.events)
 
 

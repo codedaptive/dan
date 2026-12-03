@@ -6,10 +6,11 @@ host: object  # a live view of share/codeteam_jj.py's namespace, set before this
 def would_merge(cwd, integration, squash, message, *, config, run=None) -> host.MergeCheck:
     """Report whether the squash merges onto integration and, if not, its conflicted paths; moves no bookmark or branch.
 
-    With jj, a throwaway merge commit with the message is made and abandoned. Under history "mr", `mr would-merge
-    <squash>` in cwd answers against the integration branch mr is configured with (squash is a full commit ID or a
-    change ID); integration and message are not used, its `conflict` refusal gives the conflicted files, and any other
-    refusal raises JjError."""
+    With jj, a throwaway merge commit with the message is made and abandoned. A squash given as a hidden commit ID
+    (one since rewritten or abandoned) raises JjError from visible_commits, which checks the jj version, before any
+    write, since `jj new` would make it visible again. Under history "mr", `mr would-merge <squash>` in cwd answers against the integration branch mr is
+    configured with (squash is a full commit ID or a change ID); integration and message are not used, its `conflict`
+    refusal gives the conflicted files, and any other refusal raises JjError."""
     if not integration:
         raise ValueError("an integration revision is required")
     if not squash:
@@ -18,7 +19,7 @@ def would_merge(cwd, integration, squash, message, *, config, run=None) -> host.
         raise ValueError("a merge message is required")
     if host.history() == "mr":
         return _mr_would_merge(cwd, squash, config, run)
-    host.require_version(cwd, config=config, run=run)
+    host.visible_commits(cwd, [squash], config=config, run=run)
     merge = host._created(host._jj(["new", integration, squash, "--no-edit", "-m", message], cwd, config, run))
     try:
         word = host._log(cwd, merge, 'if(conflict, "conflicted", "clean") ++ "\\n"', config, run).strip()
