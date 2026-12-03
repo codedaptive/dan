@@ -70,8 +70,8 @@ def _move_zone(repo, folder, origin, zone, approved, closed, config, run):
     squash_id = host._recorded(host._zone_file(repo, host.SQUASH_PREFIX, zone))
     if squash_id:
         # A divergent squash raises Divergent here, before the rebase below rewrites anything; read after the move
-        # it would fail with the zone already moved.
-        host._divergent._read_place(folder, squash_id, origin, config, run)
+        # it would fail with the zone already moved. The approval decides which copy, if any, its hint names to drop.
+        host._divergent._read_place(folder, squash_id, origin, config, run, approved=approved)
     work = f"{origin}..({zone} | @)"
     # A request folder's working copy on this work would be moved under its agent by rebase -s (jj-land-publish-hand1.log:336-361),
     # which §9.4 forbids. A named clean workspace's working copy is left out: it holds nothing the zone lacks, and the

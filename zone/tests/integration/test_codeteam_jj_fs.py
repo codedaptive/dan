@@ -263,8 +263,8 @@ def test_move_zones_fails_divergent_squash_before_rebase_and_moves_the_rest(jj, 
     failure = result["zone/a"]
     assert failure.status == "failed"
     assert (failure.conflicts, failure.squash, failure.squash_commit) == ({}, None, None)
-    assert all(token in failure.error for token in
-               ("zvkzwmto", "1111aaaa", "2222bbbb", "jj abandon <commit>", "run squash again"))
+    assert all(token in failure.error for token in ("zvkzwmto", "1111aaaa", "2222bbbb", "wait", "run squash again"))
+    assert "jj abandon" not in failure.error
     assert result["zone/b"] == jj.ZoneMove("moved", {}, None, None, None)
     assert set(result) == {"zone/a", "zone/b"}
     work = f"{origin}..(zone/b | @)"

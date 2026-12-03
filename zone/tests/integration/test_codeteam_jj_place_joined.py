@@ -107,7 +107,8 @@ def test_rework_placement(repo, output, folders, case):
     if case == "divergent":
         assert isinstance(error, jj.Divergent)
         assert error.commits == (COMMIT_B, COMMIT_A)
-        assert all(token in str(error) for token in ("nxrrlxty", COMMIT_B, COMMIT_A, "jj abandon <commit>", "squash"))
+        assert all(token in str(error) for token in ("nxrrlxty", COMMIT_B, COMMIT_A, "wait", "run squash again"))
+        assert "jj abandon" not in str(error)
     elif case == "behind":
         assert all(part in str(error) for part in ("zone/a", "nxrrlxty", COMMIT_A, "main", "nothing moved", "codeteam-land", "run squash again"))
     elif case == "open":
@@ -197,7 +198,8 @@ def test_withdraw_refuses_divergent_squash_before_writes_or_keep(withdraw):
     assert caught.value.change_id == "ID"
     assert caught.value.commits == ("COMMIT1", "COMMIT2")
     assert all(token in str(caught.value) for token in
-               ("ID", "COMMIT1", "COMMIT2", "jj abandon <commit>", "run squash-withdraw again"))
+               ("ID", "COMMIT1", "COMMIT2", "wait", "run squash-withdraw again"))
+    assert "jj abandon" not in str(caught.value)
     assert kept == []
     assert withdraw.calls == [("--version",), PLACE]
     assert withdraw.files[RECORD] == "ID\n"
