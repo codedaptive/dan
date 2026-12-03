@@ -1,7 +1,7 @@
 from .start_is_newer import start_is_newer
 
-START_FIELDS = ("sid", "starting_at", "awaiting_turn", "alerted", "wake_requested", "first_turn_seen",
-                "last_mid", "last_mids", "startup_mids", "start_completion", "start_term",
+START_FIELDS = ("sid", "earlier_sids", "starting_at", "awaiting_turn", "alerted", "wake_requested",
+                "first_turn_seen", "last_mid", "last_mids", "startup_mids", "start_completion", "start_term",
                 "agents_checked", "agents_resumed", "agents_resume", "agents_missing")
 
 

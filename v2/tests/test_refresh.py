@@ -25,6 +25,7 @@ class Store:
 
     def add(self, channel, sender, kind, recipient, target, body, ride=False):
         self.added.append((target, kind, body))
+        return len(self.added)
 
     def pending(self, k, held=False):
         return self.held.get(k, [])

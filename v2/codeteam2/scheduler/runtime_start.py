@@ -2,6 +2,7 @@
 # ts is read on the package at call time, so one patch of codeteam2.scheduler.ts sets the clock for
 # every caller and for up_start (integration/test_loop.py, test_cmd_up_stagger.py).
 from .. import scheduler as _pkg
+from ..helpers.earlier_sids import earlier_sids
 from ..herdr import HerdrError
 from ..store import RUNTIME
 from ..team import Session
@@ -53,7 +54,11 @@ def start(self, s: Session, st, resume=False) -> bool:
         resume_sid = st.get(s.key, {}).get("sid") if resume and not seat else None
         script, sid = self.team.write_launch_script(
             s, resume_sid=resume_sid, mail=self.message_text(s, mail) if mail else None, **first)
-        rec = {"sid": sid, "starting_at": starting_at, "awaiting_turn": False, "alerted": False,
+        # A different new sid moves the replaced sids to earlier_sids: the caller's earlier_sids (follow_clear moves
+        # the tick's st sid, with its end time, before the tick saves it) are merged with the record on disk's by end
+        # time, then the disk's sid and the caller's sid, when not yet listed, are added ended at starting_at.
+        rec = {"sid": sid, "earlier_sids": earlier_sids(st.get(s.key, {}), sid, starting_at, fresh.get(s.key, {})),
+               "starting_at": starting_at, "awaiting_turn": False, "alerted": False,
                "starve_alerted": False, "wake_requested": None, "first_turn_seen": False, "last_mid": None,
                "last_mids": [],
                # A stop from before this start that no tick saw end must not answer a later exit dialog.

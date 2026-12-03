@@ -5,6 +5,7 @@ import time
 from datetime import datetime
 
 from .judged_rows import judged_rows
+from .lane_session import lane_session
 from .lead_state import ALIVE, lead_state
 from .open_work_order_leads import open_work_order_leads
 
@@ -27,9 +28,11 @@ def lane_lines(t, n, r, status, st, pending, now, idle_min, records=(), wake_mai
     lead counts as dead work for IDLE WITH WORK. Those work orders are counted only for an awake lane given records, the
     only case either line can fire. The parked line counts v1's parked rows less the judged rows in neither v1 list
     whose lead is blocked, in the retry wait or quiet, and is left out at 0. ABSENT WITH MAIL (an absent lane whose
-    oldest such mail has waited over idle_min) is the one line here a lane with no ledger rows can get."""
+    oldest such mail has waited over idle_min) is the one line here a lane with no ledger rows can get. v1.lane_work
+    splits the rows by the leads of the lane's current session transcript (st[n]["transcript"], the record lead_state
+    reads); with no transcript it gets "", so v1 reads no registry and each judged row reads LEAD NOT FOUND."""
     from .team import v1
-    rows, active, dead, parked, queued = v1.lane_work(t, n, r, now)
+    rows, active, dead, parked, queued = v1.lane_work(t, n, r, now, lane_session(st, n))
     stuck = _absent_with_mail(n, status, (wake_mail or {}).get(n), now, idle_min)
     if not rows:
         return stuck

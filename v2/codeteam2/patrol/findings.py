@@ -3,6 +3,7 @@ import time
 from pathlib import Path
 
 from .. import patrol as _patrol
+from ..lane_session import lane_session
 from ..lists.exception_lines import exception_lines
 from ..patrol_landing import patrol_landing
 from ..patrol_stalled_waits import patrol_stalled_waits
@@ -116,7 +117,7 @@ def _unanswered(team, store, n, r, status, st, records, now, idle_min, orc, comm
     names = {n} | ({s.display, s.agent} if s else set())
     orc_names, orc_rows = orc
     rows = {**orc_rows, **{m["id"]: m for x in names for m in store.recent(target=x, limit=200)}}
-    has_work = bool(v1.lane_work(team.t, n, r, now)[0]) \
+    has_work = bool(v1.lane_work(team.t, n, r, now, lane_session(st, n))[0]) \
         or any(rec["zone"] == n and Path(rec["tree"]).is_dir() for rec in records)
     return _patrol.unanswered_requests(n, names, list(rows.values()), status.get(n, "absent"),
                                        st.get(n, {}).get("state_since"), has_work, now, idle_min,

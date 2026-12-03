@@ -7,7 +7,8 @@ from . import (runtime_alert, runtime_api_retry, runtime_api_stall, runtime_back
                runtime_idle_clear, runtime_ingest_v1_inboxes,
                runtime_init, runtime_leave_view, runtime_loop_alive, runtime_manifest_mtime, runtime_message_text,
                runtime_observe, runtime_panes_by_label, runtime_patrol, runtime_permission_no, runtime_prompt_ran,
-               runtime_put_back_startup_mail, runtime_record_turn, runtime_redeliver, runtime_refresh_idle,
+               runtime_put_back_startup_mail, runtime_record_turn, runtime_redeliver, runtime_refresh_at_point,
+               runtime_refresh_idle,
                runtime_reload, runtime_run,
                runtime_screen, runtime_screen_hold, runtime_show_in_herdr, runtime_start, runtime_starve, runtime_stop,
                runtime_tab_id, runtime_tab_of, runtime_tick, runtime_transcript, runtime_waits, runtime_workspace)
@@ -42,6 +43,7 @@ class Runtime:
     between_turns = runtime_between_turns.between_turns
     prompt_ran = runtime_prompt_ran.prompt_ran
     refresh_idle = runtime_refresh_idle.refresh_idle
+    refresh_at_point = runtime_refresh_at_point.refresh_at_point
     idle_clear = runtime_idle_clear.idle_clear
     message_text = runtime_message_text.message_text
     deliver = runtime_deliver.deliver

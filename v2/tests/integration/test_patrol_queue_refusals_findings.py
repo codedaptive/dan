@@ -99,7 +99,7 @@ class PatrolCarriesRefusalTest(unittest.TestCase):
             with closing(store.db), patch("codeteam2.patrol.queue_refusals", return_value=[]), \
                     patch("codeteam2.patrol.patrol_squash_held", return_value=[]), \
                     patch("codeteam2.team.v1.lane_work") as lane_work:
-                lane_work.side_effect = lambda t, n, r, now: (
+                lane_work.side_effect = lambda t, n, r, now, session=None: (
                     [["wo-x", "working", "-"]] if n == "epsilon" else [], [], [], 0, [])
                 ids = {}
                 for lane in lanes:
