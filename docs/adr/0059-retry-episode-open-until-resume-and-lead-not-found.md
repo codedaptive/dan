@@ -1,8 +1,8 @@
 # 0059: After its Esc, a retry episode stays open until the resume line; a lead the patrol cannot find is LEAD NOT FOUND
 
 - **Date:** 2026-12-02
-- **Who decided:** loop picked both (#24028), and Kong agreed on the episode. Orc-Codeteam-jj confirmed them (#24031)
-  and asked for the spec lines (#24032). Designer-CodeteamJJ wrote them in.
+- **Who decided:** loop picked both (#24028). Orc-Codeteam-jj confirmed them, the episode from §2.3 (#24031), and
+  asked for the spec lines (#24032). Designer-CodeteamJJ wrote them in.
 - **What changed in the spec** (SPEC-api-retry-wait):
   - §1.3: once the loop has sent its Esc in an episode, the line gone no longer ends the episode. It ends when the
     loop types the resume line, or the session is absent.
