@@ -4,6 +4,8 @@ The state and start time come from sysctl(KERN_PROC_PID) through ctypes, not fro
 over a process tree every 0.1 s, and a ps fork costs about 123 ms under load.
 """
 
+from __future__ import annotations
+
 import ctypes
 import ctypes.util
 import functools
