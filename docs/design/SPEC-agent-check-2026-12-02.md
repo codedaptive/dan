@@ -74,3 +74,11 @@ The loop's README row for `resume` says what this file says.
    (Orc-Codeteam-jj #24441).
 4. **One resume at a time per team.** It is cheaper, since it needs no shared record. But every team's loop could
    still stop a seat at the same moment, and the burst at 19:45 crossed teams.
+5. **A fresh start of an idle seat after a resume that did not bring its types back** (creator #24680 (2) and (3),
+   through Orc-Codeteam-jj #24695). Fresh starts come back short too, so the report (point 2.3) stays the check's
+   last step. When a seat is wanted with a fresh start, it is asked for as before (jin #24434).
+   - **Two short.** ccvcslib's Coord-lib, started fresh at 04:31 on 12-03, listed the same five types again (creator
+     #24439). tessera's Kong, started fresh at 06:25, listed one type, `spec-guard-check` (creator #24680 (3)).
+   - **One whole.** jin's Coord-checks came back whole from its fresh start at 00:37 (jin #24434).
+   - **The cost.** A fresh start ends the seat's conversation, and it is itself a start the check would look at
+     again.
