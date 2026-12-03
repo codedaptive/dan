@@ -188,7 +188,7 @@ def test_ccjin_all_proven_integration_level(zone_exit, integration_exit, expecte
     monkeypatch.delenv("CODETEAM_MANIFEST", raising=False)
     calls = []
 
-    def call(root, words):
+    def call(root, words, timeout=None):
         calls.append(list(words))
         level = words[words.index("--level") + 1]
         result = {"zone": zone_exit, "integration": integration_exit}[level]

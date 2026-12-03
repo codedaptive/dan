@@ -1345,7 +1345,7 @@ Each call prints `ccjin run <words>`, then one line per check. The exit is 0 onl
 **The budget.** `zone-tool job submit` still refuses past `ZONE_WHOLE_BUDGET` plus grants (exit 5, the same text). The
 count of `whole[key]` rises only after a `zone-tool test` on a folder DIR, whatever its filter words, whose whole call (step 4) ran a check (`"answered": false`). The type-check call and the `--failed` calls
 never count, so one test counts at most one whole run. A run answered wholly from receipts costs nothing. Submit answers
-at once, with no job and no guard, when `ccjin status` says every selected check is proven. On an owns lane the selected checks are its ids for the level.
+with no job and no guard when `ccjin status` says every selected check is proven. That status is bounded by `CODETEAM_CCJIN_STATUS_WAIT` (seconds, 10 by default; unset, empty or whitespace-only gives the default). A status that has not answered by then is read as not proven, after one stderr line `ccjin status did not answer within <t> s`, and the job is queued. The status is left running to its own end, never stopped, with its output in files, so neither the submit nor its caller waits for it. The runner then runs the job, or job submit's fallback does when no runner is live. On an owns lane the selected checks are its ids for the level.
 A status selecting no check is not proven, nor is a nameless lane's zone or the repo root, nor a folder zone with no own checks at the level, nor a scope that is an existing file or a folder that is no zone (neither asks ccjin), so the job goes on and `zone-tool test` exits 8 (2 for a nameless lane; for a file or a folder that is no zone, the exit of its one ccjin run). The type-check guard
 (`ZONE_CHECK_CMD` / `make check`) and the whole-rerun lock do not apply: step 2's level-`unit` `command` checks and
 step 3's `--failed` run take their place.
@@ -1740,6 +1740,7 @@ every zone target, `DIR` values containing whitespace or `;` are not supported.
 default `<repo>/bin/codeteam-buildq`); `CODETEAM_JOBS_PER_SLOT` (compiler jobs per build, 4);
 `CODETEAM_SLOT_CLASS` (when not empty, the class of a `bin/codeteam-slot` job, over `slot_class`'s own choice; below);
 `CODETEAM_XCODEBUILD_SILENCE` (seconds of silence and low CPU before the watch ends a gated xcodebuild, 1200; a value that is not a number, not finite or not above 0 gives the default);
+`CODETEAM_CCJIN_STATUS_WAIT` (seconds each `ccjin status` asked by a ccjin team's `job submit` may take before it is read as not proven and the job is queued; unset, empty or whitespace-only gives 10; 0 gives no wait);
 `CODETEAM_SCCACHE_BIN` (the sccache binary `bin/sccache-wt/sccache` runs, else `/opt/homebrew/bin/sccache`; a leading `~/` is expanded against HOME; for a call that reaches sccache the wrapper also sets its own fixed `TMPDIR`, `~/Library/Caches/codeteam-sccache-tmp`, so the shared sccache server never keeps a session's scratch `TMPDIR`).
 
 **`bin/codeteam-slot`.** A gated command writes a slot job, makes sure a runner runs, waits until the job is

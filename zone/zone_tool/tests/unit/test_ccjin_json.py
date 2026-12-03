@@ -45,3 +45,37 @@ def test_ccjin_json_flag_place(tmp_path, monkeypatch, words, argv):
     monkeypatch.setattr(ccjin_json_module, "subprocess", SimpleNamespace(run=fake, PIPE=subprocess.PIPE))
     ccjin_json_module.ccjin_json(tmp_path, words)
     assert seen == [["ccjin", *argv]]
+
+
+@pytest.mark.parametrize("timeout,reason", [
+    pytest.param(1, "ccjin status did not answer within 1 s", id="integer"),
+    pytest.param(2.5, "ccjin status did not answer within 2.5 s", id="fractional"),
+])
+def test_ccjin_json_timeout(tmp_path, monkeypatch, capsys, timeout, reason):
+    outputs, killed = [], []
+    monkeypatch.setenv("ZONE_CCJIN", "ccjin")
+
+    class Process:
+        pid = 12345
+
+        def communicate(self, timeout=None):
+            if timeout is not None:
+                raise subprocess.TimeoutExpired("ccjin", timeout)
+            return "", None
+
+        def wait(self, timeout=None):
+            raise subprocess.TimeoutExpired("ccjin", timeout)
+
+    def popen(argv, **kwargs):
+        outputs.append(kwargs["stdout"])
+        return Process()
+
+    monkeypatch.setattr(ccjin_json_module, "subprocess", SimpleNamespace(
+        Popen=popen, PIPE=subprocess.PIPE, TimeoutExpired=subprocess.TimeoutExpired))
+    monkeypatch.setattr(ccjin_json_module.os, "killpg", lambda pid, sig: killed.append((pid, sig)))
+    monkeypatch.setattr(ccjin_json_module.os, "kill", lambda pid, sig: killed.append((pid, sig)))
+    answer = ccjin_json_module.ccjin_json(tmp_path, ["status", "pkg"], timeout=timeout)
+    assert answer == {"verb": "status", "error": "broken", "reason": reason, "exit": 2, "next": ""}
+    assert capsys.readouterr().err == reason + "\n"
+    assert killed == []
+    assert len(outputs) == 1 and outputs[0] != subprocess.PIPE

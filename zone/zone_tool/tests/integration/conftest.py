@@ -97,13 +97,13 @@ run = ["python3", "-B", "-m", "pytest", "-q", "-p", "no:cacheprovider", "tests"]
 
 
 @pytest.fixture
-def fake_jin_team(tmp_path):
+def fake_jin_team(tmp_path, request):
     repo = tmp_path / "wo" / "team"
     write_tree(repo, {"jin.toml": "# team root\n", "pkg/jin.toml": "# package checks\n"})
     manifest = tmp_path / "team.toml"
     manifest.write_text('[land]\nroot_files = ["jin.toml"]\n')
     binary = tmp_path / "fake-ccjin"
-    binary.write_text('''\
+    binary.write_text(getattr(request, "param", '''\
 #!/usr/bin/env python3
 import json
 import sys
@@ -122,7 +122,7 @@ if args[:3] == ["run", "--json", "--"] and args[-2:] == ["test-one", "pkg"]:
 else:
     raise SystemExit(f"unexpected ccjin arguments: {args}")
 print(json.dumps(answer))
-''')
+'''))
     binary.chmod(0o755)
     env = scratch_env(tmp_path)
     env.update(ZONE_CCJIN=str(binary), CODETEAM_TEST_GROUP="unit", CODETEAM_ZONE="pkg",
@@ -133,6 +133,7 @@ print(json.dumps(answer))
     def tool(*args):
         return run([str(ROOT / "bin/zone-tool"), *args], repo, env)
 
+    tool.repo, tool.env = repo, env
     return tool, tmp_path / "ledger/reports/ccjin-runs.jsonl"
 
 

@@ -3,4 +3,5 @@ import os
 
 
 def env_seconds(name, default):
-    return float(os.environ.get(name) or default)
+    """The number in the environment variable name; default when it is unset, empty or whitespace only."""
+    return float(os.environ.get(name, "").strip() or default)
