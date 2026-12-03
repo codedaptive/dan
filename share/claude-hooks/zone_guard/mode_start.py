@@ -53,8 +53,9 @@ def _zone_brief(source):
              "Notes: keep the moot memory chain as your role file directs: a moot memory pair for every request "
              + ("you close, and when codeteam prompts you at 70% of the compaction window, finish your step: once "
                 "you are idle the loop types /refocus then /start-clean, then clears or ends this session." if idle_mode() == "clear" else
-                "you close, and before a compaction /refocus then /prepare-for-compact (codeteam prompts you at 70% "
-                "of the compaction window).")]
+                "you close, and when codeteam prompts you at 70% of the compaction window, finish your step and end "
+                "your turn: once you are idle the loop types /refocus, /prepare-for-compact, /compact and "
+                "/recover-from-compact.")]
     if source == "compact":
         parts.append("You have just compacted. Before anything else, do steps 1-3 of "
                      ".claude/commands/recover-from-compact.md (find your handoff, walk back if needed, check "

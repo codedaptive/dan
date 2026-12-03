@@ -110,10 +110,11 @@ event (argv[1]):
             refused. rm, mv, restore (not --staged alone), checkout and stash push
             with --pathspec-from-file also judge that top. git merge and add are
             not judged (S-43).
-  context   PostToolUse. At 70% of the context window, tells the session to write
-            its handoff (/prepare-for-compact); when the manifest's [v2] idle_mode is
-            "clear", tells it to finish its step, as the loop then types /refocus and
-            /start-clean once it is idle; not posted as an inbox message.
+  context   PostToolUse. At 70% of the context window, tells the session to finish
+            its step and end its turn; once it is idle the loop then types /refocus,
+            /prepare-for-compact, /compact and /recover-from-compact, or, when the
+            manifest's [v2] idle_mode is "clear", /refocus and /start-clean; not
+            posted as an inbox message.
   stop      Stop. After the handoff ("Ready. Run /compact now."), has codeteam run
             /compact and then the resume line. After a push or a closed request
             with no moot note filed, sends the session back to file it, once. A push
