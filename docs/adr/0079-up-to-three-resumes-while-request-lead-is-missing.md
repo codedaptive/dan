@@ -17,9 +17,9 @@
     resumes for other types.
 - **Why:**
   - **The cause is known now** (loop #24953, Orc-Codeteam-jj #24954). Claude Code 2.1.328 reads `.claude/agents` under
-    a 3-second limit and silently keeps what it has read. `request-lead` is the tenth of 24 files in the order the
-    folder lists. So each start or resume is a new draw with the same odds, and a seat's short list says nothing about
-    its next draw.
+    a 3-second limit and silently keeps what it has read. `request-lead` is the tenth file in the order the folder
+    lists. So each start or resume is a new draw with the same odds, and a seat's short list says nothing about its
+    next draw.
   - **The numbers.** After moot's 13:35 publish on 12-03, at load 165 to 220, 17 of 34 fresh coordinator starts lacked
     `request-lead`. 9 of those 17 still lacked it after one resume, and could not start a lead (creator #25036). At
     about one in two per draw, three resumes leave about one in eight.
@@ -31,6 +31,10 @@
     most reads short would stop the same seat again and again while the others wait.
   - **More resumes for another missing type.** Only `request-lead` stops a coordinator's work, and a resume can take
     it away (ADR 0069).
-  - **Waiting for the agent files to be copied instead of linked** (loop #24953). That is the catalog's change. It
-    went to creator (Orc-Codeteam-jj #24954), and loop is counting whether it helps (#25033). It is untested, and the
-    nine seats could not start a lead in the meantime.
+  - **Waiting for the agent files to be copied instead of linked** (loop #24953). That is the catalog's change, and
+    creator holds it (Orc-Codeteam-jj #24954). Loop's count supports it: in a scratch folder, 14 starts each, up to 12
+    at once, copies listed every type in 14 of 14 starts and links in 10 of 14 (Orc-Codeteam-jj #25054,
+    `workcrews/loop/ledger/reports/agent-count-study.md`). Orc-Codeteam-jj asked that the three resumes be weighed as
+    a stopgap until it lands. They were kept: the change has not landed, nine seats could not start a lead meanwhile,
+    and a further resume runs only for a seat still short of `request-lead`, so it costs nothing once the copies stop
+    the short lists.
