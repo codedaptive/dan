@@ -8,6 +8,11 @@ def approvals_lock(team: Team) -> Iterator[None]:
     """An exclusive flock on team.dir / "approvals.lock" for the block only. It serialises an approval's removal
     (drop_approval) with a moved zone's re-record (rerecord_if_approved), which runs after the landing lock is released
     (SPEC v5.5 §9: a move never waits for a landing), so a re-record cannot bring back an approval dropped while the
-    zone moved. It is held only briefly, never around jj or a move, and the landing lock is never taken inside it."""
+    zone moved. G8 (publish_landing, publish_batch) holds it from its second review read through the move of base (jj,
+    or the push under mr), so an approval dropped during that window waits for the move; send-back holds it across its
+    git read of base and its record write, squash-withdraw across its git read of base and its withdrawal record's
+    write (and again to remove that record when the withdraw fails after that write with the squash still out), and
+    sent-back-drop across its record's read and write. The flock is not re-entrant: nothing run inside it takes it
+    again, and the landing lock is never taken inside it (the order is landing, then approvals)."""
     with host.file_lock(team.dir / "approvals.lock"):
         yield

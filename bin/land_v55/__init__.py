@@ -8,7 +8,7 @@ patch on the script reaches these functions, and two loads of the script never s
 doc_fix_crew_refusal.py, held_receipts_file.py, is_module_name.py, lane_jin_toml.py, lead_running.py, own_check_ids.py, owned_glob_matches.py, print_tool_findings.py,
 receipt_files.py, receipts_file_set.py, replay_receipts.py, runs_ccjin.py, spec_doc.py, zone_folders.py and zone_origin.py read no host; zone_folders.py is for bin/codeteam's side, loaded by path, so it is not in FILES.
 land_files.py (CONSTANTS) holds no function and reads no host: it names the [land] v55 files, the tool check's
-time limit and the receipts fileset (RECEIPTS), and bind hands its names to the script with the functions.
+time limit, the receipts fileset (RECEIPTS) and the conflict markers' fileset (CONFLICT_FILES), and bind hands its names to the script with the functions.
 
 The prose on folders, seat commands, landing, orc, guarded positions, review after publish, bisect, the
 validation finding owner and validation load failures is in README.md beside this file. core/ holds bin/codeteam-land's own sections, run in
@@ -23,11 +23,12 @@ from types import ModuleType
 FILES = (
     # folders
     "jj_config", "cmd_jj_config", "ensure_jj_repo", "lane_deps", "zone_folder_paths", "lane_jin_toml", "ensure_zone_folder",
-    "widen_zone_folder", "loaded_test_files",
+    "widen_zone_folder", "loaded_test_files", "raw_test_loads",
     "wo_cut_folder", "clone_build_output", "refuse_request_folder", "in_sparse", "cmd_folder_remove", "uncommitted",
     "retire_request", "retired_folder_record", "jj_workspace_of", "gone_workspace", "retire_gone_workspace", "workspace_listed", "remove_kept_tree", "own_work_tree", "remove_request_tree",
     # seat commands
-    "require_v55", "jj_failures", "existing_zone_folder", "cmd_join", "untrack_test_records", "carry_receipts", "runs_ccjin", "cmd_zit", "ccjin_zit", "receipt_files",
+    "require_v55", "jj_failures", "existing_zone_folder", "cmd_join", "untrack_test_records", "carry_receipts", "runs_ccjin", "cmd_zit", "zit_cover_paths", "covered_root_files",
+    "zone_check_covers", "covered_files", "ccjin_zit", "receipt_files",
     "receipts_file_set", "replay_receipts", "owned_glob_matches", "zit_passes", "missing_root_files", "zone_zit_steps", "zit_log_lines", "zit_slow_tests", "slow_squash_request",
     "remove_joined", "zone_boundary", "zone_own_files", "zone_origin",
     # G6 and G8 records, the approval's READY, the finding's receipt
@@ -35,9 +36,9 @@ FILES = (
     # ccjin levels, G7 receipts, the held receipts and the set's G4 record
     "ccjin_run_args", "own_checks_scope", "own_check_ids", "ccjin_has_checks", "ccjin_g7_steps", "commit_receipts", "commit_g7_receipts", "held_receipts_file", "held_receipts", "hold_receipts", "drop_taken_receipts", "record_set_g4",
     # landing sets (§17)
-    "zone_set", "set_published", "end_set", "set_member_keys", "restamp_set_member", "release_set_folders", "cmd_set", "set_join", "partner_folder_tip", "partner_bound",
-    "cmd_squash", "with_doc_levels", "member_descriptions", "squash_paths", "folders_on_work", "rework_moving_folders", "lead_running", "partner_folders_home", "commit_trees", "cmd_squash_withdraw", "jj_withdraw", "waiting_landing", "save_withdrawal", "drop_squash_review",
-    "approved_commit", "save_approval", "drop_approval", "mark_approval_published", "cmd_show", "cmd_fix_folder", "cmd_approve", "rerecord_approval", "cmd_send_back",
+    "zone_set", "set_published", "end_set", "set_member_keys", "restamp_set_member", "release_set_folders", "cmd_set", "set_join", "current_commits", "drop_partner_merges", "request_roots", "unmerge_fixes", "partner_folder_tip", "partner_bound",
+    "cmd_squash", "refuse_conflicted_squash", "with_doc_levels", "member_descriptions", "squash_paths", "folders_on_work", "rework_moving_folders", "lead_running", "partner_folders_home", "commit_trees", "cmd_squash_withdraw", "jj_withdraw", "waiting_landing", "save_withdrawal", "drop_squash_review",
+    "approved_commit", "save_approval", "drop_approval", "mark_approval_published", "cmd_show", "cmd_fix_folder", "cmd_approve", "rerecord_approval", "commit_on_base", "cmd_send_back",
     "sent_back_commit", "sent_back_record", "sent_back_records", "sent_back_open", "cmd_sent_back_drop", "cmd_would_merge",
     # landing
     "integration_folder", "zone_squash", "zone_squash_commit", "zone_at_commit", "try_exclusive", "code_read_docs", "doc_fix_crew_docs", "doc_fix_crew_refusal",
@@ -50,8 +51,8 @@ FILES = (
     "cmd_land_verdict", "cmd_g7_run",
     "unapproved_members", "reland_rest", "reset_batch", "fail_batch", "failing_members", "unowned_failure", "g7_fix_forward", "placed_failures", "missing_name", "removed_name_members",
     "function_ranges", "failing_test_callees", "squash_hunks", "publish_batch",
-    "reset_landing", "fail_landing", "publish_landing", "squash_wos", "published_row", "move_zones_onto", "move_published_zones", "moves_after_lock",
-    "folderless_failures", "file_lock", "save_moves_record", "approvals_lock", "rerecord_if_approved", "report_moved_zone", "keep_moved_approval", "retry_gates_open", "retry_zone_moves", "moves_record", "unmoved_published", "closed_folders",
+    "reset_landing", "fail_landing", "publish_landing", "squash_wos", "published_row", "move_zones_onto", "divergent_move_error", "move_published_zones", "moves_after_lock",
+    "folderless_failures", "file_lock", "save_moves_record", "approvals_lock", "rerecord_if_approved", "report_moved_zone", "fold_hint", "keep_moved_approval", "retry_gates_open", "retry_zone_moves", "moves_record", "unmoved_published", "closed_folders",
     "v55_zones", "zone_for_squash", "zone_coordinator", "v54_orc_refusal",
     # review after publish (§9 step 6)
     "published_change", "record_fixes", "close_fixes", "drop_fixes", "ask_review", "route_finding", "rekind_finding", "change_finding", "change_reviewed",

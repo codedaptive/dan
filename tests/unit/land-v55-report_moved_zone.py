@@ -25,26 +25,32 @@ def test_report_moved_zone_changed_delegates(monkeypatch, capsys):
     assert capsys.readouterr() == ("", "")
 
 
-@pytest.mark.parametrize("status,conflicts,squash,commit,message", [
+@pytest.mark.parametrize("status,conflicts,squash,commit,message,hint", [
     pytest.param("moved", {"c1": ("a.py", "b.py"), "c2": ("c.py",)}, None, None,
-                 "zone/web moved onto main, with conflicts in c1: a.py, b.py; c2: c.py", id="moved-conflicts"),
-    pytest.param("moved", {}, "conflicted", "sq1", "zone/web moved onto main, with conflicts in sq1", id="moved-squash"),
+                 "zone/web moved onto main, with conflicts in c1: a.py, b.py; c2: c.py", None, id="moved-conflicts"),
+    pytest.param("moved", {}, "conflicted", "sq1", "zone/web moved onto main, with conflicts in sq1", None, id="moved-squash"),
     pytest.param("conflicted", {"c1": ("a.py",)}, None, None,
-                 "zone/web not moved: conflicts to resolve in c1: a.py; it moves onto main at the next pass once none is left", id="refused"),
+                 "zone/web not moved: conflicts to resolve in c1: a.py; it moves onto main at the next pass once none is left", None, id="refused"),
+    pytest.param("conflicted", {"c1": ("a.py",), "c2": ("b.py",)}, None, None,
+                 "zone/web not moved: conflicts to resolve in c1: a.py; c2: b.py; it moves onto main at the next pass once none is left; HINT", "HINT", id="refused-fold"),
     pytest.param("conflicted", {}, None, "sq1",
-                 "zone/web not moved: conflicts to resolve in sq1; it moves onto main at the next pass once none is left", id="refused-squash"),
+                 "zone/web not moved: conflicts to resolve in sq1; it moves onto main at the next pass once none is left", None, id="refused-squash"),
     pytest.param("conflicted", {}, None, None,
-                 "zone/web not moved: conflicts to resolve, none listed; it moves onto main at the next pass once none is left", id="refused-none-listed"),
-    pytest.param("moved", {}, None, None, None, id="plain-moved"),
+                 "zone/web not moved: conflicts to resolve, none listed; it moves onto main at the next pass once none is left", None, id="refused-none-listed"),
+    pytest.param("moved", {}, None, None, None, None, id="plain-moved"),
 ])
-def test_report_moved_zone_conflicts(status, conflicts, squash, commit, message):
-    team = SimpleNamespace(notify=Mock(), c=lambda key, default: default)
+def test_report_moved_zone_conflicts(status, conflicts, squash, commit, message, hint, monkeypatch):
+    team = SimpleNamespace(repo=Path("repo"), notify=Mock(), c=lambda key, default: default)
+    fold_hint = Mock(return_value=hint)
+    monkeypatch.setattr(cl, "fold_hint", fold_hint, raising=False)
     move = SimpleNamespace(status=status, conflicts=conflicts, squash=squash, squash_commit=commit)
     cl.report_moved_zone(team, "zone/web", move, "main", None, None, Path("cfg"))
     if message is None:
         team.notify.assert_not_called()
     else:
         team.notify.assert_called_once_with("Coord-web", "REQUEST", message)
+    if hint:
+        fold_hint.assert_called_once_with(team.repo, "zone/web", "c1", Path("cfg"))
 
 
 if __name__ == "__main__":

@@ -1,6 +1,7 @@
 import importlib
 import json
 import os
+from contextlib import contextmanager
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -57,6 +58,51 @@ def test_sent_back_again_keeps_dropped_round_closed(unit):
     assert sc.sent_back_open(unit.team, None) == [
         {"change_id": "fullchange", "commit_id": "secondcommit", "zone": "app", "where": "c.py:7", "severity": 3,
          "what": "third", "time": "second-time"}]
+
+
+@pytest.mark.parametrize("reason", ["filed in error"], ids=["filed-in-error"])
+def test_sent_back_drop_serializes_with_send_back(unit, monkeypatch, reason):
+    sc = send_back.cl
+    events = []
+    approval_lock, landing_lock = sc.approvals_lock, sc.Lock
+    read_record, save_record = sc.sent_back_record, sc.save_record
+
+    @contextmanager
+    def approvals(team):
+        events.append("approvals-enter")
+        with approval_lock(team):
+            yield
+        events.append("approvals-exit")
+
+    @contextmanager
+    def landing(team):
+        events.append("landing-enter")
+        with landing_lock(team):
+            yield
+        events.append("landing-exit")
+
+    def read(*args, **kwargs):
+        events.append("read")
+        return read_record(*args, **kwargs)
+
+    def save(*args, **kwargs):
+        events.append("save")
+        return save_record(*args, **kwargs)
+
+    monkeypatch.setattr(sc, "approvals_lock", approvals)
+    monkeypatch.setattr(sc, "Lock", landing)
+    monkeypatch.setattr(sc, "sent_back_record", read)
+    monkeypatch.setattr(sc, "save_record", save)
+    monkeypatch.setattr(sc, "git", lambda *args, **kwargs: SimpleNamespace(returncode=1, stdout="", stderr=""))
+    sc.cmd_send_back(unit.team, send_back.args())
+    path = unit.team.dir / "sent-back" / "fullchange.json"
+    before = json.loads(path.read_text())
+    events.clear()
+    sc.cmd_sent_back_drop(unit.team, SimpleNamespace(change="fullchange", reason=reason))
+    after = json.loads(path.read_text())
+    assert {key: value for key, value in after.items() if key != "dropped"} == before
+    assert after["dropped"]["reason"] == reason
+    assert events == ["landing-enter", "approvals-enter", "read", "save", "approvals-exit", "landing-exit"]
 
 
 @pytest.mark.parametrize("reason", [[], ["--reason", ""], ["--reason", " \t"]], ids=["missing", "empty", "blank"])

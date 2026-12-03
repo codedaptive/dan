@@ -14,9 +14,11 @@ def cmd_set(team, a):
     partners, merge_parents and the partners' paths), skipping one that vanishes or is torn as it is read, and never
     moves a folder: its next join puts it on the partner merge. Ending the set, or naming it again without some of its
     zones, first takes those zones' live request records that carry the set out of it, held ones too, before SETS_FILE
-    changes, so a jj failure leaves it as it was and a rerun releases them (release_set_folders: a partner merge in the
-    folder goes onto the request's own side, its edits with it, and the record loses the set keys; a folder whose edits
-    conflict off the partner merge is left stamped with the set's name, named on stdout). Under Mortar history naming
+    changes, so a jj failure leaves it as it was and a rerun releases them (release_set_folders: the request's
+    committed work is rebased off the partner commits onto its zone side, a partner merge in the folder goes onto the
+    request's own side, its edits with it, and the record loses the set keys; a folder whose work is already
+    conflicted, which is then not moved, or whose committed work or edits conflict off the partner merge, is left
+    stamped with the set's name, named on stdout). Under Mortar history naming
     exits 2, and --end exits 2 while a member zone has a live request record (_live_records), since landing sets wait
     for Mortar G6/G7; SETS_FILE is then untouched."""
     host.require_v55("set", team)

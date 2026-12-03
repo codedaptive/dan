@@ -84,8 +84,9 @@ def test_orc_delivery_conflicted_landing():
 
 @pytest.mark.parametrize("settings, coordinator", [({}, "orc"), ({"orchestrator": "Orc-X"}, "Orc-X")],
                          ids=["default", "configured"])
-def test_orc_delivery_refused_zone_conflicts(settings, coordinator):
-    team = SimpleNamespace(notify=Mock(), c=lambda key, default: settings.get(key, default))
+def test_orc_delivery_refused_zone_conflicts(monkeypatch, settings, coordinator):
+    monkeypatch.setattr(cl, "fold_hint", Mock(return_value=None))  # the tip is conflicted too: no fold to name
+    team = SimpleNamespace(notify=Mock(), c=lambda key, default: settings.get(key, default), repo=Path("repo"))
     move = SimpleNamespace(status="conflicted", squash=None, conflicts={"c1": ["a.py"]}, squash_commit=None)
     cl.report_moved_zone(team, "zone/orc", move, "main", None, None, Path("cfg"))
     team.notify.assert_called_once_with(coordinator, "REQUEST", "zone/orc not moved: conflicts to resolve in c1: a.py; it moves onto main at the next pass once none is left")
@@ -162,10 +163,13 @@ class MemoryPath:
     def mkdir(self, **kwargs):
         pass
 
-    def unlink(self, **kwargs):
-        pass
+    def unlink(self, missing_ok=False):
+        if self.files.pop(str(self), None) is None and not missing_ok:
+            raise FileNotFoundError(str(self))
 
     def read_text(self):
+        if str(self) not in self.files:
+            raise FileNotFoundError(str(self))
         return self.files[str(self)]
 
     def open(self, mode):
@@ -239,6 +243,7 @@ def test_orc_step_squash(orc_unit, monkeypatch, capsys):
     team, cfg = orc_unit.team, orc_unit.cfg
     monkeypatch.setattr(cl.codeteam_jj, "squash_out", Mock(return_value=None))
     monkeypatch.setattr(cl.codeteam_jj, "_log", Mock(return_value=""))
+    monkeypatch.setattr(cl.codeteam_jj, "file_list", Mock(return_value=[]))
     squash = Mock(return_value=SimpleNamespace(change_id="chg", commit_id="cmt", conflicted=False))
     monkeypatch.setattr(cl.codeteam_jj, "squash", squash)
     cl.cmd_squash(team, SimpleNamespace(zone="orc", message=None))
@@ -252,6 +257,7 @@ def orc_squash(team, monkeypatch, capsys):
     """Squash zone/orc out of zwt/orc and return the change and commit it prints, for the steps that take a change."""
     monkeypatch.setattr(cl.codeteam_jj, "squash_out", Mock(return_value=None))
     monkeypatch.setattr(cl.codeteam_jj, "_log", Mock(return_value=""))
+    monkeypatch.setattr(cl.codeteam_jj, "file_list", Mock(return_value=[]))
     monkeypatch.setattr(cl.codeteam_jj, "squash", Mock(return_value=SimpleNamespace(change_id="chg", commit_id="cmt",
                                                                                      conflicted=False)))
     cl.cmd_squash(team, SimpleNamespace(zone="orc", message=None))

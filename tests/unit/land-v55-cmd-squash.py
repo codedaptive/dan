@@ -21,7 +21,8 @@ def unit(monkeypatch):
     fake = SimpleNamespace(zit_lock=Mock(return_value=nullcontext()),
                            squash_out=Mock(return_value="existing-change"),
                            rework=Mock(return_value=made), squash=Mock(return_value=made),
-                           _log=Mock(return_value=""), _FOLDER_NAMES=object(), history=Mock(return_value="jj"))
+                           _log=Mock(return_value=""), _FOLDER_NAMES=object(), history=Mock(return_value="jj"),
+                           file_list=Mock(return_value=[]))
     config = object()
     monkeypatch.setattr(cl, "codeteam_jj", fake)
     monkeypatch.setattr(cl, "require_v55", Mock())

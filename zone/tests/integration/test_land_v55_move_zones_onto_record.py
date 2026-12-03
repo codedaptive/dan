@@ -16,6 +16,7 @@ def setup(tmp_path, monkeypatch):
     (tmp_path / "zwt/a").mkdir(parents=True)
     team = SimpleNamespace(root=tmp_path, dir=tmp_path, repo=tmp_path / "repo", notify=Mock(), c=lambda key, default: default)
     jj = SimpleNamespace(squash_out=Mock(return_value="change"), resolve_revision=Mock(return_value=("change", "commit")),
+                         current_commit=Mock(return_value=("change", "commit")), Divergent=cl.codeteam_jj.Divergent,
                          JjError=cl.codeteam_jj.JjError, move_zones=Mock())
     monkeypatch.setattr(cl, "codeteam_jj", jj)
     monkeypatch.setattr(cl, "approved_commit", Mock(return_value="approved"))
@@ -176,6 +177,43 @@ def test_folder_vanishes_after_snapshot_move_result_decides_record(setup, monkey
                                           published=None, closed={})
     assert json.loads(path.read_text()) == {"b": "later"}
     assert len(seen) == 1
+
+
+@pytest.mark.parametrize("published, previous, expected", [
+    ("a", {"b": "published: later", "e": "failed: disk"},
+     {"a": "published: failed-after-publish", "b": "published: failed-after-publish",
+      "c": "later", "d": "failed-after-publish", "e": "failed: disk"}),
+    ("c", {"b": "published: later", "e": "failed: disk"},
+     {"a": "failed-after-publish", "b": "published: failed-after-publish",
+      "c": "published: later", "d": "failed-after-publish", "e": "failed: disk"}),
+    ("a", {"b": "published: later", "c": "published: failed: old", "e": "failed: disk"},
+     {"a": "published: failed-after-publish", "b": "published: failed-after-publish",
+      "c": "published: later", "d": "failed-after-publish", "e": "failed: disk"}),
+], ids=["published-mover", "published-held", "previously-published-held"])
+@pytest.mark.parametrize("interrupt", [False, True], ids=["during-move", "interrupted"])
+def test_move_zones_records_all_pending_before_first_move(setup, published, previous, expected, interrupt):
+    team, jj = setup
+    for zone in ("b", "c", "d"):
+        (team.root / "zwt" / zone).mkdir()
+    path = team.dir / "v55-moves.json"
+    path.write_text(json.dumps(previous))
+    (team.dir / cl.LANDING_FILE).write_text(json.dumps({"change_id": "held", "commit": "held", "zone": "c"}))
+    snapshots = []
+
+    def move(*args, **kwargs):
+        snapshots.append(json.loads(path.read_text()) if path.exists() else {})
+        if interrupt:
+            raise KeyboardInterrupt
+        return {}
+
+    jj.move_zones.side_effect = move
+    if interrupt:
+        with pytest.raises(KeyboardInterrupt):
+            cl.move_zones_onto(team, "main", ["a", "b", "c", "d", "e"], team.dir / "jj.toml", published=published)
+        assert json.loads(path.read_text()) == expected
+    else:
+        cl.move_zones_onto(team, "main", ["a", "b", "c", "d", "e"], team.dir / "jj.toml", published=published)
+        assert snapshots == [expected, expected]
 
 
 if __name__ == "__main__":

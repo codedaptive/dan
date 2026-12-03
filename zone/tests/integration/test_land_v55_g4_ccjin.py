@@ -54,7 +54,9 @@ def test_zit_ccjin_receipts(sandbox, scenario, ccjin, exit_code, manifest_edit, 
     before = box.commit_id("zone/app")
     result = box.land("zit", "app", expected=exit_code)
     assert f'zit app: {"FAIL" if exit_code else "PASS"}' in result.stdout
-    calls = [json.loads(line) for line in log.read_text().splitlines()] if log.exists() else []
+    # zit asks `ccjin status` first; the receipts come from the other calls
+    calls = [call for call in (json.loads(line) for line in log.read_text().splitlines())
+             if call["argv"][0] != "status"] if log.exists() else []
     assert [call["argv"] for call in calls] == calls_expected
     assert all(call["cwd"] == str(box.team / "zwt/app") for call in calls)
     after = box.commit_id("zone/app")
@@ -127,7 +129,9 @@ def test_set_g4_receipts_stay_on_each_zone_and_do_not_move_partner(sandbox):
     lib_before = box.commit_id("zone/lib")
     box.land("zit", "app")
     assert log.exists()
-    calls = [json.loads(line) for line in log.read_text().splitlines()]
+    # wo-cut and zit ask `ccjin status` first, from other folders; only the run carries the merge
+    calls = [call for call in (json.loads(line) for line in log.read_text().splitlines())
+             if call["argv"][0] != "status"]
     assert [call["argv"] for call in calls] == [["run", "app"]]
     assert all(call["lib"] == "lib change\n" for call in calls)
     rows = [json.loads(line) for line in (box.land_dir / "landed.log").read_text().splitlines()]

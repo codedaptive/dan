@@ -15,7 +15,9 @@ def advance_queue(team: Team) -> bool:
     off, refused or failed again stays listed), and a zone with no folder that holds a failure or a refused move stays
     listed, unmoved, until its folder returns or a publish's zones omit it (a put-off one with no folder leaves the record). Under Lock it lands
     nothing while a restart is pending or, under [land] v55, while integration or base is off its recorded position
-    (positions_hold). A publish made under Lock moves its zones once Lock is released (moves_after_lock)."""
+    (positions_hold). A publish made under Lock moves its zones once Lock is released, in this process before
+    this call goes on or returns (moves_after_lock): another process can land meanwhile, but this process's next
+    pass starts after the moves."""
     prune_queue(team)
     if retry_gates_open(team):
         retry_zone_moves(team)

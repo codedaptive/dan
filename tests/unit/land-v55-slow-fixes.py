@@ -29,7 +29,7 @@ def unit(monkeypatch):
         zit_lock=Mock(return_value=contextlib.nullcontext()),
         squash_out=Mock(return_value=None), squash=Mock(return_value=made),
         rework=Mock(return_value=made), _log=Mock(return_value=""), _FOLDER_NAMES=object(),
-        history=Mock(return_value="jj"),
+        history=Mock(return_value="jj"), file_list=Mock(return_value=[]),
     )
 
     class Lock(contextlib.nullcontext):

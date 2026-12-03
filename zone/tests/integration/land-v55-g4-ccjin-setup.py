@@ -18,6 +18,10 @@ def configure(box, scenario, ccjin=True, version=None):
         (box.repo / "jin.toml").write_text(
             '[[check]]\nid = "app-integration"\nkind = "command"\nlevel = "integration"\n'
             'run = ["true"]\ncovers = ["app/"]\n' if scenario.startswith("cover") else "# checks\n")
+        if scenario == "cover-repo":
+            with (box.repo / "jin.toml").open("a") as checks:
+                checks.write('[[check]]\nid = "repo-integration"\nkind = "command"\nlevel = "integration"\nrun = ["true"]\n'
+                             '[[check]]\nid = "repo-unit"\nkind = "command"\nlevel = "unit"\nrun = ["true"]\n')
         receipts = box.repo / "validation/jin"
         receipts.mkdir(parents=True)
         (receipts / "old.json").write_text("old\n")
@@ -49,6 +53,13 @@ if sys.argv[1] == "--version":
 if sys.argv[1] == "proven":
     print(json.dumps({{"verb": "proven", "commit": sys.argv[2], "checks": [], "problems": [], "exit": 0}}))
     sys.exit(0)
+if sys.argv[1] == "checks":
+    checks = [{{"id": "app-integration", "kind": "command", "level": "integration", "covers": ["app"]}}]
+    if scenario == "cover-repo":
+        checks += [{{"id": "repo-integration", "kind": "command", "level": "integration", "covers": []}},
+                   {{"id": "repo-unit", "kind": "command", "level": "unit", "covers": []}}]
+    print(json.dumps({{"verb": "checks", "commit": None, "checks": checks, "problems": []}}))
+    sys.exit(0)
 if sys.argv[1] == "status":
     if scenario == "status-not-json":
         print("not json")
@@ -61,11 +72,14 @@ if sys.argv[1] == "status":
         sys.exit(2)
     empty = scenario in ("no-zone-check", "problems-empty") or (scenario == "integration-empty" and sys.argv[3] == "integration")
     if scenario.startswith("cover") and sys.argv[3] == "integration":
-        empty = scenario == "cover-empty" or not {{"app/a.txt", "."}} & set(sys.argv[4:])
+        empty = scenario == "cover-empty" or not {{"app/a.txt", ".", "app-integration", "repo-integration"}} & set(sys.argv[4:])
     problem = scenario.startswith("problems")
     code = 2 if empty or problem else 6
-    checks = [] if empty else [{{"id": "app-integration" if scenario.startswith("cover") and sys.argv[3] == "integration" else "a-zone",
-                                 "kind": "command", "level": sys.argv[3], "verdict": "unproven"}}]
+    ids = ({{"app-integration"}} if {{"app/a.txt", ".", "app-integration"}} & set(sys.argv[4:]) else set())
+    ids |= {{"repo-integration"}} if "repo-integration" in sys.argv[4:] else set()
+    ids = sorted(ids) if scenario.startswith("cover") and sys.argv[3] == "integration" else ["a-zone"]
+    checks = [] if empty else [{{"id": check_id, "kind": "command", "level": sys.argv[3], "verdict": "unproven"}}
+                               for check_id in ids]
     problems = [{{"file": "app/jin.toml", "line": 1, "col": 1, "what": "bad check", "fix": "fix it"}}] if problem else []
     print(json.dumps({{"verb": "status", "commit": None, "checks": checks, "problems": problems,
                       "partial": False, "exit": code,
@@ -170,9 +184,9 @@ def g7_box(tmp_path, repository_seed, request):
     tree = box.cut("g7work")
     if scenario == "comment-only":
         (tree / "app/notes.md").write_text("# notes\n")
-    else:
+    elif scenario != "cover-delete-only":
         (tree / "app/a.txt").write_text("g7 change\n")
-    if scenario == "cover-delete":
+    if scenario in ("cover-delete", "cover-delete-only"):
         (tree / "app/b.txt").unlink()
     box.jj("commit", "-m", "g7 change", cwd=tree)
     if scenario == "no-g7":

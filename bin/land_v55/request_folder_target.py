@@ -13,10 +13,13 @@ def request_folder_target(team: Team, rec: dict) -> list[str]:
     Then come the files on the folder's disk that a glob of the own paths or of the zone's owned test entries matches
     and git does not ignore (working_copy_matches: jj tracks no file outside the sparse set, so a file made there is in
     no commit's list; none for a record with no tree on disk or under history "mr"), and the generated files its
-    changed inputs give (generated_targets)."""
+    changed inputs give (generated_targets), and last the root files the zone's ccjin checks cover
+    (covered_root_files, asked in the record's zone_folder; none for a record without one), which the cut put in."""
     own = rec["paths"]
     if "cut_paths" in rec:
         cut = team.zones.get(rec["zone"], []) if rec["cut_paths"] is None else rec["cut_paths"]
         own = list(dict.fromkeys([*cut, *own]))
+    covered = host.covered_root_files(team, rec["zone"], host.Path(rec["zone_folder"])) if "zone_folder" in rec else []
     return list(dict.fromkeys([*host.zone_folder_paths(team, rec["zone"], own, at=f"{rec['workspace']}@"),
-                               *host.working_copy_matches(team, rec, own), *host.generated_targets(team, rec)]))
+                               *host.working_copy_matches(team, rec, own), *host.generated_targets(team, rec),
+                               *covered]))

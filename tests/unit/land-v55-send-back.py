@@ -36,6 +36,7 @@ def unit(tmp_path, monkeypatch):
     show = Mock(return_value="diff output\n")
     save = Mock(wraps=cl.save_record)
     monkeypatch.setattr(cl, "jj_config", Mock(return_value=cfg))
+    monkeypatch.setattr(cl, "git", Mock(return_value=SimpleNamespace(returncode=1, stdout="", stderr="")))
     monkeypatch.setattr(cl, "zone_squash", squash)
     monkeypatch.setattr(cl, "save_record", save)
     monkeypatch.setattr(cl, "now", Mock(return_value="review-time"))

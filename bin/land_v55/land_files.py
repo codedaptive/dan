@@ -35,3 +35,6 @@ INTEGRATION_FOLDER = "jj-integration"
 # ccjin writes its receipts under validation/jin/ (SPEC-tatertot-stage5 §5, §2 G1); root: names that folder at the
 # repo root. A jj fileset.
 RECEIPTS = 'root:"validation/jin"'
+# The same fileset share/codeteam_jj_move_refusal.py reads: a path with a segment starting .jjconflict- is jj's
+# conflict, materialised and committed as ordinary files, so a tip holding one is not clean. A tuple of jj filesets.
+CONFLICT_FILES = ('root-glob:"**/.jjconflict-*" | root-glob:"**/.jjconflict-*/**"',)

@@ -5,14 +5,17 @@ host: object  # bin/codeteam-land's namespace, set by land_v55.bind before this 
 
 def publish_landing(team: Team, change: str, rec: dict, folder: Path, cfg: Path, step: str = "land-verdict",
                     recheck: bool = True) -> None:
-    """G8: with recheck, first read the review again (callers hold the landing lock): a change sent back or withdrawn
-    after it landed (unapproved_members) is not published; integration goes back to the recorded base (reset_landing),
-    the zone's coordinator is told it lands again once Kong approves it again (sent back) or is retired (withdrawn: its
-    next squash is a new change), and the publish refuses (exit 3) with base unmoved. publish_batch passes recheck=False
-    for its members, as it has moved base and checked them already. On a ccjin team rec gets "g8" (integration_proven).
-    Then move base to integration only if base is still where this tool recorded it. Refused, integration goes back to
-    the base where it is now and the change lands again from G6 after accept-positions (exit 3): base is not recorded,
-    so the next land-change stops at the §14.1 guard (exit 5) until the orchestrator accepts the moved base. A publish
+    """G8 (callers hold the landing lock): on a ccjin team rec first gets "g8" (integration_proven), outside the
+    approvals lock. Then, in one holding of approvals_lock (so a send-back or withdraw lands either before the read or
+    after base has moved), with recheck the review is read again and, when it stands, base moves to integration only if
+    it is still where this tool recorded it; nothing else runs under the lock. A change sent back or withdrawn after it
+    landed (unapproved_members) is not published: once the lock is released integration goes back to the recorded base
+    (reset_landing), the zone's coordinator is told it lands again once Kong approves it again (sent back) or is retired
+    (withdrawn: its next squash is a new change), and the publish refuses (exit 3) with base unmoved. publish_batch
+    passes recheck=False for its members, as it has moved base and checked them already; the move still runs under the
+    lock. A refused move (base moved): once the lock is released integration goes back to the base where it is now and
+    the change lands again from G6 after accept-positions (exit 3): base is not recorded, so the next land-change stops
+    at the §14.1 guard (exit 5) until the orchestrator accepts the moved base. A publish
     that fails any other way (a JjError or ValueError, exit 1 through jj_failures) leaves the landing waiting in
     LANDING_FILE with integration on the landed merge and base unmoved, or already on that merge when only the read-back
     after the move failed: `land-verdict <change> pass` retries the publish (when base had moved, it takes the refused
@@ -40,7 +43,17 @@ def publish_landing(team: Team, change: str, rec: dict, folder: Path, cfg: Path,
     base = team.m.get("base", "main")
     base_ref = f"refs/heads/{base}"
     expected = (host.recorded_positions(team.dir / host.POSITIONS_FILE) or {}).get(base_ref)
-    if recheck and host.unapproved_members(team, rec):
+    host.integration_proven(team, rec, folder)
+    left, refused = [], None
+    with host.approvals_lock(team):
+        if recheck:
+            left = host.unapproved_members(team, rec)
+        if not left:
+            try:
+                target = host.codeteam_jj.publish(folder, base, team.integration, expected, config=cfg)
+            except host.codeteam_jj.PublishRefused as e:
+                refused = e
+    if left:
         position = host.reset_landing(team, rec, folder, cfg, origin=expected or None, step=step)
         team.notify(host.zone_coordinator(team, rec["zone"]), "NOTE",
                     f"{rec['change_id']} was not published to {base}: it was sent back or withdrawn after it landed. "
@@ -49,13 +62,11 @@ def publish_landing(team: Team, change: str, rec: dict, folder: Path, cfg: Path,
         host.die(f"publish refused: {rec['change_id']} was sent back or withdrawn after it landed; integration reset to "
                  f"{position}; sent back, it lands again once Kong approves it again; withdrawn, it is retired and the "
                  "zone's next squash is a new change", host.GATE)
-    host.integration_proven(team, rec, folder)
-    try:
-        target = host.codeteam_jj.publish(folder, base, team.integration, expected, config=cfg)
-    except host.codeteam_jj.PublishRefused as e:
-        host.reset_landing(team, rec, folder, cfg, origin=e.position, step=step)
-        host.die(f"publish refused: {e}; integration reset to {e.position}; once the orchestrator accepts the moved "
-                 f"{base} (accept-positions), land it again from G6: land-change {rec['change_id']}", host.GATE)
+    if refused:
+        host.reset_landing(team, rec, folder, cfg, origin=refused.position, step=step)
+        host.die(f"publish refused: {refused}; integration reset to {refused.position}; once the orchestrator accepts "
+                 f"the moved {base} (accept-positions), land it again from G6: land-change {rec['change_id']}",
+                 host.GATE)
     host.record_positions(team, {base_ref: target}, "publish")
     host.drop_taken_receipts(team, rec)
     if target != expected:

@@ -36,7 +36,8 @@ def unit(tmp_path, monkeypatch):
 
     fake = SimpleNamespace(JjError=JjError, FoldersOpen=FoldersOpen, zit_lock=zit_lock,
                            squash_out=Mock(return_value=None), squash=Mock(), rework=Mock(),
-                           _FOLDER_NAMES=object(), folder_names="", history=Mock(return_value="jj"))
+                           _FOLDER_NAMES=object(), folder_names="", history=Mock(return_value="jj"),
+                           file_list=Mock(return_value=[]))
 
     # The folders on the zone's work (folders_on_work, a first squash) and on the squash out (the rework path).
     folder_revsets = {"roots(main..zone/app):: & working_copies() ~ @",

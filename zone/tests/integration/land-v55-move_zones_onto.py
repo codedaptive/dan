@@ -26,6 +26,7 @@ def moves(tmp_path, monkeypatch):
     jj = SimpleNamespace(squash_out=Mock(return_value=None), move_zones=create_autospec(move_zones))
     monkeypatch.setattr(cl, "codeteam_jj", jj)
     monkeypatch.setattr(cl, "widen_zone_folder", Mock())
+    monkeypatch.setattr(cl, "fold_hint", Mock(return_value=None))  # a refused zone's tip is conflicted too: no fold
     return team, jj
 
 
@@ -102,6 +103,27 @@ def test_move_previously_published_first(moves, status, record):
     assert second.args[2] == {"zone/web": team.root / "zwt/web"}
     assert second.kwargs["published"] == "zone/web"
     assert (json.loads(path.read_text()) if path.exists() else {}) == record
+
+
+@pytest.mark.parametrize("batch", [False, True], ids=["single", "batch"])
+@pytest.mark.parametrize("published, value", [("web", "later"), ("app", "published: later")])
+@pytest.mark.parametrize("repeat", [False, True], ids=["first", "repeat"])
+def test_move_zones_onto_skips_landing_squash(moves, capsys, batch, published, value, repeat):
+    team, jj = moves
+    member = {"change_id": "C1", "zone": "app", "commit": "X"}
+    (team.dir / cl.LANDING_FILE).write_text(json.dumps({"batch": [member]} if batch else member))
+    path = team.dir / cl.MOVES_FILE
+    if repeat:
+        path.write_text(json.dumps({"app": value}))
+    jj.move_zones.return_value = {"zone/web": ZoneMove("moved", {}, None, None, None)}
+
+    cl.move_zones_onto(team, "main", ["app", "web"], team.dir / "jj.toml", published=published)
+
+    assert [call.args[2] for call in jj.move_zones.call_args_list] == [{"zone/web": team.root / "zwt/web"}]
+    assert (json.loads(path.read_text()) if path.exists() else {}) == {"app": value}
+    line = "zone/app: not moved: a running landing holds its squash; it moves once that landing lets it go"
+    assert capsys.readouterr().out.splitlines().count(line) == (0 if repeat else 1)
+    team.notify.assert_not_called()
 
 
 if __name__ == "__main__":

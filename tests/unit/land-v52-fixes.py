@@ -37,6 +37,7 @@ def make_team(root):
 HUNG = "zone-test: HUNG: no output for 1 s; stopped the run and every process under it"
 PASS = "zone-test: PASS (exit 0); record /r.json"
 FAIL = "zone-test: FAIL (exit 1); record /r.json"
+SKIPPED = "zone-test: SKIPPED (no check at this level)"
 
 
 def test_step_outcome():
@@ -52,6 +53,13 @@ def test_step_outcome():
         ("exit_124_later_pass", 124, HUNG + "\n" + PASS, True, "HUNG"),
         ("parenthesized_hung", 0, "zone-test: HUNG (exit 124); record /r.json", False, "HUNG"),
         ("password", 0, HUNG + "\nzone-test: PASSWORD", False, "HUNG"),
+        ("fail_line_exit_2", 2, FAIL, False, "FAIL"),
+        ("skipped_line_exit_2", 2, SKIPPED, False, "SKIPPED"),
+        ("skipped_line_exit_0", 0, SKIPPED, False, "PASS"),
+        ("skipped_line_exit_124", 124, SKIPPED, False, "HUNG"),
+        ("skipped_line_then_fail", 2, SKIPPED + "\n" + FAIL, False, "FAIL"),
+        ("skipped_line_then_pass", 2, SKIPPED + "\n" + PASS, True, "PASS"),
+        ("fail_then_skipped_line", 2, FAIL + "\n" + SKIPPED, False, "SKIPPED"),
     ]
     failed = []
     for row_id, code, output, records_pass, expected in cases:

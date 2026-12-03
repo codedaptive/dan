@@ -34,7 +34,7 @@ def setup(monkeypatch):
                              unlink=Mock(side_effect=lambda: records.pop("w")))
     root = FakePath()
     team = SimpleNamespace(root=root, repo=root / "repo", wo_file=Mock(return_value=record),
-                           save_wo=lambda rec: records.update({rec["wo"]: rec}))
+                           save_wo=lambda rec: records.update({rec["wo"]: rec}), c=lambda key, default: default)
     path = root / "wo" / "app" / "w"
     monkeypatch.setattr(cl, "jj_config", Mock(return_value="cfg"))
     monkeypatch.setattr(cl, "ensure_jj_repo", Mock())
