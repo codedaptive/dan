@@ -37,7 +37,7 @@ def patrol_team(tmp_path):
     ledger = root / "ledger"
     ledger.mkdir()
     (ledger / ".ledger.md").write_text("A · waits for B · -\n")
-    t = SimpleNamespace(root=root, repo=root, m={}, lab=False, ledger=lambda lane: ledger)
+    t = SimpleNamespace(root=root, home=root / "team", repo=root, m={}, lab=False, ledger=lambda lane: ledger)
     team = SimpleNamespace(t=t, dir=root, manifest=root / "team.toml",
                            team_json=lambda: {"lanes": {"z": {}}}, held=lambda lane: False,
                            halted=lambda: False)

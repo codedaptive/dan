@@ -161,6 +161,10 @@ session whose turn ended on an API error.
        Claude Code writes no record when a session ends, so this is read from the loop's own records, never from a
        transcript. They show the seat's pane closed, the seat absent from herdr, or the seat started since under
        another session id. A fresh start writes a new transcript, so the old one never shows a later start.
+       The pane closed or the seat absent counts only when two reads at least 60 seconds apart both show it, each a
+       read where herdr answered: its server is running and it lists at least one other seat of the team. A herdr
+       restart reads as every seat absent, and a helper named dead then would get a second helper beside it in its
+       folder (point 5; Kong, Orc-Codeteam-jj #24294).
    - **Quiet, in none of these states:** it is named with its last entry and since when. It is never called dead,
      however long it is quiet. Only a record of a helper's end shows it dead.
 
@@ -231,6 +235,8 @@ Loop's tests show:
   without a hand-back, or its session replaced or ended since it started;
 - that a helper is named dead when the loop's records show its session ended: the seat's pane closed, the seat absent
   from herdr, or the seat started since under another session id, with no Claude Code record needed;
+- that a pane closed or a seat absent counts only on two reads at least 60 seconds apart, each made while herdr's
+  server runs and lists another seat of the team, so a herdr restart or a single read names no helper dead;
 - that a dead helper is named in one NOTE to its session within 5 minutes, and that no NOTE goes for one its session
   stopped itself or named in its first prompt after a restart;
 - that a helper in the retry wait, or quiet in none of point 4's states, is never named dead however long it is

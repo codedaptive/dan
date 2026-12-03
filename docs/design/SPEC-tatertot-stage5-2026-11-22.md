@@ -68,6 +68,10 @@ test runs (`make zone-test-one`, `make zone-test`, and the proven reading of `jo
   command for a folder. Only that file's or folder's tests run, and ccjin keeps the run's receipt. No check is
   selected by what it covers. Under ccjin 0.4.0, selecting by cover made one file of `zone/tests/integration` run two
   whole suites, stopped at 33 minutes (creator #23716, Orc-Codeteam-jj #23718).
+- A run narrowed by `PYTEST_ARGS`, `SWIFT_TEST_ARGS` or `CARGO_TEST_ARGS` also runs as one command check, with each
+  narrowing it sets written into its command as `NAME=value`. ccjin keys a receipt on the command, so a narrowed
+  run's receipt never answers the whole run, nor the whole run's a narrowed one (Kong #24288, from Orc-Moot #23746:
+  on moot, a narrowed `make zone-test-one` ran the whole check, past 30 minutes).
 - The gates name their levels themselves (section 2): G4 runs level `zone`, and G7 runs level `integration`, whatever
   a group says.
 
