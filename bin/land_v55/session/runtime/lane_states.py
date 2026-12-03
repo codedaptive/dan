@@ -15,15 +15,15 @@ def lane_states(t, n, r, now, session=None):
     the landing tool holds).
 
     The rest are judged by their leads' records, read from the helpers of session (the coordinator's transcript as it
-    runs now; None reads it from the registry), never by a quiet tree or the processes in it: only a record of its end
-    shows a lead dead (SPEC-api-retry-wait §4.4, §4.6). A lead in the retry wait, blocked, quiet or not found makes
-    the row active. Else a dead lead makes it dead at any age while its tree exists (the work there is resumed or
-    closed, and IDLE WITH WORK names it every round until then); with no tree it is parked once the newest dead
-    lead's last entry is more than a day old (nothing is left to resume). Leads that all handed back
+    runs now; None reads it from the registry lazily, only once a judged row names an agent- lead), never by a quiet
+    tree or the processes in it: only a record of its end shows a lead dead (SPEC-api-retry-wait §4.4, §4.6). A lead
+    in the retry wait, blocked, quiet or not found makes the row active. Else a dead lead makes it dead at any age
+    while its tree exists (the work there is resumed or closed, and the patrol's DEAD LEAD line names it every round
+    until then); with no tree it is parked once the newest dead lead's last entry is a day or more old (nothing is
+    left to resume). Leads that all handed back
     leave it in no list (the patrol names the return). A row with no lead token but a tree is active. A row with
     neither is active while its order is under a day old, else parked."""
-    if session is None:
-        session = host.load_json(host.registry_file(t), {}).get(n, {}).get("transcript")
+    unread = session is None       # the registry is read only for a row with a lead to look for
     rows = []
     led = host.lane_ledger_dir(t, n, r) / ".ledger.md"
     if led.exists():
@@ -36,6 +36,8 @@ def lane_states(t, n, r, now, session=None):
     for name, stage, wts in rows:
         if host._row_waits(t, n, (name, stage, wts), waits, v5):
             continue
+        if unread and any(x.strip().startswith("agent-") for x in wts.split(",")):
+            session, unread = host.load_json(host.registry_file(t), {}).get(n, {}).get("transcript"), False
         states[name] = leads = host.lead_states(wts, session)
         judged = _judge(t, n, name, wts, leads, now)
         if judged == "active":
