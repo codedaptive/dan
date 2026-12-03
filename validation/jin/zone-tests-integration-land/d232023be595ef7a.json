@@ -21,10 +21,10 @@
       },
       "file": "jin.toml",
       "fresh": null,
-      "id": "zone-tests-integration-land-slow",
+      "id": "zone-tests-integration-land",
       "ignore": [],
       "kind": "command",
-      "level": "validation",
+      "level": "zone",
       "limit_secs": null,
       "numbers": [],
       "outside": [],
@@ -37,7 +37,18 @@
         "rc=0; d=$1; mode=$2; shift 2; tests=0; skip=(); scripts=(); for f in \"$d\"/*.py \"$d\"/*.sh; do [ -f \"$f\" ] || continue; b=${f##*/}; hit=except; for g in \"$@\"; do case \"$b\" in $g) hit=only; break ;; esac; done; case \"$b\" in conftest.py|__init__.py|run.sh) ;; test_*.py|*_test.py) if [ \"$hit\" = \"$mode\" ]; then tests=$((tests+1)); else skip+=(\"--ignore=$f\"); fi ;; *) if [ \"$hit\" = \"$mode\" ]; then scripts+=(\"$f\"); fi ;; esac; done; if [ \"$tests\" -gt 0 ]; then /opt/homebrew/bin/python3 -m pytest -q -p no:cacheprovider --rootdir=. \"$d\" \"${skip[@]}\" || rc=1; fi; for f in \"${scripts[@]}\"; do case \"$f\" in *.sh) bash \"$f\" ;; *) /opt/homebrew/bin/python3 \"$f\" ;; esac || { echo \"FAIL $f\"; rc=1; }; done; exit $rc",
         "bash",
         "zone/tests/integration",
-        "only",
+        "except",
+        "test_codeteam_*",
+        "test_jj_*",
+        "test_lane_branch_head.py",
+        "test_lane_hold_moved.py",
+        "test_team_jj_config.py",
+        "test_land_v55_zit_vitest.py",
+        "zone-*",
+        "disk-and-gate.py",
+        "queue-sweeper.py",
+        "slot-same-build.py",
+        "test_agent_effort_guard_hook.py",
         "test_land_v55_batch.py",
         "land-v55-sets-join-g1.py",
         "land-v55-sets-landing.py",
@@ -67,16 +78,16 @@
       "starts": null,
       "tools": []
     },
-    "definition_hash": "3d9a8b539fd1f3cb6b5058c2cbac6ddd315509f1b78b5e502150dfd81a5e5bf0",
-    "id": "zone-tests-integration-land-slow",
+    "definition_hash": "635df8edcd40636c6cdce126c21b7bf69b1e257451131b25dab5eb3a3134b363",
+    "id": "zone-tests-integration-land",
     "kind": "command",
-    "level": "validation"
+    "level": "zone"
   },
   "code": {
-    "after": "f62ae702647b8b96473f8770347d6b0e1d2bea21241358ea1f45ffe34db4184b",
-    "before": "f62ae702647b8b96473f8770347d6b0e1d2bea21241358ea1f45ffe34db4184b",
+    "after": "b5ded4f5118b049aa6948e2b8060625ae07fad2bca142bee08278284a321397c",
+    "before": "b5ded4f5118b049aa6948e2b8060625ae07fad2bca142bee08278284a321397c",
     "clean": false,
-    "commit": "d6c9951e3c75d8e7472f06486ebf023a697cdabd",
+    "commit": "256b30931100fda7b16a9ce08c5ce6b6a5d5d993",
     "cover": "declared",
     "files": {
       "bin/buildq/__init__.py": "c3bbf24b7cef13e35a9386c2d99bafedeba2bfe7bf3f647de17c12083adb0cb4",
@@ -2779,7 +2790,7 @@
       "zone/zone_tool/run_check.py": "a6d9e56c1a2137792b45ff23870d429540e68e4715445909b6f9cd0667f14a43",
       "zone/zone_tool/run_fallback.py": "32ed9ad8735437c7fcf48f3e0b3528b836ac6336cc6031acfecceb33afc71339",
       "zone/zone_tool/run_group.py": "ea08717fac490050924030d6863758bfe9385b6f2edc9e04955c0d44fed7a612",
-      "zone/zone_tool/run_here.py": "3accb259d0d173825434d563a2d29459a118cb60efe9498d0cfbad225efde599",
+      "zone/zone_tool/run_here.py": "ec0b57a7b354a9a25877f3a3aa13d9aba3b35d74bc68066fc04648082f969832",
       "zone/zone_tool/runner_held.py": "0ba022c418e6f9d6c1ceb07fd60095ca8086cdc0d95243a275d108a992141e14",
       "zone/zone_tool/rust_reads.py": "e9a59b61039d04fca185598ed6db25da969fd65ba514cd1804770e5b267fc9be",
       "zone/zone_tool/scope_dirs.py": "4f76e4d549fff2cf9a6454f8b4df3b5fe1cab1f9aab402c94003b7f22d25157d",
@@ -2822,7 +2833,7 @@
       "zone/zone_tool/tests/unit/test_drop_tree_class.py": "38f150296569be40d19578382517d03c8516c47125aa1cb0dd47ea24921831d7",
       "zone/zone_tool/tests/unit/test_single_wait.py": "2c81b8f628945ab816689647dfb2d8c699a4cbf0db2311eeb62b69a66e0caefd",
       "zone/zone_tool/tests/unit/test_zone_tool_ccjin.py": "4fdb984c0e3de33bbbe00cb3871cffae06a2656c01ac101c418aae7ad5526d0c",
-      "zone/zone_tool/tests/unit/test_zone_tool_ccjin_job.py": "4414a2efe037423c23337640a72317cf9194f1192fc65738da580d3b42f677ff",
+      "zone/zone_tool/tests/unit/test_zone_tool_ccjin_job.py": "4533e0c077671fc17a58261af266a0683753b1b46d039f70aac21eb5399c126e",
       "zone/zone_tool/tests/unit/test_zone_tool_exit_on_crash.py": "4da59902792bdac30b065a56082e933e9a71eda30f953df75aa32a4319e7ee50",
       "zone/zone_tool/tests/unit/test_zone_tool_file_seconds.py": "2cf5be70c5153e919cfbbb94b956566439286fcc2b61cbe0d436525c5ecf694f",
       "zone/zone_tool/tests/unit/test_zone_tool_grant_key.py": "57ec5858f054dc0262897c36a87997cb5fb13d9a7633fdbb932664ce69cca1ae",
@@ -2873,20 +2884,20 @@
     "cpu": "measured",
     "wall": "measured"
   },
-  "id": "efb47e943d7243c1",
+  "id": "d232023be595ef7a",
   "log": {
-    "chars": 3079,
-    "hash": "f130817c7b735cbf04bebbfffe74132bef0064fbbf81cfccea794126a7388c70"
+    "chars": 14851,
+    "hash": "aaed0be5afc748acf812ca543378ab250c64a5dabf7f085114d9ee09ed0860d1"
   },
   "machine": "33874ca7ef37",
   "outcome": {
-    "exit_code": 0,
+    "exit_code": 1,
     "reason": "",
-    "verdict": "proven"
+    "verdict": "failed"
   },
   "platform": "macos-arm64",
   "selection": "all",
-  "signature": "5b37b664f96bcb2af7d331a141e29fa14e24c82159ffd8d93d25114020b10efb",
+  "signature": "8b8541fd6c252f9d88c25fb8a96d5ca80b2020c01e531d3b7c8d185272a3d0b5",
   "tests": {
     "earlier_list": "e3b0c44298fc1c14",
     "failed": 0,
@@ -2898,10 +2909,10 @@
   },
   "time": {
     "build_seconds": null,
-    "cpu_seconds": 194.68,
+    "cpu_seconds": 205.05,
     "load": null,
-    "started_ms": 1796268010168,
-    "wall_seconds": 1946.369772708
+    "started_ms": 1796284885246,
+    "wall_seconds": 1677.60303975
   },
   "tools": {}
 }

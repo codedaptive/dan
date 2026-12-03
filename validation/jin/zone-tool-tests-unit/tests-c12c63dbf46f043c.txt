@@ -80,6 +80,7 @@ zone/zone_tool/tests/unit/test_zone_tool_ccjin.py::test_ccjin_test_integration_l
 zone/zone_tool/tests/unit/test_zone_tool_ccjin.py::test_ccjin_test_integration_level[lane-zone-neither]
 zone/zone_tool/tests/unit/test_zone_tool_ccjin_job.py::test_new_job[ccjin-no-record]
 zone/zone_tool/tests/unit/test_zone_tool_ccjin_job.py::test_new_job[other-record]
+zone/zone_tool/tests/unit/test_zone_tool_ccjin_job.py::test_run_here_child_start_failure_with_zone_tool_error
 zone/zone_tool/tests/unit/test_zone_tool_ccjin_job.py::test_settle[ccjin-fail]
 zone/zone_tool/tests/unit/test_zone_tool_ccjin_job.py::test_settle[ccjin-no-checks]
 zone/zone_tool/tests/unit/test_zone_tool_ccjin_job.py::test_settle[ccjin-no-verdict]
