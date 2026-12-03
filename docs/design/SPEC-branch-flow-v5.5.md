@@ -191,6 +191,19 @@ For a squash that moved with its zone, re-checking that its approval still stand
 - a squash of its own that a running landing holds.
 
 1. Tell the zones whose code, or code they call, the published squashes changed (the list from Stage 5 step 2). Lanes with a conflict are told as well.
+   - **This NOTE never starts a coordinator** (creator #25036, Orc-Codeteam-jj #25037). The NOTE that a squash "changes
+     your code or code you call" (`bin/land_v55/publish_landing.py:81`) reaches a coordinator whose session is
+     running at once, as now. A coordinator whose session is not running gets it once its session runs again, and
+     the loop never starts a session for it. The loop already holds the orchestrator's `all` this way
+     (`v2/codeteam2/scheduler/runtime_tick.py:156`). The landing tool sends this NOTE that way, and the loop gives
+     `codeteam2 say` the means to.
+   - **Why.** A coordinator that is not running has nothing to do for this NOTE: the tool moves its zone (step 3), and
+     G4 runs again before the zone's next squash (Stage 3 step 5). After moot's 13:35 publish on 12-03, the loop
+     started 34 sleeping coordinators, one at a time, at load 165 to 220, only to read it. 17 of those starts lacked
+     `request-lead`, and 9 still lacked it after the agent check's resume (SPEC-agent-check §1.3), so none of the 9
+     could start a lead.
+   - **Unchanged.** The move's messages (step 3), a conflict among them, and every other message to a lane start it
+     as before.
 2. Each publishing zone starts again at origin: its newer work is moved onto the new origin, as step 3 does.
 3. Every other ZWT that is not running ZITs, has no request folder open and has no squash in a running landing is moved onto the new origin (`jj rebase -s <first zone commit> -o <origin>`). Its next squash waits for G4 to pass again (Stage 3 step 5). A ZWT running ZITs is moved when they finish; one with request folders open, when they have joined.
    - **A squash in a running landing.** A zone with a squash that a running landing holds is moved when that landing
