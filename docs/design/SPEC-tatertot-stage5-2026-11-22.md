@@ -178,9 +178,8 @@ only by whole runs.
     they declare none at level `zone`.
   - A check file with an error does not mean "no zone check", nor does a problem ccjin reports for one. G4 fails.
   - For an owns zone, G4 learns it from the lane's `zone` ids: the zone has no zone check when the lane lists none.
-  - G4 makes no `ccjin status` call to learn either. `ccjin` could not start when it is missing, or when
-    `ccjin run <ids>` exits other than 0 or 1. G4 then fails, and never records `no zone tests` from it. G7 and G9
-    keep their own status calls.
+  - G4 makes no `ccjin status` call to learn either. Only exit 0 passes G4. When `ccjin` cannot start, or
+    `ccjin run <ids>` exits other than 0 or 1, G4 fails as well, and never records `no zone tests` from it.
 - **Exit 4 is not a pass:** `ccjin` exit 4 means a selected check ran to its end and ran no test (SPEC-tensile :307,
   verdict `no tests` :288). G4 does not pass it, and exit 4 never proves (:245). A `--level` that selects no check is
   exit 2 (:302).

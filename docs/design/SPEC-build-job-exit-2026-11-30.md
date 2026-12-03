@@ -61,15 +61,20 @@ stopped. Buildq builds items 1 to 3 and 5 (`ccjin-run-settles`, buildq #23480). 
    - **1** only when at least one selected check failed. This includes a run where one check failed and another was
      neither proven nor failed (no tests, hung, broke, disputed, unproven, flaky or not available): the failure is a
      fact, and it stops the lane as any FAIL does.
-   - **A code of its own for "no check to run",** when the run selects no check at its level. That is when the lane
-     lists no check id at that level, or when ccjin's status for the run's selection answers with an empty checks
-     list and no problems. It is the same test SPEC-tatertot-stage5 §2 gives G4 for a zone with no zone check.
-     zone-tool's INTERFACE gives the number. The code is neither PASS nor FAIL:
+   - **Exit 8, a code of its own for "no check to run",** when the run selects no check at its level. That is when
+     the lane lists no check id at that level, or when ccjin's status for the run's selection answers with an empty
+     checks list and no problems. It is the same test SPEC-tatertot-stage5 §2 gives G4 for a zone with no zone check.
+     It is 8 because zone-tool already gives 2 to 7 other meanings (4 is WAITING). The code is neither PASS nor FAIL:
      - the runner settles it `broken` (item 3), as it settles any exit other than 0 and 1;
      - a caller that reads zone-tool's exit itself, such as the landing tool's zone-test steps, records that step
        as skipped. A skipped step proves nothing and holds nothing back. Bob's rule is that a group with nothing in
        it is skipped, not FAIL: "a crate or folder with no tests in the group being run is SKIPPED, not FAIL (it has
        nothing to run there)" (creator #22517, 2026-12-01).
+   - **The same 8 through the queue.** The landing tool's zone-test steps submit their run and wait for it in one
+     call, `zone-tool job submit --wait`. On a ccjin team, that call ends with 8 for a job the runner settled
+     `broken` because the run exited 8, just as the run does when it runs in place. Any other broken job still gives
+     3. `zone-tool job wait` keeps the exits SPEC-build-queue gives it, so it gives 3 for that job, and the record it
+     prints shows exit 8 (section 1, point 4).
    - **Another code for every other end.** That covers a run where no check failed but one was neither proven nor
      failed, ccjin's `no tests` (4), a ccjin error, a status answer that lists problems or has no checks list, and an error in
      zone-tool itself. None of these exits 0, 1 or the no-check code, so the runner settles each `broken`.
@@ -91,9 +96,10 @@ Buildq's tests show:
 Zonetool's tests show that zone-tool's ccjin run exits:
 - 0 when every selected check is proven;
 - 1 when a check failed, including a run where one check failed and another was neither proven nor failed;
-- the no-check code when the lane lists no id at the run's level, and when the status answers an empty checks list
-  with no problems;
-- a code other than 0, 1 and the no-check code for `no tests`, a ccjin error, a status answer with problems, and an
-  error in zone-tool itself.
+- 8 when the lane lists no id at the run's level, and when the status answers an empty checks list with no problems;
+- a code other than 0, 1 and 8 for `no tests`, a ccjin error, a status answer with problems, and an error in
+  zone-tool itself;
+- that `job submit --wait` on a ccjin team ends with 8 for a job settled `broken` on exit 8, and with 3 for any other
+  broken job, and that `job wait` gives 3 for both.
 
-Land's tests show that its zone-test steps record the no-check code as skipped, neither a pass nor a failure.
+Land's tests show that its zone-test steps record exit 8 as skipped, neither a pass nor a failure.
