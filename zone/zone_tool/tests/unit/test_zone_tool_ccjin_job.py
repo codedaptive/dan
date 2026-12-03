@@ -1,9 +1,10 @@
 import json
+import sys
 
 import pytest
 
 from zone_tool.new_job import new_job
-from zone_tool.run_here import _settle
+from zone_tool.run_here import _settle, run_here
 
 
 @pytest.mark.parametrize("ccjin", [
@@ -50,3 +51,24 @@ def test_settle(tmp_path, monkeypatch, ccjin, rc, state, result, exit_reason):
         assert saved.get("reason")
     if exit_reason:
         assert saved.get("exit_reason") == exit_reason
+
+
+def test_run_here_child_start_failure_with_zone_tool_error(tmp_path, monkeypatch):
+    manifest = tmp_path / "team.toml"
+    manifest.write_text('[land]\nroot_files = ["jin.toml"]\n')
+    monkeypatch.setenv("CODETEAM_MANIFEST", str(manifest))
+    monkeypatch.setattr(sys, "executable", str(tmp_path / "no-python"))
+    ticket = "20261202-120000-abcdef"
+    job = {"ticket": ticket, "kind": "run", "class": "dev", "state": "running", "submitted": 1,
+           "key": "k", "command": [], "worktree": "/scratch", "test_flags": [], "record": None,
+           "env": {"JOBENV_FAKE": "x"}}
+    job_path = tmp_path / f"{ticket}.json"
+    job_path.write_text(json.dumps(job))
+    try:
+        rc = run_here(tmp_path, ticket, "queue unavailable", ["--bogus-option", "--", "true"])
+    except SystemExit:
+        rc = None
+    assert rc == 2
+    saved = json.loads(job_path.read_text())
+    assert saved["state"] == "broken"
+    assert saved["exit"] == 2
