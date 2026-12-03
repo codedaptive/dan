@@ -16,9 +16,10 @@ def _session_start(session):
 def dead_record(transcript, last):
     """The record that shows a helper gone, in a few words, or None; last is its last entry. The caller has found no
     hand-back first: Claude Code sets "finished": true in the meta of a helper that handed back too, so that flag
-    alone means dead only for a helper that did not. A session that ended with no later start leaves no record (Claude
-    Code writes no SessionEnd record), so its helpers read by their state; a restart is the "started again" case
-    (SPEC-api-retry-wait §4.4)."""
+    alone means dead only for a helper that did not. A restart is the "started again" case; a session that ended with
+    no later start leaves no record in its transcript (Claude Code writes no SessionEnd record), so that end is read
+    from the loop's records through session_ended: its seat's pane closed or absent from herdr, on answered reads at least
+    60 s apart (SPEC-api-retry-wait §4.4)."""
     agent = transcript.name.removesuffix(".jsonl").removeprefix("agent-")
     content = (last.get("message") or {}).get("content")
     if last.get("type") == "user" and host.text_of(content).startswith("[Request interrupted by user"):
@@ -33,4 +34,4 @@ def dead_record(transcript, last):
     start = _session_start(session)
     if start and host.datetime.fromisoformat(last["timestamp"]) < host.datetime.fromisoformat(start):
         return f"session started again at {start}, after its last entry"
-    return None
+    return host.session_ended(transcript.parent.parent.name)

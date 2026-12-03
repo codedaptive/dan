@@ -8,8 +8,9 @@ def lead_states(wts: str, session) -> list[tuple[str, str, str, str]]:
     among the helpers of the coordinator's session as it runs now (SPEC-api-retry-wait §4.6): its transcript is
     subagents/agent-<id>.jsonl in the folder named like session without its .jsonl.
     Found, it is read by watch-agent's helper_state (§4.4): kind is "handed
-    back", "retry wait", "blocked", "quiet" or "dead", and what is one line. Not found (no session, or no such
-    transcript in it): (id, "not found", "", ""), never dead, since nothing records its end."""
+    back", "retry wait", "blocked", "quiet" or "dead" (dead includes its session having ended), and what is one line.
+    Not found (no session, or no such transcript in it): (id, "not found", "", ""); a lead not found is never dead,
+    since nothing records its end."""
     states = []
     for token in (x.strip() for x in wts.split(",")):
         if not token.startswith("agent-") or "/" in token:

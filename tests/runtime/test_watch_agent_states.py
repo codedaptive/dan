@@ -28,7 +28,9 @@ import pytest
 ], ids=["handback", "answer", "prompt-text", "retry", "command", "ticket", "child-retry", "child-answer",
         "background", "background-completed", "background-notice", "interrupt-list", "interrupt-text", "taskstop", "taskstop-other",
         "finished", "finished-handback", "startup", "resume", "compact", "quiet"])
-def test_helper_state(watch_transcript, case, kind, since, tokens):
+def test_helper_state(watch_transcript, monkeypatch, tmp_path, case, kind, since, tokens):
+    monkeypatch.setenv("CODETEAM_HOME", str(tmp_path))
+    monkeypatch.setenv("HOME", str(tmp_path))
     path = watch_transcript.build(case)
     actual_kind, what, actual_since = watch_transcript.load().helper_state(path)
     assert actual_kind == kind

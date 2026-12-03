@@ -1,6 +1,7 @@
 """Patrol judges leads by their records, not by an empty or untouched tree; a dead lead's tree decides only whether the
 row stays dead or, over a day old, is parked."""
 
+import json
 from types import SimpleNamespace
 
 import pytest
@@ -28,6 +29,7 @@ def patrol_setup(runtime_codeteam, monkeypatch, tmp_path, watch_transcript):
     ("command", "parent123", "current", 0, ["r"], [], 0),
     ("retry", "parent123", "current", 0, ["r"], [], 0),
     ("quiet", "parent123", "current", 0, ["r"], [], 0),
+    ("quiet-ended", "parent123", "current", 0, [], ["r"], 0),
     ("answer", "parent123", "current", 0, [], [], 0),
     ("handback", "parent123", "current", 0, [], [], 0),
     ("missing", "absent", "current", 0, ["r"], [], 0),
@@ -37,13 +39,15 @@ def patrol_setup(runtime_codeteam, monkeypatch, tmp_path, watch_transcript):
     ("taskstop", "parent123", "other", 0, ["r"], [], 0),
     ("taskstop", "parent123", "current", 2, [], ["r"], 0),
     ("taskstop-no-tree", "parent123", "current", 2, [], [], 1),
-], ids=["taskstop", "finished", "interrupt", "resume", "blocked", "retry", "quiet-old-tree",
+], ids=["taskstop", "finished", "interrupt", "resume", "blocked", "retry", "quiet-old-tree", "quiet-session-ended",
         "answer", "handback", "missing-tree", "partial-id", "mixed-live-and-dead",
         "no-session", "other-session", "dead-over-day-with-tree", "dead-over-day-no-tree"])
 def test_lane_work_helper_states(runtime_codeteam, watch_transcript, monkeypatch, tmp_path,
                                  case, token, session_kind, days, active, dead, parked):
     ct, transcript, now = runtime_codeteam, watch_transcript, 1767268800
     monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("CODETEAM_HOME", str(tmp_path))
+    monkeypatch.setenv("HOME", str(tmp_path))
     manifest = tmp_path / "team.toml"
     manifest.write_text(f'product = "test"\nrepo = "{tmp_path}"\nbase = "main"\n'
                         f'worktree_root = "{tmp_path}"\nrepo_name = "repo"\n')
@@ -57,17 +61,51 @@ def test_lane_work_helper_states(runtime_codeteam, watch_transcript, monkeypatch
         transcript.path.with_name("agent-other.jsonl").write_text(transcript.path.read_text())
         transcript.build("taskstop")
     elif case != "missing":
-        transcript.build("taskstop" if case == "taskstop-no-tree" else case)
+        transcript.build({"taskstop-no-tree": "taskstop", "quiet-ended": "quiet"}.get(case, case))
     session = transcript.path.parent.parent.with_suffix(".jsonl")
     if session_kind == "none":
         session = None
     elif session_kind == "other":
         session = session.with_name("another-session.jsonl")
     (ledger / ".ledger.md").write_text(f"r · lead · agent-{token}\n")
+    if case == "quiet-ended":
+        (tmp_path / "teams").mkdir()
+        (tmp_path / "teams" / "t.toml").write_text(
+            f'product = "t"\nworktree_root = "{tmp_path / "root"}"\n[v2]\nherdr_session = "test-herdr"\n')
+        state = tmp_path / "root" / "team" / "v2" / "state.json"
+        state.parent.mkdir(parents=True)
+        state.write_text(json.dumps({"lane": {"sid": "session"}, "orc": {"sid": "other"}}))
+        clock = SimpleNamespace(now=now)
+        herdr = SimpleNamespace(server_running=lambda: True,
+                                workspaces=lambda: [{"label": "t", "workspace_id": "w1"}],
+                                panes=lambda workspace: [{"label": "t-orc", "pane_id": "orc", "agent": "t-orc"}],
+                                agent_get=lambda pane_id: {"name": "t-orc", "agent_status": "working"})
+        monkeypatch.setattr(ct, "herdr_of", lambda session: herdr)
+        monkeypatch.setattr(ct, "time", SimpleNamespace(time=lambda: clock.now))
+        ct.lane_work(team, "lane", {}, now, session=session)
+        clock.now += 60
+        now += 60
     rows, got_active, got_dead, got_parked, queued = ct.lane_work(team, "lane", {}, now + days * 86400,
                                                                  session=session)
     assert rows == [["r", "lead", f"agent-{token}"]]
     assert (got_active, got_dead, got_parked, queued) == (active, dead, parked, [])
+
+
+@pytest.mark.parametrize("ledger,active,parked", [
+    ("A · waits for B · -\n", ["A"], 0),
+    ("A · lead · -\nB · lead · -\n", ["A", "B"], 0),
+], ids=["v2-fake-row", "two-rows"])
+def test_lane_work_no_session_no_agent_token(runtime_codeteam, monkeypatch, tmp_path, ledger, active, parked):
+    # v2's patrol test team has no .home, so registry_file(t) would raise: rows with no agent- token never read it.
+    ct, now = runtime_codeteam, 1767268800
+    monkeypatch.setattr(ct, "lane_ledger_dir", lambda t, n, r: tmp_path)
+    monkeypatch.setattr(ct, "awaited", lambda t, n: set())
+    monkeypatch.setattr(ct, "_lead_paths", lambda t, n, ids: [])
+    monkeypatch.setattr(ct, "_order_age_min", lambda t, n, name, now: 5)
+    (tmp_path / ".ledger.md").write_text(ledger)
+    team = SimpleNamespace(m={}, root=tmp_path)
+    rows, got_active, dead, got_parked, queued = ct.lane_work(team, "lane", {}, now)
+    assert (got_active, dead, got_parked, queued) == (active, [], parked, [])
 
 
 @pytest.mark.parametrize("case,prefix,detail,since", [
@@ -84,6 +122,8 @@ def test_lane_work_helper_states(runtime_codeteam, watch_transcript, monkeypatch
         "not-found", "not-found-serial"])
 def test_cmd_patrol_helper_lines(patrol_setup, monkeypatch, tmp_path, capsys, case, prefix, detail, since):
     ct, team, now, transcript = patrol_setup
+    monkeypatch.setenv("CODETEAM_HOME", str(tmp_path))
+    monkeypatch.setenv("HOME", str(tmp_path))
     transcript.build("command" if case in ("idle", "serial") else
                      "taskstop" if case.startswith("not-found") else case)
     serial = case in ("serial", "not-found-serial")

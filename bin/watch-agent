@@ -16,8 +16,10 @@ Exit codes, so the caller can branch without parsing:
     0   DONE     the helper handed back: its SubagentHandback call, or a last
                  answer that ends its turn while nothing it started still runs
     3   DEAD     a record of its end: the interrupt entry, its session's
-                 TaskStop, closed by Claude Code without a hand-back, or its
-                 session started again after its last entry
+                 TaskStop, closed by Claude Code without a hand-back, its
+                 session started again after its last entry, or its session
+                 ended (its seat's pane closed or absent from herdr, on
+                 answered herdr reads at least 60 s apart)
     4   TIMEOUT  --max reached with the helper still waiting: in the retry
                  wait, blocked on a command or a helper of its own, or quiet.
                  The line names the state, what it waits on and since when;
@@ -64,7 +66,8 @@ _spec = importlib.util.spec_from_file_location("_tool_load", _SESSION / "_tool_l
 _spec.loader.exec_module(_tool := importlib.util.module_from_spec(_spec))
 _tool._tool_load(globals(), _SESSION / "watch_agent", "watch_agent",
       ("find_transcript", "default_max", "records_of", "text_of", "tool_calls", "children_of", "child_state",
-       "waits_on", "still_running", "dead_record", "helper_state"))
+       "waits_on", "still_running", "loop_module", "seat_of", "herdr_of", "session_ended", "dead_record",
+       "helper_state"))
 
 
 def main():

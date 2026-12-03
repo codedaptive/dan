@@ -3,8 +3,8 @@ test's git team fixture, the branch audit's team helper and git fixture, the zon
 folder, the plan-check sandbox and the set-member plan-check run on it, the manifest-history checker run, the v5.5
 zone-folder lane's real team (`v55_zone_team`), the v5.5 session-env tests' team, set_manifest, calls, launch and
 jj_calls, the no-home cwd local-bin fixture, the zone guard's `guard` team with `shell_expansion`, the `pinned_git`
-runner, the preflight CLI's `fake_codegraph` and `preflight_cli_tree`, the role render's `role_team`, and the real
-ccjin role render's `jin_team`."""
+runner, the preflight CLI's `fake_codegraph` and `preflight_cli_tree`, the role render's `role_team`, the real ccjin
+role render's `jin_team`, and watch-agent's session-ended `session_team`."""
 # Over 150 lines: this is the folder's one setup file (small-files rules 3 and 4).
 import ast
 from contextlib import redirect_stdout
@@ -884,4 +884,58 @@ def watch_transcript(tmp_path):
         return module
 
     return SimpleNamespace(build=build, load=load, path=path)
+
+
+@pytest.fixture
+def session_team(watch_transcript, monkeypatch, tmp_path):
+    """build(root) -> (module, view, team folder): one team t (seats lane=session, orc=other) under a codeteam home at
+    tmp_path, and watch-agent with herdr faked; view.state picks what herdr answers. root: "set" (worktree_root given),
+    "default" (none, so v1's ~/devlop/<product>-team) or "unset" (no CODETEAM_HOME: the home is the checkout holding
+    seat_of.py, injected as tmp_path)."""
+
+    def build(root):
+        monkeypatch.setenv("HOME", str(tmp_path))
+        (tmp_path / "teams").mkdir()
+        # With no worktree_root a manifest's root is v1's default, ~/devlop/<product>-team.
+        team_root = tmp_path / "devlop" / "t-team" if root == "default" else tmp_path / "root"
+        (tmp_path / "teams" / "t.toml").write_text(
+            ("" if root == "default" else f'worktree_root = "{team_root}"\n') +
+            'product = "t"\n[v2]\nherdr_session = "test-herdr"\n')
+        state = team_root / "team" / "v2" / "state.json"
+        state.parent.mkdir(parents=True)
+        state.write_text(json.dumps({"lane": {"sid": "session"}, "orc": {"sid": "other"}}))
+        module = watch_transcript.load()
+        if root == "unset":
+            monkeypatch.delenv("CODETEAM_HOME", raising=False)
+            monkeypatch.setitem(module.seat_of.__globals__, "__file__",
+                                str(tmp_path / "bin" / "land_v55" / "session" / "watch_agent" / "seat_of.py"))
+        else:
+            monkeypatch.setenv("CODETEAM_HOME", str(tmp_path))
+        herdr_error = module.loop_module("herdr").HerdrError
+        view = SimpleNamespace(now=0, state="")
+
+        def panes(workspace):
+            if view.state in ("empty", "no-reply"):
+                return []
+            result = [{"label": "t-orc", "pane_id": "orc", "agent": "t-orc"}]
+            if view.state == "absent":
+                result.append({"label": "t-lane", "pane_id": "lane", "agent_status": "working"})
+            elif view.state in ("live", "not-found"):
+                result.append({"label": "t-lane", "pane_id": "lane", "agent": "t-lane"})
+            return result
+
+        def agent_get(pane_id):
+            if view.state == "not-found" and pane_id == "lane":
+                raise herdr_error("agent_not_found", "no agent in pane lane")
+            return {"name": f"t-{pane_id}", "agent_status": "working"}
+
+        # An empty {} reply makes every herdr list come back empty: no workspace, no panes.
+        herdr = SimpleNamespace(server_running=lambda: view.state != "down",
+                                workspaces=lambda: [] if view.state == "no-reply" else [{"label": "t", "workspace_id": "w1"}],
+                                panes=panes, agent_get=agent_get)
+        monkeypatch.setattr(module, "herdr_of", lambda session: herdr)
+        monkeypatch.setattr(module, "time", SimpleNamespace(time=lambda: view.now))
+        return module, view, team_root / "team"
+
+    return build
 

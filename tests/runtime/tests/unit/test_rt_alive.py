@@ -1,4 +1,4 @@
-"""Pin permission-denied zombie handling from Orc #9397."""
+"""alive reads another user's process through pid_alive, which handles zombies."""
 
 import os
 from pathlib import Path
@@ -10,15 +10,17 @@ import pytest
 
 
 @pytest.mark.parametrize(
-    ("stat", "expected"), [("Z+", False), ("S", True)], ids=["zombie", "live"]
+    ("stat", "expected"), [(5, False), (2, True)], ids=["zombie", "live"]
 )
 def test_alive_permission_denied(load_session_module, monkeypatch, stat, expected):
-    monkeypatch.setattr(sys, "path", list(sys.path))
+    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[4] / "share"))
+    import codeteam_pid_alive
+
+    monkeypatch.setattr(codeteam_pid_alive, "_read_proc", lambda pid: (stat, 0))
     monkeypatch.setattr(os, "kill", Mock(side_effect=PermissionError))
     host = SimpleNamespace(
         os=os,
         sys=sys,
-        subprocess=SimpleNamespace(run=Mock(return_value=SimpleNamespace(returncode=0, stdout=stat))),
         _SESSION=Path(__file__).resolve().parents[4] / "bin" / "land_v55" / "session",
     )
     assert load_session_module("rt/alive", host).alive(4242) is expected

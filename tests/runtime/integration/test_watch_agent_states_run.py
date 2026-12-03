@@ -22,7 +22,7 @@ def test_watch_agent(watch_transcript, tmp_path, case, code, tokens, extra):
     # Every transcript a day old and no build process anywhere: only a record of its end may make it dead.
     old = time.time() - 86400
     os.utime(path, (old, old))
-    env = {**os.environ, "HOME": str(tmp_path), "PYTHONDONTWRITEBYTECODE": "1"}
+    env = {**os.environ, "HOME": str(tmp_path), "CODETEAM_HOME": str(tmp_path), "PYTHONDONTWRITEBYTECODE": "1"}
     script = Path(__file__).resolve().parents[3] / "bin/watch-agent"
     run = subprocess.run([sys.executable, str(script), "parent123", "--max", "0", "--interval", "1", *extra],
                          env=env, capture_output=True, text=True)
