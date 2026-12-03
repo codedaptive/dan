@@ -504,6 +504,23 @@ def test_would_merge_joins_real_jj_merge_and_abandon_without_moving_integration(
     assert visible_after == visible_before
 
 
+def test_would_merge_refuses_a_hidden_squash_commit_and_leaves_it_hidden(zone_and_request):
+    box, zone, _request = zone_and_request
+    (zone / "zone/src/widget.py").write_text("VALUE = 'squashed zone side'\n")
+    _record(box, zone, "zone-test", "zone work")
+    squash = jj_folders.squash(
+        box.repo, zone, "main@origin", "zone-test", "zone squash", config=box.config,
+    )
+    box.jj("describe", "-r", squash.change_id, "-m", "reworded zone squash", cwd=zone)
+    visible_before = set(box.jj("log", "--no-graph", "-r", "visible()", "-T", 'commit_id ++ "\n"').splitlines())
+
+    with pytest.raises(jj_folders.JjError, match=squash.commit_id):
+        jj_folders.would_merge(box.repo, "main@origin", squash.commit_id, "trial merge only", config=box.config)
+    assert box.jj("log", "--no-graph", "-r", squash.commit_id, "-T", "hidden") == "true"
+    visible_after = set(box.jj("log", "--no-graph", "-r", "visible()", "-T", 'commit_id ++ "\n"').splitlines())
+    assert visible_after == visible_before
+
+
 @pytest.fixture
 def zone_only(sandbox):
     box = sandbox
