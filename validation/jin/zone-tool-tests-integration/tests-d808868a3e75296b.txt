@@ -7,6 +7,7 @@ secret-a6a512d694c13208
 secret-ba7ffae3332fc480
 secret-dabde5588645a9c3
 secret-f60018623132d94b
+zone/zone_tool/tests/integration/test_ccjin_narrow_receipt.py::test_narrowed_command_receipt_does_not_answer_full_run
 zone/zone_tool/tests/integration/test_ccjin_widen_real.py::test_ccjin_widen_call_real_jj
 zone/zone_tool/tests/integration/test_commit_record.py::test_change_is_not_clean[staged-hash-ignore-change]
 zone/zone_tool/tests/integration/test_commit_record.py::test_change_is_not_clean[tracked-change]

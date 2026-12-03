@@ -49,10 +49,10 @@
     "level": "zone"
   },
   "code": {
-    "after": "eb6cffb374002e8b7a9bc1d53cedf47dd4f40eff05f4ed836b2bb9ba4ffff69c",
-    "before": "eb6cffb374002e8b7a9bc1d53cedf47dd4f40eff05f4ed836b2bb9ba4ffff69c",
+    "after": "dd35f4fd3842c6d01616113fc91f553e6b8575183b488403ad8c2a2805f582b2",
+    "before": "dd35f4fd3842c6d01616113fc91f553e6b8575183b488403ad8c2a2805f582b2",
     "clean": false,
-    "commit": "49b4fc83d5b594ac3f2722284172a316e9400de0",
+    "commit": "511ee0d2e9e1449423a7c06c6310ed1ab73d666e",
     "cover": "declared",
     "files": {
       "bin/buildq/__init__.py": "c3bbf24b7cef13e35a9386c2d99bafedeba2bfe7bf3f647de17c12083adb0cb4",
@@ -492,7 +492,7 @@
       "zone/zone_tool/cargo_filtered_none.py": "1aac2ddb7c15a1c51907d3165c07b8302a6a725e74c0190490d749593cc10c08",
       "zone/zone_tool/ccjin_all_proven.py": "dcf67428546f19500fd3d424f3eab6c8822d92a2d79fd40700224a08b0272a95",
       "zone/zone_tool/ccjin_checks.py": "aa8f5df94e5be9b1215677daaaf6d8855224e3d42ed661c02764ce9b052e2be7",
-      "zone/zone_tool/ccjin_command_run.py": "bc43cfd1571191f8e6d64124a14af49fac18edebeeb4c8284a294c86819ab7cf",
+      "zone/zone_tool/ccjin_command_run.py": "d04aa429d53c096b274a25be0d51a1b679ad00c2fa5ba68c15063bdd03b26a3b",
       "zone/zone_tool/ccjin_exit.py": "a67d57701a1fe71c7925fecc4ac7f1e31d1cdeb3a54d78ec6f51e5120b0dfbc0",
       "zone/zone_tool/ccjin_file_run.py": "1dbb67f90bf908b1eba05796caa42113d4399a14db6f2ab81db5becacc655c9c",
       "zone/zone_tool/ccjin_json.py": "6c81a8ed50cf507e303799fce03c6fd82192df87aeb11343b3c65a381424c28c",
@@ -502,7 +502,7 @@
       "zone/zone_tool/ccjin_selector.py": "172caa87aba33a846bb328bdaa636bfddded87d70cfc5425dda666b046623580",
       "zone/zone_tool/ccjin_stop.py": "c1c0f57c74d6c366cb0b483acb7dfb1a854ecfb2f77651ebb2b2ee1b9b3ac334",
       "zone/zone_tool/ccjin_widen_call.py": "3431c600c946c98b951492205ac28c52ac61ecdcf2bbd861cf09592b0861ef5e",
-      "zone/zone_tool/ccjin_zone_run.py": "f237de6eb276d7b3245a4e472598e914489ebf5f6083bceb89d74b1b19d0c8ca",
+      "zone/zone_tool/ccjin_zone_run.py": "379497667f49b76127909f3dfefa8f89ddc418102345bdb0ff7cd3726603a503",
       "zone/zone_tool/check_could_not_run.py": "cc45e09f2a0191f0799e3a9da5f1a7bf221cf3c20915f8e81521284352a119a5",
       "zone/zone_tool/checker_identity.py": "7b621399661b06da26b5696dcfa949327716186d6b2599c6274ab48ddc727249",
       "zone/zone_tool/claim_fallback.py": "512fcbc56609d4997a88db6d101f3cb7bcc6d210bf2463233ccbb2201c9ffccd",
@@ -599,6 +599,7 @@
       "zone/zone_tool/team_manifest.py": "77f8cb1748a94ce7da08415e46adbfc0d24afd6f167dde04d833a978ee94578f",
       "zone/zone_tool/tests/conftest.py": "cbbf2273afa6304b78587fa6d3f1c86d9cc91421f9015d209871e1cdce2d7685",
       "zone/zone_tool/tests/integration/conftest.py": "48914338442d6bafa467143ed6005d64e865f306e6a05454b51bd52d05eadb0e",
+      "zone/zone_tool/tests/integration/test_ccjin_narrow_receipt.py": "8984def1e285a08328478c36c63faca3d573d48226e8d16ab2f8901b5dc3ad84",
       "zone/zone_tool/tests/integration/test_ccjin_widen_real.py": "54ccf78ed95880139ca55cb61052cada23a38c5e7145862c8803840b4c553e9b",
       "zone/zone_tool/tests/integration/test_commit_record.py": "0b529521a2aa3fd4082f0bfdb20e071285daeb7a7eb9c626c9f6c46da5dd2640",
       "zone/zone_tool/tests/integration/test_land_fixes_c.py": "a3284db3697c00584579c38b3de8fe371db4f37422182ffed38595f7d5dc3604",
@@ -656,10 +657,10 @@
     "cpu": "measured",
     "wall": "measured"
   },
-  "id": "85018f6ee129f9cf",
+  "id": "aa7e53d85db737b9",
   "log": {
-    "chars": 41482,
-    "hash": "bcd49cb96ffd98c80fa15ada4c54dc00cc8a8f924d047ec50ed0640a84655a6c"
+    "chars": 41614,
+    "hash": "ebec7f42dfaa83a44b1c3c03a45f5cddb498d15934505213d8b1ce3a6db0a4f3"
   },
   "machine": "33874ca7ef37",
   "outcome": {
@@ -669,22 +670,22 @@
   },
   "platform": "macos-arm64",
   "selection": "all",
-  "signature": "4cc3ca5aeae8cbe994f3ea5f63df0a8444c97fc9a1cb8d16ea92e18fb59d8608",
+  "signature": "9f667aaf167288d7c591048be292fce232f0795eb47aae94874d6f12b72ea7b7",
   "tests": {
-    "earlier_list": null,
+    "earlier_list": "bb0c9e989b4870c7",
     "failed": 0,
     "failures": [],
-    "list": "bb0c9e989b4870c7",
+    "list": "d808868a3e75296b",
     "missing": [],
-    "passed": 325,
+    "passed": 326,
     "skipped": 0
   },
   "time": {
     "build_seconds": null,
-    "cpu_seconds": 110.53,
+    "cpu_seconds": 142.69,
     "load": null,
-    "started_ms": 1796277807103,
-    "wall_seconds": 2025.471928125
+    "started_ms": 1796284777420,
+    "wall_seconds": 4339.367437541
   },
   "tools": {
     "pytest": "9.1.1"
