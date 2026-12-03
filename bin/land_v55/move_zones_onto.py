@@ -10,14 +10,15 @@ def move_zones_onto(team: Team, base: str, zones: list[str], cfg: Path, publishe
     A zone other than `published` that the previous record marks as published and not moved (unmoved_published) is
     moved first, alone, in a call that names it as the published zone; the main call holds every other zone with a
     folder. Zones the library puts off (a held ZIT lock; under jj, a request folder on the work that is not a closed
-    workspace: under mr closed is ignored and after-publish never puts a zone off for a request folder)
-    and zones whose move failed (a divergent squash included, kept as "failed: <error>") stay in MOVES_FILE for the
-    next queue-run pass that gets past its restart and position checks; a conflicted zone is printed and its
-    conflicts go to its coordinator as a REQUEST (report_moved_zone). A published zone that has not moved is kept
-    with PUBLISHED_MARK before the value it would otherwise have, or as "<mark>conflicted"; one that moved leaves the
-    record. A failure, and a published zone's conflict, is reported only when the record does not already hold that
-    same value for the zone. A zone with no folder that these zones name, whose record value is a failure or carries
-    the mark, keeps that value with no print and no NOTE (folderless_failures); a zone these zones
+    workspace: under mr closed is ignored and after-publish never puts a zone off for a request folder),
+    zones whose move the library refused for conflicts (kept as "conflicted", the zone left in place), and zones
+    whose move failed (a divergent squash included, kept as "failed: <error>") stay in MOVES_FILE for the next
+    queue-run pass that gets past its restart and position checks. A refused zone's conflicts go to its coordinator
+    as a REQUEST (report_moved_zone), as do a moved zone's. A published zone that has not moved is kept with
+    PUBLISHED_MARK before the value it would otherwise have; every moved zone leaves the record. A zone not moved is
+    printed, and a refused or failed one reported, only when the record does not already hold that same value for the
+    zone (_kept_value). A zone with no folder that these zones name, whose record value is a failure, a refused move
+    or carries the mark, keeps that value with no print and no NOTE (folderless_failures); a zone these zones
     omit that the record held unchanged since this call read it, and a put-off zone with no folder, leave the
     record; a zone another writer added or changed during this call keeps its current value when this call keeps
     none, and when both keep one the value carrying PUBLISHED_MARK wins, else this call's (save_moves_record). Which
@@ -68,21 +69,29 @@ def _commit(team: Team, change_id: str, cfg: Path) -> str | None:
 def _kept_value(team: Team, key: str, move: codeteam_jj.ZoneMove, before: object, mark: str,
                 report: tuple[str, str | None, str | None, Path]) -> str | None:
     """The record value for key's move, mark (PUBLISHED_MARK or "") before it, or None when the zone leaves the
-    record. A failure is printed and sent to the orchestrator as a NOTE, and a published zone's conflict printed and
-    reported, only when `before` (the previous record's value) is not that value; any other conflicted or moved zone
-    is printed and goes to report_moved_zone with `report` (base, its squash out, its approved commit, the jj
-    config)."""
-    if move.status in ("later", "requests"):
-        print(f"{key}: {move.status}, moved at a later pass")
-        return mark + move.status
+    record. A zone not moved (a held ZIT lock, a request folder on its work, or a refused move with conflicts to
+    resolve) is kept, and printed only when `before` (the previous record's value) is not that value; a refused move
+    then also goes to report_moved_zone. A failure is printed and sent to the orchestrator as a NOTE under the same
+    rule. A moved zone leaves the record, is printed (with its conflicts noted) and goes to report_moved_zone.
+    report_moved_zone gets `report` (base, its squash out, its approved commit, the jj config)."""
+    if move.status == "moved":
+        print(f"{key}: moved, with conflicts" if move.conflicts or move.squash == "conflicted" else f"{key}: moved")
+        host.report_moved_zone(team, key, move, *report)
+        return None
     if move.status == "failed":
         value = f"{mark}failed: {move.error}"
         if before != value:
             print(f"{key}: failed: {move.error}")
             team.notify(team.c("orchestrator", "orc"), "NOTE", f"move of {key} failed: {move.error}")
         return value
-    value = f"{mark}conflicted" if mark and move.status == "conflicted" else None
-    if value is None or before != value:
-        print(f"{key}: {move.status}")
-        host.report_moved_zone(team, key, move, *report)
+    value = mark + move.status
+    if before != value:
+        print(f"{key}: not moved: {_NOT_MOVED[move.status]}")
+        if move.status == "conflicted":
+            host.report_moved_zone(team, key, move, *report)
     return value
+
+
+_NOT_MOVED = {"later": "its ZIT lock is held; it moves at a later pass",
+              "requests": "a request folder sits on its work; it moves once that folder joins",
+              "conflicted": "conflicts to resolve"}

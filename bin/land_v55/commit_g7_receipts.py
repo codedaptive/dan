@@ -17,9 +17,9 @@ def commit_g7_receipts(team: Team, rec: dict, folder: Path, cfg: Path) -> None:
     (drop_taken_receipts), so a refused publish keeps it. Nothing to commit: no commit, no jj new and rec's
     "g7_receipts" left as it is. Each left-out path is printed, and a landed.log row names the landing's changes, the
     receipts commit (None without one) and the left-out paths."""
-    receipts = _changed(folder, 'root:"validation/jin"', cfg)
+    receipts = _changed(folder, host.RECEIPTS, cfg)
     g7 = {path: (folder / path).read_bytes() if (folder / path).is_file() else None for path in receipts}
-    left_out = _changed(folder, '~root:"validation/jin"', cfg)
+    left_out = _changed(folder, f"~{host.RECEIPTS}", cfg)
     host.drop_docs_rebuild(rec, folder, cfg)
     held = host.held_receipts(team)
     commit = host.commit_receipts(folder, team.integration, "G7", {**held, **g7}, cfg)

@@ -84,11 +84,11 @@ def test_orc_delivery_conflicted_landing():
 
 @pytest.mark.parametrize("settings, coordinator", [({}, "orc"), ({"orchestrator": "Orc-X"}, "Orc-X")],
                          ids=["default", "configured"])
-def test_orc_delivery_moved_zone_conflicts(settings, coordinator):
+def test_orc_delivery_refused_zone_conflicts(settings, coordinator):
     team = SimpleNamespace(notify=Mock(), c=lambda key, default: settings.get(key, default))
-    move = SimpleNamespace(squash=None, conflicts={"c1": ["a.py"]}, squash_commit=None)
+    move = SimpleNamespace(status="conflicted", squash=None, conflicts={"c1": ["a.py"]}, squash_commit=None)
     cl.report_moved_zone(team, "zone/orc", move, "main", None, None, Path("cfg"))
-    team.notify.assert_called_once_with(coordinator, "REQUEST", "zone/orc has conflicts after the move onto main: c1 a.py")
+    team.notify.assert_called_once_with(coordinator, "REQUEST", "zone/orc not moved: conflicts to resolve in c1: a.py; it moves onto main at the next pass once none is left")
 
 
 def test_orc_git_checked_members_refuses(monkeypatch, capsys):

@@ -24,7 +24,7 @@ def queue_team(tmp_path, monkeypatch, squashes, approvals, holds=None, sets=None
     for zone in squashes:
         (team.root / "zwt" / zone).mkdir(parents=True)
     monkeypatch.setattr(cl, "v55_zones", lambda team: [*squashes, "absent"])
-    monkeypatch.setattr(cl, "zone_squash", Mock(side_effect=lambda team, zone, cfg: (squashes[zone] or (None,))[0]))
+    monkeypatch.setattr(cl, "zone_squash", Mock(side_effect=lambda team, zone, cfg: (squashes.get(zone) or (None,))[0]))
     monkeypatch.setattr(cl, "zone_squash_commit", Mock(side_effect=lambda team, zone, cfg: (squashes[zone] or (None, None))[1]))
     monkeypatch.setattr(cl, "approval_record", Mock(side_effect=lambda team, zone, commit: (
         {"approved": approvals[zone]} if zone in approvals and commit == squashes[zone][1] else None)))
@@ -39,7 +39,7 @@ def queue_team(tmp_path, monkeypatch, squashes, approvals, holds=None, sets=None
                  {"S": {"members": [{"zone": "z1", "wo": "w1"}, {"zone": "z2", "wo": "w2"}]}},
                  [("A", "z3")], id="held-set"),
 ])
-def test_approved_squashes_sorted_by_approval_and_id_excluding_missing_folders_and_approvals(
+def test_approved_squashes_sorted_by_approval_and_id_excluding_missing_squashes_and_approvals(
         tmp_path, monkeypatch, holds, sets, expected):
     team = queue_team(tmp_path, monkeypatch,
                       {"z1": ("Z", "c1"), "z2": ("B", "c2"), "z3": ("A", "c3"), "z4": ("N", "c4"), "z5": None,
@@ -47,7 +47,6 @@ def test_approved_squashes_sorted_by_approval_and_id_excluding_missing_folders_a
                       {"z1": "2026-01-02T00:00:00Z", "z2": "2026-01-01T00:00:00Z", "z3": "2026-01-01T00:00:00Z",
                        "z6": "2026-01-01T00:00:00Z"}, holds, sets)
     assert list(cl.batch_queue(team, Path("/cfg")).items()) == expected
-    assert all(call.args[1] != "absent" for call in cl.zone_squash.call_args_list)
 
 
 @pytest.mark.parametrize("a, y", [

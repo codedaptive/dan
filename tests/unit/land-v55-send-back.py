@@ -70,7 +70,7 @@ def sent_back(team, commit="reviewedcommit"):
 
 
 def files(team):
-    # The landing and approvals lock files send-back takes are not records.
+    # The approvals lock file send-back takes (and the landing lock file, which it does not) is not a record.
     return {str(p.relative_to(team.dir)): p.read_bytes() for p in team.dir.rglob("*")
             if p.is_file() and p not in (team.dir / "lock", team.dir / "approvals.lock")}
 
@@ -161,15 +161,6 @@ def test_send_back_notifies_coordinator_once_with_all_findings(unit, zone, recip
     assert (to, kind) == (recipient, "REQUEST")
     for value in ("fullchange", "currentcommit", "a.py:3 severity 2", "boom", "b.py:4-6 severity 1", "x y"):
         assert value in text
-
-
-def test_send_back_picks_first_existing_matching_zone(unit):
-    unit.team.zones = {"missing": [], "app": [], "orc": []}
-    unit.squash.side_effect = lambda team, zone, cfg: "fullchange"
-    cl.cmd_send_back(unit.team, args())
-    record = json.loads((unit.team.dir / "sent-back" / "fullchange.json").read_text())
-    assert record["zone"] == "app"
-    assert all(call.args[1] != "missing" for call in unit.squash.call_args_list)
 
 
 def test_send_back_prints_change_and_current_commit(unit, capsys):

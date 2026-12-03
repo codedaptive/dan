@@ -2,11 +2,12 @@
 
 def recheck_result(team: Team, tree: Path, row: dict) -> dict:
     """A recheck's result at its landing commit: the compile batch, then the integration tests only when every
-    compile step passed; its logs kept; R-26's slow-tests flag on it when its test steps ran over the limit."""
+    compile step passed or was skipped; its logs kept; R-26's slow-tests flag on it when its test steps ran over the
+    limit."""
     compile, tests = recheck_steps(team, tree, row["zones"], row.get("files", []))
     env = team_env(team, "integration")
     results = step_results(tree, compile, env, concurrent=False, keep_text=True, group="compile")
-    if all(result["outcome"] == "PASS" for result in results):
+    if not any(step_failed(result["outcome"]) for result in results):
         results.extend(step_results(tree, tests, env, keep_text=True, group="integration"))
     keep_recheck_logs(team, row["M"], results)
     result = integration_result(row, results, now())

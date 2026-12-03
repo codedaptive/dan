@@ -9,10 +9,11 @@ def apply_recheck_findings(team: Team, row: dict, owner: Callable[[dict], tuple[
     landed record a new finding for that failing test is opened against (recheck_owner; for a failing compile step
     outside a move recheck, compile_step_owner's, with fix_forward_owner's zone for the compiled folder).
 
-    Batch rule: when every non-passing step's tail holds the same "the check could not run: <why>" refusal, the
+    Batch rule: when every failing step's tail holds the same "the check could not run: <why>" refusal, the
     steps failed for one cause outside their zones (a missing tool, say), not for their code. They are counted as one
     failing test, "compile batch (<cause>)", opened against the first failing step's owner but with zone orc, so one
-    REQUEST goes to the orchestrator instead of one finding per step per zone. Passing steps still close theirs.
+    REQUEST goes to the orchestrator instead of one finding per step per zone. Passing steps still close theirs; a
+    skipped step neither fails nor closes anything.
     An open compile batch finding stays open while any failing step of a recheck still refuses with its cause,
     whatever the other steps do; a recheck where no failing step refuses with that cause closes it, even when a
     passing step's output prints the marker."""
@@ -47,10 +48,10 @@ def _batches_passing(open_fixes: list[dict], refused: set[str]) -> list[dict]:
 
 def _batch_refusals(tests: list[dict], owner: Callable[[dict], tuple[dict, dict]]
                     ) -> tuple[list[dict], Callable[[dict], tuple[dict, dict]]]:
-    """The passing tests plus one compile batch test, and an owner routing it to orc, when every failing test shares
-    one refusal cause; otherwise tests and owner unchanged. The batch test carries its "cause", which marks it as the
-    batch test and tells open_recheck_finding no code is at fault."""
-    failing = [test for test in tests if test["result"] != "pass"]
+    """The passing and skipped tests plus one compile batch test, and an owner routing it to orc, when every failing
+    test shares one refusal cause; otherwise tests and owner unchanged. The batch test carries its "cause", which marks
+    it as the batch test and tells open_recheck_finding no code is at fault."""
+    failing = [test for test in tests if test["result"] not in ("pass", "skipped")]
     causes = {_refusal_cause(test) for test in failing}
     if not failing or None in causes or len(causes) != 1:
         return tests, owner
@@ -63,4 +64,4 @@ def _batch_refusals(tests: list[dict], owner: Callable[[dict], tuple[dict, dict]
     def orc_owner(_test: dict) -> tuple[dict, dict]:
         found_row, rec = owner(first)
         return found_row, dict(rec, zone="orc")
-    return [test for test in tests if test["result"] == "pass"] + [batch], orc_owner
+    return [test for test in tests if test["result"] in ("pass", "skipped")] + [batch], orc_owner

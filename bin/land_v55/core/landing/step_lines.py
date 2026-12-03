@@ -2,6 +2,6 @@
 
 def step_lines(result: dict) -> list[str]:
     lines = [f"{result['outcome']} {result['name']} ({result['seconds']:.0f} s)"]
-    if result["outcome"] != "PASS":
+    if step_failed(result["outcome"]):
         lines.extend(f"  | {line}" for line in result["tail"])
     return lines

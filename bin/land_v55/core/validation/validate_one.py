@@ -5,7 +5,8 @@ def validate_one(team: Team, a: dict, C: str) -> dict:
     counts as passed; only the other tests go to the findings, and an open finding of a load-failed test is left as
     it is. The row is written on every run; the could-not-run NOTE and tell_bob go out only when the last row for C
     differs in result or detail, so a repeat of that row is recorded without them. A ccjin team (runs_ccjin) validates
-    through ccjin_validate, whose ccjin runs the row carries under "ccjin" (SPEC-tatertot-stage5 §2 G9)."""
+    through ccjin_validate; on a local tier its ccjin runs, which the row carries under "ccjin" (SPEC-tatertot-stage5
+    §2 G9), and on a remote tier the tier's own suite, with no "ccjin" key."""
     res = (ccjin_validate(team, a, C) if runs_ccjin(team)
            else check_at(team, a, C, "validation", disk_check if not a.get("local") else None))
     if not a.get("local") and int(a.get("slow_ms", 0)) and res["result"] in ("pass", "fail"):

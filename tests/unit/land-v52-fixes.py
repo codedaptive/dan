@@ -46,6 +46,8 @@ def test_step_outcome():
         ("nested_hung_broken", 1, HUNG + "\nzone-test: BROKEN (exit 1); record /r.json", False, "FAIL"),
         ("brokenish", 1, HUNG + "\nzone-test: BROKENISH", False, "HUNG"),
         ("pass_then_hung", 1, PASS + "\n" + HUNG, False, "HUNG"),
+        ("skip_no_marker", 8, "no check to run", False, "SKIPPED"),
+        ("skip_pass_record", 8, PASS, True, "SKIPPED"),
         ("exit_124_no_marker", 124, "no marker", False, "HUNG"),
         ("exit_124_later_pass", 124, HUNG + "\n" + PASS, True, "HUNG"),
         ("parenthesized_hung", 0, "zone-test: HUNG (exit 124); record /r.json", False, "HUNG"),
@@ -54,8 +56,11 @@ def test_step_outcome():
     failed = []
     for row_id, code, output, records_pass, expected in cases:
         try:
-            with patch.object(cl, "records_pass", return_value=records_pass):
+            if row_id.startswith("skip_"):
                 assert cl.step_outcome(code, output) == expected
+            else:
+                with patch.object(cl, "records_pass", return_value=records_pass):
+                    assert cl.step_outcome(code, output) == expected
         except (Exception, SystemExit) as exc:
             failed.append(row_id)
             print(f"  FAIL {row_id}: {type(exc).__name__}: {exc}")

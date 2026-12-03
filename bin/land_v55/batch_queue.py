@@ -5,7 +5,7 @@ host: object  # bin/codeteam-land's namespace, set by land_v55.bind before this 
 
 def batch_queue(team: Team, cfg: Path) -> dict[str, str]:
     """The approved squashes a batch lands (SPEC v5.5 §8, G6), as {change_id: its zone} in landing order: each zone's
-    squash out (zone_squash, asked only of zones with a folder, as it runs jj there) that has an approval
+    squash out (zone_squash) that has an approval
     (approval_record of the zone, at the squash's commit, zone_squash_commit, for an old-form record), ordered by the
     time of that approval ("approved"), ties by change ID. A zone whose squash does not resolve to one commit (a
     divergent squash) does not queue, nor does one whose squash's change ID is held (squash_holds, land-hold CHANGE),
@@ -16,8 +16,6 @@ def batch_queue(team: Team, cfg: Path) -> dict[str, str]:
     approved = {}
     holds = host.squash_holds(team)
     for zone in host.v55_zones(team):
-        if not (team.root / "zwt" / zone).is_dir():
-            continue
         change_id = host.zone_squash(team, zone, cfg)
         commit = None if change_id is None or change_id in holds else host.zone_squash_commit(team, zone, cfg)
         record = None if commit is None else host.approval_record(team, zone, commit)

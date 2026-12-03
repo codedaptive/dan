@@ -106,7 +106,10 @@ def test_stale_lock_row_uses_batch_kind():
     (RAN, [{"name": "job", "result": "pass", "seconds": 20.0, "queued": 12, "ran": 7},
            {"name": "cached", "result": "pass", "seconds": 3.0, "ran": 0},
            {"name": "plain", "result": "pass", "seconds": 2.0}]),
-], ids=["groups", "timing", "queued", "ran"])
+    ([{"name": "skip", "outcome": "SKIPPED", "seconds": 1, "tail": ["noise"],
+       "log": "logfile", "failing": ["test_x"]}],
+     [{"name": "skip", "result": "skipped", "seconds": 1}]),
+], ids=["groups", "timing", "queued", "ran", "skipped-no-failure-details"])
 def test_integration_result(results, expected):
     row = {"M": "M", "wo": "w", "overlapping": [], "zones": ["A"]}
     assert cl.integration_result(row, results, "now")["tests"] == expected

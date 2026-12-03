@@ -37,6 +37,7 @@ def test_stopped_by():
               ("FAIL", cache, "cache"), ("HUNG", cache, "cache"), ("PASS", cache, None),
               ("FAIL", cache + "\nerror: No space left on device", "disk"),
               ("FAIL", "note: see [#CompilationCaching] for how the cache works", None)]
+    cases += [("SKIPPED", "No space left on device", None)]
     cases += [(status, text, expected) for text in untagged for status, expected in (("FAIL", "cache"), ("PASS", None))]
     cases += [("FAIL", "XCTAssertEqual failed: the cache poisoned flag was not set", None)]
     cases += [("FAIL", poisoned + text + "\n** TEST FAILED **", None) for text in ran]

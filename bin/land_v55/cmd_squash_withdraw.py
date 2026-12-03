@@ -17,7 +17,7 @@ def cmd_squash_withdraw(team, a):
     folder = host.existing_zone_folder(team, "squash-withdraw", a.zone)
     cfg = host.jj_config(team)
     origin = team.m.get("base", "main")
-    change_id, made, approved, folders = _withdraw_under_locks(team, a, folder, origin, cfg)
+    change_id, made, approved, folders = _withdraw_under_zit_lock(team, a, folder, origin, cfg)
     if folders is not None:
         host.die(f"squash-withdraw {a.zone} refused: folders open on its work: {', '.join(folders)}; join them, then "
                  "withdraw again once zit has passed", host.GATE)
@@ -34,16 +34,18 @@ def cmd_squash_withdraw(team, a):
                  "before the next squash", host.CONFLICT)
 
 
-def _withdraw_under_locks(team, a, folder, origin, cfg):
-    """Under the queue's lock, which land-change and land-verdict hold, so no landing starts or is recorded between the
-    checks and the withdraw, and the zone's ZIT lock, taken without waiting (waiting would hold the queue's lock for
-    as long as the zone's tests): archive the squash's commit, then withdraw it, record, close its review and carry its
-    fixes entry to the zone's next squash (drop_fixes) instead of dropping it, since its work stays on the zone.
+def _withdraw_under_zit_lock(team, a, folder, origin, cfg):
+    """Under the zone's ZIT lock, taken without waiting, so squash commands on the zone stay apart; never under the
+    landing lock, so a withdraw never waits for a landing (SPEC v5.5 §8 step 1). A squash already on integration is
+    refused from a plain read of the landing record (waiting_landing, §7 step 6); a withdraw after G6's read drops the
+    approval (drop_squash_review, under the approvals lock) and G8's second read takes the member out of its batch.
+    Then: archive the squash's commit, withdraw it, record, close its review and carry its fixes entry to the zone's
+    next squash (drop_fixes) instead of dropping it, since its work stays on the zone.
     Returns its change ID, jj_withdraw's Squash, the commit the zone's approval named before (or None) and the open
     folders (None when none; with folders open, nothing is withdrawn and the Squash and the approved commit are
     None)."""
     key = f"zone/{a.zone}"
-    with host.Lock(team), host.jj_failures(f"squash-withdraw {a.zone}"), host.ExitStack() as held:
+    with host.jj_failures(f"squash-withdraw {a.zone}"), host.ExitStack() as held:
         try:
             held.enter_context(host.codeteam_jj.zit_lock(team.repo, key, lock=host.try_exclusive))
         except BlockingIOError:
@@ -68,8 +70,8 @@ def _withdraw_under_locks(team, a, folder, origin, cfg):
                          f"withdrawn: {change_id} is still out and its review stands; withdraw again", 1)
 
         # The ZIT lock is held here and its flock is not re-entrant, so jj_withdraw is told not to take it again.
-        # FoldersOpen is caught inside jj_failures, which would turn it into exit 1, and reported once both locks
-        # are released.
+        # FoldersOpen is caught inside jj_failures, which would turn it into exit 1, and reported once the ZIT lock
+        # is released.
         try:
             made = host.jj_withdraw(team.repo, folder, origin, key, config=cfg, lock=lambda path: host.nullcontext(),
                                     keep=keep)

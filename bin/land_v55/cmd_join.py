@@ -11,8 +11,9 @@ def cmd_join(team, a):
     Exit 0 joined; 3 rebased onto the moved zone, so the request's tests run again first; 2 conflicted. A landing
     set member's request (set_join, §17 step 3) exits 3 when it was rebased, its folder was not on a merge with
     each partner's side (the partner's open set-member folder's committed work when there is one, else the partner
-    zone's newest commit), or a partner's side differs from the one G1 last ran with in a path of the member zone's
-    scope, the folder now on that merge where G1 runs before it joins again, and 0 when
+    zone's newest commit; a folder whose rebased commits hold only receipts under validation/jin/ counts as on it
+    when each such commit sat on each partner's side), or a partner's side differs from the one G1 last ran with in
+    a path of the member zone's scope, the folder now on that merge where G1 runs before it joins again, and 0 when
     G1 had passed on that merge and the zone moved to it; a request in a member zone is restamped first
     (restamp_set_member). Every outcome saves the record with zone_boundary: the zone commit read under the ZIT
     lock, or the boundary already recorded where zone_boundary.py keeps it. A join then removes the folder, its

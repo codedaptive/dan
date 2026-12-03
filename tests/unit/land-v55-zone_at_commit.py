@@ -35,9 +35,9 @@ def test_zone_squash_commit(monkeypatch, change, resolved, expected):
 
 
 @pytest.mark.parametrize("commit, what, expected, asked", [
-    pytest.param("C2", "approve X", "second", ["first", "second"], id="first-match-with-folder"),
-    pytest.param("C9", "approve X", None, ["first", "second", "third"], id="none-dies"),
-    pytest.param("C9", None, None, ["first", "second", "third"], id="none-without-what-is-none"),
+    pytest.param("C2", "approve X", "nofolder", ["nofolder"], id="first-match-without-folder"),
+    pytest.param("C9", "approve X", None, ["nofolder", "first", "second", "third"], id="none-dies"),
+    pytest.param("C9", None, None, ["nofolder", "first", "second", "third"], id="none-without-what-is-none"),
 ])
 def test_zone_at_commit(monkeypatch, capsys, commit, what, expected, asked):
     monkeypatch.setattr(cl, "v55_zones", Mock(return_value=["nofolder", "first", "second", "third"]))

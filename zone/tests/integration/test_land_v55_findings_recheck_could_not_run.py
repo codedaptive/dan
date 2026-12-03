@@ -26,6 +26,7 @@ def recheck(tmp_path, monkeypatch, request):
         '  refusal) echo "tool-check: REFUSED: the check could not run: cctao is not on PATH"; exit 1 ;;\n'
         '  real) echo "FAILED test_b"; exit 1 ;;\n'
         '  pass) echo pass ;;\n'
+        '  skipped) echo "no check to run"; exit 8 ;;\n'
         'esac\n'
     )
     manifest = tmp_path / "team.toml"
@@ -63,10 +64,11 @@ def recheck(tmp_path, monkeypatch, request):
     "recheck, existing, expected",
     [
         (("refusal", "refusal", "refusal"), False, "open"),
+        (("refusal", "refusal", "skipped"), False, "open"),
         (("pass", "pass", "pass"), True, "closed"),
         (("refusal", "real", "pass"), True, "mixed"),
     ],
-    ids=["refusals_open_one_orc_finding", "passing_closes_batch_finding",
+    ids=["refusals_open_one_orc_finding", "refusals_and_skipped_open_one_batch", "passing_closes_batch_finding",
          "still_refused_keeps_batch_open"],
     indirect=["recheck"],
 )
@@ -104,6 +106,15 @@ def test_recheck_one_could_not_run(recheck, existing, expected):
         assert findings[0]["closed_at"] == M
         assert findings[0]["reason"] == f"no longer refused at M {M[:10]}"
         team.notify.assert_not_called()
+
+
+def test_keep_recheck_logs_skipped(tmp_path, monkeypatch):
+    cl = setup.land_module(monkeypatch, tmp_path, "land_skipped_logs")
+    team = type("Team", (), {"dir": tmp_path})()
+    results = [{"name": "skip", "outcome": "SKIPPED", "seconds": 1, "text": "FAILED test_x"}]
+    cl.keep_recheck_logs(team, "f" * 40, results)
+    assert results == [{"name": "skip", "outcome": "SKIPPED", "seconds": 1}]
+    assert not list(tmp_path.glob("recheck-logs/*.log"))
 
 
 @pytest.mark.parametrize("recheck", [("pass", "pass", "pass")], indirect=True)

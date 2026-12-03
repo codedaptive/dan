@@ -7,7 +7,7 @@ def move_published_zones(team: Team, zone: str, change: str, step: str, cfg: Pat
     """A publish's zone moves (§9): every v55 zone moves onto base, naming `zone`, the publishing change's, as the
     published one (move_zones_onto). The publish stands when the moves raise. A JjError, ValueError or OSError exits 1
     with `{step} {change}: moves after the publish failed: ...` (any other exception propagates): one snapshot of which
-    zones have a zwt folder decides both parts of MOVES_FILE, the failures and published marks it held for zones with no
+    zones have a zwt folder decides both parts of MOVES_FILE, the failures, refused moves and published marks it held for zones with no
     folder (folderless_failures, reading the record through moves_record, so one that is missing or not a JSON object
     counts as empty) and "failed-after-publish" for every zone with a folder, carrying PUBLISHED_MARK for `zone` and for
     each zone the record already marked (unmoved_published), for the next queue-run pass, saved through

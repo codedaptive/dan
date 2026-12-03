@@ -6,6 +6,7 @@ ORDER = (
     "records_pass",
     "step_patterns",
     "queued_seconds",
+    "step_failed",
     "stopped_by",
     "step_outcome",
     "step_results",

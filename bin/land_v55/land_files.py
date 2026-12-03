@@ -3,7 +3,7 @@
 POSITIONS_FILE = "v55-positions.json"
 STOPPED_FILE = "v55-stopped.json"
 # The landing that waits for its verdict, the log of published squashes, and the zones whose move after a publish was
-# put off, failed or raised; the integration folder sits in the team folder (SPEC v5.5 §3).
+# put off, refused for conflicts, failed or raised; the integration folder sits in the team folder (SPEC v5.5 §3).
 LANDING_FILE = "v55-landing.json"
 PUBLISHED_FILE = "v55-published.jsonl"
 MOVES_FILE = "v55-moves.json"
@@ -32,3 +32,6 @@ HOLDS_FILE = "v55-holds.json"
 # passed and skipped run of validation (SPEC v5.5 Stage 7 steps 1, 4, 5, creator #7311).
 LOAD_FAILURES_FILE = "load-failures.jsonl"
 INTEGRATION_FOLDER = "jj-integration"
+# ccjin writes its receipts under validation/jin/ (SPEC-tatertot-stage5 §5, §2 G1); root: names that folder at the
+# repo root. A jj fileset.
+RECEIPTS = 'root:"validation/jin"'

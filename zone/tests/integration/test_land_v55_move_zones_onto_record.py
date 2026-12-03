@@ -77,7 +77,7 @@ def test_same_failure_after_put_off_pass_is_sent_again(setup, capsys):
     cl.move_zones_onto(team, "main", ["a"], team.dir / "jj.toml")
     assert team.notify.call_args_list == [call("orc", "NOTE", "move of zone/a failed: divergent squash: two commits")] * 2
     assert capsys.readouterr().out.splitlines() == [
-        "zone/a: failed: divergent squash: two commits", "zone/a: later, moved at a later pass",
+        "zone/a: failed: divergent squash: two commits", "zone/a: not moved: its ZIT lock is held; it moves at a later pass",
         "zone/a: failed: divergent squash: two commits",
     ]
     assert json.loads(path.read_text()) == {"a": "failed: divergent squash: two commits"}

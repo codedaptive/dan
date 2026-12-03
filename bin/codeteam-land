@@ -98,7 +98,7 @@ agents that run this checkout's build queue on the queue's folder, not a fixed l
   codeteam-land MANIFEST land-change [CHANGE] [--all]   [land] v55: land the approved CHANGE on integration and list
                                              what it changes; a comment-only squash is then published at once, with no
                                              verdict (exit 2: conflicted, back to its zone; 3: changed since approved
-                                             or its zone's ZIT lock held, or a publish refused). No CHANGE, or --all:
+                                             or a publish refused). No CHANGE, or --all:
                                              land every approved squash, in approval order, as one batch for one
                                              verdict (exit 2: none landed, one conflicted; 3: none landed).
                                              land-change CHANGE refuses (exit 2) a change whose zone is in a landing
@@ -114,7 +114,7 @@ agents that run this checkout's build queue on the queue's folder, not a fixed l
                                              (exit 3: publish refused); a comment-only squash
                                              needs no verdict
   codeteam-land MANIFEST g7-run                  [land] v55: run the waiting landing's G7 steps side by side
-                                             through the build queue (exit 3: a step did not pass)
+                                             through the build queue (exit 3: a step failed)
   codeteam-land MANIFEST wo-pull WO [--landing]  merge integration (or landing, with --landing) into the work
                                              order tree (exit 2: conflict)
   codeteam-land MANIFEST land WO [--with WO2 ...] [--feature F] [--fixes ID ...]   check against integration, then
@@ -171,8 +171,8 @@ land/load-failures.jsonl (validation load failures, v5.4 and v5.5);
 under [land] v55 also <root>/land/v55-positions.json, v55-stopped.json, v55-landing.json (the landing waiting for its
 verdict), v55-sets.json (the landing sets), v55-published.jsonl, v55-stamps.jsonl (the G8 docs stamp records),
 v55-fixes.json (the findings each squash fixes), v55-reviewed.jsonl (reviews after
-publish), v55-bisect.jsonl (validation runs of a bisect), v55-moves.json (zones moved at
-a later pass, or whose move failed), jj-config.toml, jj-setup.json (mr-setup.json under history mr), approvals/<commit_id>.json (a zone's approval, at its squash's commit) and sent-back/<change_id>.json (findings Kong
+publish), v55-bisect.jsonl (validation runs of a bisect), v55-moves.json (zones put off to
+a later pass, whose move was refused for conflicts, or whose move failed), jj-config.toml, jj-setup.json (mr-setup.json under history mr), approvals/<commit_id>.json (a zone's approval, at its squash's commit) and sent-back/<change_id>.json (findings Kong
 sent back; a dropped round keeps a `dropped` entry), withdrawn/<change_id>.json (a withdrawn squash), the bookmarks zone/<zone>, the integration folder <root>/jj-integration, a G8 docs stamp's folder <root>/stamps/<name> while it is cut, the zone folders <root>/zwt/<zone>
 and the request folders <root>/wo/<zone>/<wo>, and refs/archive/squash/<change_id> (a withdrawn squash's last commit).
 """

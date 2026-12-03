@@ -12,7 +12,7 @@ cl = setup.load_entry("cl_report_moved_zone", env={"SSH_AUTH_SOCK": "/tmp/test-a
 
 def test_report_moved_zone_changed_delegates(monkeypatch, capsys):
     team = SimpleNamespace(m={}, c=lambda key, default: default, notify=Mock())
-    move = SimpleNamespace(squash="changed", squash_commit="webnew", conflicts={})
+    move = SimpleNamespace(status="moved", squash="changed", squash_commit="webnew", conflicts={})
     keep = Mock()
     monkeypatch.setattr(cl, "keep_moved_approval", keep, raising=False)
     monkeypatch.setattr(cl, "save_approval", Mock())
@@ -25,25 +25,26 @@ def test_report_moved_zone_changed_delegates(monkeypatch, capsys):
     assert capsys.readouterr() == ("", "")
 
 
-@pytest.mark.parametrize("squash,dropped,expected", [
-    pytest.param("unchanged", False, "webnew", id="unchanged-kept"),
-    pytest.param("unchanged", True, None, id="unchanged-dropped"),
-    pytest.param("changed", False, "webnew", id="changed-kept"),
-    pytest.param("changed", True, None, id="changed-dropped"),
+@pytest.mark.parametrize("status,conflicts,squash,commit,message", [
+    pytest.param("moved", {"c1": ("a.py", "b.py"), "c2": ("c.py",)}, None, None,
+                 "zone/web moved onto main, with conflicts in c1: a.py, b.py; c2: c.py", id="moved-conflicts"),
+    pytest.param("moved", {}, "conflicted", "sq1", "zone/web moved onto main, with conflicts in sq1", id="moved-squash"),
+    pytest.param("conflicted", {"c1": ("a.py",)}, None, None,
+                 "zone/web not moved: conflicts to resolve in c1: a.py; it moves onto main at the next pass once none is left", id="refused"),
+    pytest.param("conflicted", {}, None, "sq1",
+                 "zone/web not moved: conflicts to resolve in sq1; it moves onto main at the next pass once none is left", id="refused-squash"),
+    pytest.param("conflicted", {}, None, None,
+                 "zone/web not moved: conflicts to resolve, none listed; it moves onto main at the next pass once none is left", id="refused-none-listed"),
+    pytest.param("moved", {}, None, None, None, id="plain-moved"),
 ])
-def test_report_moved_zone_approval_after_send_back(tmp_path, monkeypatch, squash, dropped, expected):
-    team = SimpleNamespace(dir=tmp_path, repo=tmp_path, m={}, c=lambda key, default: default, notify=Mock())
-    move = SimpleNamespace(squash=squash, squash_commit="webnew", conflicts={})
-    if squash == "changed":
-        monkeypatch.setattr(cl.codeteam_jj, "unchanged_since", lambda *args, **kwargs: True)
-    cl.save_approval(team, "web", "webold", "review", None)
-    if dropped:
-        cl.drop_approval(team, "web", "webnew")
-
-    cl.report_moved_zone(team, "zone/web", move, "main", "webchange", "webold", Path("cfg"))
-
-    assert (cl.approval_record(team, "web", "webnew") or {}).get("commit_id") == expected
-    assert cl.approved_commit(team, "web", "webnew") == expected
+def test_report_moved_zone_conflicts(status, conflicts, squash, commit, message):
+    team = SimpleNamespace(notify=Mock(), c=lambda key, default: default)
+    move = SimpleNamespace(status=status, conflicts=conflicts, squash=squash, squash_commit=commit)
+    cl.report_moved_zone(team, "zone/web", move, "main", None, None, Path("cfg"))
+    if message is None:
+        team.notify.assert_not_called()
+    else:
+        team.notify.assert_called_once_with("Coord-web", "REQUEST", message)
 
 
 if __name__ == "__main__":

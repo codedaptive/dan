@@ -24,7 +24,7 @@ def test_ccjin_zit(tmp_path, monkeypatch, capsys, present, expected):
     for path in (repo / "jin.toml", repo / "pkg/jin.toml", folder / "jin.toml"):
         path.touch()
     if present:
-        (folder / "pkg/jin.toml").touch()
+        (folder / "pkg/jin.toml").write_text('[[check]]\nid = "pkg-zone"\nlevel = "zone"\n')
     (tmp_path / "ccjin").touch(mode=0o755)
     monkeypatch.setenv("PATH", str(tmp_path))
     (tmp_path / "team.toml").write_text(
@@ -41,7 +41,7 @@ def test_ccjin_zit(tmp_path, monkeypatch, capsys, present, expected):
     assert result == expected
     commands = [call.args[0][1] for call in calls.call_args_list if Path(call.args[0][0]).name == "ccjin"]
     if present:
-        assert commands == ["status", "run"]
+        assert commands == ["run"]
     else:
         assert commands == []
         output = capsys.readouterr().out

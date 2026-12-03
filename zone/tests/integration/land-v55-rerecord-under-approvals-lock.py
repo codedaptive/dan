@@ -44,7 +44,7 @@ def test_approval_operations_under_lock(monkeypatch, tmp_path, operation):
     if operation == "rerecord":
         monkeypatch.setattr(cl, "approved_commit", Mock(side_effect=check))
         monkeypatch.setattr(cl, "save_approval", Mock(side_effect=save))
-        cl.report_moved_zone(team, "zone/web", SimpleNamespace(squash="unchanged", squash_commit="webnew", conflicts={}),
+        cl.report_moved_zone(team, "zone/web", SimpleNamespace(status="moved", squash="unchanged", squash_commit="webnew", conflicts={}),
                              "main", "webchange", "webold", Path("cfg"))
         assert checks == [True]
         assert saves == [True]

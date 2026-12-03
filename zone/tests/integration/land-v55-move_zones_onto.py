@@ -29,27 +29,34 @@ def moves(tmp_path, monkeypatch):
     return team, jj
 
 
-@pytest.mark.parametrize("published,status,previous,record,notification", [
-    ("app", "later", None, {"app": "published: later"}, None),
-    ("app", "requests", None, {"app": "published: requests"}, None),
-    ("app", "failed", None, {"app": "published: failed: boom"}, "NOTE"),
-    ("app", "failed", "published: failed: boom", {"app": "published: failed: boom"}, None),
-    ("app", "conflicted", None, {"app": "published: conflicted"}, "REQUEST"),
-    ("app", "conflicted", "published: conflicted", {"app": "published: conflicted"}, None),
-    ("app", "moved", "published: later", {}, None),
-    ("web", "later", None, {"app": "later"}, None),
-    ("web", "failed", None, {"app": "failed: boom"}, "NOTE"),
-    ("web", "conflicted", None, {}, "REQUEST"),
-], ids=["published-later", "published-requests", "published-failed", "published-failed-repeat",
-        "published-conflict", "published-conflict-repeat", "published-moved", "other-later",
-        "other-failed", "other-conflict"])
-def test_move_zones_onto(moves, capsys, published, status, previous, record, notification):
+@pytest.mark.parametrize("published,status,previous,record,notification,output", [
+    ("app", "later", None, {"app": "published: later"}, None, "zone/app: not moved: its ZIT lock is held; it moves at a later pass\n"),
+    ("app", "later", "published: later", {"app": "published: later"}, None, ""),
+    ("app", "requests", None, {"app": "published: requests"}, None, "zone/app: not moved: a request folder sits on its work; it moves once that folder joins\n"),
+    ("app", "requests", "published: requests", {"app": "published: requests"}, None, ""),
+    ("app", "failed", None, {"app": "published: failed: boom"}, "NOTE", "zone/app: failed: boom\n"),
+    ("app", "failed", "published: failed: boom", {"app": "published: failed: boom"}, None, ""),
+    ("app", "conflicted", None, {"app": "published: conflicted"}, "REQUEST", "zone/app: not moved: conflicts to resolve\n"),
+    ("app", "conflicted", "published: conflicted", {"app": "published: conflicted"}, None, ""),
+    ("app", "moved", "published: later", {}, None, "zone/app: moved\n"),
+    ("web", "later", None, {"app": "later"}, None, "zone/app: not moved: its ZIT lock is held; it moves at a later pass\n"),
+    ("web", "later", "later", {"app": "later"}, None, ""),
+    ("web", "requests", None, {"app": "requests"}, None, "zone/app: not moved: a request folder sits on its work; it moves once that folder joins\n"),
+    ("web", "requests", "requests", {"app": "requests"}, None, ""),
+    ("web", "failed", None, {"app": "failed: boom"}, "NOTE", "zone/app: failed: boom\n"),
+    ("web", "conflicted", None, {"app": "conflicted"}, "REQUEST", "zone/app: not moved: conflicts to resolve\n"),
+    ("web", "conflicted", "conflicted", {"app": "conflicted"}, None, ""),
+    ("web", "moved-conflicts", None, {}, "REQUEST", "zone/app: moved, with conflicts\n"),
+], ids=["published-later", "published-later-repeat", "published-requests", "published-requests-repeat", "published-failed", "published-failed-repeat",
+        "published-conflict", "published-conflict-repeat", "published-moved", "other-later", "other-later-repeat",
+        "other-requests", "other-requests-repeat", "other-failed", "other-conflict", "other-conflict-repeat", "moved-conflicts"])
+def test_move_zones_onto(moves, capsys, published, status, previous, record, notification, output):
     team, jj = moves
     path = team.dir / "v55-moves.json"
     if previous:
         path.write_text(json.dumps({"app": previous}))
-    conflicts = {"abc123": ("src/a.py", "src/b.py")} if status == "conflicted" else {}
-    jj.move_zones.return_value = {"zone/app": ZoneMove(status, conflicts, None, None, "boom" if status == "failed" else None)}
+    conflicts = {"abc123": ("src/a.py", "src/b.py")} if status == "conflicted" else {"abc123": ("src/a.py",)} if status == "moved-conflicts" else {}
+    jj.move_zones.return_value = {"zone/app": ZoneMove("moved" if status == "moved-conflicts" else status, conflicts, None, None, "boom" if status == "failed" else None)}
 
     cl.move_zones_onto(team, "main", ["app"], team.dir / "jj.toml", published=published)
 
@@ -61,17 +68,15 @@ def test_move_zones_onto(moves, capsys, published, status, previous, record, not
         recipient, kind, message = team.notify.call_args.args
         assert kind == notification
         assert recipient == ("Coord-app" if notification == "REQUEST" else "orc")
-        if notification == "REQUEST":
-            assert all(token in message for token in ("abc123", "src/a.py", "src/b.py"))
+        if status == "conflicted":
+            assert message == "zone/app not moved: conflicts to resolve in abc123: src/a.py, src/b.py; it moves onto main at the next pass once none is left"
+        elif status == "moved-conflicts":
+            assert message == "zone/app moved onto main, with conflicts in abc123: src/a.py"
         else:
             assert "zone/app" in message and "boom" in message
     else:
         team.notify.assert_not_called()
-    output = capsys.readouterr().out
-    if status == "conflicted" and notification:
-        assert "zone/app: conflicted" in output
-    if status == "failed" and notification:
-        assert "zone/app: failed: boom" in output
+    assert capsys.readouterr().out == output
 
 
 @pytest.mark.parametrize("status, record", [

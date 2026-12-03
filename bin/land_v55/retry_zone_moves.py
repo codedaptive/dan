@@ -4,10 +4,10 @@ host: object  # bin/codeteam-land's namespace, set by land_v55.bind before this 
 
 
 def retry_zone_moves(team: Team) -> None:
-    """The zones a publish's moves put off or failed to move, or every zone with a folder when those moves raised: each
-    listed zone that has a folder is tried onto base again (one put off or failed again stays listed), and a listed
-    zone with no folder whose value is a failure or marks a published zone not yet moved stays listed, unmoved, until
-    its folder returns or a publish's zones omit it (a put-off one with no folder leaves the record); called by each
+    """The zones a publish's moves put off, refused or failed to move, or every zone with a folder when those moves
+    raised: each listed zone that has a folder is tried onto base again (one put off, refused or failed again stays
+    listed), and a listed zone with no folder whose value is a failure, a refused move or marks a published zone not
+    yet moved stays listed, unmoved, until its folder returns or a publish's zones omit it (a put-off one with no folder leaves the record); called by each
     queue-run pass before it takes the landing lock, when retry_gates_open (no restart pending, integration and base on
     their recorded positions), so a pass retries while another process holds that lock. The published zone named to
     move_zones_onto is the zone of PUBLISHED_FILE's last row, or None when it has no rows. No MOVES_FILE: nothing is
