@@ -27,7 +27,12 @@ def print_done(q, job):
     D585); a record that is missing, unreadable or without the number leaves the line as it was. The build part sits
     inside the parentheses because JOB_RAN (share/codeteam_ran.py) and QUEUED (bin/codeteam-land) read
     `[^)\\n]+` after "job ", so both still parse the line. A non-null exit_reason follows the exit code inside the
-    parentheses, `(exit -9, killed by SIGKILL)`, where the SUMMARY pattern (share/codeteam_record_paths.py) reads it."""
+    parentheses, `(exit -9, killed by SIGKILL)`, where the SUMMARY pattern (share/codeteam_record_paths.py) reads it.
+
+    The verdict is the job's result; with none, a job whose state is "broken" (a ccjin run with no verdict, settled by
+    run_here) is BROKEN, and otherwise exit 0 is PASS and any other exit FAIL (a slot job's 65 included).
+    The line ends `; record <path>` (`; answered from record <path>` for an answered job) only when the job has a
+    record path: `zone-test: PASS (exit 0)` for a ccjin run."""
     with contextlib.suppress(FileNotFoundError):
         log = (q / f"{job['ticket']}.log").read_text(errors="replace")
         sys.stdout.write(log if log.endswith("\n") or not log else log + "\n")
@@ -37,8 +42,8 @@ def print_done(q, job):
         built = build_part(_read_record(job["record"]))
         print(f"zone-tool: queued {max(0, started - submitted):.0f} s, ran {max(0, finished - started):.0f} s "
               f"(job {job['ticket']}{built})")
-    code = job.get("exit")
-    source = "answered from record" if job.get("answered") else "record"
+    code, path = job.get("exit"), job["record"]
+    verdict = job.get("result") or ("BROKEN" if job.get("state") == "broken" else "PASS" if code == 0 else "FAIL")
     why = f", {job['exit_reason']}" if job.get("exit_reason") is not None else ""
-    print(f"zone-test: {job.get('result') or ('PASS' if code == 0 else 'FAIL')} (exit {code}{why}); "
-          f"{source} {job['record']}")
+    source = "answered from record" if job.get("answered") else "record"
+    print(f"zone-test: {verdict} (exit {code}{why})" + (f"; {source} {path}" if path else ""))

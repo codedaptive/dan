@@ -102,9 +102,11 @@ def cmd_test_one(args):
     no existing folder), removed when the run ends, so side-by-side runs never share pytest's basetemp. Only here, not
     in `zone-tool test`, so a build run outside test-one keeps the caller's TMPDIR: SwiftPM's build-folder locks live
     there (DECISIONS 395). sccache is not one of them: its wrapper starts it with its own fixed TMPDIR. A build a test-one child starts gets the run's folder.
-    On a ccjin team (jin_team) none of the above applies: the exit is ccjin_test's rc for DIR's checks at the run's
-    group's level. DIR the zone of an owns lane, or the repo root (ccjin_selector), names the ids the manifest's jin_checks lists
-    for the level, in full; any other DIR is the folder form, `--level <level> <DIR>`. An owns lane listing no checks for the level exits 2."""
+    On a ccjin team (jin_team) none of the above applies: the exit is ccjin_test's rc for DIR's checks at the level the
+    run's group resolves to (ccjin_level; integration runs level zone, else level integration): 0 all proven, 1 a
+    check failed, NO_CHECKS when the run selects no check at that level, NO_VERDICT for every other end. DIR the zone
+    of an owns lane, or the repo root (ccjin_selector), names the ids the manifest's jin_checks lists for the level,
+    in full; any other DIR is the folder form, `--level <level> <DIR>`."""
     if len(args) != 1 or not args[0]:
         sys.exit("usage: zone-tool test-one <DIR>")
     target = args[0]

@@ -291,9 +291,12 @@ zone/zone_tool/tests/integration/test_zone_tool_own_tmpdir.py::test_each_test_on
 zone/zone_tool/tests/integration/test_zone_tool_own_tmpdir.py::test_each_test_one_run_uses_and_removes_its_own_tmpdir[shell]
 zone/zone_tool/tests/integration/test_zone_tool_own_tmpdir.py::test_parallel_wrapped_test_one_pytests_use_different_basetemp_roots
 zone/zone_tool/tests/integration/test_zone_tool_own_tmpdir.py::test_test_command_keeps_callers_tmpdir_and_records_key_salt_and_command
+zone/zone_tool/tests/integration/test_zone_tool_print_done.py::test_print_done[exit-one]
+zone/zone_tool/tests/integration/test_zone_tool_print_done.py::test_print_done[no-checks]
 zone/zone_tool/tests/integration/test_zone_tool_print_done.py::test_print_done[no-record-path]
 zone/zone_tool/tests/integration/test_zone_tool_print_done.py::test_print_done[null-reason]
 zone/zone_tool/tests/integration/test_zone_tool_print_done.py::test_print_done[signal-reason]
+zone/zone_tool/tests/integration/test_zone_tool_print_done.py::test_print_done[slot-job-no-record]
 zone/zone_tool/tests/integration/test_zone_tool_queue_scan_unlocked.py::test_queue_scan_does_not_hold_lock[claim_fallback-False]
 zone/zone_tool/tests/integration/test_zone_tool_queue_scan_unlocked.py::test_queue_scan_does_not_hold_lock[claim_fallback-True]
 zone/zone_tool/tests/integration/test_zone_tool_queue_scan_unlocked.py::test_queue_scan_does_not_hold_lock[enqueue-False]

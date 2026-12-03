@@ -23,6 +23,7 @@ from zone_tool.record_path import record_path
 from zone_tool.run_fallback import run_fallback
 from zone_tool.snapshot import snapshot
 from zone_tool.stale_folder import stale_folder
+from zone_tool.submit_exit import submit_exit
 from zone_tool.top import top
 from zone_tool.wait_job import wait_job
 from zone_tool.whole_set_refused import whole_set_refused
@@ -51,8 +52,11 @@ def cmd_job_submit(args):
 
     Queue `zone-tool test` with these options for the class C. Prints the ticket and returns; with --wait waits
     like `job wait` (0: no limit; auto: wait_seconds) and exits 0 when the test passed, 1 when it ran and did
-    not, 4 still waiting, 3 broken. When the runner stops beating while the job is queued, the test runs without
-    the runner (run_fallback: in a detached child that finishes and settles the job even if this client is
+    not, 4 still waiting, 3 broken, except that on a ccjin team a job that settled broken with exit 8 (no check to
+    run) exits 8, so the landing tool's zone-test steps record the step as skipped (submit_exit). A run in place (a
+    fallback run, or the ccjin_all_proven answer below) returns the test's own exit, which on a ccjin team can also
+    be 2 (no verdict) or 8 (no check to run). When the runner stops beating while the job is queued, the test runs
+    without the runner (run_fallback: in a detached child that finishes and settles the job even if this client is
     killed; in this client when no child can start), once no live job it sees holds its worktree and port: with
     --wait it waits for that job until the
     call's one deadline, --wait seconds after the submit (starting the runner and waiting on it count against
@@ -126,4 +130,4 @@ def cmd_job_submit(args):
                                   deadline=deadline)) is not None:
             return here
         code, job = wait_job(q, ticket, o["wait"], runs_here=True, deadline=deadline)
-    return code or (0 if job.get("exit") == 0 else 1)
+    return submit_exit(code, job, os.environ)

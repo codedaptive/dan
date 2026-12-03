@@ -23,7 +23,7 @@ def test_ccjin_json_missing_binary(tmp_path, monkeypatch, capsys, words, verb):
     except OSError as error:
         assert False, f"ccjin_json raised instead of returning an error: {error}"
     reason = answer.pop("reason")
-    assert answer == {"verb": verb, "error": "broken", "exit": 1, "next": ""}
+    assert answer == {"verb": verb, "error": "broken", "exit": 2, "next": ""}
     assert reason.startswith("ccjin could not start: ")
     assert str(missing) in reason
     assert capsys.readouterr().err.splitlines() == [reason]

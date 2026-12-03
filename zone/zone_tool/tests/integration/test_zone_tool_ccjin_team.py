@@ -154,7 +154,7 @@ def test_ccjin_team_refuses_request_whole_integration(fake_owns_team, tmp_path, 
                  [["status", "--level", "zone", "zonetool-zone", "--json"],
                   ["status", "--level", "unit", "typecheck", "zonetool-unit", "--json"],
                   ["run", "typecheck", "--json"], ["run", "zonetool-zone", "--json"]], 0, id="owns-integration"),
-    pytest.param({"unit": ["typecheck", "zonetool-unit"]}, "integration", False, ".", [], 2, id="missing-zone"),
+    pytest.param({"unit": ["typecheck", "zonetool-unit"]}, "integration", False, ".", [], 8, id="missing-zone"),
     pytest.param({}, "unit", True, "pkg",
                  [["status", "--level", "unit", "pkg", "--json"], ["run", "pkg-test", "--json"]],
                  0, id="folder-zone"),
@@ -164,10 +164,8 @@ def test_ccjin_team_owns_test_one(fake_owns_team, checks, group, folder, target,
     result = tool("test-one", target)
     calls = [json.loads(line) for line in log.read_text().splitlines()] if log.exists() else []
     assert result.returncode == rc, result.stdout + result.stderr
-    if rc == 2:
-        assert "zonetool" in (result.stdout + result.stderr)
-        assert "jin_checks.zone" in (result.stdout + result.stderr)
-        assert not any(call[0] == "run" for call in calls)
+    if rc == 8:
+        assert calls == []
     else:
         assert calls == expected
 

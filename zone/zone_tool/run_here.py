@@ -9,9 +9,12 @@ import time
 from pathlib import Path
 
 from zone_tool.cmd_test_run import cmd_test
+from zone_tool.exit_on_crash import exit_on_crash
+from zone_tool.jin_team import jin_team
 from zone_tool.log_answered import log_answered
 from zone_tool.print_done import print_done
 from zone_tool.read_job import read_job
+from zone_tool.settle_ccjin import settle_ccjin
 from zone_tool.update_job import update_job
 
 TICKET = "CODETEAM_BUILDQ_TICKET"
@@ -33,14 +36,15 @@ def run_here(q, ticket, why, test_args):
     """The queue cannot serve the job, so the test runs without the runner, as `zone-tool test` does: a queue that
     fails never fails the build. With no ticket (the queue failed) the test runs in this process and writes to the
     caller. With a ticket the run is that job, in a child in its own session (_spawn), so killing this client or its
-    process group does not stop it: the child runs the test with its output on the job log, as the runner's jobs do,
-    and settles the job done (_settle) itself. Its environment has CODETEAM_BUILDQ_TICKET set to the ticket, as the
-    runner sets it for the jobs it starts, so a `zone-tool job submit` inside the test runs in place instead of
-    waiting on this job's own claim; this process's environment is not changed. This process waits for the child
-    and settles the job with the child's exit code only if it is still running (the child died before settling; a
-    killed child's exit is minus the signal number, with its killed-by reason);
-    then print_done shows the caller what a queued job's wait shows: the log, the queued/ran line (left out for a
-    job answered from a record, since nothing ran) and the summary. A child that cannot start (an OSError from
+    process group does not stop it: the child runs the test with its output on the job log, as the runner's jobs do
+    (on a ccjin team through exit_on_crash, so a crash exits with no verdict, not FAIL), and settles the job (_settle:
+    done, or broken for a ccjin run with no verdict) itself. Its environment has CODETEAM_BUILDQ_TICKET set to the
+    ticket, as the runner sets it for the jobs it starts, so a `zone-tool job submit` inside the test runs in place
+    instead of waiting on this job's own claim; this process's environment is not changed. This process waits for
+    the child and settles the job with the child's exit code only if it is still running (the child died before
+    settling; a killed child's exit is minus the signal number, with its killed-by reason); then print_done shows the
+    caller what a queued job's wait shows: the log, the queued/ran line (left out for a job answered from a record,
+    since nothing ran) and the summary. A child that cannot start (an OSError from
     _spawn; one from the wait is not caught, so the test never runs twice) leaves the test to run in this process
     (_run_with_ticket), with its output on the job log when the log opens, then the same settle and print_done.
     Returns the test's exit code."""
@@ -104,12 +108,17 @@ def _run_with_ticket(q, ticket, test_args):
 
 
 def _settle(q, ticket, rc):
-    """Mark the job done. When the test answered from an existing record (the job log says so, see log_answered)
+    """Settle the job. On a ccjin team (jin_team) settle_ccjin settles it from rc alone (SPEC-build-job-exit §3): rc 0
+    done PASS, 1 done FAIL, and any other exit or a signal broken, with its exit and exit_reason kept and the no-verdict
+    reason settle_ccjin gives. Off a ccjin team it settles the job done:
+    when the test answered from an existing record (the job log says so, see log_answered)
     and that record says PASS or FAIL, the job settles as the runner's finish_run settles an answered job: the
     record's result and exit, flagged answered; this comes first, since a restamped record is fresh but still answered.
     Otherwise the exit is rc (a kill by signal N is -N, with its killed-by reason in exit_reason), with the record's
     result only when this run wrote the record (its mtime is newer than the claim's record_mtime). A record it cannot
     read leaves the result out, never the settle. The updated job, or None."""
+    if jin_team(os.environ):
+        return settle_ccjin(q, ticket, rc, exit_fields(rc, _NO_EXIT))
     job = read_job(q, ticket) or {}
     path = job.get("record")
     record, fresh = {}, False
@@ -131,7 +140,7 @@ if __name__ == "__main__":
     # The child _spawn starts (through _BOOT): Q, the ticket, then cmd_test's arguments. Its output is flushed
     # before the settle, which reads the job log for an answered run (log_answered).
     _q, _ticket, *_args = sys.argv[1:]
-    _rc = cmd_test(_args)
+    _rc = exit_on_crash(cmd_test, _args, os.environ)
     sys.stdout.flush()
     sys.stderr.flush()
     _settle(Path(_q), _ticket, _rc)

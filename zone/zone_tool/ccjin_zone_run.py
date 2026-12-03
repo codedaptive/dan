@@ -15,9 +15,11 @@ _NARROWING = ("PYTEST_ARGS", "SWIFT_TEST_ARGS", "CARGO_TEST_ARGS")
 
 
 def ccjin_zone_test(root: Path, key: str, scope: str | None) -> int:
-    """ccjin_test's rc for --scope DIR (else the lane's zone, _zone_dir) at the run's group's level. On an owns lane
-    the zone, or a DIR naming the repo root (ccjin_selector), names the ids the manifest's jin_checks lists for the
-    level, in full; any other DIR keeps the folder form, `--level <level> <DIR>`. An owns lane listing no checks for the level exits 2 (ccjin_test). No
+    """ccjin_test's rc for --scope DIR (else the lane's zone, _zone_dir) at the level the run's group resolves to
+    (ccjin_level; integration runs level zone, else level integration): 0 all proven, 1 a check failed, NO_CHECKS
+    when the run selects no check at that level, NO_VERDICT for every other end. On an owns lane the zone, or a DIR
+    naming the repo root (ccjin_selector), names the ids the manifest's jin_checks lists for the level, in full; any
+    other DIR keeps the folder form, `--level <level> <DIR>`. No
     lock, no record and no given command: ccjin's receipts are the record. A run whose whole call ran a check counts
     one whole run of key (count_ccjin_run). A non-blank narrowing variable prints one line saying ccjin runs whole
     checks, and the run goes on whole."""
