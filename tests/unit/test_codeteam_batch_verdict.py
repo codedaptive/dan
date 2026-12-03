@@ -29,21 +29,21 @@ def _setup(tmp_path, monkeypatch):
     return team, land, kept, run, landed, sent, finding
 
 
-@pytest.mark.parametrize("frames,matched,remaining,expected_frames", [
-    pytest.param([["b.py", 7], ["b.py", 7]], 1, [0, 2], [["b.py", 7]], id="deduplicated-match"),
-    pytest.param([["a2.py", 3]], 0, [1, 2], [["a2.py", 3]], id="second-member"),
+@pytest.mark.parametrize("frames,outcome,sends,remaining", [
+    pytest.param([["b.py", 7], ["b.py", 7]], "FAIL", [(1, [["b.py", 7]])], [0, 2], id="deduplicated-match"),
+    pytest.param([["a2.py", 3]], "FAIL", [(0, [["a2.py", 3]])], [1, 2], id="second-member"),
+    pytest.param([["b.py", 7]], "SKIPPED", [], [0, 1, 2], id="skipped-matching-lands"),
+    pytest.param([["other.py", 1]], "SKIPPED", [], [0, 1, 2], id="pass-and-skipped-land"),
 ])
-def test_matching_entry_is_sent_back_and_rest_land(tmp_path, monkeypatch, frames, matched, remaining, expected_frames):
+def test_matching_entry_is_sent_back_and_rest_land(tmp_path, monkeypatch, frames, outcome, sends, remaining):
     team, land, kept, run, landed, sent, finding = _setup(tmp_path, monkeypatch)
-    run["results"][1]["frames"] = frames
+    run["results"][1].update(frames=frames, outcome=outcome)
     assert verdict_module.batch_verdict(team, land, kept, run) is True
-    assert sent.call_count == 1
-    assert sent.call_args.args[:3] == (team, land, kept[matched])
-    assert [row["name"] for row in sent.call_args.args[3]["results"] if row["outcome"] != "PASS"] == ["fail"]
-    assert sent.call_args.args[4] == expected_frames
+    assert [(call.args[:3], [row["name"] for row in call.args[3]["results"]], call.args[4])
+            for call in sent.call_args_list] == [((team, land, kept[index]), ["fail"], hits) for index, hits in sends]
     landed.assert_called_once_with(team, land, [kept[index] for index in remaining], run)
     finding.assert_not_called()
-    if matched == 1:
+    if sends and sends[0][0] == 1:
         assert {call.args[3] for call in land.out.call_args_list} == {"base...ta", "base...ta2", "base...tb", "base...tc"}
 
 
@@ -55,7 +55,7 @@ def test_no_match_lands_every_entry_and_opens_fix_finding(tmp_path, monkeypatch)
     landed.assert_called_once_with(team, land, kept, run)
     assert finding.call_count == 1
     assert finding.call_args.args[:3] == (team, land, kept)
-    assert [row["name"] for row in finding.call_args.args[3]["results"] if row["outcome"] != "PASS"] == ["fail"]
+    assert [row["name"] for row in finding.call_args.args[3]["results"]] == ["fail"]
 
 
 def test_mixed_failures_send_only_the_matching_step_and_frames_to_entry(tmp_path, monkeypatch):
@@ -69,13 +69,13 @@ def test_mixed_failures_send_only_the_matching_step_and_frames_to_entry(tmp_path
     assert sent.call_count == 1
     args = sent.call_args.args
     assert args[:3] == (team, land, kept[0])
-    assert [row["name"] for row in args[3]["results"] if row["outcome"] != "PASS"] == ["S1"]
+    assert [row["name"] for row in args[3]["results"]] == ["S1"]
     assert args[4] == [["a.py", 1]]
     landed.assert_called_once_with(team, land, [kept[1]], run)
     assert finding.call_count == 1
     args = finding.call_args.args
     assert args[:3] == (team, land, kept)
-    assert [row["name"] for row in args[3]["results"] if row["outcome"] != "PASS"] == ["S2"]
+    assert [row["name"] for row in args[3]["results"]] == ["S2"]
 
 
 def test_landing_refusal_is_returned(tmp_path, monkeypatch):

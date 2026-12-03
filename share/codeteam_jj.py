@@ -97,9 +97,9 @@ _divergent = _load_module.codeteam_jj_load_with_host(Path(__file__).resolve().wi
 Divergent = _divergent.Divergent
 
 
-def _take(file_name, names):
-    """Load share/<file_name> with `host` a live view of this module's namespace, and copy its listed names here."""
-    piece = _load_module.codeteam_jj_load_with_host(Path(__file__).resolve().with_name(file_name), globals())
+def _take(path, names):
+    """Load the file at path with `host` a live view of this module's namespace, and copy its listed names here."""
+    piece = _load_module.codeteam_jj_load_with_host(path, globals())
     globals().update({name: getattr(piece, name) for name in names.split()})
 
 
@@ -136,9 +136,9 @@ for _stem, _names in (
         ("move_zones", "_settle_moved _squash_after_move _move_zone move_zones"),
         ("mr_move_zones", "_mr_move_zones"),
         ("config_text", "_toml_string _revset_string config_text"), ("write_config", "write_config")):
-    _take(f"codeteam_jj_{_stem}.py", _names)
-_take("codeteam_mr.py", "codeteam_mr")
-_take("codeteam_mr_require_version.py", "mr_require_version")
+    _take(Path(__file__).resolve().parent / f"codeteam_jj_{_stem}.py", _names)
+_take(Path(__file__).resolve().with_name("codeteam_mr.py"), "codeteam_mr")
+_take(Path(__file__).resolve().with_name("codeteam_mr_require_version.py"), "mr_require_version")
 del _stem, _names, _take
 
 

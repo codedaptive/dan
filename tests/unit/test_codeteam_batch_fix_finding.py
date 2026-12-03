@@ -118,6 +118,10 @@ def test_incomplete_callees_are_in_finding_and_request(tmp_path):
         [{"name": "compile alpha (share/x)", "outcome": "FAIL"}],
         {"compile alpha (share/x)": ("beta", None, False)},
         id="compile_folder_owner"),
+    pytest.param(
+        [{"name": "tests alpha", "outcome": "SKIPPED", "tail": [
+             "tool-check: SKIPPED: the check could not run: no check declared for share/x"]}],
+        {}, id="skipped_is_no_finding"),
 ])
 def test_could_not_run_steps(tmp_path, results, expected):
     team, land, kept, run, items = _setup(tmp_path)
@@ -126,7 +130,8 @@ def test_could_not_run_steps(tmp_path, results, expected):
 
     assert len(items) == len(expected)
     assert {finding["test"] for finding in items} == set(expected)
-    assert land.save_findings.call_args.args == (team, "new", items)
+    if expected:
+        assert land.save_findings.call_args.args == (team, "new", items)
     assert team.notify.call_count == len(expected)
     for finding in items:
         zone, cause, batch = expected[finding["test"]]

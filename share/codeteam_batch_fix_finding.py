@@ -24,6 +24,7 @@ from codeteam_callees_incomplete_clause import callees_incomplete_clause
 from codeteam_compile_folder_zone import compile_folder_zone
 from codeteam_open_test_findings import open_test_findings
 from codeteam_refusal_cause import refusal_cause
+from codeteam_step_failed import step_failed
 from codeteam_step_zone import step_zone
 
 
@@ -105,7 +106,7 @@ def batch_fix_finding(team, land, items: list[tuple[Path, dict]], run: dict) -> 
     finding for orc. `land`: codeteam-land's names."""
     wos = [wo for _, entry in items for wo, _ in land.entry_members(entry)]
     try:
-        failing = _batch_refusals([result for result in run["results"] if result["outcome"] != "PASS"])
+        failing = _batch_refusals([result for result in run["results"] if step_failed(result["outcome"])])
         with land.FindingsLock(team):
             requests = [_record(team, land, items, run, result, wos) for result in failing]
         for request in filter(None, requests):

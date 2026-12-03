@@ -48,7 +48,7 @@ def fixture(tmp_path):
     records = {wo: {"wo": wo, "zone": zone, "queued": "now", "stage2": []}
                for wo, zone in (("a", "A"), ("a2", "A"), ("b", "B"))}
     saves, landed, runs = [], [], []
-    state = {"checkout": None, "fail": None, "conflict": None, "compile_fail": False, "text": "src/b.py:7: AssertionError"}
+    state = {"checkout": None, "fail": None, "conflict": None, "compile_fail": False, "skip": None, "text": "src/b.py:7: AssertionError"}
     tree = tmp_path / "itest"
     (tree / "src").mkdir(parents=True)
     (tree / "src/b.py").write_text("line\n" * 7)
@@ -84,7 +84,8 @@ def fixture(tmp_path):
 
     def results(tree, steps_, env, **kwargs):
         group = kwargs.get("group")
-        return [{"name": name, "outcome": "FAIL" if (group == "compile" and state["compile_fail"]) or
+        return [{"name": name, "outcome": "SKIPPED" if group == state["skip"] else "FAIL" if
+                 (group == "compile" and state["compile_fail"]) or
                  (group == "integration" and state["fail"] and state["fail"] in state["checkout"].split("+"))
                  else "PASS", "seconds": 1,
                  "group": group, "text": state["text"]} for name, _ in steps_]
@@ -92,7 +93,7 @@ def fixture(tmp_path):
     def keep_logs(team_, commit, rows):
         for row in rows:
             row.pop("text", None)
-            if row["outcome"] != "PASS":
+            if row["outcome"] == "FAIL":
                 row.update(failing=["test_failure"], log="/logs/failure.log")
 
     def stage_record(rows, group=None):
@@ -106,7 +107,7 @@ def fixture(tmp_path):
         return 0
 
     def send_back(wos, landing, commit, rows, frames):
-        failures = [row for row in rows if row["outcome"] != "PASS"]
+        failures = [row for row in rows if row["outcome"] == "FAIL"]
         return " ".join([*wos, landing, commit[:10], str(frames)] +
                         [f"{r['name']} {r['failing'][0]} {r['log']}" for r in failures])
 
@@ -319,6 +320,16 @@ def test_compile_failure_never_runs_integration_steps(fixture):
     assert all(call.kwargs.get("group") == "compile" for call in f.land.step_results.call_args_list)
     assert [name for name, _ in f.landed] == ["a"]
     assert not f.paths[1].exists()
+
+
+@pytest.mark.parametrize("skip", ["compile", "integration"])
+def test_skipped_step_is_no_failure(fixture, skip):
+    f = fixture
+    f.state["skip"] = skip
+    assert queue_batch(f.team, f.paths, f.land) is True
+    assert [call.kwargs.get("group") for call in f.land.step_results.call_args_list] == ["compile", "integration"]
+    assert [name for name, _ in f.landed] == ["a", "b"]
+    f.land.integration_send_back.assert_not_called()
 
 
 def test_entry_held_while_its_group_ran_is_not_landed(fixture):

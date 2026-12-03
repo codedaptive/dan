@@ -27,8 +27,13 @@ from codeteam_batch_send_back import batch_send_back
             [],
             "integration step failed at 1234567890: test",
         ),
+        (
+            [{"name": "skip", "outcome": "SKIPPED"}, {"name": "zit", "outcome": "FAIL"}],
+            [],
+            "integration step failed at 1234567890: zit",
+        ),
     ],
-    ids=["one-failure-and-frame", "multiple-failures-and-frames", "no-frames"],
+    ids=["one-failure-and-frame", "multiple-failures-and-frames", "no-frames", "skipped-not-named"],
 )
 def test_send_back_removes_queue_records_saved_rows_and_notifies_first_zone(tmp_path, results, frames, reason):
     path = tmp_path / "entry.json"
