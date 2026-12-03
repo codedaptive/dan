@@ -113,7 +113,8 @@ session whose turn ended on an API error.
    - its transcript ends on an `api-request` written more than 15 minutes ago, with nothing after it;
    - a seat of the same family (§2.1) has finished a turn after the loop first found the helper in that state.
 
-   A helper whose transcript was last written before the session's current start is gone, not hung.
+   A helper whose transcript was last written before the session's current start is gone, not hung: point 4 counts it
+   dead.
 3. **The NOTE.** The loop sends the session one NOTE naming every helper of that session it found hung.
    - For each helper, the NOTE gives its id, its description, and since when.
    - A helper inside another helper is named together with the session's own helper that it runs under.
@@ -121,13 +122,21 @@ session whose turn ended on an API error.
      background agent is stopped by its parent and started again".
    - The NOTE is mail, so it reaches the session as every message does.
    - A helper is named once. A helper found hung later goes in a NOTE of its own.
-4. **A quiet helper: handed back, hung, blocked or dead.** A helper that writes nothing for a while is one of these,
-   read from its own records. Quiet alone proves nothing: a lead waiting on a job writes nothing, and nothing runs in
-   its folder while the build queue runs the job.
+4. **A quiet helper: handed back, in the retry wait, blocked or dead.** A helper that writes nothing for a while is one
+   of these, read from its records and its session's. Neither quiet nor a missing process proves anything:
+   - a helper runs inside its session's own `claude` process, so it has no process of its own to look for;
+   - a lead waiting on a job writes nothing while the build queue runs the job;
+   - a helper in Claude Code's retry wait can sit quiet for hours and then go on by itself. On 12-02, codeteam-jj's
+     lead wrote nothing for 3 hours 17 minutes after its last `api-request`, then resumed (Orc-Codeteam-jj #23941,
+     from loop #23940).
+
+   The states:
    - **Handed back:** its transcript holds its hand-back, either Claude Code's hand-back call (`SubagentHandback`),
      or a last answer that ends its turn while nothing it started is still running: no helper of its own, and no
      command it left running in the background.
-   - **Hung:** its transcript ends on an unanswered `api-request`. Point 2 covers it.
+   - **In the retry wait:** its last entry is an unanswered `api-request`, and every tool call before it has its
+     result. It is alive: Claude Code is waiting out an API retry. The retry line shows only on a screen, and a helper
+     has none. Points 2 and 3 cover it, and it is never called dead.
    - **Blocked:** it is alive and waiting. Its transcript ends on a tool call with no result yet, which is a command
      still running or a helper of its own that it called and waits on. Or it ended its turn while something it started
      is still running: a helper of its own, or a command it left running in the background. It is named with what it
@@ -135,29 +144,37 @@ session whose turn ended on an API error.
      - for a command, the command, plus a build-queue job's ticket when the command or its output names one;
      - for a helper of its own, that helper, with that helper's state under this point.
      A blocked helper is never called dead, and no new helper is started for it, however long it waits.
-   - **Dead:** it has not handed back, and it is not running. Either holds:
+   - **Dead:** it has not handed back, and one of these records shows it gone:
+     - its transcript ends on Claude Code's interrupt entry, `[Request interrupted by user]`;
+     - its session's transcript stops it (`TaskStop` naming its id);
      - Claude Code has closed it (`"finished": true` in the `.meta.json` beside its transcript);
-     - its transcript ends in none of the waiting states above (blocked or hung), and neither it nor any helper under
-       it has written anything for 5 minutes.
-   A helper whose transcript was last written before its session's current start is gone with that start, as point 2
-   says, and is not named dead.
-5. **Telling the session of a dead helper.** Within 5 minutes of finding a helper dead, the loop sends its session one
-   NOTE naming it.
+     - the session that started it has ended or been replaced since: the helper's transcript was last written before
+       the session's current start.
+   - **Quiet, in none of these states:** it is named with its last entry and since when. It is never called dead,
+     however long it is quiet. Only a record of a helper's end shows it dead.
+
+   No new helper is started in a folder whose helper is in the retry wait, blocked or quiet. It would overwrite the
+   working copy of the helper still there (Orc-Codeteam-jj #23938: a second lead in one folder did). Point 3's restart
+   stops the hung helper first, and that stop makes it dead.
+5. **Telling the session of a dead helper.** Within 5 minutes of finding a helper dead, the loop sends its session, as
+   it runs now, one NOTE naming it.
    - The NOTE gives the helper's id, its description, its folder, the time of its last transcript entry, and what that
      entry was.
    - A dead helper inside another helper is named together with the session's own helper that it runs under, as in
      point 3.
    - The session starts a new helper for the work, in the same folder, from what that folder holds. Where the dead
      helper ran under one of the session's own helpers, the session stops that helper and starts it again.
+   - No NOTE goes for a helper its session stopped itself. None goes for one that the session's first prompt after a
+     restart already named (SPEC-branch-flow-v5.5 §9 step 9).
    - A helper is named dead once.
-   - A blocked helper gets no NOTE. Where the session asks about it (point 6), it is named as blocked, with what it
-     waits on.
+   - A helper in any other state gets no NOTE of its own. Point 6 names it where the patrol or `watch-agent` reports.
 6. **The patrol and `watch-agent` take the same rule.** Neither judges a helper by a quiet transcript, a quiet folder,
    or the processes in its folder.
-   - The patrol's `DEAD LEAD` line names only a lead that point 4 finds dead. A lead it finds blocked gets a
-     `BLOCKED LEAD` line instead, with what it waits on and since when.
-   - `watch-agent` exits 3 only for a helper that point 4 finds dead, after the same 5 minutes. For a blocked or hung
-     helper it goes on waiting. Its exit 4 line names what the helper waits on and since when.
+   - The patrol's `DEAD LEAD` line names only a lead that point 4 finds dead. A lead in another state gets a line
+     naming that state and since when instead: `BLOCKED LEAD` with what it waits on, or a lead in the retry wait or
+     quiet, named as such.
+   - `watch-agent` exits 3 only for a helper that point 4 finds dead. For a helper in any other state it goes on
+     waiting. Its exit 4 line names the state, what the helper waits on, and since when.
 
 ## 5. The log
 Every sighting, key, resume line and NOTE goes to the loop's log, with the session and the time. Bob: "every action
@@ -192,15 +209,19 @@ Loop's tests show:
 - that a helper whose transcript ends on a tool call with no result, or on a turn it ended while a helper or a
   background command it started still runs, is named blocked with what it waits on, and is never named dead however
   long it is quiet;
-- that a helper that has not handed back, and that Claude Code has closed or that has sat in no waiting state for 5
-  minutes, is named dead in one NOTE to its session within 5 minutes;
+- that a helper is named dead only on one of point 4's records: the interrupt entry, its session's `TaskStop`, closed
+  without a hand-back, or its session ended or replaced since it started;
+- that a dead helper is named in one NOTE to its session within 5 minutes, and that no NOTE goes for one its session
+  stopped itself or named in its first prompt after a restart;
+- that a helper in the retry wait, or quiet in none of point 4's states, is never named dead however long it is
+  quiet;
 - that a helper that has handed back, whether by `SubagentHandback` or by a last answer, is never named dead;
 - that the patrol's `DEAD LEAD` line names only a dead lead, and that a blocked lead gets `BLOCKED LEAD` with what it
   waits on;
 - that each action is in the loop's log.
 
-`watch-agent`'s tests show that it exits 3 only for a dead helper, and that a blocked one gives exit 4 naming what it
-waits on, whatever processes its folder holds.
+`watch-agent`'s tests show that it exits 3 only for a dead helper. A helper blocked, in the retry wait, or quiet gives
+exit 4 naming its state, whatever processes its folder holds.
 
 The loop's README rows for stuck agents and for rate limits say what this file says.
 
@@ -221,10 +242,13 @@ The loop's README rows for stuck agents and for rate limits say what this file s
    prompt can open the rewind menu.
 7. **A second resume line in the same stall.** An error the session's own call causes, such as a request too large,
    would come back after every resume line, and every turn another seat finished would set off the next one.
-8. **Quiet time, or an empty folder, as proof that a helper is dead.** These were the patrol's 60 minutes with its
-   folder untouched and nothing running in it, and `watch-agent`'s 12 minutes with no build process. A helper waiting
-   on a build-queue job is quiet, and the job runs outside its folder. Starting a second helper beside a live one is
-   the costly mistake, and it happened three times in one folder.
+8. **Quiet time, an empty folder, or a missing process as proof that a helper is dead.** These were the patrol's 60
+   minutes with its folder untouched and nothing running in it, and `watch-agent`'s 12 minutes with no build process.
+   - A helper waiting on a build-queue job is quiet, and the job runs outside its folder.
+   - A helper in the retry wait is quiet for as long as the wait lasts.
+   - A helper has no process of its own to be missing.
+   Starting a second helper beside a live one is the costly mistake, and it happened three times in one folder. That
+   also rules out a quiet time after which an unknown state counts as dead.
 9. **A limit on how long a helper may stay blocked.** What it waits on has its own limits, such as the build runner's
    hang backstop (SPEC-build-job-exit-2026-11-30). A job that never returns is that tool's fault to fix, and naming
    the wait is what lets the session see it.

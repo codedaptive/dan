@@ -32,8 +32,8 @@ a G9 run has answered unchanged checks from receipts.
 
 Each change to a gate is proven the way the objective says.
 
-**Nothing here holds a publish.** At G8 the landing asks `ccjin proven`, records the answer and publishes. A check left
-unproven runs at G9 (section 3). Bob, 2026-11-19: "Never hold, refuse or send back work on a rule alone".
+**Nothing here holds a publish.** At G8 the landing asks `ccjin proven`, records the answer and publishes. An integration or
+validation check left unproven runs at G9 (section 2, G9; section 3). A unit or zone check runs at its own gate. Bob, 2026-11-19: "Never hold, refuse or send back work on a rule alone".
 
 Section 7 lists what the two maps answered and what is still to be built.
 
@@ -245,8 +245,15 @@ only by whole runs.
 
 **G9** (v5.5 §10)
 - **Folder:** the validation host's clone.
-- **What runs:** `ccjin run --level validation`, plus every check that `ccjin proven <origin>` calls unproven or disputed.
-  This is the rule v5.5 §10 step 3 already gives.
+- **What runs:** `ccjin run --level integration` and `ccjin run --level validation`: every check at those two levels,
+  the RITs and the drive, as v5.5 §10 step 3 gives them (rule 11: validation runs "all the RITs again as a safety
+  net"). A receipt answers each check that is unchanged. The rest run, whether fresh, stale, failed or disputed.
+  - **No check at any other level.** Unit and zone checks are G1's and G4's: "A zone's own tests (its ZUTs and ZITs)
+    are not run again here" (v5.5 §10 step 3). A unit or zone check that a merge leaves unproven is run by its own
+    gate. For a zone check, that is the zone's G4 after its move onto the new origin (v5.5 §6 step 5).
+  - **A level no gate here runs**, such as tessera's `harness`, is never run at G9 either. Its own runner runs it,
+    with its own environment (creator #23909 (b), from tessera #23901: each validation run started parity's four
+    harness checks, which had no receipt yet, without their `PARITY_*` environment, and they failed).
 - **Receipts written in:** the host's clone.
 - **How they reach the published commit:** `codeteam-land` brings back the host's whole change under
   `validation/jin/` against the commit it tested, as a receipts file set (below): new receipts, test-name lists,
@@ -429,9 +436,9 @@ never edited (map, "What each move does to a receipt").
 | A join onto a zone that has not moved (v5.5 §5 step 3) | The same tree: everything the request proved stays proven |
 | A join after a rebase (v5.5 §5 step 2) | Unproven: the checks whose covered code the zone's newer commits changed. Proven: the rest. G1 again runs only the unproven ones |
 | The zone's squash (v5.5 §7 step 1) | The same tree as the zone's last commit: proven as the zone was |
-| A squash that holds a change back (v5.5 §19) | Unproven: the checks covering the held-back paths. G8 names them and G9 runs them; the hold-back is not held for them |
+| A squash that holds a change back (v5.5 §19) | Unproven: the checks covering the held-back paths. G4 runs the zone's checks again on the squash alone (v5.5 §19 step 4). G8 names any integration or validation check still unproven, and G9 runs it. The hold-back is not held for them |
 | A zone moved onto a new origin (v5.5 §9 step 3) | Unproven: the zone checks whose cover the new origin changed. G4 runs again (v5.5 §6 step 5), and receipts answer the rest |
-| A merge that leaves two receipts on one check and platform, one `proven` and one `failed` | `disputed` (Tensile §9), counted as not proven at G8. G9 settles it with a whole run |
+| A merge that leaves two receipts on one check and platform, one `proven` and one `failed` | `disputed` (Tensile §9), counted as not proven at G8. The gate of its level settles it with a whole run: G9 for an integration or validation check, the zone's next G4 for a zone check, and G1 for a unit check once a request changes what it covers |
 | A batch made smaller after a G7 failure | Section 3 |
 
 ## 7. What the maps answered, and what is still to be built
