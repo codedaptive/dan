@@ -179,10 +179,12 @@ sc_r4() {
 }
 
 sc_r6() {
-  local dp lp
+  local dp lp now
   dp="$(dead_pid)"
   lp="$(live_pid "$tmp/stub/keep" keep)"
-  pyl mkjobs "$sc" "[{\"ticket\":\"SD\",$SLOT,\"pid\":$dp},{\"ticket\":\"SL\",$SLOT,\"pid\":$lp}]"
+  # SL's submitted stamp must not be earlier than the live process's start, or the runner reads its pid as reused.
+  now="$(date +%s)"
+  pyl mkjobs "$sc" "[{\"ticket\":\"SD\",$SLOT,\"pid\":$dp},{\"ticket\":\"SL\",$SLOT,\"pid\":$lp,\"submitted\":$now}]"
   once "$sc"
   snap r6 "$sc"
   kill "$lp" 2>/dev/null
