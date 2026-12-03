@@ -301,11 +301,35 @@ env    = { CODETEAM_TEST_GROUP = "unit" }
 run    = ["/opt/homebrew/bin/python3", "-m", "pytest", "-p", "no:cacheprovider", "--rootdir=.", "zone/zone_tool/tests/unit"]
 covers = ["zone/zone_tool/*.py", "zone/zone_tool/tests/conftest.py", "zone/zone_tool/tests/unit/", "bin/zone-tool", "bin/buildq/", "share/*.py"]
 
+# zone/zone_tool/tests/integration is cut in four, so a run stopped part way keeps the receipts of the checks it
+# finished (creator #24928): the ccjin files, the fallback/queue files and the record/kind files each have a check
+# selected with python_files, and zone-tool-tests-integration is the folder with those three sets ignored.
+[[check]]
+id     = "zone-tool-tests-integration-ccjin"
+level  = "zone"
+env    = { CODETEAM_TEST_GROUP = "integration" }
+run    = ["/opt/homebrew/bin/python3", "-m", "pytest", "-p", "no:cacheprovider", "--rootdir=.", "zone/zone_tool/tests/integration", "-o", "python_files=test_ccjin_*.py test_zone_tool_ccjin_*.py test_commit_record.py"]
+covers = ["zone/zone_tool/*.py", "zone/zone.mk", "zone/zone_tool/tests/conftest.py", "zone/zone_tool/tests/integration/", "bin/zone-tool", "bin/py-syntax-check", "bin/buildq/", "bin/codeteam-buildq", "share/*.py"]
+
+[[check]]
+id     = "zone-tool-tests-integration-queue"
+level  = "zone"
+env    = { CODETEAM_TEST_GROUP = "integration" }
+run    = ["/opt/homebrew/bin/python3", "-m", "pytest", "-p", "no:cacheprovider", "--rootdir=.", "zone/zone_tool/tests/integration", "-o", "python_files=test_zone_tool_fallback_*.py test_zone_tool_wait_*.py test_zone_tool_buildq_*.py test_zone_tool_queue_*.py test_zone_tool_print_*.py"]
+covers = ["zone/zone_tool/*.py", "zone/zone.mk", "zone/zone_tool/tests/conftest.py", "zone/zone_tool/tests/integration/", "bin/zone-tool", "bin/py-syntax-check", "bin/buildq/", "bin/codeteam-buildq", "share/*.py"]
+
+[[check]]
+id     = "zone-tool-tests-integration-records"
+level  = "zone"
+env    = { CODETEAM_TEST_GROUP = "integration" }
+run    = ["/opt/homebrew/bin/python3", "-m", "pytest", "-p", "no:cacheprovider", "--rootdir=.", "zone/zone_tool/tests/integration", "-o", "python_files=test_zone_tool_no_tests_*.py test_zone_tool_record_*.py test_zone_tool_fail_*.py test_zone_tool_kind*.py test_zone_tool_own_*.py"]
+covers = ["zone/zone_tool/*.py", "zone/zone.mk", "zone/zone_tool/tests/conftest.py", "zone/zone_tool/tests/integration/", "bin/zone-tool", "bin/py-syntax-check", "bin/buildq/", "bin/codeteam-buildq", "share/*.py"]
+
 [[check]]
 id     = "zone-tool-tests-integration"
 level  = "zone"
 env    = { CODETEAM_TEST_GROUP = "integration" }
-run    = ["/opt/homebrew/bin/python3", "-m", "pytest", "-p", "no:cacheprovider", "--rootdir=.", "zone/zone_tool/tests/integration"]
+run    = ["/opt/homebrew/bin/python3", "-m", "pytest", "-p", "no:cacheprovider", "--rootdir=.", "zone/zone_tool/tests/integration", "--ignore-glob=zone/zone_tool/tests/integration/test_ccjin_*", "--ignore-glob=zone/zone_tool/tests/integration/test_zone_tool_ccjin_*", "--ignore=zone/zone_tool/tests/integration/test_commit_record.py", "--ignore-glob=zone/zone_tool/tests/integration/test_zone_tool_fallback_*", "--ignore-glob=zone/zone_tool/tests/integration/test_zone_tool_wait_*", "--ignore-glob=zone/zone_tool/tests/integration/test_zone_tool_buildq_*", "--ignore-glob=zone/zone_tool/tests/integration/test_zone_tool_queue_*", "--ignore-glob=zone/zone_tool/tests/integration/test_zone_tool_print_*", "--ignore-glob=zone/zone_tool/tests/integration/test_zone_tool_no_tests_*", "--ignore-glob=zone/zone_tool/tests/integration/test_zone_tool_record_*", "--ignore-glob=zone/zone_tool/tests/integration/test_zone_tool_fail_*", "--ignore-glob=zone/zone_tool/tests/integration/test_zone_tool_kind*", "--ignore-glob=zone/zone_tool/tests/integration/test_zone_tool_own_*"]
 covers = ["zone/zone_tool/*.py", "zone/zone.mk", "zone/zone_tool/tests/conftest.py", "zone/zone_tool/tests/integration/", "bin/zone-tool", "bin/py-syntax-check", "bin/buildq/", "bin/codeteam-buildq", "share/*.py"]
 
 # --- bin/buildq/*/tests: the build queue's runner, slot, xcode and watchdog --------------------------------------
