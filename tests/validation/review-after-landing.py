@@ -56,10 +56,16 @@ def wo(name, path, text="x\n", tag=()):
     return land("land", name, *tag)
 
 
-def notes():
-    time.sleep(0.5)
+def notes(*want):
+    """notify.log once every text in `want` is in it (each notify may still be on its way), at most 60 s.
+    With no `want` (a check that something was not sent), it waits a fixed 0.5 s as before."""
     f = W / "notify.log"
-    return f.read_text() if f.exists() else ""
+    end = time.monotonic() + (60 if want else 0.5)
+    while True:
+        text = f.read_text() if f.exists() else ""
+        if (want and all(w in text for w in want)) or time.monotonic() >= end:
+            return text
+        time.sleep(0.1)
 
 
 def landed(name):
@@ -122,8 +128,8 @@ t("it lands after the clean Stage 3 verdict", landed("w1"), land("queue").stdout
 row = [json.loads(x) for x in (ROOT / "land" / "landed.log").read_text().splitlines() if '"hash"' in x][-1]
 t("landed.log records review before and its feature (itself)",
   row["review"] == "before" and row["feature"] == "w1", row)
-n = notes()
-kn = [line for line in n.splitlines() if "REQUEST Kong Stage 3 review" in line]
+n = notes("REQUEST Kong Stage 3 review", "REQUEST Nagatha")
+kn =[line for line in n.splitlines() if "REQUEST Kong Stage 3 review" in line]
 t("Kong gets one Stage 3 request for w1's own changes",
   len(kn) == 1 and "w1" in kn[0] and "--not refs/heads/landing refs/heads/integration" in kn[0] and " show " not in kn[0], kn)
 t("Nagatha's request names the layer check", "layers" in n.split("REQUEST Nagatha", 1)[-1].split("\n")[0])
@@ -159,7 +165,7 @@ r = land("finding", "feat-x", "--wo", "f1", "--wo", "f2", "--zone", "A", "--wher
          "--kind", "boundary", "--what", "belongs in a lower kit", "--belongs", "libs/core", session="Kong")
 fid = r.stdout.strip()
 t("a good finding gets an id", fid == "feat-x#1", r.stdout + r.stderr)
-n = notes()
+n = notes(f"REQUEST Coord-A FIX-FORWARD {fid}")
 t("one FIX-FORWARD REQUEST to Coord-A names the zone and both work orders",
   n.count(f"REQUEST Coord-A FIX-FORWARD {fid}") == 1 and "zone A" in n and "work orders f1, f2" in n, n[-500:])
 r = land("finding", "feat-x", "--same-as", fid, session="Perkins")

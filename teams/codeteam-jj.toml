@@ -161,7 +161,7 @@ owns = [
         "zone/tests/integration/test_land_v55_join_after_squash.py"
         ]
 deps = ["shared", "buildq", "runtime", "zonetool"]
-jin_checks = { unit = ["tests-unit"], zone = ["zone-tests-integration-land"] }
+jin_checks = { unit = ["tests-unit"], zone = ["zone-tests-integration-land-gates", "zone-tests-integration-land-folders", "zone-tests-integration-land-findings", "zone-tests-integration-land-old", "zone-tests-integration-land"] }
 job = "Landing: bin/codeteam-land and bin/land_v55 (v5.4 and v5.5 stages: queue, check, land, promote; findings, results and validation records; every jj seat command), and their tests."
 
 # bin/land_v55/session is bin/codeteam's (since 11-11, 7 of its 9 commits came with bin/codeteam; the other two,
@@ -266,7 +266,7 @@ owns = [
         "tests/run.sh"
         ]
 deps = ["shared", "land", "zonetool", "hooks", "loop", "buildq"]
-jin_checks = { unit = ["tests-unit", "tests-runtime", "tests-runtime-tests-unit", "zone-tests"], zone = ["tests-runtime-integration-runtime", "tests-runtime-tests-integration", "tests-run-sh"] }
+jin_checks = { unit = ["tests-unit", "tests-runtime", "tests-runtime-tests-unit", "zone-tests"], zone = ["tests-runtime-integration-runtime-v55", "tests-runtime-integration-runtime-run-sh", "tests-runtime-integration-runtime", "tests-runtime-tests-integration", "tests-run-sh"] }
 # The line reaches make (zone.mk, $ expands) and plain sh (Stage 2): printenv in backticks reads the same in both (Coord-runtime #7829).
 # The group is CODETEAM_TEST_GROUP, else GROUP, else unit, an empty or blank value counting as unset, as zone-tool's test_group() (zone/zone_tool/run_group.py) reads it; a unit run skips tests/run.sh (slow#18).
 test = '"`printenv CODETEAM_HOME`/bin/zone-tool" test-one tests/runtime && if [ "`(printenv CODETEAM_TEST_GROUP; printenv GROUP; echo unit) | tr -d " \t" | grep -m 1 .`" != unit ]; then bash tests/run.sh; fi'
@@ -561,7 +561,7 @@ owns = [
         "zone/tests/integration/conftest.py"
         ]
 deps = ["land", "buildq", "zonetool", "runtime"]
-jin_checks = { unit = ["tests-unit", "zone-tests"], zone = ["zone-tests-integration-shared"] }
+jin_checks = { unit = ["tests-unit", "zone-tests"], zone = ["zone-tests-integration-shared-jj", "zone-tests-integration-shared-mr", "zone-tests-integration-shared"] }
 job = "Shared: the share/ modules outside the hooks (the walls rule lane_walls, the jj library and wrapper, and the codeteam_* and lane_* helpers the landing tool, zone-tool and the build queue import), and their tests."
 
 # Assistants.
