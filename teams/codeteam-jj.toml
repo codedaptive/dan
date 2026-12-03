@@ -290,7 +290,7 @@ owns = [
         "zone/tests/zone-tool-*"
         ]
 deps = ["shared", "runtime", "buildq", "land", "hooks"]
-jin_checks = { unit = ["zone-tool-tests-unit", "zone-tests"], zone = ["zone-tool-tests-integration", "zone-tests-integration-zonetool"] }
+jin_checks = { unit = ["zone-tool-tests-unit", "zone-tests"], zone = ["zone-tool-tests-integration-ccjin", "zone-tool-tests-integration-queue", "zone-tool-tests-integration-records", "zone-tool-tests-integration", "zone-tests-integration-zonetool"] }
 job = "Zone tool: bin/zone-tool (test runs and their records), zone/zone.mk and its targets, the type-check bin/py-syntax-check, the zone docs, and their tests."
 
 [[lanes]]
