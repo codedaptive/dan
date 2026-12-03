@@ -74,7 +74,7 @@ def test_tick_survives_oserror(setup, tmp_path, monkeypatch, case):
 
 
 @pytest.mark.parametrize("case", ["dead-together-once", "stopped", "restart-named", "blocked",
-                                  "retry-wait", "quiet", "handed-back"])
+                                  "retry-wait", "quiet", "handed-back", "answered-closed"])
 def test_quiet_helpers_tick(setup, case):
     s = setup
     folder = s.paths["a"].parent / "sid-a" / "subagents"
@@ -92,10 +92,11 @@ def test_quiet_helpers_tick(setup, case):
                  "message": {"content": "[Request interrupted by user]"}}
     retry = {"type": "api-request", "timestamp": stamp, "params": {"model": "claude-opus-5-5"}}
 
-    def write(ident, description, row, parent=None):
+    def write(ident, description, row, parent=None, finished=False):
         path = folder / f"agent-{ident}.jsonl"
-        path.write_text(json.dumps(row) + "\n")
-        meta = {"description": description}
+        rows = row if isinstance(row, list) else [row]
+        path.write_text("".join(json.dumps(r) + "\n" for r in rows))
+        meta = {"description": description, "finished": finished}
         if parent:
             meta["parentAgentId"] = parent
         (folder / f"agent-{ident}.meta.json").write_text(json.dumps(meta))
@@ -106,8 +107,12 @@ def test_quiet_helpers_tick(setup, case):
         write("child17", "inspect cache", interrupt, "top42")
         write("dead23", "repair index", interrupt)
     else:
+        background = {"type": "user", "timestamp": stamp, "message": {"content": [
+            {"type": "tool_result", "tool_use_id": "toolu_1", "content":
+             "Command did not complete within its 180s timeout and was moved to the background (ID: bsapqti8h)"}]}}
         write("child17", "inspect cache", {"blocked": call, "handed-back": answer, "quiet": prompt,
-              "retry-wait": retry, "stopped": prompt, "restart-named": interrupt}[case])
+              "retry-wait": retry, "stopped": prompt, "restart-named": interrupt,
+              "answered-closed": [call, background, answer]}[case], finished=case == "answered-closed")
         if case == "stopped":
             stop = {"type": "assistant", "timestamp": stamp, "message": {"content": [
                 {"type": "tool_use", "id": "stop1", "name": "TaskStop", "input": {"task_id": "child17"}}]}}

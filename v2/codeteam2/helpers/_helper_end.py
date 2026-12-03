@@ -1,4 +1,6 @@
-"""The records that show a helper gone (SPEC-api-retry-wait-2026-12-02 §4.4, dead), and what a record was."""
+"""The records that show a helper gone (SPEC-api-retry-wait-2026-12-02 §4.4, dead), and what a record was. Beside
+these, helper_state counts Claude Code's meta "finished": true as dead only for a helper closed with no last answer
+that ends its turn: a closed helper that answered last has handed back."""
 import json
 from pathlib import Path
 
