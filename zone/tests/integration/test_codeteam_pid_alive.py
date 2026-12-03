@@ -1,9 +1,13 @@
 """Test the PID liveness probe."""
 
 import os
+import subprocess
+import sys
+import time
 
 import pytest
 
+import codeteam_pid_alive
 from codeteam_pid_alive import pid_alive
 
 
@@ -22,4 +26,29 @@ def test_pid_alive(monkeypatch, pid, error, expected):
             raise error
 
         monkeypatch.setattr(os, "kill", kill)
+        monkeypatch.setattr(codeteam_pid_alive, "_read_proc", lambda _pid: None)
     assert pid_alive(pid) is expected
+
+
+@pytest.mark.parametrize("started, expected", [
+    pytest.param(None, True, id="live"),
+    pytest.param(time.time(), True, id="live-started"),
+    pytest.param(1.0, False, id="reused"),
+])
+def test_pid_alive_started(started, expected):
+    assert pid_alive(os.getpid(), started=started) is expected
+
+
+@pytest.mark.parametrize("reap, expected", [
+    pytest.param(False, False, id="zombie"),
+    pytest.param(True, False, id="gone"),
+])
+def test_pid_alive_child(reap, expected):
+    child = subprocess.Popen([sys.executable, "-c", ""])
+    os.waitid(os.P_PID, child.pid, os.WEXITED | os.WNOWAIT)
+    if reap:
+        child.wait()
+    try:
+        assert pid_alive(child.pid) is expected
+    finally:
+        child.wait()
