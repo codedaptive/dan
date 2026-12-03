@@ -155,9 +155,9 @@ def test_ccjin_team_refuses_request_whole_integration(fake_owns_team, tmp_path, 
                   ["status", "--level", "unit", "typecheck", "zonetool-unit", "--json"],
                   ["run", "typecheck", "--json"], ["run", "zonetool-zone", "--json"]], 0, id="owns-integration"),
     pytest.param({"unit": ["typecheck", "zonetool-unit"]}, "integration", False, ".", [], 8, id="missing-zone"),
-    pytest.param({}, "unit", True, "pkg",
-                 [["status", "--level", "unit", "pkg", "--json"], ["run", "pkg-test", "--json"]],
-                 0, id="folder-zone"),
+    # pkg is no zone here (the one lane's path is "."), so test-one runs it as one command check (SPEC-tatertot-stage5
+    # §1 names a folder zone by its lane's path; Orc #23915 runs any other folder as the command it names).
+    pytest.param({}, "unit", True, "pkg", None, 0, id="non-zone-folder"),
 ])
 def test_ccjin_team_owns_test_one(fake_owns_team, checks, group, folder, target, expected, rc):
     tool, log = fake_owns_team(checks, group, folder, landing=group == "integration")
@@ -166,6 +166,10 @@ def test_ccjin_team_owns_test_one(fake_owns_team, checks, group, folder, target,
     assert result.returncode == rc, result.stdout + result.stderr
     if rc == 8:
         assert calls == []
+    elif expected is None:
+        assert len(calls) == 1
+        assert calls[0][:6] == ["run", "--json", "--", "env", "CODETEAM_CCJIN_INNER=1", "PYTHONDONTWRITEBYTECODE=1"]
+        assert calls[0][-2:] == ["test-one", target]
     else:
         assert calls == expected
 
@@ -205,22 +209,20 @@ def test_ccjin_team_owns_readings(fake_owns_team, tmp_path, args, expected, empt
 
 
 def test_ccjin_team_run_log(fake_jin_team):
+    # The team's manifest lists no lane, so pkg is no zone (SPEC-tatertot-stage5 §1: a session whose lane has no
+    # manifest entry keeps the path for a session with no lane) and test-one runs it as one command check, logged
+    # like any run.
     tool, log = fake_jin_team
-    first = tool("test-one", "pkg")
-    assert first.returncode == 0, first.stdout + first.stderr
-    assert log.exists()
-    rows = [json.loads(line) for line in log.read_text().splitlines()]
-    assert len(rows) == 1
-    assert {key: rows[0][key] for key in ("zone", "words", "exit", "runs_made", "runs_answered")} == {
-        "zone": "pkg", "words": ["run", "pkg-test"], "exit": 0, "runs_made": 1, "runs_answered": 0,
-    }
-    second = tool("test-one", "pkg")
-    assert second.returncode == 0, second.stdout + second.stderr
-    rows = [json.loads(line) for line in log.read_text().splitlines()]
-    assert len(rows) == 2
-    assert {key: rows[1][key] for key in ("zone", "words", "exit", "runs_made", "runs_answered")} == {
-        "zone": "pkg", "words": ["run", "pkg-test"], "exit": 0, "runs_made": 0, "runs_answered": 1,
-    }
+    for count, (made, answered) in enumerate([(1, 0), (0, 1)], start=1):
+        result = tool("test-one", "pkg")
+        assert result.returncode == 0, result.stdout + result.stderr
+        rows = [json.loads(line) for line in log.read_text().splitlines()]
+        assert len(rows) == count
+        row = rows[-1]
+        assert {key: row[key] for key in ("zone", "exit", "runs_made", "runs_answered")} == {
+            "zone": "pkg", "exit": 0, "runs_made": made, "runs_answered": answered,
+        }
+        assert row["words"][:2] == ["run", "--"] and row["words"][-2:] == ["test-one", "pkg"]
 
 
 def test_ccjin_team_test_one(jin_team):

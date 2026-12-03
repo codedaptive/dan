@@ -1,3 +1,5 @@
+import os
+
 import pytest
 
 import zone_tool.ccjin_all_proven as all_proven
@@ -198,3 +200,188 @@ def test_ccjin_all_proven_integration_level(zone_exit, integration_exit, expecte
     assert all_proven.ccjin_all_proven(tmp_path, "pkg/sub") is expected
     if zone_exit is None and integration_exit is not None:
         assert any(words[1:3] == ["--level", "integration"] for words in calls)
+
+
+@pytest.mark.parametrize("scope,narrow,exit_code,answered,status_checks,expected_rc", [
+    pytest.param("pkg/tests", None, 0, False, True, 0, id="subfolder-pass"),
+    pytest.param("pkg/tests", None, 1, False, True, 1, id="subfolder-fail"),
+    pytest.param("pkg/tests", None, 5, False, True, 2, id="subfolder-broken"),
+    pytest.param("pkg/tests", None, 0, False, False, 0, id="subfolder-no-status-checks"),
+    pytest.param("pkg/tests", None, 0, True, True, 0, id="subfolder-answered"),
+    pytest.param("pkg", "SWIFT_TEST_ARGS", 0, False, True, 0, id="swift-filter"),
+    pytest.param("pkg", "CARGO_TEST_ARGS", 0, False, True, 0, id="cargo-filter"),
+    pytest.param("pkg", "PYTEST_ARGS", 0, False, True, 0, id="pytest-filter"),
+    pytest.param("pkg", None, 0, False, True, 0, id="zone-declared-checks"),
+])
+def test_ccjin_zone_test_command(scope, narrow, exit_code, answered, status_checks, expected_rc,
+                                 tmp_path, monkeypatch):
+    from zone_tool.ccjin_zone_run import ccjin_zone_test
+
+    (tmp_path / "pkg" / "tests").mkdir(parents=True)
+    manifest = tmp_path / "team.toml"
+    manifest.write_text(
+        '[[lanes]]\nname = "pkg-lane"\npath = "pkg"\nowns = ["pkg"]\n'
+        'jin_checks = { unit = ["pkg-test"] }\n', encoding="utf-8"
+    )
+    monkeypatch.setenv("CODETEAM_MANIFEST", str(manifest))
+    monkeypatch.setenv("CODETEAM_OWNS", "pkg")
+    monkeypatch.setenv("CODETEAM_TEST_GROUP", "unit")
+    for name in ("SWIFT_TEST_ARGS", "CARGO_TEST_ARGS", "PYTEST_ARGS"):
+        monkeypatch.delenv(name, raising=False)
+    if narrow:
+        monkeypatch.setenv(narrow, "-filter Foo")
+    calls, counts = [], []
+    check = {"id": "pkg-test", "kind": "test", "level": "unit", "verdict": "proven",
+             "answered": answered, "covers": ["pkg/"]}
+
+    def call(root, words):
+        calls.append((root, list(words)))
+        checks = [check] if words[0] == "run" or status_checks else []
+        return {"verb": words[0], "checks": checks, "problems": [], "exit": exit_code, "next": ""}
+
+    monkeypatch.setattr("zone_tool.ccjin_zone_run.ccjin_run_log", call)
+    monkeypatch.setattr("zone_tool.ccjin_zone_run.count_ccjin_run", lambda root, key: counts.append((root, key)))
+    cmd = ["sh", "-c", f"make --no-print-directory test-one DIR={scope}"]
+    result = ccjin_zone_test(tmp_path, "one pkg", scope, cmd)
+    if scope == "pkg" and narrow is None:
+        assert calls[0] == (tmp_path, ["status", "--level", "unit", "pkg-test"])
+    else:
+        assert calls == [(tmp_path, ["run", "--", "env", "CODETEAM_CCJIN_INNER=1",
+                                      "PYTHONDONTWRITEBYTECODE=1", *cmd])]
+    assert result == expected_rc
+    assert counts == ([] if answered else [(tmp_path, "one pkg")])
+
+
+@pytest.mark.parametrize("target,group,python,exit_code,answered,command,expected", [
+    pytest.param("pkg/test_thing.py", "unit", "/custom/python", 0, False,
+                 ["/custom/python", "-m", "pytest", "-q", "-p", "no:cacheprovider", "--rootdir=.",
+                  "pkg/test_thing.py"], (0, True), id="pytest-prefix-covered"),
+    pytest.param("pkg/thing_test.py", "integration", None, 0, False,
+                 ["/opt/homebrew/bin/python3", "-m", "pytest", "-q", "-p", "no:cacheprovider", "--rootdir=.",
+                  "pkg/thing_test.py"], (0, True), id="pytest-suffix-default-python"),
+    pytest.param("pkg/script.py", "unit", "/custom/python", 0, False,
+                 ["/custom/python", "pkg/script.py"], (0, True), id="plain-python"),
+    pytest.param("pkg/check.sh", "unit", None, 0, False,
+                 ["bash", "pkg/check.sh"], (0, True), id="shell"),
+    pytest.param("pkg/check.sh", "unit", None, 1, False,
+                 ["bash", "pkg/check.sh"], (1, True), id="exit-one"),
+    pytest.param("pkg/check.sh", "unit", None, 5, False,
+                 ["bash", "pkg/check.sh"], (2, True), id="exit-five"),
+    pytest.param("pkg/check.sh", "unit", None, 0, True,
+                 ["bash", "pkg/check.sh"], (0, False), id="answered-from-receipt"),
+])
+def test_ccjin_test_existing_file(target, group, python, exit_code, answered, command, expected, tmp_path,
+                                  monkeypatch):
+    (tmp_path / "pkg").mkdir()
+    (tmp_path / target).touch()
+    (tmp_path / "jin.toml").write_text(
+        '[[check]]\nid = "covering-whole"\nlevel = "unit"\ncovers = ["pkg/"]\n', encoding="utf-8"
+    )
+    monkeypatch.setenv("CODETEAM_TEST_GROUP", "original-group")
+    monkeypatch.setenv("PYTHONDONTWRITEBYTECODE", "original-bytecode")
+    calls = []
+
+    def call(root, words):
+        # The command starts with its interpreter, so ccjin sees pytest; the group reaches it through the environment.
+        calls.append((root, words, os.environ.get("CODETEAM_TEST_GROUP"), os.environ.get("PYTHONDONTWRITEBYTECODE")))
+        check = {"id": "covering-whole", "kind": "test", "level": "unit", "verdict": "proven",
+                 "answered": answered}
+        return {"verb": words[0], "checks": [check], "problems": [], "exit": exit_code, "next": ""}
+
+    environ = {"ZONE_PYTHON": python} if python else {}
+    result = ccjin_test(tmp_path, target, group, call, environ)
+    assert calls == [(tmp_path, ["run", "--", *command], group, "1")]
+    assert result == expected
+    assert os.environ["CODETEAM_TEST_GROUP"] == "original-group"
+    assert os.environ["PYTHONDONTWRITEBYTECODE"] == "original-bytecode"
+
+
+@pytest.mark.parametrize("target,level,expected_ids", [
+    pytest.param("pkg", "unit", ["pkg-first", "pkg-second"], id="lane-excludes-nested"),
+    pytest.param(".", "unit", ["root-check", "free-check"], id="root-excludes-lanes"),
+    pytest.param("pkg", "validation", [], id="no-own-checks-at-level"),
+    pytest.param("pkg", "integration", ["pkg-rit"], id="integration-no-own-zone-checks"),
+    pytest.param("empty", "unit", [], id="no-check-file-at-or-under-zone"),
+])
+def test_ccjin_test_folder_own_checks(target, level, expected_ids, tmp_path, capsys):
+    manifest = tmp_path / "team.toml"
+    manifest.write_text(
+        '[[lanes]]\nname = "root"\npath = "."\n'
+        '[[lanes]]\nname = "pkg"\npath = "pkg"\n'
+        '[[lanes]]\nname = "inner"\npath = "pkg/inner"\n'
+        '[[lanes]]\nname = "empty"\npath = "empty"\n', encoding="utf-8"
+    )
+    (tmp_path / "empty").mkdir()
+    for folder, checks in [
+        (".", [("root-check", "unit")]),
+        ("free", [("free-check", "unit")]),
+        ("pkg", [("pkg-first", "unit"), ("pkg-second", "unit"), ("pkg-rit", "integration")]),
+        ("pkg/inner", [("inner-check", "unit"), ("inner-validation", "validation")]),
+    ]:
+        directory = tmp_path / folder
+        directory.mkdir(parents=True, exist_ok=True)
+        (directory / "jin.toml").write_text(
+            "".join(f'[[check]]\nid = "{name}"\nlevel = "{check_level}"\n' for name, check_level in checks),
+            encoding="utf-8",
+        )
+    calls = []
+
+    def call(root, words):
+        calls.append(words)
+        return {"verb": words[0], "checks": [], "problems": [], "exit": 0}
+
+    result = ccjin_test(tmp_path, target, level, call, {"CODETEAM_MANIFEST": str(manifest)})
+    if expected_ids:
+        assert calls[0] == ["status", "--level", level, *expected_ids]
+    else:
+        assert calls == []
+        assert result == (8, False)
+        assert f"test-one: {target}: no {level} checks" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("target", [pytest.param("pkg/tests", id="non-zone-folder")])
+def test_cmd_test_one_ccjin_folder(target, tmp_path, monkeypatch):
+    import importlib
+
+    module = importlib.import_module("zone_tool.cmd_test_one")
+    (tmp_path / target).mkdir(parents=True)
+    manifest = tmp_path / "team.toml"
+    manifest.write_text('[land]\nroot_files = ["jin.toml"]\n'
+                        '[[lanes]]\nname = "pkg"\npath = "pkg"\n', encoding="utf-8")
+    monkeypatch.setenv("CODETEAM_MANIFEST", str(manifest))
+    monkeypatch.setenv("CODETEAM_ZONE", "pkg")
+    monkeypatch.setenv("CODETEAM_TEST_GROUP", "unit")
+    monkeypatch.delenv("CODETEAM_CCJIN_INNER", raising=False)
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(module, "top", lambda: tmp_path)
+    calls = []
+
+    def call(root, words):
+        calls.append((root, list(words)))
+        return {"verb": words[0], "checks": [], "problems": [], "exit": 0}
+
+    monkeypatch.setattr(module, "ccjin_run_log", call)
+    assert module.cmd_test_one([target]) == 0
+    assert len(calls) == 1
+    assert calls[0][0] == tmp_path
+    assert calls[0][1][:5] == ["run", "--", "env", "CODETEAM_CCJIN_INNER=1", "PYTHONDONTWRITEBYTECODE=1"]
+    assert calls[0][1][-2:] == ["test-one", "pkg/tests"]
+
+
+@pytest.mark.parametrize("level", [pytest.param("zone", id="no-own-unit-checks")])
+def test_jin_covered_folder_without_unit_checks(level, tmp_path, monkeypatch, capsys):
+    import importlib
+
+    module = importlib.import_module("zone_tool.cmd_covered")
+    (tmp_path / "pkg").mkdir()
+    (tmp_path / "pkg" / "jin.toml").write_text(
+        f'[[check]]\nid = "pkg-check"\nlevel = "{level}"\n', encoding="utf-8")
+    manifest = tmp_path / "team.toml"
+    manifest.write_text('[[lanes]]\nname = "pkg"\npath = "pkg"\n', encoding="utf-8")
+    monkeypatch.setenv("CODETEAM_MANIFEST", str(manifest))
+    monkeypatch.setenv("CODETEAM_ZONE", "pkg")
+    calls = []
+    monkeypatch.setattr(module, "ccjin_json", lambda root, words: calls.append((root, words)))
+    assert module._jin_covered(tmp_path) == 1
+    assert calls == []
+    assert "not covered: no unit check is proven on this exact code" in capsys.readouterr().out

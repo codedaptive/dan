@@ -55,10 +55,14 @@ def _jin_covered(root):
     """`ccjin status --level unit <the lane's zone>`: exit 0, printing `covered: ...`, when at least one check is
     proven and none is failed, hung, broken, disputed or not available; else exit 1 with `not covered: ...` naming
     them (or saying none is proven). On a lane listing jin_checks the lane's unit ids select (ccjin_selector); a
-    lane listing none exits 2 after the selector's line, and a nameless lane (nameless_lane: jin_checks but no name) exits 2 after lane_jin_checks's stderr line."""
+    lane listing none exits 2 after the selector's line, and a nameless lane (nameless_lane: jin_checks but no name) exits 2 after lane_jin_checks's stderr line.
+    A folder zone with no own unit checks (folder_zone_checks) has none proven: exit 1, with no ccjin call."""
     words = ccjin_selector(os.environ, root, _zone_dir(), "unit")
     if words is None:
         return 2
+    if not words:
+        print("not covered: no unit check is proven on this exact code")
+        return 1
     checks = ccjin_json(root, ["status", "--level", "unit", *words]).get("checks", [])
     bad = [f"{c['id']} ({c['verdict']})" for c in checks if c["verdict"] in NOT_COVERED]
     proven = [f"{c['id']} (proven)" for c in checks if c["verdict"] == "proven"]

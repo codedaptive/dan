@@ -112,9 +112,10 @@ def cmd_test(args):
     set (whole_set_refused, on the --scope DIR, else the lane's zone) is refused the same way: its REFUSED line, exit 5,
     no lock, no record, the command not run.
     On a ccjin team (jin_team), after those refusals, ccjin answers instead (ccjin_zone_test): no lock, no record
-    answers, the given command is not run and nothing is written under .test-record* or zone-test-commits.jsonl. The
-    exit is ccjin_zone_test's: 0 all proven, 1 a check failed, NO_CHECKS no check at the run's level, NO_VERDICT any
-    other end.
+    answers and nothing is written under .test-record* or zone-test-commits.jsonl. The given command runs only as
+    one ccjin command check, for a --scope folder that is no zone or a run a narrowing variable narrows. The exit is
+    ccjin_zone_test's: 0 all proven, 1 a check failed, NO_CHECKS no check at the run's level, NO_VERDICT any other
+    end.
     With no options: run, record, return the exit code."""
     import signal
     opts, cmd = _test_options(args)
@@ -129,7 +130,7 @@ def cmd_test(args):
     if whole_set_refused(root, scope_arg or _zone_dir()):
         return REFUSED
     if jin_team(os.environ):
-        return ccjin_zone_test(root, key, scope_arg)
+        return ccjin_zone_test(root, key, scope_arg, cmd)
     lock = None
     if single:
         lock = open(git_dir(root) / (f"zone-test-{record_path(root, key).stem[13:]}.lock" if key else "zone-test.lock"), "a")

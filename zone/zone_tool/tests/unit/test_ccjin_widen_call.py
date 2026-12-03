@@ -1,0 +1,105 @@
+import json
+import os
+import signal
+from contextlib import contextmanager
+
+import codeteam_jj
+
+import pytest
+
+from zone_tool.ccjin_widen_call import ccjin_widen_call
+
+
+@pytest.mark.parametrize("case,words,is_request,expected", [
+    ("ids", ["run", "pkg-test", "--failed"], True,
+     [("lock",), ("checks",), ("files", ("docs/", "src/")), ("widen", ("docs/b.txt", "src/a.txt")),
+      ("run",), ("narrow", ("docs/b.txt",)), ("unlock",)]),
+    ("raises", ["run", "pkg-test"], True,
+     [("lock",), ("checks",), ("files", ("docs/", "src/")), ("widen", ("docs/b.txt", "src/a.txt")),
+      ("run",), ("narrow", ("docs/b.txt",)), ("unlock",)]),
+    ("interrupt", ["run", "pkg-test"], True,
+     [("lock",), ("checks",), ("files", ("docs/", "src/")), ("widen", ("docs/b.txt", "src/a.txt")),
+      ("run",), ("narrow", ("docs/b.txt",)), ("unlock",)]),
+    ("sigterm", ["run", "pkg-test"], True,
+     [("lock",), ("checks",), ("files", ("docs/", "src/")), ("widen", ("docs/b.txt", "src/a.txt")),
+      ("run",), ("narrow", ("docs/b.txt",)), ("unlock",)]),
+    ("mr", ["run", "pkg-test"], True, [("run",)]),
+    ("narrow-raises", ["run", "pkg-test"], True,
+     [("lock",), ("checks",), ("files", ("docs/", "src/")), ("widen", ("docs/b.txt", "src/a.txt")),
+      ("run",), ("narrow", ("docs/b.txt",)), ("unlock",)]),
+    ("leftover", ["run", "pkg-test"], True,
+     [("lock",), ("narrow", ("old.txt",)), ("checks",), ("files", ("docs/", "src/")),
+      ("widen", ("docs/b.txt", "src/a.txt")), ("run",), ("narrow", ("docs/b.txt",)), ("unlock",)]),
+    ("command", ["run", "--", "python3", "test.py"], True, [("run",)]),
+    ("status", ["status", "pkg-test"], True, [("status",)]),
+    ("not-request", ["run", "pkg-test"], False, [("run",)]),
+])
+def test_ccjin_widen_call(tmp_path, case, words, is_request, expected, capsys, monkeypatch):
+    (tmp_path / ".jj").mkdir()
+    state = tmp_path / ".jj" / "codeteam-ccjin-widen.json"
+    if case == "leftover":
+        state.write_text(json.dumps(["old.txt"]))
+    events = []
+
+    @contextmanager
+    def lock(folder):
+        assert folder == tmp_path
+        events.append(("lock",))
+        try:
+            yield
+        finally:
+            events.append(("unlock",))
+
+    def call(root, args):
+        assert root == tmp_path
+        events.append((args[0],))
+        if args == ["checks"]:
+            return {"checks": [{"id": "pkg-test", "covers": ["docs/", "src/"]},
+                               {"id": "other", "covers": ["other/"]}]}
+        assert args == words
+        if case in ("ids", "raises", "interrupt", "sigterm", "narrow-raises", "leftover"):
+            assert state.exists()
+        if case == "raises":
+            raise RuntimeError("run failed")
+        if case == "interrupt":
+            raise KeyboardInterrupt()
+        if case == "sigterm":
+            os.kill(os.getpid(), signal.SIGTERM)
+        return {"exit": 0}
+
+    def files(folder, covers):
+        assert folder == tmp_path
+        events.append(("files", tuple(covers)))
+        return ["docs/b.txt", "src/a.txt"]
+
+    def widen(folder, paths):
+        assert folder == tmp_path
+        events.append(("widen", tuple(paths)))
+        return ("docs/b.txt",)
+
+    def narrow(folder, paths):
+        assert folder == tmp_path
+        events.append(("narrow", tuple(paths)))
+        if case == "narrow-raises":
+            raise RuntimeError("narrow failed")
+
+    monkeypatch.setattr(codeteam_jj, "history", lambda: "mr")
+    monkeypatch.setattr(codeteam_jj, "widen_state", lambda folder: {"paths": ["added"]})
+    previous_handler = signal.getsignal(signal.SIGTERM)
+    wrapped = ccjin_widen_call(call, tmp_path, request=None if case == "mr" else lambda folder: is_request,
+                               files=files, widen=widen, narrow=narrow, lock=lock)
+    if case == "raises":
+        with pytest.raises(RuntimeError, match="run failed"):
+            wrapped(tmp_path, words)
+    elif case in ("interrupt", "sigterm"):
+        with pytest.raises(KeyboardInterrupt):
+            wrapped(tmp_path, words)
+    else:
+        assert wrapped(tmp_path, words) == {"exit": 0}
+    assert events == expected
+    assert signal.getsignal(signal.SIGTERM) == previous_handler
+    if case == "narrow-raises":
+        assert json.loads(state.read_text()) == ["docs/b.txt"]
+        assert len(capsys.readouterr().out.splitlines()) == 1
+    else:
+        assert not state.exists()
