@@ -4,14 +4,15 @@ host: object  # bin/codeteam's namespace, set by bind in land_v55/session/__init
 
 
 def session_of(t, team, word):
-    """The session a name refers to: orc, a lane or an assistant."""
-    w = word.strip()
-    if w in ("orc", t.orc_name()):
+    """The session a name refers to: "orc", a lane key or an assistant key, spelled
+    as the team spells it, so t.inbox of it is the real inbox. Names match without
+    regard to case. None when the name is no session."""
+    w = word.strip().lower()
+    if w in ("orc", t.orc_name().lower()):
         return "orc"
-    if w in team["lanes"]:
-        return w
-    if w.startswith("Coord-") and w[6:] in team["lanes"]:
-        return w[6:]
-    if w in t.assistants:
-        return w
-    return None
+    lanes = {k.lower(): k for k in team["lanes"]}
+    if w in lanes:
+        return lanes[w]
+    if w.startswith("coord-") and w[6:] in lanes:
+        return lanes[w[6:]]
+    return {k.lower(): k for k in t.assistants}.get(w)
