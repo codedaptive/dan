@@ -136,20 +136,15 @@ def test_land_change_s1_guard_joins_recorded_positions_and_real_refs(sandbox, bo
     assert not (box.team / "jj-integration").exists()
 
 
-def test_land_change_held_real_zit_lock_exits_three_and_can_retry(sandbox):
+def test_land_change_lands_under_a_held_real_zit_lock(sandbox):
+    # A landing takes no ZIT lock (SPEC v5.5 §8 step 1, ADR 0062): a zone's running ZIT never holds it back.
     box = sandbox
-    change, commit = _approved_squash(box)
+    change, _ = _approved_squash(box)
     with _held_zit(box, "app"):
-        result = box.land("land-change", change, expected=3)
-        assert "zone/app holds its ZIT lock" in result.stderr
-        assert box.commit_id("integration") == box.seed
+        box.land("land-change", change)
+        assert _record(box, "v55-landing.json")["change_id"] == change
+        assert box.git("show", "integration:app/a.txt").stdout == "reviewed feature\n"
         assert box.commit_id("main") == box.seed
-        assert box.commit_id(change) == commit
-        assert not (box.land_dir / "v55-landing.json").exists()
-        assert not (box.team / "jj-integration").exists()
-    box.land("land-change", change)
-    assert _record(box, "v55-landing.json")["change_id"] == change
-    assert box.git("show", "integration:app/a.txt").stdout == "reviewed feature\n"
 
 
 def test_fail_verdict_resets_real_merge_and_returns_reworkable_permanent_change(sandbox):
