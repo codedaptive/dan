@@ -2,8 +2,9 @@
 waiting, not work, and so is a row whose work order the landing tool holds.
 
 Orc-Moot #3978, 2026-11-12: moot-agent-skills' one row, 'plugin-docs-raw-scan · blocked-guard', waits for Bob's walls
-decision; its untouched tree made it a DEAD LEAD, and so IDLE WITH WORK, every patrol round. In v5 nothing clears such
-a wait by itself (there is no push-up await); what ends it reaches the lane as mail and the lane stages the row again.
+decision; patrol then called its untouched tree a DEAD LEAD, and so IDLE WITH WORK, every round. Leads are judged by
+their records, not by a quiet tree. In v5 nothing clears such a wait by itself (there is no push-up await); what ends
+it reaches the lane as mail and the lane stages the row again.
 A v1 team keeps the await rule (tests/run.sh): a stage word alone silences nothing there.
 
 Orc-Moot #3996, 2026-11-12: two finished work orders were DEAD LEAD every round: tooling's 'handed-back' member of a
@@ -62,13 +63,14 @@ def judge(codeteam, monkeypatch, tmp_path, rows, *, v5, records=None, bounce_age
         b = wo_dir / "agent-w.bounce.txt"
         b.write_text("agent-w did not land: the set was sent back\n")
         os.utime(b, (now - bounce_age_h * 3600, now - bounce_age_h * 3600))
+    monkeypatch.setattr(codeteam, "registry_file", lambda t: tmp_path / "registry")
     monkeypatch.setattr(codeteam, "lane_ledger_dir", lambda t, n, r: tmp_path)
     monkeypatch.setattr(codeteam, "awaited", lambda t, n: set())
     monkeypatch.setattr(codeteam, "_lead_paths", lambda t, n, ids: [tmp_path / "agent-w"])
     monkeypatch.setattr(codeteam, "_last_activity", lambda p: now - 2 * 3600)
     monkeypatch.setattr(codeteam, "_someone_inside", lambda p: False)
     t = SimpleNamespace(m={"land": {"enabled": True}} if v5 else {}, root=tmp_path / "team")
-    _, active, dead, parked, queued = codeteam.lane_work(t, "lane", {}, now)
+    _, active, dead, parked, queued = codeteam.lane_work(t, "lane", {}, now, session=None)
     return active, dead, parked, queued
 
 
@@ -81,8 +83,8 @@ def test_v5_waiting_row_is_not_work(codeteam, monkeypatch, tmp_path, stage):
 
 @pytest.mark.parametrize("stage", ["lead-started", "review", "reported-Fable-held-Q-54", "blockedx", "unblocked",
                                    "handedness", "set-bounced-corpuskit-conflict-orc-requeues"])
-def test_v5_other_rows_are_still_judged_by_their_tree(codeteam, monkeypatch, tmp_path, stage):
-    assert judge(codeteam, monkeypatch, tmp_path, [("r", stage)], v5=True) == ([], ["r"], 0, [])
+def test_v5_other_rows_are_active_without_a_dead_record(codeteam, monkeypatch, tmp_path, stage):
+    assert judge(codeteam, monkeypatch, tmp_path, [("r", stage)], v5=True) == (["r"], [], 0, [])
 
 
 def test_v5_queued_rows_still_count(codeteam, monkeypatch, tmp_path):
@@ -108,16 +110,16 @@ def test_v5_a_work_order_the_landing_tool_holds_is_not_a_dead_lead(codeteam, mon
 
 
 @pytest.mark.parametrize("records, bounce_age_h", [
-    ({"agent-w.json": OPEN}, None),                                      # open, never queued: judged by its tree
+    ({"agent-w.json": OPEN}, None),                                      # open, never queued: no record of the lead's end
     ({"agent-w.json": {**OPEN, "set": ["agent-v", "agent-w"]}}, 3),     # a lead worked in the tree after the bounce
     ({}, 1),                                                             # a bounce file with no record of the work order
 ])
-def test_v5_an_open_work_order_is_still_judged_by_its_tree(codeteam, monkeypatch, tmp_path, records, bounce_age_h):
+def test_v5_an_open_work_order_is_active_without_a_dead_record(codeteam, monkeypatch, tmp_path, records, bounce_age_h):
     stage = "set-bounced-corpuskit-conflict-orc-requeues"
     assert judge(codeteam, monkeypatch, tmp_path, [("r", stage)], v5=True, records=records,
-                 bounce_age_h=bounce_age_h) == ([], ["r"], 0, [])
+                 bounce_age_h=bounce_age_h) == (["r"], [], 0, [])
 
 
 def test_v1_ignores_the_landing_records(codeteam, monkeypatch, tmp_path):
     records = {"agent-w.json": {**OPEN, "queued": "2026-11-12T10:00:00-06:00"}}
-    assert judge(codeteam, monkeypatch, tmp_path, [("r", "lead-started")], v5=False, records=records) == ([], ["r"], 0, [])
+    assert judge(codeteam, monkeypatch, tmp_path, [("r", "lead-started")], v5=False, records=records) == (["r"], [], 0, [])

@@ -16,8 +16,10 @@ bin/codeteam's own globals.
 - rt/, watch_agent/, check_team/, type_all/, question/, continue_tool/, own/, check_manifests/: the functions of
   bin/codeteam-rt, bin/watch-agent, bin/codeteam-check-team, bin/codeteam-type-all, bin/codeteam-question,
   bin/codeteam-continue, bin/codeteam-own and bin/codeteam-check-manifests, one per file; each tool loads its own
-  folder by path through _tool_load.py, not bind. preflight_lookup/: the private helpers of preflight_lookup.py,
-  which loads them itself. None of these is in FILES.
+  folder by path through _tool_load.py. preflight_lookup/: the private helpers of preflight_lookup.py, which loads
+  them itself. None of these is in FILES, except watch_agent/'s transcript readers (records_of through
+  helper_state): the patrol judges leads by them, so FILES binds them into codeteam as well, while watch-agent
+  still loads its whole folder through _tool_load.
 
 Host rule, as in land_v55/__init__.py: every FILES file annotates a module global `host`, and its code writes each name
 of bin/codeteam's namespace (functions, classes, constants, imported modules) as `host.<name>`, a call to a function
@@ -86,7 +88,10 @@ FILES = ("output/say_line", "output/warn", "git/_git_env", "git/git", "git/out",
          "runtime/registry_txn", "runtime/launched_claude", "runtime/settle_launching",
          "runtime/transcript_of", "runtime/cmd_procreg", "runtime/session_channel", "runtime/last_activity",
          "runtime/typed_off", "runtime/type_into", "runtime/press_enter", "runtime/idle_reply",
-         "runtime/put_to_sleep", "runtime/_order_age_min", "runtime/_landing_holds", "runtime/lane_work",
+         "runtime/put_to_sleep", "runtime/_order_age_min", "runtime/_landing_holds", "watch_agent/records_of",
+         "watch_agent/text_of", "watch_agent/tool_calls", "watch_agent/children_of", "watch_agent/child_state",
+         "watch_agent/waits_on", "watch_agent/still_running", "watch_agent/dead_record", "watch_agent/helper_state",
+         "runtime/lead_states", "runtime/_row_waits", "runtime/lane_states", "runtime/lane_work",
          "runtime/transcript_quiet_min", "runtime/done_quiet_min", "runtime/oldest_waiting",
          "runtime/swap_out", "runtime/_lead_paths", "runtime/cmd_patrol", "runtime/cmd_tick",
          "api_resume/_constants", "api_resume/api_error_stall", "api_resume/resume_api_stalled",

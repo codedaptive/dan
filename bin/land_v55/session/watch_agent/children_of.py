@@ -1,4 +1,4 @@
-host: object  # set by bin/watch-agent before this file runs: its globals, read at call time
+host: object  # bin/watch-agent's globals (set by it before this file runs) or bin/codeteam's namespace (set by bind in land_v55/session/__init__.py): read at call time
 
 
 def children_of(transcript):
