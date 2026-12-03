@@ -248,7 +248,7 @@ CHECKS = [
     (50, "a wrong-typed queue.toml gives defaults, load_max is ignored, and a job file missing its keys is skipped",
      lambda: (nrun("cfg", 6), need(S("cfg")["hb"]["budget"] == 6, "budget %r" % S("cfg")["hb"]["budget"]),
               need(job(S("cfg"), "BAD") == {"ticket": "BAD"}, "BAD became %r" % job(S("cfg"), "BAD")))),
-    (52, "a running slot job keeps its env ({})", lambda: has("env", "S", state="running", env={})),
+    (52, "a running slot job keeps its env", lambda: has("env", "S", state="running", env={"FOO": "bar"})),
     (53, "a run job whose tool cannot start is broken, with a reason and empty env",
      lambda: (broken("env", "B"), has("env", "B", env={}))),
 ] + [(n, "a %s run job with no env is skipped and left byte-for-byte" % st, lambda t=t: untouched(t))
@@ -443,11 +443,13 @@ sc_cfg() {
 }
 
 sc_env() {
-  local live
+  local live now
   # Keep the slot alive across the decision; the scratch argument also lets cleanup find it on failure.
   "$py" -I -c 'import time; time.sleep(600)' "$sc/slot" >/dev/null 2>&1 &
   live=$!
-  pyl mkjobs "$sc" "[{\"ticket\":\"R\",\"submitted\":1000,\"sleep\":3},{\"ticket\":\"B\",\"submitted\":1001,\"tool\":\"$sc/nonexistent\"},{\"ticket\":\"S\",\"kind\":\"slot\",\"tool\":\"cargo\",\"command\":[\"cargo\",\"build\"],\"key\":\"slot cargo\",\"record\":null,\"env\":{},\"submitted\":1002,\"pid\":$live}]"
+  # S's submitted stamp must not be earlier than the live process's start, or the runner reads its pid as reused.
+  now=$(date +%s)
+  pyl mkjobs "$sc" "[{\"ticket\":\"R\",\"submitted\":1000,\"sleep\":3},{\"ticket\":\"B\",\"submitted\":1001,\"tool\":\"$sc/nonexistent\"},{\"ticket\":\"S\",\"kind\":\"slot\",\"tool\":\"cargo\",\"command\":[\"cargo\",\"build\"],\"key\":\"slot cargo\",\"record\":null,\"env\":{\"FOO\":\"bar\"},\"submitted\":$now,\"pid\":$live}]"
   once "$sc"
   snap env "$sc"
   kill "$live" 2>/dev/null || :
