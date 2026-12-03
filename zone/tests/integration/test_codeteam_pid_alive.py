@@ -52,3 +52,18 @@ def test_pid_alive_child(reap, expected):
         assert pid_alive(child.pid) is expected
     finally:
         child.wait()
+
+
+SYSTEM_PYTHON = "/usr/bin/python3"
+SHARE = os.path.join(os.path.dirname(__file__), "..", "..", "..", "share")
+
+
+@pytest.mark.skipif(not os.path.exists(SYSTEM_PYTHON), reason="no /usr/bin/python3")
+@pytest.mark.parametrize("call", [
+    pytest.param("pid_alive(os.getpid())", id="pid"),
+    pytest.param("pid_alive(os.getpid(), started=time.time())", id="pid-started"),
+])
+def test_pid_alive_system_python(call):
+    code = f"import os, sys, time; sys.path.insert(0, {SHARE!r}); from codeteam_pid_alive import pid_alive; print({call})"
+    result = subprocess.run([SYSTEM_PYTHON, "-c", code], capture_output=True, text=True)
+    assert (result.returncode, result.stdout.strip()) == (0, "True"), result.stderr
