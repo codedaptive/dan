@@ -150,9 +150,13 @@ class PatrolHeldFindingsTest(unittest.TestCase):
         self.assertFalse(any("alpha: ASLEEP WITH WORK" in line for line in self.lines({})))
 
     def test_patrolheld_lane_has_no_dead_lead_or_parked_rows(self):
+        from unittest.mock import patch
         self.work = ([['r', 'x', '-']], [], ['r1'], 2, [])
         self.held.clear()
-        lines = self.lines({"alpha": "idle"})
+        # DEAD LEAD needs a lead whose own records show it ended (SPEC-api-retry-wait-2026-12-02 §4.6).
+        dead = {"state": "dead", "id": "a1", "description": "lead", "last_at": 0.0, "last_what": "interrupt"}
+        with patch("codeteam2.lane_lines.lead_state", return_value=dead):
+            lines = self.lines({"alpha": "idle"})
         self.assertTrue(any("alpha: DEAD LEAD" in line for line in lines))
         self.assertTrue(any("alpha: 2 ledger row(s) past queued" in line for line in lines))
         self.held.add("alpha")

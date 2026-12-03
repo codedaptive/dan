@@ -49,7 +49,7 @@ def test_staged_trees_are_not_reported_stalled(stalled_staged_case, expect_stall
 )
 def test_stalled_wait_exempts_only_the_staged_tree(staged_wait_case, expected_prefix):
     case = staged_wait_case
-    lines = patrol_stalled_waits(case.team, case.lanes, [case.record], frozenset(), frozenset(), case.now)
+    lines = patrol_stalled_waits(case.team, case.lanes, [case.record], frozenset(), frozenset(), case.now, {})
     if expected_prefix is None:
         assert lines == []
     else:

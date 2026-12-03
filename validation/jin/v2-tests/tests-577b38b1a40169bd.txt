@@ -13,6 +13,7 @@ secret-046c0919d6028230
 secret-0511d45d2764d302
 secret-051c5a407b925bc4
 secret-05951a1467a3dc82
+secret-06e45d16b760de5e
 secret-0751b154bc718e99
 secret-0764d29cd06f9151
 secret-0883b4cbd8b365ec
@@ -40,6 +41,7 @@ secret-19bdefeb1eeb1ef0
 secret-19c6326750d37741
 secret-1af54051be4f45b5
 secret-1cdb0a8cb187f432
+secret-1e6e0b6d859c1260
 secret-1e87499a9e55a5f0
 secret-1ecc2e012b10b02a
 secret-1f127364bc03728e
@@ -71,6 +73,7 @@ secret-2bd5f7566f83a2a7
 secret-2c04920822d55710
 secret-2c916f84bc8163d6
 secret-2ce7e3677105fc20
+secret-2d6d26df066896f2
 secret-2d70dc4c86d4dcfe
 secret-2dc6c5ec3f9040c1
 secret-2e538f5426cfdb09
@@ -96,6 +99,8 @@ secret-3bffe95ada8e561e
 secret-3d3dc91a778fa6f1
 secret-3ddbb053c412d108
 secret-3dff92a177657e93
+secret-3e8fa04e50019d45
+secret-3fd672aed9d8ab22
 secret-401208c93431d96c
 secret-4160c6e4087ef64f
 secret-42360925561df615
@@ -139,8 +144,10 @@ secret-551f77c59e3eea46
 secret-56e0a6ad746f9d1e
 secret-571cfc74a9b7ec36
 secret-57349f054bec1cfe
+secret-57912f43b8e49cb8
 secret-57be790ccae55ad9
 secret-59b80a20c796a779
+secret-5aa30b383765911f
 secret-5b1f08e849e6d215
 secret-5b4dc9c56bae0ea7
 secret-5bca8087e7ce225c
@@ -172,6 +179,7 @@ secret-6bede4c4948cb8ee
 secret-6c99db561d3616b7
 secret-6d5cac41983fb384
 secret-6e855229e00cd09d
+secret-6eba4170c57be110
 secret-6fc7bac10cfb51de
 secret-7005fd534e5c9689
 secret-70443918d618361c
@@ -227,9 +235,11 @@ secret-8bf66600c81e3181
 secret-8d2509e123ea522c
 secret-8dfd1c67c175027b
 secret-8e1df360b60eaacb
+secret-8e71461b4485bf47
 secret-8ed0c0e6ac23cd03
 secret-8ef7e73a032f26e6
 secret-900baf448bddb781
+secret-9227853e31cfcef5
 secret-92e2e28b96aa2c97
 secret-9455fb39d7ea6353
 secret-9458e43e8bf9d4af
@@ -243,7 +253,9 @@ secret-979212f404a59931
 secret-9897cc593e9ae439
 secret-993869f358c59c79
 secret-9a26b9f06ca754a2
+secret-9a29416c71ee516c
 secret-9aa620c927d45492
+secret-9b0b8575649a8a8a
 secret-9b1d7800a6344f00
 secret-9c25ce32c2dc7d9e
 secret-9c4361629dca5195
@@ -252,6 +264,7 @@ secret-9d4d5a04fac9df6f
 secret-9e105d306d16ca6e
 secret-9e22121ec41b6f60
 secret-9e80cbda171ce9d5
+secret-9e8d51a11f127df5
 secret-9ed017f6030283e4
 secret-a0be93561c2b9f28
 secret-a0e0b4e0d21cbf1b
@@ -328,6 +341,7 @@ secret-cca8397af6ec42cb
 secret-cccca666f5658606
 secret-ccf7ccecc1dc72df
 secret-cd1bc50a6c63e569
+secret-cd8a2feb154a332c
 secret-ce2ab6177303504f
 secret-cf0b091e46192bd8
 secret-cf162bba1c43f726
@@ -342,10 +356,13 @@ secret-d3f6cf0a13a501fe
 secret-d47704fee0698e87
 secret-d533dbc5cbaa8776
 secret-d62612ae123803d0
+secret-d75b33bab98132c2
 secret-d7b82fdb7ca38551
 secret-d8b092309cf790e0
 secret-d92a3ade201fcb02
 secret-d9892aba2a6e5dc8
+secret-d9cd811699885a53
+secret-d9fc21a86b2b36f8
 secret-d9fe5281ccfa56d0
 secret-da12373c9435fd4c
 secret-da13b3cbb9f2a77c
@@ -353,9 +370,11 @@ secret-da201fb51ad093f2
 secret-da387aad499e68fe
 secret-da608e25154a7150
 secret-da881941d04fbc86
+secret-db8156b77d8ee907
 secret-dbfd6986fa187dea
 secret-dcf9c341faae6272
 secret-dd175f23d769abcd
+secret-de8c40715e13f7cd
 secret-deb18058263c042d
 secret-df650c24ca0ff8a9
 secret-df68fb9f3f7476c7
@@ -365,6 +384,7 @@ secret-e0386182632bb362
 secret-e111ef177d1d28a5
 secret-e1340d0eb80a351f
 secret-e1c5976d6a8ef56e
+secret-e2318b07d2c9e765
 secret-e23e4b0a57df96bc
 secret-e38b7d2302297b85
 secret-e44a199186f2b899
@@ -373,6 +393,7 @@ secret-e4897f79e24e87d7
 secret-e656919221ff5d30
 secret-e69a15b47a4ea7ca
 secret-e6a0a4d68c5dcbe4
+secret-e722291b6c5401ea
 secret-e7582806a2553b0c
 secret-e785e43377fb642b
 secret-e7f82aa09ed5dc23
@@ -399,6 +420,7 @@ secret-f2379c28293c8851
 secret-f25ff6a0475c6e0a
 secret-f2ed18ea8ec8e65f
 secret-f3302f4172e53766
+secret-f40897ff4e2c10fb
 secret-f41bc8b70c2bd329
 secret-f4634ec017e4cd00
 secret-f5b0d8ccb6b6e5ce
@@ -418,6 +440,7 @@ secret-fd3d6c5b1e7b3f8a
 secret-fdf7a60f2507f39e
 secret-fe523146c01c938a
 secret-fee454b1ef125f15
+secret-fef3cf3cbc877f9b
 secret-ff9fa990d1aadcaa
 secret-ffc730fd9a10372e
 v2/tests/test_allowed_agents.py::test_allowed_agents[agent-on-another-line]
@@ -815,7 +838,6 @@ v2/tests/test_lane_lines.py::LaneLinesTests::test_absent_with_waiting_wake_mail
 v2/tests/test_lane_lines.py::LaneLinesTests::test_an_absent_lane_with_mail_waiting_is_not_asleep
 v2/tests/test_lane_lines.py::LaneLinesTests::test_an_idle_lane_with_mail_waiting_is_not_named
 v2/tests/test_lane_lines.py::LaneLinesTests::test_an_idle_lane_with_queued_work
-v2/tests/test_lane_lines.py::LaneLinesTests::test_idle_comes_before_dead_lead
 v2/tests/test_lane_lines.py::LaneLinesTests::test_no_rows_gives_no_lines
 v2/tests/test_lane_lines.py::LaneLinesTests::test_parked_rows_come_before_asleep
 v2/tests/test_lane_lines.py::LaneLinesTests::test_parked_rows_elsewhere
@@ -826,6 +848,15 @@ v2/tests/test_lane_lines.py::PatrolLiveLaneLinesTests::test_patrollive_ledger_tr
 v2/tests/test_lane_lines.py::PatrolLiveLaneLinesTests::test_patrollive_queued_work_order_does_not_count
 v2/tests/test_lane_lines.py::PatrolLiveLaneLinesTests::test_patrollive_two_live_open_trees_suppress_serial
 v2/tests/test_lane_lines.py::PatrolLiveLaneLinesTests::test_patrollive_two_quiet_open_trees_still_report_serial
+v2/tests/test_lane_lines.py::test_dead_candidate_lead_state[None-working-queued5-not found]
+v2/tests/test_lane_lines.py::test_dead_candidate_lead_state[blocked-done-queued6-blocked]
+v2/tests/test_lane_lines.py::test_dead_candidate_lead_state[blocked-working-queued1-blocked]
+v2/tests/test_lane_lines.py::test_dead_candidate_lead_state[dead-done-queued0-dead]
+v2/tests/test_lane_lines.py::test_dead_candidate_lead_state[handed back-working-queued4-handed back]
+v2/tests/test_lane_lines.py::test_dead_candidate_lead_state[quiet-done-queued8-quiet]
+v2/tests/test_lane_lines.py::test_dead_candidate_lead_state[quiet-working-queued3-quiet]
+v2/tests/test_lane_lines.py::test_dead_candidate_lead_state[retry wait-done-queued7-retry wait]
+v2/tests/test_lane_lines.py::test_dead_candidate_lead_state[retry wait-working-queued2-retry wait]
 v2/tests/test_launch_agent.py::test_launch_agent[''-a]
 v2/tests/test_launch_agent.py::test_launch_agent[''-orc]
 v2/tests/test_launch_agent.py::test_launch_agent[False-a]
@@ -839,6 +870,16 @@ v2/tests/test_launch_agent.py::test_launch_agent[missing-designer]
 v2/tests/test_launch_agent.py::test_launch_agent[missing-orc]
 v2/tests/test_launch_agent.py::test_launch_agent[true-orc]
 v2/tests/test_live_fields.py::LiveFieldsTests::test_live_fields
+v2/tests/test_model_turns.py::test_model_turn_at[None-opus-None]
+v2/tests/test_model_turns.py::test_model_turn_at[bad json-opus-None]
+v2/tests/test_model_turns.py::test_model_turn_at[{"opus": 100.0, "haiku": 200.0}-haiku-200.0]
+v2/tests/test_model_turns.py::test_model_turn_at[{"opus": 100.0}-haiku-None]
+v2/tests/test_model_turns.py::test_model_turns_path[first.json]
+v2/tests/test_model_turns.py::test_model_turns_path[second.json]
+v2/tests/test_model_turns.py::test_record_model_turn[None-writes0-expected0]
+v2/tests/test_model_turns.py::test_record_model_turn[bad json-writes3-expected3]
+v2/tests/test_model_turns.py::test_record_model_turn[{"opus": 100.0}-writes2-expected2]
+v2/tests/test_model_turns.py::test_record_model_turn[{"opus": 200.0}-writes1-expected1]
 v2/tests/test_other_team.py::test_other_team[answer-codeteam]
 v2/tests/test_other_team.py::test_other_team[answer-moot-orc]
 v2/tests/test_other_team.py::test_other_team[answer-tessera-orc]
@@ -871,14 +912,24 @@ v2/tests/test_patrol_task_lists.py::test_integration_patrol_task_list_exceptions
 v2/tests/test_patrol_task_lists.py::test_integration_patrol_task_list_exceptions[stale-task-rides]
 v2/tests/test_patrol_task_lists.py::test_integration_patrol_task_list_exceptions[wake-words-still-ride]
 v2/tests/test_patrol_task_lists.py::test_integration_patrol_task_list_rides_once_until_cleared
-v2/tests/test_patrol_text.py::test_patrol_text_finding_routing_tokens[BRANCHES-find whose they are; finished work's branches go (here and on GitHub)-v54]
-v2/tests/test_patrol_text.py::test_patrol_text_finding_routing_tokens[BRANCHES-find whose they are; finished work's branches go (here and on GitHub)-v55]
-v2/tests/test_patrol_text.py::test_patrol_text_finding_routing_tokens[DEAD LEAD-tell the lane its lead is gone and to start a new one from the lead's worktree and the order-v54]
-v2/tests/test_patrol_text.py::test_patrol_text_finding_routing_tokens[DEAD LEAD-tell the lane its lead is gone and to start a new one from the lead's worktree and the order-v55]
-v2/tests/test_patrol_text.py::test_patrol_text_finding_routing_tokens[IDLE WITH WORK or ASLEEP WITH WORK-send that lane its next queued request-v54]
-v2/tests/test_patrol_text.py::test_patrol_text_finding_routing_tokens[IDLE WITH WORK or ASLEEP WITH WORK-send that lane its next queued request-v55]
-v2/tests/test_patrol_text.py::test_patrol_text_finding_routing_tokens[SERIAL-tell the lane which queued requests touch different files and can run as parallel leads-v54]
-v2/tests/test_patrol_text.py::test_patrol_text_finding_routing_tokens[SERIAL-tell the lane which queued requests touch different files and can run as parallel leads-v55]
+v2/tests/test_patrol_text.py::test_patrol_text_finding_routing_tokens[BLOCKED LEAD-action2-v54]
+v2/tests/test_patrol_text.py::test_patrol_text_finding_routing_tokens[BLOCKED LEAD-action2-v55]
+v2/tests/test_patrol_text.py::test_patrol_text_finding_routing_tokens[BRANCHES-action8-v54]
+v2/tests/test_patrol_text.py::test_patrol_text_finding_routing_tokens[BRANCHES-action8-v55]
+v2/tests/test_patrol_text.py::test_patrol_text_finding_routing_tokens[DEAD LEAD-action1-v54]
+v2/tests/test_patrol_text.py::test_patrol_text_finding_routing_tokens[DEAD LEAD-action1-v55]
+v2/tests/test_patrol_text.py::test_patrol_text_finding_routing_tokens[HANDED BACK LEAD-action5-v54]
+v2/tests/test_patrol_text.py::test_patrol_text_finding_routing_tokens[HANDED BACK LEAD-action5-v55]
+v2/tests/test_patrol_text.py::test_patrol_text_finding_routing_tokens[IDLE WITH WORK or ASLEEP WITH WORK-action0-v54]
+v2/tests/test_patrol_text.py::test_patrol_text_finding_routing_tokens[IDLE WITH WORK or ASLEEP WITH WORK-action0-v55]
+v2/tests/test_patrol_text.py::test_patrol_text_finding_routing_tokens[LEAD IN RETRY WAIT-action3-v54]
+v2/tests/test_patrol_text.py::test_patrol_text_finding_routing_tokens[LEAD IN RETRY WAIT-action3-v55]
+v2/tests/test_patrol_text.py::test_patrol_text_finding_routing_tokens[LEAD NOT FOUND-action6-v54]
+v2/tests/test_patrol_text.py::test_patrol_text_finding_routing_tokens[LEAD NOT FOUND-action6-v55]
+v2/tests/test_patrol_text.py::test_patrol_text_finding_routing_tokens[QUIET LEAD-action4-v54]
+v2/tests/test_patrol_text.py::test_patrol_text_finding_routing_tokens[QUIET LEAD-action4-v55]
+v2/tests/test_patrol_text.py::test_patrol_text_finding_routing_tokens[SERIAL-action7-v54]
+v2/tests/test_patrol_text.py::test_patrol_text_finding_routing_tokens[SERIAL-action7-v55]
 v2/tests/test_patrol_text.py::test_patrol_text_runtime_rides_with_versioned_instructions[manifest0-refs/backup/*-get pushed]
 v2/tests/test_patrol_text.py::test_patrol_text_runtime_rides_with_versioned_instructions[manifest1-get pushed-refs/backup/*]
 v2/tests/test_patrol_text.py::test_patrol_text_runtime_rides_with_versioned_instructions[manifest2-get pushed-refs/backup/*]
@@ -1359,8 +1410,23 @@ v2/tests/test_up_start.py::test_up_start_reloaded_holders[seen-turn-survives-rel
 v2/tests/test_v2.py::PatrolTests::test_a_parked_flag_names_the_wait_form_the_team_reads
 v2/tests/test_v2.py::PatrolTests::test_only_new_findings
 v2/tests/test_v2.py::ScreenTests::test_agent_view
-v2/tests/test_v2.py::ScreenTests::test_api_error
+v2/tests/test_v2.py::ScreenTests::test_api_error[API error \xb7 retrying in 2h \xb7 attempt 1/300-None]
+v2/tests/test_v2.py::ScreenTests::test_api_error[\u23fa We talked about a 429 earlier.\n-None]
+v2/tests/test_v2.py::ScreenTests::test_api_error[\u23fa done\n  \u23bf  API Error: 529 Overloaded\n-\u23bf  API Error: 529 Overloaded]
 v2/tests/test_v2.py::ScreenTests::test_draft
+v2/tests/test_v2.py::ScreenTests::test_insert_mode[-- INSERT --\nother\nother\nother\nother\nother\nother\nother\nother\nother\nother\nother\nother\nother\nother\nother\n-False]
+v2/tests/test_v2.py::ScreenTests::test_insert_mode[prompt-False]
+v2/tests/test_v2.py::ScreenTests::test_insert_mode[prompt\n\x1b[32m-- INSERT --\x1b[0m-True]
+v2/tests/test_v2.py::ScreenTests::test_retry_line[ API error \xb7 retrying in 2h \xb7 attempt 1/300 \n\u2500\u2500\u2500\u2500\n\u276f \n\u2500\u2500\u2500\u2500\nstatus-API error \xb7 retrying in 2h \xb7 attempt 1/300]
+v2/tests/test_v2.py::ScreenTests::test_retry_line[RETRYING IN 2H \xb7 ATTEMPT 1/300\n\u2500\u2500\u2500\u2500\n\u276f \n\u2500\u2500\u2500\u2500-RETRYING IN 2H \xb7 ATTEMPT 1/300]
+v2/tests/test_v2.py::ScreenTests::test_retry_line[\x1b[31mretrying in 2h \xb7 attempt 1/300\x1b[0m\n\u2500\u2500\u2500\u2500\n\u276f \n\u2500\u2500\u2500\u2500-retrying in 2h \xb7 attempt 1/300]
+v2/tests/test_v2.py::ScreenTests::test_retry_line[nothing\n\u2500\u2500\u2500\u2500\n\u276f \n\u2500\u2500\u2500\u2500-None]
+v2/tests/test_v2.py::ScreenTests::test_retry_line[retrying in 1h 59m \xb7 attempt 2/300\n\u2500\u2500\u2500\u2500\n\u276f \n\u2500\u2500\u2500\u2500-retrying in 1h 59m \xb7 attempt 2/300]
+v2/tests/test_v2.py::ScreenTests::test_retry_line[retrying in 2h \xb7 attempt 1/300-None]
+v2/tests/test_v2.py::ScreenTests::test_retry_line[retrying in 2h \xb7 attempt 1/300\nanswer\nworking\n\u2500\u2500\u2500\u2500\n\u276f \n\u2500\u2500\u2500\u2500-None]
+v2/tests/test_v2.py::ScreenTests::test_retry_line[retrying in 2h \xb7 attempt 1/300\nother\nother\nother\nother\nother\nother\nother\nother\nother\nother\nother\nother\nother\nother\nother\n\u2500\u2500\u2500\u2500\n\u276f \n\u2500\u2500\u2500\u2500-None]
+v2/tests/test_v2.py::ScreenTests::test_retry_line[retrying in 2h \xb7 attempt 1/300\nretrying in 1h \xb7 attempt 2/300\n\u2500\u2500\u2500\u2500\n\u276f \n\u2500\u2500\u2500\u2500-retrying in 1h \xb7 attempt 2/300]
+v2/tests/test_v2.py::ScreenTests::test_retry_line[retrying in 2h\n\u2500\u2500\u2500\u2500\n\u276f \n\u2500\u2500\u2500\u2500-None]
 v2/tests/test_v2.py::ScreenTests::test_view_key
 v2/tests/test_v2.py::TaskListFocusTests::test_selected_task_row_is_not_a_draft
 v2/tests/test_waiting_reviews.py::test_waiting_reviews[answered]

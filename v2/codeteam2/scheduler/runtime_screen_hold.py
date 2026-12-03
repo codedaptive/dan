@@ -6,14 +6,22 @@ from .. import screen as screen_mod
 from ..herdr import HerdrError
 from ..store.real_mail import real_mail
 from ..team import Session
+from .own_paste_enter import own_paste_enter
 
 
-def screen_hold(self, s: Session, st, esc_ok=False, leave_view=False):
+def screen_hold(self, s: Session, st, esc_ok=False, leave_view=False, own_paste="key"):
     """Why nothing may be typed into the session now, from one read of its screen, or None:
     "agent view" while its pane shows a subagent's view (a prompt would reach that agent, not the session:
     Coord-model-benchmarks, 2026-10-29), "typing" while someone has unsent text in its input box (Bob,
-    2026-10-25: v1 never typed where the user types; v2 holds instead), "task list" while no view is shown and
-    the keyboard is in the background-tasks list, "exit dialog" while it shows Claude's "Background work is
+    2026-10-25: v1 never typed where the user types; v2 holds instead), except the loop's own unsent delivery
+    (screen.own_paste against sent_text, which Runtime.deliver records): while no view is shown and the keyboard
+    is not in the tasks list, that gets Enter once the identity check passes (own_paste_enter) and holds nothing,
+    so the caller goes on to type its mail or /exit in the same call; a refused check or a failed Enter keeps the
+    "typing" hold. own_paste says who sends that Enter (SPEC-v2-idle section 1.2): "key" (the tick, a forced
+    stop; the strict identity_refused), "mail" (deliver; typing_refused) or None (a non-forced stop: no Enter,
+    the "typing" hold stays). sent_text stays after the Enter; a read of an empty box clears it, and so does a
+    draft that is not own_paste of it, where own_paste_enter runs. "task list" while no view is shown and the keyboard
+    is in the background-tasks list, "exit dialog" while it shows Claude's "Background work is
     running" question after an /exit (screen.exit_dialog; herdr can show such a session working, so plan may
     never schedule confirm_exit): that read is answered by Runtime.confirm_exit when the session has a pending
     stop whose record holds an identity (otherwise the dialog is left for a person), and nothing else is read
@@ -97,6 +105,8 @@ def screen_hold(self, s: Session, st, esc_ok=False, leave_view=False):
     d = screen_mod.draft(text) if text else None
     typed = d if getattr(self.team, "typing_guard", True) else None
     rec = st.setdefault(s.key, {})
+    if d == "":
+        rec.pop("sent_text", None)
     alert_min = getattr(self.team, "draft_alert_min", 10)
     if not view:
         rec.update({"view_since": None, "view": None, "view_alerted": False, "view_left": False,
@@ -117,6 +127,10 @@ def screen_hold(self, s: Session, st, esc_ok=False, leave_view=False):
                               f"conversation ({int(mins)} min). Once its main conversation's turn has ended and "
                               f"its input box holds no unsent text, codeteam switches the pane back through its "
                               f"agent list; otherwise, go back to its main conversation and the mail follows.")
+    # The draft is a person's unless it is the loop's own unsent delivery, sent here with Enter. Never in a view
+    # (the Enter would reach that agent) nor with the keyboard in the tasks list (it would act on the list).
+    if typed and not view and not listed and own_paste_enter(self, s, rec, typed, own_paste):
+        typed = None
     if not typed:
         rec.update({"draft_since": None, "draft_alerted": False})
     else:

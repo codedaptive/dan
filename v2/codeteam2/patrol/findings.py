@@ -14,10 +14,10 @@ def findings(team, status, st, store, now=None, log=None):
     holds (team/held/<lane>, read each round, D580) gets no lane line, and its work orders count neither as stalled
     nor as the team's open work. On a team with land/wo, its open work-order records are read once a round and given
     to every lane's lines, to the stalled check (D590, with the trees the lanes' ledgers stage as waiting,
-    staged_trees) and to the stalled-wait check; a failed read gives none. log: the loop's log, given to the
-    stalled-wait check for the line it writes when it fails. Live leads (the processes inside each worktree) are read
-    fresh each round. The orchestrator's names and rows and the last day's base and landing branch commits are read
-    once a round for every lane's NOT TAKEN UP check; a failed read gives none.
+    staged_trees) and to the stalled-wait check; a failed read gives none. The stalled-wait check also gets st, whose
+    records show each lane's leads, and log, the loop's log, for the line it writes when it fails. Who is inside each
+    worktree (one lsof listing) is read fresh each round. The orchestrator's names and rows and the last day's base
+    and landing branch commits are read once a round for every lane's NOT TAKEN UP check; a failed read gives none.
 
     Each check is read off the package at call time (`_patrol.<check>`), so a patch of codeteam2.patrol's name
     reaches it: test_team_idle_patrol.py patches stalled_work_orders and team_idle, test_patrol_stalled_waits.py
@@ -71,7 +71,7 @@ def findings(team, status, st, store, now=None, log=None):
                                                  staged=_patrol.staged_trees(v1, t, tj["lanes"], held))
     except Exception:      # a patrol never fails on one check
         pass
-    flags += patrol_stalled_waits(t, tj["lanes"], records, held, landing, now, log=log)
+    flags += patrol_stalled_waits(t, tj["lanes"], records, held, landing, now, st, log=log)
     try:
         flags += _patrol.waiting_reviews(t.root / "land", now, team.manifest)
     except Exception:      # a patrol never fails on one check

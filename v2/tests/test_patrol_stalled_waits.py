@@ -59,7 +59,7 @@ def _moot_review_lines(partner_state, partner_commit, target_commit=-3600, partn
             mock.patch("codeteam2.patrol_stalled_waits._review_rows", return_value=rows), \
             mock.patch("codeteam2.patrol_stalled_waits._commit_time", side_effect=commits.__getitem__):
         return patrol_stalled_waits(SimpleNamespace(root=Path("/team")), {"z": {}}, records,
-                                    frozenset(), frozenset(), now)
+                                    frozenset(), frozenset(), now, {})
 
 
 def test_patrol_glue_reports_held_moot_member_owing_rework():
@@ -96,7 +96,7 @@ def test_patrol_glue_live_partner_with_commit_is_ready():
 
 def test_patrol_reports_bounced_wait_target():
     with bounced_wait_boundary(NOW) as t:
-        lines = patrol_stalled_waits(t, {"z": {}}, RECORDS, frozenset(), frozenset(), NOW)
+        lines = patrol_stalled_waits(t, {"z": {}}, RECORDS, frozenset(), frozenset(), NOW, {})
 
     assert len(lines) == 1
     assert lines[0].startswith("z: STALLED WAIT on B:")
@@ -172,7 +172,7 @@ def test_evidence_glue_returns_empty_for_non_landing_team():
             mock.patch.object(v1, "landing", return_value=False), \
             mock.patch("codeteam2.patrol_stalled_waits.stalled_waits") as check:
         assert patrol_stalled_waits(SimpleNamespace(root=Path("/team")), {}, RECORDS,
-                                    frozenset(), frozenset(), NOW) == []
+                                    frozenset(), frozenset(), NOW, {}) == []
     check.assert_not_called()
 
 
@@ -181,7 +181,7 @@ def test_evidence_glue_returns_empty_when_land_wo_missing():
             mock.patch.object(v1, "landing", return_value=True), \
             mock.patch("codeteam2.patrol_stalled_waits.stalled_waits") as check:
         assert patrol_stalled_waits(SimpleNamespace(root=Path("/team")), {}, RECORDS,
-                                    frozenset(), frozenset(), NOW) == []
+                                    frozenset(), frozenset(), NOW, {}) == []
     check.assert_not_called()
 
 
@@ -195,7 +195,7 @@ def test_evidence_glue_skips_missing_target_tree():
             mock.patch("codeteam2.patrol_stalled_waits._read_text", return_value="A · waits for B · -\n"), \
             mock.patch("codeteam2.patrol_stalled_waits._review_rows", return_value=[]):
         assert patrol_stalled_waits(SimpleNamespace(root=Path("/team")), {"z": {}}, RECORDS,
-                                    frozenset(), frozenset(), NOW) == []
+                                    frozenset(), frozenset(), NOW, {}) == []
 
 
 def test_guard_glue_swallows_unexpected_review_error():
@@ -204,7 +204,7 @@ def test_guard_glue_swallows_unexpected_review_error():
     with mock.patch.object(Path, "is_dir", return_value=True), \
             mock.patch.object(v1, "landing", return_value=True), \
             mock.patch("codeteam2.patrol_stalled_waits._sets", side_effect=RuntimeError("broken")) as sets:
-        assert patrol_stalled_waits(t, {}, RECORDS, frozenset(), frozenset(), NOW, log=logged.append) == []
+        assert patrol_stalled_waits(t, {}, RECORDS, frozenset(), frozenset(), NOW, {}, log=logged.append) == []
     assert logged == ["patrol stalled waits skipped: RuntimeError: broken"]
     sets.assert_called_once()
 
@@ -240,7 +240,7 @@ def test_guard_unreadable_ledger_yields_empty_text_and_no_line():
             mock.patch.object(v1, "lane_ledger_dir", return_value=Path("/ledger")):
         assert _read_text(Path("/ledger/.ledger.md")) == ""
         assert patrol_stalled_waits(SimpleNamespace(root=Path("/team")), {"z": {}}, RECORDS,
-                                    frozenset(), frozenset(), NOW) == []
+                                    frozenset(), frozenset(), NOW, {}) == []
 
 
 def test_sweep_missing_tree_does_not_prevent_other_finding():
@@ -261,7 +261,7 @@ def test_sweep_missing_tree_does_not_prevent_other_finding():
             mock.patch("codeteam2.patrol_stalled_waits._review_rows", return_value=[]), \
             mock.patch("codeteam2.patrol_stalled_waits._commit_time", return_value=NOW - 5 * 3600):
         lines = patrol_stalled_waits(SimpleNamespace(root=Path("/team")), {"z": {}}, records,
-                                    frozenset(), frozenset(), NOW)
+                                    frozenset(), frozenset(), NOW, {})
 
     assert len(lines) == 1
     assert lines[0].startswith("z: STALLED WAIT on D:")

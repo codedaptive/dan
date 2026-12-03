@@ -1,21 +1,33 @@
 """The patrol's lines for one lane, from v1's reading of its ledger (`lane_work`), the lane's open work-order trees
-(D590) and the lane's herdr state."""
+(D590), the lane's herdr state, and the lead of each judged ledger row (judged_rows), judged by its own records
+(lead_state, SPEC-api-retry-wait-2026-12-02 §4.6)."""
+import time
 from datetime import datetime
 
+from .judged_rows import judged_rows
+from .lead_state import ALIVE, lead_state
 from .open_work_order_leads import open_work_order_leads
 
 READY = ("idle", "done")
 
 
 def lane_lines(t, n, r, status, st, pending, now, idle_min, records=(), wake_mail=None) -> list[str]:
-    """Lane n's patrol lines, in order: IDLE WITH WORK, DEAD LEAD, SERIAL, parked rows, ASLEEP WITH WORK, ABSENT WITH
-    MAIL. t: v1's team; r: the lane's manifest entry; status: key -> herdr state; st: the loop's state per session;
-    pending: mail waiting per key; idle_min: minutes idle before a lane with work is named; records: the team's open
-    work-order records (work_order_records); wake_mail: key -> the store ts of its waiting mail that is neither
-    ride-along nor broadcast, oldest first. Running leads, which IDLE WITH WORK and SERIAL judge, are the ledger-active
-    rows plus the lane's live work-order trees no active row names (open_work_order_leads, D590); those trees are
-    measured only for an awake lane given records, the only case either line can fire. ABSENT WITH MAIL (an absent lane
-    whose oldest such mail has waited over idle_min) is the one line here a lane with no ledger rows can get."""
+    """Lane n's patrol lines, in order: IDLE WITH WORK, a line for the lead of each judged row, SERIAL, parked rows,
+    ASLEEP WITH WORK, ABSENT WITH MAIL. t: v1's team; r: the lane's manifest entry; status: key -> herdr state; st: the
+    loop's state per session; pending: mail waiting per key; idle_min: minutes idle before a lane with work is named;
+    records: the team's open work-order records (work_order_records); wake_mail: key -> the store ts of its waiting mail
+    that is neither ride-along nor broadcast, oldest first. Every judged row (judged_rows: each dead row, and each
+    non-queued ledger row with a tree that v1.lane_work's skip rules do not skip) is judged, in ledger order, by its
+    lead's own records (lead_state on the lane's session, §4.6), never by a quiet folder or the processes in it: DEAD
+    LEAD only when they show it ended; BLOCKED LEAD, LEAD IN RETRY WAIT or QUIET LEAD when it is alive or not shown
+    ended; HANDED BACK LEAD when it handed back; LEAD NOT FOUND when no helper of the lane's current session names its
+    folder. Running leads, which IDLE WITH WORK and SERIAL judge, are the active rows with no tree or no lead found, the
+    judged rows whose lead is blocked, in the retry wait or quiet, and the lane's open work orders no judged row names
+    whose lead is at work (open_work_order_leads, D590, which measures the tree only when no lead is found); only a dead
+    lead counts as dead work for IDLE WITH WORK. Those work orders are counted only for an awake lane given records, the
+    only case either line can fire. The parked line counts v1's parked rows less the judged rows in neither v1 list
+    whose lead is blocked, in the retry wait or quiet, and is left out at 0. ABSENT WITH MAIL (an absent lane whose
+    oldest such mail has waited over idle_min) is the one line here a lane with no ledger rows can get."""
     from .team import v1
     rows, active, dead, parked, queued = v1.lane_work(t, n, r, now)
     stuck = _absent_with_mail(n, status, (wake_mail or {}).get(n), now, idle_min)
@@ -23,25 +35,45 @@ def lane_lines(t, n, r, status, st, pending, now, idle_min, records=(), wake_mai
         return stuck
     awake, quiet = _state(n, status, st, now)
     mailed = bool(pending.get(n))
-    running = len(active)
+    trees = judged_rows(t, n, rows, active, dead)
+    leads = {m: lead_state(st.get(n, {}), ts) for m, ts in trees.items()}
+    skip = {p.resolve() for ts in trees.values() for p in ts}
+    gone = [m for m, lead in leads.items() if lead and lead["state"] == "dead"]
+    running = sum(1 for m in dict.fromkeys(active) if not leads.get(m)) \
+        + sum(1 for lead in leads.values() if lead and lead["state"] in ALIVE)
     if records and awake:
-        running += len(open_work_order_leads(t, n, records, _ledger_trees(t, n, rows, active), now))
-    out = _idle(n, awake, quiet, idle_min, running, dead, queued, mailed)
-    for d in dead:
-        out.append(f"{n}: DEAD LEAD on {d}, its worktree untouched {v1.PATROL_DEAD_MIN}+ min and nothing running in it")
+        running += len(open_work_order_leads(t, n, records, skip, now, st.get(n, {})))
+    out = _idle(n, awake, quiet, idle_min, running, gone, queued, mailed)
+    out += [_lead_line(n, m, lead) for m, lead in leads.items()]
     out += _serial(n, awake, quiet, idle_min, running, queued)
-    if parked:
+    parked -= sum(1 for m, lead in leads.items()
+                  if m not in active and m not in dead and lead and lead["state"] in ALIVE)
+    if parked > 0:
         out.append(_parked(n, parked, v1.landing(t)))
     out += _asleep(n, awake, queued, mailed)
     return out + stuck
 
 
-def _ledger_trees(t, n, rows, active) -> set:
-    """The resolved trees of lane n's ledger-active rows ([name, stage, lead ids] each), found as v1.lane_work finds
-    them (v1._lead_paths), so a work order already counted by its row is not counted again."""
-    from .team import v1
-    return {p.resolve() for name, _, wts in rows if name in active
-            for p in v1._lead_paths(t, n, [w for w in wts.split(",") if w and w != "-"])}
+def _lead_line(n, d, lead) -> str:
+    """The patrol line for the lead of judged row d by its state (§4.6: every state named); lead None is not found."""
+    if lead is None:
+        return f"{n}: LEAD NOT FOUND on {d}: no helper of the lane's current session names its folder"
+    state = lead.get("state")
+    if state == "dead":
+        return (f"{n}: DEAD LEAD on {d}: helper {lead['id']} ({lead['description']}) last wrote at "
+                f"{_hm(lead['last_at'])} ({lead['last_what']})")
+    if state == "blocked":
+        return f"{n}: BLOCKED LEAD on {d}: waits on {lead['waits_on']} since {_hm(lead['since'])}"
+    if state == "retry wait":
+        return f"{n}: LEAD IN RETRY WAIT on {d}: helper {lead['id']} waits out an API retry since {_hm(lead['since'])}"
+    if state == "quiet":
+        return f"{n}: QUIET LEAD on {d}: helper {lead['id']} last wrote at {_hm(lead['last_at'])} ({lead['last_what']})"
+    return (f"{n}: HANDED BACK LEAD on {d}: helper {lead['id']} ({lead['description']}) handed back, last wrote at "
+            f"{_hm(lead['last_at'])}")
+
+
+def _hm(epoch) -> str:
+    return "?" if epoch is None else time.strftime("%H:%M", time.localtime(epoch))
 
 
 def _state(n, status, st, now) -> tuple[bool, float]:
@@ -63,8 +95,8 @@ def _serial(n, awake, quiet, idle_min, running, queued) -> list[str]:
 
 
 def _parked(n, parked, landing) -> str:
-    # The patrol skips a waiting row by the stage words only on a landing team; elsewhere by an awaited
-    # feature the stage names (lane_work).
+    # parked is v1's parked count less the rows in neither v1 list whose lead is judged alive (lane_lines). The patrol
+    # skips a waiting row by the stage words only on a landing team; elsewhere by an awaited feature the stage names (lane_work).
     hint = ('stage it "waits for <what>"' if landing
             else 'await its feature and stage it "waiting <feature>"')
     return (f"{n}: {parked} ledger row(s) past queued with no live lead for a day or more; close or "

@@ -66,8 +66,13 @@ facts instead of guesses:
 - a session marked by `codeteam2 restart-when-safe` is ended once it is idle with no queued mail and no
   background work, and starts fresh on its next message (restart_marked.py);
 - v1's patrol checks run every patrol_min; with `[v2] status_lists` on, the task lists' exception lines ride
-  along once, when first seen, to the orchestrator and a changed milestone summary to each designer, waking no one; a turn that ends on an
-  API error is reported once.
+  along once, when first seen, to the orchestrator and a changed milestone summary to each designer, waking no one;
+- a session held in Claude Code's API retry wait (runtime_api_retry.py) gets an Esc, after the identity check, once the retry
+  line has stood 5 minutes and a seat of the same model family has finished a turn since the wait began (the
+  machine-wide record, model_turns_path.py), and the resume line once a read shows the line gone and herdr no longer shows the session working; a turn whose
+  pane and transcript both end on an API error is reported once and gets one resume line after the same proof (runtime_api_stall.py); helper agents hung on
+  an API request are named in one NOTE to their session, and helpers whose records show them dead in one NOTE of
+  their own (runtime_hung_helpers.py); a dead lead's patrol line follows the lead's own records (lead_state.py).
 `plan()` holds the scheduling rules as a pure function, so they are tested without herdr.
 
 Each public function lives in its own file of this package; each public method of Runtime is in its own

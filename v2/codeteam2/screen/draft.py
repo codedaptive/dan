@@ -7,8 +7,9 @@ from .typed_text import typed_text
 
 
 def draft(ansi_screen):
-    """Unsent text a person typed into the session's input box, or "" when the box is empty (or
-    shows only Claude Code's faint suggestion), or None when no input box is on screen."""
+    """Any unsent text in the session's input box, its wrapped lines joined with spaces, or "" when the box is
+    empty (or shows only Claude Code's faint suggestion), or None when no input box is on screen. The text may be
+    a person's or the loop's own paste left unsent; own_paste tells them apart."""
     lines = ansi_screen.splitlines()
     plains = [plain(x) for x in lines]
     start = _input_line(plains)
