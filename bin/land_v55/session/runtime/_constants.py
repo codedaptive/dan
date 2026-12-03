@@ -16,15 +16,15 @@ COMPACT_AFTER_H = float(host.os.environ.get("CT_COMPACT_HOURS", "3"))
 EXIT_AFTER_H = float(host.os.environ.get("CT_EXIT_HOURS", "1"))
 LAUNCH_GRACE_MIN = 10
 PATROL_IDLE_MIN = 20       # a coordinator quiet this long with open work is idle with work
-PATROL_DEAD_MIN = 60       # minimum quiet age for a judged worktree to count as dead, if nobody is inside
+PATROL_DEAD_MIN = 60       # read by v2's loop (open_work_order_leads, lane_lines), not by v1's patrol
 
 # In a v5 team, a ledger row whose stage starts with one of these words waits on something outside the lane (a
 # decision, a promote, a landing). Nothing clears such a wait by itself there (no push-up await), and what ends it
-# reaches the lane as mail, which stages the row again (Orc-Moot #3978, 2026-11-12: a 'blocked-guard' row was a
-# DEAD LEAD, and so IDLE WITH WORK, every patrol round while it waited for Bob). A row whose lead has handed back
-# ('handed-back', 'accepted') waits on its coordinator, not on a lead (Orc-Moot #3996: a --with set member waiting for
-# the rest of its set); a coordinator idle on it is STALLED WORK ORDER's to report; STALLED WORK ORDER skips a row
-# staged this way (staged_trees), and STALLED WAIT reports an idle target named by a waiter only when its tree is not
-# staged, held or queued.
+# reaches the lane as mail, which stages the row again; the patrol judges no lead on such a row (Orc-Moot #3978,
+# 2026-11-12: a 'blocked-guard' row waiting for Bob showed as DEAD LEAD, and so IDLE WITH WORK, every patrol
+# round). A row whose lead has handed back ('handed-back', 'accepted') waits on its coordinator, not on a lead
+# (Orc-Moot #3996: a --with set member waiting for the rest of its set); a coordinator idle on it is STALLED WORK
+# ORDER's to report; STALLED WORK ORDER skips a row staged this way (staged_trees), and STALLED WAIT reports an idle
+# target named by a waiter only when its tree is not staged, held or queued.
 WAIT_STAGE = host.re.compile(r"(blocked|waits|waiting|held|handed|accepted)\b", host.re.I)
 SWAP_IDLE_MIN = float(host.os.environ.get("CT_SWAP_IDLE_MIN", PATROL_IDLE_MIN))

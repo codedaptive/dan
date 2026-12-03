@@ -403,7 +403,7 @@ rm -f $PLW/.ledger.md $PLD/orders/fresh-req.md $PLD/orders/old-req.md
 rmdir $PLD/orders
 
 # --- patrol: a non-queued row with an awaited feature as a stage token is not active, dead or parked.
-#     Its lead worktree is untouched 2 h (dead on its own); an await on another feature, or none, leaves it dead.
+#     Its lead worktree is untouched 2 h; an await on another feature, or none, leaves it active without an end record.
 echo 'wait-req · waiting f9 · agent-wtest' > $PLW/.ledger.md
 mkdir -p $R/workcrews/AKit/requests/agent-wtest
 touch -t $(date -v-2H +%Y%m%d%H%M) $R/workcrews/AKit/requests/agent-wtest/.git
@@ -415,9 +415,9 @@ check "patrol: a row waiting on an awaited feature is not active, dead or parked
 PW=$($CT patrol moot.toml --dry-run)
 check "patrol: a row waiting on an awaited feature is never a DEAD LEAD" "! echo \"\$PW\" | grep -qF 'DEAD LEAD on wait-req'"
 echo f8 > $AWF
-check "patrol: an await on another feature leaves the row dead" "$LW; assert dead==['wait-req'], 'active=%r dead=%r parked=%r queued=%r' % (active,dead,parked,queued)\""
+check "patrol: an await on another feature leaves the row active (no record of its end)" "$LW; assert active==['wait-req'] and dead==[], 'active=%r dead=%r parked=%r queued=%r' % (active,dead,parked,queued)\""
 : > $AWF
-check "patrol: an await cleared by push-up leaves the row dead" "$LW; assert dead==['wait-req'], 'active=%r dead=%r parked=%r queued=%r' % (active,dead,parked,queued)\""
+check "patrol: an await cleared by push-up leaves the row active (no record of its end)" "$LW; assert active==['wait-req'] and dead==[], 'active=%r dead=%r parked=%r queued=%r' % (active,dead,parked,queued)\""
 rm -f $PLW/.ledger.md $R/workcrews/AKit/requests/agent-wtest/.git $AWF
 rmdir $R/workcrews/AKit/requests/agent-wtest
 [ -e $T/awaits.save ] && mv $T/awaits.save $AWF

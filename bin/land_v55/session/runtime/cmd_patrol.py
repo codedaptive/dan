@@ -2,30 +2,43 @@ from __future__ import annotations
 
 host: object  # bin/codeteam's namespace, set by bind in land_v55/session/__init__.py before this file runs
 
+# One line per lead of a row, by the state lead_states reads from its records (SPEC-api-retry-wait §4.6).
+_LEAD_LINES = {"dead": "{n}: DEAD LEAD on {row}: {id}, {what} (since {since})",
+               "blocked": "{n}: BLOCKED LEAD on {row}: {id} waits on {what}, since {since}",
+               "retry wait": "{n}: RETRY WAIT LEAD on {row}: {id}, since {since}",
+               "quiet": "{n}: QUIET LEAD on {row}: {id}, {what}, since {since}",
+               "handed back": "{n}: HANDED BACK LEAD on {row}: {id}, at {since}",
+               "not found": "{n}: LEAD NOT FOUND on {row}: {id}"}
+
 
 def cmd_patrol(t: Team, args):
     """Cron, every 30 minutes. Find what Orc would otherwise learn only by asking:
-    coordinators idle with open work, leads that died, and lanes running one
+    coordinators idle with open work (a queued request or a dead lead), each lead's
+    state as its records show it among its coordinator's helpers as it runs now (a
+    handed-back lead names the return; a lead not there is LEAD NOT FOUND, never
+    dead), and lanes running one
     request at a time with more queued. Posts one REQUEST to the orchestrator
     when there is something new to act on; silent otherwise."""
     team = host.load_team(t); reg = host.load_json(host.registry_file(t), {}); now = host.time.time()
     flags = []
     for n, r in sorted(team["lanes"].items()):
         e = reg.get(n, {})
-        rows, active, dead, parked, queued = host.lane_work(t, n, r, now)
+        rows, active, dead, parked, queued, states = host.lane_states(t, n, r, now, e.get("transcript"))
         if not rows:
             continue
+        returned = [row for row, leads in states.items() if leads and all(lead[1] == "handed back" for lead in leads)]
         quiet = host.transcript_quiet_min(e, now)
         awake = e.get("state") == "awake" and host._rt().alive(e.get("pid"))
         if awake and quiet is not None and quiet >= host.PATROL_IDLE_MIN and not active and (queued or dead):
             flags.append(f"{n}: IDLE WITH WORK, quiet {quiet:.0f} min, {len(queued)} queued ({', '.join(queued[:3])})")
-        for d in dead:
-            flags.append(f"{n}: DEAD LEAD on {d}, its worktree untouched {host.PATROL_DEAD_MIN}+ min and nothing running in it")
+        flags += [_LEAD_LINES[kind].format(n=n, row=row, id=lead, what=what, since=since)
+                  for row, leads in states.items() if row in active or row in dead or row in returned
+                  for lead, kind, what, since in leads]
         if awake and len(queued) >= 2 and len(active) <= 1 and not (quiet is not None and quiet >= host.PATROL_IDLE_MIN):
             flags.append(f"{n}: SERIAL, {len(active)} lead running and {len(queued)} queued ({', '.join(queued[:4])})")
         if parked:
             # The patrol skips a waiting row by the stage words only on a landing team; elsewhere by an awaited
-            # feature the stage names (lane_work).
+            # feature the stage names (_row_waits).
             hint = 'stage it "waits for <what>"' if host.landing(t) else 'await its feature and stage it "waiting <feature>"'
             flags.append(f"{n}: {parked} ledger row(s) past queued with no live lead for a day or more; close or "
                          f"requeue them (a row that waits on purpose: {hint}; a running lead's row names its tree)")
