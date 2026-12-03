@@ -26,18 +26,11 @@ def test_ccjin_all_proven_status_bound(setting, expected, tmp_path, monkeypatch)
         def __init__(self, argv, **kwargs):
             self.argv = argv
 
-        def communicate(self, timeout=None):
-            if timeout is not None:
-                calls.append((self.argv[1:], timeout))
-                raise subprocess.TimeoutExpired("ccjin", timeout)
-            return "", None
-
         def wait(self, timeout=None):
             calls.append((self.argv[1:], timeout))
             raise subprocess.TimeoutExpired("ccjin", timeout)
 
     monkeypatch.setattr(json_module, "subprocess", SimpleNamespace(
         Popen=Process, PIPE=subprocess.PIPE, TimeoutExpired=subprocess.TimeoutExpired))
-    monkeypatch.setattr(json_module.os, "killpg", lambda pid, sig: None)
     assert all_proven.ccjin_all_proven(tmp_path, "pkg/sub") is False
     assert calls == [(["status", "--level", "unit", "pkg/sub", "--json"], expected)]
