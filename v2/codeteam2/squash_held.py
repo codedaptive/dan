@@ -51,11 +51,16 @@ def _approvals(land_dir):
 
 
 def _landing(land_dir):
-    # The change ID of the landing waiting for its verdict, or None.
+    # The change IDs waiting for a verdict in v55-landing.json: each member's of a batch record (land_batch writes
+    # {"batch": [...]} with no change ID of its own), else the record's own; empty when unreadable or neither.
     try:
-        return json.loads((land_dir / "v55-landing.json").read_text())["change_id"]
-    except (OSError, ValueError, TypeError, KeyError):
-        return None
+        rec = json.loads((land_dir / "v55-landing.json").read_text())
+    except (OSError, UnicodeDecodeError, ValueError):
+        return set()
+    if not isinstance(rec, dict):
+        return set()
+    rows = rec["batch"] if isinstance(rec.get("batch"), list) else [rec]
+    return {m["change_id"] for m in rows if isinstance(m, dict) and "change_id" in m}
 
 
 def _commit(jj_dir, suffix, cid):
@@ -121,7 +126,8 @@ def squash_held(land_dir: str | os.PathLike[str], jj_dir: str | os.PathLike[str]
     landing, and whose newest touch (the record's mtime or Kong's send-back) is at least `hours` old. Its commit is the
     one _commit reads. Approved: an approval file named by its change ID, or an unpublished approval of its zone at its
     commit (with no commit, at any). Published: its change ID in v55-published.jsonl, or its zone's approval at its
-    commit marked published (land marks it when base moves onto the commit). Withdrawn and landing match by change ID.
+    commit marked published (land marks it when base moves onto the commit). Withdrawn matches by change ID; landing,
+    by the waiting record's change ID or any of its batch members'.
 
     Two gaps: (1) with no usable commit record the match is by zone only: an approval at an earlier commit of the zone
     hides the squash, and, as the published mark is matched by commit (an old-form approval is never marked), a
@@ -136,7 +142,7 @@ def squash_held(land_dir: str | os.PathLike[str], jj_dir: str | os.PathLike[str]
     out = []
     for zone, cid, mtime, commit in _records(jj_dir):
         if (cid in published or (commit and (zone, commit) in on_base) or _approved(approved, zone, commit)
-                or cid == landing or (land_dir / "withdrawn" / f"{cid}.json").exists()
+                or cid in landing or (land_dir / "withdrawn" / f"{cid}.json").exists()
                 or (land_dir / "approvals" / f"{cid}.json").exists()):
             continue
         back = _sent_back(land_dir, cid)

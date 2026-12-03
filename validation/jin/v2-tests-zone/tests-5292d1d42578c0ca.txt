@@ -281,6 +281,12 @@ v2/tests/test_patrol_task_lists.py::test_integration_patrol_task_list_rides_once
 v2/tests/test_plugin_home_env.py::test_agentgap_reads_transcripts_under_home
 v2/tests/test_plugin_home_env.py::test_approve_dirs_claude_json_expands_home
 v2/tests/test_plugin_home_env.py::test_plugin_startup_log_expands_home
+v2/tests/test_squash_held.py::test_squash_held_landing_records[batch-member]
+v2/tests/test_squash_held.py::test_squash_held_landing_records[batch-other]
+v2/tests/test_squash_held.py::test_squash_held_landing_records[no-change-id]
+v2/tests/test_squash_held.py::test_squash_held_landing_records[single-match]
+v2/tests/test_squash_held.py::test_squash_held_landing_records[single-other]
+v2/tests/test_squash_held.py::test_squash_held_landing_records[unreadable]
 v2/tests/test_stalled.py::StalledTest::test_a_commit_with_uncommitted_edits_counts
 v2/tests/test_stalled.py::StalledTest::test_a_work_order_whose_land_is_running_is_not_stalled
 v2/tests/test_stalled.py::StalledTest::test_bounced_work_order_is_stalled
