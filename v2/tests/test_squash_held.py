@@ -13,8 +13,34 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from codeteam2 import patrol  # noqa: E402
 from codeteam2 import squash_held as sh  # noqa: E402
-from conftest import (squash_held_test_land_file, squash_held_test_no_send_back_line,
+from conftest import (integration_module, squash_held_test_land_file, squash_held_test_no_send_back_line,
                       squash_held_test_record)  # noqa: E402
+
+
+_OLD = dt.datetime.fromisoformat("2026-11-15T04:00:00+00:00").timestamp()
+_HELD_LINE = squash_held_test_no_send_back_line("cli", "abc123", _OLD)
+
+
+@integration_module
+@pytest.mark.parametrize("landing, expected", [
+    pytest.param('{"batch": [{"change_id": "other"}, {"change_id": "abc123"}], '
+                 '"position": 1, "base": "base", "changed": [], "time": "2026-11-15T11:00:00+00:00"}',
+                 [], id="batch-member"),
+    pytest.param('{"change_id": "abc123"}', [], id="single-match"),
+    pytest.param('{"change_id": "other"}', [_HELD_LINE], id="single-other"),
+    pytest.param('{"batch": [{"change_id": "other"}], "position": 1, "base": "base", '
+                 '"changed": [], "time": "2026-11-15T11:00:00+00:00"}', [_HELD_LINE], id="batch-other"),
+    pytest.param("not json", [_HELD_LINE], id="unreadable"),
+    pytest.param('{"position": 1}', [_HELD_LINE], id="no-change-id"),
+])
+def test_squash_held_landing_records(tmp_path, landing, expected):
+    land, jj = tmp_path / "land", tmp_path / ".jj"
+    land.mkdir()
+    jj.mkdir()
+    squash_held_test_record(jj, "cli", "abc123", _OLD)
+    squash_held_test_land_file(land, "v55-landing.json", landing)
+    now = dt.datetime.fromisoformat("2026-11-15T12:00:00+00:00").timestamp()
+    assert sh.squash_held(land, jj, now) == expected
 
 
 @pytest.mark.parametrize("folder", ["approvals", "withdrawn"])
@@ -90,16 +116,6 @@ class SquashHeldTest(unittest.TestCase):
         self.record()
         self.land_file("v55-published.jsonl", json.dumps({"time": "2026-11-15T03:00:00+00:00",
                                                         "commit": "commit", "change_id": "other", "zone": "cli"}))
-        self.assertEqual(sh.squash_held(self.land, self.jj, self.now), [self.no_send_back_line()])
-
-    def test_current_landing_is_excluded(self):
-        self.record()
-        self.land_file("v55-landing.json", json.dumps({"change_id": "abc123"}))
-        self.assertEqual(sh.squash_held(self.land, self.jj, self.now), [])
-
-    def test_different_landing_does_not_exclude_squash(self):
-        self.record()
-        self.land_file("v55-landing.json", json.dumps({"change_id": "other"}))
         self.assertEqual(sh.squash_held(self.land, self.jj, self.now), [self.no_send_back_line()])
 
     def test_blank_squash_records_are_skipped(self):
