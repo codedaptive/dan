@@ -36,22 +36,26 @@ Why a start gets a short list is not known.
    `removedTypes` leave it. With no such line, the list is unchanged. The loop logs the list the seat has after the
    resume.
 2. **A seat that can start a lead is never resumed.** The check never stops and resumes a seat whose list already has
-   both `request-lead` and `preflight-checker`, whatever other type it lacks: a resume can lose them. The loop logs
-   the types it lacks and leaves it as it is.
-3. **Telling the orchestrator.** A seat that still lacks a type after its one resume, or whose resume was not made
-   because background work runs in it, is reported once per start: the team's orchestrator gets one NOTE naming the
-   seat and the types it lacks, and Bob one notice. There is no NOTE about the orchestrator itself. So a seat that
-   cannot start a lead, lacking `request-lead` or `preflight-checker`, is always reported once.
+   `request-lead`, whatever other type it lacks, `preflight-checker` included: a resume can lose it. The loop logs the
+   types it lacks, leaves it as it is, and reports it (point 3). Between 02:37 and 04:28 on 12-03 the check resumed
+   21 seats on 8 teams, and 8 of the 18 coordinators among them had `request-lead` before the stop and lacked it
+   after (creator #24439 (1), Orc-Codeteam-jj #24441).
+3. **Telling the orchestrator.** A seat that still lacks a type when the check is done with its start is reported
+   once per start: after its one resume, when its resume was not made because background work runs in it, or when
+   point 2 leaves it unresumed. The team's orchestrator gets one NOTE naming the seat and the types it lacks, and Bob
+   one notice. There is no NOTE about the orchestrator itself. So a seat that cannot start a lead, lacking
+   `request-lead`, is always reported once.
 
 ## 3. Done when
 Loop's tests show:
 - that after a resume the list is worked out from the `agent_listing_delta` lines, both added and removed, and that
   a resume with no such line keeps the list unchanged and is checked, not logged as listing no agents;
 - that the list a seat has after a resume is in the loop's log;
-- that a seat whose list has `request-lead` and `preflight-checker` is never stopped and resumed, whatever else it
-  lacks;
-- that a seat still lacking a type after its resume, `request-lead` included, or whose resume was not made, gives
-  one NOTE to the orchestrator naming the types it lacks, once per start, and none when it is the orchestrator;
+- that a seat whose list has `request-lead` is never stopped and resumed, whatever else it lacks, `preflight-checker`
+  included;
+- that a seat still lacking a type after its resume, `request-lead` included, whose resume was not made, or that
+  point 2.2 leaves unresumed, gives one NOTE to the orchestrator naming the types it lacks, once per start, and none
+  when it is the orchestrator;
 - that the check stops one seat at a time across the machine, through the shared record: a seat due in another
   team's loop is not stopped until the seat stopped before it has had its check, or 60 seconds have passed since
   that stop.
@@ -61,7 +65,12 @@ The loop's README row for `resume` says what this file says.
 ## 4. Not chosen
 1. **A resume for any missing type.** That was the check before this file. A resume draws the list again and can
    lose the types a seat needs to start a lead.
-2. **Reporting a seat that has `request-lead` and `preflight-checker` but lacks other types.** It is not resumed
-   (point 2.2), so it is not reported either. It can do its work, and the loop's log records what it lacks.
-3. **One resume at a time per team.** It is cheaper, since it needs no shared record. But every team's loop could
+2. **Sparing only a seat that has both `request-lead` and `preflight-checker`.** That was this file's first rule. It
+   still resumes a seat that has `request-lead` and lacks `preflight-checker`, and a resume can take `request-lead`
+   away (point 2.2), leaving a seat that cannot start a lead at all. Kept, `request-lead` lets it start one (creator
+   #24439 (1)).
+3. **Leaving a seat that point 2.2 spares unreported.** The first rule did so, for a seat that had both types. A seat
+   spared now can lack `preflight-checker` or a coder, and the orchestrator is the one to act on that
+   (Orc-Codeteam-jj #24441).
+4. **One resume at a time per team.** It is cheaper, since it needs no shared record. But every team's loop could
    still stop a seat at the same moment, and the burst at 19:45 crossed teams.
