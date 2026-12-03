@@ -1,13 +1,14 @@
 #!/bin/bash
 # zone/tests/zone-job-mk.sh: zone.mk's zone-test-one submits to the build queue (#1189), run through make, with the
 # real zone.mk and this checkout's zone-tool, against a fake runner this test writes, started through
-# fake-launchctl (zone-job.sh checks the verbs themselves). Each case has its own scratch repo, queue and runner,
-# and the cases run side by side. No real runner, no live queue; a stub tmutil first on the PATH
-# (zone/docs/TESTING.md), so no case reaches the real Time Machine. ZONE_MK may name another zone.mk to check.
+# fake-launchctl, or by the test before make for a never runner (zone-job.sh checks the verbs themselves). Each
+# case has its own scratch repo, queue and runner, and the cases run side by side. No real runner, no live queue; a
+# stub tmutil first on the PATH (zone/docs/TESTING.md), so no case reaches the real Time Machine. ZONE_MK may name
+# another zone.mk to check.
 # Each row of CASES: its number, the runner's mode, the test command, ZONE_JOB_WAIT (default: not given, so auto
 # with no shell limit set), make's exit, and the summary line make prints. Case 01 also reads the job file: class
 # dev, and done when make returns. With ZONE_JOB_WAIT=0, make waits for the job with no budget of its own; with 1
-# on a runner that never starts, it fails with zone-tool's exit 4 and the wait command.
+# on a live runner that never starts the job, it fails with zone-tool's exit 4 and the wait command.
 set -u
 # Validation only (R-29): every case runs real nested make and zone-tool commands.
 if [ "${CODETEAM_TEST_GROUP:-unit}" != validation ]; then
@@ -117,6 +118,14 @@ jf() { "$PY" -I -c 'import json,sys; print(json.load(open(sys.argv[1]))[sys.argv
 run_case() {  # one row of CASES: $1 runner mode, $2 test command, $3 ZONE_JOB_WAIT, $4 make's exit, $5 summary pattern
   printf '#!/bin/sh\necho $$ >> %s\nexec %s -I %s %s\n' "$c/pids" "$PY" "$FAKE" "$1" > "$BQ"
   chmod +x "$BQ"
+  # A never runner is up before make: started inside a 1 s --wait, its start would race the submit's one deadline
+  # (ensure_runner caps the start wait at it) and the test would run here. Its pid goes to $c/pids from $BQ.
+  if [ "$1" = never ]; then
+    env -i PATH="$P" CODETEAM_QUEUE_DIR="$Q" CODETEAM_BUILDQ_TICK=0.05 "$BQ" </dev/null >/dev/null 2>&1 &
+    local i=0
+    while [ ! -s "${Q%/*}/queue-runner.json" ] && [ $i -lt 100 ]; do sleep 0.1; i=$((i + 1)); done
+    ck "the never runner beats within 10 s" [ -s "${Q%/*}/queue-runner.json" ]
+  fi
   mk zone-test-one DIR=pkg "ZONE_TEST_ONE_CMD=$2" ${3:+"ZONE_JOB_WAIT=$3"} > "$c/m.out" 2>&1
   local rc=$? want=$4
   if [ "$want" = 0 ]; then ck "make exit 0, got $rc" [ "$rc" = 0 ]

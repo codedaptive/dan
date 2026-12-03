@@ -6,16 +6,12 @@ from pathlib import Path
 
 from zone_tool._zone_dir import _zone_dir
 from zone_tool.ccjin_checks import ccjin_test
-from zone_tool.ccjin_command_run import ccjin_command_run
+from zone_tool.ccjin_command_run import ccjin_command_run, narrowing_words
 from zone_tool.ccjin_run_log import ccjin_run_log
 from zone_tool.ccjin_widen_call import ccjin_widen_call
 from zone_tool.count_ccjin_run import count_ccjin_run
 from zone_tool.is_zone_target import is_zone_target
 from zone_tool.run_group import test_group
-
-# make zone-test-one's narrowing variables: ccjin has no --only, so a run they narrow runs the given command, which
-# reads them, as one command check.
-_NARROWING = ("PYTEST_ARGS", "SWIFT_TEST_ARGS", "CARGO_TEST_ARGS")
 
 
 def ccjin_zone_test(root: Path, key: str, scope: str | None, cmd: list[str]) -> int:
@@ -31,7 +27,9 @@ def ccjin_zone_test(root: Path, key: str, scope: str | None, cmd: list[str]) -> 
     files those checks cover, and narrowed back after (ccjin_widen_call)."""
     target = scope or _zone_dir()
     call = ccjin_widen_call(ccjin_run_log, root)
-    if any(os.environ.get(name, "").strip() for name in _NARROWING) or (
+    # ccjin has no --only, so a run the narrowing variables narrow runs the given command, which reads them, as one
+    # command check.
+    if narrowing_words() or (
             (root / target).is_dir() and not is_zone_target(os.environ, root, target)):
         rc, made = ccjin_command_run(root, cmd, call)
     else:

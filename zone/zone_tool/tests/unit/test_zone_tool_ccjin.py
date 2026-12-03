@@ -202,18 +202,22 @@ def test_ccjin_all_proven_integration_level(zone_exit, integration_exit, expecte
         assert any(words[1:3] == ["--level", "integration"] for words in calls)
 
 
-@pytest.mark.parametrize("scope,narrow,exit_code,answered,status_checks,expected_rc", [
-    pytest.param("pkg/tests", None, 0, False, True, 0, id="subfolder-pass"),
-    pytest.param("pkg/tests", None, 1, False, True, 1, id="subfolder-fail"),
-    pytest.param("pkg/tests", None, 5, False, True, 2, id="subfolder-broken"),
-    pytest.param("pkg/tests", None, 0, False, False, 0, id="subfolder-no-status-checks"),
-    pytest.param("pkg/tests", None, 0, True, True, 0, id="subfolder-answered"),
-    pytest.param("pkg", "SWIFT_TEST_ARGS", 0, False, True, 0, id="swift-filter"),
-    pytest.param("pkg", "CARGO_TEST_ARGS", 0, False, True, 0, id="cargo-filter"),
-    pytest.param("pkg", "PYTEST_ARGS", 0, False, True, 0, id="pytest-filter"),
-    pytest.param("pkg", None, 0, False, True, 0, id="zone-declared-checks"),
+@pytest.mark.parametrize("scope,narrow,expected_words,exit_code,answered,status_checks,expected_rc", [
+    pytest.param("pkg/tests", {}, [], 0, False, True, 0, id="subfolder-pass"),
+    pytest.param("pkg/tests", {}, [], 1, False, True, 1, id="subfolder-fail"),
+    pytest.param("pkg/tests", {}, [], 5, False, True, 2, id="subfolder-broken"),
+    pytest.param("pkg/tests", {}, [], 0, False, False, 0, id="subfolder-no-status-checks"),
+    pytest.param("pkg/tests", {}, [], 0, True, True, 0, id="subfolder-answered"),
+    pytest.param("pkg", {"SWIFT_TEST_ARGS": "-filter Foo"}, ["SWIFT_TEST_ARGS=-filter Foo"], 0, False, True, 0, id="swift-filter"),
+    pytest.param("pkg", {"CARGO_TEST_ARGS": "-filter Foo"}, ["CARGO_TEST_ARGS=-filter Foo"], 0, False, True, 0, id="cargo-filter"),
+    pytest.param("pkg", {"PYTEST_ARGS": "-filter Foo"}, ["PYTEST_ARGS=-filter Foo"], 0, False, True, 0, id="pytest-filter"),
+    pytest.param("pkg", {"CARGO_TEST_ARGS": "  cargo  ", "SWIFT_TEST_ARGS": " swift ", "PYTEST_ARGS": " pytest "},
+                 ["PYTEST_ARGS=pytest", "SWIFT_TEST_ARGS=swift", "CARGO_TEST_ARGS=cargo"], 0, False, True, 0, id="all-filters-trimmed-in-order"),
+    pytest.param("pkg/tests", {"PYTEST_ARGS": "  ", "CARGO_TEST_ARGS": " cargo "},
+                 ["CARGO_TEST_ARGS=cargo"], 0, False, True, 0, id="blank-filter-omitted"),
+    pytest.param("pkg", {}, [], 0, False, True, 0, id="zone-declared-checks"),
 ])
-def test_ccjin_zone_test_command(scope, narrow, exit_code, answered, status_checks, expected_rc,
+def test_ccjin_zone_test_command(scope, narrow, expected_words, exit_code, answered, status_checks, expected_rc,
                                  tmp_path, monkeypatch):
     from zone_tool.ccjin_zone_run import ccjin_zone_test
 
@@ -228,8 +232,8 @@ def test_ccjin_zone_test_command(scope, narrow, exit_code, answered, status_chec
     monkeypatch.setenv("CODETEAM_TEST_GROUP", "unit")
     for name in ("SWIFT_TEST_ARGS", "CARGO_TEST_ARGS", "PYTEST_ARGS"):
         monkeypatch.delenv(name, raising=False)
-    if narrow:
-        monkeypatch.setenv(narrow, "-filter Foo")
+    for name, value in narrow.items():
+        monkeypatch.setenv(name, value)
     calls, counts = [], []
     check = {"id": "pkg-test", "kind": "test", "level": "unit", "verdict": "proven",
              "answered": answered, "covers": ["pkg/"]}
@@ -243,11 +247,11 @@ def test_ccjin_zone_test_command(scope, narrow, exit_code, answered, status_chec
     monkeypatch.setattr("zone_tool.ccjin_zone_run.count_ccjin_run", lambda root, key: counts.append((root, key)))
     cmd = ["sh", "-c", f"make --no-print-directory test-one DIR={scope}"]
     result = ccjin_zone_test(tmp_path, "one pkg", scope, cmd)
-    if scope == "pkg" and narrow is None:
+    if scope == "pkg" and not narrow:
         assert calls[0] == (tmp_path, ["status", "--level", "unit", "pkg-test"])
     else:
         assert calls == [(tmp_path, ["run", "--", "env", "CODETEAM_CCJIN_INNER=1",
-                                      "PYTHONDONTWRITEBYTECODE=1", *cmd])]
+                                      "PYTHONDONTWRITEBYTECODE=1", *expected_words, *cmd])]
     assert result == expected_rc
     assert counts == ([] if answered else [(tmp_path, "one pkg")])
 
