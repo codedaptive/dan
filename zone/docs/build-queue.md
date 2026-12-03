@@ -57,11 +57,28 @@ prints the bytes freed per folder and in total.
   whose last start in that class is least recent (round-robin by team).
 - **Guards.** Load never holds a start. Over `swap_max` (0.9) no `dev` job starts. A job whose worktree is still being
   warmed (its `codeteam-warm.lock` is flock-held) is skipped until the warm ends.
-- **Restart.** The runner settles every job from the files alone: its own children by `Popen.poll`, adopted ones by pid and
-  the record's mtime. A run job (its own child or an adopted one) whose process is gone without a fresh record, newer
+- **Restart.** The runner settles every job from the job files and its own children (`Popen.poll`), adopted ones by pid
+  (and the job's start stamp) and the record's mtime. A run job (its own child or an adopted one) whose process is gone without a fresh record, newer
   than `record_mtime`, is `broken` ("process gone without a fresh record"), whatever its exit code; none runs twice. A ccjin run job (its env's `CODETEAM_MANIFEST` names a manifest whose `[land] root_files` lists `jin.toml`) writes no test record, so the fresh-record rule does not apply to it: it settles by its process's exit (see "How a job ended"). The
   other exception to the fresh-record rule is a job `zone-test` answered from an existing record (decision 159 in v2/DECISIONS.md): `done`, `answered: true`.
   A run job stopped by the runner's hang backstop settles `broken` with its `hung:` reason when its process is gone.
+- **Settling from the runner's memory.** A queued job whose write gave up waiting for `Q/.lock` is settled `broken` by
+  the first decision that gets the lock, with a reason naming `Q/.lock`. A running run job whose process is over by
+  then settles by the ordinary rules (a ccjin job by its exit, any other by its fresh record), with the `Q/.lock`
+  reason where no fresh record settles it. A running slot job whose process is gone settles `broken` with that reason.
+  A live one keeps running (the runner logs it) and settles by the ordinary rules when it ends.
+  A job whose own work raised in `JOB_RAISES` (3) decisions running: a queued one is settled `broken` as never
+  started, with the error in its reason; a running one waits until its process is over and then settles as a stalled
+  one does, with the error as its reason where no fresh record settles it or settling it raises too; a done or broken
+  one is left as it is. A running job that raised still counts for its tree, team and the budget, and sits out its own
+  steps.
+  Each decision first checks each job's `cost`, `started` and `finished` (numbers) and `team` and `worktree`
+  (strings). A job that fails is kept in the decision's view with those fields None, and the raise is tied to it. With
+  an unreadable team it starts nothing, and while it runs it counts for the team its worktree names, or for none. A job
+  file whose `state` or `class` is not a string is skipped like any malformed file.
+  A running job's process counts as gone when the runner's own child has exited. With no child, it counts as gone when
+  its pid is None or not alive or, given the job's start (`submitted` for a slot job, `started` plus 1 s for a run job
+  the runner started, none for a fallback job), a different process now holds that pid.
 - **Hang backstop.** The runner judges a run job using the shared `CODETEAM_HANG_WINDOW` and `CODETEAM_HANG_CPU_PCT`
   settings from the job's submitted `env` only, the environment handed to the child; the runner's own environment
   does not supply missing settings. The runner requires both no growth in the job's log
@@ -71,7 +88,7 @@ prints the bytes freed per folder and in total.
   A hung tree gets TERM, then KILL after 10 seconds on a later decision if still alive.
 - **The environment.** A run job carries the submitter's whole environment (`env`) while it is queued or running; its
   env is `{}` once it settles (done or broken), and the runner empties settled records' env when it starts (D560). The runner
-  starts the child with it.
+  starts the child with it (a stuck `Q/.lock` stops that clean at the write that gave up, and the runner serves on).
 - **One read per decision.** A decision lists and reads Q once and updates that snapshot as it writes (decision 160 in v2/DECISIONS.md).
 - **Fallback.** The queue never fails a build; each client falls back on exactly these, with one line on stderr:
   - `codeteam-slot`: any exception on the queue path; no runner (none alive after `CODETEAM_BUILDQ_START_WAIT`); a
@@ -137,8 +154,13 @@ heartbeat and state, with each team's running and waiting count under `teams`), 
 the runner).
 The runner writes its heartbeat at the end of each decision, and also rewrites it every `CODETEAM_BUILDQ_TICK` while
 one of the decision's writes waits for `Q/.lock`, so a decision slowed by that wait is not read as a dead runner (one
-slow for another reason beats only at its end). A decision that raises writes no end-of-decision heartbeat, and the
-next decision writes no wait beat, so a runner whose decisions keep raising goes stale.
+slow for another reason beats only at its end). The wait lasts at most `CODETEAM_BUILDQ_LOCK_WAIT` seconds (30 by default; 0 or less gives up at once). A write that
+gives up, or cannot take the lock, writes nothing and ends the decision as a raise, so the runner writes no job file
+without `Q/.lock`. A decision that raises, including one whose lock wait gave up, writes no end-of-decision heartbeat,
+and the next decision writes no wait beat, so a runner whose decisions keep raising, or whose `Q/.lock` is never let go,
+goes stale, and clients build for themselves. A raise in one job's work, other than a lock stall, ends nothing: that
+job sits out its own steps and the others go on. The slot client's write of its tool's exit waits for `Q/.lock` with no
+bound.
 
 **Known limit.** The runner never kills a slot job: it cannot see the job's output. A hung direct `swift test` or
 `cargo test` holds its slot until someone stops it. A gated `xcodebuild` (an info-flag call execs
@@ -158,7 +180,7 @@ run jobs.
 `"unknown"` when nothing could collect it (the job never started; the runner adopted a run job after a restart; a slot
 job's `codeteam-slot` was gone without recording). `exit_reason` says `killed by SIG<NAME>` for a signal on a runner or codeteam-slot job (a zone-tool fallback job killed by a signal records the negative exit only, no reason), why for
 `"unknown"`, and is null for a plain exit code. `reason` keeps its own meaning (why broken, fallback, hung). A broken
-run job keeps its exit code (SPEC-build-job-exit §1). A ccjin run job is settled by its process's exit alone: no record is read and no history line is written. Exit 0 is `done` with result `PASS`, exit 1 is `done` with result `FAIL`. Any other exit, a kill by signal, or a job the runner adopted after a restart is `broken`, with the reason "ccjin gave no pass or fail verdict (exit 2: a check-file or lane problem; 5: refused before any run)", and keeps its `exit` and `exit_reason` as above. A ccjin job stopped by the hang backstop is `broken` with its `hung:` reason, as for any run job.
+run job keeps its exit code (SPEC-build-job-exit §1). A ccjin run job is settled by its process's exit alone: no record is read and no history line is written. Exit 0 is `done` with result `PASS`, exit 1 is `done` with result `FAIL`. Any other exit, a kill by signal, or a job the runner adopted after a restart is `broken`, with the reason "ccjin gave no pass or fail verdict (an exit other than 0 or 1, zone-tool's no-check code among them, a kill by signal, or a job the runner adopted after a restart)", and keeps its `exit` and `exit_reason` as above. A ccjin job stopped by the hang backstop is `broken` with its `hung:` reason, as for any run job. A ccjin job whose write stalled or whose work kept raising also settles by its exit once its process is over.
 
 ## Install (Bob, not run here)
 

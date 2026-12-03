@@ -21,6 +21,7 @@ HERE = Path(__file__).resolve().parent
 # This checkout's share/ holds codeteam_pid_alive and codeteam_buildq_labels, and bin/ holds buildq.queue_dir, the one
 # reader of CODETEAM_QUEUE_DIR; put both first on sys.path.
 sys.path[:0] = [str(HERE), str(HERE.parent / "share")]
+from buildq.pid_started import pid_started
 from buildq.queue_dir import queue_dir
 from codeteam_buildq_labels import buildq_labels
 from codeteam_pid_alive import pid_alive
@@ -295,9 +296,10 @@ def claim_fallback(q, jf, why):
 
 
 def same_build_running(q, name, args):
-    """A live slot job in this worktree running the same command, or None. A lead whose shell gave up after its 30-min
-    limit runs the same `cargo check` again, and the first one is still building (2026-11-08: the same command three
-    times in one tessera tree, 30 minutes apart, each waiting on the others' cargo lock)."""
+    """A live slot job (its pid alive and not a reused one, by pid_started) in this worktree running the same
+    command, or None. A lead whose shell gave up after its 30-min limit runs the same `cargo check` again, and the
+    first one is still building (2026-11-08: the same command three times in one tessera tree, 30 minutes apart, each
+    waiting on the others' cargo lock)."""
     worktree, cmd = build_worktree(), [name, *args]
     for f in q.glob("*.json"):
         try:
@@ -306,7 +308,7 @@ def same_build_running(q, name, args):
             continue
         if j.get("kind") == "slot" and j.get("state") in ("queued", "running") and j.get("worktree") == worktree \
                 and j.get("command") == cmd and j.get("pid") and j["pid"] != os.getpid():
-            if pid_alive(j["pid"]):
+            if pid_alive(j["pid"], started=pid_started(j)):
                 return j
     return None
 

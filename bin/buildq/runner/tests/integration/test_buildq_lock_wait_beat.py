@@ -3,6 +3,10 @@ import json
 import threading
 import time
 
+import pytest
+
+from buildq.runner.lock_stall import LockStall
+
 
 def test_tick_beats_while_waiting_for_queue_lock(buildq, tmp_path, scratch_queue, slot_job):
     q = scratch_queue
@@ -26,46 +30,18 @@ def test_tick_beats_while_waiting_for_queue_lock(buildq, tmp_path, scratch_queue
     assert json.loads(job.read_text())["state"] == "running"
 
 
-def test_tick_after_raise_does_not_beat_while_waiting(buildq, tmp_path, scratch_queue, slot_job):
+def test_tick_after_lock_stall_does_not_beat_while_waiting(buildq, tmp_path, scratch_queue, slot_job, monkeypatch):
+    monkeypatch.setenv("CODETEAM_BUILDQ_LOCK_WAIT", "0.5")
     q = scratch_queue
-    warm = tmp_path / "warm.lock"
-    job = slot_job(cost=None, warm_lock=str(warm), started="bad")
+    slot_job(cost=None)
     runner = buildq.Runner(q, tmp_path / "queue.toml")
     beat = tmp_path / "queue-runner.json"
-    errors = []
-
-    def tick():
-        try:
+    with (q / ".lock").open("w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        with pytest.raises(LockStall):
             runner.tick()
-        except Exception as error:
-            errors.append(error)
-
-    with warm.open("w") as warm_lock, (q / ".lock").open("w") as lock:
-        fcntl.flock(warm_lock, fcntl.LOCK_EX)
-        fcntl.flock(lock, fcntl.LOCK_EX)
-        first = threading.Thread(target=tick, daemon=True)
-        first.start()
-        try:
-            while not beat.exists():
-                time.sleep(0.05)
-        finally:
-            fcntl.flock(lock, fcntl.LOCK_UN)
-            first.join()
-        assert not first.is_alive()
-        assert len(errors) == 1 and isinstance(errors[0], TypeError)
-        old_beat = json.loads(beat.read_text())["beat"]
-        queued = json.loads(job.read_text())
-        assert queued["cost"] is not None
-        queued["cost"] = None
-        job.write_text(json.dumps(queued))
-        fcntl.flock(lock, fcntl.LOCK_EX)
-        second = threading.Thread(target=tick, daemon=True)
-        second.start()
-        try:
-            time.sleep(1)
-            assert second.is_alive(), "second tick did not wait on the queue lock"
-            assert json.loads(beat.read_text())["beat"] == old_beat
-        finally:
-            fcntl.flock(lock, fcntl.LOCK_UN)
-            second.join()
-        assert not second.is_alive()
+        first_beat = json.loads(beat.read_text())["beat"]
+        with pytest.raises(LockStall):
+            runner.tick()
+        assert json.loads(beat.read_text())["beat"] == first_beat
+        fcntl.flock(lock, fcntl.LOCK_UN)

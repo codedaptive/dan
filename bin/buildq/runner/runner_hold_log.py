@@ -36,10 +36,10 @@ class RunnerHoldLog:
         keeping only lines whose ticket is still in self.jobs (tick has pruned it already, so a line lives while its
         job file does) or whose time is within cfg.retention_hours of now. Hold lines are stamped while the job is
         queued and its file is pruned retention_hours after it finishes, so age alone would drop them first. The
-        config is known only per decision, so the trim runs here rather than at start."""
+        config is known only per decision, so the trim runs here rather than at start. Each job's hold_reason and line
+        run through RunnerJobRaise.guarded, so a job that raises there is tied to that job and the others go on."""
         log = self.q.parent / "buildq-holds.log"
         self._trim_hold_log(log, cfg)
-        lines: list[str] = []
         jobs = list(self.jobs.values())
         warms: dict[object, bool] = {}
         ports: dict[str, str | None] = {}
@@ -48,22 +48,27 @@ class RunnerHoldLog:
         ok = lambda j: codeteam_startable.startable(j, jobs, guard.hold, warm_now, port_now)  # noqa: E731
         heads = {cls: self.head(cls, jobs, ok) for cls in CLASSES}
         queued = [j for j in jobs if j.get("state") == "queued" and j.get("class") in heads]
-        for job in queued:
-            if (reason := hold_reason(job, jobs, heads, cfg, guard, warm_now, port_now)) is None:
-                self.holds.pop(job["ticket"], None)
-                continue
-            hold, behind, value = reason
-            if (hold, behind) == self.holds.get(job["ticket"]):
-                continue
-            self.holds[job["ticket"]] = (hold, behind)
-            lines.append(json.dumps({"event": "hold", "time": time.time(), "ticket": job["ticket"], "hkey": hkey(job),
-                                     "worktree": job.get("worktree"), "hold": hold, "behind": behind,
-                                     "value": value}) + "\n")
+        reason = lambda j: hold_reason(j, jobs, heads, cfg, guard, warm_now, port_now)  # noqa: E731
+        lines = [line for job in queued if (line := self.guarded(job, lambda j: self._hold_line(j, reason(j))))]
         if lines:
             with log.open("a") as out:
                 out.write("".join(lines))
         waiting = {j["ticket"] for j in queued}
         self.holds = {t: h for t, h in self.holds.items() if t in waiting}
+
+    def _hold_line(self, job: dict, reason: tuple | None) -> str | None:
+        """The job's hold line when its (hold, behind) differs from the last one logged, and it is remembered; None
+        when it has no hold (it is forgotten) or the same one."""
+        if reason is None:
+            self.holds.pop(job["ticket"], None)
+            return None
+        hold, behind, value = reason
+        if (hold, behind) == self.holds.get(job["ticket"]):
+            return None
+        line = json.dumps({"event": "hold", "time": time.time(), "ticket": job["ticket"], "hkey": hkey(job),
+                           "worktree": job.get("worktree"), "hold": hold, "behind": behind, "value": value}) + "\n"
+        self.holds[job["ticket"]] = (hold, behind)
+        return line
 
     def _trim_hold_log(self, log: Path, cfg: Config) -> None:
         now = time.time()

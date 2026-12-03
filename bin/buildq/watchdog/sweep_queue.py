@@ -5,6 +5,7 @@ import time
 from pathlib import Path
 
 from buildq.queue_dir import queue_dir
+from buildq.pid_started import pid_started
 from buildq.watchdog.cancel_job import cancel_job
 from codeteam_pid_alive import pid_alive
 from buildq.watchdog.notify import notify
@@ -30,7 +31,7 @@ def sweep_queue(q=None):
             jobs.append(j)
     done = []
     for j in jobs:
-        if j["state"] == "queued" and not pid_alive(j.get("pid")):
+        if j["state"] == "queued" and not pid_alive(j.get("pid"), started=pid_started(j)):
             if cancel_job(j["ticket"], q):
                 done.append(f"cancelled {j['ticket']}: queued {' '.join(j.get('command') or [])} whose process is gone "
                             f"({j.get('worktree')})")
