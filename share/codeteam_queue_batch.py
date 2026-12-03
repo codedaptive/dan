@@ -1,13 +1,13 @@
 """Stage 2's integration step once for every ready entry that owes it, then Stage 4 (rule 13; D554, creators #4628,
 #4663). In the itest tree, under its lock: integration's tip with each entry's members merged in the order queue-run
-gives (priority, then queue order, D575; batch_tree), the compile steps, then, only when all pass, the integration steps
+gives (priority, then queue order, D575; batch_tree), the compile steps, then, unless one failed, the integration steps
 for the batch's zones and files (integration's tip: every work order tree is cut from it, so no entry fails for landed
 code it did not write; Stage 5 tests landed work, D553). The batch is tested once; no part of it is run again (Bob,
-#4663). A pass lands each entry still ready (batch_landed); a failure is decided from the run's record (batch_verdict):
-each failing step's repo frames and its tests' CodeGraph callees, kept on the result as "frames" while the tree is still
-under the lock, and the tests whose callees answer was incomplete, as "callees_incomplete" when there are any. A failed
-checkout lands nothing and sends nothing back, one NOTE per episode (checkout_notice). `land`: codeteam-land's names,
-the team-bound parts.
+#4663). A run with no failed step lands each entry still ready (batch_landed); a failure is decided from the run's
+record (batch_verdict): each failing step's repo frames and its tests' CodeGraph callees, kept on the result as "frames"
+while the tree is still under the lock, and the tests whose callees answer was incomplete, as "callees_incomplete"
+when there are any. A failed checkout lands nothing and sends nothing back, one NOTE per episode (checkout_notice).
+`land`: codeteam-land's names, the team-bound parts.
 """
 
 import json
@@ -21,6 +21,7 @@ from codeteam_batch_verdict import batch_verdict
 from codeteam_checkout_notice import checkout_notice
 from codeteam_failing_test_callees import failing_test_callees
 from codeteam_failure_frames import failure_frames
+from codeteam_step_failed import step_failed
 
 CHECKOUT_MARKER = "queue-batch-checkout.json"     # an episode of failed checkouts, already told (checkout_notice)
 
@@ -46,18 +47,18 @@ def _frames(team, land, tree: Path, text: str) -> tuple[list[list], list[str]]:
 
 
 def _run_steps(team, land, tree: Path, items: list[tuple[Path, dict]], run: dict) -> list[dict]:
-    """Compile steps, then integration steps only if all compiled; a failing step's frames (and "callees_incomplete"
-    when any of its tests' callees answers was incomplete), the run's Stage 2 rows (run["rows"], their test records
-    kept), its test steps' R-26 measure (run["tests_s"], land.test_run_s) and logs kept. The checkout worked: the
-    episode ends."""
+    """Compile steps, then integration steps unless a compile step failed (a SKIPPED one did not); a failing step's
+    frames (and "callees_incomplete" when any of its tests' callees answers was incomplete), the run's Stage 2 rows
+    (run["rows"], their test records kept), its test steps' R-26 measure (run["tests_s"], land.test_run_s) and logs
+    kept. The checkout worked: the episode ends."""
     (team.dir / CHECKOUT_MARKER).unlink(missing_ok=True)
     compile_steps, test_steps = land.recheck_steps(team, tree, _union(items, "zones"), _union(items, "files"))
     env = land.team_env(team, "integration")
     results = land.step_results(tree, compile_steps, env, concurrent=False, keep_text=True, group="compile")
-    if all(result["outcome"] == "PASS" for result in results):
+    if not any(step_failed(result["outcome"]) for result in results):
         results.extend(land.step_results(tree, test_steps, env, keep_text=True, group="integration"))
     for result in results:
-        if result["outcome"] != "PASS" and "text" in result:
+        if step_failed(result["outcome"]) and "text" in result:
             result["frames"], incomplete = _frames(team, land, tree, result["text"])
             if incomplete:
                 result["callees_incomplete"] = incomplete
@@ -104,7 +105,7 @@ def _tested(team, land, group: list[tuple[Path, dict]], run: dict) -> tuple[bool
     if isinstance(run["results"], land.CheckoutFailed):
         _checkout_failed(team, land, kept, run)
         return False, []
-    return all(result["outcome"] == "PASS" for result in run["results"]), kept
+    return not any(step_failed(result["outcome"]) for result in run["results"]), kept
 
 
 def _report_slow(team, land, items: list[tuple[Path, dict]], run: dict) -> None:

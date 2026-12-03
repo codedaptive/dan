@@ -10,6 +10,7 @@ those steps and frames, and its tree is kept for the fix.
 from pathlib import Path
 
 from codeteam_frames_text import frames_text
+from codeteam_step_failed import step_failed
 
 
 def batch_send_back(team, land, item: tuple[Path, dict], run: dict, frames: list[list]) -> None:
@@ -30,6 +31,6 @@ def batch_send_back(team, land, item: tuple[Path, dict], run: dict, frames: list
 
 
 def _reason(run: dict, frames: list[list]) -> str:
-    failed = ", ".join(r["name"] for r in run["results"] if r["outcome"] != "PASS")
+    failed = ", ".join(r["name"] for r in run["results"] if step_failed(r["outcome"]))
     held = f"; its diff holds {frames_text(frames)}" if frames else ""
     return f"integration step failed at {run['commit'][:10]}: {failed}{held}"

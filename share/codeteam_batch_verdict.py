@@ -17,6 +17,7 @@ from codeteam_batch_fix_finding import batch_fix_finding
 from codeteam_batch_landed import batch_landed
 from codeteam_batch_send_back import batch_send_back
 from codeteam_diff_ranges import diff_ranges
+from codeteam_step_failed import step_failed
 
 
 def _entry_changes(team, land, entry: dict, base: str) -> dict[str, list[tuple[int, int]]]:
@@ -34,7 +35,7 @@ def _routes(results: list[dict], changes: dict[str, dict]) -> tuple[dict[str, li
     and the failing steps no entry matched."""
     matched: dict[str, list[tuple[dict, list]]] = {}
     unmatched = []
-    for result in (result for result in results if result["outcome"] != "PASS"):
+    for result in (result for result in results if step_failed(result["outcome"])):
         culprits = batch_culprits(result.get("frames", []), changes)
         for key, hits in culprits.items():
             matched.setdefault(key, []).append((result, hits))

@@ -17,6 +17,10 @@ from codeteam_integration_send_back import integration_send_back
         ["test_one", "test_two", "test_three", "rits ui"], [], id="incomplete-callees"),
     pytest.param(["wo-a"], "integration", "1234567890abcdef", [{"name": "tests A", "outcome": "FAIL"}],
                  [["src/a.py", 12], ["src/b.py", None]], ["src/a.py:12", "src/b.py", "diff", "failure"], [], id="frames"),
+    pytest.param(["wo-a"], "integration", "1234567890abcdef", [
+        {"name": "tests skip", "outcome": "SKIPPED", "log": "/logs/skip"},
+        {"name": "tests api", "outcome": "FAIL", "log": "/logs/api"}], [],
+        ["tests api (fail)", "/logs/api"], ["tests skip", "skipped", "/logs/skip"], id="skipped-not-listed"),
 ])
 def test_integration_send_back(wos, landing, commit, results, frames, present, absent):
     message = integration_send_back(wos, landing, commit, results, frames)
