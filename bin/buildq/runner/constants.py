@@ -1,5 +1,5 @@
-"""The runner's constants: classes and their shares, budget, quick lane, nice, hang kill delay, the answered-from-record
-line."""
+"""The runner's constants: classes and their shares, budget, quick lane, nice, hang kill delay, raises before a job
+settles, the answered-from-record line."""
 import re
 
 # "land": the landing gate's tests (codeteam-land, spec v5 §4): offered a start before every other class, with a
@@ -18,6 +18,12 @@ QUICK_WALL_S = 60
 CLASS_NICE = {"land": 0, "full": 2, "post": 5, "pre": 5, "dev": 10}
 # A hung run job gets SIGKILL this many seconds after TERM, on a later decision; the runner never sleeps for it.
 KILL_AFTER = 10
+# A job whose own work raised in this many decisions in a row settles: a queued one settles broken; a running one
+# settles once its process is over, by the ordinary rules (a ccjin job by its exit, a hang-stopped one with its hung
+# reason, any other by its fresh record or the record zone-test answered it from), broken with the error where it has no
+# such record or settling it raises (a slot job broken with the error). One raise can be a passing state (a file caught
+# mid-change), a run of them is the job itself.
+JOB_RAISES = 3
 # What `zone-tool test --cached/--single` prints when it answers from an existing record instead of running (an exact
 # hit, or a hit that restamped the record). It is zone-tool's first non-wait line after any leading --single wait
 # lines; the same words after any other output are the test's own (a crashed run that printed them, or a nested

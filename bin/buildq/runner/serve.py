@@ -3,6 +3,7 @@ from pathlib import Path
 import sys
 import time
 
+from buildq.runner.lock_stall import LockStall
 from buildq.runner.num import num
 from buildq.runner.release_when_idle import release_when_idle
 from buildq.runner.runner import Runner
@@ -17,13 +18,15 @@ def serve(runner: Runner, q: Path, lock: int, once: bool) -> int:
     while True:
         try:
             busy = runner.tick()
-        except Exception:
+        except Exception as raised:
             if once:
                 raise
             # No end-of-tick heartbeat, and the next tick writes no wait beat, so a runner whose ticks keep raising goes
-            # stale, and clients run their builds themselves.
+            # stale, and clients run their builds themselves. A lock stall is expected while a holder keeps Q/.lock:
+            # its one line says which job and why, with no traceback.
             import traceback
-            if (error := traceback.format_exc()) != last_error:
+            error = f"buildq: {raised}" if isinstance(raised, LockStall) else traceback.format_exc()
+            if error != last_error:
                 print(error, file=sys.stderr, flush=True)
             last_error, busy = error, True
         if once:

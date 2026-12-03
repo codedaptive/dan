@@ -13,10 +13,9 @@ BIN = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(BIN.parent / "share"))
 sys.path.insert(0, str(BIN))
 
-from buildq.exit_fields import exit_fields  # noqa: E402
-from buildq.runner.queue import Queue  # noqa: E402
 from buildq.slot.exit_like_tool import exit_like_tool  # noqa: E402
 from buildq.slot.forward_signals import ForwardSignals  # noqa: E402
+from buildq.slot.record_exit import record_exit  # noqa: E402
 
 POLL = 0.5  # seconds between checks for a due INT or QUIT while the tool runs
 
@@ -36,17 +35,6 @@ def _run(tool: str, args: list[str]) -> int:
             pass
 
 
-def _record(job_file: Path, code: int) -> None:
-    """Settles the job done with the tool's exit, under Q/.lock and only while it still says running. Any failure is
-    reported and swallowed: the caller must still end the way the tool did."""
-    change = {"state": "done", "finished": time.time(), "position": None, "hold": None, **exit_fields(code, "")}
-    try:
-        Queue(job_file.parent).update(job_file.stem, change, expect="running")
-    except Exception as e:
-        print(f"codeteam-slot: could not record the build's exit in {job_file}: {type(e).__name__}: {e}",
-              file=sys.stderr, flush=True)
-
-
 job_file, rest = Path(sys.argv[1]), sys.argv[2:]
 watch = rest[0] == "--watch"
 tool, *args = rest[1:] if watch else rest
@@ -57,5 +45,5 @@ if watch:
     code = watch_build(tool, args)
 else:
     code = _run(tool, args)
-_record(job_file, code)
+record_exit(job_file, code)
 exit_like_tool(code)

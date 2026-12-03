@@ -24,7 +24,7 @@ def queue(buildq, monkeypatch, tmp_path):
     runner.jobs = {j["ticket"]: j for j in runner.queue.all()}
     kills = []
     monkeypatch.setattr(runner_hang, "kill_tree", lambda pid, sig: kills.append((pid, sig)))
-    monkeypatch.setattr(runner_reconcile, "pid_alive", lambda pid: True)
+    monkeypatch.setattr(runner_reconcile, "pid_alive", lambda pid, started=None: True)
     monkeypatch.setenv("CODETEAM_HANG_WINDOW", "1000")
     monkeypatch.setenv("CODETEAM_HANG_CPU_PCT", "50")
     return runner, kills
@@ -79,7 +79,7 @@ def test_stopped_run_is_broken_even_with_fresh_pass_record(queue, buildq, monkey
     record.write_text(json.dumps({"result": "PASS", "exit": 0}))
     runner.write("test-ticket", {"stopped": 20, "reason": "hung: silent idle run",
                                  "record_mtime": record.stat().st_mtime - 1})
-    monkeypatch.setattr(runner_reconcile, "pid_alive", lambda pid: False)
+    monkeypatch.setattr(runner_reconcile, "pid_alive", lambda pid, started=None: False)
 
     runner.reconcile_run(runner.jobs["test-ticket"], {})
 

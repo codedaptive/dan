@@ -1,3 +1,4 @@
+bin/buildq/slot/tests/integration/test_record_exit_waits.py::test_record_exit_waits_for_queue_lock
 bin/buildq/slot/tests/integration/test_slot_incremental.py::test_slot_cargo_incremental[jj-integration-0-0]
 bin/buildq/slot/tests/integration/test_slot_incremental.py::test_slot_cargo_incremental[jj-integration-1-1]
 bin/buildq/slot/tests/integration/test_slot_incremental.py::test_slot_cargo_incremental[wo/buildq/order-1-1-0]

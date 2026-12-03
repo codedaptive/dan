@@ -1,3 +1,13 @@
+bin/buildq/runner/tests/test_buildq_dead_job.py::test_tick_keeps_raising_child_until_it_exits
+bin/buildq/runner/tests/test_buildq_dead_job.py::test_tick_recovers_pid_write_stall_with_live_child
+bin/buildq/runner/tests/test_buildq_dead_job.py::test_tick_settles_repeated_job_errors[hold-log]
+bin/buildq/runner/tests/test_buildq_dead_job.py::test_tick_settles_repeated_job_errors[price]
+bin/buildq/runner/tests/test_buildq_dead_job.py::test_tick_settles_repeated_job_errors[reconcile-exited-child]
+bin/buildq/runner/tests/test_buildq_dead_job.py::test_tick_settles_repeated_job_errors[start-order]
+bin/buildq/runner/tests/test_buildq_dead_job.py::test_tick_settles_repeated_job_errors[start]
+bin/buildq/runner/tests/test_buildq_dead_job.py::test_tick_settles_stalled_write[queued-price]
+bin/buildq/runner/tests/test_buildq_dead_job.py::test_tick_settles_stalled_write[running-alive]
+bin/buildq/runner/tests/test_buildq_dead_job.py::test_tick_settles_stalled_write[running-gone]
 bin/buildq/runner/tests/test_buildq_hang.py::test_answered[answer-alone]
 bin/buildq/runner/tests/test_buildq_hang.py::test_answered[empty-log]
 bin/buildq/runner/tests/test_buildq_hang.py::test_answered[one-wait-line-then-answer]
@@ -53,6 +63,7 @@ bin/buildq/runner/tests/test_buildq_job_exit.py::test_reconcile_job_exit[ccjin-f
 bin/buildq/runner/tests/test_buildq_job_exit.py::test_reconcile_job_exit[ccjin-hung]
 bin/buildq/runner/tests/test_buildq_job_exit.py::test_reconcile_job_exit[ccjin-no-verdict]
 bin/buildq/runner/tests/test_buildq_job_exit.py::test_reconcile_job_exit[ccjin-pass]
+bin/buildq/runner/tests/test_buildq_job_exit.py::test_reconcile_job_exit[ccjin-record-disagrees]
 bin/buildq/runner/tests/test_buildq_job_exit.py::test_reconcile_job_exit[ccjin-signal]
 bin/buildq/runner/tests/test_buildq_job_exit.py::test_reconcile_job_exit[child-fail]
 bin/buildq/runner/tests/test_buildq_job_exit.py::test_reconcile_job_exit[child-no-record]
@@ -62,6 +73,7 @@ bin/buildq/runner/tests/test_buildq_job_exit.py::test_reconcile_job_exit[manifes
 bin/buildq/runner/tests/test_buildq_job_exit.py::test_reconcile_job_exit[non-ccjin]
 bin/buildq/runner/tests/test_buildq_job_exit.py::test_reconcile_job_exit[slot-already-settled]
 bin/buildq/runner/tests/test_buildq_settled_env.py::test_once_startup_cleans_settled_records_before_tick_under_lock
+bin/buildq/runner/tests/test_buildq_settled_env.py::test_once_startup_continues_when_settled_env_lock_stalls
 bin/buildq/runner/tests/test_buildq_settled_env.py::test_queue_update_returns_and_writes_empty_settled_env
 bin/buildq/runner/tests/test_buildq_settled_env.py::test_runner_settle_writes_empty_env[broken]
 bin/buildq/runner/tests/test_buildq_settled_env.py::test_runner_settle_writes_empty_env[done]

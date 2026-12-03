@@ -17,6 +17,8 @@ from buildq.runner import runner_reconcile
         pytest.param("slot", None, None, True, "done", 0, None, id="slot-already-settled"),
     ]] + [
         pytest.param("run", 0, None, False, "done", 0, None, ["jin.toml"], "PASS", None, None, id="ccjin-pass"),
+        pytest.param("run", 0, {"result": "FAIL", "exit": 3, "cpu_seconds": 1, "seconds": 1}, False,
+                     "done", 0, None, ["jin.toml"], "PASS", None, None, id="ccjin-record-disagrees"),
         pytest.param("run", 1, None, False, "done", 1, None, ["jin.toml"], "FAIL", None, None, id="ccjin-fail"),
         pytest.param("run", 2, None, False, "broken", 2, None, ["jin.toml"], None,
                      runner_reconcile.CCJIN_NO_VERDICT, None, id="ccjin-no-verdict"),
@@ -55,12 +57,14 @@ def test_reconcile_job_exit(buildq, monkeypatch, tmp_path, kind, child_exit, rec
     if settled:
         job.update(state="done", exit=0, exit_reason=None)
         (q / "T.json").write_text(json.dumps(job))
-    monkeypatch.setattr(runner_reconcile, "pid_alive", lambda pid: False)
+    monkeypatch.setattr(runner_reconcile, "pid_alive", lambda pid, started=None: False)
     monkeypatch.setattr(runner_reconcile.codeteam_hang, "_process_table", lambda: {})
 
     runner.reconcile()
 
     saved = runner.queue.read("T")
+    if manifest == ["jin.toml"]:
+        assert not runner.history.path.exists() or not runner.history.path.read_text().splitlines()
     assert (saved["state"], saved["exit"]) == (state, exit_code)
     if result is not None:
         assert saved["result"] == result
@@ -70,3 +74,43 @@ def test_reconcile_job_exit(buildq, monkeypatch, tmp_path, kind, child_exit, rec
         assert "adopted" in saved["exit_reason"]
     else:
         assert saved.get("exit_reason") == exit_reason
+
+
+@pytest.mark.parametrize("kind, initial_state, fallback, expected_state, expected_start, reason", [
+    pytest.param("run", "running", False, "broken", 101.5, "process gone without a fresh record", id="adopted-reused"),
+    pytest.param("run", "running", True, "running", None, None, id="fallback-running"),
+    pytest.param("slot", "queued", False, "broken", 10.5, "submitter gone before start", id="submitter-reused"),
+    pytest.param("slot", "running", False, "done", 10.5, None, id="running-slot-reused"),
+])
+def test_reconcile_reused_pid(buildq, monkeypatch, tmp_path, kind, initial_state, fallback,
+                              expected_state, expected_start, reason):
+    q = tmp_path / "queue"
+    q.mkdir()
+    job = {"ticket": "T", "kind": kind, "class": "dev", "state": initial_state, "key": "one zone/tests",
+           "command": ["swift", "test"], "submitted": 10.5, "started": 100.5, "tool": "swift",
+           "env": {}, "pid": 999999, "record": None, "fallback": fallback}
+    (q / "T.json").write_text(json.dumps(job))
+    runner = buildq.Runner(q, tmp_path / "queue.toml")
+    runner.jobs = {"T": job}
+    starts = []
+
+    def alive(pid, started=None):
+        starts.append(started)
+        return started is None
+
+    monkeypatch.setattr(runner_reconcile, "pid_alive", alive)
+    monkeypatch.setattr(runner_reconcile, "ps_command", lambda pid: "swift test")
+    monkeypatch.setattr(runner_reconcile.codeteam_hang, "_process_table", lambda: {})
+    monkeypatch.setattr(runner_reconcile.codeteam_hang, "tree_cpu", lambda *args, **kwargs: {})
+    runner.reconcile()
+    saved = runner.queue.read("T")
+    assert saved["state"] == expected_state
+    assert starts == [expected_start]
+    if reason is not None:
+        assert saved["reason"] == reason
+    if expected_state != "running":
+        assert saved["exit"] == "unknown"
+    if kind == "run" and not fallback:
+        assert "adopted" in saved["exit_reason"]
+    if kind == "slot" and initial_state == "running":
+        assert "reused" in saved["exit_reason"]

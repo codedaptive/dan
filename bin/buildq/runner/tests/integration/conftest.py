@@ -3,6 +3,7 @@ slot job, and a writer of two queued run jobs on a blocking tool."""
 import json
 import os
 import sys
+import time
 
 import pytest
 
@@ -21,13 +22,14 @@ def scratch_queue(tmp_path, monkeypatch):
 @pytest.fixture
 def slot_job(scratch_queue, tmp_path, monkeypatch):
     """Sets CODETEAM_BUILDQ_TICK to 0.05 and returns a writer of the queued slot job scratch_queue/"ticket.json":
-    its keyword fields replace or add to the defaults, and it returns the job file."""
+    its keyword fields replace or add to the defaults, and it returns the job file. Its submitter is this test's own
+    process, stamped as a client stamps it, after that process started, so pid_alive(pid, started=submitted) holds."""
     monkeypatch.setenv("CODETEAM_BUILDQ_TICK", "0.05")
 
     def write(**fields):
         job = scratch_queue / "ticket.json"
         job.write_text(json.dumps({"ticket": "ticket", "kind": "slot", "class": "dev", "state": "queued",
-                                   "key": "one pkg", "command": [], "submitted": 1, "cost": 1,
+                                   "key": "one pkg", "command": [], "submitted": time.time(), "cost": 1,
                                    "tool": "cargo", "pid": os.getpid(), "worktree": str(tmp_path)} | fields))
         return job
 

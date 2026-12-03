@@ -1,3 +1,5 @@
+bin/buildq/slot/tests/test_record_exit.py::test_record_exit[lock-free]
+bin/buildq/slot/tests/test_record_exit.py::test_record_exit[lock-held]
 bin/buildq/slot/tests/test_request_folder.py::test_request_folder[/x/team-a/jj-integration-False]
 bin/buildq/slot/tests/test_request_folder.py::test_request_folder[/x/team-a/land/itest-False]
 bin/buildq/slot/tests/test_request_folder.py::test_request_folder[/x/team-a/wo/buildq-False]
