@@ -1,5 +1,4 @@
 """A skipped squash outside a set does not hold an unrelated squash, in real jj."""
-import fcntl
 import importlib
 import json
 import sys
@@ -23,14 +22,15 @@ def test_skipped_squash_outside_set_lets_later_squash_land(sandbox, monkeypatch)
         box.land("join", wo)
         _, change, commit = box.land("squash", zone, "-m", f"squash {zone}").stdout.split()
         changes[zone] = (change, commit)
+    # lib is approved with a fix not yet folded in, so G6 refuses it and the batch skips it.
+    box.jj("new", changes["lib"][0], "-m", "unfolded fix")
+    (box.repo / "lib/l.txt").write_text("lib work\nfix not yet folded\n")
+    fix = box.commit_id("@")
     with monkeypatch.context() as clock:
         for second, zone in enumerate(("lib", "app")):
             clock.setattr(sets_setup.helpers.cl, "now", lambda: f"2026-01-01T00:00:0{second}+00:00")
-            box.land("approve", *changes[zone])
-    with (box.repo / ".jj/codeteam-zit-zone%2Flib.lock").open("a+") as handle:
-        fcntl.flock(handle, fcntl.LOCK_EX)
-        result = box.land("land-change", "--all")
-        fcntl.flock(handle, fcntl.LOCK_UN)
+            box.land("approve", *changes[zone], *(["--with-fix", fix] if zone == "lib" else []))
+    result = box.land("land-change", "--all")
     assert f'skipped {changes["lib"][0]}' in result.stdout
     assert f'landed {changes["app"][0]}' in result.stdout
     box.run(["git", "merge-base", "--is-ancestor", changes["lib"][1], "integration"], expected=1)

@@ -1,27 +1,26 @@
 # ccjin_validation_runs: runs in bin/codeteam-land's namespace, loaded by land_v55/core.
 def ccjin_validation_runs(team: Team, a: dict, C: str, ccjin: str) -> dict | str:
-    """G9's ccjin runs in tier a's clone, checked out at C (SPEC-tatertot-stage5 §2 G9), with the team env and the
-    tier's remote_env as land-check has them: `ccjin run --level validation`, path-less, when `ccjin status --level
-    validation --json` there lists a check or a problem (ccjin_has_checks, path None), then `ccjin run <id>...` for
-    every check `ccjin proven C --json` (ccjin_proven) calls unproven or disputed. Returns {"validation": its exit code,
-    or "no checks" when it was not called, "rerun": the ids, "rerun_exit": that run's exit code, or None with no id}.
-    Returns a line instead when an answer cannot be read: status's could-not-start line, with nothing run; or proven's
-    could-not-read line, with no rerun, since the checks left unproven or disputed are then unknown. Each run's output
-    is appended to land-check's log of C, where a failure's lines are read from (kept_failure_lines)."""
+    """G9's ccjin runs in tier a's clone, checked out at C, each with the team env for its own level's test group
+    (team_env) and the tier's remote_env: `ccjin run --level integration`, then `ccjin run --level validation`, each
+    path-less and only when `ccjin status --level <level> --json` there lists a check or a problem (ccjin_has_checks,
+    path None). ccjin answers unchanged checks from their receipts and runs the fresh, stale, failed or disputed ones;
+    no check at any other level runs (SPEC-tatertot-stage5 §2 G9). Both levels' status is asked before anything runs,
+    so a could-not-start line from either is returned instead, with nothing run. Returns {"integration": its exit
+    code, or "no checks" when it was not called, "validation": the same}. Each run's output is appended to
+    land-check's log of C, where a failure's lines are read from (kept_failure_lines)."""
     clone = Path(a["path"])
-    env = dict(team_env(team, "validation"), **a.get("remote_env", {}))
+    levels = ("integration", "validation")
+    # Each run carries its own level's group (SPEC-tatertot-stage5 §2 G9, "The environment"): the integration run
+    # CODETEAM_TEST_GROUP=integration, the validation run =validation. An integration check gated on the integration
+    # group would skip, and pass, under the validation group.
+    env = {level: dict(team_env(team, level), **a.get("remote_env", {})) for level in levels}
+    checks = {level: ccjin_has_checks(ccjin, level, None, clone, env[level]) for level in levels}
+    if unreadable := [answer for answer in checks.values() if isinstance(answer, str)]:
+        return unreadable[0]
 
-    def ccjin_run(*args: str) -> int:
+    def ccjin_run(level: str) -> int:
         with (Path.home() / "land-check-logs" / f"{C}.log").open("a") as log:
-            return subprocess.run([ccjin, "run", *args], cwd=clone, env=env, stdout=log,
+            return subprocess.run([ccjin, "run", "--level", level], cwd=clone, env=env[level], stdout=log,
                                   stderr=subprocess.STDOUT).returncode
 
-    checks = ccjin_has_checks(ccjin, "validation", None, clone, env)
-    if isinstance(checks, str):
-        return checks
-    validation = ccjin_run("--level", "validation") if checks else "no checks"
-    proven = ccjin_proven(team, C, clone)
-    if "error" in proven:
-        return proven["error"]
-    rerun = [check["check"] for check in proven["checks"] if check["verdict"] in ("unproven", "disputed")]
-    return {"validation": validation, "rerun": rerun, "rerun_exit": ccjin_run(*rerun) if rerun else None}
+    return {level: ccjin_run(level) if checks[level] else "no checks" for level in levels}

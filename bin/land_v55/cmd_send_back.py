@@ -36,28 +36,27 @@ def cmd_send_back(team, a):
     (S-10). Each finding is WHERE (path:line or path:line-line), SEVERITY (1, 2 or 3) and WHAT; all are checked before
     any jj call. The new round is the record's top level; an existing record's rounds are kept under "earlier", oldest
     first (_earlier); anything at the record's path that is not a sent-back record is refused before any write.
-    The commit check, the record and the approval's removal happen under the landing lock, which land-change and
-    land-verdict hold, so a send-back waits for a running land-change or land-verdict and G8's recheck and its move of
-    base happen wholly before or wholly after it; the coordinator is told once the lock is released.
+    A send-back never waits for a landing and takes no landing lock (SPEC v5.5 §8 step 1): the record is written, then
+    the approval is dropped under the approvals lock, which drop_approval takes itself. A drop after G6's read is
+    caught by G8's second read (unapproved_members), which takes the change out of its batch.
     A security finding is not sent back: under rule 12 it is filed after publish with finding --kind security and
     holds nothing."""
     host.require_v55("send-back", team)
     _check_findings(a)
     cfg = host.jj_config(team)
-    with host.Lock(team):
-        with host.jj_failures(f"send-back {a.change}"):
-            change_id, current = host.codeteam_jj.resolve_revision(team.repo, a.change, config=cfg)
-            if a.commit != current:
-                host.die(f"send-back {a.change}: it is at {current}, not {a.commit}; review it again")
-            zone = host.zone_at_commit(team, current, cfg, f"send-back {a.change}")
-        path = team.dir / "sent-back" / f"{change_id}.json"
-        earlier = _earlier(a, path)
-        path.parent.mkdir(exist_ok=True)
-        findings = [{"where": where, "severity": int(severity), "what": what} for where, severity, what in a.finding]
-        host.save_record(path, {
-            "change_id": change_id, "commit_id": current, "zone": zone, "findings": findings, "time": host.now(),
-            "previous_approval": host.approved_commit(team, zone, current), **earlier})
-        host.drop_approval(team, zone, current)
+    with host.jj_failures(f"send-back {a.change}"):
+        change_id, current = host.codeteam_jj.resolve_revision(team.repo, a.change, config=cfg)
+        if a.commit != current:
+            host.die(f"send-back {a.change}: it is at {current}, not {a.commit}; review it again")
+        zone = host.zone_at_commit(team, current, cfg, f"send-back {a.change}")
+    path = team.dir / "sent-back" / f"{change_id}.json"
+    earlier = _earlier(a, path)
+    path.parent.mkdir(exist_ok=True)
+    findings = [{"where": where, "severity": int(severity), "what": what} for where, severity, what in a.finding]
+    host.save_record(path, {
+        "change_id": change_id, "commit_id": current, "zone": zone, "findings": findings, "time": host.now(),
+        "previous_approval": host.approved_commit(team, zone, current), **earlier})
+    host.drop_approval(team, zone, current)
     listed = "; ".join(f"{f['where']} severity {f['severity']}: {f['what']}" for f in findings)
     recipient = host.zone_coordinator(team, zone)
     team.notify(recipient, "REQUEST",

@@ -64,7 +64,7 @@ it. Each command writes the team's jj config first (S-4) and gives its path to t
 none). The library keys a zone's ZIT lock and its
 S-2 squash record by the zone string it is given, so zit, squash and squash-withdraw, which name a zone, give it as its
 bookmark zone/<zone>, as wo-cut records it; land-change keys
-the ZIT lock and squash out of the zone it finds from the change the same way, join passes the bookmark wo-cut
+the squash out of the zone it finds from the change the same way, join passes the bookmark wo-cut
 recorded, and the zone moves after a publish use zone/<zone>.
 wo-cut records the zone commit as zone_boundary (= base); each join, set member's too, records it again as the zone commit
 read under the ZIT lock, or keeps the recorded one where bin/land_v55/zone_boundary.py says to.
@@ -76,18 +76,17 @@ Such a team's join keeps no exception for test records (SPEC-tatertot-stage5 §4
 root test record counts as uncommitted work, as it does for zit's remove_joined.
 A lane's G1 and G3 run its `jin_checks.unit` ids (`ccjin run <ids>`, `ccjin status <ids>`). A lane without them runs
 `--level unit <path>`. An owns lane without them is refused at render, naming the lane.
-Its zit runs the zone's zone checks in place of the ZITs (ccjin_zit, ccjin_run_args): a lane whose manifest entry has
-jin_checks runs `ccjin run <id>...` with its jin_checks.zone ids, whatever its path (SPEC-tatertot-stage5 §1). A lane
-without jin_checks runs `ccjin run --level zone <path>` when it is a folder zone (path not "."), as does orc at "." on
-a team whose lanes all have their own paths; any other zone at "." has no ids, so no check, since any path there
-selects every zone's checks. Only ccjin's exit 0 passes (Orc
-#20563, SPEC-tensile-2026-11-20.md). "No zone tests" comes only from a level with no check id, and then ccjin run is
-not called: the zone passes unmoved. A zone named by ids with none (orc has none) calls no ccjin at all; a folder
-zone without jin_checks first asks `ccjin status --level zone <path> --json`, and an answer that lists no check and no problem is no zone
-tests; one that is not JSON, holds an "error" or has no checks list means the run could not start (a fail), as does a
-folder lacking a root file or the lane's jin.toml (lane_jin_toml) that the repo has; one that
-names a problem runs ccjin run as usual, which exits 2 on it and fails (ccjin_has_checks decides all of these, for G7
-and G9 too). After exit 0, still under the ZIT lock, it captures the receipts file set of validation/jin/ from the disk (receipt_files, receipts_file_set), puts
+Its zit runs the zone's zone checks in place of the ZITs (ccjin_zit, ccjin_run_args, own_checks_scope, own_check_ids),
+always as `ccjin run <id>...` (SPEC-tatertot-stage5 §1 "A folder zone's own checks", §2 G4): a lane whose manifest entry
+has jin_checks runs its jin_checks.zone ids, whatever its path. A folder zone without jin_checks (path not "."; orc at
+"." too, on a team whose lanes all have their own paths) runs the ids of the level-zone checks in the jin.toml files at
+or under its path, leaving out the folders of the zones nested in it. Any other zone at "." has no ids, so no check,
+since any path there selects every zone's checks. No `ccjin status` call is made, and no path is passed. Only ccjin's
+exit 0 passes (Orc #20563, SPEC-tensile-2026-11-20.md). "No zone tests" comes only from a zone with no zone-level check
+id, and then ccjin is not called: the zone passes unmoved. It is a fail (could not start, 127) when a check file cannot
+be read or parsed, or a folder lacks a root file or the lane's jin.toml (lane_jin_toml) that the repo has. A run that
+exits neither 0 nor 1 also prints a `could not start` line, and ccjin's own exit is returned. (ccjin_has_checks, which
+asks `ccjin status`, serves G7 and G9 only.) After exit 0, still under the ZIT lock, it captures the receipts file set of validation/jin/ from the disk (receipt_files, receipts_file_set), puts
 the folder on a new change at the zone's tip, replays the set (replay_receipts) and commits validation/jin/ alone
 as `receipts: G4`, moving the zone bookmark to it (commit_receipts); a set member does so on its own zone, never
 on the partner merge, and the merge change its checks ran on has validation/jin/ put back to its parents, so it holds no receipts. Any other path the run changed is listed, not committed. Each run writes one G4 row in
@@ -96,15 +95,17 @@ validation/jin/, so a partner's receipts commit does not count as a move at squa
 Under history "mr" its zit is refused, as its join is.
 A set member's join (set_join, §5 steps 2-3, §17 step 3) moves the zone bookmark only after G1 passes on the request
 merged with its partner zones. It first abandons each empty commit on a partner merge (a merge the lead committed,
-which holds no change of its own), then rebases each fix made on a partner merge onto its parents without the partner
+which holds no change of its own), then rebases each commit made on a partner merge (a fix, or ccjin's receipts; the
+request's first commit only when it holds nothing outside validation/jin/) onto its parents without the partner
 commits, then, when the request's first commit is not on the zone's current commit, has shared's join rebase the
 request from that commit onto the zone (`jj rebase -s`, which leaves the partners' commits where they are; `-b` would
 carry them too), so no partner commit reaches the zone. A conflicted commit of the request on the zone, left by this
 join or an earlier one, exits 2. After a clean rebase, or when the folder is not on a merge of the request's last
-commit with each partner zone's newest commit (a partner zone that moved since counts as not), or when a partner
-zone's newest commit differs from the one G1 last ran with (merge_parents' entry for it; a renamed file counts by
-its source and its target) in a path of the member zone's scope, even if jj already rebased the folder onto it,
-it exits 3 and puts
+commit with each partner zone's newest commit (a partner zone that moved since counts as not; a folder whose
+rebased commits hold only receipts under validation/jin/ counts as on it when each such commit sat on each partner's
+current side), or when a partner zone's newest commit differs from the one G1 last ran with (merge_parents' entry for
+it; a renamed file counts by its source and its target) in a path of the member zone's scope, even if jj already
+rebased the folder onto it, it exits 3 and puts
 the folder on that merge, where G1 runs; joined again with nothing new on that merge, it moves the zone bookmark to
 the request's last commit and puts the folder on a new partner merge, which join then removes with the folder.
 Parents are compared as a set of commits, so partner zones that sit on one commit count once, as they are one parent
@@ -142,10 +143,10 @@ just before base moves (integration_proven), so it is the receipts commit when t
 landing's "g8" (a batch asks once for all its members); the publish goes on whatever it says, and the published row
 (published_row) carries "g6" and "g8". g7-run
 (cmd_g7_run) runs the waiting landing's G7 steps side by side (step_results) instead of by hand (exit 3: a step
-did not pass): the stored ones, or on a team that runs ccjin at run time the steps worked out again (g7_steps) and
+failed): the stored ones, or on a team that runs ccjin at run time the steps worked out again (g7_steps) and
 saved, with their "g7_no_checks" when the landing reaches paths, under the landing lock, so a landing that waited
 across the move to ccjin runs ccjin (a record marked "g7_check_again" keeps its steps); once the steps end it saves the
-names of those that did not pass as the record's "g7_failed". A
+names of the failed steps as the record's "g7_failed". A
 publish tells the zones it reaches and moves every zone with a folder onto it (§9). It also moves the team's live
 checkout (its manifest repo) onto base (jj new, or git checkout --detach) when its working copy is clean; an unstaged
 LFS file, smudged or holding the committed pointer itself, whose pointer the base keeps does not count and keeps
@@ -192,13 +193,14 @@ otherwise asks each such runner whose own teams/<team>.toml in that checkout it 
 codeteam's own checkout, requests the build queue's restart when it touches build-queue code
 (each of these also on a first publish, with no old base, or when the diff or a program file cannot be read),
 and otherwise sends one NOTE naming the dirty paths and any restart owed; each member's own publish then leaves
-it. One landing or batch waits at a time, and both commands hold the queue's lock, as does send-back, so it waits for a running land-change or land-verdict. A zone's squash out is the
-library's squash_out, asked in the zone's folder, and its current commit is zone_squash_commit's; the zone whose squash
+it. One landing or batch waits at a time, and both commands hold the queue's lock; send-back and squash-withdraw take no landing lock and never wait for a landing (SPEC v5.5 §8 step 1). A zone's squash out is the
+library's squash_out, asked in team.repo so no zone folder's working copy is snapshotted, and its current commit is zone_squash_commit's; the zone whose squash
 out is at a commit is zone_at_commit's,
 which land-change, approve, show, send-back and fix-folder share, and a G7 fail's relanding finds a member's zone by
 its change (zone_for_squash, through member_set; a batch from the queue lands each member under the zone batch_queue
 queued it from);
-land-change also holds the zone's ZIT lock while it lands. approve, each time it saves an approval (a plain one, --with-fix, or a re-record at a moved
+land-change holds no ZIT lock and never waits for the zone's squash command (SPEC v5.5 §8 step 1): it reads the
+squash's commit and the approval at it once, at G6, and lands exactly that commit. approve, each time it saves an approval (a plain one, --with-fix, or a re-record at a moved
 commit; one already at the current commit tells no one), sends the integration builder (the [[assistants]] entry whose
 agent is integration-builder) one READY naming the zone, the change and the commit (ready_to_builder); a team with no
 such entry is told nothing, and the approval stands.
@@ -301,11 +303,15 @@ used by G7's owners (g7_owner_zones), not by fix_forward_owner.
 
 ## Validation on a ccjin team (G9)
 
-validate_one runs a ccjin team's validation through ccjin_validate, never the tier's suite, on a local tier only (a
-remote tier's row is an error: the receipts are read off the clone's disk). land-check only checks the toolchain fingerprint (a mismatch is a toolchain row) and
-then checks the clone out at the commit (suite ":"); ccjin_validation_runs then runs `ccjin run --level validation` there, when `ccjin status --level
-validation --json` lists a check or a problem, and `ccjin run <id>...` for every check `ccjin proven` calls unproven or
-disputed; the row carries both exits under "ccjin", and any exit other than 0 fails it; a status or proven answer that cannot be read makes the row an error, with nothing
+validate_one runs a ccjin team's validation through ccjin_validate. A remote tier runs the tier's own suite there
+(check_at with disk_check, as for a team without ccjin) and keeps no receipts, since ccjin's receipts are read off the
+clone's disk. On a local tier ccjin runs, never the tier's suite: land-check only checks the toolchain fingerprint (a mismatch is a toolchain row) and
+then checks the clone out at the commit (suite ":"); ccjin_validation_runs then runs `ccjin run --level integration`
+and `ccjin run --level validation` there, each when `ccjin status --level <level> --json` lists a check or a problem
+(SPEC-tatertot-stage5 §2 G9): receipts answer unchanged checks, the fresh, stale, failed or disputed ones run, and no
+check at any other level runs. Each run has the team env of its own level's test group (CODETEAM_TEST_GROUP=integration
+or =validation). The row carries both exits under "ccjin" ("no checks" for a level not run), and any exit
+other than 0 fails it; a status answer that cannot be read makes the row an error, with nothing run and nothing
 held. The clone's validation/jin/ against
 the tested commit's tree (tree_receipts, receipts_file_set) is held outside the integration folder (hold_receipts, in
 held_receipts_file under the team's land dir, base64) until the next G7 receipts commit takes it (held_receipts).

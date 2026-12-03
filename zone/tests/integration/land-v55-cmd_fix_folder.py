@@ -1,6 +1,6 @@
 """Command contracts for Kong's fix folder, over real exchange and guard folders in a scratch team."""
 from types import SimpleNamespace
-from unittest.mock import Mock
+from unittest.mock import Mock, call as mock_call
 
 import importlib
 import pytest
@@ -29,11 +29,14 @@ def unit(tmp_path, monkeypatch):
     monkeypatch.setattr(cl, "jj_config", Mock(return_value=cfg))
     monkeypatch.setattr(cl, "guard_ledger", Mock(return_value=None))
     monkeypatch.setattr(cl, "v55_zones", Mock(return_value=["missing", "app"]))
-    monkeypatch.setattr(cl, "zone_squash_commit", Mock(return_value=COMMIT))
+    # Only app has a squash out; the folderless zone is asked too and holds none.
+    squashes = {"missing": None, "app": COMMIT}
+    monkeypatch.setattr(cl, "zone_squash_commit", Mock(side_effect=lambda team, zone, cfg: squashes[zone]))
     monkeypatch.setattr(cl, "zone_folder_paths", Mock(return_value=paths))
     monkeypatch.setattr(cl.codeteam_jj, "current_commit", resolve, raising=False)
     monkeypatch.setattr(cl.codeteam_jj, "fix_folder", fix)
-    return SimpleNamespace(team=team, cfg=cfg, fix=fix, resolve=resolve, parent=parent, paths=paths)
+    return SimpleNamespace(team=team, cfg=cfg, fix=fix, resolve=resolve, parent=parent, paths=paths,
+                           squashes=squashes)
 
 
 def call(unit, change=CHANGE):
@@ -63,7 +66,7 @@ def test_guard_ledger_parent_and_zone_paths_are_used(unit, capsys):
     call(unit, "ytqvnllt")
     assert parent.is_dir()
     unit.resolve.assert_called_once_with(unit.team.repo, "ytqvnllt", config=unit.cfg)
-    cl.zone_squash_commit.assert_called_once_with(unit.team, "app", unit.cfg)
+    assert cl.zone_squash_commit.call_args == mock_call(unit.team, "app", unit.cfg)
     cl.zone_folder_paths.assert_called_once_with(unit.team, "app")
     unit.fix.assert_called_once_with(unit.team.repo, parent, CHANGE, unit.paths, config=unit.cfg)
     assert capsys.readouterr().out.splitlines() == expected_lines(parent / NAME)
@@ -97,7 +100,7 @@ def test_guard_ledger_expands_home_before_making_parent(unit, tmp_path, monkeypa
 
 
 def test_unowned_change_dies_without_creating_exchange(unit, capsys):
-    cl.zone_squash_commit.return_value = "c" * 40
+    unit.squashes["app"] = "c" * 40
     with pytest.raises(SystemExit) as caught:
         call(unit)
     assert caught.value.code == 5

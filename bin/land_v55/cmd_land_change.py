@@ -7,7 +7,7 @@ def cmd_land_change(team, a):
     """G6: land the approved change on integration, which is first put on base when its recorded position is behind
     base's (integration_onto_base). Exit 0 landed (its change list printed), 2 conflicted (the squash
     goes back to its zone) or its zone is in a landing set (zone_set, §17: the set lands whole, through --all, and
-    nothing moves), 3 changed since its approval or its zone's ZIT lock is held, 5 refused.
+    nothing moves), 3 changed since its approval, 5 refused.
 
     A landing waits in LANDING_FILE for land-verdict (G7), with the integration test commands G7 runs printed and kept
     in its record under "g7" (g7_commands), after the [land.docs] after step, when the team has one, is run in the
@@ -25,11 +25,13 @@ def cmd_land_change(team, a):
     exit 0 when any landed, else 2 when any conflicted, else 3. A change and --all together: exit 2.
 
     The change named is resolved once, to its change ID, which names it in the printed lines, and its commit, whose
-    zone (zone_at_commit) is the one whose squash out lands. That zone's ZIT lock is then held, taken without waiting,
-    from a second read of the squash's commit (zone_squash_commit) through the approval check and the land, so no join,
-    squash, rework or withdraw changes the squash between the commit approved and the commit landed and recorded. A held lock refuses rather than waits: waiting would hold the queue's lock for as
-    long as the zone's tests run. A comment-only publish's zone moves run after the landing lock is released
-    (moves_after_lock)."""
+    zone (zone_at_commit) is the one whose squash out lands. No ZIT lock is held (SPEC v5.5 §8 step 1): G6 reads
+    the squash's change ID and resolves it to its commit (zone_squash_commit), then reads the change ID again
+    (zone_squash), which must still be the one named (a different one: exit 5); a match holds that commit, as a
+    withdrawn change ID is retired and never returns (SPEC v5.5 §7 step 6), and
+    the approval check at that commit runs once, at G6, and exactly that commit lands and is recorded; neither waits
+    for the zone's squash command. A comment-only publish's zone moves run after the
+    landing lock is released (moves_after_lock)."""
     host.require_v55("land-change", team)
     every = getattr(a, "all", False)
     if a.change is not None and every:

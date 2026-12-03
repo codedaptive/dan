@@ -56,7 +56,7 @@ def test_queue_run_move_line_is_visible_before_exit(tmp_path):
     team = tmp_path / "team"
     (team / "land").mkdir(parents=True)
     (team / "zwt" / "web").mkdir(parents=True)
-    (team / "land" / "v55-moves.json").write_text(json.dumps({"web": "later"}))
+    (team / "land" / "v55-moves.json").write_text(json.dumps({"web": "requests"}))
     manifest = tmp_path / "throwaway.toml"
     manifest.write_text(
         f"repo = {json.dumps(str(tmp_path / 'repo'))}\n"
@@ -81,7 +81,7 @@ def test_queue_run_move_line_is_visible_before_exit(tmp_path):
             marker = child.stderr.readline()
             assert marker == b"after-move\n", marker
             assert child.poll() is None
-            assert "zone/web: later, moved at a later pass" in output.read_text()
+            assert "zone/web: not moved: its ZIT lock is held; it moves at a later pass" in output.read_text()
         finally:
             child.terminate()
             child.wait()

@@ -5,9 +5,9 @@ host: object  # bin/codeteam-land's namespace, set by land_v55.bind before this 
 
 def land_batch(team: Team, change_ids: list[str], cfg: Path, conflicted: list[str] | None = None,
                zones: dict[str, str] | None = None) -> tuple[Path | None, dict | None]:
-    """G6 for a batch (SPEC v5.5 §8): land each approved change on integration in the order given, each under its
-    zone's ZIT lock (land_under_zit_lock). A member refused there (its zone's ZIT lock held, its approval changed or
-    gone, its zone with no squash out: a host.die) is skipped: it alone (its landing set, when it is in one) waits
+    """G6 for a batch (SPEC v5.5 §8): land each approved change on integration in the order given, holding no ZIT
+    lock (land_under_zit_lock). A member refused there (its approval changed or gone, its zone with no squash out: a
+    host.die) is skipped: it alone (its landing set, when it is in one) waits
     for the next batch and the rest go on. A conflicted one goes back to its zone (refuse_conflicted_landing with
     go_on) with integration where it was, its change ID is appended to `conflicted` when given, and the rest go on.
     After each landed member integration's position is recorded and LANDING_FILE holds the record so far, so

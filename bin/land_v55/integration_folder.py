@@ -14,7 +14,7 @@ def integration_folder(team: Team, cfg: Path) -> Path:
         # Q-58, S-11: marks, best effort, the build output that exists now;
         # the hourly sweep marks what builds make later.
         host.codeteam_tm.exclude(host.codeteam_tm.build_dirs(folder))
-    # Both callers hold the landing lock: land_under_zit_lock (under cmd_land_change's, with the zone's ZIT lock too)
-    # and cmd_land_verdict, so the seed is started and never waited for here.
+    # Both callers hold the landing lock: land_under_zit_lock (under cmd_land_change's) and cmd_land_verdict, so the
+    # seed is started and never waited for here.
     host.seed_folder(team, folder, wait=False)
     return folder

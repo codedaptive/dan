@@ -7,6 +7,8 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
+from contextlib import nullcontext
 from functools import partial
 from pathlib import Path
 from types import SimpleNamespace
@@ -148,6 +150,39 @@ def test_existing_landing_refuses_another(landing, capsys):
     assert invoke(landing, "land-change", "X") == 5
     assert capsys.readouterr() == ("", "land-change X: fullchange is landed and waits for its verdict: land-verdict fullchange pass|fail\n")
     assert landing.calls == []
+
+
+def test_withdraw_during_landing_removes_member_before_publish(landing, monkeypatch):
+    squash(landing)
+    approval = approve_zone(landing)
+    monkeypatch.setattr(jj, "withdraw", lambda *args, **kwargs: jj.Squash("fullchange", "currentcommit", False))
+    monkeypatch.setattr(jj, "reset_integration", lambda *args, **kwargs: "baseold")
+    published = Mock(return_value="publishedcommit")
+    monkeypatch.setattr(jj, "publish", published)
+    result = []
+    thread = threading.Thread(target=lambda: result.append(invoke(landing, "squash-withdraw", "app", "--reason", "revise")))
+    with (landing.team.dir / "lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        try:
+            thread.start()
+            thread.join(60)
+            assert not thread.is_alive(), "withdraw waited for the landing lock"
+            assert result == [0]
+            assert not approval.exists()
+        finally:
+            fcntl.flock(lock, fcntl.LOCK_UN)
+            thread.join(60)
+    pending(landing)
+    assert invoke(landing, "land-verdict", "fullchange", "pass") == 3
+    assert not published.called
+    assert refs(landing)["refs/heads/main"] == "baseold"
+
+
+def test_folderless_approved_squash_queues(landing):
+    squash(landing)
+    approve_zone(landing)
+    (landing.team.root / "zwt" / "app").rmdir()
+    assert cl.batch_queue(landing.team, cl.jj_config(landing.team)) == {"fullchange": "app"}
 
 
 def test_missing_approval_refuses(landing, capsys):
@@ -312,20 +347,25 @@ def test_moved_squash_outcomes(landing, monkeypatch, capsys, state):
             (("interdiff", "--from", "webreviewed", "--to", "webnew"), str(landing.team.dir / "jj-config.toml")),
         ]
     else:
-        landing.team.notify.assert_called_once_with("Coord-web", "REQUEST", "zone/web has conflicts after the move onto main: badcommit web/b.py")
+        lines[1] = "zone/web: moved, with conflicts"
+        landing.team.notify.assert_called_once_with("Coord-web", "REQUEST", "zone/web moved onto main, with conflicts in badcommit: web/b.py")
     assert output == ("\n".join(lines) + "\n", "")
     assert moves.call_args.kwargs["approved"] == {"zone/web": "webold"}
 
 
-@pytest.mark.parametrize("status", ["later", "requests"])
-def test_deferred_move_is_retried_for_that_zone_only(landing, monkeypatch, capsys, status):
+@pytest.mark.parametrize("status,conflicts,output", [
+    ("later", {}, "zone/web: not moved: its ZIT lock is held; it moves at a later pass"),
+    ("requests", {}, "zone/web: not moved: a request folder sits on its work; it moves once that folder joins"),
+    ("conflicted", {"c1": ("web/a.py",)}, "zone/web: not moved: conflicts to resolve"),
+], ids=["later", "requests", "conflicted"])
+def test_deferred_move_is_retried_for_that_zone_only(landing, monkeypatch, capsys, status, conflicts, output):
     pending(landing, [])
     publish_fake(monkeypatch)
-    moves = Mock(side_effect=[{"zone/web": jj.ZoneMove(status, {}, None, None, None)}, {"zone/web": jj.ZoneMove("moved", {}, None, None, None)}])
+    moves = Mock(side_effect=[{"zone/web": jj.ZoneMove(status, conflicts, None, None, None)}, {"zone/web": jj.ZoneMove("moved", {}, None, None, None)}])
     monkeypatch.setattr(jj, "move_zones", moves)
     monkeypatch.setattr(cl, "prune_queue", Mock())
     assert invoke(landing, "land-verdict", "X", "pass") == 0
-    assert capsys.readouterr() == (f"published fullchange to main at targetcommit\nzone/web: {status}, moved at a later pass\n", "")
+    assert capsys.readouterr() == (f"published fullchange to main at targetcommit\n{output}\n", "")
     path = landing.team.dir / "v55-moves.json"
     assert json.loads(path.read_text()) == {"web": status}
     monkeypatch.setattr(cl, "positions_hold", lambda team: False)
@@ -377,19 +417,31 @@ def test_failed_move_tells_orchestrator_once_and_stays_listed(landing, monkeypat
     assert json.loads(path.read_text()) == {"web": "failed: jj rebase exited 1: boom"}
 
 
-def test_land_change_refuses_busy_zit_lock_without_moving(landing, monkeypatch, capsys):
+@pytest.mark.parametrize("held", [True, False], ids=["zit-lock-held", "zit-lock-free-during-merge"])
+def test_land_change_ignores_zit_lock(landing, monkeypatch, capsys, held):
     squash(landing)
     approve(landing)
-    land = Mock(return_value=jj.Landing(True, "mergecommit", (), ()))
+    acquired = []
+
+    def merge(*args, **kwargs):
+        if not held:
+            try:
+                with jj.zit_lock(landing.team.repo, "zone/app", lock=cl.try_exclusive):
+                    acquired.append(True)
+            except BlockingIOError:
+                acquired.append(False)
+        return jj.Landing(True, "mergecommit", (), ())
+
+    land = Mock(side_effect=merge)
     monkeypatch.setattr(jj, "land", land)
-    lock = landing.team.repo / ".jj" / "codeteam-zit-zone%2Fapp.lock"
-    with lock.open("a") as handle:
-        fcntl.flock(handle.fileno(), fcntl.LOCK_EX)
+    with jj.zit_lock(landing.team.repo, "zone/app") if held else nullcontext():
         result = invoke(landing, "land-change", "X")
-    assert result == 3
-    assert capsys.readouterr() == ("", "land-change X: zone/app holds its ZIT lock (zone tests, a join or a squash running); land it again later\n")
-    land.assert_not_called()
-    assert not any(args and args[0] in ("new", "bookmark", "abandon") for args, _ in landing.calls)
+    assert result == 0
+    if not held:
+        assert acquired == [True]
+    land.assert_called_once()
+    assert land.call_args.args[3] == "currentcommit"
+    assert "landed fullchange on integration at mergecommit\n" in capsys.readouterr().out
 
 
 def test_land_change_ignores_squash_no_longer_out_and_missing_folder(landing, monkeypatch, capsys):
@@ -526,8 +578,8 @@ def test_zit_checks_version_before_new_in_zone_folder(landing, monkeypatch, caps
                               str(landing.team.root / "zwt" / "app"))]
 
 
-def test_land_change_rereads_commit_under_zit_lock(landing, monkeypatch, capsys):
-    # A rework between finding the zone and the ZIT lock keeps the change ID and changes its commit.
+def test_land_change_rereads_commit_at_g6_read(landing, monkeypatch, capsys):
+    # A rework between finding the zone and the read of the squash's commit keeps the change ID and changes its commit.
     squash(landing)
     approve_zone(landing, "currentcommit")
     found = cl.zone_squash_commit
@@ -547,18 +599,27 @@ def test_land_change_rereads_commit_under_zit_lock(landing, monkeypatch, capsys)
     assert not any(args and args[0] in ("new", "bookmark") for args, _ in landing.calls)
 
 
-def test_land_change_refuses_another_squash_at_zit_lock(landing, monkeypatch, capsys):
-    # A withdraw and a new squash between finding the zone and the ZIT lock: the zone's squash record names another
-    # change, which must not land under fullchange's name.
+@pytest.mark.parametrize("swap_at", [1, 2], ids=["before-g6-read", "at-g6-commit-read"])
+def test_land_change_refuses_another_squash_at_g6_read(landing, monkeypatch, capsys, swap_at):
+    # A withdraw and a new squash must not land another change under fullchange's name.
     squash(landing)
     approve_zone(landing, "currentcommit")
+    if swap_at == 2:
+        approve_zone(landing, "othercommit")
     found = cl.zone_squash_commit
+    calls = 0
 
     def resquash(team, zone, cfg):
-        commit = found(team, zone, cfg)
-        squash(landing, change="otherchange", commit="othercommit")
-        landing.answers[("log", "--no-graph", "-r", "otherchange", "-T", 'change_id ++ " " ++ commit_id ++ "\\n"')] = "otherchange othercommit\n"
-        return commit
+        nonlocal calls
+        calls += 1
+        if calls == 1:
+            commit = found(team, zone, cfg)
+        if calls == swap_at:
+            squash(landing, change="otherchange", commit="othercommit")
+            landing.answers[("log", "--no-graph", "-r", "otherchange", "-T", 'change_id ++ " " ++ commit_id ++ "\\n"')] = "otherchange othercommit\n"
+        if calls == 1:
+            return commit
+        return found(team, zone, cfg)
 
     monkeypatch.setattr(cl, "zone_squash_commit", resquash)
     land = Mock(return_value=jj.Landing(True, "mergecommit", (), ()))

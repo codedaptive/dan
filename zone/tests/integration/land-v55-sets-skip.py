@@ -1,5 +1,4 @@
-"""A skipped set waits while a later unrelated squash lands, in real jj."""
-import fcntl
+"""A set with a refused member waits while an unrelated squash lands, in real jj."""
 import importlib
 import json
 import sys
@@ -13,12 +12,16 @@ pytestmark = sets_setup.pytestmark
 prepared = importlib.import_module("land-v55-sets-squashed").skip_prepared
 
 
-def test_land_change_skips_locked_set_and_lands_unrelated_member(prepared, monkeypatch):
+def test_land_change_skips_refused_set_and_lands_unrelated_member(prepared, monkeypatch):
     box, changes = prepared
+    box.jj("new", changes["app"][0], "-m", "unfolded fix")
+    (box.repo / "app/a.txt").write_text("app work\nfix not yet folded\n")
+    fix = box.commit_id("@")
     with monkeypatch.context() as clock:
         for second, zone in enumerate(("lib", "app", "web")):
             clock.setattr(_helpers.cl, "now", lambda: f"2026-01-01T00:00:0{second}+00:00")
-            box.land("approve", *changes[zone])
+            options = ["--with-fix", fix] if zone == "app" else []
+            box.land("approve", *changes[zone], *options)
     messages = []
     notify = _helpers.cl.Team.notify
 
@@ -27,11 +30,7 @@ def test_land_change_skips_locked_set_and_lands_unrelated_member(prepared, monke
         return notify(team, to, kind, text)
 
     monkeypatch.setattr(_helpers.cl.Team, "notify", record_notify)
-    lock = box.repo / ".jj/codeteam-zit-zone%2Fapp.lock"
-    with lock.open("a+") as handle:
-        fcntl.flock(handle, fcntl.LOCK_EX)
-        result = box.land("land-change", "--all")
-        fcntl.flock(handle, fcntl.LOCK_UN)
+    result = box.land("land-change", "--all")
     assert "skipped set S" in result.stdout
     landed_lib = f'landed {changes["lib"][0]}'
     off_lib = f'off integration: {changes["lib"][0]} comes off with set S; it waits for the next batch'

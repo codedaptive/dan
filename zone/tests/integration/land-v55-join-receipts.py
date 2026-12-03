@@ -88,6 +88,40 @@ def test_join_set_member_carries_receipts(set_with_lib_change):
     assert box.jj("file", "show", "-r", "zone/app", "validation/jin/run.json").stdout == '{"result":"set pass"}\n'
 
 
+@pytest.mark.parametrize("shape", ["receipts-only", "mixed", "receipts-first"])
+def test_join_set_member_committed_receipts(set_with_lib_change, shape):
+    box, app, lib = set_with_lib_change
+    box.manifest.write_text(box.manifest.read_text().replace(
+        'root_files = ["README.md"]', 'root_files = ["README.md", "jin.toml", "validation"]',
+    ))
+    tree = box.cut("wa")
+    if shape != "receipts-first":
+        (tree / "app/a.txt").write_text("application change\n")
+        box.jj("commit", "-m", "application change", cwd=tree)
+        assert box.land("join", "wa", expected=3).returncode == 3
+    receipt = tree / "validation/jin/run.json"
+    receipt.parent.mkdir(parents=True, exist_ok=True)
+    receipt.write_text('{"result":"set pass"}\n')
+    if shape == "mixed":
+        (tree / "app/a.txt").write_text("application fix\n")
+    box.jj("commit", "-m", "receipts", cwd=tree)
+    if shape == "receipts-first":
+        parents = box.jj("log", "--no-graph", "-r", "parents(@-)", "-T", 'commit_id ++ "\\n"', cwd=tree)
+        assert set(parents.stdout.splitlines()) == {app, lib}
+    joined = box.land("join", "wa", expected=3 if shape == "mixed" else 0)
+    if shape == "mixed":
+        assert joined.returncode == 3
+        assert joined.stdout.startswith("moved wa:")
+        assert box.commit_id("zone/app") == app
+        return
+    assert joined.returncode == 0
+    assert joined.stdout == "joined wa: zone/app\n"
+    assert box.jj("file", "show", "-r", "zone/app", "validation/jin/run.json").stdout == '{"result":"set pass"}\n'
+    if shape != "receipts-first":
+        assert box.jj("file", "show", "-r", "zone/app", "app/a.txt").stdout == "application change\n"
+    assert box.jj("log", "--no-graph", "-r", f"{lib} & ::zone/app", "-T", "commit_id").stdout == ""
+
+
 @pytest.mark.parametrize("ccjin", [True, False], ids=["ccjin", "non-ccjin"])
 def test_join_test_records(sandbox, ccjin):
     box = sandbox

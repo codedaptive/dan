@@ -10,22 +10,26 @@ def set_join(team: Team, rec: dict, cfg: Path) -> JoinResult:
     the partner zone's newest commit.
 
     The request is the commits of `(<merge_parents' first entry> | <partner_bound>)..@-`, the first being its one
-    root: a partner's side is a parent of the request's merge, never one
-    of its own commits (§17 step 2: each of the lead's commits holds only its own change), so a partner commit jj
-    rewrote after the merge is not read as the request's. Each empty request commit with a partner commit among its parents (such as a partner merge
-    the lead committed, holding no change of its own) is abandoned first. Each later commit made on a partner merge (a fix after a failing G1) is rebased onto
-    its parents without the partner commits, and when the first commit does not sit on the zone's current commit,
-    shared's join rebases the request from it onto the zone (`-s`, so no partner commit is carried). Returns a
-    JoinResult:
+    root: a partner's side is a parent of the request's merge, never one of its own commits (§17 step 2: each of the
+    lead's commits holds only its own change), so a partner commit jj rewrote after the merge is not read as the
+    request's. Each empty request commit with a partner commit among its parents (such as a partner merge the lead
+    committed, holding no change of its own) is abandoned first. Each commit made on a partner merge (a fix after a
+    failing G1, or ccjin's receipts) is rebased onto its parents without the partner commits, the first commit only
+    when it holds nothing outside validation/jin/; when the first commit then does not sit on the zone's current
+    commit, shared's join rebases the request from it onto the zone (`-s`, so no partner commit is carried). Returns
+    a JoinResult:
     - "conflicted": a commit of the request on the zone is conflicted ({commit: paths}), whether a rebase here left
       it or an earlier one did; merge_parents' first entry becomes the zone commit, so the next join finds the same
       first commit.
-    - "moved": something was rebased, or the folder is not on a merge of the request's last commit with each
-      partner's side (a partner side that moved since counts as not; partner sides on one commit count once, as they
-      are one parent of the merge); the folder goes on that merge, where G1 runs, and the bookmark stays. A
-      partner's side that differs from the one G1 last ran with (its merge_parents entry) in a path of the member
-      zone's scope also makes it "moved", even when @'s parents already name it (jj rebased @ onto a rewritten
-      partner commit); a partner move with nothing in that scope does not.
+    - "moved": a fix was rebased (a rebased commit, or one on it, changing a path outside validation/jin/), or the
+      request was (its first commit, once off the merge, not on the zone's current commit), or the folder is not on
+      a merge of the request's last commit with each partner's side (a partner side that moved since counts as not;
+      partner sides on one commit count once, as they are one parent of the merge; a folder whose rebased commits
+      hold only receipts counts as on it when each such commit sat on each partner's side); the folder goes on that
+      merge, where G1 runs, and the bookmark stays. A partner's side that
+      differs from the one G1 last ran with (its merge_parents entry) in a path of the member zone's scope also
+      makes it "moved", even when @'s parents already name it (jj rebased @ onto a rewritten partner commit); a
+      partner move with nothing in that scope does not.
     - "joined": the folder was on that merge with nothing new, so G1 passed there; the bookmark moves to the request's
       last commit and the folder goes on a new merge of the zone with each partner's side; "joined" is
       recorded, and cmd_join then removes the folder.
@@ -40,7 +44,9 @@ def set_join(team: Team, rec: dict, cfg: Path) -> JoinResult:
         bound = [rec["merge_parents"][0], *host.partner_bound(tree, rec, cfg)]
         _drop_partner_merges(tree, bound, cfg)
         first = _first(tree, rec, bound, cfg)
-        fixed = _unmerge_fixes(tree, bound, first, cfg)
+        fixed, sides = _unmerge_fixes(tree, bound, first, cfg)
+        # A receipts-only first commit rebased off the merge has a new commit id.
+        first = _first(tree, rec, bound, cfg)
         zone = jj._log(tree, bookmark, "commit_id", cfg, None)
         rec["zone_boundary"] = host.zone_boundary(rec, zone, cfg)
         rebased = jj._log(tree, f"parents({first})", jj._LIST_COMMITS, cfg, None).split() != [zone]
@@ -60,9 +66,13 @@ def set_join(team: Team, rec: dict, cfg: Path) -> JoinResult:
         # merge_parents name the same partner commits even if a partner folder or zone moves meanwhile.
         newest = [host.partner_folder_tip(team, rec, p, f"{bookmark}..{last}", cfg)
                   or jj._log(tree, f"zone/{p}", "commit_id", cfg, None) for p in rec["partners"]]
-        # A set, not a list: jj gives a merge one parent per distinct commit, so partners on one commit appear once.
+        # Sets, not lists: jj gives a merge one parent per distinct commit, so partners on one commit appear once.
+        # Receipts rebased off the merge leave @'s parent as `last` alone; they were on the merge when each sat on
+        # newest.
+        on_merge = set(jj._log(tree, "@-", jj._LIST_COMMITS, cfg, None).split()) == (
+            {last} if sides else {last, *newest}) and all(side == set(newest) for side in sides)
         status = "moved" if fixed or rebased or _moved_in_reach(team, rec, partners, newest, cfg) \
-            or set(jj._log(tree, "@-", jj._LIST_COMMITS, cfg, None).split()) != {last, *newest} else "joined"
+            or not on_merge else "joined"
         if status == "joined":
             jj._jj(["bookmark", "move", bookmark, "--to", last], tree, cfg, None)
             rec["joined"] = host.now()
@@ -110,18 +120,23 @@ def _moved_in_reach(team: Team, rec: dict, recorded: list, newest: list, cfg: Pa
     return False
 
 
-def _unmerge_fixes(tree: Path, bound: list, first: str, cfg: Path) -> bool:
-    """Rebase each request commit after the first that has a partner commit (bound[1:]: partner_bound) among its
-    parents onto its other parents, oldest first, so the request is one line; True when any was rebased."""
+def _unmerge_fixes(tree: Path, bound: list, first: str, cfg: Path) -> tuple[bool, list]:
+    """Rebase each request commit that has a partner commit (bound[1:]: partner_bound) among its parents onto its
+    other parents, oldest first, so the request is one line. The first commit stays on its merge when it changes a
+    path outside validation/jin/ (shared's join then rebases the request from it); a receipts-only first is rebased
+    like the rest. Returns whether any fix was rebased (a rebased commit, the root or its descendants up to @-,
+    changing a path outside validation/jin/) and the partner parents each rebased root had (one set per root)."""
     jj, partners = host.codeteam_jj, "|".join(bound[1:])
-    revset = f"roots((({'|'.join(bound)})..@-) & children({partners}) ~ {first})"
-    fixed = False
-    # Rebasing one fix rewrites its descendants, so the next one is looked up again rather than taken from a list.
-    while fix := jj._log(tree, revset, jj._LIST_COMMITS, cfg, None).split():
-        onto = jj._log(tree, f"parents({fix[0]}) ~ ({partners})", jj._LIST_COMMITS, cfg, None).split()
-        jj._jj(["rebase", "-s", fix[0], *(arg for parent in onto for arg in ("-o", parent))], tree, cfg, None)
-        fixed = True
-    return fixed
+    revset = f"roots((({'|'.join(bound)})..@-) & children({partners}) ~ ({first} & files(~{host.RECEIPTS})))"
+    fixed, sides = False, []
+    # Rebasing one root rewrites its descendants, so the next one is looked up again rather than taken from a list.
+    while root := jj._log(tree, revset, jj._LIST_COMMITS, cfg, None).split():
+        fixed = fixed or bool(jj._log(tree, f"({root[0]}::@-) & files(~{host.RECEIPTS})", jj._LIST_COMMITS, cfg,
+                                      None).split())
+        sides.append(set(jj._log(tree, f"parents({root[0]}) & ({partners})", jj._LIST_COMMITS, cfg, None).split()))
+        onto = jj._log(tree, f"parents({root[0]}) ~ ({partners})", jj._LIST_COMMITS, cfg, None).split()
+        jj._jj(["rebase", "-s", root[0], *(arg for parent in onto for arg in ("-o", parent))], tree, cfg, None)
+    return fixed, sides
 
 
 def _conflicts(tree: Path, bookmark: str, cfg: Path) -> dict:

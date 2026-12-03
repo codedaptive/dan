@@ -2,9 +2,6 @@ from __future__ import annotations
 
 host: object  # bin/codeteam-land's namespace, set by land_v55.bind before this file runs
 
-# ccjin writes its receipts under validation/jin/ (SPEC-tatertot-stage5 §5, §2 G1); root: names that folder at the repo root.
-_RECEIPTS = 'root:"validation/jin"'
-
 
 def carry_receipts(team, rec: dict, cfg: Path) -> None:
     """Put the ccjin receipts a request folder's `@` holds (new, changed or deleted) into the request's commits.
@@ -26,12 +23,13 @@ def carry_receipts(team, rec: dict, cfg: Path) -> None:
                  "root_files holds jin.toml")
     if not tree.is_dir():
         return
-    if not jj._jj(["diff", "-r", "@", "--name-only", _RECEIPTS], tree, cfg, None).stdout.strip():
+    if not jj._jj(["diff", "-r", "@", "--name-only", host.RECEIPTS], tree, cfg, None).stdout.strip():
         return
     zones = "|".join([rec["bookmark"], *(host.partner_bound(tree, rec, cfg) if "merge_parents" in rec
                                          else (f"zone/{p}" for p in rec.get("partners", [])))])
     head = jj._log(tree, f"heads(({zones})..@-)", jj._LIST_COMMITS, cfg, None).split()
     if len(head) == 1:
-        jj._jj(["squash", "--from", "@", "--into", head[0], "--use-destination-message", _RECEIPTS], tree, cfg, None)
+        jj._jj(["squash", "--from", "@", "--into", head[0], "--use-destination-message", host.RECEIPTS], tree, cfg,
+               None)
     elif not head and len(jj._log(tree, "parents(@)", jj._LIST_COMMITS, cfg, None).split()) == 1:
-        jj._jj(["commit", "-m", "receipts", _RECEIPTS], tree, cfg, None)
+        jj._jj(["commit", "-m", "receipts", host.RECEIPTS], tree, cfg, None)

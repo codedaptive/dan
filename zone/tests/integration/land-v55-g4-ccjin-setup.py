@@ -117,34 +117,33 @@ def configure_validation_fake(box, case):
     log = box.root / "ccjin.jsonl"
     program = fake / "ccjin"
     program.write_text(f'''#!/usr/bin/env python3
-import json, pathlib, subprocess, sys
+import json, os, pathlib, subprocess, sys
 args = sys.argv[1:]
 root = pathlib.Path.cwd()
+case = {case!r}
+checks = [{{"id": level + "-fresh", "level": level, "verdict": "unproven"}}
+          for level in ("zone", "harness", "integration", "validation")
+          if level not in ("integration", "validation") or case not in ("no-checks", "problem")]
+started = []
+if args[0] == "run":
+    started = [check["id"] for check in checks if
+               (check["level"] == args[2] if args[1] == "--level" else check["id"] in args[1:])]
 commit = subprocess.run(["git", "rev-parse", "HEAD"], capture_output=True, text=True, check=True).stdout.strip()
 with pathlib.Path({str(log)!r}).open("a") as out:
-    out.write(json.dumps({{"args": args, "cwd": str(root), "commit": commit}}) + "\\n")
-case = {case!r}
+    out.write(json.dumps({{"args": args, "cwd": str(root), "commit": commit, "started": started,
+                          "group": os.environ.get("CODETEAM_TEST_GROUP")}}) + "\\n")
 if args[0] == "status":
-    checks = [] if case in ("no-checks", "problem") else [{{"id": "validation", "level": "validation"}}]
+    selected = [check for check in checks if check["level"] == args[2]]
     problems = [{{"what": "bad check"}}] if case == "problem" else []
-    print(json.dumps({{"checks": checks, "problems": problems, "exit": 2 if problems or not checks else 6}}))
-    sys.exit(2 if problems or not checks else 6)
-if args[0] == "proven":
-    if case == "proven-not-json":
-        print("not-json")
-        sys.exit(2)
-    checks = [{{"id": "stale", "verdict": "unproven"}}, {{"id": "disputed", "verdict": "disputed"}},
-              {{"id": "done", "verdict": "proven"}}] if case in ("receipts", "rerun-exit-2", "rerun-exit-4") else []
-    print(json.dumps({{"verb": "proven", "commit": args[1], "checks": checks, "problems": [], "exit": 6 if checks else 0}}))
-    sys.exit(6 if checks else 0)
+    print(json.dumps({{"checks": selected, "problems": problems, "exit": 2 if problems or not selected else 6}}))
+    sys.exit(2 if problems or not selected else 6)
 folder = root / "validation/jin"
 folder.mkdir(parents=True, exist_ok=True)
 (folder / "new.json").write_text("new\\n")
 (folder / "keep.json").write_text("after\\n")
 (folder / "old.json").unlink(missing_ok=True)
-if args[1:] == ["--level", "validation"]:
-    sys.exit(2 if case in ("problem", "validation-exit-2") else 4 if case == "validation-exit-4" else 0)
-sys.exit(2 if case == "rerun-exit-2" else 4 if case == "rerun-exit-4" else 0)
+level = args[2] if args[1] == "--level" else ""
+sys.exit(2 if case in ("problem", level + "-exit-2") else 4 if case == level + "-exit-4" else 0)
 ''')
     program.chmod(0o755)
     return fake, log

@@ -116,7 +116,7 @@ def test_zit_lock_held_refused(unit, capsys):
     unit.fake.zit_lock.side_effect = BlockingIOError()
     run_refusal(unit, capsys, 3, "squash-withdraw app: zone/app holds its ZIT lock (zone tests, a join or a squash running); withdraw again later")
     unit.fake.withdraw.assert_not_called()
-    assert unit.events[-1] == "queue exit"
+    assert unit.events == [("require", "squash-withdraw", unit.team)]
     cl.drop_fixes.assert_not_called()
 
 
@@ -131,7 +131,7 @@ def test_open_folders_release_locks_before_refusal(unit, capsys, monkeypatch):
     monkeypatch.setattr(cl, "die", record_die)
     message = "squash-withdraw app refused: folders open on its work: rwt-WO-1, rwt-WO-2; join them, then withdraw again once zit has passed"
     run_refusal(unit, capsys, 3, message)
-    assert unit.events[-3:] == ["zit exit", "queue exit", ("die", message, 3)]
+    assert unit.events[-2:] == ["zit exit", ("die", message, 3)]
     cl.git.assert_not_called()
     cl.save_withdrawal.assert_not_called()
     cl.drop_squash_review.assert_not_called()
@@ -156,13 +156,13 @@ def test_success_records_archives_and_notifies_in_order(unit, capsys):
     assert cl.cmd_squash_withdraw(unit.team, unit.args) is None
     assert capsys.readouterr().out == "withdrew ID COMMIT; kept as refs/archive/squash/ID\n"
     assert unit.events == [
-        ("require", "squash-withdraw", unit.team), "queue enter",
+        ("require", "squash-withdraw", unit.team),
         ("zit enter", Path("/repo"), "zone/app", cl.try_exclusive), "withdraw enter",
         ("git", Path("/repo"), "update-ref", "refs/archive/squash/ID", "COMMIT", {"check": False}),
         "withdraw return",
         ("save", unit.team, {"change_id": "ID", "commit_id": "COMMIT", "zone": "app", "reason": "reason",
                              "time": "TIME", "ref": "refs/archive/squash/ID", "approved": None}),
-        ("drop", unit.team, "app", "COMMIT", "ID"), ("drop fixes", unit.team, "ID", "app"), "zit exit", "queue exit",
+        ("drop", unit.team, "app", "COMMIT", "ID"), ("drop fixes", unit.team, "ID", "app"), "zit exit",
         ("notify", "Kong", "NOTE", "ID (zone app) withdrawn at COMMIT: reason. Its review is closed; the zone's next squash is a new change"),
     ]
     cl.existing_zone_folder.assert_called_once_with(unit.team, "squash-withdraw", "app")
@@ -194,10 +194,10 @@ def test_withdraw_keep_git_failure_preserves_review_and_releases_locks(unit, cap
     unit.git_result.stderr = "  permission denied \n"
     run_refusal(unit, capsys, 1, "squash-withdraw app: could not keep COMMIT as refs/archive/squash/ID: permission denied; nothing is withdrawn: ID is still out and its review stands; withdraw again")
     assert unit.events == [
-        ("require", "squash-withdraw", unit.team), "queue enter",
+        ("require", "squash-withdraw", unit.team),
         ("zit enter", Path("/repo"), "zone/app", cl.try_exclusive), "withdraw enter",
         ("git", Path("/repo"), "update-ref", "refs/archive/squash/ID", "COMMIT", {"check": False}),
-        "zit exit", "queue exit",
+        "zit exit",
     ]
     cl.git.assert_called_once_with(Path("/repo"), "update-ref", "refs/archive/squash/ID", "COMMIT", check=False)
     cl.save_withdrawal.assert_not_called()

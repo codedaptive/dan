@@ -14,20 +14,17 @@ repository_seed = setup.repository_seed
 pytestmark = setup.pytestmark
 
 
-@pytest.mark.parametrize("case,validation_exit,rerun_exit,ids", [
-    ("receipts", 0, 0, ["stale", "disputed"]),
-    ("no-reruns", 0, None, []),
-    ("proven-not-json", 0, None, []),
-    ("no-checks", "no checks", None, []),
-    ("problem", 2, None, []),
-    ("validation-exit-2", 2, None, []),
-    ("validation-exit-4", 4, None, []),
-    ("rerun-exit-2", 0, 2, ["stale", "disputed"]),
-    ("rerun-exit-4", 0, 4, ["stale", "disputed"]),
-    ("remote", None, None, []),
-    ("non-ccjin", None, None, []),
+@pytest.mark.parametrize("case,integration_exit,validation_exit", [
+    ("receipts", 0, 0),
+    ("no-checks", "no checks", "no checks"),
+    ("problem", 2, 2),
+    ("validation-exit-2", 0, 2),
+    ("validation-exit-4", 0, 4),
+    ("integration-exit-2", 2, 0),
+    ("integration-exit-4", 4, 0),
+    ("non-ccjin", None, None),
 ])
-def test_validate_run_ccjin(sandbox, case, validation_exit, rerun_exit, ids):
+def test_validate_run_ccjin(sandbox, case, integration_exit, validation_exit):
     box = sandbox
     ccjin = case != "non-ccjin"
     if ccjin:
@@ -41,10 +38,8 @@ def test_validate_run_ccjin(sandbox, case, validation_exit, rerun_exit, ids):
         box.manifest.write_text(box.manifest.read_text().replace(
             'root_files = ["README.md"]', 'root_files = ["README.md", "jin.toml", "validation"]'))
     clone = box.root / "validate"
-    tier = ('[land.alphallm]\nhost = "unreachable.invalid"\n' if case == "remote"
-            else '[land.validate]\nlocal = true\n')
     with box.manifest.open("a") as manifest:
-        manifest.write(f'\n{tier}path = {json.dumps(str(clone))}\nsuite = "true"\ntoolchain = ["true"]\n')
+        manifest.write(f'\n[land.validate]\nlocal = true\npath = {json.dumps(str(clone))}\nsuite = "true"\ntoolchain = ["true"]\n')
     fake, log = ccjin_setup.configure_validation_fake(box, case)
     ssh = fake / "ssh"
     ssh.write_text("#!/bin/sh\nexit 1\n")
@@ -61,28 +56,21 @@ def test_validate_run_ccjin(sandbox, case, validation_exit, rerun_exit, ids):
     cl = setup.helpers.cl
     with patch.dict(os.environ, box.env, clear=True):
         held = cl.held_receipts(cl.Team(box.manifest))
-    if case == "remote":
-        assert row["result"] == "error"
-        assert "local" in row["detail"].lower() and "receipt" in row["detail"].lower()
-        assert not held and not calls
-        return
     if not ccjin:
         assert row["result"] == "pass" and "ccjin" not in row
         assert not calls and not held
         return
-    if case == "proven-not-json":
-        assert row["result"] == "error"
-        assert [call["args"] for call in calls if call["args"][0] == "run"] == [["run", "--level", "validation"]]
-        assert not held
-        return
-    assert row.get("ccjin") == {"validation": validation_exit, "rerun": ids, "rerun_exit": rerun_exit}
-    assert row["result"] == ("fail" if validation_exit in (2, 4) or rerun_exit in (2, 4) else "pass")
+    assert row.get("ccjin") == {"integration": integration_exit, "validation": validation_exit}
+    assert row["result"] == ("fail" if integration_exit in (2, 4) or validation_exit in (2, 4) else "pass")
     assert all(call["cwd"] == str(clone) and call["commit"] == commit for call in calls)
-    commands = [call["args"] for call in calls]
-    assert ["status", "--level", "validation", "--json"] in commands
-    assert ["proven", commit, "--json"] in commands
-    runs = [args for args in commands if args[0] == "run"]
-    assert runs == ([] if validation_exit == "no checks" else [["run", "--level", "validation"]]) + ([['run', *ids]] if ids else [])
+    assert [(call["args"], call["group"]) for call in calls if call["args"][0] == "status"] == [
+        (["status", "--level", "integration", "--json"], "integration"),
+        (["status", "--level", "validation", "--json"], "validation")]
+    runs = [call for call in calls if call["args"][0] == "run"]
+    assert [(call["args"], call["group"]) for call in runs] == ([] if case == "no-checks" else [
+        (["run", "--level", "integration"], "integration"), (["run", "--level", "validation"], "validation")])
+    assert {check for call in runs for check in call["started"]} == (
+        set() if case in ("no-checks", "problem") else {"integration-fresh", "validation-fresh"})
     if case == "receipts":
         assert held == {"validation/jin/new.json": b"new\n", "validation/jin/keep.json": b"after\n", "validation/jin/old.json": None}
 

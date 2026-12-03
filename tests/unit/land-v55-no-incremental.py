@@ -36,8 +36,9 @@ OUTPUTS = [
 
 # A path's own environment and files, set up before its run is watched.
 SETUP = {
-    "g4-ccjin": lambda tmp_path, monkeypatch, **_: ((tmp_path / "ccjin").touch(mode=0o755),
-                                                    monkeypatch.setenv("PATH", str(tmp_path))),
+    "g4-ccjin": lambda tmp_path, monkeypatch, repo, **_: ((tmp_path / "ccjin").touch(mode=0o755),
+        (repo / "pkg/jin.toml").write_text('[[check]]\nid = "pkg-zone"\nlevel = "zone"\n'),
+        monkeypatch.setenv("PATH", str(tmp_path))),
     "validate": lambda monkeypatch, repo, **_: ((repo / "tests/validation").mkdir(parents=True),
                                                 (repo / "tests/validation/drive.py").touch(), monkeypatch.chdir(repo)),
     "cut-stamp": lambda tmp_path, **_: (tmp_path / "config").touch(),
@@ -141,7 +142,7 @@ def test_landing_subprocess_incremental(tmp_path, monkeypatch, path):
         RUN[path](tmp_path=tmp_path, monkeypatch=monkeypatch, team=team, repo=repo)
     values = [_seen(cmd, kwargs) for cmd, kwargs in calls if SELECT[path](cmd)]
     assert values and all(value == "0" for value in values)
-    assert path != "g4-ccjin" or len(values) == 2
+    assert path != "g4-ccjin" or len(values) == 1
     assert team.m["env"]["CARGO_INCREMENTAL"] == "1"
     assert dict(os.environ) == before
 

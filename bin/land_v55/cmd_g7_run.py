@@ -9,10 +9,10 @@ PASSED, FAILED = 0, 3
 def cmd_g7_run(team: Team, a: object) -> None:
     """Run the waiting landing's G7 steps (its record's "g7" list of {"step", "command"}) concurrently through
     step_results in team.root / INTEGRATION_FOLDER, with the integration group's team_env, and print each step as it
-    ends: a "PASS" step's step_lines; any other step's outcome line, then every line of its output prefixed "  | ",
-    since a check step's error <path>:<line> findings, which land-verdict fail --failure needs, can sit before the
-    last 30 lines step_lines prints. Each command is run as recorded: it already exports GROUP=integration in its own subshell,
-    and its make zone-test-one submits to the build queue.
+    ends: a passed or skipped step's step_lines; a failed step's (step_failed) outcome line, then every line of its
+    output prefixed "  | ", since a check step's error <path>:<line> findings, which land-verdict fail --failure
+    needs, can sit before the last 30 lines step_lines prints. Each command is run as recorded: it already exports
+    GROUP=integration in its own subshell, and its make zone-test-one submits to the build queue.
 
     On a team that runs ccjin now (runs_ccjin), the steps are worked out again before they run (g7_steps) and saved
     in the record, with its "g7_no_checks" when the landing reaches paths, so a landing that waited across the team's
@@ -22,11 +22,11 @@ def cmd_g7_run(team: Team, a: object) -> None:
     any other team runs the saved steps.
 
     No landing record: die "g7-run: no landing waits for a verdict". No steps: print "g7-run: no G7 steps wait" and
-    exit 0. Otherwise, once the steps end, the names of those whose outcome is not "PASS" are saved on the waiting
-    record as "g7_failed" (_record_failed, under the lock), the last line is "g7-run: <p> of <n> steps passed", and
-    the exit is 0 when every step passed, 3 otherwise. The steps run with no landing lock held: they run for tens of
-    minutes, and the verdict takes the lock itself. The folder is never made here (integration_folder would make it,
-    under the lock): the landing that waits made it."""
+    exit 0. Otherwise, once the steps end, the names of the failed steps are saved on the waiting record as
+    "g7_failed" (_record_failed, under the lock), the last line is "g7-run: <p> of <n> steps passed" (p counts PASS
+    steps only: a skipped step proves nothing), and the exit is 3 when a step failed, 0 otherwise. The steps run with
+    no landing lock held: they run for tens of minutes, and the verdict takes the lock itself. The folder is never
+    made here (integration_folder would make it, under the lock): the landing that waits made it."""
     host.require_v55("g7-run", team)
     rec = _landing(team)
     steps = [(s["step"], s["command"]) for s in rec.get("g7", [])]
@@ -35,9 +35,10 @@ def cmd_g7_run(team: Team, a: object) -> None:
         host.sys.exit(PASSED)
     results = host.step_results(team.root / host.INTEGRATION_FOLDER, steps, host.team_env(team, "integration"),
                                 concurrent=True, on_result=_print_result, keep_text=True)
-    failed = [name for (name, _), r in zip(steps, results) if r["outcome"] != "PASS"]
+    failed = [name for (name, _), r in zip(steps, results) if host.step_failed(r["outcome"])]
     _record_failed(team, rec, failed)
-    print(f"g7-run: {len(results) - len(failed)} of {len(results)} steps passed", flush=True)
+    passed = sum(r["outcome"] == "PASS" for r in results)
+    print(f"g7-run: {passed} of {len(results)} steps passed", flush=True)
     host.sys.exit(FAILED if failed else PASSED)
 
 
@@ -55,7 +56,7 @@ def _landing(team: Team) -> dict:
 
 
 def _record_failed(team: Team, ran: dict, failed: list[str]) -> None:
-    """Save the names of the steps that did not pass as the waiting record's "g7_failed" ([] when all passed), which
+    """Save the names of the failed steps as the waiting record's "g7_failed" ([] when none failed), which
     land-verdict reads (fail_batch on a fail, _check_rerun on a pass); re-read under the landing lock, as the steps ran
     without it. No landing waits any more, or another one (a different "time") waits in its place: nothing is saved."""
     path = team.dir / host.LANDING_FILE
@@ -77,10 +78,10 @@ def _read(team: Team) -> dict:
 
 
 def _print_result(result: dict) -> None:
-    """Print one finished step's lines at once, so a long run shows each step as it ends: a step that did not
-    pass with its whole output (result["text"], kept by keep_text), not step_lines' last 30 lines."""
+    """Print one finished step's lines at once, so a long run shows each step as it ends: a failed step with its
+    whole output (result["text"], kept by keep_text), not step_lines' last 30 lines."""
     lines = host.step_lines(result)
-    if result["outcome"] != "PASS":
+    if host.step_failed(result["outcome"]):
         lines = lines[:1] + [f"  | {line}" for line in result["text"].splitlines()]
     for line in lines:
         print(line, flush=True)
