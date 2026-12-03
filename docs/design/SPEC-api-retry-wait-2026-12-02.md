@@ -34,7 +34,8 @@ session whose turn ended on an API error.
    may read only the panes of sessions whose transcript ends on an `api-request` with nothing after it: a session in
    the wait is always in that state.
 3. **An episode.** An episode begins when the loop first sees the line. It ends when a read shows the line gone, or
-   the session absent.
+   the session absent. Once the loop has sent its Esc in the episode (§2.2), the line gone no longer ends it: it ends
+   when the loop types the resume line, or the session is absent (§2.3).
    - A loop that starts and finds the line already there begins the episode at that sighting.
    - The countdown in the line changes as it runs, and that does not begin a new episode.
 4. **Status.** For the whole episode, `codeteam2 status` shows the session's note `API ERROR: <the line>`, and the
@@ -62,8 +63,13 @@ session whose turn ended on an API error.
      stands after it.
    - It never sends a second Esc in any other case, because two Escs at an idle prompt open the rewind menu.
 3. **Confirming the interrupt.** The interrupt has taken when a read shows the line gone and herdr no longer shows
-   the session `working`. Only then does the loop type the resume line (point 4). If it cannot see that, it types
-   nothing and tries again after another 5 minutes, for as long as the line stands.
+   the session `working`. Only then does the loop type the resume line (point 4).
+   - While the line still stands, the interrupt has not taken. The loop types nothing and sends the keys again after
+     another 5 minutes.
+   - A read that shows the line gone while herdr still shows the session `working` does not confirm it either. The
+     loop types nothing and sends no more keys, since the session may be at work, and reads again at each pass. The
+     episode stays open until the loop types the resume line or the session is absent (Orc-Codeteam-jj #24031, from
+     loop #24028: ending the episode there left a session idle with no resume line when the interrupt took late).
 4. **The resume line.** The loop types this one line: "codeteam: Claude Code was waiting out an API retry since
    <HH:MM> (<the line>); the API answers again, so codeteam interrupted the wait. Continue the work in progress where
    it stopped."
@@ -173,6 +179,10 @@ session whose turn ended on an API error.
    - The patrol's `DEAD LEAD` line names only a lead that point 4 finds dead. A lead in another state gets a line
      naming that state and since when instead: `BLOCKED LEAD` with what it waits on, or a lead in the retry wait or
      quiet, named as such.
+   - A lead the patrol holds a row for, whose helper it finds among none of its coordinator's helpers as the
+     coordinator runs now, gets a `LEAD NOT FOUND` line naming the row. A coordinator cleared since it started the
+     lead runs under a new session id, and the patrol searches no earlier one (Orc-Codeteam-jj #24031, from loop
+     #24028). The line never calls the lead dead: the patrol holds no record of its end (point 4).
    - `watch-agent` exits 3 only for a helper that point 4 finds dead. For a helper in any other state it goes on
      waiting. Its exit 4 line names the state, what the helper waits on, and since when.
 
@@ -191,8 +201,10 @@ Loop's tests show:
 - that the loop then sends Esc;
 - that it sends a second Esc only when the box showed `-- INSERT --` before the first and the line still stands,
   and never a second Esc otherwise;
-- that the resume line is typed only once the interrupt is confirmed, and that an interrupt that is not confirmed is
-  tried again after another 5 minutes, with nothing typed;
+- that the resume line is typed only once the interrupt is confirmed, and that while the line still stands the
+  interrupt is tried again after another 5 minutes, with nothing typed;
+- that a read showing the line gone while herdr still shows the session `working` keeps the episode open, with no
+  key sent and nothing typed, until a later read confirms the interrupt or the session is absent;
 - that a session that fails the identity check gets no Esc and keeps its status note;
 - that the orchestrator gets one NOTE per episode, and none about itself;
 - that a turn the loop interrupted is not reported as a turn that ended on an API error;
@@ -204,7 +216,8 @@ Loop's tests show:
   and the orchestrator gets one NOTE that the resume did not take;
 - that a helper whose transcript ends on an `api-request` more than 15 minutes old is named in one NOTE to its
   session when a turn of the same family has finished since, together with the session's own helper it runs under;
-- that a helper transcript last written before the session's current start is not named;
+- that a helper transcript last written before the session's current start is not named hung, and is named dead
+  (point 4);
 - that a helper is named once;
 - that a helper whose transcript ends on a tool call with no result, or on a turn it ended while a helper or a
   background command it started still runs, is named blocked with what it waits on, and is never named dead however
@@ -218,6 +231,8 @@ Loop's tests show:
 - that a helper that has handed back, whether by `SubagentHandback` or by a last answer, is never named dead;
 - that the patrol's `DEAD LEAD` line names only a dead lead, and that a blocked lead gets `BLOCKED LEAD` with what it
   waits on;
+- that a lead whose row the patrol holds, and whose helper its coordinator's current session does not hold, gets
+  `LEAD NOT FOUND` naming the row, with no search of earlier session ids, and is never named dead;
 - that each action is in the loop's log.
 
 `watch-agent`'s tests show that it exits 3 only for a dead helper. A helper blocked, in the retry wait, or quiet gives

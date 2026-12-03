@@ -248,12 +248,22 @@ only by whole runs.
 - **What runs:** `ccjin run --level integration` and `ccjin run --level validation`: every check at those two levels,
   the RITs and the drive, as v5.5 §10 step 3 gives them (rule 11: validation runs "all the RITs again as a safety
   net"). A receipt answers each check that is unchanged. The rest run, whether fresh, stale, failed or disputed.
+  - **The environment.** Each run carries the team's environment for its own group, the tier's `remote_env` on top, as
+    section 1's level table pairs groups with levels. The integration run carries the integration group's
+    (`CODETEAM_TEST_GROUP=integration`), and the validation run carries the validation group's
+    (`CODETEAM_TEST_GROUP=validation`).
   - **No check at any other level.** Unit and zone checks are G1's and G4's: "A zone's own tests (its ZUTs and ZITs)
     are not run again here" (v5.5 §10 step 3). A unit or zone check that a merge leaves unproven is run by its own
     gate. For a zone check, that is the zone's G4 after its move onto the new origin (v5.5 §6 step 5).
   - **A level no gate here runs**, such as tessera's `harness`, is never run at G9 either. Its own runner runs it,
     with its own environment (creator #23909 (b), from tessera #23901: each validation run started parity's four
     harness checks, which had no receipt yet, without their `PARITY_*` environment, and they failed).
+  - **A remote validation tier** (`[land.alphallm]`). G9 reads ccjin's receipts off the clone's disk, so they come
+    back only from a validation tier on this machine. Until G9 can bring receipts back from a remote host, a ccjin
+    team whose validation tier is remote runs the tier's own suite there at G9, as a team without ccjin does, and
+    holds no receipts from it. A publish with no check after it costs more than a check that leaves no receipts
+    (creator #24040: from 18:40 on 12-02, moot published with no G9, after its validation runner restarted on code that
+    refused a remote tier; until 18:11 the old runner had run the suite on alphaLLM).
 - **Receipts written in:** the host's clone.
 - **How they reach the published commit:** `codeteam-land` brings back the host's whole change under
   `validation/jin/` against the commit it tested, as a receipts file set (below): new receipts, test-name lists,
