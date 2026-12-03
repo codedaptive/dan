@@ -1,6 +1,6 @@
 """Runtime.tick: one observation of the team and the actions it calls for.
 
-Over 150 lines: tick is one function of 242 lines, and cutting it would move logic, so it
+Over 150 lines: tick is one function of 271 lines, and cutting it would move logic, so it
 stays whole in this file."""
 import copy
 import datetime as dt
@@ -11,6 +11,7 @@ from .. import scheduler as _pkg
 from ..check_agents import check_agents
 from ..herdr import HerdrError
 from ..start_or_hold import start_or_hold
+from ..store import RUNTIME
 from ..turn_since_start import TURN_STATUSES, turn_since_start
 from .capture_identity import capture_identity
 from .clean_idle_lane import clean_idle_lane
@@ -20,6 +21,7 @@ from .last_turn_end import last_turn_end
 from .pending_request import pending_request
 from .plan import plan
 from .prompt_names import prompt_names
+from .refresh_in_progress import refresh_in_progress
 from .restart_marked import restart_marked
 from .transcript_scan import _transcript_scan
 
@@ -195,11 +197,40 @@ def tick(self):
                     getattr(self, act)(s, st, here)
             except (HerdrError, OSError) as e:  # a file gone or unwritable is logged like herdr's error
                 self.log(f"{act} {s.display}: {e}")
+    # Compact mode's refresh at the hook's 70% point goes in before mail (SPEC-v2-idle-2026-11-28 §5.2), after the
+    # screen pass above has brought view and draft up to date. Its commands join this tick's pending, so the filter
+    # below holds the session's mail behind them and plan delivers the first one now rather than ending or swapping
+    # the session.
+    if getattr(self.team, "idle_mode", "compact") != "clear" and not (
+            (self.team.dir / "down").exists() or getattr(self.team, "halted", lambda: False)()):
+        try:
+            for k in self.refresh_at_point(status, st, now, held, sessions):
+                known = {i[0] for i in pending.get(k, [])}
+                pending.setdefault(k, []).extend(
+                    (m["id"], dt.datetime.fromisoformat(m["ts"]).timestamp(), m["kind"], m["ride"])
+                    for m in self.store.pending(k) if m["kind"] == RUNTIME and m["id"] not in known)
+        except Exception as e:          # a refresh is an economy: it never stops the loop
+            self.log(f"refresh_at_point: {type(e).__name__}: {e}")
+    # While a refresh of the loop's is in progress, only its runtime commands are delivered, one per turn and only to
+    # a session herdr shows ready (never between turns): the mail waits until the last command's turn has ended
+    # (waiting_n still counts it). Once over, the record of its commands goes.
+    refreshing = set()
+    for k in [k for k in pending if st.get(k, {}).get("refresh_mids")]:
+        if not refresh_in_progress(self, st[k]):
+            st[k].pop("refresh_mids")
+            continue
+        refreshing.add(k)
+        commands = [i for i in pending[k] if i[2] == RUNTIME]
+        if commands:
+            pending[k] = commands
+        else:
+            del pending[k]
     between = set()
     if getattr(self.team, "cfg", {}).get("deliver_between_turns", True):
         for k in sessions:
             rec = st.get(k, {})
-            if status.get(k) == "working" and k not in held and (pending.get(k) or rec.get("awaiting_turn")):
+            if status.get(k) == "working" and k not in held and k not in refreshing \
+                    and (pending.get(k) or rec.get("awaiting_turn")):
                 if self.between_turns(k, rec, now):
                     between.add(k)
     # A ready session still awaiting its turn may have run a slash command, which starts none: its transcript

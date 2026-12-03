@@ -113,7 +113,7 @@ def plan(sessions, status, pending, st, now, cap, swap_idle_min, blocked_alert_m
 
     # Deliveries: one prompt per turn carrying everything queued (see bundle; held mail is not in pending
     # until the loop releases it, and a session with an open no-turn episode has none in pending either: see
-    # tick, DECISIONS 106), only to a ready
+    # tick, DECISIONS 106; nor has one whose mail waits behind a loop refresh in progress: see tick), only to a ready
     # session, and not before its first turn (its startup prompt) has run: herdr can show a fresh
     # session idle for a moment before that turn starts, and a prompt typed then is lost (seen in
     # the smoke run, 2026-10-24).

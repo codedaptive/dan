@@ -6,10 +6,11 @@ import datetime as dt
 import importlib
 import json
 import os
+from types import SimpleNamespace
 
 import pytest
 
-from codeteam2 import scheduler
+from codeteam2 import cli, scheduler
 from codeteam2.scheduler import Runtime
 from codeteam2.store import RUNTIME, Store
 from codeteam2.team import Team
@@ -236,17 +237,46 @@ def test_idle_clear(scenario, monkeypatch, kind, ctx, guard, expected):
     assert store.get(mid)["state"] == "queued"
 
 
-@pytest.mark.parametrize("clear_record", [
-    pytest.param(True, id="follows-clear-transcript"),
-    pytest.param(False, id="ignores-other-session"),
+def test_clear_refresh_allows_mail_and_compact_now(scenario, monkeypatch):
+    team, rt, herdr, store, _, path = scenario
+    moot = importlib.import_module("codeteam2.moot_guard.moot_call")
+    monkeypatch.setattr(moot, "moot_call", lambda *args, **kwargs: {"data": {"state": "mounted"}})
+    store_mark = importlib.import_module("codeteam2.store.store_mark")
+    monkeypatch.setattr(store_mark, "now", lambda: stamp(NOW))
+    write_transcript(path, 50_000)
+    herdr.births["a"] = NOW - 3600
+    owned(herdr, team.state, "a")
+    sessions = {s.key: s for s in team.sessions()}
+    assert rt.idle_clear({"a": "idle", "other": "working"}, {}, team.state, NOW, set(), sessions) == ["a"]
+    clear_rows = store.pending("a", held=True)
+    assert [r["body"] for r in clear_rows] == ["/refocus", "/start-clean seat/fake/a/handoff"]
+    mail = store.add("general", "Orc", "NOTE", "Coord-a", "a", "waiting mail")
+    cli.cmd_compact_now(team, rt, SimpleNamespace(name="a"))
+    compact = [r["body"] for r in store.pending("a", held=True) if r["kind"] == RUNTIME][2:]
+    for row in clear_rows:
+        store.mark(row["id"], "delivered")
+    rt.tick()
+    assert (store.get(mail)["state"], compact) == ("delivered", [
+        COMPACT[2], "Compaction done. Do steps 1-3 of .claude/commands/recover-from-compact.md (find your handoff, "
+        "walk back if needed, check the repo), then carry on with the work in progress."])
+
+
+@pytest.mark.parametrize("clear_record,history,expected_history", [
+    pytest.param(True, None, None, id="follows-clear-transcript"),
+    pytest.param(False, None, None, id="ignores-other-session"),
+    pytest.param(True, [{"sid": "earlier", "ended_at": 100.0}],
+                 [{"sid": "earlier", "ended_at": 100.0}, {"sid": "a", "ended_at": 1_800_000_060.0}],
+                 id="records-replaced-sid"),
 ])
-def test_clear_follows_new_transcript(scenario, clear_record):
+def test_clear_follows_new_transcript(scenario, clear_record, history, expected_history):
     team, rt, herdr, store, _, old = scenario
     session = team.session("a")
     session.kind = "staff"
     old.write_text(json.dumps({"type": "system", "timestamp": stamp(NOW - 60)}) + "\n")
     os.utime(old, (NOW - 60, NOW - 60))
     rec = team.state["a"]
+    if history is not None:
+        rec["earlier_sids"] = history
     herdr.births["a"] = NOW - 3600
     owned(herdr, team.state, "a")           # the process in its pane is the one its start recorded
     mid = store.add("runtime", "codeteam", RUNTIME, session.display, session.key, "/clear")
@@ -262,5 +292,7 @@ def test_clear_follows_new_transcript(scenario, clear_record):
     os.utime(new, (NOW + 61, NOW + 61))
     assert rt.transcript(rec) == str(new if clear_record else old)
     assert rec["sid"] == ("new-session" if clear_record else "a")
+    if expected_history is not None:
+        assert rec.get("earlier_sids") == expected_history
     rt.prompt_ran(rec)
     assert rec["awaiting_turn"] is (not clear_record)

@@ -5,6 +5,8 @@ import os
 import sys
 import unittest
 
+import pytest
+
 from pathlib import Path
 from unittest.mock import patch
 
@@ -29,7 +31,7 @@ class LaneLinesTests(unittest.TestCase):
                 patch.object(v1, "PATROL_DEAD_MIN", 45):
             out = lane_lines(T, "alpha", {"r": 1}, status, {"alpha": {"state_since": since}}, pending or {}, NOW, 20,
                              **({"wake_mail": wake_mail} if wake_mail is not None else {}))
-        lw.assert_called_once_with(T, "alpha", {"r": 1}, NOW)
+        lw.assert_called_once_with(T, "alpha", {"r": 1}, NOW, "")
         return out
 
     def test_absent_with_waiting_wake_mail(self):
@@ -88,6 +90,19 @@ class LaneLinesTests(unittest.TestCase):
                           'them (a row that waits on purpose: stage it "waits for <what>"; a running lead\'s row '
                           'names its tree)',
                           "alpha: ASLEEP WITH WORK, 1 queued and no mail to wake it"])
+
+
+@pytest.mark.parametrize("st, session", [
+    pytest.param({"alpha": {"state_since": NOW - 1800, "transcript": "/p/s.jsonl"}}, "/p/s.jsonl", id="transcript"),
+    pytest.param({"alpha": {"state_since": NOW - 1800}}, "", id="no-transcript-key"),
+    pytest.param({"alpha": {"transcript": ""}}, "", id="empty-transcript"),
+    pytest.param({"alpha": {"transcript": None}}, "", id="none-transcript"),
+    pytest.param({}, "", id="no-lane-record"),
+])
+def test_lane_work_receives_lane_session(st, session):
+    with patch.object(v1, "lane_work", return_value=([], [], [], 0, [])) as lw:
+        lane_lines(T, "alpha", {"r": 1}, {"alpha": "working"}, st, {}, NOW, 20)
+    lw.assert_called_once_with(T, "alpha", {"r": 1}, NOW, session)
 
 
 # The lead states found in a transcript, with IDLE WITH WORK and SERIAL, are proven in

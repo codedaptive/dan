@@ -102,3 +102,33 @@ def test_lane_lines(tmp_path, monkeypatch, quiet_judge_transcript, shape, state,
     monkeypatch.setattr(v1, "PATROL_DEAD_MIN", 60)
     assert lane_lines(object(), "alpha", {}, {"alpha": status}, {"alpha": rec}, {}, NOW, 20,
                       records=records) == expected
+
+
+def test_no_transcript_reads_no_registry(tmp_path, monkeypatch):
+    tree = tmp_path / "repair"
+    tree.mkdir()
+    (tmp_path / ".ledger.md").write_text(
+        "repair · building · agent-lead42\nq1 · queued · -\nq2 · queued · -\n")
+    registry_calls = []
+
+    def registry_file(*args):
+        registry_calls.append(("registry_file", args))
+        return tmp_path / "registry.json"
+
+    def load_json(*args):
+        registry_calls.append(("load_json", args))
+        return {}
+
+    monkeypatch.setattr(v1, "lane_ledger_dir", lambda *_: tmp_path)
+    monkeypatch.setattr(v1, "registry_file", registry_file)
+    monkeypatch.setattr(v1, "load_json", load_json)
+    monkeypatch.setattr(v1, "awaited", lambda *_: set())
+    monkeypatch.setattr(v1, "landing", lambda *_: False)
+    monkeypatch.setattr(v1, "_lead_paths", lambda _t, _n, ids: [tree] if ids else [])
+    actual = lane_lines(object(), "alpha", {}, {"alpha": "working"}, {"alpha": {}}, {}, NOW, 20)
+
+    assert registry_calls == []
+    assert actual == [
+        "alpha: LEAD NOT FOUND on repair: no helper of the lane's current session names its folder",
+        "alpha: SERIAL, 1 lead running and 2 queued (q1, q2)",
+    ]

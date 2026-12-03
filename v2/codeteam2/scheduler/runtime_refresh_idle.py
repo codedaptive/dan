@@ -46,6 +46,6 @@ def refresh_idle(self, status, pending, st, now, held, sessions):
         if rec.get("refreshed_at") and not (prompt and prompt > rec["refreshed_at"]):
             continue
         if queue_refresh(self, s, st, cmds, now, ctx,
-                         f"idle {(now - last) / 60:.0f} min at {ctx // 1000}k tokens; refresh queued"):
+                         f"idle {(now - last) / 60:.0f} min at {ctx // 1000}k tokens; refresh queued", track=True):
             queued.append(k)
     return queued
