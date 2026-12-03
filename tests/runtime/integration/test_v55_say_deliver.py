@@ -19,6 +19,7 @@ def say_team(runtime_codeteam, monkeypatch, tmp_path):
         f'worktree_root = {json.dumps(str(tmp_path / "example"))}\n'
         'links = ["other"]\n'
         '[[lanes]]\nname = "procio"\n'
+        '[[lanes]]\nname = "cli"\n'
         '[[assistants]]\nname = "Kong"\ntier = "exchange"\n'
         '[[assistants]]\nname = "Designer"\ntier = "design"\n'
     )
@@ -31,7 +32,7 @@ def say_team(runtime_codeteam, monkeypatch, tmp_path):
     team = runtime_codeteam.Team(manifest)
     peer = runtime_codeteam.Team(peer_manifest)
     team.team_file.parent.mkdir(parents=True)
-    team.team_file.write_text(json.dumps({"lanes": {"procio": {}}}))
+    team.team_file.write_text(json.dumps({"lanes": {"procio": {}, "cli": {}}}))
     return team, peer
 
 
@@ -39,6 +40,7 @@ def say_team(runtime_codeteam, monkeypatch, tmp_path):
     "channel,sender,to,expected",
     [
         pytest.param("lane", "Designer", "Kong", {"Kong", "procio", "orc"}, id="lane-named-assistant"),
+        pytest.param("lane", "Designer", "coord-cli", {"cli", "procio", "orc"}, id="lane-coordinator-other-lane"),
         pytest.param("lane", "Coord-procio", "Kong", {"Kong", "orc"}, id="lane-sender-excluded"),
         pytest.param("assistant", "Coord-procio", "Kong", {"Kong", "Designer", "orc"}, id="assistant-named-assistant"),
         pytest.param("general", "Designer", "kong", {"orc", "Kong"}, id="general-assistant-lowercase"),
@@ -59,7 +61,7 @@ def test_post_delivers_to_sessions(runtime_codeteam, say_team, tmp_path, channel
         "general": team.general,
         "link": team.link_channel("other"),
     }
-    inboxes = {name: team.inbox(name) for name in ("orc", "procio", "Kong", "Designer")}
+    inboxes = {name: team.inbox(name) for name in ("orc", "procio", "cli", "Kong", "Designer")}
     inboxes["other-orc"] = peer.inbox("orc")
 
     runtime_codeteam.post(team, channels[channel], sender, "READY", to, "message")
