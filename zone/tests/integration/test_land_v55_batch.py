@@ -4,6 +4,7 @@ import importlib
 import importlib.util
 import json
 import os
+import shlex
 from pathlib import Path
 from unittest.mock import Mock
 
@@ -98,8 +99,9 @@ def batch(request, monkeypatch, tmp_path_factory):
         yield cl, bind(monkeypatch, cl, manifest, box), box, manifest, changes
 
 
-@pytest.mark.parametrize("option", [(), ("--all",)], ids=["implicit", "all"])
-def test_batch_failure_publishes_only_unaffected_members(batch, capsys, option):
+@pytest.mark.parametrize("option,check_again", [((), False), (("--all",), False), ((), True)],
+                         ids=["implicit", "all", "failed-check-rechecked"])
+def test_batch_failure_publishes_only_unaffected_members(batch, capsys, option, check_again):
     cl, team, box, manifest, changes = batch
     ids = [change.change_id for change in changes]
     capsys.readouterr()
@@ -124,6 +126,15 @@ def test_batch_failure_publishes_only_unaffected_members(batch, capsys, option):
     assert sum(line.startswith("G7: run these commands in ") for line in output.splitlines()) == 1
     assert box.commit_id("integration") == record["position"]
     old_positions = [member["position"] for member in record["batch"]]
+    old_base = box.commit_id("main")
+    old_zones = [box.commit_id(f"zone/{zone}") for zone in ("app", "web", "api")]
+    if check_again:
+        marker = shlex.quote(str(team.dir / "compile-web-ran"))
+        compile_command = f"test -f {marker} || {{ touch {marker}; exit 1; }}"
+        record["g7"] = [{"step": "compile web", "command": compile_command},
+                        {"step": "tests web", "command": "false"}]
+        (team.dir / cl.LANDING_FILE).write_text(json.dumps(record))
+        assert invoke(cl, manifest, "g7-run") == 3
     team.notify.reset_mock()
     capsys.readouterr()
 
@@ -133,8 +144,21 @@ def test_batch_failure_publishes_only_unaffected_members(batch, capsys, option):
     assert len(requests) == 1
     assert requests[0][0] == "Coord-web"
     assert ids[1] in requests[0][2] and "web/value.py:1 boom" in requests[0][2]
-    assert not any(line.startswith("G7:") for line in output.splitlines())
-    assert not any(line.startswith("batch:") for line in output.splitlines())
+    if check_again:
+        waiting = json.loads((team.dir / cl.LANDING_FILE).read_text())
+        assert [member["change_id"] for member in waiting["batch"]] == [ids[0], ids[2]]
+        assert waiting["g7"] == [{"step": "compile web", "command": compile_command}]
+        assert waiting["g7_check_again"] is True
+        assert "--- G7 step 1 of 1: compile web ---" in output
+        assert box.commit_id("main") == old_base
+        assert [box.commit_id(f"zone/{zone}") for zone in ("app", "web", "api")] == old_zones
+        assert not (team.dir / "v55-published.jsonl").exists()
+        assert invoke(cl, manifest, "g7-run") == 0
+        assert json.loads((team.dir / cl.LANDING_FILE).read_text())["g7_failed"] == []
+        assert invoke(cl, manifest, "land-verdict", "pass") == 0
+    else:
+        assert not any(line.startswith("G7:") for line in output.splitlines())
+        assert not any(line.startswith("batch:") for line in output.splitlines())
     rows = [json.loads(line) for line in (team.dir / "v55-published.jsonl").read_text().splitlines()]
     assert [row["change_id"] for row in rows] == [ids[0], ids[2]]
     target = box.commit_id("main")

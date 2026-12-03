@@ -35,7 +35,7 @@ FILES = (
     # ccjin levels, G7 receipts, the held receipts and the set's G4 record
     "ccjin_run_args", "ccjin_has_checks", "ccjin_g7_steps", "commit_receipts", "commit_g7_receipts", "held_receipts_file", "held_receipts", "hold_receipts", "drop_taken_receipts", "record_set_g4",
     # landing sets (§17)
-    "zone_set", "set_published", "end_set", "set_member_keys", "restamp_set_member", "cmd_set", "set_join", "partner_folder_tip", "partner_bound",
+    "zone_set", "set_published", "end_set", "set_member_keys", "restamp_set_member", "release_set_folders", "cmd_set", "set_join", "partner_folder_tip", "partner_bound",
     "cmd_squash", "with_doc_levels", "member_descriptions", "squash_paths", "folders_on_work", "rework_moving_folders", "lead_running", "partner_folders_home", "commit_trees", "cmd_squash_withdraw", "jj_withdraw", "waiting_landing", "save_withdrawal", "drop_squash_review",
     "approved_commit", "save_approval", "drop_approval", "mark_approval_published", "cmd_show", "cmd_fix_folder", "cmd_approve", "rerecord_approval", "cmd_send_back",
     "sent_back_commit", "sent_back_record", "sent_back_records", "sent_back_open", "cmd_sent_back_drop", "cmd_would_merge",
@@ -48,10 +48,10 @@ FILES = (
     "check_slot_command", "check_slot_steps", "g7_check_step", "cmd_g7_check", "g7_commands", "g7_steps", "g7_owner_zones", "record_row", "g7_slow_tests",
     "landing_members", "squash_holds", "unknown_revision", "hold_squash", "release_squash", "hold_stamp", "held_squash_rows", "batch_queue", "member_set", "land_batch", "wait_for_verdict",
     "cmd_land_verdict", "cmd_g7_run",
-    "unapproved_members", "reland_rest", "reset_batch", "fail_batch", "failing_members", "unowned_failure", "g7_fix_forward", "placed_failures",
+    "unapproved_members", "reland_rest", "reset_batch", "fail_batch", "failing_members", "unowned_failure", "g7_fix_forward", "placed_failures", "missing_name", "removed_name_members",
     "function_ranges", "failing_test_callees", "squash_hunks", "publish_batch",
-    "reset_landing", "fail_landing", "publish_landing", "squash_wos", "published_row", "move_zones_onto", "folderless_failures", "report_moved_zone",
-    "keep_moved_approval", "retry_zone_moves", "moves_record", "unmoved_published", "closed_folders",
+    "reset_landing", "fail_landing", "publish_landing", "squash_wos", "published_row", "move_zones_onto", "move_published_zones", "moves_after_lock",
+    "folderless_failures", "file_lock", "save_moves_record", "approvals_lock", "rerecord_if_approved", "report_moved_zone", "keep_moved_approval", "retry_gates_open", "retry_zone_moves", "moves_record", "unmoved_published", "closed_folders",
     "v55_zones", "zone_for_squash", "zone_coordinator", "v54_orc_refusal",
     # review after publish (§9 step 6)
     "published_change", "record_fixes", "close_fixes", "drop_fixes", "ask_review", "route_finding", "rekind_finding", "change_finding", "change_reviewed",

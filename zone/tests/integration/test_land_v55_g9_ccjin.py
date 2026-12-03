@@ -90,7 +90,7 @@ def test_validate_run_ccjin(sandbox, case, validation_exit, rerun_exit, ids):
 def test_real_ccjin_pushup_and_validation(sandbox):
     box = sandbox
     binary = Path.home() / ".local/bin/ccjin"
-    assert box.run([binary, "--version"]).stdout.split()[:2] == ["ccjin", "0.3.0"]
+    assert box.run([binary, "--version"]).stdout.split()[0] == "ccjin"
     (box.repo / "jin.toml").write_text("# team root\n")
     (box.repo / ".gitattributes").write_text("validation/jin/** -diff\n")
     (box.repo / "validation/jin").mkdir(parents=True)

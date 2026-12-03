@@ -4,11 +4,14 @@
 import codeteam_runner_jobs
 
 
-def request_runner_restarts(team: Team, tip: str) -> None:
+def request_runner_restarts(team: Team, tip: str, manifests: set[Path] | None = None) -> None:
     """Ask every runner whose launchd program is team.repo's codeteam-land to restart at tip, wherever its manifest
-    lives (codeteam_runner_jobs, D544); each restarts itself between jobs (runner_restart)."""
+    lives (codeteam_runner_jobs, D544), or with manifests only those whose manifest resolves to one of them; each
+    restarts itself between jobs (runner_restart)."""
     request = {"requested": now(), "requested_ts": time.time(), "tip": tip}
     for manifest, command in codeteam_runner_jobs.runner_jobs(team.repo, plist_path(team).parent):
+        if manifests is not None and manifest.resolve() not in manifests:
+            continue
         target = manifest_team(team, manifest, tip)
         if target is None:
             continue

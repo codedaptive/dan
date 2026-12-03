@@ -25,6 +25,12 @@ merge_parents' first entry is the newest commit in the folder's ancestry that is
 cut's, usually the zone commit the request is based on (the cut's base when the folder is gone), then each partner's
 commit the record already holds, else the partner zone's newest commit, and the folder's sparse set gains the
 partners' paths. The folder is never moved then (§9 step 4); its next join puts it on the partner merge (exit 3).
+Ending a set, or naming it again without some of its zones, takes those zones' live requests out of it, held ones
+too, before the set file changes (release_set_folders): a folder whose @ is a partner merge has @ put on its first
+parent, the request's own side (a new change when @ is empty, else @ rebased there with its edits), and the record
+loses v55_set, partners and merge_parents; when the edits conflict off the partner merge, @ is rebased back onto its
+original parents, giving back its tree, and the record stays stamped with the set's name (the set itself may already
+be gone), named on stdout with the advice to commit the edits, then join.
 Under [land] history = "mr" no set is named: set refuses (exit 2), set --end refuses while a member zone has a live
 request, and zone_set and set_join exit 2 for a set named before (landing sets wait for Mortar G6/G7).
 
@@ -138,17 +144,22 @@ landing's "g8" (a batch asks once for all its members); the publish goes on what
 (cmd_g7_run) runs the waiting landing's G7 steps side by side (step_results) instead of by hand (exit 3: a step
 did not pass): the stored ones, or on a team that runs ccjin at run time the steps worked out again (g7_steps) and
 saved, with their "g7_no_checks" when the landing reaches paths, under the landing lock, so a landing that waited
-across the move to ccjin runs ccjin. A
+across the move to ccjin runs ccjin (a record marked "g7_check_again" keeps its steps); once the steps end it saves the
+names of those that did not pass as the record's "g7_failed". A
 publish tells the zones it reaches and moves every zone with a folder onto it (§9). It also moves the team's live
 checkout (its manifest repo) onto base (jj new, or git checkout --detach) when its working copy is clean; an unstaged
 LFS file, smudged or holding the committed pointer itself, whose pointer the base keeps does not count and keeps
 its content; then
 restarts the codeteam2 loops running from it when it holds v2/bin/codeteam2 and the publish's diff touches loop code,
-and, in codeteam's own checkout, requests the build queue's restart when the diff touches build-queue code
-(or on a first publish, with no old base, or when the diff or a program file cannot be read); a dirty checkout
+asks the landing, recheck and validation runners of its bin/codeteam-land to restart when the diff touches the landing
+tool, and otherwise asks each such runner whose own teams/<team>.toml in that checkout the diff changed, and, in
+codeteam's own checkout, requests the build queue's restart when the diff touches build-queue code
+(each of these also on a first publish, with no old base, or when the diff or a program file cannot be read); a dirty checkout
 stays put and gets one NOTE naming the dirty paths and, when they would have restarted, the restarts it owes
-(move_live_checkout). After the zone moves, the publish runs no clean of a zone folder: zone build output stays
-across a publish (SPEC-build-output-clean §2).
+(move_live_checkout). After the zone moves (made once the landing lock is released, moves_after_lock), the publish
+runs no clean of a zone folder: zone build output stays across a publish (SPEC-build-output-clean §2). A moved
+zone's approval is re-recorded (rerecord_if_approved) under approvals_lock, which drop_approval also takes, and only
+while the approval read before the move still stands; the landing lock is not taken.
 land-change with no change, or
 --all, lands a batch (§8): every approved squash out in approval order (batch_queue; a squash held with land-hold CHANGE
 counts as unapproved until released, and queue lists it HELD), each landed by land_batch, the
@@ -158,19 +169,28 @@ its output stays in that folder's working copy, so G7 judges rebuilt generated d
 (rebuild_landed_docs); land-verdict restores those files (the whole working copy when the changed files could not be read) before it moves integration (drop_docs_rebuild), and none of
 them is published. A batch
 fail (fail_batch) puts integration back on base (reset_batch), sends each failing member (failing_members) back to its
-zone, and lands the rest again and publishes them at once, with no second G7 (reland_rest). A G7 failure, of a batch or of one
-squash, goes first to the member whose zone is the failing path's specific_owner (SPEC v5.5 §8 step 3); when the path
-has no specific owner, or its owner has no squash in the batch, it goes to the members whose changed lines lie on the
+zone, and lands the rest again (reland_rest) and publishes them at once, with no second G7, unless a member went back and
+g7-run recorded failed steps ("g7_failed") whose names start "compile ": the record then waits with only those steps
+("g7", "g7_check_again", printed for Nagatha to run, g7-run running them) and land-verdict takes its verdict before G8.
+The rerun is once only: a record already marked "g7_check_again" that fails again with a member going back publishes
+the rest at once (_rechecked returns []). land-verdict pass on a "g7_check_again" record is refused, exit 5, with the
+record left waiting, until g7-run has run its steps and recorded "g7_failed" == [] (_check_rerun).
+A G7 failure, of a batch or of one squash, that names a missing item (missing_name) goes first to each member whose diff
+removes a line holding the name (removed_name_members), whichever zone owns the failing file, placed or not
+(placed_failures keeps it); any other goes to the member whose zone is the failing path's specific_owner (SPEC v5.5 §8
+step 3); when the path has no specific owner, or its owner has no squash in the batch, it goes to the members whose changed lines lie on the
 failing test's path (unowned_failure, the one place of Bob's V55-BATCH-1 rule, over function_ranges,
 failing_test_callees and squash_hunks); when none does, nothing goes back for it and g7_fix_forward files it as a G7
 finding for the failing test's fix_forward_owner, with one FIX-FORWARD REQUEST (finding-drop withdraws it), and files
-nothing more while that finding is open (a failure naming no place, split off by placed_failures, is filed the same
+nothing more while that finding is open (a failure naming no place and no removed item, split off by placed_failures, is filed the same
 way to orc); a batch pass first reads each member's review again (unapproved_members: withdrawn, or sent back at its commit and not approved at it since), and a member found so leaves with its set partners, the rest landing again from G6 and publishing on their own (exit 3 when none is left), else moves base once and publishes each member (publish_batch); a single pass (publish_landing) refuses, exit 3, a change so found, with base unmoved and integration back on base. That one move of base also
 moves the team's live checkout (its manifest repo) onto base (jj new, or git checkout --detach) when its working copy is clean; an unstaged
 LFS file, smudged or holding the committed pointer itself, whose pointer the base keeps does not count and keeps
 its content; restarts the codeteam2 loops running from it when it holds v2/bin/codeteam2 and the publish's diff
-touches loop code, and, in codeteam's own checkout, requests the build queue's restart when it touches build-queue code
-(or on a first publish, with no old base, or when the diff or a program file cannot be read),
+touches loop code, asks the runners of its bin/codeteam-land to restart when it touches the landing tool, and
+otherwise asks each such runner whose own teams/<team>.toml in that checkout it changed, and, in
+codeteam's own checkout, requests the build queue's restart when it touches build-queue code
+(each of these also on a first publish, with no old base, or when the diff or a program file cannot be read),
 and otherwise sends one NOTE naming the dirty paths and any restart owed; each member's own publish then leaves
 it. One landing or batch waits at a time, and both commands hold the queue's lock, as does send-back, so it waits for a running land-change or land-verdict. A zone's squash out is the
 library's squash_out, asked in the zone's folder, and its current commit is zone_squash_commit's; the zone whose squash

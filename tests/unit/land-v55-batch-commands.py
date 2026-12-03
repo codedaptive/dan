@@ -65,12 +65,34 @@ def test_waiting_batch_refuses_and_lists_all_ids(setup, monkeypatch):
     cl.batch_queue.assert_not_called()
 
 
-@pytest.mark.parametrize(("change", "verdict"), [(None, "pass"), ("B", "pass"), ("A", "fail")])
-def test_batch_verdict_dispatch_passes_whole_batch_to_slow_flag(setup, change, verdict):
+@pytest.mark.parametrize("change,verdict,recheck,failed,exit_code", [
+    pytest.param(None, "pass", False, None, 0, id="batch-pass"),
+    pytest.param("B", "pass", False, None, 0, id="named-batch-pass"),
+    pytest.param("A", "fail", False, None, 0, id="batch-fail"),
+    pytest.param(None, "pass", True, None, 5, id="recheck-not-run"),
+    pytest.param(None, "pass", True, ["compile app"], 5, id="recheck-failed"),
+    pytest.param(None, "pass", True, [], 0, id="recheck-passed"),
+])
+def test_batch_verdict_dispatch_passes_whole_batch_to_slow_flag(setup, change, verdict, recheck, failed, exit_code):
     rec = {"base": "BASE", "batch": [{"change_id": "A", "zone": "app"}, {"change_id": "B", "zone": "lib"}]}
-    (setup.dir / cl.LANDING_FILE).write_text(json.dumps(rec))
+    if recheck:
+        rec["g7_check_again"] = True
+    if failed is not None:
+        rec["g7_failed"] = failed
+    path = setup.dir / cl.LANDING_FILE
+    path.write_text(json.dumps(rec))
     failures = ["app/a.py:3 bad"] if verdict == "fail" else []
-    cl.cmd_land_verdict(setup, SimpleNamespace(change=change, verdict=verdict, failure=failures))
+    try:
+        cl.cmd_land_verdict(setup, SimpleNamespace(change=change, verdict=verdict, failure=failures))
+        result = 0
+    except SystemExit as exc:
+        result = exc.code
+    assert result == exit_code
+    if exit_code:
+        assert json.loads(path.read_text()) == rec
+        cl.publish_batch.assert_not_called()
+        cl.publish_landing.assert_not_called()
+        return
     cl.g7_slow_tests.assert_called_once_with(setup, Path("/integration"), rec)
     if verdict == "pass":
         cl.publish_batch.assert_called_once_with(setup, rec, Path("/integration"), Path("/cfg"))

@@ -11,16 +11,20 @@ def publish_batch(team: Team, rec: dict, folder: Path, cfg: Path, step: str = "l
     batch (integration_proven) and its "g8" goes to each member's record; then base moves once, to integration, only if
     it is still where this tool recorded it, the new position is recorded, the held G9 set is dropped if the batch's G7
     receipts commit took it (drop_taken_receipts; members' records do not carry that commit), and, when base moved from
-    its recorded position, the team's live checkout moves onto base and, once it has moved, its loops restart and, in
-    codeteam's own checkout, the build queue's restart is requested (move_live_checkout) if the diff from the recorded base touches their code (or there is
+    its recorded position, the team's live checkout moves onto base and, once it has moved, its loops restart, its
+    landing runners are asked to restart and, in codeteam's own checkout, the build queue's restart is requested
+    (move_live_checkout) if the diff from the recorded base touches their code (or there is
     no recorded base, or the diff or a program file cannot be read); each member's own approval (this squash's approval)
     is marked published (mark_approval_published). Refused: integration goes back to the base where it is now
     (reset_batch) and the batch lands again from G6 after accept-positions (exit 3). Then each member in order is saved
     alone in LANDING_FILE and handed to publish_landing with recheck=False (base has moved and the approvals are marked
     published), whose own publish is now a no-op move (base is already at integration, its recorded position), so it
     writes the member's PUBLISHED_FILE row, removes LANDING_FILE, prints `published <id> ...`, runs §9 for the member
-    and moves the zones (a repeat move is a no-op). A member whose publish_landing exits (the zone moves failed after
-    the publish, exit 1) does not stop the rest, so every member gets its row; the first such exit code is then raised.
+    and moves the zones naming the member's zone as published, or, under moves_after_lock (its callers hold the landing
+    lock inside one), queues those moves for after the lock is released (a repeat move moves no commit again, but it
+    re-reads every zone and rewrites the moves record). A member whose
+    publish_landing exits (its inline zone moves failed after the publish, exit 1) does not stop the rest, so every
+    member gets its row; the first such exit code is then raised.
     Each member's call names its own change ID, and its record carries review_commit, its own squash commit, so the
     review request reads that member's diff, not the batch's."""
     base = team.m.get("base", "main")
@@ -41,7 +45,8 @@ def publish_batch(team: Team, rec: dict, folder: Path, cfg: Path, step: str = "l
     host.drop_taken_receipts(team, rec)
     if target != expected:
         host.move_live_checkout(team, expected, target)
-    # Every member's before any zone moves: the first member's publish_landing moves every zone.
+    # Each member's moves move every zone, inline or queued until the landing lock is released; a repeat move moves
+    # no commit again, but it re-reads every zone and rewrites the moves record.
     for member in host.landing_members(rec):
         host.mark_approval_published(team, member["zone"], member["commit"])
     exit_code = None

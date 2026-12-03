@@ -46,6 +46,9 @@ def jj():
 
 @pytest.fixture
 def fake(monkeypatch, jj):
+    # A manifest named by the session would be read through the fake Path below and not be found; with none, history
+    # is jj, the path these tests cover.
+    monkeypatch.delenv("CODETEAM_MANIFEST", raising=False)
     files = {Path("R/.jj"): None, Path("settings.toml"): "config", RECORD: "ID\n", COMMIT_RECORD: "ID COMMIT\n"}
     calls = []
     environments = []

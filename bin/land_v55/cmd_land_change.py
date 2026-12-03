@@ -13,7 +13,9 @@ def cmd_land_change(team, a):
     in its record under "g7" (g7_commands), after the [land.docs] after step, when the team has one, is run in the
     integration folder, its output left in that folder's working copy for G7 (rebuild_landed_docs), except a comment-only squash (comment_only_squash, §8 step 5): its
     record says so and it is published at once without G7, with land-verdict pass's exit codes: 3 the
-    publish refused (base moved, or a member sent back or withdrawn after it landed), 1 a publish failure, which leaves the record waiting for `land-verdict <change> pass`
+    publish refused (base moved, or a member sent back or withdrawn after it landed), 1 a publish failure (which leaves the record waiting for `land-verdict <change> pass`), or the zone moves after the
+    publish failed with a jj, value or OS error (the publish stands; they run after the landing lock is released,
+    moves_after_lock; any other move error is raised as itself)
     (wait_for_verdict does this last step).
 
     With no change, or --all, the batch form (SPEC v5.5 §8): every approved squash out (batch_queue) lands in approval
@@ -26,13 +28,14 @@ def cmd_land_change(team, a):
     zone (zone_at_commit) is the one whose squash out lands. That zone's ZIT lock is then held, taken without waiting,
     from a second read of the squash's commit (zone_squash_commit) through the approval check and the land, so no join,
     squash, rework or withdraw changes the squash between the commit approved and the commit landed and recorded. A held lock refuses rather than waits: waiting would hold the queue's lock for as
-    long as the zone's tests run."""
+    long as the zone's tests run. A comment-only publish's zone moves run after the landing lock is released
+    (moves_after_lock)."""
     host.require_v55("land-change", team)
     every = getattr(a, "all", False)
     if a.change is not None and every:
         host.die("land-change: name a change or --all, not both", host.CONFLICT)
     what = "land-change" if a.change is None else f"land-change {a.change}"
-    with host.Lock(team):
+    with host.moves_after_lock(team), host.Lock(team):
         cfg = host.jj_config(team)
         # S-1 before any jj call: a ref moved by anything else stops every landing.
         if host.positions_hold(team):

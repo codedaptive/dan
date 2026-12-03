@@ -7,9 +7,10 @@ _FRAME = r"([^\s:]+):(\d+)"
 
 
 def unowned_failure(team: Team, folder: Path, rec: dict, failure: str) -> list[str]:
-    """The members of a landing (a batch, or one squash) a G7 failure goes back to by SPEC v5.5 §8 step 3's second
-    tier: failing_members asks it for a failure whose path has no specific owner (specific_owner), or whose owner has
-    no squash in the landing.
+    """The members of a landing (a batch, or one squash) a G7 failure goes back to by SPEC v5.5 §8 step 3's third
+    tier, after the name tier (removed_name_members) and the owner tier: failing_members asks it for a failure that
+    names no removed item and whose path has no specific owner (specific_owner), or whose owner has no squash in the
+    landing.
 
     V55-BATCH-1 (Bob via creator #4703, Orc #4704; Orc #4728 for the two edge cases). This function is the one place
     that holds that tier: every member whose changed lines lie on the failing test's path, by change ID in batch order.
