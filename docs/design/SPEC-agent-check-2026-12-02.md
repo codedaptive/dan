@@ -12,9 +12,14 @@ tao Coord-procio went from 10 types to 5 and lost `request-lead` and `preflight-
 
 **Why a start gets a short list** (loop #24953, Orc-Codeteam-jj #24954). Claude Code 2.1.328 reads `.claude/agents`
 file by file under a 3-second limit. When the limit runs out, it keeps the files read so far, says nothing, and uses
-that set for the whole session. The folder lists in the same order on every team, and `request-lead` is the tenth of
-24 files, so a read cut short before ten files has no `request-lead`. Every short list seen on 12-03 was such a prefix.
-A resume reads the folder again, so each start and each resume is a new draw with the same odds.
+that set for the whole session. The folder lists in the same order on every team, and `request-lead` is the tenth
+file in it, so a read cut short before ten files has no `request-lead`. Every short list seen on 12-03 was such a
+prefix. A resume reads the folder again, so each start and each resume is a new draw with the same odds.
+- **The links make the read slow** (Orc-Codeteam-jj #25054, loop's count in
+  `workcrews/loop/ledger/reports/agent-count-study.md`). The catalog places the agent files as links. In a scratch
+  folder, 14 starts each, up to 12 at once: with the files as links, 10 starts of 14 listed every type; with them as
+  copies, all 14 did. Copying them is the catalog's change, and creator holds it. Until it lands, a coordinator
+  short of `request-lead` has only the further resumes of point 1.3.
 
 ## 1. The check
 1. **When.** After a start's first turn, once the session is ready, not held, and past any hold for its background
