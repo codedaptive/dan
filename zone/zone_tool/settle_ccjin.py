@@ -4,8 +4,8 @@ from collections.abc import Mapping
 
 from zone_tool.update_job import update_job
 
-# Opens with the words of buildq's runner's reason for a ccjin run it settles broken (buildq's names exits 2 and 5
-# only), so a reader of either settle sees the same cause.
+# Opens with the words of buildq's runner's reason for a ccjin run it settles broken (buildq's goes on to list the exits
+# that give no verdict), so a reader of either settle sees the same cause.
 NO_VERDICT_REASON = "ccjin gave no pass or fail verdict"
 
 

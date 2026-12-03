@@ -6,9 +6,13 @@
 # stub tmutil first on the PATH (zone/docs/TESTING.md), so no case reaches the real Time Machine. ZONE_MK may name
 # another zone.mk to check.
 # Each row of CASES: its number, the runner's mode, the test command, ZONE_JOB_WAIT (default: not given, so auto
-# with no shell limit set), make's exit, and the summary line make prints. Case 01 also reads the job file: class
-# dev, and done when make returns. With ZONE_JOB_WAIT=0, make waits for the job with no budget of its own; with 1
-# on a live runner that never starts the job, it fails with zone-tool's exit 4 and the wait command.
+# with no shell limit set), make's exit, the summary line make prints, and the team (empty, jin, or inplace). Case 01 also
+# reads the job file: class dev, and done when make returns. With ZONE_JOB_WAIT=0, make waits for the job with no
+# budget of its own; with 1 on a live runner that never starts the job, it fails with zone-tool's exit 4 and the wait
+# command. A jin case runs on a ccjin team whose lane (named pkg, owns pkg) lists no unit check, so zone-tool exits 8
+# (NO_CHECKS) with no ccjin call; CODETEAM_BUILDQ_TICKET makes the submit run the test in place, with no queue. Its
+# make fails with Error 8, and `zone-test: SKIPPED (no check at this level)` is the one and the last zone-test: line.
+# The inplace case is not a jin team and runs a command that exits 8; it and every other case print no SKIPPED line.
 set -u
 # Validation only (R-29): every case runs real nested make and zone-tool commands.
 if [ "${CODETEAM_TEST_GROUP:-unit}" != validation ]; then
@@ -106,16 +110,24 @@ mkdir -p "$tmp/template/pkg" && echo a > "$tmp/template/pkg/a.txt" \
 setup
 
 # make in this case's repo, through zone.mk, with this checkout's zone-tool and the case's queue and runner.
+# case_env: a case's extra environment words (the jin case's manifest and session, or an in-place ticket), split on spaces.
+case_env=
 mk() {
-  env -i PATH="$P" HOME="$tmp/home" TMPDIR="$tmp" GIT_CEILING_DIRECTORIES="$tmp" MAKEFILES="$ZONE_MK" TMUTIL_LOG="$c/tmutil.log" \
+  env -i $case_env PATH="$P" HOME="$tmp/home" TMPDIR="$tmp" GIT_CEILING_DIRECTORIES="$tmp" MAKEFILES="$ZONE_MK" TMUTIL_LOG="$c/tmutil.log" \
     CODETEAM_HOME="$here" CODETEAM_ZONE=pkg CODETEAM_QUEUE_DIR="$Q" CODETEAM_BUILDQ="$BQ" CODETEAM_BUILDQ_LAUNCH="$here/zone/tests/fake-launchctl" \
-    CODETEAM_BUILDQ_TICK=0.05 CODETEAM_BUILDQ_IDLE_EXIT=1 CODETEAM_BUILDQ_START_WAIT=10 CODETEAM_BUILDQ_STALE=2 \
+    CODETEAM_BUILDQ_TICK=0.05 CODETEAM_BUILDQ_IDLE_EXIT=1 CODETEAM_BUILDQ_START_WAIT=10 CODETEAM_BUILDQ_STALE=60 \
     /usr/bin/make --no-print-directory -C "$R" "$@"
 }
 ck() { local l=$1; shift; if "$@" 2>/dev/null; then echo "ok   $cn $l"; else echo "FAIL $cn $l"; fi >> "$res/$cn"; }
 jf() { "$PY" -I -c 'import json,sys; print(json.load(open(sys.argv[1]))[sys.argv[2]])' "$1" "$2"; }
 
-run_case() {  # one row of CASES: $1 runner mode, $2 test command, $3 ZONE_JOB_WAIT, $4 make's exit, $5 summary pattern
+run_case() {  # one row of CASES: $1 runner mode, $2 test command, $3 ZONE_JOB_WAIT, $4 make's exit, $5 summary pattern, $6 team
+  if [ "$6" = jin ]; then
+    printf '[land]\nroot_files = ["jin.toml"]\n\n[[lanes]]\nname = "pkg"\npath = "pkg"\nowns = ["pkg"]\n\n[lanes.jin_checks]\nzone = ["pkg-zone"]\n' > "$c/team.toml"
+    case_env="CODETEAM_MANIFEST=$c/team.toml CODETEAM_SESSION=pkg CODETEAM_BUILDQ_TICKET=in-place"
+  elif [ "$6" = inplace ]; then
+    case_env="CODETEAM_BUILDQ_TICKET=in-place"
+  fi
   printf '#!/bin/sh\necho $$ >> %s\nexec %s -I %s %s\n' "$c/pids" "$PY" "$FAKE" "$1" > "$BQ"
   chmod +x "$BQ"
   # A never runner is up before make: started inside a 1 s --wait, its start would race the submit's one deadline
@@ -131,6 +143,9 @@ run_case() {  # one row of CASES: $1 runner mode, $2 test command, $3 ZONE_JOB_W
   if [ "$want" = 0 ]; then ck "make exit 0, got $rc" [ "$rc" = 0 ]
   else ck "make fails with zone-tool's exit $want (Error $want), got $rc" eval '[ "$rc" != 0 ] && grep -q "Error $want" "$c/m.out"'; fi
   ck "make prints $5" grep -Eq "$5" "$c/m.out"
+  if [ "$6" = jin ]; then
+    ck "one SKIPPED line, the last zone-test: line" eval '[ "$(grep -c "zone-test: SKIPPED" "$c/m.out")" = 1 ] && [ "$(grep "zone-test:" "$c/m.out" | tail -n 1)" = "zone-test: SKIPPED (no check at this level)" ]'
+  else ck "no SKIPPED line" eval '! grep -q "zone-test: SKIPPED" "$c/m.out"'; fi
   [ "$cn" = 01 ] || return 0
   set -- "$Q"/*.json
   ck "one job, class dev, done when make returns" [ "$(jf "$1" class) $(jf "$1" state)" = "dev done" ]
@@ -148,13 +163,15 @@ launch() {  # $1 the case's number, then its row: a repo (a copy of the template
   ) &
   cases="$cases $1:$!"
 }
-while IFS='|' read -r n mode command wait want summary <&3; do
-  launch "$n" "$mode" "$command" "$wait" "$want" "$summary"
+while IFS='|' read -r n mode command wait want summary team <&3; do
+  launch "$n" "$mode" "$command" "$wait" "$want" "$summary" "$team"
 done 3<<'CASES'
-01|run|true|0|0|^zone-test: PASS \(exit 0\)
-04|never|true|1|4|WAITING: zone-tool job wait [0-9]{8}-[0-9]{6}-[0-9a-f]{6}$
-05|run|false|0|1|^zone-test: FAIL \(exit 1\)
-06|run|true||0|^zone-test: PASS \(exit 0\)
+01|run|true|0|0|^zone-test: PASS \(exit 0\)|
+04|never|true|1|4|WAITING: zone-tool job wait [0-9]{8}-[0-9]{6}-[0-9a-f]{6}$|
+05|run|false|0|1|^zone-test: FAIL \(exit 1\)|
+06|run|true||0|^zone-test: PASS \(exit 0\)|
+07|run|true|0|8|^zone-test: SKIPPED \(no check at this level\)$|jin
+08|run|exit 8|0|8|Error 8|inplace
 CASES
 wait
 

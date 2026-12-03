@@ -1,4 +1,5 @@
-"""Answer a job the queue shows running whose process is gone, as buildq's runner settles an adopted job."""
+"""Answer a job the queue shows running whose process is gone, as buildq's runner settles a job whose exit it could
+not collect."""
 import json
 import math
 import os
@@ -13,11 +14,12 @@ from zone_tool.print_done import print_done
 sys.path.append(str(Path(__file__).resolve().parent.parent.parent / "bin"))
 from buildq.exit_fields import exit_fields  # noqa: E402
 
-_NOT_COLLECTED = "the job's process is gone and zone-tool could not collect its exit"
-# buildq's CCJIN_NO_VERDICT (runner_reconcile.py), the reason the runner settles a gone ccjin job with. settle_ccjin's
-# shorter NO_VERDICT_REASON is for a fallback job whose exit is known, which this exit list would misname.
-_CCJIN_GONE = ("ccjin gave no pass or fail verdict (exit 2: a check-file or lane problem; 5: refused before any "
-               "run)")
+# Exact copies of buildq's ADOPTED and CCJIN_NO_VERDICT (runner_reconcile.py). _NOT_COLLECTED, the runner's exit
+# reason for a job whose exit it could not collect, goes to every gone job answered broken and to a done job whose
+# record has no exit; _CCJIN_GONE is the reason of a ccjin job with no verdict.
+_NOT_COLLECTED = "the runner adopted the job after a restart and could not collect its exit"
+_CCJIN_GONE = ("ccjin gave no pass or fail verdict (an exit other than 0 or 1, zone-tool's no-check code among "
+               "them, a kill by signal, or a job the runner adopted after a restart)")
 
 
 def _fresh_record(job):
@@ -37,8 +39,9 @@ def _fresh_record(job):
 def _reason(job, stopped, ccjin):
     """The reason buildq's runner settles the same job broken with, so `job wait` and `job status` say the same, checked
     in the runner's order: for a null pid `the runner stopped before it started this job` (runner_reconcile.py,
-    reconcile_run, first); a stopped job's own `hung:` reason; for a ccjin job _CCJIN_GONE; else `process gone without
-    a fresh record` (finish_run). The texts are copied: buildq keeps them in runner_reconcile.py."""
+    child_pid, which reconcile_run calls first); a stopped job's own `hung:` reason; for a ccjin job _CCJIN_GONE
+    (CCJIN_NO_VERDICT); else `process gone without a fresh record` (finish_run). The texts are copied: buildq keeps
+    them in runner_reconcile.py."""
     if job.get("pid") is None:      # reconcile_run settles a null pid before it looks at anything else
         return "the runner stopped before it started this job"
     if stopped:
@@ -53,10 +56,10 @@ def answer_gone_job(q, job):
     adopted (no exit code collected), except finish_run's `answered` case, which is not read; the job file is never
     written. A job with a null pid (reconcile_run settles it before finish_run reads anything), a job the hang backstop
     stopped ("stopped" set), a ccjin job (jin_team on the job's env) and a job with no fresh record (_fresh_record) are
-    broken: (3, job) after one `BROKEN: <reason> (exit unknown, <_NOT_COLLECTED>)`
-    line, the shape job wait prints for a settled broken job, with _reason's reason. A fresh record makes it done:
-    print_done prints a copy with state "done", the record's result, finished now, and the exit from the record's
-    "exit" (exit_fields; "unknown" with _NOT_COLLECTED when it has none), and (0, that copy) is returned."""
+    broken: (3, job) after one `BROKEN: <reason> (exit unknown, <_NOT_COLLECTED>)` line, the shape job wait prints for
+    a settled broken job, with _reason's reason and _NOT_COLLECTED as the runner's ADOPTED. A fresh record makes it
+    done: print_done prints a copy with state "done", the record's result, finished now, and the exit from the
+    record's "exit" (exit_fields; "unknown" with _NOT_COLLECTED when it has none), and (0, that copy) is returned."""
     # A job the hang backstop stopped is broken whatever its record says, as finish_run settles it.
     stopped = job.get("stopped") is not None
     ccjin = jin_team(job.get("env") or {})

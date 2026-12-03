@@ -149,6 +149,9 @@ ZONE_TEST_CMD_KEY = $(if $(and $(findstring $(ZONE_TEST_ONE_DEFAULT_CMD),$(ZONE_
 # DIR is one path: zone-tool test-one and --scope take one, so a DIR of more than one word is refused (exit 2) before
 # anything is submitted. zone-tool test-one itself refuses a DIR holding a comma that is not an existing path (exit 2,
 # which zone-tool test records as FAIL).
+# On a ccjin team zone-tool's exit 8 (no check at this level) ends its output with `zone-test: SKIPPED (no check at
+# this level)`, printed by zone-tool, not by this recipe, for a reader of make's output: make reports Error 8 and
+# exits 2. An exit 8 on a team that is not ccjin prints no such line.
 zone-test-one:
 	@test -n "$(DIR)" || { echo "zone-test-one: set DIR"; exit 2; }
 	@test $(words $(DIR)) -eq 1 || { echo 'zone-test-one: DIR takes one path; got: $(subst ','\'',$(DIR))' >&2; exit 2; }
