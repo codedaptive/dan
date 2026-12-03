@@ -22,11 +22,12 @@ def removed(monkeypatch):
     return seen
 
 
-def test_drop_approval_removes_each_record_of_the_zone_missing_ok(monkeypatch, removed):
+def test_drop_approval_removes_each_record_of_the_zone_missing_ok(tmp_path, monkeypatch, removed):
+    team = SimpleNamespace(dir=tmp_path)  # drop_approval's approvals lock file lives in the team folder
     monkeypatch.setattr(cl, "zone_approvals", Mock(return_value=[(Path("/team/approvals/C.json"), {"zone": "app"}),
                                                                  (Path("/team/approvals/old.json"), {"commit_id": "C"})]))
-    assert cl.drop_approval(TEAM, "app", "C") is None
-    cl.zone_approvals.assert_called_once_with(TEAM, "app", "C")
+    assert cl.drop_approval(team, "app", "C") is None
+    cl.zone_approvals.assert_called_once_with(team, "app", "C")
     assert removed == [(Path("/team/approvals/C.json"), True), (Path("/team/approvals/old.json"), True)]
 
 

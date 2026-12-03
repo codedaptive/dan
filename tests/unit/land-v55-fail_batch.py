@@ -29,16 +29,46 @@ def setup(monkeypatch):
     return team, rec, rest
 
 
-def test_failing_member_gets_only_its_failure_and_rest_is_published(setup, capsys):
+@pytest.mark.parametrize("failed,back,check_again,already_rechecked", [
+    pytest.param(None, True, False, False, id="no-failed-steps"),
+    pytest.param(["compile app", "test app", "compile lib"], True, True, False, id="checks-and-test-member-back"),
+    pytest.param(["test app"], True, False, False, id="test-member-back"),
+    pytest.param(["compile app"], False, False, False, id="check-no-member-back"),
+    pytest.param(["compile app"], True, False, True, id="rechecked-compile-fails-again"),
+])
+def test_failing_member_gets_only_its_failure_and_rest_is_published(setup, capsys, failed, back, check_again, already_rechecked):
     team, rec, rest = setup
+    if already_rechecked:
+        rec["g7_check_again"] = True
+    rec["g7"] = [{"step": "compile app", "command": "check app"},
+                 {"step": "test app", "command": "test app"},
+                 {"step": "compile lib", "command": "check lib"}]
+    if failed is not None:
+        rec["g7_failed"] = failed
+    if not back:
+        cl.failing_members.return_value = ({}, [])
+        rest["batch"] = [{"change_id": m["change_id"], "zone": m["zone"]} for m in rec["batch"]]
     cl.fail_batch(team, rec, Path("/integration"), ["app/a.py:3 bad"], Path("/cfg"))
-    team.notify.assert_called_once_with("coord-app", "REQUEST", "A failed: app/a.py:3 bad; it comes back to the zone with the same change ID to fix and squash again")
-    assert "failed A: integration back on BASE; back to zone/app" in capsys.readouterr().out
-    cl.drop_approval.assert_called_once_with(team, "app", "cA")
-    cl.land_batch.assert_called_once_with(team, ["B", "C"], Path("/cfg"), zones={"B": "lib", "C": "web"})
-    cl.save_record.assert_called_once_with(team.dir / cl.LANDING_FILE, {
-        "base": "BASE", "batch": [{"change_id": "B", "zone": "lib"}, {"change_id": "C", "zone": "web"}]})
-    cl.publish_batch.assert_called_once_with(team, rest, Path("/integration"), Path("/cfg"))
+    output = capsys.readouterr().out
+    if back:
+        team.notify.assert_called_once_with("coord-app", "REQUEST", "A failed: app/a.py:3 bad; it comes back to the zone with the same change ID to fix and squash again")
+        assert "failed A: integration back on BASE; back to zone/app" in output
+        cl.drop_approval.assert_called_once_with(team, "app", "cA")
+        cl.land_batch.assert_called_once_with(team, ["B", "C"], Path("/cfg"), zones={"B": "lib", "C": "web"})
+    else:
+        cl.land_batch.assert_called_once_with(team, ["A", "B", "C"], Path("/cfg"), zones={"A": "app", "B": "lib", "C": "web"})
+    saved = cl.save_record.call_args.args[1]
+    if check_again:
+        assert saved.get("g7") == [{"step": "compile app", "command": "check app"},
+                               {"step": "compile lib", "command": "check lib"}]
+        assert saved["g7_check_again"] is True
+        assert "--- G7 step 1 of 2: compile app ---" in output
+        assert "--- G7 step 2 of 2: compile lib ---" in output
+        cl.publish_batch.assert_not_called()
+        cl.publish_landing.assert_not_called()
+    else:
+        assert not saved.get("g7_check_again", False)
+        cl.publish_batch.assert_called_once_with(team, rest, Path("/integration"), Path("/cfg"))
     cl.wait_for_verdict.assert_not_called()
 
 

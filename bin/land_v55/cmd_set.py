@@ -12,9 +12,13 @@ def cmd_set(team, a):
     other set, since a zone is in one set at a time; exit 2 (argument error) otherwise. Naming restamps the live
     request records in the member zones, those not landed, retired, joined or held (restamp_set_member: the set, its
     partners, merge_parents and the partners' paths), skipping one that vanishes or is torn as it is read, and never
-    moves a folder: its next join puts it on the partner merge. Under Mortar history naming exits 2, and --end exits 2
-    while a member zone has a live request record (_live_records), since landing sets wait for Mortar G6/G7; SETS_FILE
-    is then untouched."""
+    moves a folder: its next join puts it on the partner merge. Ending the set, or naming it again without some of its
+    zones, first takes those zones' live request records that carry the set out of it, held ones too, before SETS_FILE
+    changes, so a jj failure leaves it as it was and a rerun releases them (release_set_folders: a partner merge in the
+    folder goes onto the request's own side, its edits with it, and the record loses the set keys; a folder whose edits
+    conflict off the partner merge is left stamped with the set's name, named on stdout). Under Mortar history naming
+    exits 2, and --end exits 2 while a member zone has a live request record (_live_records), since landing sets wait
+    for Mortar G6/G7; SETS_FILE is then untouched."""
     host.require_v55("set", team)
     mr = host.codeteam_jj.history() == "mr"
     path = team.dir / host.SETS_FILE
@@ -24,18 +28,26 @@ def cmd_set(team, a):
             host.die(f"set {a.name} --end takes no members", host.CONFLICT)
         if a.name not in sets:
             host.die(f"set {a.name}: no such set", host.CONFLICT)
-        if mr and _live_records(team, {member["zone"] for member in sets[a.name]["members"]}):
+        if mr and _live_records(team, _zones(sets[a.name]["members"])):
             host.die(f"set {a.name}: its zones have live requests; landing sets wait for Mortar G6/G7", host.CONFLICT)
+        host.release_set_folders(team, a.name, _live_records(team, _zones(sets[a.name]["members"]), held=True))
         host.end_set(team, a.name)
         return
     if mr:
         host.die(f"set {a.name}: landing sets wait for Mortar G6/G7", host.CONFLICT)
     members = [_member(arg) for arg in a.members]
     _check_zones(team, a.name, [member["zone"] for member in members], sets)
+    departed = _zones(sets[a.name]["members"]) - _zones(members) if a.name in sets else set()
+    host.release_set_folders(team, a.name, _live_records(team, departed, held=True))
     sets[a.name] = {"members": members, "named": host.now(), "squashed": _squashed(team, members), "g4": {}}
     host.save_record(path, sets)
     print(f"set {a.name}: {' '.join(a.members)}")
-    _restamp(team, a.name, {member["zone"] for member in members})
+    _restamp(team, a.name, _zones(members))
+
+
+def _zones(members: list[dict]) -> set[str]:
+    """The zones of a set's members."""
+    return {member["zone"] for member in members}
 
 
 def _squashed(team: Team, members: list[dict]) -> dict[str, str]:
@@ -60,14 +72,14 @@ def _restamp(team: Team, name: str, zones: set[str]) -> None:
                 print(f"set {name}: {rec['wo']} restamped; it goes on the partner merge at its next join")
 
 
-def _live_records(team: Team, zones: set[str]) -> list[dict]:
+def _live_records(team: Team, zones: set[str], held: bool = False) -> list[dict]:
     """The live request records in the zones: each record under wo/*.json, but the landed and retired ones, that has a
-    "workspace" and is neither joined nor held. A record that vanishes or is torn as it is read (joined or retired
-    since the glob, or being written) is skipped."""
+    "workspace" and is not joined, nor held unless held is True (the release takes held ones too). A record that
+    vanishes or is torn as it is read (joined or retired since the glob, or being written) is skipped."""
     records = [_read_record(f) for f in sorted((team.dir / "wo").glob("*.json"))
                if not f.name.endswith((".landed.json", ".retired.json"))]
-    return [rec for rec in records if rec is not None
-            and rec.get("zone") in zones and "workspace" in rec and not rec.get("joined") and not rec.get("held")]
+    return [rec for rec in records if rec is not None and rec.get("zone") in zones and "workspace" in rec
+            and not rec.get("joined") and (held or not rec.get("held"))]
 
 
 def _read_record(f: Path) -> dict | None:

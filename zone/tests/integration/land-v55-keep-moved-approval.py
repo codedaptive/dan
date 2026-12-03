@@ -25,8 +25,7 @@ def state(monkeypatch, tmp_path):
     folder.mkdir()
     (folder / "webold.json").write_text(json.dumps({"commit_id": "webold", "zone": "web", "reviewed": "R", "fix": "fix\n"}))
     monkeypatch.setattr(cl, "codeteam_jj", jj)
-    monkeypatch.setattr(cl, "approval_record", Mock(wraps=cl.approval_record))
-    # The real save_approval rereads approval_record, which would break the called-once assertion on it.
+    # save_approval is faked: each row checks which re-record it is asked for.
     monkeypatch.setattr(cl, "save_approval", Mock())
     return team, move, jj
 
@@ -45,10 +44,6 @@ def test_keep_moved_approval(state, capsys, mode):
         jj.unchanged_since.side_effect = jj.JjError("interdiff failed")
     cl.keep_moved_approval(team, "zone/web", move, "main", "webchange", "webold", Path("cfg"))
     jj.unchanged_since.assert_called_once_with(team.repo, "webnew", "webold", config=Path("cfg"))
-    if mode in ("recorded-fix", "changed-interdiff", "no-fix"):
-        cl.approval_record.assert_called_once_with(team, "web", "webold")
-    else:
-        cl.approval_record.assert_not_called()
     if mode in ("recorded-fix", "changed-interdiff"):
         jj.show.assert_called_once_with(team.repo, "webnew", config=Path("cfg"), approved="R")
     else:

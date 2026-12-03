@@ -17,14 +17,16 @@ def cmd_g7_run(team: Team, a: object) -> None:
     On a team that runs ccjin now (runs_ccjin), the steps are worked out again before they run (g7_steps) and saved
     in the record, with its "g7_no_checks" when the landing reaches paths, so a landing that waited across the team's
     move to ccjin runs ccjin's steps, not the zone-tool ones saved when it landed, and land-verdict commits G7's
-    receipts. That read, rework and save hold the landing lock, which land-verdict and land-change take to rewrite
-    the same record; any other team runs the saved steps and writes nothing.
+    receipts; a record marked "g7_check_again" (fail_batch's failed check steps, run once more) keeps its steps. That
+    read, rework and save hold the landing lock, which land-verdict and land-change take to rewrite the same record;
+    any other team runs the saved steps.
 
     No landing record: die "g7-run: no landing waits for a verdict". No steps: print "g7-run: no G7 steps wait" and
-    exit 0. Otherwise the last line is "g7-run: <p> of <n> steps passed", and the exit is 0 when every step's outcome
-    is "PASS", 3 otherwise. The steps run with no landing lock held: they run for tens of minutes, and the verdict
-    takes the lock itself. The folder is never made here (integration_folder would make it, under the lock): the
-    landing that waits made it."""
+    exit 0. Otherwise, once the steps end, the names of those whose outcome is not "PASS" are saved on the waiting
+    record as "g7_failed" (_record_failed, under the lock), the last line is "g7-run: <p> of <n> steps passed", and
+    the exit is 0 when every step passed, 3 otherwise. The steps run with no landing lock held: they run for tens of
+    minutes, and the verdict takes the lock itself. The folder is never made here (integration_folder would make it,
+    under the lock): the landing that waits made it."""
     host.require_v55("g7-run", team)
     rec = _landing(team)
     steps = [(s["step"], s["command"]) for s in rec.get("g7", [])]
@@ -33,20 +35,38 @@ def cmd_g7_run(team: Team, a: object) -> None:
         host.sys.exit(PASSED)
     results = host.step_results(team.root / host.INTEGRATION_FOLDER, steps, host.team_env(team, "integration"),
                                 concurrent=True, on_result=_print_result, keep_text=True)
-    passed = sum(r["outcome"] == "PASS" for r in results)
-    print(f"g7-run: {passed} of {len(results)} steps passed", flush=True)
-    host.sys.exit(PASSED if passed == len(results) else FAILED)
+    failed = [name for (name, _), r in zip(steps, results) if r["outcome"] != "PASS"]
+    _record_failed(team, rec, failed)
+    print(f"g7-run: {len(results) - len(failed)} of {len(results)} steps passed", flush=True)
+    host.sys.exit(FAILED if failed else PASSED)
 
 
 def _landing(team: Team) -> dict:
-    """The waiting landing's record; on a ccjin team, with its G7 steps worked out again and saved under the lock."""
+    """The waiting landing's record; on a ccjin team, with its G7 steps worked out again and saved under the lock,
+    except on a record marked "g7_check_again", whose steps are the failed check steps fail_batch chose to run again."""
     if not host.runs_ccjin(team):
         return _read(team)
     with host.Lock(team):
         rec = _read(team)
-        host.g7_steps(team, team.root / host.INTEGRATION_FOLDER, rec)
-        host.save_record(team.dir / host.LANDING_FILE, rec)
+        if not rec.get("g7_check_again"):
+            host.g7_steps(team, team.root / host.INTEGRATION_FOLDER, rec)
+            host.save_record(team.dir / host.LANDING_FILE, rec)
     return rec
+
+
+def _record_failed(team: Team, ran: dict, failed: list[str]) -> None:
+    """Save the names of the steps that did not pass as the waiting record's "g7_failed" ([] when all passed), which
+    land-verdict reads (fail_batch on a fail, _check_rerun on a pass); re-read under the landing lock, as the steps ran
+    without it. No landing waits any more, or another one (a different "time") waits in its place: nothing is saved."""
+    path = team.dir / host.LANDING_FILE
+    with host.Lock(team):
+        if not path.is_file():
+            return
+        rec = host.json.loads(path.read_text())
+        if rec.get("time") != ran.get("time"):
+            return
+        rec["g7_failed"] = failed
+        host.save_record(path, rec)
 
 
 def _read(team: Team) -> dict:

@@ -18,7 +18,10 @@ def move_zones_onto(team: Team, base: str, zones: list[str], cfg: Path, publishe
     record. A failure, and a published zone's conflict, is reported only when the record does not already hold that
     same value for the zone. A zone with no folder that these zones name, whose record value is a failure or carries
     the mark, keeps that value with no print and no NOTE (folderless_failures); a zone these zones
-    omit, and a put-off zone with no folder, leave the record. Which zones have a folder is decided once, by the
+    omit that the record held unchanged since this call read it, and a put-off zone with no folder, leave the
+    record; a zone another writer added or changed during this call keeps its current value when this call keeps
+    none, and when both keep one the value carrying PUBLISHED_MARK wins, else this call's (save_moves_record). Which
+    zones have a folder is decided once, by the
     snapshot taken before the moves. The record is read through moves_record, so one that is missing or not a JSON
     object counts as empty and is replaced, or removed when nothing is kept. Each zone's squash out and its approval
     (by zone, or an old-form approval at the squash's commit before the move) are read before the moves. A moved
@@ -49,10 +52,7 @@ def move_zones_onto(team: Team, base: str, zones: list[str], cfg: Path, publishe
                 kept[zone] = value
             if move.status == "moved":
                 host.widen_zone_folder(team, zone, folders[zone], cfg)
-    if kept:
-        host.save_record(path, kept)
-    else:
-        path.unlink(missing_ok=True)
+    host.save_moves_record(path, kept, previous)
 
 
 def _commit(team: Team, change_id: str, cfg: Path) -> str | None:

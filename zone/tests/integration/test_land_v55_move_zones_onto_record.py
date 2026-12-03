@@ -98,17 +98,30 @@ def test_missing_failed_zone_remains_without_repeated_report(setup, capsys, fail
     assert json.loads(path.read_text()) == {"b": failure}
 
 
-def test_missing_failed_zone_remains_when_another_moves(setup, monkeypatch):
+@pytest.mark.parametrize("concurrent_record, expected", [
+    (None, {"b": "failed: boom"}),
+    ({"a": "later", "b": "failed: boom", "c": "later"}, {"b": "failed: boom", "c": "later"}),
+    ({"a": cl.PUBLISHED_MARK + "later", "b": "failed: boom"},
+     {"a": cl.PUBLISHED_MARK + "later", "b": "failed: boom"}),
+    ({"b": cl.PUBLISHED_MARK + "failed: boom"}, {"b": cl.PUBLISHED_MARK + "failed: boom"}),
+], ids=["existing", "concurrent-writer", "concurrent-published-mover", "both-kept-marked-wins"])
+def test_missing_failed_zone_remains_when_another_moves(setup, monkeypatch, concurrent_record, expected):
     team, jj = setup
     path = team.dir / "v55-moves.json"
     path.write_text(json.dumps({"a": "later", "b": "failed: boom"}))
-    jj.move_zones.return_value = {"zone/a": ZoneMove("moved", {}, None, None, None)}
+
+    def move(*args, **kwargs):
+        if concurrent_record is not None:
+            path.write_text(json.dumps(concurrent_record))
+        return {"zone/a": ZoneMove("moved", {}, None, None, None)}
+
+    jj.move_zones.side_effect = move
     monkeypatch.setattr(cl, "report_moved_zone", Mock())
 
     cl.move_zones_onto(team, "main", ["a", "b"], team.dir / "jj.toml")
 
     assert path.is_file(), "missing failed zone must remain after another zone moves"
-    assert json.loads(path.read_text()) == {"b": "failed: boom"}
+    assert json.loads(path.read_text()) == expected
 
 
 def test_missing_put_off_zone_is_dropped(setup):

@@ -1,5 +1,4 @@
-"""g7-run on a team that is a ccjin team at run time runs the G7 steps worked out now (g7_commands), not the ones the
-landing saved, and keeps them in the landing record; any other team runs the saved steps and leaves the record alone."""
+"""g7-run refreshes ccjin steps and records the failed step names on the waiting landing."""
 import importlib
 import json
 import os
@@ -32,16 +31,16 @@ ROWS = {
     "single-ccjin": (
         ["jin.toml"], {"base": "BASE", "changed": ["a.py", "b.py"], "g7": SAVED},
         ["a.py", "b.py"], [("ccjin land", "ccjin run land")],
-        {"base": "BASE", "changed": ["a.py", "b.py"], "g7": CCJIN, "g7_no_checks": ["docs"]}),
+        {"base": "BASE", "changed": ["a.py", "b.py"], "g7": CCJIN, "g7_no_checks": ["docs"], "g7_failed": []}),
     "batch-ccjin": (
         ["jin.toml"], {"base": "BASE", "changed": ["a.py", "shared.py", "b.py"], "batch": MEMBERS, "g7": SAVED},
         ["shared.py", "b.py"], [("ccjin land", "ccjin run land")],
         {"base": "BASE", "changed": ["a.py", "shared.py", "b.py"], "batch": MEMBERS, "g7": CCJIN,
-         "g7_no_checks": ["docs"]}),
+         "g7_no_checks": ["docs"], "g7_failed": []}),
     "single-zone-tool": (
         [], {"base": "BASE", "changed": ["a.py", "b.py"], "g7": SAVED},
         None, [("zone-tool land", "zone-tool job --key k")],
-        {"base": "BASE", "changed": ["a.py", "b.py"], "g7": SAVED}),
+        {"base": "BASE", "changed": ["a.py", "b.py"], "g7": SAVED, "g7_failed": []}),
 }
 
 

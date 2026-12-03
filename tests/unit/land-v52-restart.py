@@ -146,6 +146,35 @@ def test_after_promote_of_a_fork_restarts_its_runners_and_leaves_lanes_and_the_b
         fork.notify.assert_not_called()
 
 
+def test_move_live_checkout_requests_runner_restarts():
+    """SPEC-branch-flow-v5.5 step 8: a publish that changed the landing tool, or cannot tell (a first publish), asks
+    every runner of the checkout's codeteam-land to restart, and one that changed a runner's own teams/<team>.toml
+    asks that runner; one that changed other files, another team's manifest among them, asks none."""
+    runners = ["queue-run.json", "recheck-run.json", "validate-run.json"]
+    for label, old, files, expected in (("landing-tool", OLD, ["bin/land_v55/core/validation/check_at.py"], runners),
+                                        ("other-files", OLD, ["docs/x.md"], []),
+                                        ("first-publish", None, [], runners),
+                                        ("own-manifest", OLD, ["teams/sample.toml"], runners),
+                                        ("other-manifest", OLD, ["teams/other.toml"], [])):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            team = team_at(root)
+            # The live checkout is the manifest's repository: teams/sample.toml in it is this team's manifest.
+            team.repo = root
+            (root / "bin" / "codeteam-land").parent.mkdir(parents=True, exist_ok=True)
+            (root / "bin" / "codeteam-land").touch()
+            with patch.object(Path, "home", return_value=root), patch.object(cl, "HERE", root / "other" / "bin"), \
+                    patch.object(cl, "uncommitted", return_value=""), \
+                    patch.object(cl, "_move_live_checkout_error", return_value=""), \
+                    patch.object(cl, "changed_since", return_value=files), \
+                    patch.object(cl, "restart_repo_loops"), patch.object(cl, "request_buildq_restart"), \
+                    patch.object(cl.codeteam_runner_jobs, "runner_jobs", jobs_of(team)):
+                cl.move_live_checkout(team, old, TIP)
+            assert markers(team) == expected, label
+            if expected:
+                assert json.loads((team.dir / "restart" / "validate-run.json").read_text())["tip"] == TIP, label
+
+
 def test_request_runner_restarts_marks_the_jobs_runner_jobs_names():
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)

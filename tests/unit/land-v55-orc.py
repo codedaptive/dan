@@ -147,6 +147,9 @@ class MemoryPath:
     def parent(self):
         return MemoryPath(self.path.parent, self.directories, self.files)
 
+    def with_name(self, name):
+        return MemoryPath(self.path.with_name(name), self.directories, self.files)
+
     def is_dir(self):
         return str(self) in self.directories
 
@@ -186,6 +189,7 @@ def orc_unit(monkeypatch):
     monkeypatch.setattr(cl, "jj_config", Mock(return_value=cfg))
     monkeypatch.setattr(cl, "Lock", lambda team: contextlib.nullcontext())
     monkeypatch.setattr(cl, "FindingsLock", lambda team: contextlib.nullcontext())
+    monkeypatch.setattr(cl, "file_lock", lambda path: contextlib.nullcontext())
     monkeypatch.setattr(cl, "comment_only_squash", Mock(return_value=False))
     monkeypatch.setattr(cl, "widen_zone_folder", Mock())
     monkeypatch.setattr(cl, "squash_wos", Mock(return_value=None))

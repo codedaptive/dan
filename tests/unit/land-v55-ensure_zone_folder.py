@@ -1,8 +1,7 @@
 """Unit contracts for zone-folder widening and seeding."""
-import fcntl
 import importlib
 import sys
-from contextlib import nullcontext
+from contextlib import contextmanager, nullcontext
 from types import SimpleNamespace
 from unittest.mock import Mock, sentinel
 
@@ -33,20 +32,17 @@ def setup(monkeypatch):
     team = SimpleNamespace(root=root, repo=FakePath(), m={"base": "main"})
     events = []
 
-    class Lock:
-        def __enter__(self):
-            return self
-
-        def fileno(self):
-            return 42
-
-        def __exit__(self, *args):
+    @contextmanager
+    def exclusive(path):
+        events.append("flock")
+        try:
+            yield
+        finally:
             events.append("exit")
 
     seed = Mock(side_effect=lambda *args, **kwargs: events.append("seed"))
     add = Mock(side_effect=lambda *args, **kwargs: events.append("add"))
-    flock = Mock(side_effect=lambda *args: events.append("flock"))
-    monkeypatch.setitem(cl.ensure_zone_folder.__globals__, "open", Mock(return_value=Lock()))
+    monkeypatch.setattr(cl.codeteam_jj, "_exclusive", exclusive)
     prepare = Mock(side_effect=lambda *args: events.append("prepare"))
     monkeypatch.setattr(cl, "prepare", prepare)
     monkeypatch.setattr(cl, "seed_folder", seed)
@@ -73,7 +69,6 @@ def setup(monkeypatch):
     monkeypatch.setattr(cl.codeteam_jj, "_jj", jj)
     monkeypatch.setattr(cl.codeteam_jj, "zit_lock", zit)
     monkeypatch.setattr(cl.codeteam_jj, "add_zone_folder", add)
-    monkeypatch.setattr(cl, "fcntl", SimpleNamespace(flock=flock, LOCK_EX=fcntl.LOCK_EX))
     monkeypatch.setattr(cl, "nullcontext", nullcontext)
     monkeypatch.setattr(cl, "codeteam_tm", SimpleNamespace(build_dirs=Mock(), exclude=Mock(side_effect=lambda *args: events.append("exclude"))))
     return SimpleNamespace(team=team, folder=folder, seed=seed, add=add, prepare=prepare, events=events,
@@ -106,16 +101,32 @@ def test_missing_zone_is_seeded_after_lock_exit(setup):
     assert setup.calls == []
 
 
-def test_existing_folder_adds_only_missing_paths_under_both_locks(setup):
-    setup.folder.present = True
-    cl.zone_folder_paths.return_value = ["app", "tao.toml"]
+@pytest.mark.parametrize("existing", [True, False], ids=["existing", "new"])
+def test_zone_paths_are_resolved_outside_locks_and_applied(setup, monkeypatch, existing):
+    setup.folder.present = existing
+    landing_lock = Mock()
+    monkeypatch.setattr(cl, "Lock", landing_lock)
+    cl.zone_folder_paths.side_effect = lambda *args: (setup.events.append("paths") or
+                                                      ["app", "tao.toml", "tests/unit/conftest.py"])
 
     assert cl.ensure_zone_folder(setup.team, "app", sentinel.cfg) == (setup.folder, "zone/app")
-    sets = [(args, cwd, config) for args, cwd, config in setup.calls if "sparse" in args and "set" in args]
-    assert sets == [(["sparse", "set", "--add", "tao.toml"], setup.folder, sentinel.cfg)]
-    assert (setup.events.index("flock") < setup.events.index("zit-enter") < setup.events.index("set")
-            < setup.events.index("zit-exit") < setup.events.index("exit"))
-    setup.zit.assert_called_once_with(setup.team.repo, "zone/app", lock=cl.try_exclusive)
+    cl.zone_folder_paths.assert_called_once_with(setup.team, "app")
+    landing_lock.assert_not_called()
+    if existing:
+        sets = [(args, cwd, config) for args, cwd, config in setup.calls if "sparse" in args and "set" in args]
+        assert sets == [(["sparse", "set", "--add", "tao.toml", "--add", "tests/unit/conftest.py"],
+                         setup.folder, sentinel.cfg)]
+        assert (setup.events.index("flock") < setup.events.index("zit-enter") < setup.events.index("set")
+                < setup.events.index("zit-exit") < setup.events.index("exit"))
+        setup.zit.assert_called_once_with(setup.team.repo, "zone/app", lock=cl.try_exclusive)
+    else:
+        assert setup.add.call_count == 1
+        assert setup.add.call_args.args[:5] == (setup.team.repo, setup.folder, "zwt-app", "zone/app",
+                                               ["app", "tao.toml", "tests/unit/conftest.py"])
+    paths = setup.events.index("paths")
+    assert paths < setup.events.index("flock") or paths > setup.events.index("exit")
+    if existing:
+        assert paths < setup.events.index("zit-enter") or paths > setup.events.index("zit-exit")
 
 
 def test_busy_zit_lock_skips_widen_and_still_seeds(setup, capsys):
@@ -128,7 +139,8 @@ def test_busy_zit_lock_skips_widen_and_still_seeds(setup, capsys):
     assert capsys.readouterr().err == ""
 
 
-@pytest.mark.parametrize("failure, reason", [("jj", ": list failed"), ("paths", "")], ids=["jj-error", "path-error"])
+@pytest.mark.parametrize("failure, reason", [("jj", ": list failed"), ("paths", ""), ("walk-jj", ": file list failed")],
+                         ids=["jj-error", "path-error", "walk-jj-error"])
 def test_widen_error_is_reported_and_folder_still_seeded(setup, monkeypatch, capsys, failure, reason):
     setup.folder.present = True
     if failure == "jj":
@@ -137,6 +149,8 @@ def test_widen_error_is_reported_and_folder_still_seeded(setup, monkeypatch, cap
                 raise cl.codeteam_jj.JjError("list failed")
             return SimpleNamespace(stdout="jj 0.47.1\n")
         monkeypatch.setattr(cl.codeteam_jj, "_jj", jj)
+    elif failure == "walk-jj":
+        cl.zone_folder_paths.side_effect = cl.codeteam_jj.JjError("file list failed")
     else:
         cl.zone_folder_paths.side_effect = SystemExit(2)
     assert cl.ensure_zone_folder(setup.team, "app", sentinel.cfg) == (setup.folder, "zone/app")

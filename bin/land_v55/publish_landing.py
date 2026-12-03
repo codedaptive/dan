@@ -18,8 +18,9 @@ def publish_landing(team: Team, change: str, rec: dict, folder: Path, cfg: Path,
     after the move failed: `land-verdict <change> pass` retries the publish (when base had moved, it takes the refused
     path above) and `land-verdict <change> fail` puts integration back on the record's base. Published, the held G9 set
     goes if G7's commit took it (drop_taken_receipts), and when this publish moved base from its recorded position (a
-    batch member's does not) the live checkout moves onto base and, once it has moved, its loops restart and, in
-    codeteam's own checkout, the build queue's restart is requested (move_live_checkout) if the diff from the recorded
+    batch member's does not) the live checkout moves onto base and, once it has moved, its loops restart, its landing
+    runners are asked to restart and, in codeteam's own checkout, the build queue's restart is requested
+    (move_live_checkout) if the diff from the recorded
     base touches their code (or there is no recorded base, or the diff or a program file cannot be read); then this
     squash's approval is marked published (mark_approval_published), so the next squash needs its own, and the change's
     PUBLISHED_FILE row (published_row) names the commit base moved to and the integration commit its own land made
@@ -31,12 +32,10 @@ def publish_landing(team: Team, change: str, rec: dict, folder: Path, cfg: Path,
     held security findings are filed on the change as fix-forwards (file_held_findings, which never raises), each zone
     that reach names for the changed list from the record's base, other than the publishing one, gets a NOTE at its
     coordinator (a failed reach is one stderr line), and the reviewers after publish are asked to read it (ask_review,
-    which never raises); then the zones move, naming rec's zone as the published one. The publish stands when the zone
-    moves raise, exit 1: one snapshot of which zones have a zwt folder decides both parts of MOVES_FILE, the failures
-    and published marks it held for zones with no folder (folderless_failures, reading the record through moves_record,
-    so one that is missing or not a JSON object counts as empty) and "failed-after-publish" for every zone with a
-    folder, carrying PUBLISHED_MARK for rec's zone and for each zone the record already marked (unmoved_published), for
-    the next queue-run pass. A publish cleans no zone folder's build output (SPEC-build-output-clean §2). `step`
+    which never raises); then the zones move, naming rec's zone as the published one (move_published_zones: the publish
+    stands when they fail: exit 1 for a jj, value or OS error, else the error is raised; no zone folder is cleaned,
+    SPEC-build-output-clean §2). Under moves_after_lock (the team carries zone_moves_after_lock) the moves are queued
+    there instead and run once the landing lock is released. `step`
     (land-change or land-verdict) names the move-failure message and is the `by` the reset records."""
     base = team.m.get("base", "main")
     base_ref = f"refs/heads/{base}"
@@ -87,22 +86,11 @@ def publish_landing(team: Team, change: str, rec: dict, folder: Path, cfg: Path,
         host.stamp_after_publish(team, rec, folder, cfg, target)
     except (Exception, SystemExit) as e:
         team.log({"time": host.now(), "change_id": rec["change_id"], "docs_stamp_error": f"{type(e).__name__}: {e}"})
-    try:
-        host.move_zones_onto(team, base, host.v55_zones(team), cfg, published=rec["zone"])
-    except (host.codeteam_jj.JjError, ValueError, OSError) as e:
-        zones = host.v55_zones(team)
-        with_folder = {z for z in zones if (team.root / "zwt" / z).is_dir()}
-        path = team.dir / host.MOVES_FILE
-        previous = host.moves_record(path)
-        marked = {rec["zone"], *host.unmoved_published(previous)}
-        kept = host.folderless_failures(zones, with_folder, previous)
-        kept |= {z: (host.PUBLISHED_MARK if z in marked else "") + "failed-after-publish" for z in with_folder}
-        host.save_record(path, kept)
-        host.die(f"{step} {change}: moves after the publish failed: {e}; every zone with a folder is retried at the "
-                 "next queue-run pass that gets past its checks, and a failed zone with no folder stays listed until "
-                 "its folder returns", 1)
-    # Bob, 2026-12-01 (creator hotfix): no `make clean` of every zone folder after a publish. It held moot's
-    # publish step for hours and threw away warm build output, so the next build of every zone ran cold.
+    queued = getattr(team, "zone_moves_after_lock", None)
+    if queued is None:
+        host.move_published_zones(team, rec["zone"], change, step, cfg)
+    else:
+        queued.append((rec["zone"], change, step, cfg))
 
 
 def _close_fixes(team: Team, change_id: str) -> None:

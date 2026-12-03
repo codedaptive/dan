@@ -12,23 +12,33 @@ def ensure_zone_folder(team: Team, zone: str, cfg: Path) -> tuple[Path, str]:
     bookmark = f"zone/{zone}"
     folder = team.root / "zwt" / zone
     made = False
-    # §4.1: one zone folder at a time. The check, the branch, the add and the widen hold the library's folder lock
-    # (in the history's state folder: .jj, or .git under mr) together, so two cuts never widen one folder at once.
-    # That lock is not re-entrant (a second flock on the same file blocks): the add is told not to take it again, and
-    # widen_zone_folder takes only the zone's ZIT lock, and only tries it.
-    jj = host.codeteam_jj
-    with open(team.repo / jj.STATE_FOLDER[jj.history()] / jj.LOCK_NAME, "a") as lock:
-        host.fcntl.flock(lock.fileno(), host.fcntl.LOCK_EX)
-        if host.git(team.repo, "rev-parse", "-q", "--verify", f"refs/heads/{bookmark}", check=False).returncode:
-            # A git branch: the colocated repository imports it as a bookmark on jj's next command.
-            host.git(team.repo, "branch", bookmark, team.m.get("base", "main"))
-        if folder.exists():
-            host.widen_zone_folder(team, zone, folder, cfg)
-        else:
+    _ensure_branch(team, bookmark)
+    # The walk (zone_folder_paths, which reads zone/<zone>'s commit, so after the branch) can take minutes: it runs
+    # holding neither the folder lock nor the zone's ZIT lock, so other cuts and ZITs do not wait on it. A die in it
+    # (the zone's paths match nothing; die already printed why), or a JjError listing the zone's files, is
+    # decided under the lock below: an existing folder's widen is best effort, a new folder's add needs the paths.
+    died = None
+    try:
+        paths = host.zone_folder_paths(team, zone)
+    except (SystemExit, host.codeteam_jj.JjError) as e:
+        died = e
+    # §4 step 1: one zone folder at a time. The exists check and the add or the widen hold the folder lock together,
+    # so two cuts never widen or add one folder at once. That lock is not re-entrant (a second flock on the same file
+    # blocks): the add is told not to take it again, and widen_zone_folder takes only the zone's ZIT lock, and only
+    # tries it.
+    with host.codeteam_jj._exclusive(_folder_lock_path(team)):
+        if not folder.exists():
+            if died:
+                raise died
             folder.parent.mkdir(parents=True, exist_ok=True)      # jj makes the workspace folder, never its parent
-            host.codeteam_jj.add_zone_folder(team.repo, folder, f"zwt-{zone}", bookmark, host.zone_folder_paths(team, zone),
+            host.codeteam_jj.add_zone_folder(team.repo, folder, f"zwt-{zone}", bookmark, paths,
                                         config=cfg, lock=lambda path: host.nullcontext())
             made = True
+        elif died:
+            reason = "" if isinstance(died, SystemExit) else f": {died}"
+            print(f"zone folder {zone} not widened{reason}", file=host.sys.stderr)
+        else:
+            host.widen_zone_folder(team, zone, folder, cfg, paths=paths)
     # The links first, on a reused folder too (existing ones stay): a ZIT in the folder, or the prepare's build, may
     # read one (fulcrum's FulcrumKit/Package.swift reads ../../moot-pin).
     host.root_links(team, folder)
@@ -44,3 +54,22 @@ def ensure_zone_folder(team: Team, zone: str, cfg: Path) -> tuple[Path, str]:
     host.seed_folder(team, folder)
     return folder, bookmark
 
+
+def _ensure_branch(team: Team, bookmark: str) -> None:
+    """Make the zone's git branch at base when it is missing; the colocated repository imports it as a bookmark on jj's
+    next command. The create is checked again under the folder lock, so two cuts never both make it."""
+    if _branch_exists(team, bookmark):
+        return
+    with host.codeteam_jj._exclusive(_folder_lock_path(team)):
+        if not _branch_exists(team, bookmark):
+            host.git(team.repo, "branch", bookmark, team.m.get("base", "main"))
+
+
+def _branch_exists(team: Team, bookmark: str) -> bool:
+    return not host.git(team.repo, "rev-parse", "-q", "--verify", f"refs/heads/{bookmark}", check=False).returncode
+
+
+def _folder_lock_path(team: Team) -> Path:
+    """The library's folder lock, in the history's state folder (.jj, or .git under mr)."""
+    jj = host.codeteam_jj
+    return team.repo / jj.STATE_FOLDER[jj.history()] / jj.LOCK_NAME

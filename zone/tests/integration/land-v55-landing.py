@@ -329,6 +329,7 @@ def test_deferred_move_is_retried_for_that_zone_only(landing, monkeypatch, capsy
     path = landing.team.dir / "v55-moves.json"
     assert json.loads(path.read_text()) == {"web": status}
     monkeypatch.setattr(cl, "positions_hold", lambda team: False)
+    monkeypatch.setattr(cl, "retry_gates_open", lambda team: True)
     cl.advance_queue(landing.team)
     assert moves.call_count == 2
     assert moves.call_args.args[2] == {"zone/web": landing.team.root / "zwt" / "web"}
@@ -426,21 +427,31 @@ def test_unknown_revision_reports_jj_error(landing, monkeypatch, capsys):
 
 
 @pytest.mark.parametrize(
-    "zones, before, expected",
+    "zones, before, concurrent, expected",
     [
-        (["app", "web", "gone"], {"gone": "failed: boom", "app": "failed: old"},
+        (["app", "web", "gone"], {"gone": "failed: boom", "app": "failed: old"}, None,
          {"gone": "failed: boom", "app": "published: failed-after-publish", "web": "failed-after-publish"}),
-        (["app", "gone"], {"gone": "later"}, {"app": "published: failed-after-publish"}),
+        (["app", "gone"], {"gone": "later"}, None, {"app": "published: failed-after-publish"}),
+        (["app", "gone"], {}, {"lib": cl.PUBLISHED_MARK + "later"},
+         {"lib": cl.PUBLISHED_MARK + "later", "app": "published: failed-after-publish"}),
     ],
-    ids=["keep-folderless-failure", "drop-folderless-nonfailure"],
+    ids=["keep-folderless-failure", "drop-folderless-nonfailure", "concurrent-mark-survives"],
 )
-def test_move_raise_updates_record(landing, monkeypatch, zones, before, expected):
+def test_move_raise_updates_record(landing, monkeypatch, zones, before, concurrent, expected):
     pending(landing, [])
     publish_fake(monkeypatch)
     monkeypatch.setattr(cl, "v55_zones", lambda team: zones)
     moves = landing.team.dir / cl.MOVES_FILE
     moves.write_text(json.dumps(before))
     monkeypatch.setattr(cl, "move_zones_onto", Mock(side_effect=jj.JjError("move failed")))
+    if concurrent is not None:
+        folderless_failures = cl.folderless_failures
+
+        def concurrent_write(*args):
+            moves.write_text(json.dumps(concurrent))
+            return folderless_failures(*args)
+
+        monkeypatch.setattr(cl, "folderless_failures", concurrent_write)
 
     assert invoke(landing, "land-verdict", "X", "pass") == 1
     assert json.loads(moves.read_text()) == expected
@@ -490,6 +501,7 @@ def test_failed_post_publish_moves_are_recorded_and_retried(landing, monkeypatch
     assert set(recorded) == {"app", "web"}
     assert all(isinstance(status, str) and status for status in recorded.values())
     monkeypatch.setattr(cl, "positions_hold", lambda team: False)
+    monkeypatch.setattr(cl, "retry_gates_open", lambda team: True)
     cl.advance_queue(landing.team)
     assert moves.call_count == 2
     assert moves.call_args.args[2] == {"zone/app": landing.team.root / "zwt" / "app", "zone/web": landing.team.root / "zwt" / "web"}

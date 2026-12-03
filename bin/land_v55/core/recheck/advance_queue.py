@@ -9,18 +9,21 @@ def advance_queue(team: Team) -> bool:
     order: its integration step once, then Stage 4. On a failure, the entries whose diff holds code on the failure's
     path, from the run's record, go back to their zones and the rest land (rule 13, D554).
     queue_batch runs after Lock is released, since its tests run for a long time and it takes Lock itself to land.
-    Lands nothing while a restart is pending or, under [land] v55, while integration or base is off its recorded
-    position; under [land] v55 a pass that gets past those checks first retries the zones a publish put off or failed
-    to move (§9.3): each listed zone that has a folder is tried onto base again (one put off or failed again stays
-    listed), and a zone with no folder that holds a failure stays listed, unmoved, until its folder returns or a
-    publish's zones omit it (a put-off one with no folder leaves the record)."""
+    Before it takes Lock, a pass under [land] v55 with no restart pending and integration and base on their recorded
+    positions (retry_gates_open, which only reads) retries the zones a publish put off or failed to move (§9.3), so it
+    does not wait on another process's landing: each listed zone that has a folder is tried onto base again (one put
+    off or failed again stays listed), and a zone with no folder that holds a failure stays listed, unmoved, until its
+    folder returns or a publish's zones omit it (a put-off one with no folder leaves the record). Under Lock it lands
+    nothing while a restart is pending or, under [land] v55, while integration or base is off its recorded position
+    (positions_hold). A publish made under Lock moves its zones once Lock is released (moves_after_lock)."""
     prune_queue(team)
-    with Lock(team):
+    if retry_gates_open(team):
+        retry_zone_moves(team)
+    with moves_after_lock(team), Lock(team):
         if (team.dir / "restart" / "queue-run.json").exists():
             return False
         if positions_hold(team):
             return False
-        retry_zone_moves(team)
         queued = {p: json.loads(p.read_text()) for p in entries(team)}
         lane_hold_moved_owed(queued, entry_current, lambda p, e: lane_hold_moved(team, p, e, entry_members(e),
                                                                                  zone_session, lane_branch_head))

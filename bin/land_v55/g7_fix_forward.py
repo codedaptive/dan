@@ -1,5 +1,5 @@
-"""g7_fix_forward: file a G7 failure no squash lies on (one off every squash's path, or one that names no place) as
-a fix-forward finding, and send its one REQUEST."""
+"""g7_fix_forward: file a G7 failure no squash lies on (one off every squash's path, or one that names no place and no
+item a squash removed) as a fix-forward finding, and send its one REQUEST."""
 from __future__ import annotations
 
 host: object  # bin/codeteam-land's namespace, set by land_v55.bind before this file runs
@@ -8,12 +8,13 @@ host: object  # bin/codeteam-land's namespace, set by land_v55.bind before this 
 def g7_fix_forward(team: Team, rec: dict, where: str | None, failure: str) -> str:
     """File a G7 failure of the landing rec that goes back to no squash, and return the finding's id. With where
     (`<path>:<line>`), no squash changes a line on its path, and it goes to the path's fix-forward owner
-    (fix_forward_owner: orc when no zone holds it or zones tie). With where None, the failure names no place, so it
-    lies on no squash: it goes to orc, filed at where "G7". Either way it is filed by "G7" in findings/<first member's
-    change ID>.json (a batch record has no change ID of its own) with the fields change_finding writes, holds nothing,
-    and the owner's coordinator gets one REQUEST starting `FIX-FORWARD <id> |`, so Team.notify logs it and finding-drop
-    can withdraw it. An open G7 finding for the same failure (a G7 rerun's verdict) is the answer instead: no row and
-    no message. The same failure is the same where, or, for a placeless one, where "G7" and the same what."""
+    (fix_forward_owner: orc when no zone holds it or zones tie). With where None, the failure names no place and no
+    removed item, so it lies on no squash: it goes to orc, filed at where "G7". Either way it is filed by "G7" in
+    findings/<first member's change ID>.json (a batch record has no change ID of its own) with the fields
+    change_finding writes, holds nothing, and the owner's coordinator gets one REQUEST starting `FIX-FORWARD <id> |`,
+    so Team.notify logs it and finding-drop can withdraw it. An open G7 finding for the same failure (a G7 rerun's
+    verdict) is the answer instead: no row and no message.
+    The same failure is the same where, or, for a placeless one, where "G7" and the same what."""
     owner = "orc" if where is None else host.fix_forward_owner(team, where.rsplit(":", 1)[0])
     place = where or "G7"
     members = host.landing_members(rec)
