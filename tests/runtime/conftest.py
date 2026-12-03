@@ -775,3 +775,113 @@ def role_team(runtime_codeteam, tmp_path, monkeypatch):
         assistant_cwd=lambda name: root, assistant_links=lambda name: [], tier_of=lambda name: None,
         staff=lambda: ["orc", "Designer"],
     )
+
+
+@pytest.fixture
+def watch_transcript(tmp_path):
+    """Build helper, child and session transcripts for watch-agent tests."""
+    subagents = tmp_path / ".claude/projects/project/session/subagents"
+    subagents.mkdir(parents=True)
+    path = subagents / "agent-parent123.jsonl"
+    t1, t2, t3 = (f"2026-01-01T00:00:0{n}.000Z" for n in (1, 2, 3))
+
+    def record(kind, timestamp=t1, agent="parent123", **extra):
+        return {"type": kind, "timestamp": timestamp, "agentId": agent, "isSidechain": True, **extra}
+
+    def message(role, content, timestamp=t1, stop=None):
+        msg = {"role": role, "content": content}
+        if stop:
+            msg["stop_reason"] = stop
+        return record(role, timestamp, message=msg)
+
+    def tool(name, inputs, timestamp=t1, tool_id="toolu_X"):
+        return message("assistant", [{"type": "tool_use", "id": tool_id, "name": name, "input": inputs}],
+                       timestamp, "tool_use")
+
+    def result(text="done", timestamp=t2, tool_id="toolu_X"):
+        return message("user", [{"type": "tool_result", "tool_use_id": tool_id, "content": text}], timestamp)
+
+    def answer(timestamp=t3):
+        return message("assistant", [{"type": "text", "text": "done"}], timestamp, "end_turn")
+
+    def write(file, rows):
+        file.write_text("".join(json.dumps(row) + "\n" for row in rows))
+
+    def build(case):
+        meta, session, child = {}, [], []
+        command = tool("Bash", {"command": "echo hello"})
+        ticket = "20261202-150344-abcdef"
+        rows = [command]
+        if case in ("handback", "finished-handback"):
+            rows = [tool("SubagentHandback", {"message": "done"}, tool_id="toolu_H"),
+                    result(tool_id="toolu_H")]
+        elif case == "answer":
+            rows = [answer()]
+        elif case == "prompt-text":
+            rows = [message("user", [{"type": "text", "text": "Use SubagentHandback when done"}])]
+        elif case == "retry":
+            rows = [command, result(), record("api-request", t3, params={"model": "claude-opus-5-5"})]
+        elif case == "ticket":
+            rows = [tool("Bash", {"command": f"zone-tool job wait {ticket}"})]
+        elif case in ("child-retry", "child-answer"):
+            rows = [tool("Agent", {"prompt": "work"}, tool_id="toolu_A")]
+            if case == "child-answer":
+                rows += [result(tool_id="toolu_A"), answer()]
+                child = [tool("Bash", {"command": "make"})]
+                child[0]["agentId"] = "child456"
+            else:
+                child = [record("api-request", t2, agent="child456", params={"model": "claude-opus-5-5"})]
+        elif case in ("background", "background-completed", "background-notice"):
+            output = tmp_path / "tasks" / "bopk012pa.output"
+            output.parent.mkdir()
+            output.write_text(f"QUEUED\nWAITING: zone-tool job wait {ticket}\n")
+            rows = [tool("Bash", {"command": "make test", "run_in_background": True}),
+                    result(f"Command running in background with ID: bopk012pa. Output is being written to: {output}"),
+                    answer()]
+            if case == "background-completed":
+                rows.append(record("attachment", t3, attachment={"type": "queued_command", "prompt":
+                    f"<task-notification>\n<task-id>bopk012pa</task-id>\n<tool-use-id>toolu_X</tool-use-id>\n"
+                    f"<output-file>{output}</output-file>\n<status>completed</status>"}))
+            if case == "background-notice":
+                rows.insert(2, message("user", "[SYSTEM NOTIFICATION - NOT USER INPUT]\n<task-notification>\n"
+                                       "<task-id>bopk012pa</task-id>\n<tool-use-id>toolu_X</tool-use-id>\n"
+                                       "<status>completed</status>\n</task-notification>", t2))
+        elif case in ("interrupt-list", "interrupt-text"):
+            content = ([{"type": "text", "text": "[Request interrupted by user for tool use]"}]
+                       if case == "interrupt-list" else "[Request interrupted by user]")
+            rows = [message("user", content, t2)]
+        elif case in ("taskstop", "taskstop-other"):
+            target = "parent123" if case == "taskstop" else "other789"
+            session = [tool("TaskStop", {"task_id": target}, t2, "toolu_S")]
+        elif case in ("startup", "resume", "compact"):
+            session = [record("attachment", t3, attachment={"type": "hook_success", "hookEvent": "SessionStart",
+                       "hookName": f"SessionStart:{case}", "content": "started"})]
+            rows = [message("user", [{"type": "text", "text": "hello"}])]
+        elif case == "quiet":
+            rows = [command, result()]
+        if case in ("finished", "finished-handback"):
+            meta["finished"] = True
+        write(path, rows)
+        path.with_name("agent-parent123.meta.json").write_text(json.dumps(meta))
+        write(subagents.parent.with_suffix(".jsonl"), session)
+        if child:
+            write(subagents / "agent-child456.jsonl", child)
+            (subagents / "agent-child456.meta.json").write_text(json.dumps({
+                "agentType": "port-coder-1", "description": "work", "toolUseId": "toolu_A",
+                "spawnDepth": 2, "parentAgentId": "parent123"}))
+        return path
+
+    def load():
+        loader = importlib.machinery.SourceFileLoader("watch_agent_states", str(ROOT / "bin/watch-agent"))
+        spec = importlib.util.spec_from_loader(loader.name, loader)
+        module = importlib.util.module_from_spec(spec)
+        previous = sys.dont_write_bytecode
+        try:
+            sys.dont_write_bytecode = True
+            loader.exec_module(module)
+        finally:
+            sys.dont_write_bytecode = previous
+        return module
+
+    return SimpleNamespace(build=build, load=load, path=path)
+

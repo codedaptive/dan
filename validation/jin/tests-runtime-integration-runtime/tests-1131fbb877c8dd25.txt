@@ -101,6 +101,7 @@ secret-9ee3ca13bd9b8fbb
 secret-9ef37156f52e9b04
 secret-9fcaaf29fe012260
 secret-a044bc74c8b7b9b5
+secret-a1152b808e76b86c
 secret-a17517a1be2dc832
 secret-a178bf60061f62c6
 secret-a20c137d128c19d5
@@ -233,3 +234,9 @@ tests/runtime/integration/test_unowned_packages.py::test_tracked_marker_reports_
 tests/runtime/integration/test_unowned_packages.py::test_tracked_marker_reports_unowned_folder[Package.swift]
 tests/runtime/integration/test_unowned_packages.py::test_tracked_marker_reports_unowned_folder[pyproject.toml]
 tests/runtime/integration/test_unowned_packages.py::test_unknown_ref_raises
+tests/runtime/integration/test_watch_agent_states_run.py::test_watch_agent[blocked-ticket]
+tests/runtime/integration/test_watch_agent_states_run.py::test_watch_agent[dead-finished]
+tests/runtime/integration/test_watch_agent_states_run.py::test_watch_agent[handback]
+tests/runtime/integration/test_watch_agent_states_run.py::test_watch_agent[quiet-old]
+tests/runtime/integration/test_watch_agent_states_run.py::test_watch_agent[retry-wait]
+tests/runtime/integration/test_watch_agent_states_run.py::test_watch_agent[stall-rejected]
