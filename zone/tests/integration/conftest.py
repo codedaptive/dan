@@ -54,8 +54,18 @@ def real_jj_tools():
     return _REAL.jj_folders, _REAL._record
 
 
+class _Failed(subprocess.CalledProcessError):
+    """A CalledProcessError whose message also carries the program's stdout and stderr."""
+
+    def __str__(self):
+        return f"{super().__str__()}\nstdout: {self.stdout}\nstderr: {self.stderr}"
+
+
 def _command(cwd, *args):
-    return subprocess.run(args, cwd=cwd, check=True, text=True, capture_output=True).stdout.strip()
+    done = subprocess.run(args, cwd=cwd, text=True, capture_output=True)
+    if done.returncode:
+        raise _Failed(done.returncode, args, done.stdout, done.stderr)
+    return done.stdout.strip()
 
 
 @functools.lru_cache(maxsize=None)
@@ -233,7 +243,8 @@ def mr_team(root, patch, seeds):
 def mr_sandbox(tmp_path, monkeypatch, mr_seeds):
     """Return (config, command, mr, make_repo) for a team under history "mr" whose XDG homes stay under tmp_path and
     whose git config is off (no system file, global file os.devnull). command(cwd, *args) runs a program and returns
-    its stripped stdout; mr(cwd, *args) runs `~/.local/bin/mr ... --json` and returns its parsed answer.
+    its stripped stdout; mr(cwd, *args) runs `~/.local/bin/mr ... --json` and returns its parsed answer. On a non-zero
+    exit both raise subprocess.CalledProcessError, whose message carries the program's stdout and stderr.
     make_repo(user, zones, branches, content=None, remote=None) copies the session's seed for those arguments to
     tmp_path/repo: main with one commit holding <zone>/file for each zone (its text `content`, or the zone's name when
     None), pushed to a bare tmp_path/<remote> that origin's url names when remote is given, and the branches cut from
