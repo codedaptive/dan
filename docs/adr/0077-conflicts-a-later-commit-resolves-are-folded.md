@@ -4,7 +4,8 @@
 - **Who decided:**
   - Coord-testing asked (aimodel #24610), and creator's mail watch passed the question on (#24804 (3)).
   - Orc-Codeteam-jj recommended that a clean tip be enough, and named folding as the alternative (#24807).
-  - The designer chose the fold. Shared builds the move's message, and land the squash's.
+  - The designer chose the fold. Land builds both refusals' messages, the move's (`bin/land_v55/report_moved_zone.py`)
+    and the squash's. (Corrected 2026-12-03: this line first said shared builds the move's; land #25147.)
 - **What changed in the spec:** SPEC-branch-flow-v5.5, two places.
   - **§9 step 3** gets a bullet under "Resolving a zone's conflicts". When the zone's tip is clean and older commits
     stay marked conflicted, the move and the squash still refuse the zone. The commits are folded into the tip with
