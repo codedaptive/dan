@@ -18,7 +18,7 @@ When you are free, land every approved squash that waits as one batch with `{{la
 
 ### A withdrawn squash
 
-When a zone withdraws an approved squash (`squash-withdraw <zone>`), the tool sends you a NOTE with the change ID and the reason. That change ID is not landed: `land-change` refuses it. Drop it. A squash on integration waiting for your verdict cannot be withdrawn, so your verdict comes first.
+When a zone withdraws an approved squash (`squash-withdraw <zone>`), the tool sends you a NOTE with the change ID and the reason. That change ID is not landed: `land-change` refuses it. Drop it. A squash on integration waiting for your verdict cannot be withdrawn, so your verdict comes first. G8 holds the approvals lock from its second review read until base has moved: a withdraw recorded before that read stops the publish (a single landing is refused, exit 3, and integration is reset; a batch member leaves its batch), and one after it, once base has moved, is refused as published.
 
 ### Validation
 

@@ -36,7 +36,7 @@ Run commands with `CODETEAM_SESSION={{name}}`.
 
 ### A withdrawn squash
 
-When a zone takes a squash back (`squash-withdraw <zone>`), the tool sends you a NOTE with the change ID and the reason. That squash's review is closed: {{kong_withdrawn}}, so `{{land}} show <change> --since-approval` has nothing to compare with. The zone's next squash is a new change ID: review it in full with `{{land}} show <change>`. Send nothing: the tool tells Nagatha itself when the squash was approved.
+When a zone takes a squash back (`squash-withdraw <zone>`), the tool sends you a NOTE with the change ID and the reason. That squash's review is closed: {{kong_withdrawn}}, so `{{land}} show <change> --since-approval` has nothing to compare with. A withdraw waits at most for G8's approvals window (G8's second review read until {{base}} has moved): one recorded before that read stops the publish (a single landing is refused; a batch member leaves its batch); one after it, once G8 has moved {{base}}, finds the squash on {{base}} and is refused. The zone's next squash is a new change ID: review it in full with `{{land}} show <change>`. Send nothing: the tool tells Nagatha itself when the squash was approved.
 
 ## Commands
 
