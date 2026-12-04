@@ -26,6 +26,16 @@ START = 1_000_000.0
                      ["a", "b"], "resume", id="later_missing"),
         pytest.param({"starting_at": START, "agents_checked": START - 60, "agents_resumed": START - 60},
                      ["test-runner"], "alert", id="missing_after_resume"),
+        pytest.param({"starting_at": START, "agents_resumed": START - 60},
+                     ["request-lead"], "resume", id="lead-legacy-count"),
+        pytest.param({"starting_at": START, "agents_resumed": START - 60, "agents_resumes": 1},
+                     ["request-lead"], "resume", id="lead-after-first"),
+        pytest.param({"starting_at": START, "agents_resumed": START - 60, "agents_resumes": 2},
+                     ["request-lead", "test-runner"], "resume", id="lead-after-second"),
+        pytest.param({"starting_at": START, "agents_resumed": START - 60, "agents_resumes": 3},
+                     ["request-lead"], "alert", id="lead-after-third"),
+        pytest.param({"starting_at": START, "agents_resumed": START - 60, "agents_resumes": 2},
+                     ["test-runner"], "alert", id="other-after-second"),
     ],
 )
 def test_agent_check_action(record, missing, expected):

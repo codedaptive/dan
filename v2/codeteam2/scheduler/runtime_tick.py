@@ -11,7 +11,7 @@ from .. import scheduler as _pkg
 from ..check_agents import check_agents
 from ..herdr import HerdrError
 from ..start_or_hold import start_or_hold
-from ..store import RUNTIME
+from ..store import FLAG_NO_WAKE, RUNTIME
 from ..turn_since_start import TURN_STATUSES, turn_since_start
 from .capture_identity import capture_identity
 from .clean_idle_lane import clean_idle_lane
@@ -153,8 +153,8 @@ def tick(self):
         if st.get(m["target"], {}).get("no_turn"):
             continue            # its recipient's no-turn episode is open: nothing is prompted to it until it
                                 # ends above (still counted in waiting_n; DECISIONS 106)
-        if m["note"] == "broadcast" and status.get(m["target"]) == "absent":
-            continue            # a broadcast waits for its session to be awake; it does not wake it
+        if m["flags"] & FLAG_NO_WAKE and status.get(m["target"]) == "absent":
+            continue            # a no-wake message (say --no-wake, a broadcast) waits for its session to run
         t = dt.datetime.fromisoformat(m["ts"]).timestamp()
         pending.setdefault(m["target"], []).append((m["id"], t, m["kind"], m["ride"]))
     sessions = {s.key: s for s in self.team.sessions()}

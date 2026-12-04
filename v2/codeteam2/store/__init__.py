@@ -18,12 +18,14 @@ prompt in its transcript ends the episode, held messages its headers name are se
 another attempt; only the rest are released (DECISIONS 193). A person can drop held mail.
 
 flags is a bitmap of per-message facts (bit assignments in constants.py); a bit, once assigned, keeps its meaning.
+A message with FLAG_NO_WAKE never starts its recipient: it waits while the
+session is absent and is delivered once it runs.
 
 A ride-along message (ride = 1) never starts or wakes its recipient: it waits and goes with the
 next prompt that delivers something else (codeteam's own reports, such as patrol's; the spend
 analysis, 2026-10-25: report stalls without waking the orchestrator each time).
 """
-from .constants import FLAG_NO_TURN_NOTED, RUNTIME  # noqa: F401
+from .constants import FLAG_NO_TURN_NOTED, FLAG_NO_WAKE, RUNTIME  # noqa: F401
 from .now import now  # noqa: F401
 from .store import Store  # noqa: F401
 from .store_init import SCHEMA  # noqa: F401

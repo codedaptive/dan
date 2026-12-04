@@ -4,7 +4,7 @@ import sys
 
 from ..say_unknown import unknown_names
 from ..sender_refusal import sender_refusal
-from ..store import RUNTIME
+from ..store import FLAG_NO_WAKE, RUNTIME
 from ..team import v1
 from . import constants
 from .for_creator import for_creator
@@ -21,6 +21,7 @@ def cmd_say(team, rt, a):
         sys.exit(f"type must be one of {', '.join(TYPES)}")
     text = " ".join(a.text)
     t = team.t
+    no_wake = getattr(a, "no_wake", False)     # nudge's namespace has no --no-wake
     why = sender_refusal(team, a, kind, text, os.environ)
     if why:
         sys.exit(why)
@@ -29,6 +30,9 @@ def cmd_say(team, rt, a):
     # (2026-10-27: v2 had sent these to the sender's own orchestrator).
     ext = a.channel in t.assistants and not t.managed(a.channel)
     if a.channel.startswith("link:") or ext:
+        if no_wake:
+            sys.exit(f"codeteam2 say: --no-wake cannot reach {a.channel}: v1's post carries no hold; "
+                     f"nothing was sent. Send it without --no-wake.")
         other = a.channel[5:]
         if ext:
             ch = t.assistant_channel(a.channel)
@@ -64,7 +68,7 @@ def cmd_say(team, rt, a):
         for s in team.sessions():
             if s.key == "orc":
                 continue
-            mid = rt.store.add(a.channel, a.sender, kind, "all", s.key, text)
+            mid = rt.store.add(a.channel, a.sender, kind, "all", s.key, text, flags=FLAG_NO_WAKE)
             rt.store.mark(mid, "queued", "broadcast")
             ids.append(mid)
         team.mirror_to_channel_log(a.channel, a.sender, kind, "all", text)
@@ -114,8 +118,8 @@ def cmd_say(team, rt, a):
         return
     ids = []
     for s in targets:
-        mid = rt.store.add(a.channel, a.sender, kind, a.to, s.key, text)
-        ids.append(mid)
+        ids.append(rt.store.add(a.channel, a.sender, kind, a.to, s.key, text,
+                                flags=FLAG_NO_WAKE if no_wake else 0))
     team.mirror_to_channel_log(a.channel, a.sender, kind, a.to, text)   # exactly v1's line: v1 parses it (READY)
     print(f"{dt.datetime.now().strftime('%Y-%m-%d %H:%M')} | #{','.join(map(str, ids))} | {a.sender} | {kind} {a.to} -> "
           f"{', '.join(t.display for t in targets)} | {text}")

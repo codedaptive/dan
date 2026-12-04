@@ -6,11 +6,11 @@ import pytest
 
 @pytest.mark.parametrize("st,disk,expected", [
     pytest.param({"a": {"starting_at": 100, "agents_checked": 100, "agents_resumed": 100, "agents_resume": True,
-                        "agents_missing": ["x"]}},
+                        "agents_missing": ["x"], "agents_resumes": 1}},
                  {"a": {"starting_at": 200, "agents_checked": 200, "agents_resumed": None, "agents_resume": False,
-                        "agents_missing": None}},
+                        "agents_missing": None, "agents_resumes": 2}},
                  {"starting_at": 200, "agents_checked": 200, "agents_resumed": None, "agents_resume": False,
-                  "agents_missing": None}, id="agent-check-state"),
+                  "agents_missing": None, "agents_resumes": 2}, id="agent-check-state"),
     pytest.param({"a": {"starting_at": 100, "sid": "old", "earlier_sids": []}},
                  {"a": {"starting_at": 200, "sid": "new", "earlier_sids": [
                      {"sid": "old", "ended_at": 200.0}]}},

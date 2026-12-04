@@ -36,9 +36,9 @@ facts instead of guesses:
 - starts go one at a time: a planned start waits while another session's start, made less than START_STAGGER_S
   ago, has not shown its first turn (start_or_hold); up's and launch's starts wait the same way (up_start);
 - once a start's first turn has shown, the agents its transcript listed are checked against its agent file's
-  Agent(...) allow-list (check_agents): missing ones get one resume, held back while background work is running in the
-  session; still missing after it, or the resume cancelled, the orchestrator gets one NOTE (none when it is that
-  session) and Bob one notice;
+  Agent(...) allow-list (check_agents): missing ones get a resume, up to three while request-lead is missing and one
+  otherwise, held back while background work is running in the session; still missing after the last, or the resume
+  cancelled, the orchestrator gets one NOTE (none when it is that session) and Bob one notice;
 - ride-along messages (codeteam's own reports, such as patrol's) never start or wake anyone: they
   go with the next prompt that delivers real mail;
 - a session idle idle_exit_h (default 1) with nothing waiting is ended, except the ones the user talks to, a

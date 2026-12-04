@@ -55,7 +55,7 @@ def test_check_agents_resume(tmp_path, key, resumed, initial, base, added, remov
     start = s1 if resumed else s0
     rec = {"sid": "sid", "starting_at": start, "first_turn_seen": True}
     if resumed:
-        rec.update(agents_checked=s0, agents_resumed=s0, agents_resume=True)
+        rec.update(agents_checked=s0, agents_resumed=s0, agents_resume=True, agents_resumes=3)
     if base is not None:
         rec["agents_listed"] = base
     state = {key: rec}
@@ -82,11 +82,60 @@ def test_check_agents_resume(tmp_path, key, resumed, initial, base, added, remov
     if note:
         assert notes[0][2:5] == ("NOTE", "Orc-Fake", "orc")
         assert all(name in notes[0][5] for name in missing)
-        reason = "One resume did not bring them back" if resumed else "It was not resumed because it has request-lead"
-        assert reason in notes[0][5]
+        if resumed:
+            assert "not resumed because it has request-lead" not in notes[0][5]
     if not resumed:
         assert any("not resumed, it has request-lead" in line and all(name in line for name in missing)
                    for line in logs)
+
+
+@pytest.mark.parametrize("count, listed, allowed, next_count, missing", [
+    pytest.param(1, ["change-reviewer"], True, 2, "request-lead", id="second-resume"),
+    pytest.param(2, ["change-reviewer"], True, 3, "request-lead", id="third-resume"),
+    pytest.param(3, ["change-reviewer"], True, None, "request-lead", id="exhausted"),
+    pytest.param(1, ["request-lead", "change-reviewer"], True, None, "test-runner", id="lead-returned"),
+    pytest.param(1, ["change-reviewer"], False, None, "test-runner", id="lead-not-allowed"),
+])
+def test_check_agents_resume_chain(tmp_path, count, listed, allowed, next_count, missing):
+    agents = tmp_path / ".claude" / "agents"
+    agents.mkdir(parents=True)
+    names = ["change-reviewer", "test-runner"]
+    if allowed:
+        names.insert(0, "request-lead")
+    (agents / "seat.md").write_text(f"---\nname: seat\ntools: Agent({', '.join(names)})\n---\n")
+    for name in names:
+        (agents / f"{name}.md").write_text("---\nname: agent\n---\n")
+    transcript = tmp_path / "transcript.jsonl"
+    transcript.write_text(json.dumps({"timestamp": "2026-11-19T19:45:05Z", "attachment": {
+        "type": "agent_listing_delta", "isInitial": True, "addedTypes": listed, "removedTypes": []}}))
+    s0 = dt.datetime.fromisoformat("2026-11-19T19:42:00+00:00").timestamp()
+    s1 = dt.datetime.fromisoformat("2026-11-19T19:45:00+00:00").timestamp()
+    rec = {"sid": "sid", "starting_at": s1, "first_turn_seen": True, "agents_checked": s0,
+           "agents_resumed": s0, "agents_resume": True, "agents_resumes": count}
+    state = {"a": rec}
+    session = SimpleNamespace(key="a", display="a", kind="staff", agent="a", cwd=tmp_path)
+    team = SimpleNamespace(t=SimpleNamespace(home=tmp_path, repo=tmp_path, orc_name=lambda: "Orc-Fake",
+                           orc_agent="seat", orc_permission_mode="", orc_model="",
+                           assistants={"a": {"agent": "seat"}}, assistant_cwd=lambda _: tmp_path,
+                           lane_permission_mode="", model=""), cfg={}, team_json=lambda: {})
+    notes, notices, stops = [], [], []
+    rt = SimpleNamespace(team=team, store=SimpleNamespace(add=lambda *args: notes.append(args)),
+                         herdr=SimpleNamespace(notify=lambda *args: notices.append(args)), log=lambda _: None,
+                         transcript=lambda _: transcript, _waits=lambda: False,
+                         stop=lambda *args: stops.append(args) or True)
+    for _ in range(3):
+        check_agents(rt, {"a": session}, {"a": "idle"}, state, s1 + 60, set())
+    if next_count is not None:
+        assert len(stops) == 1
+        assert rec.get("agents_resumes") == next_count
+        assert notes == notices == []
+    else:
+        assert stops == []
+        assert len(notes) == len(notices) == 1
+        assert missing in notes[0][5] and missing in notices[0][1]
+        assert "not resumed because it has request-lead" not in notes[0][5]
+        assert rec.get("agents_checked") == s1
+        assert rec.get("agents_resumes") is None
 
 
 @pytest.mark.parametrize("case, first_b, waits", [
@@ -96,6 +145,7 @@ def test_check_agents_resume(tmp_path, key, resumed, initial, base, added, remov
     pytest.param("refused", 1, False, id="refused"),
     pytest.param("cancelled", 30, True, id="cancelled"),
     pytest.param("other-holder", 60, False, id="other-holder"),
+    pytest.param("chain", 30, True, id="chain"),
 ])
 def test_check_agents_resume_one_at_a_time(tmp_path, case, first_b, waits):
     agents = tmp_path / ".claude" / "agents"
@@ -140,15 +190,25 @@ def test_check_agents_resume_one_at_a_time(tmp_path, case, first_b, waits):
 
     check_agents(runtimes["a"], {"a": sessions["a"]}, {"a": "idle"}, states["a"], t0, set())
     assert stops["a"] == [("a", "agents")]
-    if case == "after-check":
+    if case in ("after-check", "chain"):
         states["a"]["a"]["starting_at"] = t0 + 10
+        if case == "after-check":
+            states["a"]["a"]["agents_resumes"] = 3
         check_agents(runtimes["a"], {"a": sessions["a"]}, {"a": "idle"}, states["a"], t0 + 20, set())
-        assert states["a"]["a"].get("agents_checked") == t0 + 10
+        if case == "chain":
+            assert stops["a"] == [("a", "agents"), ("a", "agents")]
+            assert states["a"]["a"].get("agents_resumes") == 2
+        else:
+            assert states["a"]["a"].get("agents_checked") == t0 + 10
     if case == "cancelled":
         states["a"]["a"]["bg_until"] = t0 + 100
         check_agents(runtimes["a"], {"a": sessions["a"]}, {"a": "idle"}, states["a"], t0 + 20, set())
     check_agents(runtimes["b"], {"b": sessions["b"]}, {"b": "idle"}, states["b"], t0 + first_b, set())
     assert stops["b"] == ([] if waits else [("b", "agents")])
+    if case == "chain":
+        check_agents(runtimes["b"], {"b": sessions["b"]}, {"b": "idle"}, states["b"], t0 + 60, set())
+        assert stops["b"] == []
+        return
     if waits:
         assert all(name not in states["b"]["b"] for name in ("agents_resume", "agents_resumed", "wake_requested"))
         counts = (len(logs["b"]), len(reads["b"]))
@@ -158,6 +218,7 @@ def test_check_agents_resume_one_at_a_time(tmp_path, case, first_b, waits):
         check_agents(runtimes["b"], {"b": sessions["b"]}, {"b": "idle"}, states["b"], t0 + 60, set())
         assert stops["b"] == [("b", "agents")]
     if case == "other-holder":
+        states["a"]["a"]["agents_resumes"] = 3
         states["a"]["a"]["starting_at"] = t0 + 10
         check_agents(runtimes["a"], {"a": sessions["a"]}, {"a": "idle"}, states["a"], t0 + 70, set())
         assert states["a"]["a"].get("agents_checked") == t0 + 10

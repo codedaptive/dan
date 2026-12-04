@@ -15,9 +15,10 @@ READY = ("idle", "done")
 def lane_lines(t, n, r, status, st, pending, now, idle_min, records=(), wake_mail=None) -> list[str]:
     """Lane n's patrol lines, in order: IDLE WITH WORK, a line for the lead of each judged row, SERIAL, parked rows,
     ASLEEP WITH WORK, ABSENT WITH MAIL. t: v1's team; r: the lane's manifest entry; status: key -> herdr state; st: the
-    loop's state per session; pending: mail waiting per key; idle_min: minutes idle before a lane with work is named;
-    records: the team's open work-order records (work_order_records); wake_mail: key -> the store ts of its waiting mail
-    that is neither ride-along nor broadcast, oldest first. Every judged row (judged_rows: each dead row, and each
+    loop's state per session; pending: key -> the count of its waiting mail that wakes (neither ride-along nor no-wake);
+    idle_min: minutes idle before a lane with work is named; records: the team's open work-order records
+    (work_order_records); wake_mail: key -> the store ts of its waiting mail that is neither ride-along nor no-wake
+    (FLAG_NO_WAKE), oldest first. Every judged row (judged_rows: each dead row, and each
     non-queued ledger row with a tree that v1.lane_work's skip rules do not skip) is judged, in ledger order, by its
     lead's own records (lead_state on the lane's session, §4.6), never by a quiet folder or the processes in it: DEAD
     LEAD only when they show it ended; BLOCKED LEAD, LEAD IN RETRY WAIT or QUIET LEAD when it is alive or not shown

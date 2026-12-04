@@ -1,9 +1,9 @@
 """Whether a session's start waits for another session's start to show its first turn."""
 from collections.abc import Mapping
 
-# Claude Code drops agents from a session's agent list when its start takes longer than about 4 s, and a burst of
-# starts makes each one slower: so starts go one at a time. A start whose first turn never shows holds the next one
-# for at most this long.
+# Claude Code reads .claude/agents under a 3 s abort; on the abort it silently keeps the agent files read so far and
+# caches that list for the whole process. A burst of starts makes each read slower, so starts go one at a time. A
+# start whose first turn never shows holds the next one for at most this long.
 START_STAGGER_S = 30
 
 

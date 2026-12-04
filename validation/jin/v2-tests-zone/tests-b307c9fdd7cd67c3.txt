@@ -32,14 +32,12 @@ secret-2b706918259f7e64
 secret-2bd5f7566f83a2a7
 secret-2c04920822d55710
 secret-312022f6a76c165b
-secret-33899609121867a4
 secret-351e77125f1a31d7
 secret-35820ba07307f375
 secret-3627b002624cf535
 secret-364cc0336c5625da
 secret-384dfc1e0ad95bd5
 secret-38b79eb7e387c3c6
-secret-3b281a5586ae2cc7
 secret-3bffe95ada8e561e
 secret-42360925561df615
 secret-4786e4f74b9fae2e
@@ -65,7 +63,6 @@ secret-5dadff1f03eeb10e
 secret-5f2c239460fd188e
 secret-624369b28dd72edf
 secret-626ffdaa05a8f5ff
-secret-632efde3325c3414
 secret-63e767d03a09413b
 secret-6402eec0361157ad
 secret-6474fc1b6d67580d
@@ -191,6 +188,7 @@ v2/tests/test_backup_branches.py::test_when_every_branch_is_gone_only_the_sweep_
 v2/tests/test_backup_branches.py::test_with_no_manifest_the_job_only_pushes
 v2/tests/test_backup_branches.py::test_with_no_refspecs_the_job_only_sweeps
 v2/tests/test_cmd_entry_point.py::EntryPointTests::test_plugin_exit_status_reaches_the_shell
+v2/tests/test_cmd_entry_point.py::EntryPointTests::test_runs_as_codeteam2_under_an_old_python
 v2/tests/test_cmd_halt.py::test_cmd_halt[not-own-work-tree]
 v2/tests/test_cmd_halt.py::test_cmd_halt[other-team]
 v2/tests/test_cmd_halt.py::test_cmd_halt[someone-inside]
@@ -206,6 +204,7 @@ v2/tests/test_cmd_lists.py::test_integration_lists[orchestrator-list]
 v2/tests/test_cmd_lists.py::test_integration_lists[status-lists-off]
 v2/tests/test_cmd_lists.py::test_integration_lists[unused-list]
 v2/tests/test_cmd_status.py::CliStatusTests::test_status_restart_pending
+v2/tests/test_deck_milestones.py::test_the_render_at_120_with_milestones_matches_the_golden_file
 v2/tests/test_deck_motion.py::MotionTests::test_importing_motion_does_not_import_curses
 v2/tests/test_deck_tail_window.py::CacheRefreshTests::test_tail_window_gives_the_transcript_through_short_underlying_reads
 v2/tests/test_deck_tail_window.py::TailWindowTests::test_tail_window
@@ -295,6 +294,7 @@ v2/tests/test_stalled.py::StalledTest::test_line_is_the_same_each_time
 v2/tests/test_stalled.py::StalledTest::test_not_flagged
 v2/tests/test_stalled.py::StalledTest::test_work_untouched_with_coordinator_asleep_is_flagged
 v2/tests/test_team_idle.py::TeamIdleRecordTest::test_open_work_changing_within_an_episode_is_not_new
+v2/tests/test_team_idle_patrol.py::FindingsTest::test_an_idle_v5_team_gets_the_line
 v2/tests/test_team_idle_patrol.py::PatrolTellsBobTest::test_team_idle_wakes_the_orchestrator_and_tells_bob
 v2/tests/test_team_idle_records.py::test_team_idle_records[bad_json_wo_record_is_open_work]
 v2/tests/test_team_idle_records.py::test_team_idle_records[good_hold_read_past_malformed_entry]
