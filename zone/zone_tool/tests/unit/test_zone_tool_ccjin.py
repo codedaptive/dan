@@ -4,6 +4,19 @@ import pytest
 
 import zone_tool.ccjin_all_proven as all_proven
 from zone_tool.ccjin_checks import ccjin_test
+from zone_tool.ccjin_exit import NO_VERDICT
+from zone_tool.ccjin_stop import ccjin_stop
+
+
+@pytest.mark.parametrize("answer,expected", [
+    pytest.param({"verb": "run", "error": "not checked out", "check": "pkg-test", "path": "LICENSE", "exit": 2,
+                  "next": "jj sparse set --add LICENSE"}, "ccjin run: not checked out: LICENSE", id="not-checked-out"),
+    pytest.param({"verb": "run", "error": "broken", "reason": "jj failed", "exit": 5, "next": ""},
+                 "ccjin run: broken: jj failed", id="broken-reason"),
+])
+def test_ccjin_stop(answer, expected, capsys):
+    assert ccjin_stop(answer) == NO_VERDICT
+    assert capsys.readouterr().out == expected + "\n"
 
 
 @pytest.mark.parametrize("case,verdict,answered,expected_rc,expected_made", [
