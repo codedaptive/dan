@@ -11,11 +11,13 @@ from codeteam2 import cli  # noqa: E402
 
 @pytest.fixture
 def teams(tmp_path):
-    for name in ("tessera", "codeteam", "moot"):
+    for name in ("tessera", "codeteam", "codeteam-jj", "moot"):
         (tmp_path / f"{name}.toml").write_text(f'product = "{name}"\n')
+    (tmp_path / "ccjin.toml").write_text('product = "jin"\n')
     return {
         "tessera": SimpleNamespace(product="tessera", manifest=str(tmp_path / "tessera.toml")),
         "codeteam": SimpleNamespace(product="codeteam", manifest=str(tmp_path / "codeteam.toml")),
+        "codeteam-jj": SimpleNamespace(product="codeteam-jj", manifest=str(tmp_path / "codeteam-jj.toml")),
     }
 
 
@@ -30,6 +32,8 @@ def teams(tmp_path):
     pytest.param("tessera", "Orc-Tessera", "NOTE", None, id="own-orc"),
     pytest.param("tessera", "Orc-Nobody", "NOTE", None, id="missing-team"),
     pytest.param("codeteam", "Orc-Tessera", "ANSWER", "tessera.toml", id="answer-tessera-orc"),
+    pytest.param("codeteam-jj", "Orc-Jin", "ANSWER", "ccjin.toml", id="answer-jin-orc"),
+    pytest.param("codeteam-jj", "Orc-Codeteam-jj", "ANSWER", None, id="own-codeteam-jj-orc"),
 ])
 def test_other_team(teams, tmp_path, source, recipient, kind, expected):
     actual = cli.other_team(teams[source], recipient, kind)

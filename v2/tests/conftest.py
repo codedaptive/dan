@@ -24,6 +24,14 @@ def isolate_model_turns(tmp_path, monkeypatch):
     monkeypatch.setenv("CODETEAM_MODEL_TURNS", str(tmp_path / "model-turns.json"))
     monkeypatch.setenv("CODETEAM_RESUME_TURN", str(tmp_path / "resume-turn.json"))
 
+
+@pytest.fixture(autouse=True)
+def fake_disk_free(monkeypatch):
+    """The loop's disk check reads free space through a real osascript spawn (share's disk_free_gib), once on the
+    first tick of every Runtime whose team keeps the default disk_check_s, as a real Team does. 100 GiB is above
+    every warning and re-arm level, so no tick logs a disk line; test_disk_watch patches its own values over this."""
+    monkeypatch.setattr("codeteam2.scheduler.runtime_disk_watch.disk_free_gib", lambda _path: 100.0)
+
 # A unit test uses for real only pure code; a case that needs anything real beyond the code under test (files,
 # processes, network, timing, herdr, the build queue) belongs in integration (D281, rule 11).
 # This marker skips them unless CODETEAM_TEST_GROUP=integration; zone-tool test-one passes that variable through
@@ -279,7 +287,7 @@ class FakeTeam:
         self.herdr_session = "test"
         self.cfg = {}
         self.cap, self.swap_idle_min, self.blocked_alert_min, self.poll_s, self.gather_s = 16, 20, 2, 2, 0
-        self.disk_check_s = 0       # the loop's disk check reads the real volume; test_disk_watch covers it
+        self.disk_check_s = 0       # 0 turns the loop's disk check off; test_disk_watch covers it
         self.t = SimpleNamespace(manifest="/m.toml", inbox=lambda k: self.dir / "no-inbox" / k,
                                  orc_name=lambda: "Orc-Fake", root=self.dir)
         self._sessions = [SimpleNamespace(key=k, display=f"Coord-{k}", kind="lane", agent=k, cwd=self.dir)
