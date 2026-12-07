@@ -116,7 +116,8 @@ def inner_git(cmd, words, cwd, envs):
     a prose argument of another command that reads as such a line (a `--body` text whose later command writes a
     file outside the zone), and another command's two words the shell rewrites (`python3 x.py $A $B`: `$B` read as
     git's subcommand). Limits (Orc ruling #16236, fact 2035241d): code in another language is not judged (python -c,
-    perl -e, node -e, osascript, vi -c, gdb -ex), nor are the contents of script files (sh do.sh, source x, . x,
+    perl -e, node -e, osascript, vi -c, gdb -ex), nor is ccwuji nested in another runner's arguments (check_ccwuji
+    judges only a command that starts with it), nor are the contents of script files (sh do.sh, source x, . x,
     make -f, awk's -f, --file, -E, --exec, -W file= and -W exec=). awk's literal system(),
     `| getline`, and print and printf `>`, `>>`, `|` and `|&` targets are judged; one awk builds at run time, an
     option that loads code (-i, -l) and an `@` load or call are refused (awk_program). Inside an unlisted runner's

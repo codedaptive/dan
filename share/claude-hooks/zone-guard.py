@@ -34,8 +34,8 @@ includeIf. or remote. key, or a key holding `$` or a backtick), or with a -C, --
 the compaction and note hooks and the subagent rule. A zoned or walled lane's jj diff, log,
 status, commit, absorb and resolve are refused in a folder that is not one of the lane's
 own; its jj absorb in one of its v5.5 request folders (wo/<lane>/<name> with a .jj) is
-refused unless it carries exactly `--into '<zone bookmark>..@'`, the bookmark read from the
-folder's land/wo record (zone_guard_absorb.py, S-21); a jj bookmark command that can move its zone bookmark
+refused unless it carries exactly `--into '<zone_boundary>..@'`, or for a set member
+`--into '(<zone_boundary>|<partner>...)..@'`, read from the folder's land/wo record (zone_guard_absorb.py, S-21); a jj bookmark command that can move its zone bookmark
 back or sideways, delete or rename it is refused (zone_bookmark_move.py); the rest of jj is not checked. A whole-repo lane with no walls
 gets the compaction and note hooks, and its writes (edits and shell writes) in its own
 worktrees to the paths the team manifest's orchestrator_owns names are refused (a generated file its request may carry aside, as in pretool below), as are
@@ -75,8 +75,12 @@ event (argv[1]):
             rewrites (check_command_word.py). For zoned and
             walled lanes, jj diff, log, status, commit, absorb and resolve are
             refused in a folder that is not one of the lane's own, and jj absorb
-            in a v5.5 request folder without exactly `--into '<zone
-            bookmark>..@'` is refused (S-21); other jj commands are not checked.
+            in a v5.5 request folder without exactly `--into '<zone_boundary>..@'`
+            (for a set member `--into '(<zone_boundary>|<partner>...)..@'`) is refused (S-21); other jj commands are not checked.
+            On a ccwuji team a lane session's `ccwuji` command is refused with --actor on a verb
+            that writes (save, absorb, resolve), and when its verb is neither an agent verb
+            (status, save, resolve, absorb) nor a read verb (log, stats, help); for zoned and walled lanes an agent verb is also refused in a folder that is
+            not one of the lane's own (check_ccwuji.py).
             Every session codeteam starts is refused a package manager (pnpm, npm,
             yarn, npx, bun, corepack and their runners) whose project root (the
             nearest package.json or pnpm-workspace.yaml walking up from the working
@@ -120,7 +124,9 @@ event (argv[1]):
             with no moot note filed, sends the session back to file it, once. A push
             is a command that runs one (runs_push), not text that names it. A Write,
             Edit or MultiEdit of the lane's ledger/memory/pending-moot.md after the push counts
-            as filed (the pair parked while moot does not answer).
+            as filed (the pair parked while moot does not answer). On a ccwuji team, first of
+            all, a lane session starts `ccwuji snapshot` of its Wuji request or attempt folder,
+            detached, and never waits for it (ccwuji_snapshot.py).
   start     SessionStart (startup, resume, compact). The zone brief for a lane; for the
             orchestrator and designer after a compaction, the product's charter.
   subagent  SubagentStart. The zone rule for every agent the lane starts.

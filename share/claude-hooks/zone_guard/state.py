@@ -3,6 +3,8 @@ copied with `from zone_guard.state import ...`, which would not see a rebind."""
 
 # The lane's lane_walls.Walls, built on first use by lane_rule.
 _WALLS = None
+# The team's parsed manifest TOML, read on first use by team_manifest ({} when it cannot be read).
+_MANIFEST = None
 # The calling agent's id from the PreToolUse input, set by mode_pretool ("" for the session itself).
 AGENT_ID = ""
 # The current call's refused (path, kind), or None, set by decide: mode_pretool ends the refusal with ask_orc's

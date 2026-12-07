@@ -1,12 +1,13 @@
 """The zone guard's rule for `jj absorb` in a v5.5 request folder (S-21).
 
 A request folder (`<team>/wo/<lane>/<name>` with a `.jj` directory, request_root) absorbs only into its own
-commits: `jj absorb --into '<zone bookmark>..@'`, the bookmark read from the folder's record at
-`<team>/land/wo/<name>.json` (read_request_record).
+commits: `jj absorb --into '<zone_boundary>..@'`, the start read from the folder's record at
+`<team>/land/wo/<name>.json` (read_request_record checks the record, absorb_range builds the range); a set member's
+range also leaves out its partners' commits.
 Absorb in a folder that is neither a request folder nor below one, in a git-only request folder,
 or with `-h`/`--help` is not judged by this rule. A judged absorb whose record is good is refused
 when it carries `--config` or `--config-file`, since a revset alias set that way can change what
-`<bookmark>..@` means.
+that range means.
 
 The --into values are read the way jj 0.47.1 parses them: `--into V`, `--into=V`, `--to` (its
 alias) and `-t` alone or inside a short cluster (`-it V`, `-itV`, `-it=V`; `-t=` gives the empty
@@ -14,15 +15,18 @@ value). The values of other options (`-f`/`--from`, `--tool`, `-R`, jj's global 
 words after `--` are not --into values. Pure stdlib; a bad record is refused here rather than raised, because the guard
 lets a command through on its own exceptions other than a ValueError or RecursionError.
 """
+import json
 import sys
 from pathlib import Path
 
-# request_root and read_request_record sit beside this file; appended, so a loader that does not put this folder on
-# sys.path (a test loading this file by its path) still imports them, and the entry's own path order still wins.
+# absorb_range, request_root and read_request_record sit beside this file; appended, so a loader that does not put
+# this folder on sys.path (a test loading this file by its path) still imports them, and the entry's own path order
+# still wins.
 _HOOKS = str(Path(__file__).resolve().parent)
 if _HOOKS not in sys.path:
     sys.path.append(_HOOKS)
 
+from absorb_range import absorb_range
 from read_request_record import read_request_record
 from request_root import request_root
 
@@ -100,11 +104,16 @@ def absorb_refusal(args: list[str], folder: str, team_root: str, lane: str,
     if helped:
         return None
     record = Path(team_root) / "land" / "wo" / f"{root.name}.json"
-    bookmark, problem = read_request_record(record, root)
+    problem = read_request_record(record, root)[1]
+    if not problem:
+        # A second read: the record can change or go between the two, and an OSError here would let the absorb through.
+        try:
+            want, problem = absorb_range(json.loads(record.read_text()))
+        except (OSError, ValueError, RecursionError):
+            want, problem = None, "it changed while it was read"
     if problem:
         return (f"jj absorb in request folder `{root}` is refused until its record `{record}` names its "
-                f"zone bookmark (S-21): {problem}")
-    want = f"{bookmark}..@"
+                f"start (S-21): {problem}")
     if configured:
         return (f"jj absorb in request folder `{root}` is refused with --config or --config-file, which can "
                 f"change what `{want}` means: run it without them, `jj absorb --into '{want}'` (S-21)")

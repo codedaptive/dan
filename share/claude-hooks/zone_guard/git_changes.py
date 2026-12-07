@@ -1,10 +1,10 @@
-"""git_changes: the paths a Mortar request folder changed itself, read with git (SPEC v5.5 §18's same-request input
-rule, for a team whose history is "mr").
+"""git_changes: the paths a Wuji request folder changed itself, read with git (SPEC v5.5 §18's same-request input
+rule, for a team whose history is "ccwuji").
 
 The request started at its merge-base with the zone branch `zone/<lane>`; what it changed is its working tree against
-that base (committed and uncommitted tracked changes) plus its untracked files. Mortar's join rebases the request onto
+that base (committed and uncommitted tracked changes) plus its untracked files. Wuji's join rebases the request onto
 the zone, so while the zone branch only moves forward its commits stay below the base and do not count. When the
-folder's Mortar record (mortar-folder.json in its git dir) carries a `base`, the base is the newer of that merge-base
+folder's Wuji record (wuji-folder.json in its git dir) carries a `base`, the base is the newer of that merge-base
 and the request's merge-base with `base`, and two that are not in line refuse (None); so a zone branch moved back
 below `base` does not make zone commits count. A `base` that is not a 40-hex string naming a commit, or a record that
 cannot be read as a JSON object, refuses (None). Named limit: for a record without `base` the base is the merge-base
@@ -32,11 +32,11 @@ def _git(root: Path, *args: str) -> str | None:
 
 
 def _recorded_base(git_dir: Path) -> tuple[bool, str | None]:
-    """(usable, base) from the Mortar record in git_dir: (True, None) when the record has no `base` key, (True, the
+    """(usable, base) from the Wuji record in git_dir: (True, None) when the record has no `base` key, (True, the
     commit) for a 40-hex `base`, and (False, None) when the record is unreadable or not a JSON object, or its `base`
     is anything else (null included)."""
     try:
-        record = json.loads((git_dir / "mortar-folder.json").read_text())
+        record = json.loads((git_dir / "wuji-folder.json").read_text())
     except (OSError, ValueError):   # ValueError: bad JSON or not UTF-8
         return False, None
     if not isinstance(record, dict):
@@ -51,7 +51,7 @@ def _base(root: Path) -> str | None:
     """The commit root's own changes are read from, or None when a git call exits non-zero, the record or its `base`
     is unusable, or the zone's merge-base and `base`'s are not one above the other."""
     zone_base = _git(root, "merge-base", f"refs/heads/zone/{LANE}", "HEAD")
-    git_dir = _git(root, "rev-parse", "--absolute-git-dir")   # the record mortar_request reads
+    git_dir = _git(root, "rev-parse", "--absolute-git-dir")   # the record wuji_request reads
     if zone_base is None or git_dir is None:
         return None
     usable, recorded = _recorded_base(Path(git_dir.strip()))

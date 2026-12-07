@@ -11,7 +11,7 @@ HOOK = Path(__file__).resolve().parents[3] / "share/claude-hooks/zone-guard.py"
 
 
 @pytest.fixture
-def mr_generated_write_folder(tmp_path):
+def ccwuji_generated_write_folder(tmp_path):
     home = tmp_path / "home"
     team = home / "devlop/team-example"
     repo = team / "repo"
@@ -28,7 +28,7 @@ def mr_generated_write_folder(tmp_path):
                 "GIT_AUTHOR_NAME": "Test", "GIT_AUTHOR_EMAIL": "test@example.invalid",
                 "GIT_COMMITTER_NAME": "Test", "GIT_COMMITTER_EMAIL": "test@example.invalid"})
     (team / "team.toml").write_text(
-        '[land]\nhistory = "mr"\ngenerated = { "other/Generated.swift" = ["zone/*.json"] }\n'
+        '[land]\nhistory = "ccwuji"\ngenerated = { "other/Generated.swift" = ["zone/*.json"] }\n'
     )
 
     def git(folder, *args):
@@ -45,7 +45,7 @@ def mr_generated_write_folder(tmp_path):
     git(repo, "branch", "-M", "zone/zone")
     base = git(repo, "rev-parse", "HEAD")
     git(repo, "worktree", "add", "-b", "request/request-one", str(request), "zone/zone")
-    record = Path(git(request, "rev-parse", "--absolute-git-dir")) / "mortar-folder.json"
+    record = Path(git(request, "rev-parse", "--absolute-git-dir")) / "wuji-folder.json"
     record.write_text(json.dumps({"kind": "request", "zone": "zone", "request": "request-one",
                                   "base": base, "work_order_paths": [], "needed_paths": [],
                                   "parent": "zone/zone"}) + "\n")
@@ -65,9 +65,11 @@ def mr_generated_write_folder(tmp_path):
     pytest.param("partner-merge", 2, id="partner-merge"),
     pytest.param("no-record", 2, id="no-record"),
     pytest.param("jj-team", 2, id="jj-team"),
+    pytest.param("mr-team", 2, id="mr-team"),
+    pytest.param("old-record", 2, id="old-record"),
 ])
-def test_pretool_mr_generated_writes(mr_generated_write_folder, scenario, exit_code):
-    home, team, repo, request, env, git, record = mr_generated_write_folder
+def test_pretool_ccwuji_generated_writes(ccwuji_generated_write_folder, scenario, exit_code):
+    home, team, repo, request, env, git, record = ccwuji_generated_write_folder
     if scenario == "zone-moved":
         (repo / "zone/schema.json").write_text("zone edit\n")
         git(repo, "add", "zone/schema.json")
@@ -98,9 +100,9 @@ def test_pretool_mr_generated_writes(mr_generated_write_folder, scenario, exit_c
         git(request, "merge", "--no-ff", "partner", "-m", "merge partner")
     elif scenario == "untracked":
         (request / "zone/new.json").write_text("new input\n")
-    elif scenario in ("committed", "no-record", "jj-team"):
+    elif scenario in ("committed", "no-record", "jj-team", "mr-team", "old-record"):
         (request / "zone/schema.json").write_text("request edit\n")
-        if scenario == "committed":
+        if scenario in ("committed", "mr-team", "old-record"):
             git(request, "add", "zone/schema.json")
             git(request, "commit", "-m", "request edit")
     if scenario == "no-record":
@@ -109,6 +111,12 @@ def test_pretool_mr_generated_writes(mr_generated_write_folder, scenario, exit_c
         (team / "team.toml").write_text(
             '[land]\ngenerated = { "other/Generated.swift" = ["zone/*.json"] }\n'
         )
+    if scenario == "mr-team":
+        (team / "team.toml").write_text(
+            '[land]\nhistory = "mr"\ngenerated = { "other/Generated.swift" = ["zone/*.json"] }\n'
+        )
+    if scenario == "old-record":
+        record.rename(record.with_name("mortar-folder.json"))
     path = request / "other/Generated.swift"
     payload = {"tool_name": "Write", "tool_input": {"file_path": str(path)}, "cwd": str(request)}
     result = subprocess.run([sys.executable, str(HOOK), "pretool"], input=json.dumps(payload),

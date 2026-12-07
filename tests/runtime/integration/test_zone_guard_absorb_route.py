@@ -12,7 +12,7 @@ HOOK = Path(__file__).resolve().parents[3] / "share/claude-hooks/zone-guard.py"
 
 @pytest.mark.parametrize("command,location,repository,exit_code", [
     ("jj absorb", "request", "jj", 2),
-    ("jj absorb --into 'zone/zone..@'", "request", "jj", 0),
+    ("jj absorb --into '1111111111111111111111111111111111111111..@'", "request", "jj", 0),
     ("jj absorb", "request", "git", 0),
     ("jj absorb", "zone", "jj", 0),
     ("jj status", "request", "jj", 0),
@@ -25,7 +25,8 @@ def test_pretool_absorb_route(tmp_path, command, location, repository, exit_code
     (folder / f".{repository}").mkdir(parents=True)
     record = team / "land/wo/request-one.json"
     record.parent.mkdir(parents=True)
-    record.write_text(json.dumps({"tree": str(request), "workspace": "request-one", "bookmark": "zone/zone"}))
+    record.write_text(json.dumps({"tree": str(request), "workspace": "request-one", "bookmark": "zone/zone",
+                                  "zone_boundary": "1111111111111111111111111111111111111111"}))
     env = {key: value for key, value in os.environ.items()
            if not key.startswith(("CODETEAM_", "CT_", "GIT_", "PYTHON"))}
     env.update({"HOME": str(home), "CODETEAM_SWT": str(team / "workcrews/zone/swt"),
@@ -37,7 +38,7 @@ def test_pretool_absorb_route(tmp_path, command, location, repository, exit_code
     assert result.returncode == exit_code
     if exit_code:
         assert str(request) in result.stderr
-        assert "jj absorb --into 'zone/zone..@'" in result.stderr
+        assert "jj absorb --into '1111111111111111111111111111111111111111..@'" in result.stderr
         assert "another lane's folder" not in result.stderr
         assert "JJ:" not in result.stderr
     else:

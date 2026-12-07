@@ -124,10 +124,11 @@ for kind in zoned walled; do
         # S-21 joins request-record lookup and jj routing to the real pretool
         # process. These are hook inputs, not executed jj commands.
         mkdir -p "$R/.jj" "$TX/land/wo"
-        printf '{"tree":"%s","workspace":"rwt-r1","bookmark":"zone/zone"}\n' "$R" > "$TX/land/wo/r1.json"
-        exact="{\"command\":\"jj absorb --into 'zone/zone..@'\"}"
+        printf '{"tree":"%s","workspace":"rwt-r1","bookmark":"zone/zone","zone_boundary":"1111111111111111111111111111111111111111"}\n' "$R" > "$TX/land/wo/r1.json"
+        exact="{\"command\":\"jj absorb --into '1111111111111111111111111111111111111111..@'\"}"
         expect 0 Bash "$exact" "$R/zone" "S-21 own commits allowed in request subfolder" ""
-        expect 2 Bash "{\"command\":\"jj --config x=y absorb --into 'zone/zone..@'\"}" "$R" "S-21 config refuses with exact safe command" "$R" "jj absorb --into 'zone/zone..@'"
+        expect 2 Bash "{\"command\":\"jj --config x=y absorb --into '1111111111111111111111111111111111111111..@'\"}" "$R" "S-21 config refuses with exact safe command" "$R" "jj absorb --into '1111111111111111111111111111111111111111..@'"
+        expect 2 Bash "{\"command\":\"jj absorb --into 'zone/zone..@'\"}" "$R" "S-21 old bookmark range refused" "$R" "jj absorb --into '1111111111111111111111111111111111111111..@'"
         rm "$TX/land/wo/r1.json"
         expect 2 Bash "$exact" "$R" "S-21 missing record named in refusal" "$R" "$TX/land/wo/r1.json"
     fi
