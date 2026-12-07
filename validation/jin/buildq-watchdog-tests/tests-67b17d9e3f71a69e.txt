@@ -23,11 +23,13 @@ bin/buildq/watchdog/tests/test_watchdog_check.py::RunnerProblemsTests::test_impo
 bin/buildq/watchdog/tests/test_watchdog_check.py::RunnerProblemsTests::test_runner_problems
 bin/buildq/watchdog/tests/test_watchdog_check.py::TellOrchestratorTests::test_check_teams_tells_the_orchestrator
 bin/buildq/watchdog/tests/test_watchdog_check.py::TellOrchestratorTests::test_tell_orchestrator_expands_checkout_home
+bin/buildq/watchdog/tests/test_watchdog_check.py::TellOrchestratorTests::test_the_note_goes_through_the_teams_own_codeteam2_to_its_orchestrator
 bin/buildq/watchdog/tests/test_watchdog_disk_emergency.py::Cap::test_sccache_cap
 bin/buildq/watchdog/tests/test_watchdog_disk_emergency.py::Cap::test_size_bytes_reads_sizes_as_sccache_does
 bin/buildq/watchdog/tests/test_watchdog_disk_emergency.py::Emergency::test_disk_emergency
 bin/buildq/watchdog/tests/test_watchdog_floor.py::LandCloneFloorTests::test_an_idle_land_clone_loses_its_build_output_only_below_the_red_line_and_never_while_held
 bin/buildq/watchdog/tests/test_watchdog_floor.py::LandCloneFloorTests::test_busy_land_clone_with_other_users_process
+bin/buildq/watchdog/tests/test_watchdog_floor.py::LandCloneFloorTests::test_busy_land_clones_are_the_live_stage_5_and_6_runs_by_manifest
 bin/buildq/watchdog/tests/test_watchdog_floor.py::LandCloneFloorTests::test_free_gb
 bin/buildq/watchdog/tests/test_watchdog_floor.py::LandCloneFloorTests::test_land_clones_follow_the_validation_tier
 bin/buildq/watchdog/tests/test_watchdog_floor.py::LandCloneFloorTests::test_manifests_take_the_placed_copy_first
@@ -50,5 +52,3 @@ bin/buildq/watchdog/tests/test_watchdog_install.py::test_install_retires_suffixe
 bin/buildq/watchdog/tests/test_watchdog_install.py::test_install_retires_suffixed_old_job[suffixed-retired]
 bin/buildq/watchdog/tests/test_watchdog_install.py::test_install_retires_suffixed_old_job[suffixed-still-loaded]
 bin/buildq/watchdog/tests/test_watchdog_sweep_queue.py::test_sweep_queue_logs_failed_cancel_and_continues[cancel-fails-then-next-job-is-cancelled]
-secret-cd8bba7d484e778b
-secret-e450e6f868f8ad9b

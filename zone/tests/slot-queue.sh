@@ -6,9 +6,36 @@
 # beside itself lands in the scratch folder.
 # Runner starts requested by codeteam-slot go through fake-launchctl, never the live launchd job.
 # The checks are numbered 1-7, 10-16 and 18; each one's label (L<n>) and the comment above it say its input and outcome.
-# Validation group only (R-29, R-33 item 1): 1-6, 10, 12, 14-16 and 18; they start runner processes and wait on them (a
-# 0.5 s grant delay, a 0.3 s START_WAIT, a 1 s slow start in case 3) with no time limit. The timings the checks need
-# are inputs: START_WAIT 0.3 s (16), STALE 2 s (10, 18), the 0.5 s grant delay (1). Setup: buildq-lib.
+# Validation group only (R-29, R-33 item 1), every check: each runs the real codeteam-slot, and most start runner
+# processes and wait on them (a 0.5 s grant delay, a 0.3 s START_WAIT, a 1 s slow start in case 3); each poll goes
+# through buildq-lib's wait_until, which gives up after 300 s, and a plain wait on a process has no limit. Outside the validation group the file prints one skip line per check
+# and sets nothing up. The timings the checks need are inputs: START_WAIT 0.3 s (16), the 0.5 s grant delay (1), and
+# STALE 30 s: the fake runner's stale heartbeat is the epoch-old beat 1.0, so checks 10 and 18 see it stale under any
+# STALE, while a live heartbeat stays fresh however slow a loaded machine makes the runner's ticks. Setup: buildq-lib.
+L1="1 the tool starts after the runner grants the job (not before)"
+L2="2 position 2 prints the full message with its place, then the free message, then runs"
+L3="3 no runner running: codeteam-slot starts the runner and the build runs"
+L4="4 a held warm lock does not hold the build: the tool runs at once"
+L5="5 warm_lock is the git dir's lock file, null under CODETEAM_WARMING=1"
+L6="6 CODETEAM_JOBS_PER_SLOT sets CARGO_BUILD_JOBS (3), default 4"
+L7="7 CODETEAM_BUILDQ=/nonexistent: build queue unavailable, the tool runs, job fallback true"
+L10="10 a job the runner already granted is not re-marked fallback; the tool runs, exit 7"
+L11="11 unwritable Q: build queue unavailable, the tool runs, exit 7, no job file"
+L12="12 /usr/bin/python3 runs a gated build (exit 7, a slot job) and the file parses at (3, 9)"
+L13="13 no run/slots folder is created"
+L14="14 hold warm: the warm message once, then the start message, then the tool runs"
+L15="15 the runner the build started has ppid 1 and survives a kill of the build's tree"
+L16="16 a fallback claim on a runner that never came alive keeps the job's env {}"
+L18="18 a fallback claim after a stale heartbeat keeps the job's env {}"
+# R-29, R-33 item 1: real codeteam-slot and runner processes are shell drives, validation; rule 11: a unit test
+# spawns no real process and waits on no clock.
+if [ "${CODETEAM_TEST_GROUP:-unit}" != validation ]; then
+  for l in "$L1" "$L2" "$L3" "$L4" "$L5" "$L6" "$L7" "$L10" "$L11" "$L12" "$L13" "$L14" "$L15" "$L16" "$L18"; do
+    echo "skip $l: validation group only (R-29); run with CODETEAM_TEST_GROUP=validation make zone-test-one DIR=zone/tests/slot-queue.sh"
+  done
+  echo "slot-queue: all 15 checks skipped: validation group only (R-29)" >&2
+  exit 0
+fi
 . "$(dirname "$0")/buildq-lib"
 path="$tmp/stub:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
 trap fake_cleanup EXIT
@@ -37,7 +64,7 @@ in_dir() {
   shift 3
   (cd "$dir" && exec "$@") >"$out" 2>"$err"
 }
-ENVBASE="PATH=$path HOME=$HOME GIT_CEILING_DIRECTORIES=$tmp CODETEAM_QUEUE_DIR=$Q CODETEAM_BUILDQ_LAUNCH=$here/zone/tests/fake-launchctl CODETEAM_BUILDQ=$tmp/fake/runner CODETEAM_BUILDQ_TICK=0.05 CODETEAM_BUILDQ_START_WAIT=0.3 CODETEAM_BUILDQ_STALE=2 FAKE_CTL=$tmp/fake/ctl FAKE_PIDS=$tmp/fake/pids FAKE_MARK=$tmp/fake/mark"
+ENVBASE="PATH=$path HOME=$HOME GIT_CEILING_DIRECTORIES=$tmp CODETEAM_QUEUE_DIR=$Q CODETEAM_BUILDQ_LAUNCH=$here/zone/tests/fake-launchctl CODETEAM_BUILDQ=$tmp/fake/runner CODETEAM_BUILDQ_TICK=0.05 CODETEAM_BUILDQ_START_WAIT=0.3 CODETEAM_BUILDQ_STALE=30 FAKE_CTL=$tmp/fake/ctl FAKE_PIDS=$tmp/fake/pids FAKE_MARK=$tmp/fake/mark"
 # run N [VAR=VALUE...]: codeteam-slot cargo build in the worktree, output in c<N>.out and c<N>.err;
 # rc is its exit and jf the newest job file after it.
 run() {
@@ -76,29 +103,17 @@ held() {
 fallback() {
   local n=$1 label=$2 want_env=$3
   shift 3
+  local state fb env
   run "$n" CODETEAM_SESSION=s1 "$@"
+  { read -r state; read -r fb; read -r env; } <<< "$(job_fields "$jf" state fallback env)"
   if [ "$rc" = 7 ] && grep -q 'build queue unavailable' "$tmp/c$n.err" && ran "$n" \
-     && [ "$(job_field "$jf" state)" = '"done"' ] && [ "$(job_field "$jf" fallback)" = true ] \
-     && { [ "$want_env" = no ] || [ "$(job_field "$jf" env)" = '{}' ]; }; then ok "$label"
-  else bad "$label" "exit $rc, stderr [$(cat "$tmp/c$n.err")], job [$jf] state $(job_field "$jf" state) fallback $(job_field "$jf" fallback) env $(job_field "$jf" env)"; fi
+     && [ "$state" = '"done"' ] && [ "$fb" = true ] \
+     && { [ "$want_env" = no ] || [ "$env" = '{}' ]; }; then ok "$label"
+  else bad "$label" "exit $rc, stderr [$(cat "$tmp/c$n.err")], job [$jf] state $state fallback $fb env $env"; fi
 }
 
-L1="1 the tool starts after the runner grants the job (not before)"
-L2="2 position 2 prints the full message with its place, then the free message, then runs"
-L3="3 no runner running: codeteam-slot starts the runner and the build runs"
-L4="4 a held warm lock does not hold the build: the tool runs at once"
-L5="5 warm_lock is the git dir's lock file, null under CODETEAM_WARMING=1"
-L6="6 CODETEAM_JOBS_PER_SLOT sets CARGO_BUILD_JOBS (3), default 4"
-L10="10 a job the runner already granted is not re-marked fallback; the tool runs, exit 7"
-L12="12 /usr/bin/python3 runs a gated build (exit 7, a slot job) and the file parses at (3, 9)"
-L14="14 hold warm: the warm message once, then the start message, then the tool runs"
-L15="15 the runner the build started has ppid 1 and survives a kill of the build's tree"
-L16="16 a fallback claim on a runner that never came alive keeps the job's env {}"
-L18="18 a fallback claim after a stale heartbeat keeps the job's env {}"
-
 # 7. CODETEAM_BUILDQ=/nonexistent: no runner comes alive, so the build falls back.
-fallback 7 "7 CODETEAM_BUILDQ=/nonexistent: build queue unavailable, the tool runs, job fallback true" no \
-  CODETEAM_BUILDQ=/nonexistent
+fallback 7 "$L7" no CODETEAM_BUILDQ=/nonexistent
 
 # 11. Q unwritable: no job file, the tool runs.
 before="$(ls "$Q" | wc -l | tr -d ' ')"
@@ -107,20 +122,14 @@ run 11 CODETEAM_SESSION=s1
 after="$(ls "$Q" | wc -l | tr -d ' ')"
 chmod 700 "$Q"
 if [ "$rc" = 7 ] && grep -q 'build queue unavailable' "$tmp/c11.err" && ran 11 && [ "$before" = "$after" ]; then
-  ok "11 unwritable Q: build queue unavailable, the tool runs, exit 7, no job file"
-else bad "11 unwritable Q: build queue unavailable, the tool runs, exit 7, no job file" "exit $rc, stderr [$(cat "$tmp/c11.err")], files before $before after $after"; fi
+  ok "$L11"
+else bad "$L11" "exit $rc, stderr [$(cat "$tmp/c11.err")], files before $before after $after"; fi
 
-# R-29, R-33 item 1: real runner processes are shell drives, validation; rule 11: clock waits are not unit tests.
-if [ "${CODETEAM_TEST_GROUP:-unit}" != validation ]; then
-  for l in "$L1" "$L2" "$L3" "$L4" "$L5" "$L6" "$L10" "$L12" "$L14" "$L15" "$L16" "$L18"; do
-    echo "skip $l: validation group only (R-29); run with CODETEAM_TEST_GROUP=validation make zone-test-one DIR=zone/tests/slot-queue.sh"
-  done
-else
 # 1. The grant: a delayed grant; the tool starts after the job's started, and the job waited the 0.5 s delay.
 start_runner '{"hold":[],"delay":0.5}'
 run 1 CODETEAM_SESSION=s1
 t_tool="$(sed -n 's/^t=//p' "$tmp/c1.out")"
-started="$(job_field "$jf" started)"; submitted="$(job_field "$jf" submitted)"
+{ read -r started; read -r submitted; } <<< "$(job_fields "$jf" started submitted)"
 if [ "$rc" = 7 ] && [ -n "$jf" ] && [ -n "$t_tool" ] && "$py" -I -c 'import sys
 t, s, b = map(float, sys.argv[1:4])
 sys.exit(0 if t >= s and s - b >= 0.4 else 1)' "$t_tool" "$started" "$submitted" 2>/dev/null; then ok "$L1"
@@ -177,9 +186,9 @@ if [ "$three" = 3 ] && [ "$four" = 4 ]; then ok "$L6"; else bad "$L6" "jobs [$th
 stop_runner
 start_runner '{"hold":[],"delay":0,"stale_after_flip":true}'
 run 10 CODETEAM_SESSION=s1
-if [ "$rc" = 7 ] && ran 10 && [ "$(job_field "$jf" state)" = '"done"' ] \
-   && [ "$(job_field "$jf" fallback)" != true ]; then ok "$L10"
-else bad "$L10" "exit $rc, job [$jf] fallback $(job_field "$jf" fallback), stderr [$(cat "$tmp/c10.err")]"; fi
+{ read -r state; read -r fb; } <<< "$(job_fields "$jf" state fallback)"
+if [ "$rc" = 7 ] && ran 10 && [ "$state" = '"done"' ] && [ "$fb" != true ]; then ok "$L10"
+else bad "$L10" "exit $rc, job [$jf] fallback $fb, stderr [$(cat "$tmp/c10.err")]"; fi
 stop_runner
 
 # 12. Python 3.9: the copy runs under /usr/bin/python3, and the file parses at feature_version (3, 9).
@@ -232,9 +241,8 @@ stop_runner
 start_runner '{"hold":["*"],"beat":"stale"}'
 fallback 18 "$L18" yes
 stop_runner
-fi
 
-# 13. Neither the fallback run in 7 nor the unwritable-queue run in 11, nor any run before this, creates run/slots.
-if [ ! -e "$tmp/run/slots" ]; then ok "13 no run/slots folder is created"
-else bad "13 no run/slots folder is created" "$tmp/run/slots exists"; fi
+# 13. No run before this (the fallback runs in 7, 16 and 18, the unwritable-queue run in 11) creates run/slots.
+if [ ! -e "$tmp/run/slots" ]; then ok "$L13"
+else bad "$L13" "$tmp/run/slots exists"; fi
 exit $fail

@@ -3,6 +3,15 @@
 # without one, the wrapper exits nonzero with the no-real-cargo message, not a loop.
 # cargo --version is ungated: codeteam-slot imports its buildq package (linked beside each copy), then exits in
 # PATH search or execs the tool before any queue code runs, so it needs no tmutil stub or runner.
+# Validation group only (R-29, R-33 item 1): both cases run the real wrappers and codeteam-slot. Outside the
+# validation group the file prints one skip line per case and sets nothing up.
+if [ "${CODETEAM_TEST_GROUP:-unit}" != validation ]; then
+  for l in "1 two wrappers reach real cargo once and propagate exit 7" "2 two wrappers without real cargo report its absence"; do
+    echo "skip $l: validation group only (R-29); run with CODETEAM_TEST_GROUP=validation make zone-test-one DIR=zone/tests/slot-wrapper-loop.sh"
+  done
+  echo "slot-wrapper-loop: both cases skipped: validation group only (R-29)" >&2
+  exit 0
+fi
 set -u
 here="$(cd "$(dirname "$0")/../.." && pwd)"
 tmp="$(mktemp -d)"

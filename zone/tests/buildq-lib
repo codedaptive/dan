@@ -24,9 +24,18 @@ tm_stub() {
   chmod +x "$1/tmutil"
 }
 
-# wait_until COMMAND...: retries COMMAND every 0.1 s until it succeeds.
+# wait_until COMMAND...: retries COMMAND every 0.1 s until it succeeds, for at most 300 s (bash's SECONDS, so the
+# deadline spawns nothing); then it fails the run with bad and returns 1. 300 s is well past the longest wait a
+# suite asks for, buildq-e2e.sh's 120 s CODETEAM_BUILDQ_START_WAIT, so only a hung wait reaches it.
 wait_until() {
-  until "$@"; do sleep 0.1; done
+  local end=$((SECONDS + 300))
+  until "$@"; do
+    if [ "$SECONDS" -ge "$end" ]; then
+      bad "wait_until $*" "still false after 300 s"
+      return 1
+    fi
+    sleep 0.1
+  done
 }
 # exited PID: PID is no longer running (a zombie child counts as exited).
 exited() {
@@ -37,6 +46,13 @@ exited() {
 }
 # job_field JOB_FILE KEY[.KEY]: the field as JSON, <missing>, or <unreadable>.
 job_field() { pyl field "$1" "$2" 2>/dev/null || echo "<unreadable>"; }
+# job_fields JOB_FILE KEY...: each field as job_field prints it, one line per KEY in order, from one python start;
+# an unreadable file prints <unreadable> for every KEY.
+job_fields() {
+  local f=$1
+  shift
+  pyl fields "$f" "$@" 2>/dev/null || printf '<unreadable>\n%.0s' "$@"
+}
 
 # --- Scenario suites (buildq-sched.sh, buildq-restart.sh): each scenario is a folder under $tmp with its own queue,
 # run in the background; a checker reads their snapshots. $suite names the suite in the summary.
@@ -429,12 +445,19 @@ def check(snapdir, suite, scenarios):
         f.write(summary + "\n")
     return 1 if bad or failed else 0
 
-def field(path, key):
-    """A job file's field (dotted for a nested one) as JSON, or "<missing>"."""
-    d = json.load(open(path))
+def lookup(d, key):
+    """Field key (dotted for a nested one) of d as JSON, or "<missing>"."""
     for k in key.split("."):
         d = d.get(k, "<missing>") if isinstance(d, dict) else "<missing>"
-    print(json.dumps(d))
+    return json.dumps(d)
+
+def field(path, key):
+    print(lookup(json.load(open(path)), key))
+
+def fields(path, keys):
+    """Each key's field, one line per key; the file is read before anything is printed."""
+    d = json.load(open(path))
+    print("\n".join(lookup(d, k) for k in keys))
 
 def newest(q):
     jobs = [(json.load(open(p)).get("submitted") or 0, p) for p in glob.glob(q + "/*.json")]
@@ -458,6 +481,7 @@ PY
 COMMANDS = {
     "mkjobs": lambda a: mkjobs(a[0], a[1]), "snap": lambda a: snap(a[0], a[1], a[2:]), "reap": lambda a: reap(a[0]),
     "check": lambda a: sys.exit(check(a[0], a[1], a[2:])), "field": lambda a: field(a[0], a[1]),
+    "fields": lambda a: fields(a[0], a[1:]),
     "newest": lambda a: newest(a[0]), "jobs": lambda a: jobsum(a[0]), "lockfree": lambda a: lockfree(a[0]),
 }
 COMMANDS.update(globals().get("SUITE_COMMANDS", {}))
