@@ -1,10 +1,10 @@
-"""codeteam_jj_history: which tool writes a team's history, jj or mr, for codeteam_jj.codeteam_jj_history."""
+"""codeteam_jj_history: which tool writes a team's history, jj or ccwuji, for codeteam_jj.codeteam_jj_history."""
 
 host: object  # a live view of share/codeteam_jj.py's namespace, set before this file runs by codeteam_jj_load_with_host on codeteam_jj's behalf
 
 
 def codeteam_jj_history(environ) -> str:
-    """Return the CODETEAM_MANIFEST team's `[land] history`, "jj" or "mr"; "jj" when the variable is unset or empty
+    """Return the CODETEAM_MANIFEST team's `[land] history`, "jj" or "ccwuji"; "jj" when the variable is unset or empty
     (no team context) or the key is absent. A manifest that cannot be read or parsed raises codeteam_jj_manifest's
     JjError; any other value, or a `land` that is not a table, raises JjError naming it: it is refused, not guessed."""
     path = host.codeteam_manifest_path(environ)
@@ -15,5 +15,5 @@ def codeteam_jj_history(environ) -> str:
         raise host.JjError(f"[land] = {land!r} in {path}: codeteam needs a table")
     value = land.get("history", "jj")
     if not isinstance(value, str) or value not in host.STATE_FOLDER:
-        raise host.JjError(f"[land] history = {value!r} in {path}: codeteam knows only \"jj\" and \"mr\"")
+        raise host.JjError(f"[land] history = {value!r} in {path}: codeteam knows only \"jj\" and \"ccwuji\"")
     return value

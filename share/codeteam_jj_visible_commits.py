@@ -13,8 +13,8 @@ def visible_commits(folder, commits, *, config, run=None) -> None:
     A hidden commit given by ID to `jj new` comes back visible: a divergent copy when its change has another visible
     commit, else the change's only copy; so a caller checks the IDs it holds first. Writes nothing: the reads take
     --ignore-working-copy, so jj records no operation. A commit jj does not know has no row and is left to the jj
-    command that uses it. Under history "mr" a commit is never hidden, so it passes with no call."""
-    if not commits or host.history() == "mr":
+    command that uses it. Under history "ccwuji" a commit is never hidden, so it passes with no call."""
+    if not commits or host.history() == "ccwuji":
         return
     host.require_version(folder, config=config, run=run)
     revset = " | ".join(f"present({commit})" for commit in commits)

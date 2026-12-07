@@ -135,7 +135,7 @@ def test_default_runner_is_subprocess_run(monkeypatch, finished):
 
 
 @pytest.mark.parametrize("history, git_kind, should_run", [
-    ("mr", "touch", True), ("mr", "mkdir", True), ("jj", "touch", False),
+    ("ccwuji", "touch", True), ("ccwuji", "mkdir", True), ("jj", "touch", False),
 ])
 def test_git_request_folder_history(tmp_path, monkeypatch, finished, widen_needed, history, git_kind, should_run):
     monkeypatch.setattr(widen, "Path", Path)

@@ -25,10 +25,10 @@ pytestmark = pytest.mark.skipif(
                  "ytqvnlltkqmxrxyzwyknqvltkmxryzqw aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n", "",
                  "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", id="at-style"),
     pytest.param("zzzz", "jj", 1, "", "Revision `zzzz` doesn't exist", "", id="unknown"),
-    pytest.param("ytqvnllt", "mr", 0,
+    pytest.param("ytqvnllt", "ccwuji", 0,
                  "a bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz\n"
                  "b aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa ytqvnlltkqmxrxyzwyknqvltkmxryzqw\n", "",
-                 "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", id="mr"),
+                 "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", id="ccwuji"),
     pytest.param("HEAD", "git", 0, "  aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n", "",
                  "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", id="git-ref"),
     pytest.param("@", "no-config-at", 0, "", "", "", id="at-no-config"),
@@ -36,14 +36,14 @@ pytestmark = pytest.mark.skipif(
     pytest.param("feature-", "git", 0, "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n", "",
                  "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", id="dash-no-config"),
     pytest.param("ytqvnllt", "no-jj-dir", 0, "", "", codeteam_jj.JjError, id="no-jj-dir"),
-    pytest.param("ytqvnllt", "mr-no-jj", 0,
+    pytest.param("ytqvnllt", "ccwuji-no-jj", 0,
                  "a aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa ytqvnlltkqmxrxyzwyknqvltkmxryzqw\n", "",
-                 "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", id="no-jj-dir-mr"),
-    pytest.param("ytqvnllt", "mr-no-config", 0, "", "", codeteam_jj.JjError, id="no-config-file"),
+                 "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", id="no-jj-dir-ccwuji"),
+    pytest.param("ytqvnllt", "ccwuji-no-config", 0, "", "", codeteam_jj.JjError, id="no-config-file"),
     pytest.param("ytqvnllt", "bad-history", 0, "", "", codeteam_jj.JjError, id="bad-history"),
-    pytest.param("ytqvnllt", "mr-no-squash", 0,
+    pytest.param("ytqvnllt", "ccwuji-no-squash", 0,
                  "a bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz\n", "", "",
-                 id="mr-no-squash"),
+                 id="ccwuji-no-squash"),
 ])
 def test_commit_of(commit_of_case, revision, history, code, output, stderr, expected):
     from codeteam_commit_of import commit_of
@@ -63,12 +63,12 @@ def test_commit_of(commit_of_case, revision, history, code, output, stderr, expe
             assert len(calls) == 3
     elif history == "old-jj":
         assert calls == [version_call]
-    elif history in ("no-config-at", "no-jj-dir", "mr-no-config", "bad-history"):
+    elif history in ("no-config-at", "no-jj-dir", "ccwuji-no-config", "bad-history"):
         assert calls == []
-    elif history in ("mr", "mr-no-jj", "mr-no-squash"):
-        assert len(calls) == (2 if history == "mr-no-squash" else 1)
+    elif history in ("ccwuji", "ccwuji-no-jj", "ccwuji-no-squash"):
+        assert len(calls) == (2 if history == "ccwuji-no-squash" else 1)
         assert Path(calls[0][0]).name == "git" and calls[0][1:] == refs
-        if history == "mr-no-squash":
+        if history == "ccwuji-no-squash":
             assert Path(calls[1][0]).name == "git" and calls[1][1:] == verify
         assert all(Path(argv[0]).name != "jj" for argv in calls)
     else:

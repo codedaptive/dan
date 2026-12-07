@@ -19,6 +19,7 @@ ENTRY = ROOT / "share" / "jj-wrapper" / "jj"
 def isolated_imports(monkeypatch):
     # The entry puts share/ on sys.path itself; each test gets its own copy of the path and fresh share modules.
     monkeypatch.setattr(sys, "path", list(sys.path))
+    monkeypatch.delenv("CODETEAM_MANIFEST", raising=False)
     try:
         yield
     finally:

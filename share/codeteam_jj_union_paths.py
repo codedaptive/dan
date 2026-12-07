@@ -4,7 +4,7 @@ host: object  # a live view of share/codeteam_jj.py's namespace, set before this
 
 
 def union_paths(repo, paths, *, config, run=None) -> tuple:
-    """Return the paths whose git merge attribute is union, in the order given; codeteam's rules live in .git/info/attributes."""
+    """Return the paths whose git merge attribute is union, in the order given; codeteam's rules live in .git/info/attributes (jj only: under ccwuji, Wuji reads merge=union from onto's .gitattributes)."""
     if not paths:
         return ()
     output = host._git(["check-attr", "-z", "merge", "--", *paths], repo, config, run).stdout

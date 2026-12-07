@@ -1,7 +1,10 @@
+import json
 import os
 import subprocess
 
 import pytest
+
+import codeteam_jj
 
 
 pytestmark = pytest.mark.skipif(
@@ -14,9 +17,15 @@ pytestmark = pytest.mark.skipif(
     pytest.param(None, id="repo"),
     pytest.param("origin.git", id="repo-and-remote"),
 ])
-def test_mr_seed_config(tmp_path, mr_sandbox, remote):
-    *_, make_repo = mr_sandbox
+def test_ccwuji_seed_config(tmp_path, ccwuji_sandbox, remote):
+    *_, make_repo = ccwuji_sandbox
     repo = make_repo("Test", ("a",), ("integration",), remote=remote)
+    assert codeteam_jj.setup_repo(repo, config=tmp_path / "jj.toml", base="main", integration="integration",
+                                  zones={"a": ["a"]}) is True
+    config = json.loads((repo / ".git" / "wuji" / "config.json").read_text())
+    assert config["evidence"] == {"land": ["approval"],
+                                  "publish": ["ccjin-proven|comments-only|g7-no-new-failure"],
+                                  "hotfix": ["hotfix-tested"]}
     git_dirs = [repo / ".git"]
     if remote:
         git_dirs.append(tmp_path / remote)

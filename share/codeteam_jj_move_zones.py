@@ -99,15 +99,15 @@ def move_zones(repo, origin, folders, *, config, approved=None, run=None, try_lo
                closed=None) -> dict:
     """Rebase every zone's work and folder onto the published origin, zone by zone, in folders' order (SPEC v5.5 §9.2, §9.3).
 
-    Under history "mr", published (the zone the landing just published, as "zone/<z>") is required, and one
-    `mr after-publish <published> --move <z>...` moves it and every zone of folders whose ZIT lock is free, all locks
-    held across the call; while published's lock is held every zone is "later" and mr does not run. A zone mr left in
-    place is "conflicted" with the commit whose replay conflicts and its files; a zone whose folder mr refused or
-    failed is "failed"; a zone answered moved with a squash out (the commit at refs/mortar/squash/<z>, when origin
-    does not hold it) is re-squashed with rework, its squash "pending" without an approval, else "unchanged" or
-    "changed" by `mr rereview`, or "conflicted" with the old squash commit and the files mr names, and None when mr
-    has nothing to squash; a zone answered current is re-squashed the same way only when its squash's parent is not
-    origin's commit, so a squash made on origin's commit (its parent is origin's commit) keeps its approval. Under jj, published is not used.
+    Under history "ccwuji", published (the zone the landing just published, as "zone/<z>") is required, and one
+    `ccwuji after-publish <published> --move <z>...` moves it and every zone of folders whose ZIT lock is free, all
+    locks held across the call; while published's lock is held every zone is "later" and ccwuji does not run. A zone
+    ccwuji left in place is "conflicted" with the commit whose replay conflicts and its files; a zone whose folder
+    ccwuji refused or failed is "failed"; a zone answered moved with a squash out (the commit at refs/wuji/squash/<z>,
+    when origin does not hold it) is re-squashed with rework, its squash "pending" without an approval, else "unchanged" or
+    "changed" by `ccwuji rereview`, or "conflicted" with the old squash commit and the files ccwuji names, and None when
+    ccwuji has nothing to squash; a zone answered current is re-squashed the same way only when its squash's parent is
+    not origin's commit, so a squash made on origin's commit (its parent is origin's commit) keeps its approval. Under jj, published is not used.
 
     Under jj, each zone's move reads origin's commit once and moves onto that commit. A zone is "later" while its ZIT
     lock is held, "requests" while a request folder's working copy sits on its work, and "failed" with jj's error. A
@@ -120,14 +120,14 @@ def move_zones(repo, origin, folders, *, config, approved=None, run=None, try_lo
 
     Under jj, closed maps a zone of folders to the jj workspace names to treat as closed (a zone's value None or
     missing: no names): a named workspace that holds no non-empty commit the zone lacks, as jj last recorded it, no
-    longer puts its zone off as "requests". Under "mr", closed is ignored and the mr call is the same with or without
-    it: `mr after-publish` takes no folder argument."""
+    longer puts its zone off as "requests". Under "ccwuji", closed is ignored and the ccwuji call is the same with or
+    without it: `ccwuji after-publish` takes no folder argument."""
     if not origin:
         raise ValueError("an origin revision is required")
     if not all(folders):
         raise ValueError("a zone name is required")
-    if host.history() == "mr":
-        return host._mr_move_zones(repo, origin, folders, published, approved, config=config, run=run,
+    if host.history() == "ccwuji":
+        return host._ccwuji_move_zones(repo, origin, folders, published, approved, config=config, run=run,
                                    try_lock=try_lock)
     host._jj_dir(repo)
     host.require_version(repo, config=config, run=run)

@@ -19,14 +19,14 @@ def drop_zone_copy(repo, origin, zone_folder, zone, squash_id, *, config, run=No
     (`jj op revert` undoes the drop).
 
     It takes no lock: its caller holds the zone's ZIT lock. Land's `codeteam-land drop-zone-copy` verb calls it.
-    It is jj-only: under history "mr" it raises JjError, since mr keeps a squash as a ref and has no divergent change
-    to drop."""
+    It is jj-only: under history "ccwuji" it raises JjError, since ccwuji keeps a squash as a ref and has no divergent
+    change to drop."""
     if not origin:
         raise ValueError("an origin revision is required")
     if not zone:
         raise ValueError("a zone name is required")
-    if host.history() == "mr":
-        raise host.JjError("drop_zone_copy is jj-only: under history \"mr\" a squash has no divergent copies")
+    if host.history() == "ccwuji":
+        raise host.JjError("drop_zone_copy is jj-only: under history \"ccwuji\" a squash has no divergent copies")
     host._jj_dir(repo)
     host.require_version(zone_folder, config=config, run=run)
     # origin is read once, so the place read and the writes below see the same commit.
