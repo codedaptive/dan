@@ -85,15 +85,19 @@ A lane's G1 and G3 run its `jin_checks.unit` ids (`ccjin run <ids>`, `ccjin stat
 `--level unit <path>`. An owns lane without them is refused at render, naming the lane.
 Its zit runs the zone's zone checks in place of the ZITs (ccjin_zit, ccjin_run_args, own_checks_scope, own_check_ids),
 always as `ccjin run <id>...` (SPEC-tatertot-stage5 §1 "A folder zone's own checks", §2 G4): a lane whose manifest entry
-has jin_checks runs its jin_checks.zone ids, whatever its path. A folder zone without jin_checks (path not "."; orc at
-"." too, on a team whose lanes all have their own paths) runs the ids of the level-zone checks in the jin.toml files at
-or under its path, leaving out the folders of the zones nested in it. Any other zone at "." has no ids, so no check,
-since any path there selects every zone's checks. The run makes no `ccjin status` call and passes no path. Only ccjin's
-exit 0 passes (Orc #20563, SPEC-tensile-2026-11-20.md). "No zone tests" comes only from a zone with no zone-level check
-id, and then ccjin is not called: the zone passes unmoved. It is a fail (could not start, 127) when a check file cannot
+has jin_checks runs its jin_checks.zone ids, whatever its path, and orc, which has no lane, runs the manifest's
+orchestrator_jin_checks.zone ids (§1 "The orc zone"). A folder zone without jin_checks (path not ".", nested_zone_folders)
+runs the ids of the level-zone checks in the jin.toml files at or under its path, leaving out the folders of the zones
+nested in it. Any other zone at "." has no ids, so no check, since any path there selects every zone's checks. The run
+makes no `ccjin status` call and passes no path. Only ccjin's exit 0 passes (Orc #20563, SPEC-tensile-2026-11-20.md).
+A zone that selects no zone check (no ids, or a folder zone whose check files declare none) runs no ccjin, and G4
+reads the zone's test files in the tested tree (zone_test_files: is_test_file with [land] test_globs, over the files
+under a folder zone's path less its nested zones, or those an ids zone's owns entries match, orc's orchestrator_owns;
+§2 G4, "Holds a test file"): none, and it prints "no zone tests" and passes unmoved; one or more, and it fails with
+exit 8 in the G4 row, naming the first test file. It is a fail (could not start, 127) when a check file cannot
 be read or parsed, or a folder lacks a root file or the lane's jin.toml (lane_jin_toml) that the repo has. A run that
 exits neither 0 nor 1 also prints a `could not start` line, and ccjin's own exit is returned. (ccjin_has_checks, which
-asks `ccjin status`, serves G7 and G9 only.) Before the ZIT lock, zit asks `ccjin status <id>... --json` for those checks' covers and widens the zone folder, for the run only, to the tip files they cover, narrowing it after; wo-cut puts into the request folder the root files the zone's unit and zone checks cover. After exit 0, still under the ZIT lock, it captures the receipts file set of validation/jin/ from the disk (receipt_files, receipts_file_set), puts
+asks `ccjin status`, serves G7 and G9 only.) Before the ZIT lock, zit asks `ccjin status <id>... --json` for those checks' covers and widens the zone folder, for the run only, to the tip files they cover, narrowing it after; wo-cut puts into the request folder the files at the tips of the zone and its set partners that the zone's unit and zone checks cover (covered_check_files). After exit 0, still under the ZIT lock, it captures the receipts file set of validation/jin/ from the disk (receipt_files, receipts_file_set), puts
 the folder on a new change at the zone's tip, replays the set (replay_receipts) and commits validation/jin/ alone
 as `receipts: G4`, moving the zone bookmark to it (commit_receipts); a set member does so on its own zone, never
 on the partner merge, and the merge change its checks ran on has validation/jin/ put back to its parents, so it holds no receipts. Any other path the run changed is listed, not committed. Each run writes one G4 row in

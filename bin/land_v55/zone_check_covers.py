@@ -5,7 +5,8 @@ host: object  # bin/codeteam-land's namespace, set by land_v55.bind before this 
 
 def zone_check_covers(team: Team, zone: str, folder: Path, levels: list[str]) -> list[str]:
     """The covers, once each, of the checks the zone's ccjin runs at each of levels, chosen as ccjin_zit chooses them:
-    a zone named by ids (own_checks_scope None) its jin_checks.<level> ids (ccjin_run_args), a folder zone the
+    a zone named by ids (own_checks_scope None) its jin_checks.<level> ids, or orc's orchestrator_jin_checks.<level>
+    ids (ccjin_run_args), a folder zone the
     level's checks in the jin.toml files of its own folder in folder (own_check_ids); those ids asked as
     `ccjin status <id>... --json` in folder with the team's integration env, each answer check's "covers" list. A
     level with no id asks nothing. Best effort: ccjin not found (find_tool), a check file that cannot be read, or an

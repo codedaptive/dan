@@ -17,8 +17,9 @@ def restamp_set_member(team: Team, rec: dict, cfg: Path) -> bool:
     record's commit for that partner, else the partner zone's newest (set_member_keys; the next join reads each partner's side again, set_join). Then each departed partner's commit (one the
     record holds for a zone that is no longer a partner) while it is still in the folder's ancestry: the folder sits on
     a merge with it until the next join, and set_join excludes every merge_parents entry after the first, so the
-    request's root stays its own commit rather than the departed partner's. The folder's sparse set gains the partners'
-    paths when the folder is not gone. The folder is never rebased or moved (§9 step 4: a working folder reaches the new
+    request's root stays its own commit rather than the departed partner's. The record's paths and, when the folder is
+    not gone, its sparse set gain the partners' paths and the files at the zone's and partners' tips that the zone's
+    ccjin unit and zone checks cover (covered_check_files), as a set member's cut holds them. The folder is never rebased or moved (§9 step 4: a working folder reaches the new
     origin when its lead joins); the member's next join (set_join) puts it on the merge with the current partners."""
     landing_set = host.zone_set(team, rec["zone"])
     if landing_set is None or host.set_published(team, landing_set):
@@ -27,6 +28,9 @@ def restamp_set_member(team: Team, rec: dict, cfg: Path) -> bool:
             and rec.get("merge_parents")):
         return False
     keys = host.set_member_keys(team, landing_set, host.Path(rec["zone_folder"]), rec, cfg)
+    covers = host.covered_check_files(team, rec["zone"], host.Path(rec["zone_folder"]),
+                                      [rec["zone"], *landing_set["partners"]])
+    keys["paths"] = list(dict.fromkeys([*keys["paths"], *covers]))
     known = dict(zip(rec.get("partners", []), rec.get("merge_parents", [])[1:]))
     newest = dict(zip(landing_set["partners"], keys["merge_parents"][1:]))
     first = rec["base"]

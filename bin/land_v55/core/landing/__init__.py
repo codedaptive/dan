@@ -10,6 +10,7 @@ ORDER = (
     "stopped_by",
     "step_outcome",
     "step_results",
+    "no_check_judge",
     "stop_steps",
     "step_lines",
     "run_steps",

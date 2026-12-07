@@ -7,5 +7,6 @@ def test_units(team: Team, rec: dict, zone: str | None = None, files: Iterable[s
     its own. A set tests each member's zone in the first member's tree (Orc-Moot #4053, D382: a copy of the first
     record carrying another member's zone was saved over the first one's record). files: what the landing changed,
     for the packages below a plain owned folder (D460, D527); each caller passes them."""
-    if not stage2_steps(team, rec, zone_tests(team, rec["tree"], zone or rec["zone"], "land", files=files), "unit"):
+    zone = zone or rec["zone"]
+    if not stage2_steps(team, rec, zone_tests(team, rec["tree"], zone, "land", files=files), "unit", zone=zone):
         sys.exit(GATE)

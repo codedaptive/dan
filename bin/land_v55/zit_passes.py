@@ -9,37 +9,30 @@ _MAKEFILES = ("GNUmakefile", "makefile", "Makefile")
 
 
 def zit_passes(team: Team, folder: Path, zone: str) -> bool:
-    """The zone's integration steps, run in its folder through the build queue as class post; a named zone's from
-    zone_zit_steps (a kinds-on lane with no `test` command and loose owned tests: the root run). A zone the manifest
-    does not name (orc, SPEC v5.5 §2) tests the roots of the whole repository that no named zone owns, leaving out the
-    team's integration and validation test folders (integration_tests, validation_tests; tests/integration and
-    tests/validation by default) and the manifest's [land] zit_skip globs (vendored code, say). With no step, print
-    `zit <zone>: no zone integration tests` and pass. Before running, check the folder can start the run: a Makefile
-    when the repo has one, and every root file the repo has; each lack prints a `could not start` line and fails."""
+    """The zone's integration steps, run in folder through the build queue as class post: a named zone's zone_zit_steps;
+    for one the manifest does not name (orc, SPEC v5.5 §2), the tests in roots no named zone owns (_unowned_roots). No
+    step: G4 selected nothing (_selected_nothing). Each lack (_could_not_start) prints `could not start` and fails."""
     if zone in team.zones:
         steps = host.zone_zit_steps(team, folder, zone)
     else:
         steps = host.zone_tests(team, folder, zone, "post", group="integration", roots=_unowned_roots(team, folder))
     if not steps:
-        print(f"zit {zone}: no zone integration tests")
-        return True
+        return _selected_nothing(team, folder, zone)
     lacks = _could_not_start(team, folder)
     for line in lacks:
         print(f"zit {zone}: could not start: {line}")
-    if lacks:
-        return False
-    return _run_and_report(team, folder, zone, steps)
+    return not lacks and _run_and_report(team, folder, zone, steps)
 
 
 def _run_and_report(team: Team, folder: Path, zone: str, steps: list) -> bool:
-    """Run steps, print run_steps' lines, hand its step results to zit_slow_tests (a flag over the R-35 limit, pass
-    or fail, never a hold), then print each test record the run wrote (_print_records), then a `could not start: no
-    test target` line for each failed record whose make had no test-one. When the steps passed and every record is
-    NO TESTS (the run started and found no ZITs, settled S-34), print `zit <zone>: no zone integration tests` and
-    pass; otherwise return whether every step passed and no record lacked test-one."""
+    """Run steps (a SKIPPED one fails for a zone holding a test file: no_check_judge), print run_steps' lines, hand its
+    results to zit_slow_tests (a flag, never a hold), print each test record the run wrote (_print_records), then a
+    `could not start: no test target` line for each failed record whose make had no test-one. Passed steps whose records
+    all say NO TESTS selected nothing (_selected_nothing); else whether all passed and no record lacked test-one."""
     start = host.time.time()
     step_results = []
-    ok, lines = host.run_steps(folder, steps, host.team_env(team, "integration"), on_result=step_results.append)
+    judge = host.no_check_judge(team, lambda name: zone, lambda: host.tree_files(team, folder), step_results.append)
+    ok, lines = host.run_steps(folder, steps, host.team_env(team, "integration"), on_result=judge)
     for line in lines:
         print(line)
     host.zit_slow_tests(team, folder, zone, step_results)
@@ -47,9 +40,17 @@ def _run_and_report(team: Team, folder: Path, zone: str, steps: list) -> bool:
     for key in no_target:
         print(f"zit {zone}: could not start: no test target: the Makefile in {folder} has no test-one ({key})")
     if ok and results and all(result == "NO TESTS" for result in results):
-        print(f"zit {zone}: no zone integration tests")
-        return True
+        return _selected_nothing(team, folder, zone)
     return ok and not no_target
+
+
+def _selected_nothing(team: Team, folder: Path, zone: str) -> bool:
+    """G4 selected nothing (SPEC v5.5 §6 step 2; SPEC-tatertot-stage5 §2 G4): a zone holding a test file
+    (zone_test_files) fails, naming the first; one with none prints `no zone integration tests` and passes."""
+    tests = host.zone_test_files(team, zone, host.tree_files(team, folder))
+    print(f"zit {zone}: FAIL: holds test file {tests[0]} and selects no zone check; the zone needs a zone check "
+          "for its tests" if tests else f"zit {zone}: no zone integration tests")
+    return not tests
 
 
 def _could_not_start(team: Team, folder: Path) -> list[str]:

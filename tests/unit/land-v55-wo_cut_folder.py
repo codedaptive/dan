@@ -42,6 +42,9 @@ def setup(monkeypatch):
     monkeypatch.setattr(cl, "ensure_zone_folder", Mock(return_value=(root / "zone", "zone/app")))
     monkeypatch.setattr(cl, "root_links", Mock())
     monkeypatch.setattr(cl, "zone_folder_paths", Mock(return_value=["app"]))
+    monkeypatch.setattr(cl, "covered_check_files", Mock(return_value=[]))
+    widen = Mock(side_effect=lambda *args, **kw: events.append("widen"))
+    monkeypatch.setattr(cl.codeteam_jj, "widen_folder", widen)
     monkeypatch.setattr(cl, "now", Mock(return_value="now"))
     monkeypatch.setattr(cl, "out", Mock(return_value="base"))
     add = Mock(side_effect=lambda *args, **kw: events.append("add"))
@@ -54,7 +57,7 @@ def setup(monkeypatch):
                         exclude=Mock(side_effect=lambda *args: events.append("exclude"))))
     monkeypatch.setattr(cl, "link_team_skills", Mock(return_value=([], [])))
     return SimpleNamespace(team=team, path=path, record=record, records=records,
-                           add=add, clone_build_output=clone_build_output, prepare=prepare, events=events)
+                           add=add, widen=widen, clone_build_output=clone_build_output, prepare=prepare, events=events)
 
 
 def test_prepare_once_after_add_before_exclude(setup):
@@ -62,6 +65,18 @@ def test_prepare_once_after_add_before_exclude(setup):
     setup.prepare.assert_called_once_with(setup.team, setup.path)
     assert setup.events == ["add", "clone_build_output", "prepare", "exclude"]
     setup.clone_build_output.assert_called_once_with(setup.team.root / "zone", setup.path)
+    setup.widen.assert_not_called()
+
+
+@pytest.mark.parametrize("covers", [["lib/x.py"]], ids=["nested-covered-file"])
+def test_cut_widens_covered_files_after_add(setup, covers):
+    cl.covered_check_files.return_value = covers
+    assert cl.wo_cut_folder(setup.team, "app", "w", ["app"]) == setup.path
+    assert setup.records["w"]["paths"] == ["app", "lib/x.py"]
+    setup.add.assert_called_once_with(setup.team.repo, setup.team.root / "zone", setup.path,
+                                      "rwt-w", "zone/app", ["app"], config="cfg")
+    setup.widen.assert_called_once_with(setup.path, ["lib/x.py"], config="cfg")
+    assert setup.events == ["add", "widen", "clone_build_output", "prepare", "exclude"]
 
 
 def test_add_failure_does_not_prepare(setup):

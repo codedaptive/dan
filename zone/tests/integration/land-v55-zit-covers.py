@@ -2,6 +2,7 @@
 import importlib
 import json
 import os
+import subprocess
 from pathlib import Path
 import sys
 from types import SimpleNamespace
@@ -63,20 +64,31 @@ def test_zit_widens_to_check_covers(tmp_path, monkeypatch, capsys, ccjin, covers
 
 @pytest.mark.skipif(os.environ.get("CODETEAM_TEST_GROUP", "unit") != "integration", reason="zone integration only")
 @pytest.mark.skipif(not Path("/opt/homebrew/bin/jj").is_file(), reason="jj is not installed")
-@pytest.mark.parametrize("ccjin,expected", [(True, True), (False, False)],
-                         ids=["package-root-files-in-cut", "no-ccjin-cut-unchanged"])
-def test_wo_cut_includes_covered_root_files(tmp_path, monkeypatch, ccjin, expected):
+@pytest.mark.parametrize("ccjin,covers,paths,expected", [
+    (True, ["lib"], None, ["lib/x.py"]),
+    (True, ["lib", "zone/zone*"], ["app"], ["lib/x.py", "zone/zone.mk", "zone/zone_tool/run.py"]),
+    (True, ["app/package"], None, [".gitignore", "LICENSE"]),
+    (False, ["lib"], None, []),
+], ids=["directory-whole", "directory-and-glob-path-cut", "package-roots", "no-ccjin"])
+def test_cut_and_widen_hold_covered_files(tmp_path, monkeypatch, capsys, ccjin, covers, paths, expected):
     ticket = os.environ.get("CODETEAM_BUILDQ_TICKET")
     with setup.v55_team(tmp_path, cl) as team:
         if ticket:
             monkeypatch.setenv("CODETEAM_BUILDQ_TICKET", ticket)
-        team, _ = setup.covers_team(cl, team, tmp_path, monkeypatch, ccjin, ["app/package"], {})
-        cl.cmd_wo_cut(team, SimpleNamespace(zone="app", wo="covers", paths=None, staff_as_orc=False))
+        team, _ = setup.covers_team(cl, team, tmp_path, monkeypatch, ccjin, covers,
+                                    {name: True for name in expected})
+        cl.cmd_wo_cut(team, SimpleNamespace(zone="app", wo="covers", paths=paths, staff_as_orc=False))
         rec = team.wo("covers")
         folder = Path(rec["tree"])
-        for name in (".gitignore", "LICENSE"):
-            assert (folder / name).is_file() is expected
-            assert (name in rec["paths"]) is expected
+        for name in expected:
+            assert name in rec["paths"]
+            assert (folder / name).is_file()
+        if not ccjin:
+            assert "lib/x.py" not in rec["paths"]
+        run = subprocess.run(["ccjin", "run"], cwd=folder, capture_output=True, text=True)
+        assert run.returncode == 0, run.stdout + run.stderr
+        cl.cmd_folder_widen(team, SimpleNamespace(wo="covers", tree=rec["tree"], check=True))
+        assert "nothing missing" in capsys.readouterr().out
 
 
 if __name__ == "__main__":

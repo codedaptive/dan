@@ -2,6 +2,7 @@
 stay out of the own zone."""
 import importlib
 import json
+import os
 import shlex
 import shutil
 
@@ -115,6 +116,46 @@ def test_set_restamps_all_member_zone_requests(sandbox, wo, member):
         assert record["merge_parents"] == [app, lib]
     else:
         assert not {"v55_set", "partners", "merge_parents"} & record.keys()
+
+
+def test_set_restamp_covers_partner_tip_files(sandbox):
+    box = sandbox
+    box.manifest.write_text(box.manifest.read_text().replace(
+        'owns = ["app"]\n', 'owns = ["app"]\njin_checks = { zone = ["app-zone"] }\n',
+    ).replace('root_files = ["README.md"]', 'root_files = ["README.md", "jin.toml"]'))
+    (box.repo / "jin.toml").write_text(
+        '[[check]]\nid = "app-zone"\nkind = "command"\nlevel = "zone"\n'
+        'run = ["true"]\ncovers = ["shared/check.py"]\n'
+    )
+    box.git("add", "jin.toml")
+    box.git("commit", "-qm", "add check")
+    box.git("branch", "-f", "integration", "HEAD")
+    box.git("branch", "-f", "landing", "HEAD")
+    fake_dir = box.root / "fake-bin"
+    fake_dir.mkdir()
+    fake = fake_dir / "ccjin"
+    fake.write_text('#!/usr/bin/env python3\nimport json\n'
+                    'print(json.dumps({"checks": [{"id": "app-zone", "level": "zone", '
+                    '"covers": ["shared/check.py"]}], "problems": []}))\n')
+    fake.chmod(0o755)
+    box.env["PATH"] = f'{fake_dir}{os.pathsep}{box.env["PATH"]}'
+
+    box.land("wo-cut", "lib", "lib-change")
+    lib_tree = box.team / "wo/lib/lib-change"
+    box.jj("sparse", "set", "--add", "shared", cwd=lib_tree)
+    (lib_tree / "shared").mkdir()
+    (lib_tree / "shared/check.py").write_text("partner check input\n")
+    box.jj("commit", "-m", "partner check input", cwd=lib_tree)
+    box.land("join", "lib-change")
+    tree = box.cut("wa")
+    assert not (tree / "shared/check.py").exists()
+
+    box.land("set", "S", "lib:wl", "app:wa")
+    assert "shared/check.py" in box.record("wa")["paths"]
+    (tree / "app/a.txt").write_text("application change\n")
+    box.jj("commit", "-m", "application change", cwd=tree)
+    box.land("join", "wa", expected=3)
+    assert (tree / "shared/check.py").is_file()
 
 
 @pytest.mark.parametrize("folder", ["dropped", "folder-gone", "not-a-workspace"])

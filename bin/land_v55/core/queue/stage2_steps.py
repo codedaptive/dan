@@ -1,15 +1,17 @@
 # stage2_steps: runs in bin/codeteam-land's namespace, loaded by land_v55/core.
 
 def stage2_steps(team: Team, rec: dict, steps: list[tuple[str, str]], group: str, *, concurrent: bool = True,
-                 kind: str | None = None) -> bool:
+                 kind: str | None = None, zone: str | None = None) -> bool:
     """Persist the batch in submission order, including failures, before returning its gate result. Its rows carry
     kind, else group, as "group" (D486); the steps run in group's environment. Committed files the batch changed are
     restored as committed (restore_build_changes). A step whose output reports a full disk or
     a compile cache error is named as an infrastructure stop; the land still exits 3, as SPEC v5.4 Stage 2 step 7
-    says (D402, D406)."""
+    says (D402, D406). zone: the zone the steps test, when they are its zone tests; a step of its that selected no
+    check fails when the zone holds a test file in the tree (no_check_judge)."""
     results = []
     before = changed_tracked(rec["tree"])
-    ok, lines = run_steps(rec["tree"], steps, team_env(team, group), concurrent=concurrent, on_result=results.append)
+    judge = no_check_judge(team, lambda name: zone, lambda: tree_files(team, rec["tree"]), results.append)
+    ok, lines = run_steps(rec["tree"], steps, team_env(team, group), concurrent=concurrent, on_result=judge)
     order = {name: i for i, (name, _) in enumerate(steps)}
     results.sort(key=lambda result: order[result["name"]])
     rec.setdefault("stage2", []).extend(stage2_record(results, kind or group))

@@ -27,14 +27,14 @@ FILES = (
     "wo_cut_folder", "clone_build_output", "refuse_request_folder", "in_sparse", "cmd_folder_remove", "uncommitted",
     "retire_request", "retired_folder_record", "jj_workspace_of", "gone_workspace", "retire_gone_workspace", "workspace_listed", "remove_kept_tree", "own_work_tree", "remove_request_tree",
     # seat commands
-    "require_v55", "jj_failures", "existing_zone_folder", "cmd_join", "untrack_test_records", "carry_receipts", "runs_ccjin", "cmd_zit", "zit_cover_paths", "covered_root_files",
+    "require_v55", "jj_failures", "existing_zone_folder", "cmd_join", "untrack_test_records", "carry_receipts", "runs_ccjin", "cmd_zit", "zit_cover_paths", "covered_check_files",
     "zone_check_covers", "covered_files", "ccjin_zit", "receipt_files",
     "receipts_file_set", "replay_receipts", "owned_glob_matches", "zit_passes", "missing_root_files", "zone_zit_steps", "zit_log_lines", "zit_slow_tests", "slow_squash_request",
     "remove_joined", "zone_boundary", "zone_own_files", "zone_origin",
     # G6 and G8 records, the approval's READY, the finding's receipt
     "ccjin_proven", "integration_proven", "ready_to_builder", "finding_receipt",
     # ccjin levels, G7 receipts, the held receipts and the set's G4 record
-    "ccjin_run_args", "own_checks_scope", "own_check_ids", "ccjin_has_checks", "ccjin_g7_steps", "commit_receipts", "commit_g7_receipts", "held_receipts_file", "held_receipts", "hold_receipts", "drop_taken_receipts", "record_set_g4",
+    "ccjin_run_args", "own_checks_scope", "nested_zone_folders", "zone_test_files", "tree_files", "own_check_ids", "ccjin_has_checks", "ccjin_g7_steps", "commit_receipts", "commit_g7_receipts", "held_receipts_file", "held_receipts", "hold_receipts", "drop_taken_receipts", "record_set_g4",
     # landing sets (§17)
     "zone_set", "set_published", "end_set", "set_member_keys", "restamp_set_member", "release_set_folders", "cmd_set", "set_join", "current_commits", "drop_partner_merges", "request_roots", "unmerge_fixes", "partner_folder_tip", "partner_bound",
     "cmd_squash", "refuse_conflicted_squash", "with_doc_levels", "member_descriptions", "squash_paths", "folders_on_work", "rework_moving_folders", "lead_running", "partner_folders_home", "commit_trees", "cmd_squash_withdraw", "jj_withdraw", "waiting_landing", "save_withdrawal", "drop_squash_review",
