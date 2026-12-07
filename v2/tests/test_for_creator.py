@@ -1,11 +1,12 @@
-"""`for_creator` takes mail meant for codeteam's builder (the creator) into its inbox and leaves the patrol's answers
-and codeteam's own messages out. A unit test (rule 11): for_creator's only other dependency is its inbox, a file in a
-temp folder."""
+"""`for_creator` takes mail to the creator, including codeteam's, and leaves the patrol's answers and codeteam's
+messages to itself out. Its inbox is a file in a temp folder."""
 import sys
 import tempfile
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
+
+import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from codeteam2 import cli  # noqa: E402
@@ -19,9 +20,26 @@ def test_mail_for_the_creator_reaches_its_inbox():
             "a patrol ANSWER to codeteam is not"
         assert cli.for_creator(SimpleNamespace(sender="Designer-Codeteam"), "ANSWER", "codeteam",
                                "#1878: one still bites"), "a designer's ANSWER to codeteam is"
-        assert not cli.for_creator(SimpleNamespace(sender="codeteam"), "NOTE", "codeteam", "x"), \
-            "codeteam's own messages are not"
         assert len(cli.constants.CREATOR_INBOX.read_text().splitlines()) == 2, "the inbox holds the two"
+
+
+@pytest.mark.parametrize("sender, recipient, taken", [
+    ("codeteam", "creator", True),
+    ("Codeteam", "creator", True),
+    ("codeteam", "codeteam", False),
+    ("Codeteam", "codeteam", False),
+])
+def test_codeteams_own_mail_to_the_creator_is_taken(sender, recipient, taken):
+    with tempfile.TemporaryDirectory() as d, patch.object(cli.constants, "CREATOR_INBOX", Path(d) / "creator-inbox.log"):
+        cli.constants.CREATOR_INBOX.write_text("existing mail\n")
+        assert cli.for_creator(SimpleNamespace(sender=sender), "NOTE", recipient, "a gap in your fix") is taken
+        lines = cli.constants.CREATOR_INBOX.read_text().splitlines()
+        assert lines[0] == "existing mail"
+        assert len(lines) == 1 + taken
+        if taken:
+            fields = lines[1].split(" | ")
+            assert fields[1].lower() == "codeteam"
+            assert fields[2:] == ["NOTE", "a gap in your fix"]
 
 
 def test_an_answer_addressed_to_the_creator_is_the_creators():
