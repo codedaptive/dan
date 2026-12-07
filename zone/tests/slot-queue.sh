@@ -8,8 +8,10 @@
 # The checks are numbered 1-7, 10-16 and 18; each one's label (L<n>) and the comment above it say its input and outcome.
 # Validation group only (R-29, R-33 item 1), every check: each runs the real codeteam-slot, and most start runner
 # processes and wait on them (a 0.5 s grant delay, a 0.3 s START_WAIT, a 1 s slow start in case 3); each poll goes
-# through buildq-lib's wait_until, which gives up after 300 s, and a plain wait on a process has no limit. Outside the validation group the file prints one skip line per check
-# and sets nothing up. The timings the checks need are inputs: START_WAIT 0.3 s (16), the 0.5 s grant delay (1), and
+# through buildq-lib's wait_until, which waits until its event with no time limit, and a plain wait on a process
+# waits for it to end; seen_or_exited and start_runner's beat_or_exited carry an exit arm (or the process has
+# exited) and the check reads the outcome after. Outside the validation group the file prints one skip line
+# per check and sets nothing up. The timings the checks need are inputs: START_WAIT 0.3 s (16), the 0.5 s grant delay (1), and
 # STALE 30 s: the fake runner's stale heartbeat is the epoch-old beat 1.0, so checks 10 and 18 see it stale under any
 # STALE, while a live heartbeat stays fresh however slow a loaded machine makes the runner's ticks. Setup: buildq-lib.
 L1="1 the tool starts after the runner grants the job (not before)"

@@ -24,18 +24,11 @@ tm_stub() {
   chmod +x "$1/tmutil"
 }
 
-# wait_until COMMAND...: retries COMMAND every 0.1 s until it succeeds, for at most 300 s (bash's SECONDS, so the
-# deadline spawns nothing); then it fails the run with bad and returns 1. 300 s is well past the longest wait a
-# suite asks for, buildq-e2e.sh's 120 s CODETEAM_BUILDQ_START_WAIT, so only a hung wait reaches it.
+# wait_until COMMAND...: retries COMMAND every 0.1 s until it succeeds, with no time limit (a test carries no
+# deadline of its own). A wait whose event may never come under wrong code can carry its own exit arm in COMMAND (the
+# event, or the process that would cause it has exited) and checks the outcome after the wait.
 wait_until() {
-  local end=$((SECONDS + 300))
-  until "$@"; do
-    if [ "$SECONDS" -ge "$end" ]; then
-      bad "wait_until $*" "still false after 300 s"
-      return 1
-    fi
-    sleep 0.1
-  done
+  until "$@"; do sleep 0.1; done
 }
 # exited PID: PID is no longer running (a zombie child counts as exited).
 exited() {
@@ -260,12 +253,19 @@ fake_cleanup() {
 }
 # set_ctl JSON: the fake's control file, replaced atomically.
 set_ctl() { printf '%s' "$1" > "$tmp/fake/ctl.tmp" && mv "$tmp/fake/ctl.tmp" "$tmp/fake/ctl"; }
-# start_runner JSON: start the fake with that control and wait for its heartbeat, which it writes on its first tick.
+# beat_or_exited PID: the fake's heartbeat file is non-empty, or PID has exited.
+beat_or_exited() { test -s "$tmp/run/queue-runner.json" || exited "$1"; }
+# start_runner JSON: start the fake with that control and wait for its heartbeat, which it writes on its first tick,
+# or for it to exit; a fake that exited without a heartbeat fails the run with bad.
 start_runner() {
+  local pid
   set_ctl "$1"
   env CODETEAM_QUEUE_DIR="$Q" FAKE_CTL="$tmp/fake/ctl" FAKE_PIDS="$tmp/fake/pids" FAKE_MARK="$tmp/fake/mark" \
     "$tmp/fake/runner" >/dev/null 2>&1 &
-  wait_until test -s "$tmp/run/queue-runner.json"
+  pid=$!
+  wait_until beat_or_exited "$pid"
+  test -s "$tmp/run/queue-runner.json" ||
+    bad "start_runner" "the fake runner $pid exited without writing a heartbeat"
 }
 # stop_runner: signal (and reap, when this shell started them) the recorded fake runners and wait for a free runner
 # lock (free when Q does not exist).

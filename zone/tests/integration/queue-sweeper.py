@@ -49,12 +49,10 @@ try:
 finally:
     Path.glob = glob
 t("the gone file was listed first, ahead of the jobs still to sweep", listed[:1] == [GONE] and len(listed) == 9, listed)
-# the sweep only sends SIGTERM to the older build; wait (bounded) for it to exit before the checks
-deadline = time.monotonic() + 30
-while old.poll() is None and time.monotonic() < deadline:
-    time.sleep(0.05)
+# the sweep only sends SIGTERM to the older build; wait for it to end, then check it ended by that signal
+old.wait()
 t("a queued build whose process is gone is cancelled", json.loads((q / "20261108-000001-aaaaaa.json").read_text())["state"] == "broken", lines)
-t("the older of two identical running builds is stopped", old.poll() is not None)
+t("the older of two identical running builds is stopped", old.returncode == -signal.SIGTERM, old.returncode)
 t("the newer one runs on", new.poll() is None)
 t("a different build in the same tree runs on", other.poll() is None)
 t("a test job is left alone", json.loads((q / "20261108-000005-eeeeee.json").read_text())["state"] == "queued")
