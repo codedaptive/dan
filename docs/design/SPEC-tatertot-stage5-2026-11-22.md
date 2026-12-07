@@ -168,7 +168,7 @@ only by whole runs.
   then the whole check, for a `pytest` check; a `command` check runs again whole.
 - **Receipts written in:** the RWT's working copy.
 - **How they reach the published commit:** they are saved into the request's commits like any edit (jj snapshots the
-  working copy; under Mortar, `mr save`). The join carries them to the zone, and the squash carries them on.
+  working copy; under Wuji, `ccwuji save`). The join carries them to the zone, and the squash carries them on.
 
 **G2** (v5.5 §4 step 4)
 - The reviewer reads `ccjin status` and `ccjin show`. A finding follows 5.3 (section 4).
@@ -210,15 +210,15 @@ only by whole runs.
 - **Receipts written in:** the ZWT's working copy.
 - **How they reach the published commit:** after the pass, and before the hold on G3 is lifted, the coordinator
   commits them on the zone as one receipts-only commit. All of it runs under the lock the run held (the zone's ZIT
-  lock; under Mortar, `mr commit-files` also takes the zone's join lock, section 7 item 1), and nothing runs again:
+  lock; under Wuji, `ccwuji commit-files` also takes the zone's join lock, section 7 item 1), and nothing runs again:
   1. Capture the run's receipts as a file set against the commit the run tested (section 2, "A receipts file set").
-  2. Put the ZWT on a new change at the zone's tip: `jj new <zone>` (under Mortar, `mr folder refresh`). For a set
+  2. Put the ZWT on a new change at the zone's tip: `jj new <zone>` (under Wuji, `ccwuji folder refresh`). For a set
      member this is the return to the zone that v5.5 §17 step 4 makes anyway. The zone never moves onto the partner
      merge, so no partner's code enters the zone or its squash.
   3. Replay the file set there.
   4. Commit `validation/jin/` alone on the zone.
      - Under jj: `jj commit -m "receipts: G4" validation/jin`, then `jj bookmark move <zone> --to @-`.
-     - Under Mortar: `mr commit-files validation/jin` (section 7, item 1).
+     - Under Wuji: `ccwuji commit-files validation/jin` (section 7, item 1).
 
   Any other difference the run left in the folder stays out of the commit. The G4 record lists it by path; it does
   not refuse the zone. The zone's squash then holds the receipts.
@@ -254,7 +254,7 @@ only by whole runs.
   integration before G8, with any G9 receipts that are waiting (G9 below), under the land lock.
   - Under jj: capture the run's receipts as a file set, `jj new integration`, replay it with any waiting G9 file set,
     then `jj commit -m "receipts: G7" validation/jin` and `jj bookmark move integration --to @-`.
-  - Under Mortar: `mr commit-files validation/jin` (section 7, item 1).
+  - Under Wuji: `ccwuji commit-files validation/jin` (section 7, item 1).
 
   Any other difference in the folder stays out of the commit. The landing record lists it by path; it does not
   refuse the landing.
@@ -295,9 +295,9 @@ only by whole runs.
   misses them (Nagatha, spec-tatertot-stage5#5). New files alone are not enough either: a run replaces its check's
   earlier receipt, and a replaced receipt left beside its replacement can make the check `disputed` (map note R).
 - **Where it waits:** outside the integration folder, as a file set the landing script holds (Designer-Mortar, S-230,
-  #10330). At the next landing, after the merges (G6; `mr land` under Mortar), the script applies it in the integration
+  #10330). At the next landing, after the merges (G6; `ccwuji land` under Wuji), the script applies it in the integration
   folder, and the G7 receipts commit takes it with G7's own.
-  - Why not wait in the folder: `mr land`, `mr back-out` and `mr publish` refuse while an untracked file is in the way.
+  - Why not wait in the folder: `ccwuji land`, `ccwuji back-out` and `ccwuji publish` refuse while an untracked file is in the way.
     Squashes carry receipts too, and a `tests-<hash>.txt` can recur at the same path, so a waiting file could stall a
     landing.
   - The same holds under jj, where a waiting change would be snapshotted into the folder's working-copy commit and
@@ -478,19 +478,19 @@ never edited (map, "What each move does to a receipt").
 
 ## 7. What the maps answered, and what is still to be built
 
-1. **A receipts-only commit under Mortar.** Designer-Mortar answered on 2026-11-22 (#10317; Mortar's gap G8, S-227;
+1. **A receipts-only commit under Wuji.** Designer-Mortar answered on 2026-11-22 (#10317; Mortar's gap G8, S-227;
    `team-mortar/design/Designer-Mortar/ledger/reports/M9-jj-to-mr-map.md`, "Receipts written in a zone folder or the
    integration folder").
-   - **The verb:** one harness verb does both commits. Its working name is `mr commit-files <path>... [--message
-     <text>]`; the final name comes from Mortar's cli order.
+   - **The verb:** one harness verb does both commits. Its name is `ccwuji commit-files <path>... [--message
+     <text>]` (Wuji SPEC-cli 06).
    - **G4:** in the zone folder, it commits the named paths onto `zone/<z>` under the zone's join lock. Off the zone's
-     tip it refuses, so `mr folder refresh` comes first.
+     tip it refuses, so `ccwuji folder refresh` comes first.
    - **G7:** in the integration folder, it commits onto integration under the land lock. It works only in the landing
-     state, through the op's own intent, so the guard allows it. `mr back-out` drops it with the rest of the landing.
-   - **When:** it is built after Mortar 0.3.0. Until then a team on Mortar cannot take Tensile's records, and no team
-     can be on Mortar before milestone 7 in any case.
+     state, through the op's own intent, so the guard allows it. `ccwuji back-out` drops it with the rest of the landing.
+   - **When:** it is built after Mortar 0.3.0. Until then a team on Wuji cannot take Tensile's records, and no team
+     can be on Wuji before milestone 7 in any case.
    - **G9's receipts** (the map's gaps table; Designer-Mortar, S-230, #10330): they wait outside the integration
-     folder, as a file set the landing script holds. They are applied after `mr land` and taken by `mr commit-files`
+     folder, as a file set the landing script holds. They are applied after `ccwuji land` and taken by `ccwuji commit-files`
      with G7's (section 2, G9).
 2. **Tensile's write-back** (map note S). Its gap is owned by tensile's receipts and cli lanes, inside Tensile's
    milestone 3. It has two parts:
@@ -522,7 +522,7 @@ Designer-CodeteamJJ, 2026-11-22. Each decision fills a gap the objective and Ten
      publish.
 3. **G9's receipts, removals included, ride the next batch's receipts commit.** Until then they wait as a file set
    outside the integration folder (S-230).
-   - Not chosen: waiting in the integration folder. An untracked file there can stall `mr land`, `back-out` and
+   - Not chosen: waiting in the integration folder. An untracked file there can stall `ccwuji land`, `back-out` and
      `publish`.
    - Not chosen: a publish of their own. It adds a publish with no code in it.
    - Not chosen: keeping them on the host. They would be lost to every other clone.

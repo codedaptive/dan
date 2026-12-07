@@ -174,7 +174,7 @@ On a team with approval by the landing tool (`[land] approval = "scripted"`), §
    - On a team with `[land.docs]`, G7 runs on the integration folder after the `[land.docs] after` step (v5.1 §7) has rebuilt the published copies in its working copy, so G7 tests them as they will be. Integration and the recorded positions do not move, and land-verdict restores those paths. The base gets the rebuilt output with the next G8, as the docs stamp does (step 4, D307) (S-106).
 4. **G8, publish.** Pass: move origin to integration (`jj bookmark move <origin> --from <expected> --to integration`), once for the batch. The move is refused if origin is not where the script last saw it; then integration goes back to origin and the batch lands again from step 1.
    - Before the move, under the landing lock and then §9's approvals lock, the script reads each member's review again. It holds the approvals lock from this read until origin has moved, and around nothing else: on a ccjin team, the read that integration is proven runs before the lock is taken, and a refusal's resets of integration run after it is released. So a send-back or a withdraw falls either before this read, and that member is not published, or after the move, and finds the squash published (§7 step 3; Kong, Orc-Codeteam-jj #24316). A member sent back (§7 step 3) or withdrawn (§7 step 6) after it landed, and not approved again at its commit since, is not published. A single landing is refused with origin unmoved. In a batch, that member and its set partners (§17) leave, integration goes back to origin, its zone is told, and the rest land again from step 1 and go through G8 without a second G7. When none is left, or none lands again, the publish refuses (S-104).
-   - **The push** (Bob, 2026-11-22, #9948). Where the team's base is `develop` and it has a Backporter, and its landing runs through mr (milestone 7), G8 is plain `mr publish`: it pushes the base to the remote, then moves the local base. Nothing comes between the two, because no push of `develop` is ever held (§12, creator #7283), and only mr pushes the branch its guard protects. Until a team's landing runs through mr, its orchestrator pushes `develop` by hand after each G8; that hand push goes when the landing moves to mr. `mr publish --no-push` is for a repository whose published branch is itself the gated one, where a check must come between the publish and the push; that push then comes from the checker's own clone. The Backporter is untouched: it releases onto `main` from its own clone.
+   - **The push** (Bob, 2026-11-22, #9948). Where the team's base is `develop` and it has a Backporter, and its landing runs through ccwuji (milestone 7), G8 is plain `ccwuji publish`: it pushes the base to the remote, then moves the local base. Nothing comes between the two, because no push of `develop` is ever held (§12, creator #7283), and only ccwuji pushes the branch its guard protects. Until a team's landing runs through ccwuji, its orchestrator pushes `develop` by hand after each G8; that hand push goes when the landing moves to ccwuji. `ccwuji publish --no-push` is for a repository whose published branch is itself the gated one, where a check must come between the publish and the push; that push then comes from the checker's own clone. The Backporter is untouched: it releases onto `main` from its own clone.
    - **The docs stamp** (`[land.docs] enabled`). G8 is v5.5's promote for v5.1 §7 (D307: "stamped once at promote from the levels landings recorded"), because the base moves here. After the move, the script makes one stamp, `docs-stamp-<hash>`, for every governed document owed a level since the last stamp. The levels come from the `Doc-Level` lines of the squashes published since then (read as `stated_stamp` reads them), else as v5.1 §7 judges them. Versions, dates and the `*_CHANGELOG.md` entries follow v5.1 §7. The first stamp after a gap catches up every squash published since the last one. The stamp is one of the tool's own cuts (step 6), so it skips review (R-25 item 1: by the tool's record and trailer). It reaches the base with the next G8, and a publish never waits for it (D307). A failed stamp is logged and tried again at the next G8 (Designer-CodeteamJJ, 2026-11-23, S-97, on Orc-Codeteam-jj #15149).
 5. **A comment-only squash skips G7** (Bob, 2026-11-13). The script decides this from the files, never from a flag. For each file the squash changes, it strips the comments from the squash's parent and from the squash, by the file's language, and compares what is left. A file in a language the script has no rule for is compared whole. If every file is identical after stripping, the squash is comment-only: after G6 it goes to G8 without step 3. In a batch, a comment-only squash adds no functions to step 3's union, and a batch of comment-only squashes skips step 3. A squash that changes only docs (`.md`) files is comment-only too, as in v5.4's docs-only landing, unless one of them is a `.md` file the code reads (the code exceptions below).
    - **This step's code exceptions.** These count as code, not comment, so a change to them means a normal landing: directive comments (a lint allow, a type-checker or formatter pragma, a shebang), Rust `///` and `//!` doc comments that contain code blocks (doc tests), Python docstrings on a team that runs doctests, Swift `///` doc comments with compiled snippets, and a `.md` file the code renders (in codeteam, the role texts under `roles/`: templates whose `{{name}}` slots need render-map entries, checked by render tests, so a change to one can break a test). On a team that runs no doctests, a Python file whose executable syntax tree, with its docstrings removed, is unchanged counts as comment-only (creator #20142, on Orc-Aimodel #18897). The list follows D412 (SPEC v5.4:61) with three differences: a new or deleted code file needs no entry, since the strip test above already finds it changed; the rendered `.md` file is added; and a Python docstring is code only where doctests run.
@@ -326,7 +326,7 @@ and #25149). A zone that is not moved stays in the moves record and is tried aga
 
 ## 11. Settings
 
-These settings live in a config file in the team folder that JJ_CONFIG points to, never in jj's user or repo config. On a team with jj history, every jj call, the scripts' and the agents' own, runs through one jj wrapper first on the sessions' PATH; it sets JJ_CONFIG and, for jj only, an XDG config folder inside the team folder, because jj writes each repository's config under that folder on every command. A team with `[land] history = "mr"` gets no wrapper on its sessions' PATH. A team whose landing runs through mr runs no jj once its milestone 7 orders have promoted (milestone 7, Bob's fact 2372fc3b; Orc #10765, Kong on b9d0e423). No session sets JJ_CONFIG in its environment.
+These settings live in a config file in the team folder that JJ_CONFIG points to, never in jj's user or repo config. On a team with jj history, every jj call, the scripts' and the agents' own, runs through one jj wrapper first on the sessions' PATH; it sets JJ_CONFIG and, for jj only, an XDG config folder inside the team folder, because jj writes each repository's config under that folder on every command. A team with `[land] history = "ccwuji"` gets no wrapper on its sessions' PATH. A team whose landing runs through ccwuji runs no jj once its milestone 7 orders have published, and milestone 7 ends with no `.jj` folder, jj wrapper or `JJ` path left (milestone 7, fact 76855db7; PLAN-finish-wuji-2026-11-27 step 6; Orc #10765, Kong on b9d0e423). No session sets JJ_CONFIG in its environment.
 
 ```toml
 [snapshot]
@@ -340,6 +340,28 @@ patterns = ["glob:'**/*.<ext>'"]
 ```
 
 Every build output folder (`.build`, `target`, `cargo-target`, `DerivedData`, `node_modules`, `.codegraph`) is in `.gitignore`.
+
+**A team whose history is `ccwuji`** (PLAN-finish-wuji-2026-11-27 steps 5 and 6; Wuji develop ba3a9cfc). Code Chi Wuji
+replaced mr, with no second name: every call is `ccwuji <verb>`, and `mr` and `[land] history = "mr"` are gone.
+- **Exits.** The landing script reads Wuji's exits as Wuji SPEC-cli 01 ("Exit codes") gives them: 0 done, 1 a
+  conflict with the files listed, 2 usage or configuration, 3 refused, 4 busy, 5 git or the disk failed.
+- **The evidence rule.** Wuji's land and publish refuse, exit 3, when the repository's Wuji config has no evidence rule
+  (Wuji SPEC-land 10; ADR 0031 there). So when the landing script has `ccwuji init` set a team's repository up, it
+  writes Bob's rule, `--require-land approval --require-publish ccjin-proven` (Wuji ADR 0031, from creator #7777).
+- **The evidence it records** (`ccwuji evidence add <name> <commit>`, with an empty detail, so a second record for the
+  same commit is Wuji's "already done", exit 0):
+  - `approval`, for each squash commit G6 takes, once G6 has checked the approval at that commit (§8 step 1), before
+    `ccwuji land`;
+  - `ccjin-proven`, for the commit `ccwuji publish` would push, once G7 has passed on its tree, before
+    `ccwuji publish`. That commit is G7's receipts commit, which adds only `validation/jin/` to the tree G7 tested
+    (SPEC-tatertot-stage5 §2, G7 and G8).
+  - Wuji never removes a record. What lands and what publishes is still decided by G6's approval check and G8's
+    second read of the reviews (§8 steps 1 and 4).
+- **What waits for Bob.** Some publishes have no G7 run on their tree, so they have no `ccjin-proven` and Wuji would
+  refuse them: a comment-only batch (§8 step 5), a batch landed again less a member (§8 step 4) and a hotfix (§22). A
+  team that does not run ccjin has no `ccjin-proven` to record. How these publish on a team whose history is `ccwuji`
+  is one question for Bob, and no team's history moves to `ccwuji` until he answers it. The switch from mr
+  (PLAN-finish-wuji step 5) moves no team's history.
 
 ## 12. Gates
 
@@ -485,8 +507,8 @@ reviews run after the publish, where they only file findings, and every finding 
    stage, stand as written.
 2. **Approval.** When the zone sends its squash for approval, the landing tool approves it itself, with no seat
    between the squash and Nagatha, once both of these hold:
-   - the squash would merge onto integration cleanly (`share/codeteam_jj_would_merge.py` on a jj team, `mr
-     would-merge` on a Mortar team), with a set member's partners merged too (§17 step 5). A conflict only in the
+   - the squash would merge onto integration cleanly (`share/codeteam_jj_would_merge.py` on a jj team,
+     `ccwuji would-merge` on a team whose history is `ccwuji`), with a set member's partners merged too (§17 step 5). A conflict only in the
      files §8 step 1 resolves at landing (`Cargo.toml`, `Cargo.lock` and shared list files) counts as clean;
    - on a ccjin team, `ccjin proven` passes on the squash for its zone's unit and zone checks. Its integration checks
      run at G7, after the merge, so none of them can be proven before it.
