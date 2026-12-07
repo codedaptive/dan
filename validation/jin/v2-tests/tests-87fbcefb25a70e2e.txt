@@ -772,6 +772,10 @@ v2/tests/test_exit_dialog_seen.py::test_plan_blocked_exit_dialog[record2-False]
 v2/tests/test_exit_dialog_seen.py::test_start_clears_previous_stop_state[stop_reason]
 v2/tests/test_exit_dialog_seen.py::test_start_clears_previous_stop_state[stopping_at]
 v2/tests/test_for_creator.py::test_an_answer_addressed_to_the_creator_is_the_creators
+v2/tests/test_for_creator.py::test_codeteams_own_mail_to_the_creator_is_taken[Codeteam-codeteam-False]
+v2/tests/test_for_creator.py::test_codeteams_own_mail_to_the_creator_is_taken[Codeteam-creator-True]
+v2/tests/test_for_creator.py::test_codeteams_own_mail_to_the_creator_is_taken[codeteam-codeteam-False]
+v2/tests/test_for_creator.py::test_codeteams_own_mail_to_the_creator_is_taken[codeteam-creator-True]
 v2/tests/test_for_creator.py::test_mail_for_the_creator_reaches_its_inbox
 v2/tests/test_herdr.py::TestHerdrLaunchd::test_already_running_skips_launchctl
 v2/tests/test_herdr.py::TestHerdrLaunchd::test_bootout_waits_until_unloaded_then_bootstraps
