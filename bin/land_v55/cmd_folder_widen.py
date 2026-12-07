@@ -7,9 +7,9 @@ def cmd_folder_widen(team, a):
     """Widen the work order's request folder to the files its cut's paths (the zone's owns, for a whole-zone cut) and
     its zone's owned test paths now match, its zone's current root_files and deps entries, the conftest.py files above
     its paths, the repo-local files its tests load (loaded_test_files), the files on the folder's disk that a glob of
-    its own paths or owned test paths matches and git does not ignore (working_copy_matches) and the generated files
-    its changed inputs give ([land] generated), printing the paths added, or, when it adds none, how many paths it
-    checked.
+    its own paths or owned test paths matches and git does not ignore (working_copy_matches), the generated files its
+    changed inputs give ([land] generated) and the files its zone's ccjin unit and zone checks cover
+    (covered_check_files), printing the paths added, or, when it adds none, how many paths it checked.
     zone-tool runs it before each check and test submit in a jj folder, except under the landing gate or inside a build
     job (share/codeteam_jj_widen_request.py), so a request folder cut earlier gains them before
     ZONE_CHECK_CMD or its tests run. That runs it for zone and other jj folders too, so it returns quietly for a team
@@ -38,7 +38,7 @@ def cmd_folder_widen(team, a):
         print(f"{a.wo}: folder widened: {', '.join(added)}")
     else:
         print(f"{a.wo}: nothing to widen: checked {len(rec['paths'])} paths "
-              "(own, owned tests, root_files, deps, conftests, loaded test files, generated)")
+              "(own, owned tests, root_files, deps, conftests, loaded test files, generated, check covers)")
 
 
 def _check(team, rec, wo):

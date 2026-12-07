@@ -58,19 +58,49 @@ def test_zit_passes_owned_files(tmp_path, monkeypatch, capsys, zone, owns, files
         else:
             text = ""
         path.write_text(text)
+    setup.git_out(repo, "add", ".")
+    setup.git_out(repo, "commit", "-qm", "seed zone files", "--allow-empty")
     manifest = tmp_path / "team.toml"
     manifest.write_text(f'repo = {json.dumps(str(repo))}\nworktree_root = {json.dumps(str(tmp_path / "team"))}\n'
                         f'[env]\nCODETEAM_KINDS_BY_NAME = "1"\nTMPDIR = {json.dumps(str(tmp_path))}\n'
                         f'[[lanes]]\nname = {json.dumps(zone)}\npath = "."\nowns = {json.dumps(owns)}\n')
     team = cl.Team(manifest)
+    cl.ensure_jj_repo(team, cl.jj_config(team))
     monkeypatch.setattr(cl, "zit_slow_tests", Mock())
 
     result = cl.zit_passes(team, repo, zone)
     assert {path.name for path in (repo / "ran").iterdir()} == expected
-    assert result is True
+    assert result is bool(expected)
     if not expected:
-        assert f"zit {zone}: no zone integration tests" in capsys.readouterr().out
+        output = capsys.readouterr().out
+        assert zone in output
+        assert "tests/unit/test_x.py" in output
         assert not list(repo.glob(".test-record-*.json"))
+
+
+@pytest.mark.skipif(os.environ.get("CODETEAM_TEST_GROUP", "unit") != "integration", reason="zone integration only")
+@pytest.mark.skipif(not Path("/opt/homebrew/bin/jj").is_file(), reason="jj is not installed")
+@pytest.mark.parametrize("files,expected", [
+    ([], True),
+    (["app/tests/test_z.py", "app/tests/test_a.py"], False),
+], ids=["no-tests", "holds-tests"])
+def test_zit_passes_no_tests_records(tmp_path, capsys, files, expected):
+    record = json.dumps({"key": "empty suite", "result": "NO TESTS"})
+    command = f"printf '%s' '{record}' > .test-record-empty.json"
+    with setup.v55_team(tmp_path, cl, land_extra=f'test = {json.dumps(command)}\n') as team:
+        for name in files:
+            path = team.repo / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text("")
+        cl.ensure_jj_repo(team, cl.jj_config(team))
+        result = cl.zit_passes(team, team.repo, "app")
+        output = capsys.readouterr().out
+        assert "ran empty suite" in output
+        assert "no tests" in output
+        assert result is expected
+        assert "app" in output
+        if files:
+            assert "app/tests/test_a.py" in output
 
 
 @pytest.mark.skipif(os.environ.get("CODETEAM_TEST_GROUP", "unit") != "integration", reason="zone integration only")

@@ -56,7 +56,8 @@ def cmd_zit(team, a):
 
 def _run(team: Team, folder: Path, zone: str, cfg: Path, commit: str | None) -> tuple[bool, dict | None]:
     """Run G4 in folder, on the tested tree: (passed, None) from zit_passes when commit is None (no ccjin), else
-    ccjin_zit's pass (exit 0, or None: no zone tests, ccjin not run) and its G4 entry: the tested commit, the exit and,
+    ccjin_zit's pass (exit 0, or None: no zone check and no test file, ccjin not run; 8, a test file and no zone
+    check, fails) and its G4 entry: the tested commit, the exit and,
     after exit 0, the receipts file set since the run began and the paths jj sees changed outside validation/jin/."""
     if commit is None:
         return host.zit_passes(team, folder, zone), None

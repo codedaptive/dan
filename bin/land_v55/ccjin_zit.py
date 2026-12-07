@@ -6,23 +6,27 @@ host: object  # bin/codeteam-land's namespace, set by land_v55.bind before this 
 # ccjin's own exits (only 0 passes: Orc #20563, ~/dev_docs/forge-design/SPEC-tensile-2026-11-20.md); 127 is the
 # shell's "command not found".
 _COULD_NOT_START = 127
+# The result when the zone selects no zone check yet holds a test file: zone-tool's "no check to run" exit, so the G4
+# row's "ccjin" reads as it would for zone-tool (SPEC-tatertot-stage5 §2 G4, "Holds a test file").
+_NO_CHECK = 8
 
 
 def ccjin_zit(team: Team, folder: Path, zone: str) -> int | None:
     """G4 for a team that runs ccjin (SPEC-tatertot-stage5 §1 "A folder zone's own checks", §2 G4): the zone's own
     zone checks run in folder by id, `ccjin run <id>...`, with the team's integration env; ccjin's output is printed
     and its exit code returned (only 0 passes, Orc #20563). A zone named by ids (own_checks_scope None) runs its
-    jin_checks.zone ids (ccjin_run_args); a folder zone runs the zone-level checks of the jin.toml files in its own
-    folder, leaving out the folders of the zones nested in it (own_check_ids). None, with `zit <zone>: no zone tests`
-    printed and no ccjin run, when the zone has no such id. Nothing runs, and the result is 127, when folder lacks a
-    root file the repo has (missing_root_files) or the lane's jin.toml the repo has (lane_jin_toml), a check file
-    cannot be read or parsed, or ccjin is neither on PATH nor in the local bin dir (find_tool); one `could not start`
-    line each. A run that exits neither 0 nor 1 (a problem, or no test found) also prints a `could not start` line
-    naming the exit (SPEC-build-job-exit §3 item 4), and its exit code is returned as it is."""
+    jin_checks.zone ids, orc its orchestrator_jin_checks.zone ids (ccjin_run_args); a folder zone runs the zone-level
+    checks of the jin.toml files in its own folder, leaving out the folders of the zones nested in it (own_check_ids).
+    A zone with no such id runs no ccjin (_no_zone_check): None, with `zit <zone>: no zone tests` printed, when the
+    tested tree holds none of its test files, else 8 with a FAIL line naming the first. Nothing runs, and the result
+    is 127, when folder lacks a root file the repo has (missing_root_files) or the lane's jin.toml the repo has
+    (lane_jin_toml), a check file cannot be read or parsed, or ccjin is neither on PATH nor in the local bin dir
+    (find_tool); one `could not start` line each. A run that exits neither 0 nor 1 (a problem, or no test found) also
+    prints a `could not start` line naming the exit (SPEC-build-job-exit §3 item 4), and its exit code is returned as
+    it is."""
     args, lacks = _args(team, folder, zone)
     if args == ["run"]:
-        print(f"zit {zone}: no zone tests")
-        return None
+        return _no_zone_check(team, folder, zone)
     ccjin, places = host.find_tool("ccjin")
     if ccjin is None:
         lacks.append(f"ccjin is not on {places[0]} nor in {places[1]}")
@@ -36,6 +40,18 @@ def ccjin_zit(team: Team, folder: Path, zone: str) -> int | None:
     if run.returncode not in (0, 1):
         print(f"zit {zone}: could not start: ccjin {' '.join(args)} exited {run.returncode}")
     return run.returncode
+
+
+def _no_zone_check(team: Team, folder: Path, zone: str) -> int | None:
+    """G4 for a zone that selects no zone check, read from the zone's test files in the tested tree (folder's @,
+    zone_test_files): none, `no zone tests` and None; one or more, a FAIL line naming the first in path order and 8."""
+    tests = host.zone_test_files(team, zone, host.tree_files(team, folder))
+    if not tests:
+        print(f"zit {zone}: no zone tests")
+        return None
+    print(f"zit {zone}: FAIL: holds test file {tests[0]} and selects no zone check; the zone needs a zone check for "
+          f"its tests")
+    return _NO_CHECK
 
 
 def _args(team: Team, folder: Path, zone: str) -> tuple[list[str] | None, list[str]]:

@@ -35,6 +35,13 @@ def _steps(monkeypatch, run):
     return steps, zone_tests, env, team_env, run_steps
 
 
+def _no_test_files(monkeypatch):
+    # A zone with no step lists its tested tree's files; these SimpleNamespace teams hold no test file.
+    monkeypatch.setattr(cl, "jj_config", Mock())
+    monkeypatch.setattr(cl.codeteam_jj, "file_list", Mock(return_value=[]))
+    monkeypatch.setattr(cl, "zone_test_files", Mock(return_value=[]))
+
+
 def _record(folder, name, key, log, counts=(), result=None):
     record = folder / f".test-record-{name}.json"
     record.write_text(json.dumps({"key": key, "log": log, "counts": list(counts), "result": result}))
@@ -74,6 +81,7 @@ def test_unlistable_folder_has_no_roots(monkeypatch, tmp_path, capsys):
     monkeypatch.setattr(Path, "glob", cannot_list)
     zone_tests = Mock(return_value=[])
     monkeypatch.setattr(cl, "zone_tests", zone_tests)
+    _no_test_files(monkeypatch)
     assert cl.zit_passes(team, tmp_path, "orc") is True
     zone_tests.assert_called_once_with(team, tmp_path, "orc", "post", group="integration", roots=[])
     assert capsys.readouterr() == ("zit orc: no zone integration tests\n", "")
@@ -110,6 +118,7 @@ def test_fresh_no_tests_record_passes_zit_and_hides_log(monkeypatch, tmp_path, c
         _record(tmp_path, "empty", "empty suite", "empty.log", ["0 passed"], result="NO TESTS")
         return True, ["PASS steps"]
     _steps(monkeypatch, run)
+    _no_test_files(monkeypatch)
     result = cl.zit_passes(team, tmp_path, "land")
     assert capsys.readouterr() == ("PASS steps\n  ran empty suite:\n    no tests\n"
                                   "zit land: no zone integration tests\n", "")
@@ -284,6 +293,7 @@ def test_no_steps_skips_missing_makefile_check_and_slow_tests(monkeypatch, tmp_p
     team = _team(tmp_path, {"land": []})
     (team.repo / "Makefile").touch()
     monkeypatch.setattr(cl, "zone_tests", Mock(return_value=[]))
+    _no_test_files(monkeypatch)
     run_steps, report = Mock(), Mock()
     monkeypatch.setattr(cl, "run_steps", run_steps)
     monkeypatch.setattr(cl, "zit_slow_tests", report, raising=False)
@@ -297,7 +307,8 @@ def test_no_steps_skips_missing_makefile_check_and_slow_tests(monkeypatch, tmp_p
 def test_step_results_reach_slow_tests_in_order(monkeypatch, capsys, ok):
     team = SimpleNamespace(zones={"cli": ["bin"]})
     folder = Path("/unused")
-    results = [{"name": "first", "seconds": 12}, {"name": "second", "seconds": 34}]
+    results = [{"name": "first", "outcome": "PASS", "seconds": 12},
+               {"name": "second", "outcome": "PASS", "seconds": 34}]
     def run(*args, **kwargs):
         assert "on_result" in kwargs
         for result in results:
@@ -341,6 +352,7 @@ def _fake_zit_walk(monkeypatch, folder, directories):
         d == "other/pkg" or "/tests/" in f"/{d}/"))
     zone_tests = Mock(return_value=[])
     monkeypatch.setattr(cl, "zone_tests", zone_tests)
+    _no_test_files(monkeypatch)
     return zone_tests
 
 

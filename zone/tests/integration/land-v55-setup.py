@@ -34,6 +34,8 @@ from pathlib import Path
 from types import MappingProxyType, SimpleNamespace
 from unittest.mock import Mock, patch
 
+import pytest
+
 # By path under its own name: that file is also land-v55-setup, so importing the name would return this module.
 _unit_loader = importlib.machinery.SourceFileLoader(
     "land_v55_unit_setup", str(Path(__file__).resolve().parents[3] / "tests" / "unit" / "land-v55-setup.py"))
@@ -415,6 +417,32 @@ path = "."
 owns = ["crates/user"]
 ''')
     return repo, env, manifest
+
+
+def skip_zone_fixture(cl):
+    @pytest.fixture
+    def skip_zone(tmp_path, request):
+        holds, command = request.param
+        repo = tmp_path / "repo"
+        (repo / "app").mkdir(parents=True)
+        if holds:
+            for name in ("test_z.py", "test_a.py"):
+                path = repo / "app/tests" / name
+                path.parent.mkdir(exist_ok=True)
+                path.write_text("def test_probe(): pass\n")
+        subprocess.run(["git", "init", "-q", str(repo)], check=True)
+        subprocess.run(["git", "-C", str(repo), "add", "."], check=True)
+        subprocess.run(["git", "-C", str(repo), "-c", "user.name=Test", "-c", "user.email=test@invalid",
+                        "commit", "-qm", "seed", "--allow-empty"], check=True)
+        manifest = tmp_path / "team.toml"
+        manifest.write_text(f'repo = "{repo}"\nworktree_root = "{tmp_path / "team"}"\n'
+                            f'[land]\ntest = {json.dumps(command)}\ncheck = ""\ngates = ""\n'
+                            f'[env]\nTMPDIR = "{tmp_path}"\n'
+                            '[[lanes]]\nname = "app"\npath = "app"\n')
+        team = cl.Team(manifest)
+        cl.ensure_jj_repo(team, cl.jj_config(team))
+        return team, repo
+    return skip_zone
 
 
 # The folder-join tests' team: its ZIT command fails once the test writes root/"fail-zit".

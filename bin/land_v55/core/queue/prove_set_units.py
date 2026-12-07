@@ -16,5 +16,5 @@ def prove_set_units(team: Team, members: list[tuple[dict, str | None]], files: l
             continue
         if not by_name:
             test_units(team, first, zone, files)
-        elif not stage2_steps(team, first, unit_record_steps(team, tree, zone, files, "land"), "unit"):
+        elif not stage2_steps(team, first, unit_record_steps(team, tree, zone, files, "land"), "unit", zone=zone):
             sys.exit(GATE)
