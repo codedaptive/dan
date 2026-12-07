@@ -26,7 +26,8 @@ def other_team(team, name, kind):
 
 
 def _product(path):
+    """The manifest's product key, lowercased; None for a manifest that cannot be read, decoded or parsed."""
     try:
         return str(tomllib.loads(path.read_text()).get("product", "")).lower()
-    except (OSError, tomllib.TOMLDecodeError):
+    except (OSError, UnicodeDecodeError, tomllib.TOMLDecodeError):
         return None
