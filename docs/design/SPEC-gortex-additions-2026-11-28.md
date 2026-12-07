@@ -124,7 +124,7 @@ We rebuild each design in our own code. Nothing is copied.
   - deck tests show that a line with no `session` key, or with an empty one, is skipped;
   - the panel's total, on a sample of real lines, counts only lines with a session;
   - Orc-Codeteam-jj has sent the key and the writers' rule to the orchestrators of the tools that write savings lines
-    (ts, cctao, mr/ccwuji), as #6602 sent the line shape.
+    (ts, cctao, ccwuji), as #6602 sent the line shape.
 
 ## Waiting on Bob, not in this file
 Edit by symbol (`edit_symbol`, `batch_edit`) is the missions file's open question, about Ting's charter. It is not

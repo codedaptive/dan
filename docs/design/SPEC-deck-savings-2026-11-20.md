@@ -25,12 +25,15 @@ and per day, labelled as an upper bound. Leave the line on in every team's sessi
 
 ## Source
 - The deck reads `~/.local/state/tessera/savings.jsonl`, `~/.local/state/cctao/savings.jsonl` and
-  `~/.local/state/mortar/savings.jsonl`, the files of ts, cctao and mr, and labels each tool by its command (ts,
-  cctao, mr). The ruling's second tool is Code Chi Tao, `cctao`, since the Tao rename (SPEC-rename, "The state and
-  config folders"); the deck reads no folder under the old name.
+  `$XDG_STATE_HOME/ccwuji/savings.jsonl`, the files of ts, cctao and ccwuji, and labels each tool by its command (ts,
+  cctao, ccwuji). The ruling's second tool is Code Chi Tao, `cctao`, since the Tao rename (SPEC-rename, "The state and
+  config folders"). Its third is Code Chi Wuji, `ccwuji`, since mr's rename (Wuji ADR 0027; PLAN-finish-wuji step 5).
+  The deck reads no folder under an old name: not `~/.local/state/mortar/`, whose lines Wuji neither reads nor moves.
   A missing file counts as no lines.
-- These are the paths the ruling names, under `~/.local/state`, not `$XDG_STATE_HOME`. If the tools ever write under
-  `$XDG_STATE_HOME`, this file and the deck change together.
+- The first two are the paths the ruling names, under `~/.local/state`, not `$XDG_STATE_HOME`. If those tools ever
+  write under `$XDG_STATE_HOME`, this file and the deck change together.
+- ccwuji writes under `$XDG_STATE_HOME` (Wuji SPEC-cli 01, "The tokens-saved record"). The deck finds its folder as
+  Wuji does: when `XDG_STATE_HOME` is unset, empty or not an absolute path, the folder is `~/.local/state/ccwuji/`.
 - Each line is one JSON object for one answer, in this shape, which the three tools' writers are to use
   (Orc-Codeteam-jj #6602 sent it to their orchestrators; no writer was built when this was written):
 
