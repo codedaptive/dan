@@ -61,6 +61,7 @@ workspace. After a merge made from another workspace, `zone-tool test --cached` 
 moved-to commit on stdout and leave the record as it was; after a change to the merge's partner side alone (git HEAD
 unchanged), `zone-tool test --cached` does the same (the partner-side row). An unmoved folder still answers from its
 record, and after `jj workspace update-stale` the run goes ahead.
+`zone/zone_tool/tests/integration/test_zone_tool_ccwuji_folder_real.py` drives the ccwuji on PATH (the released v0.4.0 in `~/.local/bin`, on the build-queue job's PATH), always with cwd in its scratch repo or request folder under tmp_path; it is skipped when no ccwuji is on PATH.
 `bin/buildq/runner/tests/test_buildq_hang.py` checks the run-job backstop's doubled window, busy CPU, log growth, unknown samples,
 fresh watches after restart, slot jobs never being killed and spawn not adding a time limit, using fake CPU samples
 and signals with no real clock waits.

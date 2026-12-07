@@ -33,6 +33,14 @@ zone/zone_tool/tests/integration/test_zone_review_findings.py::test_review_recor
 zone/zone_tool/tests/integration/test_zone_review_findings.py::test_review_writer_avoids_fixed_temp_symlink
 zone/zone_tool/tests/integration/test_zone_review_findings.py::test_review_writer_rejects_lock_symlink
 zone/zone_tool/tests/integration/test_zone_review_findings.py::test_review_writer_uses_unique_temps
+zone/zone_tool/tests/integration/test_zone_tool_ccwuji_folder_real.py::test_ccjin_widen_call
+zone/zone_tool/tests/integration/test_zone_tool_ccwuji_folder_real.py::test_commit_state[cut-True]
+zone/zone_tool/tests/integration/test_zone_tool_ccwuji_folder_real.py::test_commit_state[edited-False]
+zone/zone_tool/tests/integration/test_zone_tool_ccwuji_folder_real.py::test_commit_state[saved-True]
+zone/zone_tool/tests/integration/test_zone_tool_ccwuji_folder_real.py::test_commit_state[snapshot-True]
+zone/zone_tool/tests/integration/test_zone_tool_ccwuji_folder_real.py::test_commit_state[untracked-False]
+zone/zone_tool/tests/integration/test_zone_tool_ccwuji_folder_real.py::test_stale_folder
+zone/zone_tool/tests/integration/test_zone_tool_ccwuji_folder_real.py::test_widen_once
 zone/zone_tool/tests/integration/test_zone_tool_check_cmd.py::test_check_cache[caller-group-kept]
 zone/zone_tool/tests/integration/test_zone_tool_check_cmd.py::test_check_cache[changed-command]
 zone/zone_tool/tests/integration/test_zone_tool_check_cmd.py::test_check_cache[earlier-checker-not-reused]

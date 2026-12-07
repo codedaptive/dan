@@ -23,7 +23,7 @@ from zone_tool.ccjin_widen_call import ccjin_widen_call
     ("sigterm", ["run", "pkg-test"], True,
      [("lock",), ("checks",), ("files", ("docs/", "src/")), ("widen", ("docs/b.txt", "src/a.txt")),
       ("run",), ("narrow", ("docs/b.txt",)), ("unlock",)]),
-    ("mr", ["run", "pkg-test"], True, [("run",)]),
+    ("ccwuji", ["run", "pkg-test"], True, [("run",)]),
     ("narrow-raises", ["run", "pkg-test"], True,
      [("lock",), ("checks",), ("files", ("docs/", "src/")), ("widen", ("docs/b.txt", "src/a.txt")),
       ("run",), ("narrow", ("docs/b.txt",)), ("unlock",)]),
@@ -83,10 +83,10 @@ def test_ccjin_widen_call(tmp_path, case, words, is_request, expected, capsys, m
         if case == "narrow-raises":
             raise RuntimeError("narrow failed")
 
-    monkeypatch.setattr(codeteam_jj, "history", lambda: "mr")
+    monkeypatch.setattr(codeteam_jj, "history", lambda: "ccwuji")
     monkeypatch.setattr(codeteam_jj, "widen_state", lambda folder: {"paths": ["added"]})
     previous_handler = signal.getsignal(signal.SIGTERM)
-    wrapped = ccjin_widen_call(call, tmp_path, request=None if case == "mr" else lambda folder: is_request,
+    wrapped = ccjin_widen_call(call, tmp_path, request=None if case == "ccwuji" else lambda folder: is_request,
                                files=files, widen=widen, narrow=narrow, lock=lock)
     if case == "raises":
         with pytest.raises(RuntimeError, match="run failed"):
