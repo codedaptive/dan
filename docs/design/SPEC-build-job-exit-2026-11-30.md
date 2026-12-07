@@ -77,6 +77,20 @@ stopped. Buildq builds items 1 to 3 and 5 (`ccjin-run-settles`, buildq #23480). 
      `broken` because the run exited 8, just as the run does when it runs in place. Any other broken job still gives
      3. `zone-tool job wait` keeps the exits SPEC-build-queue gives it, so it gives 3 for that job, and the record it
      prints shows exit 8 (section 1, point 4).
+   - **The SKIPPED line, for a caller behind make** (zonetool #24683, Orc-Codeteam-jj #25159). The landing tool runs
+     its zone-test steps through `make zone-test-one`, and make turns zone-tool's 8 into its own exit 2 (it reports
+     `Error 8`). So on a ccjin team, when `zone-tool job submit` exits 8, the last line it prints, on stdout and on a
+     line of its own, is exactly:
+
+     `zone-test: SKIPPED (no check at this level)`
+
+     - **Only then.** No other exit prints it, and neither does an exit 8 on a team that is not ccjin.
+     - **A contract.** The landing tool matches this text, so it is never reworded.
+     - **The last verdict wins.** The landing tool records a step as skipped when its command exits 8, or when it
+       exits non-zero and the last `zone-test:` verdict line in its output is this one, coming after any
+       `zone-test: BROKEN (exit 8)` printed before it. SKIPPED is printed only as the outer verdict, when no check
+       ran, so no nested FAIL can come before it.
+     - **Exit 0 stays PASS**, whatever SKIPPED lines its output holds.
    - **Another code for every other end.** That covers a run where no check failed but one was neither proven nor
      failed, ccjin's `no tests` (4), a ccjin error, a status answer that lists problems or has no checks list, and an error in
      zone-tool itself. None of these exits 0, 1 or the no-check code, so the runner settles each `broken`.
@@ -107,4 +121,8 @@ Zonetool's tests show that zone-tool's ccjin run exits:
 - that `job submit --wait` on a ccjin team ends with 8 for a job settled `broken` on exit 8, and with 3 for any other
   broken job, and that `job wait` gives 3 for both.
 
-Land's tests show that its zone-test steps record exit 8 as skipped, neither a pass nor a failure.
+Zonetool's tests also show that on a ccjin team an exit 8 from `job submit` ends its output with exactly the SKIPPED
+line (item 4), through `make zone-test-one` too, and that no other exit prints it.
+
+Land's tests show that its zone-test steps record exit 8 as skipped, neither a pass nor a failure, and so record a
+step that exits non-zero through make (its 2) when the last `zone-test:` verdict line in its output is the SKIPPED line.
