@@ -374,8 +374,10 @@ Under `[land] history = "mr"` these functions start no jj:
 - `widen_folder(folder, paths, *, config, run=None) -> tuple[str, ...]`: adds to `folder`'s sparse set each of
   `paths` it lacks. Runs `require_version` in `folder`, then `jj --ignore-working-copy sparse list` in `folder`
   (no snapshot); both its lines and `paths` compare stripped of spaces and a trailing `/`. The missing paths, in the
-  given order, get one `sparse set --add <path>...` in `folder`, and are returned as a tuple; none missing runs no
-  `sparse set` and returns `()`. It never removes a path. jj failures raise `JjError`. Takes no lock. Its callers:
+  given order, go to `sparse set --add <path>...` calls of at most 200 paths each (one call when 200 or fewer are
+  missing), and are returned as a tuple; none missing runs no `sparse set` and returns `()`. It never removes a path.
+  A failing call raises `JjError`, the earlier calls' paths stay added, none removed. Other jj failures raise
+  `JjError`. Takes no lock. Its callers:
   `zit` (`cmd_zit.py`), `restamp_set_member`, `widen_request_folder`, and `widen_zone_folder` (all `bin/land_v55`;
   `widen_zone_folder` is called by `ensure_zone_folder`, `move_zones_onto` and `cmd_squash`). Under `[land] history = "mr"`, with no
   `require_version`, `git branch --show-current` in `folder` decides (not `.jj`): on `zone/<z>`, `mr folder refresh
@@ -1324,16 +1326,22 @@ zone `CODETEAM_ZONE`, else `.`) at the run's level: group `unit` is ccjin level 
 4. The rest run in one `ccjin run <ids>`.
 
 On an owns lane (its manifest `[[lanes]]` entry has `jin_checks`; the lane is the entry whose owns, joined with ':',
-equal `CODETEAM_OWNS`, else the one named `CODETEAM_SESSION`; an entry with `jin_checks` needs a `name` key, since the reader finds the lane by its owns, else by its name, and takes the lane's name from that key; a nameless entry, a `jin_checks` table and no `name`, prints one stderr line, `ccjin: lane with owns <owns> has jin_checks but no name`, and for its zone or the repo root refuses with exit 2 and no ccjin call: `test`, `test-one`, `covered`, `commit-record`, `test-status` with no args, and `job submit`'s proven reading, which leaves the job to `test`; any other DIR keeps the folder form; a session with no lane entry at all acts as for no lane) whose DIR is the lane's zone (its `path`, default `.`,
+equal `CODETEAM_OWNS`, else the one named `CODETEAM_SESSION`; an entry with `jin_checks` needs a `name` key, since the reader finds the lane by its owns, else by its name, and takes the lane's name from that key; a nameless entry, a `jin_checks` table and no `name`, prints one stderr line, `ccjin: lane with owns <owns> has jin_checks but no name`, and for its zone or the repo root refuses with exit 2 and no ccjin call: `test`, `test-one`, `covered`, `commit-record`, `test-status` with no args, and `job submit`'s proven reading, which leaves the job to `test`; any other DIR keeps the folder form; a session with no lane entry at all acts as for no lane, bar the orc zone below) whose DIR is the lane's zone (its `path`, default `.`,
 which is also the default scope) or the repo root (`.`, `./`, the root's absolute path, or a `~` form of it, a leading `~` read as HOME), ccjin is given the ids `jin_checks` lists for the run's level (for group `integration`, its `jin_checks.zone` ids, else its `jin_checks.integration` ids), in full and in listed
 order, in place of `--level <level> <DIR>` and `<DIR>`. Any other DIR is read by what it is:
 - A DIR that is an existing file runs alone as one `ccjin run -- <command>`: a `test_*.py` or `*_test.py` file through pytest, another `.py` file by the interpreter (`ZONE_PYTHON`, else `/opt/homebrew/bin/python3`), a `.sh` file by bash; no status call and no type check, so no check whose covers reach the file runs whole. Exit 0 is 0, 1 is 1, any other 2; any other kind of file prints `test-one: <DIR>: a by-file run takes a .py or .sh file` and exits 2 with no ccjin call.
-- A folder zone's DIR (the repo root, or the `path` of a manifest lane, on a lane without `jin_checks` or with no lane; a session whose lane has no manifest entry acts as for no lane, so its own zone is a folder zone only where some lane lists it as a `path`) is named by the ids of its own checks at the level: those declared in the `jin.toml` files at or under it, less those under a lane's path nested inside it (its own `jin.toml` first, then the others in sorted path order). For group `integration` they are its level-`zone` checks, else its level-`integration` checks. With none, it prints `test-one: <DIR>: no <level> checks` and exits 8, with no ccjin call.
+- A folder zone's DIR (the repo root, or the `path` of a manifest lane, on a lane without `jin_checks` or with no lane; a session whose lane has no manifest entry (orc with no `orchestrator_jin_checks` too) acts as for no lane, so its own zone is a folder zone only where some lane lists it as a `path`) is named by the ids of its own checks at the level: those declared in the `jin.toml` files at or under it, less those under a lane's path nested inside it (its own `jin.toml` first, then the others in sorted path order). For group `integration` they are its level-`zone` checks, else its level-`integration` checks. With none, it prints `test-one: <DIR>: no <level> checks` and exits 8, with no ccjin call.
 - An existing folder that is no zone (on an owns lane, any folder but its zone and the repo root) runs as one command check (below).
 - Only a missing DIR keeps the folder form, `--level <level> <DIR>`, and exits 8 when it selects no check at its level.
 
 A lane that lists no ids for the level prints
 `ccjin: lane <name> lists no <level> checks (jin_checks.<level>)`, exits 8 and makes no ccjin call; a nameless lane still exits 2.
+The orchestrator session (CODETEAM_SESSION `orc`), when the manifest has a top-level `orchestrator_jin_checks` table, is
+the zone orc (SPEC-tatertot-stage5 §1 "An owns zone's check lists"): path `.`, owns `orchestrator_owns`, matched only
+after the owns and name matches, so a queued step carrying a lane's CODETEAM_OWNS still gets that lane. Its check lists
+are that table's levels. A level with no ids prints `ccjin: the orc zone lists no <level> checks
+(orchestrator_jin_checks.<level>)` and refuses as a lane does. Without the table, orc acts as a session with no lane
+entry.
 The manifest's `[[lanes]]` key `jin_checks` is a table of level to check ids; team.json carries it only when the
 manifest has it. On a ccjin team, any lane's `jin_checks.unit` must be a non-empty list of id strings, and an owns lane
 (`owns`, or `path = "."`) that is not pinned (no `ref`) must carry it; the render refuses a lane that breaks either
@@ -1354,16 +1362,18 @@ step 3's `--failed` run take their place.
 
 **Reading the proof.**
 - `zone-tool test-status` passes `ccjin status <args>` through: its exits 0 and 1 are kept, any other exit is 2; a ccjin that cannot start exits 2 with one line, `ccjin could not start: <error>`. With no args on a lane
-  listing `jin_checks`, the args are every id it lists: unit, zone, integration, then validation, each once. A lane listing no id
-  exits 2 with the line `ccjin: lane <name> lists no checks (jin_checks)` and makes no ccjin call. On a nameless lane with no args it exits 2 with no ccjin call, the stderr line its one line; a session with no lane entry runs a bare `ccjin status`.
+  listing `jin_checks`, or the orc zone listing `orchestrator_jin_checks`, the args are every id it lists: unit, zone, integration, then validation, each once. A lane listing no id
+  exits 2 with the line `ccjin: lane <name> lists no checks (jin_checks)` (the orc zone: `ccjin: the orc
+  zone lists no checks (orchestrator_jin_checks)`) and makes no ccjin call. On a nameless lane with no args it exits 2 with no ccjin call, the stderr line its one line; a session with no lane entry and no orc table runs a bare `ccjin status`.
 - `zone-tool covered` reads `ccjin status --level unit <zone>` (on an owns lane, the lane's unit ids in its place; a lane listing no unit
   checks prints one line and exits 2; a folder zone with no own unit checks prints `not covered: no unit check is proven on this exact code` and exits 1; a nameless lane with its zone or the repo root as DIR exits 2 after the stderr line): exit 0 when at least one check is proven and none is
   failed, hung, broken, disputed or not available, else 1. Push-up's record door reads it unchanged.
 - `zone-tool commit-record <commit>` reads `ccjin proven <commit>`'s level-`unit` checks: any failed exits 1; at least
   one proven and none failed exits 0; none proven exits 2 with `none: no clean unit-group record at <sha>`. `--key`
   cannot narrow under ccjin; it is ignored, with one printed line.
-  On a lane listing `jin_checks`, only the checks whose id is in its unit list count; a lane listing none exits 2 with
-  `ccjin: lane <name> lists no unit checks (jin_checks.unit)`. On a nameless lane it exits 2 with no ccjin call, the stderr line its one line.
+  On a lane listing `jin_checks` (the orc zone, `orchestrator_jin_checks`), only the checks whose id is in
+  its unit list count; a lane listing none exits 2 with `ccjin: lane <name> lists no unit checks (jin_checks.unit)`
+  (the orc zone: `ccjin: the orc zone lists no unit checks (orchestrator_jin_checks.unit)`). On a nameless lane it exits 2 with no ccjin call, the stderr line its one line.
 
 **Counting runs.** Each `ccjin run --json` that made or answered a check and did not exit 2 carries `saved.runs_made` and
 `saved.runs_answered` (SPEC-tatertot-stage5 4, 5.1 "Done when"). ccjin also appends one line to `~/.local/state/ccjin/savings.jsonl` for each `ccjin run` call that
@@ -1874,6 +1884,9 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
   batch step (`compile batch (<cause>)`), not the landed zone
   (`bin/land_v55/core/recheck/compile_step_owner.py`); the owner row still sets the finding's feature and work orders. A step
   whose landed record is None, and any other step, keeps the usual owner.
+- **A skipped step never becomes a finding.** A recheck test whose result is `skipped` (step outcome `SKIPPED`: the step's command exited 8, zone-tool's
+  no check to run) is passed over by `recheck_findings`: it opens, grows and closes no finding, and the compile-batch rule above does not count it as failing
+  (`step_failed` is true for any outcome but `PASS` and `SKIPPED`).
 - **The recheck finding's REQUEST** (`open_recheck_finding`) asks, on v5.5, for the fix in the zone's next squash
   (`codeteam-land <m> squash <zone> --fixes <finding id>`); v5.4's text, a work order landed with `land --fixes`, is unchanged.
 - **The batch fix finding's REQUEST** (`batch_fix_finding`, `share/codeteam_batch_fix_finding.py`) asks, on v5.5, for the
@@ -2403,8 +2416,10 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
     read through the move of base (under mr, the push), so an approval dropped during that window waits for the move;
     `send-back` holds it across its git read of base and its record write, `squash-withdraw` across its git read of base
     and its withdrawal record's write (and again to remove that record when the withdraw fails after that write with the
-    squash still out), and `sent-back-drop` across its record's read and write. The flock is not re-entrant: nothing run
-    inside it takes it again, and the landing lock is never taken inside it (the order is landing, then approvals).
+    squash still out), `sent-back-drop` across its record's read and write, and G6's `check_landing_approval` across the
+    re-read and save of a kept approval, before the squash's landing-hold lock is taken. The flock is not re-entrant:
+    nothing run inside it takes it again, and the landing lock is never taken inside it (the order is landing, then
+    approvals, then the landing-hold lock; that one is never held around either).
   - **`bin/land_v55/commit_on_base.py` `commit_on_base(team, commit, what) -> bool`** is whether `commit` is on the
     team's base branch (`git merge-base --is-ancestor` against `refs/heads/<base>`, base from the manifest, `main` by
     default): git's exit 0 is True and 1 is False. Any other exit is a read that cannot answer: it dies (exit 1) with
@@ -2426,7 +2441,9 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
     prints `re-recorded <id> <commit> (no change since <approved>)` or `re-recorded <id> <commit> (only the recorded fix since
     <reviewed>)`; so after the fold, `land-change` or `approve
     CHANGE` re-records the approval at the folded commit. Any other change voids it as before: exit 3 with the same
-    text, and Kong reviews it again.
+    text, and Kong reviews it again. In `land-change`'s approval check (`check_landing_approval`) the re-record runs under the approvals lock
+    after reading the approval again: one a `send-back` or withdraw dropped since the first read is refused with exit 3
+    (`land-change <change>: its approval at <approved> was dropped; Kong reviews it again`) and nothing is saved.
   - **The keep after a zone move.** `bin/land_v55/report_moved_zone.py` `report_moved_zone(team, key, move, base,
     change_id, approved, cfg)`, called by `move_zones_onto` with its `cfg`, hands a squash a move reports `"changed"`
     to `bin/land_v55/keep_moved_approval.py` `keep_moved_approval(team, key, move, base, change_id, approved, cfg)`,
@@ -2471,6 +2488,8 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
     landing record names it, from G6 until G8 publishes it or it is sent back, withdrawn or failed by `land-verdict`) is not
     moved: it is kept as `later` (`published: later` when it is the published or a marked zone) and retried each pass,
     printing `zone/<zone>: not moved: a running landing holds its squash; it moves once that landing lets it go` once.
+    Every zone's move takes its ZIT lock, then its landing-hold lock (`hold_checked`, the `try_lock` `move_zones_onto` passes), and reads
+    `LANDING_FILE` again before it rebases: a zone whose squash a landing took since the first read is kept as `later` the same way.
     A moved zone leaves the record and its folder is widened, best effort,
     to its zone's folder paths at the new base (`widen_zone_folder`), and `move_zones_onto` removes a
     record left empty; `publish_landing`'s raise path (below) can write `{}` when it keeps nothing, and the next pass
@@ -2504,7 +2523,7 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
     and exits 0; one waiting is exactly `land-change <it>`. CHANGE with `--all` exits 2 with `land-change: name a
     change or --all, not both`. A waiting landing refuses, naming every waiting change ID.
   - **G6 for a batch.** `bin/land_v55/land_batch.py` `land_batch(team, change_ids, cfg, conflicted=None, zones=None)` lands each member in order
-    holding no ZIT lock: `squash_out` is asked in `team.repo`, reads the squash change ID and resolves it to its commit, then reads the change ID again, which must still match (a withdrawn change ID is retired and never returns, SPEC v5.5 §7 step 6). A member whose change ID no longer matches or whose approval no longer holds prints `skipped <id>: it
+    (through `land_under_zit_lock`) holding no ZIT lock: `squash_out` is asked in `team.repo`, reads the squash change ID and resolves it to its commit, then reads the change ID again, which must still match (a withdrawn change ID is retired and never returns, SPEC v5.5 §7 step 6). Then, under the zone's landing-hold lock (`landing_hold_lock`: an flock on `team.dir/v55-hold-<zone>.lock`), it writes the member into `LANDING_FILE`, reads the squash commit again and merges; a commit that moved, a merge that raises and a conflict take the member back out of the record. A member whose change ID no longer matches or whose approval no longer holds prints `skipped <id>: it
     waits for the next batch`, and the rest go on; only a skipped member's own landing set waits with it (see Landing sets); a conflicted member is sent back to its zone (`conflicted <id>: back to zone/<zone>`,
     `refuse_conflicted_landing` with `go_on=True`) and the rest go on (a skip lets them too; a skipped or conflicted landing set member also
     takes its set's landed members off: see Landing sets); each landed member prints `landed <id> on
@@ -2685,7 +2704,7 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
   with `kept WO: cannot check for changes in TREE; folder-remove WO --force removes it` (or `... folder-remove WO retires it` when the folder has no jj workspace and no `.git`). Both keep their records live.
   The ones removed are retired with `removed_by` "zit".
 - **`bin/land_v55/zone_folders.py` `zone_folders(codeteam, t, lanes) -> list[Path]`**: each lane's standing worktree (`lane_wt`), then on a v5.5 team each folder in `<root>/zwt`, sorted; loaded by path, given bin/codeteam's namespace.
-- **Kinds in zit and G9 (D494, D495).** `codeteam-land <m> zit <zone>` (`zit_passes`), set member or not, first widens the folder with the files of the zone's tip that its own owns globs match (`owned_glob_matches`) and the files its own commits added or changed since its origin that no other zone owns (`zone_own_files`), both through `_tip_owned` (none for history mr or for a zone the manifest does not name), and removes exactly those paths after the run, pass or fail (`_narrow`); it runs the zone's integration
+- **Kinds in zit and G9 (D494, D495).** `codeteam-land <m> zit <zone>` (`zit_passes`), set member or not, first widens the folder with the files of the zone's tip that its own owns globs match (`owned_glob_matches`) and the files its own commits added or changed since its origin that no other zone owns (`zone_own_files`), both through `_tip_owned` (none for history mr or for a zone the manifest does not name), and removes exactly those paths after the run, pass or fail, 200 per `jj sparse set --remove` call (`_narrow`); it runs the zone's integration
   steps with `team_env(team, "integration")`, each zone root of a two-port kit followed by its `rust/` crate
   (`test_folders`, `nested_crate_root`: a root with a `Package.swift` whose `rust/` has a `Cargo.toml` and no
   `Package.swift`), so zit runs both the Swift and the Rust integration groups of such a kit; this holds for a zone the manifest
@@ -2712,8 +2731,12 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
     commits `validation/jin` alone as `receipts: G4` and moves the zone bookmark to `@-`. Any other difference is
     listed by path in the G4 record; it never refuses. A G4 row (zone, tested commit, ccjin exit, receipts commit,
     paths left out) goes in landed.log, on a fail too (receipts null). G4 passes only on ccjin exit 0: exit 2, exit 4 and any other exit fail
-    (exit 3). When the zone has no zone-level check id, G4 prints `zit <zone>: no zone tests`, passes and never calls
-    `ccjin run` (no `ccjin status` is asked). Could-not-start
+    (exit 3). When the zone has no zone-level check id and holds no test file, G4 prints `zit <zone>: no zone tests`,
+    passes and never calls `ccjin run` (no `ccjin status` is asked). With a test file and no zone check it fails with
+    `zit <zone>: FAIL: holds test file <first> and selects no zone check; the zone needs a zone check for its tests`
+    (G4 row ccjin 8), likewise with no ccjin run or status call. Without ccjin, G4 has selected nothing when it builds
+    no zone-test step or every step record says NO TESTS, and then passes only when the zone holds no test file. orc's
+    ids come from `orchestrator_jin_checks.zone`, its files from `orchestrator_owns`. Could-not-start
     (a folder lacking a root file the repo has or the lane's `jin.toml` the repo has, a check file that cannot be read or parsed, or ccjin not found) prints one
     `could not start` line each and fails with result 127 (exit 3). A run that exits neither 0 nor 1 also prints a `could not start` line naming the exit and fails with that exit code (exit 3). Under history `mr` zit is refused (exit 5)
     before any jj call.

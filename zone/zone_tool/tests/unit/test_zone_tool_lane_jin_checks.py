@@ -3,19 +3,29 @@ import pytest
 from zone_tool.lane_jin_checks import lane_jin_checks
 
 
-@pytest.mark.parametrize("variables,expected,stderr_parts", [
+@pytest.mark.parametrize("variables,expected,stderr_parts,orc_checks", [
     pytest.param({"CODETEAM_OWNS": "zone:bin", "CODETEAM_SESSION": "other"},
-                 ("zonetool", {"unit": ["typecheck", "zonetool-unit"], "zone": ["zonetool-zone"]}), (), id="owns-wins"),
+                 ("zonetool", {"unit": ["typecheck", "zonetool-unit"], "zone": ["zonetool-zone"]}), (), False, id="owns-wins"),
     pytest.param({"CODETEAM_OWNS": "missing", "CODETEAM_SESSION": "other"},
-                 ("other", {"unit": ["other-unit"]}), (), id="session-fallback"),
-    pytest.param({"CODETEAM_SESSION": "folder"}, None, (), id="folder-lane"),
-    pytest.param(None, None, (), id="no-manifest"),
+                 ("other", {"unit": ["other-unit"]}), (), False, id="session-fallback"),
+    pytest.param({"CODETEAM_SESSION": "folder"}, None, (), False, id="folder-lane"),
+    pytest.param(None, None, (), False, id="no-manifest"),
     pytest.param({"CODETEAM_OWNS": "nameless-zone:nameless-bin"}, None,
-                 ("nameless-zone", "nameless-bin"), id="nameless"),
+                 ("nameless-zone", "nameless-bin"), False, id="nameless"),
+    pytest.param({"CODETEAM_SESSION": "orc"},
+                 ("orc", {"unit": ["orc-unit"], "zone": ["tests-integration"]}), (), True, id="orc-with-checks"),
+    pytest.param({"CODETEAM_SESSION": "orc"}, None, (), False, id="orc-without-checks"),
+    pytest.param({"CODETEAM_SESSION": "zonetool"},
+                 ("zonetool", {"unit": ["typecheck", "zonetool-unit"], "zone": ["zonetool-zone"]}),
+                 (), True, id="orc-table-lane-name-wins"),
+    pytest.param({"CODETEAM_OWNS": "zone:bin", "CODETEAM_SESSION": "orc"},
+                 ("zonetool", {"unit": ["typecheck", "zonetool-unit"], "zone": ["zonetool-zone"]}),
+                 (), True, id="orc-table-lane-owns-wins"),
 ])
-def test_lane_jin_checks(tmp_path, capsys, variables, expected, stderr_parts):
+def test_lane_jin_checks(tmp_path, capsys, variables, expected, stderr_parts, orc_checks):
     manifest = tmp_path / "team.toml"
-    manifest.write_text('''\
+    manifest.write_text(('orchestrator_jin_checks = { unit = ["orc-unit"], zone = ["tests-integration"] }\n'
+                         if orc_checks else '') + '''\
 [[lanes]]
 name = "zonetool"
 path = "."

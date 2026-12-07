@@ -54,8 +54,9 @@ NOT_COVERED = ("failed", "hung", "broken", "disputed", "not available")
 def _jin_covered(root):
     """`ccjin status --level unit <the lane's zone>`: exit 0, printing `covered: ...`, when at least one check is
     proven and none is failed, hung, broken, disputed or not available; else exit 1 with `not covered: ...` naming
-    them (or saying none is proven). On a lane listing jin_checks the lane's unit ids select (ccjin_selector); a
-    lane listing none exits 2 after the selector's line, and a nameless lane (nameless_lane: jin_checks but no name) exits 2 after lane_jin_checks's stderr line.
+    them (or saying none is proven). On a lane listing jin_checks, or the orc zone listing orchestrator_jin_checks,
+    its unit ids select (ccjin_selector); one listing none exits 2 after the selector's line, and a nameless lane
+    (nameless_lane: jin_checks but no name) exits 2 after lane_jin_checks's stderr line.
     A folder zone with no own unit checks (folder_zone_checks) has none proven: exit 1, with no ccjin call."""
     words = ccjin_selector(os.environ, root, _zone_dir(), "unit")
     if words is None:

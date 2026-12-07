@@ -9,6 +9,7 @@ from zone_tool.code_hash import code_hash
 from zone_tool.jin_team import jin_team
 from zone_tool.lane_jin_checks import lane_jin_checks
 from zone_tool.nameless_lane import nameless_lane
+from zone_tool.no_checks_line import no_checks_line
 from zone_tool.record_current import record_current
 from zone_tool.snapshot import snapshot
 from zone_tool.top import top
@@ -24,12 +25,12 @@ def cmd_test_status(args):
     the current code, its counts, and for a current failure its last lines. Exit 0 all current PASS or NO TESTS,
     1 any current failure (FAIL, HUNG, TIMEOUT, BROKEN), 2 none current.
     On a ccjin team (jin_team): `ccjin status <args>` (ZONE_CCJIN, else ccjin on PATH), its plain answer passed
-    through to stdout; its exit 0 and 1 are kept, any other is 2. With no args on a lane listing jin_checks
-    (lane_jin_checks), the args are every id it lists: unit, zone, integration, then validation, each once; a lane
-    listing no id exits 2 with one line saying so, since a bare `ccjin status` would select every check. With no
-    args on a nameless lane (nameless_lane: a jin_checks table but no name), it exits 2 without calling ccjin;
-    lane_jin_checks's stderr line naming the lane's owns is the one line of output. A session with no lane entry runs
-    a bare `ccjin status`. A ccjin that cannot start (OSError) exits 2 with one line naming ccjin and the error."""
+    through to stdout; its exit 0 and 1 are kept, any other is 2. With no args on a lane listing jin_checks, or the
+    orc zone listing orchestrator_jin_checks (lane_jin_checks), the args are every id it lists: unit, zone,
+    integration, then validation, each once; a lane or the orc zone listing no id exits 2 with one line saying so,
+    since a bare `ccjin status` would select every check. With no args on a nameless lane (nameless_lane: a
+    jin_checks table but no name), it exits 2 without calling ccjin; lane_jin_checks's stderr line naming the lane's
+    owns is the one line of output. A session with no lane entry and no orc table runs a bare `ccjin status`. A ccjin that cannot start (OSError) exits 2 with one line naming ccjin and the error."""
     root = top()
     if jin_team(os.environ):
         found = lane_jin_checks(os.environ)
@@ -40,7 +41,7 @@ def cmd_test_status(args):
             levels = ("unit", "zone", "integration", "validation")
             args = list(dict.fromkeys(i for level in levels for i in checks.get(level, [])))
             if not args:
-                print(f"ccjin: lane {name} lists no checks (jin_checks)", flush=True)
+                print(no_checks_line(name), flush=True)
                 return 2
         try:
             rc = subprocess.run([os.environ.get("ZONE_CCJIN", "").strip() or "ccjin", "status", *args], cwd=root).returncode

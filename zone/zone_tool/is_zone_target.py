@@ -10,8 +10,8 @@ from zone_tool.team_manifest import team_manifest
 
 def is_zone_target(environ: Mapping[str, str], root: Path, target: str) -> bool:
     """Whether target is a zone ccjin_selector names by check ids: the repo root (is_repo_root), or on a named lane
-    with jin_checks its own zone, else any manifest lane's `path`. Read without lane_jin_checks, whose stderr line
-    for a nameless lane ccjin_test prints."""
+    with jin_checks its own zone (the orc zone's, from session_lane's entry for orc, is the repo root), else any
+    manifest lane's `path`. Read without lane_jin_checks, whose stderr line for a nameless lane ccjin_test prints."""
     lane = session_lane(environ)
     owns = lane is not None and isinstance(lane.get("jin_checks"), dict) and "name" in lane
     lanes = [lane] if owns else (team_manifest(environ) or {}).get("lanes") or []
