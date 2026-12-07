@@ -28,4 +28,4 @@ def test_huge_integer_from_savings_file_renders_total_and_tool_without_overflow(
     thousands = "1" + "0" * 397 + ".0k"
     row = savings_panel_rows(days, 1000)[1]
     assert row == [("  other       ", None), (" " + thousands, "green"), ("   ts ", "dim"), (thousands, None),
-                   ("  cctao ", "dim"), ("     -", None), ("  mr ", "dim"), ("     -", None)]
+                   ("  cctao ", "dim"), ("     -", None), (" ccwuji ", "dim"), ("     -", None)]

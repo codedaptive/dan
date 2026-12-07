@@ -24,8 +24,8 @@
 ╰────────────────────────────────────────────────────────────────╯ │ budget ▕███   ▏ 3/6   swap ▕██▌  ▏ 50%            │
 ╭─ tokens saved (upper bound) ───────────────────────────────────╮ │ full 1/1  post 0/2  pre 0/2  dev 2/∞              │
 │ 2026-11-20                                                     │ │ ● alpha · Coord-a  10:00  run  cost 4.0  f-run    │
-│   alpha           1.5k   ts   1.2k  cctao      -  mr    300    │ │ ● alpha · Coord-c  5:00  run  cost ?  d-run2      │
-│   other          -5.3k   ts      -  cctao  -5.3k  mr      -    │ │ ● alpha · Coord-b  pid gone  1:00  slot  cost 1.0 │
+│   alpha           1.5k   ts   1.2k  cctao      - ccwuji    300 │ │ ● alpha · Coord-c  5:00  run  cost ?  d-run2      │
+│   other          -5.3k   ts      -  cctao  -5.3k ccwuji      - │ │ ● alpha · Coord-b  pid gone  1:00  slot  cost 1.0 │
 │ 2026-11-19                                                     │ │ #1 alpha · Coord-b  held warm  wait 3m  d-q1      │
 │ 2026-11-18                                                     │ │ #2 alpha · Orc-Alpha  wait 1m  start ?  d-q2      │
 │ 2026-11-17                                                     │ │ #? alpha · Coord-c  wait 50s  start ?  d-q3       │

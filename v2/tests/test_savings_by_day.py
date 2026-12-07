@@ -25,19 +25,19 @@ def empty_days(*days):
 
 # Each row ends with tool_order: the second team of the first day, its tools in order; None when not checked.
 ROWS = [
-    pytest.param([record(20, "/x/b/a", "mr", 300), record(20, "/x/a", "cctao", 5),
+    pytest.param([record(20, "/x/b/a", "ccwuji", 300), record(20, "/x/a", "cctao", 5),
                   record(20, "/x/b", "ts", 1200), record(20, "/unknown", "ts", -4),
                   record(20, "/x/b", "ts", 10), record(19, "/x/b", "cctao", 20),
-                  record(20, "/ignored/a", "mr", 2)],
+                  record(20, "/ignored/a", "ccwuji", 2)],
                  [{"name": "beta", "root": "/x/b", "manifest": "/m/b.toml"},
                   {"name": "alpha", "root": "/x/a", "manifest": "/m/a.toml"},
                   {"name": "bad", "root": None}, {"name": "missing"}], NOW, UTC, False,
                  [{"day": "2026-11-20", "teams": [
                      {"team": "alpha", "total": 5, "tools": {"cctao": 5}},
-                     {"team": "beta", "total": 1510, "tools": {"ts": 1210, "mr": 300}},
-                     {"team": "other", "total": -2, "tools": {"ts": -4, "mr": 2}}]},
+                     {"team": "beta", "total": 1510, "tools": {"ts": 1210, "ccwuji": 300}},
+                     {"team": "other", "total": -2, "tools": {"ts": -4, "ccwuji": 2}}]},
                   {"day": "2026-11-19", "teams": [{"team": "beta", "total": 20, "tools": {"cctao": 20}}]},
-                  *empty_days(18, 17, 16, 15, 14)], ["ts", "mr"], id="team_day_and_tool_totals_with_other_last"),
+                  *empty_days(18, 17, 16, 15, 14)], ["ts", "ccwuji"], id="team_day_and_tool_totals_with_other_last"),
     # first_only: the row's want is the first day alone.
     pytest.param([record(20, "/x/team/work", "ts", 15)], TEAM_B_FIRST, NOW, UTC, True,
                  {"day": "2026-11-20", "teams": [{"team": "team-a", "total": 15, "tools": {"ts": 15}}]},

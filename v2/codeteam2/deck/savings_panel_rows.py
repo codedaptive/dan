@@ -3,7 +3,7 @@ and each tool's saving."""
 import math
 
 # (label, caption) in the order the row prints them; the caption widths line the values up under each other.
-_TOOLS = (("ts", "   ts "), ("cctao", "  cctao "), ("mr", "  mr "))
+_TOOLS = (("ts", "   ts "), ("cctao", "  cctao "), ("ccwuji", " ccwuji "))
 
 
 def _tok(x) -> str:
@@ -54,9 +54,9 @@ def _team_row(team: dict) -> list[tuple[str, str | None]]:
 
 def savings_panel_rows(days, width: int) -> list[list[tuple[str, str | None]]]:
     """For each day in order, a bold day row, then per team its name (cut to 12 cells), its total (green when
-    >= 0, salmon below) and the ts, cctao and mr savings ("-" for a tool with no line that day); every row cut to width.
-    [] when days is not a non-empty list. Plain segment lists: render/_left.py imports this, so it cannot import
-    render."""
+    >= 0, salmon below) and the ts, cctao and ccwuji savings ("-" for a tool with no line that day); every row cut to
+    width. [] when days is not a non-empty list. Plain segment lists: render/_left.py imports this, so it cannot
+    import render."""
     if not isinstance(days, list):
         return []
     rows = []

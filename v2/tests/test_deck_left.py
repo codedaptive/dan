@@ -45,7 +45,7 @@ def savings_snapshot():
     snap = render_snapshot()
     snap["savings"] = [
         {"day": "2026-11-20", "teams": [
-            {"team": "alpha", "total": 1500, "tools": {"ts": 1200, "mr": 300}},
+            {"team": "alpha", "total": 1500, "tools": {"ts": 1200, "ccwuji": 300}},
             {"team": "other", "total": -5300, "tools": {"cctao": -5300}},
         ]},
         {"day": "2026-11-19", "teams": []},

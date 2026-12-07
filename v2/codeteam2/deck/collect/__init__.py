@@ -62,7 +62,8 @@ def collect(names=(), *, teams_dir=None, now=None, herdr=None, ps_text=None, que
     runner's state is read from queue-runner.json in its folder's parent. builds["queues"] holds, in folder order,
     each folder that holds a job or has a live runner, labelled with its checkout's name; a folder that is missing,
     or empty with no live runner, is left out. tasks_dir is Claude Code's task lists folder (else ~/.claude/tasks), read for each team's milestone list (not for task_lists, which loop's functions find themselves). state_dir holds
-    the tools' savings.jsonl folders (else ~/.local/state); their last seven days, placed under every manifest's team whatever names shows and read at most every 30 s, are
+    the tools' savings.jsonl folders (else tessera and cctao under ~/.local/state and ccwuji under $XDG_STATE_HOME, or
+    ~/.local/state when that is unset, empty or relative); their last seven days, placed under every manifest's team whatever names shows and read at most every 30 s, are
     "savings" (no key when none of the lines the deck reads, those with a non-empty `session`, fall in those days). A loaded team whose land folder (the manifest's
     worktree_root, else ~/devlop/team-<stem>, + land) is a folder gets "landing" (add_landing). A leading ~ in any
     folder given, or in $CLAUDE_METRICS_DIR, $CODETEAM_QUEUE_DIR or $CODETEAM_QUEUE_CONF, is the user's home."""
@@ -86,7 +87,7 @@ def collect(names=(), *, teams_dir=None, now=None, herdr=None, ps_text=None, que
             ctx.cache.every("ps", now, 5, lambda: pool.submit(_read_ps, None))
         _start_herdr(ctx, DEFAULT_HERDR_SESSION)
         teams = [_team_row(ctx, p) for p in manifests if not names or p.stem in names]
-        state = Path(state_dir or Path.home() / ".local" / "state").expanduser()
+        state = Path(state_dir).expanduser() if state_dir else None
         days = ctx.cache.every("savings", now, 30, lambda: savings_by_day(read_savings(state), savings_teams(
             manifests, teams, lambda p: _load_team(ctx.cache, p)[0]), now))
         ps, ps_error = ps_job.result()
