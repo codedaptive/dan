@@ -76,6 +76,7 @@ def test_clean_idle_lane_folder(tmp_path, monkeypatch, v55, relative):
     folder.mkdir(parents=True)
     starts = []
     monkeypatch.setattr(module, "start_zone_clean", lambda path, home: starts.append((path, home)) or True)
+    monkeypatch.setattr(module.v1, "_someone_inside", lambda _path: False)   # the real one runs lsof over every process
     with isolated_git(tmp_path / "scratch"):
         subprocess.run(["git", "init", "-q", str(folder)], check=True, capture_output=True)
         module.clean_idle_lane(team, team.session("alpha"), lambda *_: None)
