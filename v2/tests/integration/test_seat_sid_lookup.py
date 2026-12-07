@@ -19,9 +19,10 @@ pytestmark = integration_module
         ("beta-current", "manifest", "beta", "staff/beta"),
         ("beta-current", "state", "beta", "staff/beta"),
         ("beta-current", "plist", "beta", "staff/beta"),
+        ("beta-current", "elsewhere", "beta", "staff/beta"),
     ],
     ids=["current-first-team", "current-second-team", "earlier-sid", "unknown-sid",
-         "bad-manifest", "bad-state", "bad-plist"],
+         "bad-manifest", "bad-state", "bad-plist", "manifest-elsewhere"],
 )
 def test_seat_of_sid(tmp_path, sid, broken, expected_team, expected_seat):
     agents = tmp_path / "LaunchAgents"
@@ -32,6 +33,9 @@ def test_seat_of_sid(tmp_path, sid, broken, expected_team, expected_seat):
          [{"sid": "beta-earlier", "ended_at": 123.0}]),
     ):
         manifest = tmp_path / f"{team}.toml"
+        if team == "beta" and broken == "elsewhere":
+            manifest = tmp_path / "other-checkout" / "elsewhere" / "beta.toml"
+            manifest.parent.mkdir(parents=True)
         root = tmp_path / team
         state = root / "team" / "v2" / "state.json"
         state.parent.mkdir(parents=True)
@@ -51,5 +55,7 @@ def test_seat_of_sid(tmp_path, sid, broken, expected_team, expected_seat):
 
     expected = None if expected_team is None else (
         tmp_path / expected_team / "team" / "v2" / "state.json", expected_seat,
+        (tmp_path / "other-checkout" / "elsewhere" / "beta.toml" if broken == "elsewhere"
+         else tmp_path / f"{expected_team}.toml"),
     )
     assert seat_of_sid(sid, agents) == expected

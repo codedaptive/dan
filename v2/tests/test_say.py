@@ -14,21 +14,25 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from codeteam2 import cli  # noqa: E402
+from codeteam2.store import FLAG_NO_WAKE  # noqa: E402
+from codeteam2.team import CODETEAM2, v1  # noqa: E402
 
 ORC = SimpleNamespace(key="orc", display="Orc-Codeteam")
 KONG = SimpleNamespace(key="kong", display="Kong")
+BILBY = SimpleNamespace(key="bilby", display="Bilby")
 
 
 class FakeStore:
     def __init__(self):
-        self.rows, self.marks = [], []
+        self.rows, self.marks, self.add_flags = [], [], []
 
-    def add(self, channel, sender, kind, to, recipient, text):
+    def add(self, channel, sender, kind, to, recipient, text, flags=0):
         self.rows.append((to, recipient, text))
+        self.add_flags.append(flags)
         return len(self.rows)
 
-    def mark(self, mid, state, note):
-        self.marks.append((mid, state, note))
+    def mark(self, mid, state, note=None, flags=0, only_from=None):
+        self.marks.append((mid, state, note, flags))
 
 
 class FakeTeam:
@@ -39,11 +43,14 @@ class FakeTeam:
         self.t = SimpleNamespace(assistants={}, managed=lambda ch: False, orc_name=lambda: "Orc-Codeteam")
         self.logged = []
 
+    def sessions(self):
+        return [ORC, KONG, BILBY]
+
     def is_user(self, to):
         return False
 
     def session(self, name):
-        return {"Orc-Codeteam": ORC, "orc": ORC, "Kong": KONG, "kong": KONG}.get(name)
+        return {"Orc-Codeteam": ORC, "orc": ORC, "Kong": KONG, "kong": KONG, "Bilby": BILBY}.get(name)
 
     def resolve_recipient(self, to, channel):
         return self.session(to) or ORC
@@ -95,6 +102,57 @@ def test_cmd_say_delivery(to, kind, text, sender, rows, logged, inbox_count, mar
         assert len(inbox) == inbox_count
     if mark is not None:
         assert store.marks[-1][2] == mark
+
+
+@pytest.mark.parametrize("to,no_wake,expected", [
+    pytest.param("all", False, [FLAG_NO_WAKE, FLAG_NO_WAKE], id="orchestrator-broadcast"),
+])
+def test_say_no_wake_flags(to, no_wake, expected):
+    team, store = FakeTeam(), FakeStore()
+    rt = SimpleNamespace(store=store, herdr=SimpleNamespace(notify=lambda *a: None))
+    args = SimpleNamespace(type="NOTE", text=["hello"], channel="general", sender="Orc-Codeteam",
+                           to=to, no_wake=no_wake)
+    with say_env():
+        cli.cmd_say(team, rt, args)
+    assert store.add_flags == expected
+    assert [(mid, state, note) for mid, state, note, _ in store.marks] == [
+        (1, "queued", "broadcast"), (2, "queued", "broadcast")]
+    assert all(not flags & FLAG_NO_WAKE for _, _, _, flags in store.marks)
+
+
+@pytest.mark.parametrize("channel,to,no_wake,refused", [
+    pytest.param("link:other", "Kong", True, True, id="link-refused"),
+    pytest.param("external", "Kong", True, True, id="external-refused"),
+    pytest.param("general", "Orc-Other", True, False, id="forward-no-wake"),
+    pytest.param("general", "Orc-Other", False, False, id="forward-plain"),
+])
+def test_say_no_wake_routing(tmp_path, channel, to, no_wake, refused):
+    team, store = FakeTeam(), FakeStore()
+    team.manifest = str(tmp_path / "codeteam.toml")
+    manifest = tmp_path / "other.toml"
+    manifest.write_text('product = "other"\n')
+    team.t.assistants = {"external": object()}
+    team.t.links = {"other": object()}
+    team.t.assistant_links = lambda sender: {}
+    team.t.assistant_channel = lambda name: name
+    team.t.link_channel = lambda name: name
+    rt = SimpleNamespace(store=store, herdr=SimpleNamespace(notify=lambda *a: None))
+    args = SimpleNamespace(type="NOTE", text=["hello"], channel=channel, sender="Orc-Codeteam",
+                           to=to, no_wake=no_wake)
+    with say_env(), patch.object(v1, "post", return_value="") as post, \
+            patch("subprocess.run", return_value=SimpleNamespace(returncode=0, stdout="", stderr="")) as run:
+        if refused:
+            with pytest.raises(SystemExit) as exc:
+                cli.cmd_say(team, rt, args)
+            assert "--no-wake" in str(exc.value)
+            post.assert_not_called()
+        else:
+            cli.cmd_say(team, rt, args)
+            argv = run.call_args.args[0]
+            assert argv[:2] == [str(CODETEAM2), "say"]
+            assert ("--no-wake" in argv) == no_wake
+            if no_wake:
+                assert argv.index("--no-wake") < argv.index(str(manifest))
 
 
 @pytest.mark.parametrize("kind", ["RULING", "ruling"])

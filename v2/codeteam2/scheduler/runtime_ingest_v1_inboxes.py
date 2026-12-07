@@ -1,4 +1,5 @@
 """Runtime.ingest_v1_inboxes: v1's inbox files brought into the store."""
+from ..store import FLAG_NO_WAKE
 
 
 def ingest_v1_inboxes(self):
@@ -30,7 +31,7 @@ def ingest_v1_inboxes(self):
                 # Prompted to an awake session, never a reason to start one (v1 holds it unwoken; an
                 # awake v1 session sees it through its watcher). Factory smoke run: Nagatha waited
                 # for a READY that had been only recorded, and the promote deadlocked.
-                self.store.mark(mid, "queued", "broadcast")
+                self.store.mark(mid, "queued", "broadcast", flags=FLAG_NO_WAKE)
             read = box / "read"
             read.mkdir(exist_ok=True)
             f.replace(read / f.name)

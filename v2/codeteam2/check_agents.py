@@ -2,13 +2,15 @@
 the session has are compared with its agent file's Agent(...) allow-list. The list is replayed from the transcript's
 agent listings on top of the list saved for the seat (agents_listed), which is kept and logged whenever it is known.
 A resumed start whose transcript lists nothing since the resume keeps the list it last showed: the saved list, or
-else the one replayed from the whole transcript. Missing ones get one resume, one seat at a time across the machine:
-the stop waits for the turn (agent_check_resume), never the start, and a seat waiting its turn is not checked
-again until the turn is open to it (waits_resume_turn). A seat whose list has request-lead is never resumed: its
-lack is logged, reported once (as below) and the start settled. The resume is withheld, with no /exit, while the
-session's background work runs or its hold (bg_until) lasts. Still missing after it, or the resume cancelled by
-confirm_exit because background work runs in the session: the orchestrator gets one NOTE naming the missing types
-(none when it is the session missing agents), and Bob one notice, and the session is left as it is."""
+else the one replayed from the whole transcript. Missing ones get a resume, up to three for one start while
+request-lead is missing and one otherwise (agent_check_action), one seat at a time across the machine: each stop
+waits for the turn (agent_check_resume), never the start, a seat waiting its turn is not checked again until the turn
+is open to it (waits_resume_turn), and each resume's turn is freed once its start has had its check. A first start
+whose list has request-lead is never resumed: its lack is logged, reported once (as below) and the start settled.
+The resume is withheld, with no /exit, while the session's background work runs or its hold (bg_until) lasts. Still
+missing after the last resume, or a resume cancelled by confirm_exit because background work runs in the session
+(that ends the start's resumes): the orchestrator gets one NOTE naming the missing types (none when it is the session
+missing agents), and Bob one notice, and the session is left as it is."""
 import json
 from pathlib import Path
 
@@ -22,6 +24,8 @@ from .initial_agents import initial_agents
 from .resume_cancelled import resume_cancelled
 from .session_agent_file import session_agent_file
 from .waits_resume_turn import waits_resume_turn
+
+_RESUMES = {1: "One resume", 2: "Two resumes", 3: "Three resumes"}
 
 
 def _read_text(path: Path) -> str:
@@ -60,7 +64,7 @@ def _expected(rt, s) -> list[str]:
 
 def _settle(rec: dict) -> None:
     rec.update({"agents_checked": rec["starting_at"], "agents_resumed": None, "agents_resume": False,
-                "agents_missing": None})
+                "agents_missing": None, "agents_resumes": None})
 
 
 def _listed(rt, s, rec: dict, now: float, grace_s: float) -> set[str] | None:
@@ -104,7 +108,7 @@ def _check(rt, s, st: dict, now: float, grace_s: float) -> None:
         agent_check_alert(rt, s, missing, "It was not resumed because it has request-lead")
         _settle(rec)
     elif action == "alert":
-        agent_check_alert(rt, s, missing, "One resume did not bring them back")
+        agent_check_alert(rt, s, missing, f"{_RESUMES[rec.get('agents_resumes') or 1]} did not bring them back")
         _settle(rec)
     elif action == "resume" and not rt._waits():
         agent_check_resume(rt, s, st, missing, now)
@@ -130,7 +134,7 @@ def check_agents(rt, sessions: dict, status: dict, st: dict, now: float, held: s
                                   "The resume was not made because background work is running in its session")
                 upto = rec.get("wake_requested")
                 rec.update({"agents_resumed": None, "agents_resume": False, "wake_requested": None,
-                            "agents_missing": None})
+                            "agents_missing": None, "agents_resumes": None})
                 # The disk copy too: save_state's merge would copy the wake on disk back into st.
                 if upto:
                     clear_wake(rt.team, k, upto)

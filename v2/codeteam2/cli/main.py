@@ -46,6 +46,10 @@ def main(argv=None):
     for x in ("channel", "sender", "type", "to"):
         sp.add_argument(x)
     sp.add_argument("text", nargs="+")
+    sp.add_argument("--no-wake", action="store_true",
+                    help="never start the target: this team's running session gets it now, a sleeping one holds it "
+                         "until it runs; another team's is passed on to its say; link: and external assistants' "
+                         "channels are refused")
     for name in ("watch", "await"):
         sp = p(name); sp.add_argument("name")
         if name == "await":

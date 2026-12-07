@@ -2,6 +2,8 @@
 import sqlite3
 from pathlib import Path
 
+from .constants import FLAG_NO_WAKE
+
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS messages (
     id           INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -39,3 +41,7 @@ def __init__(self, path: Path, log_path: Path = None):
             # Two processes opening an old store at once both see no column; the second ALTER loses.
             if "duplicate column" not in str(e):
                 raise
+    # Queued rows still noted 'broadcast' without FLAG_NO_WAKE get the bit, so a deploy does not start the
+    # sleeping sessions they wait for.
+    self.db.execute("UPDATE messages SET flags=flags|? WHERE state='queued' AND note='broadcast' AND flags&?=0",
+                    (FLAG_NO_WAKE, FLAG_NO_WAKE))

@@ -5,7 +5,8 @@ find nothing for this team (but for the absent-mail and not-taken-up tests' own 
 real filesystem at /nonexistent-root/land, which does not exist. The absent-mail and not-taken-up tests use a real
 SQLite message store and also fake queue_refusals. The not-taken-up test also fakes patrol_squash_held and its own
 lane_work (epsilon has a ledger row), and probes a temp root with two work-order records and a real git repository,
-isolated from the user's git config, whose commits provide landing and publish evidence."""
+isolated from the user's git config, whose commits provide landing and publish evidence. The work-line test
+(ASLEEP WITH WORK, STALLED WORK ORDER) runs a demo team with a real store and fakes only subprocess.run."""
 import json
 import os
 import subprocess
@@ -57,6 +58,7 @@ class PatrolCarriesRefusalTest(unittest.TestCase):
         self.assertIn("LANDING REFUSED", patrol.WAKES)
 
     def test_findings_ignore_ride_and_broadcast_for_absent_mail(self):
+        from codeteam2.store import FLAG_NO_WAKE
         cases = (
             (False, []),
             (True, ["alpha: ABSENT WITH MAIL, waiting since 2026-11-09 12:20, not started"]),
@@ -67,7 +69,7 @@ class PatrolCarriesRefusalTest(unittest.TestCase):
                 with closing(store.db), patch("codeteam2.patrol.queue_refusals", return_value=[]):
                     ride = store.add("team", "sender", "NOTE", "alpha", "alpha", "ride", ride=True)
                     broadcast = store.add("team", "sender", "NOTE", "alpha", "alpha", "broadcast")
-                    store.mark(broadcast, "queued", note="broadcast")
+                    store.mark(broadcast, "queued", note="no wake", flags=FLAG_NO_WAKE)
                     store.db.execute("UPDATE messages SET ts=? WHERE id=?", ("2026-11-09T12:00:00+00:00", ride))
                     store.db.execute("UPDATE messages SET ts=? WHERE id=?", ("2026-11-09T12:10:00+00:00", broadcast))
                     if real_mail:
@@ -121,6 +123,36 @@ class PatrolCarriesRefusalTest(unittest.TestCase):
                                        ("theta", []), ("iota", []), ("kappa", [])):
                     with self.subTest(lane=lane):
                         self.assertEqual([line for line in unanswered if line.startswith(f"{lane}:")], expected)
+
+
+@pytest.mark.parametrize("token", ["ASLEEP WITH WORK", "STALLED WORK ORDER"])
+@pytest.mark.parametrize("mail, expected", [("none", True), ("no-wake", True), ("ride", True), ("waking", False)])
+def test_findings_work_lines_with_non_waking_mail(patrol_case, monkeypatch, token, mail, expected):
+    from codeteam2.store import FLAG_NO_WAKE
+
+    build, _, store, _ = patrol_case
+    team = build(False)
+    team.t.m["land"] = {"enabled": True}
+    lane = team.t.lane_dir("core")
+    lane.mkdir(parents=True)
+    (lane / ".ledger.md").write_text("repair · queued · -\n")
+    tree = team.t.root / "wo" / "core" / "repair"
+    tree.mkdir(parents=True)
+    wo = team.t.root / "land" / "wo"
+    wo.mkdir(parents=True)
+    (wo / "repair.json").write_text(json.dumps({"wo": "repair", "zone": "core", "tree": str(tree), "base": "base"}))
+    if mail != "none":
+        mid = store.add("team", "sender", "NOTE", "core", "core", "message", ride=mail == "ride")
+        if mail == "no-wake":
+            store.mark(mid, "queued", flags=FLAG_NO_WAKE)
+
+    def external_process(args, **kwargs):
+        output = "1" if "rev-list" in args else str(int(NOW - 7200)) if "--format=%ct" in args else ""
+        return SimpleNamespace(stdout=output, stderr="", returncode=0)
+
+    monkeypatch.setattr(subprocess, "run", external_process)
+    lines = patrol.findings(team, {}, {}, store, NOW)
+    assert any(f"core: {token}" in line for line in lines) is expected
 
 
 if __name__ == "__main__":

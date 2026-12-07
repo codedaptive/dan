@@ -7,6 +7,7 @@ from ..lane_session import lane_session
 from ..lists.exception_lines import exception_lines
 from ..patrol_landing import patrol_landing
 from ..patrol_stalled_waits import patrol_stalled_waits
+from ..store import FLAG_NO_WAKE
 from .unanswered_requests import DAY_S
 
 
@@ -20,12 +21,10 @@ def findings(team, status, st, store, now=None, log=None):
     worktree (one lsof listing) is read fresh each round. The orchestrator's names and rows and the last day's base
     and landing branch commits are read once a round for every lane's NOT TAKEN UP check; a failed read gives none.
 
-    Each check is read off the package at call time (`_patrol.<check>`), so a patch of codeteam2.patrol's name
-    reaches it: test_team_idle_patrol.py patches stalled_work_orders and team_idle, test_patrol_stalled_waits.py
-    those two and waiting_reviews, work_order_records, lane_lines and patrol_squash_held,
-    integration/test_patrol_queue_refusals_findings.py queue_refusals, and it runs unanswered_requests unpatched
-    (test_findings_unanswered_requests_skip_held_and_display_name_reply).
-    running_lands is read the same way, in patrol_landing.
+    Each check is read off the package at call time (`_patrol.<check>`; running_lands too, in patrol_landing), so a
+    patch of codeteam2.patrol's name reaches it: test_team_idle_patrol.py patches stalled_work_orders and team_idle,
+    test_patrol_stalled_waits.py those two and waiting_reviews, work_order_records, lane_lines and patrol_squash_held,
+    integration/test_patrol_queue_refusals_findings.py queue_refusals (and runs unanswered_requests unpatched).
 
     A team with `[v2] status_lists` on adds its task lists' "LISTS: " exception lines (lists/exception_lines.py);
     they ride along once when first seen and never wake (patrol_wakes)."""
@@ -34,12 +33,12 @@ def findings(team, status, st, store, now=None, log=None):
     now = now or time.time()
     t, tj = team.t, team.team_json()
     pending = {}
-    # waiting mail neither ride-along nor broadcast: queued, it starts an absent session (runtime_tick, plan); held
-    # or behind a no-turn episode it does not, but its lane stays absent, so it counts too
+    # per key, pending counts and wake_mail lists the store ts of waiting mail neither ride-along nor FLAG_NO_WAKE:
+    # queued it starts an absent session (runtime_tick, plan); held or behind a no-turn episode it does not, yet counts
     wake_mail = {}
     for m in store.pending(held=True):
-        pending[m["target"]] = pending.get(m["target"], 0) + 1
-        if not m["ride"] and m["note"] != "broadcast":
+        if not m["ride"] and not m["flags"] & FLAG_NO_WAKE:
+            pending[m["target"]] = pending.get(m["target"], 0) + 1
             wake_mail.setdefault(m["target"], []).append(m["ts"])
     idle_min = v1.PATROL_IDLE_MIN
     held = frozenset(n for n in tj["lanes"] if team.held(n))

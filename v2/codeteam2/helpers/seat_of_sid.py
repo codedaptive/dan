@@ -1,4 +1,4 @@
-"""seat_of_sid: the team state file and seat a Claude session id belongs to, now or earlier.
+"""seat_of_sid: the team state file, seat and manifest a Claude session id belongs to, now or earlier.
 
 Runtime judges a helper dead when its session's seat has started since under another session id
 (SPEC-api-retry-wait-2026-12-02 §4 point 4); this finds that seat from the session id alone, across every team.
@@ -46,8 +46,9 @@ def _holds(rec: dict, sid: str) -> bool:
         isinstance(earlier, list) and any(isinstance(e, dict) and e.get("sid") == sid for e in earlier))
 
 
-def seat_of_sid(sid: str, agents: Path = Path.home() / "Library" / "LaunchAgents") -> tuple[Path, str] | None:
-    """(state.json path, seat key) of the first seat whose current or earlier sid is sid, in plist name order;
+def seat_of_sid(sid: str, agents: Path = Path.home() / "Library" / "LaunchAgents") -> tuple[Path, str, Path] | None:
+    """(state.json path, seat key, manifest path) of the first seat whose current or earlier sid is sid, in plist
+    name order; the manifest path is the one named by the runner job the team was found through, ~ expanded.
     None when no team's seat has held it. Unreadable plists, manifests and states are skipped."""
     for manifest in _manifests(Path(agents)):
         state = _state_path(manifest)
@@ -61,5 +62,5 @@ def seat_of_sid(sid: str, agents: Path = Path.home() / "Library" / "LaunchAgents
             continue
         for key, rec in data.items():
             if isinstance(rec, dict) and _holds(rec, sid):
-                return state, key
+                return state, key, manifest
     return None

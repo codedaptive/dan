@@ -1,7 +1,7 @@
 """check_agents (work order start-agent-check): after a start's first turn, the agents its transcript listed are
-compared with its agent file's Agent(...) allow-list. Missing ones: one resume; still missing after it: one NOTE to
-the orchestrator and one notice, never a second resume. Unit tests: a fake runtime, and the module's file readers
-and session_agent_file patched over in-memory files and transcripts."""
+compared with its agent file's Agent(...) allow-list. A missing request-lead gets up to three resumes; other
+missing agents get one. After the last, one NOTE and one notice. Unit tests: a fake runtime, and the module's file
+readers and session_agent_file patched over in-memory files and transcripts."""
 import datetime as dt
 import importlib
 import sys
@@ -163,7 +163,7 @@ class CheckAgentsTests(unittest.TestCase):
 
     def test_the_orchestrator_still_missing_gets_a_notice_and_no_note_to_itself(self):
         st = {"orc": self.started("orc", [], starting_at=S1, stamp="2026-11-19T19:45:04Z",
-                                  agents_checked=S0, agents_resumed=S0)}
+                                  agents_checked=S0, agents_resumed=S0, agents_resumes=3)}
         self.run_check(st, now=S1 + 60)
         self.assertEqual(self.rt.notes, [])
         self.assertEqual(len(self.rt.notified), 1)
