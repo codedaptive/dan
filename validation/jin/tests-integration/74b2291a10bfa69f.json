@@ -45,10 +45,10 @@
     "level": "integration"
   },
   "code": {
-    "after": "ba60857d942d0619a2e537df1a029974642c65a0beebcb5ee8267e442ebdf04d",
-    "before": "ba60857d942d0619a2e537df1a029974642c65a0beebcb5ee8267e442ebdf04d",
+    "after": "0a767767357500a18eabe0087c06b8f0a3b5bb884f315dbb865bc544512fe96c",
+    "before": "0a767767357500a18eabe0087c06b8f0a3b5bb884f315dbb865bc544512fe96c",
     "clean": false,
-    "commit": "8dcf2442a489834871cb28519f0c950a6b169a6e",
+    "commit": "d2e10c3afb8171190b261d999b91377e68799660",
     "cover": "declared",
     "files": {
       "bin/buildq/__init__.py": "c3bbf24b7cef13e35a9386c2d99bafedeba2bfe7bf3f647de17c12083adb0cb4",
@@ -2087,7 +2087,7 @@
       "v2/codeteam2/cli/forward.py": "bb57ed9b88fa3fdf9cb8d17814759170c39d570731b17e806051a534d981e36c",
       "v2/codeteam2/cli/logger.py": "517d0cbc52f0fd2c0c73683681c44ed6c2c05cf909206052d5fd9e76d612ee29",
       "v2/codeteam2/cli/main.py": "1796d6cc69747eba11580263bef05c5b1c0628f20f8990e662b1548fb64fdfec",
-      "v2/codeteam2/cli/other_team.py": "b98c0c6050272eda9deb763f9efe595c5261a1158cb2782a299a66c4e42520c7",
+      "v2/codeteam2/cli/other_team.py": "3a3fa0c74990698effd1b0abe1cf5ab495b395def071123209293d5bf00ad58c",
       "v2/codeteam2/deck/INTERFACE.md": "16a8f3a9cc8235cf3c3412b39f1a91af0ec5238436c0ef3e029e441e3410aae6",
       "v2/codeteam2/deck/__init__.py": "83c40fd18395a0eeade28ce315bdecb8cb168c7b5e3a4c7054d541f518013d8c",
       "v2/codeteam2/deck/_live.py": "0d8b2bd0563546aa70732d0040437e8c8e08fee1ec7e63aade80a3a8eeb58c6c",
@@ -2745,7 +2745,7 @@
       "v2/tests/test_deck_web_layout.py": "cb7cd95ee03f415a3d7c284b63f984c77af65b74fa5b8736310c5243198a2258",
       "v2/tests/test_deck_web_live.py": "d7929452a205400193a32a0617df4b684cdf449246789d709ab1de3b7c9f0cda",
       "v2/tests/test_deck_web_load_check.py": "a99e7306a9543ee50cb2b0b1f028d4fd395cff1ed61140eec9ebd1499b0434c2",
-      "v2/tests/test_deck_web_page.py": "5e1f2752bbca1912b507aff10e65b1a271a4461b2c4bf776f4fefcb08f463339",
+      "v2/tests/test_deck_web_page.py": "4c4b49a3a0de63d5c139048aa844e52d4dc1f99b96707bc09c38c6c417fd4f06",
       "v2/tests/test_deck_web_place.py": "e4b17af673e4950f81e2c4ac3024ec39c39075fd13ba42008be929829f5db584",
       "v2/tests/test_deck_web_served_page.py": "d2e62ebe2d99aef0616eca76dc87ae89af5350c50305f7ae8dd75c43d8326d1c",
       "v2/tests/test_deck_web_server.py": "31e77ba924fcf91df47fc827799364bb6f8ee8270f465249cb1b2d1cea03fb75",
@@ -2767,7 +2767,7 @@
       "v2/tests/test_milestones_panel_rows.py": "5af7df73d7c0cebcc5adf9ebf8c4b0f75c67f39990e6a3e23eab64f995f9aede",
       "v2/tests/test_model_turns.py": "d4c939c33c44191704669d47fec1f5724ead01c381e0c637ceb4a578378ae01f",
       "v2/tests/test_open_work_order_leads.py": "f07d4bc843f487d970fdbc7b578bb9df9d00a604ea2ab82ba9f73f1049b3eec5",
-      "v2/tests/test_other_team.py": "c62a3f198bf8721e8c1b849772052aa5e47225b451cb131f3e98fba9fa3a86ee",
+      "v2/tests/test_other_team.py": "c7ccee052323ccd1383a94528dd3d0679f2d35f8e96caf90a7f291090e7ae76b",
       "v2/tests/test_own_paste.py": "b1bc81a98580de5caed228921ec1e1cb93065898aca18d26ee6733a5355a3916",
       "v2/tests/test_own_since.py": "40528b221d27ceb8cd54be10629bf28824f3d066f1ac24623adc1cc48c265dec",
       "v2/tests/test_own_work_time.py": "219865c58eb05260deeea9f3bd5d47109fb8c51b5a5bcbaff40a6ba4147f25bb",
@@ -3088,10 +3088,10 @@
     "cpu": "measured",
     "wall": "measured"
   },
-  "id": "3a6a86da72fb0f2c",
+  "id": "74b2291a10bfa69f",
   "log": {
-    "chars": 8946,
-    "hash": "3c30dc8f77b551cfdb2b593d6a939da56d961558e5787d9e3107db05547e04bf"
+    "chars": 8944,
+    "hash": "f7dd3a8c5d11a58707ad77559085ac7f063f02360754369c868da7e093ddfc0a"
   },
   "machine": "33874ca7ef37",
   "outcome": {
@@ -3101,7 +3101,7 @@
   },
   "platform": "macos-arm64",
   "selection": "all",
-  "signature": "1a4f8c454ff0db723ecc6e984a65fa3c1931ae07cb4c83c1de1e77ddd5fb479c",
+  "signature": "adc9ed9379055cf24fe5cbed268515c536fd0232d50c3a46edc134fdb3923973",
   "tests": {
     "earlier_list": "e3b0c44298fc1c14",
     "failed": 0,
@@ -3113,10 +3113,10 @@
   },
   "time": {
     "build_seconds": null,
-    "cpu_seconds": 101.29,
+    "cpu_seconds": 91.78,
     "load": null,
-    "started_ms": 1796650115617,
-    "wall_seconds": 811.524173625
+    "started_ms": 1796656568575,
+    "wall_seconds": 548.619198333
   },
   "tools": {}
 }
