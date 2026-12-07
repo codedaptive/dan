@@ -118,17 +118,23 @@ def test_ccjin_test(case, verdict, answered, expected_rc, expected_made, capsys)
     pytest.param("lane", None, True, "lane", id="nameless-zone"),
     pytest.param("pkg", ["status", "--level", "unit", "pkg"], True, None, id="nameless-other-folder"),
     pytest.param(".", [], False, "no-ids", id="lane-no-ids-at-level"),
+    pytest.param(".", ["status", "--level", "unit", "orc-type", "orc-test"], False, "orc", id="orc-root"),
 ])
 def test_ccjin_test_folder_lane_root(target, expected, nameless, lane_path, tmp_path, monkeypatch):
     manifest = tmp_path / "team.toml"
+    orc = lane_path == "orc"
+    if orc:
+        lane_path = "pkg"
     manifest.write_text(
-        '[[lanes]]\n' + ('' if nameless else 'name = "pkg-lane"\n')
+        ('orchestrator_jin_checks = { unit = ["orc-type", "orc-test"] }\n' if orc else '')
+        + '[[lanes]]\n' + ('' if nameless else 'name = "pkg-lane"\n')
         + (f'path = "{lane_path}"\n' if lane_path is not None and lane_path != "no-ids" else '')
         + ('owns = ["pkg"]\njin_checks = { zone = ["pkg-zone"] }\n' if lane_path == "no-ids"
            else 'owns = ["pkg"]\njin_checks = { unit = ["pkg-type", "pkg-test"] }\n'), encoding="utf-8"
     )
     monkeypatch.setenv("HOME", str(tmp_path.parent))
-    environ = {"CODETEAM_MANIFEST": str(manifest), "CODETEAM_OWNS": "pkg", "HOME": str(tmp_path.parent)}
+    environ = {"CODETEAM_MANIFEST": str(manifest), "HOME": str(tmp_path.parent)}
+    environ.update({"CODETEAM_SESSION": "orc"} if orc else {"CODETEAM_OWNS": "pkg"})
     target = {"absolute-root": str(tmp_path), "home-root": f"~/{tmp_path.name}"}.get(target, target)
     calls = []
 

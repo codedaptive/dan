@@ -11,6 +11,7 @@ from zone_tool.jin_team import jin_team
 from zone_tool.lane_jin_checks import lane_jin_checks
 from zone_tool.latest_commit_records import latest_commit_records
 from zone_tool.nameless_lane import nameless_lane
+from zone_tool.no_checks_line import no_checks_line
 from zone_tool.top import top
 
 
@@ -19,7 +20,7 @@ def cmd_commit_record(args: list[str]) -> int:
 
     Exit 0 clean, 1 when some key's newest record failed, 2 no record at the commit (or a commit that does not
     resolve). On a ccjin team (jin_team) the commit's own receipts answer (_jin_record); on a lane listing
-    jin_checks, only its unit ids count."""
+    jin_checks (or the orc zone listing orchestrator_jin_checks), only its unit ids count."""
     revision, key = commit_record_options(args)
     root = top()
     try:
@@ -42,9 +43,10 @@ def cmd_commit_record(args: list[str]) -> int:
 def _jin_record(root, commit: str, key: str | None) -> int:
     """`ccjin proven <commit>`'s level-unit checks: exit 1 when any failed, 0 when at least one is proven, else 2 with
     the `none:` line. ccjin selects no checks by key, so --key prints one line saying so and narrows nothing.
-    On a lane listing jin_checks (lane_jin_checks) the checks whose id is in its unit list count instead; a lane
-    listing none exits 2 with one line saying so. On a nameless lane (nameless_lane: jin_checks but no name) it exits
-    2 without calling ccjin and with no further line: lane_jin_checks's stderr line naming its owns is the one."""
+    On a lane listing jin_checks, or the orc zone listing orchestrator_jin_checks (lane_jin_checks), the checks whose
+    id is in its unit list count instead; one listing none exits 2 with one line saying so. On a nameless lane
+    (nameless_lane: jin_checks but no name) it exits 2 without calling ccjin and with no further line:
+    lane_jin_checks's stderr line naming its owns is the one."""
     found = lane_jin_checks(os.environ)
     if found is None and nameless_lane(os.environ):
         return 2
@@ -52,7 +54,7 @@ def _jin_record(root, commit: str, key: str | None) -> int:
         print(f"commit-record: --key {key} cannot narrow under ccjin: it is ignored")
     ids = found[1].get("unit") if found else None
     if found and not ids:
-        print(f"ccjin: lane {found[0]} lists no unit checks (jin_checks.unit)")
+        print(no_checks_line(found[0], "unit"))
         return 2
     unit = [c for c in ccjin_json(root, ["proven", commit]).get("checks", [])
             if (c["id"] in ids if found else c.get("level") == "unit")]

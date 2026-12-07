@@ -23,8 +23,9 @@ def ccjin_test(root: Path, target: str, group: str, call: Callable[[Path, list[s
     no type check, so no whole check whose covers reach the file runs.
     Otherwise ccjin_level resolves the level (for the integration group, zone when the target selects a check there,
     else integration), the selector words (ccjin_selector) and their status at that level:
-    - owns lane, target its zone or the repo root: the ids the manifest's jin_checks lists for the level, in full and
-      in listed order; a lane listing none gives NO_CHECKS with no ccjin call, and a nameless lane (nameless_lane)
+    - owns lane, target its zone or the repo root: the ids the manifest's jin_checks (the orc zone's:
+      orchestrator_jin_checks, its zone the repo root) lists for the level, in full and in listed order; a lane
+      listing none gives NO_CHECKS with no ccjin call, and a nameless lane (nameless_lane)
       NO_VERDICT, its one line the stderr line of lane_jin_checks;
     - folder zone (a lane without jin_checks, or no lane), target a lane's path or the repo root: the ids of the
       zone's own checks at the level (folder_zone_checks); none is an empty checks list, with no ccjin call;
