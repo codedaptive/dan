@@ -216,7 +216,7 @@ which land-change, approve, show, send-back and fix-folder share, and a G7 fail'
 its change (zone_for_squash, through member_set; a batch from the queue lands each member under the zone batch_queue
 queued it from);
 land-change holds no ZIT lock and never waits for the zone's squash command (SPEC v5.5 §8 step 1): it reads the
-squash's commit and the approval at it once, at G6, and lands exactly that commit. approve, each time it saves an approval (a plain one, --with-fix, or a re-record at a moved
+squash's commit and the approval at it once, at G6, and lands exactly that commit: under the zone's landing-hold lock (landing_hold_lock) it writes the squash into LANDING_FILE, which then holds it until it publishes or leaves the landing, and reads its commit again before the merge (land_under_zit_lock). A zone's move takes the same lock for its re-read of LANDING_FILE and its rebase (move_zones_onto); G6 takes no other lock inside it (the approval check, which takes approvals_lock to re-record a kept approval, runs before it). approve, each time it saves an approval (a plain one, --with-fix, or a re-record at a moved
 commit; one already at the current commit tells no one), sends the integration builder (the [[assistants]] entry whose
 agent is integration-builder) one READY naming the zone, the change and the commit (ready_to_builder); a team with no
 such entry is told nothing, and the approval stands.

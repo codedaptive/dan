@@ -6,7 +6,7 @@ import json
 import sys
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import Mock, call
+from unittest.mock import ANY, Mock, call
 
 import pytest
 
@@ -318,11 +318,12 @@ def test_orc_step_verdict_pass(orc_unit, monkeypatch, capsys):
                                "zone/orc": cl.codeteam_jj.ZoneMove("moved", {}, None, None, None)})
     monkeypatch.setattr(cl.codeteam_jj, "move_zones", moves)
     monkeypatch.setattr(cl, "move_live_checkout", Mock())
+    monkeypatch.setattr(cl, "save_record", lambda path, rec: orc_unit.files.__setitem__(str(path), json.dumps(rec)))
     cl.cmd_land_verdict(team, SimpleNamespace(change="fullchange", verdict="pass", failure=[]))
     assert capsys.readouterr() == ("published fullchange to main at target1\nzone/app: moved\nzone/orc: moved\n", "")
     publish.assert_called_once_with(team.root / "jj-integration", "main", "integration", "baseold", config=cfg)
     moves.assert_called_once_with(team.repo, "main", {"zone/app": team.root / "zwt" / "app", "zone/orc": team.root / "zwt" / "orc"}, config=cfg, approved={},
-                                  published="zone/orc", closed={})
+                                  published="zone/orc", closed={}, try_lock=ANY)
 
 
 def test_orc_step_verdict_fail(orc_unit, monkeypatch, capsys):

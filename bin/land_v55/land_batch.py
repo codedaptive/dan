@@ -5,27 +5,26 @@ host: object  # bin/codeteam-land's namespace, set by land_v55.bind before this 
 
 def land_batch(team: Team, change_ids: list[str], cfg: Path, conflicted: list[str] | None = None,
                zones: dict[str, str] | None = None) -> tuple[Path | None, dict | None]:
-    """G6 for a batch (SPEC v5.5 §8): land each approved change on integration in the order given, holding no ZIT
-    lock (land_under_zit_lock). A member refused there (its approval changed or gone, its zone with no squash out: a
-    host.die) is skipped: it alone (its landing set, when it is in one) waits
-    for the next batch and the rest go on. A conflicted one goes back to its zone (refuse_conflicted_landing with
-    go_on) with integration where it was, its change ID is appended to `conflicted` when given, and the rest go on.
-    After each landed member integration's position is recorded and LANDING_FILE holds the record so far, so
-    integration is never ahead of base with no record waiting: one landed, today's single record ("changed": its own
-    files); more, the batch record ({"batch": members, "position", "base", "changed": theirs in order, once, "time"}).
+    """G6 for a batch (SPEC v5.5 §8): land each approved change on integration in the order given, holding no ZIT lock
+    (land_under_zit_lock, which writes the member into LANDING_FILE under its zone's landing-hold lock before the merge
+    and takes it back out when it does not land). A member refused there (its approval changed or gone, its zone with no
+    squash out, its commit moved before the merge: a host.die) is skipped: it alone (its landing set, when it is in one)
+    waits for the next batch. A conflicted one goes back to its zone (refuse_conflicted_landing with go_on) with
+    integration where it was, and its change ID is appended to `conflicted` when given. Either way the rest go on. After
+    each landed member integration's position is recorded and LANDING_FILE holds the record so far, so integration is
+    never ahead of base with no record waiting: one landed, the single record ("changed": its own files); more, the
+    batch record ({"batch": members, "position", "base", "changed": theirs in order, once, "time"}).
 
-    A member whose zone is in a landing set (zone_set, §17) carries "v55_set": the set's name. Each member's zone
-    and set come from member_set: from `zones` ({change_id: zone}, the queue's or a record's) when given, so a
-    member withdrawn after queueing is still known as its set's member; else from the zone whose squash out it is
-    now, and a member no squash out holds is skipped alone. When a set member is skipped or conflicts, the set's
-    members landed so far come off integration (reset_integration onto each one's predecessor, newest first, ending
-    where integration was recorded before the set's first member) and out of the waiting record (LANDING_FILE
-    rewritten, or removed when none remains). Skipped: the set waits whole for the next batch, nobody is told, and
-    each of its members taken off or later gets a line saying so. Conflicted: its later members do not land; each
-    other one goes back to its zone's coordinator, told it comes back with its set. Either way the rest go on.
-
-    After the last member the change list over base..its position is printed once (landing_list, §8 step 2) as the
-    record's "changed"; its caller saves it. Returns integration's folder and it, or (None, None) if none stays on."""
+    A member whose zone is in a landing set (zone_set, §17) carries "v55_set": the set's name. Each member's zone and
+    set come from member_set: from `zones` ({change_id: zone}, the queue's or a record's) when given, so one withdrawn
+    after queueing is still known as its set's member; else from the zone whose squash out it is now, and a member no
+    squash out holds is skipped alone. When a set member is skipped or conflicts, its set's landed members come off
+    integration (reset_integration onto each one's predecessor, newest first, back to integration's recorded position
+    before the set) and out of the waiting record (rewritten, or removed when empty). Skipped: the set waits whole for
+    the next batch, nobody is told, and each of its members taken off or later gets a line saying so. Conflicted: its
+    later members do not land; each other one goes to its zone's coordinator, told it comes back with its set. After the
+    last member the change list over base..its position is printed once (landing_list, §8 step 2) as the record's
+    "changed"; its caller saves it. Returns integration's folder and it, or (None, None) if none stays on."""
     folder, rec, members, base = None, None, [], None
     origins: dict[str, str | None] = {}
     gone: dict[str, tuple[str, str]] = {}
@@ -133,7 +132,8 @@ def _left_out(team: Team, name: str, why: tuple[str, str], change_id: str, zone:
 
 
 def _save(team: Team, base: str, members: list[dict]) -> dict | None:
-    """Save the waiting record for the members landed so far and return it; with none, LANDING_FILE is removed."""
+    """Save the waiting record for the members landed so far (replacing the one land_under_zit_lock wrote for the last)
+    and return it; with none, LANDING_FILE is removed."""
     if not members:
         (team.dir / host.LANDING_FILE).unlink()
         return None

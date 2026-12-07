@@ -8,9 +8,13 @@ def land_under_zit_lock(team: Team, change: str, change_id: str, zone: str,
     """G6 for one squash, holding no ZIT lock and never waiting for the zone's squash command (SPEC v5.5 §8 step 1):
     the zone's squash change ID is read and resolved to its commit (zone_squash_commit), then the change ID is read
     again and must still be change_id (zone_squash; a withdraw and a new squash since the zone was found, or between
-    the two reads, refuse, exit 5), its approval holds at that commit ID, and that commit lands in the integration
-    folder, onto base when integration was behind base (integration_onto_base). change and change_id name the squash in the messages and the merge's description.
-    Returns the folder, that commit ID and the library's Landing."""
+    the two reads, refuse, exit 5), its approval holds at that commit ID, and the integration folder is put onto base
+    when integration was behind base (integration_onto_base). Then, under the zone's landing-hold lock: the squash is
+    written into LANDING_FILE as a member ({change_id, commit, zone}: alone, or after the record's members as a batch
+    record keeping its base), its commit is read again (moved since: the member leaves the record and is refused,
+    exit 5), and that commit lands in the integration folder. A merge that raises or conflicts takes the member back
+    out of the record too; a landed one stays until its caller saves the full record. change and change_id name the
+    squash in the messages and the merge's description. Returns the folder, that commit ID and the library's Landing."""
     key = f"zone/{zone}"
     # Read when G6 takes the squash, not taken from the revision given: a commit given would still name the commit a
     # rework replaced. zone_squash_commit reads the squash's change ID and resolves it to its commit; zone_squash then
@@ -20,8 +24,39 @@ def land_under_zit_lock(team: Team, change: str, change_id: str, zone: str,
     current = host.zone_squash_commit(team, zone, cfg)
     if current is None or host.zone_squash(team, zone, cfg) != change_id:
         host.die(f"land-change {change}: no zone's squash record holds {change_id}")
+    # The approval check takes the approvals lock only to re-read and re-record a kept approval; it runs before the
+    # hold because the landing-hold lock is always the last lock taken (§9).
     host.check_landing_approval(team, change, change_id, zone, current, cfg)
     folder = host.integration_folder(team, cfg)
     host.integration_onto_base(team, folder, cfg)
-    return folder, current, host.codeteam_jj.land(team.repo, folder, team.integration, current,
-                                             f"land {change_id} ({key})", config=cfg)
+    path = team.dir / host.LANDING_FILE
+    with host.landing_hold_lock(team, zone):
+        # The member is in the record before the commit is read again, so a zone's move, which re-reads the record
+        # under this lock, never rebases a squash G6 has taken; a move that rewrote it first is caught by the read.
+        previous = host.json_or_none(path)
+        previous = previous if isinstance(previous, dict) else None
+        member = {"change_id": change_id, "commit": current, "zone": zone}
+        host.save_record(path, member if previous is None else {
+            "batch": [*host.landing_members(previous), member],
+            **({"base": previous["base"]} if "base" in previous else {})})
+        if host.zone_squash_commit(team, zone, cfg) != current:
+            _restore(path, previous)
+            host.die(f"land-change {change}: {change_id} moved from {current} since its approval was checked; "
+                     "it waits for the next batch")
+        try:
+            landing = host.codeteam_jj.land(team.repo, folder, team.integration, current,
+                                            f"land {change_id} ({key})", config=cfg)
+        except BaseException:
+            _restore(path, previous)
+            raise
+        if not landing.landed:
+            _restore(path, previous)
+    return folder, current, landing
+
+
+def _restore(path: Path, previous: dict | None) -> None:
+    """Take the member back out of the landing record: the record as it was before, or none when there was none."""
+    if previous is None:
+        path.unlink(missing_ok=True)
+    else:
+        host.save_record(path, previous)

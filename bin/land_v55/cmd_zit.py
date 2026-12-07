@@ -138,5 +138,6 @@ def _tip_owned(team: Team, folder: Path, zone: str, cfg: Path) -> list[str]:
 def _narrow(folder: Path, added: tuple[str, ...], cfg: Path) -> None:
     """Remove from the folder's sparse set exactly the paths a widen added (none: nothing runs)."""
     if added:
-        host.codeteam_jj._jj(["sparse", "set", *(arg for path in added for arg in ("--remove", path))], folder, cfg,
-                             None)
+        for i in range(0, len(added), 200):   # in batches, like the widen (creator hotfix 12-07, moot #25255)
+            host.codeteam_jj._jj(["sparse", "set", *(arg for path in added[i:i + 200] for arg in ("--remove", path))],
+                                 folder, cfg, None)
