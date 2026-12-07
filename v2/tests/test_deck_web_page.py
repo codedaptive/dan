@@ -3,9 +3,11 @@ under node. Every case needs node, so every class is integration (rule 11) and s
 test_deck_web_keys', visible test_deck_web_visible', and the served page test_deck_web_served_page'. Expected
 facts are copied by hand from v2/tests/deck_golden_120.txt, the terminal screen of the same fixture
 (deck_support.render_snapshot) at 120 columns."""
+import os
 import re
 import subprocess
 import unittest
+from concurrent.futures import ThreadPoolExecutor
 
 from conftest import integration_only
 
@@ -23,10 +25,13 @@ class ModuleTests(unittest.TestCase):
         files = sorted(JS.glob("*.js"))
         for name in ("main.js", "deck.js", "keys.js", "visible.js"):
             self.assertIn(JS / name, files)
-        for path in files:
-            with self.subTest(path.name):
-                done = subprocess.run([NODE, "--check", str(path)], capture_output=True, text=True)
-                self.assertEqual(done.returncode, 0, done.stderr)
+        # The checks run side by side: each is mostly a wait for node to start, so one after another is slow.
+        with ThreadPoolExecutor(max_workers=min(8, os.cpu_count() or 1)) as pool:
+            runs = pool.map(lambda path: subprocess.run([NODE, "--check", str(path)], capture_output=True, text=True),
+                            files)
+            for path, done in zip(files, runs):
+                with self.subTest(path.name):
+                    self.assertEqual(done.returncode, 0, done.stderr)
 
 
 class DeckCase(unittest.TestCase):
