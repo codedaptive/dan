@@ -48,6 +48,10 @@ orchestrator_owns = ["teams", "mcp.json", "windows.toml", "tests/integration", "
 
 # bin/land_v55 minus its session/ package (runtime's): a walled folder cannot hold another lane's folder, and
 # fnmatch's * crosses "/", so the three globs name every top-level entry whose name does not begin "ses".
+# The orchestrator zone's zone check (creator 12-07, Orc-Codeteam-jj #25409(2), ADR 0086): with the zero-check fix a
+# zone that holds tests but names no zone check fails G4.
+orchestrator_jin_checks = { zone = ["tests-integration"] }
+
 [[lanes]]
 name = "land"
 path = "."

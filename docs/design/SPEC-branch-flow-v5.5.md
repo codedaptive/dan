@@ -81,7 +81,7 @@ Measured 2026-11-10 (moot): the full checkout is 0.88 GB, of which about 650 MB 
 **Who:** the zone coordinator. **Where:** the ZWT.
 
 1. Put the ZWT on the zone's newest commit (`jj new <zone>`).
-2. **G4, ZITs.** Run the zone's ZITs, inside the zone only. While they run, no request joins (G3 waits).
+2. **G4, ZITs.** Run the zone's ZITs, inside the zone only. While they run, no request joins (G3 waits). A G4 that selects nothing to run passes only when the zone holds no test file at all; a zone that holds one and selects nothing fails G4 (Bob, 2026-12-07, through creator #25410 (2): "Only a zone with no tests at all may pass with none"). The test file, the zone's own files and the failure line are as SPEC-tatertot-stage5 §2 (G4) gives them, on a team that runs ccjin or not. On a team without ccjin, G4 has selected nothing in two cases: it builds no zone-test step (no test root of the zone applies), or every step it ran has a test record that says `NO TESTS` (the run started and found no test, as ccjin's exit 4 does, SPEC-tatertot-stage5 §2). In either case G4 prints `no zone integration tests` and passes only when the zone holds no test file, and fails when it holds one. This is G4's rule; it does not change which steps a landing's reach builds after G4.
 3. Fail: the same request lead is resumed with the records, in a new RWT made at the zone's newest commit (Stage 1 step 1), which holds its joined commits; its old RWT went at its join (Stage 2 step 4; Bob, creator #14925).
 4. Pass: the zone may send its work to Kong (Stage 4).
 5. If the ZWT was moved onto a new origin since its last ZIT pass (Stage 8 step 3), G4 runs again before Stage 4.

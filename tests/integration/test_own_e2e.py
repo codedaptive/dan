@@ -48,13 +48,12 @@ def test_term_is_passed_on_to_the_command(own_processes):
     try:
         assert p.stdout.readline() == "ready\n"
         p.send_signal(signal.SIGTERM)
-        assert p.wait(timeout=10) == 3
+        p.communicate()
+        assert p.returncode == 3
     finally:
         if p.poll() is None:
             p.terminate()
-            p.wait(timeout=10)
-        p.stdout.close()
-        p.stderr.close()
+        p.communicate()
 
 
 def test_a_time_limit_inside_it_ends_the_command_with_exit_124(own_processes):
