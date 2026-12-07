@@ -168,9 +168,9 @@ def test_zit_fails_when_real_makefile_has_no_test_one(zit_box: TeamSandbox) -> N
 
 def test_started_zit_with_real_no_tests_record_passes(zit_box: TeamSandbox) -> None:
     box = zit_box
-    (box.repo / "app/tests/.keep").write_text("")
+    (box.repo / "app/README.md").write_text("")
     box.git("rm", "app/tests/test_probe.py")
-    box.git("add", "app/tests/.keep")
+    box.git("add", "app/README.md")
     box.git("commit", "-qm", "seed app without integration tests")
     box.cut("empty-zit")
     folder = box.team / "zwt/app"
