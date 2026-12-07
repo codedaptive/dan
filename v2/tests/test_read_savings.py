@@ -79,13 +79,13 @@ ROWS = [
                  [{"tool": "ts", "time": 2.0, "folder": "/a", "saving": 8},
                   {"tool": "ts", "time": 4.0, "folder": "/a", "saving": 7},
                   {"tool": "ts", "time": 1.0, "folder": "/a", "saving": 8}], id="real_line_shapes"),
-    pytest.param({"mortar": at("1970-01-01T00:00:03Z", "/m", 8, 2),
+    pytest.param({"ccwuji": at("1970-01-01T00:00:03Z", "/m", 8, 2),
                   "cctao": at("1970-01-01T00:00:02+00:00", "/t", 1, 4),
                   "tessera": GOOD + at("1970-01-01T00:00:04Z", "/b", 3, 4)},
                  [{"tool": "ts", "time": 1.0, "folder": "/a", "saving": 8},
                   {"tool": "ts", "time": 4.0, "folder": "/b", "saving": 1},
                   {"tool": "cctao", "time": 2.0, "folder": "/t", "saving": 3},
-                  {"tool": "mr", "time": 3.0, "folder": "/m", "saving": -6}], id="order_and_negative_saving"),
+                  {"tool": "ccwuji", "time": 3.0, "folder": "/m", "saving": -6}], id="order_and_negative_saving"),
     *(pytest.param({"tessera": bad + b"\n" + GOOD}, [GOOD_RECORD], id=f"bad_line_{i}")
       for i, bad in enumerate(BAD_LINES)),
     *(pytest.param({"tessera": at(time, "/bad", 1) + GOOD_2026}, [GOOD_2026_RECORD], id=f"bad_time_{name}")
@@ -108,8 +108,9 @@ ROWS = [
     pytest.param({"tessera": b'{"session":"Coord-a","time":"2026-11-20T12:00:00.5Z","folder":"/a","output_tokens":2,"baseline_tokens":10}\n'},
                  [{"tool": "ts", "time": 1795176000.5, "folder": "/a", "saving": 8}], id="fractional_seconds_with_z"),
     pytest.param({"temperare": at("1970-01-01T00:00:01Z", "/a", 2)}, [], id="old_temperare_folder_is_not_read"),
+    pytest.param({"mortar": GOOD}, [], id="old_mortar_folder_is_not_read"),
     pytest.param({"tessera": b""}, [], id="empty_file"),
-    pytest.param({"tessera": None, "mortar": GOOD}, [{"tool": "mr", "time": 1.0, "folder": "/a", "saving": 8}],
+    pytest.param({"tessera": None, "ccwuji": GOOD}, [{"tool": "ccwuji", "time": 1.0, "folder": "/a", "saving": 8}],
                  id="unreadable_tool_file_does_not_hide_others"),
 ]
 
@@ -127,6 +128,33 @@ def test_read_savings(tmp_path, files, want):
     assert read_savings(tmp_path) == want
     for path, state in before.items():
         assert (path.read_bytes(), path.stat().st_mtime_ns) == state
+
+
+@pytest.mark.parametrize(("xdg_value", "ccwuji_record"), [
+    pytest.param("absolute", {"tool": "ccwuji", "time": 4.0, "folder": "/xdg", "saving": 6}, id="xdg_set_absolute"),
+    pytest.param(None, {"tool": "ccwuji", "time": 3.0, "folder": "/home", "saving": 7}, id="xdg_unset"),
+    pytest.param("", {"tool": "ccwuji", "time": 3.0, "folder": "/home", "saving": 7}, id="xdg_empty"),
+    pytest.param("relative", {"tool": "ccwuji", "time": 3.0, "folder": "/home", "saving": 7}, id="xdg_relative"),
+])
+def test_read_savings_default_root(tmp_path, monkeypatch, xdg_value, ccwuji_record):
+    home_state = tmp_path / "home" / ".local" / "state"
+    xdg = tmp_path / "xdg"
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
+    if xdg_value is None:
+        monkeypatch.delenv("XDG_STATE_HOME", raising=False)
+    else:
+        monkeypatch.setenv("XDG_STATE_HOME", str(xdg) if xdg_value == "absolute" else xdg_value)
+    put(home_state, "tessera", at("1970-01-01T00:00:01Z", "/home", 2))
+    put(home_state, "cctao", at("1970-01-01T00:00:02Z", "/home", 3))
+    put(home_state, "ccwuji", at("1970-01-01T00:00:03Z", "/home", 3))
+    put(xdg, "tessera", at("1970-01-01T00:00:04Z", "/xdg", 1))
+    put(xdg, "cctao", at("1970-01-01T00:00:04Z", "/xdg", 1))
+    put(xdg, "ccwuji", at("1970-01-01T00:00:04Z", "/xdg", 4))
+    assert read_savings() == [
+        {"tool": "ts", "time": 1.0, "folder": "/home", "saving": 8},
+        {"tool": "cctao", "time": 2.0, "folder": "/home", "saving": 7},
+        ccwuji_record,
+    ]
 
 
 def test_json_recursion_error_skips_only_the_bad_line(tmp_path, monkeypatch):

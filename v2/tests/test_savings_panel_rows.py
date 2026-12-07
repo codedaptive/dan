@@ -5,7 +5,7 @@ from codeteam2.deck.savings_panel_rows import savings_panel_rows
 
 DAYS = [
     {"day": "2026-11-20", "teams": [
-        {"team": "alpha", "total": 1500, "tools": {"ts": 1200, "mr": 300}},
+        {"team": "alpha", "total": 1500, "tools": {"ts": 1200, "ccwuji": 300}},
         {"team": "other", "total": -5300, "tools": {"cctao": -5300}},
     ]},
     {"day": "2026-11-19", "teams": []},
@@ -37,9 +37,9 @@ CASES = [
     ("day and team rows with the contract's text and colours", DAYS, 80, "all", [
         [("2026-11-20", "bold")],
         [("  alpha       ", None), ("    1.5k", "green"), ("   ts ", "dim"), ("  1.2k", None),
-         ("  cctao ", "dim"), ("     -", None), ("  mr ", "dim"), ("   300", None)],
+         ("  cctao ", "dim"), ("     -", None), (" ccwuji ", "dim"), ("   300", None)],
         [("  other       ", None), ("   -5.3k", "salmon"), ("   ts ", "dim"), ("     -", None),
-         ("  cctao ", "dim"), (" -5.3k", None), ("  mr ", "dim"), ("     -", None)],
+         ("  cctao ", "dim"), (" -5.3k", None), (" ccwuji ", "dim"), ("     -", None)],
         [("2026-11-19", "bold")],
         [("2026-11-18", "bold")],
         [("2026-11-17", "bold")],
@@ -50,9 +50,9 @@ CASES = [
     *((f"no rows for {days!r}", days, 80, "all", []) for days in (None, [], {}, "savings", 42)),
     ("a long team name cut to eleven characters and an ellipsis", one_team(0, {}, "abcdefghijklmnop"), 80,
      "name", ("  abcdefghijk…", None)),
-    ("rounding half up, never a negative zero", one_team(1250, {"ts": 1249, "cctao": 12.5, "mr": -0.4}), 80, "team", [
+    ("rounding half up, never a negative zero", one_team(1250, {"ts": 1249, "cctao": 12.5, "ccwuji": -0.4}), 80, "team", [
         ("  alpha       ", None), ("    1.3k", "green"), ("   ts ", "dim"), ("  1.2k", None),
-        ("  cctao ", "dim"), ("    13", None), ("  mr ", "dim"), ("     0", None)]),
+        ("  cctao ", "dim"), ("    13", None), (" ccwuji ", "dim"), ("     0", None)]),
     *((f"an invalid tool value {value!r}", one_team(0, {"ts": value}), 80, "ts_cell", ("     ?", None))
       for value in (None, True, "12", float("nan"), float("inf"), -float("inf"))),
     *((f"a large integer {value}", one_team(value, {"ts": value}), 120, "total_and_ts", (shown, shown))

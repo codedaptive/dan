@@ -44,9 +44,7 @@ and `worktree_root`. No default names a fixed user's folder: each home default i
   `disk_red_gb`, `child_grace_s`). Default: none.
 - `tasks_dir`: Claude Code's task lists folder, read for each team's milestone list
   (`<tasks_dir>/<product>-milestones/*.json`), not for `task_lists` (loop's functions find their own folder). Default: `~/.claude/tasks`.
-- `state_dir`: the folder holding the tools' `savings.jsonl` folders (`tessera`, `cctao`, `mortar`). Default: the literal
-  `~/.local/state`, as `Path.home() / ".local" / "state"`. `$XDG_STATE_HOME` is not read: the ruling names these
-  paths, and if the tools ever write under XDG, the spec and the deck change together.
+- `state_dir`: the folder holding the tools' `savings.jsonl` folders (`tessera`, `cctao`, `ccwuji`). Default: `~/.local/state` for `tessera` and `cctao`; for `ccwuji`, `$XDG_STATE_HOME` when it is set to an absolute path, else `~/.local/state`. A given `state_dir` is the root for all three.
 
 ### What it reads, and what it never writes
 
@@ -190,12 +188,12 @@ A list, newest `since` first, of every condition that holds now: `{key, kind, te
 ### savings
 
 A list of 7 `{"day", "teams"}` entries, today first (`day` is an ISO date in the deck machine's local time zone). Each team
-entry is `{"team", "total", "tools"}`: `total` is the team's saving that day, `tools` maps `ts`, `cctao` and `mr` to that
+entry is `{"team", "total", "tools"}`: `total` is the team's saving that day, `tools` maps `ts`, `cctao` and `ccwuji` to that
 tool's saving, only for tools with a line that day. Teams are in name order with `other` last; a day with no line
 has `teams` `[]`. The key is absent when no line the deck reads falls in the seven days.
 
-Each tool appends one line per answer to `<state_dir>/<folder>/savings.jsonl`: `ts` is tessera, `cctao` cctao and `mr`
-mortar. A line is one JSON object with the keys `time`, `folder`, `verb`, `output_tokens`, `baseline_tokens` and `session` (the `CODETEAM_SESSION` value of the agent session that called, a non-empty string).
+Each tool appends one line per answer to `<state_dir>/<folder>/savings.jsonl`: `ts` is tessera, `cctao` cctao and `ccwuji`
+ccwuji. A line is one JSON object with the keys `time`, `folder`, `verb`, `output_tokens`, `baseline_tokens` and `session` (the `CODETEAM_SESSION` value of the agent session that called, a non-empty string).
 
 - The deck reads `time`, `folder`, `output_tokens`, `baseline_tokens` and `session`; other keys are ignored. A line is skipped
   when it is not a JSON object, lacks one of those five, has a `session` that is not a non-empty string, has a `time` the deck does not read (next bullet), has a token

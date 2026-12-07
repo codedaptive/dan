@@ -1,11 +1,11 @@
 // The `tokens saved (upper bound)` box (render's savings panel, savings_panel_rows): one block per day of
 // snap.savings in the order given, the day in bold, then one row per team with its total (green at or above zero,
-// salmon below) and its saving from each tool, ts, cctao and mr, or `-` for a tool with no line that day. Empty when
-// days is not a non-empty array.
+// salmon below) and its saving from each tool, ts, cctao and ccwuji, or `-` for a tool with no line that day. Empty
+// when days is not a non-empty array.
 import { fmt } from "./fmt.js";
 import { h } from "./h.js";
 
-const TOOLS = ["ts", "cctao", "mr"];
+const TOOLS = ["ts", "cctao", "ccwuji"];
 
 // savings_panel_rows._tok: `?` for a non-number, else a sign and a magnitude rounded half up with integers, as the
 // terminal rounds, so both print the same text below 2**53 (toFixed and Python's format do not agree on ties: 12.5 is 13 and 12).
