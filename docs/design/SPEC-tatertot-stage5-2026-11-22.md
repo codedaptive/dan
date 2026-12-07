@@ -97,8 +97,8 @@ one of two forms.
   3. Running other zones' checks breaks rule 11 (a ZIT stays inside its zone) and the 30-minute cap.
 - **How a gate names them.** A zone gate never passes a folder zone's path to ccjin. It reads the zone's checks from
   the zone's own check files and names them by id.
-- **No check at a level.** A zone has no check at a level when its own check files declare none there, as with G4's
-  `no zone tests` (section 2).
+- **No check at a level.** A zone has no check at a level when its own check files declare none there. G4 passes such
+  a zone with `no zone tests` only when it also holds no test file (section 2).
 
 Land builds G4's selection (`g4-own-checks`).
 
@@ -121,6 +121,12 @@ Sources: map note P, both forms; Designer-Tensile's `ledger/reports/M3-starter-c
 (Nagatha, spec-tatertot-stage5#6). So each lane declares, in the manifest, its check ids for each level, for example
 `jin_checks = { unit = [...], zone = [...], integration = [...] }` (the key's name is the orchestrator's).
 - A gate runs the lane's whole list for its level.
+- **The orc zone** has no lane entry. Its check lists are the manifest's top-level `orchestrator_jin_checks`, in the
+  same shape, and read as a lane's are (ADR 0086). A team whose orc zone holds a test file lists `zone` ids there, so
+  that its G4 runs a check and does not fail as a zone that holds tests and selects none (section 2, G4).
+  - codeteam-jj's orc zone owns the RITs (`tests/integration`, in the manifest's `orchestrator_owns`). So its `zone`
+    list names the check that runs them, `tests-integration`, and orc's G4 runs the RITs.
+  - A receipt answers that check when the squash changes nothing it covers, as for a docs-only squash.
 - A shared `command` check that holds the type check is listed first at `unit`, and runs first at G1 (5.1).
 - `--failed` narrows a `pytest` check only. A `command` check has no test entries, so after a failure it runs again
   whole.
@@ -179,12 +185,23 @@ only by whole runs.
   (v5.5 §17 step 4).
 - **What runs:** `ccjin run <the zone's zone checks>`: the ids of the zone's own zone checks for a folder zone
   (section 1), the lane's `zone` ids for an owns zone. Never `--level zone <zone path>`.
-- **A zone with no zone check:** G4 records `no zone tests` only when the zone has no check id at level `zone`. It
-  then does not call `ccjin run`.
-  - For a folder zone, G4 learns this from the zone's own check files (section 1): the zone has no zone check when
-    they declare none at level `zone`.
+- **A zone with no zone check:** G4 records `no zone tests` and passes only when the zone has no check id at level
+  `zone` and holds no test file (below). A zone with no zone check id that holds a test file fails G4: its tests
+  would otherwise pass under no check. Bob, 2026-12-07, through creator #25410 (2): a zone test that selects no
+  checks for a zone that has tests "must fail. Only a zone with no tests at all may pass with none." (On 12-07 moot's
+  AriaMcpKit passed G4 with `no zone tests` while it held Swift and Rust integration tests, Orc-Moot's evidence for
+  creator #23707.) The failure names the zone and its first test file in path order, and says the zone needs a zone
+  check for its tests. In both cases G4 does not call `ccjin run`.
+  - **Holds a test file:** in the tree G4 tests (the ZWT at the zone's tip, or a set member's merge), one of the
+    zone's own files is a test file by `share/codeteam_test_file.py`'s `is_test_file`, with the team's `test_globs`.
+    A folder zone's own files are those under its folder, less the folders of the zones nested in it, as its own
+    checks are read (section 1). An owns zone's own files are those its owns entries match. The test is by path
+    only, so a test written inside a source file, such as a Rust `#[cfg(test)]` module in place, is not seen.
+  - For a folder zone, G4 learns that it has no zone check from the zone's own check files (section 1): the zone has
+    no zone check when they declare none at level `zone`.
   - A check file with an error does not mean "no zone check", nor does a problem ccjin reports for one. G4 fails.
   - For an owns zone, G4 learns it from the lane's `zone` ids: the zone has no zone check when the lane lists none.
+    For the orc zone, those are `orchestrator_jin_checks.zone` (section 1, "An owns zone's check lists").
   - G4 makes no `ccjin status` call to learn either. Only exit 0 passes G4. When `ccjin` cannot start, or
     `ccjin run <ids>` exits other than 0 or 1, G4 fails as well, and never records `no zone tests` from it.
 - **Exit 4 is not a pass:** `ccjin` exit 4 means a selected check ran to its end and ran no test (SPEC-tensile :307,
