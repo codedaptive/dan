@@ -17,7 +17,7 @@ REFUSED = "refused by plan-check at G1; sent back to the lead"
 
 def plan_check(t: Team, wo: str) -> int:
     """`codeteam plan-check`: compare the files request wo's folder changed (on jj history, its own commits' files, from
-    own_files, which reads shared's rule; on Mortar history, `[land] history = "mr"`, since its merge base with
+    own_files, which reads shared's rule; on ccwuji history, `[land] history = "ccwuji"`, since its merge base with
     zone/<zone>, committed, uncommitted and untracked, by git) with preflight-lookup's plan for it, print one line per
     finding (receipts under validation/jin/ are not findings when [land] root_files lists jin.toml) and file
     each new one in land/findings/<wo>.json as refused.
@@ -28,17 +28,17 @@ def plan_check(t: Team, wo: str) -> int:
         print(f"plan-check: {t.product} is not on [land] v55; nothing checked", file=host.sys.stderr)
         return 2
     try:
-        mr = host.history_mr(t)
+        ccwuji = host.history_ccwuji(t)
     except ValueError as error:
         print(f"plan-check: {error}", file=host.sys.stderr)
         return 2
     path = host.Path(t.root, "land", "wo", f"{wo}.json")
-    record = _record(path, mr)
+    record = _record(path, ccwuji)
     if record is None:
         print(f"plan-check: no request folder record for {wo} at {path}", file=host.sys.stderr)
         return 2
     tree = record["tree"]
-    changed = _git_diff(tree, record["zone"]) if mr else host.own_files(tree, record)
+    changed = _git_diff(tree, record["zone"]) if ccwuji else host.own_files(tree, record)
     if changed is None:
         return 2
     rows = host.plan_findings(changed, _plan(tree), tree, (t.m.get("land") or {}).get("root_files") or [])
@@ -53,16 +53,16 @@ def plan_check(t: Team, wo: str) -> int:
     return 0
 
 
-def _record(path: Path, mr: bool) -> dict | None:
+def _record(path: Path, ccwuji: bool) -> dict | None:
     """The request folder record at path, or None when it is missing, not JSON, not an object, or lacks a str tree
-    and, on Mortar history (mr), a str zone, else a str bookmark. On jj history shared checks the rest of the record
-    (the bookmark's form, merge_parents, a joined record's boundary) and the tree's .jj, through own_files; on Mortar
+    and, on ccwuji history (ccwuji), a str zone, else a str bookmark. On jj history shared checks the rest of the record
+    (the bookmark's form, merge_parents, a joined record's boundary) and the tree's .jj, through own_files; on ccwuji
     history none of them is read."""
     try:
         record = host.json.loads(path.read_text())
     except (OSError, ValueError):
         return None
-    if not isinstance(record, dict) or not all(isinstance(record.get(k), str) for k in ("tree", "zone" if mr else "bookmark")):
+    if not isinstance(record, dict) or not all(isinstance(record.get(k), str) for k in ("tree", "zone" if ccwuji else "bookmark")):
         return None
     return record
 

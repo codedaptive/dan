@@ -10,7 +10,7 @@ import subprocess
 
 host: object  # set by bin/codeteam-check-team before this file runs: its globals, read at call time
 
-TOOLS = (("ts", "tessera"), ("cctao", "tao"), ("mr", "mortar"), ("ccjin", "jin"))
+TOOLS = (("ts", "tessera"), ("cctao", "tao"), ("ccwuji", "mortar"), ("ccjin", "jin"))
 VERSION = re.compile(r"\d+\.\d+\.\d+")
 RELEASE_TAG = re.compile(r"^v?(\d+)\.(\d+)\.(\d+)$")
 

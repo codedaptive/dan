@@ -48,9 +48,11 @@ def test_cmd_launch_resumes_only_from_zone_folder(runtime_codeteam, v55_zone_tea
     script = path.read_text()
     lines = capsys.readouterr().out.splitlines()
     assert script.splitlines()[1].startswith(f"cd '{zone}' ||")
-    # open_terminal starts `open` without waiting for it, so its line in the log may come a moment later.
+    # open_terminal starts `open` without waiting for it, and the stub's `>>` creates the log before its echo writes
+    # the line, so wait until the log holds a complete line (ends with a newline), not only until it exists.
     deadline = time.monotonic() + 30
-    while not v55_zone_team.programs.exists() and time.monotonic() < deadline:
+    while not (v55_zone_team.programs.exists() and v55_zone_team.programs.read_text().endswith("\n")) \
+            and time.monotonic() < deadline:
         time.sleep(0.05)
     assert v55_zone_team.programs.read_text().splitlines() == [f"open -a Terminal {path}"]
     if resumes:

@@ -72,4 +72,5 @@ def common_values(t):
         "join_rerun": "run G1 again",
         "lead_ccjin": "",
         **host.land_role_values(t),
+        **host.history_words(t),
     }

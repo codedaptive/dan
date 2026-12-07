@@ -6,18 +6,26 @@ import pytest
 
 @pytest.fixture
 def team():
-    return SimpleNamespace(base="main", integration="integration", manifest=Path("/fixture/team.toml"),
-                           orc_name=lambda: "Orc-Example", designers=lambda: ["Designer"])
+    return SimpleNamespace(base="main", integration="integration", root=Path("/fixture/team"), manifest=Path("/fixture/team.toml"),
+                           orc_name=lambda: "Orc-Example", designers=lambda: ["Designer"],
+                           m={"land": {"v55": True}})
 
 
 @pytest.fixture
-def module(load_session_module):
-    return load_session_module("landing_promotion_v55", SimpleNamespace(
-        landing=lambda t: True, land_v55=lambda t: True, landing_branch=lambda t: "landed-x"))
+def module(load_session_module, runtime_codeteam):
+    return load_session_module("landing_promotion_v55", runtime_codeteam)
 
 
-def test_landing_promotion_v55_full_text(module, team):
-    assert module.landing_promotion_v55(team) == (
+@pytest.mark.parametrize("history", [pytest.param(None, id="jj"), pytest.param("ccwuji", id="ccwuji")])
+def test_landing_promotion_v55_full_text(module, team, history):
+    if history:
+        team.m["land"]["history"] = history
+    text = module.landing_promotion_v55(team)
+    if history:
+        assert 'ccwuji save "<sentence>"' in text
+        assert "jj commit" not in text
+        return
+    assert text == (
         "`main` moves only when the landing script publishes an approved squash; a publish is the last step. "
         "`codeteam-land /fixture/team.toml validate-run` tests the tip of `main` afterwards, and a failure opens a fix work order for the "
         "zone of the squash that broke it (fix forward).\n\n"

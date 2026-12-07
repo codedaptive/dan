@@ -5,7 +5,8 @@ import pytest
 MANIFEST_HISTORY_CASES = [
     ("absent", "", False),
     ("jj", 'history = "jj"\n', False),
-    ("mr", 'history = "mr"\n', False),
+    ("mr", 'history = "mr"\n', True),
+    ("ccwuji", 'history = "ccwuji"\n', False),
     ("git", 'history = "git"\n', True),
     ("number", "history = 3\n", True),
     ("land-string", None, True),

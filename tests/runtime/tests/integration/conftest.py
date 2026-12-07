@@ -62,7 +62,7 @@ def tool_environment(tmp_path_factory):
         (tools / "git").symlink_to(git)
         versions = {
             "cctao": "cctao 0.3.0 (unknown)",
-            "mr": "mortar 0.2.0 unknown",
+            "ccwuji": "ccwuji 0.2.0 9e9496af9d49",
             "ts": "0.1.0 (df520cedd765)",
         }
         if name == "no-version":

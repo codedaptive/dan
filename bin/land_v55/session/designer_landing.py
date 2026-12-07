@@ -17,7 +17,7 @@ def designer_landing(t) -> str:
                 "If you change an input of a generated file, cut with no `--paths` instead; that whole-tree folder "
                 "already holds every generated file, so run its generator there before you commit. "
                 "Edit and commit in that folder "
-                f"(`jj commit`), then `{L} join <name>`. The orc zone's `zit`, `squash` and the message to Kong are "
+                f"({host.history_words(t)['verb_save']}), then `{L} join <name>`. The orc zone's `zit`, `squash` and the message to Kong are "
                 f"{t.orc_name()}'s. Nobody commits on `{t.base}` or `{t.integration}` directly; the guard refuses it.\n")
     return (f"\n\n## Committing (spec v5)\n\nYour documents land like any change: `{L} wo-cut orc <name>`, "
             f"edit and commit in that tree, `{L} land <name>`. Nobody commits on "

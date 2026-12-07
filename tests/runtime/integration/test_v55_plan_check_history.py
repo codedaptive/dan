@@ -4,12 +4,12 @@ import pytest
 @pytest.mark.parametrize(
     "history,committed_planned,untracked_planned,expected_exit,expected_unplanned",
     [
-        ("mr", [], [], 1, {"committed.txt", "working.txt", "new.txt"}),
+        ("ccwuji", [], [], 1, {"committed.txt", "working.txt", "new.txt"}),
         ("jj", [], [], 1, {"committed.txt", "working.txt", "new.txt"}),
-        ("mr", ["café.txt"], ["naïve.txt"], 1, {"committed.txt", "working.txt", "new.txt"}),
+        ("ccwuji", ["café.txt"], ["naïve.txt"], 1, {"committed.txt", "working.txt", "new.txt"}),
         ("git", [], [], 2, None),
     ],
-    ids=["mr", "jj", "mr-non-ascii", "invalid-history"],
+    ids=["ccwuji", "jj", "ccwuji-non-ascii", "invalid-history"],
 )
 def test_plan_check_history(plan_check_sandbox, history, committed_planned, untracked_planned, expected_exit,
                             expected_unplanned):

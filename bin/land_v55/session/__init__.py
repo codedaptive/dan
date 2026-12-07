@@ -23,7 +23,7 @@ bin/codeteam's own globals.
 
 Host rule, as in land_v55/__init__.py: every FILES file annotates a module global `host`, and its code writes each name
 of bin/codeteam's namespace (functions, classes, constants, imported modules) as `host.<name>`, a call to a function
-of its own file included (landing_promotion_v55, preflight_lookup, unowned_packages, plan_record_path,
+of its own file included (preflight_lookup, unowned_packages, plan_record_path,
 plan_findings, retire_todo_step, runs_ccjin and ccjin_values read none; record_plan imports its own json and sys);
 annotations are never evaluated (from __future__ import annotations) and keep bare names. A
 global that a function assigns is written as `host.<name> = ...`, which writes the namespace. bind sets each file's
@@ -55,7 +55,7 @@ FILES = ("output/say_line", "output/warn", "git/_git_env", "git/git", "git/out",
          "worktrees/link_team_skills", "worktrees/ours", "worktrees/foreign_claude", "worktrees/provision_refusal",
          "worktrees/provision_claude", "worktrees/relink_claude", "worktrees/make_session_folders",
          "worktrees/seed_claude_home", "roles/coord_name", "roles/render", "roles/process_owner",
-         "roles/common_values",
+         "roles/history_words", "roles/common_values",
          "roles/_constants", "roles/deciders", "roles/ready_recipients", "roles/tier_recipient",
          "roles/base_recipients", "roles/branch_rows", "roles/landing", "roles/landing_branch",
          "roles/lab_lands", "roles/land_role_values", "roles/land_orc_bullets", "roles/landing_promotion",
@@ -98,7 +98,7 @@ FILES = ("output/say_line", "output/warn", "git/_git_env", "git/git", "git/out",
          "runtime/swap_out", "runtime/_lead_paths", "runtime/cmd_patrol", "runtime/cmd_tick",
          "api_resume/_constants", "api_resume/api_error_stall", "api_resume/resume_api_stalled",
          "api_resume/cmd_wake", "api_resume/cmd_compact_now", "api_resume/cmd_branch_audit",
-         "api_resume/kept_branches", "api_resume/land_v55", "api_resume/review_mode", "api_resume/history_mr",
+         "api_resume/kept_branches", "api_resume/land_v55", "api_resume/review_mode", "api_resume/history_ccwuji",
          "session_path_head", "session_env",
          "ensure_jj_config", "land_template", "landing_note", "landing_promotion_v55", "designer_landing",
          "v55_mirror", "branch_refs", "local_leftovers", "patrol_preamble", "remote_backup_warning",
