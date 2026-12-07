@@ -1,6 +1,5 @@
 import os
 import re
-import time
 
 import pytest
 
@@ -16,12 +15,9 @@ def test_slot_xcodebuild_silence(fake_xcodebuild, run_slot, scheme, output):
     assert re.search(r"printed nothing for \d+\.\d min \(hung: ", failed[0])
     assert f"last output: {output}" in failed[0]
     pid = int((fake_xcodebuild / "pid").read_text())
-    # the slot kills a silent tool within its silence limit plus its kill grace (about 10 s)
-    deadline = time.monotonic() + 30
-    while time.monotonic() < deadline:
-        try:
-            os.kill(pid, 0)
-        except ProcessLookupError:
-            return
-        time.sleep(0.05)
-    pytest.fail(f"fake xcodebuild pid {pid} still alive 30 s after the slot returned")
+    # the slot TERMs a silent tool and waits for it (up to its kill grace) before it returns 124, so a tool that obeys TERM is already gone
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return
+    pytest.fail(f"fake xcodebuild pid {pid} still alive after the slot returned")

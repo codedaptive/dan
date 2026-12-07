@@ -43,10 +43,10 @@
     "level": "zone"
   },
   "code": {
-    "after": "aa1a33c49545778aad252e4b98476244d2bc661146c6ed3ee2cb1efb3d0b9018",
-    "before": "aa1a33c49545778aad252e4b98476244d2bc661146c6ed3ee2cb1efb3d0b9018",
+    "after": "5eaa96f5270da50b35a4a797ce56dc75ba77442ec6a217b077826f1c025e9bbf",
+    "before": "5eaa96f5270da50b35a4a797ce56dc75ba77442ec6a217b077826f1c025e9bbf",
     "clean": false,
-    "commit": "d33d3dd19d378de43d3b7ec470b8937d10bae7ef",
+    "commit": "404a466337d59bd2d1dddd5ec728d797de5f46ed",
     "cover": "declared",
     "files": {
       "bin/buildq/__init__.py": "c3bbf24b7cef13e35a9386c2d99bafedeba2bfe7bf3f647de17c12083adb0cb4",
@@ -99,7 +99,7 @@
       "bin/buildq/runner/tests/conftest.py": "68b4eadb88126c0fd7458f74de6b284bfe63c685747adafdb2c607f504affd67",
       "bin/buildq/runner/tests/integration/conftest.py": "d016aee34db8fe8789d3d3ea5f1fccba0a2d4a72640c98e6a11a686c00c42a01",
       "bin/buildq/runner/tests/integration/test_buildq_hold_log_freed.py": "ab531606d0b88db6b693743cbdebd3b214a38b0c6937a057d8883f0893e5a5e8",
-      "bin/buildq/runner/tests/integration/test_buildq_lock_wait_beat.py": "cba9bd7bfe7b08a58c5bdd76289337a1a8e399f5ad986b095971b18702ff1c03",
+      "bin/buildq/runner/tests/integration/test_buildq_lock_wait_beat.py": "7c68c189c1b582ecad3d52c6d743ae9cfd9bc5cfdce3813e525a7c3051d3e27c",
       "bin/buildq/runner/tests/integration/test_runner_lane_repo_ports.py": "e7a209f43e8229becd90be948206fd272fc15a4f79d7d887d0d0ee245641ef3c",
       "bin/buildq/runner/tests/test_buildq_dead_job.py": "9750b5cfbb691fab374bc935a37143b6c9a34fd9cabf852193fc8b219317f046",
       "bin/buildq/runner/tests/test_buildq_dead_job_settle.py": "2a08042eebc6647d97abeaeab9ece1747921ba7034f08aa8bd8a75bc0ac1a371",
@@ -134,7 +134,7 @@
       "bin/buildq/slot/tests/integration/test_record_exit_waits.py": "a65be50917d0b847d467cd5fa525258e2140e2888b4c016af332f34bf9dd8c40",
       "bin/buildq/slot/tests/integration/test_slot_incremental.py": "1ad13ba758f1807139c15e0c752decbe0e610413d32639348e33fe0586f75dcb",
       "bin/buildq/slot/tests/integration/test_slot_slow_git.py": "ba12e96f4d1eadafebc821079db7a4ba73f0bae1bfe1ca34d9bd29431b77649f",
-      "bin/buildq/slot/tests/integration/test_xcodebuild_silence.py": "dd34af4b5d0e9fb784c8531d7beb4a85fb0cfab4972653f7eb7dff3cfcc0673b",
+      "bin/buildq/slot/tests/integration/test_xcodebuild_silence.py": "b5840b44bbff7d701f5989b667ac11a9d4db88904346af27db9a94763e24cea5",
       "bin/buildq/slot/tests/test_record_exit.py": "6ad6535fa84055c22fd5f0166c6e3511b39e48e8313278cc49d3663fdb4c4370",
       "bin/buildq/slot/tests/test_request_folder.py": "844421d7363cdd9246a6593b5103ea79240ef4da7ceaef3a6ac6f339c855452f",
       "bin/buildq/slot/tests/test_silence_limit.py": "00e67b609c38c81560ae6a31a17319f3ee4995bf999c312ebc9823d9ec7caa22",
@@ -493,10 +493,10 @@
     "cpu": "measured",
     "wall": "measured"
   },
-  "id": "5c13ff0f1dc5adcc",
+  "id": "ea8299f1aae15807",
   "log": {
     "chars": 1604,
-    "hash": "b178f5e37b35ae9baaff41c86c78fe26447c3cfe1547c6585a34ec5abf876df3"
+    "hash": "38e4d246d64b0cbc79ce95091cf25761b65d172488d3ac38ecd59a8d1f977aca"
   },
   "machine": "33874ca7ef37",
   "outcome": {
@@ -506,7 +506,7 @@
   },
   "platform": "macos-arm64",
   "selection": "all",
-  "signature": "a56188f8d832d1919983199dea4ad2403481fa5ece62e8b29e51d2f17999c898",
+  "signature": "cb9ffdf2a407447be43a669f5808a38581a3052e6da699a3df3ed5ccfb5827e0",
   "tests": {
     "earlier_list": "2618bb8d7efb2109",
     "failed": 0,
@@ -518,10 +518,10 @@
   },
   "time": {
     "build_seconds": null,
-    "cpu_seconds": 2.31,
+    "cpu_seconds": 1.88,
     "load": null,
-    "started_ms": 1796638201140,
-    "wall_seconds": 31.700536375
+    "started_ms": 1796645089324,
+    "wall_seconds": 16.346906792
   },
   "tools": {
     "pytest": "9.1.1"

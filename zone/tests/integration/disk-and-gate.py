@@ -65,8 +65,23 @@ t("nothing is removed while there is room",
   wd.sweep_disk(teams, q, min_gb=150, land_min_gb=150, idle_s=1800, free=lambda: 500,
                 devlop=W / "none", agents=W / "none") == []
   and (idle / "target").is_dir())
-lines = wd.sweep_disk(teams, q, min_gb=150, land_min_gb=150, idle_s=1800, free=lambda: 20,
-                      devlop=W / "none", agents=W / "none")
+# the sweep empties the trash with a detached process it does not wait for; record every process it starts, so
+# the check below can wait for each one to end
+started, popen = [], subprocess.Popen
+
+
+class Spy(popen):
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        started.append(self)
+
+
+subprocess.Popen = Spy
+try:
+    lines = wd.sweep_disk(teams, q, min_gb=150, land_min_gb=150, idle_s=1800, free=lambda: 20,
+                          devlop=W / "none", agents=W / "none")
+finally:
+    subprocess.Popen = popen
 t("an idle tree's build output goes when the disk is low", not (idle / "target").exists(), lines)
 t("a tree touched within the idle time keeps it", (recent / "target").is_dir())
 t("a tree with a build queued or running keeps it", (busy / "target").is_dir())
@@ -74,14 +89,9 @@ t("a tree with an uncommitted edit inside the idle time keeps it (F-6)", (edited
 t("a tree whose warm build holds its lock keeps it (F-6)", (warm / "target").is_dir())
 t("a tree with no work order record is swept too", not (stray / "target").exists())
 t("the tree itself and its git stay", (idle / ".git").exists())
-def trash_empty():
-    return not any((root / ".trash").iterdir()) if (root / ".trash").exists() else True
-
-
-deadline = time.monotonic() + 30
-while not trash_empty() and time.monotonic() < deadline:
-    time.sleep(0.05)
-t("the trash is emptied in the background", trash_empty(),
+for proc in started:
+    proc.wait()
+t("the trash is emptied in the background", not any((root / ".trash").iterdir()),
   list((root / ".trash").iterdir()) if (root / ".trash").exists() else "")
 
 stages = W / "restart" / "stages"

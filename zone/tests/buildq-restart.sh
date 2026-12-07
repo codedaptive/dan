@@ -10,8 +10,10 @@
 # The checks are CHECKS below, numbered 1-5, 7, 8, 10-14 and 19-25; each label says the input and the outcome.
 # Time Machine is never touched: a stub tmutil (first on PATH) stands in for it.
 # Validation group only (R-29, R-33 item 1): every scenario starts a real bin/codeteam-buildq and waits on it; each
-# poll goes through buildq-lib's wait_until, which gives up after 300 s, and a plain wait on a process has no limit. Outside the validation group the file prints one skip
-# line per check and sets nothing up.
+# poll goes through buildq-lib's wait_until, which waits until its event with no time limit, and a plain wait on a
+# process waits for it to end; sc_r1's wait for J1's pid carries an exit arm (pid_or_exited: or the runner has
+# exited) and its checks read the outcome after. Outside the validation group the file prints one skip line per check
+# and sets nothing up.
 if [ "${CODETEAM_TEST_GROUP:-unit}" != validation ]; then
   for n in $(seq 1 5) 7 8 $(seq 10 14) $(seq 19 25); do
     echo "skip $n: validation group only (R-29); run with CODETEAM_TEST_GROUP=validation make zone-test-one DIR=zone/tests/buildq-restart.sh"
