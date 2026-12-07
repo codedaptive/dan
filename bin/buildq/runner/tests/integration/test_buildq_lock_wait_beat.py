@@ -8,6 +8,14 @@ import pytest
 from buildq.runner.lock_stall import LockStall
 
 
+def wait_for(cond, message):
+    deadline = time.monotonic() + 30
+    while not cond():
+        if time.monotonic() >= deadline:
+            pytest.fail(message)
+        time.sleep(0.05)
+
+
 def test_tick_beats_while_waiting_for_queue_lock(buildq, tmp_path, scratch_queue, slot_job):
     q = scratch_queue
     job = slot_job()
@@ -18,11 +26,9 @@ def test_tick_beats_while_waiting_for_queue_lock(buildq, tmp_path, scratch_queue
         tick = threading.Thread(target=runner.tick, daemon=True)
         tick.start()
         try:
-            while not beat.exists():
-                time.sleep(0.05)
+            wait_for(beat.exists, "no heartbeat file within 30 s")
             first = json.loads(beat.read_text())["beat"]
-            while json.loads(beat.read_text())["beat"] <= first:
-                time.sleep(0.05)
+            wait_for(lambda: json.loads(beat.read_text())["beat"] > first, "heartbeat did not advance within 30 s")
         finally:
             fcntl.flock(lock, fcntl.LOCK_UN)
             tick.join()

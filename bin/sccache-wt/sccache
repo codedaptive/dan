@@ -28,4 +28,7 @@ bin="${CODETEAM_SCCACHE_BIN:-/opt/homebrew/bin/sccache}"
 case "$bin" in
   "~/"*) bin="${HOME}/${bin#\~/}" ;;
 esac
+# The shared server keeps the open-file limit of the call that starts it; macOS gives launchd children a soft limit
+# of 256, and a busy server ran out ("Too many open files (os error 24)", tessera 12-07). Raise it first.
+ulimit -n 65536 2>/dev/null || ulimit -n 10240 2>/dev/null
 exec "$bin" "$@"

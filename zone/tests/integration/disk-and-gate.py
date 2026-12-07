@@ -74,8 +74,14 @@ t("a tree with an uncommitted edit inside the idle time keeps it (F-6)", (edited
 t("a tree whose warm build holds its lock keeps it (F-6)", (warm / "target").is_dir())
 t("a tree with no work order record is swept too", not (stray / "target").exists())
 t("the tree itself and its git stay", (idle / ".git").exists())
-time.sleep(1)
-t("the trash is emptied in the background", not any((root / ".trash").iterdir()) if (root / ".trash").exists() else True,
+def trash_empty():
+    return not any((root / ".trash").iterdir()) if (root / ".trash").exists() else True
+
+
+deadline = time.monotonic() + 30
+while not trash_empty() and time.monotonic() < deadline:
+    time.sleep(0.05)
+t("the trash is emptied in the background", trash_empty(),
   list((root / ".trash").iterdir()) if (root / ".trash").exists() else "")
 
 stages = W / "restart" / "stages"

@@ -16,17 +16,8 @@
 #     file is written, and the tool runs under the job's ticket.
 #  6. A gate-held run job keeps env while running (Q-18); once done its env is emptied (D560).
 # Cases 1-6 run only in the validation group (R-29, R-33 item 1): each waits on the real runner, and case 3 on case
-# 2's PASS record; a unit run prints six skips.
+# 2's PASS record; a unit run prints six skips before buildq-lib is sourced, so it makes no scratch folder.
 # Time Machine is never touched: a stub tmutil (first on PATH) records its argv and exits 0. Setup: buildq-lib.
-. "$(dirname "$0")/buildq-lib"
-zt="$here/bin/zone-tool"
-slot="$here/bin/codeteam-slot"
-runner="$here/bin/codeteam-buildq"
-repo="$tmp/repo"
-path="$tmp/stub:/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin"
-trap 'stop_all; rm -rf "$tmp"' EXIT
-write_pylib </dev/null
-
 L1="1 job wait --max loop: WAITING (4) while queued, then DONE (0) with the record and output"
 L2="2 the job survives its submitter being killed: DONE with the PASS record and output"
 L3="3 a repeat on unchanged code is answered at submit time with no job file"
@@ -39,6 +30,14 @@ if [ "${CODETEAM_TEST_GROUP:-unit}" != validation ]; then
   done
   exit 0
 fi
+. "$(dirname "$0")/buildq-lib"
+zt="$here/bin/zone-tool"
+slot="$here/bin/codeteam-slot"
+runner="$here/bin/codeteam-buildq"
+repo="$tmp/repo"
+path="$tmp/stub:/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin"
+trap 'stop_all; rm -rf "$tmp"' EXIT
+write_pylib </dev/null
 
 mkdir -p "$tmp/slots" "$tmp/run/queue" "$repo"
 printf 'budget = 1\n' > "$tmp/run/queue.toml"

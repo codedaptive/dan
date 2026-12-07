@@ -9,6 +9,16 @@
 # delays only the runners' ps calls for load-race reproduction. The EXIT trap prints a check summary on stderr.
 # The checks are CHECKS below, numbered 1-5, 7, 8, 10-14 and 19-25; each label says the input and the outcome.
 # Time Machine is never touched: a stub tmutil (first on PATH) stands in for it.
+# Validation group only (R-29, R-33 item 1): every scenario starts a real bin/codeteam-buildq and waits on it; each
+# poll goes through buildq-lib's wait_until, which gives up after 300 s, and a plain wait on a process has no limit. Outside the validation group the file prints one skip
+# line per check and sets nothing up.
+if [ "${CODETEAM_TEST_GROUP:-unit}" != validation ]; then
+  for n in $(seq 1 5) 7 8 $(seq 10 14) $(seq 19 25); do
+    echo "skip $n: validation group only (R-29); run with CODETEAM_TEST_GROUP=validation make zone-test-one DIR=zone/tests/buildq-restart.sh"
+  done
+  echo "buildq-restart: all 19 checks skipped: validation group only (R-29)" >&2
+  exit 0
+fi
 . "$(dirname "$0")/buildq-lib"
 suite=buildq-restart
 runner="$here/bin/codeteam-buildq"

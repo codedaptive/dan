@@ -13,8 +13,9 @@
 # scratch queue, and the Runner of checks 31 and 32 is built on its own scratch queue.
 # The checks are CHECKS below, numbered 1-11, 14-17, 19, 20, 22-32, 36-46, 48-50, 52-55 and 57-64; each label says the input and the outcome.
 # The stub tmutil records its argv in $tmp/tm.log; check 63 reads that log. No check reaches the real Time Machine.
-# Validation only (R-29, R-33 item 1): every scenario starts a real bin/codeteam-buildq and waits for it with no time
-# limit; sc_one's two background runners run until the scenario kills them. The other checks read those snapshots;
+# Validation only (R-29, R-33 item 1): every scenario starts a real bin/codeteam-buildq and waits for it; its polls go
+# through buildq-lib's wait_until, which gives up after 300 s, and a plain wait on a runner has no limit. sc_one's two
+# background runners run until the scenario kills them. The other checks read those snapshots;
 # checks 31 and 32 join the real Runner, Queue and History on scratch files.
 # Outside the validation group it prints one skip line per check.
 if [ "${CODETEAM_TEST_GROUP:-unit}" != validation ]; then
