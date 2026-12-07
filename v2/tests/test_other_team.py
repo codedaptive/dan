@@ -14,6 +14,8 @@ def teams(tmp_path):
     for name in ("tessera", "codeteam", "codeteam-jj", "moot"):
         (tmp_path / f"{name}.toml").write_text(f'product = "{name}"\n')
     (tmp_path / "ccjin.toml").write_text('product = "jin"\n')
+    # A malformed sibling must not stop the manifest scan.
+    (tmp_path / "aaa.toml").write_bytes(b"\xff\xfe")
     return {
         "tessera": SimpleNamespace(product="tessera", manifest=str(tmp_path / "tessera.toml")),
         "codeteam": SimpleNamespace(product="codeteam", manifest=str(tmp_path / "codeteam.toml")),
