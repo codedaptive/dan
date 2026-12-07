@@ -1,9 +1,11 @@
 """A landing holds its squash until its zone can safely move."""
+import contextlib
 import importlib
 import json
 import os
 from pathlib import Path
 import subprocess
+import threading
 from types import SimpleNamespace
 from unittest.mock import Mock
 
@@ -69,6 +71,106 @@ def sandbox(tmp_path, monkeypatch):
     monkeypatch.setattr(cl, "approved_commit", lambda team, zone, commit=None: None)
     monkeypatch.setattr(cl, "widen_zone_folder", Mock())
     return SimpleNamespace(repo=repo, zone=zone, config=config, team=team, git=git, jj=command)
+
+
+def test_move_sees_landing_started_after_snapshot(sandbox, monkeypatch):
+    box = sandbox
+    (box.zone / "b/file").write_text("zone work\n")
+    box.jj("describe", "-m", "zone work", cwd=box.zone)
+    box.jj("bookmark", "set", "zone/b", "-r", "@", cwd=box.zone)
+    made = jj.squash(box.repo, box.zone, "main", "zone/b", "zone squash", config=box.config)
+    box.jj("new", "main", "-m", "publish upstream")
+    (box.repo / "upstream").write_text("published\n")
+    box.jj("bookmark", "set", "main", "-r", "@")
+    box.jj("new", "main")
+    landing = box.team.dir / cl.LANDING_FILE
+    assert not landing.exists()
+    save = cl.save_moves_record
+
+    def save_after_landing(*args, **kwargs):
+        landing.write_text(json.dumps({"change_id": made.change_id, "commit": made.commit_id, "zone": "b"}))
+        return save(*args, **kwargs)
+
+    monkeypatch.setattr(cl, "save_moves_record", save_after_landing)
+    cl.move_zones_onto(box.team, "main", ["b"], box.config)
+    path = box.team.dir / cl.MOVES_FILE
+    assert (json.loads(path.read_text()) if path.exists() else {}) == {"b": "later"}
+    commits = box.jj("log", "--no-graph", "-r", f"change_id({made.change_id})", "-T", 'commit_id ++ "\\n"').splitlines()
+    assert commits == [made.commit_id]
+    ancestor = subprocess.run(["git", "merge-base", "--is-ancestor", "main", "zone/b"], cwd=box.repo, capture_output=True)
+    assert ancestor.returncode == 1
+
+
+def test_move_waits_for_g6_hold_before_merging(sandbox, monkeypatch):
+    box = sandbox
+    (box.zone / "b/file").write_text("zone work\n")
+    box.jj("describe", "-m", "zone work", cwd=box.zone)
+    box.jj("bookmark", "set", "zone/b", "-r", "@", cwd=box.zone)
+    made = jj.squash(box.repo, box.zone, "main", "zone/b", "zone squash", config=box.config)
+    box.jj("bookmark", "create", "integration", "-r", "main")
+    box.jj("new", "main", "-m", "publish upstream")
+    (box.repo / "upstream").write_text("published\n")
+    box.jj("bookmark", "set", "main", "-r", "@")
+    box.jj("new", "main")
+    box.team.integration = "integration"
+    monkeypatch.setattr(cl, "zone_squash", lambda *args: made.change_id)
+    monkeypatch.setattr(cl, "check_landing_approval", lambda *args: None)
+    monkeypatch.setattr(cl, "integration_folder", lambda *args: box.repo)
+    monkeypatch.setattr(cl, "integration_onto_base", lambda *args: None)
+    snapshot, proceed, reached = (threading.Event() for _ in range(3))
+    move_asks = threading.Event()
+    errors = []
+    save, file_lock, land = cl.save_moves_record, cl.file_lock, jj.land
+
+    def save_after_snapshot(*args, **kwargs):
+        if threading.current_thread() is move_thread and not snapshot.is_set():
+            snapshot.set()
+            assert proceed.wait(60)
+        return save(*args, **kwargs)
+
+    @contextlib.contextmanager
+    def observe_lock(path):
+        if threading.current_thread() is move_thread and path.name == "v55-hold-b.lock":
+            move_asks.set()
+            reached.set()
+        with file_lock(path):
+            yield
+
+    def move():
+        try:
+            cl.move_zones_onto(box.team, "main", ["b"], box.config)
+        except Exception as error:
+            errors.append(error)
+        finally:
+            reached.set()
+
+    def merge(*args, **kwargs):
+        proceed.set()
+        assert reached.wait(60)
+        return land(*args, **kwargs)
+
+    monkeypatch.setattr(cl, "save_moves_record", save_after_snapshot)
+    monkeypatch.setattr(cl, "file_lock", observe_lock)
+    monkeypatch.setattr(jj, "land", merge)
+    move_thread = threading.Thread(target=move)
+    move_thread.start()
+    try:
+        assert snapshot.wait(60)
+        assert not (box.team.dir / cl.LANDING_FILE).exists()
+        _, commit, result = cl.land_under_zit_lock(box.team, made.change_id, made.change_id, "b", box.config)
+    finally:
+        proceed.set()
+        move_thread.join(60)
+    assert not move_thread.is_alive()
+    assert not errors
+    assert result.landed and commit == made.commit_id
+    parents = box.jj("log", "--no-graph", "-r", "parents(integration)", "-T", 'commit_id ++ "\\n"').splitlines()
+    assert made.commit_id in parents
+    commits = box.jj("log", "--no-graph", "-r", f"change_id({made.change_id})", "-T", 'commit_id ++ "\\n"').splitlines()
+    assert commits == [made.commit_id]
+    path = box.team.dir / cl.MOVES_FILE
+    assert (json.loads(path.read_text()) if path.exists() else {}) == {"b": "later"}
+    assert move_asks.is_set()
 
 
 def test_landing_squash_stays_held_until_retry(sandbox):

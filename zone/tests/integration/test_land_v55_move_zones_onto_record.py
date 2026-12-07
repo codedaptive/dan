@@ -3,7 +3,7 @@ import importlib
 import json
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import Mock, call
+from unittest.mock import ANY, Mock, call
 
 import pytest
 
@@ -158,7 +158,7 @@ def test_folder_appears_after_snapshot_keeps_failure_without_note(setup, monkeyp
 
     assert json.loads(path.read_text()) == {"b": "failed: boom"}
     jj.move_zones.assert_called_once_with(team.repo, "main", {}, config=team.dir / "jj.toml", approved={},
-                                          published=None, closed={})
+                                          published=None, closed={}, try_lock=ANY)
     team.notify.assert_not_called()
     assert len(seen) == 1
 
@@ -174,7 +174,7 @@ def test_folder_vanishes_after_snapshot_move_result_decides_record(setup, monkey
 
     jj.move_zones.assert_called_once_with(team.repo, "main", {"zone/b": target},
                                           config=team.dir / "jj.toml", approved={"zone/b": "approved"},
-                                          published=None, closed={})
+                                          published=None, closed={}, try_lock=ANY)
     assert json.loads(path.read_text()) == {"b": "later"}
     assert len(seen) == 1
 

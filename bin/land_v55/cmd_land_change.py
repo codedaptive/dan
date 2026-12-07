@@ -30,7 +30,8 @@ def cmd_land_change(team, a):
     (zone_squash), which must still be the one named (a different one: exit 5); a match holds that commit, as a
     withdrawn change ID is retired and never returns (SPEC v5.5 §7 step 6), and
     the approval check at that commit runs once, at G6, and exactly that commit lands and is recorded; neither waits
-    for the zone's squash command. A comment-only publish's zone moves run after the
+    for the zone's squash command. Under the zone's landing-hold lock (land_under_zit_lock) the squash is written into
+    LANDING_FILE before its merge and its commit read again: moved since the check, it leaves the record, exit 5. A comment-only publish's zone moves run after the
     landing lock is released, before the command returns (moves_after_lock)."""
     host.require_v55("land-change", team)
     every = getattr(a, "all", False)

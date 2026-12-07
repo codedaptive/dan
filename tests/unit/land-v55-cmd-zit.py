@@ -12,18 +12,25 @@ setup = importlib.import_module("land-v55-setup")
 cl = setup.load_entry("cl_v55_cmd_zit")
 
 
-@pytest.mark.parametrize("owns, own_files, tip_files, added, narrow_calls", [
+MANY = tuple(f"long/path-{i:04d}" for i in range(1001))
+
+
+@pytest.mark.parametrize("owns, own_files, tip_files, added, narrow_calls, fail_batch", [
     # The glob's match and the zone's own changed files, widened once each, glob matches first.
     (["tests/x/integration/test_*"], ["tests/x/integration/test_a.py", "tests/y/test_c.py"],
      ["tests/x/integration/test_a.py", "tests/y/test_c.py"], ("tests/x/integration/test_a.py",),
      [call.jj(["sparse", "set", "--remove", "tests/x/integration/test_a.py"],
-              Path("zone-folder"), Path("config"), None)]),
+              Path("zone-folder"), Path("config"), None)], None),
     # No glob: the zone's own changed files alone.
     (["tests/x/integration"], ["tests/y/test_c.py"], ["tests/y/test_c.py"], ("tests/y/test_c.py",),
-     [call.jj(["sparse", "set", "--remove", "tests/y/test_c.py"], Path("zone-folder"), Path("config"), None)]),
-])
+     [call.jj(["sparse", "set", "--remove", "tests/y/test_c.py"], Path("zone-folder"), Path("config"), None)], None),
+    # 1,001 added paths narrow in batches of 200; the second batch fails, so its JjError ends the narrow there.
+    ([], list(MANY), list(MANY), MANY,
+     [call.jj(["sparse", "set", *(arg for path in MANY[start:start + 200] for arg in ("--remove", path))],
+              Path("zone-folder"), Path("config"), None) for start in (0, 200)], 2),
+], ids=["glob", "own", "second-batch-fails"])
 def test_zit_widens_zone_folder_under_lock_before_put(monkeypatch, capsys, owns, own_files, tip_files, added,
-                                                      narrow_calls):
+                                                      narrow_calls, fail_batch):
     team = SimpleNamespace(repo=Path("repo"), zones={"z": owns}, c=lambda key, default: default)
     folder = Path("zone-folder")
     cfg = Path("config")
@@ -40,6 +47,8 @@ def test_zit_widens_zone_folder_under_lock_before_put(monkeypatch, capsys, owns,
     file_list = Mock(return_value=listed)
     own = Mock(return_value=own_files)
     jj_command = Mock()
+    if fail_batch:
+        jj_command.side_effect = [None, cl.codeteam_jj.JjError("batch failed")]
     events.attach_mock(widen, "widen")
     events.attach_mock(put, "put")
     events.attach_mock(run, "run")
@@ -61,6 +70,13 @@ def test_zit_widens_zone_folder_under_lock_before_put(monkeypatch, capsys, owns,
     monkeypatch.setattr(cl.codeteam_jj, "_jj", jj_command)
     monkeypatch.setattr(cl.codeteam_jj, "file_list", file_list, raising=False)
 
+    if fail_batch:
+        with pytest.raises(SystemExit) as error:
+            cl.cmd_zit(team, SimpleNamespace(zone="z"))
+        assert error.value.code == 1
+        assert capsys.readouterr() == ("", "zit z: batch failed\n")
+        assert events.jj.mock_calls == [call(*item.args, **item.kwargs) for item in narrow_calls]
+        return
     cl.cmd_zit(team, SimpleNamespace(zone="z"))
 
     assert capsys.readouterr() == ("zit z: PASS\n", "")

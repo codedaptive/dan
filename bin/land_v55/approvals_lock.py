@@ -11,8 +11,10 @@ def approvals_lock(team: Team) -> Iterator[None]:
     zone moved. G8 (publish_landing, publish_batch) holds it from its second review read through the move of base (jj,
     or the push under mr), so an approval dropped during that window waits for the move; send-back holds it across its
     git read of base and its record write, squash-withdraw across its git read of base and its withdrawal record's
-    write (and again to remove that record when the withdraw fails after that write with the squash still out), and
-    sent-back-drop across its record's read and write. The flock is not re-entrant: nothing run inside it takes it
-    again, and the landing lock is never taken inside it (the order is landing, then approvals)."""
+    write (and again to remove that record when the withdraw fails after that write with the squash still out),
+    sent-back-drop across its record's read and write, and G6's check_landing_approval across the re-read and save of
+    a kept approval, before the squash's landing-hold lock is taken. The flock is not re-entrant: nothing run inside it
+    takes it again, and the landing lock is never taken inside it (the order is landing, then approvals; the
+    landing-hold lock is never held around it)."""
     with host.file_lock(team.dir / "approvals.lock"):
         yield

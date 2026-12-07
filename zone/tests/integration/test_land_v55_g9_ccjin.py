@@ -2,6 +2,7 @@
 import importlib
 import json
 import os
+import shutil
 from pathlib import Path
 from unittest.mock import patch
 
@@ -77,7 +78,15 @@ def test_validate_run_ccjin(sandbox, case, integration_exit, validation_exit):
 
 def test_real_ccjin_pushup_and_validation(sandbox):
     box = sandbox
-    binary = Path.home() / ".local/bin/ccjin"
+    # ~/.local/bin/ccjin is a temporary queue script (until ccjin #5336): each call waits until one of its ten slots is
+    # free, and the run holding this test already holds one of them. It also finds its binary under $HOME, which this
+    # test moves. So pick the real binary (else the ccjin on PATH) before HOME and PATH change, and link it first on
+    # PATH, so every inner ccjin skips the queue. The ccjin-real branch goes when the queue goes.
+    real = Path.home() / ".local/bin/ccjin-real"
+    binary = real if real.exists() else Path(shutil.which("ccjin"))
+    tool_dir = box.root / "ccjin-bin"
+    tool_dir.mkdir()
+    (tool_dir / "ccjin").symlink_to(binary)
     assert box.run([binary, "--version"]).stdout.split()[0] == "ccjin"
     (box.repo / "jin.toml").write_text("# team root\n")
     (box.repo / ".gitattributes").write_text("validation/jin/** -diff\n")
@@ -96,7 +105,7 @@ def test_real_ccjin_pushup_and_validation(sandbox):
         .replace('path = "app"\nowns = ["app"]', 'path = "app"\nowns = ["app"]\ntest = "true"')
         .replace('deps = ["lib"]\n[[lanes]]\nname = "lib"\npath = "lib"\n', '')
         + f'\n[env]\nZONE_CHECK_CMD = "true"\n\n[land.validate]\nlocal = true\npath = {json.dumps(str(box.root / "validate"))}\nsuite = "true"\ntoolchain = ["true"]\n')
-    box.env["PATH"] = f'{binary.parent}{os.pathsep}{box.env["PATH"]}'
+    box.env["PATH"] = f'{tool_dir}{os.pathsep}{box.env["PATH"]}'
     home = box.root / "home"
     home.mkdir()
     box.env["HOME"] = str(home)

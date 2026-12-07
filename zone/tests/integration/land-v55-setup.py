@@ -7,7 +7,8 @@ manifest and a request cut by wo-cut; waits_for and FORTY_FINDINGS, G7 steps; g7
 stored; dependent_crates_team, a committed repo of crates base and user (user depending on base), its environment
 with a fake codegraph naming base's test, and its v55 manifest; partner_repo, a real Git landing set with partner
 merge shapes and their commit IDs; failing_zit_team, a v55 team whose ZIT passes until a fail-zit file exists;
-and disk_free_helper, a share/codeteam_disk_free.py whose disk_free_gib gives one free-space value for /clone.
+covers_team, a v55 team whose zone check covers given paths, with a fake ccjin; and disk_free_helper, a
+share/codeteam_disk_free.py whose disk_free_gib gives one free-space value for /clone.
 
 A test file gets it with `setup = importlib.import_module("land-v55-setup")`: this folder is first on sys.path both as
 `python3 FILE` and under pytest's prepend import mode. The runners also run this file as a script, so importing it
@@ -17,7 +18,8 @@ land-v54.py, land-v55-refused-publish.py, land-v55-send-back.py and land-v55-zit
 import this module under that name for load_entry. It runs past 150 lines because the G7 helpers, which only
 test_land_v55_g7_run.py uses, dependent_crates_team, which only test_land_v55_g7_dependent_compile.py uses,
 partner_repo and its merge-shape helpers, which only test_land_guard_walls.py uses,
-failing_zit_team, which only test_land_v55_folder_join_removes.py uses, and disk_free_helper, which only
+failing_zit_team, which only test_land_v55_folder_join_removes.py uses, covers_team, which only
+land-v55-zit-covers.py and land-v55-narrow-arg-limit.py use, and disk_free_helper, which only
 land-v55-disk-check.py uses, are kept with the folder's shared land setup rather than in files of their own.
 """
 from contextlib import contextmanager
@@ -207,6 +209,67 @@ def v55_team(root: Path, cl, *, land_extra: str = "", lane_extra: str = ""):
                             f'[land]\nv55 = true\nseed_index = false\n{land_extra}'
                             f'[[lanes]]\nname = "app"\npath = "app"\nowns = ["app"]\n{lane_extra}')
         yield cl.Team(manifest)
+
+
+def covers_team(cl, team, tmp_path, monkeypatch, ccjin, covers, expected, run_fails=False, path_lane=False):
+    """team re-read as a cl.Team of one lane app (or, with path_lane, one at path pkg owning pkg), seeded files
+    committed on integration and landing, jin.toml's zone check app-zone covering covers, and a fake ccjin first on
+    PATH whose status gives those covers and whose run writes each path of expected and whether it is a file to
+    seen.json, exiting 2 when one marked True is missing, else 2 with run_fails, else 0: (team, seen.json)."""
+    roots = '["jin.toml"]' if ccjin else '[]'
+    lane = ('path = "pkg"\nowns = ["pkg"]\n' if path_lane else
+            'path = "."\nowns = ["app"]\njin_checks = { zone = ["app-zone"] }\n')
+    team.manifest.write_text(
+        f'repo = {json.dumps(str(team.repo))}\nworktree_root = {json.dumps(str(team.root))}\n'
+        f'[land]\nv55 = true\nseed_index = false\nroot_files = {roots}\n'
+        '[env]\nCODETEAM_KINDS_BY_NAME = "1"\n'
+        f'[[lanes]]\nname = "app"\n{lane}'
+    )
+    team = cl.Team(team.manifest)
+    (team.repo / "jin.toml").write_text(
+        '[[check]]\nid = "app-zone"\nkind = "command"\nlevel = "zone"\n'
+        f'run = ["true"]\ncovers = {json.dumps(covers)}\n'
+    )
+    for name in ("lib/x.py", "zone/zone.mk", "zone/zone_tool/run.py", "zone/other.txt",
+                 ".gitignore", "LICENSE", "pkg/src/a.py", "pkg/jin.toml", "pkg/a.txt"):
+        path = team.repo / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("# seed\n")
+    (team.repo / "pkg/jin.toml").write_text('[[check]]\nid = "pkg-zone"\nlevel = "zone"\nrun = ["true"]\n')
+    seen = tmp_path / "seen.json"
+    test = team.repo / "app/tests/integration/test_probe.py"
+    test.parent.mkdir(parents=True)
+    test.write_text('from pathlib import Path\nimport json\ndef test_probe():\n'
+                    '    name = "lib/x." + "py"\n'
+                    f'    Path({str(seen)!r}).write_text(json.dumps({{name: Path(name).is_file()}}))\n')
+    git_out(team.repo, "add", ".")
+    git_out(team.repo, "commit", "-qm", "seed covered files")
+    git_out(team.repo, "branch", "-f", "integration", "HEAD")
+    git_out(team.repo, "branch", "-f", "landing", "HEAD")
+    fake_dir = tmp_path / "fake-bin"
+    fake_dir.mkdir()
+    fake = fake_dir / "ccjin"
+    fake.write_text(f'''#!/usr/bin/env python3
+import json, pathlib, sys
+args = sys.argv[1:]
+with pathlib.Path({str(tmp_path / "argv.jsonl")!r}).open("a") as log:
+    log.write(json.dumps(args) + "\\n")
+if args[0] == "status":
+    print(json.dumps({{"checks": [{{"id": "app-zone", "level": "zone", "covers": {covers!r}}}], "problems": []}}))
+    sys.exit(0)
+if args[0] == "run":
+    seen = {{p: pathlib.Path(p).is_file() for p in {list(expected)!r}}}
+    pathlib.Path({str(seen)!r}).write_text(json.dumps(seen))
+    for path in {[p for p, present in expected.items() if present]!r}:
+        if not seen[path]:
+            print(f"ccjin: check app-zone covers {{path}}, which this folder left out")
+            sys.exit(2)
+    sys.exit({2 if run_fails else 0})
+sys.exit(2)
+''')
+    fake.chmod(0o755)
+    monkeypatch.setenv("PATH", f'{fake_dir}{os.pathsep}{os.environ["PATH"]}')
+    return team, seen
 
 
 def promote_repo(cl, root, divergent, fresh=False):

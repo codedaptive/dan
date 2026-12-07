@@ -1,3 +1,4 @@
+from contextlib import contextmanager
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock
@@ -23,15 +24,53 @@ def state(monkeypatch):
     return team, jj
 
 
-def test_kept_fix_approval_is_saved_by_helper(state):
-    team, jj = state
+@pytest.mark.parametrize("dropped", [False, True], ids=["kept", "dropped"])
+def test_kept_approval_is_rechecked_under_lock(state, monkeypatch, dropped):
+    team, _ = state
+    held = False
+    reads = []
+    record = {"commit_id": "A", "reviewed": "R", "fix": "fix\n"}
+
+    @contextmanager
+    def approvals_lock(lock_team):
+        nonlocal held
+        assert lock_team is team
+        held = True
+        try:
+            yield
+        finally:
+            held = False
+
+    def read_approval(*args):
+        assert args == (team, "app", "C")
+        reads.append(held)
+        return None if dropped and len(reads) > 1 else record
+
+    def save_approval(*args):
+        assert held
+
+    monkeypatch.setattr(cl, "approvals_lock", approvals_lock)
+    cl.approval_record.side_effect = read_approval
     cl.kept_approval.return_value = ("re-record-fix", "R")
-    cl.check_landing_approval(team, "short", "id", "app", "C", Path("cfg"))
-    cl.approval_record.assert_called_once_with(team, "app", "C")
+    if not dropped:
+        cl.save_kept_approval.side_effect = save_approval
+
+    exit_code = None
+    try:
+        cl.check_landing_approval(team, "short", "id", "app", "C", Path("cfg"))
+    except SystemExit as exc:
+        exit_code = exc.code
+
+    if dropped:
+        cl.save_kept_approval.assert_not_called()
+        assert exit_code == 3
+    else:
+        assert exit_code is None
+        cl.save_kept_approval.assert_called_once_with(team, "app", "id", "C", ("re-record-fix", "R"), "A")
+        cl.die.assert_not_called()
+    assert reads == [False, True]
     cl.kept_approval.assert_called_once_with(team, "app", "A", "C", Path("cfg"))
-    cl.save_kept_approval.assert_called_once_with(team, "app", "id", "C", ("re-record-fix", "R"), "A")
     cl.save_approval.assert_not_called()
-    cl.die.assert_not_called()
 
 
 @pytest.mark.parametrize("current", ["A", "C"], ids=["approval-is-current", "approval-moved"])
