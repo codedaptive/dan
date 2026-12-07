@@ -119,7 +119,8 @@ agents that run this checkout's build queue on the queue's folder, not a fixed l
                                              (exit 3: publish refused); a comment-only squash
                                              needs no verdict
   codeteam-land MANIFEST g7-run                  [land] v55: run the waiting landing's G7 steps side by side
-                                             through the build queue (exit 3: a step failed)
+                                             (one after another on a ccjin team) through the build
+                                             queue (exit 3: a step failed)
   codeteam-land MANIFEST wo-pull WO [--landing]  merge integration (or landing, with --landing) into the work
                                              order tree (exit 2: conflict)
   codeteam-land MANIFEST land WO [--with WO2 ...] [--feature F] [--fixes ID ...]   check against integration, then

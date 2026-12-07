@@ -1,4 +1,5 @@
-"""cmd_g7_run: G7's steps of the waiting landing, run side by side in the integration folder."""
+"""cmd_g7_run: G7's steps of the waiting landing, run in the integration folder (side by side, one after another
+on a ccjin team)."""
 from __future__ import annotations
 
 host: object  # bin/codeteam-land's namespace, set by land_v55.bind before this file runs
@@ -7,12 +8,16 @@ PASSED, FAILED = 0, 3
 
 
 def cmd_g7_run(team: Team, a: object) -> None:
-    """Run the waiting landing's G7 steps (its record's "g7" list of {"step", "command"}) concurrently through
-    step_results in team.root / INTEGRATION_FOLDER, with the integration group's team_env, and print each step as it
-    ends: a passed or skipped step's step_lines; a failed step's (step_failed) outcome line, then every line of its
-    output prefixed "  | ", since a check step's error <path>:<line> findings, which land-verdict fail --failure
-    needs, can sit before the last 30 lines step_lines prints. Each command is run as recorded: it already exports
-    GROUP=integration in its own subshell, and its make zone-test-one submits to the build queue.
+    """Run the waiting landing's G7 steps (its record's "g7" list of {"step", "command"}) through step_results in
+    team.root / INTEGRATION_FOLDER, with the integration group's team_env: concurrently, except on a team that runs
+    ccjin now (runs_ccjin), where they run one after another in the record's order, the check slot's compile step
+    first (g7_commands puts it there), and every step still runs. On a ccjin team that shares one cargo target
+    (CODETEAM_CARGO_TARGET=1, as tessera does) the compile step and `ccjin run` build into it, and ccjin's checks,
+    waiting silent on cargo's lock, would trip ccjin's hang rule. Print
+    each step as it ends: a passed or skipped step's step_lines; a failed step's (step_failed) outcome line, then every
+    line of its output prefixed "  | ", since a check step's error <path>:<line> findings, which land-verdict fail
+    --failure needs, can sit before the last 30 lines step_lines prints. Each command is run as recorded: it already
+    exports GROUP=integration in its own subshell, and its make zone-test-one submits to the build queue.
 
     On a team that runs ccjin now (runs_ccjin), the steps are worked out again before they run (g7_steps) and saved
     in the record, with its "g7_no_checks" when the landing reaches paths, so a landing that waited across the team's
@@ -34,7 +39,7 @@ def cmd_g7_run(team: Team, a: object) -> None:
         print("g7-run: no G7 steps wait")
         host.sys.exit(PASSED)
     results = host.step_results(team.root / host.INTEGRATION_FOLDER, steps, host.team_env(team, "integration"),
-                                concurrent=True, on_result=_print_result, keep_text=True)
+                                concurrent=not host.runs_ccjin(team), on_result=_print_result, keep_text=True)
     failed = [name for (name, _), r in zip(steps, results) if host.step_failed(r["outcome"])]
     _record_failed(team, rec, failed)
     passed = sum(r["outcome"] == "PASS" for r in results)
