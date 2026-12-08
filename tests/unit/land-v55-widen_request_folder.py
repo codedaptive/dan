@@ -25,6 +25,7 @@ def setup(monkeypatch):
         if "sparse" in args and "list" in args:
             return SimpleNamespace(stdout="\n".join(current) + "\n")
         if args[:2] == ["sparse", "set"]:
+            current.extend(args[3::2])
             return SimpleNamespace(stdout="")
         raise AssertionError(f"unexpected jj call: {args}")
 
@@ -80,20 +81,33 @@ def test_sparse_set_failure_propagates_without_saving(setup, monkeypatch):
 
 
 def test_widen_request_waits_for_busy_folder(setup, monkeypatch):
+    # The first try adds conftest.py, then its need for tao.toml meets the busy lock; the retry adds tao.toml. The
+    # widen reports both.
     error = cl.codeteam_jj.JjError("ccwuji folder busy")
     error.answer = {"verb": "folder", "ok": False, "outcome": "busy", "exit": 4,
                     "lines": ["the lock /repo/.git/wuji/locks/folders.lock is held by pid 4242"]}
-    widen = Mock(side_effect=[error, ("tao.toml",)])
+    setup.target.return_value = ["app", "README.md", "conftest.py", "tao.toml"]
+
+    def first(*args, **kwargs):
+        setup.current.append("conftest.py")
+        raise error
+
+    def second(*args, **kwargs):
+        setup.current.append("tao.toml")
+        return ("tao.toml",)
+
+    tries = iter([first, second])
+    calls = Mock(side_effect=lambda *args, **kwargs: next(tries)(*args, **kwargs))
     sleep = Mock()
-    monkeypatch.setattr(cl.codeteam_jj, "widen_folder", widen)
+    monkeypatch.setattr(cl.codeteam_jj, "widen_folder", calls)
     monkeypatch.setattr(cl, "time", SimpleNamespace(sleep=sleep))
     try:
         result = cl.widen_request_folder(setup.team, setup.rec, sentinel.cfg)
     except cl.codeteam_jj.JjError as exc:
         result = exc
-    assert result == ("tao.toml",)
-    assert widen.call_count == 2 and sleep.call_count == 1
-    assert setup.rec["paths"] == ["app", "README.md", "tao.toml"]
+    assert result == ("conftest.py", "tao.toml")
+    assert calls.call_count == 2 and sleep.call_count == 1
+    assert setup.rec["paths"] == ["app", "README.md", "conftest.py", "tao.toml"]
     setup.team.save_wo.assert_called_once_with(setup.rec)
 
 

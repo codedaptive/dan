@@ -14,7 +14,8 @@ def cmd_folder_widen(team, a):
     job (share/codeteam_jj_widen_request.py), so a request folder cut earlier gains them before
     ZONE_CHECK_CMD or its tests run. That runs it for zone and other jj folders too, so it returns quietly for a team
     that is not v5.5 or a work order with no file; it exits 2 when the record has no request folder or --tree is not
-    it. No lock: the request folder is its lead's own, and widen_folder only adds.
+    it. No land lock: the request folder is its lead's own, and widen_folder only adds; a busy ccwuji folders lock is
+    waited for (widen_request_folder).
     With --check it writes nothing to the request folder or its record (no widen, no record save): it lists the paths
     of request_folder_target that the folder's sparse set lacks, stripped and ordered as widen_folder compares them
     (a sparse set holding "." is a whole-tree folder and lacks nothing), and exits 0 when none is missing, 1 when
