@@ -32,3 +32,21 @@ Date: 2026-12-08. Written by Designer-CodeteamJJ, on Coord-land #26563 (mileston
   - The stamp changes only docs, so a comment-only batch's `comments-only` check still holds.
 
 The freeze limit (creator #25410 (4)) holds: the stamp is tested by the same G7 as before, and no check is skipped.
+
+## Note, later on 2026-12-08: each squash is stamped once (Coord-land #26735)
+
+- **What changed in the spec.** §8 step 4 now says each squash is stamped once. The stamp's commit message ends with
+  a `Docs-Stamp-Covers: <change IDs>` trailer, before `Made-By`. A squash that a covers trailer in the base's history
+  names is not owed.
+- **Why.**
+  - Kong's check on land's m7-docs-stamp-fix found the gap. `ccwuji commit-files` can succeed while recording the
+    stamp afterwards fails (recording the position, or appending its row to the stamps file). The record would then
+    still show those squashes as owed, so the next landing would stamp them a second time.
+  - Reading what is owed from the base's history ties it to the commit that holds the stamp, not to a record written
+    beside it. D307 says a document is "stamped once at promote".
+  - A stamp backed out with its batch leaves that history, so its squashes are owed again. That matches the rule
+    already in the spec, that a dropped stamp is made again in the next landing.
+- **Why the base's history is enough.** The stamp step runs once per landing pass
+  (`wait_for_verdict.py:23`, zone/land). Every re-land first takes integration back to the base. So no pass meets a
+  stamp of its own that is not yet on the base.
+- **Who decided.** Coord-land proposed it, Kong found the gap, and Designer-CodeteamJJ confirmed it while Bob is away.
