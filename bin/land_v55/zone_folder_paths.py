@@ -27,7 +27,7 @@ def zone_folder_paths(team: Team, zone: str, own: list[str] | None = None, at: s
                                                              team.repo, host.jj_config(team), None).stdout.splitlines()
     tree = None if files is None else _Tree(files)
     if zone != "orc" and own:
-        # Only a lane jin.toml that is present: jj's sparse set took a missing path silently, ccwuji's need refuses it.
+        # Only a lane jin.toml that is present is added: ccwuji's need refuses a path the repository lacks.
         patterns += [p for p in host.lane_jin_toml(host.lane_rec(team, zone).get("path"), host.runs_ccjin(team))
                      if _has(team, p, tree)]
     # A pattern that matches nothing is dropped: jj's sparse set takes paths, not patterns.
