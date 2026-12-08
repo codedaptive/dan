@@ -2,6 +2,14 @@
 
 def cmd_install_hook(team, a):
     common = Path(out(team.repo, "rev-parse", "--path-format=absolute", "--git-common-dir"))
+    if codeteam_jj.history() == "ccwuji":
+        # Under ccwuji, Wuji's guard (ccwuji guard install) owns the refs; this jj-era hook refuses every ccwuji land
+        # ("only codeteam-land moves refs/heads/integration"), so it is removed, never written (creator hotfix
+        # 2026-12-08, Mortar #27225/#27306: keep-sync's install-hook put it back after creator unset it).
+        git(team.repo, "config", "--local", "--unset-all", "hook.codeteam-land.event", check=False)
+        git(team.repo, "config", "--local", "--unset-all", "hook.codeteam-land.command", check=False)
+        print("history ccwuji: codeteam-land's config hook removed; Wuji's guard holds the refs")
+        return
     install_union_logs(common, product_union_families(team))
     h = common / "codeteam-land-guard"
     refs = guarded_refs(team)
