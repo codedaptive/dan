@@ -5,7 +5,7 @@ host: object  # bin/codeteam's namespace, set by bind in this folder's __init__.
 
 def designer_landing(t) -> str:
     """The designer's "Committing" section on a landing team."""
-    L = f"codeteam-land {t.manifest}"
+    L = host.land_cmd(t)
     # SPEC v5.5 §2: the designer's documents are orc zone work; the zone's squash is the orchestrator's (S-9).
     if host.land_v55(t):
         return (f"\n\n## Committing (spec v5.5)\n\nYour documents land in zone `orc`, the orchestrator's: "

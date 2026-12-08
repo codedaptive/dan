@@ -519,6 +519,7 @@ def home_paths_team(v55_zone_team, runtime_codeteam, load_session_module, monkey
     tools = home / "tools"
     (tools / "bin").mkdir(parents=True)
     (tools / "bin" / "codeteam-land").symlink_to(ROOT / "bin" / "codeteam-land")
+    (tools / "share").symlink_to(ROOT / "share", target_is_directory=True)   # history_ccwuji imports from it
     monkeypatch.setattr(runtime_codeteam, "TOOL_DIR", tools)
     monkeypatch.setattr(runtime_codeteam, "TOOL", tools / "bin" / "codeteam")
     monkeypatch.setattr(runtime_codeteam, "MCP_FILE", tools / "mcp.json")

@@ -1,7 +1,7 @@
 import pytest
 
 
-L = "codeteam-land /fixture/team.toml"
+L = "/fixture/tools/bin/codeteam-land /fixture/team.toml"
 OFF = [
     {"land": {"enabled": True}},
     {"land": {"enabled": True, "v55": False}},
@@ -172,8 +172,8 @@ GOLDEN = {'designer': '# codeteam designer: Designer\n'
              '\n'
              '## Committing (spec v5)\n'
              '\n'
-             'Your documents land like any change: `codeteam-land /fixture/team.toml wo-cut orc <name>`, edit and '
-             'commit in that tree, `codeteam-land /fixture/team.toml land <name>`. Nobody commits on `main` or '
+             'Your documents land like any change: `/fixture/tools/bin/codeteam-land /fixture/team.toml wo-cut orc <name>`, edit and '
+             'commit in that tree, `/fixture/tools/bin/codeteam-land /fixture/team.toml land <name>`. Nobody commits on `main` or '
              '`integration` directly; the guard refuses it.\n',
  'note': '\n'
          '\n'
@@ -195,9 +195,9 @@ GOLDEN = {'designer': '# codeteam designer: Designer\n'
         '\n'
         '- Lanes start by themselves when mail is waiting for them (within the lane cap), get the mail in their '
         'first prompt, and are ended after 1 idle hour. You never launch, wake, sleep or batch lanes.\n'
-        '- Work lands one work order at a time through `codeteam-land /fixture/team.toml queue-run` (v5.4): before '
-        'it lands, the tool checks it (Stage 2: at `codeteam-land /fixture/team.toml land`, in its own tree, the '
-        "whole-repo type check, the unit tests and the repo's gates; at `codeteam-land /fixture/team.toml "
+        '- Work lands one work order at a time through `/fixture/tools/bin/codeteam-land /fixture/team.toml queue-run` (v5.4): before '
+        'it lands, the tool checks it (Stage 2: at `/fixture/tools/bin/codeteam-land /fixture/team.toml land`, in its own tree, the '
+        "whole-repo type check, the unit tests and the repo's gates; at `/fixture/tools/bin/codeteam-land /fixture/team.toml "
         "queue-run`, the integration tests of every zone the change reaches, run once per batch on integration's "
         "tip with the queue's other ready work orders; on a failure, those whose diff holds code on the failing "
         "test's path go back and the rest land, or with none matching all land and the failure is a fix finding "
@@ -238,15 +238,15 @@ GOLDEN = {'designer': '# codeteam designer: Designer\n'
         'Every change reaches `landing` only through the landing tool, and `main` only by promotion (spec v5.4). '
         '`integration` is a copy of `main` that work order trees are cut from.\n'
         '\n'
-        '1. Queue and order: `codeteam-land /fixture/team.toml queue`, `codeteam-land /fixture/team.toml land-next '
-        "<wo>`, `codeteam-land /fixture/team.toml land-hold <wo> --because '<reason>'` (hold), `codeteam-land "
+        '1. Queue and order: `/fixture/tools/bin/codeteam-land /fixture/team.toml queue`, `/fixture/tools/bin/codeteam-land /fixture/team.toml land-next '
+        "<wo>`, `/fixture/tools/bin/codeteam-land /fixture/team.toml land-hold <wo> --because '<reason>'` (hold), `/fixture/tools/bin/codeteam-land "
         '/fixture/team.toml land-hold <wo> --release` (release).\n'
         '2. A work order that bounces with call sites in other zones (an interface change): open a work order in '
-        'each affected zone for its part, and have the set queued together: `codeteam-land /fixture/team.toml land '
+        'each affected zone for its part, and have the set queued together: `/fixture/tools/bin/codeteam-land /fixture/team.toml land '
         '<wo> --with <wo2> ...`.\n'
-        '3. Before landing: Stage 2 checks the work order in its own tree at `codeteam-land /fixture/team.toml '
+        '3. Before landing: Stage 2 checks the work order in its own tree at `/fixture/tools/bin/codeteam-land /fixture/team.toml '
         'land` (the merge of integration, the type check and compile steps, the unit tests, the gates); its '
-        "integration tests run once per batch at `codeteam-land /fixture/team.toml queue-run`, on `integration`'s "
+        "integration tests run once per batch at `/fixture/tools/bin/codeteam-land /fixture/team.toml queue-run`, on `integration`'s "
         "tip with the queue's other ready work orders, and on a failure the work orders whose diff holds code on "
         "the failing test's path (the run's record: its frames and the test's callees in the team's code index) go back to their "
         "zones' coordinators, the rest landing; with none matching, all land and the failure is a fix finding for "
@@ -260,7 +260,7 @@ GOLDEN = {'designer': '# codeteam designer: Designer\n'
         'public release of a fork or tool would be another. No such gate is built in this repo, and on a team with '
         'no Backporter, nothing here hands code to one. Stage 4 merges reviewed work orders onto `landing` one at '
         'a time.\n'
-        '4. After landing: overlapping landings are rechecked (Stage 5), and `codeteam-land /fixture/team.toml '
+        '4. After landing: overlapping landings are rechecked (Stage 5), and `/fixture/tools/bin/codeteam-land /fixture/team.toml '
         'validate-run` validates the newest `landing` commit whose rechecks are all finished, on the build box (Stage '
         '6). A recheck failure or a newly failing validation test opens a fix work order for its zone; nothing is '
         "reverted for it. Nagatha's rounds after landing write tests; their findings open work orders and never hold "
@@ -269,12 +269,12 @@ GOLDEN = {'designer': '# codeteam designer: Designer\n'
         'recheck or validation failure at or before C was fixed at or before C (by ancestry). Test results only, no '
         'findings list. Then it fast-forwards `integration` to `main`, tells only the coordinators of open work orders '
         'whose zone, or a direct dependency of it, changed between the old and new `integration`, and restarts what '
-        'the promote changed. `codeteam-land /fixture/team.toml promote [HASH]` runs Stage 7 now under the same '
+        'the promote changed. `/fixture/tools/bin/codeteam-land /fixture/team.toml promote [HASH]` runs Stage 7 now under the same '
         'conditions; it refuses with its reason and has no override.\n'
-        "6. Your own edits and the designer's (docs, rulings, specs) land like any change: `codeteam-land "
-        '/fixture/team.toml wo-cut orc <name>`, edit and commit in that tree, `codeteam-land /fixture/team.toml land '
+        "6. Your own edits and the designer's (docs, rulings, specs) land like any change: `/fixture/tools/bin/codeteam-land "
+        '/fixture/team.toml wo-cut orc <name>`, edit and commit in that tree, `/fixture/tools/bin/codeteam-land /fixture/team.toml land '
         '<name>`. Nobody commits on `main`, `integration` or `landing` directly; the guard refuses it.\n'
-        '7. Move-over, once per team (not lab teams): `codeteam-land /fixture/team.toml migrate-v54` renames the old '
+        '7. Move-over, once per team (not lab teams): `/fixture/tools/bin/codeteam-land /fixture/team.toml migrate-v54` renames the old '
         '`integration` branch to `landing` by pointer, installs the hook, sets `integration` to `main`, queues one '
         "recheck of every zone at `landing`'s tip and asks Kong for one backlog review per zone that changed between "
         '`main` and that tip. From then on, Stages 6 and 7 take only that tip or commits after it.\n'
@@ -373,15 +373,15 @@ GOLDEN = {'designer': '# codeteam designer: Designer\n'
  'promotion': 'Every change reaches `landing` only through the landing tool, and `main` only by promotion (spec v5.4). '
               '`integration` is a copy of `main` that work order trees are cut from.\n'
               '\n'
-              '1. Queue and order: `codeteam-land /fixture/team.toml queue`, `codeteam-land /fixture/team.toml '
-              "land-next <wo>`, `codeteam-land /fixture/team.toml land-hold <wo> --because '<reason>'` (hold), "
-              '`codeteam-land /fixture/team.toml land-hold <wo> --release` (release).\n'
+              '1. Queue and order: `/fixture/tools/bin/codeteam-land /fixture/team.toml queue`, `/fixture/tools/bin/codeteam-land /fixture/team.toml '
+              "land-next <wo>`, `/fixture/tools/bin/codeteam-land /fixture/team.toml land-hold <wo> --because '<reason>'` (hold), "
+              '`/fixture/tools/bin/codeteam-land /fixture/team.toml land-hold <wo> --release` (release).\n'
               '2. A work order that bounces with call sites in other zones (an interface change): open a work '
-              'order in each affected zone for its part, and have the set queued together: `codeteam-land '
+              'order in each affected zone for its part, and have the set queued together: `/fixture/tools/bin/codeteam-land '
               '/fixture/team.toml land <wo> --with <wo2> ...`.\n'
-              '3. Before landing: Stage 2 checks the work order in its own tree at `codeteam-land '
+              '3. Before landing: Stage 2 checks the work order in its own tree at `/fixture/tools/bin/codeteam-land '
               '/fixture/team.toml land` (the merge of integration, the type check and compile steps, the unit '
-              'tests, the gates); its integration tests run once per batch at `codeteam-land /fixture/team.toml '
+              'tests, the gates); its integration tests run once per batch at `/fixture/tools/bin/codeteam-land /fixture/team.toml '
               "queue-run`, on `integration`'s tip with the queue's other ready work orders, and on a failure the "
               "work orders whose diff holds code on the failing test's path (the run's record: its frames and the "
               "test's callees in the team's code index) go back to their zones' coordinators, the rest landing; with none "
@@ -396,7 +396,7 @@ GOLDEN = {'designer': '# codeteam designer: Designer\n'
               'Backporter; a public release of a fork or tool would be another. No such gate is built in this '
               'repo, and on a team with no Backporter, nothing here hands code to one. Stage 4 merges reviewed '
               'work orders onto `landing` one at a time.\n'
-              '4. After landing: overlapping landings are rechecked (Stage 5), and `codeteam-land '
+              '4. After landing: overlapping landings are rechecked (Stage 5), and `/fixture/tools/bin/codeteam-land '
               '/fixture/team.toml validate-run` validates the newest `landing` commit whose rechecks are all '
               'finished, on the build box (Stage 6). A recheck failure or a newly failing validation test opens a '
               "fix work order for its zone; nothing is reverted for it. Nagatha's rounds after landing write "
@@ -405,12 +405,12 @@ GOLDEN = {'designer': '# codeteam designer: Designer\n'
               'every recheck or validation failure at or before C was fixed at or before C (by ancestry). Test results '
               'only, no findings list. Then it fast-forwards `integration` to `main`, tells only the coordinators of '
               'open work orders whose zone, or a direct dependency of it, changed between the old and new '
-              '`integration`, and restarts what the promote changed. `codeteam-land /fixture/team.toml promote [HASH]` '
+              '`integration`, and restarts what the promote changed. `/fixture/tools/bin/codeteam-land /fixture/team.toml promote [HASH]` '
               'runs Stage 7 now under the same conditions; it refuses with its reason and has no override.\n'
-              "6. Your own edits and the designer's (docs, rulings, specs) land like any change: `codeteam-land "
-              '/fixture/team.toml wo-cut orc <name>`, edit and commit in that tree, `codeteam-land /fixture/team.toml '
+              "6. Your own edits and the designer's (docs, rulings, specs) land like any change: `/fixture/tools/bin/codeteam-land "
+              '/fixture/team.toml wo-cut orc <name>`, edit and commit in that tree, `/fixture/tools/bin/codeteam-land /fixture/team.toml '
               'land <name>`. Nobody commits on `main`, `integration` or `landing` directly; the guard refuses it.\n'
-              '7. Move-over, once per team (not lab teams): `codeteam-land /fixture/team.toml migrate-v54` renames the '
+              '7. Move-over, once per team (not lab teams): `/fixture/tools/bin/codeteam-land /fixture/team.toml migrate-v54` renames the '
               'old `integration` branch to `landing` by pointer, installs the hook, sets `integration` to `main`, '
               "queues one recheck of every zone at `landing`'s tip and asks Kong for one backlog review per zone that "
               'changed between `main` and that tip. From then on, Stages 6 and 7 take only that tip or commits after '

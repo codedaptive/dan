@@ -32,7 +32,7 @@ LAND = "/fixture/tools/bin/codeteam-land /fixture/team.toml"
 KONG_SEND_BACK = (f"{LAND} send-back <change> <commit> --finding", f"{LAND} sent-back-drop <change>")
 KONG_FIX_FORWARD = (
     "--kind boundary", "--severity 1", "FIX-FORWARD:", f"{LAND} squash <zone> --fixes",
-    f"{LAND} approve <change> <commit>", "codeteam say <zone> Kong NOTE",
+    f"{LAND} approve <change> <commit>", "codeteam say <zone> Kong NOTE", "evidence-missing", "`--kind test`, and it never holds your approval",
     'finding <change> --zone <zone> --where <file> --severity <1-3> --kind convention --what "small-files rule <n>: <what>"',
 )
 
@@ -43,7 +43,8 @@ KONG_FIX_FORWARD = (
         pytest.param("kong", None, KONG_SEND_BACK, ("codegraph", "CodeGraph"), id="kong-default"),
         pytest.param("kong", "send-back", KONG_SEND_BACK, ("codegraph", "CodeGraph"), id="kong-send-back"),
         pytest.param("kong", "fix-forward", KONG_FIX_FORWARD,
-                     (" send-back <change>", "sent-back-drop", ", unless your other findings hold it", "codegraph", "CodeGraph"), id="kong-fix-forward"),
+                     (" send-back <change>", "sent-back-drop", ", unless your other findings hold it", "codegraph", "CodeGraph", "test-not-shown"), id="kong-fix-forward"),
+        pytest.param("orc", "fix-forward", ("Kong sends no other finding back either, an evidence-missing finding",), ("test-not-shown",), id="orc-fix-forward"),
         pytest.param("zone", None, (f"`{LAND} send-back`",), (), id="zone-default"),
         pytest.param("zone", "send-back", (f"`{LAND} send-back`",), (), id="zone-send-back"),
         pytest.param("zone", "fix-forward", ("FIX-FORWARD:", "boundary"), (f"`{LAND} send-back`",), id="zone-fix-forward"),
@@ -66,7 +67,7 @@ def test_rendered_review_tokens(runtime_codeteam, role_team, monkeypatch, role, 
         monkeypatch.setattr(runtime_codeteam, "coord_name", lambda name: "Simms")
         lanes = {"lanes": {"cli": {"role": "zone", "path": ".", "job": "", "guide": "/fixture/guide.md"}}}
     runtime_codeteam.render_roles(role_team, lanes)
-    text = (role_team.home / "roles" / ("cli.md" if role == "zone" else "Kong.md")).read_text()
+    text = (role_team.home / "roles" / {"zone": "cli.md", "kong": "Kong.md", "orc": "orc.md"}[role]).read_text()
     for token in absent:
         assert token not in text
     for token in present:

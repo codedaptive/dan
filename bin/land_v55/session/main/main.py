@@ -129,6 +129,8 @@ def main():
     sp = p("drop")
     sp.add_argument("lane")
     sp.add_argument("name")
+    sp = p("seat-files")
+    sp.add_argument("seats", nargs="*")
     sp = p("plan-check")
     sp.add_argument("wo")
     # No manifest: it reads one worktree's codegraph index, whatever team the tree belongs to.
@@ -186,6 +188,7 @@ def main():
      "squash": host.cmd_squash, "backup": host.cmd_backup, "ready": host.cmd_ready, "register": host.cmd_register, "nudge": host.cmd_nudge, "await": host.cmd_await,
      "tick": host.cmd_tick, "wake": host.cmd_wake, "sweep": host.cmd_sweep, "sweep-accepted": host.cmd_sweep_accepted, "patrol": host.cmd_patrol, "compact-now": host.cmd_compact_now, "branch-audit": host.cmd_branch_audit, "sweep-branches": host.cmd_sweep_branches, "procreg": host.cmd_procreg,
      "approve": host.cmd_approve, "retire": host.cmd_retire, "accept": host.cmd_accept,
-     "remove-worktree": host.cmd_remove_worktree, "plan-check": lambda t, a: host.sys.exit(host.plan_check(t, a.wo))}[a.cmd](t, a)
+     "remove-worktree": host.cmd_remove_worktree, "plan-check": lambda t, a: host.sys.exit(host.plan_check(t, a.wo)),
+     "seat-files": lambda t, a: print(host.json.dumps(host.seat_files(t, host.load_team(t), a.seats), indent=2))}[a.cmd](t, a)
     if a.cmd == "branch-audit":
         host.sys.exit(rc)    # 1 when there is anything to clean up (its docstring); other commands exit 0 here

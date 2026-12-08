@@ -13,17 +13,19 @@ BY = "plan-check"
 # 11), and a gap in the plan is not that.
 SEVERITY = 2
 REFUSED = "refused by plan-check at G1; sent back to the lead"
+# A commit id as share/claude-hooks/zone_guard/git_changes.py's _COMMIT takes it: 40 lowercase hex, never a ref name.
+COMMIT = r"[0-9a-f]{40}"
 
 
 def plan_check(t: Team, wo: str) -> int:
     """`codeteam plan-check`: compare the files request wo's folder changed (on jj history, its own commits' files, from
-    own_files, which reads shared's rule; on ccwuji history, `[land] history = "ccwuji"`, since its merge base with
-    zone/<zone>, committed, uncommitted and untracked, by git) with preflight-lookup's plan for it, print one line per
-    finding (receipts under validation/jin/ are not findings when [land] root_files lists jin.toml) and file
-    each new one in land/findings/<wo>.json as refused.
+    own_files, which reads shared's rule; on ccwuji history, `[land] history = "ccwuji"`, committed, uncommitted and
+    untracked since cut_base's pick, the newer of its merge-bases with zone/<zone> and with the record's base, by git)
+    with preflight-lookup's plan for it, print one line per finding (receipts under validation/jin/ are not findings
+    when [land] root_files lists jin.toml) and file each new one in land/findings/<wo>.json as refused.
     Exit 1 with findings, 0 without, 2 with nothing checked: off [land] v55, when shared's reader refuses [land]
-    history, without a good request record, when shared refuses the record or the tree, or when jj or git fails or
-    cannot start."""
+    history, without a good request record (on ccwuji history, one with a 40-hex base), when shared refuses the record
+    or the tree, on ccwuji history when the two merge-bases are not in line, or when jj or git fails or cannot start."""
     if not host.land_v55(t):
         print(f"plan-check: {t.product} is not on [land] v55; nothing checked", file=host.sys.stderr)
         return 2
@@ -33,12 +35,12 @@ def plan_check(t: Team, wo: str) -> int:
         print(f"plan-check: {error}", file=host.sys.stderr)
         return 2
     path = host.Path(t.root, "land", "wo", f"{wo}.json")
-    record = _record(path, ccwuji)
-    if record is None:
-        print(f"plan-check: no request folder record for {wo} at {path}", file=host.sys.stderr)
+    record = _record(path, wo, ccwuji)
+    if isinstance(record, str):
+        print(f"plan-check: {record}", file=host.sys.stderr)
         return 2
     tree = record["tree"]
-    changed = _git_diff(tree, record["zone"]) if ccwuji else host.own_files(tree, record)
+    changed = _git_diff(tree, record["zone"], record["base"]) if ccwuji else host.own_files(tree, record)
     if changed is None:
         return 2
     rows = host.plan_findings(changed, _plan(tree), tree, (t.m.get("land") or {}).get("root_files") or [])
@@ -53,29 +55,36 @@ def plan_check(t: Team, wo: str) -> int:
     return 0
 
 
-def _record(path: Path, ccwuji: bool) -> dict | None:
-    """The request folder record at path, or None when it is missing, not JSON, not an object, or lacks a str tree
-    and, on ccwuji history (ccwuji), a str zone, else a str bookmark. On jj history shared checks the rest of the record
-    (the bookmark's form, merge_parents, a joined record's boundary) and the tree's .jj, through own_files; on ccwuji
-    history none of them is read."""
+def _record(path: Path, wo: str, ccwuji: bool) -> dict | str:
+    """Request wo's folder record at path, or why it cannot be used: there is none when it is missing, not JSON, not an
+    object, or lacks a str tree and, on ccwuji history (ccwuji), a str zone, else a str bookmark; on ccwuji history it
+    also needs a base, the commit the request was cut at, as a 40-hex lowercase commit id, never a ref name, and
+    plan-check never falls back to the zone tip alone. On jj history shared checks the rest of the record (the
+    bookmark's form, merge_parents, a joined record's boundary) and the tree's .jj, through own_files."""
     try:
         record = host.json.loads(path.read_text())
     except (OSError, ValueError):
-        return None
+        record = None
     if not isinstance(record, dict) or not all(isinstance(record.get(k), str) for k in ("tree", "zone" if ccwuji else "bookmark")):
-        return None
+        return f"no request folder record for {wo} at {path}"
+    if ccwuji and not isinstance(record.get("base"), str):
+        return f"request folder record for {wo} at {path} has no base (the commit it was cut at); nothing checked"
+    if ccwuji and not host.re.fullmatch(COMMIT, record["base"]):
+        return (f"request folder record for {wo} at {path} has base {record['base']!r}, not a 40-hex commit id; "
+                "nothing checked")
     return record
 
 
-def _git_diff(tree: str, zone: str) -> list[str] | None:
-    """The files tree changed since its merge base with zone/<zone>: git diff --name-only against that base (committed
-    and uncommitted tracked changes), then the untracked files git does not ignore, in order and once each; None after
-    _git prints why when a git command fails. Both lists are read with -z, NUL-separated, so a non-ASCII name comes
-    back as written, not quoted."""
-    base = _git(tree, "merge-base", f"zone/{zone}", "HEAD")
-    if base is None:
+def _git_diff(tree: str, zone: str, base: str) -> list[str] | None:
+    """The files tree changed since cut_base's pick, the newer of its merge-bases with zone/<zone> and with base, the
+    commit the request was cut at: git diff --name-only against the pick (committed and uncommitted tracked changes),
+    then the untracked files git does not ignore, in order and once each; None when cut_base finds no pick or after
+    _git prints why a git command fails. Both lists are read with -z, NUL-separated, so a non-ASCII name comes back as
+    written, not quoted."""
+    pick = host.cut_base(tree, zone, base, _git)
+    if pick is None:
         return None
-    diff = _git(tree, "diff", "--name-only", "-z", base.strip())
+    diff = _git(tree, "diff", "--name-only", "-z", pick)
     if diff is None:
         return None
     untracked = _git(tree, "ls-files", "--others", "--exclude-standard", "-z")

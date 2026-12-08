@@ -14,6 +14,7 @@ def test_zone_role_renders_plan_check_and_docs_route():
     # Both read bin/codeteam's names through `host` (bin/land_v55/session/__init__.py).
     namespace = {"host": SimpleNamespace(
         TOOL_DIR=Path("/tools"), MESSAGE_TYPES=(),
+        land_cmd=lambda t: f"{namespace['host'].TOOL_DIR / 'bin' / 'codeteam-land'} {t.manifest}",
         deciders=lambda t: [], branch_rows=lambda t: "",
         landing_note=lambda t: "", landing=lambda t: False,
         landing_branch=lambda t: "", land_role_values=lambda t: {}, history_words=lambda t: {},

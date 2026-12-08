@@ -3,8 +3,9 @@ from __future__ import annotations
 host: object  # bin/codeteam's namespace, set by bind in land_v55/session/__init__.py before this file runs
 
 # Each fixed key's (jj text, ccwuji text); _team_words adds the keys whose text names the team's own paths. render
-# replaces keys one at a time, so a nested placeholder renders only if its key comes later: the one value that holds
-# one is the fold's `{{lane}}`, which render_roles adds after these values (the zone role's own lane).
+# replaces keys one at a time, so a nested placeholder renders only if its key comes later: the two values that hold
+# one are join_fold and squash_fold (built in _team_words), whose `{{lane}}` render_roles adds after these values
+# (the zone role's own lane).
 _WORDS = {
     "vcs": ("jj", "ccwuji"),
     "zone_folder_kind": ("a jj workspace with a `.git` file", "a ccwuji zone folder"),
@@ -17,16 +18,6 @@ _WORDS = {
                    "commands above do those steps.",
                    "Never `ccwuji join`, `ccwuji need`, `ccwuji snapshot`, `ccwuji folder`, a landing verb or `jj`: "
                    "the commands above do those steps."),
-    "vcs_rule_zone": (
-        "Every jj call, yours and your leads', goes through the team's jj wrapper, first on the session's PATH; it "
-        "carries the team's jj settings. Never `jj config set`, and never set JJ_CONFIG yourself. You run no "
-        "`jj absorb`, `jj bookmark`, `jj workspace`, `jj squash`, `jj rebase` or `jj git`: the commands below do "
-        "those steps.",
-        "Every ccwuji call, yours and your leads', runs `ccwuji` itself; this team runs no `jj`. In its own folder an "
-        "agent runs `ccwuji save \"<sentence>\"`, `ccwuji absorb` and `ccwuji resolve`, and the reads "
-        "`ccwuji status`, `ccwuji log`, `git diff` and `git log`. Every other ccwuji verb moves a branch, a folder or "
-        "a record and is the landing script's (`ccwuji snapshot` is the end-of-turn hook's): you run no "
-        "`ccwuji join`, `ccwuji need`, `ccwuji folder` or landing verb; the commands below do those steps."),
     "vcs_rule": (
         "- Every jj call goes through the team's jj wrapper, first on the session's PATH. Never `jj config set`, and "
         "never set JJ_CONFIG yourself.",
@@ -55,16 +46,27 @@ def history_words(t) -> dict[str, str]:
     """The history-tool words of the v5.5 roles and texts, for t's `[land] history` (SPEC v5.5 §11 step 5): the
     ccwuji words when the parsed manifest says "ccwuji", else the jj words (SPEC v5.5 §11 step 3: a manifest without
     the key keeps jj). It reads t.m, not the manifest file, so a team built in memory gets its own words; the
-    words that name the team's landing tool are built from t.manifest."""
+    words that name the team's landing tool take its command from land_cmd."""
     ccwuji = (t.m.get("land") or {}).get("history") == "ccwuji"
     return {key: pair[ccwuji] for key, pair in {**_WORDS, **_team_words(t)}.items()}
 
 
 def _team_words(t) -> dict[str, tuple[str, str]]:
-    """The (jj text, ccwuji text) of the keys that name t's landing tool (SPEC v5.5 §4 step 4,
-    §5 step 2, §9 step 3): the lead's absorb step and the fold that clears a clean tip over older conflicted commits."""
-    L = f"{host.TOOL_DIR / 'bin' / 'codeteam-land'} {t.manifest}"
+    """The (jj text, ccwuji text) of the keys that name t's landing tool, its command from land_cmd (SPEC v5.5 §4
+    step 4, §5 step 2, §9 step 3): the lead's absorb step, the fold that clears a clean tip over older conflicted
+    commits, and the zone's history-tool rule (vcs_rule_zone)."""
+    L = host.land_cmd(t)
     return {
+        "vcs_rule_zone": (
+            "Every jj call, yours and your leads', goes through the team's jj wrapper, first on the session's PATH; it "
+            "carries the team's jj settings. Never `jj config set`, and never set JJ_CONFIG yourself. You run no "
+            "`jj absorb`, `jj bookmark`, `jj workspace`, `jj squash`, `jj rebase` or `jj git`: your leads' "
+            f"`{L} absorb <wo>` above does the absorb, and the commands below do the rest.",
+            "Every ccwuji call, yours and your leads', runs `ccwuji` itself; this team runs no `jj`. In its own folder "
+            "an agent runs `ccwuji save \"<sentence>\"`, `ccwuji absorb` and `ccwuji resolve`, and the reads "
+            "`ccwuji status`, `ccwuji log`, `git diff` and `git log`. Every other ccwuji verb moves a branch, a folder "
+            "or a record and is the landing script's (`ccwuji snapshot` is the end-of-turn hook's): you run no "
+            "`ccwuji join`, `ccwuji need`, `ccwuji folder` or landing verb; the commands below do those steps."),
         "verb_absorb": (
             f"`{L} absorb <wo>`",
             "`ccwuji absorb`"),

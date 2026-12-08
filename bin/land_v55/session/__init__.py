@@ -2,17 +2,19 @@
 bin/codeteam's own globals.
 
 - <section>/<name>.py: every function and class of codeteam, in a folder per section of the code (git, manifest,
-  worktrees, roles, init, trust, launch, status, say, guides, watch, doors, snapshots, pins, sleep, runtime,
-  api_resume, teardown, main; output holds say_line and warn). class Team is Team.py with its methods in three private
-  bases beside it (_TeamSessions, _TeamTiers, _TeamPaths). A section's module-level values shared through bind
-  (settings, texts, caches) are in its _constants.py, which names them in __all__; a value private to one file stays
-  in that file.
-- <name>.py here: the [land] v55 and landing session, role-text, branch-audit, teardown, init (with its tiers,
+  worktrees, roles, init, trust, launch (with launch_flags, launch_exports and launch_settings: a session's
+  claude flags, exported variables and --settings), status, say, guides, watch,
+  doors, snapshots, pins, sleep, runtime, api_resume, teardown, main; output holds say_line and warn). class Team is
+  Team.py with its methods in three private bases beside it (_TeamSessions, _TeamTiers, _TeamPaths). A section's
+  module-level values shared through bind (settings, texts, caches) are in its _constants.py, which names them in
+  __all__; a value private to one file stays in that file.
+- <name>.py here: the [land] v55 and landing session, seat-files (the files each seat reads, by kind), role-text,
+  branch-audit, teardown, init (with its tiers,
   worktree plan and refusal of a landing branch's checkout: init_tiers, init_worktrees, refuse_landing_checkout),
   status, preflight-lookup (with its plan record: plan_record_path, record_plan), G1's plan-check (plan_findings,
   land_module, its load of codeteam-land for filing findings, own_files (the files a request's own commits changed on
-  jj history, read by shared's codeteam_own_files), and plan_check), package-ownership (R-41) and branch-sweep
-  functions (its backup read and its GitHub-copy delete).
+  jj history, read by shared's codeteam_own_files), cut_base (the commit a ccwuji request's changes are read from)
+  and plan_check), package-ownership (R-41) and branch-sweep functions (its backup read and its GitHub-copy delete).
 - rt/, watch_agent/, check_team/, type_all/, question/, continue_tool/, own/, check_manifests/: the functions of
   bin/codeteam-rt, bin/watch-agent, bin/codeteam-check-team, bin/codeteam-type-all, bin/codeteam-question,
   bin/codeteam-continue, bin/codeteam-own and bin/codeteam-check-manifests, one per file; each tool loads its own
@@ -55,7 +57,7 @@ FILES = ("output/say_line", "output/warn", "git/_git_env", "git/git", "git/out",
          "worktrees/link_team_skills", "worktrees/ours", "worktrees/foreign_claude", "worktrees/provision_refusal",
          "worktrees/provision_claude", "worktrees/relink_claude", "worktrees/make_session_folders",
          "worktrees/seed_claude_home", "roles/coord_name", "roles/render", "roles/process_owner",
-         "roles/history_words", "roles/common_values",
+         "roles/land_cmd", "roles/history_words", "roles/common_values",
          "roles/_constants", "roles/deciders", "roles/ready_recipients", "roles/tier_recipient",
          "roles/base_recipients", "roles/branch_rows", "roles/landing", "roles/landing_branch",
          "roles/lab_lands", "roles/land_role_values", "roles/land_orc_bullets", "roles/landing_promotion",
@@ -65,6 +67,7 @@ FILES = ("output/say_line", "output/warn", "git/_git_env", "git/git", "git/out",
          "launch/_constants", "launch/reserve_terminal_launch_slot", "launch/transcript_exists", "launch/transcript_here",
          "launch/resume_here", "launch/session_live",
          "launch/launch_target", "launch/compaction_point", "launch/default_ctx_window",
+         "launch/launch_flags", "launch/launch_exports", "launch/launch_settings",
          "launch/write_launch_script", "launch/cmd_launch", "launch/osa", "launch/windows_mode",
          "launch/window_for", "launch/tmux", "launch/tmux_setup", "launch/tmux_attached", "launch/tmux_add",
          "launch/open_terminal", "launch/write_restart_file", "status/detached_worktrees", "status/cmd_status",
@@ -99,13 +102,13 @@ FILES = ("output/say_line", "output/warn", "git/_git_env", "git/git", "git/out",
          "api_resume/_constants", "api_resume/api_error_stall", "api_resume/resume_api_stalled",
          "api_resume/cmd_wake", "api_resume/cmd_compact_now", "api_resume/cmd_branch_audit",
          "api_resume/kept_branches", "api_resume/land_v55", "api_resume/review_mode", "api_resume/history_ccwuji",
-         "session_path_head", "session_env",
+         "session_path_head", "session_env", "seat_files",
          "ensure_jj_config", "land_template", "landing_note", "landing_promotion_v55", "designer_landing",
          "v55_mirror", "branch_refs", "local_leftovers", "patrol_preamble", "remote_backup_warning",
          "jj_base_problem", "v55_provision", "preflight_lookup", "codegraph_run", "seed_index_enabled",
          "seed_index", "preflight_lookup_cli", "lane_start", "status_summary", "unowned_packages",
          "refuse_unowned_packages", "sweep_backups", "delete_github_copies", "plan_record_path", "record_plan",
-         "plan_findings", "land_module", "own_files", "plan_check", "init_tiers", "refuse_landing_checkout",
+         "plan_findings", "land_module", "own_files", "cut_base", "plan_check", "init_tiers", "refuse_landing_checkout",
          "init_worktrees", "published_wos", "v55_wo_finished",
          "api_resume/branch_leftovers", "api_resume/sweep_landed_branches",
          "api_resume/git_error_line", "api_resume/branches_swept_by_loop", "api_resume/run_elsewhere",

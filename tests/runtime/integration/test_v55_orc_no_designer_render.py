@@ -12,7 +12,7 @@ import pytest
     id="orc-no-designer-v55",
 ), pytest.param(
     {"land": {"enabled": True}},
-    ("codeteam-land /fixture/team.toml queue-run", "codeteam-land /fixture/team.toml promote [HASH]",
+    ("/fixture/tools/bin/codeteam-land /fixture/team.toml queue-run", "/fixture/tools/bin/codeteam-land /fixture/team.toml promote [HASH]",
      "Your own edits (docs, rulings, specs) land like any change"),
     ("codegraph", "CodeGraph", "and the designer's (docs"),
     id="orc-no-designer-v54",

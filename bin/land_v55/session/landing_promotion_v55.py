@@ -6,7 +6,7 @@ host: object  # bin/codeteam's namespace, set by bind in this folder's __init__.
 def landing_promotion_v55(t) -> str:
     """The orchestrator's "Moving work up" under SPEC v5.5: orc is a zone like the others, and a publish is the last
     step."""
-    L = f"codeteam-land {t.manifest}"
+    L = host.land_cmd(t)
     whose = "your own work, the designer's and Nagatha's" if t.designers() else "your own work and Nagatha's"
     yours = ("The designer cuts and joins its own request folders; the orc zone's" if t.designers() else
              "The orc zone's")
