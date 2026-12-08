@@ -26,10 +26,11 @@ def ccjin_widen_call(call: Callable, folder, *, request=None, files=None, widen=
     what the state file lists, then its removal. A failed narrow prints one line and keeps the state file for the next
     run; the run's answer or exception stands.
 
-    A run answering error "not checked out" with a "path" (a path ccjin takes in beyond the listed covers, such as a
-    top-level file of a covers = "package" check, which `checks` lists with no covers when no receipt answers) has
-    that path widened the same way (files(folder, [path]), or [path] itself when that gives nothing), the added paths
-    written to the state file, and runs again. The first such answer whose widen adds nothing is returned.
+    A run answering error "not checked out" with "paths" (a list of files or folders ccjin takes in beyond the listed
+    covers, such as a top-level file of a covers = "package" check, which `checks` lists with no covers when no
+    receipt answers; older ccjin builds send one "path" instead, read as [path]) has those paths widened the same way
+    (files(folder, paths), or the paths themselves when that gives nothing), the added paths written to the state
+    file, and runs again. The first such answer whose widen adds nothing is returned.
 
     The defaults: request, a jj request folder (codeteam_jj.widen_state) under a history other than "ccwuji", whose
     folders keep what `ccwuji need` adds; files, codeteam_jj.file_list at @; widen, codeteam_jj.widen_folder; narrow,
@@ -56,13 +57,18 @@ def ccjin_widen_call(call: Callable, folder, *, request=None, files=None, widen=
             try:
                 with _sigterm_interrupts():
                     answer = call(root, words)
-                    while (answer.get("error") == "not checked out" and answer.get("path")
-                           and _record(state, widen(folder, files(folder, [answer["path"]]) or [answer["path"]]))):
+                    while (answer.get("error") == "not checked out" and (paths := _refused(answer))
+                           and _record(state, widen(folder, files(folder, paths) or paths))):
                         answer = call(root, words)
                     return answer
             finally:
                 _narrow_state(state, folder, narrow)
     return new_call
+
+
+def _refused(answer: dict) -> list[str]:
+    """The paths a "not checked out" answer names: its "paths", else [its "path"], else none."""
+    return answer.get("paths") or ([answer["path"]] if answer.get("path") else [])
 
 
 def _record(state: Path, added) -> tuple[str, ...]:

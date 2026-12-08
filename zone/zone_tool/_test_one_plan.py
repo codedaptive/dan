@@ -12,7 +12,7 @@ from zone_tool._is_py_test import _is_py_test
 # zone.mk defines the make rule only in such a repo and calls this.
 # Folders, besides dot folders, that the search for a Python test file skips before
 # deciding to run pytest on a folder: build output, caches, dependencies. pytest then
-# collects with its own rules.
+# collects with its own rules. cargo_group_tests' walk for .rs files skips them too.
 TEST_ONE_SKIP_DIRS = {"__pycache__", "node_modules", "cargo-target", ".build"}
 
 

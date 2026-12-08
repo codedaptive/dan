@@ -30,6 +30,14 @@ from zone_tool.ccjin_widen_call import ccjin_widen_call
     ("leftover", ["run", "pkg-test"], True,
      [("lock",), ("narrow", ("old.txt",)), ("checks",), ("files", ("docs/", "src/")),
       ("widen", ("docs/b.txt", "src/a.txt")), ("run",), ("narrow", ("docs/b.txt",)), ("unlock",)]),
+    ("not-checked-out-paths", ["run", "pkg-test"], True,
+     [("lock",), ("checks",), ("files", ("docs/", "src/")), ("widen", ("docs/b.txt", "src/a.txt")),
+      ("run",), ("files", ("LICENSE", "validation/jin")), ("widen", ("LICENSE", "validation/jin/test.py")),
+      ("run",), ("narrow", ("docs/b.txt", "LICENSE", "validation/jin/test.py")), ("unlock",)]),
+    ("not-checked-out-path", ["run", "pkg-test"], True,
+     [("lock",), ("checks",), ("files", ("docs/", "src/")), ("widen", ("docs/b.txt", "src/a.txt")),
+      ("run",), ("files", ("LICENSE",)), ("widen", ("LICENSE",)), ("run",),
+      ("narrow", ("docs/b.txt", "LICENSE")), ("unlock",)]),
     ("command", ["run", "--", "python3", "test.py"], True, [("run",)]),
     ("status", ["status", "pkg-test"], True, [("status",)]),
     ("not-request", ["run", "pkg-test"], False, [("run",)]),
@@ -65,16 +73,27 @@ def test_ccjin_widen_call(tmp_path, case, words, is_request, expected, capsys, m
             raise KeyboardInterrupt()
         if case == "sigterm":
             os.kill(os.getpid(), signal.SIGTERM)
+        if case in ("not-checked-out-paths", "not-checked-out-path"):
+            if events.count(("run",)) == 1:
+                detail = {"paths": ["LICENSE", "validation/jin"]} if case.endswith("paths") else {"path": "LICENSE"}
+                return {"verb": "run", "error": "not checked out", "exit": 2, **detail}
+            return {"exit": 0, "retried": True}
         return {"exit": 0}
 
     def files(folder, covers):
         assert folder == tmp_path
         events.append(("files", tuple(covers)))
+        if covers == ["LICENSE", "validation/jin"]:
+            return ["LICENSE", "validation/jin/test.py"]
+        if covers == ["LICENSE"]:
+            return []
         return ["docs/b.txt", "src/a.txt"]
 
     def widen(folder, paths):
         assert folder == tmp_path
         events.append(("widen", tuple(paths)))
+        if paths in (["LICENSE", "validation/jin/test.py"], ["LICENSE"]):
+            return tuple(paths)
         return ("docs/b.txt",)
 
     def narrow(folder, paths):
@@ -95,8 +114,10 @@ def test_ccjin_widen_call(tmp_path, case, words, is_request, expected, capsys, m
         with pytest.raises(KeyboardInterrupt):
             wrapped(tmp_path, words)
     else:
-        assert wrapped(tmp_path, words) == {"exit": 0}
+        answer = wrapped(tmp_path, words)
     assert events == expected
+    if case not in ("raises", "interrupt", "sigterm"):
+        assert answer == ({"exit": 0, "retried": True} if case.startswith("not-checked-out") else {"exit": 0})
     assert signal.getsignal(signal.SIGTERM) == previous_handler
     if case == "narrow-raises":
         assert json.loads(state.read_text()) == ["docs/b.txt"]

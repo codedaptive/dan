@@ -78,15 +78,19 @@ def no_session_manifest(monkeypatch):
     monkeypatch.delenv("CODETEAM_MANIFEST", raising=False)
 
 
-@pytest.fixture
-def jin_team(tmp_path):
-    """A ccjin team in a request folder, with checks declared under pkg, a lane's path: CODETEAM_MANIFEST names a manifest whose
-    [land] root_files list jin.toml, the team's marker."""
-    binary = shutil.which("ccjin") or str(Path.home() / ".local/bin/ccjin")
-    if not os.access(binary, os.X_OK):
-        pytest.skip("ccjin is not installed")
-    repo = tmp_path / "wo" / "team"
-    write_tree(repo, {
+def _commit_tree(base, files):
+    """base/wo/team holding files, committed with base as git's home; returns base."""
+    repo = write_tree(base / "wo" / "team", files)
+    env = scratch_env(base)
+    for args in (("init", "-q"), ("add", "."), ("commit", "-qm", "initial")):
+        run(["git", *args], repo, env, check=True)
+    return base
+
+
+@pytest.fixture(scope="session")
+def jin_team_template(tmp_path_factory):
+    """jin_team's committed request folder (wo/team) and its manifest (team.toml), built once; each test copies it."""
+    base = _commit_tree(tmp_path_factory.mktemp("jin-team"), {
         "jin.toml": "# team root\n",
         "pkg/jin.toml": '''[[check]]
 id = "pkg-type"
@@ -122,12 +126,33 @@ run = ["python3", "-B", "-m", "pytest", "-q", "-p", "no:cacheprovider", "tests"]
         "pkg/mod.py": "value = 1\n",
         "pkg/tests/test_mod.py": "from pathlib import Path\n\ndef test_value():\n    assert 'value = 1' in Path('mod.py').read_text()\n",
     })
-    manifest = tmp_path / "team.toml"
     # pkg is a folder zone (its lane's path), so a run on it names the checks of pkg/jin.toml by id.
-    manifest.write_text('[land]\nroot_files = ["jin.toml", "validation"]\n[[lanes]]\nname = "pkg"\npath = "pkg"\n')
+    (base / "team.toml").write_text('[land]\nroot_files = ["jin.toml", "validation"]\n[[lanes]]\nname = "pkg"\npath = "pkg"\n')
+    return base
+
+
+@pytest.fixture(scope="session")
+def fake_team_template(tmp_path_factory):
+    """The committed request folder (wo/team) fake_jin_team and fake_owns_team copy: the team root's jin.toml and
+    pkg's."""
+    return _commit_tree(tmp_path_factory.mktemp("fake-team"),
+                        {"jin.toml": "# team root\n", "pkg/jin.toml": "# package checks\n"})
+
+
+@pytest.fixture
+def jin_team(tmp_path, jin_team_template):
+    """A ccjin team in a request folder, with checks declared under pkg, a lane's path: CODETEAM_MANIFEST names a manifest whose
+    [land] root_files list jin.toml, the team's marker. The test's own copy of jin_team_template (tmp_path/wo/team and
+    tmp_path/team.toml), so no test sees another's edits or receipts."""
+    binary = shutil.which("ccjin") or str(Path.home() / ".local/bin/ccjin")
+    if not os.access(binary, os.X_OK):
+        pytest.skip("ccjin is not installed")
+    shutil.copytree(jin_team_template, tmp_path, symlinks=True, dirs_exist_ok=True)
+    repo = tmp_path / "wo" / "team"
     env = scratch_env(tmp_path)
-    env.update(ZONE_CCJIN=binary, CODETEAM_TEST_GROUP="unit", CODETEAM_ZONE="pkg", CODETEAM_MANIFEST=str(manifest),
-               PYTHONDONTWRITEBYTECODE="1", PYTEST_DISABLE_PLUGIN_AUTOLOAD="1")
+    env.update(ZONE_CCJIN=binary, CODETEAM_TEST_GROUP="unit", CODETEAM_ZONE="pkg",
+               CODETEAM_MANIFEST=str(tmp_path / "team.toml"), PYTHONDONTWRITEBYTECODE="1",
+               PYTEST_DISABLE_PLUGIN_AUTOLOAD="1")
 
     def git(*args):
         return run(["git", *args], repo, env, check=True).stdout.strip()
@@ -138,16 +163,12 @@ run = ["python3", "-B", "-m", "pytest", "-q", "-p", "no:cacheprovider", "tests"]
     def tool(*args):
         return run([str(ROOT / "bin/zone-tool"), *args], repo, env)
 
-    git("init", "-q")
-    git("add", ".")
-    git("commit", "-qm", "initial")
     return repo, env, tool, git, jin
 
 
 @pytest.fixture
-def fake_jin_team(tmp_path, request):
-    repo = tmp_path / "wo" / "team"
-    write_tree(repo, {"jin.toml": "# team root\n", "pkg/jin.toml": "# package checks\n"})
+def fake_jin_team(tmp_path, request, fake_team_template):
+    repo = shutil.copytree(fake_team_template / "wo", tmp_path / "wo", symlinks=True) / "team"
     manifest = tmp_path / "team.toml"
     manifest.write_text('[land]\nroot_files = ["jin.toml"]\n')
     binary = tmp_path / "fake-ccjin"
@@ -175,8 +196,6 @@ print(json.dumps(answer))
     env = scratch_env(tmp_path)
     env.update(ZONE_CCJIN=str(binary), CODETEAM_TEST_GROUP="unit", CODETEAM_ZONE="pkg",
                CODETEAM_MANIFEST=str(manifest), CODETEAM_LEDGER_ROOT=str(tmp_path))
-    for args in (("init", "-q"), ("add", "."), ("commit", "-qm", "initial")):
-        run(["git", *args], repo, env, check=True)
 
     def tool(*args):
         return run([str(ROOT / "bin/zone-tool"), *args], repo, env)
@@ -186,10 +205,9 @@ print(json.dumps(answer))
 
 
 @pytest.fixture
-def fake_owns_team(tmp_path):
+def fake_owns_team(tmp_path, fake_team_template):
     def make(checks, group="unit", folder=False, proven=False, landing=False):
-        repo = tmp_path / "wo" / "team"
-        write_tree(repo, {"jin.toml": "# team root\n", "pkg/jin.toml": "# package checks\n"})
+        repo = shutil.copytree(fake_team_template / "wo", tmp_path / "wo", symlinks=True) / "team"
         manifest = tmp_path / "team.toml"
         manifest.write_text('[land]\nroot_files = ["jin.toml"]\n[[lanes]]\n'
                             'name = "zonetool"\npath = "."\nowns = ["zone", "bin"]\n'
@@ -237,8 +255,6 @@ print(json.dumps({"checks": checks, "problems": [], "exit": 0, "next": "",
                    CODETEAM_ZONE="pkg" if folder else ".", FAKE_PROVEN="1" if proven else "0")
         if landing:
             env["CODETEAM_LANDING"] = "1"
-        for args in (("init", "-q"), ("add", "."), ("commit", "-qm", "initial")):
-            run(["git", *args], repo, env, check=True)
 
         def tool(*args):
             return run([str(ROOT / "bin/zone-tool"), *args], repo, env)

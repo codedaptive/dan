@@ -66,18 +66,21 @@ def test_ccjin_run_log(tmp_path, monkeypatch, capsys, words, answer, ledger, zon
 
 
 @pytest.mark.parametrize("answer,line_count,expected", [
-    pytest.param({"verb": "run", "error": "not checked out", "check": "pkg-test", "path": "LICENSE", "exit": 2,
-                  "next": "jj sparse set --add LICENSE"}, 25,
+    pytest.param({"verb": "run", "error": "not checked out", "paths": ["LICENSE", "validation/jin"],
+                  "checks_by_path": {"LICENSE": ["pkg-test"], "validation/jin": ["pkg-test"]}, "exit": 2}, 25,
                  {"stderr": ["line-6", "line-7", "line-8", "line-9", "line-10", "line-11", "line-12", "line-13",
                              "line-14", "line-15", "line-16", "line-17", "line-18", "line-19", "line-20", "line-21",
                              "line-22", "line-23", "line-24", "line-25"],
-                  "error": "not checked out", "path": "LICENSE"}, id="not-checked-out-last-20"),
+                  "error": "not checked out", "paths": ["LICENSE", "validation/jin"]}, id="not-checked-out-paths"),
+    pytest.param({"verb": "run", "error": "not checked out", "check": "pkg-test", "path": "LICENSE", "exit": 2,
+                  "next": "jj sparse set --add LICENSE"}, 0,
+                 {"error": "not checked out", "path": "LICENSE"}, id="not-checked-out-path"),
     pytest.param({"verb": "run", "error": "broken", "reason": "jj failed", "exit": 5, "next": ""}, 0,
                  {"error": "broken", "reason": "jj failed"}, id="broken-no-stderr"),
     pytest.param({"verb": "run", "checks": [], "exit": 1, "next": ""}, 3,
                  {"stderr": ["line-1", "line-2", "line-3"]}, id="failure-three-lines"),
-    pytest.param({"verb": "run", "checks": [], "error": "ignored", "path": "ignored", "reason": "ignored",
-                  "exit": 0, "next": ""}, 3, {}, id="success-no-details"),
+    pytest.param({"verb": "run", "checks": [], "error": "ignored", "path": "ignored", "paths": ["ignored"],
+                  "reason": "ignored", "exit": 0, "next": ""}, 3, {}, id="success-no-details"),
 ])
 def test_ccjin_run_log_stderr(tmp_path, monkeypatch, capsys, answer, line_count, expected):
     def fake_run(argv, **kwargs):
@@ -95,5 +98,5 @@ def test_ccjin_run_log_stderr(tmp_path, monkeypatch, capsys, answer, line_count,
 
     log = tmp_path / "ledger" / "reports" / "ccjin-runs.jsonl"
     row = json.loads(log.read_text())
-    assert {key: row[key] for key in ("stderr", "error", "path", "reason") if key in row} == expected
+    assert {key: row[key] for key in ("stderr", "error", "path", "paths", "reason") if key in row} == expected
     assert capsys.readouterr().err.splitlines() == [f"line-{n}" for n in range(1, line_count + 1)]

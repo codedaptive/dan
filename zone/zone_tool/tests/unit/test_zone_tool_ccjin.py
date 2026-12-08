@@ -9,8 +9,11 @@ from zone_tool.ccjin_stop import ccjin_stop
 
 
 @pytest.mark.parametrize("answer,expected", [
+    pytest.param({"verb": "run", "error": "not checked out", "paths": ["LICENSE", "validation/jin"],
+                  "checks_by_path": {"LICENSE": ["pkg-test"], "validation/jin": ["pkg-test"]}, "exit": 2},
+                 "ccjin run: not checked out: LICENSE, validation/jin", id="not-checked-out-paths"),
     pytest.param({"verb": "run", "error": "not checked out", "check": "pkg-test", "path": "LICENSE", "exit": 2,
-                  "next": "jj sparse set --add LICENSE"}, "ccjin run: not checked out: LICENSE", id="not-checked-out"),
+                  "next": "jj sparse set --add LICENSE"}, "ccjin run: not checked out: LICENSE", id="not-checked-out-path"),
     pytest.param({"verb": "run", "error": "broken", "reason": "jj failed", "exit": 5, "next": ""},
                  "ccjin run: broken: jj failed", id="broken-reason"),
 ])

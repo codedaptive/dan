@@ -1,8 +1,15 @@
-"""A waiting CLI returns when a running job dies or its runner cannot start."""
+"""A waiting CLI returns when a running job dies or its runner cannot start.
+
+zone-tool runs under fake_clock_cli: its sleeps return at once and advance its own clock, so the tick, the gone grace
+and the runner's start wait cost no real time. The child's death stays a real process event. zone-tool polls flat
+out while the child lives, so the tick is small: the 600 s limit is 12000 polls away and the beating runner's hour
+72000, far more than it makes before the test kills the child, so no row crosses a threshold it depends on first."""
 import contextlib
 import fcntl
 import json
+import os
 import subprocess
+import sys
 import time
 from pathlib import Path
 
@@ -16,9 +23,18 @@ def _queue(cli_repo):
     repo, env, _, _ = cli_repo
     queue = Path(env["CODETEAM_QUEUE_DIR"])
     queue.mkdir()
-    env.update(CODETEAM_BUILDQ_TICK="0.2", CODETEAM_BUILDQ_STALE="1", CODETEAM_BUILDQ_GONE_GRACE="1",
+    env.update(CODETEAM_BUILDQ_TICK="0.05", CODETEAM_BUILDQ_STALE="1", CODETEAM_BUILDQ_GONE_GRACE="1",
                CODETEAM_BUILDQ_START_WAIT="0.5", CODETEAM_BUILDQ_LAUNCH="/usr/bin/true", ZONE_CHECK="0")
     return repo, env, queue
+
+
+def _zone_tool(root, shim, tmp_path, beat, offset, release_at, args):
+    """zone-tool's job verb under the fake clock (fake_clock_cli). At start the shim writes beat as {"beat": start -
+    offset}; with release_at set, at its first sleep from release_at fake seconds it marks tmp_path/slept.json done,
+    the test's sign that zone-tool is polling."""
+    (tmp_path / "slept.json").write_text(json.dumps({"state": "running"}))
+    return [sys.executable, str(shim), str(root / "bin/zone-tool"), str(beat), str(tmp_path / "elapsed"),
+            str(tmp_path / "slept.json"), offset, release_at, "", "job", *args]
 
 
 def _job(repo, state, pid=None):
@@ -41,11 +57,14 @@ def _job(repo, state, pid=None):
     ("wait", "killed", "beating", 0, 1, "stopped"),
     ("wait", "killed", "beating", 0, 1, "ccjin"),
 ])
-def test_waiting_cli_reports_dead_job(cli_repo, root, tmp_path, verb, death, runner, max_wait, grace, record_case):
+def test_waiting_cli_reports_dead_job(cli_repo, root, tmp_path, fake_clock_cli, verb, death, runner, max_wait, grace,
+                                      record_case):
     repo, env, queue = _queue(cli_repo)
     env["CODETEAM_BUILDQ_GONE_GRACE"] = str(grace)
-    if runner != "absent":
-        (queue.parent / "queue-runner.json").write_text(json.dumps({"beat": time.time() + (3600 if runner == "beating" else -100)}))
+    # A beating runner's beat is an hour ahead, a hung one's 100 s behind; an absent runner has no beat file (the
+    # shim's beat goes to a file nothing reads).
+    beat = queue.parent / "queue-runner.json" if runner != "absent" else tmp_path / "unread-beat.json"
+    offset = {"beating": "-3600", "hung": "100", "absent": "0"}[runner]
     with ((queue / ".runner.lock").open("w") if runner != "absent" else contextlib.nullcontext()) as lock:
         if lock:
             fcntl.flock(lock, fcntl.LOCK_EX)
@@ -71,36 +90,33 @@ def test_waiting_cli_reports_dead_job(cli_repo, root, tmp_path, verb, death, run
                 args = ["wait", TICKET, "--max", str(max_wait)]
             else:
                 args = ["submit", "--class", "dev", "--wait", "0", "--", "sh", "-c", "sleep 600"]
-            process = subprocess.Popen([str(root / "bin/zone-tool"), "job", *args], cwd=repo, env=env,
-                                       stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+            process = subprocess.Popen(_zone_tool(root, fake_clock_cli, tmp_path, beat, offset, "0" if child else "",
+                                                  args),
+                                       cwd=repo, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
             if verb == "submit":
-                until = time.monotonic() + 20
-                while time.monotonic() < until:
-                    jobs = list(queue.glob("*.json"))
-                    if jobs and json.loads(jobs[0].read_text())["state"] == "queued":
-                        break
+                while not (jobs := list(queue.glob("*.json"))) or json.loads(jobs[0].read_text())["state"] != "queued":
                     assert process.poll() is None, "submit exited before queueing the job"
                     time.sleep(0.05)
-                else:
-                    pytest.fail("submit did not queue a job")
                 assert len(jobs) == 1
                 job_path = jobs[0]
                 job = json.loads(job_path.read_text())
                 job.update(state="running", pid=child.pid, started=time.time())
-                job_path.write_text(json.dumps(job))
+                # Replaced whole, so zone-tool, reading the job on every poll, never reads it half written.
+                running = queue / ".running.tmp"
+                running.write_text(json.dumps(job))
+                os.replace(running, job_path)
                 before = job_path.read_bytes()
             elif child:
-                time.sleep(0.5)
+                while "done" not in (tmp_path / "slept.json").read_text():
+                    assert process.poll() is None, "wait exited before the job was killed"
+                    time.sleep(0.01)
                 assert process.poll() is None, "wait exited before the job was killed"
             if child:
                 child.kill()
                 killed = True
                 if death == "killed":
                     child.wait()
-            try:
-                stdout, stderr = process.communicate(timeout=60)
-            except subprocess.TimeoutExpired:
-                pytest.fail("zone-tool did not return within 60 seconds")
+            stdout, stderr = process.communicate()
             lines = stdout.splitlines()
             assert job_path.read_bytes() == before
             if death == "null" and runner == "beating":
@@ -134,16 +150,15 @@ def test_waiting_cli_reports_dead_job(cli_repo, root, tmp_path, verb, death, run
                 child.wait()
 
 
-def test_wait_reports_runner_could_not_start(cli_repo, root):
+def test_wait_reports_runner_could_not_start(cli_repo, root, tmp_path, fake_clock_cli):
     repo, env, queue = _queue(cli_repo)
     (queue / f"{TICKET}.json").write_text(json.dumps(_job(repo, "queued")))
-    process = subprocess.Popen([str(root / "bin/zone-tool"), "job", "wait", TICKET, "--max", "0"],
+    # No runner: no lock, no beat file (the shim's beat goes to a file nothing reads).
+    process = subprocess.Popen(_zone_tool(root, fake_clock_cli, tmp_path, tmp_path / "unread-beat.json", "0", "",
+                                          ["wait", TICKET, "--max", "0"]),
                                cwd=repo, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
     try:
-        try:
-            stdout, stderr = process.communicate(timeout=60)
-        except subprocess.TimeoutExpired:
-            pytest.fail("zone-tool did not return within 60 seconds when the runner could not start")
+        stdout, stderr = process.communicate()
         assert process.returncode == 4, (stdout, stderr)
         lines = stdout.splitlines()
         assert any(line.startswith("WAITING: the runner could not start: ") for line in lines), stdout
