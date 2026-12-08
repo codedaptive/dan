@@ -25,6 +25,7 @@ cl = importlib.import_module("land-v55-setup").load_entry(
     ("receipt-root", []),
     ("receipt-nested", []),
     ("receipt-and-code", [("zone", "app", "app")]),
+    ("renamed", [("zone", "app", "app")]),
     ("not-ancestor", [("zone", "app", "app")]),
     ("diff-failed", [("zone", "app", "app")]),
 ])
@@ -44,6 +45,7 @@ def test_drain_check(monkeypatch, tmp_path, capsys, case, expected, json_output)
         "receipt-root": (0, 0, "validation/jin/tests-unit/abc.json\n.jin/x\n"),
         "receipt-nested": (0, 0, "pkg/validation/jin/abc.json\npkg/.jin/x\n"),
         "receipt-and-code": (0, 0, "validation/jin/tests-unit/abc.json\nbin/x.py\n"),
+        "renamed": (0, 0, "validation/jin/x.py\n"),
         "not-ancestor": (1, 0, "validation/jin/tests-unit/abc.json\n"),
         "diff-failed": (0, 1, ""),
     }
@@ -55,7 +57,9 @@ def test_drain_check(monkeypatch, tmp_path, capsys, case, expected, json_output)
         "diff": {"returncode": diff_rc, "stdout": names},
     }
     monkeypatch.setattr(cl, "git", lambda repo, *args, **kwargs: SimpleNamespace(
-        **answers.get(args[-1] if args[0] == "rev-parse" else args[0], {"returncode": 1, "stdout": ""}), stderr=""
+        **({"returncode": 0, "stdout": "bin/x.py\nvalidation/jin/x.py\n"}
+           if case == "renamed" and args[0] == "diff" and "--no-renames" in args else
+           answers.get(args[-1] if args[0] == "rev-parse" else args[0], {"returncode": 1, "stdout": ""})), stderr=""
     ))
     if case in {"request", "joined", "retired", "landed"}:
         (land / "wo").mkdir(parents=True)
