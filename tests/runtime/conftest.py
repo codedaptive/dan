@@ -778,6 +778,24 @@ def role_team(runtime_codeteam, tmp_path, monkeypatch):
 
 
 @pytest.fixture
+def v55_history_role(runtime_codeteam, role_team):
+    def render(role, history):
+        role_team.m = {"land": {"enabled": True, "v55": True}}
+        if history:
+            role_team.m["land"]["history"] = history
+        values = {
+            **runtime_codeteam.common_values(role_team), "lane": "cli", "coord": "Simms-cli",
+            "job": "Own cli", "cwd": "/fixture/team", "walls": "Files under `cli`",
+            "guide": "/fixture/team/guide.md", "ledger": "/fixture/team/ledger/cli",
+            "lane_channel": "/fixture/team/cli.log", "name": role.capitalize(),
+            "channel": f"/fixture/team/{role.capitalize()}",
+        }
+        template = ROOT / "roles" / ("zone-v55.md" if role == "zone" else f"assistants/{role}-v55.md")
+        return runtime_codeteam.render(template.read_text(), values)
+    return render
+
+
+@pytest.fixture
 def watch_transcript(tmp_path):
     """Build helper, child and session transcripts for watch-agent tests."""
     subagents = tmp_path / ".claude/projects/project/session/subagents"

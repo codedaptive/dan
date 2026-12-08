@@ -23,6 +23,7 @@ class _V55Team(Protocol):
     repo: Path
     base: str
     integration: str
+    m: dict
 
     @property
     def lab(self) -> bool: ...

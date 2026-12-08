@@ -11,8 +11,8 @@ def branch_rows(t, lane_branch="Lane branches"):
                 "landing script moves it. |\n"
                 "| `zone/<zone>` | One per zone, orc included: the zone's work since "
                 f"`{t.base}`; moved by `join` and `squash`, and onto the new `{t.base}` after each publish. |\n"
-                "| Request folder | One request: a sparse jj folder cut from its zone's newest commit, joined with "
-                "`join`. |")
+                f"| Request folder | One request: {host.history_words(t)['request_folder_kind']} cut from its zone's "
+                "newest commit, joined with `join`. |")
     if host.lab_lands(t):
         # A lab lands on its base itself: codeteam-land's integration and landing are the base (Designer-Aimodel
         # #6794 via creator #4277, 2026-11-14: aimodel's seat text named three branches it does not have).

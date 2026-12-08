@@ -4,6 +4,12 @@ host: object  # bin/codeteam's namespace, set by bind in land_v55/session/__init
 
 
 def cmd_say(t: Team, args):
+    # A team that lives on the other machine (Bob 12-07): queue the same command there; share/codeteam_mail_route.py.
+    _spec = host.importlib.util.spec_from_file_location("codeteam_mail_route",
+                                                         host.TOOL_DIR / "share" / "codeteam_mail_route.py")
+    _route = host.importlib.util.module_from_spec(_spec); _spec.loader.exec_module(_route)
+    if _route.route_away(str(t.manifest), str(host.TOOL_DIR / "bin" / "codeteam"), list(host.sys.argv[1:])):
+        return
     kind = args.type.upper()
     if kind not in host.MESSAGE_TYPES:
         host.sys.exit(f"type must be one of {', '.join(host.MESSAGE_TYPES)}")

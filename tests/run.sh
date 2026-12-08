@@ -28,6 +28,10 @@ export GIT_CEILING_DIRECTORIES="$T"
 export CODETEAM_CLAUDE_JSON="$T/claude.json"; echo '{}' > "$CODETEAM_CLAUDE_JSON"
 # Window groups come from a test file, never from codeteam's own windows.toml.
 export CODETEAM_WINDOWS="$T/no-windows.toml"
+# Mail stays in the sandbox: share/codeteam_mail_route.py routes by team name through the real
+# ~/devlop/.codeteam-hosts.json, where a sandbox team named like a live one (moot) would be queued in the real
+# ~/devlop/.codeteam-mail-outbox for another machine. A forwarded command is always delivered where it runs.
+export CODETEAM_MAIL_FORWARDED=1
 # CodeGraph: init pins worktrees and teardown unregisters them. codegraph honours CODEGRAPH_STATE_DIR, so even the real
 # CLI reads and writes this folder, never ~/.codegraph. CODETEAM_CODEGRAPH points codeteam at a stub that keeps a plain
 # registry file here. A PATH stub would lose: bin/codeteam puts /opt/homebrew/bin first on PATH.

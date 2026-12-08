@@ -37,17 +37,17 @@ def git_state(runtime_codeteam, monkeypatch):
 def test_head_at_base_is_accepted(runtime_codeteam, git_state):
     git_state.head = BASE
     git_state.ancestor = True
-    assert runtime_codeteam.jj_base_problem(SimpleNamespace(repo=REPO, base="main")) == ""
+    assert runtime_codeteam.jj_base_problem(SimpleNamespace(repo=REPO, base="main", m={}, root=Path("/fixture/team"), manifest=Path("/fixture/team.toml"))) == ""
 
 
 def test_head_ancestor_of_base_is_accepted(runtime_codeteam, git_state):
     git_state.ancestor = True
-    assert runtime_codeteam.jj_base_problem(SimpleNamespace(repo=REPO, base="main")) == ""
+    assert runtime_codeteam.jj_base_problem(SimpleNamespace(repo=REPO, base="main", m={}, root=Path("/fixture/team"), manifest=Path("/fixture/team.toml"))) == ""
 
 
 def test_missing_base_bookmark_is_explained(runtime_codeteam, git_state):
     git_state.base = ""
-    message = runtime_codeteam.jj_base_problem(SimpleNamespace(repo=REPO, base="main"))
+    message = runtime_codeteam.jj_base_problem(SimpleNamespace(repo=REPO, base="main", m={}, root=Path("/fixture/team"), manifest=Path("/fixture/team.toml")))
     assert str(REPO) in message
     assert "main" in message
     assert "bookmark" in message.lower()
@@ -55,15 +55,24 @@ def test_missing_base_bookmark_is_explained(runtime_codeteam, git_state):
 
 def test_missing_head_is_explained(runtime_codeteam, git_state):
     git_state.head = ""
-    message = runtime_codeteam.jj_base_problem(SimpleNamespace(repo=REPO, base="main"))
+    message = runtime_codeteam.jj_base_problem(SimpleNamespace(repo=REPO, base="main", m={}, root=Path("/fixture/team"), manifest=Path("/fixture/team.toml")))
     assert str(REPO) in message
     assert "no commit" in message.lower()
     assert "checked out" in message.lower()
 
 
-def test_head_not_ancestor_is_explained(runtime_codeteam, git_state):
-    message = runtime_codeteam.jj_base_problem(SimpleNamespace(repo=REPO, base="main"))
+@pytest.mark.parametrize("manifest,expected,absent", [
+    pytest.param({}, "jj new main", "git switch main", id="jj"),
+    pytest.param({"land": {"history": "ccwuji"}}, "git switch main", "jj new", id="ccwuji"),
+])
+def test_head_not_ancestor_is_explained(runtime_codeteam, git_state, manifest, expected, absent):
+    message = runtime_codeteam.jj_base_problem(SimpleNamespace(repo=REPO, base="main", m=manifest, root=Path("/fixture/team"), manifest=Path("/fixture/team.toml")))
     assert str(REPO) in message
     assert "main" in message
     assert "abcdef01" in message
     assert "12345678" in message
+    assert expected in message
+    assert absent not in message
+    if not manifest:
+        assert message == ("/scratch/example-repo: HEAD abcdef01 is not on the base main (12345678); "
+                           "start the working copy on main (jj new main)")

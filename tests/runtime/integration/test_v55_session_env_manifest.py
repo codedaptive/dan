@@ -10,11 +10,11 @@ ON = {"land": {"v55": True}}
 @pytest.mark.parametrize(
     "manifest,expected",
     [
-        ({"land": {"v55": True, "history": "mr"}}, ["bin"]),
+        ({"land": {"v55": True, "history": "ccwuji"}}, ["bin"]),
         ({"land": {"v55": True}}, ["share/jj-wrapper", "bin"]),
         ({"land": {"v55": True, "history": "jj"}}, ["share/jj-wrapper", "bin"]),
     ],
-    ids=["mr", "jj-absent", "jj-explicit"],
+    ids=["ccwuji", "jj-absent", "jj-explicit"],
 )
 def test_session_path_head_v55_on(runtime_codeteam, team, set_manifest, manifest, expected):
     set_manifest(team, manifest)
@@ -26,9 +26,9 @@ def test_session_path_head_v55_on(runtime_codeteam, team, set_manifest, manifest
     [
         (ON, False, ["share/jj-wrapper", "bin"]),
         (ON, True, ["share/jj-wrapper", "bin"]),
-        ({"land": {"v55": True, "history": "mr"}}, True, ["bin"]),
+        ({"land": {"v55": True, "history": "ccwuji"}}, True, ["bin"]),
     ],
-    ids=["default", "jj-config", "mr"],
+    ids=["default", "jj-config", "ccwuji"],
 )
 def test_launch_v55(runtime_codeteam, team, calls, set_manifest, launch, jj_calls, manifest, with_jj_config,
                     path_head):
@@ -42,7 +42,7 @@ def test_launch_v55(runtime_codeteam, team, calls, set_manifest, launch, jj_call
             path = line[len('export PATH="'):-len('$PATH"')] + path
     expected = [f"{runtime_codeteam.TOOL_DIR}/{part}" for part in path_head] + ["/opt/homebrew/bin"]
     assert path.split(":")[:len(expected)] == expected
-    if manifest["land"].get("history") == "mr":
+    if manifest["land"].get("history") == "ccwuji":
         assert "jj-wrapper" not in path
     if with_jj_config:
         assert not any(line.startswith("export JJ_CONFIG=") for line in lines)

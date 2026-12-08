@@ -94,7 +94,7 @@ def write_launch_script(t, name, cwd, display, agent, role, mode, model, sid, re
     env += f"export CODETEAM_MODEL='{model or ''}'\n"
     env += f"export CODETEAM_EFFORT='{t.effort_of(name) or ''}'\n"
     # PATH starts with session_path_head's folders: under [land] v55 on jj history the jj wrapper leads, so every `jj`
-    # a session runs gets the team's config (SPEC v5.5 §11), and a Mortar team (history = "mr") gets no wrapper.
+    # a session runs gets the team's config (SPEC v5.5 §11), and a ccwuji team (history = "ccwuji") gets no wrapper.
     # JJ_CONFIG is unset under every v55 team, so on jj history only the wrapper sets it (R-28 item 4).
     env += f'export PATH="{":".join(host.session_path_head(t))}:$PATH"\n'
     if host.land_v55(t):

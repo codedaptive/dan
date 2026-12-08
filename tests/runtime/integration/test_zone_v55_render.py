@@ -16,7 +16,7 @@ def test_zone_role_renders_plan_check_and_docs_route():
         TOOL_DIR=Path("/tools"), MESSAGE_TYPES=(),
         deciders=lambda t: [], branch_rows=lambda t: "",
         landing_note=lambda t: "", landing=lambda t: False,
-        landing_branch=lambda t: "", land_role_values=lambda t: {},
+        landing_branch=lambda t: "", land_role_values=lambda t: {}, history_words=lambda t: {},
         PROCESS_RULE_CODETEAM="", PROCESS_RULE="{orc} {say}",
         process_owner=lambda t: None, PROCESS_RULE_NO_OWNER="{orc}",
     )}
