@@ -284,7 +284,10 @@ and #25149). A zone that is not moved stays in the moves record and is tried aga
        `.jjconflict-*` path, naming the files to resolve first. It also refuses when no commit it would take is
        conflicted.
      - **Nothing that lands changes.** The tip's tree stays the same, and the zone lands as one squash anyway, which
-       folds those commits the same way (§7 step 1). In a request folder G1's records stand.
+       folds those commits the same way (§7 step 1). In a request folder G1's records stand. A folded tip whose tree
+       differs from the old tip's only in jin receipt files is not a failure: the fold names those files and exits 0
+       (Bob, 2026-12-08, creator #26919 A, from tessera #26853, where it exited 1 and still left the zone on the
+       folded commit).
      - **When.** A zone's fold rewrites the commits the zone's request folders are built on. So it is made as a
        resolution is: before the zone's other requests are cut, or once its open folders have joined. The step
        refuses a zone, exit 3, while a request folder is open on the commits it would rewrite, naming the folders.
@@ -296,6 +299,19 @@ and #25149). A zone that is not moved stays in the moves record and is tried aga
        `codeteam-land <manifest> fold <zone>` with its commits. The coordinator is told once for a given set of
        conflicted commits, not at every pass.
      - **After the fold.** The tool moves the zone at its next pass.
+     - **Into a squash that is out** (Bob, 2026-12-08, creator #26919 A, from tessera #26853; Coord-land #26938). A
+       move can leave the zone's squash that is out conflicted, as the oldest conflicted commit, with the resolution
+       above it. Folding into the tip would rewrite the squash out of its own change ID, so the fold's destination is
+       then the squash: `jj squash --from '<squash>..<tip>' --into <squash>`, keeping the squash's message.
+       - The squash keeps its change ID, so its record, its `--fixes` and its set membership (§17) stand. The zone's
+         tip is the squash, and its tree is the old tip's.
+       - The zone then squashes again, a rework under the same change ID (§7 step 1). Kong reviews only what changed
+         since his last review (§7 step 4).
+       - This holds for a squash whose approval does not stand at its commit: one sent back (§7 step 3), or one whose
+         move voided its approval (§7 step 4). G6 never takes such a squash. A squash whose approval stands is
+         refused as before (exit 5) until it lands or is withdrawn, since G6 may take it while the fold rewrites it.
+       - As for every zone fold, it refuses while a request folder is open on the commits it would rewrite (exit 3,
+         "When" above). It runs under the zone's ZIT lock and its landing hold.
      - Under ccwuji no commit holds a conflict: a conflicted join, move or squash makes no commit and lists the files
        (Wuji SPEC-cli 01, exit 1; SPEC-land 01). So the step goes with jj (§11, moving every team, step 7).
 4. RWTs are not moved under a working agent. An RWT reaches the new origin when its lead joins the zone (Stage 2 step 2). A hotfix is the one exception: it moves every open request folder (§22 step 5). This step is about the moves after a publish. A join's rebase moves the folders whose working copy sits on the request's commits, such as a set partner's, as §17 step 3 says.
@@ -527,9 +543,18 @@ codeteam (team-mortar `ledger/reports/M9-jj-to-mr-map.md`, "The switch", answere
      - a folder over the whole tree, `.`, for orc's zone folder and for an orc cut with no paths, and a zone given
        no path, whose folder holds the root files (step 4; Coord-land #26699, Orc-Mortar #26700). ccwuji 0.8.0
        refuses both: `folder zone` refuses `.`, and `init` refuses an empty path list.
-   - codeteam's milestone 7 orders have published, their use of those verbs and that rule included. It builds each ccwuji path
-     beside the jj one and changes no team: each team's history is still what its manifest says. Until then, a
-     ccwuji path that lacks one of the verbs may stand in the code, since no team runs it.
+   - The milestone 7 work a team needs to run under ccwuji has published, with `CCWUJI_MIN_VERSION` raised to the
+     release that carries those verbs (ccwuji 0.9.0). It does not wait for the rest of milestone 7 (Bob through
+     creator #26955, 2026-12-08: "stop inserting work that can be done after the switch"). That work is:
+     - shared's seams, land's wave A and zonetool's one-run widen (`ntpnrym`);
+     - from land's wave B, the setup's folders (step 4), which `setup_repo` does not make;
+     - for a team that runs ccjin (`jin.toml` in its root files), the carry of its receipts into the request's
+       commits (`carry_receipts`). Until then, its join is refused under ccwuji.
+
+     The rest of wave B publishes after the move, as its own landing: sets under ccwuji, Kong's fold of his fix, and
+     the back-out and re-land before a set. No team has a landing set open. Until then, a ccwuji team that asks for a
+     set is refused, with words naming wave B. Each ccwuji path is built beside the jj one and changes no team: each
+     team's history is still what its manifest says.
 2. **The drain.** Creator opens the move for every team at once. From then on, no team's orchestrator cuts a new
    request, and each team drains to its quiet point:
    - each request folder joined or withdrawn (no Wuji verb takes in a jj folder);
