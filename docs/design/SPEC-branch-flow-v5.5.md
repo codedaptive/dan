@@ -449,6 +449,22 @@ replaced mr, with no second name: every call is `ccwuji <verb>`, and `mr` and `[
     3. **No one squash's removal makes them pass:** nothing in the batch publishes, since a new break never does, and
        the orchestrator gets the failure with each run's record.
 
+    **Where these runs happen** (Coord-land #26569). In the integration folder, where G7 ran:
+    - **The base run.** Where ccjin's receipts for the base commit answer every failing check, nothing runs and
+      nothing is backed out. Otherwise the script backs the batch out (`ccwuji back-out`), which leaves integration
+      and its folder on the base, and runs there each G7 step that failed. The failures compare by test: a G7 failure
+      fails on the base too when the same test fails in the base's run.
+    - **Case 1.** A batch that was backed out lands again whole, in the same order, and its receipts are committed
+      again. Its tree is the one G7 tested, so G7's record stands with no second run, as G1's does on an identical diff
+      (§5 step 2). If the tree differs, G7 runs again. The script then records `g7-no-new-failure` for the commit
+      `ccwuji publish` would push.
+    - **Case 2, the one-out runs.** In landing order, the script lands the batch again less one squash (a set taken
+      out whole, §17), reruns the steps that hold the tests that passed on the base, and backs out before the next. It
+      stops at the first squash whose removal makes them pass. The rest is then already landed, and G7 runs there in
+      full, as the first bullet says.
+    - **Case 3.** The batch stays backed out. The script holds each member (`codeteam-land <manifest> land-hold
+      <change> --because <the failure>`, §8), so the batch is not landed again until the orchestrator releases it.
+
     So every publish carries proof that it adds no failure to the base, and nothing waits behind a failure the batch
     did not cause.
 - **The switch from mr** (PLAN-finish-wuji step 5) moves no team's history.
@@ -479,7 +495,7 @@ codeteam (team-mortar `ledger/reports/M9-jj-to-mr-map.md`, "The switch", answere
      - Kong's fix folded into the squash that is out, with nothing else the zone holds (§7 step 3): `ccwuji squash
        <zone> --fix <request>` (Wuji ADR 0050, Orc-Mortar #26099). §19 step 2, a squash that keeps a held change
        back, gets `--without <request>...` from the same ADR, but §19 is not built yet.
-   - codeteam's milestone 7 set has published, its use of those verbs and that rule included. It builds each ccwuji path
+   - codeteam's milestone 7 orders have published, their use of those verbs and that rule included. It builds each ccwuji path
      beside the jj one and changes no team: each team's history is still what its manifest says. Until then, a
      ccwuji path that lacks one of the verbs may stand in the code, since no team runs it.
 2. **The drain.** Creator opens the move for every team at once. From then on, no team's orchestrator cuts a new
@@ -488,7 +504,11 @@ codeteam (team-mortar `ledger/reports/M9-jj-to-mr-map.md`, "The switch", answere
    - no squash out: each published or withdrawn (Kong's approvals name jj change IDs, which Wuji does not know);
    - no landing in flight, and no landing set open;
    - each zone at the base, its joined work squashed and published.
-   The landing script's check of a team, a read that creator runs, names each of these that is still open.
+   The landing script's check of a team, a read that creator runs, names each of these that is still open: `codeteam-land
+   <manifest> drain-check [--json]` (Coord-land #26564). It prints one line for each open item, naming the request
+   folder, the squash, the landing or set, or the zone. It exits 0 when nothing is open and 3 when something is. A zone
+   is at the base when its commit is the base's commit. Every publish moves every zone onto the base (§9 step 3), so a
+   zone anywhere else still holds unpublished work, or a move that has not run yet.
 3. **Creator moves each manifest** to `[land] history = "ccwuji"` as soon as that team's check names nothing. The move
    ends when the last team has moved. At the same moment creator does the team's other setup: `ccwuji` installed on
    each machine the team runs on, and the team's settings and generated agent files. History is set in each manifest.

@@ -325,6 +325,17 @@ env    = { CODETEAM_TEST_GROUP = "unit" }
 run    = ["/opt/homebrew/bin/python3", "-m", "pytest", "-p", "no:cacheprovider", "--rootdir=.", "zone/zone_tool/tests/unit"]
 covers = ["zone/zone_tool/*.py", "zone/zone_tool/tests/conftest.py", "zone/zone_tool/tests/unit/", "bin/zone-tool", "bin/buildq/", "share/*.py"]
 
+# The zone tool's validation tests: the ones that drive the real ccjin, ccwuji or vitest (zonetool #26568). pytest
+# runs over each folder that holds a test_*.py; a folder that is missing or holds none is skipped, so the check passes
+# with nothing in it.
+[[check]]
+id     = "zone-tool-tests-validation"
+kind   = "command"
+level  = "validation"
+env    = { CODETEAM_TEST_GROUP = "validation" }
+run    = ["bash", "-c", 'dirs=(); for d in "$@"; do ls "$d"/test_*.py >/dev/null 2>&1 && dirs+=("$d"); done; [ ${#dirs[@]} -eq 0 ] && { echo "no validation tests"; exit 0; }; /opt/homebrew/bin/python3 -m pytest -q -p no:cacheprovider --rootdir=. "${dirs[@]}"', "bash", "zone/zone_tool/tests/validation", "zone/tests/validation"]
+covers = ["zone/zone_tool/*.py", "zone/zone.mk", "zone/zone_tool/tests/conftest.py", "zone/zone_tool/tests/validation/", "zone/tests/validation/", "bin/zone-tool", "bin/py-syntax-check", "bin/buildq/", "bin/codeteam-buildq", "share/*.py", "bin/land_v55/"]
+
 # zone/zone_tool/tests/integration is cut in four, so a run stopped part way keeps the receipts of the checks it
 # finished (creator #24928): the ccjin files, the fallback/queue files and the record/kind files each have a check
 # selected with python_files, and zone-tool-tests-integration is the folder with those three sets ignored.

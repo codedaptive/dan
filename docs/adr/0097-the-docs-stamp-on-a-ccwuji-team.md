@@ -22,7 +22,9 @@ Date: 2026-12-08. Written by Designer-CodeteamJJ, on Coord-land #26563 (mileston
     no landing is in flight (SPEC-cli 06, NotLanding).
 - **So the stamp moves to the start of the next landing.** It reaches the base with that landing's G8, which is when
   it reached the base under jj. Coord-land found that the stamp folder would also be left behind as a stray git
-  worktree (`codeteam_jj_remove_folder.py:27-31`).
+  worktree. Under ccwuji, `remove_folder` removes only a request folder, found by its `req/<zone>/<name>` branch, and
+  a stamp folder has none (`codeteam_jj_remove_folder.py:27-31`, the ccwuji branch). The `git worktree remove` at
+  `:49-56` belongs to jj's forget path, which never runs under ccwuji.
 - **Before G7, not after:**
   - G7 then tests the stamp with the batch, as the next G7 tested it under jj.
   - The commit `ccwuji publish` pushes stays G7's tree plus its receipts. `ccjin-proven` and `g7-passed` are recorded
