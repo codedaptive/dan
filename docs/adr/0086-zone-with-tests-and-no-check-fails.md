@@ -68,3 +68,28 @@
     land already reads the 8. So the decision is made where the step's zone is known.
 - **Known limit:** a test written inside a source file, such as a Rust `#[cfg(test)]` module in place, is not seen by
   a path test. A zone whose only tests are written that way reads as holding none, as it did before this change.
+
+## Amended 2026-12-08: only integration test files count
+
+- **Who decided:** Bob, through creator #26260, REQUIRED (moot #53108 point 1). The zero-check rule counts only
+  integration-group test files. A zone that holds integration tests and names no zone check still fails. A zone that
+  holds only unit or validation tests passes with `no zone integration tests`, and its unit tests still run at G1,
+  so no test is skipped. The designer wrote the text and chose how a file's group is read.
+- **What changed in the spec:**
+  - SPEC v5.5 §6 step 2, SPEC-tatertot-stage5 §1 ("No check at a level", "The orc zone") and §2 (G4, "A zone with no
+    zone check"), and SPEC-build-job-exit §3 item 4 and §4: "holds a test file" becomes "holds an integration test
+    file".
+  - SPEC-tatertot-stage5 §2's "Holds a test file" becomes "Holds an integration test file". It is a test file by
+    `is_test_file`, as before, whose path below the zone holds a folder named `integration`, in any case.
+- **Why:**
+  - **The cost.** The rule failed 12 moot lanes that hold only unit tests, among them ContextDistillLib and
+    SubstrateTypes. ContextDistillLib's M3 squash was waiting on it.
+  - **Why the whole-zone reading above no longer stands.** G4 runs ZITs. A unit test's gate is G1, so a zone with no
+    zone check and only unit tests skips nothing at G4. The freeze argument ("Why the whole zone, not one test
+    group") is answered by Bob's own decision, and the hole it closed, AriaMcpKit's integration tests passing under
+    no check, stays closed.
+  - **Why a folder named `integration`.** Rule 11 keeps the groups in folders (`unit`, `integration`,
+    `validation`), and that is the only group mark a path carries. AriaMcpKit's tests sat in Swift
+    `Tests/Integration/` and Rust `tests/integration/`, which this test sees.
+- **Known limit:** an integration test kept in a folder of another name is not seen, and that zone reads as holding
+  none. Example: tessera's cross-zone folders `crates/tessera/tests/<lane>/`, which are RITs that G7 runs anyway.

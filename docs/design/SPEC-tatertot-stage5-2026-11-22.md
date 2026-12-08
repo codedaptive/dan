@@ -98,7 +98,7 @@ one of two forms.
 - **How a gate names them.** A zone gate never passes a folder zone's path to ccjin. It reads the zone's checks from
   the zone's own check files and names them by id.
 - **No check at a level.** A zone has no check at a level when its own check files declare none there. G4 passes such
-  a zone with `no zone tests` only when it also holds no test file (section 2).
+  a zone with `no zone tests` only when it also holds no integration test file (section 2).
 
 Land builds G4's selection (`g4-own-checks`).
 
@@ -122,8 +122,8 @@ Sources: map note P, both forms; Designer-Tensile's `ledger/reports/M3-starter-c
 `jin_checks = { unit = [...], zone = [...], integration = [...] }` (the key's name is the orchestrator's).
 - A gate runs the lane's whole list for its level.
 - **The orc zone** has no lane entry. Its check lists are the manifest's top-level `orchestrator_jin_checks`, in the
-  same shape, and read as a lane's are (ADR 0086). A team whose orc zone holds a test file lists `zone` ids there, so
-  that its G4 runs a check and does not fail as a zone that holds tests and selects none (section 2, G4).
+  same shape, and read as a lane's are (ADR 0086). A team whose orc zone holds an integration test file lists `zone` ids
+  there, so that its G4 runs a check and does not fail as a zone that holds tests and selects none (section 2, G4).
   - codeteam-jj's orc zone owns the RITs (`tests/integration`, in the manifest's `orchestrator_owns`). So its `zone`
     list names the check that runs them, `tests-integration`, and orc's G4 runs the RITs.
   - A receipt answers that check when the squash changes nothing it covers, as for a docs-only squash.
@@ -186,17 +186,23 @@ only by whole runs.
 - **What runs:** `ccjin run <the zone's zone checks>`: the ids of the zone's own zone checks for a folder zone
   (section 1), the lane's `zone` ids for an owns zone. Never `--level zone <zone path>`.
 - **A zone with no zone check:** G4 records `no zone tests` and passes only when the zone has no check id at level
-  `zone` and holds no test file (below). A zone with no zone check id that holds a test file fails G4: its tests
-  would otherwise pass under no check. Bob, 2026-12-07, through creator #25410 (2): a zone test that selects no
-  checks for a zone that has tests "must fail. Only a zone with no tests at all may pass with none." (On 12-07 moot's
-  AriaMcpKit passed G4 with `no zone tests` while it held Swift and Rust integration tests, Orc-Moot's evidence for
-  creator #23707.) The failure names the zone and its first test file in path order, and says the zone needs a zone
-  check for its tests. In both cases G4 does not call `ccjin run`.
-  - **Holds a test file:** in the tree G4 tests (the ZWT at the zone's tip, or a set member's merge), one of the
-    zone's own files is a test file by `share/codeteam_test_file.py`'s `is_test_file`, with the team's `test_globs`.
-    A folder zone's own files are those under its folder, less the folders of the zones nested in it, as its own
-    checks are read (section 1). An owns zone's own files are those its owns entries match. The test is by path
-    only, so a test written inside a source file, such as a Rust `#[cfg(test)]` module in place, is not seen.
+  `zone` and holds no integration test file (below). A zone with no zone check id that holds one fails G4: its
+  integration tests would otherwise pass under no check. Bob, 2026-12-07, through creator #25410 (2): a zone test
+  that selects no checks for a zone that has tests "must fail. Only a zone with no tests at all may pass with none."
+  (On 12-07 moot's AriaMcpKit passed G4 with `no zone tests` while it held Swift and Rust integration tests,
+  Orc-Moot's evidence for creator #23707.) Bob narrowed it on 12-08 (creator #26260): only integration-group test
+  files count. A zone that holds only unit or validation tests passes, since G4 runs ZITs and its unit tests still
+  run at G1. Before that, the rule failed 12 moot lanes that hold only unit tests, ContextDistillLib and
+  SubstrateTypes among them. The failure names the zone and its first integration test file in path order, and says
+  the zone needs a zone check for its tests. In both cases G4 does not call `ccjin run`.
+  - **Holds an integration test file:** in the tree G4 tests (the ZWT at the zone's tip, or a set member's merge),
+    one of the zone's own files is a test file by `share/codeteam_test_file.py`'s `is_test_file`, with the team's
+    `test_globs`, and its path below the zone holds a folder named `integration`, in any case: the integration group's
+    folder of rule 11 (Rust and Python `tests/integration/`, Swift `Tests/Integration/`). A folder zone's own files
+    are those under its folder, less the folders of the zones nested in it, as its own checks are read (section 1).
+    An owns zone's own files are those its owns entries match. The test is by path only, so a test written inside a
+    source file, such as a Rust `#[cfg(test)]` module in place, is not seen, and neither is an integration test kept
+    in a folder of another name.
   - For a folder zone, G4 learns that it has no zone check from the zone's own check files (section 1): the zone has
     no zone check when they declare none at level `zone`.
   - A check file with an error does not mean "no zone check", nor does a problem ccjin reports for one. G4 fails.

@@ -69,16 +69,17 @@ stopped. Buildq builds items 1 to 3 and 5 (`ccjin-run-settles`, buildq #23480). 
      It is 8 because zone-tool already gives 2 to 7 other meanings (4 is WAITING). The code is neither PASS nor FAIL:
      - the runner settles it `broken` (item 3), as it settles any exit other than 0 and 1;
      - a caller that reads zone-tool's exit itself, such as the landing tool's zone-test steps, decides by the zone
-       the step tests. When that zone holds no test file (SPEC-tatertot-stage5 §2, G4, "Holds a test file"), it
-       records the step as skipped: a skipped step proves nothing and holds nothing back. When the zone holds one,
-       exit 8 fails the step, since the zone's tests ran under no check. Bob's rule of 12-01, "a crate or folder
-       with no tests in the group being run is SKIPPED, not FAIL (it has nothing to run there)" (creator #22517),
-       gives a step that selects no check a skip only in a zone with no test file: on 12-07 Bob ruled, through
-       creator #25410 (2), that a zone test that selects no checks for a zone that has tests "must fail. Only a
-       zone with no tests at all may pass with none."
+       the step tests. When that zone holds no integration test file (SPEC-tatertot-stage5 §2, G4, "Holds an
+       integration test file"), it records the step as skipped: a skipped step proves nothing and holds nothing
+       back. When the zone holds one, exit 8 fails the step, since the zone's tests ran under no check. Bob's rule of
+       12-01, "a crate or folder with no tests in the group being run is SKIPPED, not FAIL (it has nothing to run
+       there)" (creator #22517), gives a step that selects no check a skip only in a zone with no integration test
+       file: on 12-07 Bob ruled, through creator #25410 (2), that a zone test that selects no checks for a zone that
+       has tests "must fail. Only a zone with no tests at all may pass with none." On 12-08 he narrowed it to the
+       integration group (creator #26260): a zone that holds only unit or validation tests is skipped.
      - exit 8 is not the only way a G4 selects nothing. On a team without ccjin, a G4 that builds no zone-test step,
        or whose every step's test record says `NO TESTS`, is decided by the same test: it passes only when the zone
-       holds no test file, and fails when it holds one (SPEC v5.5 §6 step 2).
+       holds no integration test file, and fails when it holds one (SPEC v5.5 §6 step 2).
    - **The same 8 through the queue.** The landing tool's zone-test steps submit their run and wait for it in one
      call, `zone-tool job submit --wait`. On a ccjin team, that call ends with 8 for a job the runner settled
      `broken` because the run exited 8, just as the run does when it runs in place. Any other broken job still gives
@@ -134,10 +135,11 @@ line (item 4), through `make zone-test-one` too, and that no other exit prints i
 
 Land's tests show that its zone-test steps read exit 8 as a step that ran no check, and so read a step that exits
 non-zero through make (its 2) when the last `zone-test:` verdict line in its output is the SKIPPED line. They record
-such a step as skipped, neither a pass nor a failure, for a zone that holds no test file, and as a failure for a zone
-that holds one. Land's tests also show that G4 fails a zone with no zone check that holds a test file, naming the zone
-and its first test file, and passes with `no zone tests` a zone that has neither (SPEC-tatertot-stage5 §2, G4). They
-show too that the orc zone's G4 runs the ids in the manifest's `orchestrator_jin_checks.zone`, and that an orc zone
-that holds a test file and lists none there fails like any other zone. On a team without ccjin, they show that G4
-fails a zone that holds a test file when it builds no zone-test step, and when every step's record says `NO TESTS`,
-and that it passes with `no zone integration tests` a zone that holds none in either case.
+such a step as skipped, neither a pass nor a failure, for a zone that holds no integration test file, and as a
+failure for a zone that holds one. Land's tests also show that G4 fails a zone with no zone check that holds an
+integration test file, naming the zone and that file, passes with `no zone tests` a zone that has neither, and passes
+a zone with no zone check that holds only unit or validation test files (SPEC-tatertot-stage5 §2, G4). They show too
+that the orc zone's G4 runs the ids in the manifest's `orchestrator_jin_checks.zone`, and that an orc zone that holds
+an integration test file and lists none there fails like any other zone. On a team without ccjin, they show that G4
+fails a zone that holds an integration test file when it builds no zone-test step, and when every step's record says
+`NO TESTS`, and that it passes with `no zone integration tests` a zone that holds none in either case.
