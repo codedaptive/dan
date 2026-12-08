@@ -4,9 +4,10 @@ host: object  # bin/codeteam's namespace, set by bind in land_v55/session/__init
 
 
 def launch_exports(t, name, display, model) -> list[tuple[str, str | None]]:
-    """Every variable a seat's launch script sets, in the script's order, as (name, value) with the value
+    """Every variable v1's launch script sets for a seat, in the script's order, as (name, value) with the value
     before the script quotes it (PATH keeps its $HOME and $PATH for the shell); a value of None is an `unset`.
-    Session_env's entries come first, expanded."""
+    Session_env's entries come first, expanded. The loop's Team.seat_env takes these as its shared part and adds
+    its own."""
     exports = [(k, t.expand(v)) for k, v in host.session_env(t).items()]
     exports += [("TMPDIR", f"{t.scratchpad(name)}/"),
                 # Sessions start from a login bash whose PATH puts the system Python 3.9

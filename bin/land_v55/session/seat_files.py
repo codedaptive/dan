@@ -14,10 +14,11 @@ def seat_files(t, team, seats=()) -> dict:
     the path it reads them from (<cwd>/.claude links not resolved), grouped by what a change to them needs: a re-read
     of the role, or a restart. commands are re-read: a command loads when it is invoked, not at start. hooks need
     nothing: a hook script runs from the live checkout on each call, and its config is in settings.json, a restart.
-    role is empty when the seat's role file is missing. env holds values, not files, as v1's launch script computes
-    them (a loop-run seat adds the loop's own): {"flags": launch_flags, "exports": launch_exports as [name, value]
-    pairs (null for an unset), "settings": its --settings object}. Exits naming any of `seats` that is not a seat of
-    the team, or any .claude entry with no kind."""
+    role is empty when the seat's role file is missing. env holds values, not files, as the seat's launch script
+    sets them: {"flags", "exports" as [name, value] pairs (null for an unset), "settings": its --settings object}.
+    On a v2 team (team/v2/up exists) a seat the loop runs gets the loop's Team.seat_env; every other seat gets v1's
+    launch_flags, launch_exports and launch_settings. Exits naming any of `seats` that is not a seat of the team, or
+    any .claude entry with no kind."""
     unmapped = [e for e in host.CLAUDE_ENTRIES if e not in _KINDS]
     if unmapped:
         host.sys.exit(f"seat-files: no kind for .claude entry: {', '.join(unmapped)}")
@@ -25,6 +26,7 @@ def seat_files(t, team, seats=()) -> dict:
     unknown = [s for s in seats if s not in names]
     if unknown:
         host.sys.exit(f"not a seat of {t.product}: {', '.join(unknown)}")
+    v2team = host.loop_module("team").Team(t.manifest) if (t.home / "v2" / "up").exists() else None
     out = {}
     for name in seats or names:
         cwd, display, agent, role, mode, model = host.launch_target(t, team, name)
@@ -35,11 +37,19 @@ def seat_files(t, team, seats=()) -> dict:
                 path = claude / entry
                 groups[group][kind] = ([str(path)] if path.is_file() else []) if kind == "settings" else _files(path)
         groups["restart"]["mcp"] = [str(host.MCP_FILE)] if host.MCP_FILE.exists() else []
-        groups["restart"]["env"] = {"flags": host.launch_flags(t, name, agent, mode, model),
-                                    "exports": [[k, v] for k, v in host.launch_exports(t, name, display, model)],
-                                    "settings": host.launch_settings(t, name, display)}
+        groups["restart"]["env"] = _env(t, v2team, name, display, agent, mode, model)
         out[name] = groups
     return {"team": t.product, "seats": out}
+
+
+def _env(t, v2team, name, display, agent, mode, model) -> dict:
+    """The seat's env: the loop's seat_env when v2team (the loop's Team, or None) runs the seat, else v1's."""
+    session = v2team.session(name) if v2team else None
+    if session and session.key == name:
+        return v2team.seat_env(session)
+    return {"flags": host.launch_flags(t, name, agent, mode, model),
+            "exports": [[k, v] for k, v in host.launch_exports(t, name, display, model)],
+            "settings": host.launch_settings(t, name, display)}
 
 
 def _files(folder: Path) -> list[str]:
