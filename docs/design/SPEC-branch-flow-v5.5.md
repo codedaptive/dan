@@ -167,13 +167,13 @@ On a team with approval by the landing tool (`[land] approval = "scripted"`), §
 2. The script runs CodeGraph on the integration folder and lists the batch's changed functions and the kits that call them.
    - A changed file in no zone's scope reaches no kit, except a `Cargo.lock`, which reaches the kits holding the crates it changes; a contract file adds its consumers' kits. Bob, 2026-11-21 (D615, creator #8297): "integration tests only the changed kit and the kits that touch it, never every kit".
 3. **G7, integration tests.** Nagatha runs the integration tests once, for the union of the batch's changed functions. No slow tests. Nothing else lands meanwhile.
-   - Fail: each failure is traced, by file and line, to the zone that owns the failing code, and only that zone's squash goes back to it, with the same change ID and the failures. Integration goes back to origin (`jj bookmark set integration -r <origin> --allow-backwards`), the script merges the rest of the batch again in the same order, and the rest lands through G8 (Bob: "the rest lands through G8"). When the failing step is a compile or check step, the rest runs that step once more before G8, since a blame by file can name the wrong squash and leave the cause in the batch; if it fails again, it is traced and sent back as above. Test steps are not rerun (Bob, 2026-11-27, via creator #20149, on Orc-Moot #13797: a develop that did not compile was published). G9 tests the new origin commit as Stage 7 step 1 says: when a landing since the last passing run changed product code or a validation test.
+   - Fail: each failure is traced, by file and line, to the zone that owns the failing code, and only that zone's squash goes back to it, with the same change ID and the failures. Integration goes back to origin (`jj bookmark set integration -r <origin> --allow-backwards`), the script merges the rest of the batch again in the same order, and the rest lands through G8 (Bob: "the rest lands through G8"). When the failing step is a compile or check step, the rest runs that step once more before G8, since a blame by file can name the wrong squash and leave the cause in the batch; if it fails again, it is traced and sent back as above. Test steps are not rerun (Bob, 2026-11-27, via creator #20149, on Orc-Moot #13797: a develop that did not compile was published). On a team whose history is `ccwuji`, the rest runs G7 again in full (§11, "What a publish runs"). G9 tests the new origin commit as Stage 7 step 1 says: when a landing since the last passing run changed product code or a validation test.
    - **A failure that names a missing item** (Bob, 2026-12-02, creator #23750, confirming creator #23616: htao published a develop that did not compile). Some failures are a compile or import error naming an item that cannot be found, such as Rust's E0425, E0433, E0412 or E0599, or Python's `cannot import name <X>` or `has no attribute <X>`. For such a failure, that item's name is first matched against the lines each batch squash's diff removes (`jj diff -r <change>`), as a whole word. Each squash with a removed line holding the name goes back to its zone with the failure by file and line (two or more if two or more match), whichever zone owns the file that failed, and the rest lands through G8 as above. Only a failure that matches no squash is routed by the bullet above or the one below. The error names the item the batch took away, so the squash that removed it holds the cause even when the file that fails is another zone's and no changed line lies on its path. At htao, G7 failed with E0425 at `crates/cli/src/check/settle_rule.rs:46`, "cannot find function `run_clippy_with_config_files_as` in crate `engines`". The batch's only squash, engines', had removed that function. cli had no squash in the batch, so the path tracing found nothing and the squash was published.
-   - A failure in code whose zone has no squash in the batch (Bob, 2026-11-17, creator #4702; V55-BATCH-1) is read from the record, never by re-running parts of the batch: "The history tells you which squash holds the diff that caused the problem; there is no reason to waste time on a binary search." The failing test's file and line and the functions on its path (the stack, plus CodeGraph's callees of the failing test) are matched against each batch squash's diff (`jj diff -r <change>`). Each squash whose changed lines lie on that path goes back to its zone with the failure by file and line, two or more if two or more do, and the rest land through G8 as above. If no squash's changed lines lie on the failing path, nothing goes back, the whole batch lands through G8 (rule 13: "the rest of the batch stands"), and a fix work order goes to the zone that owns the failing code. The fix is forward, as at G9 (Stage 7 step 4), because a cause off the path is possible: a data file, a manifest or a constant the test reads.
+   - A failure in code whose zone has no squash in the batch (Bob, 2026-11-17, creator #4702; V55-BATCH-1) is read from the record, never by re-running parts of the batch: "The history tells you which squash holds the diff that caused the problem; there is no reason to waste time on a binary search." The failing test's file and line and the functions on its path (the stack, plus CodeGraph's callees of the failing test) are matched against each batch squash's diff (`jj diff -r <change>`). Each squash whose changed lines lie on that path goes back to its zone with the failure by file and line, two or more if two or more do, and the rest land through G8 as above. If no squash's changed lines lie on the failing path, nothing goes back, the whole batch lands through G8 (rule 13: "the rest of the batch stands"), and a fix work order goes to the zone that owns the failing code. The fix is forward, as at G9 (Stage 7 step 4), because a cause off the path is possible: a data file, a manifest or a constant the test reads. On a team whose history is `ccwuji`, the failing checks then run on the base, and the batch publishes only when they fail there too; when they pass there, a run with one squash out at a time finds the squash to send back (§11, "What a publish runs").
    - This tracing is G7's. A recheck of a batch outside G7 routes its own failures as the landing tool records them (S-104).
    - On a team with `[land.docs]`, G7 runs on the integration folder after the `[land.docs] after` step (v5.1 §7) has rebuilt the published copies in its working copy, so G7 tests them as they will be. Integration and the recorded positions do not move, and land-verdict restores those paths. The base gets the rebuilt output with the next G8, as the docs stamp does (step 4, D307) (S-106).
 4. **G8, publish.** Pass: move origin to integration (`jj bookmark move <origin> --from <expected> --to integration`), once for the batch. The move is refused if origin is not where the script last saw it; then integration goes back to origin and the batch lands again from step 1.
-   - Before the move, under the landing lock and then §9's approvals lock, the script reads each member's review again. It holds the approvals lock from this read until origin has moved, and around nothing else: on a ccjin team, the read that integration is proven runs before the lock is taken, and a refusal's resets of integration run after it is released. So a send-back or a withdraw falls either before this read, and that member is not published, or after the move, and finds the squash published (§7 step 3; Kong, Orc-Codeteam-jj #24316). A member sent back (§7 step 3) or withdrawn (§7 step 6) after it landed, and not approved again at its commit since, is not published. A single landing is refused with origin unmoved. In a batch, that member and its set partners (§17) leave, integration goes back to origin, its zone is told, and the rest land again from step 1 and go through G8 without a second G7. When none is left, or none lands again, the publish refuses (S-104).
+   - Before the move, under the landing lock and then §9's approvals lock, the script reads each member's review again. It holds the approvals lock from this read until origin has moved, and around nothing else: on a ccjin team, the read that integration is proven runs before the lock is taken, and a refusal's resets of integration run after it is released. So a send-back or a withdraw falls either before this read, and that member is not published, or after the move, and finds the squash published (§7 step 3; Kong, Orc-Codeteam-jj #24316). A member sent back (§7 step 3) or withdrawn (§7 step 6) after it landed, and not approved again at its commit since, is not published. A single landing is refused with origin unmoved. In a batch, that member and its set partners (§17) leave, integration goes back to origin, its zone is told, and the rest land again from step 1 and go through G8 without a second G7 (on a team whose history is `ccwuji`, with a second G7: §11, "What a publish runs"). When none is left, or none lands again, the publish refuses (S-104).
    - **The push** (Bob, 2026-11-22, #9948). Where the team's base is `develop` and it has a Backporter, and its landing runs through ccwuji (milestone 7), G8 is plain `ccwuji publish`: it pushes the base to the remote, then moves the local base. Nothing comes between the two, because no push of `develop` is ever held (§12, creator #7283), and only ccwuji pushes the branch its guard protects. Until a team's landing runs through ccwuji, its orchestrator pushes `develop` by hand after each G8; that hand push goes when the landing moves to ccwuji. `ccwuji publish --no-push` is for a repository whose published branch is itself the gated one, where a check must come between the publish and the push; that push then comes from the checker's own clone. The Backporter is untouched: it releases onto `main` from its own clone.
    - **The docs stamp** (`[land.docs] enabled`). G8 is v5.5's promote for v5.1 §7 (D307: "stamped once at promote from the levels landings recorded"), because the base moves here. After the move, the script makes one stamp, `docs-stamp-<hash>`, for every governed document owed a level since the last stamp. The levels come from the `Doc-Level` lines of the squashes published since then (read as `stated_stamp` reads them), else as v5.1 §7 judges them. Versions, dates and the `*_CHANGELOG.md` entries follow v5.1 §7. The first stamp after a gap catches up every squash published since the last one. The stamp is one of the tool's own cuts (step 6), so it skips review (R-25 item 1: by the tool's record and trailer). It reaches the base with the next G8, and a publish never waits for it (D307). A failed stamp is logged and tried again at the next G8 (Designer-CodeteamJJ, 2026-11-23, S-97, on Orc-Codeteam-jj #15149).
 5. **A comment-only squash skips G7** (Bob, 2026-11-13). The script decides this from the files, never from a flag. For each file the squash changes, it strips the comments from the squash's parent and from the squash, by the file's language, and compares what is left. A file in a language the script has no rule for is compared whole. If every file is identical after stripping, the squash is comment-only: after G6 it goes to G8 without step 3. In a batch, a comment-only squash adds no functions to step 3's union, and a batch of comment-only squashes skips step 3. A squash that changes only docs (`.md`) files is comment-only too, as in v5.4's docs-only landing, unless one of them is a `.md` file the code reads (the code exceptions below).
@@ -377,32 +377,70 @@ replaced mr, with no second name: every call is `ccwuji <verb>`, and `mr` and `[
      whose fix is not yet folded (§7 step 3).
   3. Wuji carries no approval over to the new commit. G6 keeps Kong's approval when `ccwuji rereview <reviewed>
      <new>` shows exactly his fix, and records `approval` for the new commit, as the evidence bullet above says.
-- **The evidence rule.** Wuji's land and publish refuse, exit 3, when the repository's Wuji config has no evidence rule
-  (Wuji SPEC-land 10; ADR 0031 there). So when the landing script has `ccwuji init` set a team's repository up, it
-  writes Bob's rule, `--require-land approval --require-publish ccjin-proven` (Wuji ADR 0031, from creator #7777).
+- **The evidence rule** (Bob, 2026-12-07, creator #26146, answering Q-ccwuji-evidence: "(b), plus a mechanical proof
+  for comment-only batches"). Wuji's land and publish refuse, exit 3, when the repository's Wuji config has no
+  evidence rule (Wuji SPEC-land 10; ADR 0031 there). So when the landing script has `ccwuji init` set a team's
+  repository up, it writes the team's rule. Land requires `approval` (Wuji ADR 0031, from creator #7777). Publish
+  requires any one of three names, which Wuji's rule cannot yet say (the publish rule below, in step 1's list):
+  - what proves a normal publish: `ccjin-proven` on a team that runs ccjin, and `g7-passed` on a team that does not
+    (on 12-07: bench, ccvcslib, codegraph, forge, fulcrum and tao). No team waits on a ccjin rollout;
+  - `comments-only`;
+  - `g7-no-new-failure` (Bob, 2026-12-07, creator #26182; What a publish runs, below).
+
+  A hotfix publishes through Wuji's own hotfix rule (`ccwuji publish-hotfix`; Wuji SPEC-land 11, ADR 0048 there), so
+  the script writes it with `--require-hotfix hotfix-tested`.
 - **The evidence it records** (`ccwuji evidence add <name> <commit>`, with an empty detail, so a second record for the
   same commit is Wuji's "already done", exit 0):
   - `approval`, for each squash commit G6 takes, once G6 has checked the approval at that commit (§8 step 1), before
     `ccwuji land`;
-  - `ccjin-proven`, for the commit `ccwuji publish` would push, once G7 has passed on its tree, before
-    `ccwuji publish`. That commit is G7's receipts commit, which adds only `validation/jin/` to the tree G7 tested
-    (SPEC-tatertot-stage5 §2, G7 and G8).
+  - `ccjin-proven`, on a team that runs ccjin, for the commit `ccwuji publish` would push, once G7 has passed with
+    ccjin on its tree, before `ccwuji publish`. That commit is G7's receipts commit, which adds only `validation/jin/`
+    to the tree G7 tested (SPEC-tatertot-stage5 §2, G7 and G8);
+  - `g7-passed`, on a team that does not run ccjin, for the commit `ccwuji publish` would push, once the team's own
+    G7 has passed on that commit, before `ccwuji publish`;
+  - `comments-only`, for the commit `ccwuji publish` would push, when §8 step 5's check, run on the whole diff from
+    the base to that commit, finds only comments and docs. This is a check, not a skip: a batch with any code change
+    runs G7 and needs the first name;
+  - `g7-no-new-failure`, for the commit `ccwuji publish` would push, when each check that failed in that commit's G7
+    fails on the base too (What a publish runs, below);
+  - `hotfix-tested`, for the hotfix's commit, once its own checks (§22 step 3) have passed, before it publishes.
   - Wuji never removes a record. What lands and what publishes is still decided by G6's approval check and G8's
     second read of the reviews (§8 steps 1 and 4).
-- **What waits for Bob.** Some publishes have no G7 run on their tree, so they have no `ccjin-proven` and Wuji would
-  refuse them: a comment-only batch (§8 step 5), a batch landed again less a member (§8 step 4) and a hotfix (§22). A
-  team that does not run ccjin has no `ccjin-proven` to record (on 12-07: bench, ccvcslib, codegraph, forge, fulcrum
-  and tao). How these publish on a team whose history is `ccwuji` is one question for Bob (Q-ccwuji-evidence), and no
-  team's history moves to `ccwuji` until he answers it. The switch from mr (PLAN-finish-wuji step 5) moves no team's
-  history.
+- **What a publish runs** on a team whose history is `ccwuji`, so that each publish carries one of those records:
+  - **A batch landed again less a member** runs G7 again on its new tip, since its code changed: after a G7 failure
+    sent a squash back (§8 step 3), in place of rerunning only the compile and check steps, and after G8's second
+    read took a member out (§8 step 4), in place of going through G8 with no second G7. If that G7 fails, it is
+    traced and sent back as §8 step 3 says.
+  - **A hotfix** runs only its own checks (§22 step 3) and records `hotfix-tested`. The next batch's G7 covers it:
+    step 3's union takes in the functions each hotfix published since the last G7 changed, and that G7's record
+    proves the next publish.
+  - **A G7 failure traced to no squash** (Bob, 2026-12-07, creator #26182, answering Q-ccwuji-offpath). When §8 step 3
+    finds no squash's changed lines on a failing path, the landing script runs the failing checks on the base as it
+    stands, the commit the publish would move from. It answers each from ccjin's receipts for that commit where they
+    exist, so often nothing runs. Then:
+    1. **They fail on the base too:** G7's failures are a subset of the base's, so the batch adds no failure. The
+       script records `g7-no-new-failure`, the batch publishes, and a fix order goes to the zone that owns the
+       failing code (rule 13).
+    2. **One passes on the base:** the batch caused that failure through something the trace does not follow, such as
+       a data file, a manifest or a constant. The script reruns the checks that pass on the base with one squash taken
+       out of the batch at a time (a set taken out whole, §17), and sends back the squash whose removal makes them
+       pass, as §8 step 3 sends back a traced squash. The rest lands again and runs G7, as the first bullet says, and
+       publishes on that run's record: a pass, or `g7-no-new-failure` when its only failures fail on the base too.
+    3. **No one squash's removal makes them pass:** nothing in the batch publishes, since a new break never does, and
+       the orchestrator gets the failure with each run's record.
+
+    So every publish carries proof that it adds no failure to the base, and nothing waits behind a failure the batch
+    did not cause.
+- **The switch from mr** (PLAN-finish-wuji step 5) moves no team's history.
 
 **Moving every team from jj to ccwuji** (milestone 7, fact 2bc1afbf; Bob through creator #25933, 2026-12-07: the move
 is "for every team at once"; PLAN-finish-wuji-2026-11-27 step 6). The steps follow the switch Designer-Mortar wrote for
 codeteam (team-mortar `ledger/reports/M9-jj-to-mr-map.md`, "The switch", answered for Designer-CodeteamJJ #4823).
-1. **What comes first.** The move starts once three things hold:
-   - Bob has answered the question above.
-   - A ccwuji release carries the seven verbs codeteam asked Wuji for on 12-07 (Orc-Mortar #25935, #25982, #26007
-     and #26079), which §3, §4, §7, §17 and §22 need:
+1. **What comes first.** The move starts once two things hold:
+   - A ccwuji release carries the seven verbs and the publish rule codeteam asked Wuji for on 12-07 (Orc-Mortar
+     #25935, #25982, #26007 and #26079, and the publish rule), which §3, §4, §7, §8, §17 and §22 need:
+     - a publish rule that takes any one of several evidence names (the evidence rule above; Bob, creator #26146:
+       first in Wuji's queue);
      - a lead's fixes folded into the request's own commits that last touched those lines, as `jj absorb` does today
        (§4 step 4). PLAN-finish-wuji step 6 has Wuji build it if leads use `jj absorb`, and on 12-07 the session
        transcripts held about 3,300 `jj absorb` commands across 11 teams;
@@ -414,7 +452,7 @@ codeteam (team-mortar `ledger/reports/M9-jj-to-mr-map.md`, "The switch", answere
      - Kong's fix folded into the squash that is out, with nothing else the zone holds (§7 step 3): `ccwuji squash
        <zone> --fix <request>` (Wuji ADR 0050, Orc-Mortar #26099). §19 step 2, a squash that keeps a held change
        back, gets `--without <request>...` from the same ADR, but §19 is not built yet.
-   - codeteam's milestone 7 set has published, its use of those seven verbs included. It builds each ccwuji path
+   - codeteam's milestone 7 set has published, its use of those verbs and that rule included. It builds each ccwuji path
      beside the jj one and changes no team: each team's history is still what its manifest says. Until then, a
      ccwuji path that lacks one of the verbs may stand in the code, since no team runs it.
 2. **The drain.** Creator opens the move for every team at once. From then on, no team's orchestrator cuts a new
@@ -757,3 +795,5 @@ it without waiting for the feature.
    The security gate on its move to `main` stands (rule 12, §12).
 8. **Stage 7** tests the new base as its step 1 says: a run starts when the hotfix changed product code or a
    validation test.
+9. **On a team whose history is `ccwuji`,** the hotfix records `hotfix-tested` once step 3's checks pass, and the next
+   batch's G7 takes in the functions it changed (§11, "What a publish runs").
