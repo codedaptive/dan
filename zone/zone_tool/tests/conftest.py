@@ -1,6 +1,7 @@
 """Setup shared by zone-tool's tests: the repo root, path-loaded bin scripts, patching zone-tool's globals, the
-integration-only gate, a fresh tree for `make warm`, a scratch git repo driven through the real CLI, a jj workspace,
-and plan trees. Past 150 lines because it is the one setup file both test folders share (small-files rule 4)."""
+integration and validation gates, a fresh tree for `make warm`, a scratch git repo driven through the real CLI, a
+jj workspace, and plan trees. Past 150 lines because it is the one setup file the test folders share (small-files
+rule 4)."""
 import importlib.machinery
 import importlib.util
 import os
@@ -18,13 +19,20 @@ sys.path[:0] = [str(ROOT / "share"), str(ROOT / "zone")]
 
 
 def pytest_collection_modifyitems(items):
-    """The tests in integration/ run only in the integration group."""
-    if os.environ.get("CODETEAM_TEST_GROUP", "unit") == "integration":
-        return
-    skip = pytest.mark.skip(reason="integration group only; run with CODETEAM_TEST_GROUP=integration")
+    """A test's kind is the deepest folder named unit, integration or validation below this folder (folder_kind):
+    integration tests run only in the integration group, and validation tests only in the validation group, the
+    group read by run_group.test_group(). Tests outside this folder are left alone."""
+    from codeteam_folder_kind import folder_kind
+    from zone_tool.run_group import test_group
+    group = test_group()
+    skips = {name: pytest.mark.skip(reason=f"{name} group only; run with CODETEAM_TEST_GROUP={name}")
+             for name in ("integration", "validation") if name != group}
     for item in items:
-        if item.path.parent == HERE / "integration":
-            item.add_marker(skip)
+        if not item.path.is_relative_to(HERE):
+            continue
+        kind = folder_kind(str(item.path.relative_to(HERE)))
+        if kind in skips:
+            item.add_marker(skips[kind])
 
 
 def load(filename, name):
