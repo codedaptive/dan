@@ -117,7 +117,7 @@ def check(team):
     land = m.get("land") or {}
     if land.get("enabled"):
         hook = host.git(repo, "config", "--get", "hook.codeteam-land.command")
-        # Same rule as share/codeteam_jj_history.py's codeteam_jj_history (default "jj"); that reader is unreachable here.
+        # Same default as share/codeteam_jj_history.py's codeteam_jj_history ("jj"); that reader is unreachable here.
         if land.get("history", "jj") == "ccwuji":  # SPEC v5.5 §11 step 4 unsets the hook: Wuji's guard is the one guard
             host.say(not hook, "v5: no codeteam landing guard hook (Wuji's guard is the one guard)", "git config --unset "
                 "hook.codeteam-land.event; git config --unset hook.codeteam-land.command (SPEC v5.5 §11 step 4)")
