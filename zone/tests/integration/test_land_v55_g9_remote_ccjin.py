@@ -9,8 +9,11 @@ import pytest
 setup = importlib.import_module("land-v55-setup")
 
 
-@pytest.mark.parametrize("result", ["pass", "fail"])
-def test_validate_one_remote_ccjin(monkeypatch, tmp_path, result):
+@pytest.mark.parametrize("result,tail,finding", [
+    ("pass", "", None),
+    ("fail", "FAILED MODULES: tests/x.py\nFAILED tests/x.py::test_y", "tests/x.py"),
+])
+def test_validate_one_remote_ccjin(monkeypatch, tmp_path, result, tail, finding):
     home = tmp_path / "home"
     home.mkdir()
     monkeypatch.setenv("HOME", str(home))
@@ -30,9 +33,9 @@ def test_validate_one_remote_ccjin(monkeypatch, tmp_path, result):
     def ssh(remote, command, **kwargs):
         calls.append((remote, command))
         if "~/bin/land-check " in command:
-            stdout = json.dumps({"hash": commit, "result": result, "seconds": 1})
+            stdout = json.dumps({"hash": commit, "result": result, "seconds": 1, "tail": tail})
         else:
-            stdout = "" if "grep " in command else "100"
+            stdout = tail if "grep " in command else "100"
         return SimpleNamespace(returncode=0, stdout=stdout, stderr="")
 
     monkeypatch.setattr(cl, "git", Mock(return_value=SimpleNamespace(returncode=0, stdout="", stderr="")))
@@ -50,6 +53,7 @@ def test_validate_one_remote_ccjin(monkeypatch, tmp_path, result):
     assert rows[0]["commit"] == commit
     assert "ccjin" not in rows[0]
     assert rows[0]["disk"]["free_gib"] == 100
+    assert [item["test"] for item in cl.load_findings(team, "validation")] == ([] if finding is None else [finding])
     suite_calls = [command for remote, command in calls if remote == tier and "~/bin/land-check " in command]
     assert len(suite_calls) == 1
     assert f"~/bin/land-check {commit} 'printf tier-suite'" in suite_calls[0]

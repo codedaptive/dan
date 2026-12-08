@@ -11,9 +11,9 @@ def cmd_g7_run(team: Team, a: object) -> None:
     """Run the waiting landing's G7 steps (its record's "g7" list of {"step", "command"}) through step_results in
     team.root / INTEGRATION_FOLDER, with the integration group's team_env: concurrently, except on a team that runs
     ccjin now (runs_ccjin), where they run one after another in the record's order, the check slot's compile step
-    first (g7_commands puts it there), and every step still runs. On a ccjin team that shares one cargo target
-    (CODETEAM_CARGO_TARGET=1, as tessera does) the compile step and `ccjin run` build into it, and ccjin's checks,
-    waiting silent on cargo's lock, would trip ccjin's hang rule. Print
+    first (g7_commands puts it there), and every step still runs. On a ccjin team the compile step
+    and `ccjin run` race for cargo's package-cache lock under CARGO_HOME, and ccjin's checks, waiting silent on
+    that lock, would trip ccjin's hang rule. Print
     each step as it ends: a passed or skipped step's step_lines; a failed step's (step_failed) outcome line, then every
     line of its output prefixed "  | ", since a check step's error <path>:<line> findings, which land-verdict fail
     --failure needs, can sit before the last 30 lines step_lines prints. Each command is run as recorded: it already

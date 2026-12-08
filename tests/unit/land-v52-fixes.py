@@ -2,6 +2,7 @@
 """Unit contracts for checkout failures, land-check freshness and nested verdicts (ZUT, rule 11). The recheck
 runner and its tick, which take the real stage-admission lock, are tested in tests/integration/land-v52-fixes.py
 (Orc-Codeteam-jj #4332, D479)."""
+import contextlib
 import hashlib
 import importlib
 import os
@@ -289,7 +290,9 @@ def test_install_timeout_returns_error():
 def test_alpha_install_reports_install_error():
     team = Mock()
     a = {"host": "alpha", "path": "clone", "suite": "tests"}
-    with patch.object(cl, "alpha_cfg", return_value=a), \
+    # The validate lock is a real file lock, proven in zone/tests/integration/land-v55-validate-lock.py.
+    with patch.object(cl, "validate_lock", lambda team: contextlib.nullcontext()), \
+            patch.object(cl, "alpha_cfg", return_value=a), \
             patch.object(cl, "install_land_check", return_value="install broke", create=True), \
             patch.object(cl, "die", side_effect=SystemExit(5)) as die:
         try:

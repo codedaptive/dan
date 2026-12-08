@@ -1,5 +1,6 @@
 ORDER = (
     "remote_check",
+    "validate_lock",
     "alpha_cfg",
     "tier_host",
     "toolchain_cmd",
