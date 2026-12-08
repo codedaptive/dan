@@ -64,3 +64,9 @@
     2bc1afbf).
 - **Known limit:** the drain stops new work on every team until its quiet point. Work parked by creator #25933 keeps
   that short on codeteam-jj; other teams' drains take as long as their open requests do.
+
+Later, on 12-08 (Coord-land #27050, from m7-setup-folders): a running ZIT stops the setup's folders step. Step 4
+removed every jj zone folder without checking for a ZIT running in it. Now the setup takes each zone's ZIT lock
+without waiting and holds it until that zone's folder is made again. A held lock is named, and nothing is removed.
+This is §9's rule for moves, applied to the setup. I chose to stop rather than wait because the setup runs inside a
+team's first ccwuji command, and the next command tries the setup again. That is my reading.

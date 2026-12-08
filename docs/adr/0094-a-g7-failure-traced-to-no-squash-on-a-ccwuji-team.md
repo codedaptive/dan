@@ -42,3 +42,11 @@ a separate `hotfix` rule (Wuji SPEC-land 10 and 11, ADR 0048 there), not under t
 The freeze limit (creator #25410 (4)) holds. A batch that adds a failure never publishes, where today's jj rule lets
 the whole batch through. The one publish with a failing check, step 1's, is Bob's call, and its failures are the
 base's own.
+
+Later, on 12-08 (Coord-land #27048, from Kong's severity 1 on g7-fail-base-fixes): a fail that names no failure.
+§11 now says that a G7 fail whose record names no failing check (no failures recorded, or an empty list) is refused,
+exit 2, before any base run, and the landing waits for G7 to run again. Read literally, step 1 took the empty list as
+a subset of the base's failures and published it with no proof. That is my reading, and it keeps the freeze limit:
+no publish goes out without a record of what failed. Coord-land #27088 added that the refusal holds even when the
+verdict traces a failure to a squash, since a send-back rests on G7's recorded failures too. The refusal is for ccwuji
+only, and jj's path is unchanged until jj goes.
