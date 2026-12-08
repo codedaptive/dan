@@ -159,5 +159,40 @@ def test_widen_error_is_reported_and_folder_still_seeded(setup, monkeypatch, cap
     setup.seed.assert_called_once_with(setup.team, setup.folder)
 
 
+@pytest.mark.parametrize("case", ["existing-wait", "new-wait", "existing-default"])
+def test_zone_folder_busy_wait(setup, monkeypatch, capsys, case):
+    error = cl.codeteam_jj.JjError("ccwuji folder busy")
+    error.answer = {"verb": "folder", "ok": False, "outcome": "busy", "exit": 4,
+                    "lines": ["the lock /repo/.git/wuji/locks/folders.lock is held by pid 4242"]}
+    setup.folder.present = case != "new-wait"
+    sleep = Mock(side_effect=lambda *_: setup.events.append("sleep"))
+    monkeypatch.setattr(cl, "time", SimpleNamespace(sleep=sleep))
+    operation = Mock(side_effect=[error, None])
+
+    def busy_once(*args, **kwargs):
+        setup.events.append("busy" if operation.call_count == 0 else "add" if case == "new-wait" else "widen")
+        return operation()
+
+    if case == "new-wait":
+        setup.add.side_effect = busy_once
+    else:
+        monkeypatch.setattr(cl.codeteam_jj, "widen_folder", busy_once)
+    kwargs = {} if case == "existing-default" else {"wait": True}
+    assert cl.ensure_zone_folder(setup.team, "app", sentinel.cfg, **kwargs) == (setup.folder, "zone/app")
+    err = capsys.readouterr().err
+    if case == "existing-default":
+        assert len(err.splitlines()) == 1 and "zone folder app not widened" in err
+        assert operation.call_count == 1 and sleep.call_count == 0
+    elif case == "existing-wait":
+        assert setup.events[:9] == ["flock", "zit-enter", "busy", "zit-exit", "exit", "sleep",
+                                    "flock", "zit-enter", "widen"]
+        assert setup.events[9:11] == ["zit-exit", "exit"]
+        assert operation.call_count == 2 and sleep.call_count == 1 and "not widened" not in err
+    else:
+        assert setup.events == ["flock", "busy", "exit", "sleep", "flock", "add", "exit",
+                                "prepare", "exclude", "seed"]
+        assert operation.call_count == 2 and sleep.call_count == 1
+
+
 if __name__ == "__main__":
     sys.exit(pytest.main([__file__, "-q"]))

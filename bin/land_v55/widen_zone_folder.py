@@ -4,12 +4,14 @@ host: object  # bin/codeteam-land's namespace, set by land_v55.bind before this 
 
 
 def widen_zone_folder(team: Team, zone: str, folder: Path, cfg: Path, *, held: bool = False,
-                      paths: list[str] | None = None) -> None:
+                      paths: list[str] | None = None, raise_errors: bool = False) -> None:
     """Widen the zone's folder to its zone folder paths at zone/<zone>'s commit (under history "ccwuji",
     on team.repo's disk), best effort: a widen only adds paths
     the folder worked without until now, so a JjError prints `zone folder <zone> not widened: <e>`, a die in
     zone_folder_paths (the zone's paths match nothing; die already printed why) prints `zone folder <zone> not
     widened`, and the caller goes on; the next use or zit retries.
+    raise_errors=True: a JjError propagates instead of printing, after the ZIT lock is released, so ensure_zone_folder's
+    wait can tell ccwuji's busy folders lock from other errors (ccwuji_folder_retry) and print the line itself.
     held=False: the zone's ZIT lock is only tried, never waited on, so there is no lock-order deadlock with zit, which
     holds the ZIT lock and never the folder lock, and a running ZIT never sees files appear mid-run. When zit, a join
     or a squash holds it the widen is skipped silently; zit widens when it starts. A JjError taking the lock is best
@@ -27,6 +29,8 @@ def widen_zone_folder(team: Team, zone: str, folder: Path, cfg: Path, *, held: b
         except BlockingIOError:
             return
         except host.codeteam_jj.JjError as e:
+            if raise_errors:
+                raise
             print(f"zone folder {zone} not widened: {e}", file=host.sys.stderr)
         except SystemExit:
             print(f"zone folder {zone} not widened", file=host.sys.stderr)

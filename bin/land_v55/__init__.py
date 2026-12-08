@@ -23,7 +23,7 @@ from types import ModuleType
 FILES = (
     # folders
     "jj_config", "cmd_jj_config", "ensure_jj_repo", "lane_deps", "zone_folder_paths", "lane_jin_toml", "folder_lock_path",
-    "ensure_zone_folder", "ccwuji_folders", "widen_zone_folder", "loaded_test_files", "raw_test_loads",
+    "ccwuji_folder_retry", "ensure_zone_folder", "ccwuji_folders", "widen_zone_folder", "loaded_test_files", "raw_test_loads",
     "wo_cut_folder", "clone_build_output", "refuse_request_folder", "in_sparse", "cmd_folder_remove", "uncommitted",
     "retire_request", "retired_folder_record", "jj_workspace_of", "gone_workspace", "retire_gone_workspace", "workspace_listed", "remove_kept_tree", "own_work_tree", "remove_request_tree",
     # seat commands

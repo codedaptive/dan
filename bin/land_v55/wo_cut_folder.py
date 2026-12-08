@@ -16,10 +16,12 @@ def wo_cut_folder(team: Team, zone: str, wo: str, paths: list[str] | None) -> Pa
     expanded paths are zone_folder_paths' (and the partners' under a set) and then the files the zone's ccjin unit and
     zone checks cover at the tips of the zone and its partners (covered_check_files), so `ccjin run` in the request
     folder finds them. The folder is added with the zone paths, then widened with the covered files (widen_folder,
-    which adds them in batches)."""
+    which adds them in batches). The zone folder's add or widen, the request folder's add and its widen each wait,
+    with no deadline, while ccwuji refuses them because its folders lock is held (ccwuji_folder_retry), so a cut
+    beside another folder op waits for it instead of failing."""
     cfg = host.jj_config(team)
     host.ensure_jj_repo(team, cfg)
-    zone_folder, bookmark = host.ensure_zone_folder(team, zone, cfg)
+    zone_folder, bookmark = host.ensure_zone_folder(team, zone, cfg, wait=True)
     path = team.root / "wo" / zone / wo
     path.parent.mkdir(parents=True, exist_ok=True)            # jj makes the workspace folder, never its parent
     host.root_links(team, path)
@@ -37,10 +39,11 @@ def wo_cut_folder(team: Team, zone: str, wo: str, paths: list[str] | None) -> Pa
     # can retire; one that made nothing leaves no record.
     team.save_wo(rec)
     try:
-        host.codeteam_jj.add_request_folder(team.repo, zone_folder, path, rec["workspace"],
-                                            rec.get("merge_parents", bookmark), zone_paths, config=cfg)
+        host.ccwuji_folder_retry(lambda: host.codeteam_jj.add_request_folder(
+            team.repo, zone_folder, path, rec["workspace"], rec.get("merge_parents", bookmark), zone_paths, config=cfg),
+            f"wo-cut {wo}")
         if covers:
-            host.codeteam_jj.widen_folder(path, covers, config=cfg)
+            host.ccwuji_folder_retry(lambda: host.codeteam_jj.widen_folder(path, covers, config=cfg), f"wo-cut {wo}")
     except (host.codeteam_jj.JjError, ValueError):
         if not path.exists():
             team.wo_file(wo).unlink()
