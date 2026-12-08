@@ -13,14 +13,15 @@ _WORDS = {
                    "`ccwuji status`, `ccwuji log`, `git diff`, `git log`, `ccwuji save \"<sentence>\"` on its own "
                    "units"),
     "verb_resolve": ("`jj resolve`", "`ccwuji resolve`"),
-    "lead_never": ("Never `jj bookmark`, `jj workspace`, `jj rebase`, `jj squash` or `jj git`: the commands above do "
-                   "those steps.",
+    "lead_never": ("Never `jj absorb`, `jj bookmark`, `jj workspace`, `jj rebase`, `jj squash` or `jj git`: the "
+                   "commands above do those steps.",
                    "Never `ccwuji join`, `ccwuji need`, `ccwuji snapshot`, `ccwuji folder`, a landing verb or `jj`: "
                    "the commands above do those steps."),
     "vcs_rule_zone": (
         "Every jj call, yours and your leads', goes through the team's jj wrapper, first on the session's PATH; it "
         "carries the team's jj settings. Never `jj config set`, and never set JJ_CONFIG yourself. You run no "
-        "`jj bookmark`, `jj workspace`, `jj squash`, `jj rebase` or `jj git`: the commands below do those steps.",
+        "`jj absorb`, `jj bookmark`, `jj workspace`, `jj squash`, `jj rebase` or `jj git`: the commands below do "
+        "those steps.",
         "Every ccwuji call, yours and your leads', runs `ccwuji` itself; this team runs no `jj`. In its own folder an "
         "agent runs `ccwuji save \"<sentence>\"`, `ccwuji absorb` and `ccwuji resolve`, and the reads "
         "`ccwuji status`, `ccwuji log`, `git diff` and `git log`. Every other ccwuji verb moves a branch, a folder or "
@@ -54,20 +55,18 @@ def history_words(t) -> dict[str, str]:
     """The history-tool words of the v5.5 roles and texts, for t's `[land] history` (SPEC v5.5 §11 step 5): the
     ccwuji words when the parsed manifest says "ccwuji", else the jj words (SPEC v5.5 §11 step 3: a manifest without
     the key keeps jj). It reads t.m, not the manifest file, so a team built in memory gets its own words; the
-    words that name the team's landing tool and record folder are built from t.manifest and t.root."""
+    words that name the team's landing tool are built from t.manifest."""
     ccwuji = (t.m.get("land") or {}).get("history") == "ccwuji"
     return {key: pair[ccwuji] for key, pair in {**_WORDS, **_team_words(t)}.items()}
 
 
 def _team_words(t) -> dict[str, tuple[str, str]]:
-    """The (jj text, ccwuji text) of the keys that name t's landing tool and record folder (SPEC v5.5 §4 step 4,
-    §5 step 2, §9 step 3): the lead's absorb range and the fold that clears a clean tip over older conflicted commits."""
+    """The (jj text, ccwuji text) of the keys that name t's landing tool (SPEC v5.5 §4 step 4,
+    §5 step 2, §9 step 3): the lead's absorb step and the fold that clears a clean tip over older conflicted commits."""
     L = f"{host.TOOL_DIR / 'bin' / 'codeteam-land'} {t.manifest}"
     return {
         "verb_absorb": (
-            "`jj absorb --into '<start>..@'`, where <start> is the `zone_boundary` in "
-            f"`{t.root / 'land' / 'wo'}/<wo>.json` (read it again after each join; for a set member the range leaves "
-            "out its partners' commits, and the zone guard names the exact command when it refuses another)",
+            f"`{L} absorb <wo>`",
             "`ccwuji absorb`"),
         "join_fold": (
             "; when you resolved on top and the folder's last commit is clean while older commits stay conflicted, "

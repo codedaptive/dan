@@ -42,11 +42,11 @@ Put these in each lead's brief:
 
 - Check the plan in G1: `codeteam plan-check <wo>`. Exit 1: rerun `codeteam preflight-lookup <every changed file> -p <folder>`, then the check again, before G2.
 - Join the zone: `/fixture/tools/bin/codeteam-land /fixture/team.toml join <wo>`. Exit 3: rebased onto the moved zone; run G1 again, then join again. Exit 2: conflicted; resolve, run G1 again; when you resolved on top and the folder's last commit is clean while older commits stay conflicted, run `/fixture/tools/bin/codeteam-land /fixture/team.toml fold cli --wo <wo>` (G1's records stand), then join again.
-- The lead runs only `jj diff`, `jj log`, `jj status`, `jj commit` on its own units, `jj absorb --into '<start>..@'`, where <start> is the `zone_boundary` in `/fixture/team/land/wo/<wo>.json` (read it again after each join; for a set member the range leaves out its partners' commits, and the zone guard names the exact command when it refuses another) and `jj resolve`. Never `jj bookmark`, `jj workspace`, `jj rebase`, `jj squash` or `jj git`: the commands above do those steps.
+- The lead runs only `jj diff`, `jj log`, `jj status`, `jj commit` on its own units, `/fixture/tools/bin/codeteam-land /fixture/team.toml absorb <wo>` and `jj resolve`. Never `jj absorb`, `jj bookmark`, `jj workspace`, `jj rebase`, `jj squash` or `jj git`: the commands above do those steps.
 
 ## jj
 
-Every jj call, yours and your leads', goes through the team's jj wrapper, first on the session's PATH; it carries the team's jj settings. Never `jj config set`, and never set JJ_CONFIG yourself. You run no `jj bookmark`, `jj workspace`, `jj squash`, `jj rebase` or `jj git`: the commands below do those steps.
+Every jj call, yours and your leads', goes through the team's jj wrapper, first on the session's PATH; it carries the team's jj settings. Never `jj config set`, and never set JJ_CONFIG yourself. You run no `jj absorb`, `jj bookmark`, `jj workspace`, `jj squash`, `jj rebase` or `jj git`: the commands below do those steps.
 
 ## Fix-forward requests
 
