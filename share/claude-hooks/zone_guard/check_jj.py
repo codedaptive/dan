@@ -1,12 +1,13 @@
 import os
 
-from zone_guard_absorb import absorb_refusal                     # jj absorb in a v5.5 request folder (S-21)
-from zone_guard.config import JJ_ROUTE, LANE, TEAM_ROOT
+from request_root import request_root
+from zone_guard.config import CT_HOME, JJ_ROUTE, LANE, TEAM_ROOT
 from zone_guard.denied import Denied
 from zone_guard.deny import deny
 from zone_guard.foreign_folder import foreign_folder
 from zone_guard.jj_config_aliases import jj_config_aliases
 from zone_guard.lane_session import lane_session
+from zone_guard.manifest import manifest
 from zone_guard.resolve import resolve
 from zone_guard.zone_bookmark_move import zone_bookmark_move
 
@@ -46,10 +47,10 @@ def check_jj(args, cwd, folders):
     these, and the seat-reserved ones (bookmark, workspace, rebase, git, squash, ...) run through
     the seat's commands and are not checked for it. The folder is the -R value resolved
     against cwd, else cwd; when it cannot be known (a variable or backtick in -R, or no cwd
-    for a relative or missing -R) the command passes. Past that refusal, jj absorb in a v5.5
-    request folder is refused unless it carries exactly `--into '<zone_boundary>..@'`, or for a
-    set member `--into '(<zone_boundary>|<partner>...)..@'` (zone_guard_absorb.absorb_refusal, S-21); this needs the team root and lane, so a session
-    without them is not judged on it.
+    for a relative or missing -R) the command passes. Past that refusal, any jj absorb in a v5.5
+    request folder (request_root, holding a .jj) is refused, whatever its flags: the lead absorbs
+    through the seat's command `codeteam-land <manifest> absorb <request>` (SPEC-branch-flow-v5.5 §4 step 4);
+    this needs the team root and lane, so a session without them is not judged on it.
     Not judged: aliases in jj's own config files (written with an editor,
     redefining a default alias such as st or b, or a file JJ_CONFIG names on the command), since this gets the
     command's words without its VAR= prefix."""
@@ -68,6 +69,8 @@ def check_jj(args, cwd, folders):
     if foreign_folder(where):
         deny(f"jj {sub} in `{where}` (not one of this lane's folders)")
     if sub == "absorb" and TEAM_ROOT and LANE:
-        refusal = absorb_refusal(args, where, str(TEAM_ROOT), LANE, _JJ_VALUE_OPTIONS)
-        if refusal:
-            raise Denied(JJ_ROUTE + refusal)
+        root = request_root(where, str(TEAM_ROOT), LANE)
+        if root is not None and (root / ".jj").is_dir():
+            raise Denied(JJ_ROUTE + f"jj absorb in request folder `{root}` runs through the seat's command "
+                         f"(codeteam-land), not as an agent command: run `{CT_HOME}/bin/codeteam-land {manifest()} "
+                         f"absorb {root.name}`")

@@ -121,16 +121,16 @@ for kind in zoned walled; do
     expect 0 Bash '{"command":"jj new"}' "$OZ" "$kind unlisted jj new other zwt"
 
     if [ "$kind" = walled ]; then
-        # S-21 joins request-record lookup and jj routing to the real pretool
-        # process. These are hook inputs, not executed jj commands.
+        # S-21 sends hook inputs to the real pretool process, not to jj.
         mkdir -p "$R/.jj" "$TX/land/wo"
         printf '{"tree":"%s","workspace":"rwt-r1","bookmark":"zone/zone","zone_boundary":"1111111111111111111111111111111111111111"}\n' "$R" > "$TX/land/wo/r1.json"
         exact="{\"command\":\"jj absorb --into '1111111111111111111111111111111111111111..@'\"}"
-        expect 0 Bash "$exact" "$R/zone" "S-21 own commits allowed in request subfolder" ""
-        expect 2 Bash "{\"command\":\"jj --config x=y absorb --into '1111111111111111111111111111111111111111..@'\"}" "$R" "S-21 config refuses with exact safe command" "$R" "jj absorb --into '1111111111111111111111111111111111111111..@'"
-        expect 2 Bash "{\"command\":\"jj absorb --into 'zone/zone..@'\"}" "$R" "S-21 old bookmark range refused" "$R" "jj absorb --into '1111111111111111111111111111111111111111..@'"
+        land_absorb="$CODETEAM_HOME/bin/codeteam-land $CODETEAM_MANIFEST absorb r1"
+        expect 2 Bash "$exact" "$R/zone" "S-21 request subfolder absorb refused" "$R" "$land_absorb"
+        expect 2 Bash "$exact" "$R" "S-21 request absorb refused" "$R" "$land_absorb"
+        expect 0 Bash "{\"command\":\"$land_absorb\"}" "$R" "S-21 land absorb allowed" ""
         rm "$TX/land/wo/r1.json"
-        expect 2 Bash "$exact" "$R" "S-21 missing record named in refusal" "$R" "$TX/land/wo/r1.json"
+        expect 2 Bash "$exact" "$R" "S-21 missing record still refused" "$R" "$land_absorb"
     fi
 done
 

@@ -12,7 +12,8 @@ HOOK = Path(__file__).resolve().parents[3] / "share/claude-hooks/zone-guard.py"
 
 @pytest.mark.parametrize("command,location,repository,exit_code", [
     ("jj absorb", "request", "jj", 2),
-    ("jj absorb --into '1111111111111111111111111111111111111111..@'", "request", "jj", 0),
+    ("jj absorb --into '1111111111111111111111111111111111111111..@'", "request", "jj", 2),
+    ("{home}/devlop/codeteam/bin/codeteam-land {home}/devlop/codeteam/teams/example.toml absorb request-one", "request", "jj", 0),
     ("jj absorb", "request", "git", 0),
     ("jj absorb", "zone", "jj", 0),
     ("jj status", "request", "jj", 0),
@@ -32,13 +33,13 @@ def test_pretool_absorb_route(tmp_path, command, location, repository, exit_code
     env.update({"HOME": str(home), "CODETEAM_SWT": str(team / "workcrews/zone/swt"),
                 "CODETEAM_SESSION": "zone", "CODETEAM_ZONE": "zone",
                 "CODETEAM_HOME": str(home / "devlop/codeteam")})
-    payload = {"tool_name": "Bash", "tool_input": {"command": command}, "cwd": str(folder)}
+    payload = {"tool_name": "Bash", "tool_input": {"command": command.format(home=home)}, "cwd": str(folder)}
     result = subprocess.run([sys.executable, str(HOOK), "pretool"], input=json.dumps(payload),
                             text=True, capture_output=True, env=env, check=False)
     assert result.returncode == exit_code
     if exit_code:
         assert str(request) in result.stderr
-        assert "jj absorb --into '1111111111111111111111111111111111111111..@'" in result.stderr
+        assert f"{home}/devlop/codeteam/bin/codeteam-land {home}/devlop/codeteam/teams/example.toml absorb request-one" in result.stderr
         assert "another lane's folder" not in result.stderr
         assert "JJ:" not in result.stderr
     else:
