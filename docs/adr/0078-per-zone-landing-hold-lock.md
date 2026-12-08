@@ -31,3 +31,33 @@
   - **A G6 that skips a zone being moved.** The squash would miss its batch over a rebase that takes seconds.
   - **Checking after the merge that the squash was not rewritten.** It finds the break after it has happened, and
     jj's abandon hint can still empty the landing.
+
+## Note, 2026-12-08: the hold on a ccwuji team (shared #26820)
+
+- **What changed in the spec.**
+  - §9 step 3 gets "On a team whose history is `ccwuji`". One `ccwuji after-publish` call moves every zone and brings
+    its folder. Zone by zone, before the call, the move takes the zone's ZIT lock without waiting, then its
+    landing-hold lock, and reads the landing record again. It holds every lock it took across the call and the
+    re-squashes after it.
+  - §9's lock rule names this as its one exception, and §8 step 1 says G6 waits at most for that call and those
+    re-squashes.
+- **Who decided.** Shared asked. The designer chose this while Bob is away, for his review. The code is already on main:
+  `move_zones_onto.py:14-18`, `hold_checked.py` and `codeteam_jj_ccwuji_move_zones.py`, where every lock taken is held
+  across the one call and the re-squashes. The spec catches up to it.
+- **Why.**
+  - **The hold must cover the re-squash.** Wuji's `after-publish` does not rewrite a squash that is out: it leaves it on
+    the old origin. codeteam then re-squashes the moved zone with the same change ID. If G6 took the old squash
+    meanwhile, the landing would publish it while the zone's new squash, with its approval kept on the same patch, waits
+    to land a second time.
+  - **One call for every zone.** That is Wuji's verb. So a zone's hold cannot end before the call does.
+- **What it costs, against this ADR's bound.**
+  - G6 used to wait at most for one zone's rebase. On a ccwuji team it waits at most for one `after-publish` call and
+    the re-squashes after it.
+  - The waits that made jj's moves pass run for hours stay outside. A zone whose ZIT lock is held is skipped, not
+    waited for. `after-publish` never waits on a request folder.
+  - Bob's #22757 (c) still holds: the moves take no landing lock.
+- **No deadlock.** While it holds one zone's lock, the move takes only the next zones' ZIT locks, without waiting, and
+  their landing-hold locks. G6 holds one landing-hold lock at a time and takes nothing under it.
+- **Not chosen.** One `after-publish` call per zone, each under its own zone's hold, as written on 12-03 for history
+  `mr` (next-review fact 10fa30a0, still parked). It would run the published zone's after-publish once per zone and
+  would ask Wuji to accept that: a new Wuji gap before the move, only to shorten G6's wait.

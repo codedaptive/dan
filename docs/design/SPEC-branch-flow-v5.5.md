@@ -147,7 +147,9 @@ On a team with approval by the landing tool (`[land] approval = "scripted"`), §
 
      G6 then releases the lock. It holds the lock for those steps and around nothing else. A squash G6 skips or sends
      back leaves the record, as any member that leaves the landing does. So a zone's move after a publish never
-     rewrites a squash G6 has taken, and G6 waits at most for one zone's rebase (§9 step 3).
+     rewrites a squash G6 has taken, and G6 waits at most for one zone's rebase (§9 step 3). On a team whose
+     history is `ccwuji`, it waits at most for the one `ccwuji after-publish` call that moves the zones, and the
+     re-squashes after it (§9 step 3).
      - **Why the approval is checked before the hold** (land, Orc-Codeteam-jj #25149). The read under the hold is
        what protects the merge: G6 merges the commit whose approval it checked, and from the record write on no move
        can rewrite it. A send-back or a withdraw made after the check is caught by G8's second read (step 4).
@@ -180,6 +182,7 @@ On a team with approval by the landing tool (`[land] approval = "scripted"`), §
    - **The push** (Bob, 2026-11-22, #9948). Where the team's base is `develop` and it has a Backporter, and its landing runs through ccwuji (milestone 7), G8 is plain `ccwuji publish`: it pushes the base to the remote, then moves the local base. Nothing comes between the two, because no push of `develop` is ever held (§12, creator #7283), and only ccwuji pushes the branch its guard protects. Until a team's landing runs through ccwuji, its orchestrator pushes `develop` by hand after each G8; that hand push goes when the landing moves to ccwuji. `ccwuji publish --no-push` is for a repository whose published branch is itself the gated one, where a check must come between the publish and the push; that push then comes from the checker's own clone. The Backporter is untouched: it releases onto `main` from its own clone.
    - **The docs stamp** (`[land.docs] enabled`). G8 is v5.5's promote for v5.1 §7 (D307: "stamped once at promote from the levels landings recorded"), because the base moves here. After the move, the script makes one stamp, `docs-stamp-<hash>`, for every governed document owed a level since the last stamp. The levels come from the `Doc-Level` lines of the squashes published since then (read as `stated_stamp` reads them), else as v5.1 §7 judges them. Versions, dates and the `*_CHANGELOG.md` entries follow v5.1 §7. The first stamp after a gap catches up every squash published since the last one. The stamp is one of the tool's own cuts (step 6), so it skips review (R-25 item 1: by the tool's record and trailer). It reaches the base with the next G8, and a publish never waits for it (D307). A failed stamp is logged and tried again at the next G8 (Designer-CodeteamJJ, 2026-11-23, S-97, on Orc-Codeteam-jj #15149).
      - **On a team whose history is `ccwuji`** (Coord-land #26563), the stamp is made in the next landing instead. Wuji writes integration only inside a landing: `ccwuji commit-files` in the integration folder refuses when no landing is in flight (Wuji SPEC-cli 06, NotLanding). Once G6 has landed that batch, and before G7 (before G8 when step 5 skips G7), the script writes the stamp into the integration folder and commits it there with `ccwuji commit-files <paths> --message <text>`. No stamp folder is made and nothing is merged. So G7 tests the stamp with the batch, and the commit `ccwuji publish` pushes is still G7's tree plus its receipts (§11, "The evidence it records"). A back-out drops the stamp with the batch (Wuji SPEC-land 03), and a stamp dropped or failed is made again in the next landing.
+       - **Each squash is stamped once** (D307; Coord-land #26735). The stamp's commit message ends with a `Docs-Stamp-Covers: <change IDs>` trailer, before `Made-By`, naming every squash it stamps. A squash that a covers trailer in the base's history names is not owed. So a stamp whose commit landed is not made again, even when recording the stamp afterwards failed. A stamp backed out with its batch is gone from that history, and its squashes are owed again.
 5. **A comment-only squash skips G7** (Bob, 2026-11-13). The script decides this from the files, never from a flag. For each file the squash changes, it strips the comments from the squash's parent and from the squash, by the file's language, and compares what is left. A file in a language the script has no rule for is compared whole. If every file is identical after stripping, the squash is comment-only: after G6 it goes to G8 without step 3. In a batch, a comment-only squash adds no functions to step 3's union, and a batch of comment-only squashes skips step 3. A squash that changes only docs (`.md`) files is comment-only too, as in v5.4's docs-only landing, unless one of them is a `.md` file the code reads (the code exceptions below).
    - **This step's code exceptions.** These count as code, not comment, so a change to them means a normal landing: directive comments (a lint allow, a type-checker or formatter pragma, a shebang), Rust `///` and `//!` doc comments that contain code blocks (doc tests), Python docstrings on a team that runs doctests, Swift `///` doc comments with compiled snippets, and a `.md` file the code renders (in codeteam, the role texts under `roles/`: templates whose `{{name}}` slots need render-map entries, checked by render tests, so a change to one can break a test). On a team that runs no doctests, a Python file whose executable syntax tree, with its docstrings removed, is unchanged counts as comment-only (creator #20142, on Orc-Aimodel #18897). The list follows D412 (SPEC v5.4:61) with three differences: a new or deleted code file needs no entry, since the strip test above already finds it changed; the rendered `.md` file is added; and a Python docstring is code only where doctests run.
    - **Spec and rule `.md` files** (`docs/design/`, `rules/`) skip G7 like other docs: they are read as prose or copied by the install tool, and no test exercises their text, so G7 would prove nothing. A change to `.md` files only is a comment-only request (§4 step 5).
@@ -191,9 +194,12 @@ On a team with approval by the landing tool (`[land] approval = "scripted"`), §
 
 **Who:** the landing script; Nagatha for step 6; the loop for step 9's restarts. **Where:** the shared repository.
 
-**The moves hold no landing lock** (Bob, 2026-12-01, creator #22757 (c)). Steps 2 to 4 move zones and folders after the publish has released the landing lock, so the next landing never waits for the moves, and the moves never wait for a landing. The two meet on one zone only, under that zone's landing-hold lock, which each holds briefly: G6 for one squash's record write and merge (§8 step 1), and a move for one zone's re-read and rebase (step 3).
+**The moves hold no landing lock** (Bob, 2026-12-01, creator #22757 (c)). Steps 2 to 4 move zones and folders after the publish has released the landing lock, so the next landing never waits for the moves, and the moves never wait for a landing. The two meet on one zone only, under that zone's landing-hold lock, which each holds briefly: G6 for one squash's record write and merge (§8 step 1), and a move for one zone's re-read and rebase (step 3). On a team whose history is `ccwuji`, a move holds it across the one call that moves the zones (step 3).
 - **One per zone.** Each zone has its own landing-hold lock in the team's folder. It is neither the landing lock nor the zone's ZIT lock.
 - **Always the last lock taken.** Nothing else is taken while it is held, so it never waits on a lock that waits on it.
+  The one exception is a move on a team whose history is `ccwuji` (step 3). While it holds one zone's landing-hold
+  lock, it takes the next zones' ZIT locks, without waiting, and their landing-hold locks. G6 holds one landing-hold
+  lock at a time and takes nothing under it, so no wait goes round in a circle.
 
 For a squash that moved with its zone, re-checking that its approval still stands (§7 step 4) and saving it at the moved commit take the team's approvals lock (`approvals.lock` in the team's folder, `team.dir`), held only for those writes, and by G8 from its second read until origin has moved (§8 step 4). Every step that drops an approval, or writes a review record that G8's second read reads, takes the same lock: a send-back and the drop of one (`sent-back-drop`, §7 step 3), a withdraw (§7 step 6) and a failed landing (§8 step 3). So a re-check never crosses a drop, and a sent-back squash is never saved as approved and landed (Orc-Codeteam-jj #23088 and #23192, on Coord-land #23087 and #23191, from Kong's check). A hotfix's moves (§22 step 5) run the same way. A zone's move still waits for three things, as step 3 says:
 - its own ZIT run;
@@ -237,6 +243,19 @@ and #25149). A zone that is not moved stays in the moves record and is tried aga
      else. The rest of the zone's move comes after: updating its folder, re-checking an approval under the approvals
      lock, and the messages. A read made once before the moves is not enough, because G6 can take a squash between
      that read and the zone's move. That is how the 09:23 and 10:12 breaks on 12-03 happened (land #24818).
+     - **On a team whose history is `ccwuji`** (shared #26820). One call moves every zone at once: `ccwuji
+       after-publish <published> --move <zone>...`. It brings each zone's folder in the same call. So no zone's hold
+       can be shorter than that call.
+       - Zone by zone, before the call, the move takes the zone's ZIT lock without waiting, then its landing-hold
+         lock, and reads the landing record again. A zone whose squash a running landing now holds stays out of the
+         call and in the moves record.
+       - It holds every lock it took across the call and the re-squashes after it. `after-publish` leaves a squash
+         that is out on the old origin, and the re-squash remakes it on the moved zone with the same change ID, so G6
+         must not take that squash meanwhile.
+       - It releases those locks when the re-squashes are done. The folder widen, the approval re-check and the
+         messages come after, as above.
+       - Wuji is not asked to move one zone per call: the locks held across the one call give what the hold is for,
+         and G6 waits for that call instead of one zone's rebase.
    - **Why.** The landing's merge on integration has the approved commit as its parent. A move made meanwhile rewrites
      that squash onto the new origin, so jj holds two copies of one change. Abandoning the old copy, as jj's hint says,
      empties the landing. At 09:23 on 12-03 the move after the 51b98386 publish rewrote runtime's squash `nmkpuozn`
@@ -494,7 +513,10 @@ codeteam (team-mortar `ledger/reports/M9-jj-to-mr-map.md`, "The switch", answere
      - a hotfix published outside the batch (§22);
      - Kong's fix folded into the squash that is out, with nothing else the zone holds (§7 step 3): `ccwuji squash
        <zone> --fix <request>` (Wuji ADR 0050, Orc-Mortar #26099). §19 step 2, a squash that keeps a held change
-       back, gets `--without <request>...` from the same ADR, but §19 is not built yet.
+       back, gets `--without <request>...` from the same ADR, but §19 is not built yet;
+     - a folder over the whole tree, `.`, for orc's zone folder and for an orc cut with no paths, and a zone given
+       no path, whose folder holds the root files (step 4; Coord-land #26699, Orc-Mortar #26700). ccwuji 0.8.0
+       refuses both: `folder zone` refuses `.`, and `init` refuses an empty path list.
    - codeteam's milestone 7 orders have published, their use of those verbs and that rule included. It builds each ccwuji path
      beside the jj one and changes no team: each team's history is still what its manifest says. Until then, a
      ccwuji path that lacks one of the verbs may stand in the code, since no team runs it.
@@ -508,7 +530,9 @@ codeteam (team-mortar `ledger/reports/M9-jj-to-mr-map.md`, "The switch", answere
    <manifest> drain-check [--json]` (Coord-land #26564). It prints one line for each open item, naming the request
    folder, the squash, the landing or set, or the zone. It exits 0 when nothing is open and 3 when something is. A zone
    is at the base when its commit is the base's commit. Every publish moves every zone onto the base (§9 step 3), so a
-   zone anywhere else still holds unpublished work, or a move that has not run yet.
+   zone anywhere else still holds unpublished work, or a move that has not run yet. A zone with no branch, one never
+   cut (orc, on most teams), holds no work and is not open (Coord-land #26628). `ccwuji folder zone` starts such a
+   zone at the base's tip (Wuji SPEC-cli 05).
 3. **Creator moves each manifest** to `[land] history = "ccwuji"` as soon as that team's check names nothing. The move
    ends when the last team has moved. At the same moment creator does the team's other setup: `ccwuji` installed on
    each machine the team runs on, and the team's settings and generated agent files. History is set in each manifest.
@@ -518,8 +542,18 @@ codeteam (team-mortar `ledger/reports/M9-jj-to-mr-map.md`, "The switch", answere
    any other step:
    - `ccwuji init` from the manifest:
      - origin, integration and remote;
-     - each zone with the paths its zone folder has today, less the root files: its own paths and its deps';
-     - each root file;
+     - each zone with the paths its zone folder has today, less the root files: its own paths and its deps'. These
+       are `zone_folder_paths` less the root files: the zone's owns, its owned tests, its deps' paths, its lane's
+       `jin.toml` and the `conftest.py` files above them (Coord-land #26641). The files outside them that its tests
+       load are not given to init; G4's run widens the zone folder by them for that run (`ccwuji folder widen`, §3),
+       so G4 sees the files a jj zone folder holds (Coord-land #26696):
+       - the lane's `jin.toml` is among them on a ccjin team, as a request folder carries it today;
+       - orc, whose zone folder is the whole tree, is given `.` as it is;
+       - "less the root files" takes out only an entry that is a root file or one of its matches;
+       - a zone left with no path is given none. Its folder holds the root files Wuji adds to every zone folder
+         (Wuji SPEC-cli 05);
+     - each root file, a glob given as its matches in the repository, expanded as `missing_root_files` expands it
+       (Wuji's cone takes folders, and a path it does not find goes to git as written: Wuji SPEC-folders WO-folders-1);
      - each build-output folder;
      - the evidence rule above.
    - `ccwuji guard install`. A foreign hook stops the setup, and the hook is named for creator.

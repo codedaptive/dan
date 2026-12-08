@@ -38,3 +38,11 @@ Date: 2026-12-08. Written by Designer-CodeteamJJ, on Coord-land #26564 and #2656
 
 The freeze limit (creator #25410 (4)) holds. No check is dropped: a tree G7 did not test runs G7 again, and case 3
 holds work back.
+
+## Later on 12-08: a zone never cut
+
+Coord-land #26628 asked about a zone with no branch: one never cut, such as orc on most teams. §11 step 2 now says
+it is not open:
+- It holds no work, so there is nothing of it to squash or publish.
+- Counting it would stop every such team from ever draining.
+- Under ccwuji, `ccwuji folder zone` starts a branchless zone at the base's tip (Wuji SPEC-cli 05).
