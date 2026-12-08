@@ -5,7 +5,8 @@
                   "omega": {"local_name": "omega", "ssh": "claude@omega"}},
      "teams": {"moot": "omega", "aimodel": "omega"}}
 A team not listed lives on the machine named "mac". When `codeteam2 say` or `codeteam say` writes to a team that lives
-on another machine, the command goes to ~/devlop/.codeteam-mail-outbox/ instead, and that machine's forwarder
+on another machine, by the team's own manifest (see is_team_manifest; any other <team>.toml is delivered here), the
+command goes to ~/devlop/.codeteam-mail-outbox/ instead, and that machine's forwarder
 (codeteam-mail-forward, launchd every 10 s) runs the same command on the team's machine over ssh. A command the
 forwarder runs carries CODETEAM_MAIL_FORWARDED=1 and is always delivered where it runs, so nothing bounces.
 With no hosts file, or for a team on this machine, nothing changes.
@@ -43,6 +44,16 @@ def team_of(manifest):
     return os.path.splitext(os.path.basename(manifest))[0]
 
 
+def is_team_manifest(manifest, team):
+    """True when manifest is the team's own: under ~/devlop/team-<team>/ by its own path or the path its links lead
+    to. A file elsewhere that is only named <team>.toml (a test's scratch manifest) is not, so its mail stays here."""
+    for p in (os.path.abspath(manifest), os.path.realpath(manifest)):
+        r = home_relative(p)
+        if r is not None and r.startswith(f"devlop/team-{team}/"):
+            return True
+    return False
+
+
 def this_machine(hosts):
     node = platform.node().split(".")[0].lower()
     for name, m in hosts.get("machines", {}).items():
@@ -67,7 +78,10 @@ def destination(manifest, env=os.environ):
     if not hosts:
         return None
     here = this_machine(hosts)
-    there = hosts.get("teams", {}).get(team_of(manifest), "mac")
+    team = team_of(manifest)
+    if not is_team_manifest(manifest, team):
+        return None
+    there = hosts.get("teams", {}).get(team, "mac")
     if here is None or there == here or there not in hosts.get("machines", {}):
         return None
     return there

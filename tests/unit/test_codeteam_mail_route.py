@@ -83,3 +83,22 @@ def test_message_text_naming_a_path_is_not_rewritten(route, home):
 
 def test_a_path_under_the_bob_link_counts_as_home(route, home):
     assert route.home_relative("/Users/bob/devlop/x.toml") == "devlop/x.toml"
+
+
+def test_a_scratch_manifest_only_named_like_a_team_stays_here(route, home, tmp_path_factory):
+    """creator hotfix 12-08: tests' scratch moot.toml files sent fake mail to omega."""
+    scratch = tmp_path_factory.mktemp("scratch") / "moot.toml"
+    scratch.write_text("")
+    assert route.destination(str(scratch)) is None
+    assert route.destination(str(home / "devlop/elsewhere/moot.toml")) is None
+    assert route.destination("moot.toml") is None
+
+
+def test_a_link_to_the_team_manifest_still_goes_there(route, home):
+    real = home / "devlop/team-moot/team/manifest/moot.toml"
+    real.parent.mkdir(parents=True)
+    real.write_text("")
+    link = home / "devlop/team-codeteam-jj/design/codeteam-jj/teams/moot.toml"
+    link.parent.mkdir(parents=True)
+    link.symlink_to(real)
+    assert route.destination(str(link)) == "omega"

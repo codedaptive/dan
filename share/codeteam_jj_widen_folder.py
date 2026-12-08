@@ -14,8 +14,9 @@ def widen_folder(folder, paths, *, config, run=None) -> tuple[str, ...]:
     Under history "ccwuji" the folder's checked-out branch decides. On zone/<z> it runs `ccwuji folder refresh`, which
     sets the zone paths of ccwuji's config and brings the folder to the zone's tip; paths are not used and the return is
     the sparse paths the folder holds after that it did not before, in sparse_list's order. On req/<z>/<name> each
-    missing path is added with its own `ccwuji need`, in order. On any other branch, or none, JjError names the folder
-    and nothing runs after the branch read."""
+    missing path is added with its own `ccwuji need`, in order, so the widen lasts. On any other branch, or none,
+    JjError names the folder and nothing runs after the branch read. A widen for one run uses widen_for_run, which
+    records no need."""
     if host.history() == "ccwuji":
         return _ccwuji_widen(folder, paths, config, run)
     host.require_version(folder, config=config, run=run)
