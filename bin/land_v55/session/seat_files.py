@@ -16,8 +16,9 @@ def seat_files(t, team, seats=()) -> dict:
     nothing: a hook script runs from the live checkout on each call, and its config is in settings.json, a restart.
     role is empty when the seat's role file is missing. env holds values, not files, as the seat's launch script
     sets them: {"flags", "exports" as [name, value] pairs (null for an unset), "settings": its --settings object}.
-    On a v2 team (team/v2/up exists) a seat the loop runs gets the loop's Team.seat_env; every other seat gets v1's
-    launch_flags, launch_exports and launch_settings. Exits naming any of `seats` that is not a seat of the team, or
+    On a v2 team (team/v2/up exists) a seat the loop runs gets the loop's Team.seat_env, whose flags stop before
+    --add-dir and include --settings and --mcp-config; every other seat gets v1's launch_flags (stop before --settings,
+    no --mcp-config), launch_exports and launch_settings. Exits naming any of `seats` that is not a seat of the team, or
     any .claude entry with no kind."""
     unmapped = [e for e in host.CLAUDE_ENTRIES if e not in _KINDS]
     if unmapped:
