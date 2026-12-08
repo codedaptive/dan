@@ -22,6 +22,11 @@ cl = importlib.import_module("land-v55-setup").load_entry(
     ("landing", [("landing", "change-a", "app")]),
     ("batch", [("landing", "change-a", "app"), ("landing", "change-b", "orc")]),
     ("set", [("set", "release-a", None)]),
+    ("receipt-root", []),
+    ("receipt-nested", []),
+    ("receipt-and-code", [("zone", "app", "app")]),
+    ("not-ancestor", [("zone", "app", "app")]),
+    ("diff-failed", [("zone", "app", "app")]),
 ])
 def test_drain_check(monkeypatch, tmp_path, capsys, case, expected, json_output):
     manifest = tmp_path / "team.toml"
@@ -35,8 +40,22 @@ def test_drain_check(monkeypatch, tmp_path, capsys, case, expected, json_output)
     monkeypatch.setattr(cl.codeteam_jj, "squash_out", lambda repo, folder, base, zone, **kwargs: {
         ("squash", "zone/app"): "squash-a", ("orc-squash", "zone/orc"): "squash-orc",
     }.get((case, zone)))
+    zone_cases = {
+        "receipt-root": (0, 0, "validation/jin/tests-unit/abc.json\n.jin/x\n"),
+        "receipt-nested": (0, 0, "pkg/validation/jin/abc.json\npkg/.jin/x\n"),
+        "receipt-and-code": (0, 0, "validation/jin/tests-unit/abc.json\nbin/x.py\n"),
+        "not-ancestor": (1, 0, "validation/jin/tests-unit/abc.json\n"),
+        "diff-failed": (0, 1, ""),
+    }
+    ancestor_rc, diff_rc, names = zone_cases.get(case, (0, 0, ""))
+    answers = {
+        "refs/heads/main^{commit}": {"returncode": 0, "stdout": "base\n"},
+        "refs/heads/zone/app^{commit}": {"returncode": 0 if case in zone_cases else 1, "stdout": "zonecommit\n"},
+        "merge-base": {"returncode": ancestor_rc, "stdout": ""},
+        "diff": {"returncode": diff_rc, "stdout": names},
+    }
     monkeypatch.setattr(cl, "git", lambda repo, *args, **kwargs: SimpleNamespace(
-        returncode=1 if any("zone/" in str(arg) for arg in args) else 0, stdout="base\n", stderr=""
+        **answers.get(args[-1] if args[0] == "rev-parse" else args[0], {"returncode": 1, "stdout": ""}), stderr=""
     ))
     if case in {"request", "joined", "retired", "landed"}:
         (land / "wo").mkdir(parents=True)
@@ -69,7 +88,7 @@ def test_drain_check(monkeypatch, tmp_path, capsys, case, expected, json_output)
         for kind, name, zone in expected:
             prefix = f"{kind} {name}"
             if zone is not None:
-                prefix += f" (zone {zone})" if kind in {"request", "squash"} else ""
+                prefix += f" (zone {zone})" if kind in {"request", "squash", "zone"} else ""
             assert any(line == prefix or line.startswith(prefix + " ") or line.startswith(prefix + ":") for line in lines)
     if case == "clean":
         assert not land.exists()

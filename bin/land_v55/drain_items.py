@@ -6,7 +6,8 @@ host: object  # bin/codeteam-land's namespace, set by land_v55.bind before this 
 def drain_items(team: Team, cfg: Path) -> list[dict]:
     """What still holds the team from its quiet point (SPEC v5.5 §11 step 2), as {"kind", "name", "zone"} dicts in
     kind order: each request folder not joined, each squash out, each landing in flight, each landing set open, and
-    each zone whose branch is not at the base's commit. Reads only; cfg is the jj config zone_squash runs with."""
+    each zone whose branch is not at the base's commit and is either not descended from it or ahead of it by more than
+    receipt-only changes. Reads only; cfg is the jj config zone_squash runs with."""
     return [*_requests(team), *_squashes(team, cfg), *_landings(team), *_sets(team), *_zones(team)]
 
 
@@ -46,8 +47,22 @@ def _commit(team, branch):
     return read.stdout.strip() if read.returncode == 0 else ""
 
 
+def _receipts_only(team, base, commit):
+    # True when commit descends from base and the net diff base..commit changes only receipt files (validation/jin/
+    # and .jin/, at the root or nested): such a zone holds nothing to publish. A diff git could not read is not quiet.
+    if host.git(team.repo, "merge-base", "--is-ancestor", base, commit, check=False).returncode != 0:
+        return False
+    diff = host.git(team.repo, "diff", "--name-only", base, commit, check=False)
+    if diff.returncode != 0:
+        return False
+    return all(n.startswith(("validation/jin/", ".jin/")) or "/validation/jin/" in n or "/.jin/" in n
+               for n in diff.stdout.split())
+
+
 def _zones(team):
-    # A zone is at the base when its commit is the base's commit; a zone with no branch holds nothing.
+    # A zone is at the base when its commit is the base's commit, or descends from it with only receipt files
+    # changed; a zone with no branch holds nothing.
     base = _commit(team, team.m.get("base", "main"))
     commits = [(zone, _commit(team, f"zone/{zone}")) for zone in host.v55_zones(team)]
-    return [_item("zone", zone, zone) for zone, commit in commits if commit and commit != base]
+    return [_item("zone", zone, zone) for zone, commit in commits
+            if commit and commit != base and not (base and _receipts_only(team, base, commit))]
