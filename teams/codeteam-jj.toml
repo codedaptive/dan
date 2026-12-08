@@ -647,7 +647,8 @@ rit_selector = "rit_"
 # jin.toml and validation/ (ccjin's checks need them in every folder) and .gitattributes (its line keeps receipts out
 # of diffs), as the other ccjin teams list them (creator #23475).
 v55 = true
-root_files = ["tao.toml", ".gitignore", "jin.toml", "validation", ".gitattributes"]
+history = "ccwuji"   # the move from jj (SPEC v5.5 §11 step 3; Bob 12-08: switch now), creator 12-08
+root_files = ["tao.toml", ".gitignore", "jin.toml", "validation", ".gitattributes", "teams", "roles"]   # + teams, roles: jin.toml covers them in nearly every check, and ccwuji folders hold only what is listed (runtime #27292, Orc #27295; creator 12-08)
 
 # Branch flow v5.5 G9 on a ccjin team (SPEC-tatertot-stage5 G9; creator #23475): the validation clone runs ccjin at
 # the validation level; the landing tool adds the checks ccjin proven calls unproven or disputed, in the

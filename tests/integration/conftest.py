@@ -1898,7 +1898,9 @@ def sparse_paths(tmp_path, monkeypatch):
     monkeypatch.setattr(cl, "jj_config", Mock(return_value=tmp_path / "config"))
     monkeypatch.setattr(cl, "ensure_jj_repo", Mock())
     monkeypatch.setattr(
-        cl, "ensure_zone_folder", Mock(side_effect=lambda team, zone, cfg: (tmp_path / "zwt" / zone, f"zone/{zone}"))
+        cl,
+        "ensure_zone_folder",
+        Mock(side_effect=lambda team, zone, cfg, wait=False: (tmp_path / "zwt" / zone, f"zone/{zone}")),
     )
     monkeypatch.setattr(cl, "root_links", Mock())
     monkeypatch.setattr(cl, "now", Mock(return_value="now"))
