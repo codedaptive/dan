@@ -39,10 +39,18 @@ def configure(box, scenario, ccjin=True, version=None):
     program.write_text(f'''#!/usr/bin/env python3
 import json, pathlib, subprocess, sys
 cwd = pathlib.Path.cwd()
-merge = subprocess.run(["/opt/homebrew/bin/jj", "log", "--no-graph", "-r", "@", "-T", "commit_id"],
-                       capture_output=True, text=True, check=True).stdout
-parents = subprocess.run(["/opt/homebrew/bin/jj", "log", "--no-graph", "-r", "parents(@)", "-T", 'commit_id ++ "\\\\n"'],
-                         capture_output=True, text=True, check=True).stdout.splitlines()
+# Read the commit with jj only from a jj folder inside this sandbox; a plain git repo (box.repo) is read with git,
+# so a .jj above the sandbox never answers for it.
+jj_root = subprocess.run(["/opt/homebrew/bin/jj", "root"], capture_output=True, text=True)
+if jj_root.returncode == 0 and pathlib.Path(jj_root.stdout.strip()).resolve().is_relative_to(
+        pathlib.Path({str(box.root)!r}).resolve()):
+    merge = subprocess.run(["/opt/homebrew/bin/jj", "log", "--no-graph", "-r", "@", "-T", "commit_id"],
+                           capture_output=True, text=True, check=True).stdout
+    parents = subprocess.run(["/opt/homebrew/bin/jj", "log", "--no-graph", "-r", "parents(@)", "-T", 'commit_id ++ "\\\\n"'],
+                             capture_output=True, text=True, check=True).stdout.splitlines()
+else:
+    merge = subprocess.run(["git", "rev-parse", "HEAD"], capture_output=True, text=True, check=True).stdout.strip()
+    parents = subprocess.run(["git", "rev-parse", "HEAD^@"], capture_output=True, text=True, check=True).stdout.splitlines()
 with pathlib.Path({str(log)!r}).open("a") as out:
     out.write(json.dumps({{"argv": sys.argv[1:], "cwd": str(cwd), "merge": merge, "parents": parents,
                           "lib": (cwd / "lib/l.txt").read_text()}}) + "\\n")
