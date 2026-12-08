@@ -6,7 +6,8 @@ fast-forward under the team's lock; anything that is not one is refused and leav
 branch that is a symbolic ref is refused before the fetch. Install-hook runs just before
 the move. Under jj it regenerates the guard from the manifest: a hook written while this branch was the base still
 guards it and would refuse the move, and regenerating keeps the current base guarded. Under history ccwuji it writes
-no guard and unsets codeteam's config hook, so the move goes ahead without it.
+no guard and unsets codeteam's config hook, so the move goes ahead without it; if a hook.codeteam-land key is still
+set after the unsets, install-hook stops with SystemExit and the move does not run. Both histories install the union logs.
 """
 from __future__ import annotations
 
