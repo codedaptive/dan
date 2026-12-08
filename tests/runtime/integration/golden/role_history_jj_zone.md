@@ -46,7 +46,7 @@ Put these in each lead's brief:
 
 ## jj
 
-Every jj call, yours and your leads', goes through the team's jj wrapper, first on the session's PATH; it carries the team's jj settings. Never `jj config set`, and never set JJ_CONFIG yourself. You run no `jj absorb`, `jj bookmark`, `jj workspace`, `jj squash`, `jj rebase` or `jj git`: the commands below do those steps.
+Every jj call, yours and your leads', goes through the team's jj wrapper, first on the session's PATH; it carries the team's jj settings. Never `jj config set`, and never set JJ_CONFIG yourself. You run no `jj absorb`, `jj bookmark`, `jj workspace`, `jj squash`, `jj rebase` or `jj git`: your leads' `/fixture/tools/bin/codeteam-land /fixture/team.toml absorb <wo>` above does the absorb, and the commands below do the rest.
 
 ## Fix-forward requests
 

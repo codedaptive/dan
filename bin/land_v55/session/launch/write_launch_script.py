@@ -5,44 +5,8 @@ host: object  # bin/codeteam's namespace, set by bind in land_v55/session/__init
 
 def write_launch_script(t, name, cwd, display, agent, role, mode, model, sid, resume, recover=False) -> Path:
     host.ensure_jj_config(t)   # under [land] v55 the team's jj config exists before any session starts
-    flags = []
-    if agent:
-        flags += ["--agent", agent]
-    if model:
-        flags += ["--model", model]
-    if t.effort_of(name):
-        flags += ["--effort", t.effort_of(name)]
-    if mode:
-        flags += ["--permission-mode", mode]
-    if t.isolate:
-        # Verified 2026-10-13: these two flags take a session from 130 MCP
-        # tools (the user's Moot estate, user plugins) to none.
-        flags += ["--setting-sources", "project,local", "--strict-mcp-config"]
-    # Auto memory is per repository, shared by every worktree; each session
-    # gets its own in its ledger instead.
-    settings = {"autoMemoryDirectory": str(t.ledger(name) / "memory" / "auto"),
-                # isolation: worktree cuts request worktrees from the session's own head
-                "worktree": {"baseRef": "head"},
-                # Metrics plus the oldest open question for the user.
-                "statusLine": {"type": "command",
-                               "command": f"'{host.TOOL_DIR / 'bin' / 'codeteam-statusline'}' '{t.home / 'questions.md'}'"}}
-    # Auto-compaction: Claude Code's default unless the manifest sets a window
-    # (Bob, 2026-10-25). Subagents inherit this window; their agent file can only lower it.
-    if t.compact_window_of(name):
-        settings["autoCompactWindow"] = t.compact_window_of(name)
-    # Prompt cache: every codeteam-launched session (orchestrator, designer, staff,
-    # zone coordinators) is long-running and wakes on mail, so it gets the 1-hour
-    # cache; subagents keep Claude Code's 5-minute default (Bob, 2026-10-25).
-    # A manifest can set session_cache_ttl = "5m" to turn this off.
-    settings["promptCacheTtl"] = t.m.get("session_cache_ttl", "1h")
-    # Auto mode's classifier blocked lanes' normal accept step (squash, then
-    # push-up to exchange) several times (2026-10-24). It reads autoMode only from
-    # user settings or --settings, so each session is told here what the team's
-    # infrastructure and workflow are. Prose, read by the classifier.
-    settings["autoMode"] = {"environment": ["$defaults"] + host.AUTO_MODE_ENVIRONMENT}
-    if display in host.os.environ.get("CODETEAM_RC_OFF", "").split(","):
-        settings["remoteControlAtStartup"] = False
-    flags += ["--settings", host.json.dumps(settings)]
+    flags = host.launch_flags(t, name, agent, mode, model)
+    flags += ["--settings", host.json.dumps(host.launch_settings(t, name, display))]
     if host.MCP_FILE.exists():
         flags += ["--mcp-config", str(host.MCP_FILE)]
     # A lane adds its lane folder (ledger, scratchpad). On a v5.5 team whose zone
@@ -66,52 +30,12 @@ def write_launch_script(t, name, cwd, display, agent, role, mode, model, sid, re
         flags += ["--session-id", sid, "Start your first task."]
     # shlex.quote: a flag may hold an apostrophe (the autoMode prose does).
     cmd = " ".join(host.shlex.quote(str(f)) for f in [host.CLAUDE_BIN, *flags])
-    env = "".join(f"export {k}='{t.expand(v)}'\n" for k, v in host.session_env(t).items())
-    env += f"mkdir -p '{t.scratchpad(name)}' '{t.ledger(name) / 'memory' / 'auto'}'\n"
-    env += f"export TMPDIR='{t.scratchpad(name)}/'\n"
-    # Sessions start from a login bash whose PATH puts the system Python 3.9
-    # first; tools here need a current Python, Homebrew's.
-    env += 'export PATH="/opt/homebrew/bin:$HOME/.local/bin:$PATH"\n'
-    # Claude Code's own temp files (it appends /claude-<uid>/).
-    env += f"export CLAUDE_CODE_TMPDIR='{t.scratchpad(name)}'\n"
-    # Each session commits under its own name (Coord-<lane>, Nagatha, Orc-Moot),
-    # so a commit shows which session made it. Email stays from git config.
-    env += f"export GIT_AUTHOR_NAME='{display}'\nexport GIT_COMMITTER_NAME='{display}'\n"
-    env += f"export CODETEAM_SESSION='{name}'\n"
-    env += f"export CODETEAM_HOME='{host.TOOL_DIR}'\n"
-    # For the zone guard's hooks: the manifest to post with, the window to measure against.
-    env += f"export CODETEAM_MANIFEST='{t.manifest}'\n"
-    # A model ID Claude Code doesn't recognize (gpt-* through MiniLLM) is assumed to
-    # have 200k, which also caps every subagent the session spawns. A manifest's
-    # gpt_context_tokens sets the real window for those sessions (2026-10-25).
-    gpt_ctx = t.m.get("gpt_context_tokens")
-    if gpt_ctx and str(model or "").lower().startswith("gpt-"):
-        env += f"export CLAUDE_CODE_MAX_CONTEXT_TOKENS='{int(gpt_ctx)}'\n"
-    ctx_window = t.compact_window_of(name) or (int(gpt_ctx) if gpt_ctx and str(model or "").lower().startswith("gpt-") else host.default_ctx_window(model))
-    ctx_window = host.compaction_point(t, ctx_window)
-    env += f"export CODETEAM_CTX_WINDOW='{ctx_window}'\n"
-    # The model and effort the session launched with, for the effort-mode hook (2026-10-31).
-    env += f"export CODETEAM_MODEL='{model or ''}'\n"
-    env += f"export CODETEAM_EFFORT='{t.effort_of(name) or ''}'\n"
-    # PATH starts with session_path_head's folders: under [land] v55 on jj history the jj wrapper leads, so every `jj`
-    # a session runs gets the team's config (SPEC v5.5 §11), and a ccwuji team (history = "ccwuji") gets no wrapper.
-    # JJ_CONFIG is unset under every v55 team, so on jj history only the wrapper sets it (R-28 item 4).
-    env += f'export PATH="{":".join(host.session_path_head(t))}:$PATH"\n'
-    if host.land_v55(t):
-        env += "unset JJ_CONFIG\n"
-    if name in team_lanes:
-        env += f"export CODETEAM_ZONE='{team_lanes[name].get('path', '')}'\n"
-        if team_lanes[name].get("test"):   # the lane's own zone-test command (zone.mk's ZONE_TEST)
-            env += f"export ZONE_TEST={host.shlex.quote(team_lanes[name]['test'])}\n"
-        # More folders or files the lane owns. The zone guard reads the lane's owns from team.json first; this
-        # variable is its fallback.
-        if team_lanes[name].get("owns"):
-            env += f"export CODETEAM_OWNS='{':'.join(team_lanes[name]['owns'])}'\n"
-        env += f"export CODETEAM_EXCHANGE='{t.ex_wt()}'\n"
-        env += f"export CODETEAM_SWT='{host.lane_wt(t, name, team_lanes[name])}'\n"
-        # GNU make reads MAKEFILES before the repo Makefile, so zone-test,
-        # zone-test-status and warm work in every worktree of the repo.
-        env += f"export MAKEFILES='{host.TOOL_DIR}/zone/zone.mk'\n"
+    exports = host.launch_exports(t, name, display, model)
+    manifest_env = len(host.session_env(t))   # launch_exports' first entries, single-quoted whatever their name
+    # The scratchpad and auto-memory folders are made after session_env's exports, before TMPDIR points into them.
+    env = ("".join(f"export {k}='{v}'\n" for k, v in exports[:manifest_env])
+           + f"mkdir -p '{t.scratchpad(name)}' '{t.ledger(name) / 'memory' / 'auto'}'\n"
+           + "".join(_line(k, v) for k, v in exports[manifest_env:]))
     script = t.home / "launch" / f"{name}.sh"
     # LIFTED (launch_bilby): login shell; stale settings.local.json removed;
     # the window stays open on a non-zero exit so the user can read the error.
@@ -132,3 +56,15 @@ def write_launch_script(t, name, cwd, display, agent, role, mode, model, sid, re
         "fi\n")
     script.chmod(0o755)
     return script
+
+
+def _line(key: str, value: str | None) -> str:
+    """One launch_exports entry as a script line: None unsets; PATH is double-quoted so the shell expands its $HOME
+    and $PATH; ZONE_TEST is a command, so shlex-quoted; every other value single-quoted."""
+    if value is None:
+        return f"unset {key}\n"
+    if key == "PATH":
+        return f'export PATH="{value}"\n'
+    if key == "ZONE_TEST":
+        return f"export ZONE_TEST={host.shlex.quote(value)}\n"
+    return f"export {key}='{value}'\n"

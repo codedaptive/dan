@@ -6,7 +6,7 @@ host: object  # bin/codeteam's namespace, set by bind in land_v55/session/__init
 def landing_promotion(t):
     if host.land_v55(t):
         return host.landing_promotion_v55(t)
-    L = f"codeteam-land {t.manifest}"
+    L = host.land_cmd(t)
     lab = host.lab_lands(t)
     onto = t.base if lab else host.landing_branch(t)
     steps = [

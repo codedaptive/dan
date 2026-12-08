@@ -66,7 +66,7 @@ def render_roles(t, team):
     if host.landing(t):
         orc = host.re.sub(r"- `push-up` runs the gate.*?\n- A lane that needs another lane's push runs `await`; codeteam wakes it\. You do not relay pushes\.",
                      (host.LAND_ORC_BULLETS_V55.format(
-                         land=f"codeteam-land {t.manifest}", findings=host.LAND_ORC_FINDINGS_V55[host.review_mode(t)])
+                         land=host.land_cmd(t), findings=host.LAND_ORC_FINDINGS_V55[host.review_mode(t)])
                       if host.land_v55(t)
                       else host.land_orc_bullets(t)).replace("\\", "\\\\"), orc, flags=host.re.S)
         orc = orc.replace(f"- When every push of a feature is on `{t.exchange}`, one REQUEST to {t.guard or t.orc_name()} naming "

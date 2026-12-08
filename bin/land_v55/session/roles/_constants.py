@@ -72,9 +72,10 @@ LAND_ORC_BULLETS_V55 = (
 # LAND_ORC_BULLETS_V55's {findings}, by the manifest's `review` (review_mode).
 LAND_ORC_FINDINGS_V55 = {
     "send-back": "Other findings go back to the zone's coordinator and nothing lands.",
-    "fix-forward": ("Kong sends no other finding back either: he approves the squash, and after the publish files "
-                    "each code finding as a FIX-FORWARD request in its zone; only a merge conflict or failing landing "
-                    "tests stop a squash."),
+    "fix-forward": ("Kong sends no other finding back either, an evidence-missing finding (a test not shown: a test "
+                    "that does not prove what it claims, or a named case with no test; a missing receipt is not one) "
+                    "included: he approves the squash, and after the publish files each code finding as a "
+                    "FIX-FORWARD request in its zone; only a merge conflict or failing landing tests stop a squash."),
 }
 
 # A landing lab's orchestrator bullets: work lands on the base itself and nothing is promoted or announced (D466).

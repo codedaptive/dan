@@ -15,7 +15,7 @@ def common_values(t):
         "integration_worktree": "" if t.lab else t.int_wt(),
         "exchange_worktree": "" if t.lab else t.ex_wt(),
         "push_up": t.cmd("push-up"), "pull_down": t.cmd("pull-down"),
-        "land": f"{host.TOOL_DIR / 'bin' / 'codeteam-land'} {t.manifest}",
+        "land": host.land_cmd(t),
         "unit": t.cmd("unit"), "squash": t.cmd("squash"), "ready": t.cmd("ready"),
         "integrate": t.cmd("integrate"), "promote": t.cmd("promote"),
         "discard": t.cmd("discard"), "approve": t.cmd("approve"), "retire": t.cmd("retire"), "accept": t.cmd("accept"), "remove_worktree": t.cmd("remove-worktree"),

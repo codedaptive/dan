@@ -7,7 +7,7 @@ def land_role_values(t) -> dict[str, str]:
     """The Kong and Nagatha landing roles' branch, promotion and move-over review text, and the Kong and zone
     coordinator review text of the manifest's `review` (_review_values). A landing lab has one branch and no
     promotion, so its text names only the base (D466)."""
-    B, L = t.base, f"{host.TOOL_DIR / 'bin' / 'codeteam-land'} {t.manifest}"
+    B, L = t.base, host.land_cmd(t)
     if host.lab_lands(t):
         return {
             **_review_values(t, L),
@@ -117,20 +117,22 @@ def _review_values(t, L) -> dict[str, str]:
         **short,
         "kong_code_findings": (
             "Code findings, other than security, never send the squash back: you never send code back. Approve the "
-            "squash (step 4); only a merge conflict (step 2) or failing landing tests stop a squash. Once the squash "
-            "is published to the base branch, file each code finding, and each `FIX-FORWARD:` line the lead "
-            f'returned in the squash message, as a fix-forward to the owning zone: {finding} <1-3> --kind <kind> '
-            '--what "<text>"`, one call per finding. Filing it opens the FIX-FORWARD request in that zone, and the '
-            f"zone's next squash carries the fix up (`{L} squash <zone> --fixes <id>`). An interface flaw against "
-            "the spec is filed as kind boundary, severity 1 (`--kind boundary --severity 1`). In the same review, "
-            "warn each zone that calls that interface (find them with the team's code index or grep): one NOTE "
-            f"on its lane channel to its coordinator, `{t.cmd('say')} <zone> {t.guard or t.orc_name()} NOTE "
-            '<coordinator> "<interface>: build nothing new on it until its fix-forward is published"`. The squash '
-            "still lands. Doc, comment and misfiled-test findings you still fix yourself in the same review (step "
-            "6). A small-files breach in new or changed code holds nothing: you never edit code yourself, so once "
-            "the squash is published, record it as a fix-forward to the owning zone with "
-            f'`{L} finding <change> --zone <zone> --where <file> --severity <1-3> --kind convention --what '
-            '"small-files rule <n>: <what>"`.' + security),
+            "squash (step 4); only a merge conflict (step 2) or failing landing tests stop a squash. An "
+            "evidence-missing finding (a test not shown: a test that does not prove what it claims, or a named case "
+            "with no test; a missing receipt is not one) is a code finding like any other: you file it after the "
+            "publish, with `--kind test`, and it never holds your approval. Once the squash is published to the base "
+            "branch, file each code finding, and each `FIX-FORWARD:` line the lead returned in the squash message, as "
+            f'a fix-forward to the owning zone: {finding} <1-3> --kind <kind> --what "<text>"`, one call per finding. '
+            "Filing it opens the FIX-FORWARD request in that zone, and the zone's next squash carries the fix up "
+            f"(`{L} squash <zone> --fixes <id>`). An interface flaw against the spec is filed as kind boundary, "
+            "severity 1 (`--kind boundary --severity 1`). In the same review, warn each zone that calls that interface "
+            "(find them with the team's code index or grep): one NOTE on its lane channel to its coordinator, "
+            f"`{t.cmd('say')} <zone> {t.guard or t.orc_name()} NOTE <coordinator> "
+            '"<interface>: build nothing new on it until its fix-forward is published"`. The squash still lands. Doc, '
+            "comment and misfiled-test findings you still fix yourself in the same review (step 6). A small-files "
+            "breach in new or changed code holds nothing: you never edit code yourself, so once the squash is "
+            f"published, record it as a fix-forward to the owning zone with `{L} finding <change> --zone <zone> "
+            '--where <file> --severity <1-3> --kind convention --what "small-files rule <n>: <what>"`.' + security),
         "kong_fix_fails": "file it once the squash is published (step 5).",
         "kong_finding_rows": (
             f"| File a code finding, or a lead's `FIX-FORWARD:` line, after publish (step 5) | {finding} <1-3> "

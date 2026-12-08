@@ -45,6 +45,9 @@ Planning
   codeteam plan-check MANIFEST WO                  compare the files v5.5 request folder WO changed with
                              preflight-lookup's recorded plan for it and file a finding per gap; exit 1
                              when there are any
+  codeteam seat-files MANIFEST [SEAT ...]          the files each seat reads, by kind, as JSON (re-read:
+                             role, rules, skills, commands; restart: agents, settings, mcp, and env,
+                             which holds values: its launch flags, exports and --settings; hooks: none)
 
 Branches: one line. Every tier is cut from the tier above it.
   factory  base -> integration -> exchange -> lane/<lane> -> unit/<lane>/<feature>
