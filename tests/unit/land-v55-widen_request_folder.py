@@ -79,5 +79,23 @@ def test_sparse_set_failure_propagates_without_saving(setup, monkeypatch):
     assert setup.rec["paths"] == ["app", "README.md"]
 
 
+def test_widen_request_waits_for_busy_folder(setup, monkeypatch):
+    error = cl.codeteam_jj.JjError("ccwuji folder busy")
+    error.answer = {"verb": "folder", "ok": False, "outcome": "busy", "exit": 4,
+                    "lines": ["the lock /repo/.git/wuji/locks/folders.lock is held by pid 4242"]}
+    widen = Mock(side_effect=[error, ("tao.toml",)])
+    sleep = Mock()
+    monkeypatch.setattr(cl.codeteam_jj, "widen_folder", widen)
+    monkeypatch.setattr(cl, "time", SimpleNamespace(sleep=sleep))
+    try:
+        result = cl.widen_request_folder(setup.team, setup.rec, sentinel.cfg)
+    except cl.codeteam_jj.JjError as exc:
+        result = exc
+    assert result == ("tao.toml",)
+    assert widen.call_count == 2 and sleep.call_count == 1
+    assert setup.rec["paths"] == ["app", "README.md", "tao.toml"]
+    setup.team.save_wo.assert_called_once_with(setup.rec)
+
+
 if __name__ == "__main__":
     sys.exit(pytest.main([__file__, "-q"]))
