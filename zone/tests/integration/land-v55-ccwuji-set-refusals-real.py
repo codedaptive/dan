@@ -18,7 +18,7 @@ setup = importlib.util.module_from_spec(importlib.util.spec_from_loader(_loader.
 _loader.exec_module(setup)
 cl = setup.load_entry("cl_ccwuji_sets")
 pytestmark = pytest.mark.skipif(os.environ.get("CODETEAM_TEST_GROUP") != "integration", reason="integration only")
-WAIT = "landing sets wait for Wuji G6/G7"
+WAIT = "landing sets on ccwuji come with wave B, after the switch"
 MEMBERS = [{"zone": "A", "wo": "wo1"}, {"zone": "B", "wo": "wo2"}]
 
 

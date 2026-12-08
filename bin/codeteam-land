@@ -30,8 +30,8 @@ agents that run this checkout's build queue on the queue's folder, not a fixed l
                                              zone's side; a folder whose work is already conflicted, or
                                              conflicts there, stays stamped, named); under ccwuji
                                              history naming exits 2, and
-                                             --end exits 2 while a member zone has a live request (landing sets
-                                             wait for Wuji G6/G7)
+                                             --end exits 2 while a member zone has a live request (landing sets on
+                                             ccwuji come with wave B, after the switch)
   codeteam-land MANIFEST folder-remove WO [--force]   [land] v55: remove a request folder and retire its record
   codeteam-land MANIFEST fix-folder CHANGE   [land] v55: Kong's fix folder on the change's current commit
   codeteam-land MANIFEST folder-widen WO --tree PATH [--check]   [land] v55: add to WO's request folder at PATH

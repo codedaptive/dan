@@ -8,10 +8,11 @@ host: object  # bin/codeteam-land's namespace, set by land_v55.bind before this 
 def base_run(team: Team, rec: dict, folder: Path, cfg: Path) -> tuple[list[dict], bool]:
     """The entries of rec["g7_failures"] that do not fail on rec["base"], and whether the landing was backed out.
     On a team that runs ccjin, `ccjin proven <base> --json` answers first (_proven): an entry whose check is proven
-    there passes there; one whose check has another verdict, not "unproven", fails there when the base's failures
-    name each of its tests (failing_entries), or, with no tests, whatever they name. An entry with check None, a check
-    the answer lacks or calls unproven, a base check with no failures named against an entry naming tests, or an
-    answer that cannot be read, is unanswered. Every entry answered: nothing is backed out or run. Otherwise
+    there passes there; one whose check is failed there fails there when the base's failures name each of its tests
+    (failing_entries), or, with no tests, whatever they name. An entry with check None, a check the answer lacks or
+    gives any other verdict (for example unproven, broken, flaky), or none at all, a failed base check with no
+    failures named against an entry naming tests, or an answer that cannot be read, is unanswered. Every entry
+    answered: nothing is backed out or run. Otherwise
     reset_landing backs the landing out to the base (integration and its folder on it, LANDING_FILE removed),
     rerun_g7_steps runs the unanswered entries there, and each fails on the base when it fails in that run (failing_entries)."""
     entries = rec["g7_failures"]
@@ -46,12 +47,14 @@ def _proven(team: Team, commit: str, folder: Path) -> dict[str, dict]:
 
 
 def _answer(entry: dict, proven: dict[str, dict]) -> bool | None:
-    """Whether the entry fails on the base by its receipts; None when they do not say."""
+    """Whether the entry fails on the base by its receipts: False on a proven check, by its tests on a failed one,
+    None on any other verdict or when the receipts do not say."""
     check = proven.get(entry["check"]) if entry["check"] is not None else None
-    if check is None or check.get("verdict") in (None, "unproven"):
-        return None
-    if check["verdict"] == "proven":
+    verdict = check.get("verdict") if check is not None else None
+    if verdict == "proven":
         return False
+    if verdict != "failed":
+        return None
     tests = [failure["name"] for failure in check.get("failures", [])]
     if entry["tests"] and not tests:
         return None

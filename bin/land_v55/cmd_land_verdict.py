@@ -12,11 +12,12 @@ def cmd_land_verdict(team, a):
     could not be read), before anything moves integration. A pass on a ccjin team's landing (its record has
     "g7_no_checks", which wait_for_verdict and g7-run write only on such a team) first commits G7's receipts, with
     any G9 set held, on integration (commit_g7_receipts, which runs drop_docs_rebuild after capturing them), so G8
-    publishes that commit when there is one; under history "ccwuji" a fail on such a record does too, so the receipts
-    ride in a publish the base run allows, and a fail that sends a squash back backs them out with the batch.
-    Exit 0 done, 2 a fail without failures, or an off-path fail under history "ccwuji" on a record g7-run left no
-    "g7_failures" on (off_path_failure), 3 publish refused (base moved, or a member sent back or withdrawn after it
-    landed), 5 refused: among them a pass on a record marked "g7_check_again" unless g7-run ran its steps and none
+    publishes that commit when there is one; under history "ccwuji" a fail on such a record whose "g7_failures" names
+    a failure does too, so the receipts ride in a publish the base run allows, and a fail that sends a squash back
+    backs them out with the batch.
+    Exit 0 done, 2 a fail without failures, or a fail under history "ccwuji" on a record whose "g7_failures" is
+    missing or empty, refused before anything moves (SPEC v5.5 §11 "A fail that names no failure"), 3 publish
+    refused (base moved, or a member sent back or withdrawn after it landed), 5 refused: among them a pass on a record marked "g7_check_again" unless g7-run ran its steps and none
     failed ("g7_failed" == []); it publishes nothing and leaves the record waiting (_check_rerun).
 
     The change is optional: given, it must be a change that waits, or resolve to the commit one landed; omitted, the
@@ -47,6 +48,9 @@ def cmd_land_verdict(team, a):
         with host.jj_failures(what):
             if a.change is not None:
                 _check_waits(team, what, a.change, rec, cfg)
+            if a.verdict == "fail" and not rec.get("g7_failures") and host.codeteam_jj.history() == "ccwuji":
+                host.die(f"{what} fail: G7's record names no failure by test; run g7-run, then give the verdict again",
+                         host.CONFLICT)
             folder = host.integration_folder(team, cfg)
             host.g7_slow_tests(team, folder, rec)
             if "g7_no_checks" in rec and (a.verdict == "pass" or host.codeteam_jj.history() == "ccwuji"):

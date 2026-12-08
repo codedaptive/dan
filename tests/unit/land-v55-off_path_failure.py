@@ -77,24 +77,25 @@ def test_rerun_g7_steps(team, monkeypatch, entries, outcomes, expected_steps):
     assert failures.call_args_list == [call(team, folder, *step) for step in failed]
 
 
-@pytest.mark.parametrize("ccjin_team, answer, failures, rerun, expected", [
+@pytest.mark.parametrize("ccjin_team, answer, failures, rerun, expected, asked", [
     pytest.param(True, proven(**{"cmd-pytest": ("failed", ["t/test_a.py::test_bad", "t/test_z.py::test_old"]),
                                  "cmd-lint": ("proven", [])}),
-                 [PYTEST, LINT], None, [LINT], id="all-answered-by-proven"),
+                 [PYTEST, LINT], None, [LINT], [], id="all-answered-by-proven"),
     pytest.param(True, proven(**{"cmd-pytest": ("failed", ["t/test_q.py::test_other"]),
                                  "cmd-lint": ("failed", ["t/test_l.py::test_style"])}),
-                 [PYTEST, LINT], None, [PYTEST], id="other-test-failed-on-base"),
+                 [PYTEST, LINT], None, [PYTEST], [], id="other-test-failed-on-base"),
     pytest.param(True, proven(**{"cmd-build": ("broken", []), "cmd-lint": ("failed", ["t/test_l.py::test_style"])}),
-                 [BUILD, LINT], None, [], id="no-tests-against-broken-base-check"),
+                 [BUILD, LINT], [], [BUILD], [BUILD], id="broken-base-check-rerun-decides"),
     pytest.param(True, proven(**{"cmd-pytest": ("failed", ["t/test_a.py::test_bad"]), "cmd-lint": ("unproven", [])}),
-                 [PYTEST, LINT], [{**LINT, "tests": ["t/test_l.py::test_style", "t/test_x.py::test_x"]}], [],
+                 [PYTEST, LINT], [{**LINT, "tests": ["t/test_l.py::test_style", "t/test_x.py::test_x"]}], [], [LINT],
                  id="unproven-rerun-fails-too"),
     pytest.param(True, proven(**{"cmd-pytest": ("failed", ["t/test_a.py::test_bad"])}),
-                 [PYTEST, LINT], [], [LINT], id="missing-check-rerun-passes"),
-    pytest.param(True, "error: no receipts\n", [PYTEST, LINT], [PYTEST], [LINT], id="unreadable-answer"),
-    pytest.param(False, None, [PYTEST, COMPILE], [{**COMPILE, "check": None}], [PYTEST], id="no-ccjin-team"),
+                 [PYTEST, LINT], [], [LINT], [LINT], id="missing-check-rerun-passes"),
+    pytest.param(True, "error: no receipts\n", [PYTEST, LINT], [PYTEST], [LINT], [PYTEST, LINT], id="unreadable-answer"),
+    pytest.param(False, None, [PYTEST, COMPILE], [{**COMPILE, "check": None}], [PYTEST], [PYTEST, COMPILE],
+                 id="no-ccjin-team"),
 ])
-def test_base_run(team, monkeypatch, ccjin_team, answer, failures, rerun, expected):
+def test_base_run(team, monkeypatch, ccjin_team, answer, failures, rerun, expected, asked):
     runs = []
 
     def run(args, **kwargs):
@@ -115,19 +116,7 @@ def test_base_run(team, monkeypatch, ccjin_team, answer, failures, rerun, expect
         cl.rerun_g7_steps.assert_not_called()
         return
     cl.reset_landing.assert_called_once_with(team, rec, FOLDER, CFG)
-    asked = [LINT] if ccjin_team and answer.startswith("{") else failures
     cl.rerun_g7_steps.assert_called_once_with(team, FOLDER, rec, asked)
-
-
-def test_off_path_failure_refuses_without_recorded_failures(team, monkeypatch):
-    monkeypatch.setattr(cl, "die", Mock(side_effect=SystemExit))
-    with pytest.raises(SystemExit):
-        off_path_failure(team, batch(member("A", "app", "P1"), member("B", "lib", "P2")), FOLDER, CFG,
-                         "land-verdict")
-    assert "g7-run" in cl.die.call_args.args[0]
-    assert cl.die.call_args.args[1] == cl.CONFLICT == 2
-    for name in ("base_run", "reset_landing", "land_batch", "publish_batch", "publish_landing", "hold_squash"):
-        getattr(cl, name).assert_not_called()
 
 
 @pytest.mark.parametrize("single, backed, new_tree", [
