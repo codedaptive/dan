@@ -35,8 +35,6 @@ class SwitchOnTests(unittest.TestCase):
         self.team.product = "Test"
         self.team.retry_watchdog = False
         self.team.team_json = lambda: {}
-        self.team.launch_settings = lambda key, display: {}
-        self.team.ctx_env = lambda key, model: {}
         self.team.session_env = lambda key: {}
         self.session = Session("orc", "Orc-Test", "staff", "test-orc", self.root)
         self.script = self.root / "launch" / "orc.sh"
@@ -104,40 +102,3 @@ class SwitchOnTests(unittest.TestCase):
         self.assertEqual(lines.count("unset JJ_CONFIG"), 1)
         self.assertEqual(lines.index("unset JJ_CONFIG"),
                          next(i for i, line in enumerate(lines) if line.startswith("exec ")) - 1)
-
-    def test_v55_off_script_matches_original_bytes(self):
-        self.path_head.return_value = [str(team_module.CT_HOME / "bin")]
-        self.base_env.return_value = {**team_module.v1.SESSION_ENV_DEFAULTS, **self.t.env}
-        expected = """#!/bin/bash -l
-# codeteam v2 launch script for Orc-Test (written by codeteam2; do not edit)
-cd <TEMP> || { echo 'missing <TEMP>'; exit 1; }
-[ "$(cat .claude/.gitignore 2>/dev/null)" = '*' ] && rm -f .claude/settings.local.json
-mkdir -p <TEMP>/scratch/orc <TEMP>/ledger/orc/memory/auto
-export CLAUDE_CODE_FORK_SUBAGENT=0
-export BASH_DEFAULT_TIMEOUT_MS=1800000
-export BASH_MAX_TIMEOUT_MS=3600000
-export CLAUDE_CODE_NO_FLICKER=1
-export JJ_CONFIG=/x/jj.toml
-export CUSTOM=expanded/value
-export TMPDIR=<TEMP>/scratch/orc/
-export CLAUDE_CODE_TMPDIR=<TEMP>/scratch/orc
-export GIT_AUTHOR_NAME=Orc-Test
-export GIT_COMMITTER_NAME=Orc-Test
-export CODETEAM_SESSION=orc
-export CODETEAM_HOME=<CT_HOME>
-export CODETEAM_MANIFEST=/manifest.toml
-export CODETEAM_RUNTIME=herdr
-export CODETEAM_BIN=<V2_DIR>/bin/codeteam2
-export HERDR_AGENT=claude
-export MAKEFILES=<CT_HOME>/zone/zone.mk
-case "${SSH_AUTH_SOCK:-}" in *herdr*|"") s=$(launchctl getenv SSH_AUTH_SOCK 2>/dev/null); [ -n "$s" ] && export SSH_AUTH_SOCK="$s";; esac
-export GIT_SSH_COMMAND='/usr/bin/timeout 300 ssh -o ConnectTimeout=20 -o ServerAliveInterval=15 -o ServerAliveCountMax=4 -o BatchMode=yes'
-export PATH="<CT_HOME>/bin:<V2_DIR>/bin:/opt/homebrew/bin:$HOME/.local/bin:$PATH"
-unset CLAUDE_CODE_TASK_LIST_ID
-exec claude-test --settings '{}' --add-dir <TEMP> --name Orc-Test --append-system-prompt-file <TEMP>/role.md --session-id 00000000-0000-0000-0000-000000000001 'You are Orc-Test, part of team Test, running on codeteam v2 (herdr). Your role file is appended to your system prompt. Messages from the team arrive only as prompts that begin with [codeteam], delivered when your turn ends; you need no watcher, and `watch` only says whether mail is waiting. You reply and report with the say command your role file names. When the work is done, or waiting on someone else, end your turn.'
-"""
-        expected = (expected.replace("<TEMP>", str(self.root))
-                    .replace("<CT_HOME>", str(team_module.CT_HOME))
-                    .replace("<V2_DIR>", str(team_module.V2_DIR)))
-        path, _ = self.team.write_launch_script(self.session)
-        self.assertEqual(path.read_bytes(), expected.encode())

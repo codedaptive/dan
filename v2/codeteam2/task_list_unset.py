@@ -9,6 +9,7 @@ from collections.abc import Mapping
 
 
 def task_list_unset(env: Mapping[str, str]) -> list[str]:
-    """["unset CLAUDE_CODE_TASK_LIST_ID"] when `env` has no such key, else []. A list of zero or one line, so the
-    caller appends it without a branch; a key present with "" keeps its exported value and is not unset."""
+    """["unset CLAUDE_CODE_TASK_LIST_ID"] when `env` has no such key, else []. The caller branches on it: a
+    non-empty list adds the variable as an unset export. A key present with "" keeps its exported value and is not
+    unset."""
     return [] if "CLAUDE_CODE_TASK_LIST_ID" in env else ["unset CLAUDE_CODE_TASK_LIST_ID"]

@@ -38,6 +38,5 @@ class Team:
     from .team_cap import cap
     from .team_halted import halted
     from .team_held import held
-    from .team_launch_settings import launch_settings
-    from .team_ctx_env import ctx_env
+    from .team_seat_env import seat_env
     from .team_write_launch_script import write_launch_script

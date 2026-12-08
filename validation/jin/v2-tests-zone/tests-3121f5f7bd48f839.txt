@@ -187,6 +187,7 @@ v2/tests/test_backup_branches.py::test_the_sweep_runs_after_the_push_whatever_th
 v2/tests/test_backup_branches.py::test_when_every_branch_is_gone_only_the_sweep_runs
 v2/tests/test_backup_branches.py::test_with_no_manifest_the_job_only_pushes
 v2/tests/test_backup_branches.py::test_with_no_refspecs_the_job_only_sweeps
+v2/tests/test_cmd_await.py::CliAwaitTests::test_two_name_form_writes_the_awaits_file_sorted_and_without_repeats
 v2/tests/test_cmd_entry_point.py::EntryPointTests::test_plugin_exit_status_reaches_the_shell
 v2/tests/test_cmd_entry_point.py::EntryPointTests::test_runs_as_codeteam2_under_an_old_python
 v2/tests/test_cmd_halt.py::test_cmd_halt[not-own-work-tree]
@@ -301,6 +302,8 @@ v2/tests/test_team_idle_records.py::test_team_idle_records[good_hold_read_past_m
 v2/tests/test_team_idle_records.py::test_team_idle_records[malformed_queue_entry_is_no_hold]
 v2/tests/test_team_idle_records.py::test_team_idle_records[non_object_wo_record_is_open_work]
 v2/tests/test_team_idle_records.py::test_team_idle_records[undecodable_wo_record_is_open_work]
+v2/tests/test_team_launch.py::test_seat_env_shape[alpha-lane-Coord-alpha]
+v2/tests/test_team_launch.py::test_seat_env_shape[orc-staff-Orc-Fixture]
 v2/tests/test_team_launch.py::test_write_launch_script_resume_requires_transcript_at_launch_cwd[no-transcript]
 v2/tests/test_team_launch.py::test_write_launch_script_resume_requires_transcript_at_launch_cwd[transcript]
 v2/tests/test_team_launch.py::test_write_launch_script_uses_isolated_home[env-expanded]

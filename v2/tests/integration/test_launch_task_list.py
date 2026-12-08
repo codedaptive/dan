@@ -38,8 +38,6 @@ class LaunchTaskListTests(unittest.TestCase):
         self.team.product = "mortar"
         self.team.retry_watchdog = False
         self.team.team_json = lambda: {"lanes": {"core": {"path": "pkg/core"}}}
-        self.team.launch_settings = lambda key, display: {}
-        self.team.ctx_env = lambda key, model: {}
 
         def install(target, name, **kwargs):
             p = patch.object(target, name, **kwargs)
