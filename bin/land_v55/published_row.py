@@ -7,7 +7,7 @@ host: object  # bin/codeteam-land's namespace, set by land_v55.bind before this 
 def published_row(rec: dict, target: str, folder: Path, cfg: Path) -> dict:
     """The row for the landing rec published at target: {time, commit (target, where base moved), change_id, zone,
     landed (the integration commit its own land made, rec's position)}, wos (the work orders the squash's commits name
-    in their Request lines, squash_wos; absent when they could not be read or under history mr), and rec's no_build,
+    in their Request lines, squash_wos; absent when they could not be read or under history ccwuji), and rec's no_build,
     g6 and g8 (the ccjin proven answers for its squash and for the integration commit published) when it has them."""
     row = {"time": host.now(), "commit": target, "change_id": rec["change_id"], "zone": rec["zone"],
            "landed": rec["position"]}

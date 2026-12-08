@@ -10,27 +10,27 @@ def cmd_squash(team, a):
     holds a .jjconflict-* path, naming the files and, for a clean tip, the fold (refuse_conflicted_squash, under history
     "jj", right after the G4 check); exit 2 also when the squash made is conflicted. A first squash takes the joined
     work and leaves in place the folders whose working copies sit on the zone's work (folders_on_work), naming them on
-    stderr (none under history "mr", whose squash leaves the zone where it is). A fold into a squash already out moves
-    the zone's idle request folders on it onto the reworked squash, naming them on stderr, or exits 3 while a lead is
-    running in one of them or another folder is open on it (rework_moving_folders says how). Exit 1 when the squash out
-    is divergent, or not on base yet with no folder open on it that rework would wait for (exit 3, the wait line, when
-    one is; a request folder of this zone with no lead running is set aside first, so it does not make the refusal exit
-    3); nothing moves on these (rework's refusals). Exit 3, with nothing made, for a landing set member whose partner
-    zones' newest commits do not hold the trees its last G4 pass ran with (a partner's new commit with the same tree,
-    such as its own squash, counts as unmoved; a pass recorded without trees is checked by the partners' commit IDs),
-    whose own zone has moved onto a new origin since that pass, or that has no G4 pass (with its origin) on record
+    stderr (none under history "ccwuji", whose squash leaves the zone where it is). A fold into a squash already out
+    moves the zone's idle request folders on it onto the reworked squash, naming them on stderr, or exits 3 while a lead
+    is running in one of them or another folder is open on it (rework_moving_folders says how). Exit 1 when the squash
+    out is divergent, or not on base yet with no folder open on it that rework would wait for (exit 3, the wait line,
+    when one is; a request folder of this zone with no lead running is set aside first, so it does not make the refusal
+    exit 3); nothing moves on these (rework's refusals). Exit 3, with nothing made, for a landing set member whose
+    partner zones' newest commits do not hold the trees its last G4 pass ran with (a partner's new commit with the same
+    tree, such as its own squash, counts as unmoved; a pass recorded without trees is checked by the partners' commit
+    IDs), whose own zone has moved onto a new origin since that pass, or that has no G4 pass (with its origin) on record
     (_require_g4, SPEC v5.5 §17 step 4); a relabel or rework on the same origin needs no new pass. A set member then
     puts back on their zones only the partner zone folders a G4 merge left, their ZIT lock free (partner_folders_home).
     The message it writes carries the Doc-Level lines of the commits it replaces (origin..zone/<zone>, read once under
     the lock), one per document at its highest level (with_doc_levels), so the docs pass still sees them; a line naming
     a document the squash's net change from origin leaves untouched (squash_paths, read under the lock only when a
     member line or -m names a document) is left out, and dropped from the description it keeps. A rework without -m
-    rewrites the description only when that adds or drops a line, and under history "mr" passes no message and adds no
-    member level (mr remakes the squash from its caller text). Each --fixes ID must be an open finding, or for a slow#N
-    ID an open slow-tests follow-up, checked before any jj call (exit 1); the squash or rework records them under its
-    change ID (record_fixes), after the IDs its zone holds from a withdrawn squash, and its publish closes them. A
-    squash or rework that returns widens the zone folder to its zone's paths at the new commit (under history "mr", on
-    team.repo's disk), under the ZIT lock it holds (widen_zone_folder, held=True)."""
+    rewrites the description only when that adds or drops a line, and under history "ccwuji" passes no message and adds
+    no member level (ccwuji remakes the squash from its caller text). Each --fixes ID must be an open finding, or for a
+    slow#N ID an open slow-tests follow-up, checked before any jj call (exit 1); the squash or rework records them under
+    its change ID (record_fixes), after the IDs its zone holds from a withdrawn squash, and its publish closes them. A
+    squash or rework that returns widens the zone folder to its zone's paths at the new commit (under history "ccwuji",
+    on team.repo's disk), under the ZIT lock it holds (widen_zone_folder, held=True)."""
     host.require_v55("squash", team)
     fixes = _open_fixes(team, a)
     folder = host.existing_zone_folder(team, "squash", a.zone)
@@ -94,11 +94,11 @@ def _relabel(message: str | None, members: str, changed: set[str] | None, folder
     them when changed is None); without one, the squash's current description with them, only when that adds a line
     or drops a line for a path not in changed, so a rework with no level to state or drop relabels nothing. The
     description is read only when the members name a level: members hold the squash out's own description, so a
-    stale line in it is seen there. Under history "mr", without -m, nothing: no jj change to read, no member level
-    added (mr remakes the squash from its caller text)."""
+    stale line in it is seen there. Under history "ccwuji", without -m, nothing: no jj change to read, no member level
+    added (ccwuji remakes the squash from its caller text)."""
     if message:
         return {"message": host.with_doc_levels(message, members, changed)}
-    if host.codeteam_jj.history() == "mr" or not host.DOC_LEVEL.search(members):
+    if host.codeteam_jj.history() == "ccwuji" or not host.DOC_LEVEL.search(members):
         return {}
     description = host.codeteam_jj._log(folder, change, "description", cfg, None)
     carried = host.with_doc_levels(description, members, changed)

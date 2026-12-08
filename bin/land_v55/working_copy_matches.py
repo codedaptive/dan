@@ -12,9 +12,9 @@ def working_copy_matches(team: Team, rec: dict, own: list[str]) -> list[str]:
     untracked file git ignores in the folder. jj tracks nothing outside a folder's sparse set, so a file made there
     under an owned glob is in no commit's file list; this finds it on disk. Each glob is walked from its fixed leading folder one path
     part at a time, keeping only the entries its leading parts match, so a folder the globs do not reach is never
-    read. A record with no tree on disk, or history "mr" (mr folders are not jj workspaces), gives none."""
+    read. A record with no tree on disk, or history "ccwuji" (ccwuji folders are not jj workspaces), gives none."""
     root = Path(rec["tree"])
-    if not root.is_dir() or host.codeteam_jj.history() == "mr":
+    if not root.is_dir() or host.codeteam_jj.history() == "ccwuji":
         return []
     tests = [p for p in team.zones.get(rec["zone"], []) if "tests" in PurePosixPath(p).parts]
     globs = [p for p in dict.fromkeys([*own, *tests]) if any(ch in p for ch in "*?[")]

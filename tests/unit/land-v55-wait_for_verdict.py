@@ -60,5 +60,14 @@ def test_all_comment_members_publish_batch_without_g7(setup):
     cl.publish_batch.assert_called_once_with(team, rec, Path("/integration"), Path("/cfg"), "land-change")
 
 
+def test_comment_only_landing_publishes_without_g7(setup):
+    # No G7 ran on this tree, so publish_landing gets no g7_passed and records no ccjin-proven (SPEC v5.5 §11).
+    team, _ = setup
+    rec = {"base": "BASE", "change_id": "A", "commit": "CA"}
+    cl.wait_for_verdict(team, "A", rec, Path("/integration"), Path("/cfg"), "land-change")
+    assert cl.publish_landing.call_args_list == [
+        ((team, "A", rec, Path("/integration"), Path("/cfg"), "land-change"), {})]
+
+
 if __name__ == "__main__":
     raise SystemExit(pytest.main([__file__, "-q"]))

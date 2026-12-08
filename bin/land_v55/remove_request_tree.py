@@ -10,8 +10,8 @@ def remove_request_tree(team: Team, rec: dict, cfg: Path) -> None:
     (hold_security_findings), before the removal, since a joined folder's code lands with the zone's next squash; a
     removal that raises or dies takes them back out. The zone tool's test records (each regular, non-symlink
     root-level `.test-record*` file) are deleted next, when the folder exists; a join does not carry an untracked one
-    to the zone (under history mr, a record the request's history tracks rides in the mr join). A folder still there
-    after jj's removal (or made again since, as a test run's cache) that is a real directory inside the team's wo/
+    to the zone (under history ccwuji, a record the request's history tracks rides in the ccwuji join). A folder still
+    there after jj's removal (or made again since, as a test run's cache) that is a real directory inside the team's wo/
     folder holding only generated entries (cache_shell) is deleted here; any other directory jj leaves behind
     because it no longer knows the workspace is deleted by remove_kept_tree once its guards pass, and otherwise
     kept. If the folder is still there afterwards, this dies, so the caller records the removal only when this

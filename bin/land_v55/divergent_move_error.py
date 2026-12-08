@@ -5,7 +5,7 @@ host: object  # bin/codeteam-land's namespace, set by land_v55.bind before this 
 
 def divergent_move_error(team: Team, key: str, change: str, base: str, cfg: Path) -> str | None:
     """land's error for a failed move of key ("zone/<z>") whose squash change has more than one visible commit
-    (current_commit raises Divergent; never under history "mr"): "change <change> is divergent: current copy <C> (on
+    (current_commit raises Divergent; never under history "ccwuji"): "change <change> is divergent: current copy <C> (on
     key), other copy <O>; key has moved onto <base>; tell Orc". C is the copy the key bookmark points at (an ancestor
     of key is not current), the others follow in jj's order ("other copies X, Y" for more than one); with no copy at
     key the copies part is "copies <A>, <B>, none on key". The middle clause says "has not moved" when base is not in

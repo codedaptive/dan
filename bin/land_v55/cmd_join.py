@@ -51,7 +51,7 @@ def cmd_join(team, a):
     with host.jj_failures(f"join {a.wo}"), jj.zit_lock(team.repo, bookmark):
         # Under the lock the zone cannot move, so this is the commit the request is rebased onto or already sits on.
         rec["zone_boundary"] = host.zone_boundary(
-            rec, host.git(rec["tree"], "rev-parse", bookmark).stdout.strip() if jj.history() == "mr"
+            rec, host.git(rec["tree"], "rev-parse", bookmark).stdout.strip() if jj.history() == "ccwuji"
             else jj._log(rec["tree"], bookmark, "commit_id", cfg, None), cfg)
         # `@-`: after `jj commit` the folder's `@` is an empty change on top of the request's work. The ZIT lock is
         # held here and is not re-entrant, so join is told not to take it again.

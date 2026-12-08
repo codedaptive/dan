@@ -10,7 +10,7 @@ MOVES_FILE = "v55-moves.json"
 # One row per docs stamp at G8 (SPEC v5.5 §8 step 4): {time, name, commit (null when nothing was stamped), made_by,
 # covers: [change_id, ...]}.
 STAMPS_FILE = "v55-stamps.jsonl"
-# The prefix of a MOVES_FILE value whose zone was published and has not moved since: "published: <value>". mr moves
+# The prefix of a MOVES_FILE value whose zone was published and has not moved since: "published: <value>". ccwuji moves
 # such a zone only when it is named as the published zone, never as a --move.
 PUBLISHED_MARK = "published: "
 # The review after publish (§9 step 6, R-36): the findings each squash out fixes, {change_id: [finding id, ...]}, closed

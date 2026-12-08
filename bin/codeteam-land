@@ -28,10 +28,10 @@ agents that run this checkout's build queue on the queue's folder, not a fixed l
                                              zone's open requests, held ones too, out of the set (committed
                                              work and uncommitted edits move off the partner merge onto the
                                              zone's side; a folder whose work is already conflicted, or
-                                             conflicts there, stays stamped, named); under Mortar
+                                             conflicts there, stays stamped, named); under ccwuji
                                              history naming exits 2, and
                                              --end exits 2 while a member zone has a live request (landing sets
-                                             wait for Mortar G6/G7)
+                                             wait for Wuji G6/G7)
   codeteam-land MANIFEST folder-remove WO [--force]   [land] v55: remove a request folder and retire its record
   codeteam-land MANIFEST fix-folder CHANGE   [land] v55: Kong's fix folder on the change's current commit
   codeteam-land MANIFEST folder-widen WO --tree PATH [--check]   [land] v55: add to WO's request folder at PATH
@@ -62,7 +62,7 @@ agents that run this checkout's build queue on the queue's folder, not a fixed l
   codeteam-land MANIFEST squash ZONE [--fixes ID ...] [-m MESSAGE]   [land] v55: squash the zone onto base, or
                                              fold new work into its squash still out (a first squash leaves in place
                                              the folders on the zone's work, named on stderr, none under history
-                                             "mr"; a fold into a squash out moves the zone's idle request folders
+                                             "ccwuji"; a fold into a squash out moves the zone's idle request folders
                                              on it onto the new squash, named on stderr; exit 2: conflicted (a
                                              commit since origin, tip included, or a .jjconflict-* path in the
                                              tip's tree), refused before anything is made, naming the files, plus
@@ -76,10 +76,23 @@ agents that run this checkout's build queue on the queue's folder, not a fixed l
                                              tree counting as unmoved: run zit again); -m names the first squash, or
                                              on a rework replaces its description; the squash's message carries its
                                              members' Doc-Level lines for the documents it changes, one per
-                                             document at its highest level (a rework without -m under history "mr"
+                                             document at its highest level (a rework without -m under history "ccwuji"
                                              adds none); --fixes: the open
                                              findings and slow-tests follow-ups it fixes, closed when it publishes
                                              (exit 1: not an open finding or follow-up)
+  codeteam-land MANIFEST fold ZONE [--wo WO]   [land] v55, history "jj": fold the conflicted commits under a clean
+                                             tip into it, keeping its tree: the zone's commits since origin, or with
+                                             --wo the request's own commits in its folder (exit 2: the tip is
+                                             conflicted or holds a .jjconflict-* path, naming the files; 3: a request
+                                             folder open on the commits it would rewrite, naming it, or a running
+                                             landing holds the zone's squash; 5: nothing to fold, the zone's squash
+                                             out among those commits, history not jj, a zone this team does not know,
+                                             or --wo naming no request folder of that zone; 1: a jj failure, or a
+                                             folded tip whose tree differs or that is conflicted)
+  codeteam-land MANIFEST absorb WO   [land] v55, history "jj": absorb the request folder's unsaved changes into the
+                                             request's own commits that last touched those lines, the range read
+                                             from its record (exit 5: history not jj, or not a request folder; 1: a
+                                             jj failure)
   codeteam-land MANIFEST squash-withdraw ZONE --reason TEXT   [land] v55: take the zone's squash out of
                                              review, retiring its change ID while its work stays on the zone (exit 2:
                                              the zone's work is conflicted; 3: folders open, join them first, or its
@@ -176,11 +189,16 @@ State: git refs (wo/<zone>/<wo>, refs/landed/<wo>), <root>/land/{queue,reviews,w
 land/load-failures.jsonl (validation load failures, v5.4 and v5.5);
 under [land] v55 also <root>/land/v55-positions.json, v55-stopped.json, v55-landing.json (the landing waiting for its
 verdict), v55-sets.json (the landing sets), v55-published.jsonl, v55-stamps.jsonl (the G8 docs stamp records),
-v55-fixes.json (the findings each squash fixes), v55-reviewed.jsonl (reviews after
+v55-fixes.json (the findings each squash fixes), v55-fold-sent.json (the conflicted commits last sent to each zone's
+coordinator), v55-reviewed.jsonl (reviews after
 publish), v55-bisect.jsonl (validation runs of a bisect), v55-moves.json (zones put off to
-a later pass, whose move was refused for conflicts, or whose move failed), jj-config.toml, jj-setup.json (mr-setup.json under history mr), approvals/<commit_id>.json (a zone's approval, at its squash's commit) and sent-back/<change_id>.json (findings Kong
-sent back; a dropped round keeps a `dropped` entry), withdrawn/<change_id>.json (a withdrawn squash), the bookmarks zone/<zone>, the integration folder <root>/jj-integration, a G8 docs stamp's folder <root>/stamps/<name> while it is cut, the zone folders <root>/zwt/<zone>
-and the request folders <root>/wo/<zone>/<wo>, and refs/archive/squash/<change_id> (a withdrawn squash's last commit).
+a later pass, whose move was refused for conflicts, or whose move failed), jj-config.toml, jj-setup.json
+(ccwuji-setup.json under history ccwuji), approvals/<commit_id>.json (a zone's approval, at its squash's commit) and
+sent-back/<change_id>.json (findings Kong sent back; a dropped round keeps a `dropped` entry),
+withdrawn/<change_id>.json (a withdrawn squash), the bookmarks zone/<zone>, the integration folder
+<root>/jj-integration, a G8 docs stamp's folder <root>/stamps/<name> while it is cut, the zone folders
+<root>/zwt/<zone> and the request folders <root>/wo/<zone>/<wo>, and refs/archive/squash/<change_id> (a withdrawn
+squash's last commit).
 """
 # This file is over 150 lines on purpose: the docstring above is the program's usage text, and restart_targets
 # finds the share/ modules the runners load by reading this file's import lines

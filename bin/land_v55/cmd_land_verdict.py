@@ -53,12 +53,13 @@ def cmd_land_verdict(team, a):
                 if a.verdict == "fail":
                     host.fail_batch(team, rec, folder, a.failure, cfg)
                 else:
-                    host.publish_batch(team, rec, folder, cfg)
+                    host.publish_batch(team, rec, folder, cfg, g7_passed=True)
                 return
             if a.verdict == "fail":
                 host.fail_landing(team, rec, folder, a.failure, cfg)
             else:
-                host.publish_landing(team, rec["change_id"] if a.change is None else a.change, rec, folder, cfg)
+                host.publish_landing(team, rec["change_id"] if a.change is None else a.change, rec, folder, cfg,
+                                     g7_passed=True)
 
 
 def _check_waits(team: Team, what: str, change: str, rec: dict, cfg: Path) -> None:

@@ -9,7 +9,7 @@ def zone_boundary(rec: dict, zone: str, cfg: Path) -> str:
     under its folder is another request's, or a squash carrying this request's changes, never one of its own commits,
     and the answer is zone. For a joined request (a folder kept after its
     join and joined again), its own commits are those after the recorded boundary (zone_boundary, else base) up to the
-    folder's last commit (@-; under history "mr", where the folder is a plain git worktree, HEAD); a set member's
+    folder's last commit (@-; under history "ccwuji", where the folder is a plain git worktree, HEAD); a set member's
     first commit is the merge with its partner zones and after a join the last commit also names each partner's
     side; the partners' history (`::(merge_parents[1:])`, and in jj `::` of partner_bound, which adds their current
     versions and the partner zones) is not the request's own, so it is left out. The
@@ -21,7 +21,7 @@ def zone_boundary(rec: dict, zone: str, cfg: Path) -> str:
     if "joined" not in rec or not boundary:
         return zone
     tree, partners = rec["tree"], rec.get("merge_parents", [])[1:]
-    if host.codeteam_jj.history() == "mr":
+    if host.codeteam_jj.history() == "ccwuji":
         def own(*past: str) -> list[str]:
             return host.git(tree, "rev-list", "HEAD", "--not", boundary, *partners, *past).stdout.split()
 

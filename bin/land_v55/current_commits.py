@@ -9,9 +9,9 @@ def current_commits(tree: Path, commits: list[str], cfg: Path, exact: bool = Fal
     --to` revives it and its change goes divergent, so a land path passes the current commit instead. With exact, a
     commit that is no longer current raises JjError naming the change, the commit read
     and its current commit, for a caller that must act on exactly the commits it read. A change with no visible commit
-    raises JjError, one with more than one Divergent. Under history "mr" the list comes back as it is with no call:
+    raises JjError, one with more than one Divergent. Under history "ccwuji" the list comes back as it is with no call:
     git commits are never hidden. Nothing is locked: a rewrite after this read can still hide a returned commit."""
-    if host.codeteam_jj.history() == "mr":
+    if host.codeteam_jj.history() == "ccwuji":
         return list(commits)
     current = []
     for commit in commits:

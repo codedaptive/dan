@@ -5,9 +5,9 @@ host: object  # bin/codeteam-land's namespace, set by land_v55.bind before this 
 
 # The texts resolve_revision's errors carry when the name names no one change. History "jj": jj's own ``Revision `<name>`
 # doesn't exist``, and resolve_revision's `cannot resolve <name> to one change` (the set is empty or holds several).
-# History "mr" (_mr_commit): `change <prefix> names 0 squashes at refs/mortar/squash/`, and git rev-parse's `Needed a
-# single revision` for a name that is not a change.
-_UNKNOWN = ("doesn't exist", " names 0 squashes at refs/mortar/squash/", "Needed a single revision")
+# History "ccwuji" (_ccwuji_commit): `change <prefix> names 0 squashes at refs/wuji/squash/`, and git rev-parse's
+# `Needed a single revision` for a name that is not a change.
+_UNKNOWN = ("doesn't exist", " names 0 squashes at refs/wuji/squash/", "Needed a single revision")
 
 
 def unknown_revision(error: Exception) -> bool:

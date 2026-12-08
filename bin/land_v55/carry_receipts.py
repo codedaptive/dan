@@ -13,13 +13,14 @@ def carry_receipts(team, rec: dict, cfg: Path) -> None:
     merge included) onto the result. With no head and `@` on one parent, that parent is the zone's and is never rewritten, so the
     receipts become a receipts-only commit of their own (`jj commit` with their paths, the rest staying in the new
     `@`). Anything else is left for join to refuse. With no receipt change in `@` nothing is squashed, since jj
-    rewrites the target even for a squash that moves nothing (checked on jj 0.47.1). Under history "mr" a ccjin team's
-    join is refused (exit REFUSED, one line on stderr) before any jj call, since receipts have no git form there."""
+    rewrites the target even for a squash that moves nothing (checked on jj 0.47.1). Under history "ccwuji" a ccjin
+    team's join is refused (exit REFUSED, one line on stderr) before any jj call, since receipts have no git form
+    there."""
     jj, tree = host.codeteam_jj, host.Path(rec["tree"])
     if not host.runs_ccjin(team):
         return
-    if jj.history() == "mr":
-        host.die("join refused: ccjin receipts have no git form under history mr yet, and this team's [land] "
+    if jj.history() == "ccwuji":
+        host.die("join refused: ccjin receipts have no git form under history ccwuji yet, and this team's [land] "
                  "root_files holds jin.toml")
     if not tree.is_dir():
         return

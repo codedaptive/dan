@@ -2,12 +2,13 @@
 import importlib
 import json
 import os
+import shutil
 
 import pytest
 
 
 setup = importlib.import_module("land-v55-setup")
-cl = setup.load_entry("cl_mr_join_real", run=None)
+cl = setup.load_entry("cl_ccwuji_join_real", run=None)
 pytestmark = pytest.mark.skipif(os.environ.get("CODETEAM_TEST_GROUP") != "integration", reason="integration only")
 
 
@@ -17,8 +18,12 @@ pytestmark = pytest.mark.skipif(os.environ.get("CODETEAM_TEST_GROUP") != "integr
     ("after-own", {"joined": "2026-01-01T00:00:00+00:00"}, "boundary"),
     ("own", {}, "zone"),
 ], ids=["own-not-on-zone", "own-on-zone", "zone-after-own", "zone-in-history-unjoined"])
-def test_zone_boundary_mr(mr_sandbox, tmp_path, zone_state, extra, expected):
-    cfg, command, _, make_repo = mr_sandbox
+def test_zone_boundary_ccwuji(ccwuji_sandbox, tmp_path, monkeypatch, zone_state, extra, expected):
+    cfg, command, _, make_repo = ccwuji_sandbox
+    monkeypatch.setattr(cl.codeteam_jj, "CCWUJI", shutil.which("ccwuji"))  # the installed release, not the candidate
+    manifest = tmp_path / "team.toml"
+    manifest.write_text('[land]\nhistory = "ccwuji"\n')
+    monkeypatch.setenv("CODETEAM_MANIFEST", str(manifest))
     repo = make_repo("Test", ["app"], ["zone/app"])
     boundary = command(repo, "git", "rev-parse", "zone/app")
     tree = tmp_path / "request"
@@ -42,8 +47,9 @@ def test_zone_boundary_mr(mr_sandbox, tmp_path, zone_state, extra, expected):
 
 @pytest.mark.parametrize("has_own,held_set", [(True, False), (False, False), (False, True)],
                          ids=["own-commit", "no-own-commit", "earlier-open-set"])
-def test_finish_ended_folders_mr(mr_sandbox, tmp_path, has_own, held_set, capsys):
-    _, command, _, make_repo = mr_sandbox
+def test_finish_ended_folders_ccwuji(ccwuji_sandbox, tmp_path, monkeypatch, has_own, held_set, capsys):
+    _, command, _, make_repo = ccwuji_sandbox
+    monkeypatch.setattr(cl.codeteam_jj, "CCWUJI", shutil.which("ccwuji"))  # the installed release, not the candidate
     repo = make_repo("Test", ["app", "held"], ["zone/app", "zone/held"])
     tree = tmp_path / "request"
     command(repo, "git", "worktree", "add", "-b", "request", str(tree), "zone/app")
@@ -53,9 +59,10 @@ def test_finish_ended_folders_mr(mr_sandbox, tmp_path, has_own, held_set, capsys
     (tree / "app/file").write_text("uncommitted work\n")
     manifest = tmp_path / "team.toml"
     manifest.write_text(f'repo = "{repo}"\nworktree_root = "{tmp_path / "team"}"\n'
-                        '[land]\nhistory = "mr"\nv55 = true\nidle_hours = 0\n'
+                        '[land]\nhistory = "ccwuji"\nv55 = true\nidle_hours = 0\n'
                         '[[lanes]]\nname = "app"\npath = "app"\n'
                         '[[lanes]]\nname = "held"\npath = "held"\n')
+    monkeypatch.setenv("CODETEAM_MANIFEST", str(manifest))
     team = cl.Team(manifest)
     if held_set:
         held_tree = tmp_path / "held-request"

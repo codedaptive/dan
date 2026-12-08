@@ -1,4 +1,4 @@
-"""Join's handling of test records and ccjin teams under mr."""
+"""Join's handling of test records and ccjin teams under ccwuji."""
 import importlib
 from types import SimpleNamespace
 from unittest.mock import Mock
@@ -6,14 +6,14 @@ from unittest.mock import Mock
 import pytest
 
 
-cl = importlib.import_module("land-v55-setup").load_entry("cl_mr_join_unit")
+cl = importlib.import_module("land-v55-setup").load_entry("cl_ccwuji_join_unit")
 
 
-def test_untrack_test_records_mr(tmp_path, monkeypatch):
+def test_untrack_test_records_ccwuji(tmp_path, monkeypatch):
     record = tmp_path / ".test-record-unit.json"
     record.write_text('word\n')
     calls = Mock(return_value=SimpleNamespace(stdout=""))
-    monkeypatch.setattr(cl.codeteam_jj, "history", Mock(return_value="mr"))
+    monkeypatch.setattr(cl.codeteam_jj, "history", Mock(return_value="ccwuji"))
     monkeypatch.setattr(cl.codeteam_jj, "_jj", calls)
 
     result = cl.untrack_test_records({"tree": str(tmp_path)}, tmp_path / "config")
@@ -26,10 +26,10 @@ def test_untrack_test_records_mr(tmp_path, monkeypatch):
 @pytest.mark.parametrize("root_files, refuses", [
     ([], False), (["jin.toml"], True),
 ], ids=["no-ccjin", "ccjin"])
-def test_carry_receipts_mr(tmp_path, monkeypatch, capsys, root_files, refuses):
+def test_carry_receipts_ccwuji(tmp_path, monkeypatch, capsys, root_files, refuses):
     team = SimpleNamespace(c=lambda key, default: root_files)
     calls = Mock(return_value=SimpleNamespace(stdout=""))
-    monkeypatch.setattr(cl.codeteam_jj, "history", Mock(return_value="mr"))
+    monkeypatch.setattr(cl.codeteam_jj, "history", Mock(return_value="ccwuji"))
     monkeypatch.setattr(cl.codeteam_jj, "_jj", calls)
     code = 0
     try:

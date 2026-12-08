@@ -30,8 +30,8 @@ cl = importlib.import_module("land-v55-setup").load_entry("cl_tool_check_command
     pytest.param("dict", 0, 0, 2, id="dict"),
     pytest.param("oserror", 0, 0, 2, id="oserror"),
 ])
-def test_tool_check_command(tmp_path, monkeypatch, capsys, mr_sandbox, case, code, report_exit, expected):
-    _, _, _, make_repo = mr_sandbox
+def test_tool_check_command(tmp_path, monkeypatch, capsys, ccwuji_sandbox, case, code, report_exit, expected):
+    _, _, _, make_repo = ccwuji_sandbox
     repo = make_repo("Test", ["pkg"], [])
     monkeypatch.setenv("HOME", str(tmp_path))
     cctao_dir = tmp_path / "bin"

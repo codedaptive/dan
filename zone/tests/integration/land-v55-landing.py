@@ -700,7 +700,7 @@ def test_verdict_checks_g7_slow_tests_once_before_action(landing, monkeypatch, v
     path.write_text(json.dumps(record))
     slow = Mock()
     monkeypatch.setattr(cl, "g7_slow_tests", slow, raising=False)
-    action = Mock(side_effect=lambda *args: slow.assert_called_once_with(landing.team, landing.team.root / "jj-integration", record))
+    action = Mock(side_effect=lambda *args, **kwargs: slow.assert_called_once_with(landing.team, landing.team.root / "jj-integration", record))
     monkeypatch.setattr(cl, "fail_landing" if verdict == "fail" else "publish_landing", action)
     args = ("land-verdict", "X", verdict, "--failure", "app/a.py:3 bad") if verdict == "fail" else ("land-verdict", "X", verdict)
     assert invoke(landing, *args) == 0

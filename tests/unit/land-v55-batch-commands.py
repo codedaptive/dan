@@ -95,7 +95,7 @@ def test_batch_verdict_dispatch_passes_whole_batch_to_slow_flag(setup, change, v
         return
     cl.g7_slow_tests.assert_called_once_with(setup, Path("/integration"), rec)
     if verdict == "pass":
-        cl.publish_batch.assert_called_once_with(setup, rec, Path("/integration"), Path("/cfg"))
+        cl.publish_batch.assert_called_once_with(setup, rec, Path("/integration"), Path("/cfg"), g7_passed=True)
         cl.fail_batch.assert_not_called()
     else:
         cl.fail_batch.assert_called_once_with(setup, rec, Path("/integration"), failures, Path("/cfg"))
@@ -109,7 +109,7 @@ def test_single_verdict_keeps_single_dispatch(setup, verdict):
     failures = ["app/a.py:3 bad"] if verdict == "fail" else []
     cl.cmd_land_verdict(setup, SimpleNamespace(change="A", verdict=verdict, failure=failures))
     if verdict == "pass":
-        cl.publish_landing.assert_called_once_with(setup, "A", rec, Path("/integration"), Path("/cfg"))
+        cl.publish_landing.assert_called_once_with(setup, "A", rec, Path("/integration"), Path("/cfg"), g7_passed=True)
     else:
         cl.fail_landing.assert_called_once_with(setup, rec, Path("/integration"), failures, Path("/cfg"))
 
@@ -128,7 +128,7 @@ def test_verdict_names_a_waiting_change_by_id_or_landed_commit(setup, monkeypatc
     (setup.dir / cl.LANDING_FILE).write_text(json.dumps(rec))
     if waits:
         cl.cmd_land_verdict(setup, SimpleNamespace(change=change, verdict="pass", failure=[]))
-        cl.publish_batch.assert_called_once_with(setup, rec, Path("/integration"), Path("/cfg"))
+        cl.publish_batch.assert_called_once_with(setup, rec, Path("/integration"), Path("/cfg"), g7_passed=True)
     else:
         with pytest.raises(DieCalled) as exc:
             cl.cmd_land_verdict(setup, SimpleNamespace(change=change, verdict="pass", failure=[]))

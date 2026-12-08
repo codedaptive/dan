@@ -1,0 +1,137 @@
+"""History-ccwuji contracts for land's repository and command layer."""
+import importlib
+import os
+import sys
+from contextlib import nullcontext
+from types import SimpleNamespace
+from unittest.mock import Mock, call
+
+import pytest
+
+
+cl = importlib.import_module("land-v55-setup").load_entry("cl_ccwuji_layer", run=None)
+
+
+@pytest.mark.parametrize("history,ccjin,already_setup,kwargs", [
+    ("ccwuji", True, False, {"base": "trunk", "integration": "integration-team",
+                             "zones": {"app": ["app", "jin.toml"], "lib": ["lib", "jin.toml"], "orc": ["."]},
+                             "runs_ccjin": True}),
+    ("ccwuji", False, False, {"base": "trunk", "integration": "integration-team",
+                              "zones": {"app": ["app"], "lib": ["lib"], "orc": ["."]}, "runs_ccjin": False}),
+    ("ccwuji", False, True, {"base": "trunk", "integration": "integration-team",
+                             "zones": {"app": ["app"], "lib": ["lib"], "orc": ["."]}, "runs_ccjin": False}),
+    ("jj", True, False, {"base": "trunk", "runs_ccjin": True}),
+    ("jj", False, False, {"base": "trunk", "runs_ccjin": False}),
+], ids=["ccwuji-first-setup-with-ccjin", "ccwuji-first-setup-without-ccjin",
+        "ccwuji-switched-jj-team", "jj-with-ccjin", "jj-without-ccjin"])
+def test_ensure_jj_repo(tmp_path, monkeypatch, history, ccjin, already_setup, kwargs):
+    repo = tmp_path / "repo"
+    (repo / ".git").mkdir(parents=True)
+    land = tmp_path / "land"
+    land.mkdir()
+    if already_setup:
+        (repo / ".jj").mkdir()
+        (land / "jj-setup.json").write_text('{}')
+    team = SimpleNamespace(repo=repo, dir=land, integration="integration-team",
+                           zones={"app": ["app"], "lib": ["lib"]}, m={"base": "trunk"},
+                           c=lambda key, default: ["jin.toml"] if key == "root_files" and ccjin else default)
+    setup_repo = Mock()
+    if history == "jj":
+        setup_repo.side_effect = lambda *args, **kwargs: (repo / ".jj").mkdir()
+    monkeypatch.setattr(cl.codeteam_jj, "history", Mock(return_value=history))
+    monkeypatch.setattr(cl.codeteam_jj, "STATE_FOLDER", {"jj": ".jj", "ccwuji": ".git"})
+    monkeypatch.setattr(cl.codeteam_jj, "setup_repo", setup_repo)
+    cfg = tmp_path / "config.toml"
+
+    cl.ensure_jj_repo(team, cfg)
+    cl.ensure_jj_repo(team, cfg)
+
+    if already_setup:
+        assert (land / "jj-setup.json").read_text() == '{}'
+    assert (land / ("ccwuji-setup.json" if history == "ccwuji" else "jj-setup.json")).is_file()
+    assert setup_repo.call_args_list == [call(repo, config=cfg, **kwargs)]
+
+
+@pytest.mark.parametrize("message, expected", [
+    ("change abc names 0 squashes at refs/wuji/squash/, not one", True),
+    ("change abc names 0 squashes at refs/mortar/squash/, not one", False),
+], ids=["wuji", "old-mortar"])
+def test_unknown_revision(message, expected):
+    assert cl.unknown_revision(cl.codeteam_jj.JjError(message)) is expected
+
+
+@pytest.mark.parametrize("previous, exits", [(None, False), ("other.toml", False), (None, True), ("other.toml", True)],
+                         ids=["unset-return", "set-return", "unset-exit", "set-exit"])
+def test_main_manifest_environment(tmp_path, monkeypatch, previous, exits):
+    monkeypatch.chdir(tmp_path)
+    if previous is None:
+        monkeypatch.delenv("CODETEAM_MANIFEST", raising=False)
+    else:
+        monkeypatch.setenv("CODETEAM_MANIFEST", previous)
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    manifest = tmp_path / "team.toml"
+    manifest.write_text(f'repo = "{repo}"\nworktree_root = "{tmp_path / "team"}"\n[land]\nv55 = true\n')
+    observed = []
+
+    def write_config(*args, **kwargs):
+        observed.append(os.environ.get("CODETEAM_MANIFEST"))
+        if exits:
+            raise SystemExit(7)
+
+    monkeypatch.setattr(cl.codeteam_jj, "write_config", write_config)
+    try:
+        cl.main(["team.toml", "jj-config"])
+    except SystemExit as exc:
+        assert exits and exc.code == 7
+
+    assert (observed, os.environ.get("CODETEAM_MANIFEST")) == ([str(manifest)], previous)
+
+
+@pytest.mark.parametrize("history,outcome", [
+    ("ccwuji", None), ("ccwuji", "refused"), ("ccwuji", "busy"), ("jj", None),
+], ids=["ccwuji", "ccwuji-refused", "ccwuji-busy", "jj"])
+def test_land_under_zit_lock_evidence(tmp_path, monkeypatch, history, outcome):
+    team = SimpleNamespace(repo=tmp_path / "repo", dir=tmp_path, integration="integration")
+    cfg, folder = tmp_path / "config", tmp_path / "integration"
+    events = Mock()
+    events.land.return_value = SimpleNamespace(landed=True)
+    if outcome:
+        error = cl.codeteam_jj.JjError(f"evidence {outcome}")
+        error.answer = {"verb": "evidence", "ok": False, "outcome": outcome, "exit": 3 if outcome == "refused" else 4}
+        events.evidence.side_effect = error
+    monkeypatch.setattr(cl.codeteam_jj, "history", Mock(return_value=history))
+    monkeypatch.setattr(cl.codeteam_jj, "codeteam_ccwuji", events.evidence, raising=False)
+    monkeypatch.setattr(cl.codeteam_jj, "land", events.land)
+    monkeypatch.setattr(cl, "zone_squash_commit", Mock(return_value="SQUASH-COMMIT"))
+    monkeypatch.setattr(cl, "zone_squash", Mock(return_value="CHANGE-ID"))
+    monkeypatch.setattr(cl, "check_landing_approval", events.approval)
+    monkeypatch.setattr(cl, "integration_folder", Mock(return_value=folder))
+    monkeypatch.setattr(cl, "integration_onto_base", Mock())
+    monkeypatch.setattr(cl, "landing_hold_lock", lambda *args: nullcontext())
+    monkeypatch.setattr(cl, "json_or_none", Mock(return_value=None))
+    monkeypatch.setattr(cl, "save_record", Mock())
+
+    if outcome == "refused":
+        with pytest.raises(SystemExit) as exc:
+            cl.land_under_zit_lock(team, "change", "CHANGE-ID", "app", cfg)
+        assert exc.value.code == 3
+    elif outcome == "busy":
+        with pytest.raises(cl.codeteam_jj.JjError):
+            cl.land_under_zit_lock(team, "change", "CHANGE-ID", "app", cfg)
+    else:
+        cl.land_under_zit_lock(team, "change", "CHANGE-ID", "app", cfg)
+
+    expected = [call.approval(team, "change", "CHANGE-ID", "app", "SQUASH-COMMIT", cfg)]
+    if history == "ccwuji":
+        expected.append(call.evidence(["evidence", "add", "approval", "SQUASH-COMMIT"], team.repo, config=cfg))
+    if outcome:
+        events.land.assert_not_called()
+    else:
+        expected.append(call.land(team.repo, folder, "integration", "SQUASH-COMMIT",
+                                  "land CHANGE-ID (zone/app)", config=cfg))
+    assert events.mock_calls == expected
+
+
+if __name__ == "__main__":
+    sys.exit(pytest.main([__file__, "-q"]))

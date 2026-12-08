@@ -50,7 +50,7 @@ def _check(team, rec, wo):
         have = set(host.codeteam_jj.sparse_list(rec["tree"], config=cfg))
     except (host.codeteam_jj.JjError, ValueError, OSError) as e:
         host.die(f"folder-widen {wo}: {e}", 3)
-    # The same stripping and order as widen_folder's missing-path comparison; no version gate and no `mr folder
+    # The same stripping and order as widen_folder's missing-path comparison; no version gate and no `ccwuji folder
     # refresh`, which widen_folder may run first.
     missing = [p for p in (path.strip().rstrip("/") for path in target) if p not in have]
     if missing:

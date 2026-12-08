@@ -422,13 +422,13 @@ owns = ["crates/user"]
 def skip_zone_fixture(cl):
     @pytest.fixture
     def skip_zone(tmp_path, request):
-        holds, command = request.param
+        folder, command = request.param
         repo = tmp_path / "repo"
         (repo / "app").mkdir(parents=True)
-        if holds:
+        if folder:
             for name in ("test_z.py", "test_a.py"):
-                path = repo / "app/tests" / name
-                path.parent.mkdir(exist_ok=True)
+                path = repo / "app" / folder / name
+                path.parent.mkdir(parents=True, exist_ok=True)
                 path.write_text("def test_probe(): pass\n")
         subprocess.run(["git", "init", "-q", str(repo)], check=True)
         subprocess.run(["git", "-C", str(repo), "add", "."], check=True)

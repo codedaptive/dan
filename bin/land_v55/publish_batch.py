@@ -3,14 +3,17 @@ from __future__ import annotations
 host: object  # bin/codeteam-land's namespace, set by land_v55.bind before this file runs
 
 
-def publish_batch(team: Team, rec: dict, folder: Path, cfg: Path, step: str = "land-verdict") -> None:
+def publish_batch(team: Team, rec: dict, folder: Path, cfg: Path, step: str = "land-verdict",
+                  g7_passed: bool = False) -> None:
     """G8 for a batch record (SPEC v5.5 §8 step 4; its callers hold the landing lock). First, on a team that runs
     ccjin, G8 asks once for the batch (integration_proven), outside the approvals lock, and its "g8" goes to each
-    member's record. Then, in one holding of approvals_lock (so a send-back or withdraw lands either before the read or
-    after base has moved), the review is read again and, when no member left it, base moves once, to integration, only
-    if it is still where this tool recorded it; nothing else runs under the lock. When a member was sent back or
-    withdrawn after it landed (unapproved_members), base does not move; once the lock is released that member and its
-    set partners leave (_without) and the rest land again from G6 and publish on their own, or, with no rest or none of
+    member's record; on that team under history ccwuji, with g7_passed (land-verdict pass alone: G7 passed on this
+    tree), integration's tip is then recorded once as evidence "ccjin-proven" (add_evidence: refused, exit 3, base
+    unmoved). Then, in one holding of approvals_lock (so a send-back or withdraw lands either before the read or after
+    base has moved), the review is read again and, when no member left it, base moves once, to integration, only if it
+    is still where this tool recorded it; nothing else runs under the lock. When a member was sent back or withdrawn
+    after it landed (unapproved_members), base does not move; once the lock is released that member and its set
+    partners leave (_without) and the rest land again from G6 and publish on their own, or, with no rest or none of
     it landing again, the publish refuses (exit 3). Moved, the new position is recorded, the held G9 set is dropped if
     the batch's G7 receipts commit took it (drop_taken_receipts; members' records do not carry that commit), and, when
     base moved from its recorded position, the team's live checkout moves onto base and, once it has moved, its loops
@@ -33,6 +36,8 @@ def publish_batch(team: Team, rec: dict, folder: Path, cfg: Path, step: str = "l
     base_ref = f"refs/heads/{base}"
     expected = (host.recorded_positions(team.dir / host.POSITIONS_FILE) or {}).get(base_ref)
     host.integration_proven(team, rec, folder)
+    if g7_passed and host.codeteam_jj.history() == "ccwuji" and host.runs_ccjin(team):
+        host.add_evidence(team, "ccjin-proven", host.out(team.repo, "rev-parse", f"refs/heads/{team.integration}"), cfg)
     refused = None
     with host.approvals_lock(team):
         left = host.unapproved_members(team, rec)

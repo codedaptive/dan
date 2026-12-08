@@ -4,12 +4,14 @@ host: object  # bin/codeteam-land's namespace, set by land_v55.bind before this 
 
 
 def publish_landing(team: Team, change: str, rec: dict, folder: Path, cfg: Path, step: str = "land-verdict",
-                    recheck: bool = True) -> None:
+                    recheck: bool = True, g7_passed: bool = False) -> None:
     """G8 (callers hold the landing lock): on a ccjin team rec first gets "g8" (integration_proven), outside the
-    approvals lock. Then, in one holding of approvals_lock (so a send-back or withdraw lands either before the read or
-    after base has moved), with recheck the review is read again and, when it stands, base moves to integration only if
-    it is still where this tool recorded it; nothing else runs under the lock. A change sent back or withdrawn after it
-    landed (unapproved_members) is not published: once the lock is released integration goes back to the recorded base
+    approvals lock; on a ccjin team under history ccwuji, with g7_passed (land-verdict pass alone: G7 passed on this
+    tree), integration's tip is then recorded as evidence "ccjin-proven" (add_evidence: refused, exit 3, base unmoved).
+    Then, in one holding of approvals_lock (so a send-back or withdraw lands either before the read or after base has
+    moved), with recheck the review is read again and, when it stands, base moves to integration only if it is still
+    where this tool recorded it; nothing else runs under the lock. A change sent back or withdrawn after it landed
+    (unapproved_members) is not published: once the lock is released integration goes back to the recorded base
     (reset_landing), the zone's coordinator is told it lands again once Kong approves it again (sent back) or is retired
     (withdrawn: its next squash is a new change), and the publish refuses (exit 3) with base unmoved. publish_batch
     passes recheck=False for its members, as it has moved base and checked them already; the move still runs under the
@@ -44,6 +46,8 @@ def publish_landing(team: Team, change: str, rec: dict, folder: Path, cfg: Path,
     base_ref = f"refs/heads/{base}"
     expected = (host.recorded_positions(team.dir / host.POSITIONS_FILE) or {}).get(base_ref)
     host.integration_proven(team, rec, folder)
+    if g7_passed and host.codeteam_jj.history() == "ccwuji" and host.runs_ccjin(team):
+        host.add_evidence(team, "ccjin-proven", host.out(team.repo, "rev-parse", f"refs/heads/{team.integration}"), cfg)
     left, refused = [], None
     with host.approvals_lock(team):
         if recheck:

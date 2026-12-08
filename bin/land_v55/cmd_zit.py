@@ -14,18 +14,19 @@ def cmd_zit(team, a):
     run it also takes every file its ccjin zone checks cover (zit_cover_paths: directory and glob covers expanded
     against the zone tip's files, and its partners' for a set member), walked before the ZIT lock is taken. After the
     run, pass or fail, the folder loses exactly the paths that widen added (_narrow), so join and squash see the zone
-    folder as before. Under history "mr" widen_folder ignores the paths (it runs `mr folder refresh`). A zone in a
-    landing set runs them on the merge with its partner zones instead
+    folder as before. Under history "ccwuji" widen_folder ignores the paths (it runs `ccwuji folder refresh`). A zone in
+    a landing set runs them on the merge with its partner zones instead
     (_zit_on_merge, SPEC v5.5 §17 step 4), and its pass is recorded for the set unless the set has ended meanwhile
     (record_set_g4). On a pass it removes any of the zone's joined request folders whose removal at join failed
     (remove_joined). A team that runs ccjin (runs_ccjin) runs ccjin instead (_run), and its receipts and G4 row are
-    written (_carry); under history "mr" its zit is refused (exit 5) before any jj call: receipts have no git form
+    written (_carry); under history "ccwuji" its zit is refused (exit 5) before any jj call: receipts have no git form
     there. Exit 0 pass, 3 fail; 1 for a jj failure, or for a set member when a jj rewrite hid a zone commit it read
     for the merge before the merge was made (_zit_on_merge)."""
     host.require_v55("zit", team)
     ccjin = host.runs_ccjin(team)
-    if ccjin and host.codeteam_jj.history() == "mr":
-        host.die(f"zit {a.zone} refused: ccjin receipts have no git form under history mr yet (jin.toml in root_files)")
+    if ccjin and host.codeteam_jj.history() == "ccwuji":
+        host.die(f"zit {a.zone} refused: ccjin receipts have no git form under history ccwuji yet "
+                 "(jin.toml in root_files)")
     folder = host.existing_zone_folder(team, "zit", a.zone)
     cfg = host.jj_config(team)
     key = f"zone/{a.zone}"
@@ -37,7 +38,7 @@ def cmd_zit(team, a):
             passed, g4 = _zit_on_merge(team, folder, a.zone, zone_set, cfg, ccjin, covers)
         else:
             host.codeteam_jj.put_folder_on(folder, key, config=cfg)
-            # Nothing of the tip or covers to add (history "mr", orc, or no such file): no widen.
+            # Nothing of the tip or covers to add (history "ccwuji", orc, or no such file): no widen.
             tip = list(dict.fromkeys([*_tip_owned(team, folder, a.zone, cfg), *covers]))
             added = host.codeteam_jj.widen_folder(folder, tip, config=cfg) if tip else ()
             try:
@@ -127,9 +128,9 @@ def _zit_on_merge(team: Team, folder: Path, zone: str, zone_set: dict, cfg: Path
 def _tip_owned(team: Team, folder: Path, zone: str, cfg: Path) -> list[str]:
     """From zone/<zone>'s file list (codeteam_jj.file_list, read once): the files one of the zone's wildcard owns
     entries matches (owned_glob_matches), then the zone's own changed files (zone_own_files), once each. An empty
-    list for history "mr", whose widen_folder ignores paths and whose folders are not jj workspaces, and for a zone
+    list for history "ccwuji", whose widen_folder ignores paths and whose folders are not jj workspaces, and for a zone
     the manifest does not name (orc, whose folder is the whole tree)."""
-    if host.codeteam_jj.history() == "mr" or zone not in team.zones:
+    if host.codeteam_jj.history() == "ccwuji" or zone not in team.zones:
         return []
     listed = host.codeteam_jj.file_list(folder, f"zone/{zone}", config=cfg)
     return list(dict.fromkeys([*host.owned_glob_matches(team.zones[zone], listed),

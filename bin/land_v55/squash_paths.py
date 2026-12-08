@@ -13,10 +13,10 @@ _BOTH_SIDES = 'source.path() ++ "\\0" ++ target.path() ++ "\\0"'
 
 
 def squash_paths(team: Team, folder: Path, origin: str, key: str, cfg: Path) -> set[str]:
-    """The paths the diff from origin to key changes, both sides of a rename: under history "mr" from git diff in the
-    team repository (origin...key, renames split into a deletion and an addition), otherwise from jj diff in the zone
-    folder."""
-    if host.codeteam_jj.history() == "mr":
+    """The paths the diff from origin to key changes, both sides of a rename: under history "ccwuji" from git diff in
+    the team repository (origin...key, renames split into a deletion and an addition), otherwise from jj diff in the
+    zone folder."""
+    if host.codeteam_jj.history() == "ccwuji":
         out = host.codeteam_jj._git(["diff", "--name-only", "-z", "--no-renames", f"{origin}...{key}"], team.repo,
                                     cfg, None).stdout
     else:

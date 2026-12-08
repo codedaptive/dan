@@ -8,7 +8,7 @@ Every jj call goes through share/codeteam_jj.py with the team's config file, wri
 or writes a user's own config (S-4 in team/settled.md; SPEC v5.5 §11; R-27: never `jj config set`). The jj-config
 command writes that file and prints its path, with no jj call. The tool's internal cuts (revert, docs stamps,
 migration) stay git worktrees through wo_cut_git, landed by the git landing; the seat commands below (join, zit,
-squash, squash-withdraw, show, approve, send-back, would-merge) do the request's and the zone's steps in jj, and
+squash, squash-withdraw, fold, absorb, show, approve, send-back, would-merge) do the request's and the zone's steps in jj, and
 land-change and land-verdict land, publish and move the zones in jj.
 
 A landing set (SPEC v5.5 §17) is for changes in several zones that compile only together. The set command names it
@@ -38,8 +38,8 @@ one first commit), named on stdout with the advice to commit or resolve, then jo
 merge_parents; when the edits conflict off the partner merge, @ is rebased back onto its original parents, giving
 back its tree, and the record stays stamped with the set's name (the set itself may already be gone), named on stdout
 with the advice to commit the edits, then join.
-Under [land] history = "mr" no set is named: set refuses (exit 2), set --end refuses while a member zone has a live
-request, and zone_set and set_join exit 2 for a set named before (landing sets wait for Mortar G6/G7).
+Under [land] history = "ccwuji" no set is named: set refuses (exit 2), set --end refuses while a member zone has a live
+request, and zone_set and set_join exit 2 for a set named before (landing sets wait for Wuji G6/G7).
 
 folder-widen adds to a request folder the paths its checks and tests need that its cut left out; zone-tool runs it on
 a request folder before a check or a test submit. With --check it writes nothing to the request folder or its record
@@ -50,7 +50,11 @@ with the same helper, request_folder_target.
 
 ## Seat commands
 
-The request lead joins (SPEC v5.5 §5.2-5.3); the zone coordinator runs the zone's ZITs (§6; a run
+The request lead joins (SPEC v5.5 §5.2-5.3), runs `fold <zone> --wo <request>` when a conflicted join, resolved on
+top, leaves older commits marked conflicted under a clean tip (cmd_fold, fold_commits; §9 step 3), and runs
+`absorb <request>` for review fixes under history jj (cmd_absorb; §4 step 4); the zone coordinator runs
+`fold <zone>` for a zone's conflicts once the lead that resolved them has joined (the not-moved REQUEST names it,
+fold_hint; report_moved_zone sends it once per set of conflicted commits, recorded in v55-fold-sent.json), and runs the zone's ZITs (§6; a run
 over the slow-tests limit is flagged, never held, with a follow-up for the zone's next squash: zit_slow_tests),
 squashes (§7.1; a fold into its squash out moves the zone's idle request folders on that squash onto the new squash,
 and waits while a lead is running in one, as the lane ledger says: rework_moving_folders, lead_running) and withdraws
@@ -103,7 +107,7 @@ as `receipts: G4`, moving the zone bookmark to it (commit_receipts); a set membe
 on the partner merge, and the merge change its checks ran on has validation/jin/ put back to its parents, so it holds no receipts. Any other path the run changed is listed, not committed. Each run writes one G4 row in
 landed.log (zone, commit tested, ccjin's exit, receipts commit, left-out paths, and for a set member the merge the checks ran on). Its commit_trees values leave out
 validation/jin/, so a partner's receipts commit does not count as a move at squash.
-Under history "mr" its zit is refused, as its join is.
+Under history "ccwuji" its zit is refused, as its join is.
 A set member's join (set_join, §5 steps 2-3, §17 step 3) moves the zone bookmark only after G1 passes on the request
 merged with its partner zones. It first abandons each empty commit on a partner merge (a merge the lead committed,
 which holds no change of its own), then rebases each commit made on a partner merge (a fix, or ccjin's receipts; the
@@ -181,7 +185,7 @@ stays put and gets one NOTE naming the dirty paths and, when they would have res
 runs no clean of a zone folder: zone build output stays across a publish (SPEC-build-output-clean §2). A moved
 zone's approval is re-recorded (rerecord_if_approved) under approvals_lock, which drop_approval also takes, and only
 while the approval read before the move still stands; the landing lock is not taken. G8 holds approvals_lock from its
-second review read (unapproved_members) until base has moved (the jj move, or the push under mr) and runs nothing
+second review read (unapproved_members) until base has moved (the jj move, or the push under ccwuji) and runs nothing
 else under it, so a send-back or withdraw lands either before that read or after the move.
 land-change with no change, or
 --all, lands a batch (§8): every approved squash out in approval order (batch_queue; a squash held with land-hold CHANGE

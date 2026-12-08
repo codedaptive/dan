@@ -8,7 +8,7 @@ def cmd_would_merge(team, a):
     throwaway merge and report its conflicts; integration never moves (SPEC v5.5 §7.3). When that commit is the squash
     out of a landing set member's zone, the merge also takes each partner zone's squash out, in set order, since the
     members land together (SPEC v5.5 §17); a partner with none is named and left out. Exit 0 clean, 2 conflicted. Under
-    history "mr" a zone in a landing set exits 2 through zone_set (landing sets wait for Mortar G6/G7)."""
+    history "ccwuji" a zone in a landing set exits 2 through zone_set (landing sets wait for Wuji G6/G7)."""
     host.require_v55("would-merge", team)
     cfg = host.jj_config(team)
     with host.jj_failures(f"would-merge {a.change}"):
@@ -31,7 +31,7 @@ def cmd_would_merge(team, a):
 def _partner_squashes(team: Team, change: str, commit: str, cfg: Path) -> list[str] | None:
     """The partner zones' squash outs, in set order, when commit is the squash out of a zone in a landing set
     (zone_squash_commit); None otherwise. Only zones in a set are asked, not every zone as zone_at_commit asks: a team
-    with no set runs no squash_out here. Under history "mr" zone_set exits 2 for a zone in a set. change names the
+    with no set runs no squash_out here. Under history "ccwuji" zone_set exits 2 for a zone in a set. change names the
     squash in the lines printed."""
     zones = [zone for zone in host.v55_zones(team) if host.zone_set(team, zone)]
     if not zones:

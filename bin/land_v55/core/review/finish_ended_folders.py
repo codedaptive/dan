@@ -13,8 +13,8 @@ def finish_ended_folders(team: Team) -> None:
     commit of its own and no uncommitted change is removed and its record retired as "abandoned". A removal jj, the
     tool or the file system refuses leaves the folder, named on one line, and the pass goes on. Sends no message.
     Live v5.5 records only, never a joined or held one, nor one carrying the set keys of a landing set still open.
-    Under history "mr" a record in a landing set is left, named on one line, since zone_set refuses its set (exit 2),
-    and the pass goes on to the next folders."""
+    Under history "ccwuji" a record in a landing set is left, named on one line, since zone_set refuses its set
+    (exit 2), and the pass goes on to the next folders."""
     limit = float(team.c("idle_hours", 6)) * 3600
     cfg = None
     for f in (team.dir / "wo").glob("*.json"):
@@ -36,7 +36,7 @@ def finish_ended_folders(team: Team) -> None:
 def _finish_ended_folders_record(team, f):
     """The live request folder record in `f` that may be finished, or None (also when it vanishes or is torn as it
     is read: retired or being written). A record carrying v55_set waits while its zone's set is that set and open;
-    under history "mr" zone_set refuses any set (die, exit 2), so that record is left, named on one line."""
+    under history "ccwuji" zone_set refuses any set (die, exit 2), so that record is left, named on one line."""
     if f.name.endswith((".landed.json", ".retired.json")):
         return None
     try:
@@ -77,10 +77,10 @@ def _finish_ended_folders_finish(team, rec, cfg):
 
 def _finish_ended_folders_own(rec, cfg):
     """The ids of the folder's own commits past its zone, "" when it has none. A folder cut in an ended set sits on
-    its partner merge: merge_parents' commits are not its own. Under history "mr" the folder is a plain git worktree
-    and its last commit is HEAD."""
+    its partner merge: merge_parents' commits are not its own. Under history "ccwuji" the folder is a plain git
+    worktree and its last commit is HEAD."""
     since = [rec["bookmark"], *rec.get("merge_parents", [])]
-    if codeteam_jj.history() == "mr":
+    if codeteam_jj.history() == "ccwuji":
         return git(rec["tree"], "rev-list", "HEAD", "--not", *since).stdout.strip()
     # --ignore-working-copy: a snapshot would rewrite the working-copy change of a folder this pass may keep and
     # auto-track its new files; @- is the same either way, and uncommitted's git read already saw the uncommitted edits.

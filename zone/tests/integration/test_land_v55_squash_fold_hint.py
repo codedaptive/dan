@@ -106,13 +106,13 @@ def test_squash_refuses_conflicted_ancestry(tmp_path, monkeypatch, capsys, case)
     if case == "conflicted-rework":
         assert request.is_dir()
         assert jj("log", "--no-graph", "-r", "@", "-T", 'change_id ++ " " ++ commit_id', cwd=request) == request_wc
-    if case != "clean-tip":
-        assert "jj squash --from" not in err
     assert not any(re.fullmatch(r"squash \S+ \S+ conflicted", line) for line in out.splitlines())
     if case == "marker-only":
         assert "web/.jjconflict-base-0/a.txt" in err
     elif case == "clean-tip":
-        assert f"jj squash --from '{conflict}::{tip}-' --into {tip}" in err
+        assert (f"zone/web's tip {tip} is clean and only older commits are conflicted: "
+                f"fold {conflict}::{tip}- into it with codeteam-land <manifest> fold web") in err
     else:
         assert tip in err
         assert "web/a.txt" in err
+    assert "jj squash" not in err

@@ -84,9 +84,9 @@ def test_orc_delivery_conflicted_landing():
 
 @pytest.mark.parametrize("settings, coordinator", [({}, "orc"), ({"orchestrator": "Orc-X"}, "Orc-X")],
                          ids=["default", "configured"])
-def test_orc_delivery_refused_zone_conflicts(monkeypatch, settings, coordinator):
+def test_orc_delivery_refused_zone_conflicts(monkeypatch, tmp_path, settings, coordinator):
     monkeypatch.setattr(cl, "fold_hint", Mock(return_value=None))  # the tip is conflicted too: no fold to name
-    team = SimpleNamespace(notify=Mock(), c=lambda key, default: settings.get(key, default), repo=Path("repo"))
+    team = SimpleNamespace(dir=tmp_path, notify=Mock(), c=lambda key, default: settings.get(key, default), repo=Path("repo"))
     move = SimpleNamespace(status="conflicted", squash=None, conflicts={"c1": ["a.py"]}, squash_commit=None)
     cl.report_moved_zone(team, "zone/orc", move, "main", None, None, Path("cfg"))
     team.notify.assert_called_once_with(coordinator, "REQUEST", "zone/orc not moved: conflicts to resolve in c1: a.py; it moves onto main at the next pass once none is left")

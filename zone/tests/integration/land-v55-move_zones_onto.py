@@ -11,7 +11,7 @@ ZoneMove = cl.codeteam_jj.ZoneMove
 
 def move_zones(repo, origin, folders, *, config, approved=None, run=None, try_lock=None, published=None,
                closed=None) -> dict:
-    """The signature of shared's codeteam_jj.move_zones in the history-mr set (share/codeteam_jj_move_zones.py at
+    """The signature of shared's codeteam_jj.move_zones in the history-ccwuji set (share/codeteam_jj_move_zones.py at
     shared's 88f0917f); the fake below is autospecced on it, so a call with a keyword that library does not take
     fails."""
 
@@ -56,6 +56,8 @@ def test_move_zones_onto(moves, capsys, published, status, previous, record, not
     path = team.dir / "v55-moves.json"
     if previous:
         path.write_text(json.dumps({"app": previous}))
+    if previous and status == "conflicted":  # a repeat pass: this set of conflicted commits was already sent
+        (team.dir / "v55-fold-sent.json").write_text(json.dumps({"app": ["abc123"]}))
     conflicts = {"abc123": ("src/a.py", "src/b.py")} if status == "conflicted" else {"abc123": ("src/a.py",)} if status == "moved-conflicts" else {}
     jj.move_zones.return_value = {"zone/app": ZoneMove("moved" if status == "moved-conflicts" else status, conflicts, None, None, "boom" if status == "failed" else None)}
 
