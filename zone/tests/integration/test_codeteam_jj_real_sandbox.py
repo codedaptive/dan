@@ -1,7 +1,8 @@
 """Sandbox: one real jj/Git sandbox, its repo, bare remote.git, jj.toml and empty-hooks under one root.
 
-Beside it, the underscore helpers that test_codeteam_jj_real.py's `sandbox` and `module_sandbox` fixtures build on
-(test_codeteam_jj_real.py calls `_built_sandbox` and binds `_isolate`, which conftest.py's seed builder uses through it):
+Beside it, the underscore helpers that test_codeteam_jj_real.py's `sandbox` fixture and
+test_codeteam_jj_real_template.py's `_template` build on (both call `_built_sandbox`; test_codeteam_jj_real.py binds
+`_isolate`, which conftest.py's seed builder uses through it):
 `_isolate` sets the env real jj and git read in a sandbox, `_built_sandbox` copies conftest.py's session seed
 (jj_real_seed) into a fresh folder under TEAM_ROOT/sandbox and points origin at the copy's remote.git, and
 `_user_config_kept` fails a block that changes ~/.config/jj/config.toml or a repos entry naming the sandbox (R-27).

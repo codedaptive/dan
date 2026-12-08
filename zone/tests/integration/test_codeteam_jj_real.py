@@ -4,7 +4,11 @@ Each row's repositories, remotes, workspaces, JJ_CONFIG file and the XDG_CONFIG_
 folder jj keeps per-repo config in are request-owned children of the team's
 sandbox. They start as a copy of one session seed (conftest.py's jj_real_seed),
 which runs only git, sits in pytest's temp folder and is copied into each
-sandbox, origin then pointed at the copy's bare remote. The real HOME stays
+sandbox, origin then pointed at the copy's bare remote. The rows that only use
+the zone and request folders (`zone_and_request_kept`, `zone_only_kept`) share
+one module template each instead: built once, saved, and copied back to the same
+root before each row, since jj workspaces and git worktrees hold absolute paths
+and a copy cannot move to a new root. The real HOME stays
 visible so a leak into ~/.config/jj shows rather than hiding behind a fake home.
 The check compares ~/.config/jj/config.toml and the repos entries naming the
 sandbox, not the whole folder: other teams' jj writes its own registry entries
@@ -40,19 +44,18 @@ _user_config_kept = _helper._user_config_kept
 jj_folders = _helper.jj_folders
 JJ = _helper.JJ
 
+_TEMPLATE_SPEC = importlib.util.spec_from_file_location(
+    "codeteam_jj_real_template_for_jj_real",
+    Path(__file__).resolve().parent / "test_codeteam_jj_real_template.py",
+)
+_tpl = importlib.util.module_from_spec(_TEMPLATE_SPEC)
+_TEMPLATE_SPEC.loader.exec_module(_tpl)
+
 
 @pytest.fixture
 def sandbox(monkeypatch, jj_real_seed):
     """One sandbox per row, copied from the session's seed, its env undone when the row ends."""
     with _helper._built_sandbox(monkeypatch, jj_real_seed) as box:
-        yield box
-
-
-@pytest.fixture(scope="module")
-def module_sandbox(jj_real_seed):
-    """One sandbox, copied from the session's seed, for the rows of a module that only read what is built in it, its
-    env held until that module's last row ends."""
-    with pytest.MonkeyPatch.context() as patch, _helper._built_sandbox(patch, jj_real_seed) as box:
         yield box
 
 
@@ -259,9 +262,7 @@ def test_remove_folder_joins_jj_workspace_removal_and_git_worktree_cleanup(sandb
     assert box.git("show", "main:zone/src/widget.py") == "VALUE = 'seed'"
 
 
-@pytest.fixture
-def zone_and_request(sandbox):
-    box = sandbox
+def _build_zone_and_request(box):
     box.initialize()
     zone = box.root / "zone-folder"
     request = box.root / "request-folder"
@@ -272,7 +273,23 @@ def zone_and_request(sandbox):
         box.repo, zone, request, "request-folder", "zone-test", ["zone"],
         config=box.config,
     )
-    return box, zone, request
+    return zone, request
+
+
+@pytest.fixture(scope="module")
+def zone_and_request_template(jj_real_seed):
+    with pytest.MonkeyPatch.context() as patch:
+        with _tpl._template(patch, jj_real_seed, _build_zone_and_request) as restore:
+            yield restore
+
+
+@pytest.fixture
+def zone_and_request_kept(zone_and_request_template, monkeypatch):
+    """(box, zone folder, request folder) as _build_zone_and_request leaves them, restored from the module template."""
+    with zone_and_request_template() as (box, (zone, request)):
+        # Another module template or a sandbox row may have set its own env since this template was built.
+        _isolate(monkeypatch, box)
+        yield box, zone, request
 
 
 def _record(box, folder, bookmark, message):
@@ -281,8 +298,8 @@ def _record(box, folder, bookmark, message):
     return box.commit_id(bookmark, cwd=folder)
 
 
-def test_join_joins_real_jj_rebase_and_bookmark_only_after_retest(zone_and_request):
-    box, zone, request = zone_and_request
+def test_join_joins_real_jj_rebase_and_bookmark_only_after_retest(zone_and_request_kept):
+    box, zone, request = zone_and_request_kept
     (request / "zone/src/requested.py").write_text("REQUESTED = 'request work'\n")
     original_request = _record(box, request, "request-tip", "request work")
     (zone / "zone/src/widget.py").write_text("VALUE = 'new zone work'\n")
@@ -312,8 +329,8 @@ def test_join_joins_real_jj_rebase_and_bookmark_only_after_retest(zone_and_reque
     assert box.commit_id("main@origin") == box.seed
 
 
-def test_join_records_real_jj_conflict_and_does_not_advance_zone(zone_and_request):
-    box, zone, request = zone_and_request
+def test_join_records_real_jj_conflict_and_does_not_advance_zone(zone_and_request_kept):
+    box, zone, request = zone_and_request_kept
     (request / "zone/src/widget.py").write_text("VALUE = 'request side'\n")
     _record(box, request, "request-tip", "conflicting request")
     (zone / "zone/src/widget.py").write_text("VALUE = 'zone side'\n")
@@ -350,8 +367,8 @@ def _nonblocking_exclusive(path):
 
 
 @pytest.mark.parametrize("operation", ["join", "squash"])
-def test_zit_lock_joins_real_flock_and_jj_mutation_exclusion(zone_and_request, operation):
-    box, zone, request = zone_and_request
+def test_zit_lock_joins_real_flock_and_jj_mutation_exclusion(zone_and_request_kept, operation):
+    box, zone, request = zone_and_request_kept
     (request / "zone/src/requested.py").write_text("REQUESTED = 'pending'\n")
     request_tip = _record(box, request, "request-tip", "pending request")
     (zone / "zone/src/widget.py").write_text("VALUE = 'pending zone'\n")
@@ -387,8 +404,8 @@ def test_zit_lock_joins_real_flock_and_jj_mutation_exclusion(zone_and_request, o
     assert (request / "zone/src/requested.py").read_text() == "REQUESTED = 'pending'\n"
 
 
-def test_squash_joins_real_jj_history_zone_workspace_and_single_outstanding_record(zone_and_request):
-    box, zone, request = zone_and_request
+def test_squash_joins_real_jj_history_zone_workspace_and_single_outstanding_record(zone_and_request_kept):
+    box, zone, request = zone_and_request_kept
     (zone / "zone/src/widget.py").write_text("VALUE = 'first zone commit'\n")
     _record(box, zone, "zone-test", "first zone commit")
     box.jj("new", "zone-test", cwd=zone)
@@ -427,8 +444,8 @@ def test_squash_joins_real_jj_history_zone_workspace_and_single_outstanding_reco
     assert (request / "zone/src/widget.py").read_text() == "VALUE = 'seed'\n"
 
 
-def test_show_and_unchanged_since_join_real_jj_change_identity_and_edited_diff(zone_and_request):
-    box, zone, _request = zone_and_request
+def test_show_and_unchanged_since_join_real_jj_change_identity_and_edited_diff(zone_and_request_kept):
+    box, zone, _request = zone_and_request_kept
     (zone / "zone/src/widget.py").write_text("VALUE = 'approved work'\n")
     _record(box, zone, "zone-test", "work for approval")
     squash = jj_folders.squash(
@@ -475,8 +492,8 @@ def test_show_and_unchanged_since_join_real_jj_change_identity_and_edited_diff(z
 
 
 @pytest.mark.parametrize("conflicting", [False, True], ids=["clean", "conflicted"])
-def test_would_merge_joins_real_jj_merge_and_abandon_without_moving_integration(zone_and_request, conflicting):
-    box, zone, _request = zone_and_request
+def test_would_merge_joins_real_jj_merge_and_abandon_without_moving_integration(zone_and_request_kept, conflicting):
+    box, zone, _request = zone_and_request_kept
     (zone / "zone/src/widget.py").write_text("VALUE = 'squashed zone side'\n")
     _record(box, zone, "zone-test", "zone work")
     squash = jj_folders.squash(
@@ -504,8 +521,8 @@ def test_would_merge_joins_real_jj_merge_and_abandon_without_moving_integration(
     assert visible_after == visible_before
 
 
-def test_would_merge_refuses_a_hidden_squash_commit_and_leaves_it_hidden(zone_and_request):
-    box, zone, _request = zone_and_request
+def test_would_merge_refuses_a_hidden_squash_commit_and_leaves_it_hidden(zone_and_request_kept):
+    box, zone, _request = zone_and_request_kept
     (zone / "zone/src/widget.py").write_text("VALUE = 'squashed zone side'\n")
     _record(box, zone, "zone-test", "zone work")
     squash = jj_folders.squash(
@@ -521,15 +538,33 @@ def test_would_merge_refuses_a_hidden_squash_commit_and_leaves_it_hidden(zone_an
     assert visible_after == visible_before
 
 
-@pytest.fixture
-def zone_only(sandbox):
-    box = sandbox
+def _build_zone_only(box):
     box.initialize()
     zone = box.root / "zone-folder"
     jj_folders.add_zone_folder(
         box.repo, zone, "zone-folder", "zone-test", ["zone", "docs"], config=box.config,
     )
-    return box, zone
+    return zone
+
+
+@pytest.fixture
+def zone_only(sandbox):
+    return sandbox, _build_zone_only(sandbox)
+
+
+@pytest.fixture(scope="module")
+def zone_only_template(jj_real_seed):
+    with pytest.MonkeyPatch.context() as patch:
+        with _tpl._template(patch, jj_real_seed, _build_zone_only) as restore:
+            yield restore
+
+
+@pytest.fixture
+def zone_only_kept(zone_only_template, monkeypatch):
+    """zone_only's state, restored from the module template."""
+    with zone_only_template() as (box, zone):
+        _isolate(monkeypatch, box)
+        yield box, zone
 
 
 def _advance_local_base(box, path="other/hidden.txt", text="published work\n"):
@@ -544,8 +579,8 @@ def _advance_local_base(box, path="other/hidden.txt", text="published work\n"):
     return tip
 
 
-def test_rework_joins_real_jj_squash_identity_later_history_and_unsaved_workspace(zone_only):
-    box, zone = zone_only
+def test_rework_joins_real_jj_squash_identity_later_history_and_unsaved_workspace(zone_only_kept):
+    box, zone = zone_only_kept
     (zone / "zone/src/widget.py").write_text("VALUE = 'first squash'\n")
     _record(box, zone, "zone-test", "first zone work")
     original = jj_folders.squash(
@@ -578,8 +613,8 @@ def test_rework_joins_real_jj_squash_identity_later_history_and_unsaved_workspac
 
 
 @pytest.mark.parametrize("scenario", ["clean", "conflicted", "union", "mixed"])
-def test_land_joins_real_jj_merge_git_union_attributes_and_integration_bookmark(zone_only, scenario):
-    box, zone = zone_only
+def test_land_joins_real_jj_merge_git_union_attributes_and_integration_bookmark(zone_only_kept, scenario):
+    box, zone = zone_only_kept
     union = scenario in {"union", "mixed"}
     conflicting = scenario in {"conflicted", "mixed"}
     (box.repo / ".git/info/attributes").write_text("docs/design.md merge=union\n")
@@ -629,8 +664,8 @@ def test_land_joins_real_jj_merge_git_union_attributes_and_integration_bookmark(
             )
 
 
-def test_reset_integration_joins_real_jj_bookmark_workspace_and_stale_merge_abandonment(zone_only):
-    box, zone = zone_only
+def test_reset_integration_joins_real_jj_bookmark_workspace_and_stale_merge_abandonment(zone_only_kept):
+    box, zone = zone_only_kept
     (zone / "zone/src/widget.py").write_text("VALUE = 'keep squash'\n")
     _record(box, zone, "zone-test", "zone work")
     squash = jj_folders.squash(
@@ -845,8 +880,8 @@ def test_move_zones_refuses_existing_conflict_or_conflict_marker(zone_only, scen
 
 
 @pytest.mark.parametrize("retirement", ["published", "abandoned"])
-def test_squash_out_joins_real_squash_record_with_jj_publication_or_abandonment(zone_only, retirement):
-    box, zone = zone_only
+def test_squash_out_joins_real_squash_record_with_jj_publication_or_abandonment(zone_only_kept, retirement):
+    box, zone = zone_only_kept
     key = "zone/app"
     box.jj("bookmark", "create", key, "-r", "zone-test", cwd=zone)
     state = box.repo / ".jj/codeteam-squash-zone%2Fapp"
@@ -898,8 +933,8 @@ def test_squash_out_joins_real_squash_record_with_jj_publication_or_abandonment(
     assert box.commit_id(cwd=zone) == working
 
 
-def test_resolve_revision_joins_real_jj_cardinality_with_git_commit_identity(zone_only):
-    box, zone = zone_only
+def test_resolve_revision_joins_real_jj_cardinality_with_git_commit_identity(zone_only_kept):
+    box, zone = zone_only_kept
     (zone / "zone/src/widget.py").write_text("VALUE = 'revision outcome'\n")
     _record(box, zone, "zone-test", "single revision to resolve")
     commit = box.git("rev-parse", "zone-test")
@@ -923,8 +958,8 @@ def test_resolve_revision_joins_real_jj_cardinality_with_git_commit_identity(zon
     assert box.git("rev-parse", "main") == box.seed
 
 
-def test_put_folder_on_joins_real_jj_new_parent_and_materialized_sparse_workspace(zone_and_request):
-    box, zone, request = zone_and_request
+def test_put_folder_on_joins_real_jj_new_parent_and_materialized_sparse_workspace(zone_and_request_kept):
+    box, zone, request = zone_and_request_kept
     before = box.commit_id(cwd=zone)
     request_before = box.commit_id(cwd=request)
     box.jj("new", "main")

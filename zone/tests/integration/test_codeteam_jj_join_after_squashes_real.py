@@ -1,5 +1,6 @@
 """Real jj coverage for joining across squashes and rewritten zone commits."""
 
+from contextlib import contextmanager
 import importlib.util
 import os
 from pathlib import Path
@@ -21,19 +22,26 @@ _spec = importlib.util.spec_from_file_location(
 )
 _real = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(_real)
-sandbox = _real.sandbox
 jj = _real.jj_folders
+_tpl_spec = importlib.util.spec_from_file_location(
+    "codeteam_jj_join_after_squashes_template", Path(__file__).with_name("test_codeteam_jj_real_template.py"),
+)
+_tpl = importlib.util.module_from_spec(_tpl_spec)
+_tpl_spec.loader.exec_module(_tpl)
 
 
-@pytest.mark.parametrize("scenario", ["published-then-squashed", "withdrawn", "squash-before-the-list",
-                                      "two-published-list-unlinked"])
-def test_join_drops_originals_after_squashes(sandbox, monkeypatch, scenario):
-    monkeypatch.delenv("CODETEAM_MANIFEST", raising=False)
-    box = sandbox
+def _build_zone(box):
+    """The repo and its zone folder: the zone folder."""
     box.initialize()
     zone = box.root / "zone-folder"
     jj.add_zone_folder(box.repo, zone, "zone-folder", "zone-test", ["zone"], config=box.config)
+    return zone
 
+
+def _build_joined_squash(box):
+    """Two requests joined on widget.py and their folders removed, an open request folder, then the first squash:
+    (zone, request, the joined change IDs, the joined commit IDs, the squash)."""
+    zone = _build_zone(box)
     original_changes = []
     original_commits = []
     for name, text in (
@@ -53,6 +61,87 @@ def test_join_drops_originals_after_squashes(sandbox, monkeypatch, scenario):
     jj.add_request_folder(box.repo, zone, request, "open-request", "zone-test", ["zone"], config=box.config)
     made = jj.squash(box.repo, zone, "main", "zone-test", "first squash", config=box.config)
     assert made.conflicted is False
+    return zone, request, original_changes, original_commits, made
+
+
+def _build_squashed_originals(box):
+    """Two requests joined on files of their own and their folders removed, an open request folder above both, then
+    the squash: (zone, request, the joined commit IDs, the second one's change ID)."""
+    zone = _build_zone(box)
+    originals = []
+    for name in ("first", "second"):
+        folder = box.root / name
+        jj.add_request_folder(box.repo, zone, folder, name, "zone-test", ["zone"], config=box.config)
+        (folder / f"zone/src/{name}.py").write_text(f"{name}\n")
+        originals.append(_real._record(box, folder, f"{name}-tip", f"{name} work"))
+        assert jj.join(box.repo, folder, f"{name}-tip", "zone-test", config=box.config).status == "joined"
+        jj.remove_folder(zone, name, config=box.config)
+
+    request = box.root / "open-request"
+    jj.add_request_folder(box.repo, zone, request, "open-request", "zone-test", ["zone"], config=box.config)
+    for original in originals:
+        assert box.jj("log", "--no-graph", "-r", f"present({original}) & ::@", "-T", "commit_id", cwd=request) == original
+    change = box.jj("log", "--no-graph", "-r", originals[1], "-T", "change_id", cwd=request)
+    assert jj.squash(box.repo, zone, "main", "zone-test", "squash", config=box.config).conflicted is False
+    return zone, request, originals, change
+
+
+@contextmanager
+def _module_template(seed, build):
+    with pytest.MonkeyPatch.context() as patch:
+        patch.delenv("CODETEAM_MANIFEST", raising=False)
+        with _tpl._template(patch, seed, build) as restore:
+            yield restore
+
+
+@contextmanager
+def _restored(template, monkeypatch):
+    with template() as (box, made):
+        # This module's other templates set their own env when built; each row takes its own box's.
+        _real._isolate(monkeypatch, box)
+        yield box, made
+
+
+@pytest.fixture(scope="module")
+def zone_template(jj_real_seed):
+    with _module_template(jj_real_seed, _build_zone) as restore:
+        yield restore
+
+
+@pytest.fixture(scope="module")
+def joined_squash_template(jj_real_seed):
+    with _module_template(jj_real_seed, _build_joined_squash) as restore:
+        yield restore
+
+
+@pytest.fixture(scope="module")
+def squashed_originals_template(jj_real_seed):
+    with _module_template(jj_real_seed, _build_squashed_originals) as restore:
+        yield restore
+
+
+@pytest.fixture
+def zone_only(zone_template, monkeypatch):
+    with _restored(zone_template, monkeypatch) as state:
+        yield state
+
+
+@pytest.fixture
+def joined_squash(joined_squash_template, monkeypatch):
+    with _restored(joined_squash_template, monkeypatch) as (box, made):
+        yield box, *made
+
+
+@pytest.fixture
+def squashed_originals(squashed_originals_template, monkeypatch):
+    with _restored(squashed_originals_template, monkeypatch) as (box, made):
+        yield box, *made
+
+
+@pytest.mark.parametrize("scenario", ["published-then-squashed", "withdrawn", "squash-before-the-list",
+                                      "two-published-list-unlinked"])
+def test_join_drops_originals_after_squashes(joined_squash, scenario):
+    box, zone, request, original_changes, original_commits, made = joined_squash
     if scenario in {"published-then-squashed", "two-published-list-unlinked"}:
         box.jj("bookmark", "set", "main", "-r", made.change_id, cwd=zone)
         later = box.root / "later"
@@ -95,12 +184,9 @@ def test_join_drops_originals_after_squashes(sandbox, monkeypatch, scenario):
     assert box.jj("log", "--no-graph", "-r", "::zone-test & conflicts()", "-T", "commit_id", cwd=request) == ""
 
 
-def test_join_drops_pre_rebase_zone_copies(sandbox, monkeypatch):
-    monkeypatch.delenv("CODETEAM_MANIFEST", raising=False)
-    box = sandbox
-    box.initialize()
-    zone, first, second = (box.root / name for name in ("zone-folder", "first", "second"))
-    jj.add_zone_folder(box.repo, zone, "zone-folder", "zone-test", ["zone"], config=box.config)
+def test_join_drops_pre_rebase_zone_copies(zone_only):
+    box, zone = zone_only
+    first, second = (box.root / name for name in ("first", "second"))
     jj.add_request_folder(box.repo, zone, first, "first", "zone-test", ["zone"], config=box.config)
     (first / "zone/src/first.py").write_text("first\n")
     first_original = _real._record(box, first, "first-commit", "first original")
@@ -147,27 +233,8 @@ def test_join_drops_pre_rebase_zone_copies(sandbox, monkeypatch):
 
 
 @pytest.mark.parametrize("scenario", ["list", "legacy-list", "describe"])
-def test_join_keeps_amend_of_squash_original(sandbox, monkeypatch, scenario):
-    monkeypatch.delenv("CODETEAM_MANIFEST", raising=False)
-    box = sandbox
-    box.initialize()
-    zone = box.root / "zone-folder"
-    jj.add_zone_folder(box.repo, zone, "zone-folder", "zone-test", ["zone"], config=box.config)
-    originals = []
-    for name in ("first", "second"):
-        folder = box.root / name
-        jj.add_request_folder(box.repo, zone, folder, name, "zone-test", ["zone"], config=box.config)
-        (folder / f"zone/src/{name}.py").write_text(f"{name}\n")
-        originals.append(_real._record(box, folder, f"{name}-tip", f"{name} work"))
-        assert jj.join(box.repo, folder, f"{name}-tip", "zone-test", config=box.config).status == "joined"
-        jj.remove_folder(zone, name, config=box.config)
-
-    request = box.root / "open-request"
-    jj.add_request_folder(box.repo, zone, request, "open-request", "zone-test", ["zone"], config=box.config)
-    for original in originals:
-        assert box.jj("log", "--no-graph", "-r", f"present({original}) & ::@", "-T", "commit_id", cwd=request) == original
-    change = box.jj("log", "--no-graph", "-r", originals[1], "-T", "change_id", cwd=request)
-    assert jj.squash(box.repo, zone, "main", "zone-test", "squash", config=box.config).conflicted is False
+def test_join_keeps_amend_of_squash_original(squashed_originals, scenario):
+    box, zone, request, originals, change = squashed_originals
     carried = box.repo / ".jj" / "codeteam-carried-zone-test"
     if scenario == "legacy-list":
         carried.write_text("".join(line.split()[0] + "\n" for line in carried.read_text().splitlines()))
@@ -196,12 +263,9 @@ def test_join_keeps_amend_of_squash_original(sandbox, monkeypatch, scenario):
     assert box.jj("log", "--no-graph", "-r", "::zone-test & conflicts()", "-T", "commit_id", cwd=request) == ""
 
 
-def test_join_keeps_amend_after_zone_rewrite(sandbox, monkeypatch):
-    monkeypatch.delenv("CODETEAM_MANIFEST", raising=False)
-    box = sandbox
-    box.initialize()
-    zone, request = box.root / "zone-folder", box.root / "open-request"
-    jj.add_zone_folder(box.repo, zone, "zone-folder", "zone-test", ["zone"], config=box.config)
+def test_join_keeps_amend_after_zone_rewrite(zone_only):
+    box, zone = zone_only
+    request = box.root / "open-request"
     jj.add_request_folder(box.repo, zone, request, "open-request", "zone-test", ["zone"], config=box.config)
     (request / "zone/src/widget.py").write_text("VALUE = 'joined work'\n")
     original = _real._record(box, request, "request-tip", "joined work")
@@ -225,12 +289,9 @@ def test_join_keeps_amend_after_zone_rewrite(sandbox, monkeypatch):
     assert box.jj("file", "show", "-r", "zone-test", "zone/src/amended.py", cwd=request) == "AMENDED = 'kept'"
 
 
-def test_join_already_on_zone_stays_joined(sandbox, monkeypatch):
-    monkeypatch.delenv("CODETEAM_MANIFEST", raising=False)
-    box = sandbox
-    box.initialize()
-    zone, first, later = (box.root / name for name in ("zone-folder", "first", "later"))
-    jj.add_zone_folder(box.repo, zone, "zone-folder", "zone-test", ["zone"], config=box.config)
+def test_join_already_on_zone_stays_joined(zone_only):
+    box, zone = zone_only
+    first, later = (box.root / name for name in ("first", "later"))
     jj.add_request_folder(box.repo, zone, first, "first", "zone-test", ["zone"], config=box.config)
     (first / "zone/src/first.py").write_text("first\n")
     first_commit = _real._record(box, first, "first-tip", "first work")

@@ -5,7 +5,8 @@ whole module; `jj_sandbox`, an empty repo folder for real jj with an
 isolated jj and git configuration; `seen_changes_workspace`, a sparse colocated jj workspace in a cleared environment
 with a fresh `jj_seen_changes`; `commit_of_case`, a builder for one `commit_of` case's folder, config and fake
 process runner; `jj_real_seed`, the session's git seed (folder, commit) that test_codeteam_jj_real.py's `sandbox`
-and `module_sandbox` copy from; `scene_seed`, the session's git seed folder that
+and the module templates built by test_codeteam_jj_real_template.py's `_template` copy
+from; `scene_seed`, the session's git seed folder that
 test_codeteam_jj_move_zones_closed_real.py's `scene` copies; `real_jj_sandbox`, test_codeteam_jj_real.py's real jj/Git sandbox under the team root; and `real_jj_tools`,
 that module's copy of codeteam_jj and its `_record` helper.
 
@@ -173,9 +174,9 @@ def ccwuji_seeds(tmp_path_factory):
 
 @pytest.fixture(scope="session")
 def jj_real_seed(tmp_path_factory):
-    """Return (folder, commit): the seed test_codeteam_jj_real.py's `sandbox` and `module_sandbox` copy from, built
-    once per session by _build_jj_real_seed in a fresh folder; only git runs there, so it need not sit under the team
-    root."""
+    """Return (folder, commit): the seed test_codeteam_jj_real.py's `sandbox` and the module templates (`_template` in
+    test_codeteam_jj_real_template.py) copy from, built once per session by _build_jj_real_seed in a fresh folder; only
+    git runs there, so it need not sit under the team root."""
     return _build_jj_real_seed(tmp_path_factory.mktemp("jj-real-seed"))
 
 

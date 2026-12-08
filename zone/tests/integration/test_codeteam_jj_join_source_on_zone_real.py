@@ -21,18 +21,17 @@ _spec = importlib.util.spec_from_file_location(
 )
 _real = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(_real)
-sandbox = _real.sandbox
 jj = _real.jj_folders
+_tpl_spec = importlib.util.spec_from_file_location(
+    "codeteam_jj_join_source_on_zone_template", Path(__file__).with_name("test_codeteam_jj_real_template.py"),
+)
+_tpl = importlib.util.module_from_spec(_tpl_spec)
+_tpl_spec.loader.exec_module(_tpl)
 
 
-@pytest.mark.parametrize("source,cut", [
-    pytest.param("zone-tip", "after-rework", id="zone-tip"),
-    pytest.param("squash", "after-rework", id="squash"),
-    pytest.param("squash", "before-rework", id="below-rework"),
-])
-def test_join_source_on_zone_keeps_request_commits(sandbox, monkeypatch, source, cut):
-    monkeypatch.delenv("CODETEAM_MANIFEST", raising=False)
-    box = sandbox
+def _build_squashed_with_rework(box):
+    """One request joined and its folder removed, the zone squashed, then a rework folder opened: (zone, the rework
+    folder, the squash)."""
     box.initialize()
     zone = box.root / "zone-folder"
     jj.add_zone_folder(box.repo, zone, "zone-folder", "zone-test", ["zone"], config=box.config)
@@ -49,6 +48,32 @@ def test_join_source_on_zone_keeps_request_commits(sandbox, monkeypatch, source,
     assert squash.conflicted is False
     rework = box.root / "rework"
     jj.add_request_folder(box.repo, zone, rework, "rework", "zone-test", ["zone"], config=box.config)
+    return zone, rework, squash
+
+
+@pytest.fixture(scope="module")
+def rework_template(jj_real_seed):
+    with pytest.MonkeyPatch.context() as patch:
+        patch.delenv("CODETEAM_MANIFEST", raising=False)
+        with _tpl._template(patch, jj_real_seed, _build_squashed_with_rework) as restore:
+            yield restore
+
+
+@pytest.fixture
+def squashed_with_rework(rework_template, monkeypatch):
+    with rework_template() as (box, made):
+        # Another module's template may have set its own env since this one was built.
+        _real._isolate(monkeypatch, box)
+        yield box, *made
+
+
+@pytest.mark.parametrize("source,cut", [
+    pytest.param("zone-tip", "after-rework", id="zone-tip"),
+    pytest.param("squash", "after-rework", id="squash"),
+    pytest.param("squash", "before-rework", id="below-rework"),
+])
+def test_join_source_on_zone_keeps_request_commits(squashed_with_rework, source, cut):
+    box, zone, rework, squash = squashed_with_rework
     if cut == "after-rework":
         (rework / "zone/src/rework.py").write_text("REWORK = 1\n")
         box.jj("commit", "-m", "rework", cwd=rework)
