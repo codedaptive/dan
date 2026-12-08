@@ -1,4 +1,4 @@
-"""Commit-record outcomes of squash, rework and withdraw under history "mr" and jj, with every command faked."""
+"""Commit-record outcomes of squash, rework and withdraw under history "ccwuji" and jj, with every command faked."""
 
 import json
 import os
@@ -12,13 +12,13 @@ import codeteam_jj as layer
 @pytest.mark.parametrize("code,answer,error,message", [
     pytest.param(0, {"verb": "squash", "ok": True, "outcome": "squashed", "lines": [], "change_id": "change",
                      "commit": "commit"}, None, "review a", id="squashed"),
-    pytest.param(1, {"verb": "squash", "ok": False, "outcome": "refused", "lines": [], "change_id": "change",
+    pytest.param(3, {"verb": "squash", "ok": False, "outcome": "refused", "lines": [], "change_id": "change",
                      "commit": "commit"}, "squash refused", "review a", id="refused"),
     pytest.param(0, {"verb": "squash", "ok": True, "outcome": "nothing-to-squash", "zone": "a", "source": "zone/a"},
                  "zone zone/a has nothing to squash", "review a", id="nothing-to-squash"),
 ])
-def test_squash(mr_case, code, answer, error, message):
-    repo, config, calls, answers, run = mr_case
+def test_squash(ccwuji_case, code, answer, error, message):
+    repo, config, calls, answers, run = ccwuji_case
     args = ("squash", "a", f"--message={message}", "--json", "--actor", "codeteam-land")
     answers[args] = (code, json.dumps(answer))
     if error is None:
@@ -27,7 +27,7 @@ def test_squash(mr_case, code, answer, error, message):
     else:
         with pytest.raises(layer.JjError, match=error):
             layer.squash(repo, repo / "zone", "main", "zone/a", message, config=config, run=run)
-    assert calls == [([str(Path.home() / ".local/bin/mr"), *args], repo)]
+    assert calls == [([str(Path.home() / ".local/bin/ccwuji"), *args], repo)]
     record = repo / ".git" / "codeteam-squash-zone%2Fa"
     commit_record = repo / ".git" / "codeteam-commit-zone%2Fa"
     if error is None:
@@ -38,14 +38,14 @@ def test_squash(mr_case, code, answer, error, message):
         assert not commit_record.exists()
 
 
-def test_rework(mr_case):
-    repo, config, _, answers, run = mr_case
+def test_rework(ccwuji_case):
+    repo, config, _, answers, run = ccwuji_case
     record = repo / ".git" / "codeteam-squash-zone%2Fa"
     record.write_text("change\n")
     os.utime(record, ns=(1_000_000_000, 1_000_000_000))
     commit_record = repo / ".git" / "codeteam-commit-zone%2Fa"
     commit_record.write_text("change oldcommit\n")
-    answers[("for-each-ref", "--format=%(contents)", "refs/mortar/squash/a")] = (0, "review a\n\nMortar-Change-Id: change\n")
+    answers[("for-each-ref", "--format=%(contents)", "refs/wuji/squash/a")] = (0, "review a\n\nWuji-Change-Id: change\n")
     answers[("squash", "a", "--message=review a", "--json", "--actor", "codeteam-land")] = (
         0, json.dumps({"verb": "squash", "ok": True, "outcome": "squashed", "lines": [],
                        "change_id": "change", "commit": "newcommit"}))
@@ -57,14 +57,14 @@ def test_rework(mr_case):
 
 
 @pytest.mark.parametrize("exists", [True, False], ids=["withdrawn", "missing-squash"])
-def test_withdraw(mr_case, exists):
-    repo, config, calls, answers, run = mr_case
+def test_withdraw(ccwuji_case, exists):
+    repo, config, calls, answers, run = ccwuji_case
     record = repo / ".git" / "codeteam-squash-zone%2Fa"
     commit_record = repo / ".git" / "codeteam-commit-zone%2Fa"
     if exists:
         record.write_text("change\n")
         commit_record.write_text("change commit\n")
-    answers[("rev-parse", "refs/mortar/squash/a")] = (0, "commit\n") if exists else (1, "")
+    answers[("rev-parse", "refs/wuji/squash/a")] = (0, "commit\n") if exists else (1, "")
     args = ("withdraw", "a", "--json", "--actor", "codeteam-land")
     answers[args] = (0, json.dumps({"verb": "withdraw", "ok": True, "outcome": "withdrawn",
                                     "lines": [], "change_id": "change", "withdrawn": "commit"}))
@@ -76,10 +76,10 @@ def test_withdraw(mr_case, exists):
             layer.Squash("change", "commit", False)
         assert kept and kept[0][0] == "commit"
         assert all("withdraw" not in argv for argv, _ in kept[0][1])
-        assert ([str(Path.home() / ".local/bin/mr"), *args], repo) in calls
+        assert ([str(Path.home() / ".local/bin/ccwuji"), *args], repo) in calls
         assert not record.exists() and not commit_record.exists()
     else:
-        with pytest.raises(layer.JjError):
+        with pytest.raises(layer.JjError, match="zone zone/a has no squash to withdraw"):
             layer.withdraw(repo, repo / "zone", "main", "zone/a", config=config, run=run, keep=keep)
         assert not kept
         assert all("withdraw" not in argv for argv, _ in calls)

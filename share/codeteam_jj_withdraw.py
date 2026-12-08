@@ -1,4 +1,4 @@
-"""withdraw: take a zone's squash back out of review (settled S-25), with jj or under history "mr" with mr, for
+"""withdraw: take a zone's squash back out of review (settled S-25), with jj or under history "ccwuji" with ccwuji, for
 codeteam_jj.withdraw."""
 
 host: object  # a live view of share/codeteam_jj.py's namespace, set before this file runs by codeteam_jj_load_with_host on codeteam_jj's behalf
@@ -17,15 +17,15 @@ def withdraw(repo, zone_folder, origin, zone, *, config, run=None, lock=None, ke
     `keep` runs once, after the checks and before any write, so the squash's commit is kept before it is rewritten;
     an error it raises propagates with nothing written and the squash left in place.
 
-    Under history "mr" the squash is the commit at refs/mortar/squash/<name>, where <name> is the zone without its
-    zone/ prefix, and `mr withdraw` deletes that ref and moves no other; once it succeeds both records are cleared,
+    Under history "ccwuji" the squash is the commit at refs/wuji/squash/<name>, where <name> is the zone without its
+    zone/ prefix, and `ccwuji withdraw` deletes that ref and moves no other; once it succeeds both records are cleared,
     zone_folder and origin are not used, and the returned Squash is never conflicted."""
     if not origin:
         raise ValueError("an origin revision is required")
     if not zone:
         raise ValueError("a zone name is required")
-    if host.history() == "mr":
-        return _mr_withdraw(repo, zone, config, run, lock, keep)
+    if host.history() == "ccwuji":
+        return _ccwuji_withdraw(repo, zone, config, run, lock, keep)
     host._jj_dir(repo)
     host.require_version(zone_folder, config=config, run=run)
     with host.zit_lock(repo, zone, lock=lock):
@@ -56,17 +56,17 @@ def withdraw(repo, zone_folder, origin, zone, *, config, run=None, lock=None, ke
         return host.Squash(squash_id, commit, conflicted)
 
 
-def _mr_withdraw(repo, zone, config, run, lock, keep):
-    # mr names a zone without the "zone/" its branch carries.
+def _ccwuji_withdraw(repo, zone, config, run, lock, keep):
+    # ccwuji names a zone without the "zone/" its branch carries.
     name = zone.removeprefix("zone/")
     with host.zit_lock(repo, zone, lock=lock):
         try:
-            commit = host._git(["rev-parse", f"refs/mortar/squash/{name}"], repo, config, run).stdout.strip()
+            commit = host._git(["rev-parse", f"refs/wuji/squash/{name}"], repo, config, run).stdout.strip()
         except host.JjError as error:
             raise host.JjError(f"zone {zone} has no squash to withdraw") from error
         if keep is not None:
             keep(commit)
-        answer = host.codeteam_mr(["withdraw", name], repo, config=config, run=run)
+        answer = host.codeteam_ccwuji(["withdraw", name], repo, config=config, run=run)
         for prefix in (host.SQUASH_PREFIX, host.SQUASH_COMMIT_PREFIX):
             host._zone_file(repo, prefix, zone).unlink(missing_ok=True)
     return host.Squash(answer["change_id"], commit, False)

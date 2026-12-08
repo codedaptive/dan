@@ -11,8 +11,10 @@ source form joins a landing set member (SPEC v5.5 §17 step 3): its tree sits on
 `request..zone` can be empty and `rebase -b` would carry the partners' commits onto the zone too. It always rebases the
 request's commits from `source` on that the zone does not hold, with `rebase -s`, and never moves the bookmark; the
 caller moves it once G1 passes on the merge of the zone's new tip with each partner's side (its open set-member
-folder's last commit, else the partner zone's newest) that follows the rebase. Under history "mr" only the default
-form exists: the source form raises JjError."""
+folder's last commit, else the partner zone's newest) that follows the rebase. Under history "ccwuji" both forms run
+`ccwuji join` in the request's folder; a "joined" answer has already moved the zone, so a caller keeping SPEC v5.5
+§17 step 3 must have G1 passed in the `--with` request folder (the merge of the zone with its partners) before it
+calls join."""
 
 host: object  # a live view of share/codeteam_jj.py's namespace, set before this file runs by codeteam_jj_load_with_host on codeteam_jj's behalf
 
@@ -30,17 +32,21 @@ def join(repo, request_folder, request, zone, *, config, run=None, lock=None, so
     onto the zone with -s and return "moved" with the conflicts ({} when clean); the bookmark stays, for the caller to
     move after G1 passes on the partner merge that follows (§17 step 3).
 
-    Under history "mr", source None runs `mr join` in request_folder (request is only checked to be non-empty):
-    "joined", "moved" when mr rebased the request onto the zone, or "conflicted" with the commit that did not apply
-    and its files. A given source raises JjError before any process starts: landing sets wait for Mortar G6/G7."""
+    Under history "ccwuji", `ccwuji join` runs in request_folder whether or not source is given (request is only
+    checked to be non-empty, source is not used): "joined", "moved" when ccwuji rebased the request onto the zone, or
+    "conflicted" with the commit that did not apply and its files. "joined" has already moved the zone, so the caller
+    must have G1 passed in the `--with` request folder (the merge of the zone with its partners) before it calls join
+    (§17 step 3); "moved" moves nothing on the zone. When neither the zone nor a partner moved, ccwuji gives the zone only the request's own
+    commits; when one moved, ccwuji replays the request onto a new merge and answers rebased, join returns "moved",
+    and the zone takes nothing. join does not judge whether a partner's move touches the member's reach: the caller
+    (land) judges reach (SPEC v5.5 §17 step 3) and may call join again at once, and a second join right after a
+    "moved" joins the request."""
     if not request:
         raise ValueError("a request revision is required")
     if not zone:
         raise ValueError("a zone name is required")
-    if host.history() == "mr":
-        if source is not None:
-            raise host.JjError(f"join {zone} from {source}: landing sets wait for Mortar G6/G7")
-        return _mr_join(repo, request_folder, zone, config, run, lock)
+    if host.history() == "ccwuji":
+        return _ccwuji_join(repo, request_folder, zone, config, run, lock)
     host._jj_dir(repo)
     host.require_version(request_folder, config=config, run=run)
     with host.zit_lock(repo, zone, lock=lock):
@@ -91,15 +97,15 @@ def _drop_squashed(request_folder, zone, dropped, config, run):
     host._jj(["abandon", "--retain-bookmarks", f"({dropped}) ~ ::working_copies()"], request_folder, config, run)
 
 
-def _mr_join(repo, request_folder, zone, config, run, lock):
+def _ccwuji_join(repo, request_folder, zone, config, run, lock):
     with host.zit_lock(repo, zone, lock=lock):
         try:
-            # join is the request's own verb: mr takes no --actor on it.
-            answer = host.codeteam_mr(["join"], request_folder, config=config, actor=None, run=run)
+            # join is the request's own verb: ccwuji takes no --actor on it.
+            answer = host.codeteam_ccwuji(["join"], request_folder, config=config, actor=None, run=run)
         except host.JjError as error:
             if error.answer is None or error.answer.get("outcome") != "conflicted":
                 raise
             return host.JoinResult("conflicted", {error.answer["commit"]: tuple(error.answer["files"])})
     # "rebased": the request now sits on zone commits its tests never saw, as jj's "moved" (§5.2); every other
-    # outcome mr answers ok leaves the request in the zone.
+    # outcome ccwuji answers ok leaves the request in the zone.
     return host.JoinResult("moved" if answer["outcome"] == "rebased" else "joined", {})

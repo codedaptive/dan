@@ -9,9 +9,9 @@ class ZoneMove:
     # (the move refused, the zone left in place) or "failed"
     conflicts: dict  # commit ID -> the files to resolve, oldest commit first. jj: for "conflicted", each of the zone's
     # own commits already conflicted or bringing in a .jjconflict-* path, with those paths; for "moved",
-    # each commit still conflicted after the move and the union step, with its paths (empty when it settled clean). mr:
-    # the commit whose replay conflicts and its files ("conflicted"), or the old squash commit and its files ("moved"
-    # with squash "conflicted"); "failed" when mr stopped the zone's folder keeps either. Empty otherwise
+    # each commit still conflicted after the move and the union step, with its paths (empty when it settled clean).
+    # ccwuji: the commit whose replay conflicts and its files ("conflicted"), or the old squash commit and its files
+    # ("moved" with squash "conflicted"); "failed" when ccwuji stopped the zone's folder keeps either. Empty otherwise
     squash: str | None  # None, "unchanged", "changed", "conflicted" or "pending"
     squash_commit: str | None
     error: str | None

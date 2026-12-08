@@ -751,7 +751,7 @@ def test_land_abandons_merge_it_cannot_land(jj, tmp_path, listing, landing, matc
     pytest.param("jj", "zone/a", "codeteam-squash-zone%2Fa", "  nxrrlxty\n", "nxrrlxty", id="stripped-quoted-zone"),
     pytest.param("jj", "zone-a", "codeteam-squash-zone-a", None, None, id="missing"),
     pytest.param("jj", "zone-a", "codeteam-squash-zone-a", " \n\t", None, id="blank"),
-    pytest.param("mr", "zone-a", "codeteam-squash-zone-a", "mortarid\n", "mortarid", id="mr"),
+    pytest.param("ccwuji", "zone-a", "codeteam-squash-zone-a", "wujiid\n", "wujiid", id="ccwuji"),
 ])
 def test_squash_recorded(jj, tmp_path, monkeypatch, history, zone, filename, record, expected):
     manifest = tmp_path / "team.toml"
@@ -760,7 +760,7 @@ def test_squash_recorded(jj, tmp_path, monkeypatch, history, zone, filename, rec
     (tmp_path / ".jj").mkdir()
     (tmp_path / ".git").mkdir()
     if record is not None:
-        (tmp_path / (".git" if history == "mr" else ".jj") / filename).write_text(record)
+        (tmp_path / (".git" if history == "ccwuji" else ".jj") / filename).write_text(record)
     fake = FakeRunner()
     monkeypatch.setattr(subprocess, "run", fake)
     assert jj.squash_recorded(tmp_path, zone) == expected

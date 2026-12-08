@@ -4,10 +4,10 @@ input rule.
 The request's own commits are those in `::@` that no reference commit reaches; the reference commits come from the
 request's record (<team>/land/wo/<name>.json). Pure stdlib, importable by path or by name with share/ on sys.path.
 
-It reads jj only: a tree with no .jj entry is refused (None) with no jj call. Under history "mr" a request folder is a
-git folder with no .jj and a team on mr runs no jj (S-94), so that is how an mr folder is refused, not read by a
-guessed git equivalent. It keys on the folder alone: unlike share/codeteam_jj_widen_folder.py and
-codeteam_jj_widen_request.py, it does not read the team's `[land] history`. No mr read is wired here.
+It reads jj only: a tree with no .jj entry is refused (None) with no jj call. Under history "ccwuji" a request folder is
+a git folder with no .jj and a team on ccwuji runs no jj (S-94), so that is how a ccwuji folder is refused, not read by
+a guessed git equivalent. It keys on the folder alone: unlike share/codeteam_jj_widen_folder.py and
+codeteam_jj_widen_request.py, it does not read the team's `[land] history`. No ccwuji read is wired here.
 """
 from __future__ import annotations
 

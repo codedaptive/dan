@@ -1,4 +1,4 @@
-"""move_zones under history "mr": the ZIT locks, the one mr after-publish, and the re-squash of a stale squash out."""
+"""move_zones under history "ccwuji": the ZIT locks, the one ccwuji after-publish, and the re-squash of a stale squash out."""
 
 import contextlib
 import json
@@ -10,12 +10,12 @@ import pytest
 import codeteam_jj as layer
 
 
-# The current-stale and current-at-origin re-squashes are proven on real Mortar in
-# zone/tests/integration/test_codeteam_mr_landing_real.py::test_move_zones.
+# The current-stale and current-at-origin re-squashes are proven on real Wuji in
+# zone/tests/integration/test_codeteam_ccwuji_landing_real.py::test_move_zones.
 @pytest.mark.parametrize("scenario", ["missing-published", "published-locked", "other-locked", "folder-refused", "argv",
                                       "nothing-to-squash"])
-def test_move_zones(mr_case, scenario):
-    repo, config, calls, answers, run = mr_case
+def test_move_zones(ccwuji_case, scenario):
+    repo, config, calls, answers, run = ccwuji_case
     folders = {"zone/a": repo / "a", "zone/b": repo / "b"}
     locked = {"published-locked": "zone%2Fa", "other-locked": "zone%2Fb"}.get(scenario)
     def try_lock(path):
@@ -31,7 +31,7 @@ def test_move_zones(mr_case, scenario):
     args = ("after-publish", "a", *moves, "--json", "--actor", "codeteam-land")
     refused = scenario == "folder-refused"
     resquashed = scenario == "nothing-to-squash"
-    answers[args] = (1 if refused else 0, json.dumps({
+    answers[args] = (3 if refused else 0, json.dumps({
         "verb": "after-publish", "ok": not refused, "outcome": "refused" if refused else "moved",
         "lines": [], "moved": ["a"] if refused or not moves else ["a", "b"],
         "current": [], "conflicted": [], "rebase": [], "folders_moved": [],
@@ -40,11 +40,11 @@ def test_move_zones(mr_case, scenario):
     squash = ("squash", "b", "--message=review b", "--json", "--actor", "codeteam-land")
     if resquashed:
         # b has a squash out: its ref's commit is not in main.
-        answers[("rev-parse", "--verify", "--quiet", "refs/mortar/squash/b^{commit}")] = (0, "c0ffee\n")
+        answers[("rev-parse", "--verify", "--quiet", "refs/wuji/squash/b^{commit}")] = (0, "c0ffee\n")
         answers[("rev-list", "-n", "1", "main..c0ffee")] = (0, "c0ffee\n")
         answers[("rev-parse", "c0ffee^", "main^{commit}")] = (0, "oldbase\nnewbase\n")
-        answers[("for-each-ref", "--format=%(contents)", "refs/mortar/squash/b")] = (
-            0, "review b\n\n- r2: b work\n\nMortar-Change-Id: kchange\n")
+        answers[("for-each-ref", "--format=%(contents)", "refs/wuji/squash/b")] = (
+            0, "review b\n\n- r2: b work\n\nWuji-Change-Id: kchange\n")
         answers[squash] = (0, json.dumps({"verb": "squash", "ok": True,
                                           "outcome": "nothing-to-squash",
                                           "zone": "b", "source": "zone/b", "commit": "newc0ffee",
@@ -64,9 +64,9 @@ def test_move_zones(mr_case, scenario):
     assert result["zone/a"].status == "moved"
     assert result["zone/b"].status == {"other-locked": "later", "folder-refused": "failed"}.get(scenario, "moved")
     if refused:
-        assert "mr after-publish refused" in result["zone/b"].error
+        assert "ccwuji after-publish refused" in result["zone/b"].error
     if resquashed:
         assert (result["zone/b"].squash, result["zone/b"].squash_commit) == (None, None)
-    mr_calls = [(argv, cwd) for argv, cwd in calls if argv[0] == layer.MR]
-    assert mr_calls == [([layer.MR, *args], repo),
-                        *([([layer.MR, *squash], repo)] if resquashed else [])]
+    ccwuji_calls = [(argv, cwd) for argv, cwd in calls if argv[0] == layer.CCWUJI]
+    assert ccwuji_calls == [([layer.CCWUJI, *args], repo),
+                        *([([layer.CCWUJI, *squash], repo)] if resquashed else [])]

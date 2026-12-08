@@ -9,8 +9,8 @@ def sparse_list(folder, *, config, run=None) -> tuple[str, ...]:
 
     --ignore-working-copy keeps jj from snapshotting or updating the folder: a snapshot rewrites @, can track new
     files, and with snapshot.auto-update-stale on can rewrite a stale folder. A failing jj raises JjError. Under
-    history "mr" the paths are read with `git sparse-checkout list` instead, and a failing git raises JjError."""
-    if host.history() == "mr":
+    history "ccwuji" the paths are read with `git sparse-checkout list` instead, and a failing git raises JjError."""
+    if host.history() == "ccwuji":
         listing = host._git(["sparse-checkout", "list"], folder, config, run).stdout
     else:
         listing = host._jj(["--ignore-working-copy", "sparse", "list"], folder, config, run).stdout

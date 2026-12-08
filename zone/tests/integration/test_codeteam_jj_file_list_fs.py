@@ -47,9 +47,9 @@ def test_file_list_real_revision_without_snapshot(tmp_path, isolated_config, fil
 
 
 @pytest.mark.skipif(not Path(GIT).is_file(), reason="git is not installed")
-def test_file_list_real_mr_revision(tmp_path, monkeypatch, isolated_config):
+def test_file_list_real_ccwuji_revision(tmp_path, monkeypatch, isolated_config):
     manifest = tmp_path / "team.toml"
-    manifest.write_text('[land]\nhistory = "mr"\n')
+    manifest.write_text('[land]\nhistory = "ccwuji"\n')
     monkeypatch.setenv("CODETEAM_MANIFEST", str(manifest))
     repo = tmp_path / "repo"
     repo.mkdir()

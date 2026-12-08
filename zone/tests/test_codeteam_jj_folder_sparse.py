@@ -4,25 +4,34 @@ from codeteam_jj_folder_sparse import jj_folder_sparse
 import pytest
 
 
-class NoConfigLookup(dict):
-    def get(self, key, default=None):
-        raise AssertionError("unexpected config lookup")
-
-    def __contains__(self, key):
-        raise AssertionError("unexpected config lookup")
-
-    def __getitem__(self, key):
-        raise AssertionError("unexpected config lookup")
-
-
-@pytest.mark.parametrize("jj_kind, config", [
-    pytest.param(None, NoConfigLookup(), id="no-jj-no-config-lookup"),
-    pytest.param("touch", NoConfigLookup(), id="jj-file-no-config-lookup"),
-    pytest.param("mkdir", {}, id="jj-folder-missing-config"),
+@pytest.mark.parametrize("history,code,expected", [
+    pytest.param("ccwuji", 0, ("src", "docs"), id="ccwuji-no-jj-no-config"),
+    pytest.param("ccwuji", 1, None, id="ccwuji-git-fails"),
+    pytest.param("jj", 0, None, id="jj-no-jj"),
 ])
-def test_returns_none_without_running(tmp_path, jj_kind, config):
-    if jj_kind:
-        getattr(tmp_path / ".jj", jj_kind)()
+def test_jj_folder_sparse(tmp_path, monkeypatch, history, code, expected):
+    manifest = tmp_path / "team.toml"
+    manifest.write_text(f'[land]\nhistory = "{history}"\n')
+    monkeypatch.setenv("CODETEAM_MANIFEST", str(manifest))
+    environ = {"CODETEAM_MANIFEST": str(manifest)}
+    calls = []
+
+    def run(argv, **kwargs):
+        calls.append(argv)
+        return subprocess.CompletedProcess(argv, code, "src/\n docs/ \n", "failed" if code else "")
+
+    assert jj_folder_sparse(tmp_path, environ, run=run) == expected
+    if history == "ccwuji":
+        assert len(calls) == 1
+        assert calls[0][0].split("/")[-1] == "git"
+        assert calls[0][1:] == ["sparse-checkout", "list"]
+    else:
+        assert calls == []
+
+
+def test_returns_none_without_running(tmp_path):
+    (tmp_path / ".jj").mkdir()
+    config = {}
     calls = []
 
     def run(argv, **kwargs):
