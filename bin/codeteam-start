@@ -1,0 +1,18 @@
+#!/bin/bash
+# codeteam-start <team>: start a team on this machine after codeteam-move (Bob, 2026-12-07). It unhalts the team,
+# switches its landing runners on (enables their launchd labels, then installs and loads them for this machine), and
+# starts its loop, which starts each session when mail comes for it.
+set -euo pipefail
+team=${1:?usage: codeteam-start <team>}
+M=~/devlop/team-$team/team/manifest/$team.toml
+[ -f "$M" ] || { echo "codeteam-start: no manifest $M" >&2; exit 2; }
+export PATH=~/.local/bin:/opt/homebrew/bin:$PATH
+LAND=~/devlop/team-codeteam-jj/design/codeteam-jj/bin/codeteam-land
+U=$(id -u)
+for kind in land validate recheck; do
+  for pre in bob codeteam; do launchctl enable "gui/$U/com.$pre.codeteam-$kind.$team" 2>/dev/null || true; done
+done
+codeteam2 unhalt "$M"
+"$LAND" "$M" service install
+codeteam2 up --loop-only "$M"
+echo "$team is started on this machine."
