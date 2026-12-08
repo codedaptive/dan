@@ -9,8 +9,8 @@ def covered_check_files(team: Team, zone: str, folder: Path, zones: list[str]) -
     levels unit and zone, asked in folder, the zone folder; covered_files, so "package", directory and glob covers come
     out as the tips' files, nested ones included). A tip's commit id is read from git (refs/heads/zone/<z>), as
     zone_folder_paths reads it, and a zone without that branch adds no files. [] with no other call for a team that
-    does not run ccjin (runs_ccjin) and under history "mr"; [] when the checks name no covers."""
-    if not host.runs_ccjin(team) or host.codeteam_jj.history() == "mr":
+    does not run ccjin (runs_ccjin) and under history "ccwuji"; [] when the checks name no covers."""
+    if not host.runs_ccjin(team) or host.codeteam_jj.history() == "ccwuji":
         return []
     covers = host.zone_check_covers(team, zone, folder, ["unit", "zone"])
     if not covers:

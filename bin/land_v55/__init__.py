@@ -32,12 +32,12 @@ FILES = (
     "receipts_file_set", "replay_receipts", "owned_glob_matches", "zit_passes", "missing_root_files", "zone_zit_steps", "zit_log_lines", "zit_slow_tests", "slow_squash_request",
     "remove_joined", "zone_boundary", "zone_own_files", "zone_origin",
     # G6 and G8 records, the approval's READY, the finding's receipt
-    "ccjin_proven", "integration_proven", "ready_to_builder", "finding_receipt",
+    "ccjin_proven", "integration_proven", "add_evidence", "ready_to_builder", "finding_receipt",
     # ccjin levels, G7 receipts, the held receipts and the set's G4 record
-    "ccjin_run_args", "own_checks_scope", "nested_zone_folders", "zone_test_files", "tree_files", "own_check_ids", "ccjin_has_checks", "ccjin_g7_steps", "commit_receipts", "commit_g7_receipts", "held_receipts_file", "held_receipts", "hold_receipts", "drop_taken_receipts", "record_set_g4",
+    "ccjin_run_args", "own_checks_scope", "nested_zone_folders", "zone_test_files", "zone_integration_tests", "tree_files", "own_check_ids", "ccjin_has_checks", "ccjin_g7_steps", "commit_receipts", "commit_g7_receipts", "held_receipts_file", "held_receipts", "hold_receipts", "drop_taken_receipts", "record_set_g4",
     # landing sets (§17)
     "zone_set", "set_published", "end_set", "set_member_keys", "restamp_set_member", "release_set_folders", "cmd_set", "set_join", "current_commits", "drop_partner_merges", "request_roots", "unmerge_fixes", "partner_folder_tip", "partner_bound",
-    "cmd_squash", "refuse_conflicted_squash", "with_doc_levels", "member_descriptions", "squash_paths", "folders_on_work", "rework_moving_folders", "lead_running", "partner_folders_home", "commit_trees", "cmd_squash_withdraw", "jj_withdraw", "waiting_landing", "save_withdrawal", "drop_squash_review",
+    "cmd_squash", "refuse_conflicted_squash", "with_doc_levels", "member_descriptions", "squash_paths", "folders_on_work", "rework_moving_folders", "lead_running", "partner_folders_home", "commit_trees", "cmd_fold", "fold_commits", "cmd_absorb", "cmd_squash_withdraw", "jj_withdraw", "waiting_landing", "save_withdrawal", "drop_squash_review",
     "approved_commit", "save_approval", "drop_approval", "mark_approval_published", "cmd_show", "cmd_fix_folder", "cmd_approve", "rerecord_approval", "commit_on_base", "cmd_send_back",
     "sent_back_commit", "sent_back_record", "sent_back_records", "sent_back_open", "cmd_sent_back_drop", "cmd_would_merge",
     # landing

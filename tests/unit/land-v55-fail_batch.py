@@ -93,5 +93,16 @@ def test_set_partner_keeps_its_approval(setup):
     cl.drop_approval.assert_called_once_with(team, "app", "cA")
 
 
+def test_unowned_failure_publishes_single_landing_as_it_stands(setup, monkeypatch):
+    # G7 failed on this tree, so publish_landing gets no g7_passed and records no ccjin-proven (SPEC v5.5 §11).
+    team, _, _ = setup
+    rec = {"base": "BASE", "change_id": "A", "commit": "cA", "zone": "app"}
+    monkeypatch.setattr(cl, "placed_failures", Mock(return_value=["lib/b.py:9 bad"]))
+    cl.failing_members.return_value = ({}, [])
+    cl.fail_landing(team, rec, Path("/integration"), ["lib/b.py:9 bad"], Path("/cfg"))
+    assert cl.publish_landing.call_args_list == [call(team, "A", rec, Path("/integration"), Path("/cfg"))]
+    cl.drop_approval.assert_not_called()
+
+
 if __name__ == "__main__":
     raise SystemExit(pytest.main([__file__, "-q"]))

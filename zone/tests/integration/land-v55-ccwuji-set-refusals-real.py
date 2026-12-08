@@ -1,4 +1,4 @@
-"""Landing-set refusals under Mortar history that run real git: would-merge refuses a set's member before any jj
+"""Landing-set refusals under Wuji history that run real git: would-merge refuses a set's member before any jj
 call."""
 import importlib.machinery
 import importlib.util
@@ -16,9 +16,9 @@ _loader = importlib.machinery.SourceFileLoader(
     "land_v55_unit_setup", str(Path(__file__).resolve().parents[3] / "tests" / "unit" / "land-v55-setup.py"))
 setup = importlib.util.module_from_spec(importlib.util.spec_from_loader(_loader.name, _loader))
 _loader.exec_module(setup)
-cl = setup.load_entry("cl_mr_sets")
+cl = setup.load_entry("cl_ccwuji_sets")
 pytestmark = pytest.mark.skipif(os.environ.get("CODETEAM_TEST_GROUP") != "integration", reason="integration only")
-WAIT = "landing sets wait for Mortar G6/G7"
+WAIT = "landing sets wait for Wuji G6/G7"
 MEMBERS = [{"zone": "A", "wo": "wo1"}, {"zone": "B", "wo": "wo2"}]
 
 
@@ -33,7 +33,7 @@ def team(tmp_path, monkeypatch):
     team.zones = {"A": ["a"], "B": ["b"]}
     team.m = {}
     team.c = lambda key, default: default
-    monkeypatch.setattr(cl.codeteam_jj, "history", Mock(return_value="mr"))
+    monkeypatch.setattr(cl.codeteam_jj, "history", Mock(return_value="ccwuji"))
     return team
 
 
@@ -44,7 +44,7 @@ def test_cmd_would_merge(team, monkeypatch, capsys):
     run = subprocess.run
 
     def external_command(argv, **kwargs):
-        if argv[0] == cl.codeteam_jj.MR:
+        if argv[0] == cl.codeteam_jj.CCWUJI:
             return SimpleNamespace(stdout='{"ok": true}', stderr="", returncode=0)
         return run(argv, **kwargs)
 

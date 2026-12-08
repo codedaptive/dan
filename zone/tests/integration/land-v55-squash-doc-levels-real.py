@@ -2,6 +2,7 @@
 import importlib
 import importlib.util
 import os
+import shutil
 import subprocess
 from pathlib import Path
 from types import SimpleNamespace
@@ -22,17 +23,20 @@ _SPEC.loader.exec_module(_real)
 sandbox = _real.sandbox
 
 
-@pytest.mark.parametrize("dropped", [pytest.param(False, id="mr-first-squash"),
-                                      pytest.param(True, id="mr-first-squash-dropped")])
-def test_squash_carries_mr_member_level(tmp_path, monkeypatch, dropped):
-    cl = setup.land_module(monkeypatch, tmp_path, "land_squash_mr_real")
+@pytest.mark.parametrize("dropped", [pytest.param(False, id="ccwuji-first-squash"),
+                                      pytest.param(True, id="ccwuji-first-squash-dropped")])
+def test_squash_carries_ccwuji_member_level(ccwuji_sandbox, tmp_path, monkeypatch, dropped):
+    # ccwuji_sandbox (shared's) points codeteam_jj.CCWUJI at the release candidate; this test runs the ccwuji on PATH
+    # (the installed release) and sets its own team below.
+    cl = setup.land_module(monkeypatch, tmp_path, "land_squash_ccwuji_real")
+    monkeypatch.setattr(cl.codeteam_jj, "CCWUJI", shutil.which("ccwuji"))
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "xdg-config"))
     monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path / "xdg-state"))
     repo = tmp_path / "repo"
     repo.mkdir()
     manifest = tmp_path / "team.toml"
     manifest.write_text(f'repo = "{repo}"\nworktree_root = "{tmp_path / "team"}"\n'
-                        '[land]\nv55 = true\nhistory = "mr"\n'
+                        '[land]\nv55 = true\nhistory = "ccwuji"\n'
                         '[[lanes]]\nname = "a"\npath = "a"\n')
     monkeypatch.setenv("CODETEAM_MANIFEST", str(manifest))
     subprocess.run(["git", "init", "--bare", str(tmp_path / "origin.git")], check=True, capture_output=True)
@@ -64,7 +68,7 @@ def test_squash_carries_mr_member_level(tmp_path, monkeypatch, dropped):
 
     cl.cmd_squash(team, SimpleNamespace(zone="a", message="m"))
 
-    message = setup.git(repo, "for-each-ref", "--format=%(contents)", "refs/mortar/squash/a").stdout
+    message = setup.git(repo, "for-each-ref", "--format=%(contents)", "refs/wuji/squash/a").stdout
     if dropped:
         assert "Doc-Level: docs/A.md major" not in message.splitlines()
     else:

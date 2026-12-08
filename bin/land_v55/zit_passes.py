@@ -11,7 +11,8 @@ _MAKEFILES = ("GNUmakefile", "makefile", "Makefile")
 def zit_passes(team: Team, folder: Path, zone: str) -> bool:
     """The zone's integration steps, run in folder through the build queue as class post: a named zone's zone_zit_steps;
     for one the manifest does not name (orc, SPEC v5.5 §2), the tests in roots no named zone owns (_unowned_roots). No
-    step: G4 selected nothing (_selected_nothing). Each lack (_could_not_start) prints `could not start` and fails."""
+    step: G4 selected nothing (_selected_nothing), which fails only a zone holding an integration test file. Each lack
+    (_could_not_start) prints `could not start` and fails."""
     if zone in team.zones:
         steps = host.zone_zit_steps(team, folder, zone)
     else:
@@ -25,10 +26,10 @@ def zit_passes(team: Team, folder: Path, zone: str) -> bool:
 
 
 def _run_and_report(team: Team, folder: Path, zone: str, steps: list) -> bool:
-    """Run steps (a SKIPPED one fails for a zone holding a test file: no_check_judge), print run_steps' lines, hand its
-    results to zit_slow_tests (a flag, never a hold), print each test record the run wrote (_print_records), then a
-    `could not start: no test target` line for each failed record whose make had no test-one. Passed steps whose records
-    all say NO TESTS selected nothing (_selected_nothing); else whether all passed and no record lacked test-one."""
+    """Run steps (a SKIPPED one fails for a zone holding an integration test file: no_check_judge), print run_steps'
+    lines, hand its results to zit_slow_tests (a flag, never a hold), print each test record the run wrote
+    (_print_records), then a `could not start: no test target` line for each failed record whose make had no test-one.
+    Passed steps whose records all say NO TESTS selected nothing (_selected_nothing); else whether all passed and no record lacked test-one."""
     start = host.time.time()
     step_results = []
     judge = host.no_check_judge(team, lambda name: zone, lambda: host.tree_files(team, folder), step_results.append)
@@ -45,9 +46,10 @@ def _run_and_report(team: Team, folder: Path, zone: str, steps: list) -> bool:
 
 
 def _selected_nothing(team: Team, folder: Path, zone: str) -> bool:
-    """G4 selected nothing (SPEC v5.5 §6 step 2; SPEC-tatertot-stage5 §2 G4): a zone holding a test file
-    (zone_test_files) fails, naming the first; one with none prints `no zone integration tests` and passes."""
-    tests = host.zone_test_files(team, zone, host.tree_files(team, folder))
+    """G4 selected nothing (SPEC v5.5 §6 step 2; SPEC-tatertot-stage5 §2 G4): a zone holding an integration test
+    file (zone_integration_tests) fails, naming the first; one with none prints `no zone integration tests` and
+    passes."""
+    tests = host.zone_integration_tests(team, zone, host.tree_files(team, folder))
     print(f"zit {zone}: FAIL: holds test file {tests[0]} and selects no zone check; the zone needs a zone check "
           "for its tests" if tests else f"zit {zone}: no zone integration tests")
     return not tests

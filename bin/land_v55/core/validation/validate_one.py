@@ -1,9 +1,9 @@
 # validate_one: runs in bin/codeteam-land's namespace, loaded by land_v55/core.
 def validate_one(team: Team, a: dict, C: str) -> dict:
     """Validate C on tier a and record the row. Only a check that ran and failed is a finding (SPEC v5.5 §10 step
-    4): a run that ended "broken", or, when ccjin did not judge it, "fail" or "hung" with no failing test named other
-    than "suite", is run once more, whole, and the rerun's row is the one handled (_validate_one_row). When the rerun
-    ends that way too, the row is "broken" with its detail, written, and reported to creator in one NOTE; it is never
+    4): a run that ended "broken" is run once more, whole, and the rerun's row is the one handled (_validate_one_row);
+    a "fail" or "hung" run is handled as it is. When the rerun ends "broken" too, the row is "broken" with its
+    detail, written, and reported to creator in one NOTE; it is never
     sorted, filed or bisected, and never counts as passed. A failed run's tests are sorted first (sort_failures; SPEC v5.5 Stage 7 step 5,
     creator #7311): load failures are recorded as "load", never filed, and a run whose every failure is one counts as
     passed; only the other tests go to the findings, and an open finding of a load-failed test is left as it is. The
@@ -32,16 +32,14 @@ def validate_one(team: Team, a: dict, C: str) -> dict:
 
 
 def _validate_one_row(team: Team, a: dict, C: str) -> dict:
-    """C's validation row, unwritten: the run, and a rerun when the first found no check that ran and failed. A ccjin
+    """C's validation row, unwritten: the run, and a rerun when the first ended "broken". A ccjin
     team (runs_ccjin) validates through ccjin_validate; on a local tier its ccjin runs, which the row carries under
     "ccjin" (SPEC-tatertot-stage5 §2 G9), and on a remote tier the tier's own suite, with no "ccjin" key."""
     def run() -> tuple[dict, list[dict], bool]:
         res = (ccjin_validate(team, a, C) if runs_ccjin(team)
                else check_at(team, a, C, "validation", disk_check if not a.get("local") else None))
         tests = validation_test_rows(team, a, C, res)
-        # A run ccjin judged ("ccjin" in res) failed only when a check exited 1: a finding even when it names no test.
-        broken = res["result"] == "broken" or ("ccjin" not in res and res["result"] in ("fail", "hung")
-                                               and not failing_names(tests) - {"suite"})
+        broken = res["result"] == "broken"
         return res, tests, broken
 
     res, tests, broken = run()
@@ -55,7 +53,7 @@ def _validate_one_row(team: Team, a: dict, C: str) -> dict:
     row = {"time": res["time"], "commit": C, "result": res["result"], "seconds": res.get("seconds"), "tests": tests}
     row.update({key: res[key] for key in ("detail", "disk", "slow_report_error", "ccjin") if key in res})
     if broken:
-        detail = res.get("detail", f"the run ended {res['result']} naming no failing test")
+        detail = res.get("detail", "the run ended broken")
         row |= {"result": "broken", "detail": detail}
     if not team.lab:
         row["v54"] = True

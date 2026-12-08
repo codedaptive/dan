@@ -8,9 +8,9 @@ def zit_cover_paths(team: Team, zone: str, folder: Path, zones: list[str]) -> li
     in zones, unioned, those its zone checks' covers cover (zone_check_covers at level zone, asked in folder;
     covered_files, so directory and glob covers come out as the tip's files). A tip's commit id is read from git
     (refs/heads/zone/<z>), as zone_folder_paths reads it, and a zone without that branch adds no files. [] with no
-    other call for a team that does not run ccjin (runs_ccjin) and under history "mr", whose folders are not jj
+    other call for a team that does not run ccjin (runs_ccjin) and under history "ccwuji", whose folders are not jj
     workspaces."""
-    if not host.runs_ccjin(team) or host.codeteam_jj.history() == "mr":
+    if not host.runs_ccjin(team) or host.codeteam_jj.history() == "ccwuji":
         return []
     covers = host.zone_check_covers(team, zone, folder, ["zone"])
     if not covers:

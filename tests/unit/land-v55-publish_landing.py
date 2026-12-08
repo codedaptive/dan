@@ -3,6 +3,7 @@ import importlib
 import json
 import subprocess
 import sys
+from contextlib import nullcontext
 from types import SimpleNamespace
 from unittest.mock import Mock, call
 
@@ -19,7 +20,8 @@ def unit(tmp_path, monkeypatch):
         pass
     class JjError(Exception):
         pass
-    jj = SimpleNamespace(publish=Mock(return_value="target"), PublishRefused=PublishRefused, JjError=JjError)
+    jj = SimpleNamespace(publish=Mock(return_value="target"), PublishRefused=PublishRefused, JjError=JjError,
+                         history=Mock(return_value="jj"))
     monkeypatch.setattr(cl, "codeteam_jj", jj)
     monkeypatch.setattr(cl, "recorded_positions", Mock(return_value={"refs/heads/main": "base"}))
     monkeypatch.setattr(cl, "record_positions", Mock())
@@ -186,6 +188,53 @@ def test_malformed_map_or_log_is_one_line_and_publish_continues(unit, retry_setu
     cl.close_fixes.assert_called_once_with(unit.team, "change")
     cl.move_zones_onto.assert_called_once()
     cl.ask_review.assert_called_once()
+
+
+@pytest.mark.parametrize("history,runs_ccjin,outcome,g7_passed", [
+    ("ccwuji", True, None, True), ("ccwuji", True, "refused", True), ("ccwuji", True, "busy", True),
+    ("ccwuji", False, None, False), ("jj", False, None, False), ("ccwuji", True, None, False),
+], ids=["ccwuji", "ccwuji-refused", "ccwuji-busy", "ccwuji-no-ccjin", "jj", "ccwuji-no-g7-pass"])
+def test_publish_landing_evidence(unit, monkeypatch, history, runs_ccjin, outcome, g7_passed):
+    team = unit.team
+    team.repo = team.dir / "repo"
+    cfg, folder = team.dir / "config", team.dir / "integration"
+    events = Mock()
+    events.publish.return_value = "target"
+    if outcome:
+        error = cl.codeteam_jj.JjError(f"evidence {outcome}")
+        error.answer = {"verb": "evidence", "ok": False, "outcome": outcome, "exit": 3 if outcome == "refused" else 4}
+        events.evidence.side_effect = error
+    monkeypatch.setattr(cl, "runs_ccjin", Mock(return_value=runs_ccjin))
+    monkeypatch.setattr(cl.codeteam_jj, "history", Mock(return_value=history), raising=False)
+    monkeypatch.setattr(cl.codeteam_jj, "codeteam_ccwuji", events.evidence, raising=False)
+    monkeypatch.setattr(cl.codeteam_jj, "publish", events.publish)
+    monkeypatch.setattr(cl, "out", Mock(return_value="RECEIPTS-TIP"))
+    monkeypatch.setattr(cl, "integration_proven", Mock())
+    monkeypatch.setattr(cl, "unapproved_members", Mock(return_value=[]))
+    monkeypatch.setattr(cl, "approvals_lock", lambda team: nullcontext())
+
+    kwargs = {"g7_passed": True} if g7_passed else {}
+    if outcome == "refused":
+        with pytest.raises(SystemExit) as exc:
+            cl.publish_landing(team, "change", unit.rec, folder, cfg, **kwargs)
+        assert exc.value.code == 3
+    elif outcome == "busy":
+        with pytest.raises(cl.codeteam_jj.JjError):
+            cl.publish_landing(team, "change", unit.rec, folder, cfg, **kwargs)
+    else:
+        cl.publish_landing(team, "change", unit.rec, folder, cfg, **kwargs)
+
+    expected = []
+    if history == "ccwuji" and runs_ccjin and g7_passed:
+        expected.append(call.evidence(["evidence", "add", "ccjin-proven", "RECEIPTS-TIP"], team.repo, config=cfg))
+        cl.out.assert_any_call(team.repo, "rev-parse", "refs/heads/integration")
+    elif history == "ccwuji":
+        assert call(team.repo, "rev-parse", "refs/heads/integration") not in cl.out.call_args_list
+    if outcome:
+        events.publish.assert_not_called()
+    else:
+        expected.append(call.publish(folder, "main", "integration", "base", config=cfg))
+    assert events.mock_calls == expected
 
 
 if __name__ == "__main__":

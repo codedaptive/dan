@@ -14,11 +14,11 @@ def move_zones_onto(team: Team, base: str, zones: list[str], cfg: Path, publishe
     under the same rule, until the landing lets it go. Every call passes move_zones a try_lock (hold_checked): after a
     zone's ZIT lock it takes the zone's landing-hold lock and reads the landing record again, and puts the zone off
     when a running landing now holds its squash; such a zone is kept and printed as a held one is. The hold lock is
-    released when the library's block for that zone ends (under history "mr", every lock is held until move_zones
+    released when the library's block for that zone ends (under history "ccwuji", every lock is held until move_zones
     returns, so across the later zones' ZIT try-locks and hold locks); the folder widen, report_moved_zone and the
     messages come after move_zones returns. Zones the library puts off (a held ZIT lock; under jj, a
-    request folder on the work that is not a closed workspace: under mr closed is ignored and after-publish never puts
-    a zone off for a request folder),
+    request folder on the work that is not a closed workspace: under ccwuji closed is ignored and after-publish never
+    puts a zone off for a request folder),
     zones whose move the library refused for conflicts (kept as "conflicted", the zone left in place), and zones
     whose move failed (kept as "failed: <error>"; for a divergent squash the error is always land's own, from
     divergent_move_error, naming its copies and, when its reads succeed, whether the zone has moved onto base) stay
@@ -36,7 +36,7 @@ def move_zones_onto(team: Team, base: str, zones: list[str], cfg: Path, publishe
     snapshot taken before the moves. The record is read through moves_record, so one that is missing or not a JSON
     object counts as empty and is replaced, or removed when nothing is kept. Each zone's squash out and its approval
     (by zone, or an old-form approval at the squash's commit before the move) are read before the moves. A moved
-    zone's folder is widened, best effort, to its zone's paths at the new base (under history "mr", on team.repo's
+    zone's folder is widened, best effort, to its zone's paths at the new base (under history "ccwuji", on team.repo's
     disk; widen_zone_folder), so a file a dep
     or root_files entry gained there is in the folder. Before the first move the record is saved with every zone in a
     call as "failed-after-publish", with PUBLISHED_MARK when it is `published` or marked (_save_pending), so a command
@@ -110,10 +110,10 @@ def _kept_value(team: Team, key: str, move: codeteam_jj.ZoneMove, before: object
     """The record value for key's move, mark (PUBLISHED_MARK or "") before it, or None when the zone leaves the
     record. A zone not moved (a held ZIT lock; with `held`, a running landing holding its squash; a request folder
     on its work; or a refused move with conflicts to resolve) is kept, and printed only when `before` (the previous
-    record's value) is not that value; a refused move then also goes to report_moved_zone. A failure is printed and
-    sent to the orchestrator as a NOTE under the same rule, and touches no approval; its error is
-    divergent_move_error's (always land's own) when the zone has a squash out whose change current_commit finds
-    divergent, else the library's. A moved zone leaves the record, is printed (with its conflicts noted) and goes to
+    record's value) is not that value; a refused move goes to report_moved_zone at every pass, which sends its REQUEST
+    once per set of conflicted commits. A failure is printed and sent to the orchestrator as a NOTE under the same
+    rule, and touches no approval; its error is divergent_move_error's (always land's own) when the zone has a
+    squash out whose change current_commit finds divergent, else the library's. A moved zone leaves the record, is printed (with its conflicts noted) and goes to
     report_moved_zone. report_moved_zone gets `report` (base, its squash out, its approved commit, the jj config)."""
     if move.status == "moved":
         print(f"{key}: moved, with conflicts" if move.conflicts or move.squash == "conflicted" else f"{key}: moved")
@@ -130,8 +130,10 @@ def _kept_value(team: Team, key: str, move: codeteam_jj.ZoneMove, before: object
     value = mark + move.status
     if before != value:
         print(f"{key}: not moved: {_NOT_MOVED['held' if held else move.status]}")
-        if move.status == "conflicted":
-            host.report_moved_zone(team, key, move, *report)
+    if move.status == "conflicted":
+        # Every refused pass goes to report_moved_zone, which tells the coordinator once per set of conflicted
+        # commits: a zone that stays conflicted with a new set keeps the same value here.
+        host.report_moved_zone(team, key, move, *report)
     return value
 
 

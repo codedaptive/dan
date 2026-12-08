@@ -92,9 +92,9 @@ def test_refuses_before_squash(unit, monkeypatch, capsys, case):
         assert "app/old.txt" in err
         assert err.index("oldcommit") < err.index("tipcommit")
     if older:
-        assert "jj squash --from 'oldcommit::tipcommit-' --into tipcommit" in err
-    else:
-        assert "jj squash --from" not in err
+        assert "fold oldcommit::tipcommit- into it with codeteam-land " in err
+        assert err.rstrip().endswith(" fold app")
+    assert "jj squash" not in err
 
 
 if __name__ == "__main__":

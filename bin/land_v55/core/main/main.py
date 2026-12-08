@@ -75,6 +75,9 @@ def main(argv):
                    help="names the first squash (default: squash zone/<zone>); on a rework, replaces the squash's "
                         "description (omitted: kept)")
     p = sp.add_parser("squash-withdraw"); p.add_argument("zone"); p.add_argument("--reason", required=True)
+    p = sp.add_parser("fold"); p.add_argument("zone")
+    p.add_argument("--wo", default=None, help="fold the request's own commits in its folder instead of the zone's")
+    p = sp.add_parser("absorb"); p.add_argument("wo")
     p = sp.add_parser("show"); p.add_argument("change"); p.add_argument("--since-approval", action="store_true")
     p = sp.add_parser("fix-folder"); p.add_argument("change")
     p = sp.add_parser("approve"); p.add_argument("change"); p.add_argument("commit", nargs="?")
@@ -134,7 +137,7 @@ def main(argv):
          "first-time": cmd_first_time, "layers": cmd_layers,
          "land-cancel": cmd_land_cancel, "wo-retire": cmd_wo_retire, "wo-hold": cmd_wo_hold, "folder-remove": cmd_folder_remove,
          "folder-widen": cmd_folder_widen, "jj-config": cmd_jj_config,
-         "set": cmd_set, "join": cmd_join, "zit": cmd_zit, "squash": cmd_squash, "squash-withdraw": cmd_squash_withdraw, "show": cmd_show, "approve": cmd_approve,
+         "set": cmd_set, "join": cmd_join, "zit": cmd_zit, "squash": cmd_squash, "squash-withdraw": cmd_squash_withdraw, "fold": cmd_fold, "absorb": cmd_absorb, "show": cmd_show, "approve": cmd_approve,
          "fix-folder": cmd_fix_folder,
          "send-back": cmd_send_back,
          "sent-back-drop": cmd_sent_back_drop,

@@ -8,11 +8,11 @@ cl = importlib.import_module("land-v55-setup").load_entry("cl_current_commits_un
 
 
 @pytest.mark.parametrize("history, commits, exact, expected", [
-    ("mr", ["old", "other"], False, ["old", "other"]),
+    ("ccwuji", ["old", "other"], False, ["old", "other"]),
     ("jj", ["old"], False, ["new"]),
     ("jj", ["old"], True, None),
     ("jj", ["other", "old", "last"], False, ["other-now", "new", "last-now"]),
-], ids=["mr", "non-exact", "exact", "order"])
+], ids=["ccwuji", "non-exact", "exact", "order"])
 def test_current_commits(tmp_path, monkeypatch, history, commits, exact, expected):
     monkeypatch.setattr(cl.codeteam_jj, "history", Mock(return_value=history))
     versions = {"old": ("change-a", "new"), "other": ("change-b", "other-now"),
@@ -26,4 +26,4 @@ def test_current_commits(tmp_path, monkeypatch, history, commits, exact, expecte
         assert all(value in str(error.value) for value in ("change-a", "old", "new"))
     else:
         assert cl.current_commits(tmp_path, commits, cfg, exact=exact) == expected
-    assert lookup.call_count == (0 if history == "mr" else len(commits))
+    assert lookup.call_count == (0 if history == "ccwuji" else len(commits))

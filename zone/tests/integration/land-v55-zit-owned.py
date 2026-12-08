@@ -70,11 +70,10 @@ def test_zit_passes_owned_files(tmp_path, monkeypatch, capsys, zone, owns, files
 
     result = cl.zit_passes(team, repo, zone)
     assert {path.name for path in (repo / "ran").iterdir()} == expected
-    assert result is bool(expected)
+    # A zone whose owned tests are unit tests only selects nothing and passes: G4 counts integration test files.
+    assert result is True
     if not expected:
-        output = capsys.readouterr().out
-        assert zone in output
-        assert "tests/unit/test_x.py" in output
+        assert f"zit {zone}: no zone integration tests" in capsys.readouterr().out
         assert not list(repo.glob(".test-record-*.json"))
 
 
@@ -82,7 +81,7 @@ def test_zit_passes_owned_files(tmp_path, monkeypatch, capsys, zone, owns, files
 @pytest.mark.skipif(not Path("/opt/homebrew/bin/jj").is_file(), reason="jj is not installed")
 @pytest.mark.parametrize("files,expected", [
     ([], True),
-    (["app/tests/test_z.py", "app/tests/test_a.py"], False),
+    (["app/tests/integration/test_z.py", "app/tests/integration/test_a.py"], False),
 ], ids=["no-tests", "holds-tests"])
 def test_zit_passes_no_tests_records(tmp_path, capsys, files, expected):
     record = json.dumps({"key": "empty suite", "result": "NO TESTS"})
@@ -100,7 +99,7 @@ def test_zit_passes_no_tests_records(tmp_path, capsys, files, expected):
         assert result is expected
         assert "app" in output
         if files:
-            assert "app/tests/test_a.py" in output
+            assert "app/tests/integration/test_a.py" in output
 
 
 @pytest.mark.skipif(os.environ.get("CODETEAM_TEST_GROUP", "unit") != "integration", reason="zone integration only")

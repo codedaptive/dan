@@ -1,4 +1,4 @@
-"""Landing-set behaviour under Mortar history."""
+"""Landing-set behaviour under Wuji history."""
 import importlib
 import json
 from types import SimpleNamespace
@@ -7,8 +7,8 @@ from unittest.mock import Mock
 import pytest
 
 setup = importlib.import_module("land-v55-setup")
-cl = setup.load_entry("cl_mr_sets")
-WAIT = "landing sets wait for Mortar G6/G7"
+cl = setup.load_entry("cl_ccwuji_sets")
+WAIT = "landing sets wait for Wuji G6/G7"
 MEMBERS = [{"zone": "A", "wo": "wo1"}, {"zone": "B", "wo": "wo2"}]
 
 
@@ -23,7 +23,8 @@ def team(tmp_path, monkeypatch):
     team.zones = {"A": ["a"], "B": ["b"]}
     team.m = {}
     team.c = lambda key, default: default
-    monkeypatch.setattr(cl.codeteam_jj, "history", Mock(return_value="mr"))
+    monkeypatch.setattr(cl.codeteam_jj, "history", Mock(return_value="ccwuji"))
+    monkeypatch.setattr(cl.codeteam_jj, "STATE_FOLDER", {"jj": ".jj", "ccwuji": ".git"})
     return team
 
 

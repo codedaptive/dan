@@ -14,11 +14,17 @@ pytestmark = setup.pytestmark
 
 
 @pytest.mark.parametrize("zone,files,owns,exit_code,verdict,first", [
-    ("app", ["app/tests/test_z.py", "app/tests/test_a.py"], [], 3, "FAIL", "app/tests/test_a.py"),
+    ("app", ["app/tests/integration/test_z.py", "app/tests/integration/test_a.py"], [],
+     3, "FAIL", "app/tests/integration/test_a.py"),
+    ("app", ["app/Tests/Integration/x_test.py"], [], 3, "FAIL", "app/Tests/Integration/x_test.py"),
+    ("app", ["app/tests/test_a.py", "app/tests/unit/test_b.py"], [], 0, "PASS", None),
+    ("app", ["app/tests/validation/test_v.py"], [], 0, "PASS", None),
     ("app", [], [], 0, "PASS", None),
-    ("orc", ["other/tests/test_orc.py"], ["other/tests"], 3, "FAIL", "other/tests/test_orc.py"),
+    ("orc", ["other/tests/integration/test_orc.py"], ["other/tests"],
+     3, "FAIL", "other/tests/integration/test_orc.py"),
     ("orc", ["other/source.py"], ["other/source.py"], 0, "PASS", None),
-], ids=["holds-tests", "no-tests", "orc-holds-tests", "orc-no-tests"])
+], ids=["holds-tests", "mixed-case-integration", "unit-only", "validation-only", "no-tests",
+        "orc-holds-tests", "orc-no-tests"])
 def test_zit_no_zone_check(sandbox, zone, files, owns, exit_code, verdict, first):
     box = sandbox
     marker = box.root / "ccjin-ran"
@@ -39,7 +45,7 @@ def test_zit_no_zone_check(sandbox, zone, files, owns, exit_code, verdict, first
     for name in files:
         path = box.repo / name
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text("def test_example(): pass\n" if first else "value = 1\n")
+        path.write_text("value = 1\n" if name == "other/source.py" else "def test_example(): pass\n")
     box.git("add", "jin.toml", "app", "other")
     box.git("commit", "-qm", "zone inputs")
     box.manifest.write_text(
@@ -53,8 +59,12 @@ def test_zit_no_zone_check(sandbox, zone, files, owns, exit_code, verdict, first
     assert result.returncode == exit_code, result.stdout + result.stderr
     assert f"zit {zone}: {verdict}" in result.stdout
     if first:
-        assert first in result.stdout
+        assert (f"zit {zone}: FAIL: holds test file {first} and selects no zone check; "
+                "the zone needs a zone check for its tests") in result.stdout
     else:
-        assert "no zone tests" in result.stdout
+        assert f"zit {zone}: no zone integration tests" in result.stdout
+    rows = [json.loads(line) for line in (box.land_dir / "landed.log").read_text().splitlines()]
+    row = next(row for row in rows if row.get("zit") == f"zone/{zone}")
+    assert row["ccjin"] == (8 if first else None)
     assert not marker.exists()
     assert not calls.exists() or {"run", "status"}.isdisjoint(calls.read_text().splitlines())

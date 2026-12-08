@@ -15,15 +15,15 @@ def zone_folder_paths(team: Team, zone: str, own: list[str] | None = None, at: s
     of `at`, a jj revision evaluated in team.repo (None: git branch zone/<zone>), resolved once to a commit id, which
     both the file list and the test sources are read at, so a file the zone's commit has and the main checkout lacks
     is found; a glob gives its matches among those files and their parent folders, sorted, and a conftest.py counts
-    when that tree has it. Under history "mr" both come from team.repo's disk instead and no test loads are added: mr
-    folders are not jj workspaces."""
+    when that tree has it. Under history "ccwuji" both come from team.repo's disk instead and no test loads are added:
+    ccwuji folders are not jj workspaces."""
     if zone == "orc" and (not own or "." in own):
         return ["."]
     patterns = [*(own or team.zones[zone]), *_owned_tests(team, zone, own),
                 *(p for dep in host.lane_deps(team, zone) for p in team.zones.get(dep, [])), *team.c("root_files", [])]
     if zone != "orc" and own:
         patterns += host.lane_jin_toml(host.lane_rec(team, zone).get("path"), host.runs_ccjin(team))
-    commit = None if host.codeteam_jj.history() == "mr" else _commit_at(team, zone, at)
+    commit = None if host.codeteam_jj.history() == "ccwuji" else _commit_at(team, zone, at)
     files = None if commit is None else host.codeteam_jj._jj(["--ignore-working-copy", "file", "list", "-r", commit],
                                                              team.repo, host.jj_config(team), None).stdout.splitlines()
     tree = None if files is None else _Tree(files)
@@ -74,7 +74,7 @@ class _Tree:
 
 def _glob(team: Team, pattern: str, tree: _Tree | None) -> list[str]:
     """The pattern's matches, sorted, as glob.glob gives them on disk: among the listed files and their parent
-    folders, or on team.repo's disk when tree is None (history "mr")."""
+    folders, or on team.repo's disk when tree is None (history "ccwuji")."""
     if tree is None:
         return sorted(host.glob.glob(pattern, root_dir=team.repo))
     return sorted(host.owned_glob_matches([pattern], tree.by_depth.get(pattern.count("/"), [])))

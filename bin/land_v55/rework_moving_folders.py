@@ -28,13 +28,13 @@ def rework_moving_folders(team: Team, zone: str, folder: Path, origin: str, key:
     (_put_all_back). The squash is named by change_id(change), which a divergent squash out does not make a jj
     error, so rework's own Divergent refusal is the answer there. A workspace on the squash that is no request
     folder of this zone is left for rework's own refusal (exit 3, its wait line: run squash again once it has joined
-    and zit has passed). Under history "mr" rework alone runs and nothing moves."""
+    and zit has passed). Under history "ccwuji" rework alone runs and nothing moves."""
     jj = host.codeteam_jj
 
     def rework():
         return jj.rework(team.repo, folder, origin, key, config=cfg, lock=lambda path: host.nullcontext(), **relabel)
 
-    if jj.history() == "mr":
+    if jj.history() == "ccwuji":
         return rework(), (), ()
     names = set(jj._log(folder, f"change_id({change}):: & working_copies() ~ @", jj._FOLDER_NAMES, cfg, None).split())
     records = names and [rec for _, rec in host.open_records(team)

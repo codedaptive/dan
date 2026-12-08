@@ -8,7 +8,7 @@ def hold_checked(team: Team, keys: list, stopped: set):
     without waiting, as the library's own does, and yields False when that is held. Else, inside it, it takes the
     zone's landing-hold lock and reads the landing record again (held_zones): a zone whose squash a running landing
     holds goes into stopped and yields False, any other yields True. The hold lock is held until the library's block for
-    that zone ends (under history "mr", until move_zones returns)."""
+    that zone ends (under history "ccwuji", until move_zones returns)."""
     @host.contextmanager
     def try_lock(path: Path) -> Iterator[bool]:
         jj = host.codeteam_jj

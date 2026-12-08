@@ -271,11 +271,25 @@ def test_zit_pass_keeps_dirty_joined_request(seat, capsys, monkeypatch):
     check_calls(seat)
 
 
-def test_zit_without_steps_passes(seat, capsys, monkeypatch):
+@pytest.mark.parametrize("files,first", [
+    ([], None),
+    (["app/tests/test_a.py", "app/tests/unit/test_b.py"], None),
+    (["app/tests/validation/test_v.py"], None),
+    (["app/tests/integration/test_z.py", "app/tests/integration/test_a.py"], "app/tests/integration/test_a.py"),
+], ids=["none", "unit-only", "validation-only", "integration"])
+def test_zit_without_steps_passes(seat, capsys, files, first):
     zone_folder(seat)
-    monkeypatch.setattr(cl, "zone_tests", lambda *args, **kwargs: [])
-    assert invoke(cl.cmd_zit, seat.team, {"zone": "app"}) == 0
-    assert capsys.readouterr() == ("zit app: no zone integration tests\nzit app: PASS\n", "")
+    seat.answers[("--ignore-working-copy", "file", "list", "-r", "@")] = ("\n".join(files), "")
+    code = invoke(cl.cmd_zit, seat.team, {"zone": "app"})
+    output = capsys.readouterr()
+    if first:
+        assert code != 0
+        assert (f"zit app: FAIL: holds test file {first} and selects no zone check; "
+                "the zone needs a zone check for its tests") in output.out
+        assert "zit app: PASS" not in output.out
+    else:
+        assert code == 0
+        assert output == ("zit app: no zone integration tests\nzit app: PASS\n", "")
     check_calls(seat)
 
 

@@ -18,11 +18,11 @@ def cmd_set(team, a):
     committed work is rebased off the partner commits onto its zone side, a partner merge in the folder goes onto the
     request's own side, its edits with it, and the record loses the set keys; a folder whose work is already
     conflicted, which is then not moved, or whose committed work or edits conflict off the partner merge, is left
-    stamped with the set's name, named on stdout). Under Mortar history naming
+    stamped with the set's name, named on stdout). Under ccwuji history naming
     exits 2, and --end exits 2 while a member zone has a live request record (_live_records), since landing sets wait
-    for Mortar G6/G7; SETS_FILE is then untouched."""
+    for Wuji G6/G7; SETS_FILE is then untouched."""
     host.require_v55("set", team)
-    mr = host.codeteam_jj.history() == "mr"
+    ccwuji = host.codeteam_jj.history() == "ccwuji"
     path = team.dir / host.SETS_FILE
     sets = host.json.loads(path.read_text()) if path.exists() else {}
     if a.end:
@@ -30,13 +30,13 @@ def cmd_set(team, a):
             host.die(f"set {a.name} --end takes no members", host.CONFLICT)
         if a.name not in sets:
             host.die(f"set {a.name}: no such set", host.CONFLICT)
-        if mr and _live_records(team, _zones(sets[a.name]["members"])):
-            host.die(f"set {a.name}: its zones have live requests; landing sets wait for Mortar G6/G7", host.CONFLICT)
+        if ccwuji and _live_records(team, _zones(sets[a.name]["members"])):
+            host.die(f"set {a.name}: its zones have live requests; landing sets wait for Wuji G6/G7", host.CONFLICT)
         host.release_set_folders(team, a.name, _live_records(team, _zones(sets[a.name]["members"]), held=True))
         host.end_set(team, a.name)
         return
-    if mr:
-        host.die(f"set {a.name}: landing sets wait for Mortar G6/G7", host.CONFLICT)
+    if ccwuji:
+        host.die(f"set {a.name}: landing sets wait for Wuji G6/G7", host.CONFLICT)
     members = [_member(arg) for arg in a.members]
     _check_zones(team, a.name, [member["zone"] for member in members], sets)
     departed = _zones(sets[a.name]["members"]) - _zones(members) if a.name in sets else set()

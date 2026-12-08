@@ -4,8 +4,9 @@ host: object  # bin/codeteam-land's namespace, set by land_v55.bind before this 
 
 
 def zone_test_files(team: Team, zone: str, files: list[str]) -> list[str]:
-    """The zone's own test files among files (a revision's paths), sorted (SPEC-tatertot-stage5 §2 G4, "Holds a test
-    file"): those is_test_file reads as test files with the team's [land] test_globs, by path only. A folder zone
+    """The zone's own test files among files (a revision's paths), sorted (SPEC-tatertot-stage5 §2 G4, "Holds an
+    integration test file", which zone_integration_tests narrows these to): those is_test_file
+    reads as test files with the team's [land] test_globs, by path only. A folder zone
     (own_checks_scope gives its path and nested folders) owns the files under its path ("." is every file) and not
     under a nested zone's folder; a zone named by ids owns the files one of its owns entries matches (in_scope):
     team.zones' entries, or for orc, which the manifest names no lane for, its top-level orchestrator_owns."""

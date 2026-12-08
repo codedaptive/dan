@@ -70,6 +70,6 @@ def _branch_exists(team: Team, bookmark: str) -> bool:
 
 
 def _folder_lock_path(team: Team) -> Path:
-    """The library's folder lock, in the history's state folder (.jj, or .git under mr)."""
+    """The library's folder lock, in the history's state folder (.jj, or .git under ccwuji)."""
     jj = host.codeteam_jj
     return team.repo / jj.STATE_FOLDER[jj.history()] / jj.LOCK_NAME

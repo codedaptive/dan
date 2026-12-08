@@ -6,7 +6,7 @@ host: object  # bin/codeteam-land's namespace, set by land_v55.bind before this 
 def rebuild_landed_docs(team: Team, rec: dict, folder: Path, cfg: Path) -> None:
     """Run the [land.docs] after step in the integration folder (folder) before G7 judges the landed tip, so the
     generated files it rebuilds (moot's `make public-docs` twins in docs/_public) match the documents the landing
-    changed. Only on a v5.5 team with [land.docs] enabled and `after` set, and not under history "mr".
+    changed. Only on a v5.5 team with [land.docs] enabled and `after` set, and not under history "ccwuji".
 
     After G6's land the folder's @ is an empty change on integration's tip (codeteam_jj.land ends with `jj new`), so
     the step's output sits in that working copy for G7 and nothing lands: integration's bookmark, the recorded
@@ -24,7 +24,7 @@ def rebuild_landed_docs(team: Team, rec: dict, folder: Path, cfg: Path) -> None:
     the guard, which fails only on a manifest the landing has already read."""
     docs = team.cfg.get("docs") or {}
     after = docs.get("after")
-    if not (team.v55 and docs.get("enabled") and after) or host.codeteam_jj.history() == "mr":
+    if not (team.v55 and docs.get("enabled") and after) or host.codeteam_jj.history() == "ccwuji":
         return
     try:
         host.git(folder, "add", "-A", check=False)

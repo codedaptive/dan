@@ -8,9 +8,9 @@ def refuse_conflicted_squash(zone: str, folder: Path, origin: str, key: str, cfg
     .jjconflict-* path (CONFLICT_FILES; SPEC v5.5 §7 step 1), so squash makes nothing from conflicted work. The message
     names each conflicted commit, oldest first, with its conflicted files (the tip's .jjconflict-* paths under the
     tip's commit ID), then the fold from the oldest conflicted commit when the tip is clean (fold_hint). Under history
-    "mr" it makes no call."""
+    "ccwuji" it makes no call."""
     jj = host.codeteam_jj
-    if jj.history() == "mr":
+    if jj.history() == "ccwuji":
         return
     # log lists newest first; the message names them oldest first.
     commits = jj._log(folder, f"conflicts() & ({origin}..{key})", 'commit_id ++ "\\n"', cfg, None).split()[::-1]

@@ -78,7 +78,7 @@ def test_zit_ccjin_receipts(sandbox, scenario, ccjin, exit_code, manifest_edit, 
     if not calls_expected:
         assert after == before
         if ccjin:
-            assert "zit app: no zone tests" in result.stdout
+            assert "zit app: no zone integration tests" in result.stdout
             assert row["ccjin"] is None
         return
     assert after != before
