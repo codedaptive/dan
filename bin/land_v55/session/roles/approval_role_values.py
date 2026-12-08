@@ -68,7 +68,7 @@ def approval_role_values(t) -> dict[str, str]:
     placeholder: render() fills keys in order and these come after `land` and `orc`."""
     if host.approval_mode(t) != "scripted":
         return _KONG
-    ccjin = (" and, on this ccjin team, `ccjin proven` passes on it for the zone's unit and zone checks"
+    ccjin = (f" and, on this ccjin team, `{host.CCJIN} proven` passes on it for the zone's unit and zone checks"
              if host.runs_ccjin(t) else "")
     return {
         **_SCRIPTED,

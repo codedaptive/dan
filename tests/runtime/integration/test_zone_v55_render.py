@@ -19,7 +19,7 @@ def test_zone_role_renders_plan_check_and_docs_route():
         landing_note=lambda t: "", landing=lambda t: False,
         landing_branch=lambda t: "", land_role_values=lambda t: {}, history_words=lambda t: {},
         PROCESS_RULE_CODETEAM="", PROCESS_RULE="{orc} {say}",
-        process_owner=lambda t: None, PROCESS_RULE_NO_OWNER="{orc}",
+        process_owner=lambda t: None, PROCESS_RULE_NO_OWNER="{orc}", CCJIN="ccjin",
     )}
     exec(compile(ast.Module(body=functions, type_ignores=[]), "codeteam", "exec"), namespace)
     t = SimpleNamespace(

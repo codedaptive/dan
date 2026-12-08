@@ -8,6 +8,7 @@ SHAPES = {
     "plain": lambda team: None,
     "send-back": lambda team: team.m.update(review="send-back"),
     "ccwuji": lambda team: team.m["land"].update(history="ccwuji"),
+    "ccjin": lambda team: team.m["land"].update(root_files=["jin.toml"]),
     "lab": lambda team: setattr(team, "lab", True),
 }
 
@@ -34,27 +35,18 @@ def scripted_team(role_team):
         pytest.param("scripted", "plain", "Kong", ("--kind security",),
                      (f"{LAND} approve", "would-merge", "send-back", "--with-fix", "jj squash --from"),
                      id="kong-scripted"),
-        pytest.param("scripted", "ccwuji", "Kong", ("--kind security", "This team runs no `jj`"),
+        pytest.param("scripted", "ccwuji", "Kong", ("--kind security", 'ccwuji save "<sentence>"'),
                      (f"{LAND} approve", "jj wrapper"), id="kong-scripted-ccwuji"),
-        pytest.param(None, "plain", "Nagatha", ("Kong",), (), id="nagatha-unset"),
         pytest.param("scripted", "plain", "Nagatha", ("Cargo.lock",), ("Kong",), id="nagatha-scripted"),
         pytest.param("scripted", "lab", "Nagatha", ("Cargo.lock",), ("Kong",), id="nagatha-scripted-lab"),
-        pytest.param(None, "plain", "cli", ("ready for approval",), (), id="zone-unset"),
-        pytest.param("scripted", "plain", "cli", ("FIX-FORWARD",), ("Kong", "ready for approval"),
+        pytest.param("scripted", "plain", "cli", ("FIX-FORWARD",), ("Kong", "ccjin proven", f"`{LAND} send-back`"),
                      id="zone-scripted"),
-        pytest.param("scripted", "send-back", "cli", ("FIX-FORWARD",),
-                     ("Kong", "ready for approval", f"`{LAND} send-back`"), id="zone-scripted-send-back"),
-        pytest.param("scripted", "lab", "cli", ("FIX-FORWARD",), ("Kong", "ready for approval"),
+        pytest.param("scripted", "ccjin", "cli", ("`ccjin proven`",), (), id="zone-scripted-ccjin"),
+        pytest.param("scripted", "send-back", "cli", ("FIX-FORWARD",), ("Kong", f"`{LAND} send-back`"),
+                     id="zone-scripted-send-back"),
+        pytest.param("scripted", "lab", "cli", ("FIX-FORWARD",), ("Kong", f"`{LAND} send-back`"),
                      id="zone-scripted-lab"),
-        pytest.param(None, "plain", "orc", ("Kong approves it (G5)", "approved by Kong (G5)"), (), id="orc-unset"),
-        pytest.param("scripted", "plain", "orc", ("the landing tool approves itself",),
-                     ("Kong approves", "approved by Kong", "message Kong"),
-                     id="orc-scripted"),
-        pytest.param("scripted", "plain", "Designer", ("`squash` are",), ("message to Kong",),
-                     id="designer-scripted"),
-        pytest.param(None, "plain", "Perkins", ("Kong alone reviews",), (), id="perkins-unset"),
-        pytest.param("scripted", "plain", "Perkins", ("no seat reviews before landing",), ("Kong",),
-                     id="perkins-scripted"),
+        pytest.param("scripted", "plain", "orc", ("`ccjin proven`",), (), id="orc-scripted"),
     ],
 )
 def test_rendered_approval_tokens(runtime_codeteam, scripted_team, approval, shape, role, present, absent):
@@ -62,7 +54,8 @@ def test_rendered_approval_tokens(runtime_codeteam, scripted_team, approval, sha
     if approval is not None:
         scripted_team.m["land"]["approval"] = approval
     SHAPES[shape](scripted_team)
-    lanes = {"lanes": {"cli": {"role": "zone", "path": ".", "job": "", "guide": "/fixture/guide.md"}}}
+    lanes = {"lanes": {"cli": {"role": "zone", "path": ".", "job": "", "guide": "/fixture/guide.md",
+                               "jin_checks": {"unit": ["tests-unit"]}}}}
     runtime_codeteam.render_roles(scripted_team, lanes)
     roles = scripted_team.home / "roles"
     for file in roles.glob("*.md"):

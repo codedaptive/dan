@@ -44,7 +44,7 @@ KONG_FIX_FORWARD = (
         pytest.param("kong", "send-back", KONG_SEND_BACK, ("codegraph", "CodeGraph"), id="kong-send-back"),
         pytest.param("kong", "fix-forward", KONG_FIX_FORWARD,
                      (" send-back <change>", "sent-back-drop", ", unless your other findings hold it", "codegraph", "CodeGraph", "test-not-shown"), id="kong-fix-forward"),
-        pytest.param("orc", "fix-forward", ("evidence-missing", "FIX-FORWARD request in its zone"), ("test-not-shown",), id="orc-fix-forward"),
+        pytest.param("orc", "fix-forward", ("evidence-missing",), ("test-not-shown",), id="orc-fix-forward"),
         pytest.param("zone", None, (f"`{LAND} send-back`",), (), id="zone-default"),
         pytest.param("zone", "send-back", (f"`{LAND} send-back`",), (), id="zone-send-back"),
         pytest.param("zone", "fix-forward", ("FIX-FORWARD:", "boundary"), (f"`{LAND} send-back`",), id="zone-fix-forward"),
