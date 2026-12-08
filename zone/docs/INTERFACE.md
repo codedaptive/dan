@@ -1804,12 +1804,18 @@ Tests: `zone/zone_tool/tests/integration/test_zone_tool_buildq_launch.py` (zone-
 ## share/claude-hooks/agent-effort-guard.py: the bake-off exception (settled S-8, amended by R-30)
 
 The hook runs as a PreToolUse hook on `Agent|Task`. It drops `model` and `effort` from every subagent start through
-`updatedInput`, allows the call, and logs each drop. The one exception is a `subagent_type` of exactly
+`updatedInput`, allows the call, and logs each drop. It also refuses a seat's own Agent or Task call (one without `agent_id`) while
+the loop's restart mark `restart_pending` stands on that seat (SPEC v5.5 §9 step 9): it prints a PreToolUse `deny`
+whose reason says not to retry, before any drop or log row. The mark is the seat's record in
+`<worktree_root>/team/v2/state.json`, keyed by `CODETEAM_SESSION` (`worktree_root` from the manifest `CODETEAM_MANIFEST`
+names, default `~/devlop/<product>-team`), with a truthy `restart_pending`. A subagent's call (it carries `agent_id`),
+any other tool, a seat with no such mark, and an unreadable manifest or state pass: the guard fails open. The one
+exception to the drop is a `subagent_type` of exactly
 `bakeoff-worker` (`BAKEOFF_AGENT` in `share/claude-hooks/effort_guard_bakeoff.py`): its `model` passes through
 unchecked, and its `effort` is kept when it is exactly `medium`, `high` or `xhigh` (case-sensitive; `BAKEOFF_EFFORTS`
 and `bakeoff_effort` in the same file). Any other effort is dropped through `updatedInput`, so the agent file's effort
-applies; a bakeoff-worker start is never refused, and with nothing dropped its input passes unchanged (no hook
-output). Every bakeoff-worker start writes one JSON row
+applies; a bakeoff-worker start is never refused for its model or effort, and with nothing dropped its input passes
+unchanged (no hook output). Every bakeoff-worker start that is not refused writes one JSON row
 `{t, session, agent, description, model, action: "kept", effort, effort_action}`, where `model` is the value given or
 `"no model given"`, `effort` is the value given (kept or dropped) or `"no effort given"` (absent or `""`), and
 `effort_action` is `"kept"`, `"dropped"` or `"none"`. A prefixed or look-alike name (such as `x:bakeoff-worker`) gets
@@ -1821,8 +1827,18 @@ folders are created and write errors are ignored. On the installed Claude Code (
 field accepts only `sonnet`, `opus`, `haiku` and `fable`. On the same install (hand-checked 2026-11-12) its `effort`
 field takes `low`, `medium`, `high`, `xhigh` and `max`, and `medium`, `high` and `xhigh` each reached the hook as given.
 
-Tests: unit `zone/tests/test_agent_effort_guard.py` (2 cases that call `start_bakeoff` in process, with `append_row` replaced, and check the dropped-effort `updatedInput`, the reason text and the row);
-integration `zone/tests/integration/test_agent_effort_guard_hook.py` (25 cases that run the hook as a subprocess).
+Tests: integration `zone/tests/integration/test_agent_effort_guard_hook.py` (25 cases that run the hook as a subprocess);
+the restart refusal: `tests/runtime/test_zone_restart_refuse.py` (9 cases that run the hook's `main` in process).
+
+## share/claude-hooks/zone-guard.py: the hotfix notice file
+
+Hotfix notice file. The zone guard reads a hotfix notice for a request at `<team root>/land/wo/<request>.hotfix-notice`,
+beside the request's record `<request>.json` (as with `<request>.bounce.txt`); land's code does not write it yet. Plain
+UTF-8, shown verbatim and whole. The zone guard's PostToolUse hook shows it once to that request's lead (agent type
+`request-lead`) at the lead's next tool call whose cwd or paths lie in the request folder `<team root>/wo/<lane>/<request>`.
+The request name is that folder's name; no `.jj` is needed. Before reading, the hook renames the file to
+`<request>.hotfix-notice.shown`; if the rename fails, nothing is shown. A later notice is a new
+`<request>.hotfix-notice` and is shown in turn. Without the team root or lane in the hook's environment, nothing is shown.
 
 ## bin/codeteam-land: the review after each publish (v5.5; R-36, S-29)
 

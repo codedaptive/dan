@@ -6,11 +6,10 @@ import shlex
 
 import pytest
 
-ROOT = Path(__file__).resolve().parents[3]
+ROOT = Path(__file__).resolve().parents[4]
 _fixtures = runpy.run_path(str(ROOT / 'tests/integration/test_land_v55_real.py'))
 sandbox = _fixtures['sandbox']
 repository_seed = _fixtures['repository_seed']
-pytestmark = _fixtures['pytestmark']
 
 
 @pytest.mark.parametrize('output, exit_code, expected_result, expected_exit, expected_lines, expected_counts, expected_files', [
