@@ -114,6 +114,33 @@ def test_single_verdict_keeps_single_dispatch(setup, verdict):
         cl.fail_landing.assert_called_once_with(setup, rec, Path("/integration"), failures, Path("/cfg"))
 
 
+@pytest.mark.parametrize("history, batched, committed", [
+    pytest.param("ccwuji", True, True, id="ccwuji-batch"),
+    pytest.param("ccwuji", False, True, id="ccwuji-single"),
+    pytest.param("jj", True, False, id="jj-batch"),
+])
+def test_fail_on_ccjin_record_commits_g7_receipts_under_ccwuji(setup, monkeypatch, history, batched, committed):
+    # Under ccwuji G7's receipts ride in the publish an off-path fail may make (SPEC v5.5 §11); a traced fail backs
+    # them out with the batch.
+    monkeypatch.setattr(cl.codeteam_jj, "history", lambda: history, raising=False)
+    monkeypatch.setattr(cl, "commit_g7_receipts", Mock())
+    monkeypatch.setattr(cl, "drop_docs_rebuild", Mock())
+    rec = {"base": "BASE", "g7_no_checks": [],
+           **({"batch": [{"change_id": "A", "zone": "app"}, {"change_id": "B", "zone": "lib"}]} if batched
+              else {"change_id": "A", "zone": "app"})}
+    (setup.dir / cl.LANDING_FILE).write_text(json.dumps(rec))
+    cl.cmd_land_verdict(setup, SimpleNamespace(change=None, verdict="fail", failure=["lib/b.py:9 bad"]))
+    folder = Path("/integration")
+    if committed:
+        cl.commit_g7_receipts.assert_called_once_with(setup, rec, folder, Path("/cfg"))
+        cl.drop_docs_rebuild.assert_not_called()
+    else:
+        cl.drop_docs_rebuild.assert_called_once_with(rec, folder, Path("/cfg"))
+        cl.commit_g7_receipts.assert_not_called()
+    failed = cl.fail_batch if batched else cl.fail_landing
+    failed.assert_called_once_with(setup, rec, folder, ["lib/b.py:9 bad"], Path("/cfg"))
+
+
 @pytest.mark.parametrize("change, resolved, waits", [
     pytest.param("B", "OTHER", True, id="change-id"),
     pytest.param("cb12", "CB", True, id="resolves-to-landed-commit"),

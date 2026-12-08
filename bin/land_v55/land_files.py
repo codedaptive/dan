@@ -1,4 +1,4 @@
-"""The names of the [land] v55 files in the team's land/ folder and of the integration folder."""
+"""The names of the [land] v55 files in the team's land/ folder and of the integration folder, and the drain-check verb."""
 # Under [land] v55, files in the team's land/ folder: the recorded tips of integration and base, and the stop marker.
 POSITIONS_FILE = "v55-positions.json"
 STOPPED_FILE = "v55-stopped.json"
@@ -7,8 +7,8 @@ STOPPED_FILE = "v55-stopped.json"
 LANDING_FILE = "v55-landing.json"
 PUBLISHED_FILE = "v55-published.jsonl"
 MOVES_FILE = "v55-moves.json"
-# One row per docs stamp at G8 (SPEC v5.5 §8 step 4): {time, name, commit (null when nothing was stamped), made_by,
-# covers: [change_id, ...]}.
+# One row per docs stamp, at G8 or in the landing under ccwuji (SPEC v5.5 §8 step 4): {time, name, commit (null when
+# nothing was stamped), made_by, covers: [change_id, ...]}.
 STAMPS_FILE = "v55-stamps.jsonl"
 # The prefix of a MOVES_FILE value whose zone was published and has not moved since: "published: <value>". ccwuji moves
 # such a zone only when it is named as the published zone, never as a --move.
@@ -38,3 +38,5 @@ RECEIPTS = 'root:"validation/jin"'
 # The same fileset share/codeteam_jj_move_refusal.py reads: a path with a segment starting .jjconflict- is jj's
 # conflict, materialised and committed as ordinary files, so a tip holding one is not clean. A tuple of jj filesets.
 CONFLICT_FILES = ('root-glob:"**/.jjconflict-*" | root-glob:"**/.jjconflict-*/**"',)
+# The verb that names what still holds a team from its quiet point (SPEC v5.5 §11 step 2).
+DRAIN_CHECK = "drain-check"

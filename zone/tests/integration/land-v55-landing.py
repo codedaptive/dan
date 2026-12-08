@@ -119,7 +119,10 @@ def refs(ctx):
     return json.loads((ctx.team.dir / "v55-positions.json").read_text())["refs"]
 
 
-def reset_answers(ctx):
+def reset_answers(ctx, monkeypatch):
+    # reset_onto reads origin's current commit first; the fixture's word IDs are no real commit IDs, which
+    # current_commit refuses, so each is its change's current one.
+    monkeypatch.setattr(jj, "current_commit", lambda tree, commit, **kwargs: ("change", commit))
     ctx.answers[("log", "--no-graph", "-r", "integration & merges() ~ ::baseold", "-T", 'change_id ++ "\\n"')] = "mergestale\n"
     ctx.answers[("log", "--no-graph", "-r", "integration", "-T", 'commit_id ++ "\\n"')] = "resetcommit\n"
 
@@ -162,6 +165,8 @@ def test_withdraw_during_landing_removes_member_before_publish(landing, monkeypa
     monkeypatch.setattr(jj, "withdraw", withdraw)
     monkeypatch.setattr(cl, "commit_on_base", lambda *args: False)  # the fixture's git answers 0 to every ancestry ask
     monkeypatch.setattr(jj, "reset_integration", lambda *args, **kwargs: "baseold")
+    # The fixture's word IDs are no real commit IDs, which current_commit refuses: each is its change's current one.
+    monkeypatch.setattr(jj, "current_commit", lambda tree, commit, **kwargs: ("change", commit))
     published = Mock(return_value="publishedcommit")
     monkeypatch.setattr(jj, "publish", published)
     result = []
@@ -260,7 +265,7 @@ def test_fail_verdict_requires_failure(landing, capsys):
 def test_fail_verdict_resets_and_reports_failures(landing, capsys, monkeypatch):
     path = pending(landing)
     monkeypatch.setattr(cl, "squash_hunks", Mock(return_value={"app/a.py": [(3, 3)], "web/view.py": [(8, 8)]}), raising=False)
-    reset_answers(landing)
+    reset_answers(landing, monkeypatch)
     assert invoke(landing, "land-verdict", "X", "fail", "--failure", "app/a.py:3 boom", "--failure", "web/view.py:8 bad") == 0
     output = capsys.readouterr()
     folder = landing.team.root / "jj-integration"
@@ -278,7 +283,7 @@ def test_fail_verdict_resets_and_reports_failures(landing, capsys, monkeypatch):
 
 def test_publish_refused_resets_and_removes_landing(landing, monkeypatch, capsys):
     path = pending(landing)
-    reset_answers(landing)
+    reset_answers(landing, monkeypatch)
     monkeypatch.setattr(jj, "publish", Mock(side_effect=jj.PublishRefused("main", "baseold", "othercommit")))
     assert invoke(landing, "land-verdict", "X", "pass") == 3
     assert capsys.readouterr() == ("", "publish refused: base main is at othercommit, not baseold; nothing moved; integration reset to othercommit; once the orchestrator accepts the moved main (accept-positions), land it again from G6: land-change fullchange\n")

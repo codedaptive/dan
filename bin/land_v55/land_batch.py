@@ -107,7 +107,7 @@ def _set_back(team: Team, folder: Path | None, name: str, why: tuple[str, str], 
     back = [member for member in members if member.get("v55_set") == name]
     if not back:
         return None
-    positions = [host.codeteam_jj.reset_integration(folder, team.integration, origins[member["change_id"]], config=cfg)
+    positions = [host.reset_onto(team, folder, origins[member["change_id"]], cfg)
                  for member in reversed(back)]
     host.record_positions(team, {f"refs/heads/{team.integration}": positions[-1]}, "land-change")
     for member in back:

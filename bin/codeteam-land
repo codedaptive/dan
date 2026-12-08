@@ -47,6 +47,7 @@ agents that run this checkout's build queue on the queue's folder, not a fixed l
                                              (a jj failure, a bad config or an OS error; on stderr as
                                              `folder-widen <WO>: <error>`), 5 a refusal while reading the target
   codeteam-land MANIFEST jj-config               [land] v55: write the team's jj config and print its path (no jj call)
+  codeteam-land MANIFEST drain-check [--json]   [land] v55: name what still holds the team from its quiet point (SPEC v5.5 §11 step 2); read only; exit 0 nothing open, 3 something open
   codeteam-land MANIFEST join WO                 [land] v55: put the request folder's last commit on its zone
                                              (exit 3: rebased onto the moved zone; 2: conflicted); a set member's
                                              request is rebased onto the zone if it is not on it, without its

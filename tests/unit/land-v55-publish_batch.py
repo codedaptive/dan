@@ -80,11 +80,32 @@ def test_member_exit_is_saved_until_remaining_members_publish(setup):
     assert [event for event in events if isinstance(event, str)] == ["A", "B"]
 
 
-@pytest.mark.parametrize("history,runs_ccjin,outcome,g7_passed", [
-    ("ccwuji", True, None, True), ("ccwuji", True, "refused", True), ("ccwuji", True, "busy", True),
-    ("ccwuji", False, None, False), ("jj", False, None, False), ("ccwuji", True, None, False),
-], ids=["ccwuji", "ccwuji-refused", "ccwuji-busy", "ccwuji-no-ccjin", "jj", "ccwuji-no-g7-pass"])
-def test_publish_batch_evidence(setup, monkeypatch, history, runs_ccjin, outcome, g7_passed):
+@pytest.mark.parametrize("history,runs_ccjin,outcome,g7_passed,comments_only,name,no_build,no_new_failure", [
+    ("ccwuji", True, None, True, False, "ccjin-proven", False, False),
+    ("ccwuji", True, "refused", True, False, "ccjin-proven", False, False),
+    ("ccwuji", True, "busy", True, False, "ccjin-proven", False, False),
+    ("ccwuji", False, None, False, False, None, False, False),
+    ("jj", False, None, False, False, None, False, False),
+    ("ccwuji", True, None, False, False, None, False, False),
+    ("ccwuji", False, None, True, False, "g7-passed", False, False),
+    ("ccwuji", False, "refused", True, False, "g7-passed", False, False),
+    ("ccwuji", False, "busy", True, False, "g7-passed", False, False),
+    ("ccwuji", False, None, False, True, "comments-only", False, False),
+    ("ccwuji", True, None, False, True, "comments-only", False, False),
+    ("ccwuji", False, "refused", False, True, "comments-only", False, False),
+    ("ccwuji", True, "refused", False, True, "comments-only", False, False),
+    ("ccwuji", True, None, True, False, "comments-only", True, False),
+    ("ccwuji", False, None, True, False, "comments-only", True, False),
+    ("ccwuji", True, None, False, False, "g7-no-new-failure", False, True),
+    ("ccwuji", False, "refused", True, False, "g7-no-new-failure", False, True),
+    ("ccwuji", True, None, False, True, "comments-only", False, True),
+    ("ccwuji", False, None, False, False, "comments-only", True, True),
+], ids=["ccwuji", "ccwuji-refused", "ccwuji-busy", "ccwuji-no-ccjin", "jj", "ccwuji-no-g7-pass",
+        "g7-passed", "g7-passed-refused", "g7-passed-busy", "comments-no-ccjin", "comments-ccjin",
+        "comments-no-ccjin-refused", "comments-ccjin-refused", "retried-comments-ccjin", "retried-comments-no-ccjin",
+        "no-new-failure", "no-new-failure-over-g7-passed-refused", "no-new-failure-comments", "no-new-failure-no-build"])
+def test_publish_batch_evidence(setup, monkeypatch, history, runs_ccjin, outcome, g7_passed, comments_only, name, no_build,
+                                no_new_failure):
     team, rec, jj, _ = setup
     team.repo = Path("/repo")
     cfg, folder = Path("/cfg"), Path("/integration")
@@ -104,7 +125,14 @@ def test_publish_batch_evidence(setup, monkeypatch, history, runs_ccjin, outcome
     monkeypatch.setattr(cl, "integration_proven", Mock())
     monkeypatch.setattr(cl, "unapproved_members", Mock(return_value=[]))
 
+    if no_build:
+        for member in rec["batch"]:
+            member["no_build"] = "comment-only: no build, no tests"
     kwargs = {"g7_passed": True} if g7_passed else {}
+    if comments_only:
+        kwargs["comments_only"] = True
+    if no_new_failure:
+        kwargs["no_new_failure"] = True
     if outcome == "refused":
         with pytest.raises(SystemExit) as exc:
             cl.publish_batch(team, rec, folder, cfg, **kwargs)
@@ -116,9 +144,8 @@ def test_publish_batch_evidence(setup, monkeypatch, history, runs_ccjin, outcome
         cl.publish_batch(team, rec, folder, cfg, **kwargs)
 
     expected = []
-    if history == "ccwuji" and runs_ccjin and g7_passed:
-        expected.append(call.evidence(["evidence", "add", "ccjin-proven", "RECEIPTS-TIP"], team.repo, config=cfg))
-        cl.out.assert_any_call(team.repo, "rev-parse", "refs/heads/integration")
+    if name:
+        expected.append(call.evidence(["evidence", "add", name, "RECEIPTS-TIP"], team.repo, config=cfg))
     elif history == "ccwuji":
         assert call(team.repo, "rev-parse", "refs/heads/integration") not in cl.out.call_args_list
     if outcome:
@@ -126,7 +153,36 @@ def test_publish_batch_evidence(setup, monkeypatch, history, runs_ccjin, outcome
     else:
         expected.append(call.publish(folder, "main", "integration", "BASE", config=cfg))
     assert events.mock_calls == expected
+    if name:
+        assert call(team.repo, "rev-parse", "refs/heads/integration") in cl.out.call_args_list
 
+
+
+@pytest.mark.parametrize("history", ["jj", "ccwuji"])
+def test_member_sent_back_after_landing_leaves_and_rest_lands_again(setup, monkeypatch, capsys, history):
+    team, rec, jj, events = setup
+    team.notify = Mock()
+    jj.history.return_value = history
+    single = {"change_id": "B", "zone": "lib", "base": "BASE"}
+    monkeypatch.setattr(cl, "integration_proven", Mock())
+    monkeypatch.setattr(cl, "record_publish_evidence", Mock())
+    monkeypatch.setattr(cl, "unapproved_members", Mock(return_value=[rec["batch"][0]]))
+    monkeypatch.setattr(cl, "zone_coordinator", lambda team, zone: "coord-" + zone)
+    monkeypatch.setattr(cl, "land_batch", Mock(return_value=(Path("/integration"), single)), raising=False)
+    monkeypatch.setattr(cl, "wait_for_verdict", Mock(), raising=False)
+    monkeypatch.setattr(cl, "publish_landing", Mock())
+    cl.reset_batch.return_value = "BASE"
+    cl.publish_batch(team, rec, Path("/integration"), Path("/cfg"), "land-change")
+    assert "not published A: integration back on BASE; back to zone/app" in capsys.readouterr().out
+    cl.land_batch.assert_called_once_with(team, ["B"], Path("/cfg"), zones={"B": "lib"})
+    jj.publish.assert_not_called()
+    if history == "ccwuji":
+        # A second G7 on the new tip (SPEC v5.5 §8 step 4, §11): the rest waits for it under the caller's step.
+        cl.wait_for_verdict.assert_called_once_with(team, "B", single, Path("/integration"), Path("/cfg"), "land-change")
+        cl.publish_landing.assert_not_called()
+    else:
+        cl.publish_landing.assert_called_once_with(team, "B", single, Path("/integration"), Path("/cfg"))
+        cl.wait_for_verdict.assert_not_called()
 
 if __name__ == "__main__":
     raise SystemExit(pytest.main([__file__, "-q"]))

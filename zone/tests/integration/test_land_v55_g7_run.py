@@ -26,18 +26,18 @@ def test_run_steps_skipped(tmp_path, monkeypatch, other, expected_ok, expected_l
     assert [line.rsplit(" (", 1)[0] for line in lines] == expected_lines
 
 
-@pytest.mark.parametrize("steps, code, starts, exact, files, failed, check_again", [
+@pytest.mark.parametrize("steps, code, starts, exact, files, failed, failures, check_again", [
     pytest.param([setup.waits_for("alpha", "beta"), setup.waits_for("beta", "alpha")], 0,
-                 ["PASS alpha ", "PASS beta "], [], ["alpha", "beta"], [], False, id="concurrent"),
+                 ["PASS alpha ", "PASS beta "], [], ["alpha", "beta"], [], [], False, id="concurrent"),
     pytest.param([{"step": "good", "command": "true"}, {"step": "bad", "command": setup.FORTY_FINDINGS}], 3,
                  ["PASS good ", "FAIL bad "], ["  | src/a.py:1 finding", "  | src/a.py:40 finding"], [],
-                 ["bad"], False, id="failing-step-whole-output"),
+                 ["bad"], [{"step": "bad", "check": None, "tests": []}], False, id="failing-step-whole-output"),
     pytest.param([{"step": "compile app", "command": "true"}], 0,
-                 ["PASS compile app "], [], [], [], True, id="ccjin-check-again"),
+                 ["PASS compile app "], [], [], [], [], True, id="ccjin-check-again"),
     pytest.param([{"step": "skip", "command": "echo no-check-to-run; exit 8"}], 0,
-                 ["SKIPPED skip "], [], [], [], False, id="skipped"),
+                 ["SKIPPED skip "], [], [], [], [], False, id="skipped"),
 ])
-def test_g7_run(tmp_path, monkeypatch, capsys, steps, code, starts, exact, files, failed, check_again):
+def test_g7_run(tmp_path, monkeypatch, capsys, steps, code, starts, exact, files, failed, failures, check_again):
     cl, team, folder = setup.g7_team(monkeypatch, tmp_path, steps)
     path = team.dir / cl.LANDING_FILE
     if check_again:
@@ -50,6 +50,7 @@ def test_g7_run(tmp_path, monkeypatch, capsys, steps, code, starts, exact, files
     assert result.value.code == code
     record = json.loads(path.read_text())
     assert record["g7_failed"] == failed
+    assert record.get("g7_failures") == failures
     if check_again:
         assert record["g7"] == [{"step": "compile app", "command": "true"}]
         assert record["g7_check_again"] is True

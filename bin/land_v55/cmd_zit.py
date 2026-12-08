@@ -15,18 +15,16 @@ def cmd_zit(team, a):
     against the zone tip's files, and its partners' for a set member), walked before the ZIT lock is taken. After the
     run, pass or fail, the folder loses exactly the paths that widen added (_narrow), so join and squash see the zone
     folder as before. Under history "ccwuji" widen_folder ignores the paths (it runs `ccwuji folder refresh`). A zone in
-    a landing set runs them on the merge with its partner zones instead
-    (_zit_on_merge, SPEC v5.5 §17 step 4), and its pass is recorded for the set unless the set has ended meanwhile
-    (record_set_g4). On a pass it removes any of the zone's joined request folders whose removal at join failed
-    (remove_joined). A team that runs ccjin (runs_ccjin) runs ccjin instead (_run), and its receipts and G4 row are
-    written (_carry); under history "ccwuji" its zit is refused (exit 5) before any jj call: receipts have no git form
-    there. Exit 0 pass, 3 fail; 1 for a jj failure, or for a set member when a jj rewrite hid a zone commit it read
-    for the merge before the merge was made (_zit_on_merge)."""
+    a landing set runs them on the merge with its partner zones instead (_zit_on_merge, SPEC v5.5 §17 step 4), and its
+    pass is recorded for the set unless the set has ended meanwhile (record_set_g4). On a pass it removes any of the
+    zone's joined request folders whose removal at join failed (remove_joined). A team that runs ccjin (runs_ccjin)
+    runs ccjin instead (_run), and its receipts and G4 row are written (_carry); under history "ccwuji" the tested
+    zone tip and the paths left out are read with git and the receipts are committed on the zone through commit_files
+    (commit_receipts), with no jj call. Exit 0 pass, 3 fail; 1 for a jj failure, or for a set member when a jj rewrite
+    hid a zone commit it read for the merge before the merge was made (_zit_on_merge); 2 for a set member under
+    history "ccwuji" (zone_set: landing sets wait there)."""
     host.require_v55("zit", team)
     ccjin = host.runs_ccjin(team)
-    if ccjin and host.codeteam_jj.history() == "ccwuji":
-        host.die(f"zit {a.zone} refused: ccjin receipts have no git form under history ccwuji yet "
-                 "(jin.toml in root_files)")
     folder = host.existing_zone_folder(team, "zit", a.zone)
     cfg = host.jj_config(team)
     key = f"zone/{a.zone}"
@@ -42,8 +40,7 @@ def cmd_zit(team, a):
             tip = list(dict.fromkeys([*_tip_owned(team, folder, a.zone, cfg), *covers]))
             added = host.codeteam_jj.widen_folder(folder, tip, config=cfg) if tip else ()
             try:
-                passed, g4 = _run(team, folder, a.zone, cfg,
-                                  host.codeteam_jj._log(folder, key, "commit_id", cfg, None) if ccjin else None)
+                passed, g4 = _run(team, folder, a.zone, cfg, _tip(folder, key, cfg) if ccjin else None)
             finally:
                 _narrow(folder, added, cfg)
         if g4:
@@ -58,8 +55,8 @@ def cmd_zit(team, a):
 def _run(team: Team, folder: Path, zone: str, cfg: Path, commit: str | None) -> tuple[bool, dict | None]:
     """Run G4 in folder, on the tested tree: (passed, None) from zit_passes when commit is None (no ccjin), else
     ccjin_zit's pass (exit 0, or None: no zone check and no test file, ccjin not run; 8, a test file and no zone
-    check, fails) and its G4 entry: the tested commit, the exit and,
-    after exit 0, the receipts file set since the run began and the paths jj sees changed outside validation/jin/."""
+    check, fails) and its G4 entry: the tested commit, the exit and, after exit 0, the receipts file set since the run
+    began and the paths changed outside validation/jin/ (_left_out)."""
     if commit is None:
         return host.zit_passes(team, folder, zone), None
     before = host.receipt_files(folder)
@@ -67,9 +64,25 @@ def _run(team: Team, folder: Path, zone: str, cfg: Path, commit: str | None) -> 
     g4 = {"commit": commit, "ccjin": code, "file_set": {}, "left_out": []}
     if code == 0:
         g4["file_set"] = host.receipts_file_set(before, host.receipt_files(folder))
-        g4["left_out"] = host.codeteam_jj._jj(["diff", "-r", "@", "--name-only", '~root:"validation/jin"'], folder,
-                                              cfg, None).stdout.splitlines()
+        g4["left_out"] = _left_out(folder, cfg)
     return code in (0, None), g4
+
+
+def _tip(folder: Path, key: str, cfg: Path) -> str:
+    """The commit ID of key (zone/<zone>): git's rev-parse under history "ccwuji", else jj's log."""
+    if host.codeteam_jj.history() == "ccwuji":
+        return host.codeteam_jj._git(["rev-parse", key], folder, cfg, None).stdout.strip()
+    return host.codeteam_jj._log(folder, key, "commit_id", cfg, None)
+
+
+def _left_out(folder: Path, cfg: Path) -> list[str]:
+    """The paths outside validation/jin/ the folder changed: those jj's diff of @ lists, or under history "ccwuji"
+    those git's status lists, untracked files included and a rename by its new path."""
+    if host.codeteam_jj.history() != "ccwuji":
+        return host.codeteam_jj._jj(["diff", "-r", "@", "--name-only", '~root:"validation/jin"'], folder, cfg,
+                                    None).stdout.splitlines()
+    status = host.codeteam_jj._git(["status", "--porcelain", "-uall"], folder, cfg, None).stdout.splitlines()
+    return [path for path in (line[3:].split(" -> ")[-1] for line in status) if not path.startswith("validation/jin/")]
 
 
 def _carry(team: Team, folder: Path, zone: str, g4: dict, cfg: Path) -> None:

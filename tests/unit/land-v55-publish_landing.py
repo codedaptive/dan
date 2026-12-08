@@ -190,11 +190,37 @@ def test_malformed_map_or_log_is_one_line_and_publish_continues(unit, retry_setu
     cl.ask_review.assert_called_once()
 
 
-@pytest.mark.parametrize("history,runs_ccjin,outcome,g7_passed", [
-    ("ccwuji", True, None, True), ("ccwuji", True, "refused", True), ("ccwuji", True, "busy", True),
-    ("ccwuji", False, None, False), ("jj", False, None, False), ("ccwuji", True, None, False),
-], ids=["ccwuji", "ccwuji-refused", "ccwuji-busy", "ccwuji-no-ccjin", "jj", "ccwuji-no-g7-pass"])
-def test_publish_landing_evidence(unit, monkeypatch, history, runs_ccjin, outcome, g7_passed):
+@pytest.mark.parametrize("history,runs_ccjin,outcome,g7_passed,comments_only,name,direct,no_build,no_new_failure", [
+    ("ccwuji", True, None, True, False, "ccjin-proven", False, False, False),
+    ("ccwuji", True, "refused", True, False, "ccjin-proven", False, False, False),
+    ("ccwuji", True, "busy", True, False, "ccjin-proven", False, False, False),
+    ("ccwuji", False, None, False, False, None, False, False, False),
+    ("jj", False, None, False, False, None, False, False, False),
+    ("ccwuji", True, None, False, False, None, False, False, False),
+    ("ccwuji", False, None, True, False, "g7-passed", False, False, False),
+    ("ccwuji", False, "refused", True, False, "g7-passed", False, False, False),
+    ("ccwuji", False, "busy", True, False, "g7-passed", False, False, False),
+    ("ccwuji", False, None, False, True, "comments-only", False, False, False),
+    ("ccwuji", True, None, False, True, "comments-only", False, False, False),
+    ("ccwuji", False, "refused", False, True, "comments-only", False, False, False),
+    ("ccwuji", True, "refused", False, True, "comments-only", False, False, False),
+    ("ccwuji", False, "refused", False, False, "g7-no-new-failure", True, False, False),
+    ("ccwuji", False, "refused", False, False, "hotfix-tested", True, False, False),
+    ("ccwuji", True, None, True, False, "comments-only", False, True, False),
+    ("ccwuji", False, None, True, False, "comments-only", False, True, False),
+    ("ccwuji", True, None, False, False, "g7-no-new-failure", False, False, True),
+    ("ccwuji", False, None, True, False, "g7-no-new-failure", False, False, True),
+    ("ccwuji", True, "refused", False, False, "g7-no-new-failure", False, False, True),
+    ("ccwuji", True, None, False, True, "comments-only", False, False, True),
+    ("ccwuji", False, None, False, False, "comments-only", False, True, True),
+    ("jj", True, None, False, False, None, False, False, True),
+], ids=["ccwuji", "ccwuji-refused", "ccwuji-busy", "ccwuji-no-ccjin", "jj", "ccwuji-no-g7-pass",
+        "g7-passed", "g7-passed-refused", "g7-passed-busy", "comments-no-ccjin", "comments-ccjin",
+        "comments-no-ccjin-refused", "comments-ccjin-refused", "g7-no-new-failure-refused", "hotfix-tested-refused",
+        "retried-comments-ccjin", "retried-comments-no-ccjin", "no-new-failure", "no-new-failure-over-g7-passed",
+        "no-new-failure-refused", "no-new-failure-comments", "no-new-failure-no-build", "no-new-failure-jj"])
+def test_publish_landing_evidence(unit, monkeypatch, history, runs_ccjin, outcome, g7_passed, comments_only, name, direct,
+                                  no_build, no_new_failure):
     team = unit.team
     team.repo = team.dir / "repo"
     cfg, folder = team.dir / "config", team.dir / "integration"
@@ -213,7 +239,20 @@ def test_publish_landing_evidence(unit, monkeypatch, history, runs_ccjin, outcom
     monkeypatch.setattr(cl, "unapproved_members", Mock(return_value=[]))
     monkeypatch.setattr(cl, "approvals_lock", lambda team: nullcontext())
 
+    if no_build:
+        unit.rec["no_build"] = "comment-only: no build, no tests"
     kwargs = {"g7_passed": True} if g7_passed else {}
+    if comments_only:
+        kwargs["comments_only"] = True
+    if no_new_failure:
+        kwargs["no_new_failure"] = True
+    if direct:
+        with pytest.raises(SystemExit) as exc:
+            cl.add_evidence(team, name, "RECEIPTS-TIP", cfg)
+        assert exc.value.code == 3
+        events.publish.assert_not_called()
+        assert events.mock_calls == [call.evidence(["evidence", "add", name, "RECEIPTS-TIP"], team.repo, config=cfg)]
+        return
     if outcome == "refused":
         with pytest.raises(SystemExit) as exc:
             cl.publish_landing(team, "change", unit.rec, folder, cfg, **kwargs)
@@ -225,9 +264,8 @@ def test_publish_landing_evidence(unit, monkeypatch, history, runs_ccjin, outcom
         cl.publish_landing(team, "change", unit.rec, folder, cfg, **kwargs)
 
     expected = []
-    if history == "ccwuji" and runs_ccjin and g7_passed:
-        expected.append(call.evidence(["evidence", "add", "ccjin-proven", "RECEIPTS-TIP"], team.repo, config=cfg))
-        cl.out.assert_any_call(team.repo, "rev-parse", "refs/heads/integration")
+    if name:
+        expected.append(call.evidence(["evidence", "add", name, "RECEIPTS-TIP"], team.repo, config=cfg))
     elif history == "ccwuji":
         assert call(team.repo, "rev-parse", "refs/heads/integration") not in cl.out.call_args_list
     if outcome:
@@ -235,6 +273,8 @@ def test_publish_landing_evidence(unit, monkeypatch, history, runs_ccjin, outcom
     else:
         expected.append(call.publish(folder, "main", "integration", "base", config=cfg))
     assert events.mock_calls == expected
+    if name:
+        assert call(team.repo, "rev-parse", "refs/heads/integration") in cl.out.call_args_list
 
 
 if __name__ == "__main__":

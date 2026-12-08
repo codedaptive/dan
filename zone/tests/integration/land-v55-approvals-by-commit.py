@@ -33,11 +33,11 @@ def test_approve_then_land_by_commit(landing):
     assert json.loads((landing.team.dir / "v55-landing.json").read_text())["commit"] == "currentcommit"
 
 
-def test_fail_then_land_all_leaves_squash_out(landing, capsys):
+def test_fail_then_land_all_leaves_squash_out(landing, capsys, monkeypatch):
     squash(landing)
     assert invoke(landing, "approve", "X", "currentcommit") == 0
     pending(landing)
-    reset_answers(landing)
+    reset_answers(landing, monkeypatch)
     landing.answers[("log", "--no-graph", "-r", "integration", "-T", 'commit_id ++ "\\n"')] = "baseold\n"
     landing.answers[("new", "integration", "currentcommit", "--no-edit", "-m", "land fullchange (zone/app)")] = "Created new commit mergeid merge\n"
     landing.answers[("log", "--no-graph", "-r", "mergeid", "-T", 'if(conflict, "conflicted", "clean") ++ "\\n"')] = "clean\n"
@@ -54,7 +54,7 @@ def test_fail_then_withdraw_records_no_approval(landing, monkeypatch):
     squash(landing)
     assert invoke(landing, "approve", "X", "currentcommit") == 0
     pending(landing)
-    reset_answers(landing)
+    reset_answers(landing, monkeypatch)
     assert invoke(landing, "land-verdict", "fail", "--failure", "app/a.py:1 broke") == 0
 
     monkeypatch.setattr(existing.cl, "commit_on_base", lambda *args: False)  # the fixture's git answers 0 to every ancestry ask

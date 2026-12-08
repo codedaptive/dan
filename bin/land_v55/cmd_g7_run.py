@@ -28,8 +28,10 @@ def cmd_g7_run(team: Team, a: object) -> None:
 
     No landing record: die "g7-run: no landing waits for a verdict". No steps: print "g7-run: no G7 steps wait" and
     exit 0. Otherwise, once the steps end, the names of the failed steps are saved on the waiting record as
-    "g7_failed" (_record_failed, under the lock), the last line is "g7-run: <p> of <n> steps passed" (p counts PASS
-    steps only: a skipped step proves nothing), and the exit is 3 when a step failed, 0 otherwise. The steps run with
+    "g7_failed", and what each failed step failed (g7_test_failures: by ccjin check and test, or the whole step) as
+    "g7_failures" (_record_failed, under the lock; both [] when no step failed), the last line is "g7-run: <p> of <n>
+    steps passed" (p counts PASS steps only: a skipped step proves nothing), and the exit is 3 when a step failed, 0
+    otherwise. The steps run with
     no landing lock held: they run for tens of minutes, and the verdict takes the lock itself. The folder is never
     made here (integration_folder would make it, under the lock): the landing that waits made it."""
     host.require_v55("g7-run", team)
@@ -40,8 +42,10 @@ def cmd_g7_run(team: Team, a: object) -> None:
         host.sys.exit(PASSED)
     results = host.step_results(team.root / host.INTEGRATION_FOLDER, steps, host.team_env(team, "integration"),
                                 concurrent=not host.runs_ccjin(team), on_result=_print_result, keep_text=True)
-    failed = [name for (name, _), r in zip(steps, results) if host.step_failed(r["outcome"])]
-    _record_failed(team, rec, failed)
+    failed = [(name, command) for (name, command), r in zip(steps, results) if host.step_failed(r["outcome"])]
+    failures = [entry for name, command in failed
+                for entry in host.g7_test_failures(team, team.root / host.INTEGRATION_FOLDER, name, command)]
+    _record_failed(team, rec, [name for name, _ in failed], failures)
     passed = sum(r["outcome"] == "PASS" for r in results)
     print(f"g7-run: {passed} of {len(results)} steps passed", flush=True)
     host.sys.exit(FAILED if failed else PASSED)
@@ -60,10 +64,11 @@ def _landing(team: Team) -> dict:
     return rec
 
 
-def _record_failed(team: Team, ran: dict, failed: list[str]) -> None:
+def _record_failed(team: Team, ran: dict, failed: list[str], failures: list[dict]) -> None:
     """Save the names of the failed steps as the waiting record's "g7_failed" ([] when none failed), which
-    land-verdict reads (fail_batch on a fail, _check_rerun on a pass); re-read under the landing lock, as the steps ran
-    without it. No landing waits any more, or another one (a different "time") waits in its place: nothing is saved."""
+    land-verdict reads (fail_batch on a fail, _check_rerun on a pass), and their failure entries beside it as
+    "g7_failures" ([] when none failed); re-read under the landing lock, as the steps ran without it. No landing
+    waits any more, or another one (a different "time") waits in its place: nothing is saved."""
     path = team.dir / host.LANDING_FILE
     with host.Lock(team):
         if not path.is_file():
@@ -72,6 +77,7 @@ def _record_failed(team: Team, ran: dict, failed: list[str]) -> None:
         if rec.get("time") != ran.get("time"):
             return
         rec["g7_failed"] = failed
+        rec["g7_failures"] = failures
         host.save_record(path, rec)
 
 

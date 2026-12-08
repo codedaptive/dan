@@ -10,8 +10,9 @@ def rebuild_landed_docs(team: Team, rec: dict, folder: Path, cfg: Path) -> None:
 
     After G6's land the folder's @ is an empty change on integration's tip (codeteam_jj.land ends with `jj new`), so
     the step's output sits in that working copy for G7 and nothing lands: integration's bookmark, the recorded
-    positions and rec's positions do not move (SPEC v5.5 §8: G6 merges only the squashes, the tool's own cuts land
-    after G8). The step is staged first, as the docs stamp's is, so an after step that works from tracked files sees
+    positions and rec's positions do not move (SPEC v5.5 §8: G6 merges only the squashes, the jj docs stamp lands
+    after G8; under ccwuji it is made in the landing, and this step does not run).
+    The step is staged first, as the docs stamp's is, so an after step that works from tracked files sees
     every file. The paths @ then changes are kept, sorted, as rec["docs_rebuilt"] for land-verdict to restore
     (drop_docs_rebuild); nothing is set when it changes none. The caller saves rec.
 

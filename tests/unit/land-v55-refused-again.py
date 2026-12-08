@@ -63,6 +63,8 @@ def world(tmp_path, monkeypatch):
     monkeypatch.setattr(cl, "g7_commands", Mock(return_value=[]), raising=False)
     monkeypatch.setattr(cl, "move_zones_onto", Mock())
     monkeypatch.setattr(cl.codeteam_jj, "zit_lock", lambda *args, **kwargs: contextlib.nullcontext())
+    # The fake's word IDs are no real commit IDs, which current_commit refuses: each commit is its change's current one.
+    monkeypatch.setattr(cl.codeteam_jj, "current_commit", lambda tree, commit, **kwargs: ("change", commit))
     (land / cl.POSITIONS_FILE).write_text(json.dumps({"refs": {"refs/heads/main": "E", "refs/heads/integration": "M1"}}))
     (land / cl.LANDING_FILE).write_text(json.dumps({"change_id": "fullchange", "commit": "S", "zone": "app",
                                                    "position": "M1", "base": "E", "changed": []}))
@@ -167,20 +169,26 @@ def test_diverged_integration_does_not_reset_or_write(world, monkeypatch, capsys
     assert capsys.readouterr().out == ""
 
 
-def test_ancestor_integration_moves_and_records_returned_position(world, monkeypatch, capsys):
+@pytest.mark.parametrize("visible", [
+    pytest.param("O2", id="base-current"),
+    pytest.param("O3", id="base-hidden"),
+])
+def test_ancestor_integration_moves_and_records_returned_position(world, monkeypatch, capsys, visible):
     world.jj.parents["O2"] = ("O",)
     path = world.team.dir / cl.POSITIONS_FILE
     path.write_text(json.dumps({"refs": {"refs/heads/main": "O2", "refs/heads/integration": "O"}}))
     reset = Mock(return_value="reset-position")
     monkeypatch.setattr(cl.codeteam_jj, "reset_integration", reset)
+    monkeypatch.setattr(cl.codeteam_jj, "history", lambda: "jj")
+    monkeypatch.setattr(cl.codeteam_jj, "current_commit", Mock(return_value=("basechange", visible)))
     cl.integration_onto_base(world.team, world.folder, world.cfg)
-    reset.assert_called_once_with(world.folder, "integration", "O2", config=world.cfg)
+    reset.assert_called_once_with(world.folder, "integration", visible, config=world.cfg)
     record = json.loads(path.read_text())
     assert record["refs"] == {"refs/heads/main": "O2", "refs/heads/integration": "reset-position"}
     assert record["by"] == "land-change"
     lines = capsys.readouterr().out.splitlines()
     assert len(lines) == 1
-    assert "O2" in lines[0]
+    assert "at reset-position" in lines[0]
 
 
 if __name__ == "__main__":

@@ -4,10 +4,10 @@ host: object  # bin/codeteam-land's namespace, set by land_v55.bind before this 
 
 
 def publish_landing(team: Team, change: str, rec: dict, folder: Path, cfg: Path, step: str = "land-verdict",
-                    recheck: bool = True, g7_passed: bool = False) -> None:
+                    recheck: bool = True, g7_passed: bool = False, comments_only: bool = False,
+                    no_new_failure: bool = False) -> None:
     """G8 (callers hold the landing lock): on a ccjin team rec first gets "g8" (integration_proven), outside the
-    approvals lock; on a ccjin team under history ccwuji, with g7_passed (land-verdict pass alone: G7 passed on this
-    tree), integration's tip is then recorded as evidence "ccjin-proven" (add_evidence: refused, exit 3, base unmoved).
+    approvals lock; integration's tip then gets its evidence (record_publish_evidence: refused, exit 3, base unmoved).
     Then, in one holding of approvals_lock (so a send-back or withdraw lands either before the read or after base has
     moved), with recheck the review is read again and, when it stands, base moves to integration only if it is still
     where this tool recorded it; nothing else runs under the lock. A change sent back or withdrawn after it landed
@@ -46,8 +46,7 @@ def publish_landing(team: Team, change: str, rec: dict, folder: Path, cfg: Path,
     base_ref = f"refs/heads/{base}"
     expected = (host.recorded_positions(team.dir / host.POSITIONS_FILE) or {}).get(base_ref)
     host.integration_proven(team, rec, folder)
-    if g7_passed and host.codeteam_jj.history() == "ccwuji" and host.runs_ccjin(team):
-        host.add_evidence(team, "ccjin-proven", host.out(team.repo, "rev-parse", f"refs/heads/{team.integration}"), cfg)
+    host.record_publish_evidence(team, rec, cfg, g7_passed, comments_only, no_new_failure)
     left, refused = [], None
     with host.approvals_lock(team):
         if recheck:

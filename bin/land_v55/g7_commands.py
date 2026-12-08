@@ -20,7 +20,8 @@ _IN_ENV = "( export GROUP=integration CODETEAM_TEST_GROUP=integration; {}\n)"
 # A G7 failure that ran and names no place (a check's or a test step's) lies on no squash: it too goes to land-verdict
 # fail, which files it to orc as a finding on the landing's first change (finding refuses an unpublished change, so the
 # verdict files it, even when every squash goes back); it holds nothing, so with no placed failure and no removed item
-# named nothing goes back and the landing lands through G8 (Orc #15630); a placeless failure that names an item a
+# named nothing goes back and the landing lands through G8 (Orc #15630; under history "ccwuji" only once the base run
+# shows those failures on the base too, off_path_failure); a placeless failure that names an item a
 # squash removed goes back to that squash. The rule covers test steps too, so it prints whenever steps run.
 _CHECK_GUIDE = ("G7: a check step that prints \"the check could not run:\" names no code: hold the verdict and tell "
                 "the orchestrator; otherwise give every error's <path>:<line> (not a warning's) to land-verdict fail "
@@ -31,14 +32,16 @@ _CHECK_GUIDE = ("G7: a check step that prints \"the check could not run:\" names
                 "verdict sends back the squash of the zone that owns the failing code or, when that zone has no "
                 "squash in the landing, each squash whose changed lines lie on its path, and when none does, files a "
                 "fix-forward for the zone that owns the failing code (the orchestrator on a tie or with no owner), "
-                "and that failure does not fail the landing (the batch lands through G8)")
+                "and that failure does not fail the landing (the batch lands through G8; on a ccwuji team only once the "
+                "base run shows those failures on the base too)")
 _PLACELESS_GUIDE = ("G7: give every failure that ran (a check's or a test step's, never a warning) to land-verdict "
                     "fail as a --failure, starting with its <path>:<line> when it has one, then its message line as "
                     "printed (a compile or import error's, its code included, names the missing item); a failure "
                     "naming a missing item goes back to each squash that removed it, placed or not; any other failure "
                     "that names no place lies on no squash: the verdict files it to orc as a finding on the landing's "
                     "first change, which holds nothing, so when no failure names a place or a removed item nothing "
-                    "goes back and the landing lands through G8. A check that could not run is not such a failure: it "
+                    "goes back and the landing lands through G8 (on a ccwuji team only once the base run shows those "
+                    "failures on the base too). A check that could not run is not such a failure: it "
                     "holds the verdict.")
 
 

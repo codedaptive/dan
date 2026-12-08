@@ -25,20 +25,21 @@ def set_diff(monkeypatch, path, before, after):
     return fake_git
 
 
-@pytest.mark.parametrize("cfg, path, before, after, expected", [
-    pytest.param({}, "roles/zone-v55.md", "old\n", "new\n", False, id="default-roles"),
-    pytest.param({}, "docs/design/SPEC-x.md", "old\n", "new\n", True, id="spec"),
-    pytest.param({}, "rules/global.md", "old\n", "new\n", True, id="rules"),
-    pytest.param({}, "README.md", "old\n", "new\n", True, id="readme"),
-    pytest.param({}, "roles/render.py", "x = 1  # old\n", "x = 1  # new\n", True, id="code-comment"),
-    pytest.param({"code_read_docs": ["prompts/"]}, "prompts/a.md", "old\n", "new\n", False, id="configured-prefix"),
-    pytest.param({"code_read_docs": ["prompts/"]}, "roles/zone-v55.md", "old\n", "new\n", True, id="replaced-default"),
+@pytest.mark.parametrize("cfg, path, before, after, expected, base, since", [
+    pytest.param({}, "roles/zone-v55.md", "old\n", "new\n", False, None, "C^", id="default-roles"),
+    pytest.param({}, "docs/design/SPEC-x.md", "old\n", "new\n", True, None, "C^", id="spec"),
+    pytest.param({}, "rules/global.md", "old\n", "new\n", True, None, "C^", id="rules"),
+    pytest.param({}, "README.md", "old\n", "new\n", True, None, "C^", id="readme"),
+    pytest.param({}, "roles/render.py", "x = 1  # old\n", "x = 1  # new\n", True, None, "C^", id="code-comment"),
+    pytest.param({"code_read_docs": ["prompts/"]}, "prompts/a.md", "old\n", "new\n", False, None, "C^", id="configured-prefix"),
+    pytest.param({"code_read_docs": ["prompts/"]}, "roles/zone-v55.md", "old\n", "new\n", True, None, "C^", id="replaced-default"),
+    pytest.param({}, "README.md", "old\n", "new\n", True, "B", "B", id="from-base"),
 ])
-def test_squash_comment_only_classification(monkeypatch, cfg, path, before, after, expected):
+def test_squash_comment_only_classification(monkeypatch, cfg, path, before, after, expected, base, since):
     team = SimpleNamespace(repo="/t", c=lambda key, default: cfg.get(key, default))
     git = set_diff(monkeypatch, path, before, after)
-    assert cl.comment_only_squash(team, "C") is expected
-    git.assert_called_once_with("/t", "diff", "--raw", "-z", "--no-renames", "--no-abbrev", "C^", "C", check=False)
+    assert cl.comment_only_squash(team, "C", base) is expected
+    git.assert_called_once_with("/t", "diff", "--raw", "-z", "--no-renames", "--no-abbrev", since, "C", check=False)
 
 
 if __name__ == "__main__":
