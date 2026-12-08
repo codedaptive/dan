@@ -40,6 +40,8 @@ LOG_SUFFIX = Path("scratchpad/usage/agent-effort-guard.log")
 
 def run_hook(tmp_path, payload, *, hook=HOOK, codeteam_home=True, raw=False):
     env = os.environ.copy()
+    env.pop("CODETEAM_SESSION", None)
+    env.pop("CODETEAM_MANIFEST", None)
     env["HOME"] = str(tmp_path / "home")
     if codeteam_home:
         env["CODETEAM_HOME"] = str(tmp_path / "ct")

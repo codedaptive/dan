@@ -2,10 +2,10 @@ import json
 import os
 from pathlib import Path
 import shlex
-import subprocess
-import sys
 
 import pytest
+
+from test_zone_guard_run_hook import run_hook
 
 
 @pytest.fixture(scope="module")
@@ -216,18 +216,16 @@ def test_harness_archive_decision(harness, shell_expansion, command, cwd, expect
         (folder / "x").touch()
         for shell in ("bash", "zsh"):
             assert shell_expansion(shell, f"{shlex.quote(str(folder))}*/x") == [str(folder / 'x')]
-    result = subprocess.run(
-        [sys.executable, str(Path(__file__).resolve().parents[3] / "share/claude-hooks/harness-guard.py")],
+    result = run_hook(
+        Path(__file__).resolve().parents[3] / "share/claude-hooks/harness-guard.py",
         input=json.dumps({
             "tool_name": "Bash",
             "tool_input": {"command": command.format(**{key: shlex.quote(str(path)) for key, path in paths.items()})},
             "cwd": str(paths[cwd]),
         }),
-        capture_output=True,
-        text=True,
         env=env,
-        check=True,
     )
+    assert result.returncode == 0, result.stderr
     output = json.loads(result.stdout) if result.stdout.strip() else {}
     decision = output.get("hookSpecificOutput", {}).get("permissionDecision", "allow")
     assert decision == expected
@@ -248,10 +246,10 @@ def test_harness_unreadable_input(harness, tool, root, suffix, depth, expected, 
     tool_input = {"file_path": target} if tool == "Edit" else {
         "command": ("sudo -s " * depth + "touch " if depth else "echo x > ") + shlex.quote(target),
     }
-    result = subprocess.run(
-        [sys.executable, str(Path(__file__).resolve().parents[3] / "share/claude-hooks/harness-guard.py")],
+    result = run_hook(
+        Path(__file__).resolve().parents[3] / "share/claude-hooks/harness-guard.py",
         input=json.dumps({"tool_name": tool, "tool_input": tool_input, "cwd": str(paths["O"])}),
-        capture_output=True, text=True, env=env,
+        env=env,
     )
     output = json.loads(result.stdout) if result.stdout.strip() else {}
     hook = output.get("hookSpecificOutput", {})
@@ -262,18 +260,16 @@ def test_harness_unreadable_input(harness, tool, root, suffix, depth, expected, 
 
 def test_unknown_write_refusal_names_edit(harness):
     paths, env = harness
-    result = subprocess.run(
-        [sys.executable, str(Path(__file__).resolve().parents[3] / "share/claude-hooks/harness-guard.py")],
+    result = run_hook(
+        Path(__file__).resolve().parents[3] / "share/claude-hooks/harness-guard.py",
         input=json.dumps({
             "tool_name": "Bash",
             "tool_input": {"command": "rm $NOPE_UNSET_VAR/f"},
             "cwd": str(paths["O"]),
         }),
-        capture_output=True,
-        text=True,
         env=env,
-        check=True,
     )
+    assert result.returncode == 0, result.stderr
     output = json.loads(result.stdout)["hookSpecificOutput"]
     assert output["permissionDecision"] == "deny"
     assert "Edit" in output["permissionDecisionReason"]

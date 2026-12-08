@@ -5,9 +5,10 @@ import json
 import os
 from pathlib import Path
 import subprocess
-import sys
 
 import pytest
+
+from test_zone_guard_run_hook import run_hook
 
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -175,10 +176,7 @@ def test_review_record(review_case, monkeypatch, reviewer, tool, response, damag
         "tool_response": response,
         "cwd": str(folder),
     }
-    result = subprocess.run(
-        [sys.executable, str(HOOK)], input=json.dumps(payload), text=True,
-        capture_output=True, env=env, check=False,
-    )
+    result = run_hook(HOOK, input=json.dumps(payload), env=env)
     if damaged:
         assert guard.read_bytes() == b"{not json"
         assert result.returncode == 0

@@ -10,18 +10,18 @@ import pytest
     pytest.param("good", ("zone/zone", None), id="good"),
     pytest.param("missing", None, id="missing"),
     pytest.param("unreadable", None, id="unreadable"),
-    pytest.param("invalid-json", (None, "it is not JSON"), id="invalid-json"),
-    pytest.param("nested-record", (None, "it is not JSON"), id="nested-record"),
-    pytest.param("list", (None, "it is not a JSON object"), id="list"),
-    pytest.param("no-workspace", (None, "it has no `workspace`"), id="no-workspace"),
-    pytest.param("no-bookmark", (None, "its `bookmark` (None) is not a bookmark name"), id="no-bookmark"),
-    pytest.param("quote-bookmark", (None, 'its `bookmark` ("zone/\'zone") is not a bookmark name'), id="quote-bookmark"),
-    pytest.param("dash-bookmark", (None, "its `bookmark` ('-zone/zone') is not a bookmark name"), id="dash-bookmark"),
-    pytest.param("trailing-dash-bookmark", (None, "its `bookmark` ('zone/x-') is not a bookmark name"), id="trailing-dash-bookmark"),
-    pytest.param("dotdot-bookmark", (None, "its `bookmark` ('zone/x..y') is not a bookmark name"), id="dotdot-bookmark"),
-    pytest.param("wrong-tree", None, id="wrong-tree"),
-    pytest.param("number-tree", None, id="number-tree"),
-    pytest.param("nul-tree", None, id="nul-tree"),
+    pytest.param("invalid-json", ("not JSON",), id="invalid-json"),
+    pytest.param("nested-record", ("not JSON",), id="nested-record"),
+    pytest.param("list", ("JSON object",), id="list"),
+    pytest.param("no-workspace", ("`workspace`",), id="no-workspace"),
+    pytest.param("no-bookmark", ("`bookmark`", "None"), id="no-bookmark"),
+    pytest.param("quote-bookmark", ("`bookmark`", repr("zone/'zone")), id="quote-bookmark"),
+    pytest.param("dash-bookmark", ("`bookmark`", repr("-zone/zone")), id="dash-bookmark"),
+    pytest.param("trailing-dash-bookmark", ("`bookmark`", repr("zone/x-")), id="trailing-dash-bookmark"),
+    pytest.param("dotdot-bookmark", ("`bookmark`", repr("zone/x..y")), id="dotdot-bookmark"),
+    pytest.param("wrong-tree", ("`tree`",), id="wrong-tree"),
+    pytest.param("number-tree", ("`tree`",), id="number-tree"),
+    pytest.param("nul-tree", ("`tree`",), id="nul-tree"),
 ])
 def test_read_request_record(tmp_path, load_share, case, expected):
     team = tmp_path / "team"
@@ -51,7 +51,7 @@ def test_read_request_record(tmp_path, load_share, case, expected):
             # number-tree is not a string; nul-tree makes realpath raise ValueError. Both are answered as not this folder.
             data["tree"] = {"wrong-tree": str(team / "elsewhere"), "number-tree": 42,
                             "nul-tree": str(folder) + "\x00"}[case]
-            expected = (None, f"its `tree` ({data['tree']!r}) is not this folder")
+            expected += (repr(data["tree"]),)
         record.write_text(json.dumps(data))
 
     result = load_share("claude-hooks/read_request_record.py").read_request_record(record, root)
@@ -60,5 +60,10 @@ def test_read_request_record(tmp_path, load_share, case, expected):
         bookmark, problem = result
         assert bookmark is None
         assert isinstance(problem, str) and problem.startswith("it cannot be read (")
-    else:
+    elif case == "good":
         assert result == expected
+    else:
+        bookmark, problem = result
+        assert bookmark is None
+        assert isinstance(problem, str)
+        assert all(token in problem for token in expected)

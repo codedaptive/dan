@@ -2,15 +2,19 @@ import json
 import os
 from pathlib import Path
 import shlex
-import subprocess
-import sys
 
 import pytest
 
+from test_zone_guard_run_hook import run_hook
 
-@pytest.fixture
-def harness(tmp_path):
-    base = tmp_path.resolve()
+
+HOOK = Path(__file__).resolve().parents[3] / "share/claude-hooks/harness-guard.py"
+
+
+@pytest.fixture(scope="module")
+def built(tmp_path_factory):
+    """The folders and manifest, built once for the module; harness puts back what a case changes."""
+    base = tmp_path_factory.mktemp("harness-words").resolve()
     paths = {name: base / name for name in ("R", "S", "W", "O", "home")}
     for path in paths.values():
         path.mkdir()
@@ -32,20 +36,27 @@ def harness(tmp_path):
     return paths, env
 
 
+@pytest.fixture
+def harness(built):
+    # The hook writes nothing; the brace cases make O/a, O/b and O/{a,b} (a folder, or a link to R): remove them.
+    paths, env = built
+    for name in ("{a,b}", "a", "b"):
+        folder = paths["O"] / name
+        if folder.is_symlink():
+            folder.unlink()
+        elif folder.exists():
+            folder.rmdir()
+    return paths, dict(env)
+
+
 def guard_decision(harness, command):
     paths, env = harness
-    result = subprocess.run(
-        [sys.executable, str(Path(__file__).resolve().parents[3] / "share/claude-hooks/harness-guard.py")],
-        input=json.dumps({
-            "tool_name": "Bash",
-            "tool_input": {"command": command.format(**{key: shlex.quote(str(path)) for key, path in paths.items()})},
-            "cwd": str(paths["O"]),
-        }),
-        capture_output=True,
-        text=True,
-        env=env,
-        check=True,
-    )
+    result = run_hook(HOOK, input=json.dumps({
+        "tool_name": "Bash",
+        "tool_input": {"command": command.format(**{key: shlex.quote(str(path)) for key, path in paths.items()})},
+        "cwd": str(paths["O"]),
+    }), env=env)
+    assert result.returncode == 0, result.stderr
     output = json.loads(result.stdout) if result.stdout.strip() else {}
     return output.get("hookSpecificOutput", {}).get("permissionDecision", "allow")
 
