@@ -72,9 +72,15 @@ def main(argv=None):
     p("ensure-loop")
     sp = p("drop"); sp.add_argument("ids", nargs="+"); sp.add_argument("--note", default="")
     a = ap.parse_args(argv)
+    m = Path(a.manifest)
+    if not m.exists() and not m.suffix:      # a team's name (codegraph) for teams/codegraph.toml
+        named = Path(__file__).resolve().parents[3] / "teams" / f"{a.manifest}.toml"
+        if named.exists():
+            a.manifest = str(named)
     if a.cmd in ("say", "nudge"):
-        # A team that lives on the other machine (Bob 12-07, ~/devlop/.codeteam-hosts.json): queue the same command
-        # for that machine's forwarder and stop here; see share/codeteam_mail_route.py.
+        # A bare team name with a teams/<name>.toml is already resolved to that path above. A team that lives on the
+        # other machine (~/devlop/.codeteam-hosts.json) has the same command queued for that machine's forwarder,
+        # and main stops here; see share/codeteam_mail_route.py.
         import importlib.util as _ilu
         from pathlib import Path as _P
         _tool = _P(__file__).resolve().parents[3]
@@ -83,11 +89,6 @@ def main(argv=None):
         if _route.route_away(a.manifest, str(_tool / "v2" / "bin" / "codeteam2"),
                              list(sys.argv[1:] if argv is None else argv)):
             return
-    m = Path(a.manifest)
-    if not m.exists() and not m.suffix:      # a team's name (codegraph) for teams/codegraph.toml
-        named = Path(__file__).resolve().parents[3] / "teams" / f"{a.manifest}.toml"
-        if named.exists():
-            a.manifest = str(named)
     # Team and Runtime are looked up on the package at call time: test_cmd_await.py's run_cli patches codeteam2.cli.Team
     # and codeteam2.cli.Runtime, and test_deck_app.py's test_json_prints_the_collected_snapshot_before_any_team_is_built
     # patches codeteam2.cli.Team.
