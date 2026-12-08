@@ -1,5 +1,9 @@
 # cmd_validate_run: runs in bin/codeteam-land's namespace, loaded by land_v55/core.
 def cmd_validate_run(team: Team, a) -> dict | None:
+    """Run due validations, one runner per team (validate-run.lock); return the last run's row.
+
+    Each run holds validate_lock, so the clone stays on its commit until the run ends; the poll sleep does not hold
+    it, so another command may move the clone between runs."""
     line_buffered_stdout()
     with (team.dir / "validate-run.lock").open("w") as lock:
         try:
@@ -17,7 +21,8 @@ def cmd_validate_run(team: Team, a) -> dict | None:
             if due is not None:
                 if runner_restart(team, "validate-run"):
                     return None
-                row, job = run_validation_tick(team, *due)
+                with validate_lock(team):
+                    row, job = run_validation_tick(team, *due)
             if runner_restart(team, "validate-run", job):
                 return row
             if a.once:

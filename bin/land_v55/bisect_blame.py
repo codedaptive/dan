@@ -7,8 +7,9 @@ def bisect_blame(team: Team, a: dict, row: dict) -> dict | None:
     """§10.4 under [land] v55: C (row's commit) fails or hangs with tests no open validation finding holds (the
     target), and squashes published since the last pass P went untested. The candidates are the published rows' own
     land commits (`landed`; a row without one counts as landed at its commit), once each in publish order, through
-    C's last row, so a batch published at one commit is searched member by member. Bisect those after P with
-    validation runs for the target; base and origin never move. Returns where the new findings go (bisect_answer):
+    C's last row, so a batch published at one commit is searched member by member. Bisect those of the rows after P's
+    last row (a row holds P as its commit or its land; with no such row, all of them) with validation runs for the
+    target; base and origin never move. Returns where the new findings go (bisect_answer):
     the rows whose land is the breaking commit B, or C's rows with why the bisect is undecided; several rows (members
     the bisect can't split) are all named and the order goes to the zone that owns the failing code. When fewer than
     two candidates follow P and C publishes several rows, the answer is undecided: they share C. None leaves the
@@ -40,10 +41,10 @@ def _last_pass(team: Team, C: str) -> str | None:
 
 
 def _candidates_after(log: list[dict], P: str) -> list[str]:
-    """The land commits after P's land, once each in publish order; a pass at a commit the log does not hold leaves
-    every land through C."""
-    lands = list(dict.fromkeys(map(_landed, log)))
-    return lands[lands.index(P) + 1:] if P in lands else lands
+    """The lands of the rows after P's last row, once each in publish order. A row holds P when P is its `commit`
+    (where the base moved, as a pass usually is) or its `landed`. A pass no row holds leaves every land through C."""
+    last = max((i for i, entry in enumerate(log) if P in (entry["commit"], _landed(entry))), default=-1)
+    return list(dict.fromkeys(map(_landed, log[last + 1:])))
 
 
 def _shared_c(at_c: list[dict], P: str, C: str) -> dict | None:

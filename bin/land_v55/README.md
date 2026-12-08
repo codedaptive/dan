@@ -160,8 +160,10 @@ and a G7 row in landed.log names the changes, the commit and those paths. G8 ask
 before G8 reads the review again and moves base (integration_proven, outside the approvals lock), so it is the receipts commit when there is one, and keeps the answer as the
 landing's "g8" (a batch asks once for all its members); the publish goes on whatever it says, and the published row
 (published_row) carries "g6" and "g8". g7-run
-(cmd_g7_run) runs the waiting landing's G7 steps side by side (step_results) instead of by hand (exit 3: a step
-failed): the stored ones, or on a team that runs ccjin at run time the steps worked out again (g7_steps) and
+(cmd_g7_run) runs the waiting landing's G7 steps through step_results instead of by hand, side by side, except on a
+team that runs ccjin, where they run one after another in the record's order with the check slot's compile step first
+(the compile step and `ccjin run` would race for cargo's package-cache lock, and ccjin would mark its waiting checks
+hung); every step still runs (exit 3: a step failed): the stored ones, or on a team that runs ccjin at run time the steps worked out again (g7_steps) and
 saved, with their "g7_no_checks" when the landing reaches paths, under the landing lock, so a landing that waited
 across the move to ccjin runs ccjin (a record marked "g7_check_again" keeps its steps); once the steps end it saves the
 names of the failed steps as the record's "g7_failed". A

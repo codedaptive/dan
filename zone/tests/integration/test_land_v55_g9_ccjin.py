@@ -4,7 +4,7 @@ import json
 import os
 import shutil
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 import pytest
 
@@ -18,11 +18,6 @@ pytestmark = setup.pytestmark
 @pytest.mark.parametrize("case,integration_exit,validation_exit", [
     ("receipts", 0, 0),
     ("no-checks", "no checks", "no checks"),
-    ("problem", 2, 2),
-    ("validation-exit-2", 0, 2),
-    ("validation-exit-4", 0, 4),
-    ("integration-exit-2", 2, 0),
-    ("integration-exit-4", 4, 0),
     ("non-ccjin", None, None),
 ])
 def test_validate_run_ccjin(sandbox, case, integration_exit, validation_exit):
@@ -62,7 +57,7 @@ def test_validate_run_ccjin(sandbox, case, integration_exit, validation_exit):
         assert not calls and not held
         return
     assert row.get("ccjin") == {"integration": integration_exit, "validation": validation_exit}
-    assert row["result"] == ("fail" if integration_exit in (2, 4) or validation_exit in (2, 4) else "pass")
+    assert row["result"] == "pass"
     assert all(call["cwd"] == str(clone) and call["commit"] == commit for call in calls)
     assert [(call["args"], call["group"]) for call in calls if call["args"][0] == "status"] == [
         (["status", "--level", "integration", "--json"], "integration"),
@@ -74,6 +69,140 @@ def test_validate_run_ccjin(sandbox, case, integration_exit, validation_exit):
         set() if case in ("no-checks", "problem") else {"integration-fresh", "validation-fresh"})
     if case == "receipts":
         assert held == {"validation/jin/new.json": b"new\n", "validation/jin/keep.json": b"after\n", "validation/jin/old.json": None}
+
+
+@pytest.mark.parametrize("levels,check_result,tail,outcome,runs,finding", [
+    ([(0, 2), (0, 2)], "pass", "", "broken", 2, None),
+    ([(0, 3), (0, 3)], "pass", "", "broken", 2, None),
+    ([(0, 4), (0, 4)], "pass", "", "broken", 2, None),
+    ([(0, 5), (0, 5)], "pass", "", "broken", 2, None),
+    ([(0, 6), (0, 6)], "pass", "", "broken", 2, None),
+    ([(0, 7), (0, 7)], "pass", "", "broken", 2, None),
+    ([(4, 0), (4, 0)], "pass", "", "broken", 2, None),
+    ([(1, 5)], "pass", "FAILED MODULES: app/test.js", "fail", 1, "app/test.js"),
+    ([(0, 5), (0, 0)], "pass", "", "pass", 2, None),
+    ([(0, 5), (0, 1)], "pass", "FAILED MODULES: app/test.js", "fail", 2, "app/test.js"),
+    (None, "fail", "", "broken", 2, None),
+    (None, "hung", "", "broken", 2, None),
+    (None, "hung", "FAILED MODULES: app/test.js", "hung", 1, "app/test.js"),
+    ([(0, 1)], "pass", "", "fail", 1, "suite"),
+], ids=["exit-2", "exit-3", "exit-4", "exit-5", "exit-6", "exit-7", "integration-exit-4",
+        "failed-check-beats-broken", "retry-pass", "retry-fail", "non-ccjin-suite",
+        "non-ccjin-hung-suite", "non-ccjin-hung-named", "ccjin-fail-suite"])
+def test_validate_one_broken_runs(monkeypatch, tmp_path, levels, check_result, tail, outcome, runs, finding):
+    shared = importlib.import_module("land-v55-setup")
+    cl = shared.land_module(monkeypatch, tmp_path, "cl_broken_runs")
+    roots = 'root_files = ["jin.toml"]\n' if levels is not None else ''
+    with shared.v55_team(tmp_path, cl, land_extra=roots) as team:
+        team.notify = Mock()
+        commit = shared.git_out(team.repo, "rev-parse", "HEAD")
+        (Path.home() / "land-check-logs").mkdir()
+        tier = {"local": True, "host": "local", "path": str(team.repo), "suite": "true"}
+        calls = []
+
+        def check_at(team_arg, tier_arg, target, *args, **kwargs):
+            calls.append(target)
+            return {"hash": target, "result": check_result, "tail": tail if levels is None else "",
+                    "time": "2026-12-07T00:00:00+00:00", "seconds": 1}
+
+        monkeypatch.setattr(cl, "check_at", check_at)
+        if levels is not None:
+            fake = tmp_path / "fake-bin"
+            fake.mkdir()
+            log = tmp_path / "ccjin-runs.jsonl"
+            tool = fake / "ccjin"
+            tool.write_text(f'''#!/usr/bin/env python3
+import json, pathlib, sys
+args = sys.argv[1:]
+if args[0] == "status":
+    print(json.dumps({{"checks": [{{"id": "check"}}]}}))
+    sys.exit(0)
+p = pathlib.Path({str(log)!r})
+previous = p.read_text().splitlines() if p.exists() else []
+level = args[-1]
+with p.open("a") as f:
+    f.write(json.dumps(level) + "\\n")
+code = {levels!r}[min(len(previous) // 2, {len(levels) - 1})][0 if level == "integration" else 1]
+if code == 1:
+    print({tail!r})
+sys.exit(code)
+''')
+            tool.chmod(0o755)
+            monkeypatch.setenv("PATH", f'{fake}{os.pathsep}{os.environ["PATH"]}')
+        row = cl.validate_one(team, tier, commit)
+        recorded = cl.validation_rows(team)
+        assert len(recorded) == 1 and recorded[0] == row
+        assert row["result"] == outcome
+        assert calls == [commit] * runs
+        if levels is not None:
+            assert [json.loads(line) for line in log.read_text().splitlines()] == ["integration", "validation"] * runs
+        findings = cl.load_findings(team, "validation")
+        if finding is not None:
+            # A hung run naming its modules also records a hung "suite" row, filed beside the named test.
+            assert sorted(item["test"] for item in findings) == sorted([finding] + (["suite"] if outcome == "hung" else []))
+            assert all(call.args[1] == "REQUEST" and "FIX-FORWARD" in call.args[2]
+                       for call in team.notify.call_args_list)
+            assert team.notify.call_args_list
+        else:
+            assert findings == []
+            assert [(call.args[0], call.args[1]) for call in team.notify.call_args_list] == (
+                [("creator", "NOTE")] if outcome == "broken" else [])
+
+
+def test_broken_validation_runs_no_bisect(monkeypatch, tmp_path):
+    shared = importlib.import_module("land-v55-setup")
+    cl = shared.land_module(monkeypatch, tmp_path, "cl_broken_no_bisect")
+    with shared.v55_team(tmp_path, cl) as team:
+        team.notify = Mock()
+        p, x, d = "a" * 40, "b" * 40, "c" * 40
+        (team.dir / "validation-results.jsonl").write_text(json.dumps(
+            {"time": "2026-12-07T00:00:00+00:00", "commit": p, "result": "pass", "tests": []}) + "\n")
+        # Publishes after the pass p, so a filed failure at d would bisect x.
+        (team.dir / cl.PUBLISHED_FILE).write_text("".join(json.dumps({"commit": c, "zone": "app", "change_id": c}) + "\n"
+                                                       for c in (p, x, d)))
+        tier = {"local": True, "host": "local", "path": str(team.repo), "suite": "true"}
+        calls = []
+
+        def check_at(team_arg, tier_arg, target, *args, **kwargs):
+            calls.append(target)
+            return {"hash": target, "result": "fail", "tail": "", "time": "2026-12-07T00:02:00+00:00", "seconds": 1}
+
+        monkeypatch.setattr(cl, "check_at", check_at)
+        row = cl.validate_one(team, tier, d)
+        assert row["result"] == "broken"
+        assert calls == [d, d]
+        assert not (team.dir / cl.BISECT_FILE).exists()
+
+
+def test_broken_validation_never_moves_last_pass(monkeypatch, tmp_path):
+    shared = importlib.import_module("land-v55-setup")
+    cl = shared.land_module(monkeypatch, tmp_path, "cl_broken_last_pass")
+    with shared.v55_team(tmp_path, cl) as team:
+        team.notify = Mock()
+        p, c, d = "a" * 40, "b" * 40, "c" * 40
+        rows = [{"time": "2026-12-07T00:00:00+00:00", "commit": p, "result": "pass", "tests": []},
+                {"time": "2026-12-07T00:01:00+00:00", "commit": c, "result": "broken", "tests": []}]
+        (team.dir / "validation-results.jsonl").write_text("".join(json.dumps(row) + "\n" for row in rows))
+        (team.dir / cl.PUBLISHED_FILE).write_text("".join(json.dumps({"commit": x, "zone": "app", "change_id": x}) + "\n"
+                                                       for x in (p, c, d)))
+        tier = {"local": True, "host": "local", "path": str(team.repo), "suite": "true"}
+        calls = []
+
+        def check_at(team_arg, tier_arg, target, *args, **kwargs):
+            calls.append(target)
+            return {"hash": target, "result": "fail" if target == d else "pass",
+                    "tail": "FAILED MODULES: app/test.js" if target == d else "",
+                    "time": "2026-12-07T00:02:00+00:00", "seconds": 1}
+
+        monkeypatch.setattr(cl, "check_at", check_at)
+        assert cl.stage6_passed(rows, c) is False
+        assert cl.validate_due(rows, c, 1796601720, 60) is False
+        row = cl.validate_one(team, tier, d)
+        assert row["result"] == "fail"
+        assert [item["test"] for item in cl.load_findings(team, "validation")] == ["app/test.js"]
+        probes = [json.loads(line) for line in (team.dir / cl.BISECT_FILE).read_text().splitlines()]
+        assert calls == [d, c]
+        assert [probe["from"] for probe in probes] == [p]
 
 
 def test_real_ccjin_pushup_and_validation(sandbox):
