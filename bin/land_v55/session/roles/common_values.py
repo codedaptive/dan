@@ -63,7 +63,7 @@ def common_values(t):
                         "This team keeps its branches local."),
         # zone-v55's G1-G3 text for a team that does not run ccjin; render_roles overrides every key but `ccjin` per lane
         # with ccjin_values on a ccjin team. Constants, so a render from these values alone needs no manifest.
-        "ccjin": "ccjin",
+        "ccjin": host.CCJIN,
         "ccjin_tests": "",
         "g1_tests": ("the lead's test-runner runs the request's tests (the lead briefs it and never runs or waits on "
                      "the tests itself)"),

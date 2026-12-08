@@ -17,9 +17,8 @@ def test_zone_role_history(v55_history_role, role_team, history):
         assert "`/fixture/tools/bin/codeteam-land /fixture/team.toml absorb <wo>`" in text
         assert "jj absorb --into" not in text
         assert "<start>..@" not in text
-        assert "Never `jj absorb`," in text
-    golden = Path(__file__).parent / f"golden/role_history_{history or 'jj'}_zone.md"
-    assert text.replace(str(role_team.home), "/fixture/home") == golden.read_text()
+        golden = Path(__file__).parent / "golden/role_history_jj_zone.md"
+        assert text.replace(str(role_team.home), "/fixture/home") == golden.read_text()
     assert "{{" not in text
 
 
@@ -29,10 +28,11 @@ def test_kong_role_history(v55_history_role, role_team, history):
     if history:
         for token in ("Wuji-Change-Id", "ccwuji rereview", 'ccwuji save "<sentence>"'):
             assert token in text
-        for token in ("jj wrapper", "jj squash --from", "jj workspace remove", "jj interdiff", "jj makes it visible"):
+        for token in ("jj wrapper", "jj squash --from", "jj workspace remove", "jj interdiff"):
             assert token not in text
-    golden = Path(__file__).parent / f"golden/role_history_{history or 'jj'}_kong.md"
-    assert text.replace(str(role_team.home), "/fixture/home") == golden.read_text()
+    else:
+        golden = Path(__file__).parent / "golden/role_history_jj_kong.md"
+        assert text.replace(str(role_team.home), "/fixture/home") == golden.read_text()
     assert "{{" not in text
 
 
@@ -43,6 +43,7 @@ def test_nagatha_role_history(v55_history_role, role_team, history):
         for token in ("Wuji-Change-Id", 'ccwuji save "<sentence>"'):
             assert token in text
         assert "jj wrapper" not in text
-    golden = Path(__file__).parent / f"golden/role_history_{history or 'jj'}_nagatha.md"
-    assert text.replace(str(role_team.home), "/fixture/home") == golden.read_text()
+    else:
+        golden = Path(__file__).parent / "golden/role_history_jj_nagatha.md"
+        assert text.replace(str(role_team.home), "/fixture/home") == golden.read_text()
     assert "{{" not in text

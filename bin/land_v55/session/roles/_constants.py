@@ -5,7 +5,10 @@ from __future__ import annotations
 host: object  # bin/codeteam's namespace, set by bind in land_v55/session/__init__.py before this file runs
 
 __all__ = ('PROCESS_RULE', 'PROCESS_RULE_NO_OWNER', 'PROCESS_RULE_CODETEAM', 'LAND_ORC_BULLETS', 'LAND_ORC_BULLETS_V55',
-           'LAND_ORC_APPROVAL_V55', 'LAND_ORC_FINDINGS_V55', 'LAB_LAND_ORC_BULLETS')
+           'LAND_ORC_APPROVAL_V55', 'LAND_ORC_FINDINGS_V55', 'LAB_LAND_ORC_BULLETS', 'CCJIN')
+
+# The ccjin command, spelled once: every role value that names it reads this, so the texts cannot drift apart.
+CCJIN = "ccjin"
 
 _PROCESS_RULE_OPENING = (
     "## Your work, and what is not yours\n\n"
@@ -74,9 +77,9 @@ LAND_ORC_APPROVAL_V55 = {
              "raises it to you at once with its severity, file:line and owning zone and records it once the squash is "
              "published, and it becomes a FIX-FORWARD request in that zone."),
     "scripted": ("the landing tool approves itself once it would merge onto integration cleanly and, on a ccjin team, "
-                 "`ccjin proven` passes on it (G5); no seat reviews a squash before it lands. A security finding never "
-                 "holds that approval or a landing: the checks after each publish file it in the owning zone with its "
-                 "severity and file:line, where it becomes a FIX-FORWARD request, and Kong raises it to you."),
+                 f"`{CCJIN} proven` passes on it (G5); no seat reviews a squash before it lands. A security finding "
+                 "never holds that approval or a landing: the checks after each publish file it in the owning zone "
+                 "with its severity and file:line, where it becomes a FIX-FORWARD request, and Kong raises it to you."),
 }
 
 # LAND_ORC_BULLETS_V55's {findings}, by review_mode: the manifest's `review`, or "scripted" when the landing tool
