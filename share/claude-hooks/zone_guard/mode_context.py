@@ -3,6 +3,7 @@ import os
 import time
 
 from zone_guard.config import PREPARE_AT
+from zone_guard.hotfix_notice import hotfix_notice
 from zone_guard.idle_mode import idle_mode
 from zone_guard.load_state import load_state
 from zone_guard.log import log
@@ -42,6 +43,12 @@ def _context_tokens(transcript):
 
 
 def mode_context(d):
+    # Spec §22 step 5: a lead gets no mail, so land's notice for its request is shown to it once at its next tool
+    # call in its request folder.
+    text = hotfix_notice(d)
+    if text:
+        print(json.dumps({"hookSpecificOutput": {"hookEventName": "PostToolUse", "additionalContext": text}}))
+        return
     if d.get("agent_id"):
         return   # a subagent's tool call; the session's own context is what is measured
     tr = d.get("transcript_path")

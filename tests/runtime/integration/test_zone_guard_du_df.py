@@ -3,11 +3,12 @@ import json
 import os
 from pathlib import Path
 import subprocess
-import sys
 import tempfile
 from types import SimpleNamespace
 
 import pytest
+
+from test_zone_guard_run_hook import run_hook
 
 
 HOOK = Path(__file__).resolve().parents[3] / "share/claude-hooks/zone-guard.py"
@@ -89,8 +90,7 @@ def test_integration_zone_guard_du_df(lane_tree, session, command, exit_code):
     if session == "lane":
         env.update({"CODETEAM_ZONE": "packages/Widget", "CODETEAM_SWT": str(tree.repo)})
     payload = {"tool_name": "Bash", "tool_input": {"command": command}, "cwd": str(tree.inside)}
-    result = subprocess.run([sys.executable, str(HOOK), "pretool"], input=json.dumps(payload),
-                            text=True, capture_output=True, env=env, check=False)
+    result = run_hook(HOOK, ("pretool",), input=json.dumps(payload), env=env)
     assert result.returncode == exit_code
     if command == "rm ../../../f":
         assert str(tree.repo / "f") in result.stderr

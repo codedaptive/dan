@@ -3,7 +3,7 @@ from pathlib import Path
 
 import pytest
 
-from test_zone_guard_harness_words import guard_decision, harness
+from test_zone_guard_harness_words import built, guard_decision, harness  # noqa: F401 (built: harness's fixture)
 
 
 @pytest.mark.parametrize("command,expected", [

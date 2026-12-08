@@ -2,18 +2,20 @@
 import json
 import os
 from pathlib import Path
-import subprocess
-import sys
 
 import pytest
+
+from test_zone_guard_run_hook import run_hook
 
 
 HOOK = Path(__file__).resolve().parents[3] / "share/claude-hooks/zone-guard.py"
 
 
-@pytest.fixture
-def team(tmp_path):
-    home = tmp_path / "home"
+@pytest.fixture(scope="module")
+def built(tmp_path_factory):
+    """The team tree, built once for the module; team puts back what a case changes."""
+    tmp = tmp_path_factory.mktemp("orc-git")
+    home = tmp / "home"
     root = home / "devlop/team-product"
     repo = root / "wo/orc/request"
     (repo / "crates/cli/src").mkdir(parents=True)
@@ -32,19 +34,28 @@ def team(tmp_path):
            if not key.startswith(("CODETEAM_", "CT_", "GIT_", "PYTHON"))}
     env.update({"HOME": str(home), "CODETEAM_HOME": str(home / "devlop/codeteam"),
                 "CODETEAM_SESSION": "orc", "CODETEAM_MANIFEST": str(manifest)})
-    return repo, env
+    return tmp, repo, env
 
 
-def _pretool(team, tmp_path, command, subdir):
-    """The hook's run on command from the row's folder: the repo (False), its docs (True), tmp_path
+@pytest.fixture
+def team(built):
+    """The repo, a copy of its env, and the folder the tree is built in ({tmp}, the "outside" folder)."""
+    # The hook writes only its audit log, and an `existing` row writes crates/cli/src/main.rs: remove both.
+    tmp, repo, env = built
+    (Path(env["HOME"]) / ".claude/audit/hook-events.log").unlink(missing_ok=True)
+    (repo / "crates/cli/src/main.rs").unlink(missing_ok=True)
+    return repo, dict(env), tmp
+
+
+def _pretool(team, command, subdir):
+    """The hook's run on command from the row's folder: the repo (False), its docs (True), the tree's folder
     ("outside") or the named folder under the repo; {repo}, {tmp} and {other} name the trees."""
-    repo, env = team
-    cwd = tmp_path if subdir == "outside" else repo / subdir if isinstance(subdir, str) \
+    repo, env, tmp = team
+    cwd = tmp if subdir == "outside" else repo / subdir if isinstance(subdir, str) \
         else repo / "docs" if subdir else repo
-    text = command.format(repo=repo, tmp=tmp_path, other=repo.parent / "other")
+    text = command.format(repo=repo, tmp=tmp, other=repo.parent / "other")
     payload = {"tool_name": "Bash", "tool_input": {"command": text}, "cwd": str(cwd)}
-    result = subprocess.run([sys.executable, str(HOOK), "pretool"], input=json.dumps(payload),
-                            text=True, capture_output=True, env=env, check=False)
+    result = run_hook(HOOK, ["pretool"], input=json.dumps(payload), env=env)
     log = Path(env["HOME"]) / ".claude/audit/hook-events.log"
     assert not log.exists() or "error_fail_open" not in log.read_text()
     return result
@@ -134,11 +145,11 @@ def _pretool(team, tmp_path, command, subdir):
     ('git --work-tree="{other}" clean -fd', False, False, 2, "git clean in `{repo}`"),
     ('git -C "{other}" --work-tree="{repo}" clean -fd', False, False, 2, "git clean in `{other}`"),
 ])
-def test_pretool_orc_git(team, tmp_path, command, subdir, existing, exit_code, token):
-    repo, _ = team
+def test_pretool_orc_git(team, command, subdir, existing, exit_code, token):
+    repo, _, tmp = team
     if existing:
         (repo / "crates/cli/src/main.rs").write_text("existing file\n")
-    result = _pretool(team, tmp_path, command, subdir)
+    result = _pretool(team, command, subdir)
     assert result.returncode == exit_code
     if exit_code:
         assert "`crates/cli` is a code package folder" in result.stderr
@@ -146,4 +157,4 @@ def test_pretool_orc_git(team, tmp_path, command, subdir, existing, exit_code, t
     else:
         assert result.stderr == ""
     if token:
-        assert token.format(repo=repo, tmp=tmp_path, other=repo.parent / "other") in result.stderr
+        assert token.format(repo=repo, tmp=tmp, other=repo.parent / "other") in result.stderr

@@ -5,10 +5,11 @@ import os
 from pathlib import Path
 import shlex
 import subprocess
-import sys
 from types import SimpleNamespace
 
 import pytest
+
+from test_zone_guard_run_hook import run_hook
 
 
 HOOK = Path(__file__).resolve().parents[3] / "share/claude-hooks/zone-guard.py"
@@ -142,8 +143,7 @@ def test_git_remote_ref_moves(scratch, command, fetch_map, refused, token):
             config.write(f'\n[remote "origin"]\n\tfetch = {fetch_map}\n')
     payload = {"tool_name": "Bash", "tool_input": {"command": command.replace("{outside}", shlex.quote(str(outside)))},
                "cwd": str(inside)}
-    result = subprocess.run([sys.executable, str(HOOK), "pretool"], input=json.dumps(payload),
-                            text=True, capture_output=True, env=env, check=False)
+    result = run_hook(HOOK, ("pretool",), input=json.dumps(payload), env=env)
     log = home / ".claude/audit/hook-events.log"
     assert not log.exists() or "error_fail_open" not in log.read_text()
     assert result.returncode == (2 if refused else 0), result.stderr

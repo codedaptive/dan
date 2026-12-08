@@ -2,18 +2,19 @@
 import json
 import os
 from pathlib import Path
-import subprocess
-import sys
 
 import pytest
+
+from test_zone_guard_run_hook import run_hook
 
 
 HOOK = Path(__file__).resolve().parents[3] / "share/claude-hooks/zone-guard.py"
 
 
-@pytest.fixture
-def team(tmp_path):
-    home = tmp_path / "home"
+@pytest.fixture(scope="module")
+def built(tmp_path_factory):
+    """The team tree, built once for the module; no case changes it, and team gives each case a fresh audit log."""
+    home = tmp_path_factory.mktemp("orc-packages") / "home"
     root = home / "devlop/team-product"
     repo = root / "wo/orc/request"
     (repo / "crates/cli/src").mkdir(parents=True)
@@ -29,6 +30,14 @@ def team(tmp_path):
     env.update({"HOME": str(home), "CODETEAM_HOME": str(home / "devlop/codeteam"),
                 "CODETEAM_SESSION": "orc", "CODETEAM_MANIFEST": str(manifest)})
     return repo, env
+
+
+@pytest.fixture
+def team(built):
+    # The hook writes only its audit log: remove it. A case sets its session and manifest on its own copy of the env.
+    repo, env = built
+    (Path(env["HOME"]) / ".claude/audit/hook-events.log").unlink(missing_ok=True)
+    return repo, dict(env)
 
 
 @pytest.mark.parametrize("tool,value,session,manifest,subdir,exit_code,target", [
@@ -82,8 +91,7 @@ def test_pretool_orc_packages(team, tool, value, session, manifest, subdir, exit
     key = "command" if tool == "Bash" else "notebook_path" if tool == "NotebookEdit" else "file_path"
     payload = {"tool_name": tool, "tool_input": {key: value if tool == "Bash" else str(repo / value)},
                "cwd": str(repo / "docs" if subdir else repo)}
-    result = subprocess.run([sys.executable, str(HOOK), "pretool"], input=json.dumps(payload),
-                            text=True, capture_output=True, env=env, check=False)
+    result = run_hook(HOOK, ["pretool"], input=json.dumps(payload), env=env)
     assert result.returncode == exit_code
     if exit_code:
         assert f"`{repo / target}`" in result.stderr

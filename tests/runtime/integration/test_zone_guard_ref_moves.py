@@ -4,10 +4,11 @@ import os
 from pathlib import Path
 import shlex
 import subprocess
-import sys
 from types import SimpleNamespace
 
 import pytest
+
+from test_zone_guard_run_hook import run_hook
 
 
 HOOK = Path(__file__).resolve().parents[3] / "share/claude-hooks/zone-guard.py"
@@ -44,8 +45,7 @@ def check_pretool(built):
                         "CODETEAM_SESSION": "zone", "CODETEAM_ZONE": "zone", "CODETEAM_OWNS": "zone",
                         "CODETEAM_HOME": str(built.home / "devlop/codeteam")})
         payload = {"tool_name": "Bash", "tool_input": {"command": command}, "cwd": str(built.request)}
-        result = subprocess.run([sys.executable, str(HOOK), "pretool"], input=json.dumps(payload),
-                                text=True, capture_output=True, env=env, check=False)
+        result = run_hook(HOOK, ("pretool",), input=json.dumps(payload), env=env)
         assert not log.exists() or "error_fail_open" not in log.read_text()
         assert result.returncode == (2 if refused else 0), result.stderr
         if refused:
