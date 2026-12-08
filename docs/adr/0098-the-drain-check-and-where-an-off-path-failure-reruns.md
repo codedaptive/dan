@@ -1,0 +1,40 @@
+# 0098: The drain check, and where an off-path G7 failure's runs happen, on a ccwuji team
+
+Date: 2026-12-08. Written by Designer-CodeteamJJ, on Coord-land #26564 and #26569 (milestone 7, part 2).
+
+## What changed in the spec
+
+- **§11, moving every team, step 2:** the landing script's check is `codeteam-land <manifest> drain-check [--json]`.
+  - It is read only.
+  - It prints one line for each item still open.
+  - It exits 0 when nothing is open and 3 when something is.
+  - A zone is at the base when its commit is the base's commit.
+- **§11, "A G7 failure traced to no squash", where the runs happen.** They happen in the integration folder.
+  - **The base run:** when ccjin's receipts for the base commit answer every failing check, nothing runs and nothing
+    is backed out. Otherwise `ccwuji back-out` leaves the folder on the base, and each failed G7 step runs there.
+    Failures are compared test by test.
+  - **Case 1:** the batch lands again whole. Its tree is the one G7 tested, so G7's record stands; if the tree
+    differs, G7 runs again.
+  - **Case 2:** the one-out runs land the batch less one squash at a time, in landing order, and stop at the first
+    squash whose removal clears the failure. G7 then runs in full on the rest, which is already landed.
+  - **Case 3:** the members are held with `land-hold --because`, so the batch is not landed again.
+- **§11 step 1:** "codeteam's milestone 7 set" now reads "orders", because part 2 is not a §17 set (Orc #26565).
+
+## Why
+
+- **The drain check's form** is Coord-land's, and the spec left it open. Exit 3 is the landing script's GATE exit.
+  Equality with the base is the right test: every publish moves every v5.5 zone onto the base
+  (`move_published_zones.py`). A zone anywhere else holds unpublished work, or a move still owed, which is an open
+  item either way.
+- **The integration folder** already holds the batch's build. `ccwuji back-out` is the only way Wuji puts it on the
+  base, and landing again costs only merges (Wuji SPEC-land 03).
+- **No back-out when the receipts answer.** This keeps Bob's "often nothing runs" cheap.
+- **G7's record stands on an identical tree.** This follows the rule that test results go by content (§5 step 2).
+- **My readings, not Bob's words:**
+  - **Stopping at the first squash, in landing order.** Bob's answer (creator #26182) does not order the one-out
+    runs.
+  - **Holding the members in case 3.** Without the hold, a batch that may not publish would be taken again by the
+    next landing and fail the same way. With it, the orchestrator decides when it lands again.
+
+The freeze limit (creator #25410 (4)) holds. No check is dropped: a tree G7 did not test runs G7 again, and case 3
+holds work back.
