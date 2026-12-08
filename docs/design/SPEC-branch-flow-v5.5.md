@@ -601,6 +601,10 @@ codeteam (team-mortar `ledger/reports/M9-jj-to-mr-map.md`, "The switch", answere
      - each build-output folder;
      - the evidence rule above.
    - `ccwuji guard install`. A foreign hook stops the setup, and the hook is named for creator.
+   - Then codeteam's own guard comes off: the config hook `install-hook` set on `reference-transaction`
+     (`hook.codeteam-land.event` and `hook.codeteam-land.command`) is unset, so Wuji's guard is the one guard on
+     integration and origin. Left on, it refuses every move of those refs made without `CODETEAM_LAND_TOOL=1`, and
+     `ccwuji land` runs without it (Orc-Mortar #27210, Orc-Codeteam-jj #27213).
    - `/.test-record*` in the repository's `info/exclude`.
    - The folders: each jj zone and integration folder is removed, then `ccwuji folder zone` makes each zone's folder,
      and the integration folder is made as a git worktree on the integration branch. A folder that holds an edit not
@@ -623,7 +627,8 @@ codeteam (team-mortar `ledger/reports/M9-jj-to-mr-map.md`, "The switch", answere
 6. **Each team's first landing on ccwuji** runs end to end with its full suite green. If it fails, that team goes
    back:
    - `ccwuji back-out`, if integration moved;
-   - the two hook files `ccwuji guard install` wrote are removed;
+   - the two hook files `ccwuji guard install` wrote are removed, and codeteam's guard is put back
+     (`codeteam-land <manifest> install-hook`);
    - creator sets its manifest back;
    - `jj git import` takes in the branches Wuji moved;
    - its jj folders are made again.
