@@ -1,4 +1,5 @@
 import importlib
+import sys
 from types import SimpleNamespace
 from unittest.mock import Mock, call
 
@@ -46,3 +47,7 @@ def test_install_hook(monkeypatch, tmp_path, capsys, history, leftover):
                           call(team.repo, "config", "--local", "--get-regexp", r"^hook\.codeteam-land\.", check=False)]
         if not leftover:
             assert out == "history ccwuji: codeteam-land's config hook is not set; Wuji's guard holds the refs\n"
+
+
+if __name__ == "__main__":
+    sys.exit(pytest.main([__file__, "-q"]))
