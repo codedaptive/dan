@@ -43,13 +43,13 @@ request, and zone_set and set_join exit 2 for a set named before (landing sets o
 
 folder-widen adds to a request folder the paths its checks and tests need that its cut left out; zone-tool runs it on
 a request folder before a check or a test submit. With --check it writes nothing to the request folder or its record
-(no widen, no record save) and answers by exit code: 0 nothing missing, 1 paths missing (named on stdout), 2 an
+(no widen, no record save) and answers by exit code: 0 nothing missing (also when the folder's sparse set holds ".", a whole-tree ccwuji folder), 1 paths missing (named on stdout), 2 an
 argument refusal (the work order has no request folder, or PATH is not it), 3 it could not check (a jj failure, a bad
 config or an OS error; on stderr), 5 a refusal while reading the target. The widen and the check compute the target
 with the same helper, request_folder_target.
 
 `drain-check [--json]` names each request folder not joined or withdrawn, each squash out, each landing in flight, each
-landing set open and each zone whose branch is not at the base's commit; read only (it makes no `land/` folder); exit 0
+landing set open and each zone whose branch is not at the base's commit and is either not descended from it or ahead of it by more than receipt-only changes (files under validation/jin/ or .jin/), or whose diff from the base git cannot read; read only (it makes no `land/` folder); exit 0
 nothing open, 3 something open (SPEC v5.5 §11 step 2). In `cmd_drain_check.py` and `drain_items.py`.
 
 ## Seat commands
@@ -185,7 +185,7 @@ saved, with their "g7_no_checks" when the landing reaches paths, under the landi
 across the move to ccjin runs ccjin (a record marked "g7_check_again" keeps its steps); once the steps end it saves the
 names of the failed steps as the record's "g7_failed" and what each failed step failed, by check and test, as "g7_failures". A
 publish tells the zones it reaches and moves every zone with a folder onto it (§9). It also moves the team's live
-checkout (its manifest repo) onto base (jj new, or git checkout --detach) when its working copy is clean; an unstaged
+checkout (its manifest repo) onto base (jj new under history jj, or git checkout --detach under ccwuji or in a git-only checkout) when its working copy is clean; an unstaged
 LFS file, smudged or holding the committed pointer itself, whose pointer the base keeps does not count and keeps
 its content; then
 restarts the codeteam2 loops running from it when it holds v2/bin/codeteam2 and the publish's diff touches loop code,
@@ -226,7 +226,7 @@ failing_test_callees and squash_hunks); when none does, nothing goes back for it
 finding for the failing test's fix_forward_owner, with one FIX-FORWARD REQUEST (finding-drop withdraws it), and files
 nothing more while that finding is open (a failure naming no place and no removed item, split off by placed_failures, is filed the same
 way to orc); a batch pass first reads each member's review again, under approvals_lock until base has moved (unapproved_members: withdrawn, or sent back at its commit and not approved at it since), and a member found so leaves with its set partners, the rest landing again from G6 and publishing on their own (exit 3 when none is left), else moves base once and publishes each member (publish_batch); a single pass (publish_landing) refuses, exit 3, a change so found, with base unmoved and integration back on base. That one move of base also
-moves the team's live checkout (its manifest repo) onto base (jj new, or git checkout --detach) when its working copy is clean; an unstaged
+moves the team's live checkout (its manifest repo) onto base (jj new under history jj, or git checkout --detach under ccwuji or in a git-only checkout) when its working copy is clean; an unstaged
 LFS file, smudged or holding the committed pointer itself, whose pointer the base keeps does not count and keeps
 its content; restarts the codeteam2 loops running from it when it holds v2/bin/codeteam2 and the publish's diff
 touches loop code, asks the runners of its bin/codeteam-land to restart when it touches the landing tool, and
