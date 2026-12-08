@@ -44,10 +44,10 @@
     "level": "unit"
   },
   "code": {
-    "after": "b97111833c8572b31f3f3021409dde426b6237e34e6d4265e10f46a7263abcbe",
-    "before": "b97111833c8572b31f3f3021409dde426b6237e34e6d4265e10f46a7263abcbe",
+    "after": "3f7efe53ef785a3ccf3d5b8786fe3111836da585acb390d75903c265061ad9e8",
+    "before": "3f7efe53ef785a3ccf3d5b8786fe3111836da585acb390d75903c265061ad9e8",
     "clean": true,
-    "commit": "c3723ff23e9e1db8d4d57b277b038a71fe5828c6",
+    "commit": "0e219906dc30e6b808709d7e50ea352ffffdc277",
     "cover": "declared",
     "files": {
       "bin/buildq/__init__.py": "485a1d749d50e010c9bcf9417b2da9eb4f8d58124ce0cb73618b1c35c6dcb9be",
@@ -361,7 +361,7 @@
       "bin/land_v55/core/docs_pass/write_stamp_documents.py": "565681104019e537069424791b361d2170f6a56e0876d400fdbc509a7ee9f2ba",
       "bin/land_v55/core/docs_pass/zone_docs.py": "0a7a6c22d03af789a28dae8aea5b37ce8078a7c9312820ce2ceaae96f095ca69",
       "bin/land_v55/core/hook/__init__.py": "0e4be1b4dee083c6473157eeb64686c23c3daff9f27600f3e777a6a14ffcdd73",
-      "bin/land_v55/core/hook/cmd_install_hook.py": "61299ff9881c7d2a7e9ea3210df67eb3accd33b97f6c1d93857161acad4a9369",
+      "bin/land_v55/core/hook/cmd_install_hook.py": "238fcfe9a07af1057ff1f799a2d2c7a4d0e828cb8e252147ae766e68a094b045",
       "bin/land_v55/core/hook/guarded_refs.py": "79857246c224e254e74ad3d1e9adc842bcba2140ff459458e72253dfe920a2eb",
       "bin/land_v55/core/hook/hook.py": "137e6e90a4d11413e3d99b222530943d65eda7d9f06f92a64304cf480d9ed03a",
       "bin/land_v55/core/hook/hook_move_rule.py": "53135c4ecce45ceb2316aabb73960fb6666da323de3f0427df2c4df452f858a7",
@@ -2112,7 +2112,7 @@
       "tests/unit/land-v55-cmd_fix_folder.py": "0b7ce2d11878a5fcc5c00275c89dc0c6132b6114a09fa10ef179fb2a84cb3b2e",
       "tests/unit/land-v55-cmd_fold.py": "1c76e120a88bf92a7b89f6dc20ee8b9721983c51e74e8bfd189470228ba66776",
       "tests/unit/land-v55-cmd_folder_widen.py": "79be457a2ec8f839685664e2d9b05486d836f8e6f9955093be371296c6f59aed",
-      "tests/unit/land-v55-cmd_keep_sync.py": "a6c8d395ac00f28a80ffe10ce5c89c22a5f2fb9d8170579eabccc580353ae603",
+      "tests/unit/land-v55-cmd_keep_sync.py": "72b8b9166d09c83afa88a8b0f9ae8b30b87542209ab4196cdc29a53c6e10272f",
       "tests/unit/land-v55-cmd_layers.py": "02eba530f2391bfa54abcf1ad8b3aecd0b005612ee1f802f556c7880376e2320",
       "tests/unit/land-v55-cmd_squash.py": "bd790e7c85951c64cf056006d7ec5d41bdac0735d566a2b4ff673b821ba9a814",
       "tests/unit/land-v55-cmd_tool_check.py": "48726dac755ee999139aa62e12863891c3af832aa408c2ff271e8f00f166d6fb",
@@ -2142,7 +2142,7 @@
       "tests/unit/land-v55-g7_test_failures.py": "b7a312c377776342f8f6bf28fed980d35e8c3e7433dc17677ba3af19f58b2ac2",
       "tests/unit/land-v55-guard-unit.py": "0211b5dc1c398ea5831a33e03243422c8d7e40efe628dfb7e3aeece91684d5ff",
       "tests/unit/land-v55-index_root.py": "dbecdee196c12f8a21a999fdb540629ad35e53d8ada4e6f8c2c846204c6d6285",
-      "tests/unit/land-v55-install-hook.py": "0bb12fd4fd6a156b65809d6e1bcb34dd9da6f4189eed218471d6d44ca5e55b13",
+      "tests/unit/land-v55-install-hook.py": "d1e2a70643aab225644bfda0a94c0854e137aa9b6bb81e52a8c04f21b9180673",
       "tests/unit/land-v55-integration_folder.py": "5dfe6b0e2b21f0e0a6ea18b261e568986da915e19abedba4deb8a713bbe195ef",
       "tests/unit/land-v55-is_module_name.py": "7c08e5788f67ae0e174dc76455e9f6f67c0879442e2b9dbd918a4f9b73cdde4f",
       "tests/unit/land-v55-jj-config-base.py": "2776e8d9586f2eb38802724611e5a4df5154b1e21f924c6d1a09aa884d114946",
@@ -2618,10 +2618,10 @@
     "cpu": "measured",
     "wall": "measured"
   },
-  "id": "dd05d21f4b820de6",
+  "id": "14c003f580853a7f",
   "log": {
-    "chars": 45204,
-    "hash": "db1dd00dd28ee5c8b0faef0035d202bc2d0005a9e387c5eaef8a1db09b358b7f"
+    "chars": 45206,
+    "hash": "4fa77542a767e52e4f44e55239028e4db25b511d3e6651574356f238aef4c736"
   },
   "machine": "33874ca7ef37",
   "outcome": {
@@ -2631,7 +2631,7 @@
   },
   "platform": "macos-arm64",
   "selection": "all",
-  "signature": "7aea6775d000b75293de85c649ac60cd39643c43beef0223f00451a64281bdf2",
+  "signature": "5e07b1be2f478f6d33f49421cbf61724118a61005a49c9bc0c93a86a57230c31",
   "tests": {
     "earlier_list": "e3b0c44298fc1c14",
     "failures": [],
@@ -2641,10 +2641,10 @@
   },
   "time": {
     "build_seconds": null,
-    "cpu_seconds": 45.84,
+    "cpu_seconds": 60.33,
     "load": null,
-    "started_ms": 1796768804725,
-    "wall_seconds": 146.271856125
+    "started_ms": 1796769847659,
+    "wall_seconds": 204.85310475
   },
   "tools": {}
 }
