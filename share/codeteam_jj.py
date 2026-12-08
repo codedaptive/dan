@@ -2,7 +2,9 @@
 reworks, landing on integration, publishing the base and the moves of every zone after a publish. A team whose manifest
 says `[land] history = "ccwuji"` has ccwuji run the functions with a ccwuji path, each of which says so in its
 docstring (history(), codeteam_ccwuji), move_zones, fix_folder, add_request_folder's list of zones and join's source
-among them; commit_files runs only under ccwuji, and add_zone_folder's list of zones refuses naming the function.
+and with_ among them; commit_files, refresh_with, release_folder, widen_for_run, narrow_folder, fold_fix and save_paths
+run only under ccwuji, and add_zone_folder's list of zones refuses naming the function. drop_jj_folder removes a jj
+folder under either history.
 
 jj calls made through `_jj` run with JJ_CONFIG and XDG_CONFIG_HOME inside the team's folder, so none of them reaches
 $HOME/.config/jj (git calls are not covered, nor is jj run outside this library unless it goes through the wrapper
@@ -139,6 +141,9 @@ for _stem, _names in (
         ("zone_move", "ZoneMove"), ("move_refusal", "_move_refusal"), ("drop_zone_copy", "drop_zone_copy"),
         ("move_zones", "_settle_moved _squash_after_move _move_zone move_zones"),
         ("ccwuji_move_zones", "_ccwuji_move_zones"), ("commit_files", "commit_files"),
+        ("refresh_with", "refresh_with"), ("release_folder", "release_folder"), ("widen_for_run", "widen_for_run"),
+        ("narrow_folder", "narrow_folder"), ("fold_fix", "fold_fix"), ("save_paths", "save_paths"),
+        ("drop_jj_folder", "drop_jj_folder"),
         ("config_text", "_toml_string _revset_string config_text"), ("write_config", "write_config")):
     _take(Path(__file__).resolve().parent / f"codeteam_jj_{_stem}.py", _names)
 _take(Path(__file__).resolve().with_name("codeteam_ccwuji.py"), "codeteam_ccwuji")

@@ -12,14 +12,16 @@ source form joins a landing set member (SPEC v5.5 §17 step 3): its tree sits on
 request's commits from `source` on that the zone does not hold, with `rebase -s`, and never moves the bookmark; the
 caller moves it once G1 passes on the merge of the zone's new tip with each partner's side (its open set-member
 folder's last commit, else the partner zone's newest) that follows the rebase. Under history "ccwuji" both forms run
-`ccwuji join` in the request's folder; a "joined" answer has already moved the zone, so a caller keeping SPEC v5.5
-§17 step 3 must have G1 passed in the `--with` request folder (the merge of the zone with its partners) before it
-calls join."""
+`ccwuji join` in the request's folder, with one `--with <name>` per name in with_, in order; a "joined" answer has
+already moved the zone, so a caller keeping SPEC v5.5 §17 step 3 must have G1 passed in the `--with` request folder
+(the merge of the zone with its partners) before it calls join. with_ is ccwuji's alone: under history "jj" a
+non-empty with_ is refused."""
 
 host: object  # a live view of share/codeteam_jj.py's namespace, set before this file runs by codeteam_jj_load_with_host on codeteam_jj's behalf
 
 
-def join(repo, request_folder, request, zone, *, config, run=None, lock=None, source=None) -> host.JoinResult:
+def join(repo, request_folder, request, zone, *, config, run=None, lock=None, source=None,
+         with_=()) -> host.JoinResult:
     """Bring a request's commits onto its zone (SPEC v5.5 §5.2, §5.3), under the zone's ZIT lock.
 
     source None: "joined" at once when the zone already holds every commit of the request (`zone..request` lists
@@ -33,20 +35,25 @@ def join(repo, request_folder, request, zone, *, config, run=None, lock=None, so
     move after G1 passes on the partner merge that follows (§17 step 3).
 
     Under history "ccwuji", `ccwuji join` runs in request_folder whether or not source is given (request is only
-    checked to be non-empty, source is not used): "joined", "moved" when ccwuji rebased the request onto the zone, or
+    checked to be non-empty, source is not used), with `--with <name>` for each partner named in with_, in
+    order: "joined", "moved" when ccwuji rebased the request onto the zone, or
     "conflicted" with the commit that did not apply and its files. "joined" has already moved the zone, so the caller
     must have G1 passed in the `--with` request folder (the merge of the zone with its partners) before it calls join
     (§17 step 3); "moved" moves nothing on the zone. When neither the zone nor a partner moved, ccwuji gives the zone only the request's own
     commits; when one moved, ccwuji replays the request onto a new merge and answers rebased, join returns "moved",
     and the zone takes nothing. join does not judge whether a partner's move touches the member's reach: the caller
     (land) judges reach (SPEC v5.5 §17 step 3) and may call join again at once, and a second join right after a
-    "moved" joins the request."""
+    "moved" joins the request.
+
+    Under history "jj" a non-empty with_ raises JjError before any process starts; an empty one changes nothing."""
     if not request:
         raise ValueError("a request revision is required")
     if not zone:
         raise ValueError("a zone name is required")
     if host.history() == "ccwuji":
-        return _ccwuji_join(repo, request_folder, zone, config, run, lock)
+        return _ccwuji_join(repo, request_folder, zone, with_, config, run, lock)
+    if with_:
+        raise host.JjError("join: with_ only under history \"ccwuji\"")
     host._jj_dir(repo)
     host.require_version(request_folder, config=config, run=run)
     with host.zit_lock(repo, zone, lock=lock):
@@ -68,9 +75,9 @@ def _jj_join(repo, request_folder, request, zone, config, run, source):
         _drop_squashed(request_folder, zone, "|".join(dropped), config, run)
         moved = True
     elif moved:
-        # The source form moves only the request's commits the zone does not hold: a source already in ::zone (the
-        # zone tip after a rework joined above a squash) is never a rebase source, and other folders' commits that
-        # descend from a zone commit stay out. jj exits 0 when the set is empty or already sits on the zone.
+        # The source form starts from the request's commits the zone does not hold: a source already in ::zone (the
+        # zone tip after a rework joined above a squash) is never a rebase source. Every descendant of the request's
+        # first commit moves with it, a folder's working copy on those commits too. jj exits 0 when the set is empty.
         rebase = (["-s", f"roots(({source}:: & ::{request}) ~ ::{zone})"] if source is not None
                   else ["-b", request])
         host._jj(["rebase", *rebase, "-o", zone], request_folder, config, run)
@@ -97,11 +104,12 @@ def _drop_squashed(request_folder, zone, dropped, config, run):
     host._jj(["abandon", "--retain-bookmarks", f"({dropped}) ~ ::working_copies()"], request_folder, config, run)
 
 
-def _ccwuji_join(repo, request_folder, zone, config, run, lock):
+def _ccwuji_join(repo, request_folder, zone, with_, config, run, lock):
     with host.zit_lock(repo, zone, lock=lock):
         try:
             # join is the request's own verb: ccwuji takes no --actor on it.
-            answer = host.codeteam_ccwuji(["join"], request_folder, config=config, actor=None, run=run)
+            answer = host.codeteam_ccwuji(["join", *(item for name in with_ for item in ("--with", name))],
+                                          request_folder, config=config, actor=None, run=run)
         except host.JjError as error:
             if error.answer is None or error.answer.get("outcome") != "conflicted":
                 raise

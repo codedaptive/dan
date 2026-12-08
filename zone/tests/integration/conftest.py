@@ -302,6 +302,16 @@ def ccwuji_module_sandbox(tmp_path_factory, ccwuji_seeds):
 
 
 @pytest.fixture
+def seam_repo(ccwuji_sandbox):
+    """A two-zone ccwuji repo, isolated under this test's temporary directory."""
+    config, command, ccwuji, make_repo = ccwuji_sandbox
+    repo = make_repo("Test", ("a", "b", "validation"), ("integration", "zone/a", "zone/b"))
+    ccwuji(repo, "init", "--origin", "main", "--integration", "integration", "--remote", "origin",
+           "--zone", "a=a", "--zone", "b=b", "--require-none", "--actor", "test")
+    return repo, config, command, ccwuji
+
+
+@pytest.fixture
 def jj_sandbox(tmp_path, monkeypatch):
     """Return the empty folder tmp_path/repo for real jj, with no GIT_* or JJ_* variable from the caller, jj's user
     config in tmp_path/jj.toml, XDG config and git's global file under tmp_path, no git system file, and
