@@ -10,19 +10,21 @@ def land_under_zit_lock(team: Team, change: str, change_id: str, zone: str,
     again and must still be change_id (zone_squash; a withdraw and a new squash since the zone was found, or between
     the two reads, refuse, exit 5), its approval holds at that commit ID (under history ccwuji, recorded on it as
     evidence "approval", add_evidence: refused, exit 3, before the integration folder or LANDING_FILE is touched), and
-    the integration folder is put onto base
-    when integration was behind base (integration_onto_base). Then, under the zone's landing-hold lock: the squash is
-    written into LANDING_FILE as a member ({change_id, commit, zone}: alone, or after the record's members as a batch
-    record keeping its base), its commit is read again (moved since: the member leaves the record and is refused,
-    exit 5), and that commit lands in the integration folder. A merge that raises or conflicts takes the member back
-    out of the record too; a landed one stays until its caller saves the full record. change and change_id name the
-    squash in the messages and the merge's description. Returns the folder, that commit ID and the library's Landing."""
+    its commit is read again before integration moves (moved since: refused, exit 5, with nothing moved). The
+    integration folder is then put onto base when integration was behind base (integration_onto_base). Then, under the
+    zone's landing-hold lock: the squash is written into LANDING_FILE as a member ({change_id, commit, zone}: alone, or
+    after the record's members as a batch record keeping its base), its commit is read again (moved since: the member
+    leaves the record and is refused, exit 5), and that commit lands in the integration folder. Both refusals for a
+    moved commit name the change ID, the approved commit and the current one. A merge that raises or conflicts takes
+    the member back out of the record too; a landed one stays until its caller saves the full record. change and
+    change_id name the squash in the messages and the merge's description. Returns the folder, that commit ID and the
+    library's Landing."""
     key = f"zone/{zone}"
     # Read when G6 takes the squash, not taken from the revision given: a commit given would still name the commit a
     # rework replaced. zone_squash_commit reads the squash's change ID and resolves it to its commit; zone_squash then
     # reads the change ID again. A match means the commit is change_id's: a withdrawn change ID is retired and never
-    # returns (SPEC v5.5 §7 step 6). A rework or fold beside this makes a new commit,
-    # which needs its own approval; a send-back or withdraw after these reads is G8's second read's.
+    # returns (SPEC v5.5 §7 step 6). A rework or fold beside this makes a new commit, which needs its own approval:
+    # the re-reads below refuse it; a send-back or withdraw after these reads is G8's second read's.
     current = host.zone_squash_commit(team, zone, cfg)
     if current is None or host.zone_squash(team, zone, cfg) != change_id:
         host.die(f"land-change {change}: no zone's squash record holds {change_id}")
@@ -31,6 +33,9 @@ def land_under_zit_lock(team: Team, change: str, change_id: str, zone: str,
     host.check_landing_approval(team, change, change_id, zone, current, cfg)
     if host.codeteam_jj.history() == "ccwuji":
         host.add_evidence(team, "approval", current, cfg)
+    now = host.zone_squash_commit(team, zone, cfg)
+    if now != current:
+        host.die(_moved(change, change_id, current, now))
     folder = host.integration_folder(team, cfg)
     host.integration_onto_base(team, folder, cfg)
     path = team.dir / host.LANDING_FILE
@@ -43,10 +48,10 @@ def land_under_zit_lock(team: Team, change: str, change_id: str, zone: str,
         host.save_record(path, member if previous is None else {
             "batch": [*host.landing_members(previous), member],
             **({"base": previous["base"]} if "base" in previous else {})})
-        if host.zone_squash_commit(team, zone, cfg) != current:
+        now = host.zone_squash_commit(team, zone, cfg)
+        if now != current:
             _restore(path, previous)
-            host.die(f"land-change {change}: {change_id} moved from {current} since its approval was checked; "
-                     "it waits for the next batch")
+            host.die(_moved(change, change_id, current, now))
         try:
             landing = host.codeteam_jj.land(team.repo, folder, team.integration, current,
                                             f"land {change_id} ({key})", config=cfg)
@@ -64,3 +69,9 @@ def _restore(path: Path, previous: dict | None) -> None:
         path.unlink(missing_ok=True)
     else:
         host.save_record(path, previous)
+
+
+def _moved(change: str, change_id: str, current: str, now: str | None) -> str:
+    """The refusal for a squash whose commit moved after its approval was checked at `current`."""
+    return (f"land-change {change}: {change_id} moved from approved commit {current} to "
+            f"{now or 'no single visible commit'} since its approval was checked; it waits for the next batch")

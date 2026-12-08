@@ -338,6 +338,9 @@ def test_orc_step_verdict_fail(orc_unit, monkeypatch, capsys):
     monkeypatch.setattr(cl, "record_positions", Mock())
     reset = Mock(return_value="resetcommit")
     monkeypatch.setattr(cl.codeteam_jj, "reset_integration", reset)
+    # The base's change was rewritten since it was recorded: the reset goes onto its visible commit. Faked at
+    # current_commits because its Path(tree) cannot take this file's MemoryPath.
+    monkeypatch.setattr(cl, "current_commits", lambda tree, commits, cfg: ["basenow"] if commits == ["baseold"] else None)
     cl.cmd_land_verdict(team, SimpleNamespace(change="fullchange", verdict="fail", failure=["a.py:3 boom"]))
     output = capsys.readouterr()
     assert output.out.splitlines() == [
@@ -345,7 +348,7 @@ def test_orc_step_verdict_fail(orc_unit, monkeypatch, capsys):
         "failed fullchange: integration back on resetcommit; back to zone/orc",
     ]
     assert not output.err
-    reset.assert_called_once_with(team.root / "jj-integration", "integration", "baseold", config=cfg)
+    reset.assert_called_once_with(team.root / "jj-integration", "integration", "basenow", config=cfg)
     team.notify.assert_called_once_with("Orc-Codeteam-jj", "REQUEST", "fullchange failed: a.py:3 boom; it comes back to the zone with the same change ID to fix and squash again")
 
 

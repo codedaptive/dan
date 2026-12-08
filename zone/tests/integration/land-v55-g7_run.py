@@ -32,16 +32,16 @@ ROWS = {
     "single-ccjin": (
         ["jin.toml"], {"base": "BASE", "changed": ["a.py", "b.py"], "g7": SAVED},
         ["a.py", "b.py"], [("compile land (bin)", "codeteam-land m g7-check land=bin"), ("ccjin land", "ccjin run land")],
-        {"base": "BASE", "changed": ["a.py", "b.py"], "g7": CCJIN, "g7_no_checks": ["docs"], "g7_failed": []}, False),
+        {"base": "BASE", "changed": ["a.py", "b.py"], "g7": CCJIN, "g7_no_checks": ["docs"], "g7_failed": [], "g7_failures": []}, False),
     "batch-ccjin": (
         ["jin.toml"], {"base": "BASE", "changed": ["a.py", "shared.py", "b.py"], "batch": MEMBERS, "g7": SAVED},
         ["shared.py", "b.py"], [("compile land (bin)", "codeteam-land m g7-check land=bin"), ("ccjin land", "ccjin run land")],
         {"base": "BASE", "changed": ["a.py", "shared.py", "b.py"], "batch": MEMBERS, "g7": CCJIN,
-         "g7_no_checks": ["docs"], "g7_failed": []}, False),
+         "g7_no_checks": ["docs"], "g7_failed": [], "g7_failures": []}, False),
     "single-zone-tool": (
         [], {"base": "BASE", "changed": ["a.py", "b.py"], "g7": SAVED},
         None, [("zone-tool land", "zone-tool job --key k")],
-        {"base": "BASE", "changed": ["a.py", "b.py"], "g7": SAVED, "g7_failed": []}, True),
+        {"base": "BASE", "changed": ["a.py", "b.py"], "g7": SAVED, "g7_failed": [], "g7_failures": []}, True),
 }
 
 

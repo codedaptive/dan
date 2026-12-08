@@ -64,6 +64,7 @@ def main(argv):
     p.add_argument("--tree", required=True, help="the work order's request folder (its record's tree), not a path to add")
     p.add_argument("--check", action="store_true", help="list the paths the folder lacks; no write to it or its record; exit 1 if any")
     sp.add_parser("jj-config")
+    sp.add_parser(DRAIN_CHECK).add_argument("--json", action="store_true")
     p = sp.add_parser("set"); p.add_argument("name")
     p.add_argument("members", nargs="*", metavar="ZONE:WO", help="the set's members, in the order they land")
     p.add_argument("--end", action="store_true", help="end the set")
@@ -124,10 +125,10 @@ def main(argv):
     previous = os.environ.get("CODETEAM_MANIFEST")
     os.environ["CODETEAM_MANIFEST"] = os.path.abspath(os.path.expanduser(a.manifest))
     try:
-        # migrate plan and findings-count only read, and folder-widen (which zone-tool runs before each check and test
-        # submit) exits before any write off a v5.5 team or record, so they make no land/ folders.
+        # migrate plan, findings-count and drain-check only read, and folder-widen (which zone-tool runs before each
+        # check and test submit) exits before any write off a v5.5 team or record, so they make no land/ folders.
         team = Team(a.manifest, create=not ((a.cmd == "migrate" and a.step == "plan")
-                                            or a.cmd in ("findings-count", "folder-widen")))
+                                            or a.cmd in ("findings-count", "folder-widen", DRAIN_CHECK)))
         {"wo-cut": cmd_wo_cut, "wo-pull": cmd_wo_pull, "land": cmd_land, "queue": cmd_queue,
          "queue-run": cmd_queue_run, "recheck-run": cmd_recheck_run, "land-one": cmd_land_one, "land-hold": cmd_land_hold, "land-next": cmd_land_next, "wo-tag": cmd_wo_tag, "feature-done": cmd_feature_done,
          "finding": cmd_finding, "findings": cmd_findings, "findings-count": cmd_findings_count,
@@ -136,7 +137,7 @@ def main(argv):
          "doc-fix": cmd_doc_fix,
          "first-time": cmd_first_time, "layers": cmd_layers,
          "land-cancel": cmd_land_cancel, "wo-retire": cmd_wo_retire, "wo-hold": cmd_wo_hold, "folder-remove": cmd_folder_remove,
-         "folder-widen": cmd_folder_widen, "jj-config": cmd_jj_config,
+         "folder-widen": cmd_folder_widen, "jj-config": cmd_jj_config, DRAIN_CHECK: cmd_drain_check,
          "set": cmd_set, "join": cmd_join, "zit": cmd_zit, "squash": cmd_squash, "squash-withdraw": cmd_squash_withdraw, "fold": cmd_fold, "absorb": cmd_absorb, "show": cmd_show, "approve": cmd_approve,
          "fix-folder": cmd_fix_folder,
          "send-back": cmd_send_back,

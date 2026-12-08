@@ -4,8 +4,10 @@ host: object  # bin/codeteam-land's namespace, set by land_v55.bind before this 
 
 
 def cmd_would_merge(team, a):
-    """Try the commit a.change resolves to (resolved once; the lines printed name it as given) onto integration in a
-    throwaway merge and report its conflicts; integration never moves (SPEC v5.5 §7.3). When that commit is the squash
+    """Try the commit a.change resolves to onto integration in a throwaway merge and report its conflicts; integration
+    never moves (SPEC v5.5 §7.3). The resolved commit's change is read again for its one visible commit, which is
+    merged (a commit a rewrite has hidden would be revived); a change with no visible commit or more than one is a jj
+    failure (exit 1). The lines printed name a.change as given. When that commit is the squash
     out of a landing set member's zone, the merge also takes each partner zone's squash out, in set order, since the
     members land together (SPEC v5.5 §17); a partner with none is named and left out. Exit 0 clean, 2 conflicted. Under
     history "ccwuji" a zone in a landing set exits 2 through zone_set (landing sets wait for Wuji G6/G7)."""
@@ -13,6 +15,7 @@ def cmd_would_merge(team, a):
     cfg = host.jj_config(team)
     with host.jj_failures(f"would-merge {a.change}"):
         commit = host.codeteam_jj.resolve_revision(team.repo, a.change, config=cfg)[1]
+        commit = host.current_commits(team.repo, [commit], cfg)[0]
         partners = _partner_squashes(team, a.change, commit, cfg)
         if partners is None:
             check = host.codeteam_jj.would_merge(team.repo, team.integration, commit,

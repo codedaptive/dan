@@ -88,5 +88,46 @@ def test_zit_widens_zone_folder_under_lock_before_put(monkeypatch, capsys, owns,
                                  call.run(team, folder, "z"), *narrow_calls, call.lock.__exit__(None, None, None)]
 
 
+def test_zit_ccwuji_commits_receipts(monkeypatch, capsys):
+    folder, cfg = Path("zone-folder"), Path("config")
+    team = SimpleNamespace(repo=Path("repo"), zones={"z": ["app"]}, c=lambda key, default: default, log=Mock())
+    monkeypatch.setattr(cl, "require_v55", Mock())
+    monkeypatch.setattr(cl, "runs_ccjin", Mock(return_value=True))
+    monkeypatch.setattr(cl, "existing_zone_folder", Mock(return_value=folder))
+    monkeypatch.setattr(cl, "zone_set", Mock(return_value=None))
+    monkeypatch.setattr(cl, "jj_config", Mock(return_value=cfg))
+    monkeypatch.setattr(cl, "zone_folder_paths", Mock(return_value=["app"]))
+    monkeypatch.setattr(cl, "ccjin_zit", Mock(return_value=0))
+    monkeypatch.setattr(cl, "receipt_files", Mock(side_effect=[{}, {"validation/jin/new.json": b"new"}]))
+    replay = Mock()
+    monkeypatch.setattr(cl, "replay_receipts", replay)
+    monkeypatch.setattr(cl, "remove_joined", Mock())
+    monkeypatch.setattr(cl.codeteam_jj, "history", Mock(return_value="ccwuji"))
+    monkeypatch.setattr(cl.codeteam_jj, "zit_lock", Mock(return_value=MagicMock()))
+    monkeypatch.setattr(cl.codeteam_jj, "widen_folder", Mock(return_value=()))
+    monkeypatch.setattr(cl.codeteam_jj, "put_folder_on", Mock())
+    monkeypatch.setattr(cl.codeteam_jj, "_jj", Mock())
+    monkeypatch.setattr(cl.codeteam_jj, "_git", Mock(side_effect=lambda args, *a, **kw: SimpleNamespace(
+        stdout=" M app/file\n" if args[0] == "status" else "old-tip\n")))
+    commit = Mock(return_value="new-tip")
+    monkeypatch.setattr(cl.codeteam_jj, "commit_files", commit)
+
+    exit_code = None
+    try:
+        cl.cmd_zit(team, SimpleNamespace(zone="z"))
+    except SystemExit as error:
+        exit_code = error.code
+    assert exit_code is None
+    replay.assert_called_once_with(folder, {"validation/jin/new.json": b"new"})
+    assert commit.call_count == 1
+    args, kwargs = commit.call_args
+    assert args[0] == folder and set(args[1]) == {"validation/jin/new.json"} and args[2] == "receipts: G4"
+    row = team.log.call_args.args[0]
+    assert {key: row[key] for key in ("zit", "commit", "ccjin", "left_out", "receipts")} == {
+        "zit": "zone/z", "commit": "old-tip", "ccjin": 0, "left_out": ["app/file"], "receipts": "new-tip"}
+    assert "zit z: PASS" in capsys.readouterr().out
+    cl.codeteam_jj._jj.assert_not_called()
+
+
 if __name__ == "__main__":
     sys.exit(pytest.main([__file__, "-q"]))

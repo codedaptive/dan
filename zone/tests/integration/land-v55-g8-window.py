@@ -68,6 +68,8 @@ def test_g8_approvals_window(tmp_path, monkeypatch, entry, path):
 
         monkeypatch.setattr(cl.codeteam_jj, "publish", publish)
         monkeypatch.setattr(cl.codeteam_jj, "reset_integration", lambda folder, branch, position, *, config: position)
+        # reset_onto reads the base's visible commit first; folder here is the team's repo, which has no jj.
+        monkeypatch.setattr(cl.codeteam_jj, "current_commit", lambda tree, commit, **kwargs: ("change", commit))
         if entry == "batch":
             publish_landing = cl.publish_landing
 

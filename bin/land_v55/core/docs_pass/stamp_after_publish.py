@@ -8,14 +8,14 @@ def stamp_after_publish(team: Team, rec: dict, folder: Path, cfg: Path, target: 
     it), nothing owed, or nothing to change. Owed rows with no governed document to stamp, or a stamp that changes
     nothing, are settled with commit null. A cut that lands appends its STAMPS_FILE record, {time, name, commit,
     made_by, covers}; one that fails raises (StampFailed, a JjError, ...) and records nothing, so the next G8 owes the
-    same rows. publish_landing logs the failure and the publish stands. Under [land] history "ccwuji" StampFailed is
-    raised before anything is written."""
+    same rows. publish_landing logs the failure and the publish stands. Under [land] history "ccwuji" it returns None
+    and writes nothing: the stamp is made in the landing instead (stamp_in_landing)."""
     if not (team.v55 and (team.cfg.get("docs") or {}).get("enabled")):
         return None
     if rec.get("position") and rec["position"] != target:
         return None
     if codeteam_jj.history() == "ccwuji":
-        raise StampFailed("docs stamp not built for history ccwuji")
+        return None
     owed = owed_published(team, target)
     if not owed:
         return None

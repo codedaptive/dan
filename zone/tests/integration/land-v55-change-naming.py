@@ -39,8 +39,15 @@ def test_land_change_move_failure_names_land_change(world, capsys, monkeypatch):
         "every zone with a folder is retried at the next queue-run pass that gets past its checks, and a failed zone with no folder stays listed until its folder returns\n")
 
 
+def resolvable_words(monkeypatch):
+    # A refused publish resets onto the base through reset_onto, which reads its current commit first; the fake world's
+    # word IDs ("O") are no real commit IDs, which current_commit refuses, so each is its change's current one.
+    monkeypatch.setattr(cl.codeteam_jj, "current_commit", lambda tree, commit, **kwargs: ("change", commit))
+
+
 def test_land_change_refused_publish_records_land_change(world, monkeypatch):
     monkeypatch.setattr(cl, "comment_only_squash", Mock(return_value=True))
+    resolvable_words(monkeypatch)
     publish = cl.codeteam_jj.publish
 
     def moved_base(*args, **kwargs):
@@ -54,8 +61,9 @@ def test_land_change_refused_publish_records_land_change(world, monkeypatch):
     assert json.loads((world.team.dir / cl.POSITIONS_FILE).read_text())["by"] == "land-change"
 
 
-def test_land_verdict_refused_publish_records_land_verdict(world):
+def test_land_verdict_refused_publish_records_land_verdict(world, monkeypatch):
     waiting_landing(world)
+    resolvable_words(monkeypatch)
     world.jj.bookmarks["main"] = "O"
     with pytest.raises(SystemExit) as exc:
         cl.cmd_land_verdict(world.team, SimpleNamespace(change="fullchange", verdict="pass", failure=[]))

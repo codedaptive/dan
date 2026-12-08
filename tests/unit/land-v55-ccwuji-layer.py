@@ -1,4 +1,5 @@
-"""History-ccwuji contracts for land's repository and command layer."""
+"""Land's history-ccwuji contracts: repository setup (zone and lane jin.toml paths), unknown revisions, manifest
+environment and ZIT lock evidence."""
 import importlib
 import os
 import sys
@@ -12,29 +13,68 @@ import pytest
 cl = importlib.import_module("land-v55-setup").load_entry("cl_ccwuji_layer", run=None)
 
 
-@pytest.mark.parametrize("history,ccjin,already_setup,kwargs", [
-    ("ccwuji", True, False, {"base": "trunk", "integration": "integration-team",
-                             "zones": {"app": ["app", "jin.toml"], "lib": ["lib", "jin.toml"], "orc": ["."]},
-                             "runs_ccjin": True}),
-    ("ccwuji", False, False, {"base": "trunk", "integration": "integration-team",
-                              "zones": {"app": ["app"], "lib": ["lib"], "orc": ["."]}, "runs_ccjin": False}),
-    ("ccwuji", False, True, {"base": "trunk", "integration": "integration-team",
-                             "zones": {"app": ["app"], "lib": ["lib"], "orc": ["."]}, "runs_ccjin": False}),
-    ("jj", True, False, {"base": "trunk", "runs_ccjin": True}),
-    ("jj", False, False, {"base": "trunk", "runs_ccjin": False}),
+@pytest.mark.parametrize("history,already_setup,root_files,disk_files,zones,kwargs,lanes", [
+    ("ccwuji", False, ["jin.toml", "scripts"], [], {"app": ["app", "scripts/x"], "lib": ["lib"]},
+     {"base": "trunk", "integration": "integration-team",
+      "zones": {"app": ["app", "scripts/x"], "lib": ["lib"], "orc": ["."]},
+      "root_files": ["jin.toml", "scripts"], "build_dirs": ["app/target", "target"], "runs_ccjin": True}, []),
+    ("ccwuji", False, [], [], {"app": ["app"], "lib": ["lib"]},
+     {"base": "trunk", "integration": "integration-team",
+      "zones": {"app": ["app"], "lib": ["lib"], "orc": ["."]},
+      "root_files": [], "build_dirs": ["app/target", "target"], "runs_ccjin": False}, []),
+    ("ccwuji", True, [], [], {"app": ["app"], "lib": ["lib"]},
+     {"base": "trunk", "integration": "integration-team",
+      "zones": {"app": ["app"], "lib": ["lib"], "orc": ["."]},
+      "root_files": [], "build_dirs": ["app/target", "target"], "runs_ccjin": False}, []),
+    ("jj", False, ["jin.toml", "scripts"], [], {"app": ["app", "scripts/x"], "lib": ["lib"]},
+     {"base": "trunk", "runs_ccjin": True}, []),
+    ("jj", False, [], [], {"app": ["app"], "lib": ["lib"]},
+     {"base": "trunk", "runs_ccjin": False}, []),
+    ("ccwuji", False, ["jin.toml", "root-*.lock", "extras/*.txt", "root-a.lock", "missing.literal", "root-*.lock"],
+     ["root-b.lock", "root-a.lock", "extras/one.txt"],
+     {"app": ["app", "extras/*.txt", "root-a.lock"], "lib": ["lib", "root-b.lock"]},
+     {"base": "trunk", "integration": "integration-team",
+      "zones": {"app": ["app"], "lib": ["lib"], "orc": ["."]},
+      "root_files": ["jin.toml", "root-a.lock", "root-b.lock", "extras/one.txt", "missing.literal"],
+      "build_dirs": ["app/target", "target"], "runs_ccjin": True}, []),
+    ("ccwuji", False, ["before.ini", "extras/item-?.txt", "extras/item-[ab].txt", "unmatched-*.txt", "after.ini"],
+     ["extras/item-b.txt", "extras/item-a.txt", "extras/item-xx.txt"],
+     {"app": ["app", "extras/item-?.txt", "extras/item-xx.txt"], "lib": ["lib"]},
+     {"base": "trunk", "integration": "integration-team",
+      "zones": {"app": ["app", "extras/item-xx.txt"], "lib": ["lib"], "orc": ["."]},
+      "root_files": ["before.ini", "extras/item-a.txt", "extras/item-b.txt", "after.ini"],
+      "build_dirs": ["app/target", "target"], "runs_ccjin": False}, []),
+    ("ccwuji", False, ["only/*.txt"], ["only/a.txt"], {"app": ["only/*.txt"], "lib": ["lib"]},
+     {"base": "trunk", "integration": "integration-team",
+      "zones": {"app": [], "lib": ["lib"], "orc": ["."]}, "root_files": ["only/a.txt"],
+      "build_dirs": ["app/target", "target"], "runs_ccjin": False}, []),
+    ("ccwuji", False, ["jin.toml", "scripts"], [],
+     {"app": ["app", "scripts", "scripts/x"], "lib": ["lib"]},
+     {"base": "trunk", "integration": "integration-team",
+      "zones": {"app": ["app", "scripts/x", "app/jin.toml"], "lib": ["lib"], "orc": ["."]},
+      "root_files": ["jin.toml", "scripts"], "build_dirs": ["app/target", "target"], "runs_ccjin": True},
+     [{"name": "app", "path": "app"}, {"name": "lib", "path": "."}]),
 ], ids=["ccwuji-first-setup-with-ccjin", "ccwuji-first-setup-without-ccjin",
-        "ccwuji-switched-jj-team", "jj-with-ccjin", "jj-without-ccjin"])
-def test_ensure_jj_repo(tmp_path, monkeypatch, history, ccjin, already_setup, kwargs):
+        "ccwuji-switched-jj-team", "jj-with-ccjin", "jj-without-ccjin",
+        "ccwuji-globs-deduplicate", "ccwuji-glob-forms-unmatched", "ccwuji-glob-empties-zone",
+        "ccwuji-lane-jin-and-exact-root-removal"])
+def test_ensure_jj_repo(tmp_path, monkeypatch, history, already_setup, root_files, disk_files, zones, kwargs, lanes):
     repo = tmp_path / "repo"
     (repo / ".git").mkdir(parents=True)
+    for name in disk_files:
+        path = repo / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.touch()
     land = tmp_path / "land"
     land.mkdir()
     if already_setup:
         (repo / ".jj").mkdir()
         (land / "jj-setup.json").write_text('{}')
-    team = SimpleNamespace(repo=repo, dir=land, integration="integration-team",
-                           zones={"app": ["app"], "lib": ["lib"]}, m={"base": "trunk"},
-                           c=lambda key, default: ["jin.toml"] if key == "root_files" and ccjin else default)
+    team = SimpleNamespace(repo=repo, dir=land, integration="integration-team", zones=zones,
+                           m={"base": "trunk", "lanes": lanes},
+                           c=lambda key, default: root_files if key == "root_files" else default)
+    monkeypatch.setattr(cl.codeteam_tm, "build_dirs",
+                        lambda tree: [repo / "app" / "target", repo / "target"] if tree == team.repo else [])
     setup_repo = Mock()
     if history == "jj":
         setup_repo.side_effect = lambda *args, **kwargs: (repo / ".jj").mkdir()

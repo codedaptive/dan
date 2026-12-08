@@ -88,9 +88,9 @@ def test_landing_list_runs_before_comment_only_publish(world):
     events = []
     cl.landing_list.side_effect = lambda *args: events.append("list") or []
     publish = cl.publish_landing
-    def observe_publish(*args):
+    def observe_publish(*args, **kwargs):
         events.append("publish")
-        return publish(*args)
+        return publish(*args, **kwargs)
     with patch.object(cl, "comment_only_squash", return_value=True, create=True), \
             patch.object(cl, "publish_landing", side_effect=observe_publish):
         land(world)

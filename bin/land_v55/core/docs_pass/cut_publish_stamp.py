@@ -36,22 +36,9 @@ def cut_publish_stamp(team: Team, folder: Path, cfg: Path, target: str, name: st
 
 
 def _stamp_commit(team: Team, tree: Path, cfg: Path, target: str, take: list[dict]) -> str | None:
-    """Write the stamp into tree, run the after step and describe the working-copy commit; its commit ID, or None
-    when nothing changed."""
-    levels, groups = stamp_levels(take)
-    targets = document_targets(team, tree, levels, target)
-    align_doc_targets(tree, targets, groups)
-    logs = write_stamp_documents(tree, take, targets)
-    write_stamp_changelogs(team, tree, logs)
-    after = (team.cfg.get("docs") or {}).get("after")
-    if after:
-        # Staged first, as write_stamp_commit does: an after step that works from tracked files (moot's
-        # `make public-docs`) must see the changelog files this stamp creates.
-        git(tree, "add", "-A")
-        done = subprocess.run(after, shell=True, cwd=tree, env=team_env(team), capture_output=True, text=True)
-        if done.returncode:
-            raise StampFailed(f"[land.docs] after `{after}` exited {done.returncode}:\n{stamp_step_output(done)}\n"
-                              f"{stamp_sources(team, logs)}")
+    """Write the stamp into tree and run the after step (write_publish_stamp, staging everything first as
+    write_stamp_commit does) and describe the working-copy commit; its commit ID, or None when nothing changed."""
+    write_publish_stamp(team, tree, target, take, lambda: git(tree, "add", "-A"))
     if codeteam_jj._log(tree, "@", 'if(empty, "empty", "changed")', cfg, None).strip() == "empty":
         return None
     codeteam_jj._jj(["describe", "-m", f"docs: versions, dates and changelog entries for publish {target[:10]} "

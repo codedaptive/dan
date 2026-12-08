@@ -1,17 +1,21 @@
-"""reland_rest: the members left of a batch that went back land again from G6 and go through G8, or, when a failed
-check step is to run again, wait for it before G8 (SPEC v5.5 §8 step 3)."""
+"""reland_rest: the members left of a batch that went back land again from G6; under history "ccwuji" they wait for a
+second G7 on their new tip, under jj they go through G8 or first rerun a failed check step (SPEC v5.5 §8 steps 3 and
+4, §11 "What a publish runs")."""
 from __future__ import annotations
 
 host: object  # bin/codeteam-land's namespace, set by land_v55.bind before this file runs
 
 
-def reland_rest(team: Team, rest: list[dict], cfg: Path, recheck: list[dict] | None = None) -> bool:
+def reland_rest(team: Team, rest: list[dict], cfg: Path, recheck: list[dict] | None = None,
+                step: str = "land-verdict") -> bool:
     """Land the members of rest again (land_batch: skips and conflicts as at G6); each keeps the no_build label it had
-    in the batch that went back, and the record is saved in LANDING_FILE. With no recheck, what landed is published at
-    once, with no second G7 (publish_batch, or publish_landing when one landed). With recheck (the failed record's
-    {"step", "command"} check steps), nothing is published: the record waits with "g7" = recheck and
-    "g7_check_again": True, and the steps are printed for Nagatha to run (_print_steps). Returns whether any member
-    landed; none landed: nothing is saved or published."""
+    in the batch that went back. Under history "ccwuji" the code changed, so G7 runs again in full: recheck is not
+    used, nothing is published, and the landed record goes to wait_for_verdict under step (it saves the record in
+    LANDING_FILE and prints G7's steps, or publishes an all-comment-only rest at once). Under jj the record is saved
+    in LANDING_FILE; with no recheck, what landed is published at once, with no second G7 (publish_batch, or
+    publish_landing when one landed); with recheck (the failed record's {"step", "command"} check steps), nothing is
+    published: the record waits with "g7" = recheck and "g7_check_again": True, and the steps are printed for Nagatha
+    to run (_print_steps). Returns whether any member landed; none landed: nothing is saved or published."""
     folder, landed = host.land_batch(team, [member["change_id"] for member in rest], cfg,
                                      zones={member["change_id"]: member["zone"] for member in rest})
     if landed is None:
@@ -20,6 +24,9 @@ def reland_rest(team: Team, rest: list[dict], cfg: Path, recheck: list[dict] | N
     for member in host.landing_members(landed):
         if member["change_id"] in labels:
             member["no_build"] = labels[member["change_id"]]
+    if host.codeteam_jj.history() == "ccwuji":
+        host.wait_for_verdict(team, None if "batch" in landed else landed["change_id"], landed, folder, cfg, step)
+        return True
     if recheck:
         landed |= {"g7": recheck, "g7_check_again": True}
     host.save_record(team.dir / host.LANDING_FILE, landed)

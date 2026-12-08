@@ -26,18 +26,23 @@ def setup(monkeypatch):
     monkeypatch.setattr(cl, "publish_landing", Mock())
     monkeypatch.setattr(cl, "save_record", Mock())
     monkeypatch.setattr(cl, "drop_approval", Mock())
+    monkeypatch.setattr(cl, "off_path_failure", Mock(), raising=False)
     return team, rec, rest
 
 
-@pytest.mark.parametrize("failed,back,check_again,already_rechecked", [
-    pytest.param(None, True, False, False, id="no-failed-steps"),
-    pytest.param(["compile app", "test app", "compile lib"], True, True, False, id="checks-and-test-member-back"),
-    pytest.param(["test app"], True, False, False, id="test-member-back"),
-    pytest.param(["compile app"], False, False, False, id="check-no-member-back"),
-    pytest.param(["compile app"], True, False, True, id="rechecked-compile-fails-again"),
+@pytest.mark.parametrize("history,failed,back,check_again,already_rechecked", [
+    pytest.param("jj", None, True, False, False, id="no-failed-steps"),
+    pytest.param("jj", ["compile app", "test app", "compile lib"], True, True, False, id="checks-and-test-member-back"),
+    pytest.param("jj", ["test app"], True, False, False, id="test-member-back"),
+    pytest.param("jj", ["compile app"], False, False, False, id="check-no-member-back"),
+    pytest.param("jj", ["compile app"], True, False, True, id="rechecked-compile-fails-again"),
+    pytest.param("ccwuji", ["test app"], True, False, False, id="ccwuji-test-member-back"),
+    pytest.param("ccwuji", ["compile app", "test app", "compile lib"], True, False, False, id="ccwuji-checks-member-back"),
 ])
-def test_failing_member_gets_only_its_failure_and_rest_is_published(setup, capsys, failed, back, check_again, already_rechecked):
+def test_failing_member_gets_only_its_failure_and_rest_lands_again(setup, capsys, monkeypatch, history, failed, back,
+                                                                    check_again, already_rechecked):
     team, rec, rest = setup
+    monkeypatch.setattr(cl.codeteam_jj, "history", lambda: history)
     if already_rechecked:
         rec["g7_check_again"] = True
     rec["g7"] = [{"step": "compile app", "command": "check app"},
@@ -57,6 +62,15 @@ def test_failing_member_gets_only_its_failure_and_rest_is_published(setup, capsy
         cl.land_batch.assert_called_once_with(team, ["B", "C"], Path("/cfg"), zones={"B": "lib", "C": "web"})
     else:
         cl.land_batch.assert_called_once_with(team, ["A", "B", "C"], Path("/cfg"), zones={"A": "app", "B": "lib", "C": "web"})
+    cl.off_path_failure.assert_not_called()
+    if history == "ccwuji":
+        # The rest waits for a full G7 on its new tip (SPEC v5.5 §11, What a publish runs): no recheck list, no publish.
+        cl.wait_for_verdict.assert_called_once_with(team, None, rest, Path("/integration"), Path("/cfg"), "land-verdict")
+        assert "g7_check_again" not in rest
+        assert "G7 step" not in output
+        cl.publish_batch.assert_not_called()
+        cl.publish_landing.assert_not_called()
+        return
     saved = cl.save_record.call_args.args[1]
     if check_again:
         assert saved.get("g7") == [{"step": "compile app", "command": "check app"},
@@ -72,16 +86,22 @@ def test_failing_member_gets_only_its_failure_and_rest_is_published(setup, capsy
     cl.wait_for_verdict.assert_not_called()
 
 
-def test_one_survivor_is_published_as_single(setup):
+@pytest.mark.parametrize("history", ["jj", "ccwuji"])
+def test_one_survivor_lands_again_as_single(setup, monkeypatch, history):
     team, rec, rest = setup
+    monkeypatch.setattr(cl.codeteam_jj, "history", lambda: history)
     cl.failing_members.return_value = ({"A": ["app/a.py:3 bad"], "B": ["lib/b.py:9 bad"]}, [])
     single = {"change_id": "C", "zone": "web", "base": "BASE"}
     cl.land_batch.return_value = (Path("/integration"), single)
     cl.fail_batch(team, rec, Path("/integration"), ["app/a.py:3 bad", "lib/b.py:9 bad"], Path("/cfg"))
-    cl.publish_landing.assert_called_once_with(team, "C", single, Path("/integration"), Path("/cfg"))
+    if history == "ccwuji":
+        cl.wait_for_verdict.assert_called_once_with(team, "C", single, Path("/integration"), Path("/cfg"), "land-verdict")
+        cl.publish_landing.assert_not_called()
+    else:
+        cl.publish_landing.assert_called_once_with(team, "C", single, Path("/integration"), Path("/cfg"))
+        cl.wait_for_verdict.assert_not_called()
     assert cl.drop_approval.call_args_list == [call(team, "app", "cA"), call(team, "lib", "cB")]
     cl.publish_batch.assert_not_called()
-    cl.wait_for_verdict.assert_not_called()
 
 
 def test_set_partner_keeps_its_approval(setup):
@@ -93,15 +113,33 @@ def test_set_partner_keeps_its_approval(setup):
     cl.drop_approval.assert_called_once_with(team, "app", "cA")
 
 
-def test_unowned_failure_publishes_single_landing_as_it_stands(setup, monkeypatch):
-    # G7 failed on this tree, so publish_landing gets no g7_passed and records no ccjin-proven (SPEC v5.5 §11).
+@pytest.mark.parametrize("history", ["jj", "ccwuji"])
+def test_unowned_failure_on_single_landing(setup, monkeypatch, history):
+    # Under jj G7 failed on this tree, so publish_landing gets no g7_passed and records no ccjin-proven; under ccwuji
+    # the base run decides (off_path_failure, SPEC v5.5 §11 "What a publish runs").
     team, _, _ = setup
+    monkeypatch.setattr(cl.codeteam_jj, "history", lambda: history)
     rec = {"base": "BASE", "change_id": "A", "commit": "cA", "zone": "app"}
     monkeypatch.setattr(cl, "placed_failures", Mock(return_value=["lib/b.py:9 bad"]))
     cl.failing_members.return_value = ({}, [])
     cl.fail_landing(team, rec, Path("/integration"), ["lib/b.py:9 bad"], Path("/cfg"))
-    assert cl.publish_landing.call_args_list == [call(team, "A", rec, Path("/integration"), Path("/cfg"))]
+    if history == "ccwuji":
+        cl.off_path_failure.assert_called_once_with(team, rec, Path("/integration"), Path("/cfg"), "land-verdict")
+        cl.publish_landing.assert_not_called()
+    else:
+        assert cl.publish_landing.call_args_list == [call(team, "A", rec, Path("/integration"), Path("/cfg"))]
+        cl.off_path_failure.assert_not_called()
     cl.drop_approval.assert_not_called()
+
+
+def test_unowned_failure_on_batch_under_ccwuji_goes_to_the_base_run(setup, monkeypatch):
+    team, rec, _ = setup
+    monkeypatch.setattr(cl.codeteam_jj, "history", lambda: "ccwuji")
+    cl.failing_members.return_value = ({}, [])
+    cl.fail_batch(team, rec, Path("/integration"), ["lib/b.py:9 bad"], Path("/cfg"))
+    cl.off_path_failure.assert_called_once_with(team, rec, Path("/integration"), Path("/cfg"), "land-verdict")
+    for fake in (cl.reset_batch, cl.land_batch, cl.drop_approval, cl.publish_batch, team.notify):
+        fake.assert_not_called()
 
 
 if __name__ == "__main__":

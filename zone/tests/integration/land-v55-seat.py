@@ -465,9 +465,15 @@ def test_approve_without_record_refuses(seat, capsys):
     check_calls(seat)
 
 
+def current_is_itself(monkeypatch):
+    # The seat's word IDs are no real commit IDs, which codeteam_jj.current_commit refuses before any jj call.
+    monkeypatch.setattr(jj, "current_commit", lambda tree, commit, **kwargs: ("X", commit))
+
+
 @pytest.mark.parametrize("conflicted", [False, True])
-def test_would_merge_abandons_trial_without_moving_bookmark(seat, capsys, conflicted):
+def test_would_merge_abandons_trial_without_moving_bookmark(seat, capsys, monkeypatch, conflicted):
     resolve(seat)
+    current_is_itself(monkeypatch)
     seat.answers[("new", "integration", "currentcommit", "--no-edit", "-m", "would-merge check X")] = ("", "Created new commit trial description\n")
     answer_log(seat, "trial", 'if(conflict, "conflicted", "clean") ++ "\\n"', "conflicted\n" if conflicted else "clean\n")
     seat.answers[("resolve", "--list", "-r", "trial")] = ("app/a.txt  2-sided conflict\n", "")
@@ -480,8 +486,9 @@ def test_would_merge_abandons_trial_without_moving_bookmark(seat, capsys, confli
     check_calls(seat)
 
 
-def test_would_merge_reports_jj_failure(seat, capsys):
+def test_would_merge_reports_jj_failure(seat, capsys, monkeypatch):
     resolve(seat)
+    current_is_itself(monkeypatch)
     args = ("new", "integration", "currentcommit", "--no-edit", "-m", "would-merge check X")
     seat.failures[args] = 7
     seat.answers[args] = ("", "fixture failure\n")
@@ -491,8 +498,9 @@ def test_would_merge_reports_jj_failure(seat, capsys):
     check_calls(seat)
 
 
-def test_main_dispatches_would_merge(seat, capsys):
+def test_main_dispatches_would_merge(seat, capsys, monkeypatch):
     resolve(seat)
+    current_is_itself(monkeypatch)
     seat.answers[("new", "integration", "currentcommit", "--no-edit", "-m", "would-merge check X")] = ("", "Created new commit trial description\n")
     answer_log(seat, "trial", 'if(conflict, "conflicted", "clean") ++ "\\n"', "clean\n")
     try:

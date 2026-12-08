@@ -4,17 +4,17 @@ host: object  # bin/codeteam-land's namespace, set by land_v55.bind before this 
 
 
 def publish_batch(team: Team, rec: dict, folder: Path, cfg: Path, step: str = "land-verdict",
-                  g7_passed: bool = False) -> None:
+                  g7_passed: bool = False, comments_only: bool = False, no_new_failure: bool = False) -> None:
     """G8 for a batch record (SPEC v5.5 §8 step 4; its callers hold the landing lock). First, on a team that runs
     ccjin, G8 asks once for the batch (integration_proven), outside the approvals lock, and its "g8" goes to each
-    member's record; on that team under history ccwuji, with g7_passed (land-verdict pass alone: G7 passed on this
-    tree), integration's tip is then recorded once as evidence "ccjin-proven" (add_evidence: refused, exit 3, base
-    unmoved). Then, in one holding of approvals_lock (so a send-back or withdraw lands either before the read or after
-    base has moved), the review is read again and, when no member left it, base moves once, to integration, only if it
+    member's record; integration's tip then gets its evidence once (record_publish_evidence: refused, exit 3, base
+    unmoved). Then, in one holding of approvals_lock (so a send-back or
+    withdraw lands either before the read or after base has moved), the review is read again and, when no member left it, base moves once, to integration, only if it
     is still where this tool recorded it; nothing else runs under the lock. When a member was sent back or withdrawn
     after it landed (unapproved_members), base does not move; once the lock is released that member and its set
-    partners leave (_without) and the rest land again from G6 and publish on their own, or, with no rest or none of
-    it landing again, the publish refuses (exit 3). Moved, the new position is recorded, the held G9 set is dropped if
+    partners leave (_without) and the rest land again from G6 (reland_rest: under history "ccwuji" they wait for a
+    second G7, under jj they publish at once), or, with no rest or none of it landing again, the publish refuses
+    (exit 3). Moved, the new position is recorded, the held G9 set is dropped if
     the batch's G7 receipts commit took it (drop_taken_receipts; members' records do not carry that commit), and, when
     base moved from its recorded position, the team's live checkout moves onto base and, once it has moved, its loops
     restart, its landing runners are asked to restart and, in codeteam's own checkout, the build queue's restart is
@@ -22,8 +22,8 @@ def publish_batch(team: Team, rec: dict, folder: Path, cfg: Path, step: str = "l
     or the diff or a program file cannot be read); each member's own approval (this squash's approval) is marked
     published (mark_approval_published). Refused: once the lock is released, integration goes back to the base where it
     is now (reset_batch) and the batch lands again from G6 after accept-positions (exit 3). Then each member in order is
-    saved alone in LANDING_FILE and handed to publish_landing with recheck=False (base has moved and the approvals are
-    marked published), whose own publish is now a no-op move (base is already at integration, its recorded position),
+    saved alone in LANDING_FILE and handed to publish_landing with recheck=False and no evidence flag (base has moved and the
+    approvals are marked published), whose own publish is now a no-op move (base is already at integration, its recorded position),
     so it writes the member's PUBLISHED_FILE row, removes LANDING_FILE, prints `published <id> ...`, runs §9 for the
     member and moves the zones naming the member's zone as published, or, under moves_after_lock (its callers hold the
     landing lock inside one), queues those moves for after the lock is released (a repeat move moves no commit
@@ -36,8 +36,7 @@ def publish_batch(team: Team, rec: dict, folder: Path, cfg: Path, step: str = "l
     base_ref = f"refs/heads/{base}"
     expected = (host.recorded_positions(team.dir / host.POSITIONS_FILE) or {}).get(base_ref)
     host.integration_proven(team, rec, folder)
-    if g7_passed and host.codeteam_jj.history() == "ccwuji" and host.runs_ccjin(team):
-        host.add_evidence(team, "ccjin-proven", host.out(team.repo, "rev-parse", f"refs/heads/{team.integration}"), cfg)
+    host.record_publish_evidence(team, rec, cfg, g7_passed, comments_only, no_new_failure)
     refused = None
     with host.approvals_lock(team):
         left = host.unapproved_members(team, rec)
@@ -78,8 +77,9 @@ def _without(team: Team, rec: dict, left: list[dict], folder: Path, cfg: Path, e
              step: str) -> None:
     """The members in left and their set partners (same "v55_set", §17: the set goes back whole) leave the batch:
     integration goes back to the recorded base (reset_batch), each leaving member's zone is told and one line printed
-    per member, then the rest land again from G6 and publish (reland_rest). No rest, or none of it lands again: the
-    publish refuses (exit 3), nothing left to publish."""
+    per member, then the rest land again from G6 (reland_rest, under step): under history "ccwuji" they wait for a
+    second G7 on their new tip (SPEC v5.5 §8 step 4), under jj they publish at once. No rest, or none of it lands
+    again: the publish refuses (exit 3), nothing left to publish."""
     members = host.landing_members(rec)
     sent = {member["change_id"] for member in left}
     sets = {member["v55_set"] for member in left if member.get("v55_set")}
@@ -100,6 +100,6 @@ def _without(team: Team, rec: dict, left: list[dict], folder: Path, cfg: Path, e
     if not rest:
         host.die(f"publish refused: {', '.join(sorted(sent))} sent back or withdrawn after landing; integration reset "
                  f"to {position}; nothing left in the batch to publish", host.GATE)
-    if not host.reland_rest(team, rest, cfg):
+    if not host.reland_rest(team, rest, cfg, step=step):
         host.die(f"publish refused: {', '.join(sorted(sent))} sent back or withdrawn after landing; integration reset "
                  f"to {position}; none of the rest landed again, so nothing was left to publish", host.GATE)
