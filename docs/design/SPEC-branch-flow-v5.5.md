@@ -347,6 +347,36 @@ Every build output folder (`.build`, `target`, `cargo-target`, `DerivedData`, `n
 replaced mr, with no second name: every call is `ccwuji <verb>`, and `mr` and `[land] history = "mr"` are gone.
 - **Exits.** The landing script reads Wuji's exits as Wuji SPEC-cli 01 ("Exit codes") gives them: 0 done, 1 a
   conflict with the files listed, 2 usage or configuration, 3 refused, 4 busy, 5 git or the disk failed.
+- **What an agent runs** (Coord-hooks #26064, Orc #26065). The verbs the v5.5 agent files give a lead under jj, by
+  their ccwuji names: `ccwuji save` for `jj commit`, `ccwuji absorb` for `jj absorb` (§4 step 4), `ccwuji resolve`,
+  and the reads `ccwuji status`, `ccwuji log`, `git diff` and `git log`. A read takes any of its flags, `--actor`
+  included, since on a read `--actor` only filters. `ccwuji snapshot` is the end-of-turn hook's. Every other verb
+  moves a branch, a folder or a record (`join`, `need`, `folder`, `squash`, `withdraw`, `land`, `publish`,
+  `back-out`, `evidence`, `init`, `guard` and the rest) and is the landing script's, run through `codeteam-land`.
+  The join is one of these, though Wuji SPEC-cli 01 lists it as an agent verb, because Stage 2 wraps it: G3's wait
+  for the ZIT lock, and G1 again when the request moved (§5 steps 1 and 2). So the zone guard refuses those verbs to
+  agents, and refuses `--actor` on any verb that writes.
+- **A squash's change ID** (Coord-runtime #26069). The change ID that names a squash (§2; §7 steps 2 to 6) is the
+  value of its `Wuji-Change-Id` trailer. Wuji keeps it on every remake of the squash while it is out, and the zone's
+  next squash after a withdraw or a publish gets a new one (Wuji SPEC-land 01, "Change ID"), just as jj keeps a change
+  ID through edits. The commit ID changes on each remake, so an approval is still recorded against both. Where §7
+  step 4 and Stage 6 step 3 compare a squash with the commit Kong approved (`jj interdiff`), the landing script uses
+  `ccwuji rereview <approved> <new>`.
+- **Kong's fold** (§7 step 3). Kong's fix folder is a request folder on the squash's zone. The fold puts that fix,
+  and only it, into the squash that is out, keeping its `Wuji-Change-Id`. Work joined to the zone since the squash
+  stays out, as with `jj squash --from <fix> --into <squash>`: Kong has not seen it, and it may not have passed G4.
+  `ccwuji squash <zone>` remakes the squash from the zone's whole tip and would carry that work in, so the fold
+  uses `ccwuji squash <zone> --fix <request>` (Wuji ADR 0050, SPEC-land 12; step 1 below). Kong names his fix by
+  its request, since a fix folder may save more than once: `approve <change> <reviewed> --with-fix <fix request>`.
+  The landing script folds the fix, never Kong with a ccwuji verb (What an agent runs):
+  1. The fix's request joins the zone. It joins with no G1 and no G4, since step 3 says no rebuild follows; only
+     the moved tests run, and they ran before Kong approved.
+  2. `ccwuji squash <zone> --fix <request>` remakes the squash from what it carried plus the fix, with the same
+     `Wuji-Change-Id`. Wuji first puts the zone's commits in order, the taken ones first, and the zone's tree does
+     not change. Wuji refuses a squash already in a landing batch. That never happens here, since G6 holds a squash
+     whose fix is not yet folded (§7 step 3).
+  3. Wuji carries no approval over to the new commit. G6 keeps Kong's approval when `ccwuji rereview <reviewed>
+     <new>` shows exactly his fix, and records `approval` for the new commit, as the evidence bullet above says.
 - **The evidence rule.** Wuji's land and publish refuse, exit 3, when the repository's Wuji config has no evidence rule
   (Wuji SPEC-land 10; ADR 0031 there). So when the landing script has `ccwuji init` set a team's repository up, it
   writes Bob's rule, `--require-land approval --require-publish ccjin-proven` (Wuji ADR 0031, from creator #7777).
@@ -371,8 +401,8 @@ is "for every team at once"; PLAN-finish-wuji-2026-11-27 step 6). The steps foll
 codeteam (team-mortar `ledger/reports/M9-jj-to-mr-map.md`, "The switch", answered for Designer-CodeteamJJ #4823).
 1. **What comes first.** The move starts once three things hold:
    - Bob has answered the question above.
-   - A ccwuji release carries the six verbs codeteam asked Wuji for on 12-07 (Orc-Mortar #25935, #25982 and
-     #26007), which §3, §4, §17 and §22 need:
+   - A ccwuji release carries the seven verbs codeteam asked Wuji for on 12-07 (Orc-Mortar #25935, #25982, #26007
+     and #26079), which §3, §4, §7, §17 and §22 need:
      - a lead's fixes folded into the request's own commits that last touched those lines, as `jj absorb` does today
        (§4 step 4). PLAN-finish-wuji step 6 has Wuji build it if leads use `jj absorb`, and on 12-07 the session
        transcripts held about 3,300 `jj absorb` commands across 11 teams;
@@ -380,8 +410,11 @@ codeteam (team-mortar `ledger/reports/M9-jj-to-mr-map.md`, "The switch", answere
      - a zone folder on a merge with its partners for G4 (§17 step 4);
      - a request released from its set (§17 step 8);
      - a widen for one run, and the narrow after it (§3);
-     - a hotfix published outside the batch (§22).
-   - codeteam's milestone 7 set has published, its use of those six verbs included. It builds each ccwuji path
+     - a hotfix published outside the batch (§22);
+     - Kong's fix folded into the squash that is out, with nothing else the zone holds (§7 step 3): `ccwuji squash
+       <zone> --fix <request>` (Wuji ADR 0050, Orc-Mortar #26099). §19 step 2, a squash that keeps a held change
+       back, gets `--without <request>...` from the same ADR, but §19 is not built yet.
+   - codeteam's milestone 7 set has published, its use of those seven verbs included. It builds each ccwuji path
      beside the jj one and changes no team: each team's history is still what its manifest says. Until then, a
      ccwuji path that lacks one of the verbs may stand in the code, since no team runs it.
 2. **The drain.** Creator opens the move for every team at once. From then on, no team's orchestrator cuts a new
@@ -418,7 +451,8 @@ codeteam (team-mortar `ledger/reports/M9-jj-to-mr-map.md`, "The switch", answere
 
    A session started before its team moved keeps jj's words until its next start. So from the move, the jj wrapper
    still on that session's PATH runs nothing for that team. It refuses and names the ccwuji form: `jj commit` is
-   `ccwuji save`, `jj resolve` is `ccwuji resolve`, and the reads are `ccwuji status`, `git diff` and `git log`.
+   `ccwuji save`, `jj absorb` is `ccwuji absorb`, `jj resolve` is `ccwuji resolve`, and the reads are
+   `ccwuji status`, `git diff` and `git log`.
 6. **Each team's first landing on ccwuji** runs end to end with its full suite green. If it fails, that team goes
    back:
    - `ccwuji back-out`, if integration moved;
