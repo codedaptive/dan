@@ -16,8 +16,9 @@ def cmd_folder_widen(team, a):
     that is not v5.5 or a work order with no file; it exits 2 when the record has no request folder or --tree is not
     it. No lock: the request folder is its lead's own, and widen_folder only adds.
     With --check it writes nothing to the request folder or its record (no widen, no record save): it lists the paths
-    of request_folder_target that the folder's sparse set lacks, stripped and ordered as widen_folder compares them,
-    and exits 0 when none is missing, 1 when some are, 2 on the argument refusals above and 3 when it could not check
+    of request_folder_target that the folder's sparse set lacks, stripped and ordered as widen_folder compares them
+    (a sparse set holding "." is a whole-tree folder and lacks nothing), and exits 0 when none is missing, 1 when
+    some are, 2 on the argument refusals above and 3 when it could not check
     (a jj failure, a ValueError or an OSError, writing the jj config included)."""
     if not team.v55 or not team.wo_file(a.wo).exists():
         return
@@ -52,7 +53,8 @@ def _check(team, rec, wo):
         host.die(f"folder-widen {wo}: {e}", 3)
     # The same stripping and order as widen_folder's missing-path comparison; no version gate and no `ccwuji folder
     # refresh`, which widen_folder may run first.
-    missing = [p for p in (path.strip().rstrip("/") for path in target) if p not in have]
+    # A sparse set holding "." is a whole-tree folder (ccwuji): it already has every path.
+    missing = [] if "." in have else [p for p in (path.strip().rstrip("/") for path in target) if p not in have]
     if missing:
         print(f"{wo}: paths missing: {', '.join(missing)}")
         raise SystemExit(1)

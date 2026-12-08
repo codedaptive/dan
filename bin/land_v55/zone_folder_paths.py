@@ -10,8 +10,9 @@ def zone_folder_paths(team: Team, zone: str, own: list[str] | None = None, at: s
     ("."); otherwise own (or the zone's paths when own is empty), for a non-orc zone given own also the zone's owned
     test paths (_owned_tests), its deps' (orc, no lane, has none) and the root files, with globs expanded, and for a
     non-orc zone given own on a team that runs ccjin, the lane's jin.toml (lane_jin_toml: <lane path>/jin.toml; none
-    for a lane at the root); then every conftest.py on the way from the root down to each path's parent folder, then
-    the files outside them that their tests load (loaded_test_files), duplicates dropped. The files come from the tree
+    for a lane at the root), only when present: on team.repo's disk under history "ccwuji", in the tree under jj;
+    then every conftest.py on the way from the root down to each path's parent folder, then the files outside them
+    that their tests load (loaded_test_files), duplicates dropped. The files come from the tree
     of `at`, a jj revision evaluated in team.repo (None: git branch zone/<zone>), resolved once to a commit id, which
     both the file list and the test sources are read at, so a file the zone's commit has and the main checkout lacks
     is found; a glob gives its matches among those files and their parent folders, sorted, and a conftest.py counts
@@ -21,12 +22,14 @@ def zone_folder_paths(team: Team, zone: str, own: list[str] | None = None, at: s
         return ["."]
     patterns = [*(own or team.zones[zone]), *_owned_tests(team, zone, own),
                 *(p for dep in host.lane_deps(team, zone) for p in team.zones.get(dep, [])), *team.c("root_files", [])]
-    if zone != "orc" and own:
-        patterns += host.lane_jin_toml(host.lane_rec(team, zone).get("path"), host.runs_ccjin(team))
     commit = None if host.codeteam_jj.history() == "ccwuji" else _commit_at(team, zone, at)
     files = None if commit is None else host.codeteam_jj._jj(["--ignore-working-copy", "file", "list", "-r", commit],
                                                              team.repo, host.jj_config(team), None).stdout.splitlines()
     tree = None if files is None else _Tree(files)
+    if zone != "orc" and own:
+        # Only a lane jin.toml that is present: jj's sparse set took a missing path silently, ccwuji's need refuses it.
+        patterns += [p for p in host.lane_jin_toml(host.lane_rec(team, zone).get("path"), host.runs_ccjin(team))
+                     if _has(team, p, tree)]
     # A pattern that matches nothing is dropped: jj's sparse set takes paths, not patterns.
     paths = [match for p in patterns for match in (_glob(team, p, tree) if any(ch in p for ch in "*?[") else [p])]
     if not paths:

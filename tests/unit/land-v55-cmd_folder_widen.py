@@ -132,5 +132,25 @@ def test_check_error_exits_three(setup, capsys, monkeypatch, case):
     setup.widen.assert_not_called()
 
 
+@pytest.mark.parametrize("target, sparse, expected_output, expected_exit", [
+    pytest.param(["app", "tao.toml"], ["."], "w: nothing missing: checked 2 paths\n", 0, id="whole-tree"),
+    pytest.param(["app", "tao.toml"], ["app"], "w: paths missing: tao.toml\n", 1, id="some-missing"),
+])
+def test_check_outcome(setup, capsys, monkeypatch, target, sparse, expected_output, expected_exit):
+    setup.args.check = True
+    monkeypatch.setattr(cl, "request_folder_target", Mock(return_value=target), raising=False)
+    monkeypatch.setattr(cl.codeteam_jj, "sparse_list", Mock(return_value=sparse))
+
+    try:
+        result = cl.cmd_folder_widen(setup.team, setup.args)
+    except SystemExit as exc:
+        result = exc.code
+    setup.widen.assert_not_called()
+    out = capsys.readouterr()
+    assert out.out == expected_output
+    assert out.err == ""
+    assert (0 if result is None else result) == expected_exit
+
+
 if __name__ == "__main__":
     sys.exit(pytest.main([__file__, "-q"]))

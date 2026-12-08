@@ -48,16 +48,22 @@ cl = importlib.import_module("land-v55-setup").load_entry("cl_ccwuji_layer", run
      {"base": "trunk", "integration": "integration-team",
       "zones": {"app": [], "lib": ["lib"], "orc": ["."]}, "root_files": ["only/a.txt"],
       "build_dirs": ["app/target", "target"], "runs_ccjin": False}, []),
-    ("ccwuji", False, ["jin.toml", "scripts"], [],
+    ("ccwuji", False, ["jin.toml", "scripts"], ["app/jin.toml"],  # the lane jin.toml is kept only when present
      {"app": ["app", "scripts", "scripts/x"], "lib": ["lib"]},
      {"base": "trunk", "integration": "integration-team",
       "zones": {"app": ["app", "scripts/x", "app/jin.toml"], "lib": ["lib"], "orc": ["."]},
       "root_files": ["jin.toml", "scripts"], "build_dirs": ["app/target", "target"], "runs_ccjin": True},
      [{"name": "app", "path": "app"}, {"name": "lib", "path": "."}]),
+    ("ccwuji", False, ["jin.toml", "scripts"], [],
+     {"app": ["app", "scripts", "scripts/x"], "lib": ["lib"]},
+     {"base": "trunk", "integration": "integration-team",
+      "zones": {"app": ["app", "scripts/x"], "lib": ["lib"], "orc": ["."]},
+      "root_files": ["jin.toml", "scripts"], "build_dirs": ["app/target", "target"], "runs_ccjin": True},
+     [{"name": "app", "path": "app"}, {"name": "lib", "path": "."}]),
 ], ids=["ccwuji-first-setup-with-ccjin", "ccwuji-first-setup-without-ccjin",
         "ccwuji-switched-jj-team", "jj-with-ccjin", "jj-without-ccjin",
         "ccwuji-globs-deduplicate", "ccwuji-glob-forms-unmatched", "ccwuji-glob-empties-zone",
-        "ccwuji-lane-jin-and-exact-root-removal"])
+        "ccwuji-lane-jin-and-exact-root-removal", "ccwuji-lane-jin-missing"])
 def test_ensure_jj_repo(tmp_path, monkeypatch, history, already_setup, root_files, disk_files, zones, kwargs, lanes):
     repo = tmp_path / "repo"
     (repo / ".git").mkdir(parents=True)
