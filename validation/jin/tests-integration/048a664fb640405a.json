@@ -45,10 +45,10 @@
     "level": "integration"
   },
   "code": {
-    "after": "af24b17beea61378c150cc468342ddb66fd282ea7af98bf849ebb5391868de9d",
-    "before": "af24b17beea61378c150cc468342ddb66fd282ea7af98bf849ebb5391868de9d",
-    "clean": false,
-    "commit": "78cf28dcc442315a75fcbe4ba24080dbcd212576",
+    "after": "5304ab966e55893ec2296d6ae0907a18d96f09a5fe4e59905f4dea02d55468ae",
+    "before": "5304ab966e55893ec2296d6ae0907a18d96f09a5fe4e59905f4dea02d55468ae",
+    "clean": true,
+    "commit": "d4fcd66b06fe1a3d095da6c2c4d397ce81bdbd75",
     "cover": "declared",
     "files": {
       "bin/buildq/__init__.py": "485a1d749d50e010c9bcf9417b2da9eb4f8d58124ce0cb73618b1c35c6dcb9be",
@@ -1959,7 +1959,6 @@
       "share/team_jj_config.py": "2ee840769f28b6b2199524d19c31dac48e553cce4ff360fc0dd23302c627f642",
       "teams/aimodel.toml": "47b8254c9330eed402aea5d2479c01add7cfe830547a771336cfb353aa25a668",
       "teams/bench.toml": "fdaf82e3c14ab3e4ca1282060bd238f94f284db7f29ac32d0517378af85aa616",
-      "teams/ccjin.toml": "daeaadb12b8d922051fa25603889318783e5b3a0ee497f908332b446aa9e5723",
       "teams/ccvcslib.toml": "f341de7d170479c2eeb1d776eeac7a0541013637f1aab0780408a86ce47fc96b",
       "teams/codegraph.toml": "749cd6688220de072a3bac3e9aee5ffbf364e7c7da9338ef4832a8b1827d17cf",
       "teams/codeteam-jj.toml": "65ed9740a8eb63312c0cda5428862904a8f86d88bece3fff3d1beef60ff0ab73",
@@ -3093,10 +3092,10 @@
     "cpu": "measured",
     "wall": "measured"
   },
-  "id": "3b9af4d77e2f2804",
+  "id": "048a664fb640405a",
   "log": {
-    "chars": 8975,
-    "hash": "387c2473bc4441f255b6efcbeae36ebc81f4c4eb3b86c1fbceb7da6221981afd"
+    "chars": 8966,
+    "hash": "2678e0f6e9a8aa74958d8fffc03448c992165dd7a25d9e02006b38abef548111"
   },
   "machine": "33874ca7ef37",
   "outcome": {
@@ -3106,7 +3105,7 @@
   },
   "platform": "macos-arm64",
   "selection": "all",
-  "signature": "30e611f9cb18a5b5a4444f39f5617501ab7a05848a8afa0db15aec0c871e642d",
+  "signature": "de811a10d879329c1ff47e9e32fd1002731a86cc720980481cc4b155187a773b",
   "tests": {
     "earlier_list": "e3b0c44298fc1c14",
     "failed": 0,
@@ -3118,10 +3117,10 @@
   },
   "time": {
     "build_seconds": null,
-    "cpu_seconds": 111.35,
+    "cpu_seconds": 108.99,
     "load": null,
-    "started_ms": 1796687570042,
-    "wall_seconds": 1613.517375166
+    "started_ms": 1796698327445,
+    "wall_seconds": 1344.494696959
   },
   "tools": {}
 }
