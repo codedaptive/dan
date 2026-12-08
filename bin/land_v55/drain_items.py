@@ -7,7 +7,8 @@ def drain_items(team: Team, cfg: Path) -> list[dict]:
     """What still holds the team from its quiet point (SPEC v5.5 §11 step 2), as {"kind", "name", "zone"} dicts in
     kind order: each request folder not joined, each squash out, each landing in flight, each landing set open, and
     each zone whose branch is not at the base's commit and is either not descended from it or ahead of it by more than
-    receipt-only changes. Reads only; cfg is the jj config zone_squash runs with."""
+    receipt-only changes, or whose diff from the base cannot be read. Reads only; cfg is the jj config zone_squash
+    runs with."""
     return [*_requests(team), *_squashes(team, cfg), *_landings(team), *_sets(team), *_zones(team)]
 
 
@@ -52,7 +53,8 @@ def _receipts_only(team, base, commit):
     # and .jin/, at the root or nested): such a zone holds nothing to publish. A diff git could not read is not quiet.
     if host.git(team.repo, "merge-base", "--is-ancestor", base, commit, check=False).returncode != 0:
         return False
-    diff = host.git(team.repo, "diff", "--name-only", base, commit, check=False)
+    # --no-renames: a rename lists its source too, so code moved into a receipt folder still counts as code.
+    diff = host.git(team.repo, "diff", "--name-only", "--no-renames", base, commit, check=False)
     if diff.returncode != 0:
         return False
     return all(n.startswith(("validation/jin/", ".jin/")) or "/validation/jin/" in n or "/.jin/" in n
