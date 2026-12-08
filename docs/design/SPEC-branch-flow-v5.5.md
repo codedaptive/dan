@@ -259,7 +259,7 @@ and #25149). A zone that is not moved stays in the moves record and is tried aga
      - **The message.** When the zone's tip is clean, the move's and the squash's refusals say so, and name the fold
        with its commits.
      - **After the fold.** The tool moves the zone at its next pass.
-4. RWTs are not moved under a working agent. An RWT reaches the new origin when its lead joins the zone (Stage 2 step 2). A hotfix is the one exception: it moves every open request folder (§22 step 5).
+4. RWTs are not moved under a working agent. An RWT reaches the new origin when its lead joins the zone (Stage 2 step 2). A hotfix is the one exception: it moves every open request folder (§22 step 5). This step is about the moves after a publish. A join's rebase moves the folders whose working copy sits on the request's commits, such as a set partner's, as §17 step 3 says.
 5. A folder moved from another workspace stays stale until a jj command in it updates it. `snapshot.auto-update-stale = true` makes any jj command that snapshots the folder update it; zone-tool reads with `--ignore-working-copy`, so its reads never do. Zone-tool therefore refuses to test a stale folder (exit 5), and the landing script updates a folder it moved before it tests that folder at G4 or Stage 2 (Coord-zonetool #20205, Orc-Codeteam-jj #20208).
 6. **Review after landing** (Bob, 2026-11-14). The script asks Nagatha to review each published squash: her round after landing in v5.4 (SPEC v5.4: "Nagatha's rounds after landing"), once for each squash. She reads the squash and edits nothing. Each finding becomes fix work for the zone that owns the code, in the work orders step 7 gives. Nothing waits for her: the review is not a gate, and steps 1 to 5, the next landing and Stage 7 go on without it.
 7. **Findings with no squash to fold into** (Bob, 2026-11-21, creator #8294). Two reviews find things in code that has already landed. One is the review after landing (step 6). The other is Kong's review of a team's v5.4 backlog when the team moves to v5.5: each zone's whole diff, recorded as `finding v54-backlog-<zone>`. Their findings become work orders as follows, and no other way:
@@ -312,11 +312,13 @@ and #25149). A zone that is not moved stays in the moves record and is tried aga
 **Who:** alphaLLM. **Where:** its own clone.
 
 1. Each new origin commit is sent to alphaLLM (or the team's local validation tier), except when every landing since the last passing run changed neither product code nor a validation test: then no run starts. A change to other tests already ran them before it landed (its ZUTs at G1, its zone's ZITs at G4), and a docs change needs none (Bob, 2026-11-20, creator #7311, item 5: "already ran their own tests at Stage 2", in v5.4's numbering).
+   - **One commit per run** (creator #25764 (2)). A run tests its one commit to its end. Nothing moves the validation clone while the run is going, and a newer origin commit waits for the run to end (step 2). On 12-07, tessera's develop moved the clone to 7b032cbf1 at 12:31, during the 694a388da run.
 2. If 3 jobs are waiting, the 2 older ones are dropped and the newest is tested.
 3. **G9.** Full build, then the tests between zones (every RIT) and the validation drive, run side by side. A zone's own tests (its ZUTs and ZITs) are not run again here: they ran at G1 and G4 before its squash landed (Bob, 2026-11-20, #7586: objective tatertot 6.3, `25-PLAN-test-economy-2026-11-20.md` decision 2 (b); rule 11: "A RIT should not have to run ZIT"). The validation runner's list holds this. On a team that tests through ccjin, G9 runs every check at levels `integration` and `validation`, and a receipt answers each unchanged one. Each level's run carries the team's environment for its own group (`CODETEAM_TEST_GROUP=integration` for the first, `validation` for the second), with the validation tier's `remote_env` on top. It runs no check at any other level, whether unit, zone or a level no gate here runs, fresh or not: such a check is its own gate's or its own runner's (SPEC-tatertot-stage5 §2, G9; creator #23909 (b)). A ccjin team whose validation tier is remote runs the tier's own suite there instead, holding no receipts, until G9 can bring receipts back from a remote host (SPEC-tatertot-stage5 §2, G9; creator #24040).
 4. Fail: fix forward. `jj bisect run --range <last pass>..<failed>` names the squash that broke it, and a fix work order goes to its zone. Origin is never rolled back. Only a real failure (step 5) does this.
    - **A hang** goes instead to the zone that owns the step that was running when output stopped, since the log is the only evidence of what hung, with a NOTE to the zone of the squash the bisect named, since that squash may be what made the step hang.
    - **A package finding** stays with the zone of the squash the bisect names, with a NOTE to the zone that owns the package's path (creator #20142, on Coord-land #14850 and Orc #14902).
+   - **A run that did not finish is no finding** (creator #25764 (1), a bug stopping tessera; Orc-Codeteam-jj #25784). Only a check that ran and failed is a finding. A run may end broken or capped, or with a check broken because ccjin found `covered code changed during the run`. That run files nothing for what did not finish, and nothing is bisected for it. It runs once more on the same commit. If the rerun ends the same way, creator gets one NOTE naming the commit and both logs. Such a run never counts as passed. A hang keeps its own route (above). Tessera's validation#31 and #32 were filed from such runs, and two coordinators spent turns on them.
 5. **Load failures are not findings** (Bob, 2026-11-20, creator #7311: "v5.5 must never loop the way codegraph did today"; on codeteam-jj and every v5.5 team). Before anything is filed for a failed test (`open_validation_finding`):
    - **History first.** If the test passed at an earlier validated commit and no landing since touched the test or the code it covers, it is a load failure: nothing is filed and no REQUEST is sent; it is appended to `land/load-failures.jsonl` with the test, the commit, the run's seconds and the load average.
    - **Else one rerun.** A failed test with no such history is run once more, alone, after the suite ends. Pass: a load failure, as above. Fail again: a real failure, filed as step 4 says.
@@ -326,7 +328,7 @@ and #25149). A zone that is not moved stays in the moves record and is tried aga
 
 ## 11. Settings
 
-These settings live in a config file in the team folder that JJ_CONFIG points to, never in jj's user or repo config. On a team with jj history, every jj call, the scripts' and the agents' own, runs through one jj wrapper first on the sessions' PATH; it sets JJ_CONFIG and, for jj only, an XDG config folder inside the team folder, because jj writes each repository's config under that folder on every command. A team with `[land] history = "ccwuji"` gets no wrapper on its sessions' PATH. A team whose landing runs through ccwuji runs no jj once its milestone 7 orders have published, and milestone 7 ends with no `.jj` folder, jj wrapper or `JJ` path left (milestone 7, fact 76855db7; PLAN-finish-wuji-2026-11-27 step 6; Orc #10765, Kong on b9d0e423). No session sets JJ_CONFIG in its environment.
+These settings live in a config file in the team folder that JJ_CONFIG points to, never in jj's user or repo config. On a team with jj history, every jj call, the scripts' and the agents' own, runs through one jj wrapper first on the sessions' PATH; it sets JJ_CONFIG and, for jj only, an XDG config folder inside the team folder, because jj writes each repository's config under that folder on every command. A team with `[land] history = "ccwuji"` gets no wrapper on its sessions' PATH. A team whose landing runs through ccwuji runs no jj once its milestone 7 orders have published, and milestone 7 ends with no `.jj` folder, jj wrapper or `JJ` path left (milestone 7, fact 2bc1afbf; creator #25933; PLAN-finish-wuji-2026-11-27 step 6; Orc #10765, Kong on b9d0e423). No session sets JJ_CONFIG in its environment.
 
 ```toml
 [snapshot]
@@ -359,9 +361,78 @@ replaced mr, with no second name: every call is `ccwuji <verb>`, and `mr` and `[
     second read of the reviews (§8 steps 1 and 4).
 - **What waits for Bob.** Some publishes have no G7 run on their tree, so they have no `ccjin-proven` and Wuji would
   refuse them: a comment-only batch (§8 step 5), a batch landed again less a member (§8 step 4) and a hotfix (§22). A
-  team that does not run ccjin has no `ccjin-proven` to record. How these publish on a team whose history is `ccwuji`
-  is one question for Bob, and no team's history moves to `ccwuji` until he answers it. The switch from mr
-  (PLAN-finish-wuji step 5) moves no team's history.
+  team that does not run ccjin has no `ccjin-proven` to record (on 12-07: bench, ccvcslib, codegraph, forge, fulcrum
+  and tao). How these publish on a team whose history is `ccwuji` is one question for Bob (Q-ccwuji-evidence), and no
+  team's history moves to `ccwuji` until he answers it. The switch from mr (PLAN-finish-wuji step 5) moves no team's
+  history.
+
+**Moving every team from jj to ccwuji** (milestone 7, fact 2bc1afbf; Bob through creator #25933, 2026-12-07: the move
+is "for every team at once"; PLAN-finish-wuji-2026-11-27 step 6). The steps follow the switch Designer-Mortar wrote for
+codeteam (team-mortar `ledger/reports/M9-jj-to-mr-map.md`, "The switch", answered for Designer-CodeteamJJ #4823).
+1. **What comes first.** The move starts once three things hold:
+   - Bob has answered the question above.
+   - A ccwuji release carries the six verbs codeteam asked Wuji for on 12-07 (Orc-Mortar #25935, #25982 and
+     #26007), which §3, §4, §17 and §22 need:
+     - a lead's fixes folded into the request's own commits that last touched those lines, as `jj absorb` does today
+       (§4 step 4). PLAN-finish-wuji step 6 has Wuji build it if leads use `jj absorb`, and on 12-07 the session
+       transcripts held about 3,300 `jj absorb` commands across 11 teams;
+     - a partner's open request as a partner's side (§17 step 3);
+     - a zone folder on a merge with its partners for G4 (§17 step 4);
+     - a request released from its set (§17 step 8);
+     - a widen for one run, and the narrow after it (§3);
+     - a hotfix published outside the batch (§22).
+   - codeteam's milestone 7 set has published, its use of those six verbs included. It builds each ccwuji path
+     beside the jj one and changes no team: each team's history is still what its manifest says. Until then, a
+     ccwuji path that lacks one of the verbs may stand in the code, since no team runs it.
+2. **The drain.** Creator opens the move for every team at once. From then on, no team's orchestrator cuts a new
+   request, and each team drains to its quiet point:
+   - each request folder joined or withdrawn (no Wuji verb takes in a jj folder);
+   - no squash out: each published or withdrawn (Kong's approvals name jj change IDs, which Wuji does not know);
+   - no landing in flight, and no landing set open;
+   - each zone at the base, its joined work squashed and published.
+   The landing script's check of a team, a read that creator runs, names each of these that is still open.
+3. **Creator moves each manifest** to `[land] history = "ccwuji"` as soon as that team's check names nothing. The move
+   ends when the last team has moved. At the same moment creator does the team's other setup: `ccwuji` installed on
+   each machine the team runs on, and the team's settings and generated agent files. History is set in each manifest.
+   The code's default does not change (`jj` while the key is absent), because each publish deploys to every team at
+   once (product rules): a default changed in code would move every team at that publish, drained or not.
+4. **The landing script sets the repository up** on its first command under `ccwuji`, as it sets up jj today, before
+   any other step:
+   - `ccwuji init` from the manifest:
+     - origin, integration and remote;
+     - each zone with the paths its zone folder has today, less the root files: its own paths and its deps';
+     - each root file;
+     - each build-output folder;
+     - the evidence rule above.
+   - `ccwuji guard install`. A foreign hook stops the setup, and the hook is named for creator.
+   - `/.test-record*` in the repository's `info/exclude`.
+   - The folders: each jj zone and integration folder is removed, then `ccwuji folder zone` makes each zone's folder,
+     and the integration folder is made as a git worktree on the integration branch. A folder that holds an edit not
+     in its commit stops the setup, and the folder is named.
+
+   `.jj` stays: it is the way back.
+5. **The words each session works from follow its team's history** until jj is removed (step 7):
+   - the role text codeteam renders;
+   - the agent files and settings creator generates for the team;
+   - the hooks, which read the manifest on every call.
+
+   A session started before its team moved keeps jj's words until its next start. So from the move, the jj wrapper
+   still on that session's PATH runs nothing for that team. It refuses and names the ccwuji form: `jj commit` is
+   `ccwuji save`, `jj resolve` is `ccwuji resolve`, and the reads are `ccwuji status`, `git diff` and `git log`.
+6. **Each team's first landing on ccwuji** runs end to end with its full suite green. If it fails, that team goes
+   back:
+   - `ccwuji back-out`, if integration moved;
+   - the two hook files `ccwuji guard install` wrote are removed;
+   - creator sets its manifest back;
+   - `jj git import` takes in the branches Wuji moved;
+   - its jj folders are made again.
+
+   Nothing was rewritten, so its history stands.
+7. **One landing removes jj** once every manifest says `ccwuji` and each team's first landing on ccwuji has
+   published. It removes every jj path in shared, land, zonetool and the hooks, the jj wrapper, the `JJ` path and
+   jj's role text. From then `[land] history` takes only `ccwuji`, and an absent key means `ccwuji`.
+8. **Creator deletes each team's `.jj` folder** once that landing has published. The way back ends there, and
+   milestone 7 is done.
 
 ## 12. Gates
 
@@ -444,6 +515,9 @@ Bob, 2026-11-22 (#8726 (c), Q-v55-cross-zone-change): "The v5.5 spec gains a way
    - **A partner fix made on its exit-3 merge.** A partner commit made on a merge with this request's own commits is left out of the partner's side, because it would bring the request's own commits back into the merge. Such a fix reaches this member's merge once the partner joins again, and that join's G1 runs against this member's zone.
    - **Read once per join.** The sides are read once per join, so the merge G1 is judged on and the folder's next merge name the same partner commits, even if a partner folder or zone moves meanwhile.
    - **A commit a rewrite has hidden** (Orc-Codeteam-jj #24950 (a), from mortar op e18049f7). Just before the join rebases the request, moves the zone's bookmark or makes the folder's next merge, it reads again each commit it read earlier for that step: the request's first and last commits and each partner's side. When a jj rewrite has hidden one since, such as a zone's move after a publish, the join refuses, exit 1, naming the change, the commit it read and its current commit. It has then rebased nothing, moved no bookmark, made no merge and saved no record; the next join reads the commits afresh. Given a hidden commit, `jj new` revives it and its change goes divergent: on mortar at 12:00 on 12-03, a set join's `jj new` revived `f1fb8147`, the squash of mortar's zone land, which the move had just rewritten.
+   - **Other folders on the request's commits** (Coord-land #25855, from mortar's divergent change, Orc-Codeteam-jj #25700 and #25856). The rebase moves every descendant of the request's first commit. So a folder whose working copy sits on the request's commits moves with it, under its agent, such as a partner's folder on its exit-3 merge. Before the rebase, the join reads each such folder's working copy, which saves an unsaved edit into it, so the rebase carries the edit. After the rebase, it updates the folder (`jj workspace update-stale`), as §9 step 5 has the landing script do for any folder it moved. A folder the join cannot read or update is named on a line of its own. An edit made in that folder between the read and the update can still fork its working copy: the join takes no lock that sessions take.
+   - **Locks.** The join holds the ZIT lock of each zone it rewrites under for the whole join, waiting for each: its own zone, each member zone of its set and each partner its record names. It takes them in zone-name order. So it waits for a partner zone's running ZITs, as any join waits for its own zone's (§6 step 2), and two partners' joins never wait on each other in a circle.
+   - **A set changed mid-join.** When the set is named again, ended or renamed after the join chose its zones, the join exits 3 before it rewrites anything, and the next join reads the set afresh.
    - **A pass stands** when the partner commits that moved since it ran touch nothing in the member's reach (its zone's scope directories), as step 4's same-tree rule does for G4; a partner's join alone does not rerun it (creator #20142, on Orc-Moot #18465).
    - Joining takes the zone's own changes only.
 4. **Stage 3, G4.** The ZITs run with the ZWT on a merge of the zone with each partner zone's newest commit (`jj new <zone> <partner> …`), with the partners' paths added to the sparse checkout for the run. The ZWT then goes back to the zone (`jj new <zone>`). The commits are read once and read again just before the merge is made; one a rewrite has hidden meanwhile refuses the run, exit 1, before any merge or test, as at the join (step 3). The pass is recorded against the partner commits it ran with and their trees; if a partner zone's tree changes before the squash is made, G4 runs again, as Stage 3 step 5 does after a new origin. A partner whose newest commit is new but whose tree is the same, as after its own squash, counts as unmoved (Bob, 2026-11-22, on Orc #10029): the same content gives the same result, so a rerun proves nothing new.
