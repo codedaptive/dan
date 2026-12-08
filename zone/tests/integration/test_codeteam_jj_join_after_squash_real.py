@@ -21,14 +21,17 @@ _spec = importlib.util.spec_from_file_location(
 )
 _real = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(_real)
-sandbox = _real.sandbox
 jj = _real.jj_folders
+_tpl_spec = importlib.util.spec_from_file_location(
+    "codeteam_jj_join_after_squash_template", Path(__file__).with_name("test_codeteam_jj_real_template.py"),
+)
+_tpl = importlib.util.module_from_spec(_tpl_spec)
+_tpl_spec.loader.exec_module(_tpl)
 
 
-@pytest.mark.parametrize("scenario", ["before-any-rebase", "after-conflicted-join", "no-own-commit"])
-def test_integration_join_after_squash_drops_joined_ancestors(sandbox, monkeypatch, scenario):
-    monkeypatch.delenv("CODETEAM_MANIFEST", raising=False)
-    box = sandbox
+def _build_squashed(box):
+    """Two requests joined and their folders removed, an open request folder, then the zone squashed: (the open request
+    folder, the two joined change IDs, the squash)."""
     box.initialize()
     zone = box.root / "zone-folder"
     jj.add_zone_folder(box.repo, zone, "zone-folder", "zone-test", ["zone"], config=box.config)
@@ -51,6 +54,28 @@ def test_integration_join_after_squash_drops_joined_ancestors(sandbox, monkeypat
     jj.add_request_folder(box.repo, zone, request, "open-request", "zone-test", ["zone"], config=box.config)
     made = jj.squash(box.repo, zone, "main", "zone-test", "joined work", config=box.config)
     assert made.conflicted is False
+    return request, original_changes, made
+
+
+@pytest.fixture(scope="module")
+def squashed_template(jj_real_seed):
+    with pytest.MonkeyPatch.context() as patch:
+        patch.delenv("CODETEAM_MANIFEST", raising=False)
+        with _tpl._template(patch, jj_real_seed, _build_squashed) as restore:
+            yield restore
+
+
+@pytest.fixture
+def squashed(squashed_template, monkeypatch):
+    with squashed_template() as (box, made):
+        # Another module's template may have set its own env since this one was built.
+        _real._isolate(monkeypatch, box)
+        yield box, *made
+
+
+@pytest.mark.parametrize("scenario", ["before-any-rebase", "after-conflicted-join", "no-own-commit"])
+def test_integration_join_after_squash_drops_joined_ancestors(squashed, scenario):
+    box, request, original_changes, made = squashed
     if scenario != "no-own-commit":
         (request / "zone/src/requested.py").write_text("REQUESTED = 'open folder edit'\n")
         _real._record(box, request, "request-tip", "open folder edit")

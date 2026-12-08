@@ -1,5 +1,6 @@
 """Real jj coverage for squashing joined work past an open request folder."""
 
+import importlib.util
 import os
 from pathlib import Path
 
@@ -14,11 +15,24 @@ pytestmark = [
     pytest.mark.skipif(not Path("/opt/homebrew/bin/jj").is_file(), reason="jj is not installed"),
 ]
 
-@pytest.mark.parametrize("scenario", ["no-open-folder", "originals-untouched", "edit-and-join"])
-def test_integration_squash_past_open_request_folder(real_jj_sandbox, real_jj_tools, monkeypatch, scenario):
-    jj, record = real_jj_tools
-    box = real_jj_sandbox
-    monkeypatch.delenv("CODETEAM_MANIFEST", raising=False)
+_spec = importlib.util.spec_from_file_location(
+    "codeteam_jj_squash_open_folders_sandbox",
+    Path(__file__).resolve().parent / "test_codeteam_jj_real.py",
+)
+_real = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(_real)
+_tpl_spec = importlib.util.spec_from_file_location(
+    "codeteam_jj_squash_open_folders_template",
+    Path(__file__).resolve().parent / "test_codeteam_jj_real_template.py",
+)
+_tpl = importlib.util.module_from_spec(_tpl_spec)
+_tpl_spec.loader.exec_module(_tpl)
+
+
+def _joined_and_removed(box):
+    """A zone folder on zone-test with two request folders' work joined onto it and the folders removed:
+    (zone, the original request commits)."""
+    jj, record = _real.jj_folders, _real._record
     box.initialize()
     zone = box.root / "zone-folder"
     jj.add_zone_folder(box.repo, zone, "zone-folder", "zone-test", ["zone"], config=box.config)
@@ -35,6 +49,29 @@ def test_integration_squash_past_open_request_folder(real_jj_sandbox, real_jj_to
         joined = jj.join(box.repo, folder, f"{name}-tip", "zone-test", config=box.config)
         assert (joined.status, joined.conflicts) == ("joined", {})
         jj.remove_folder(zone, name, config=box.config)
+    return zone, originals
+
+
+@pytest.fixture(scope="module")
+def joined_template(jj_real_seed):
+    with pytest.MonkeyPatch.context() as patch:
+        patch.delenv("CODETEAM_MANIFEST", raising=False)
+        with _tpl._template(patch, jj_real_seed, _joined_and_removed) as restore:
+            yield restore
+
+
+@pytest.fixture
+def joined_state(joined_template):
+    """_joined_and_removed's repo, restored per row from the module's one build."""
+    with joined_template() as (box, (zone, originals)):
+        yield box, zone, originals
+
+
+@pytest.mark.parametrize("scenario", ["no-open-folder", "originals-untouched", "edit-and-join"])
+def test_integration_squash_past_open_request_folder(joined_state, monkeypatch, scenario):
+    jj, record = _real.jj_folders, _real._record
+    box, zone, originals = joined_state
+    monkeypatch.delenv("CODETEAM_MANIFEST", raising=False)
 
     request = box.root / "open-request"
     if scenario == "no-open-folder":

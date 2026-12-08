@@ -6,10 +6,10 @@ host: object  # a live view of share/codeteam_jj.py's namespace, set before this
 def widen_folder(folder, paths, *, config, run=None) -> tuple[str, ...]:
     """Add to the folder's sparse set each of paths it lacks, in order, in batches of 200 per `sparse set --add`
     call; return those added. Never removes a path. A failing batch raises JjError; the earlier batches' paths stay
-    added and none is removed, so the folder may hold part of the list. Paths compare stripped of spaces and a
-    trailing "/", as sparse_list returns them. The current paths are read with sparse_list, which never snapshots, so
-    a widen that adds nothing leaves the folder untouched (a snapshot rewrites @ and can track new files in a lead's
-    live folder).
+    added and none is removed, so the folder may hold part of the list. Paths compare stripped of surrounding
+    whitespace and trailing "/" characters (missing_paths), as sparse_list returns them. The current paths are read
+    with sparse_list, which never snapshots, so a widen that adds nothing leaves the folder untouched (a snapshot
+    rewrites @ and can track new files in a lead's live folder).
 
     Under history "ccwuji" the folder's checked-out branch decides. On zone/<z> it runs `ccwuji folder refresh`, which
     sets the zone paths of ccwuji's config and brings the folder to the zone's tip; paths are not used and the return is
@@ -21,17 +21,13 @@ def widen_folder(folder, paths, *, config, run=None) -> tuple[str, ...]:
         return _ccwuji_widen(folder, paths, config, run)
     host.require_version(folder, config=config, run=run)
     have = set(host.sparse_list(folder, config=config, run=run))
-    missing = _missing(paths, have)
+    missing = host.missing_paths(paths, have)
     if missing:
         # In batches (creator hotfix 12-07, moot #25227/#25255): one call with every path of a whole-tree zone passed
         # the OS argument limit ("Argument list too long").
         for i in range(0, len(missing), 200):
             host._jj(["sparse", "set", *(arg for path in missing[i:i + 200] for arg in ("--add", path))], folder, config, run)
     return missing
-
-
-def _missing(paths, have):
-    return tuple(p for p in (path.strip().rstrip("/") for path in paths) if p not in have)
 
 
 def _ccwuji_widen(folder, paths, config, run):
@@ -43,7 +39,7 @@ def _ccwuji_widen(folder, paths, config, run):
     if not branch.startswith("req/"):
         raise host.JjError(f"widen_folder: {folder} is on {branch or 'no branch'}, neither a zone nor a request "
                            "folder")
-    missing = _missing(paths, set(host.sparse_list(folder, config=config, run=run)))
+    missing = host.missing_paths(paths, set(host.sparse_list(folder, config=config, run=run)))
     for path in missing:
         # need is the request's own verb, so it carries no --actor.
         host.codeteam_ccwuji(["need", path], folder, config=config, actor=None, run=run)

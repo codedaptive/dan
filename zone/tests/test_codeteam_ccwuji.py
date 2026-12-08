@@ -120,8 +120,8 @@ def test_ccwuji_home(tmp_path, monkeypatch, home, expected):
 
 
 @pytest.mark.parametrize("output,expected,error", [
-    pytest.param('{"verb":"version","ok":true,"version":"0.7.0"}', (0, 7, 0), None, id="minimum"),
-    pytest.param('{"verb":"version","ok":true,"version":"0.6.9"}', None, r"need 0\.7\.0 or later", id="old"),
+    pytest.param('{"verb":"version","ok":true,"version":"0.9.0"}', (0, 9, 0), None, id="minimum"),
+    pytest.param('{"verb":"version","ok":true,"version":"0.8.0"}', None, r"need 0\.9\.0 or later", id="old-0.8"),
     pytest.param('unreadable', None, "ccwuji", id="unreadable"),
 ])
 def test_ccwuji_require_version(tmp_path, output, expected, error):
@@ -137,7 +137,7 @@ def test_ccwuji_require_version(tmp_path, output, expected, error):
             jj.ccwuji_require_version(tmp_path, config=tmp_path / "settings.toml", run=run)
     else:
         assert jj.ccwuji_require_version(tmp_path, config=tmp_path / "settings.toml", run=run) == expected
-        assert jj.CCWUJI_MIN_VERSION == (0, 7, 0)
+        assert jj.CCWUJI_MIN_VERSION == (0, 9, 0)
     assert calls == [[jj.CCWUJI, "--version", "--json"]]
 
 
@@ -174,7 +174,7 @@ def test_setup_repo(tmp_path, monkeypatch, history, outcome, options, expected):
         if argv[0].endswith("/git") or argv[0] == "git":
             return SimpleNamespace(returncode=0, stdout=str(exclude) + "\n", stderr="")
         if argv[1] == "--version":
-            response = {"verb": "version", "ok": True, "version": "0.7.0"}
+            response = {"verb": "version", "ok": True, "version": "0.9.0"}
         elif argv[1] == "guard":
             response = ({"verb": "guard install", "ok": False, "outcome": "refused", "lines": ["foreign pre-commit hook"], "exit": 3}
                         if outcome == "guard-refused" else {"verb": "guard install", "ok": True, "outcome": "written"})
@@ -229,7 +229,7 @@ def test_add_request_folder(jj, tmp_path, monkeypatch, history, zone):
 
     def run(argv, **kw):
         events.append((list(argv), str(kw["cwd"])))
-        output = '{"verb":"version","ok":true,"version":"0.7.0"}' if argv[0] == ccwuji and "--version" in argv else (
+        output = '{"verb":"version","ok":true,"version":"0.9.0"}' if argv[0] == ccwuji and "--version" in argv else (
             '{"verb":"folder","ok":true,"outcome":"made"}' if argv[0] == ccwuji else "jj 0.47.1\n")
         return SimpleNamespace(returncode=0, stdout=output, stderr="")
 

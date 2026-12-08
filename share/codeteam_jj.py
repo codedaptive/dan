@@ -37,9 +37,9 @@ MIN_VERSION = (0, 47, 1)
 # The installed ccwuji; its --json answers are what codeteam_ccwuji reads. With no absolute home (HOME relative, or no
 # home found for the user) the bare name is looked up on PATH: a relative path would run whatever sits under the current folder.
 CCWUJI = _ccwuji if os.path.isabs(_ccwuji := os.path.expanduser("~/.local/bin/ccwuji")) else "ccwuji"
-# The evidence rule setup_repo writes needs ccwuji 0.6.0 (an item of names joined by `|`; --require-hotfix since 0.5.0),
-# and the move to ccwuji needs 0.7.0's `squash --fix` and `--without` (SPEC v5.5, moving every team, step 1).
-CCWUJI_MIN_VERSION = (0, 7, 0)
+# ccwuji 0.9.0 closes Wuji gaps 10 and 11: a whole-tree folder '.' and a zone of root files only (SPEC v5.5 §11,
+# step 1).
+CCWUJI_MIN_VERSION = (0, 9, 0)
 # ccwuji's --actor on the verbs codeteam runs for the team; a request's own verbs (need, join, save, status) carry none.
 ACTOR = "codeteam-land"
 # The folder that holds the ZIT locks and the squash records, commit records and carried lists, by history: ccwuji
@@ -122,6 +122,7 @@ for _stem, _names in (
         ("exclusive", "_exclusive"), ("try_exclusive", "_try_exclusive"), ("jj_dir", "_jj_dir"),
         ("add_folder", "_add_folder"),
         ("add_zone_folder", "add_zone_folder"), ("add_request_folder", "add_request_folder"),
+        ("missing_paths", "missing_paths"),
         ("widen_folder", "widen_folder"), ("widen_state", "widen_state"), ("widen_needed", "widen_needed"),
         ("remove_folder", "remove_folder"), ("join_result", "JoinResult"),
         ("squash_class", "Squash"), ("merge_check", "MergeCheck"), ("zone_file", "_zone_file"),

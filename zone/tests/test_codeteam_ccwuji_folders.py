@@ -29,7 +29,7 @@ def test_add_request_folder(jj, tmp_path, monkeypatch, history, zone):
 
     def run(argv, **kw):
         events.append((list(argv), str(kw["cwd"])))
-        output = '{"verb":"version","ok":true,"version":"0.7.0"}' if argv[0] == CCWUJI and "--version" in argv else (
+        output = '{"verb":"version","ok":true,"version":"0.9.0"}' if argv[0] == CCWUJI and "--version" in argv else (
             '{"verb":"folder","ok":true,"outcome":"made"}' if argv[0] == CCWUJI else "jj 0.47.1\n")
         return SimpleNamespace(returncode=0, stdout=output, stderr="")
 
