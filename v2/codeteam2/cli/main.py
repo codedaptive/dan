@@ -72,6 +72,17 @@ def main(argv=None):
     p("ensure-loop")
     sp = p("drop"); sp.add_argument("ids", nargs="+"); sp.add_argument("--note", default="")
     a = ap.parse_args(argv)
+    if a.cmd in ("say", "nudge"):
+        # A team that lives on the other machine (Bob 12-07, ~/devlop/.codeteam-hosts.json): queue the same command
+        # for that machine's forwarder and stop here; see share/codeteam_mail_route.py.
+        import importlib.util as _ilu
+        from pathlib import Path as _P
+        _tool = _P(__file__).resolve().parents[3]
+        _spec = _ilu.spec_from_file_location("codeteam_mail_route", _tool / "share" / "codeteam_mail_route.py")
+        _route = _ilu.module_from_spec(_spec); _spec.loader.exec_module(_route)
+        if _route.route_away(a.manifest, str(_tool / "v2" / "bin" / "codeteam2"),
+                             list(sys.argv[1:] if argv is None else argv)):
+            return
     m = Path(a.manifest)
     if not m.exists() and not m.suffix:      # a team's name (codegraph) for teams/codegraph.toml
         named = Path(__file__).resolve().parents[3] / "teams" / f"{a.manifest}.toml"
