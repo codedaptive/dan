@@ -3,7 +3,9 @@ import os
 import subprocess
 import time
 
+from zone_guard.ccwuji_snapshot import ccwuji_snapshot
 from zone_guard.config import CT_BIN, LANE, PENDING_MOOT
+from zone_guard.history_ccwuji import history_ccwuji
 from zone_guard.lane_session import lane_session
 from zone_guard.load_state import load_state
 from zone_guard.log import log
@@ -11,6 +13,7 @@ from zone_guard.manifest import manifest
 from zone_guard.runs_push import runs_push
 from zone_guard.save_state import save_state
 from zone_guard.tail_lines import tail_lines
+from zone_guard.team_manifest import team_manifest
 
 
 def _turn_lines(transcript):
@@ -48,6 +51,12 @@ def _last_reply(lines):
 
 
 def mode_stop(d):
+    """The Stop hook. On a ccwuji team, first, before any check that returns early, a lane session starts Wuji's
+    snapshot of its request or attempt folder (ccwuji_snapshot: detached, so the 15 s Stop timeout never blocks the turn;
+    only a session's Stop runs it, as no SubagentStop hook is wired, v2/smoke/claude/settings.json). Then the compact
+    hand-off and the moot-note check below."""
+    if lane_session() and history_ccwuji(team_manifest()) and d.get("cwd"):
+        ccwuji_snapshot(d["cwd"])
     tr = d.get("transcript_path")
     if not tr:
         return

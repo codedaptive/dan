@@ -4,10 +4,9 @@ from zone_guard_absorb import absorb_refusal                     # jj absorb in 
 from zone_guard.config import JJ_ROUTE, LANE, TEAM_ROOT
 from zone_guard.denied import Denied
 from zone_guard.deny import deny
+from zone_guard.foreign_folder import foreign_folder
 from zone_guard.jj_config_aliases import jj_config_aliases
-from zone_guard.lane_copy import lane_copy
 from zone_guard.lane_session import lane_session
-from zone_guard.protected import protected
 from zone_guard.resolve import resolve
 from zone_guard.zone_bookmark_move import zone_bookmark_move
 
@@ -48,8 +47,8 @@ def check_jj(args, cwd, folders):
     the seat's commands and are not checked for it. The folder is the -R value resolved
     against cwd, else cwd; when it cannot be known (a variable or backtick in -R, or no cwd
     for a relative or missing -R) the command passes. Past that refusal, jj absorb in a v5.5
-    request folder is refused unless it carries exactly `--into '<zone bookmark>..@'`
-    (zone_guard_absorb.absorb_refusal, S-21); this needs the team root and lane, so a session
+    request folder is refused unless it carries exactly `--into '<zone_boundary>..@'`, or for a
+    set member `--into '(<zone_boundary>|<partner>...)..@'` (zone_guard_absorb.absorb_refusal, S-21); this needs the team root and lane, so a session
     without them is not judged on it.
     Not judged: aliases in jj's own config files (written with an editor,
     redefining a default alias such as st or b, or a file JJ_CONFIG names on the command), since this gets the
@@ -66,7 +65,7 @@ def check_jj(args, cwd, folders):
     if cwd is None and (repo is None or not os.path.isabs(os.path.expanduser(repo))):
         return
     where = resolve(cwd if repo is None else repo, cwd)
-    if protected(where) and not lane_copy(where):
+    if foreign_folder(where):
         deny(f"jj {sub} in `{where}` (not one of this lane's folders)")
     if sub == "absorb" and TEAM_ROOT and LANE:
         refusal = absorb_refusal(args, where, str(TEAM_ROOT), LANE, _JJ_VALUE_OPTIONS)

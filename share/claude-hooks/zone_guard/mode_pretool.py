@@ -3,7 +3,7 @@ import sys
 
 from zone_guard import state
 from zone_guard.ask_orc import ask_orc
-from zone_guard.config import GIT_ROUTE, JJ_ROUTE, LANE, ORC, ORC_ZONE, PKG_ROUTE, TEST_ROUTE, ZONE
+from zone_guard.config import CCWUJI_ROUTE, GIT_ROUTE, JJ_ROUTE, LANE, ORC, ORC_ZONE, PKG_ROUTE, TEST_ROUTE, ZONE
 from zone_guard.decide import decide
 from zone_guard.log import log
 from zone_guard.orc_only import orc_only
@@ -20,6 +20,8 @@ def _refusal_text(why):
                 f"a record that matches is the answer (`make zone-test-status`).{tail}")
     if why.startswith(JJ_ROUTE):
         return f"Zone guard: {why[len(JJ_ROUTE):]}{tail}"
+    if why.startswith(CCWUJI_ROUTE):
+        return f"Zone guard: {why[len(CCWUJI_ROUTE):]}{tail}"
     if why.startswith(PKG_ROUTE):
         return f"Zone guard: {why[len(PKG_ROUTE):]}{tail}"
     if why.startswith(GIT_ROUTE):   # a zone ref move (zone_ref_move): its own text, not "outside zone"
