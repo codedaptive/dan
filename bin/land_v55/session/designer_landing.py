@@ -4,7 +4,8 @@ host: object  # bin/codeteam's namespace, set by bind in this folder's __init__.
 
 
 def designer_landing(t) -> str:
-    """The designer's "Committing" section on a landing team."""
+    """The designer's "Committing" section on a landing team; under v5.5 the orc zone's squash goes to Kong, or to no
+    seat when the landing tool approves (approval_mode "scripted", SPEC v5.5 §21)."""
     L = host.land_cmd(t)
     # SPEC v5.5 §2: the designer's documents are orc zone work; the zone's squash is the orchestrator's (S-9).
     if host.land_v55(t):
@@ -17,8 +18,10 @@ def designer_landing(t) -> str:
                 "If you change an input of a generated file, cut with no `--paths` instead; that whole-tree folder "
                 "already holds every generated file, so run its generator there before you commit. "
                 "Edit and commit in that folder "
-                f"({host.history_words(t)['verb_save']}), then `{L} join <name>`. The orc zone's `zit`, `squash` and the message to Kong are "
-                f"{t.orc_name()}'s. Nobody commits on `{t.base}` or `{t.integration}` directly; the guard refuses it.\n")
+                f"({host.history_words(t)['verb_save']}), then `{L} join <name>`. The orc zone's `zit`"
+                + (" and `squash` are " if host.approval_mode(t) == "scripted" else
+                   ", `squash` and the message to Kong are ")
+                + f"{t.orc_name()}'s. Nobody commits on `{t.base}` or `{t.integration}` directly; the guard refuses it.\n")
     return (f"\n\n## Committing (spec v5)\n\nYour documents land like any change: `{L} wo-cut orc <name>`, "
             f"edit and commit in that tree, `{L} land <name>`. Nobody commits on "
             + (f"`{t.base}`" if getattr(t, "lab", False) else f"`{t.base}` or `{t.integration}`")  # a lab has one branch (D461)

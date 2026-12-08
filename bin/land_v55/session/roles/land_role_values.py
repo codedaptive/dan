@@ -5,12 +5,14 @@ host: object  # bin/codeteam's namespace, set by bind in land_v55/session/__init
 
 def land_role_values(t) -> dict[str, str]:
     """The Kong and Nagatha landing roles' branch, promotion and move-over review text, and the Kong and zone
-    coordinator review text of the manifest's `review` (_review_values). A landing lab has one branch and no
-    promotion, so its text names only the base (D466)."""
+    coordinator review text of review_mode (_review_values), then the Nagatha and zone coordinator text of who
+    approves a squash (approval_role_values, merged after _review_values so it can replace `zone_kong_review`). A landing lab has one
+    branch and no promotion, so its text names only the base (D466)."""
     B, L = t.base, host.land_cmd(t)
     if host.lab_lands(t):
         return {
             **_review_values(t, L),
+            **host.approval_role_values(t),
             "land_branches": f"`{B}`",
             "kong_move_over": "", "land_onto": B,
             "rounds_hold": ("hold nothing; your integration tests stop a landing at Stage 2 and run again in "
@@ -23,6 +25,7 @@ def land_role_values(t) -> dict[str, str]:
         }
     return {
         **_review_values(t, L),
+        **host.approval_role_values(t),
         "land_branches": f"`landing` or `{t.integration}`",
         "kong_move_over": (
             f" At a team's move-over, review each zone's whole diff between `{B}` and `landing` once. Record "
@@ -69,8 +72,10 @@ _SHORT = {
 
 def _review_values(t, L) -> dict[str, str]:
     """Kong's review phrases (_SHORT), step 5, its comment-fix fallback and finding command rows, and the zone
-    coordinator's G5 and withdrawal text, for the manifest's `review`. The values are filled here: render() fills
-    keys in order and these come after `land` and `orc`, so a placeholder inside them would stay unfilled."""
+    coordinator's G5 and withdrawal text, for review_mode: the manifest's `review`, or "scripted" when the landing
+    tool approves, which takes the fix-forward text (approval_role_values replaces its `zone_kong_review`). The values
+    are filled here: render() fills keys in order and these come after `land` and `orc`, so a placeholder inside them
+    would stay unfilled."""
     send_back = host.review_mode(t) == "send-back"
     short = {k: pair[0 if send_back else 1] for k, pair in _SHORT.items()}
     security = (

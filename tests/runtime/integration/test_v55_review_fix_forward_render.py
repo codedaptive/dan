@@ -32,7 +32,7 @@ LAND = "/fixture/tools/bin/codeteam-land /fixture/team.toml"
 KONG_SEND_BACK = (f"{LAND} send-back <change> <commit> --finding", f"{LAND} sent-back-drop <change>")
 KONG_FIX_FORWARD = (
     "--kind boundary", "--severity 1", "FIX-FORWARD:", f"{LAND} squash <zone> --fixes",
-    f"{LAND} approve <change> <commit>", "codeteam say <zone> Kong NOTE", "evidence-missing", "`--kind test`, and it never holds your approval",
+    f"{LAND} approve <change> <commit>", "codeteam say <zone> Kong NOTE", "evidence-missing", "--kind test",
     'finding <change> --zone <zone> --where <file> --severity <1-3> --kind convention --what "small-files rule <n>: <what>"',
 )
 
@@ -44,7 +44,7 @@ KONG_FIX_FORWARD = (
         pytest.param("kong", "send-back", KONG_SEND_BACK, ("codegraph", "CodeGraph"), id="kong-send-back"),
         pytest.param("kong", "fix-forward", KONG_FIX_FORWARD,
                      (" send-back <change>", "sent-back-drop", ", unless your other findings hold it", "codegraph", "CodeGraph", "test-not-shown"), id="kong-fix-forward"),
-        pytest.param("orc", "fix-forward", ("Kong sends no other finding back either, an evidence-missing finding",), ("test-not-shown",), id="orc-fix-forward"),
+        pytest.param("orc", "fix-forward", ("evidence-missing", "FIX-FORWARD request in its zone"), ("test-not-shown",), id="orc-fix-forward"),
         pytest.param("zone", None, (f"`{LAND} send-back`",), (), id="zone-default"),
         pytest.param("zone", "send-back", (f"`{LAND} send-back`",), (), id="zone-send-back"),
         pytest.param("zone", "fix-forward", ("FIX-FORWARD:", "boundary"), (f"`{LAND} send-back`",), id="zone-fix-forward"),
