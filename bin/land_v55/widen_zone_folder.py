@@ -15,8 +15,8 @@ def widen_zone_folder(team: Team, zone: str, folder: Path, cfg: Path, *, held: b
     held=False: the zone's ZIT lock is only tried, never waited on, so there is no lock-order deadlock with zit, which
     holds the ZIT lock and never the folder lock, and a running ZIT never sees files appear mid-run. When zit, a join
     or a squash holds it the widen is skipped silently; zit widens when it starts. A JjError taking the lock is best
-    effort too. held=True: the caller already holds the ZIT lock, whose flock is not re-entrant (a second flock on
-    the same file blocks), so none is taken.
+    effort too (raised under raise_errors). held=True: the caller already holds the ZIT lock, whose flock is not
+    re-entrant (a second flock on the same file blocks), so none is taken.
     paths: the zone folder paths the caller already walked (ensure_zone_folder, outside both locks); the folder is
     widened to them as given and zone_folder_paths is not called, so the ZIT lock covers only the widen. None: they are
     walked here, under the ZIT lock."""

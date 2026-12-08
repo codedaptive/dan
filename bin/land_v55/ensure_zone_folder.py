@@ -11,8 +11,8 @@ def ensure_zone_folder(team: Team, zone: str, cfg: Path, *, wait: bool = False) 
     the seed to finish); returns (folder, bookmark).
     wait=True (wo_cut_folder): while ccwuji refuses the add or the widen because its folders lock is held, wait for it
     with no deadline (ccwuji_folder_retry) instead of failing the add or printing `not widened`; each try takes the
-    folder lock and releases it before the wait, so other cuts and ZITs never wait behind it. wait=False: a busy add
-    raises and a busy widen prints `zone folder <zone> not widened: <e>`, like any other JjError."""
+    folder lock and releases it before the wait, so other cuts and ZITs wait behind one try, not the whole wait.
+    wait=False: a busy add raises and a busy widen prints `zone folder <zone> not widened: <e>`, like any other JjError."""
     bookmark = f"zone/{zone}"
     folder = team.root / "zwt" / zone
     _ensure_branch(team, bookmark)
