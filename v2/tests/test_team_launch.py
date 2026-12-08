@@ -1,6 +1,6 @@
-"""codeteam v2 tests: Team's launch scripts match v1's settings (unit), and a resume needs its transcript under
-the launch cwd, and a script written with HOME elsewhere expands ~ under that HOME and names no other home.
-The integration functions read and write real files."""
+"""codeteam v2 tests: the exports Team's launch scripts write for each kind of seat (unit), a resume needs its
+transcript under the launch cwd, a script written with HOME elsewhere expands ~ under that HOME and names no other
+home, and a seat's env carries v1's launch flags and settings. The integration functions read and write real files."""
 import json
 import os
 import re
@@ -102,9 +102,8 @@ print(path.read_text())
 
 
 class LaunchParityTests(unittest.TestCase):
-    """v2 launches sessions with the same Claude Code settings as v1 (bin/codeteam write_launch_script):
-    this fails when v1 gains a setting v2 does not pass (2026-10-25: v1 added the 1-hour cache and the
-    auto mode prose, which v2 had missed)."""
+    """The `export` lines of the launch script v2 writes for one session: a landing lane keeps its own
+    CARGO_INCREMENTAL, every session gets zone.mk and only a lane its walls, and a lane names its ledger folder."""
 
     def stub(self, d):
         d = Path(d)
@@ -113,23 +112,6 @@ class LaunchParityTests(unittest.TestCase):
                                env={}, ledger=lambda n: d / "ledger" / n, compact_window_of=lambda n: None,
                                effort_of=lambda n: None, lane_dir=lambda n: d, cmd=lambda v: f"codeteam {v}",
                                expand=lambda v: v, scratchpad=lambda n: d / "scratch" / n, ex_wt=lambda: d)
-
-    def test_settings_keys_match_v1(self):
-        import json
-        import shlex
-        from codeteam2.team import Team, v1
-        with tempfile.TemporaryDirectory() as d:
-            t = self.stub(d)
-            script = v1.write_launch_script(t, "orc", d, "Orc-Test", "", Path(d) / "role.md", "", "claude-sonnet-5-5",
-                                            "sid", False)
-            words = shlex.split([ln for ln in script.read_text().splitlines() if "--settings" in ln][0])
-            v1_settings = json.loads(words[words.index("--settings") + 1])
-            team = object.__new__(Team)
-            team.t = t
-            v2_settings = team.launch_settings("orc", "Orc-Test")
-        self.assertEqual(set(v2_settings), set(v1_settings))
-        self.assertEqual(v2_settings["promptCacheTtl"], v1_settings["promptCacheTtl"])
-        self.assertEqual(v2_settings["autoMode"], v1_settings["autoMode"])
 
     def launch_exports(self, d, key, kind, land=False, env=None):
         """The `export NAME=value` lines of the launch script v2 writes for one session (land: the team lands with
@@ -147,7 +129,6 @@ class LaunchParityTests(unittest.TestCase):
         (team.dir / "launch").mkdir(parents=True, exist_ok=True)
         team.team_json = lambda: {"lanes": {"alpha": {"path": "pkg/alpha"}}}
         team.session_env = lambda k: {}
-        team.ctx_env = lambda k, model: {}
         target = (Path(d), "Orc-Test" if key == "orc" else "Coord-alpha", "", Path(d) / "role.md", "", "")
         with patch.object(v1, "launch_target", return_value=target):
             path, _ = team.write_launch_script(Session(key, target[1], kind, key, Path(d)))
@@ -190,3 +171,40 @@ class LaunchParityTests(unittest.TestCase):
         self.assertNotIn("CODETEAM_LEDGER_ROOT", orc)
         self.assertEqual(standing.get("CODETEAM_LEDGER_ROOT"), standing.get("CODETEAM_SWT"))
         self.assertEqual(lands.get("CODETEAM_LEDGER_ROOT"), str(Path(d)))
+
+
+@integration_module
+@pytest.mark.parametrize("key,kind,display", [("orc", "staff", "Orc-Fixture"), ("alpha", "lane", "Coord-alpha")])
+def test_seat_env_shape(tmp_path, monkeypatch, key, kind, display):
+    from codeteam2.team import CT_HOME, v1
+
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setattr(Path, "home", classmethod(lambda cls: tmp_path))
+    manifest = tmp_path / "team.toml"
+    manifest.write_text(
+        f'product = "fixture"\nrepo = "{tmp_path}/repo"\nworktree_root = "{tmp_path}/team"\n'
+        'repo_name = "fixture"\nbase = "main"\nmodel = "test-model"\npermission_mode = "acceptEdits"\n'
+        'orc_agent = "test-agent"\nlane_coder = "test-agent"\n'
+        '[[lanes]]\nname = "alpha"\npath = "pkg/alpha"\n[v2]\nmcp = false\nstatus_lists = false\n'
+    )
+    team = Team(manifest)
+    t = team.t
+    t.team_file.write_text(json.dumps({"lanes": {"alpha": {"path": "pkg/alpha"}}}))
+    result = team.seat_env(Session(key, display, kind, key, tmp_path))
+    assert set(result) == {"flags", "exports", "settings"}
+    prefix = v1.launch_flags(t, key, "test-agent", "acceptEdits", "test-model")
+    assert result["flags"][:len(prefix)] == prefix
+    assert result["flags"][len(prefix)] == "--settings"
+    assert json.loads(result["flags"][len(prefix) + 1]) == result["settings"]
+    assert result["settings"] == v1.launch_settings(t, key, display)
+    exports = result["exports"]
+    assert isinstance(exports, list) and all(isinstance(row, list) and len(row) == 2 for row in exports)
+    assert ["CODETEAM_RUNTIME", "herdr"] in exports
+    assert ["HERDR_AGENT", "claude"] in exports
+    assert ["MAKEFILES", str(CT_HOME / "zone" / "zone.mk")] in exports
+    assert any(name == "PATH" and value.endswith(":/opt/homebrew/bin:$HOME/.local/bin:$PATH")
+               for name, value in exports)
+    assert ["CLAUDE_CODE_TASK_LIST_ID", None] in exports
+    assert (["CODETEAM_ZONE", "pkg/alpha"] in exports) == (kind == "lane")
+    if kind == "staff":
+        assert not any(name == "CODETEAM_ZONE" for name, _ in exports)

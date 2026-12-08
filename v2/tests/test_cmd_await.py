@@ -4,7 +4,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from conftest import FakeHerdr, FakeTeam  # noqa: E402
+from conftest import FakeHerdr, FakeTeam, integration_only  # noqa: E402
 from codeteam2.scheduler import Runtime  # noqa: E402
 from codeteam2.store import Store  # noqa: E402
 
@@ -48,6 +48,7 @@ class CliAwaitTests(unittest.TestCase):
                 code = e.code
         return out.getvalue(), code, err.getvalue()
 
+    @integration_only   # runs v1's await for real (three calls, real files): not pure code
     def test_two_name_form_writes_the_awaits_file_sorted_and_without_repeats(self):
         from codeteam2.team import v1
         out, code, err = self.run_cli("await", self.MANIFEST, "a", "feat-b")

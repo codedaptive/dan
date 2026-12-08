@@ -10,6 +10,9 @@ from pathlib import Path
 from unittest.mock import patch
 
 from codeteam2.cli import main
+from conftest import integration_module
+
+pytestmark = integration_module
 
 
 class SayBareNameTests(unittest.TestCase):
