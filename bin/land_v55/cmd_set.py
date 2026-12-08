@@ -19,8 +19,8 @@ def cmd_set(team, a):
     request's own side, its edits with it, and the record loses the set keys; a folder whose work is already
     conflicted, which is then not moved, or whose committed work or edits conflict off the partner merge, is left
     stamped with the set's name, named on stdout). Under ccwuji history naming
-    exits 2, and --end exits 2 while a member zone has a live request record (_live_records), since landing sets wait
-    for Wuji G6/G7; SETS_FILE is then untouched."""
+    exits 2, and --end exits 2 while a member zone has a live request record (_live_records), since landing sets on
+    ccwuji come with wave B, after the switch; SETS_FILE is then untouched."""
     host.require_v55("set", team)
     ccwuji = host.codeteam_jj.history() == "ccwuji"
     path = team.dir / host.SETS_FILE
@@ -31,12 +31,13 @@ def cmd_set(team, a):
         if a.name not in sets:
             host.die(f"set {a.name}: no such set", host.CONFLICT)
         if ccwuji and _live_records(team, _zones(sets[a.name]["members"])):
-            host.die(f"set {a.name}: its zones have live requests; landing sets wait for Wuji G6/G7", host.CONFLICT)
+            host.die(f"set {a.name}: its zones have live requests; "
+                     "landing sets on ccwuji come with wave B, after the switch", host.CONFLICT)
         host.release_set_folders(team, a.name, _live_records(team, _zones(sets[a.name]["members"]), held=True))
         host.end_set(team, a.name)
         return
     if ccwuji:
-        host.die(f"set {a.name}: landing sets wait for Wuji G6/G7", host.CONFLICT)
+        host.die(f"set {a.name}: landing sets on ccwuji come with wave B, after the switch", host.CONFLICT)
     members = [_member(arg) for arg in a.members]
     _check_zones(team, a.name, [member["zone"] for member in members], sets)
     departed = _zones(sets[a.name]["members"]) - _zones(members) if a.name in sets else set()

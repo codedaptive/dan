@@ -39,7 +39,7 @@ merge_parents; when the edits conflict off the partner merge, @ is rebased back 
 back its tree, and the record stays stamped with the set's name (the set itself may already be gone), named on stdout
 with the advice to commit the edits, then join.
 Under [land] history = "ccwuji" no set is named: set refuses (exit 2), set --end refuses while a member zone has a live
-request, and zone_set and set_join exit 2 for a set named before (landing sets wait for Wuji G6/G7).
+request, and zone_set and set_join exit 2 for a set named before (landing sets on ccwuji come with wave B, after the switch).
 
 folder-widen adds to a request folder the paths its checks and tests need that its cut left out; zone-tool runs it on
 a request folder before a check or a test submit. With --check it writes nothing to the request folder or its record
@@ -47,6 +47,10 @@ a request folder before a check or a test submit. With --check it writes nothing
 argument refusal (the work order has no request folder, or PATH is not it), 3 it could not check (a jj failure, a bad
 config or an OS error; on stderr), 5 a refusal while reading the target. The widen and the check compute the target
 with the same helper, request_folder_target.
+
+`drain-check [--json]` names each request folder not joined or withdrawn, each squash out, each landing in flight, each
+landing set open and each zone whose branch is not at the base's commit; read only (it makes no `land/` folder); exit 0
+nothing open, 3 something open (SPEC v5.5 §11 step 2). In `cmd_drain_check.py` and `drain_items.py`.
 
 ## Seat commands
 
@@ -60,7 +64,8 @@ squashes (§7.1; a fold into its squash out moves the zone's idle request folder
 and waits while a lead is running in one, as the lane ledger says: rework_moving_folders, lead_running) and withdraws
 a squash still out, with its reason (squash-withdraw); Kong reads, approves and trial-merges a
 squash, or sends its findings back to the zone (§7.3-7.4); he cuts his fix folder with fix-folder, at the
-change's current commit, holding the paths of the zone whose squash it is. An approval is kept in
+change's current commit, holding the paths of the zone whose squash it is; would-merge merges the change's visible commit, not the commit ID
+given. An approval is kept in
 approvals/<commit_id>.json under the zone, the squash's identity across its commits (one squash out per zone, S-2):
 approval_record finds the zone's newest approval not yet published (a publish marks published only the zone's
 approval at the squash commit that was published, mark_approval_published, whatever approval_record found), or an approval written before by change ID only at its own commit; a send-back, a
@@ -80,9 +85,12 @@ recorded, and the zone moves after a publish use zone/<zone>.
 wo-cut records the zone commit as zone_boundary (= base); each join, set member's too, records it again as the zone commit
 read under the ZIT lock, or keeps the recorded one where bin/land_v55/zone_boundary.py says to.
 For a team that runs ccjin (jin.toml in its root files), join first puts the receipts the folder holds under
-validation/jin/ into the request's commits (carry_receipts, S-92): squashed into the request's last commit (on a
-set member's partner merge too, which jj then rebases onto it), or a receipts-only commit of their own when the zone
-already holds the folder's one parent.
+validation/jin/ into the request's commits (carry_receipts, S-92). Under history "jj" they are squashed into the
+request's last commit (on a set member's partner merge too, which jj then rebases onto it), or made a receipts-only
+commit of their own when the zone already holds the folder's one parent. Under history "ccwuji", when every path git's
+status lists is under validation/jin/, they are saved with one `ccwuji save receipts` naming each path, and join brings
+that commit with the request's commits. A folder with any other unsaved change is not saved and join refuses it as
+uncommitted; a refused save fails the join.
 Such a team's join keeps no exception for test records (SPEC-tatertot-stage5 §4 5.1): it does not untrack them, and a
 root test record counts as uncommitted work, as it does for zit's remove_joined.
 A lane's G1 and G3 run its `jin_checks.unit` ids (`ccjin run <ids>`, `ccjin status <ids>`). A lane without them runs
@@ -107,7 +115,9 @@ as `receipts: G4`, moving the zone bookmark to it (commit_receipts); a set membe
 on the partner merge, and the merge change its checks ran on has validation/jin/ put back to its parents, so it holds no receipts. Any other path the run changed is listed, not committed. Each run writes one G4 row in
 landed.log (zone, commit tested, ccjin's exit, receipts commit, left-out paths, and for a set member the merge the checks ran on). Its commit_trees values leave out
 validation/jin/, so a partner's receipts commit does not count as a move at squash.
-Under history "ccwuji" its zit is refused, as its join is.
+Under history "ccwuji" its zit runs: the tested zone tip and the left-out paths are read with git, and the receipts are
+committed on the zone through commit_files (commit_receipts) with no jj call; a set member's zit exits 2 (landing sets on
+ccwuji come with wave B, after the switch).
 A set member's join (set_join, §5 steps 2-3, §17 step 3) moves the zone bookmark only after G1 passes on the request
 merged with its partner zones. It first abandons each empty commit on a partner merge (a merge the lead committed,
 which holds no change of its own), then rebases each commit made on a partner merge (a fix, or ccjin's receipts; the
@@ -140,11 +150,14 @@ g7_owner_zones' zones joined with reach over the changed paths that are not docu
 runs only when such a path exists), else for reach, first (g7_check_step: one g7-check over the reached folders
 (cmd_g7_check), which prints the folders its errors fall in and sends no message, a step per folder for a team with
 no ZONE_CHECK_CMD; S-54), then the integration tests; when integration's recorded position is behind base's (a
-refused publish, then origin moved again), land-change first puts integration on base. A comment-only squash
-(comment_only_squash, §8 step 5) is published by land-change at once, without G7; every
+refused publish, then origin moved again), land-change first puts integration on the visible commit of base's change
+(integration_onto_base, reset_onto). A comment-only squash
+(comment_only_squash, §8 step 5) is published by land-change at once, without G7 (under history ccwuji, only when the
+whole diff from base to integration's tip is comment-only too; the publish then records comments-only); every
 other landing waits in LANDING_FILE for land-verdict, which takes her verdict (§8.3, G7) after flagging a G7 run over
 the slow-tests limit (g7_slow_tests, S-37): fail (fail_landing) puts integration back on base and sends the squash
-back when it owns a failure (as below), and otherwise publishes it as a pass does; pass publishes the base
+back when it owns a failure (as below), and otherwise publishes it as a pass does under jj, or under history ccwuji leaves
+it to the base run (off_path_failure, below); pass publishes the base
 (§8.4, G8). On a team that runs ccjin, land-change and land_batch also record G6 on each landed squash: its "g6", ccjin's
 `proven <commit> --json` answer for the squash commit (ccjin_proven): its exit and one entry per check (id, kind, level,
 verdict, receipt id), or an "error" line when ccjin is not found or its answer cannot be read; the landing goes on
@@ -155,7 +168,7 @@ integration checks whose covers match a file the batch deleted and of every inte
 runs on every batch; `.` when the checks answer cannot be read. With no selectors, or no check for them, it runs
 nothing and prints `G7: no integration check covers this batch, nothing runs`; the waiting record's "g7_no_checks"
 then lists the reached zones, else [].
-On such a record land-verdict pass first commits G7's receipts, with the G9 receipts held (below), on integration as one
+On such a record land-verdict pass (under history ccwuji, a fail whose "g7_failures" names a failure too) first commits G7's receipts, with the G9 receipts held (below), on integration as one
 `receipts: G7` commit (commit_g7_receipts, commit_receipts), records integration's new position for the next
 land-change's guard; the commit and the held paths it took go on the record as "g7_receipts", and the held set stays until base has
 moved onto that commit: publish_landing and publish_batch then drop it (drop_taken_receipts), but a refused publish, a
@@ -170,7 +183,7 @@ team that runs ccjin, where they run one after another in the record's order wit
 hung); every step still runs (exit 3: a step failed): the stored ones, or on a team that runs ccjin at run time the steps worked out again (g7_steps) and
 saved, with their "g7_no_checks" when the landing reaches paths, under the landing lock, so a landing that waited
 across the move to ccjin runs ccjin (a record marked "g7_check_again" keeps its steps); once the steps end it saves the
-names of the failed steps as the record's "g7_failed". A
+names of the failed steps as the record's "g7_failed" and what each failed step failed, by check and test, as "g7_failures". A
 publish tells the zones it reaches and moves every zone with a folder onto it (§9). It also moves the team's live
 checkout (its manifest repo) onto base (jj new, or git checkout --detach) when its working copy is clean; an unstaged
 LFS file, smudged or holding the committed pointer itself, whose pointer the base keeps does not count and keeps
@@ -191,12 +204,14 @@ land-change with no change, or
 --all, lands a batch (§8): every approved squash out in approval order (batch_queue; a squash held with land-hold CHANGE
 counts as unapproved until released, and queue lists it HELD), each landed by land_batch, the
 landed ones waiting for one verdict (wait_for_verdict; a waiting record lists its members, landing_members).
-Before a landing, one squash or a batch, waits for G7, the [land.docs] after step runs in the integration folder and
-its output stays in that folder's working copy, so G7 judges rebuilt generated docs while integration does not move
+Under history "ccwuji" the docs stamp is made in the landing before G7 (or before the publish when G7 is skipped) and
+committed by commit-files (stamp_in_landing); a failure before its commit is logged as docs_stamp_error and the same rows
+are owed to the next landing. Under history jj, before a landing, one squash or a batch, waits for G7, the [land.docs]
+after step runs in the integration folder and its output stays in that folder's working copy, so G7 judges rebuilt generated docs while integration does not move
 (rebuild_landed_docs); land-verdict restores those files (the whole working copy when the changed files could not be read) before it moves integration (drop_docs_rebuild), and none of
 them is published. A batch
 fail (fail_batch) puts integration back on base (reset_batch), sends each failing member (failing_members) back to its
-zone, and lands the rest again (reland_rest) and publishes them at once, with no second G7, unless a member went back and
+zone, and lands the rest again (reland_rest) and publishes them at once, with no second G7 (under history ccwuji they wait for a full G7), unless a member went back and
 g7-run recorded failed steps ("g7_failed") whose names start "compile ": the record then waits with only those steps
 ("g7", "g7_check_again", printed for Nagatha to run, g7-run running them) and land-verdict takes its verdict before G8.
 The rerun is once only: a record already marked "g7_check_again" that fails again with a member going back publishes
@@ -225,8 +240,17 @@ out is at a commit is zone_at_commit's,
 which land-change, approve, show, send-back and fix-folder share, and a G7 fail's relanding finds a member's zone by
 its change (zone_for_squash, through member_set; a batch from the queue lands each member under the zone batch_queue
 queued it from);
+On a ccwuji team, `land-verdict fail` with no failure traced to a squash runs the failing checks on the base, from
+ccjin's receipts where they answer, else after `ccwuji back-out` (base_run). If they fail there too, the landing
+publishes with `g7-no-new-failure`. If one passes there, one squash or set at a time is left out until the failure
+clears, and that squash goes back (off_path_failure). If none clears it, each member is land-held and orc is told. A
+batch landed again less a member waits for a full G7. Under history ccwuji, a fail whose record's `g7_failures` is
+missing or empty exits 2 before anything moves; the landing waits for g7-run and the verdict again. Under ccwuji a fail
+with no owning squash goes to off_path_failure, not publish_landing.
 land-change holds no ZIT lock and never waits for the zone's squash command (SPEC v5.5 §8 step 1): it reads the
-squash's commit and the approval at it once, at G6, and lands exactly that commit: under the zone's landing-hold lock (landing_hold_lock) it writes the squash into LANDING_FILE, which then holds it until it publishes or leaves the landing, and reads its commit again before the merge (land_under_zit_lock). A zone's move takes the same lock for its re-read of LANDING_FILE and its rebase (move_zones_onto); G6 takes no other lock inside it (the approval check, which takes approvals_lock to re-record a kept approval, runs before it). approve, each time it saves an approval (a plain one, --with-fix, or a re-record at a moved
+squash's commit and the approval at it once, at G6, and lands exactly that commit: under the zone's landing-hold lock (landing_hold_lock) it writes the squash into LANDING_FILE, which then holds it until it publishes or leaves the landing, and reads its commit again before the merge (land_under_zit_lock). G6 reads the squash's commit again before
+integration moves and again under the landing hold; a commit that moved is refused, exit 5, naming the change ID, the
+approved commit and the current one. A zone's move takes the same lock for its re-read of LANDING_FILE and its rebase (move_zones_onto); G6 takes no other lock inside it (the approval check, which takes approvals_lock to re-record a kept approval, runs before it). approve, each time it saves an approval (a plain one, --with-fix, or a re-record at a moved
 commit; one already at the current commit tells no one), sends the integration builder (the [[assistants]] entry whose
 agent is integration-builder) one READY naming the zone, the change and the commit (ready_to_builder); a team with no
 such entry is told nothing, and the approval stands.

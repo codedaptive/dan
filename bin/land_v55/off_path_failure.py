@@ -6,16 +6,13 @@ host: object  # bin/codeteam-land's namespace, set by land_v55.bind before this 
 
 
 def off_path_failure(team: Team, rec: dict, folder: Path, cfg: Path, step: str) -> None:
-    """A record with no "g7_failures" (g7-run did not record G7's failures by test) is refused, exit 2, with the
-    landing left waiting and nothing moved. Otherwise base_run says which failures pass on the base.
+    """cmd_land_verdict has already refused a fail whose record names no failure, so rec["g7_failures"] is non-empty
+    here. base_run says which of those failures pass on the base.
     Case 1, none does (the landing adds no failure): it publishes with no_new_failure (_no_new_failure). Case 2, one
     does: one squash goes back to its zone (backed out first if base_run did not); a batch is searched one group out
     at a time (_one_out). Case 3, no group's removal clears them: the batch stays backed out, each member is held
     (hold_squash) and orc gets one REQUEST naming the failures and each one-out run's result; nothing publishes.
     The fix-forward order for the failing code was already filed by placed_failures or unowned_failure."""
-    if "g7_failures" not in rec:
-        host.die(f"{step}: G7's failures by test are not recorded on this landing; run g7-run, then give the verdict "
-                 "again", host.CONFLICT)
     passing, backed = host.base_run(team, rec, folder, cfg)
     if not passing:
         _no_new_failure(team, rec, folder, cfg, step, backed)

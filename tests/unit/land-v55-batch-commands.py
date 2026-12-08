@@ -33,7 +33,8 @@ def setup(tmp_path, monkeypatch):
     monkeypatch.setattr(cl, "fail_landing", Mock())
     monkeypatch.setattr(cl, "g7_slow_tests", Mock())
     monkeypatch.setattr(cl, "integration_folder", lambda team, cfg: Path("/integration"))
-    monkeypatch.setattr(cl, "codeteam_jj", SimpleNamespace(resolve_revision=Mock(side_effect=lambda repo, change, config: (change, "COMMIT"))))
+    monkeypatch.setattr(cl, "codeteam_jj", SimpleNamespace(resolve_revision=Mock(side_effect=lambda repo, change, config: (change, "COMMIT")),
+                                                           history=lambda: "jj"))
     return team
 
 
@@ -126,6 +127,7 @@ def test_fail_on_ccjin_record_commits_g7_receipts_under_ccwuji(setup, monkeypatc
     monkeypatch.setattr(cl, "commit_g7_receipts", Mock())
     monkeypatch.setattr(cl, "drop_docs_rebuild", Mock())
     rec = {"base": "BASE", "g7_no_checks": [],
+           **({"g7_failures": [{"step": "s", "check": None, "tests": []}]} if history == "ccwuji" else {}),
            **({"batch": [{"change_id": "A", "zone": "app"}, {"change_id": "B", "zone": "lib"}]} if batched
               else {"change_id": "A", "zone": "app"})}
     (setup.dir / cl.LANDING_FILE).write_text(json.dumps(rec))
@@ -139,6 +141,35 @@ def test_fail_on_ccjin_record_commits_g7_receipts_under_ccwuji(setup, monkeypatc
         cl.commit_g7_receipts.assert_not_called()
     failed = cl.fail_batch if batched else cl.fail_landing
     failed.assert_called_once_with(setup, rec, folder, ["lib/b.py:9 bad"], Path("/cfg"))
+
+
+@pytest.mark.parametrize("batched, failures", [
+    pytest.param(True, {}, id="batch-no-key"),
+    pytest.param(True, {"g7_failures": []}, id="batch-empty"),
+    pytest.param(False, {}, id="single-no-key"),
+    pytest.param(False, {"g7_failures": []}, id="single-empty"),
+])
+def test_fail_naming_no_failure_is_refused_before_anything_moves_under_ccwuji(setup, monkeypatch, batched, failures):
+    # SPEC v5.5 §11 "A fail that names no failure": refused, exit 2, before any base run or back-out; nothing moves.
+    def die(message, code=cl.REFUSED):
+        raise DieCalled(message, code)
+    monkeypatch.setattr(cl, "die", die)
+    monkeypatch.setattr(cl.codeteam_jj, "history", lambda: "ccwuji", raising=False)
+    monkeypatch.setattr(cl, "commit_g7_receipts", Mock())
+    monkeypatch.setattr(cl, "drop_docs_rebuild", Mock())
+    rec = {"base": "BASE", "g7_no_checks": [], **failures,
+           **({"batch": [{"change_id": "A", "zone": "app"}, {"change_id": "B", "zone": "lib"}]} if batched
+              else {"change_id": "A", "zone": "app"})}
+    path = setup.dir / cl.LANDING_FILE
+    written = json.dumps(rec)
+    path.write_text(written)
+    with pytest.raises(DieCalled) as exc:
+        cl.cmd_land_verdict(setup, SimpleNamespace(change=None, verdict="fail", failure=["lib/b.py:9 bad"]))
+    assert exc.value.args[1] == cl.CONFLICT == 2
+    assert "g7-run" in exc.value.args[0]
+    for name in ("commit_g7_receipts", "drop_docs_rebuild", "g7_slow_tests", "fail_batch", "fail_landing"):
+        getattr(cl, name).assert_not_called()
+    assert path.read_text() == written
 
 
 @pytest.mark.parametrize("change, resolved, waits", [

@@ -8,7 +8,7 @@ import pytest
 
 setup = importlib.import_module("land-v55-setup")
 cl = setup.load_entry("cl_ccwuji_sets")
-WAIT = "landing sets wait for Wuji G6/G7"
+WAIT = "landing sets on ccwuji come with wave B, after the switch"
 MEMBERS = [{"zone": "A", "wo": "wo1"}, {"zone": "B", "wo": "wo2"}]
 
 

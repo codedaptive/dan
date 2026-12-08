@@ -13,7 +13,9 @@ def ensure_jj_repo(team: Team, cfg: Path) -> None:
     its matches); each zone's folder paths less those (only listed paths are removed: a zone's "scripts/x" stays when
     "scripts" is a root file; orc's is ".", any other zone's is built from its own paths, so on a ccjin team it also
     holds its lane's <path>/jin.toml); and the build-output folders that exist in the repository, relative to it, since
-    ccwuji stores each verbatim and every ccwuji folder is its own worktree."""
+    ccwuji stores each verbatim and every ccwuji folder is its own worktree. Under ccwuji, after setup_repo and before
+    the marker, ccwuji_folders replaces the team's jj zone and integration folders; its JjError naming a folder with an
+    unsaved edit stops the setup with no marker written."""
     history = host.codeteam_jj.history()
     marker = team.dir / ("ccwuji-setup.json" if history == "ccwuji" else "jj-setup.json")
     if marker.exists() and (team.repo / host.codeteam_jj.STATE_FOLDER[history]).is_dir():
@@ -30,6 +32,7 @@ def ensure_jj_repo(team: Team, cfg: Path) -> None:
             root_files=root_files,
             build_dirs=[p.relative_to(host.Path(team.repo)).as_posix() for p in host.codeteam_tm.build_dirs(team.repo)],
             runs_ccjin=ccjin)
+        host.ccwuji_folders(team, cfg)
     else:
         host.codeteam_jj.setup_repo(team.repo, config=cfg, base=base, runs_ccjin=ccjin)
     host.save_record(marker, {"time": host.now()})

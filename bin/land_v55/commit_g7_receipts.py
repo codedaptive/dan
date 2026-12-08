@@ -5,7 +5,8 @@ host: object  # bin/codeteam-land's namespace, set by land_v55.bind before this 
 
 def commit_g7_receipts(team: Team, rec: dict, folder: Path, cfg: Path) -> None:
     """G7's receipts commit on integration before G8 (SPEC-tatertot-stage5 §2 G7), at land-verdict pass on a ccjin
-    team (and, under history "ccwuji", at a fail too, so a publish the base run allows carries them), under the
+    team (and, under history "ccwuji", at a fail whose record names failures, so a publish the base run allows carries
+    them), under the
     landing lock, in place of land-verdict's own drop_docs_rebuild. First the integration folder's
     receipts are captured (_changed): each path under validation/jin/ that the folder changed, with its content on disk,
     or None when it is gone; and the paths outside validation/jin/ that it changed, which stay out of the commit. The

@@ -26,7 +26,7 @@ def ensure_zone_folder(team: Team, zone: str, cfg: Path) -> tuple[Path, str]:
     # so two cuts never widen or add one folder at once. That lock is not re-entrant (a second flock on the same file
     # blocks): the add is told not to take it again, and widen_zone_folder takes only the zone's ZIT lock, and only
     # tries it.
-    with host.codeteam_jj._exclusive(_folder_lock_path(team)):
+    with host.codeteam_jj._exclusive(host.folder_lock_path(team)):
         if not folder.exists():
             if died:
                 raise died
@@ -60,16 +60,10 @@ def _ensure_branch(team: Team, bookmark: str) -> None:
     next command. The create is checked again under the folder lock, so two cuts never both make it."""
     if _branch_exists(team, bookmark):
         return
-    with host.codeteam_jj._exclusive(_folder_lock_path(team)):
+    with host.codeteam_jj._exclusive(host.folder_lock_path(team)):
         if not _branch_exists(team, bookmark):
             host.git(team.repo, "branch", bookmark, team.m.get("base", "main"))
 
 
 def _branch_exists(team: Team, bookmark: str) -> bool:
     return not host.git(team.repo, "rev-parse", "-q", "--verify", f"refs/heads/{bookmark}", check=False).returncode
-
-
-def _folder_lock_path(team: Team) -> Path:
-    """The library's folder lock, in the history's state folder (.jj, or .git under ccwuji)."""
-    jj = host.codeteam_jj
-    return team.repo / jj.STATE_FOLDER[jj.history()] / jj.LOCK_NAME

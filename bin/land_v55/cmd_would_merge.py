@@ -10,7 +10,8 @@ def cmd_would_merge(team, a):
     failure (exit 1). The lines printed name a.change as given. When that commit is the squash
     out of a landing set member's zone, the merge also takes each partner zone's squash out, in set order, since the
     members land together (SPEC v5.5 §17); a partner with none is named and left out. Exit 0 clean, 2 conflicted. Under
-    history "ccwuji" a zone in a landing set exits 2 through zone_set (landing sets wait for Wuji G6/G7)."""
+    history "ccwuji" a zone in a landing set exits 2 through zone_set (landing sets on ccwuji come with wave B, after
+    the switch)."""
     host.require_v55("would-merge", team)
     cfg = host.jj_config(team)
     with host.jj_failures(f"would-merge {a.change}"):

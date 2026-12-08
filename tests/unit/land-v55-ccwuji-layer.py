@@ -81,6 +81,8 @@ def test_ensure_jj_repo(tmp_path, monkeypatch, history, already_setup, root_file
     monkeypatch.setattr(cl.codeteam_jj, "history", Mock(return_value=history))
     monkeypatch.setattr(cl.codeteam_jj, "STATE_FOLDER", {"jj": ".jj", "ccwuji": ".git"})
     monkeypatch.setattr(cl.codeteam_jj, "setup_repo", setup_repo)
+    folders = Mock()
+    monkeypatch.setattr(cl, "ccwuji_folders", folders, raising=False)
     cfg = tmp_path / "config.toml"
 
     cl.ensure_jj_repo(team, cfg)
@@ -90,6 +92,7 @@ def test_ensure_jj_repo(tmp_path, monkeypatch, history, already_setup, root_file
         assert (land / "jj-setup.json").read_text() == '{}'
     assert (land / ("ccwuji-setup.json" if history == "ccwuji" else "jj-setup.json")).is_file()
     assert setup_repo.call_args_list == [call(repo, config=cfg, **kwargs)]
+    assert folders.call_args_list == ([call(team, cfg)] if history == "ccwuji" else [])
 
 
 @pytest.mark.parametrize("message, expected", [

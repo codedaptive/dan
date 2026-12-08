@@ -43,10 +43,11 @@ def set_join(team: Team, rec: dict, cfg: Path) -> JoinResult:
     merge_parents is [the zone commit, those partner sides] after every outcome, and zone_boundary the zone commit
     read under the lock, or the boundary already recorded where zone_boundary.py keeps it; the exit 1 above leaves
     the record as it was.
-    Under ccwuji history it exits 2 (CONFLICT) before any jj call: landing sets wait for Wuji G6/G7."""
+    Under ccwuji history it exits 2 (CONFLICT) before any jj call: landing sets on ccwuji come with wave B, after the
+    switch."""
     if host.codeteam_jj.history() == "ccwuji":
-        host.die(f"join {rec['wo']}: in landing set {rec['v55_set']}: landing sets wait for Wuji G6/G7",
-                 host.CONFLICT)
+        host.die(f"join {rec['wo']}: in landing set {rec['v55_set']}: "
+                 "landing sets on ccwuji come with wave B, after the switch", host.CONFLICT)
     jj, tree, bookmark, partners = host.codeteam_jj, rec["tree"], rec["bookmark"], rec["merge_parents"][1:]
     with host.jj_failures(f"join {rec['wo']}"), jj.zit_lock(team.repo, bookmark):
         bound = [rec["merge_parents"][0], *host.partner_bound(tree, rec, cfg)]

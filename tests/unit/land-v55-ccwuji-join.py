@@ -23,28 +23,33 @@ def test_untrack_test_records_ccwuji(tmp_path, monkeypatch):
     assert record.read_text() == 'word\n'
 
 
-@pytest.mark.parametrize("root_files, refuses", [
-    ([], False), (["jin.toml"], True),
-], ids=["no-ccjin", "ccjin"])
-def test_carry_receipts_ccwuji(tmp_path, monkeypatch, capsys, root_files, refuses):
+@pytest.mark.parametrize("root_files,status,paths", [
+    ([], "", None),
+    (["jin.toml"], " M validation/jin/modified.json\n?? validation/jin/new.json\n"
+     " D validation/jin/deleted.json\n",
+     ["validation/jin/modified.json", "validation/jin/new.json", "validation/jin/deleted.json"]),
+    (["jin.toml"], " M validation/jin/modified.json\n M app/file\n", []),
+    (["jin.toml"], " M app/file\n", []),
+], ids=["no-ccjin", "receipt-changes", "receipts-and-other-work", "no-receipt-changes"])
+def test_carry_receipts_ccwuji(tmp_path, monkeypatch, root_files, status, paths):
     team = SimpleNamespace(c=lambda key, default: root_files)
-    calls = Mock(return_value=SimpleNamespace(stdout=""))
+    git = Mock(return_value=SimpleNamespace(stdout=status))
+    jj, save = Mock(), Mock()
     monkeypatch.setattr(cl.codeteam_jj, "history", Mock(return_value="ccwuji"))
-    monkeypatch.setattr(cl.codeteam_jj, "_jj", calls)
-    code = 0
-    try:
-        cl.carry_receipts(team, {"tree": str(tmp_path)}, tmp_path / "config")
-    except SystemExit as exc:
-        code = exc.code
-
-    stderr = capsys.readouterr().err.splitlines()
-    if refuses:
-        assert code != 0
-        assert len(stderr) == 1 and "ccjin" in stderr[0]
+    monkeypatch.setattr(cl.codeteam_jj, "_git", git)
+    monkeypatch.setattr(cl.codeteam_jj, "_jj", jj)
+    monkeypatch.setattr(cl.codeteam_jj, "save_paths", save)
+    cfg = tmp_path / "config"
+    cl.carry_receipts(team, {"tree": str(tmp_path)}, cfg)
+    jj.assert_not_called()
+    if paths is None:
+        git.assert_not_called()
     else:
-        assert code == 0
-        assert stderr == []
-    assert calls.call_args_list == []
+        git.assert_called_once_with(["status", "--porcelain", "-uall", "--no-renames"], tmp_path, cfg, None)
+    if paths:
+        save.assert_called_once_with(tmp_path, paths, "receipts", config=cfg)
+    else:
+        save.assert_not_called()
 
 
 if __name__ == "__main__":
