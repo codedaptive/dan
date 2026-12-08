@@ -46,3 +46,22 @@ it is not open:
 - It holds no work, so there is nothing of it to squash or publish.
 - Counting it would stop every such team from ever draining.
 - Under ccwuji, `ccwuji folder zone` starts a branchless zone at the base's tip (Wuji SPEC-cli 05).
+
+## Later on 12-08: taking members off integration (Orc #26870)
+
+- **The question.** Land's m7-set-landing found that `ccwuji back-out` returns integration to the base only. Land's
+  jj code also resets it to points in between:
+  - a set's earlier members, after a later member conflicts (§17 step 6);
+  - each member in turn, in `reset_batch`;
+  - the base's new position, after G8 is refused.
+  Orc asked for a Wuji gap 12, `ccwuji back-out --to <commit>`.
+- **Decided: not a gap.** §11 now has "Taking members off integration".
+  - Wuji's spec answers it by design (SPEC-land 03, "there is no partial back-out"). For a set member conflicted after
+    members before it landed, it says: "back out, then land again the batch's members that came before the set. No
+    test has run yet at that point, so landing them again costs only their merges."
+  - §8 steps 3 and 4 already put integration back on origin. `reset_batch`'s walk back, one member at a time, is how
+    jj reaches the base. A refused G8 goes back to the base where it now stands, which is where a back-out leaves it.
+  - A conflicted `ccwuji land` moves nothing (SPEC-land 03), so a member that is not in a set needs no back-out.
+- **Why not the gap.** It would hold the cutover for a Wuji release, and buy only a few merges that cost no test.
+- **Who decided.** Designer-CodeteamJJ, while Bob is away. Orc recommended the gap; the designer chose Wuji's
+  documented path instead.

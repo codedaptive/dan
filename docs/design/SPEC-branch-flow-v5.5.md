@@ -486,6 +486,16 @@ replaced mr, with no second name: every call is `ccwuji <verb>`, and `mr` and `[
 
     So every publish carries proof that it adds no failure to the base, and nothing waits behind a failure the batch
     did not cause.
+- **Taking members off integration** (Orc-Codeteam-jj #26870, from land's m7-set-landing). `ccwuji back-out` takes
+  the whole batch off and leaves integration on the base. Wuji has no partial back-out, by design (Wuji SPEC-land 03).
+  - **To the base.** §8 step 3 and step 4 already put integration back on origin and land the rest again, so a
+    back-out does it. A G8 refused because the base moved backs out onto the base where it now stands.
+  - **To before a set** (§17 step 6). When a set member is skipped or marked conflicted at G6 after members before it landed, the
+    script backs out, then lands again, in their order, the batch's members that came before the set. Each goes
+    through G6 again, as any member does (§8 step 1). No test has run yet, so landing them again costs only their
+    merges, and integration's tree is the one it had before the set. The rest of the batch then goes on.
+  - **A squash marked conflicted** moves nothing: `ccwuji land` leaves integration where it was before it (Wuji
+    SPEC-land 03). So a member that is not in a set needs no back-out.
 - **The switch from mr** (PLAN-finish-wuji step 5) moves no team's history.
 
 **Moving every team from jj to ccwuji** (milestone 7, fact 2bc1afbf; Bob through creator #25933, 2026-12-07: the move
