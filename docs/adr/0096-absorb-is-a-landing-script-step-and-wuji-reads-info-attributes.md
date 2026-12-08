@@ -29,9 +29,11 @@ Date: 2026-12-08. Written by Designer-CodeteamJJ. Each part names who asked.
   0049). It keeps one command in the role words for jj, and the guard's check becomes "refuse" instead of "parse
   this exact range".
 - **The fold's form.** It follows what land is building. It makes no difference to what the fold does.
-- **Info attributes.** Land's install writes the `merge=union` rules for `CHANGELOG.md` and `DECISIONS.md` into
-  `.git/info/attributes` (`install_union_logs.py:25-26`), and jj and git honour them there. Wuji reads only the
-  committed `.gitattributes`, so the first ccwuji landing to touch either file would conflict. Orc offered two ways:
+- **Info attributes.** Land's install writes the `merge=union` rules for the changelogs, `CHANGELOG.md` and
+  `*_CHANGELOG.md`, into `.git/info/attributes` (`union_logs.py`, `install_union_logs.py`), and jj and git honour them
+  there. `DECISIONS.md` and `RULINGS.md` merge as plain text (corrected on 12-08 from Kong's check of okqoxrpl: this
+  line first named `DECISIONS.md` too). Wuji read only the committed `.gitattributes`, so the first ccwuji landing to
+  touch a changelog would conflict. Orc offered two ways:
   (a) Wuji reads the file git reads, or (b) the drain commits the rules into every team's `.gitattributes`. I took
   (a), as Orc recommended: Wuji then behaves as git does, and no team's tree changes. (b) stays in reserve if Wuji
   says no.
