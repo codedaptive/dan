@@ -39,8 +39,8 @@ def configure(box, scenario, ccjin=True, version=None):
     program.write_text(f'''#!/usr/bin/env python3
 import json, pathlib, subprocess, sys
 cwd = pathlib.Path.cwd()
-# Read the commit with jj only from a jj folder inside this sandbox; a plain git repo (box.repo) is read with git,
-# so a .jj above the sandbox never answers for it.
+# Read the commit with jj from a jj folder inside this sandbox; a git repo with no jj folder inside the sandbox (the
+# root test's box.repo) is read with git, so a .jj above the sandbox never answers for it.
 jj_root = subprocess.run(["/opt/homebrew/bin/jj", "root"], capture_output=True, text=True)
 if jj_root.returncode == 0 and pathlib.Path(jj_root.stdout.strip()).resolve().is_relative_to(
         pathlib.Path({str(box.root)!r}).resolve()):
