@@ -4,13 +4,18 @@ host: object  # bin/codeteam-land's namespace, set by land_v55.bind before this 
 
 
 def widen_request_folder(team: Team, rec: dict, cfg: Path) -> tuple[str, ...]:
-    """Add to a v5.5 request folder the paths request_folder_target gives for the record, and return those added.
+    """Add to a v5.5 request folder the paths request_folder_target gives for the record, and return those added: the
+    sparse paths the folder holds after the widen that it did not before, in sparse_list's order.
     While ccwuji refuses the widen because its folders lock is held (`ccwuji need` takes it), it waits with no deadline
-    (ccwuji_folder_retry). When the target differs from the record's paths, the record takes it once the widen has
+    (ccwuji_folder_retry). The sparse set is read before the first try, so a path a try added before it met the busy
+    lock is still reported. When the target differs from the record's paths, the record takes it once the widen has
     returned (uncommitted reads rec["paths"]); a failed widen saves nothing."""
     target = host.request_folder_target(team, rec)
-    added = host.ccwuji_folder_retry(lambda: host.codeteam_jj.widen_folder(rec["tree"], target, config=cfg),
-                                     f"folder-widen {rec['wo']}" if "wo" in rec else f"folder-widen {rec['tree']}")
+    jj = host.codeteam_jj
+    before = set(jj.sparse_list(rec["tree"], config=cfg))
+    host.ccwuji_folder_retry(lambda: jj.widen_folder(rec["tree"], target, config=cfg),
+                             f"folder-widen {rec['wo']}" if "wo" in rec else f"folder-widen {rec['tree']}")
+    added = tuple(path for path in jj.sparse_list(rec["tree"], config=cfg) if path not in before)
     if target != rec["paths"]:
         rec["paths"] = target
         team.save_wo(rec)

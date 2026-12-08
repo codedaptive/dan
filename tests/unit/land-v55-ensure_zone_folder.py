@@ -159,11 +159,13 @@ def test_widen_error_is_reported_and_folder_still_seeded(setup, monkeypatch, cap
     setup.seed.assert_called_once_with(setup.team, setup.folder)
 
 
-@pytest.mark.parametrize("case", ["existing-wait", "new-wait", "existing-default"])
+@pytest.mark.parametrize("case", ["existing-wait", "new-wait", "existing-default", "existing-wait-other"])
 def test_zone_folder_busy_wait(setup, monkeypatch, capsys, case):
     error = cl.codeteam_jj.JjError("ccwuji folder busy")
     error.answer = {"verb": "folder", "ok": False, "outcome": "busy", "exit": 4,
                     "lines": ["the lock /repo/.git/wuji/locks/folders.lock is held by pid 4242"]}
+    if case == "existing-wait-other":
+        error = cl.codeteam_jj.JjError("list failed")
     setup.folder.present = case != "new-wait"
     sleep = Mock(side_effect=lambda *_: setup.events.append("sleep"))
     monkeypatch.setattr(cl, "time", SimpleNamespace(sleep=sleep))
@@ -180,7 +182,7 @@ def test_zone_folder_busy_wait(setup, monkeypatch, capsys, case):
     kwargs = {} if case == "existing-default" else {"wait": True}
     assert cl.ensure_zone_folder(setup.team, "app", sentinel.cfg, **kwargs) == (setup.folder, "zone/app")
     err = capsys.readouterr().err
-    if case == "existing-default":
+    if case in ("existing-default", "existing-wait-other"):
         assert len(err.splitlines()) == 1 and "zone folder app not widened" in err
         assert operation.call_count == 1 and sleep.call_count == 0
     elif case == "existing-wait":
