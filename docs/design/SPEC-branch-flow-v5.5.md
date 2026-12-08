@@ -484,6 +484,15 @@ replaced mr, with no second name: every call is `ccwuji <verb>`, and `mr` and `[
     3. **No one squash's removal makes them pass:** nothing in the batch publishes, since a new break never does, and
        the orchestrator gets the failure with each run's record.
 
+    **A fail that names no failure** (Coord-land #27048, from Kong's severity 1 on g7-fail-base-fixes). Sometimes G7's
+    record names no failing check or test: the record holds no failures, or an empty list. Such a fail is refused
+    whether or not the verdict traces a failure to a squash (Coord-land #27088). A send-back rests on the failures G7
+    recorded, as the base run does, and a failure that G7's record does not hold is not one G7 found. Case 1 must not
+    take it either: an empty list is a subset of any base's failures, so it would publish with no proof. The landing
+    script refuses it, exit 2, before any send-back, base run or back-out, and moves nothing. The landing waits until
+    G7 runs again and records its failures by test, and the verdict is given again. Like the rest of this list, this
+    holds on a ccwuji team; jj's path is unchanged and goes with jj (step 7 of moving every team).
+
     **Where these runs happen** (Coord-land #26569). In the integration folder, where G7 ran:
     - **The base run.** Where ccjin's receipts for the base commit answer every failing check, nothing runs and
       nothing is backed out. Otherwise the script backs the batch out (`ccwuji back-out`), which leaves integration
@@ -596,6 +605,10 @@ codeteam (team-mortar `ledger/reports/M9-jj-to-mr-map.md`, "The switch", answere
    - The folders: each jj zone and integration folder is removed, then `ccwuji folder zone` makes each zone's folder,
      and the integration folder is made as a git worktree on the integration branch. A folder that holds an edit not
      in its commit stops the setup, and the folder is named.
+     - **A zone whose ZIT is running** stops it the same way, before any folder is removed (Coord-land #27050). The
+       setup takes each zone's ZIT lock without waiting and holds it until that zone's folder is made again. A zone
+       whose lock is held is named, and nothing is removed. As in §9, no folder is taken from under a running ZIT.
+       The drain (step 2) does not list ZITs, since a ZIT holds no work.
 
    `.jj` stays: it is the way back.
 5. **The words each session works from follow its team's history** until jj is removed (step 7):
