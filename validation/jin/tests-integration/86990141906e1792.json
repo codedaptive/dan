@@ -45,10 +45,10 @@
     "level": "integration"
   },
   "code": {
-    "after": "9dcabc296a38d54de05c8e55293281ea71e19e1f74afe7032bc154949c758ecf",
-    "before": "9dcabc296a38d54de05c8e55293281ea71e19e1f74afe7032bc154949c758ecf",
-    "clean": true,
-    "commit": "7462dd0a7f42a81da9b68728f22c60634d373458",
+    "after": "47528e7912f068a03c861d1a75b34dd80cf8c5bfbb050e882b3f29a54554b5e3",
+    "before": "47528e7912f068a03c861d1a75b34dd80cf8c5bfbb050e882b3f29a54554b5e3",
+    "clean": false,
+    "commit": "15d6f724c45cd443ced8e0350104f10f6de0b732",
     "cover": "declared",
     "files": {
       "bin/buildq/__init__.py": "485a1d749d50e010c9bcf9417b2da9eb4f8d58124ce0cb73618b1c35c6dcb9be",
@@ -1146,7 +1146,7 @@
       "bin/land_v55/session/roles/coord_name.py": "497eb49bb23fbf132f174af0bd6fb79fba177ff84a04c21893d58474e590578a",
       "bin/land_v55/session/roles/deciders.py": "d6ab2aa83c8775ed8413d21765204d756160940603c800df5b4c1d2c9e02c78e",
       "bin/land_v55/session/roles/folders_section.py": "f887221df091532996bcedf01d3e2ac3a8b5323d9603269366356ad5b5d8fcc4",
-      "bin/land_v55/session/roles/history_words.py": "62a64784a9fb646a0148022f434285e5269d3709d5cc063d73cd25a5b854efc3",
+      "bin/land_v55/session/roles/history_words.py": "1174a93dd3151c000f6bcbde7894f80d6c757721c9ecfb6539f415c11ee9baf9",
       "bin/land_v55/session/roles/lab_lands.py": "671e5eb74aa00c5f147ac8fbfff475067ad0ccc598e473df235f99c0a309e807",
       "bin/land_v55/session/roles/land_orc_bullets.py": "5fe71957892dc7bc8dc5fea9ddfe347b39e5f06133a99868dd04aa6da61b3cd1",
       "bin/land_v55/session/roles/land_role_values.py": "dbd50c5c7b0576adfebf6ed23eb5e833de7c552a0cac7b147a5bead2fa3aff1c",
@@ -1376,7 +1376,6 @@
       "roles/verifier.md": "99266e4ddfed46743640308950cbd2e978f23b648d0306dca2ebc8571089ee52",
       "roles/zone-v55.md": "e1ce67ced542c2d4c7b07c7f1d5325297681210af903a2d5455124edfba424e6",
       "roles/zone.md": "3f0b4932d7b53728e293e2f625421011536d7f28db7dd14fb6b8f1c25ffdf713",
-      "share/claude-hooks/absorb_range.py": "3fc08d83dbc8f079637f90ff0691761d07d24cf59d7cfd3f8462734bb39fae78",
       "share/claude-hooks/agent-effort-guard.py": "32cd405f5528e05de791fc9faf75514e612c7c450a3776f4e6e8f59e62c5e85b",
       "share/claude-hooks/agent_effort_guard/__init__.py": "1bc7971e913972d22430f371267247e7d930c2f76e343a6baf1b3098d2df9ea1",
       "share/claude-hooks/agent_effort_guard/allow.py": "b4f2e4845adfecf60bd0d30fbd6189f2d4aa99aade66aafd7af7beb5141512cd",
@@ -1483,10 +1482,10 @@
       "share/claude-hooks/provenance_hook/running_commit.py": "719f970af7462c7c33a3ed14f8be3b427df587172cb2c8931496d3dc06a4f2c6",
       "share/claude-hooks/provenance_hook/transcript_model.py": "b7560c62d733ef8bcac395defcc9a66a52714a6195df9704da04c634e7734764",
       "share/claude-hooks/provenance_hook/who.py": "ac68806c4898dff4f01da7a36c95e1837c9bca85c22cc5fc8ff347e745f06c40",
-      "share/claude-hooks/read_request_record.py": "52488cb528c67591f4841601b940bbd06daaf433b598e9b4b175c38a98308acb",
+      "share/claude-hooks/read_request_record.py": "fba17012ced14bf81ca8b38335912dfd49c44b7c0ff5375c0982bd64aeef38fa",
       "share/claude-hooks/real_path.py": "2007e00168534d919280fcfc7e53be9af3299529d0dab919f1c2f05b0c26f633",
       "share/claude-hooks/redirects.py": "e1d06e4a79f16ff0d399700f58e01cd818dcedf976e114031cbb2a9713980187",
-      "share/claude-hooks/request_root.py": "0894ed32268d065efa3db14db5644031156ebd3ae60e3f4de2ca5399aac468d3",
+      "share/claude-hooks/request_root.py": "d1b3310759dba36a77cbae6ae63e737773a8e14b6575429640c312f7dd5bd9a3",
       "share/claude-hooks/review-record.py": "1ea36544753acd3fcb78713eeb35bc16d870f3299aa75675436d1e63ed3ee76f",
       "share/claude-hooks/review_record_brief.py": "3ed57a658ebeeeeb8557bd94873ebb6a25f793ad3de51c55a31c1652919884f6",
       "share/claude-hooks/review_record_findings.py": "9bc1db3c66614dd9c793bbf761eb5ffbb339b1c1e4bb42a2006dd5850f821647",
@@ -1501,7 +1500,7 @@
       "share/claude-hooks/tar_targets.py": "cfd873e97d16511fe9845f0bd94ec31c813cc57deec62035c17657b82e1342e5",
       "share/claude-hooks/worktree-create.py": "8fd953b8f8a59796bfa1050e7fc7ccce28bf4f6aaabab527c97f5bd1d472b69d",
       "share/claude-hooks/worktree-remove.py": "90570c3d4a0450891c80a00d7cc4cbcdd583accb1e38c8c22befad8495f90df0",
-      "share/claude-hooks/zone-guard.py": "1662a7ffcce0f7d1a9eb4defff736c5dc1f1d96eb586132cf4dcae7c140155ac",
+      "share/claude-hooks/zone-guard.py": "9f5b1aa093c0949f8a5e19b2e5578c03271330814512c62d498494874be6a258",
       "share/claude-hooks/zone_guard/__init__.py": "b81a352f7ce8a43e25653f59e04c9679fbb9431eb6fffa3f4da1a0f51e98554a",
       "share/claude-hooks/zone_guard/active.py": "e0e2141b6a11093fb7aac57c39b4f41ad712407dae159ee373a213d61f68ff8d",
       "share/claude-hooks/zone_guard/argument_commands.py": "e5cfa7358ae6ec3c6a35f7fc9c5ffb54a065175291e3762d4db99c3da873802f",
@@ -1528,7 +1527,7 @@
       "share/claude-hooks/zone_guard/check_disk_space.py": "fbf4eb45bcf9ba6c78d056e80cc7ce1b8ac788c91693007920de528bcfa24826",
       "share/claude-hooks/zone_guard/check_git.py": "5402b14ce1cdd40120894f73c2fd069e8c89804c511eeb0078f7ce1ef6f28591",
       "share/claude-hooks/zone_guard/check_git_apply.py": "efd4962061ea5b25d26d33fbbc2e07d2c01242ebcb92b32ad1eb46ed407571ef",
-      "share/claude-hooks/zone_guard/check_jj.py": "5fbba5d669c003004e0667d96f1157dc3dd0475f96b40c7281b6bd79d71b6e6c",
+      "share/claude-hooks/zone_guard/check_jj.py": "fe0951d72a458d9abdefafba72c73893c5d07001e8c3563410173197e49cf712",
       "share/claude-hooks/zone_guard/check_make.py": "9b6695d7c52964299d6adda9f9433bdf6f99ae22c7c0f2e31a873c422bef9cf1",
       "share/claude-hooks/zone_guard/check_moot_test.py": "b97db1c91c9f664c8e9622302ae0cdd354d4532744eb6f423d58c83401ee74bc",
       "share/claude-hooks/zone_guard/check_package_manager.py": "2d328bbfcaa14ed5e3c9eb9b0549221fa7321e1f350a971b208c50d8886d4dd3",
@@ -1684,7 +1683,6 @@
       "share/claude-hooks/zone_guard/zone_ref_shell.py": "1f5dceb6dbce580b9cf76ed68734f7d21aa5cf26f105a07c8654292ff2cac135",
       "share/claude-hooks/zone_guard/zone_ref_subcommand.py": "9f2ef9373a876c92b4aafb289771308aae03acec412ea225a009e20ce31255bb",
       "share/claude-hooks/zone_guard/zone_ref_words.py": "cbaa007cf5e2a6860100dcdc6e848ba18a1d425c69e4ab15ecf85d94d194bf3f",
-      "share/claude-hooks/zone_guard_absorb.py": "80c2a5c8d753f31b3360e0a41f6afd14d91bcf09aa228086562b146e3d493ba0",
       "share/claude-hooks/zone_guard_own_name.py": "5185aa3cdb882406a146ce5f24575155d031e60478f37d4c3d3676c3f3bed262",
       "share/codeteam_add_recheck_commit.py": "56a27e71350e045d9e496310bea4c030ff68aaf473cff1f1e94f3402d56350b9",
       "share/codeteam_batch_causes.py": "afb2c523686ea3ea2ddade0843223d03ccde4b888efbf48dfefddf069b496afb",
@@ -2108,7 +2106,7 @@
       "v2/codeteam2/cli/for_creator.py": "9f7db01c07e81809e1e8005a16ed272fc0ca4e194befd409c4b0417439688084",
       "v2/codeteam2/cli/forward.py": "3821c5d5e94b043d1318ff5cdc684447e363caf88eae005927e4c83b6d2644af",
       "v2/codeteam2/cli/logger.py": "84d8d87c4041cbe1ed187192ecd73e1144ec7ccda364101b171e1560944e06bc",
-      "v2/codeteam2/cli/main.py": "1ee1f29c3232b2ef6faccbd89a5024910c6b9aecad8fa99c703ff1b17d08e00d",
+      "v2/codeteam2/cli/main.py": "ec2b0c8cd605655457264fbaa03b8d99f15dc795e4ea4a3ad7a0dd5c2c97bbcb",
       "v2/codeteam2/cli/other_team.py": "a269ea1feb57c5c1570b36904d1c0884a10aaae32916982b1f33f5b43ab41f80",
       "v2/codeteam2/deck/INTERFACE.md": "1d6a45ec89f8d82668408dab1e6f086101b5a51dce4efebaa56f3c9827ace03c",
       "v2/codeteam2/deck/__init__.py": "a1dcd57273521f1814885f7a4df21a01e8fce3121f41c997b99430c647de5658",
@@ -2816,6 +2814,7 @@
       "v2/tests/test_savings_team.py": "a717d6b6bfab8e83c22fe6fc1ce860fea189816185396b0f8f30ac641bbbe1ef",
       "v2/tests/test_savings_teams.py": "d9145f92c87a8dba8a4a019734ceb3c1b4eaa140f220b9fa384888f9b8335b96",
       "v2/tests/test_say.py": "915ab6d298a7fd566eb394a2f6008d1a9da694b097abea691988ef390d365fd2",
+      "v2/tests/test_say_bare_name.py": "949082ca217dda9f77b09f3c35e1010051edad194f530d3f9962727fbb7129ae",
       "v2/tests/test_say_unknown.py": "0b612fd9ce6a9b8438ff72931b00ec5c0ae8bf8c860b3245ff68b3b89968d89d",
       "v2/tests/test_scheduler_api_transcript.py": "62f3e55043af14725f22d5b10ae6a0bf1f109162c6486889ef4c3502dc7ebc7f",
       "v2/tests/test_scheduler_background.py": "5924c60b1590066f7f243da43128bb44c7d30db75c4c39aad45eb56a2ea90167",
@@ -3112,10 +3111,10 @@
     "cpu": "measured",
     "wall": "measured"
   },
-  "id": "9354a66a1baefb0c",
+  "id": "86990141906e1792",
   "log": {
-    "chars": 8934,
-    "hash": "e431ae8ea2e99810a6528b421da172bfb3188cc244dce569e3366129211b6d90"
+    "chars": 8943,
+    "hash": "24bafaec4335e031ffe7d3d20ab70f080bf439c6d81aba55bde809447fb77ebb"
   },
   "machine": "33874ca7ef37",
   "outcome": {
@@ -3125,7 +3124,7 @@
   },
   "platform": "macos-arm64",
   "selection": "all",
-  "signature": "50f1c46a65799a93154fb55bbb4b3efe43350364664d7ef51af2414dd72c6e91",
+  "signature": "95d04fb6561512e3b978e89ad7a7e77b503b6eebba35f308696826afd86127f8",
   "tests": {
     "earlier_list": "e3b0c44298fc1c14",
     "failed": 0,
@@ -3137,10 +3136,10 @@
   },
   "time": {
     "build_seconds": null,
-    "cpu_seconds": 88.1,
+    "cpu_seconds": 76.8,
     "load": null,
-    "started_ms": 1796739428525,
-    "wall_seconds": 541.369354417
+    "started_ms": 1796744053219,
+    "wall_seconds": 462.084558333
   },
   "tools": {}
 }
