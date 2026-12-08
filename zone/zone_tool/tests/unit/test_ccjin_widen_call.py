@@ -7,7 +7,7 @@ import codeteam_jj
 
 import pytest
 
-from zone_tool.ccjin_widen_call import _files, _narrow, _request, _widen, ccjin_widen_call
+from zone_tool.ccjin_widen_call import _files, _filesets, _narrow, _request, _widen, ccjin_widen_call
 
 
 @pytest.mark.parametrize("case,words,is_request,expected", [
@@ -178,6 +178,17 @@ def test_narrow(tmp_path, monkeypatch):
     monkeypatch.setattr(codeteam_jj, "_jj", lambda *args: None)
     _narrow(tmp_path, ["docs/a"])
     assert calls == [tmp_path]
+
+
+@pytest.mark.parametrize("cover,expected", [
+    ("docs/[draft]/x.md", ['root:"docs/[draft]/x.md"']),
+    ("docs/[draft]/*.md", ['root-glob:"docs/[[]draft[]]/*.md"', 'root-glob:"docs/[[]draft[]]/*.md/**"']),
+    ("pkg/{a,b}/?.py", ['root-glob:"pkg/[{]a,b[}]/?.py"', 'root-glob:"pkg/[{]a,b[}]/?.py/**"']),
+    ("src/*.py", ['root-glob:"src/*.py"', 'root-glob:"src/*.py/**"']),
+    ("docs/", ['root:"docs"']),
+])
+def test_filesets(cover, expected):
+    assert _filesets(cover) == expected
 
 
 @pytest.mark.parametrize("covers,expected", [

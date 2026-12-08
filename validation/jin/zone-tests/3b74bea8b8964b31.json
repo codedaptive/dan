@@ -46,10 +46,10 @@
     "level": "unit"
   },
   "code": {
-    "after": "39181670568f2b329ba1aa5455ace1d2f9e87deb672be7531cad064085ea3802",
-    "before": "39181670568f2b329ba1aa5455ace1d2f9e87deb672be7531cad064085ea3802",
+    "after": "4ea3f9ea5c26ae2633a5af4a468be213742de0531e10dfd06d46765d9b055164",
+    "before": "4ea3f9ea5c26ae2633a5af4a468be213742de0531e10dfd06d46765d9b055164",
     "clean": true,
-    "commit": "3248e06125f79ee7c2b306b7777bce9dddb16413",
+    "commit": "c8638846771b73b73b8c6be0fc354111bd47608f",
     "cover": "declared",
     "files": {
       "bin/buildq/__init__.py": "485a1d749d50e010c9bcf9417b2da9eb4f8d58124ce0cb73618b1c35c6dcb9be",
@@ -1982,7 +1982,7 @@
       "teams/bench.toml": "fdaf82e3c14ab3e4ca1282060bd238f94f284db7f29ac32d0517378af85aa616",
       "teams/ccvcslib.toml": "f341de7d170479c2eeb1d776eeac7a0541013637f1aab0780408a86ce47fc96b",
       "teams/codegraph.toml": "749cd6688220de072a3bac3e9aee5ffbf364e7c7da9338ef4832a8b1827d17cf",
-      "teams/codeteam-jj.toml": "65ed9740a8eb63312c0cda5428862904a8f86d88bece3fff3d1beef60ff0ab73",
+      "teams/codeteam-jj.toml": "021ca2892e3b3f1e62752a0e5ef4d64c8ee0e83ed56bb9090be612aff6a3a6c2",
       "teams/forge.toml": "b7f3473e48fee572aa2a873cf0b8db1f29c059018967f5f535cccecc51919dc1",
       "teams/fulcrum.toml": "2e8c52ccfe294e5fd1ad5c167fd36b4b616b880068dc90b6b7ca8e64979bf80a",
       "teams/moot.toml": "87f964ff25bc9b3ab270428f59ff8fa96f4541973e54e7b64fc544b4a82e8fb3",
@@ -2019,8 +2019,9 @@
       "v2/codeteam2/cli/for_creator.py": "9f7db01c07e81809e1e8005a16ed272fc0ca4e194befd409c4b0417439688084",
       "v2/codeteam2/cli/forward.py": "3821c5d5e94b043d1318ff5cdc684447e363caf88eae005927e4c83b6d2644af",
       "v2/codeteam2/cli/logger.py": "84d8d87c4041cbe1ed187192ecd73e1144ec7ccda364101b171e1560944e06bc",
-      "v2/codeteam2/cli/main.py": "ec2b0c8cd605655457264fbaa03b8d99f15dc795e4ea4a3ad7a0dd5c2c97bbcb",
+      "v2/codeteam2/cli/main.py": "a9f7732e70a8b2ac2f934039da595069ee4e24a37226c44eb78bd6cb2cd62ab6",
       "v2/codeteam2/cli/other_team.py": "a269ea1feb57c5c1570b36904d1c0884a10aaae32916982b1f33f5b43ab41f80",
+      "v2/codeteam2/cli/resolve_and_route_away.py": "4c61dddd96d14b9677f3aaa86b11c4340e625cfd43a2da33feb2292197606b27",
       "v2/codeteam2/deck/INTERFACE.md": "1d6a45ec89f8d82668408dab1e6f086101b5a51dce4efebaa56f3c9827ace03c",
       "v2/codeteam2/deck/__init__.py": "a1dcd57273521f1814885f7a4df21a01e8fce3121f41c997b99430c647de5658",
       "v2/codeteam2/deck/_live.py": "75595ab4e61d96c40e236a47194e65d8f1759b2281f6f6e59f8ab89612a49c7d",
@@ -2476,7 +2477,7 @@
       "v2/codeteam2/store/store_settle_held.py": "ff9873c5307c428081f9ff569926c50d1328cb3e265f12408c571c4cfff4e047",
       "v2/codeteam2/take_resume_turn.py": "f021b00c113c63e7905fcd780890aa7345a8f6045682a728ee588d3f64076fb5",
       "v2/codeteam2/task_list_env.py": "a3398e8d7dcaf27ccf6e965b368f32954e4f73c5e7a2da1a112399ff1d953a87",
-      "v2/codeteam2/task_list_unset.py": "2727b7c810ff80cde5db51e74584c54a6d367f91f5b5ee7c85a8c6ae740451f3",
+      "v2/codeteam2/task_list_unset.py": "3cee53a98ca8f6a36d5bfbfe4c5683423e843be39d1a69a0e44d86a76939b0fb",
       "v2/codeteam2/team/__init__.py": "219dedf19ea4d615faf2369a8e7ebc6819162028a4c90279170d858097fe5713",
       "v2/codeteam2/team/agent_name.py": "376821e8b48981f36d26a020c2089465e647713a33b2a785fcb9df95b14bfe8b",
       "v2/codeteam2/team/constants.py": "aa44501a9028fa189c6d618753efd5f99ff7af23683f9d470ef5a020164d487d",
@@ -2487,16 +2488,14 @@
       "v2/codeteam2/team/merge_stops.py": "d881c2b0a39ebedb6195f20760b82eeff9416b7a102d37c7e1db8f1726d1b47e",
       "v2/codeteam2/team/session.py": "89e4a1b6368836a30535d5886dacceafb29c3397c77609d686cbede26bb09a7e",
       "v2/codeteam2/team/start_is_newer.py": "d2dc358476e50ab612c884b1e94992b399095ea9c22e705ffe61b2dcbc649880",
-      "v2/codeteam2/team/team.py": "f1a4cfd22be8ab657b6682b75d396ed5b957bdff643c87aabaa333b6bcd1453d",
+      "v2/codeteam2/team/team.py": "47bb5a4ce4c64a4cc0ce812cd8c040b2081593fbff13a10975f7bdfd693a6546",
       "v2/codeteam2/team/team_approve_dirs.py": "2bc243210e801b014999e60ec2431c4e4989eabc50dff5e256e7116d15b06d77",
       "v2/codeteam2/team/team_cap.py": "e420d41808bda77a830314635aaac69f8a670130527038284f5e5945b9c269f6",
-      "v2/codeteam2/team/team_ctx_env.py": "7d0ad1b5302db037968b071e6aa258d62439638ed99507cfceda36e56845b7db",
       "v2/codeteam2/team/team_halted.py": "657c81954830da1cbcbbc671586a08be56dd389f410a9f78bd84cd1e5a216d8e",
       "v2/codeteam2/team/team_held.py": "ef7d1724b58d418435d10757cfdfbe74f572a45f301aa51057cd08764264b758",
       "v2/codeteam2/team/team_init.py": "71395b461891638cfe5c36f6fbfeab450e9ca8a4cdf6cee3247ddd4342d5a1b3",
       "v2/codeteam2/team/team_is_user.py": "36d1b93038097c41f1702cd1ad0608e0eaab2b07e5d42e98c261f9c8a0147194",
       "v2/codeteam2/team/team_keep_awake.py": "bf017971a2fb97688c556e5f5c6e21b967d050a958b150d01e7aaba9e9842a57",
-      "v2/codeteam2/team/team_launch_settings.py": "8593662c558a545418e4c1b7d6b188c74ea08507629c625fe5f1e19f14e885fd",
       "v2/codeteam2/team/team_load_state.py": "485908a21b4dfb4c0892af07fc56910123abcb6b52186eb67f27bef505b70a39",
       "v2/codeteam2/team/team_mirror_to_channel_log.py": "186c847bd70ca09dc3261fcef4e474f289b299a8e37418e0f3051ae84259d953",
       "v2/codeteam2/team/team_read_state.py": "cd4bce8afcf5fb1bff1acd2335b0f3ffefeb3a462b603bff12e8ef6639aaf910",
@@ -2504,6 +2503,7 @@
       "v2/codeteam2/team/team_resolve_recipient.py": "d08b244267ec0bb30d47856860d6200a67517e1d48cff6898212c80e79607c7c",
       "v2/codeteam2/team/team_rewrite_role.py": "545aac0538b274e0d2c048542b075409af67906cd92763546c59ac837016bb25",
       "v2/codeteam2/team/team_save_state.py": "30a1210aa3019e8d7d8afb0ed03863970065583016921ef2eb70412b0ead1547",
+      "v2/codeteam2/team/team_seat_env.py": "a40ed7b2579cd755d1cb656b71ecf580d744065d95be1be66aa7cc6c4250a8ad",
       "v2/codeteam2/team/team_session.py": "eac585ca5264948fcf9febce94c0bdee8d5a5c881da71c33a224043bd9c04380",
       "v2/codeteam2/team/team_session_env.py": "dc668ea708e7dec6bfd17851ac1eaa1d4518436bc5f5eba086a79e07054a7a2a",
       "v2/codeteam2/team/team_sessions.py": "6cc30e49e0389499bf7d29927ad9adb0ed54e3f5d2d4cccdab5c6bff0b027540",
@@ -2511,7 +2511,7 @@
       "v2/codeteam2/team/team_state_path.py": "17ce407c632dc7bb35e576431328a620f8f385f41e5b9d4a94f35e4dfbf965d4",
       "v2/codeteam2/team/team_team_json.py": "2135e53a5ab7ffb141e1d1ae6c67953171f0254133cb609a9006e953b5f4ad11",
       "v2/codeteam2/team/team_update_state.py": "81b4183826d9cb9e75969737b54ec7d4bd5e1a834aa12e10078ada985f5e18fd",
-      "v2/codeteam2/team/team_write_launch_script.py": "a652b9c1b691a256f03033bef0ce0f24fae1a99551dd33f97f47d8191f1e5d53",
+      "v2/codeteam2/team/team_write_launch_script.py": "b2497f0b9d3dcb4394b3fd1f5e1622cf0a6546c19669e3feccd66a12cc784db2",
       "v2/codeteam2/team/team_write_state.py": "4e18566cf38f8c5ec3c8dc97188b2a1ab41a540f1dd5da6709ef3c5ea95183d8",
       "v2/codeteam2/team_idle.py": "658e11a58b3db64a3bf8824c6dc7cce124166f1d49162b04f6ab725e11a6433f",
       "v2/codeteam2/transport/__init__.py": "be3cbb645ffd40ac00f0d0c6d2ebad1a8b85ec57dc1e837a1baaa4ec8a01a544",
@@ -2637,7 +2637,7 @@
       "zone/zone_tool/ccjin_run_printed.py": "957d42e52a01e72ada6c828b9fea091b530a807b66e4c68b6cdd484279c69a92",
       "zone/zone_tool/ccjin_selector.py": "98735c76d2cc4e7b34b2ef491e4d2f3455a29e8a221c40372d644d25e8c821fc",
       "zone/zone_tool/ccjin_stop.py": "c7fec559a933f7379762f1fd37507ed0dfd75904f890b249692785ed8c7b31fd",
-      "zone/zone_tool/ccjin_widen_call.py": "4771fa278c352680db9e1e6d2fa9d3f0d91383a996bf67a3c94bdece52337d41",
+      "zone/zone_tool/ccjin_widen_call.py": "7eb39115239f4f9670396662c39f9faeaac46ee1ed2105847a162068c748bec0",
       "zone/zone_tool/ccjin_zone_run.py": "05a2f4464747dedf0f55bfda2832ba644846086ba9706bb3632d41c48130ff03",
       "zone/zone_tool/check_could_not_run.py": "c5c5e37ba3266c3d72e666728db8a47e0db519fd9c600acd46b52c4309b6df06",
       "zone/zone_tool/checker_identity.py": "d4b691e0c6c957d6dac40b56216beea2d4f330b19071d4c288745fa3df5fc6c9",
@@ -2769,7 +2769,7 @@
       "zone/zone_tool/tests/unit/test_ccjin_all_proven_status_bound.py": "b33c5a04967a8b2ea388433b52b651c65ff23cb70962889c796e7465e89cfca7",
       "zone/zone_tool/tests/unit/test_ccjin_json.py": "9048dc1d9946a31cd143358fa558ce7a0bf2ebe19b50f142738184e722bcaa86",
       "zone/zone_tool/tests/unit/test_ccjin_run_log.py": "dea51782968cf1eb545fb32aa42b07a104de01be959f428b9d0573498e083d46",
-      "zone/zone_tool/tests/unit/test_ccjin_widen_call.py": "7ddf33887125ccdc34648c701710c3feb3702d20bbe2b49359b92ca5527eb946",
+      "zone/zone_tool/tests/unit/test_ccjin_widen_call.py": "ea37789dc063c7a83f17ec1a600426afa2c57f17b787fda08d35536600e1f0d2",
       "zone/zone_tool/tests/unit/test_cmd_commit_record.py": "1a23b295179b932c9c8d770ec9df419819e65a2f74870e0d11877f249a4891b6",
       "zone/zone_tool/tests/unit/test_cmd_test_status.py": "7aa4d94819f58c3aaa2baa96a70f1e7eadc83a4e2f1f6f660750f68cdcec1484",
       "zone/zone_tool/tests/unit/test_drop_tree_class.py": "41308cd048595f8754efd72cfe6479ddf4099c764b42b76d81f9420d081523da",
@@ -2831,10 +2831,10 @@
     "cpu": "measured",
     "wall": "measured"
   },
-  "id": "dbbc2c5e0d22879e",
+  "id": "3b74bea8b8964b31",
   "log": {
     "chars": 51019,
-    "hash": "dc709cbbdbf1d1a98f741a43f55486474cc28bf79aa57b0befcd10d09cfffba5"
+    "hash": "9e9ae74c10c632e3c23cc8c6048643ae6b18583e7d8523b5bb2291e47966d38a"
   },
   "machine": "33874ca7ef37",
   "outcome": {
@@ -2844,7 +2844,7 @@
   },
   "platform": "macos-arm64",
   "selection": "all",
-  "signature": "2da6c71a8fd356cbf7f53e750834e5c5c6697aace85481d2ff562ced90281fea",
+  "signature": "363fe1f0d89ab285c1e9c5540858981ceaaac7ff63ab5232900064311ee4b5e9",
   "tests": {
     "earlier_list": "e3b0c44298fc1c14",
     "failures": [],
@@ -2854,10 +2854,10 @@
   },
   "time": {
     "build_seconds": null,
-    "cpu_seconds": 10.24,
+    "cpu_seconds": 8.0,
     "load": null,
-    "started_ms": 1796752465531,
-    "wall_seconds": 66.87313475
+    "started_ms": 1796758286280,
+    "wall_seconds": 57.204825375
   },
   "tools": {}
 }
