@@ -1,5 +1,5 @@
 {
-  "build": "src+f4ec2f73b9d2",
+  "build": "src+070cf9473823",
   "check": {
     "definition": {
       "also": [],
@@ -8,17 +8,17 @@
         "bin",
         "share",
         "tests/runtime/*.*",
-        "tests/runtime/tests/integration"
+        "tests/runtime/tests/unit"
       ],
       "env": {
-        "CODETEAM_TEST_GROUP": "integration"
+        "CODETEAM_TEST_GROUP": "unit"
       },
       "file": "jin.toml",
       "fresh": null,
-      "id": "tests-runtime-tests-integration",
+      "id": "tests-runtime-tests-unit",
       "ignore": [],
       "kind": "command",
-      "level": "zone",
+      "level": "unit",
       "limit_secs": null,
       "numbers": [],
       "outside": [],
@@ -30,22 +30,22 @@
         "-c",
         "rc=0; /opt/homebrew/bin/python3 -m pytest -q -p no:cacheprovider --rootdir=. \"$@\" || rc=1; for f in \"$1\"/*.py \"$1\"/*.sh; do [ -f \"$f\" ] || continue; case \"${f##*/}\" in test_*.py|*_test.py|conftest.py|__init__.py|run.sh) continue ;; *.sh) bash \"$f\" ;; *) /opt/homebrew/bin/python3 \"$f\" ;; esac || { echo \"FAIL $f\"; rc=1; }; done; exit $rc",
         "bash",
-        "tests/runtime/tests/integration"
+        "tests/runtime/tests/unit"
       ],
       "runner": null,
       "starts": null,
       "tools": []
     },
-    "definition_hash": "530968e02445735a47746c72e15b0d3897a182e617bf06afaaa6999f60055364",
-    "id": "tests-runtime-tests-integration",
+    "definition_hash": "250ae4a39baa6620aa4491bc2cbd8f80f93da347adad703439ad30eb744027be",
+    "id": "tests-runtime-tests-unit",
     "kind": "command",
-    "level": "zone"
+    "level": "unit"
   },
   "code": {
-    "after": "943a3511dc023438c5c728ba12ad1ec8a13ed997f27188bf342889e5c2b4b56b",
-    "before": "943a3511dc023438c5c728ba12ad1ec8a13ed997f27188bf342889e5c2b4b56b",
+    "after": "94b1dd8d342983c57db943380e7543f51bb406e0e69bcfae2adbfb717652430d",
+    "before": "94b1dd8d342983c57db943380e7543f51bb406e0e69bcfae2adbfb717652430d",
     "clean": false,
-    "commit": "1dc856e63d16369949cff4c8d341b66298a74f0f",
+    "commit": "bcd7543a557a386db301be746b4b673753e35886",
     "cover": "declared",
     "files": {
       "bin/buildq/__init__.py": "485a1d749d50e010c9bcf9417b2da9eb4f8d58124ce0cb73618b1c35c6dcb9be",
@@ -774,7 +774,7 @@
       "bin/land_v55/drop_squash_review.py": "437b6fe97ffacbac563230ab11ac7fe649d32f81e859ecbaedd2ec8102afc23f",
       "bin/land_v55/drop_taken_receipts.py": "06e93e2fcf05929914ff95607cb07dd47ddfacca1b2f4aeea9115f1d1b2f33ae",
       "bin/land_v55/end_set.py": "5f449b900d6c384c30da47339f65b5ee8044b3f2d6d5ce84c8a2b2726ca4e172",
-      "bin/land_v55/ensure_jj_repo.py": "8a8e0bbac7d0c8b1e7efa1e563513e211c3d5479524014d46522b8cf94c23f5e",
+      "bin/land_v55/ensure_jj_repo.py": "db0d8cdff22b7ac06ea1b8a2ea324dffa6b4987c027ed89dac18f56ce517dc13",
       "bin/land_v55/ensure_zone_folder.py": "7d2beb1b6d61b319a5bd9f98bb636e67105b4cd84228d7693a478c3b836aac78",
       "bin/land_v55/existing_zone_folder.py": "30ffbc13dfaf831be3c75ef709204af3535962553d3ee342a63a7952dc8b7578",
       "bin/land_v55/fail_batch.py": "86cfd443139f7dbdbd8c4351e8c9aaf45de3259ae8434647ed4f0cc41bb8650a",
@@ -1143,7 +1143,7 @@
       "bin/land_v55/session/roles/coord_name.py": "497eb49bb23fbf132f174af0bd6fb79fba177ff84a04c21893d58474e590578a",
       "bin/land_v55/session/roles/deciders.py": "d6ab2aa83c8775ed8413d21765204d756160940603c800df5b4c1d2c9e02c78e",
       "bin/land_v55/session/roles/folders_section.py": "f887221df091532996bcedf01d3e2ac3a8b5323d9603269366356ad5b5d8fcc4",
-      "bin/land_v55/session/roles/history_words.py": "62a64784a9fb646a0148022f434285e5269d3709d5cc063d73cd25a5b854efc3",
+      "bin/land_v55/session/roles/history_words.py": "1174a93dd3151c000f6bcbde7894f80d6c757721c9ecfb6539f415c11ee9baf9",
       "bin/land_v55/session/roles/lab_lands.py": "671e5eb74aa00c5f147ac8fbfff475067ad0ccc598e473df235f99c0a309e807",
       "bin/land_v55/session/roles/land_orc_bullets.py": "5fe71957892dc7bc8dc5fea9ddfe347b39e5f06133a99868dd04aa6da61b3cd1",
       "bin/land_v55/session/roles/land_role_values.py": "dbd50c5c7b0576adfebf6ed23eb5e833de7c552a0cac7b147a5bead2fa3aff1c",
@@ -2026,18 +2026,14 @@
       "tests/runtime/test_watch_agent_default_max.py": "4bb1fef934c62bf40cea386242cccb5c03d5c5ba43be38ea29b269b41baf017e",
       "tests/runtime/test_watch_agent_states.py": "b1e5d995f3a9646704f4470516401f9316718ec795caa714ad9b9c1878385e91",
       "tests/runtime/test_zone_guard_own_name.py": "aeb29b375cfeb8cd30ad85ed0aeb7a1f22d50d40992a32512ac41af127266274",
-      "tests/runtime/tests/integration/conftest.py": "9b912940060210007ed5bf26cfacb0cba881a900c91af236a9307f59017b8707",
-      "tests/runtime/tests/integration/question-tool.py": "5306c707440d9d20f6ce2edd5538b57ca3dd936bd2a3871703d49f796d19ee91",
-      "tests/runtime/tests/integration/test_pinned_git.py": "bc06067c32c03d0a77aa9256d1a481e8af8c4ad378666d6df3bc25b71e415cc2",
-      "tests/runtime/tests/integration/test_preflight_lookup_pool.py": "90886f70652364a117d57c57756597ab3cfb99b37b1434fb827da1b8bbe37df5",
-      "tests/runtime/tests/integration/test_tool_versions.py": "7345a678421d9a167ba5fe2c2551c6fd76cd1983017607b4004e550706d6e3e8",
-      "tests/runtime/tests/integration/test_type_all_exit_dialog.py": "4aa5e364e6adf76dd5f04ce7b9703aed2ed68acf24cc0b5d2cf7b8a2f1f77d82"
+      "tests/runtime/tests/unit/own.py": "75f2eb54035fb43917418795420bc85fa6e222bf6c8ec9d97a99e1f8b6438757",
+      "tests/runtime/tests/unit/test_rt_alive.py": "efb84ce521e8c08310f2d0c96f7a3c37c805a053b9d8ee511192a86a8ce690e2"
     },
     "paths": [
       "bin",
       "share",
       "tests/runtime/*.*",
-      "tests/runtime/tests/integration"
+      "tests/runtime/tests/unit"
     ],
     "sealed": false
   },
@@ -2046,10 +2042,10 @@
     "cpu": "measured",
     "wall": "measured"
   },
-  "id": "fa74bf9e4281c247",
+  "id": "a99a7c97efdede65",
   "log": {
-    "chars": 1152,
-    "hash": "bf664c0c1c41a7eed9d987c48203a2c0c3581441491396ddf25349da8ba68857"
+    "chars": 2561,
+    "hash": "70633dc3a0389b2189b20fc95c73778e529fecbd0ac7f346d708834e69293cd8"
   },
   "machine": "33874ca7ef37",
   "outcome": {
@@ -2059,7 +2055,7 @@
   },
   "platform": "macos-arm64",
   "selection": "all",
-  "signature": "1ade3ee49a37bce529ba90f232fa5ffe0daa0880e23ea46feb9d8415b41b1a28",
+  "signature": "5a9f11b8e2a99b3d7ab48271aae1e1c4d685150ec07faac7bab73de770bcb271",
   "tests": {
     "earlier_list": "e3b0c44298fc1c14",
     "failed": 0,
@@ -2071,10 +2067,10 @@
   },
   "time": {
     "build_seconds": null,
-    "cpu_seconds": 10.09,
+    "cpu_seconds": 0.0,
     "load": null,
-    "started_ms": 1796725677994,
-    "wall_seconds": 36.462306375
+    "started_ms": 1796740883241,
+    "wall_seconds": 1.460059042
   },
   "tools": {}
 }

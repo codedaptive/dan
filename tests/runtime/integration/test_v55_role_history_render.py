@@ -14,6 +14,10 @@ def test_zone_role_history(v55_history_role, role_team, history):
                       "ccwuji undo", "gap 6", " fold cli", "--wo <wo>", "<start>..@", "jj squash --from"):
             assert token not in text
     else:
+        assert "`/fixture/tools/bin/codeteam-land /fixture/team.toml absorb <wo>`" in text
+        assert "jj absorb --into" not in text
+        assert "<start>..@" not in text
+        assert "Never `jj absorb`," in text
         golden = Path(__file__).parent / "golden/role_history_jj_zone.md"
         assert text.replace(str(role_team.home), "/fixture/home") == golden.read_text()
     assert "{{" not in text
