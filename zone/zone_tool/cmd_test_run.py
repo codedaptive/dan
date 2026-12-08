@@ -94,8 +94,11 @@ def cmd_test(args):
                (ran_no_test) is FAIL with exit 1 and that reason; any other nonzero run is FAIL with its own exit. A run that exits
                0 is FAIL with exit 1 when its group is integration
                or validation, its --scope DIR's Package.swift (the worktree's own when no package lies between) declares a test target of that group and its whole
-               output counts no test (group_ran_none); in any group, FAIL with exit 1 when its whole output
-               shows no test ran and its cargo test-result lines filtered out more than 0 tests
+               output counts no test (group_ran_none); FAIL with exit 1 when its whole output shows no test ran
+               and, in a unit run, its cargo test-result lines filtered out more than 0 tests, or, in an integration
+               or validation run whose output holds a cargo test-result line, its --scope DIR's package (the worktree
+               when none, or with no --scope) holds .rs files that are test files by path (is_test_file, with the
+               team's test_globs) under a folder of that group (cargo_group_tests), whatever the filtered count
                (cargo_filtered_none), unless CODETEAM_RIT_SELECTOR is set to a non-blank value; else NO TESTS when its whole output says no test
                ran (lane_ran_no_tests), else PASS. A --scope DIR that placeholder_only accepts is NO TESTS
                without running the command: `test-one: DIR: no tests` goes to stdout and the log. NO TESTS
@@ -239,7 +242,7 @@ def cmd_test(args):
             print(f"zone-test: FAIL: {ran_none}", flush=True)
             return 1, "FAIL", ran_none
         # Exit 1, not 0, for the same reason.
-        if filtered := cargo_filtered_none(lines, os.environ):
+        if filtered := cargo_filtered_none(lines, os.environ, root, scope_arg):
             print(f"zone-test: FAIL: {filtered}", flush=True)
             return 1, "FAIL", filtered
         return rc, "NO TESTS" if lane_ran_no_tests(lines) else "PASS", None

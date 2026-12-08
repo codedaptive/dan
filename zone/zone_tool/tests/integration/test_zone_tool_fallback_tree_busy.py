@@ -23,12 +23,12 @@ from codeteam_ran import JOB_RAN
     pytest.param(False, None, False, 4, 4, False, True, None, "5", "0.75", True, id="joined-restart-uneven-tick"),
     pytest.param(False, None, True, 0, 0, False, True, None, None, "0.2", False, id="zero-wait-unlimited"),
     pytest.param(False, None, True, 30, 0, False, False, None, None, "0.2", False, id="busy-ends"),
-    pytest.param(False, "dead", False, 3, 0, False, False, None, None, "0.2", False, id="dead-pid"),
-    pytest.param(False, 0, False, 3, 0, False, False, None, None, "0.2", False, id="zero-pid"),
-    pytest.param(False, -1, False, 3, 0, False, False, None, None, "0.2", False, id="negative-pid"),
-    pytest.param(False, "123", False, 3, 0, False, False, None, None, "0.2", False, id="non-int-pid"),
-    pytest.param(False, None, False, None, 0, False, False, None, None, "0.2", False, id="no-wait"),
-    pytest.param(False, None, False, 3, 0, True, False, None, None, "0.2", False, id="nested"),
+    pytest.param(False, "dead", False, 3, 0, False, True, None, None, "0.2", False, id="dead-pid"),
+    pytest.param(False, 0, False, 3, 0, False, True, None, None, "0.2", False, id="zero-pid"),
+    pytest.param(False, -1, False, 3, 0, False, True, None, None, "0.2", False, id="negative-pid"),
+    pytest.param(False, "123", False, 3, 0, False, True, None, None, "0.2", False, id="non-int-pid"),
+    pytest.param(False, None, False, None, 0, False, True, None, None, "0.2", False, id="no-wait"),
+    pytest.param(False, None, False, 3, 0, True, True, None, None, "0.2", False, id="nested"),
 ])
 def test_submit_fallback_waits_for_tree(cli_repo, root, tmp_path, fake_clock_cli, fresh, pid, ends, wait, exit_code,
                                         nested, fake_clock, beat_at, start_wait, tick, joined):
@@ -118,7 +118,10 @@ def test_submit_fallback_waits_for_tree(cli_repo, root, tmp_path, fake_clock_cli
             assert len(submitted) == 1
             assert submitted[0]["state"] == "queued"
             assert f"WAITING: zone-tool job wait {submitted[0]['ticket']}" in stdout.splitlines()
-    if fake_clock:
+    # The fake clock's elapsed time is the tree wait only on a row that waits for the busy tree; a row whose busy job
+    # has a pid that is not live, a nested run and a run without --wait wait only for the runner's start, so their
+    # elapsed time proves nothing here.
+    if fake_clock and pid is None and not nested and wait is not None:
         if wait == 0:
             assert float(elapsed.read_text()) > 100
         else:

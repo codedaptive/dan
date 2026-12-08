@@ -24,7 +24,7 @@ def ccjin_zone_test(root: Path, key: str, scope: str | None, cmd: list[str]) -> 
     names the ids the manifest's jin_checks lists for the level, in full; another folder zone its own checks
     (ccjin_selector). No lock and no record: ccjin's receipts are the record. A run whose call ran a check counts one
     whole run of key (count_ccjin_run). A ccjin run in a request folder that names check ids is first widened to the
-    files those checks cover (and to a path ccjin answers "not checked out" for), and narrowed back after
+    files those checks cover (and to the paths ccjin answers "not checked out" for), and narrowed back after
     (ccjin_widen_call)."""
     target = scope or _zone_dir()
     call = ccjin_widen_call(ccjin_run_log, root)

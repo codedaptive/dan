@@ -121,7 +121,7 @@ def cmd_test_one(args):
     (is_zone_target) runs `<ZONE_PYTHON or python3> <this tree's bin/zone-tool> test-one <DIR>` as one command check
     (ccjin_command_run), and a missing DIR is the folder form, `--level <level> <DIR>`.
     A ccjin run in a request folder that names check ids is first widened to the files those
-    checks cover (and to a path ccjin answers "not checked out" for), and narrowed back after (ccjin_widen_call)."""
+    checks cover (and to the paths ccjin answers "not checked out" for), and narrowed back after (ccjin_widen_call)."""
     if len(args) != 1 or not args[0]:
         sys.exit("usage: zone-tool test-one <DIR>")
     target = args[0]

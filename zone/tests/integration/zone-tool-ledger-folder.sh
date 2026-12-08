@@ -1,7 +1,8 @@
 #!/bin/bash
 # zone-tool ledger outside a checkout, inside a scratch checkout and its linked worktree. Git's ceiling isolates the
-# scratch folder; each run captures stdout and stderr separately and first checks where it is (a non-git folder, or
-# a git top inside the scratch tree), so the real worktree and the live checkout are never zone-tool's cwd.
+# scratch folder; each run captures stdout and stderr separately, and the first run in each folder checks where it is
+# (a non-git folder, or a git top inside the scratch tree), so the real worktree and the live checkout are never
+# zone-tool's cwd.
 # 1. Add writes the queued row in the non-git folder without errors.
 # 2. Stage, add, first and ledger with no arguments show the requested order and worktree.
 # 3. Close removes the row and records its worktree and timestamp.
@@ -44,11 +45,15 @@ git init -q "$repo" &&
 EXCL="$(git -C "$W" rev-parse --path-format=absolute --git-common-dir)/info/exclude"
 case "$EXCL" in "$tmp"/*) mkdir -p "$(dirname "$EXCL")" ;; *) echo "setup failed: $EXCL is outside the scratch tree"; exit 2;; esac
 
-out=""
+out=""; checked=""   # checked: the folders whose git top zt has already checked, each as |dir|
 zt() {  # $1 dir, rest: zone-tool arguments; a non-zero exit or any stderr is a finding
   local dir=$1 top; shift
-  if top="$(git -C "$dir" rev-parse --show-toplevel 2>/dev/null)"; then
-    case "$top" in "$tmp"/*) ;; *) echo "refusing zone-tool: $dir has top [$top], outside $tmp"; exit 3;; esac
+  # No case makes or removes a git checkout, so a folder's top is the same on every call: one git spawn per folder.
+  if [[ $checked != *"|$dir|"* ]]; then
+    if top="$(git -C "$dir" rev-parse --show-toplevel 2>/dev/null)"; then
+      case "$top" in "$tmp"/*) ;; *) echo "refusing zone-tool: $dir has top [$top], outside $tmp"; exit 3;; esac
+    fi
+    checked="$checked|$dir|"
   fi
   (cd "$dir" && /opt/homebrew/bin/python3 "$here/bin/zone-tool" "$@") > "$tmp/stdout" 2> "$tmp/stderr"
   local rc=$?

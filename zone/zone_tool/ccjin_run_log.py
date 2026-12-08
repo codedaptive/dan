@@ -12,7 +12,7 @@ from zone_tool.ledger_root import ledger_root
 # SPEC-tatertot-stage5's after count reads these from ccjin's answer (INTERFACE "Counting runs"), nested under saved.
 _SAVED = ("runs_made", "runs_answered")
 # A failed run's answer keys that say why, copied as ccjin gave them.
-_DETAILS = ("error", "path", "reason")
+_DETAILS = ("error", "path", "paths", "reason")
 
 
 def ccjin_run_log(root: Path, words: list[str], call=None) -> dict:
@@ -21,8 +21,8 @@ def ccjin_run_log(root: Path, words: list[str], call=None) -> dict:
     ledger_root()/ledger/reports/ccjin-runs.jsonl.
 
     The row: time, zone, words, exit, and saved's runs_made and runs_answered where the answer has them. When the
-    exit is not 0 it also has the answer's "error", "path" and "reason", each where the answer has it, and, when
-    ccjin wrote to its stderr (call None only), "stderr", those last lines in order. Without
+    exit is not 0 it also has the answer's "error", "path", "paths" and "reason", each where the answer has it,
+    and, when ccjin wrote to its stderr (call None only), "stderr", those last lines in order. Without
     CODETEAM_LEDGER_ROOT, or when the write fails, one line on stderr and no row; nothing on stdout."""
     tail: list[str] = []
     answer = ccjin_json(root, words, stderr_tail=tail) if call is None else call(root, words)
