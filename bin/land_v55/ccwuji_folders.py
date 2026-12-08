@@ -5,7 +5,8 @@ host: object  # bin/codeteam-land's namespace, set by land_v55.bind before this 
 
 def ccwuji_folders(team: Team, cfg: Path) -> None:
     """Replace the team's jj folders with ccwuji ones (SPEC v5.5 §11 step 4, folders): each zone's zwt/<zone> and the
-    integration folder that has a `.jj` at its top is removed, then each removed zone folder is made again by
+    integration folder that has a `.jj` at its top is removed, and git's worktree registrations are then pruned (best
+    effort: a failed prune does not stop the setup); then each removed zone folder is made again by
     ensure_zone_folder (ccwuji folder zone, root_links, prepare, seed) and a removed integration folder as a git
     worktree on the integration branch. Request folders are not in the set: the drain (§11 step 2) leaves none open
     before the move. A folder with no `.jj` (a ccwuji folder, or none) is left alone, and a zone never cut is made on
@@ -26,6 +27,9 @@ def ccwuji_folders(team: Team, cfg: Path) -> None:
                 raise jj.JjError(f"ccwuji_folders: {folder} has unsaved edits")
         for folder in folders:
             jj.drop_jj_folder(team.repo, folder, config=cfg)
+        # A removed jj folder that was also a git worktree stays registered in git, and `ccwuji folder zone` then
+        # fails on that path; prune drops the registrations whose folders are gone. Best effort: its code is ignored.
+        host.git(team.repo, "worktree", "prune", check=False)
     for zone in zones:
         host.ensure_zone_folder(team, zone, cfg)
     if integration in folders:
