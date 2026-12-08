@@ -1,11 +1,12 @@
 """widen_once: widen a request folder before zone-tool's check or job submit reads its tree.
 
 A folder with no .jj folder goes to jj_widen_request, whose own rules decide (it widens a git folder under
-`[land] history = "mr"`, with no widen_needed test). A jj request folder is widened only when codeteam_jj.widen_needed
-says so: no widen record yet, its own files changed since the last widen, or either cannot be read; a jj folder
-whose record matches its own files is left as it is, and so is a jj folder that is not a request folder (no land
-record). zone-tool's skip rules are applied first, here, because widen_needed reads no job or landing environment
-and runs jj for the own files."""
+`[land] history = "ccwuji"`, with no widen_needed test). A jj request folder is widened only when
+codeteam_jj.widen_needed says so: no widen record, or one that cannot be read; its own files, the manifest or the
+working-copy commit changed since the last widen; or its own files or commit id cannot be read. A jj folder whose
+record matches its own files, the manifest and the working-copy commit is left as it is, and so is a jj folder that
+is not a request folder (no land record). zone-tool's skip rules are applied first, here, because widen_needed reads
+no job or landing environment and runs jj for the own files."""
 from collections.abc import Mapping
 from pathlib import Path
 

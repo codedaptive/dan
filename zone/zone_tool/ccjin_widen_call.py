@@ -31,8 +31,8 @@ def ccjin_widen_call(call: Callable, folder, *, request=None, files=None, widen=
     that path widened the same way (files(folder, [path]), or [path] itself when that gives nothing), the added paths
     written to the state file, and runs again. The first such answer whose widen adds nothing is returned.
 
-    The defaults: request, a jj request folder (codeteam_jj.widen_state) under a history other than "mr", whose
-    folders keep what `mr need` adds; files, codeteam_jj.file_list at @; widen, codeteam_jj.widen_folder; narrow,
+    The defaults: request, a jj request folder (codeteam_jj.widen_state) under a history other than "ccwuji", whose
+    folders keep what `ccwuji need` adds; files, codeteam_jj.file_list at @; widen, codeteam_jj.widen_folder; narrow,
     jj sparse set --remove; lock, codeteam_jj._exclusive on <folder>/.jj/codeteam-ccjin-widen.lock. Each covers entry
     is expanded to files, never widened as a folder: a whole share/ or v2/ would bring other lanes' files in."""
     folder = Path(folder)
@@ -99,7 +99,7 @@ def _sigterm_interrupts():
 
 
 def _request(folder: Path) -> bool:
-    return codeteam_jj.history() != "mr" and codeteam_jj.widen_state(folder) is not None
+    return codeteam_jj.history() != "ccwuji" and codeteam_jj.widen_state(folder) is not None
 
 
 def _filesets(cover: str) -> list[str]:
