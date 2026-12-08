@@ -13,7 +13,8 @@ from zone_tool.wuji_request_dir import wuji_request_dir
 
 _STATE = "codeteam-ccjin-widen.json"   # not jj's persistent widen record (.jj/codeteam-widen.json), never touched
 _LOCK = "codeteam-ccjin-widen.lock"
-_GLOB = set("*?[")   # jj's glob characters, for _filesets
+_GLOB = set("*?")   # jin's only wildcards; [ ] { } are literal there, so _filesets escapes them for jj as [[] []] [{] [}]
+_ESCAPE = str.maketrans({"[": "[[]", "]": "[]]", "{": "[{]", "}": "[}]"})
 
 
 def ccjin_widen_call(call: Callable, folder, *, request=None, files=None, widen=None, narrow=None,
@@ -117,9 +118,12 @@ def _state_dir(folder: Path) -> Path:
 
 
 def _filesets(cover: str) -> list[str]:
+    """The jj filesets of one cover, read by jin's rule (SPEC-jin.md): a path, or a glob of its file and its folder.
+    jj 0.47.1 reads a bracketed character literally; a backslash escape is a parse error there."""
     path = cover.strip().rstrip("/")
     if _GLOB & set(path):
-        return [f'root-glob:"{path}"', f'root-glob:"{path}/**"']
+        glob = path.translate(_ESCAPE)
+        return [f'root-glob:"{glob}"', f'root-glob:"{glob}/**"']
     return [f'root:"{path}"']
 
 
