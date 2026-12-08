@@ -79,10 +79,15 @@ def no_session_manifest(monkeypatch):
 
 
 def _commit_tree(base, files):
-    """base/wo/team holding files, committed with base as git's home; returns base."""
+    """base/wo/team holding files, committed with base as git's home; git's auto maintenance and gc are off, so no
+    lock appears while a test copies it. Returns base."""
     repo = write_tree(base / "wo" / "team", files)
     env = scratch_env(base)
-    for args in (("init", "-q"), ("add", "."), ("commit", "-qm", "initial")):
+    for args in (("init", "-q"),
+                 *(("config", "--local", key, value) for key, value in (
+                     ("maintenance.auto", "false"), ("maintenance.autoDetach", "false"),
+                     ("gc.auto", "0"), ("gc.autoDetach", "false"))),
+                 ("add", "."), ("commit", "-qm", "initial")):
         run(["git", *args], repo, env, check=True)
     return base
 
@@ -147,7 +152,8 @@ def jin_team(tmp_path, jin_team_template):
     binary = shutil.which("ccjin") or str(Path.home() / ".local/bin/ccjin")
     if not os.access(binary, os.X_OK):
         pytest.skip("ccjin is not installed")
-    shutil.copytree(jin_team_template, tmp_path, symlinks=True, dirs_exist_ok=True)
+    shutil.copytree(jin_team_template, tmp_path, symlinks=True, dirs_exist_ok=True,
+                    ignore=shutil.ignore_patterns("*.lock"))
     repo = tmp_path / "wo" / "team"
     env = scratch_env(tmp_path)
     env.update(ZONE_CCJIN=binary, CODETEAM_TEST_GROUP="unit", CODETEAM_ZONE="pkg",
@@ -168,7 +174,8 @@ def jin_team(tmp_path, jin_team_template):
 
 @pytest.fixture
 def fake_jin_team(tmp_path, request, fake_team_template):
-    repo = shutil.copytree(fake_team_template / "wo", tmp_path / "wo", symlinks=True) / "team"
+    repo = shutil.copytree(fake_team_template / "wo", tmp_path / "wo", symlinks=True,
+                           ignore=shutil.ignore_patterns("*.lock")) / "team"
     manifest = tmp_path / "team.toml"
     manifest.write_text('[land]\nroot_files = ["jin.toml"]\n')
     binary = tmp_path / "fake-ccjin"
@@ -207,7 +214,8 @@ print(json.dumps(answer))
 @pytest.fixture
 def fake_owns_team(tmp_path, fake_team_template):
     def make(checks, group="unit", folder=False, proven=False, landing=False):
-        repo = shutil.copytree(fake_team_template / "wo", tmp_path / "wo", symlinks=True) / "team"
+        repo = shutil.copytree(fake_team_template / "wo", tmp_path / "wo", symlinks=True,
+                               ignore=shutil.ignore_patterns("*.lock")) / "team"
         manifest = tmp_path / "team.toml"
         manifest.write_text('[land]\nroot_files = ["jin.toml"]\n[[lanes]]\n'
                             'name = "zonetool"\npath = "."\nowns = ["zone", "bin"]\n'

@@ -1,0 +1,19 @@
+"""wuji_request_dir: share/claude-hooks/zone_guard/wuji_folder.py's read of a request folder, minus its lane check."""
+import json
+from pathlib import Path
+
+_GITDIR = "gitdir: "
+
+
+def wuji_request_dir(folder: Path) -> Path | None:
+    """The git dir folder's .git file names when its wuji-folder.json is of kind "request", else None: files only."""
+    try:
+        line = (folder / ".git").read_text().partition("\n")[0].rstrip("\r")
+        if not line.startswith(_GITDIR):
+            return None
+        # git resolves a relative gitdir against the folder holding the .git file.
+        git_dir = (folder / line[len(_GITDIR):]).resolve()
+        record = json.loads((git_dir / "wuji-folder.json").read_text())
+    except (OSError, ValueError):   # a .git folder reads as OSError; ValueError: bad JSON or not UTF-8
+        return None
+    return git_dir if isinstance(record, dict) and record.get("kind") == "request" else None

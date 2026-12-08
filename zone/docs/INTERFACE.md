@@ -311,7 +311,7 @@ in `<repo>/.git/` (`STATE_FOLDER`), not `.jj`.
 Under `[land] history = "ccwuji"` these functions start no jj:
 - `add_zone_folder`: `"zone/<z>"` runs `ccwuji folder zone <z> <folder>` in `repo`, after `ccwuji_require_version`; any other
   single revision runs `git worktree add <folder> <revision>` in `repo`. `name`, `paths` and `lock` are not used.
-- `add_zone_folder` and `add_request_folder` with a list of zones, and `join` with `source`, raise `JjError` naming the
+- `add_zone_folder` and `add_request_folder` with a list of zones raise `JjError` naming the
   function and saying "landing sets wait for Wuji G6/G7", before any process starts.
 - `widen_folder`: decided by the folder's checked-out branch (`git branch --show-current`), never by `.jj`.
   - On `zone/<z>`: `ccwuji folder refresh <folder>` (sets the zone paths of ccwuji's config and brings the folder to the zone's
@@ -403,6 +403,31 @@ Under `[land] history = "ccwuji"` these functions start no jj:
 - `widen_needed(folder: Path) -> bool` (`share/codeteam_jj_widen_needed.py`; reads no environment variable itself): False when
   `widen_state` is None; True when the record now is None, there is no readable widen record, or the record differs
   from the record now (own files, manifest or working-copy commit); else False.
+- Seams for history ccwuji (each defined in `share/codeteam_jj_<name>.py`, loaded by codeteam_jj like `fix_diff`; each runs one
+  ccwuji call with actor codeteam-land unless said otherwise, and, except `drop_jj_folder`, raises `JjError` before any process
+  starts under history jj; a ccwuji refusal raises `JjError` with ccwuji's answer on `answer`):
+  - `join(..., with_=())`: see `join` above; `with_` names the partners, one `--with` each.
+  - `refresh_with(zone_folder, partners=(), *, config, run=None) -> (merge, ((zone, tip), ...))`: `ccwuji folder refresh <zone_folder>`
+    with `--with <zone>` per partner, in order. Returns the merge commit the folder now sits on and each partner zone's tip in it,
+    as ccwuji answers them; with no partners the folder goes back to its zone alone and the result is `(None, ())`. It takes no
+    lock: the caller holds the zone's ZIT lock.
+  - `release_folder(request_folder, *, config, run=None) -> str`: `ccwuji folder release <request_folder>`. Returns `"released"`
+    when the folder was on its partners and now sits on its zone alone, `"not-on-partners"` when it was not on them.
+  - `widen_for_run(folder, paths, *, config, run=None) -> tuple`: `ccwuji folder widen <folder> <path>...`. Records no need (never
+    `ccwuji need`). Returns the sparse paths the checkout gained, in `sparse_list`'s order, `()` when none.
+  - `narrow_folder(folder, *, config, run=None) -> tuple`: `ccwuji folder narrow <folder>`. Takes no paths; sets the checkout back
+    to the paths the folder's record asks for (dropping what `widen_for_run` added) and returns the checkout after it, as ccwuji
+    answers it in `paths`.
+  - `fold_fix(repo, zone, request, *, message=None, config, run=None, lock=None) -> (Squash, zone_move | None)`:
+    `ccwuji squash <zone without "zone/"> --fix <request>` in `repo` (with `--message=<message>` when given), under
+    `zit_lock(repo, zone)`. The squash keeps its change ID and gets a new commit; `zone_move` is ccwuji's answer of how the zone
+    moved, or None. The S-2 record and the commit record are written from ccwuji's answer, and not written when ccwuji refuses.
+  - `save_paths(folder, paths, sentence, *, config, run=None) -> tuple`: `ccwuji save <sentence> --path <path>...` in `folder`, with
+    no `--actor`. `paths` are plain paths, never revsets. Returns `((path, change), ...)` from ccwuji's `saved` list, `()` when
+    ccwuji answers `unchanged`. A refusal's answer carries `refused_paths`.
+  - `drop_jj_folder(repo, folder, *, config, run=None) -> None`: runs under either history. Refuses, naming the folder and removing
+    nothing, when `folder` is `repo` itself, has no `.jj` directory at its top, or has an unsaved edit (`jj diff -r @` lists a
+    path). Else `jj workspace forget` in `folder` (jj itself, not the wrapper on PATH), then deletes `folder`.
 - `remove_folder(cwd, name, *, config, run=None) -> None`: raises `ValueError` for an empty `name`, runs
   `require_version` in `cwd`, then `workspace remove <name>` in `cwd`. This deletes the workspace's folder and
   its git worktree; a name jj does not know is jj's exit-0 no-op (jj 0.47.1 prints a warning). When that remove
@@ -472,7 +497,7 @@ Under `[land] history = "ccwuji"` these functions start no jj:
 - `JoinResult(status, conflicts)`, `Squash(change_id, commit_id, conflicted)`, `MergeCheck(clean, paths)`: frozen
   dataclasses. `JoinResult.status` is `"joined"`, `"moved"` or `"conflicted"`; `conflicts` maps each conflicted
   commit's ID to a tuple of its conflicted paths, in jj's log order.
-- `join(repo, request_folder, request, zone, *, config, run=None, lock=None, source=None) -> JoinResult`: G3. `request` is the
+- `join(repo, request_folder, request, zone, *, config, run=None, lock=None, source=None, with_=()) -> JoinResult`: G3. `request` is the
   request's last change as a change ID or a revision that follows a rebase, such as `@-` (never a commit ID). Runs
   `require_version` in `request_folder`, then under `zit_lock(repo, zone)`, every command in `request_folder`:
   without `source`, first `log --no-graph -r <zone>..<request> -T 'commit_id ++ "\n"'`: when that lists nothing the join returns
@@ -496,11 +521,12 @@ Under `[land] history = "ccwuji"` these functions start no jj:
   commit; a `resolve --list` line it cannot read as `<path>  <N>-sided conflict...` raises `JjError`. Without `source`, a second call
   after `"moved"` compares the zone again under the lock, which is how a zone that moved while the lead tested is
   caught. Raises `ValueError` for an empty `request` (`"a request revision is required"`) or `zone`, and `JjError`
-  for a missing `repo/.jj`, before any call. Under `[land] history = "ccwuji"` with `source` None, after the
+  for a missing `repo/.jj`, before any call. Under `[land] history = "ccwuji"`, after the
   `ValueError`s (`request` is only checked non-empty), with no `require_version`: under `zit_lock(repo, zone)`, `ccwuji join`
-  in `request_folder`, with no `--actor`. ccwuji's outcome `"rebased"` returns `"moved"`, any other ok outcome `"joined"`;
+  in `request_folder`, with no `--actor` and one `--with <name>` per name in `with_`, in order; `source` is not used, so the
+  call is the same with or without it. ccwuji's outcome `"rebased"` returns `"moved"`, any other ok outcome `"joined"`;
   ccwuji's conflicted answer returns `"conflicted"` with `{<commit>: (<files>...)}`; any other ccwuji refusal raises `JjError`.
-  With `source`, `JjError("join <zone> from <source>: landing sets wait for Wuji G6/G7")` before any process starts. Defined in share/codeteam_jj_join.py, loaded by codeteam_jj like
+  `"joined"` has already moved the zone, so a caller keeping SPEC v5.5 §17 step 3 has G1 passed in the `--with` request folder before it calls `join`; `"moved"` moves nothing on the zone. `with_` is ccwuji's alone: under jj a non-empty `with_` raises `JjError` before any process starts. Defined in share/codeteam_jj_join.py, loaded by codeteam_jj like
   `fix_diff`.
 - `squash(repo, zone_folder, origin, zone, message, *, config, run=None, lock=None) -> Squash`: Stage 4's squash
   with S-2 (team/settled.md). Runs `require_version` in `zone_folder`, then under `zit_lock(repo, zone)`, every
@@ -1359,7 +1385,7 @@ manifest has it. On a ccjin team, any lane's `jin_checks.unit` must be a non-emp
 rule. An entry carrying `jin_checks` with no `name` makes `sync_lanes`, and through it the render and
 `codeteam sync-lanes`, refuse before anything is written.
 
-In a jj request folder (not under `[land] history = "ccwuji"`, whose folders keep what `ccwuji need` adds), a `ccjin run <ids>` from `test` or `test-one` first adds the files the named checks cover that the folder lacks: the covers come from `ccjin checks --json`, are expanded to files at `@` and never widened as a folder, and the work runs under a lock in `.jj`, with the added paths in `.jj/codeteam-ccjin-widen.json`. After the run, also on failure, interrupt or SIGTERM, it removes exactly those paths. A `ccjin run` that answers `not checked out` with `paths` (paths beyond the named checks' covers, such as a top-level file of a `covers = "package"` check, which `ccjin checks --json` lists with no covers when no receipt answers) has the listed paths and folders widened the same way, together: their files at `@`, or the listed paths themselves when those give no file, are added and recorded in the same file, and the run is repeated; an older ccjin build sends one `path`, read as `[path]`. This repeats while a refusal adds a path; the first refusal that adds none is the answer. A narrow that fails prints one line and keeps the file, and the next run narrows the leftovers first. A `ccjin run -- <command>` (a file, a command check) adds nothing.
+In a jj request folder, a `ccjin run <ids>` from `test` or `test-one` first adds the files the named checks cover that the folder lacks: the covers come from `ccjin checks --json`, are expanded to files at `@` and never widened as a folder, and the work runs under a lock in `.jj`, with the added paths in `.jj/codeteam-ccjin-widen.json`. After the run, also on failure, interrupt or SIGTERM, it removes exactly those paths. Under history ccwuji the run widen applies to a request folder whose `.git` file names a git dir holding a `wuji-folder.json` of kind "request"; its lock and state file (codeteam-ccjin-widen.json, kept only to mark an interrupted run) live in that git dir, not `.jj`. Covers are matched in Python against file_list at @ (ccjin_cover_files), by jin's cover rule: `*` and `?` stop at `/`, a matched path takes in everything under it, `[` is literal. Under history ccwuji, a ccjin run's one-run widen calls codeteam_jj.widen_for_run (it records no need and returns only the paths gained, () when none) and narrows afterwards with codeteam_jj.narrow_folder(folder), which takes no paths and sets the checkout back to the request's own paths; widen_folder stays the lasting widen. A `ccjin run` that answers `not checked out` with `paths` (paths beyond the named checks' covers, such as a top-level file of a `covers = "package"` check, which `ccjin checks --json` lists with no covers when no receipt answers) has the listed paths and folders widened the same way, together: their files at `@`, or the listed paths themselves when those give no file, are added and recorded in the same file, and the run is repeated; an older ccjin build sends one `path`, read as `[path]`. This repeats while a refusal adds a path; the first refusal that adds none is the answer. A narrow that fails prints one line and keeps the file, and the next run narrows the leftovers first. A `ccjin run -- <command>` (a file, a command check) adds nothing.
 
 Each call prints `ccjin run <words>`, then one line per check. The exit is 0 only when every selected check is proven; 1 when any check failed, a mixed run included; 8 when the run selects no check at its level; 2 for every other end (no tests, a check neither proven nor failed, a ccjin error, a status with problems, an error in zone-tool itself). The runner settles 8 and 2 broken; land records 8 as skipped. `zone-tool test` with a non-blank `PYTEST_ARGS`, `SWIFT_TEST_ARGS` or `CARGO_TEST_ARGS`, or with a `--scope` that is an existing folder and no zone, runs the given command as one command check, `ccjin run -- env CODETEAM_CCJIN_INNER=1 PYTHONDONTWRITEBYTECODE=1 [NAME=value ...] <command>`, where each of `PYTEST_ARGS`, `SWIFT_TEST_ARGS` and `CARGO_TEST_ARGS` that is non-blank rides in the prefix as `NAME=value`, its value stripped, in that order, so a narrowed run's receipt is kept apart from the full run's; exit 0 is 0, 1 is 1, any other 2. `zone-tool test-one <DIR>` of an existing folder that is no zone runs the same way, with the command `<ZONE_PYTHON, else /opt/homebrew/bin/python3> <this tree's bin/zone-tool> test-one <DIR>`. A `test-one` with `CODETEAM_CCJIN_INNER=1` takes the planned run (the one the sections above describe, which honours `PYTEST_ARGS`) and does not start ccjin again.
 

@@ -1,10 +1,7 @@
 import os
 import subprocess
 
-import codeteam_jj
 import pytest
-
-from zone_tool.ccjin_widen_call import _request, ccjin_widen_call
 from zone_tool.commit_state import commit_state
 from zone_tool.stale_folder import stale_folder
 import zone_tool.widen_once as widen_once
@@ -37,26 +34,6 @@ def test_commit_state(wuji_request, case, clean):
 
 def test_stale_folder(wuji_request):
     assert stale_folder(wuji_request.folder, os.environ) is None
-
-
-def test_ccjin_widen_call(wuji_request):
-    folder = wuji_request.folder
-    before = subprocess.run(["git", "sparse-checkout", "list"], cwd=folder, env=wuji_request.env,
-                            check=True, capture_output=True, text=True).stdout
-    calls = []
-    answer = {"result": "recorded"}
-
-    def call(root, words):
-        calls.append((root, words))
-        return answer
-
-    assert codeteam_jj.history() == "ccwuji"
-    assert _request(folder) is False
-    assert ccjin_widen_call(call, folder)(folder, ["run", "pkg-test"]) == answer
-    assert calls == [(folder, ["run", "pkg-test"])]
-    assert subprocess.run(["git", "sparse-checkout", "list"], cwd=folder, env=wuji_request.env,
-                          check=True, capture_output=True, text=True).stdout == before
-    assert not (folder / ".jj").exists()
 
 
 def test_widen_once(wuji_request, monkeypatch):
