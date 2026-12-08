@@ -33,9 +33,8 @@ includeIf. or remote. key, or a key holding `$` or a backtick), or with a -C, --
 --work-tree or `-c core.worktree` value starting with `~`; each prints as its own text, not as "outside zone"),
 the compaction and note hooks and the subagent rule. A zoned or walled lane's jj diff, log,
 status, commit, absorb and resolve are refused in a folder that is not one of the lane's
-own; its jj absorb in one of its v5.5 request folders (wo/<lane>/<name> with a .jj) is
-refused unless it carries exactly `--into '<zone_boundary>..@'`, or for a set member
-`--into '(<zone_boundary>|<partner>...)..@'`, read from the folder's land/wo record (zone_guard_absorb.py, S-21); a jj bookmark command that can move its zone bookmark
+own; any jj absorb in one of its v5.5 request folders (wo/<lane>/<name> with a .jj) is
+refused with the seat's command to run instead, `codeteam-land <manifest> absorb <request>`; a jj bookmark command that can move its zone bookmark
 back or sideways, delete or rename it is refused (zone_bookmark_move.py); the rest of jj is not checked. A whole-repo lane with no walls
 gets the compaction and note hooks, and its writes (edits and shell writes) in its own
 worktrees to the paths the team manifest's orchestrator_owns names are refused (a generated file its request may carry aside, as in pretool below), as are
@@ -74,9 +73,9 @@ event (argv[1]):
             --config-file defines an alias that runs one (jj_config_aliases.py), and a command word the shell
             rewrites (check_command_word.py). For zoned and
             walled lanes, jj diff, log, status, commit, absorb and resolve are
-            refused in a folder that is not one of the lane's own, and jj absorb
-            in a v5.5 request folder without exactly `--into '<zone_boundary>..@'`
-            (for a set member `--into '(<zone_boundary>|<partner>...)..@'`) is refused (S-21); other jj commands are not checked.
+            refused in a folder that is not one of the lane's own, and any jj absorb
+            in a v5.5 request folder is refused: it runs as `codeteam-land <manifest> absorb <request>`; other jj
+            commands are not checked.
             On a ccwuji team a lane session's `ccwuji` command is refused with --actor on a verb
             that writes (save, absorb, resolve), and when its verb is neither an agent verb
             (status, save, resolve, absorb) nor a read verb (log, stats, help); for zoned and walled lanes an agent verb is also refused in a folder that is

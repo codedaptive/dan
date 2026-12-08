@@ -135,7 +135,7 @@ finally:
 
 
 def test_stop_ccwuji_snapshot_real(tmp_path):
-    candidate = os.environ.get("CCWUJI_CANDIDATE") or shutil.which("ccwuji")
+    candidate = shutil.which("ccwuji")
     if not candidate or not Path(candidate).is_file():
         pytest.skip("ccwuji is not on PATH")
     home, team, _, env, transcript = _environment(tmp_path)
