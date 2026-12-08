@@ -2,9 +2,21 @@ from __future__ import annotations
 
 host: object  # bin/codeteam's namespace, set by bind in this folder's __init__.py before this file runs
 
+# The v5.5 note's approval and findings text, by review_mode: Kong approves and either sends findings back or files
+# them forward, or (scripted, SPEC v5.5 §21) the landing tool approves and the checks after the publish file them.
+_APPROVAL_V55 = {
+    "send-back": "approved by Kong (G5) and landed by Nagatha; findings go back to the zone's coordinator.",
+    "fix-forward": ("approved by Kong (G5) and landed by Nagatha; Kong sends no findings back: after the publish each "
+                    "code finding goes to the zone's coordinator as a FIX-FORWARD request."),
+    "scripted": ("approved by the landing tool (G5) and landed by Nagatha; no finding goes back before it lands: "
+                 "after the publish the landing tool's checks and reviews file each finding as a FIX-FORWARD request "
+                 "to the zone's coordinator."),
+}
+
 
 def landing_note(t) -> str:
-    """The branch paragraph of a landing team's roles; empty for a team that does not land with codeteam-land."""
+    """The branch paragraph of a landing team's roles; empty for a team that does not land with codeteam-land. On
+    v5.5 it names who approves a squash and how findings travel, by review_mode (scripted: the landing tool)."""
     if not host.landing(t):
         return ""
     # SPEC v5.5 §2, §8-§10: orc is a zone, there is no promotion step, and base moves only at the publish (G8).
@@ -12,10 +24,7 @@ def landing_note(t) -> str:
         return ("\n\nOn a team that lands with codeteam-land (branch flow v5.5, `docs/design/SPEC-branch-flow-v5.5.md`): "
                 f"`{t.base}` holds proven code and moves only when the landing script publishes a squash (G8); "
                 f"`{t.integration}` is where one approved squash at a time is landed and tested (G6-G7). Each zone's "
-                "work goes up as one squash, approved by Kong (G5) and landed by Nagatha; "
-                + ("Kong sends no findings back: after the publish each code finding goes to the zone's coordinator "
-                   "as a FIX-FORWARD request." if host.review_mode(t) == "fix-forward" else
-                   "findings go back to the zone's coordinator.")
+                "work goes up as one squash, " + _APPROVAL_V55[host.review_mode(t)]
                 + " A publish is the last step; `validate-run` tests the tip of "
                 f"`{t.base}` and failures are fixed forward. Only the landing script moves `{t.base}` and "
                 f"`{t.integration}`; nobody commits on them.")
