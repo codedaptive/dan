@@ -34,3 +34,11 @@
   - **(b) Stating that the window exists.** That leaves a sent-back squash able to publish.
   - **Holding the landing lock in send-back and withdraw.** That makes them wait for a whole landing, which
     ADR 0062 removed.
+
+Later, on 12-08 (Coord-land #27611, from tao #27457, order rework-lands-approved): a squash reworked and approved
+again after G6 landed it was published at its old commit. G8's second read took out only a member sent back or
+withdrawn after it landed; a rework is neither, and its new approval named the new commit while the landed one still
+went up. §8 step 4 now names a member reworked after it landed beside those two: one not approved again at the commit
+that landed is not published, on either history. A rework is not refused once the squash is on integration, as a
+withdraw is, since §7 step 1 lets a squash that is out be reworked; the second read is where it is caught. This adds a
+check and drops none.
