@@ -35,8 +35,10 @@ def squash(repo, zone_folder, origin, zone, message, *, config, run=None, lock=N
     jj path also appends the originals' change and commit IDs to the zone's carried list (codeteam_jj_record_carried).
 
     Under history "ccwuji", `ccwuji squash` makes the squash from the zone's configured origin and leaves the zone where
-    it is; zone_folder and origin are not used, both records are written from ccwuji's answer, and ccwuji's refusal, or
-    its answer that the zone has nothing to squash, raises JjError with neither record written."""
+    it is; zone_folder and origin are used only when it refuses with a conflict only on receipt files, which is settled
+    on the zone as origin holds them and the squash made again (codeteam_jj_ccwuji_squash_settled). Both records are
+    written from ccwuji's answer, and ccwuji's refusal, or its answer that the zone has nothing to squash, raises
+    JjError with neither record written."""
     if not origin:
         raise ValueError("an origin revision is required")
     if not zone:
@@ -44,7 +46,7 @@ def squash(repo, zone_folder, origin, zone, message, *, config, run=None, lock=N
     if not message:
         raise ValueError("a squash message is required")
     if host.history() == "ccwuji":
-        return _ccwuji_squash(repo, zone, message, config, run, lock)
+        return _ccwuji_squash(repo, zone_folder, origin, zone, message, config, run, lock)
     host._jj_dir(repo)
     host.require_version(zone_folder, config=config, run=run)
     state = host._zone_file(repo, host.SQUASH_PREFIX, zone)
@@ -76,16 +78,17 @@ def squash(repo, zone_folder, origin, zone, message, *, config, run=None, lock=N
         return made
 
 
-def _ccwuji_squash(repo, zone, message, config, run, lock):
+def _ccwuji_squash(repo, zone_folder, origin, zone, message, config, run, lock):
     with host.zit_lock(repo, zone, lock=lock):
         # ccwuji names a zone without the "zone/" its branch carries. The message is one argv item, so a text starting
         # with "-" is never read as a flag.
-        answer = host.codeteam_ccwuji(["squash", zone.removeprefix("zone/"), f"--message={message}"], repo,
-                                  config=config, run=run)
+        answer = host._ccwuji_squash_settled(repo, zone_folder, origin,
+                                             ["squash", zone.removeprefix("zone/"), f"--message={message}"], config, run)
         if answer["outcome"] == "nothing-to-squash":
             # ccwuji squashes from the zone's configured origin, so the origin argument is not named here.
             raise host.JjError(f"zone {zone} has nothing to squash since its origin")
         host._zone_file(repo, host.SQUASH_PREFIX, zone).write_text(answer["change_id"] + "\n")
         host._record_commit(repo, zone, answer["change_id"], answer["commit"])
-    # A conflicted ccwuji join moves no ref, so a zone branch never holds a conflict and neither does its squash.
+    # A conflicted ccwuji squash is refused and moves no ref (one only on receipt files is settled first), so a zone
+    # branch never holds a conflict and neither does its squash.
     return host.Squash(answer["change_id"], answer["commit"], False)

@@ -35,11 +35,13 @@ def join(repo, request_folder, request, zone, *, config, run=None, lock=None, so
     move after G1 passes on the partner merge that follows (§17 step 3).
 
     Under history "ccwuji", `ccwuji join` runs in request_folder whether or not source is given (request is only
-    checked to be non-empty, source is not used), with `--with <name>` for each partner named in with_, in
-    order: "joined", "moved" when ccwuji rebased the request onto the zone, or
-    "conflicted" with the commit that did not apply and its files. "joined" has already moved the zone, so the caller
-    must have G1 passed in the `--with` request folder (the merge of the zone with its partners) before it calls join
-    (§17 step 3); "moved" moves nothing on the zone. When neither the zone nor a partner moved, ccwuji gives the zone only the request's own
+    checked to be non-empty, source is not used), with `--with <name>` for each partner named in with_, in order:
+    "joined", "moved" when ccwuji rebased the request onto the zone, or "conflicted" with the commit that did not
+    apply and its files, unless only ccjin receipt files conflicted: codeteam_jj.settle_receipts then takes the zone's
+    version of each and join answers "moved". zone is the zone's bookmark itself (zone/<name>). After a ccwuji
+    answer of ok, not the settled-receipts "moved", the zone folder is reset to its HEAD under the same lock
+    (_sync_zone_folder). "joined" has already moved the zone, so the caller must have G1 passed in the `--with`
+    request folder (the merge of the zone with its partners) before it calls join (§17 step 3); "moved" moves nothing on the zone. When neither the zone nor a partner moved, ccwuji gives the zone only the request's own
     commits; when one moved, ccwuji replays the request onto a new merge and answers rebased, join returns "moved",
     and the zone takes nothing. join does not judge whether a partner's move touches the member's reach: the caller
     (land) judges reach (SPEC v5.5 §17 step 3) and may call join again at once, and a second join right after a
@@ -113,7 +115,36 @@ def _ccwuji_join(repo, request_folder, zone, with_, config, run, lock):
         except host.JjError as error:
             if error.answer is None or error.answer.get("outcome") != "conflicted":
                 raise
-            return host.JoinResult("conflicted", {error.answer["commit"]: tuple(error.answer["files"])})
+            files = tuple(error.answer["files"])
+            if not (files and all(host._receipt(f) for f in files)
+                    and host.settle_receipts(repo, request_folder, zone, config=config, run=run)):
+                return host.JoinResult("conflicted", {error.answer["commit"]: files})
+            # Only ccjin receipts conflicted and each took the zone's version: the request was replayed onto the
+            # zone, so its tests run again, as after a rebase (creator hotfix 2026-12-08, Orc-Wuji #27386, jin #27379).
+            return host.JoinResult("moved", {})
+        _sync_zone_folder(repo, zone)
     # "rebased": the request now sits on zone commits its tests never saw, as jj's "moved" (§5.2); every other
     # outcome ccwuji answers ok leaves the request in the zone.
     return host.JoinResult("moved" if answer["outcome"] == "rebased" else "joined", {})
+
+
+def _sync_zone_folder(repo, zone):
+    """Bring the zone folder's index and files to its HEAD after a join moved zone, the zone's bookmark (zone/<name>):
+    ccwuji 0.9.1 moves the branch the zone folder has checked out without updating the folder, so it shows the join as
+    staged reverts that a zit would test and a save would commit (creator hotfix 2026-12-08, tessera #27452/#27482). A
+    zone folder holds no work of its own (agent verbs are refused there), so a hard reset to HEAD loses nothing;
+    untracked receipts stay. A failed listing or reset raises JjError; a branch no folder has checked out is a no-op."""
+    listing = host.subprocess.run(["git", "-C", str(repo), "worktree", "list", "--porcelain"], capture_output=True,
+                                  text=True)
+    if listing.returncode:
+        raise host.JjError(f"git worktree list exited {listing.returncode}: {listing.stderr.strip()}")
+    folder = None
+    for block in listing.stdout.split("\n\n"):
+        lines = dict(l.split(" ", 1) for l in block.splitlines() if " " in l)
+        if lines.get("branch") == f"refs/heads/{zone}":
+            folder = lines.get("worktree")
+    if not folder:
+        return
+    reset = host.subprocess.run(["git", "-C", folder, "reset", "-q", "--hard", "HEAD"], capture_output=True, text=True)
+    if reset.returncode:
+        raise host.JjError(f"git reset exited {reset.returncode}: {reset.stderr.strip()}")

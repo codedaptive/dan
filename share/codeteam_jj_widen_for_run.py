@@ -5,7 +5,7 @@ host: object  # a live view of share/codeteam_jj.py's namespace, set before this
 
 def widen_for_run(folder, paths, *, config, run=None) -> tuple:
     """Run `ccwuji folder widen <folder> <path>...` (actor codeteam-land) and return the sparse paths the folder's
-    checkout gained by it, in sparse_list's order; () when it gained none.
+    checkout gained by it, in sparse_list's order; () when it gained none or already held ".", the whole tree.
 
     The widening is for a run, not a need: it records nothing on the request (never `ccwuji need`), and narrow_folder
     takes it back. A ccwuji refusal raises JjError with ccwuji's answer on `answer` (codeteam_ccwuji). Under history
@@ -14,4 +14,5 @@ def widen_for_run(folder, paths, *, config, run=None) -> tuple:
         raise host.JjError("widen_for_run: only under history \"ccwuji\"")
     before = set(host.sparse_list(folder, config=config, run=run))
     host.codeteam_ccwuji(["folder", "widen", str(folder), *paths], folder, config=config, run=run)
-    return tuple(path for path in host.sparse_list(folder, config=config, run=run) if path not in before)
+    return tuple(path for path in host.sparse_list(folder, config=config, run=run)
+                 if "." not in before and path not in before)

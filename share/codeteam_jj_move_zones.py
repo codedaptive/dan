@@ -107,7 +107,12 @@ def move_zones(repo, origin, folders, *, config, approved=None, run=None, try_lo
     when origin does not hold it) is re-squashed with rework, its squash "pending" without an approval, else "unchanged" or
     "changed" by `ccwuji rereview`, or "conflicted" with the old squash commit and the files ccwuji names, and None when
     ccwuji has nothing to squash; a zone answered current is re-squashed the same way only when its squash's parent is
-    not origin's commit, so a squash made on origin's commit (its parent is origin's commit) keeps its approval. Under jj, published is not used.
+    not origin's commit, so a squash made on origin's commit (its parent is origin's commit) keeps its approval, and
+    one whose approval is for another commit gets only `ccwuji rereview` of the approved commit against it. Nothing
+    waits: when after-publish answers busy every zone is "later", and a busy rereview leaves its zone "later", for the
+    next pass; a busy rework squash is "failed" like any rework error. after-publish failing because a request folder
+    it walked has vanished is called again once at once, and a second such failure leaves each zone in the call "failed" with
+    ccwuji's error, which names the folder. Under jj, published is not used.
 
     Under jj, each zone's move reads origin's commit once and moves onto that commit. A zone is "later" while its ZIT
     lock is held, "requests" while a request folder's working copy sits on its work, and "failed" with jj's error. A

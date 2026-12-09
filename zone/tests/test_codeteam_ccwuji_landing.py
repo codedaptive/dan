@@ -3,7 +3,9 @@ histories, join with a source), plus the read-back refusals after publish and ba
 
 import contextlib
 import json
+import subprocess
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -47,8 +49,11 @@ def test_would_merge(request, history, scenario):
     pytest.param("rebased", layer.JoinResult("moved", {}), id="source-moved"),
     pytest.param("conflicted", layer.JoinResult("conflicted", {"commit": ("src/file",)}), id="source-conflicted"),
 ])
-def test_join(ccwuji_case, outcome, expected):
+def test_join(ccwuji_case, monkeypatch, outcome, expected):
     repo, config, calls, answers, run = ccwuji_case
+    monkeypatch.setattr(layer, "subprocess", SimpleNamespace(
+        run=lambda *args, **kwargs: SimpleNamespace(returncode=0, stdout="", stderr=""),
+        DEVNULL=subprocess.DEVNULL))
     folder = repo / "request"
     folder.mkdir()
     args = ("join", "--json")

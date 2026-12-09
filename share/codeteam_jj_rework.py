@@ -9,9 +9,11 @@ def rework(repo, zone_folder, origin, zone, *, config, run=None, lock=None, mess
     Under history "ccwuji", under zit_lock(repo, zone, lock=lock), `ccwuji squash <z> --message=<text>` in repo (z is
     zone without its "zone/") remakes the squash at refs/wuji/squash/<z> from the zone's tip (same change ID, new commit
     when the zone or text changed); text is message, or with message None the caller's text of the current squash's
-    message (its paragraphs before ccwuji's request lines and trailers); zone_folder and origin are not used, a zone
-    with no squash out raises JjError, ccwuji's answer that the zone has nothing to squash raises JjError with that
-    answer on its `answer`, and ccwuji's refusal raises JjError. FoldersOpen and Divergent are not raised.
+    message (its paragraphs before ccwuji's request lines and trailers); zone_folder and origin are used only when it
+    refuses with a conflict only on receipt files, which is settled on the zone as origin holds them and the squash
+    made again (codeteam_jj_ccwuji_squash_settled); a zone with no squash out raises JjError, ccwuji's answer that the
+    zone has nothing to squash raises JjError with that answer on its `answer`, and ccwuji's refusal raises JjError.
+    FoldersOpen and Divergent are not raised.
 
     On both paths the returned squash is written to the zone's commit record, under the lock; the S-2 record is never
     rewritten, because the loop reads its mtime as the time the squash was last touched. A jj fold first appends the
@@ -25,7 +27,7 @@ def rework(repo, zone_folder, origin, zone, *, config, run=None, lock=None, mess
     if message is not None and not message.strip():
         raise ValueError("a rework message must not be empty")
     if host.history() == "ccwuji":
-        return _ccwuji_rework(repo, zone, message, config, run, lock)
+        return _ccwuji_rework(repo, zone_folder, origin, zone, message, config, run, lock)
     host._jj_dir(repo)
     host.require_version(zone_folder, config=config, run=run)
     with host.zit_lock(repo, zone, lock=lock):
@@ -62,7 +64,7 @@ def rework(repo, zone_folder, origin, zone, *, config, run=None, lock=None, mess
         return made
 
 
-def _ccwuji_rework(repo, zone, message, config, run, lock):
+def _ccwuji_rework(repo, zone_folder, origin, zone, message, config, run, lock):
     # ccwuji names a zone without the "zone/" its branch carries.
     name = zone.removeprefix("zone/")
     with host.zit_lock(repo, zone, lock=lock):
@@ -73,7 +75,8 @@ def _ccwuji_rework(repo, zone, message, config, run, lock):
             raise host.JjError(f"zone {zone} has no squash to rework")
         text = _caller_text(current) if message is None else message
         # One argv item, as on the jj path, so a text starting with "-" is never read as a flag.
-        answer = host.codeteam_ccwuji(["squash", name, f"--message={text}"], repo, config=config, run=run)
+        answer = host._ccwuji_squash_settled(repo, zone_folder, origin, ["squash", name, f"--message={text}"], config,
+                                             run)
         if answer["outcome"] == "nothing-to-squash":
             # ccwuji answers ok with no change_id here; the answer rides on the error so a caller can tell this from a
             # refusal.
@@ -81,7 +84,8 @@ def _ccwuji_rework(repo, zone, message, config, run, lock):
             error.answer = answer
             raise error
         host._record_commit(repo, zone, answer["change_id"], answer["commit"])
-    # A conflicted ccwuji join moves no ref, so a zone branch never holds a conflict and neither does its squash.
+    # A conflicted ccwuji squash is refused and moves no ref (one only on receipt files is settled first), so a zone
+    # branch never holds a conflict and neither does its squash.
     return host.Squash(answer["change_id"], answer["commit"], False)
 
 
