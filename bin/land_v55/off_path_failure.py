@@ -1,4 +1,4 @@
-"""off_path_failure: a G7 fail under history "ccwuji" where no member owns a failure (SPEC v5.5 §8 step 3, §11 "What a
+"""off_path_failure: a G7 fail where no member owns a failure (SPEC v5.5 §8 step 3, §11 "What a
 publish runs": "A G7 failure traced to no squash", cases 1-3, and "Where these runs happen")."""
 from __future__ import annotations
 

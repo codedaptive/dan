@@ -20,7 +20,7 @@ _IN_ENV = "( export GROUP=integration CODETEAM_TEST_GROUP=integration; {}\n)"
 # A G7 failure that ran and names no place (a check's or a test step's) lies on no squash: it too goes to land-verdict
 # fail, which files it to orc as a finding on the landing's first change (finding refuses an unpublished change, so the
 # verdict files it, even when every squash goes back); it holds nothing, so with no placed failure and no removed item
-# named nothing goes back and the landing lands through G8 (Orc #15630; under history "ccwuji" only once the base run
+# named nothing goes back and the landing lands through G8 (Orc #15630; only once the base run
 # shows those failures on the base too, off_path_failure); a placeless failure that names an item a
 # squash removed goes back to that squash. The rule covers test steps too, so it prints whenever steps run.
 _CHECK_GUIDE = ("G7: a check step that prints \"the check could not run:\" names no code: hold the verdict and tell "

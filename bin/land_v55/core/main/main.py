@@ -9,7 +9,7 @@ def main(argv):
     sp = ap.add_subparsers(dest="cmd", required=True)
     p = sp.add_parser("wo-cut"); p.add_argument("zone"); p.add_argument("wo")
     p.add_argument("--staff-as-orc", action="store_true")
-    p.add_argument("--paths", action="extend", nargs="+", help="[land] v55: the request folder's paths; for orc these plus root_files, the conftest.py files above them and the files their tests load (none: the whole tree), for any other zone these and the zone's owned test paths (none: the zone's own paths) plus its deps' paths, root_files, the conftest.py files above them and the repo-local files their tests load")
+    p.add_argument("--paths", action="extend", nargs="+", help="[land] v55: the request folder's paths; for orc these plus root_files and the conftest.py files above them (none: the whole tree), for any other zone these and the zone's owned test paths (none: the zone's own paths) plus its deps' paths, root_files and the conftest.py files above them")
     p = sp.add_parser("wo-pull"); p.add_argument("wo")
     p.add_argument("--landing", action="store_true", help="merge the landing branch instead of integration")
     p = sp.add_parser("land"); p.add_argument("wo"); p.add_argument("--with", dest="with_", action="extend", nargs="+")
