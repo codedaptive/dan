@@ -69,10 +69,15 @@ tests/runtime/integration/test_seat_files.py::test_seat_files[hook-change]
 tests/runtime/integration/test_seat_files.py::test_seat_files[matches-launch]
 tests/runtime/integration/test_seat_files.py::test_seat_files[model-change]
 tests/runtime/integration/test_seat_files.py::test_seat_files[no-role-file]
+tests/runtime/integration/test_seat_files.py::test_seat_files[non-seat]
 tests/runtime/integration/test_seat_files.py::test_seat_files[rendered]
 tests/runtime/integration/test_seat_files.py::test_seat_files[rule-change]
 tests/runtime/integration/test_seat_files.py::test_seat_files[seat-isolation]
 tests/runtime/integration/test_seat_files.py::test_seat_files[unmapped-entry]
+tests/runtime/integration/test_seat_files.py::test_seat_files[v2-assistant]
+tests/runtime/integration/test_seat_files.py::test_seat_files[v2-matches-launch]
+tests/runtime/integration/test_seat_files.py::test_seat_files[v2-seat-orc]
+tests/runtime/integration/test_seat_files.py::test_seat_files[v2-seat-runtime]
 tests/runtime/integration/test_seed_index_enabled_manifests.py::test_false_string_switch_is_truthy
 tests/runtime/integration/test_seed_index_enabled_manifests.py::test_false_switch_disables_seed
 tests/runtime/integration/test_seed_index_enabled_manifests.py::test_invalid_toml_defaults_to_enabled
