@@ -2,6 +2,7 @@
 import importlib
 import json
 import subprocess
+import sys
 from types import SimpleNamespace
 
 import pytest
@@ -36,3 +37,7 @@ def test_stamp_in_landing_jj(tmp_path, monkeypatch):
     assert cl.stamp_in_landing(team, {"base": "T", "position": "P"}, tmp_path / "folder", tmp_path / "cfg") is None
     assert not (team.dir / cl.STAMPS_FILE).exists()
     assert list((tmp_path / "folder").iterdir()) == []
+
+
+if __name__ == "__main__":
+    sys.exit(pytest.main([__file__, "-q"]))

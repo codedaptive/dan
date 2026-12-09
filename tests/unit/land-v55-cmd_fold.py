@@ -1,4 +1,5 @@
 import importlib
+import sys
 from types import SimpleNamespace
 
 import pytest
@@ -18,3 +19,7 @@ def test_cmd_fold(tmp_path, monkeypatch, history, code):
     with pytest.raises(SystemExit) as exc:
         cl.cmd_fold(team, SimpleNamespace(zone="web", wo=None))
     assert exc.value.code == code
+
+
+if __name__ == "__main__":
+    sys.exit(pytest.main([__file__, "-q"]))

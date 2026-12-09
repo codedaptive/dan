@@ -1,5 +1,6 @@
 """Absorb refuses the ccwuji history backend before calling jj."""
 import importlib
+import sys
 from types import SimpleNamespace
 from unittest.mock import Mock
 
@@ -23,3 +24,7 @@ def test_absorb_refuses_ccwuji(tmp_path, monkeypatch, history):
     with pytest.raises(SystemExit) as exc:
         cl.cmd_absorb(cl.Team(manifest), SimpleNamespace(wo="wo-1"))
     assert exc.value.code == 5
+
+
+if __name__ == "__main__":
+    sys.exit(pytest.main([__file__, "-q"]))

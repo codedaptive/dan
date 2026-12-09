@@ -1,6 +1,7 @@
 """g7_test_failures: what one failed G7 step failed, by ccjin check and test, from `ccjin status --json`."""
 import importlib
 import json
+import sys
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -51,3 +52,7 @@ def test_g7_test_failures(monkeypatch, command, answer, called, expected):
     assert cl.g7_test_failures("TEAM", folder, "s", command) == expected
     assert calls == ([] if called is None else [(called, {"cwd": folder, "env": {"GROUP": "integration"},
                                                           "capture_output": True, "text": True})])
+
+
+if __name__ == "__main__":
+    sys.exit(pytest.main([__file__, "-q"]))

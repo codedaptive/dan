@@ -2,6 +2,7 @@
 base_run and off_path_failure, with land's collaborators faked through the loaded script."""
 import importlib
 import json
+import sys
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock, call
@@ -210,3 +211,7 @@ def test_off_path_failure_case_3_holds_every_member_and_tells_orc(team):
     cl.reset_landing.assert_called_once_with(team, without_a, FOLDER, CFG)
     for name in ("publish_batch", "publish_landing", "wait_for_verdict", "drop_approval"):
         getattr(cl, name).assert_not_called()
+
+
+if __name__ == "__main__":
+    sys.exit(pytest.main([__file__, "-q"]))

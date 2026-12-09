@@ -1,5 +1,6 @@
 """Current versions of commits read by land."""
 import importlib
+import sys
 from unittest.mock import Mock
 
 import pytest
@@ -27,3 +28,7 @@ def test_current_commits(tmp_path, monkeypatch, history, commits, exact, expecte
     else:
         assert cl.current_commits(tmp_path, commits, cfg, exact=exact) == expected
     assert lookup.call_count == (0 if history == "ccwuji" else len(commits))
+
+
+if __name__ == "__main__":
+    sys.exit(pytest.main([__file__, "-q"]))

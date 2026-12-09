@@ -1,5 +1,6 @@
 import importlib
 import json
+import sys
 from contextlib import nullcontext
 from types import SimpleNamespace
 from unittest.mock import Mock
@@ -85,3 +86,7 @@ def test_move_zones_onto_waits_to_widen(tmp_path, monkeypatch, capsys):
 
     assert widen.call_count == 2
     assert "not widened" not in capsys.readouterr().err
+
+
+if __name__ == "__main__":
+    sys.exit(pytest.main([__file__, "-q"]))
