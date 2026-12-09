@@ -17,8 +17,7 @@ setup = importlib.import_module("land-v55-setup")
 ROOT = Path(__file__).resolve().parents[3]
 SEED = tempfile.TemporaryDirectory(prefix="land-v55-bisect-seed-", dir=ROOT)
 SEED_REPO = Path(SEED.name) / "repo"
-# No real jj operation is needed: the asserted interface is core validation to land_v55.
-(SEED_REPO / ".jj").mkdir(parents=True)
+SEED_REPO.mkdir(parents=True)
 
 
 environment = setup.environment

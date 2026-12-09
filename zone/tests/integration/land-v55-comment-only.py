@@ -33,9 +33,13 @@ def world(tmp_path, monkeypatch):
     team = SimpleNamespace(v55=True, zones={"app": []}, m={"base": "main"}, integration="integration",
                            c=lambda key, default: default, notify=Mock(), repo=tmp_path, root=root, dir=land,
                            manifest=tmp_path / "team.toml", cfg={})
-    jj = existing.FakeJj()
+    jj = existing.FakeHistory()
     jj.bookmarks = {"main": "E", "integration": "E"}
-    monkeypatch.setattr(cl.codeteam_jj, "subprocess", SimpleNamespace(run=jj.run, DEVNULL=subprocess.DEVNULL))
+    monkeypatch.setattr(cl.codeteam_jj, "history", lambda: "ccwuji")
+    monkeypatch.setattr(cl.codeteam_jj, "subprocess", SimpleNamespace(
+        run=Mock(side_effect=AssertionError("unexpected subprocess")), DEVNULL=subprocess.DEVNULL))
+    for name in ("resolve_revision", "publish", "reset_integration", "land"):
+        monkeypatch.setattr(cl.codeteam_jj, name, getattr(jj, name))
     monkeypatch.setattr(cl, "Lock", lambda team: contextlib.nullcontext())
     monkeypatch.setattr(cl, "jj_config", lambda team: cfg)
     monkeypatch.setattr(cl, "integration_folder", lambda team, cfg: folder)
@@ -43,10 +47,13 @@ def world(tmp_path, monkeypatch):
         "refs/heads/main": jj.bookmarks["main"], "refs/heads/integration": jj.bookmarks["integration"]})
     monkeypatch.setattr(cl, "zone_squash", lambda team, zone, cfg: "fullchange")
     monkeypatch.setattr(cl, "check_landing_approval", Mock())
+    monkeypatch.setattr(cl, "add_evidence", Mock())
     monkeypatch.setattr(cl, "landing_list", Mock(return_value=[]))
     monkeypatch.setattr(cl, "move_zones_onto", Mock())
     monkeypatch.setattr(cl.codeteam_jj, "zit_lock", lambda *args, **kwargs: contextlib.nullcontext())
-    monkeypatch.setattr(cl, "git", Mock(return_value=SimpleNamespace(returncode=0, stdout="")))
+    monkeypatch.setattr(cl, "git", lambda repo, *args, **kwargs: SimpleNamespace(
+        returncode=0, stderr="", stdout=jj.resolve(args[1].removeprefix("refs/heads/")) + "\n"
+        if args[0] == "rev-parse" else ""))
     monkeypatch.setattr(cl, "_blob", Mock())
     (land / cl.POSITIONS_FILE).write_text(json.dumps({"refs": {"refs/heads/main": "E", "refs/heads/integration": "E"}}))
     return SimpleNamespace(team=team, jj=jj, folder=folder, cfg=cfg)

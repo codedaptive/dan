@@ -1,5 +1,4 @@
-"""Landing-set refusals under Wuji history that run real git: would-merge refuses a set's member before any jj
-call."""
+"""Landing-set refusals under Wuji history that run real git: would-merge refuses a set's member."""
 import importlib.machinery
 import importlib.util
 import json
@@ -51,10 +50,6 @@ def test_cmd_would_merge(team, monkeypatch, capsys):
     monkeypatch.setattr(subprocess, "run", external_command)
     (team.dir / cl.SETS_FILE).write_text(json.dumps({"bundle": {"members": MEMBERS}}))
     (team.root / "zwt" / "A").mkdir(parents=True)
-    jj = Mock(side_effect=SystemExit(99))
-    log = Mock(side_effect=SystemExit(99))
-    monkeypatch.setattr(cl.codeteam_jj, "_jj", jj)
-    monkeypatch.setattr(cl.codeteam_jj, "_log", log)
     exit_code = None
     try:
         cl.cmd_would_merge(team, SimpleNamespace(change="HEAD"))
@@ -62,8 +57,6 @@ def test_cmd_would_merge(team, monkeypatch, capsys):
         exit_code = exc.code
     assert exit_code == 2
     assert WAIT in capsys.readouterr().err
-    jj.assert_not_called()
-    log.assert_not_called()
 
 
 if __name__ == "__main__":

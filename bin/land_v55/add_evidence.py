@@ -8,8 +8,7 @@ _STEPS = {"approval": "G6 land", "ccjin-proven": "G8 publish", "g7-passed": "G8 
 
 
 def add_evidence(team: Team, name: str, commit: str, cfg: Path) -> None:
-    """Record evidence `name` on commit through ccwuji, with no detail (SPEC v5.5 §11), for a team whose history is
-    ccwuji (its callers check the history, so another history makes no ccwuji call and reads no commit): G6 records
+    """Record evidence `name` on commit through ccwuji, with no detail (SPEC v5.5 §11): G6 records
     "approval" on the squash it lands; G8, on integration's tip before it publishes, "comments-only" for a
     comments-only change, else "g7-no-new-failure" when each check that failed in G7 fails on the base too, else, once
     G7 has passed on that tree, "ccjin-proven" on a team that runs ccjin and "g7-passed" on another (each G8 name through

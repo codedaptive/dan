@@ -24,9 +24,6 @@ def promoted_checkout(tmp_path, monkeypatch, request):
         repo = team.repo
         monkeypatch.setenv("CODETEAM_MANIFEST", str(team.manifest))
         monkeypatch.setattr(cl, "HERE", repo / "bin")
-        config = tmp_path / "jj.toml"
-        config.write_text('[user]\nname = "Test"\nemail = "test@example.invalid"\n')
-        monkeypatch.setenv("JJ_CONFIG", str(config))
         for path in ("bin/codeteam-land", "v2/bin/codeteam2", "v2/codeteam2/loop.py"):
             file = repo / path
             file.parent.mkdir(parents=True, exist_ok=True)
@@ -51,11 +48,10 @@ def promoted_checkout(tmp_path, monkeypatch, request):
         setup.git_out(repo, "commit", "-qm", "promoted tools")
         new = setup.git_out(repo, "rev-parse", "HEAD")
 
-        def jj(*args):
-            return subprocess.run(["jj", *args], cwd=repo, check=True, capture_output=True, text=True).stdout.strip()
+        def head():
+            return setup.git_out(repo, "rev-parse", "HEAD")
 
-        jj("git", "init", "--colocate")
-        jj("new", old)
+        setup.git_out(repo, "checkout", "-q", "--detach", old)
         if lfs_case == "unsmudged-pointer":
             pointer = tmp_path / "pointer"
             pointer.write_text(lfs_pointer(LFS_CONTENT))
@@ -71,9 +67,9 @@ def promoted_checkout(tmp_path, monkeypatch, request):
             if Path(args[0]).name == "ps":
                 return subprocess.CompletedProcess(args, 0, f"123 python3 {repo}/v2/bin/codeteam2 run {team.manifest}\n", "")
             if "ensure-loop" in args:
-                starts.append((list(args), jj("log", "--no-graph", "-r", "@-", "-T", "commit_id")))
+                starts.append((list(args), head()))
                 return subprocess.CompletedProcess(args, 0, "", "")
             return real_run(args, **kwargs)
 
         monkeypatch.setattr(cl.subprocess, "run", run)
-        yield SimpleNamespace(cl=cl, team=team, repo=repo, old=old, new=new, jj=jj, starts=starts)
+        yield SimpleNamespace(cl=cl, team=team, repo=repo, old=old, new=new, head=head, starts=starts)
