@@ -124,10 +124,18 @@ def test_rework_receipt_settle_after_publish(ccwuji_sandbox, tmp_path, scenario)
     ccwuji(repo, "publish", "--no-push", "--actor", "test")
     moved = layer.move_zones(repo, "main", folders, config=config, approved={}, published="zone/a")
     assert moved["zone/b"].status == "conflicted"
-    zone_before = git(repo, "git", "rev-parse", "zone/b")
-    squash_before = git(repo, "git", "rev-parse", "refs/wuji/squash/b")
     dirty = folders["zone/b"] / unit / "Z1.json"
     if scenario == "dirty-zone-folder":
+        request = tmp_path / "request-b-later"
+        ccwuji(repo, "folder", "request", "b", "rb-later", str(request), "--paths", "b", "--actor", "test")
+        (request / unit / "Z1.json").write_text(body("R1") + "b's run\njoined receipt\n")
+        ccwuji(request, "save", "later receipt", "--path", unit + "Z1.json")
+        ccwuji(request, "join")
+    zone_before = git(repo, "git", "rev-parse", "zone/b")
+    squash_before = git(repo, "git", "rev-parse", "refs/wuji/squash/b")
+    if scenario == "dirty-zone-folder":
+        assert dirty.read_text() == body("R1") + "b's run\n"
+        assert git(repo, "git", "show", f"zone/b:{unit}Z1.json") == (body("R1") + "b's run\njoined receipt\n").strip()
         dirty.write_bytes(b"rewritten receipt\n")
         with pytest.raises(layer.JjError) as caught:
             layer.rework(repo, folders["zone/b"], "main", "zone/b", config=config)
