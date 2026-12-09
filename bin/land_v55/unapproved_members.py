@@ -7,8 +7,9 @@ host: object  # bin/codeteam-land's namespace, set by land_v55.bind before this 
 def unapproved_members(team: Team, rec: dict) -> list[dict]:
     """The members of rec (landing_members), in order, that were withdrawn (withdrawn/<change_id>.json, as
     save_withdrawal writes it), have a sent-back round at their commit (sent_back_records) that no approval at that
-    commit answers (_approved_after), or were reworked and approved again at another commit (_reworked). It reads
-    files only: its callers hold the approvals lock, and nothing else runs under it."""
+    commit answers (_approved_after), or were reworked and approved again at another commit (_reworked), on either
+    history (SPEC v5.5 §8 step 4). It reads files only: its callers hold the approvals lock, and nothing else runs
+    under it."""
     rounds = host.sent_back_records(team)
     return [member for member in host.landing_members(rec)
             if (team.dir / "withdrawn" / f"{member['change_id']}.json").exists()
