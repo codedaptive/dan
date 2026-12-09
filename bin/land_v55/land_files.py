@@ -32,9 +32,10 @@ HOLDS_FILE = "v55-holds.json"
 # passed and skipped run of validation (SPEC v5.5 Stage 7 steps 1, 4, 5, creator #7311).
 LOAD_FAILURES_FILE = "load-failures.jsonl"
 INTEGRATION_FOLDER = "jj-integration"
-# ccjin writes its receipts under validation/jin/ (SPEC-tatertot-stage5 §5, §2 G1); root: names that folder at the
-# repo root. A jj fileset.
-RECEIPTS = 'root:"validation/jin"'
+# ccjin's receipt files: validation/jin/ and its store .jin/ (SPEC-tatertot-stage5 §5, §2 G1; SPEC v5.5 §11, "A
+# conflict only on receipt files"); root: names each folder at the repo root. A jj fileset, parenthesised so a reader's
+# ~RECEIPTS and files(~RECEIPTS) take the complement of both folders.
+RECEIPTS = '(root:"validation/jin" | root:".jin")'
 # The same fileset share/codeteam_jj_move_refusal.py reads: a path with a segment starting .jjconflict- is jj's
 # conflict, materialised and committed as ordinary files, so a tip holding one is not clean. A tuple of jj filesets.
 CONFLICT_FILES = ('root-glob:"**/.jjconflict-*" | root-glob:"**/.jjconflict-*/**"',)
