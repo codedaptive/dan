@@ -9,14 +9,15 @@ def restart_targets(files: Iterable[str], root: Path = HERE.parent) -> dict[str,
     share/ module it imports changed, as root's own import lines say (D558: the hand-kept lists missed codeteam_tm,
     D552's codeteam_finding_holds and D555's build-queue modules). Import lines miss what is loaded by path, so those
     files are matched by prefix: bin/land_v55/ and share/codeteam_jj_* for the runners, bin/buildq/ for the queue,
-    share/codeteam_launchd_* for the loops. The runners also match share/lane_* by prefix, since program_modules
-    follows codeteam_* names only."""
+    share/codeteam_launchd_* and share/codeteam_runner_jobs.py for the loops. The runners also match share/lane_* by
+    prefix, since program_modules follows codeteam_* names only."""
     files = set(files)
-    # bin/codeteam binds bin/land_v55/session/ at import, and the v2 loops load bin/codeteam. Once the shared lane's
-    # split lands, share/codeteam_launchd.py is a facade over share/codeteam_launchd_* pieces, so a change to one piece
-    # restarts the loops too; until then the prefix matches no file. The session doors import lane_walls only inside
-    # `codeteam push-up`, a process of its own, so the loops never load it and share/lane_walls* is not a loops target.
-    return {"loops": bool(files & {"bin/codeteam", "share/codeteam_launchd.py",
+    # bin/codeteam binds bin/land_v55/session/ at import, and the v2 loops load bin/codeteam. share/codeteam_launchd.py
+    # is a facade over share/codeteam_launchd_* pieces, which the prefix matches, and it loads
+    # share/codeteam_runner_jobs.py by path, so a change to either restarts the loops too. The session doors import
+    # lane_walls only inside `codeteam push-up`, a process of its own, so the loops never load it and
+    # share/lane_walls* is not a loops target.
+    return {"loops": bool(files & {"bin/codeteam", "share/codeteam_launchd.py", "share/codeteam_runner_jobs.py",
                                    "share/codeteam_detached_wo_branches.py"}) or
                      any(path.startswith(("v2/codeteam2/", "v2/bin/", "bin/land_v55/session/",
                                           "share/codeteam_launchd_")) for path in files),
