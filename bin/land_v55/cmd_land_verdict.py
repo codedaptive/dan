@@ -7,13 +7,13 @@ def cmd_land_verdict(team, a):
     """G7: Nagatha's verdict on the waiting landing. fail, when the squash owns a failure (failing_members), puts
     integration back on base, drops the squash's approval and sends the squash back to its zone, else leaves it to
     the base run (fail_landing, off_path_failure); beside a send-back the placeless failures ride on the landing
-    record of a batch's rest that lands again (reland_rest), filed to orc when it publishes, else are filed to orc at
-    once (off_path_fix_forward); pass publishes (G8) and runs §9. Either verdict first flags G7
-    tests that ran over the slow-tests limit (g7_slow_tests), which never holds the verdict. A ccjin team's landing
-    (its record has "g7_no_checks", which wait_for_verdict and g7-run write only on such a team) first commits G7's
-    receipts, with any G9 set held, on integration (commit_g7_receipts), so G8 publishes that commit when there is
-    one, and the receipts ride in a publish the base run allows after a fail; a fail that sends a squash back backs
-    them out with the batch.
+    record of a batch's rest that lands again (reland_rest; off_path_failure's _one_out and _no_new_failure), filed
+    to orc when it publishes, else are filed to orc at once (off_path_fix_forward); pass publishes (G8) and runs §9.
+    Either verdict first flags G7 tests that ran over the slow-tests limit (g7_slow_tests), which never holds the
+    verdict. A ccjin team's landing (its record has "g7_no_checks", which wait_for_verdict and g7-run write only on
+    such a team) first commits G7's receipts, with any G9 set held, on integration (commit_g7_receipts), so G8
+    publishes that commit when there is one, and the receipts ride in a publish the base run allows after a fail; a
+    fail that sends a squash back backs them out with the batch.
     A pass on a landing Wuji already published (wuji_published: base equals integration) finishes it instead:
     publish_batch or publish_landing with published=, which record no evidence and publish nothing again; the
     slow-tests flag and the G7 receipts commit, already done by the pass that published, do not run again. It
@@ -28,10 +28,11 @@ def cmd_land_verdict(team, a):
     The change is optional: given, it must be a change that waits, or resolve to the commit one landed; omitted, the
     verdict is on whatever waits. On a batch (SPEC v5.5 §8) the verdict covers every member: the slow-tests flag is
     raised once, naming every member; fail is fail_batch (with no member failing the base run decides,
-    off_path_failure, and with one failing the rest wait for a full G7, the placeless failures riding on their record: reland_rest), pass is publish_batch; a pass first reads
-    the review again (unapproved_members): a single landing sent back, withdrawn or reworked after it landed is
-    refused with base unmoved, and a batch member so found leaves while the rest land again
-    and wait for a full G7 (reland_rest).
+    off_path_failure, and with one failing the rest wait for a full G7, the placeless failures riding on their
+    record: reland_rest; so do the rest after a one-out send-back, _one_out, and a backed-out batch landed again on
+    another tree, _no_new_failure), pass is publish_batch; a pass first reads the review again (unapproved_members):
+    a single landing sent back, withdrawn or reworked after it landed is refused with base unmoved, and a batch
+    member so found leaves while the rest land again and wait for a full G7 (reland_rest).
     The verdict holds the landing lock; a publish's zone moves run after it is released, before the command returns
     (moves_after_lock). The first move failure is raised after the rest ran: exit 1 for a library, value or OS error
     (move_published_zones), else the error itself; the publish stands."""

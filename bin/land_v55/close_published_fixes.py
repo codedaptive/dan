@@ -6,19 +6,18 @@ host: object  # bin/codeteam-land's namespace, set by land_v55.bind before this 
 def close_published_fixes(team: Team, change_id: str) -> None:
     """Close the findings and slow-tests follow-ups change_id fixes, then retry each leftover: every other entry in
     FIXES_FILE whose change is published, in the file's order. Each ID closed is printed; a close that fails is one
-    stderr line and the next goes on, so the publish, which has happened, never stops here. change_id's own close
-    reports OSError and ValueError; a leftover's reports any Exception. Entries of unpublished changes are left."""
-    _close_one(team, change_id, (OSError, ValueError))
+    stderr line, whatever the exception, and the next goes on, so the publish, which has happened, never stops here.
+    Entries of unpublished changes are left."""
+    _close_one(team, change_id)
     for leftover in _leftovers(team, change_id):
-        _close_one(team, leftover, Exception)
+        _close_one(team, leftover)
 
 
-def _close_one(team: Team, change_id: str,
-               errors: type[Exception] | tuple[type[Exception], ...]) -> None:
-    """close_fixes for change_id, printing each ID closed; an exception of the `errors` kind is one stderr line."""
+def _close_one(team: Team, change_id: str) -> None:
+    """close_fixes for change_id, printing each ID closed; any exception is one stderr line."""
     try:
         closed = host.close_fixes(team, change_id)
-    except errors as e:
+    except Exception as e:
         print(f"findings fixed by {change_id} not closed: {e}", file=host.sys.stderr)
         return
     for fid in closed:
