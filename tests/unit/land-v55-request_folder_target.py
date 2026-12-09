@@ -1,4 +1,5 @@
 import importlib
+import sys
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock
@@ -41,3 +42,7 @@ def test_request_folder_target(monkeypatch, history, zone_folder, partners, expe
         covered.assert_called_once_with(team, "app", Path(zone_folder), ["app", "partner", "other"])
     else:
         covered.assert_not_called()
+
+
+if __name__ == "__main__":
+    sys.exit(pytest.main([__file__, "-q"]))
