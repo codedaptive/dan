@@ -11,6 +11,7 @@ from codeteam2.team import v1
 pytestmark = integration_module
 
 
+@pytest.mark.parametrize("resumed", [False, True], ids=["initial", "rework"])
 @pytest.mark.parametrize(
     "state,finished,inside,expected",
     [
@@ -20,7 +21,7 @@ pytestmark = integration_module
         pytest.param("blocked", True, True, True, id="dead-lead-reports-stalled-despite-occupant"),
     ],
 )
-def test_patrol_stalled_waits_uses_lead_state(tmp_path, monkeypatch, state, finished, inside, expected):
+def test_patrol_stalled_waits_uses_lead_state(tmp_path, monkeypatch, state, finished, inside, expected, resumed):
     root = tmp_path / "team"
     tree = root / "wo" / "alpha" / "target"
     tree.mkdir(parents=True)
@@ -33,7 +34,10 @@ def test_patrol_stalled_waits_uses_lead_state(tmp_path, monkeypatch, state, fini
     transcript = tmp_path / "session.jsonl"
     folder = tmp_path / "session" / "subagents"
     folder.mkdir(parents=True)
-    rows = [{"type": "user", "message": {"content": f"Work in {tree}"}}]
+    rows = [{"type": "user", "message": {"content": f"Work in {tmp_path / 'old' if resumed else tree}"}}]
+    if resumed:
+        rows.append({"type": "attachment", "attachment": {"type": "queued_command",
+                     "prompt": f'<agent-message from="sender">\nWork now in {tree}'}})
     if state == "blocked":
         rows.append({"type": "assistant", "message": {"content": [
             {"type": "tool_use", "id": "tool1", "name": "Bash", "input": {"command": "build"}}

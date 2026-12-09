@@ -840,11 +840,18 @@ v2/tests/test_lane_lines.py::PatrolLiveLaneLinesTests::test_patrollive_queued_wo
 v2/tests/test_lane_lines.py::PatrolLiveLaneLinesTests::test_patrollive_two_live_open_trees_suppress_serial
 v2/tests/test_lane_lines.py::PatrolLiveLaneLinesTests::test_patrollive_two_quiet_open_trees_still_report_serial
 v2/tests/test_lane_lines.py::test_dead_row_with_no_lead_found
-v2/tests/test_lane_lines.py::test_lane_work_receives_lane_session[empty-transcript]
-v2/tests/test_lane_lines.py::test_lane_work_receives_lane_session[no-lane-record]
-v2/tests/test_lane_lines.py::test_lane_work_receives_lane_session[no-transcript-key]
-v2/tests/test_lane_lines.py::test_lane_work_receives_lane_session[none-transcript]
-v2/tests/test_lane_lines.py::test_lane_work_receives_lane_session[transcript]
+v2/tests/test_lane_lines.py::test_lane_lines_skips_nonlanding_waits[wait-active-and-other-parked]
+v2/tests/test_lane_lines.py::test_lane_lines_skips_nonlanding_waits[wait-active]
+v2/tests/test_lane_lines.py::test_lane_lines_skips_nonlanding_waits[wait-and-other-parked]
+v2/tests/test_lane_lines.py::test_lane_lines_skips_nonlanding_waits[wait-dead-and-other-parked]
+v2/tests/test_lane_lines.py::test_lane_lines_skips_nonlanding_waits[wait-dead]
+v2/tests/test_lane_lines.py::test_lane_lines_skips_nonlanding_waits[wait-handed-back-and-other-parked]
+v2/tests/test_lane_lines.py::test_lane_lines_skips_nonlanding_waits[wait-parked]
+v2/tests/test_lane_lines.py::test_lane_states_receives_lane_session[empty-transcript]
+v2/tests/test_lane_lines.py::test_lane_states_receives_lane_session[no-lane-record]
+v2/tests/test_lane_lines.py::test_lane_states_receives_lane_session[no-transcript-key]
+v2/tests/test_lane_lines.py::test_lane_states_receives_lane_session[none-transcript]
+v2/tests/test_lane_lines.py::test_lane_states_receives_lane_session[transcript]
 v2/tests/test_launch_agent.py::test_launch_agent[''-a]
 v2/tests/test_launch_agent.py::test_launch_agent[''-orc]
 v2/tests/test_launch_agent.py::test_launch_agent[False-a]
@@ -1385,8 +1392,6 @@ v2/tests/test_team_idle_records.py::test_team_idle_records[undecodable_wo_record
 v2/tests/test_team_launch.py::LaunchParityTests::test_a_lane_names_the_ledger_folder_the_patrol_reads
 v2/tests/test_team_launch.py::LaunchParityTests::test_every_session_gets_zone_mk_and_only_a_lane_gets_its_walls
 v2/tests/test_team_launch.py::LaunchParityTests::test_landing_lane_keeps_session_incremental_setting
-v2/tests/test_team_launch.py::test_seat_env_shape[alpha-lane-Coord-alpha]
-v2/tests/test_team_launch.py::test_seat_env_shape[orc-staff-Orc-Fixture]
 v2/tests/test_team_launch.py::test_write_launch_script_resume_requires_transcript_at_launch_cwd[no-transcript]
 v2/tests/test_team_launch.py::test_write_launch_script_resume_requires_transcript_at_launch_cwd[transcript]
 v2/tests/test_team_launch.py::test_write_launch_script_uses_isolated_home[env-expanded]
@@ -1439,7 +1444,7 @@ v2/tests/test_up_start.py::test_up_start_releases_hold[new-terminal-turn]
 v2/tests/test_up_start.py::test_up_start_releases_hold[working]
 v2/tests/test_up_start.py::test_up_start_reloaded_holders[restart-not-seen]
 v2/tests/test_up_start.py::test_up_start_reloaded_holders[seen-turn-survives-reload]
-v2/tests/test_v2.py::PatrolTests::test_a_parked_flag_names_the_wait_form_the_team_reads
+v2/tests/test_v2.py::PatrolTests::test_a_parked_flag_names_the_same_wait_form_for_every_team
 v2/tests/test_v2.py::PatrolTests::test_only_new_findings
 v2/tests/test_v2.py::ScreenTests::test_agent_view
 v2/tests/test_v2.py::ScreenTests::test_api_error[API error \xb7 retrying in 2h \xb7 attempt 1/300-None]

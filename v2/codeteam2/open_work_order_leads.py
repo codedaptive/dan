@@ -9,9 +9,9 @@ def open_work_order_leads(t, lane, records, skip, now, rec) -> list[str]:
     """The "wo" names of lane's open work-order records (work_order_records) whose lead is at work. A tree whose lead
     lead_state finds (rec: the lane's session record) counts only when that lead is blocked, in the retry wait or
     quiet; a dead or handed-back lead never counts, whoever is inside its tree or however recent its activity. When
-    no lead is found the tree is measured as v1.lane_work measures it: someone inside, or activity within
+    no lead is found the tree is measured: someone inside (v1._someone_inside), or activity within
     v1.PATROL_DEAD_MIN. Left out: other lanes' records (before any tree is judged), queued or held ones, a missing
-    tree, a tree in skip (resolved paths a ledger row already judges), and one the landing tool holds
+    tree, a tree in skip (resolved paths a ledger row already judges or waits on), and one the landing tool holds
     (v1._landing_holds). The landing tool's own docs- and revert-orders count like any other. A tree named by two
     records counts once. t: v1's team."""
     from .team import v1

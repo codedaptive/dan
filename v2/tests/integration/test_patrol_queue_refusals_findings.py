@@ -1,11 +1,12 @@
 """Integration: patrol.findings carries queue_refusals' line, asked for the team's land folder at the patrol's time, and
-that line wakes the orchestrator. The patrol's lane_work, branch_leftovers, running_lands, waiting_reviews,
-stalled_work_orders and team_idle are faked; lane_lines, unanswered_requests and patrol_squash_held run unpatched and
-find nothing for this team (but for the absent-mail and not-taken-up tests' own lines), and patrol.findings probes the
-real filesystem at /nonexistent-root/land, which does not exist. The absent-mail and not-taken-up tests use a real
-SQLite message store and also fake queue_refusals. The not-taken-up test also fakes patrol_squash_held and its own
-lane_work (epsilon has a ledger row), and probes a temp root with two work-order records and a real git repository,
-isolated from the user's git config, whose commits provide landing and publish evidence. The work-line test
+that line wakes the orchestrator. v1.lane_work (patrol.findings' has_work), v1.lane_states (lane_lines'),
+branch_leftovers, running_lands, waiting_reviews, stalled_work_orders and team_idle are faked; lane_lines,
+unanswered_requests and patrol_squash_held run unpatched and find nothing for this team (but for the absent-mail and
+not-taken-up tests' own lines), and patrol.findings probes the real filesystem at /nonexistent-root/land, which does
+not exist. The absent-mail and not-taken-up tests use a real SQLite message store and also fake queue_refusals. The
+not-taken-up test also fakes patrol_squash_held and its own v1.lane_work and v1.lane_states (epsilon has a ledger
+row), and probes a temp root with two work-order records and a real git repository, isolated from the user's git
+config, whose commits provide landing and publish evidence. The work-line test
 (ASLEEP WITH WORK, STALLED WORK ORDER) runs a demo team with a real store and fakes only subprocess.run."""
 import json
 import os
@@ -41,6 +42,7 @@ class PatrolCarriesRefusalTest(unittest.TestCase):
                                     held=lambda k: False)
         self.store = SimpleNamespace(pending=lambda held=True: [])
         for target, result in (("codeteam2.team.v1.lane_work", ([], [], [], 0, [])),
+                               ("codeteam2.team.v1.lane_states", ([], [], [], 0, [], {})),
                                ("codeteam2.team.v1.branch_leftovers", ([], [], [], 0, 0, 0)),
                                ("codeteam2.patrol.running_lands", set()),
                                ("codeteam2.patrol.waiting_reviews", []),
@@ -100,9 +102,11 @@ class PatrolCarriesRefusalTest(unittest.TestCase):
             store = Store(root / "messages.db")
             with closing(store.db), patch("codeteam2.patrol.queue_refusals", return_value=[]), \
                     patch("codeteam2.patrol.patrol_squash_held", return_value=[]), \
-                    patch("codeteam2.team.v1.lane_work") as lane_work:
+                    patch("codeteam2.team.v1.lane_work") as lane_work, \
+                    patch("codeteam2.team.v1.lane_states") as lane_states:
                 lane_work.side_effect = lambda t, n, r, now, session=None: (
                     [["wo-x", "working", "-"]] if n == "epsilon" else [], [], [], 0, [])
+                lane_states.side_effect = lambda *args: (*lane_work.side_effect(*args), {})
                 ids = {}
                 for lane in lanes:
                     ids[lane] = store.add("team", "Orc-X", "REQUEST", f"Coord-{lane}", lane, "Take this up")

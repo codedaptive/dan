@@ -766,9 +766,10 @@ def quiet_judge_transcript(tmp_path):
     folder = tmp_path / "session" / "subagents"
     folder.mkdir(parents=True)
 
-    def write(tree, state):
+    def write(tree, state, resumed=False):
         stamp = "1970-01-12T11:46:40+00:00"
-        prompt = {"type": "user", "timestamp": stamp, "message": {"content": f"Work in {tree}"}}
+        prompt = {"type": "user", "timestamp": stamp,
+                  "message": {"content": f"Work in {tmp_path / 'old' if resumed else tree}"}}
         tail = {
             "retry wait": {"type": "api-request", "timestamp": stamp},
             "quiet": prompt,
@@ -779,7 +780,12 @@ def quiet_judge_transcript(tmp_path):
             "handed back": {"type": "assistant", "timestamp": stamp,
                             "message": {"content": [{"type": "text", "text": "done"}]}},
         }[state]
-        (folder / "agent-lead42.jsonl").write_text(json.dumps(prompt) + "\n" + json.dumps(tail) + "\n")
+        rows = [prompt]
+        if resumed:
+            rows.append({"type": "attachment", "timestamp": stamp, "attachment": {"type": "queued_command",
+                         "prompt": f'<agent-message from="sender">\nWork now in {tree}'}})
+        rows.append(tail)
+        (folder / "agent-lead42.jsonl").write_text("".join(json.dumps(row) + "\n" for row in rows))
         (folder / "agent-lead42.meta.json").write_text(json.dumps({"description": "repair"}))
         return {"transcript": str(tmp_path / "session.jsonl"), "state_since": 998200}
 

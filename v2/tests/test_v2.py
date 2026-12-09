@@ -93,9 +93,8 @@ class PatrolTests(unittest.TestCase):
             self.assertEqual(patrol.record(p, ["x: DEAD LEAD on r1", "y: SERIAL"], 2), ["y: SERIAL"])
             self.assertEqual(patrol.latest(p), (2, ["x: DEAD LEAD on r1", "y: SERIAL"]))
 
-    def test_a_parked_flag_names_the_wait_form_the_team_reads(self):
-        """lane_work skips a waiting row by its stage words only on a landing team, and elsewhere by an awaited feature
-        the stage names, so the parked flag gives the form that works on this team (Orc-Tessera #4346, D482)."""
+    def test_a_parked_flag_names_the_same_wait_form_for_every_team(self):
+        """The parked flag names the wait stage understood by patrol on both kinds of team."""
         from unittest import mock
         from codeteam2 import patrol
         from codeteam2.team import v1
@@ -106,12 +105,13 @@ class PatrolTests(unittest.TestCase):
                                        held=lambda k: False)
                 store = SimpleNamespace(pending=lambda held: [])
                 with mock.patch.object(v1, "lane_work", return_value=([["r", "x", "-"]], [], [], 2, [])), \
+                        mock.patch.object(v1, "lane_states", return_value=([["r", "x", "-"]], [], [], 2, [], {})), \
                         mock.patch.object(v1, "branch_leftovers", return_value=([], [], [], 0, 0, 0)):
                     return [f for f in patrol.findings(team, {}, {}, store, now=1000.0) if "past queued" in f]
             lands, does_not = parked(True), parked(False)
         self.assertEqual((len(lands), len(does_not)), (1, 1))
         self.assertIn('stage it "waits for <what>"', lands[0])
-        self.assertIn('await its feature and stage it "waiting <feature>"', does_not[0])
+        self.assertIn('stage it "waits for <what>"', does_not[0])
         self.assertIn("a running lead's row names its tree", does_not[0])
 
 

@@ -4,7 +4,7 @@
 from collections.abc import Callable
 from pathlib import Path
 
-from .helpers._first_prompt import _first_prompt
+from .helpers._prompts_name import _prompts_name
 from .helpers.helper_meta import helper_meta
 from .helpers.helper_state import helper_state
 
@@ -16,21 +16,23 @@ def at_work(lead: dict | None, fallback: Callable[[], bool]) -> bool:
     return lead["state"] in ALIVE if lead is not None else fallback()
 
 
-def lead_state(rec: dict, trees) -> dict | None:
-    """The lead of the work-order folders `trees`: the session's own helper (meta with no parentAgentId) whose first
-    prompt names one of the trees' paths, the most recently written one. Its helper_state with `id` and
-    `description` added; None when none is found. `rec` is the session's loop record (transcript, starting_at)."""
+def lead_state(rec: dict, trees, ids=()) -> dict | None:
+    """The lead of the work-order folders `trees`, or of a ledger row whose tree tokens are `ids`: among the session's
+    helpers, one an `agent-<id>` token in ids names, or one of the session's own (meta with no parentAgentId) whose
+    first prompt, a later prompt or a SendMessage resume names one of the trees' paths (_prompts_name); the most
+    recently written match wins. Its helper_state with `id` and `description` added; None when none is found, and
+    when rec has no transcript or neither trees nor ids are given. `rec` is the session's loop record (transcript,
+    starting_at)."""
     transcript = rec.get("transcript")
-    if not transcript or not trees:
+    if not transcript or not (trees or ids):
         return None
     folder = Path(transcript).with_suffix("") / "subagents"
     names = [str(tree) for tree in trees]
+    named = {token.removeprefix("agent-") for token in (i.strip() for i in ids)
+             if token.startswith("agent-") and "/" not in token}
     for _, agent in sorted(_written(folder), reverse=True):
         meta = helper_meta(folder, agent)
-        if meta.get("parentAgentId"):
-            continue
-        prompt = _first_prompt(folder / f"agent-{agent}.jsonl")
-        if any(name in prompt for name in names):
+        if agent in named or not meta.get("parentAgentId") and _prompts_name(folder / f"agent-{agent}.jsonl", names):
             return {**helper_state(folder, agent, rec.get("starting_at")), "id": agent,
                     "description": meta.get("description", "")}
     return None

@@ -1,5 +1,5 @@
 """lane_lines: the patrol's lines for one lane (D580's extraction from patrol.findings). Unit tests fake v1's
-lane_work, awaited, landing and tree helpers as needed; live-tree cases also fake Path.is_dir and Path.resolve, with
+lane_states, awaited, landing and tree helpers as needed; live-tree cases also fake Path.is_dir and Path.resolve, with
 literal paths and no tree on disk. The lines are the contract's literal strings."""
 import os
 import sys
@@ -23,8 +23,8 @@ EXISTING = {"/wo/alpha/one", "/wo/alpha/two"}
 
 class LaneLinesTests(unittest.TestCase):
     def lines(self, work, status, pending=None, landing=False, since=NOW - 1800, wake_mail=None):
-        """work: (rows, active, dead, parked, queued) as v1.lane_work gives it; idle_min is 20, the lane quiet 30 min."""
-        with patch.object(v1, "lane_work", return_value=work) as lw, \
+        """work: (rows, active, dead, parked, queued); idle_min is 20, the lane quiet 30 min."""
+        with patch.object(v1, "lane_states", return_value=(*work, {})) as lw, \
                 patch.object(v1, "awaited", return_value=set()), \
                 patch.object(v1, "_lead_paths", return_value=[]), \
                 patch.object(v1, "landing", return_value=landing), \
@@ -74,7 +74,7 @@ class LaneLinesTests(unittest.TestCase):
     def test_parked_rows_elsewhere(self):
         self.assertEqual(self.lines(([["row", "building", "-"]], [], [], 1, []), {"alpha": "working"}),
                          ['alpha: 1 ledger row(s) past queued with no live lead for a day or more; close or requeue '
-                          'them (a row that waits on purpose: await its feature and stage it "waiting <feature>"; a '
+                          'them (a row that waits on purpose: stage it "waits for <what>"; a '
                           'running lead\'s row names its tree)'])
 
     def test_serial_comes_before_parked_rows(self):
@@ -92,6 +92,52 @@ class LaneLinesTests(unittest.TestCase):
                           "alpha: ASLEEP WITH WORK, 1 queued and no mail to wake it"])
 
 
+@pytest.mark.parametrize("verdict,status,expected", [
+    pytest.param("parked", "working", ["alpha: SERIAL, 0 lead running and 2 queued (q1, q2)"], id="wait-parked"),
+    pytest.param("active", "working", ["alpha: SERIAL, 0 lead running and 2 queued (q1, q2)"], id="wait-active"),
+    pytest.param("dead", "idle", [], id="wait-dead"),
+    pytest.param("mixed", "working", [
+        "alpha: SERIAL, 0 lead running and 2 queued (q1, q2)",
+        'alpha: 1 ledger row(s) past queued with no live lead for a day or more; close or requeue '
+        'them (a row that waits on purpose: stage it "waits for <what>"; a running lead\'s row names its tree)',
+    ], id="wait-and-other-parked"),
+    pytest.param("handed-other", "working", [
+        "alpha: SERIAL, 0 lead running and 2 queued (q1, q2)",
+        'alpha: 1 ledger row(s) past queued with no live lead for a day or more; close or requeue '
+        'them (a row that waits on purpose: stage it "waits for <what>"; a running lead\'s row names its tree)',
+    ], id="wait-handed-back-and-other-parked"),
+    pytest.param("active-other", "working", [
+        "alpha: SERIAL, 0 lead running and 2 queued (q1, q2)",
+        'alpha: 1 ledger row(s) past queued with no live lead for a day or more; close or requeue '
+        'them (a row that waits on purpose: stage it "waits for <what>"; a running lead\'s row names its tree)',
+    ], id="wait-active-and-other-parked"),
+    pytest.param("dead-other", "working", [
+        "alpha: SERIAL, 0 lead running and 2 queued (q1, q2)",
+        'alpha: 1 ledger row(s) past queued with no live lead for a day or more; close or requeue '
+        'them (a row that waits on purpose: stage it "waits for <what>"; a running lead\'s row names its tree)',
+    ], id="wait-dead-and-other-parked"),
+])
+def test_lane_lines_skips_nonlanding_waits(monkeypatch, verdict, status, expected):
+    queued = [] if verdict == "dead" else ["q1", "q2"]
+    rows = [["w", "waits for review", "tree-id"]] + [[q, "queued", "-"] for q in queued]
+    if verdict in ("mixed", "handed-other", "active-other", "dead-other"):
+        rows.append(["other", "building", "-"])
+    states = {"w": [("id", "not found", "", "")] if verdict in ("active", "active-other") else
+              [("id", "handed back", "", "")] if verdict == "handed-other" else
+              [("id", "dead", "", "")] if verdict == "dead-other" else []}
+    if verdict in ("mixed", "handed-other", "active-other", "dead-other"):
+        states["other"] = []
+    work = (rows, ["w"] if verdict in ("active", "active-other") else [],
+            ["w"] if verdict in ("dead", "dead-other") else [],
+            2 if verdict == "mixed" else int(verdict in ("parked", "handed-other", "active-other", "dead-other")),
+            queued, states)
+    monkeypatch.setattr(v1, "lane_states", lambda *_: work)
+    monkeypatch.setattr(v1, "awaited", lambda *_: set())
+    monkeypatch.setattr(v1, "landing", lambda *_: False)
+    monkeypatch.setattr(v1, "_lead_paths", lambda *_: [] if verdict in ("parked", "mixed") else [ONE])
+    assert lane_lines(T, "alpha", {}, {"alpha": status}, {"alpha": {"state_since": NOW - 1800}}, {}, NOW, 20) == expected
+
+
 @pytest.mark.parametrize("st, session", [
     pytest.param({"alpha": {"state_since": NOW - 1800, "transcript": "/p/s.jsonl"}}, "/p/s.jsonl", id="transcript"),
     pytest.param({"alpha": {"state_since": NOW - 1800}}, "", id="no-transcript-key"),
@@ -99,8 +145,8 @@ class LaneLinesTests(unittest.TestCase):
     pytest.param({"alpha": {"transcript": None}}, "", id="none-transcript"),
     pytest.param({}, "", id="no-lane-record"),
 ])
-def test_lane_work_receives_lane_session(st, session):
-    with patch.object(v1, "lane_work", return_value=([], [], [], 0, [])) as lw:
+def test_lane_states_receives_lane_session(st, session):
+    with patch.object(v1, "lane_states", return_value=([], [], [], 0, [], {})) as lw:
         lane_lines(T, "alpha", {"r": 1}, {"alpha": "working"}, st, {}, NOW, 20)
     lw.assert_called_once_with(T, "alpha", {"r": 1}, NOW, session)
 
@@ -109,12 +155,12 @@ def test_lane_work_receives_lane_session(st, session):
 # integration/test_quiet_judges_lanes.py. A session record with no transcript finds no lead.
 def test_dead_row_with_no_lead_found():
     rows = [["d1", "building", "tree-id"]]
-    with patch.object(v1, "lane_work", return_value=(rows, [], ["d1"], 0, [])), \
+    with patch.object(v1, "lane_states", return_value=(rows, [], ["d1"], 0, [], {})), \
             patch.object(v1, "awaited", return_value=set()), \
             patch.object(v1, "landing", return_value=False), \
             patch.object(v1, "_lead_paths", return_value=[ONE]):
         actual = lane_lines(T, "alpha", {}, {"alpha": "working"}, {"alpha": {"state_since": NOW - 1800}}, {}, NOW, 20)
-    assert actual == ["alpha: LEAD NOT FOUND on d1: no helper of the lane's current session names its folder"]
+    assert actual == ["alpha: LEAD NOT FOUND on d1: no helper of the lane's current session is named by its agent- token or names its folder"]
 
 
 class PatrolLiveLaneLinesTests(unittest.TestCase):
@@ -129,7 +175,7 @@ class PatrolLiveLaneLinesTests(unittest.TestCase):
                        for i, tree in enumerate(trees)]
         with patch.object(Path, "is_dir", lambda self: os.path.normpath(self) in EXISTING), \
                 patch.object(Path, "resolve", lambda self: Path(os.path.normpath(self))), \
-                patch.object(v1, "lane_work", return_value=work), \
+                patch.object(v1, "lane_states", return_value=(*work, {})), \
                 patch.object(v1, "awaited", return_value=set()), \
                 patch.object(v1, "landing", return_value=False), \
                 patch.object(v1, "_lead_paths", return_value=trees[:1]), \
@@ -155,7 +201,7 @@ class PatrolLiveLaneLinesTests(unittest.TestCase):
     def test_patrollive_ledger_tree_and_work_order_count_once(self):
         records = [{"wo": "wo-one", "zone": "alpha", "tree": "/wo/alpha/two/../one"}]
         self.assertEqual(self.patrol([ONE], active=["ledger-lead"], records=records),
-                         ["alpha: LEAD NOT FOUND on ledger-lead: no helper of the lane's current session names its folder",
+                         ["alpha: LEAD NOT FOUND on ledger-lead: no helper of the lane's current session is named by its agent- token or names its folder",
                           "alpha: SERIAL, 1 lead running and 3 queued (q1, q2, q3)"])
 
     def test_patrollive_idle_lane_with_open_tree_is_not_idle_with_work(self):

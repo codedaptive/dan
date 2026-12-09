@@ -140,20 +140,36 @@ def test_helper_state(tmp_path, case, state, since, waits, last_what):
         "last_what": last_what, "stopped": case == "stopped"}
 
 
-@pytest.mark.parametrize("matches,expected", [(True, "lead42"), (False, None)], ids=["matching-lead", "no-lead"])
-def test_lead_state(tmp_path, matches, expected):
+@pytest.mark.parametrize("case,expected", [("matching-lead", "lead42"), ("no-lead", None),
+                                           ("resumed", "lead42"), ("later-user", "lead42"),
+                                           ("agent-id", "lead42")],
+                         ids=lambda value: str(value))
+def test_lead_state(tmp_path, case, expected):
     from codeteam2.lead_state import lead_state
 
     transcript = tmp_path / "sid-a.jsonl"
     folder = tmp_path / "sid-a" / "subagents"
     folder.mkdir(parents=True)
     tree = tmp_path / "wo" / "repair"
-    write(folder, "lead42", [record("user", NOW - 600, f"Work in {tree if matches else tmp_path / 'other'}")],
-          {"description": "repair lead", "finished": True}, NOW - 50)
-    found = lead_state({"transcript": str(transcript), "starting_at": NOW - 100}, [tree])
+    rows = [record("user", NOW - 600, f"Work in {tree if case == 'matching-lead' else tmp_path / 'other'}")]
+    if case == "resumed":
+        rows.append({"type": "attachment", "attachment": {"type": "queued_command",
+                     "prompt": f'<agent-message from="sender">\nWork now in {tree}'}})
+    elif case == "later-user":
+        rows.append(record("user", NOW - 500, f"Work now in {tree}"))
+    write(folder, "lead42", rows, {"description": "repair lead", "finished": True}, NOW - 50)
+    rec = {"transcript": str(transcript), "starting_at": NOW - 100}
+    if case == "agent-id":
+        try:
+            found = lead_state(rec, [], ids=["agent-lead42", "-"])
+        except TypeError as exc:
+            assert False, f"lead_state must accept ids: {exc}"
+    else:
+        found = lead_state(rec, [tree])
     if expected is None:
         assert found is None
     else:
+        assert found is not None
         assert found["id"] == expected
         assert found["description"] == "repair lead"
         assert found["state"] == "dead"
