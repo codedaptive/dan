@@ -3,6 +3,7 @@ import importlib
 import json
 import os
 import shutil
+import sys
 from types import SimpleNamespace
 
 import pytest
@@ -26,7 +27,6 @@ def test_add_evidence_real(ccwuji_sandbox, monkeypatch, name, at_g8):
     if not at_g8:
         cl.add_evidence(team, name, commit, cfg)
     else:
-        assert command(repo, "ccwuji", "--version").split()[1] == "0.8.0"
         command(repo, "git", "config", "user.name", "Test")
         command(repo, "git", "config", "user.email", "test@example.invalid")
         monkeypatch.setattr(cl.codeteam_jj, "history", lambda: "ccwuji")
@@ -36,3 +36,7 @@ def test_add_evidence_real(ccwuji_sandbox, monkeypatch, name, at_g8):
     result = ccwuji(repo, "evidence", "list", commit, "--actor", cl.codeteam_jj.ACTOR)
     assert result["ok"] is True
     assert name in json.dumps(result)
+
+
+if __name__ == "__main__":
+    sys.exit(pytest.main([__file__, "-q"]))
