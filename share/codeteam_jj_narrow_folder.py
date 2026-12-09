@@ -8,8 +8,5 @@ def narrow_folder(folder, *, config, run=None) -> tuple:
     record asks for (this drops what widen_for_run added), and return the checkout after it as ccwuji answers it in
     `paths`.
 
-    A ccwuji refusal raises JjError with ccwuji's answer on `answer` (codeteam_ccwuji). Under history "jj" it raises
-    JjError before any process starts."""
-    if host.history() != "ccwuji":
-        raise host.JjError("narrow_folder: only under history \"ccwuji\"")
+    A ccwuji refusal raises JjError with ccwuji's answer on `answer` (codeteam_ccwuji)."""
     return tuple(host.codeteam_ccwuji(["folder", "narrow", str(folder)], folder, config=config, run=run)["paths"])

@@ -1,4 +1,4 @@
-"""fold_fix: fold a joined fix request into its zone's squash under ccwuji, for codeteam_jj.fold_fix."""
+"""fold_fix: fold a joined fix request into its zone's squash with ccwuji, for codeteam_jj.fold_fix."""
 
 host: object  # a live view of share/codeteam_jj.py's namespace, set before this file runs by codeteam_jj_load_with_host on codeteam_jj's behalf
 
@@ -10,10 +10,7 @@ def fold_fix(repo, zone, request, *, message=None, config, run=None, lock=None) 
     the zone moved, or None.
 
     The zone's S-2 record and commit record are written from ccwuji's answer, as squash writes them. A ccwuji refusal
-    raises JjError with ccwuji's answer on `answer` (codeteam_ccwuji) and writes neither record. Under history "jj" it
-    raises JjError before any process starts."""
-    if host.history() != "ccwuji":
-        raise host.JjError("fold_fix: only under history \"ccwuji\"")
+    raises JjError with ccwuji's answer on `answer` (codeteam_ccwuji) and writes neither record."""
     with host.zit_lock(repo, zone, lock=lock):
         # ccwuji names a zone without the "zone/" its branch carries; the message is one argv item, so a text starting
         # with "-" is never read as a flag.

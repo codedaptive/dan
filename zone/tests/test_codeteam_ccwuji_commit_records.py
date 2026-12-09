@@ -1,5 +1,6 @@
-"""Commit-record outcomes of squash, rework and withdraw under history "ccwuji" and jj, with every command faked."""
+"""Commit-record outcomes of squash, rework and withdraw with ccwuji, with every command faked."""
 
+import builtins
 import json
 import os
 import subprocess
@@ -11,7 +12,7 @@ import pytest
 import codeteam_jj as layer
 
 
-def _receipt_conflict(ccwuji_case, monkeypatch, mixed, commit):
+def _receipt_conflict(ccwuji_case, monkeypatch, mixed, commit, failure=None):
     repo, _, calls, answers, run = ccwuji_case
     folder = repo / "zone"
     (folder / "validation/jin/t").mkdir(parents=True)
@@ -25,13 +26,32 @@ def _receipt_conflict(ccwuji_case, monkeypatch, mixed, commit):
                 "lines": ["conflict: " + ", ".join(files), "nothing was written and no ref moved"]}
     answers[squash] = (1, json.dumps(conflict))
     refresh = ("folder", "refresh", str(folder), "--json", "--actor", "codeteam-land")
-    widen = ("folder", "widen", str(folder), "validation/jin/t", ".jin", "--json", "--actor", "codeteam-land")
+    dirs = ("validation/jin/t",) if failure == "tree-partial" else ("validation/jin/t", ".jin")
+    widen = ("folder", "widen", str(folder), *dirs, "--json", "--actor", "codeteam-land")
     narrow = ("folder", "narrow", str(folder), "--json", "--actor", "codeteam-land")
     commit_files = ("commit-files", *files, "--message=receipts as main holds them", "--json", "--actor", "codeteam-land")
     answers[refresh] = (0, json.dumps({"ok": True, "outcome": "refreshed"}))
     answers[widen] = (0, json.dumps({"ok": True, "outcome": "widened"}))
+    answers[("folder", "widen", str(folder), "validation/jin/t", ".jin", "--json", "--actor", "codeteam-land")] = (
+        0, json.dumps({"ok": True, "outcome": "widened"}))
     answers[narrow] = (0, json.dumps({"ok": True, "outcome": "narrowed"}))
     answers[commit_files] = (0, json.dumps({"ok": True, "outcome": "committed", "commit": "receiptcommit"}))
+    tree = ("ls-tree", "-d", "--name-only", "HEAD", "--", "validation/jin/t", ".jin")
+    answers[tree] = (0, {"tree-partial": "validation/jin/t\n", "tree-none": ""}.get(failure, "validation/jin/t\n.jin\n"))
+    if failure == "tree-error":
+        answers[tree] = (1, "")
+    if failure == "tree-none":
+        (folder / "validation/jin/t/B.json").write_bytes(b"zone B\n")
+    for step, command in (("refresh", refresh), ("widen", widen), ("commit", commit_files), ("narrow", narrow)):
+        if failure and step in failure.split("+"):
+            answers[command] = (1, json.dumps({"ok": False, "outcome": "refused", "lines": [f"{step} blocked"]}))
+    if failure == "take":
+        original_open = builtins.open
+        def fail_take(path, mode="r", *args, **kwargs):
+            if str(path) == str(folder / "validation/jin/t/A.json") and mode == "wb":
+                raise OSError("take blocked")
+            return original_open(path, mode, *args, **kwargs)
+        monkeypatch.setattr(builtins, "open", fail_take)
     shows = []
 
     def show(argv, **kwargs):
@@ -49,7 +69,7 @@ def _receipt_conflict(ccwuji_case, monkeypatch, mixed, commit):
             if count == 2:
                 answers[squash] = (0, json.dumps({"verb": "squash", "ok": True, "outcome": "squashed",
                                                    "change_id": "change", "commit": commit, "lines": []}))
-        if tuple(argv[1:]) == widen:
+        if argv[1:3] == ["folder", "widen"]:
             (folder / "validation/jin/t/B.json").write_bytes(b"zone B\n")
         if tuple(argv[1:]) == commit_files:
             assert (folder / "validation/jin/t/A.json").read_bytes() == b"main A\n"
@@ -69,14 +89,95 @@ def _receipt_conflict(ccwuji_case, monkeypatch, mixed, commit):
                  "zone zone/a has nothing to squash", "review a", "ordinary", id="nothing-to-squash"),
     pytest.param(1, None, None, "review a", "receipts", id="receipt-conflict"),
     pytest.param(1, None, "a/file", "review a", "mixed", id="mixed-conflict"),
+    pytest.param(1, None, "ccwuji folder refused: refresh blocked", "review a", "refresh", id="settle-refresh"),
+    pytest.param(1, None, "ccwuji folder refused: widen blocked", "review a", "widen", id="settle-widen"),
+    pytest.param(1, None, "take blocked", "review a", "take", id="settle-take"),
+    pytest.param(1, None, "ccwuji commit-files refused: commit blocked", "review a", "commit", id="settle-commit"),
+    pytest.param(1, None, "ccwuji folder refused: narrow blocked", "review a", "narrow", id="settle-narrow"),
+    pytest.param(1, None, "ccwuji commit-files refused: commit blocked", "review a", "commit+narrow", id="settle-commit-and-narrow"),
+    pytest.param(1, None, None, "review a", "tree-partial", id="tree-partial"),
+    pytest.param(1, None, None, "review a", "tree-none", id="tree-none"),
+    pytest.param(1, None, "git ls-tree -d exited 1: ", "review a", "tree-error", id="tree-error"),
+    pytest.param(1, None, None, "review a", "large", id="settle-large-batched"),
+    pytest.param(1, None, None, "review a", "large-refusal", id="settle-second-widen-refused"),
 ])
 def test_squash(ccwuji_case, monkeypatch, code, answer, error, message, scenario):
     repo, config, calls, answers, run = ccwuji_case
     args = ("squash", "a", f"--message={message}", "--json", "--actor", "codeteam-land")
+    if scenario in ("large", "large-refusal"):
+        folder = repo / "zone"
+        folder.mkdir()
+        dirs = [f"validation/jin/{i:04d}-" + "x" * 50 for i in range(3000)]
+        files = [f"{d}/receipt" for d in dirs]
+        conflict = {"verb": "squash", "ok": False, "outcome": "conflict", "files": files, "lines": ["conflict"]}
+        batches, events = [], []
+        monkeypatch.setattr(layer, "subprocess", SimpleNamespace(
+            run=lambda *a, **kw: SimpleNamespace(returncode=1, stdout=b"", stderr=b""), DEVNULL=subprocess.DEVNULL))
+
+        def run_large(argv, **kwargs):
+            events.append(argv)
+            if argv[1:6] == ["ls-tree", "-d", "--name-only", "HEAD", "--"]:
+                return SimpleNamespace(returncode=0, stdout="\n".join(argv[6:]) + "\n", stderr="")
+            if argv[1:2] == ["squash"]:
+                first = sum(event[1:2] == ["squash"] for event in events) == 1
+                response = conflict if first else {"verb": "squash", "ok": True, "outcome": "squashed",
+                                                   "change_id": "change", "commit": "commit"}
+            elif argv[1:3] == ["folder", "widen"]:
+                assert argv[3] == str(folder) and argv[-3:] == ["--json", "--actor", "codeteam-land"]
+                batches.append(argv[4:-3])
+                refused = scenario == "large-refusal" and len(batches) == 2
+                response = {"verb": "folder", "ok": not refused, "outcome": "refused" if refused else "widened",
+                            "lines": ["widen blocked"] if refused else []}
+            else:
+                response = {"verb": argv[1], "ok": True, "outcome": "done", "commit": "receiptcommit"}
+            return SimpleNamespace(returncode=0 if response["ok"] else 1, stdout=json.dumps(response), stderr="")
+
+        failure = None
+        try:
+            result = layer.squash(repo, folder, "main", "zone/a", message, config=config, run=run_large)
+        except layer.JjError as caught:
+            failure = caught
+        if scenario == "large-refusal":
+            assert failure is not None
+            assert "; the receipts were not settled: widen failed: ccwuji folder refused: widen blocked" in str(failure)
+            assert len(batches) == 2
+            assert [p for batch in batches for p in batch] == dirs[:sum(map(len, batches))]
+            assert any(event[1:3] == ["folder", "narrow"] for event in events)
+            assert sum(event[1:2] == ["squash"] for event in events) == 1
+        else:
+            assert failure is None
+            assert result == layer.Squash("change", "commit", False)
+            assert [p for batch in batches for p in batch] == dirs
+            assert len(batches) > 1
+        assert all(sum(len(p.encode("utf-8")) + 1 for p in batch) <= 65536 for batch in batches)
+        return
     if scenario == "ordinary":
         answers[args] = (code, json.dumps(answer))
     else:
-        run, refresh, widen, commit_files, narrow, shows = _receipt_conflict(ccwuji_case, monkeypatch, scenario == "mixed", "commit")
+        run, refresh, widen, commit_files, narrow, shows = _receipt_conflict(
+            ccwuji_case, monkeypatch, scenario == "mixed", "commit",
+            None if scenario in ("receipts", "mixed") else scenario)
+    if scenario not in ("ordinary", "receipts", "mixed", "tree-partial", "tree-none"):
+        try:
+            layer.squash(repo, repo / "zone", "main", "zone/a", message, config=config, run=run)
+        except (layer.JjError, OSError) as caught:
+            failure = caught
+        else:
+            pytest.fail("settle unexpectedly succeeded")
+        assert isinstance(failure, layer.JjError)
+        assert str(failure) == (
+            "ccwuji squash conflict: conflict: validation/jin/t/A.json, validation/jin/t/B.json, .jin/state; "
+            "nothing was written and no ref moved; the receipts were not settled: "
+            f"{'widen' if scenario == 'tree-error' else scenario.split('+')[0]} failed: {error}; "
+            "a conflict this does not settle waits for Wuji 0.9.3")
+        assert failure.answer["outcome"] == "conflict"
+        assert failure.answer["files"] == ["validation/jin/t/A.json", "validation/jin/t/B.json", ".jin/state"]
+        assert sum(argv[1:2] == ["squash"] for argv, _ in calls) == 1
+        if scenario in ("take", "commit", "narrow", "commit+narrow"):
+            assert ([str(Path.home() / ".local/bin/ccwuji"), *narrow], repo / "zone") in calls
+        assert not (repo / ".git" / "codeteam-squash-zone%2Fa").exists()
+        assert not (repo / ".git" / "codeteam-commit-zone%2Fa").exists()
+        return
     if error is None:
         assert layer.squash(repo, repo / "zone", "main", "zone/a", message, config=config, run=run) == \
             layer.Squash("change", "commit", False)
@@ -85,10 +186,15 @@ def test_squash(ccwuji_case, monkeypatch, code, answer, error, message, scenario
             layer.squash(repo, repo / "zone", "main", "zone/a", message, config=config, run=run)
     binary = str(Path.home() / ".local/bin/ccwuji")
     expected = [([binary, *args], repo)]
-    if scenario == "receipts":
-        expected += [([binary, *refresh], repo / "zone"), ([binary, *widen], repo / "zone"),
-                     ([binary, *commit_files], repo / "zone"), ([binary, *narrow], repo / "zone"),
-                     ([binary, *args], repo)]
+    if scenario in ("receipts", "tree-partial", "tree-none"):
+        expected += [([binary, *refresh], repo / "zone"),
+                     ([layer.GIT, "ls-tree", "-d", "--name-only", "HEAD", "--", "validation/jin/t", ".jin"], repo / "zone")]
+        if scenario != "tree-none":
+            expected.append(([binary, *widen], repo / "zone"))
+        expected.append(([binary, *commit_files], repo / "zone"))
+        if scenario != "tree-none":
+            expected.append(([binary, *narrow], repo / "zone"))
+        expected.append(([binary, *args], repo))
         assert shows == [["git", "-C", str(repo), "show", f"main:{path}"] for path in
                          ("validation/jin/t/A.json", "validation/jin/t/B.json", ".jin/state")]
     elif scenario == "mixed":
@@ -104,7 +210,8 @@ def test_squash(ccwuji_case, monkeypatch, code, answer, error, message, scenario
         assert not commit_record.exists()
 
 
-@pytest.mark.parametrize("scenario", ["ordinary", "receipts", "mixed"], ids=["ordinary", "receipt-conflict", "mixed-conflict"])
+@pytest.mark.parametrize("scenario", ["ordinary", "receipts", "mixed", "refresh"],
+                         ids=["ordinary", "receipt-conflict", "mixed-conflict", "settle-refresh"])
 def test_rework(ccwuji_case, monkeypatch, scenario):
     repo, config, calls, answers, run = ccwuji_case
     record = repo / ".git" / "codeteam-squash-zone%2Fa"
@@ -119,7 +226,21 @@ def test_rework(ccwuji_case, monkeypatch, scenario):
         answers[args] = (0, json.dumps({"verb": "squash", "ok": True, "outcome": "squashed", "lines": [],
                                       "change_id": "change", "commit": "newcommit"}))
     else:
-        run, refresh, widen, commit_files, narrow, shows = _receipt_conflict(ccwuji_case, monkeypatch, scenario == "mixed", "newcommit")
+        run, refresh, widen, commit_files, narrow, shows = _receipt_conflict(
+            ccwuji_case, monkeypatch, scenario == "mixed", "newcommit", "refresh" if scenario == "refresh" else None)
+    if scenario == "refresh":
+        with pytest.raises(layer.JjError) as caught:
+            layer.rework(repo, repo / "zone", "main", "zone/a", config=config, run=run)
+        assert str(caught.value) == (
+            "ccwuji squash conflict: conflict: validation/jin/t/A.json, validation/jin/t/B.json, .jin/state; "
+            "nothing was written and no ref moved; the receipts were not settled: refresh failed: "
+            "ccwuji folder refused: refresh blocked; a conflict this does not settle waits for Wuji 0.9.3")
+        assert caught.value.answer["outcome"] == "conflict"
+        assert caught.value.answer["files"] == ["validation/jin/t/A.json", "validation/jin/t/B.json", ".jin/state"]
+        assert sum(argv[1:2] == ["squash"] for argv, _ in calls) == 1
+        assert record.read_text() == "change\n" and record.stat().st_mtime_ns == 1_000_000_000
+        assert commit_record.read_text() == "change oldcommit\n"
+        return
     if scenario == "mixed":
         with pytest.raises(layer.JjError, match="a/file"):
             layer.rework(repo, repo / "zone", "main", "zone/a", config=config, run=run)
@@ -131,7 +252,9 @@ def test_rework(ccwuji_case, monkeypatch, scenario):
         binary = str(Path.home() / ".local/bin/ccwuji")
         expected = [([layer.GIT, *ref], repo), ([binary, *args], repo)]
         if scenario == "receipts":
-            expected += [([binary, *refresh], repo / "zone"), ([binary, *widen], repo / "zone"),
+            expected += [([binary, *refresh], repo / "zone"),
+                     ([layer.GIT, "ls-tree", "-d", "--name-only", "HEAD", "--", "validation/jin/t", ".jin"], repo / "zone"),
+                     ([binary, *widen], repo / "zone"),
                          ([binary, *commit_files], repo / "zone"), ([binary, *narrow], repo / "zone"),
                          ([binary, *args], repo)]
             assert shows == [["git", "-C", str(repo), "show", f"main:{path}"] for path in
@@ -170,25 +293,3 @@ def test_withdraw(ccwuji_case, exists):
         assert not kept
         assert all("withdraw" not in argv for argv, _ in calls)
 
-
-@pytest.mark.parametrize("history", ["jj"])
-def test_withdraw_jj(jj_case):
-    repo, config, calls, answers, run = jj_case
-    folder = repo / "zone"
-    record = repo / ".jj" / "codeteam-squash-zone%2Fa"
-    record.write_text("nxrrlxty\n")
-    commit_record = repo / ".jj" / "codeteam-commit-zone%2Fa"
-    commit_record.write_text("nxrrlxty c0ffee\n")
-    place = ("log", "--no-graph", "-r", "change_id(nxrrlxty)", "-T", 'commit_id ++ " " ++ if(self.contained_in("::main"), "published", if(self.contained_in("main::"), "current", "behind")) ++ "\\n"')
-    answers[place] = ("c0ffee current\n", "")
-    kept = []
-    assert layer.withdraw(repo, folder, "main", "zone/a", config=config, run=run,
-                          keep=lambda commit: kept.append((commit, list(calls)))) == layer.Squash("nxrrlxty", "c0ffee", False)
-    assert kept[0][0] == "c0ffee"
-    assert kept[0][1] == calls[:3]
-    assert calls == [(command, folder) for command in [("--version",), place,
-        ("log", "--no-graph", "-r", "nxrrlxty:: & working_copies() ~ @", "-T", 'working_copies.map(|w| w.name()).join("\\n") ++ "\\n"'),
-        ("metaedit", "--update-change-id", "nxrrlxty"),
-        ("new", "zone/a"), ("log", "--no-graph", "-r", "main..zone/a", "-T", 'if(conflict, commit_id ++ "\\n")')]]
-    assert not record.exists()
-    assert not commit_record.exists()

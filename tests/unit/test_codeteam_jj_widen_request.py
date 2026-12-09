@@ -1,3 +1,4 @@
+import json
 import posixpath
 from pathlib import Path
 import subprocess
@@ -134,16 +135,14 @@ def test_default_runner_is_subprocess_run(monkeypatch, finished):
     ]
 
 
-@pytest.mark.parametrize("history, git_kind, should_run", [
-    ("ccwuji", "touch", True), ("ccwuji", "mkdir", True), ("jj", "touch", False),
-])
-def test_git_request_folder_history(tmp_path, monkeypatch, finished, widen_needed, history, git_kind, should_run):
+@pytest.mark.parametrize("git_kind", ["touch", "mkdir"])
+def test_git_request_folder_history(tmp_path, monkeypatch, finished, widen_needed, git_kind):
     monkeypatch.setattr(widen, "Path", Path)
     root = tmp_path / "request-42"
     root.mkdir()
     getattr(root / ".git", git_kind)()
     manifest = tmp_path / "team.toml"
-    manifest.write_text(f'[land]\nhistory = "{history}"\n')
+    manifest.write_text('[land]\nhistory = "ccwuji"\n')
     environ = {"CODETEAM_MANIFEST": str(manifest)}
     calls = []
 
@@ -152,9 +151,99 @@ def test_git_request_folder_history(tmp_path, monkeypatch, finished, widen_neede
         return finished()
 
     widen.jj_widen_request(root, environ, run=run)
-    assert calls == ([([LAND, str(manifest), "folder-widen", "request-42", "--tree", str(root)],
-                       {"capture_output": True, "text": True, "env": environ})] if should_run else [])
+    assert calls == [([LAND, str(manifest), "folder-widen", "request-42", "--tree", str(root)],
+                      {"capture_output": True, "text": True, "env": environ})]
     widen_needed.assert_not_called()
+
+
+@pytest.mark.parametrize("initial, boundary, check_exit, merge_parents, expected_calls", [
+    pytest.param("match", True, 1, False, [], id="matching-record"),
+    pytest.param("missing", True, 1, False, ["check", "widen"], id="missing-record-boundary"),
+    pytest.param("missing", False, 1, False, ["check", "widen"], id="missing-record-base"),
+    pytest.param("own", True, 1, False, ["check", "widen"], id="own-files-changed"),
+    pytest.param("manifest", True, 1, False, ["check", "widen"], id="manifest-changed"),
+    pytest.param("commit", True, 1, False, ["check", "widen"], id="commit-changed"),
+    pytest.param("own", True, 0, False, ["check"], id="check-nothing-missing"),
+    pytest.param("missing", True, 1, True, ["check", "widen"], id="set-member-excludes-partner"),
+])
+def test_ccwuji_widen_record(initial, boundary, check_exit, merge_parents, expected_calls,
+                             tmp_path, monkeypatch, finished, capsys):
+    monkeypatch.undo()  # Restore the real paths and widen_needed, not this file's autouse fakes.
+    root = tmp_path / "team" / "wo" / "zone" / "request-42"
+    root.mkdir(parents=True)
+    gitdir = tmp_path / "gitdirs" / "request-42"
+    gitdir.mkdir(parents=True)
+    (root / ".git").write_text("gitdir: ../../../../gitdirs/request-42\n")
+    land_record = tmp_path / "team" / "land" / "wo" / "request-42.json"
+    land_record.parent.mkdir(parents=True)
+    land_record.write_text(json.dumps({"base": "base-id", **({"zone_boundary": "boundary-id"} if boundary else {}),
+                                       **({"merge_parents": ["zone-commit", "partner-commit"]} if merge_parents else {})}))
+    manifest = tmp_path / "team.toml"
+    manifest.write_text('[land]\nhistory = "ccwuji"\n')
+    monkeypatch.setenv("CODETEAM_MANIFEST", str(manifest))
+    environ = {"CODETEAM_MANIFEST": str(manifest)}
+    record = gitdir / "codeteam-widen.json"
+    now = {"own_files": ["a.py", "shared.py", "z.py"],
+           "manifest": "35b2bb842e57be7c65ec27af28397957140e2f6730230375a72bd615bf474f0a",
+           "commit": "1111111111111111111111111111111111111111"}
+    previous = {
+        "match": {"own_files": ["a.py", "shared.py", "z.py"],
+                  "manifest": "35b2bb842e57be7c65ec27af28397957140e2f6730230375a72bd615bf474f0a",
+                  "commit": "1111111111111111111111111111111111111111"},
+        "own": {"own_files": ["a.py", "shared.py"],
+                "manifest": "35b2bb842e57be7c65ec27af28397957140e2f6730230375a72bd615bf474f0a",
+                "commit": "1111111111111111111111111111111111111111"},
+        "manifest": {"own_files": ["a.py", "shared.py", "z.py"],
+                     "manifest": "0000000000000000000000000000000000000000000000000000000000000000",
+                     "commit": "1111111111111111111111111111111111111111"},
+        "commit": {"own_files": ["a.py", "shared.py", "z.py"],
+                   "manifest": "35b2bb842e57be7c65ec27af28397957140e2f6730230375a72bd615bf474f0a",
+                   "commit": "2222222222222222222222222222222222222222"},
+    }
+    if initial != "missing":
+        record.write_text(json.dumps(previous[initial]))
+        before = record.stat().st_mtime_ns
+    calls = []
+    state = {"after_widen": False}
+
+    def git_run(argv, **kwargs):
+        if "rev-parse" in argv:
+            return finished(stdout=("3333333333333333333333333333333333333333\n" if state["after_widen"]
+                                    else "1111111111111111111111111111111111111111\n"))
+        if "log" in argv:
+            revision = "boundary-id" if boundary else "base-id"
+            excluded = argv[argv.index("--not") + 1:] if "--not" in argv else []
+            files = "shared.py\na.py\n" if revision in excluded else "wrong-base.py\n"
+            if merge_parents and "partner-commit" not in excluded:
+                files += "partner.py\n"
+            return finished(stdout=files)
+        if "diff" in argv:
+            if "HEAD" in argv:
+                return finished(stdout="shared.py\n")
+            revision = "boundary-id" if boundary else "base-id"
+            files = "shared.py\na.py\n" if revision in argv else "wrong-base.py\n"
+            return finished(stdout=files + ("partner.py\n" if merge_parents else ""))
+        if "ls-files" in argv:
+            return finished(stdout="z.py\nshared.py\n" if "--exclude-standard" in argv else "z.py\nshared.py\nignored.py\n")
+        raise AssertionError(argv)
+
+    def run(argv, **kwargs):
+        calls.append(argv)
+        if "--check" in argv:
+            return finished(returncode=check_exit)
+        state["after_widen"] = True
+        return finished()
+
+    monkeypatch.setattr(subprocess, "run", git_run)
+    assert widen.jj_widen_request(root, environ, run=run) is None
+    command = [LAND, str(manifest), "folder-widen", "request-42", "--tree", str(root)]
+    assert calls == [command + ["--check"] if call == "check" else command for call in expected_calls]
+    assert capsys.readouterr() == ("", "")
+    if expected_calls == ["check"]:
+        assert json.loads(record.read_text()) == previous[initial]
+        assert record.stat().st_mtime_ns == before
+    elif "widen" in expected_calls:
+        assert json.loads(record.read_text()) == now
 
 
 @pytest.mark.parametrize("outcome, tail", [

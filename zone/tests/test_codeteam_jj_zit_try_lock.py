@@ -23,8 +23,8 @@ def test_zit_try_lock(load_share, tmp_path, acquired, expected):
         finally:
             events.append(("exit", path))
 
-    (tmp_path / ".jj").mkdir()
+    (tmp_path / ".git").mkdir()
     with nullcontext() if acquired else pytest.raises(jj.JjError):
         with jj.zit_try_lock(tmp_path, "zone/a", lock=lock):
             events.append(("body", None))
-    assert events == [(event, tmp_path / ".jj" / path if path else None) for event, path in expected]
+    assert events == [(event, tmp_path / ".git" / path if path else None) for event, path in expected]

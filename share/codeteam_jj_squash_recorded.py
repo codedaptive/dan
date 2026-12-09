@@ -9,7 +9,8 @@ def squash_recorded(repo, zone) -> str | None:
     The record is the one squash writes: the zone's last squash while it is out or already published, unlike
     squash_out, which answers None once it is published; a withdraw clears the record, so a withdrawn squash reads
     None. zone is the zone bookmark name, as for squash_out. Reads
-    the record file only: no jj or git call, no lock. The record is codeteam-squash-<zone, quoted> in the state folder:
-    .jj under jj, and .git under history "ccwuji" (which ccwuji's squash writes too), not refs/wuji/squash.
+    the record file only, with no lock; for a git worktree (`.git` a file) it first runs one `git rev-parse` to find
+    the common git folder. The record is codeteam-squash-<zone, quoted> in the state folder
+    (`.git`, or a worktree's main repository's common git folder; ccwuji's squash writes there too), not refs/wuji/squash.
     """
     return host._recorded(host._zone_file(repo, host.SQUASH_PREFIX, zone)) or None

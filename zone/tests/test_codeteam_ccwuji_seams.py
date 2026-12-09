@@ -16,8 +16,12 @@ import codeteam_jj as layer
     pytest.param("rebased", True, layer.JoinResult("moved", {}), None, id="rebased-present"),
     pytest.param("rebased", False, layer.JoinResult("moved", {}), None, id="rebased-absent"),
     pytest.param("conflicted", True, layer.JoinResult("conflicted", {"commit": ("a/file",)}), None, id="conflicted"),
-    pytest.param("joined", True, None, ("worktree", 17, "list failed"), id="list-failed"),
-    pytest.param("joined", True, None, ("reset", 23, "reset failed"), id="reset-failed"),
+    pytest.param("joined", True, layer.JoinResult("joined", {}, warning="git worktree list exited 17: list failed"),
+                 ("worktree", 17, "list failed"), id="list-failed"),
+    pytest.param("joined", True, layer.JoinResult("joined", {}, warning="git reset exited 23: reset failed"),
+                 ("reset", 23, "reset failed"), id="reset-failed"),
+    pytest.param("rebased", True, layer.JoinResult("moved", {}, warning="git reset exited 23: reset failed"),
+                 ("reset", 23, "reset failed"), id="rebased-reset-failed"),
 ])
 def test_join(ccwuji_case, monkeypatch, outcome, present, expected, failure):
     repo, config, calls, answers, run = ccwuji_case
@@ -52,15 +56,8 @@ def test_join(ccwuji_case, monkeypatch, outcome, present, expected, failure):
         return SimpleNamespace(returncode=0, stdout=listing, stderr="")
 
     monkeypatch.setattr(layer, "subprocess", SimpleNamespace(run=git, DEVNULL=subprocess.DEVNULL))
-    if failure:
-        with pytest.raises(layer.JjError) as caught:
-            layer.join(repo, folder, "r1", "zone/a", config=config, run=run,
-                       lock=lock, with_=("b", "c/r2"))
-        assert str(failure[1]) in str(caught.value)
-        assert failure[2] in str(caught.value)
-    else:
-        assert layer.join(repo, folder, "r1", "zone/a", config=config, run=run,
-                          lock=lock, with_=("b", "c/r2")) == expected
+    assert layer.join(repo, folder, "r1", "zone/a", config=config, run=run,
+                      lock=lock, with_=("b", "c/r2")) == expected
     assert calls == [([layer.CCWUJI, "join", "--with", "b", "--with", "c/r2", "--json"], folder)]
     assert lock_events == ["enter", "exit"]
     list_call = ["git", "-C", str(repo), "worktree", "list", "--porcelain"]
@@ -115,11 +112,49 @@ def test_release_folder(ccwuji_case, outcome):
     pytest.param("widened", True, "a\nb\n", ("b",), id="widened"),
     pytest.param("already-widened", True, "a\n", (), id="already-widened"),
     pytest.param("already-widened", False, "a\n", (), id="whole-tree"),
+    pytest.param("large", True, "a\nb\nc\n", ("b", "c"), id="large-batched"),
+    pytest.param("refuse-second", True, "a\n", (), id="batch-refusal"),
+    pytest.param("empty", True, "a\n", (), id="empty"),
 ])
 def test_widen_for_run(ccwuji_case, outcome, sparse, after, expected):
     repo, config, calls, answers, run = ccwuji_case
     folder = repo / "request"
     folder.mkdir()
+    if outcome in ("large", "refuse-second", "empty"):
+        paths = [] if outcome == "empty" else [f"p/{i:04d}-" + "é" * 30 for i in range(3000)]
+        batches = []
+        answer = {"verb": "folder", "ok": False, "outcome": "refused", "lines": ["widen blocked"]}
+        listings = iter(("a\n", after))
+
+        def run_batched(argv, **kwargs):
+            if argv[0] == layer.GIT:
+                if argv[1:] == ["config", "--get", "core.sparseCheckout"]:
+                    return SimpleNamespace(returncode=0, stdout="true\n", stderr="")
+                return SimpleNamespace(returncode=0, stdout=next(listings), stderr="")
+            assert argv[:4] == [layer.CCWUJI, "folder", "widen", str(folder)]
+            assert argv[-3:] == ["--json", "--actor", "codeteam-land"]
+            batches.append(argv[4:-3])
+            refused = outcome == "refuse-second" and len(batches) == 2
+            return SimpleNamespace(returncode=1 if refused else 0, stderr="", stdout=json.dumps(
+                answer if refused else {"verb": "folder", "ok": True, "outcome": "widened"}))
+
+        failure = None
+        try:
+            result = layer.widen_for_run(folder, paths, config=config, run=run_batched)
+        except layer.JjError as caught:
+            failure = caught
+        if outcome == "refuse-second":
+            assert failure is not None
+            assert failure.answer == answer
+            assert len(batches) == 2
+            assert [p for batch in batches for p in batch] == paths[:sum(map(len, batches))]
+        else:
+            assert failure is None
+            assert result == expected
+            assert [p for batch in batches for p in batch] == paths
+            assert len(batches) > 1 if paths else not batches
+        assert all(sum(len(p.encode("utf-8")) + 1 for p in batch) <= 65536 for batch in batches)
+        return
     args = ("folder", "widen", str(folder), "b", "c", "--json", "--actor", "codeteam-land")
     answers[args] = (0, json.dumps({"verb": "folder", "ok": True, "outcome": outcome, "paths": ["a", "b", "c"]}))
     listings = iter(("a\n", after))
@@ -192,26 +227,6 @@ def test_save_paths(ccwuji_case, scenario, expected):
     else:
         assert layer.save_paths(folder, ("validation/jin",), "save validation", config=config, run=run) == expected
     assert calls == [([layer.CCWUJI, "save", "save validation", "--path", "validation/jin", "--json"], folder)]
-
-
-@pytest.mark.parametrize("name,args", [
-    ("join", ("join",)), ("refresh_with", ("refresh",)), ("release_folder", ("release",)),
-    ("widen_for_run", ("widen",)), ("narrow_folder", ("narrow",)),
-    ("fold_fix", ("fold",)), ("save_paths", ("save",)),
-])
-def test_jj_refusals(ccwuji_case, name, args):
-    repo, config, calls, _, run = ccwuji_case
-    (repo / "team.toml").write_text('[land]\nhistory = "jj"\n')
-    folder = repo / "folder"
-    folder.mkdir()
-    arguments = {"join": (repo, folder, "r", "zone/a"), "refresh_with": (folder, ("b",)),
-                 "release_folder": (folder,), "widen_for_run": (folder, ("b",)),
-                 "narrow_folder": (folder,), "fold_fix": (repo, "zone/a", "r"),
-                 "save_paths": (folder, ("b",), "save")}
-    extra = {"with_": ("b",)} if name == "join" else {}
-    with pytest.raises(layer.JjError):
-        getattr(layer, name)(*arguments[name], config=config, run=run, **extra)
-    assert calls == []
 
 
 @pytest.mark.parametrize("dirty", [True, False], ids=["dirty", "clean"])

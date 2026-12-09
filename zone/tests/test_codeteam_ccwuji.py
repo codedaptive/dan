@@ -1,14 +1,15 @@
-"""The history facade's ccwuji protocol: the runner and version check, the manifest's history read, setup_repo under
-each history, and add_request_folder with `--with` partners."""
+"""The history facade's ccwuji protocol: the runner and version check, the manifest's history read, setup_repo, and
+add_request_folder with `--with` partners."""
 import json
 import re
+import time
 from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
 
 # configured_environment is autouse: importing it writes the jj config and environment for every test here.
-from test_codeteam_jj import FakeRunner, configured_environment, fake_lock, jj, load_jj, steps  # noqa: F401
+from test_codeteam_jj import configured_environment, fake_lock, jj, load_jj  # noqa: F401
 
 
 @pytest.mark.parametrize("actor,key,output,code,expected,error", [
@@ -51,10 +52,69 @@ def test_codeteam_ccwuji(tmp_path, actor, key, output, code, expected, error):
     assert calls[0][0] == expected_argv
 
 
+@pytest.mark.parametrize("scenario,expected_calls,expected_sleeps", [
+    ("oplog-then-ok", 3, [5, 5]),
+    ("join-lock-then-ok", 3, [5, 5]),
+    ("folders-lock-many-then-ok", 8, [5] * 7),
+    ("other-refusal-not-retried", 1, []),
+    ("busy-no-lock-not-retried", 1, []),
+    ("lock-no-wait", 1, []),
+])
+def test_codeteam_ccwuji_wait(tmp_path, monkeypatch, capsys, scenario, expected_calls, expected_sleeps):
+    jj = load_jj("ccwuji_wait_test")
+    refusal = {"verb": "status", "ok": False, "outcome": "failed", "exit": 5,
+               "next": "repeat the same command", "lines": [
+                   f"the op log's lock: {tmp_path}/.git/wuji/locks/oplog.lock is held by pid 123 on host h for op K since 123 (unix seconds); wait for it to finish"],
+               "owner": None}
+    if scenario in ("join-lock-then-ok", "folders-lock-many-then-ok", "lock-no-wait"):
+        lock = "folders.lock" if scenario == "folders-lock-many-then-ok" else "join-z.lock"
+        refusal = {"verb": "status", "ok": False, "outcome": "busy", "exit": 4,
+                   "next": "repeat the same command later", "lines": [
+                       f"the lock {tmp_path}/.git/wuji/locks/{lock} is held by pid 78284 on bob-mbpm for op held-by-test since 1796817662 (unix seconds); nothing ran"],
+                   "owner": "pid 78284 on bob-mbpm", "holder_pid": 78284, "holder_host": "bob-mbpm",
+                   "holder_key": "held-by-test", "since": 1796817662}
+    elif scenario == "other-refusal-not-retried":
+        refusal = {"verb": "status", "ok": False, "outcome": "refused", "exit": 3, "lines": ["blocked"]}
+    elif scenario == "busy-no-lock-not-retried":
+        refusal = {"verb": "status", "ok": False, "outcome": "busy", "exit": 4, "lines": [
+            "the ref refs/heads/zone/z moved since it was read at abc123; nothing ran"]}
+    ok = {"verb": "status", "ok": True, "outcome": "ready"}
+    calls, sleeps = [], []
+    monkeypatch.setattr(time, "sleep", sleeps.append)
+    succeeds = scenario in ("oplog-then-ok", "join-lock-then-ok", "folders-lock-many-then-ok")
+
+    def run(argv, **kwargs):
+        calls.append(list(argv))
+        answer = ok if succeeds and len(calls) >= expected_calls else refusal
+        return SimpleNamespace(returncode=0 if answer["ok"] else answer["exit"], stdout=json.dumps(answer), stderr="")
+
+    options = {"config": tmp_path / "settings.toml", "run": run}
+    if scenario == "lock-no-wait":
+        options["wait"] = False
+    if succeeds:
+        try:
+            result = jj.codeteam_ccwuji(["status"], tmp_path, **options)
+        except jj.JjError as error:
+            result = error.answer
+        assert result == ok
+    else:
+        with pytest.raises(jj.JjError) as caught:
+            jj.codeteam_ccwuji(["status"], tmp_path, **options)
+        assert caught.value.answer == refusal
+    assert calls == [[jj.CCWUJI, "status", "--json", "--actor", "codeteam-land"]] * expected_calls
+    assert sleeps == expected_sleeps
+    stderr = capsys.readouterr().err
+    if succeeds:
+        assert stderr.count(refusal["lines"][0]) == 1
+        assert len(stderr.splitlines()) == 1
+    else:
+        assert stderr == ""
+
+
 @pytest.mark.parametrize("manifest,expected,error", [
-    pytest.param(None, "jj", None, id="unset"), pytest.param("", "jj", None, id="empty"),
-    pytest.param("[land]\n", "jj", None, id="absent"),
-    pytest.param('[land]\nhistory = "jj"\n', "jj", None, id="jj"),
+    pytest.param(None, "ccwuji", None, id="unset"), pytest.param("", "ccwuji", None, id="empty"),
+    pytest.param("[land]\n", "ccwuji", None, id="absent"),
+    pytest.param('[land]\nhistory = "jj"\n', None, "'jj'", id="jj"),
     pytest.param('[land]\nhistory = "ccwuji"\n', "ccwuji", None, id="ccwuji"),
     pytest.param('[land]\nhistory = "mr"\n', None, "'mr'", id="mr-refused"),
     pytest.param('[land]\nhistory = "git"\n', None, "'git'", id="unknown"),
@@ -78,25 +138,17 @@ def test_history(tmp_path, monkeypatch, manifest, expected, error):
         monkeypatch.setenv("CODETEAM_MANIFEST", str(path))
     if error:
         error = error.replace("{path}", str(path))
-        if manifest == '[land]\nhistory = "mr"\n':
-            try:
-                actual = jj.history()
-            except jj.JjError as caught:
-                actual = str(caught)
-            assert "'mr'" in actual
-            assert '"jj"' in actual and '"ccwuji"' in actual
-        else:
-            with pytest.raises(jj.JjError, match=re.escape(error)):
-                jj.history()
+        with pytest.raises(jj.JjError, match=re.escape(error)):
+            jj.history()
         with pytest.raises(jj.JjError, match=re.escape(error)):
             jj.codeteam_jj_history(dict(jj.os.environ))
     else:
         assert jj.history() == expected
         if expected == "ccwuji":
-            assert jj.STATE_FOLDER == {"jj": ".jj", "ccwuji": ".git"}
+            assert jj.STATE_FOLDER == {"ccwuji": ".git"}
         assert jj.codeteam_jj_history(dict(jj.os.environ)) == expected
         monkeypatch.delenv("CODETEAM_MANIFEST", raising=False)
-        assert jj.history() == "jj"
+        assert jj.history() == "ccwuji"
 
 
 def test_history_home_manifest(tmp_path, monkeypatch):
@@ -142,8 +194,8 @@ def test_ccwuji_require_version(tmp_path, output, expected, error):
 
 
 @pytest.mark.parametrize("history,outcome,options,expected", [
-    pytest.param("jj", None, {}, True, id="jj"),
     pytest.param("ccwuji", "written", {"integration": "integration", "zones": {"a": ["a"], "b": ["b", "c"]}}, True, id="ccwuji-written"),
+    pytest.param("ccwuji", "written", {"integration": "integration", "zones": {"a": ["a"], "b": ["b", "c"]}, "guard_chain": ".githooks"}, True, id="chain-set"),
     pytest.param("ccwuji", "written", {"integration": "integration", "zones": {"a": ["a"], "b": ["b", "c"]}, "runs_ccjin": False}, True, id="ccwuji-written-no-ccjin"),
     pytest.param("ccwuji", "already-done", {"integration": "integration", "zones": {"a": ["a"], "b": ["b", "c"]}}, False, id="ccwuji-already-done"),
     pytest.param("ccwuji", "guard-refused", {"integration": "integration", "zones": {"a": ["a"], "b": ["b", "c"]}}, "refused", id="ccwuji-foreign-hook"),
@@ -159,19 +211,16 @@ def test_setup_repo(tmp_path, monkeypatch, history, outcome, options, expected):
     config.write_text("[user]\nname = 'test'\n")
     monkeypatch.setenv("CODETEAM_EXPECTED_CONFIG", str(config))
     monkeypatch.setenv("CODETEAM_JJ_TEST_MARKER", "preserved")
-    if history != "ccwuji":
-        fake = FakeRunner()
-        assert jj.setup_repo(tmp_path, config=config, base="main", run=fake, **options) is True
-        assert fake.events == steps(tmp_path, None, ("--version",), ("git", "init", "--colocate"),
-                                    ("bookmark", "track", "main@origin"))
-        return
     calls = []
     exclude = tmp_path / "exclude"
     exclude.write_text("existing\n")
+    chain = options.pop("guard_chain", None)
 
     def run(argv, **kwargs):
         calls.append(argv)
         if argv[0].endswith("/git") or argv[0] == "git":
+            if argv[1:] == ["config", "--get", "codeteam.guardChain"]:
+                return SimpleNamespace(returncode=0 if chain else 1, stdout=chain or "", stderr="")
             return SimpleNamespace(returncode=0, stdout=str(exclude) + "\n", stderr="")
         if argv[1] == "--version":
             response = {"verb": "version", "ok": True, "version": "0.9.0"}
@@ -205,14 +254,15 @@ def test_setup_repo(tmp_path, monkeypatch, history, outcome, options, expected):
                                                  if options.get("runs_ccjin", True)
                                                  else "g7-passed|comments-only|g7-no-new-failure"),
                            "--require-hotfix", "hotfix-tested", "--json", "--actor", "codeteam-land"],
-                          [jj.CCWUJI, "guard", "install", "--json", "--actor", "codeteam-land"]]
-        assert calls[:3] == expected_calls
+                          [jj.GIT, "config", "--get", "codeteam.guardChain"],
+                          [jj.CCWUJI, "guard", "install", *(["--chain", chain] if chain else []),
+                           "--json", "--actor", "codeteam-land"]]
+        assert calls[:4] == expected_calls
         if expected == "refused":
-            assert len(calls) == 3
-        else:
             assert len(calls) == 4
-            assert calls[3][0].split("/")[-1] == "git"
-            assert calls[3][1:] == ["rev-parse", "--git-path", "info/exclude"]
+        else:
+            assert len(calls) == 5
+            assert calls[4] == [jj.GIT, "rev-parse", "--git-path", "info/exclude"]
 
 
 @pytest.mark.parametrize("history,zone", [
@@ -223,14 +273,13 @@ def test_add_request_folder(jj, tmp_path, monkeypatch, history, zone):
     manifest = tmp_path / "team.toml"
     manifest.write_text(f'[land]\nhistory = "{history}"\n')
     monkeypatch.setenv("CODETEAM_MANIFEST", str(manifest))
-    (tmp_path / ".jj").mkdir()
     folder, zone_folder = tmp_path / "folder", tmp_path / "zone-folder"
     events = []
 
     def run(argv, **kw):
         events.append((list(argv), str(kw["cwd"])))
-        output = '{"verb":"version","ok":true,"version":"0.9.0"}' if argv[0] == ccwuji and "--version" in argv else (
-            '{"verb":"folder","ok":true,"outcome":"made"}' if argv[0] == ccwuji else "jj 0.47.1\n")
+        output = ('{"verb":"version","ok":true,"version":"0.9.0"}' if "--version" in argv
+                  else '{"verb":"folder","ok":true,"outcome":"made"}')
         return SimpleNamespace(returncode=0, stdout=output, stderr="")
 
     jj.add_request_folder(tmp_path, zone_folder, folder, "name", zone, ["src", "lib"],

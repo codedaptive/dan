@@ -1,4 +1,4 @@
-"""jj's environment for a team: the one rule (SPEC v5.5 §11), used by codeteam_jj and the jj wrapper."""
+"""jj's environment for a team: the one rule (SPEC v5.5 §11), used by codeteam_jj."""
 
 from collections.abc import Mapping
 from pathlib import Path

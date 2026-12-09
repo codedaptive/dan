@@ -25,21 +25,21 @@ def _squash_by_change(cwd, prefix, config, run) -> tuple[str, str, str]:
 
 def _ccwuji_commit(cwd, revision, config, run) -> tuple[str, str]:
     """Return (change, commit) for revision: a Wuji change ID or a unique prefix of one names its squash at
-    refs/wuji/squash/*; anything else is a git revision. A trailing "-" is jj's parent, so `@-` is HEAD and
+    refs/wuji/squash/*; anything else is a git revision. A trailing "-" names the parent, so `@-` is HEAD and
     `<rev>-` is `<rev>^`. change is the commit's Wuji-Change-Id, or the commit ID when it carries none. JjError
     when no squash, more than one, or no commit matches, and for a bare `@`, before any git call."""
     base = revision.rstrip("-") or revision
     parents = len(revision) - len(base)
     if revision == "@":
-        # git would read @ as HEAD, but jj's @ is the working copy, which git keeps uncommitted.
-        raise host.JjError(f"revision {revision}: jj's @ (the working copy) has no commit under ccwuji; @- is HEAD")
+        # git would read @ as HEAD, but here @ is the working copy, which git keeps uncommitted.
+        raise host.JjError(f"revision {revision}: @ (the working copy) has no commit; @- is HEAD")
     if host._CHANGE_ID.fullmatch(base):
         _, change, commit = _squash_by_change(cwd, base, config, run)
         if not parents:
             return change, commit
         base = commit
     elif base == "@":
-        # jj's @ is the working copy, which git keeps uncommitted: its parent is git's HEAD.
+        # @ is the working copy, which git keeps uncommitted: its parent is git's HEAD.
         base, parents = "HEAD", parents - 1
     commit = host._git(["rev-parse", "--verify", f"{base}{'^' * parents}^{{commit}}"], cwd, config, run).stdout.strip()
     change = host._git(["log", "-1", f"--format={_CHANGE_TRAILER}", commit], cwd, config, run).stdout.strip()
