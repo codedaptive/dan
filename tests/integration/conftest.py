@@ -1766,7 +1766,7 @@ def batch_record_teams(tmp_path, monkeypatch, land):
             "    pass\n"
         )
         env = {key: value for key, value in os.environ.items()
-               if not key.startswith(("CODETEAM_", "HERDR_", "GIT_", "JJ_"))}
+               if not key.startswith(("CODETEAM_", "HERDR_", "GIT_"))}
         env.update(CODETEAM_QUEUE_DIR=str(qdir), GIT_CONFIG_GLOBAL=os.devnull,
                    GIT_CONFIG_NOSYSTEM="1")
         stages = qdir.parent / "restart" / "stages"

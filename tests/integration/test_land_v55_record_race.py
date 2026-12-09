@@ -2,7 +2,6 @@
 
 Two actual save_wo calls overlap at publication: pipes hold each writer after it
 has staged its bytes, before it publishes them. No sleeps, no elapsed-time asserts.
-The shared sandbox checks user jj config unchanged.
 """
 
 from contextlib import contextmanager
