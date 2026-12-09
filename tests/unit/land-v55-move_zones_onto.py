@@ -1,5 +1,6 @@
 import importlib
 import json
+from contextlib import nullcontext
 from types import SimpleNamespace
 from unittest.mock import Mock
 
@@ -64,3 +65,23 @@ def test_move_zones_onto(tmp_path, monkeypatch, capsys, copies, current, moved, 
     assert record == "failed: " + expected
     assert output == "zone/web: failed: " + expected + "\n"
     assert note == ("orc", "NOTE", "move of zone/web failed: " + expected)
+
+
+def test_move_zones_onto_waits_to_widen(tmp_path, monkeypatch, capsys):
+    (tmp_path / "zwt/orc").mkdir(parents=True)
+    team = SimpleNamespace(root=tmp_path, dir=tmp_path, repo=tmp_path, m={}, c=lambda key, default: default)
+    error = cl.codeteam_jj.JjError("folder busy")
+    error.answer = {"outcome": "busy", "exit": 4,
+                    "lines": ["the lock /repo/.git/wuji/locks/folders.lock is held by pid 4242"]}
+    widen = Mock(side_effect=[error, None])
+    moved = SimpleNamespace(status="moved", conflicts={}, squash=None, squash_commit=None)
+    monkeypatch.setattr(cl, "codeteam_jj", SimpleNamespace(
+        JjError=type(error), squash_out=Mock(return_value=None),
+        move_zones=Mock(return_value={"zone/orc": moved}),
+        zit_lock=lambda *args, **kwargs: nullcontext(), widen_folder=widen))
+    monkeypatch.setattr(cl, "time", SimpleNamespace(sleep=Mock()))
+
+    cl.move_zones_onto(team, "main", ["orc"], tmp_path / "cfg", published="orc")
+
+    assert widen.call_count == 2
+    assert "not widened" not in capsys.readouterr().err

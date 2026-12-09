@@ -36,12 +36,12 @@ def move_zones_onto(team: Team, base: str, zones: list[str], cfg: Path, publishe
     snapshot taken before the moves. The record is read through moves_record, so one that is missing or not a JSON
     object counts as empty and is replaced, or removed when nothing is kept. Each zone's squash out and its approval
     (by zone, or an old-form approval at the squash's commit before the move) are read before the moves. A moved
-    zone's folder is widened, best effort, to its zone's paths at the new base (under history "ccwuji", on team.repo's
-    disk; widen_zone_folder), so a file a dep
-    or root_files entry gained there is in the folder. Before the first move the record is saved with every zone in a
-    call as "failed-after-publish", with PUBLISHED_MARK when it is `published` or marked (_save_pending), so a command
-    that dies mid-moves leaves them for retry_zone_moves (which calls this function, so a retry saves them too); the
-    final save counts those values as this call's own."""
+    zone's folder is widened to its zone's paths at the new base (under history "ccwuji", on team.repo's disk;
+    widen_zone_folder), so a file a dep or root_files entry gained there is in the folder: the widen waits with no
+    deadline while ccwuji's folders lock is busy (ccwuji_folder_retry) and is best effort otherwise. Before the first
+    move the record is saved with every zone in a call as "failed-after-publish", with PUBLISHED_MARK when it is
+    `published` or marked (_save_pending), so a command that dies mid-moves leaves them for retry_zone_moves (which
+    calls this function, so a retry saves them too); the final save counts those values as this call's own."""
     path = team.dir / host.MOVES_FILE
     previous = host.moves_record(path)
     folders = {z: team.root / "zwt" / z for z in zones if (team.root / "zwt" / z).is_dir()}
@@ -78,7 +78,7 @@ def move_zones_onto(team: Team, base: str, zones: list[str], cfg: Path, publishe
             if value:
                 kept[zone] = value
             if move.status == "moved":
-                host.widen_zone_folder(team, zone, folders[zone], cfg)
+                host.widen_zone_folder(team, zone, folders[zone], cfg, wait=True)
     host.save_moves_record(path, kept, previous, ours=ours)
 
 
