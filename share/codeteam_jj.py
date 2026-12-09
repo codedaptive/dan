@@ -38,7 +38,7 @@ CCWUJI_MIN_VERSION = (0, 9, 0)
 # ccwuji's --actor on the verbs codeteam runs for the team; a request's own verbs (need, join, save, status) carry none.
 ACTOR = "codeteam-land"
 # The folder that holds the ZIT locks, squash records and commit records, keyed by history(): ccwuji keeps no .jj, so
-# they live in .git.
+# they live in .git, or for a git worktree (whose .git is a file) in the main repository's common git folder.
 STATE_FOLDER = {"ccwuji": ".git"}
 # Every jj call passes this so a command that would open an editor fails instead of
 # waiting on a terminal nobody watches. The value is a TOML string: jj 0.47.1 refuses

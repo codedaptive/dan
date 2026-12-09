@@ -176,15 +176,39 @@ def test_import_does_not_start_processes(monkeypatch):
     assert load_jj("codeteam_jj_import_test").JJ == "/opt/homebrew/bin/jj"
 
 
-def test_zit_lock_quoted_path_and_exit_on_exception(jj, tmp_path):
-    (tmp_path / ".git").mkdir()
+@pytest.fixture
+def git_common(tmp_path, monkeypatch):
+    def respond(returncode):
+        def run(argv, **kwargs):
+            assert argv[0] == "/opt/homebrew/bin/git" and "rev-parse" in argv
+            return SimpleNamespace(returncode=returncode, stdout=f"{tmp_path / 'common'}\n" if not returncode else "", stderr="")
+        monkeypatch.setattr(subprocess, "run", run)
+    return respond
+
+
+@pytest.mark.parametrize("git_file,returncode,folder", [
+    pytest.param(False, 0, ".git", id="git-folder"),
+    pytest.param(True, 0, "common", id="worktree-common"),
+    pytest.param(True, 128, ".git", id="worktree-git-fails"),
+])
+def test_zit_lock_quoted_path_and_exit_on_exception(jj, tmp_path, git_common, git_file, returncode, folder):
+    git = tmp_path / ".git"
+    git.write_text("gitdir: elsewhere\n") if git_file else git.mkdir()
+    git_common(returncode)
     events = []
     with pytest.raises(RuntimeError, match="^body$"):
         with jj.zit_lock(tmp_path, "team/zone-a", lock=fake_lock(events)):
             events.append("body")
             raise RuntimeError("body")
-    lock = tmp_path / ".git" / "codeteam-zit-team%2Fzone-a.lock"
+    lock = tmp_path / folder / "codeteam-zit-team%2Fzone-a.lock"
     assert events == [("enter", lock), "body", ("exit", lock)]
+
+
+@pytest.mark.parametrize("zone,filename", [pytest.param("zone/a", "codeteam-squash-zone%2Fa", id="worktree-squash")])
+def test_zone_file_worktree_squash(jj, tmp_path, git_common, zone, filename):
+    (tmp_path / ".git").write_text("gitdir: elsewhere\n")
+    git_common(0)
+    assert jj._zone_file(tmp_path, "codeteam-squash-", zone) == tmp_path / "common" / filename
 
 
 def test_result_dataclasses_are_frozen_and_equal(jj):
