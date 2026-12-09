@@ -24,7 +24,7 @@ if sys.version_info < (3, 11):
 
 # Paths a team sets as `~/...` so it can move between Macs: expanded once here, before anything reads them, since the
 # share/ modules read the raw env in-process and a queued job runs with this process's env.
-for _name in ("CODETEAM_MANIFEST", "CODETEAM_QUEUE_DIR", "CODETEAM_EXCHANGE", "JJ_CONFIG"):
+for _name in ("CODETEAM_MANIFEST", "CODETEAM_QUEUE_DIR", "CODETEAM_EXCHANGE"):
     if os.environ.get(_name):
         os.environ[_name] = os.path.expanduser(os.environ[_name])
 

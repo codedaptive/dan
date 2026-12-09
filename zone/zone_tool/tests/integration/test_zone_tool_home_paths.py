@@ -66,7 +66,6 @@ def test_record_hash_tracks_home_pin(cli_repo, tmp_path):
     ("CODETEAM_MANIFEST", "team.toml"),
     ("CODETEAM_QUEUE_DIR", "q"),
     ("CODETEAM_EXCHANGE", "ex"),
-    ("JJ_CONFIG", "jj.toml"),
 ])
 def test_job_environment_expands_home(cli_repo, tmp_path, name, relative):
     repo, env, tool, _ = cli_repo

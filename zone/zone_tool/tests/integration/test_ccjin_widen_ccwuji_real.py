@@ -13,9 +13,6 @@ from zone_tool.ccjin_widen_call import ccjin_widen_call
 def test_ccjin_widen_call(wuji_request, monkeypatch):
     folder = wuji_request.folder
     monkeypatch.setenv("ZONE_CCJIN", shutil.which("ccjin"))
-    # codeteam_jj's seams require a team jj config file; ccwuji itself reads none.
-    (wuji_request.repo.parent / "jj-config.toml").write_text("")
-    monkeypatch.setenv("JJ_CONFIG", str(wuji_request.repo.parent / "jj-config.toml"))
     (folder / "jin.toml").write_text(
         '[[check]]\nid = "docs-test"\nkind = "command"\nlevel = "unit"\n'
         'covers = ["docs/"]\nrun = ["test", "-f", "docs/guide.md"]\n'

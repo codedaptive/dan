@@ -2,12 +2,10 @@
 from collections.abc import Callable
 from contextlib import contextmanager
 import json
-import os
 from pathlib import Path
 import signal
 
 import codeteam_jj
-from team_jj_config import team_jj_config
 from zone_tool.ccjin_cover_files import ccjin_cover_files
 from zone_tool.wuji_request_dir import wuji_request_dir
 
@@ -132,16 +130,17 @@ def _state_dir(folder: Path) -> Path:
     return wuji_request_dir(folder)
 
 
+# Shared's seams take config as a keyword and do not read it.
 def _files(folder: Path, covers: list[str]) -> list[str]:
-    return ccjin_cover_files(codeteam_jj.file_list(folder, "@", config=team_jj_config(os.environ)), covers)
+    return ccjin_cover_files(codeteam_jj.file_list(folder, "@", config=None), covers)
 
 
 def _widen(folder: Path, paths: list[str]) -> tuple[str, ...]:
-    return codeteam_jj.widen_for_run(folder, paths, config=team_jj_config(os.environ))
+    return codeteam_jj.widen_for_run(folder, paths, config=None)
 
 
 def _narrow(folder: Path, paths: list[str]) -> None:
-    codeteam_jj.narrow_folder(folder, config=team_jj_config(os.environ))
+    codeteam_jj.narrow_folder(folder, config=None)
 
 
 @contextmanager

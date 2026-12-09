@@ -38,10 +38,8 @@ def test_job_submit_package_cover_unproven(tmp_path, wuji_request):
     if not os.access(CCJIN, os.X_OK) or shutil.which("cargo") is None:
         pytest.skip("ccjin and cargo must be installed")
     folder = wuji_request.folder
-    config = tmp_path / "jj-config.toml"
-    config.write_text("")
     env = scratch_env(tmp_path)
-    env.update(JJ_CONFIG=str(config), XDG_CONFIG_HOME=str(tmp_path / "xdg"), ZONE_CCJIN=CCJIN,
+    env.update(ZONE_CCJIN=CCJIN,
                CODETEAM_MANIFEST=str(tmp_path / "team.toml"), CODETEAM_ZONE=".", CODETEAM_TEST_GROUP="unit",
                # CODETEAM_LANDING=1 keeps job submit from running land's folder-widen on this scratch team.
                CODETEAM_LANDING="1", PYTHONDONTWRITEBYTECODE="1",

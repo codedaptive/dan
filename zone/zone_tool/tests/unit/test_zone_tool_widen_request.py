@@ -7,8 +7,7 @@ from zone_tool.cmd_job_submit import REFUSED
 
 @pytest.fixture
 def zt(zt, monkeypatch, tmp_path):
-    monkeypatch.setattr(zt.os, "environ", {"CODETEAM_MANIFEST": "/virtual/team.toml",
-                                         "JJ_CONFIG": str(tmp_path / "missing-config")})
+    monkeypatch.setattr(zt.os, "environ", {"CODETEAM_MANIFEST": "/virtual/team.toml"})
     return zt
 
 
@@ -22,32 +21,6 @@ def calls(zt, patch_zt, monkeypatch, tmp_path):
     return events
 
 
-@pytest.mark.parametrize(
-    "manifest,landing,ticket",
-    [
-        pytest.param(False, False, None, id="no-manifest"),
-        pytest.param(True, True, None, id="landing"),
-        pytest.param(True, False, "", id="empty-ticket"),
-    ],
-)
-def test_check_widen_conditions(zt, calls, patch_zt, tmp_path, manifest, landing, ticket):
-    if not manifest:
-        del zt.os.environ["CODETEAM_MANIFEST"]
-    if landing:
-        zt.os.environ["CODETEAM_LANDING"] = "1"
-    if ticket is not None:
-        zt.os.environ["CODETEAM_BUILDQ_TICKET"] = ticket
-    patch_zt("_guards_load_strict", lambda root: {})
-    patch_zt("guards_write_back", lambda root, guards: None)
-    patch_zt("run_check", lambda *args: (True, [], "test"))
-    assert zt.cmd_check(["zone"]) == 0
-    widens = [event for event in calls if event[0] == "widen"]
-    assert len(widens) == 1
-    assert widens[0][1] == tmp_path
-    assert widens[0][2] is zt.os.environ
-    assert calls.index(widens[0]) < next(i for i, event in enumerate(calls) if event[0] == "snapshot")
-
-
 def test_check_widens_before_snapshot_and_hash(zt, calls, patch_zt, tmp_path):
     patch_zt("_guards_load_strict", lambda root: {})
     patch_zt("guards_write_back", lambda root, guards: None)
@@ -58,14 +31,7 @@ def test_check_widens_before_snapshot_and_hash(zt, calls, patch_zt, tmp_path):
 
 
 @pytest.mark.parametrize("cached", [False, True], ids=["snapshot", "record-hit"])
-@pytest.mark.parametrize("condition", ["normal", "no-manifest", "landing", "empty-ticket"])
-def test_job_submit_widens_before_snapshot_or_record_hit(zt, calls, patch_zt, tmp_path, cached, condition):
-    if condition == "no-manifest":
-        del zt.os.environ["CODETEAM_MANIFEST"]
-    elif condition == "landing":
-        zt.os.environ["CODETEAM_LANDING"] = "1"
-    elif condition == "empty-ticket":
-        zt.os.environ["CODETEAM_BUILDQ_TICKET"] = ""
+def test_job_submit_widens_before_snapshot_or_record_hit(zt, calls, patch_zt, tmp_path, cached):
     patch_zt("queue_dir", lambda: SimpleNamespace(exists=lambda: False))
     patch_zt("guard_run", lambda *args: "refused")
 

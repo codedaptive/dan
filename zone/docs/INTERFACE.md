@@ -323,7 +323,7 @@ in `<repo>/.git/` (`STATE_FOLDER`), or for a git worktree (whose `.git` is a fil
 
 - Constants: `GIT = "/opt/homebrew/bin/git"`, `LOCK_NAME = "codeteam-folder-add.lock"`, `ZIT_LOCK_PREFIX = "codeteam-zit-"`,
   `SQUASH_PREFIX = "codeteam-squash-"`, `SQUASH_COMMIT_PREFIX = "codeteam-commit-"` (it must not start with
-  `SQUASH_PREFIX`: the loop reads every `codeteam-squash-*` file of the state folder as a change-ID record). The jj names `JJ`, `NO_EDITOR`, `CONFIG_HOME`, `jj_env`, `_jj`, `_log`, `Divergent`, `write_config` and `config_text` stay in this module for callers outside it; of the functions on this page only `drop_jj_folder` and `widen_state` make a jj call.
+  `SQUASH_PREFIX`: the loop reads every `codeteam-squash-*` file of the state folder as a change-ID record). The jj names `JJ`, `NO_EDITOR`, `_jj`, `write_config` and `config_text` stay in this module for callers outside it; of the functions on this page only `drop_jj_folder` makes a jj call.
 - `JjError(Exception)`: every failure of a ccwuji, git or jj call, and a refusal by a function below. It has an optional `answer` attribute
   (None unless set): ccwuji's answer, set when a ccwuji verb refuses and by `rework`'s nothing-to-squash.
 - `setup_repo(repo, *, config, base, remote="origin", run=None, integration=None, zones=None, root_files=(), build_dirs=(), runs_ccjin=True) -> bool`:
@@ -352,11 +352,11 @@ in `<repo>/.git/` (`STATE_FOLDER`), or for a git worktree (whose `.git` is a fil
   `ccwuji need <path>` in `folder`, in order, with no `--actor`, and are returned; a folder whose sparse set holds `.` returns `()` on either branch and runs no `ccwuji need`; on any other branch, or none,
   `JjError("widen_folder: <folder> is on <branch or "no branch">, neither a zone nor a request folder")` before any ccwuji call.
 - `widen_state(folder) -> tuple[Path, dict | None] | None` (`share/codeteam_jj_widen_state.py`): None when `folder` has no
-  `.jj` entry, is too shallow to have a team root at `folder.parents[2]`, or has no land record
-  `<team root>/land/wo/<name>.json`. Else the folder's widen record path, `<folder>/.jj/codeteam-widen.json`
-  (`{"own_files": [sorted paths], "manifest": <sha256 of the manifest or None>, "commit": <working-copy commit id, read with `jj log -r @ --ignore-working-copy`>}`,
+  `.git` file reading `gitdir: <git dir>` (a relative git dir is taken from `folder`), is too shallow to have a team root at `folder.parents[2]`, or has no land record
+  `<team root>/land/wo/<name>.json`. Else the folder's widen record path, `<git dir>/codeteam-widen.json` (a Wuji request folder's record)
+  (`{"own_files": [sorted paths], "manifest": <sha256 of the manifest `CODETEAM_MANIFEST` names, or None>, "commit": <`git rev-parse HEAD`>}`,
   written by `jj_widen_request` only after a widen that exits 0), and that record as it would be now (None when the land
-  record, the own files or the commit id cannot be read; `codeteam_own_files` reads no tree, so it returns None and the record now is always None).
+  record, the own files or the commit id cannot be read; the own files come from git reads only: `git log --name-only`, `git diff --name-only HEAD` and `git ls-files --others --exclude-standard`).
 - `widen_needed(folder: Path) -> bool` (`share/codeteam_jj_widen_needed.py`; reads no environment variable itself): False when
   `widen_state` is None; True when the record now is None, there is no readable widen record, or the record differs
   from the record now (own files, manifest or working-copy commit); else False.
@@ -370,10 +370,10 @@ in `<repo>/.git/` (`STATE_FOLDER`), or for a git worktree (whose `.git` is a fil
   - `release_folder(request_folder, *, config, run=None) -> str`: `ccwuji folder release <request_folder>`. Returns `"released"`
     when the folder was on its partners and now sits on its zone alone, `"not-on-partners"` when it was not on them.
   - `widen_for_run(folder, paths, *, config, run=None) -> tuple`: `ccwuji folder widen <folder> <path>...`. Records no need (never
-    `ccwuji need`). Returns the sparse paths the checkout gained, in `sparse_list`'s order, `()` when none.
+    `ccwuji need`). Returns the sparse paths the checkout gained, in `sparse_list`'s order, `()` when none. `config` is a required keyword, accepted and not read; zone-tool passes `None`.
   - `narrow_folder(folder, *, config, run=None) -> tuple`: `ccwuji folder narrow <folder>`. Takes no paths; sets the checkout back
     to the paths the folder's record asks for (dropping what `widen_for_run` added) and returns the checkout after it, as ccwuji
-    answers it in `paths`.
+    answers it in `paths`. `config` is a required keyword, accepted and not read; zone-tool passes `None`.
   - `fold_fix(repo, zone, request, *, message=None, config, run=None, lock=None) -> (Squash, zone_move | None)`:
     `ccwuji squash <zone without "zone/"> --fix <request>` in `repo` (with `--message=<message>` when given), under
     `zit_lock(repo, zone)`. The squash keeps its change ID and gets a new commit; `zone_move` is ccwuji's answer of how the zone
@@ -383,7 +383,7 @@ in `<repo>/.git/` (`STATE_FOLDER`), or for a git worktree (whose `.git` is a fil
     ccwuji answers `unchanged`. A refusal's answer carries `refused_paths`.
   - `drop_jj_folder(repo, folder, *, config, run=None) -> None`: the one function here that runs jj. Refuses, naming the folder and removing
     nothing, when `folder` is `repo` itself, has no `.jj` directory at its top, or has an unsaved edit (`jj diff -r @ --name-only` lists a
-    path). Else `jj workspace forget` in `folder` (through `_jj`, with the team's jj config), then deletes `folder`.
+    path). Else `jj workspace forget` in `folder` (through `_jj`), then deletes `folder`.
 - `remove_folder(cwd, name, *, config, run=None) -> None`: raises `ValueError` for an empty `name`, then runs
   `git worktree list --porcelain` in `cwd`; the one worktree on a branch
   `refs/heads/req/<zone>/<name>` is removed with `ccwuji folder remove <path>` in `cwd`, and nothing else runs. With none,
@@ -495,7 +495,7 @@ in `<repo>/.git/` (`STATE_FOLDER`), or for a git worktree (whose `.git` is a fil
   revision writes it, in the order `git ls-tree -r --name-only -z <rev>` lists them (run in `repo`; with `-z` git does not quote unusual paths), with empty entries dropped. Reads the revision, not the
   folder. `filesets` given
   raise `JjError("file_list <rev> with filesets <filesets>: ccwuji has no fileset read")` before any process starts. A
-  failing git raises `JjError`. Defined in share/codeteam_jj_file_list.py, loaded by codeteam_jj like `fix_diff`.
+  failing git raises `JjError`. `config` is a required keyword, accepted and not read; zone-tool passes `None`. Defined in share/codeteam_jj_file_list.py, loaded by codeteam_jj like `fix_diff`.
 - `current_commit(repo, revision, *, config, run=None, retry="fix-folder") -> tuple[str, str]`: the full change ID
   `revision` names and that change's commit, as `(change, commit)`. `revision` is a change ID or a
   prefix of one (letters k-z only) or a commit ID (hex only); anything else, the empty string included, raises
@@ -604,11 +604,11 @@ in `<repo>/.git/` (`STATE_FOLDER`), or for a git worktree (whose `.git` is a fil
   leaves each zone in the call `"failed"` with ccwuji's error, which names the folder. Returns a dict of zone name to `ZoneMove`, in
   `folders` order.
 
-A git call (`_git`) runs `[GIT, ...]` as `run(argv, cwd=str(cwd), env=<os.environ copy with JJ_CONFIG=str(config)>, capture_output=True, text=True, stdin=subprocess.DEVNULL)`; `run` defaults to
-`subprocess.run` looked up at call time. `config` is required, never defaulted, and a git call raises `JjError("no jj config at <path>")` when it is not a file (`XDG_CONFIG_HOME` is not set and an inherited one passes through, because git reads it too). Errors, all `JjError`: a
+A git call (`_git`) runs `[GIT, ...]` as `run(argv, cwd=str(cwd), env=dict(os.environ), capture_output=True, text=True, stdin=subprocess.DEVNULL)`; `run` defaults to
+`subprocess.run` looked up at call time. `config` is a required argument of `_git` and `_jj` and a required keyword of the public seams, and is not read (`_run` defaults it to `None`). Errors, all `JjError`: a
 missing git gives `"/opt/homebrew/bin/git not found"`; a missing `cwd` folder gives `"no folder at <cwd>"`; a non-zero exit gives
 `"git <first two args> exited <code>: <stderr>"` (stderr stripped). `_git` runs `rev-parse`, `for-each-ref`, `log`, `show`, `diff`, `branch --show-current`,
-`worktree add`, `worktree list --porcelain`, `ls-tree`, `rev-list` and `sparse-checkout list`, with the same keyword arguments, `env` and errors. `drop_jj_folder`'s jj calls run `[JJ, *NO_EDITOR, ...]` through `_jj` with `env=jj_env(config, os.environ, CONFIG_HOME)` (`JJ_CONFIG=str(config)` and `XDG_CONFIG_HOME=<config's folder>/jj-config-home`, from `share/jj_env.py`, below), and a missing jj gives `"/opt/homebrew/bin/jj not found"`.
+`worktree add`, `worktree list --porcelain`, `ls-tree`, `rev-list` and `sparse-checkout list`, with the same keyword arguments, `env` and errors. `drop_jj_folder`'s jj calls run `[JJ, *NO_EDITOR, ...]` through `_jj` with `env=dict(os.environ)`, and a missing jj gives `"/opt/homebrew/bin/jj not found"`.
 
 ## bin/land_v55/jj_withdraw.py: withdrawing a squash (settled S-25)
 
@@ -883,19 +883,16 @@ missing git gives `"/opt/homebrew/bin/git not found"`; a missing `cwd` folder gi
   `zone/tests/integration/test_lane_hold_moved.py`; the other helpers named above are tested by their
   `tests/unit/test_lane_*.py` file.
 
-## share/team_jj_config.py and share/jj_env.py: the team's jj config file and jj's environment (SPEC v5.5 §11)
+## share/team_jj_config.py: the team's jj config file (SPEC v5.5 §11)
 
-The settings of every jj call live in the team's config file, through `JJ_CONFIG` (R-27, docs/RULINGS.md). Two files:
+`team_jj_config(environ) -> Path` finds the team's jj config for callers outside `codeteam_jj`. No call in `codeteam_jj` or zone-tool reads it: the seams' `config` is not read, and zone-tool no longer calls it.
 
-- `share/team_jj_config.py`: `team_jj_config(environ) -> Path`, raising `codeteam_jj.JjError`. First, a non-empty
+- `team_jj_config(environ) -> Path`, raising `codeteam_jj.JjError`. First, a non-empty
   `JJ_CONFIG` from the caller must name an existing file, else it refuses; it does not fall through. Second,
   `CODETEAM_MANIFEST` (set in every session): the manifest path is resolved and, with the manifest's `worktree_root`,
   `root = Path(os.path.expanduser(worktree_root or "~/devlop/team-<manifest stem>")).resolve()`; the config is
   `<root>/land/jj-config.toml`, the file `bin/land_v55/jj_config.py`'s `jj_config` writes, and it must exist. Neither
   variable set: it refuses. It never falls back to `~/.config`.
-- `share/jj_env.py`: `jj_env(config, environ, config_home) -> dict` returns `{**environ, "JJ_CONFIG":
-  str(Path(config)), "XDG_CONFIG_HOME": str(Path(config).absolute().parent / config_home)}` and does not change
-  `environ`. It is the one rule for jj's environment (§11's one mechanism), used by `codeteam_jj`'s `_run` for a jj call (`drop_jj_folder`).
 
 ## bin/zone-tool ledger: the ledger files are git-excluded
 
@@ -921,7 +918,7 @@ These fields belong to the test record, not the queue job:
 | field | meaning |
 |---|---|
 | `commit` str or null | Full git HEAD commit SHA at the start of the run (the commit landing's Stage 2 reads); null when there is no HEAD |
-| `clean` bool | At the start of the run, HEAD exists, no tracked path has staged or unstaged changes against HEAD (a tracked path whose name starts `.test-record`, at any depth, does not count), and there are no untracked non-ignored files except bookkeeping names `.test-record.json`, `.ledger.md`, `.ledger-closed`, `.comment-review`, names starting `.test-record`, and paths under `.codegraph/`. In a sparse request folder, the check covers only the git paths its sparse paths cover, read by `jj_folder_sparse` (`share/codeteam_jj_folder_sparse.py`) with `git sparse-checkout list`, or for a root holding `.jj` through `codeteam_jj.sparse_list` with the team jj config (from `JJ_CONFIG` or `CODETEAM_MANIFEST`): paths no sparse path covers and untracked paths under `cargo-target/` at the root do not count; in a folder whose land request record has a non-empty `v55_set` only (SPEC v5.5 §17; the record `<team>/land/wo/<folder>.json`, found beside the team jj config, has a `tree` naming the folder), a path changed in the index column only whose path is in the partners' delta (each partner of @, read with `jj --ignore-working-copy log -r @`: a path it changed since its merge base with HEAD, whose index equals @ and which @ itself does not change) does not count, so a staged own edit, even one jj has folded into @, and a partner path also edited on disk still count; a two-parent @ outside a set counts its partner files, and when the record, jj or git cannot answer, nothing is exempted; when the sparse paths cannot be read (a refused `[land] history`, no team jj config for a `.jj` root, or a git failure), the plain git check stands. `ZONE_HASH_IGNORE` does not exempt tracked changes or untracked files from this check |
+| `clean` bool | At the start of the run, HEAD exists, no tracked path has staged or unstaged changes against HEAD (a tracked path whose name starts `.test-record`, at any depth, does not count), and there are no untracked non-ignored files except bookkeeping names `.test-record.json`, `.ledger.md`, `.ledger-closed`, `.comment-review`, names starting `.test-record`, and paths under `.codegraph/`. In a sparse request folder, the check covers only the git paths its sparse paths cover, read by `jj_folder_sparse` (`share/codeteam_jj_folder_sparse.py`) with `git sparse-checkout list`: paths no sparse path covers and untracked paths under `cargo-target/` at the root do not count; when the sparse paths cannot be read (a refused `[land] history` or a git failure), the plain git check stands. `ZONE_HASH_IGNORE` does not exempt tracked changes or untracked files from this check |
 | `group` str | `test_group()`: `CODETEAM_TEST_GROUP`, else `GROUP`, stripped; unset or empty in both means `unit` |
 | `result` str | `PASS` (exit 0), `NO TESTS` (exit 0 and the whole output says no test ran, each line judged with its terminal colour codes stripped; a no-tests signal is test-one's `no tests`, pytest's `no tests ran`, vitest's `No test files found`, cargo's `0 passed; 0 failed`, a pytest stats line counting skipped tests or a vitest `Test Files` or `Tests` summary counting only skipped and todo; a line showing a test ran is a count above 0 of passed, failed, xfailed or xpassed, `Executed N tests` or Swift Testing's `Test run with N tests`, each with N of 1 or more, or a test-one summary, never a vitest `Test Files` summary. A run with a signal and no such line is NO TESTS, through test-one or not, unless it is the cargo filtered-out FAIL below, while some passed and some skipped is a run; errors are not a ran word; also, exit 0 without running the command, a run whose `--scope DIR` holds only placeholder files (`placeholder_only`, below)), `FAIL` (nonzero exit without a fault phrase (`BROKEN` below), recorded with that exit; or a nonzero run whose test-one output holds ran-no-test legs (`FAIL <files> (exit <n>, ran no test, <s> s)`) and no other failed leg, recorded with exit 1, reason `ran no test: <files>`, and `zone-test: FAIL: ran no test: <files>` printed; or a fresh exit-0 run, recorded with exit 1 and `zone-test: FAIL: <reason>` printed, of group `integration` or `validation` whose `--scope DIR`'s package has a `Package.swift` (the worktree's own `Package.swift` when DIR is at or under the root and no package lies between) declaring a `.testTarget` with `path:` under `Tests/Integration/` (`Tests/Validation/`) and whose whole log, colour codes stripped, shows no test ran by the rule of a line showing a test ran above; or a fresh exit-0 run that `group_ran_none` does not already fail, recorded with exit 1, reason `cargo ran no test: <N> filtered out` (see `reason` below) and `zone-test: FAIL: <reason>` printed, whose whole log, colour codes stripped, shows no test ran and which is, in a unit run, one whose cargo `test result:` lines that read `0 passed; 0 failed` filter out N tests in all, N of 1 or more; in an integration or validation run whose log holds a cargo `test result:` line, a FAIL whatever N when the run's folder (the `--scope DIR`'s package, else the worktree root) holds a `.rs` file that is a test file by path (`is_test_file` with the team's `[land] test_globs`) under a folder of that group; unless `CODETEAM_RIT_SELECTOR` is set to a non-blank value (a RIT step's selector filtered it on purpose: then `NO TESTS` as above)), `HUNG` (the hang rule stopped the tree, exit 124), or `BROKEN` (nonzero exit and output containing, case-insensitively, a fault phrase: out of space (`no space left on device`, `database or disk is full` or `out of space`), package resolution (`could not resolve package dependencies`) or build database in use (`two concurrent builds running in the same filesystem location`), unless HUNG). Only `PASS` and `FAIL` can answer `--cached` or `--single`, and a `FAIL` of a `one <DIR>` key answers neither a filtered run, nor a `DIR` that is not a folder, nor a whole run that the whole-run guard lets through (a FAIL whose failure lines (test-one's `FAIL`, pytest's `FAILED` and `ERROR`, read from the run's whole log and its last lines) and `failing_files` name no existing path under DIR; with no failure line, its last lines and `failing_files`; a later pass in the same groups of any filtered run of DIR (`PYTEST_ARGS=-x` among them) or of a narrower DIR the failure named, a later whole pass of a wider DIR, or every test file the failure named deleted), since that rerun must run; `test-status` treats every current result but `PASS` and `NO TESTS`, including records with `TIMEOUT`, as a failure |
 | `failing_files` list of str | `FAIL`: each test file vitest's failure lines name anywhere in the whole log (colour codes stripped, a project label skipped), once, in order of first appearance; `[]` for every other result or a log with no such line |
@@ -929,7 +926,7 @@ These fields belong to the test record, not the queue job:
 | `load_at_start`, `load_at_end`, `load_mean` numbers | The machine's 1-minute load average (`os.getloadavg()[0]`) at the run's start, at its end (read when the record is written), and the plain mean of the start sample, one sample at each hang-watch poll and the end sample; each to 1 place |
 | `reason` str or null | `HUNG`: a `hung:` reason naming silent seconds, CPU seconds and the threshold; `BROKEN`: `<fault label>: <first matching output line>` (label `out of space`, `package resolution` or `build database in use`), stripped, cut to at most 200 characters around the matched phrase; for that FAIL, the sentence naming the `Package.swift` and the group's folder; for a ran-no-test FAIL, `ran no test: <files>` (the no-run legs' files, space-joined); for a cargo filtered-out FAIL, `cargo ran no test: <N> filtered out` (N summed over the run's zero cargo test-result lines), with `; <folder> has <group> tests (<file>)` appended in an integration or validation run (`<folder>` relative to the worktree root, `.` for it; `<file>` the first matching file in path order); null for other results. This is distinct from the queue job's `reason` |
 
-`share/codeteam_jj_seen_changes.py` `jj_seen_changes(root, sparse, untracked, git)` gives `clean`'s jj check its paths: one `git("status", "--porcelain", "-z", "--no-renames", "--untracked-files=no", cwd=root)`, and returns (tracked, untracked): the status paths and the non-empty given untracked paths that `jj_git_noise` does not call noise for `sparse`, each in input order, less, in a folder whose land request record has a non-empty `v55_set` (`set_member`), each index-only entry whose path is in the partners' delta (`partner_delta`; @'s parents from `jj_at_parents`, then `git rev-parse HEAD`, `merge-base` and `diff`: the paths a partner changed since its merge base with HEAD, less those whose index differs from @'s commit (`git diff --cached --name-only <@>`) and those @ changes against its merged parents; @'s commit and those paths come from `jj_at_commit`, read with `--ignore-working-copy`); a path only the own side changed always counts. With no index-only entry it makes that one git call and no jj call.
+`share/codeteam_jj_seen_changes.py` `jj_seen_changes(root, sparse, untracked, git)` gives `clean`'s sparse check its paths: one `git("status", "--porcelain", "-z", "--no-renames", "--untracked-files=no", cwd=root)`, returning (tracked, untracked): the status paths and the non-empty given untracked paths that `jj_git_noise` does not call noise for `sparse`, each in input order. It makes that one git call and no jj call.
 
 `--scope DIR` names the folder the run tests: the record stands until something DIR's tests can touch changes. When
 `placeholder_only` (`zone/zone_tool/placeholder_only.py`) accepts DIR, the run does not start the command: it prints
@@ -1309,7 +1306,7 @@ decision is seen at the next (one tick later).
   passed, 1 when it ran and did not (never 3 or
   4), 4 still waiting (last line `WAITING: zone-tool job wait <ticket>`), 3 broken, except that on a ccjin team a job settled broken with exit 8 (no check at its level) exits 8; `--wait 0` waits with no limit. On a ccjin team, when `zone-tool job submit` exits 8 (NO_CHECKS: the run selects no check at its level), it prints `zone-test: SKIPPED (no check at this level)` as its last line, on its own line. Through `make zone-test-one`, make reports Error 8 and exits 2, and this line is how a caller that sees only make's exit tells no check from a failure. No other exit prints it, and neither does an exit 8 on a team that is not ccjin. The text is a contract with land, never reworded. Land's `step_outcome` records a step whose command exits 8 as `SKIPPED` and does not read this line. A running job whose process is gone is answered as `job wait` says below (a zombie counts as gone), whatever the deadline: broken exits 3, and a fresh record makes it done, so the submit exits 0, or 1 for a FAIL record; zone-tool never writes the job file. When the runner cannot start while the job is queued, a `--wait S` wait goes on restarting it until its deadline, and `--wait 0` runs the test here (the fallback below).
   Inside a running job (`CODETEAM_BUILDQ_TICKET` set, also a zone-tool fallback run's child, which has it set to its ticket) it runs `zone-tool test` in-process, with no job file. Otherwise
-  a request folder is first widened (`widen_once`, `zone/zone_tool/widen_once.py`): it goes to `jj_widen_request` (below), whose own rules decide (no `CODETEAM_MANIFEST`, `CODETEAM_LANDING=1` and `CODETEAM_BUILDQ_TICKET` set skip it; a git folder under `[land] history = "ccwuji"` is widened). When the
+  a request folder is first widened (`widen_once`, `zone/zone_tool/widen_once.py`): it goes to `jj_widen_request` (below), whose own rules decide (no `CODETEAM_MANIFEST`, `CODETEAM_LANDING=1` and `CODETEAM_BUILDQ_TICKET` set, even empty, skip it; a Wuji request folder (one with a land record) is widened only when its widen record says it may be missing paths (its own files, the manifest's digest or its commit changed since the last widen that succeeded) and `folder-widen --check` does not say nothing is missing; any other git folder is widened on every call). When the
   queue is unavailable (any exception on the queue path, no runner, or a stale beat while the job is still queued,
   during `--wait` too) it prints `zone-tool: build queue unavailable (<why>); running the test here` on stderr and runs
   the test itself (once no live running job it sees holds its worktree and port, as above), after marking its job `running` with `fallback: true`, `started` and `record_mtime` (only while still
@@ -1417,10 +1414,9 @@ The pre-test check in `job submit` never uses `TARGET`.
 
 **Request folder widen.** Before the check, and before `job submit` queues its test, `widen_once` hands the request folder to `jj_widen_request`, whose own rules decide:
 `share/codeteam_jj_widen_request.py` `jj_widen_request` runs `codeteam-land <CODETEAM_MANIFEST> folder-widen <folder
-name> --tree <root>` and prints its output. It is skipped for a root with no `.jj` (unless the manifest's `[land]
-history` is `"ccwuji"` and root has a `.git` entry), without `CODETEAM_MANIFEST`, under
-`CODETEAM_LANDING=1` and inside a build-queue job (`CODETEAM_BUILDQ_TICKET`). Best effort: a failure is one stderr
-line and the check or submit goes on. An unknown `[land] history` in the manifest of a root with no `.jj` raises
+name> --tree <root>` and prints its output. It is skipped for a root with no `.git` entry, for a Wuji request folder (one with a land record) whose widen record matches the folder as it is now (`codeteam_jj.widen_needed` is False) or whose `folder-widen --check` exits 0 (no record is written then; one is written only after a widen that exits 0), without `CODETEAM_MANIFEST`, when the manifest cannot be read,
+under `CODETEAM_LANDING=1` and inside a build-queue job (`CODETEAM_BUILDQ_TICKET` set, even empty). Best effort: a failure is one stderr
+line and the check or submit goes on. An unknown `[land] history` in the manifest raises
 `JjError` before the widen starts, not a stderr line.
 
 With `ZONE_CHECK_CMD`, DIR's paths are separate arguments: the command runs as

@@ -12,13 +12,10 @@ from zone_tool.ccjin_widen_call import _files, _narrow, _request, _widen, ccjin_
 
 @pytest.fixture(autouse=True)
 def ccwuji_team(tmp_path, monkeypatch):
-    """A team whose [land] history is ccwuji, with a team jj config file for the seams' config argument."""
+    """A team whose [land] history is ccwuji."""
     manifest = tmp_path / "team.toml"
     manifest.write_text('[land]\nhistory = "ccwuji"\n')
-    config = tmp_path / "jj-config.toml"
-    config.write_text("")
     monkeypatch.setenv("CODETEAM_MANIFEST", str(manifest))
-    monkeypatch.setenv("JJ_CONFIG", str(config))
 
 
 @pytest.mark.parametrize("case,words,is_request,expected", [

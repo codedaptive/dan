@@ -49,7 +49,10 @@ zone/zone_tool/tests/integration/test_zone_tool_ccwuji_folder_real.py::test_comm
 zone/zone_tool/tests/integration/test_zone_tool_ccwuji_folder_real.py::test_commit_state[saved-True]
 zone/zone_tool/tests/integration/test_zone_tool_ccwuji_folder_real.py::test_commit_state[snapshot-True]
 zone/zone_tool/tests/integration/test_zone_tool_ccwuji_folder_real.py::test_commit_state[untracked-False]
-zone/zone_tool/tests/integration/test_zone_tool_ccwuji_folder_real.py::test_widen_once
+zone/zone_tool/tests/integration/test_zone_tool_ccwuji_folder_real.py::test_widen_once[commit-1]
+zone/zone_tool/tests/integration/test_zone_tool_ccwuji_folder_real.py::test_widen_once[manifest-1]
+zone/zone_tool/tests/integration/test_zone_tool_ccwuji_folder_real.py::test_widen_once[matching-0]
+zone/zone_tool/tests/integration/test_zone_tool_ccwuji_folder_real.py::test_widen_once[own-file-1]
 zone/zone_tool/tests/integration/test_zone_tool_check_cmd.py::test_check_cache[caller-group-kept]
 zone/zone_tool/tests/integration/test_zone_tool_check_cmd.py::test_check_cache[changed-command]
 zone/zone_tool/tests/integration/test_zone_tool_check_cmd.py::test_check_cache[earlier-checker-not-reused]
