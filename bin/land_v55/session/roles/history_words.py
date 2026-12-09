@@ -1,7 +1,7 @@
 from __future__ import annotations
 
-# The ccwuji words the v5.5 roles and texts carry, one text per key. A key whose text is "" still renders: its
-# template keeps the `{{name}}` placeholder, and render must fill it.
+# The ccwuji words the v5.5 roles and texts carry, one text per key. A key whose text is "" is still a key: the
+# templates carry its `{{name}}` placeholder, and render fills it with nothing.
 _WORDS = {
     "vcs": "ccwuji",
     "zone_folder_kind": "a ccwuji zone folder",
