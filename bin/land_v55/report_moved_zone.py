@@ -14,8 +14,8 @@ def report_moved_zone(team: Team, key: str, move: codeteam_jj.ZoneMove, base: st
     receipts, not work, that the zone takes base's receipts and Wuji 0.9.3 settles them itself: SPEC v5.5 §11), and,
     when the zone's tip is clean and only older commits are conflicted, the fold that clears them (fold_hint, from the
     oldest commit listed); it is sent once per set of conflicted commits, not at every pass (SPEC v5.5 §9 step 3, the
-    message), against the set last sent for the zone in team.dir's v55-fold-sent.json, which a move clears. A zone that moved with conflicts (in its commits, or its
-    squash out conflicted) names them at every pass. Either names the squash commit when no conflict is
+    message), against the set last sent for the zone in team.dir's v55-fold-sent.json, which a move clears. A zone
+    that moved with conflicts (in its commits, or its squash out conflicted) names them at every pass. Either names the squash commit when no conflict is
     listed, and says "none listed" when there is no squash commit either (ccwuji may refuse with an empty map). The
     squash out (change_id, read before the move, names it in the lines) keeps its approval (at approved, read before the
     move) when unchanged (settled S-3): re-recorded at the moved commit under the zone through rerecord_if_approved, so
