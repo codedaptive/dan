@@ -32,7 +32,7 @@
       "run": [
         "bash",
         "-c",
-        "rc=0; /opt/homebrew/bin/python3 -m pytest -q -p no:cacheprovider --rootdir=. \"$@\" || rc=1; for f in \"$1\"/*.py \"$1\"/*.sh; do [ -f \"$f\" ] || continue; case \"${f##*/}\" in test_*.py|*_test.py|conftest.py|__init__.py|run.sh) continue ;; *.sh) bash \"$f\" ;; *) /opt/homebrew/bin/python3 \"$f\" ;; esac || { echo \"FAIL $f\"; rc=1; }; done; exit $rc",
+        "rc=0; /opt/homebrew/bin/python3 -m pytest -q -p no:cacheprovider --rootdir=. \"$@\" || rc=1; for f in \"$1\"/*.py \"$1\"/*.sh; do [ -f \"$f\" ] || continue; case \"${f##*/}\" in test_*.py|*_test.py|conftest.py|__init__.py|run.sh) continue ;; *.sh) bash \"$f\" ;; *) if ! grep -Eq \"__main__|^(sys\\.exit|raise SystemExit)\" \"$f\" && grep -Eq \"^(async )?def test_|^    def test_\" \"$f\"; then /opt/homebrew/bin/python3 -m pytest -q -p no:cacheprovider --rootdir=. \"$f\"; else /opt/homebrew/bin/python3 \"$f\"; fi ;; esac || { echo \"FAIL $f\"; rc=1; }; done; exit $rc",
         "bash",
         "tests/integration"
       ],
@@ -40,16 +40,16 @@
       "starts": null,
       "tools": []
     },
-    "definition_hash": "270f43fd43fb5cf542b168e601407acaa3854dcbebaf9d2a2fece4e7bf9ad673",
+    "definition_hash": "f486fba385e9e8b69f2a2ea90c20034601ad556bc3664fac18e4b1b6ed585d3b",
     "id": "tests-integration",
     "kind": "command",
     "level": "integration"
   },
   "code": {
-    "after": "551fa077d50dc6d992900aa3f8c621758f25e3eca88e3bc2d9f2d65f54816151",
-    "before": "551fa077d50dc6d992900aa3f8c621758f25e3eca88e3bc2d9f2d65f54816151",
-    "clean": true,
-    "commit": "b866154d8eda015c05ef9dad59235e91e8070766",
+    "after": "20adff0e7058de533861695068857ecc6011269338dfe5808420be5300bd4a23",
+    "before": "20adff0e7058de533861695068857ecc6011269338dfe5808420be5300bd4a23",
+    "clean": false,
+    "commit": "ff37acdd8d49a854c545ebf2d926c916aa4a79f2",
     "cover": "declared",
     "files": {
       "bin/buildq/__init__.py": "485a1d749d50e010c9bcf9417b2da9eb4f8d58124ce0cb73618b1c35c6dcb9be",
@@ -2023,7 +2023,7 @@
       "teams/bench.toml": "fdaf82e3c14ab3e4ca1282060bd238f94f284db7f29ac32d0517378af85aa616",
       "teams/ccvcslib.toml": "f341de7d170479c2eeb1d776eeac7a0541013637f1aab0780408a86ce47fc96b",
       "teams/codegraph.toml": "749cd6688220de072a3bac3e9aee5ffbf364e7c7da9338ef4832a8b1827d17cf",
-      "teams/codeteam-jj.toml": "48166f844f5f8d6b29f924da1201e31bf9f46270eb07bc99a5ed8f5a13434ecc",
+      "teams/codeteam-jj.toml": "ddaec9207ee91924aba06cdd65c0606fd7704c5a8256aaecf817618fca1f3c4f",
       "teams/forge.toml": "b7f3473e48fee572aa2a873cf0b8db1f29c059018967f5f535cccecc51919dc1",
       "teams/fulcrum.toml": "2e8c52ccfe294e5fd1ad5c167fd36b4b616b880068dc90b6b7ca8e64979bf80a",
       "teams/moot.toml": "87f964ff25bc9b3ab270428f59ff8fa96f4541973e54e7b64fc544b4a82e8fb3",
@@ -2031,7 +2031,7 @@
       "teams/tessera.toml": "f199b3d207b50a0b69a4969ee81813d53a6867143460e9a61f3649b2cfe4d33c",
       "teams/wuji.toml": "4194aef6604bc23db08ded47bc9ef34c7f9727745e61d53ce104bc6c4f6e7757",
       "tests/integration/cargo-folders.py": "62cb0b134d3896e958c9b03105d77994a104ae3200f789689386fb73892a3bc3",
-      "tests/integration/conftest.py": "f66dbe8f700a941763413b41dc468d0c19b6a8f4aba992049b8f03e2c6417a5a",
+      "tests/integration/conftest.py": "1a41f1fe823f32817053cd113fd6bbd00c88d9e6279eb1491490edd9f4e95fb2",
       "tests/integration/harness-guard.py": "6c818b9ab460a6d465fae9a786aa0f25051cb33e06faba13d8fc0f738c703b05",
       "tests/integration/jj_user_config_state.py": "4c28c5697b45a384c50ca3357948ef391e0efab34517f96fb74dc9450f6dd5e5",
       "tests/integration/land-build-restore.py": "ddcca9acff94b56488a09aa3714d4685789dd92a32db5b3a5395d142c28c8a05",
@@ -2067,7 +2067,7 @@
       "tests/integration/land-v52-review.py": "f14f36730849214df89f3d4aa82e9f3d94f5b1598d0d75dbe38d33b7eb15aed0",
       "tests/integration/land-v52-service.py": "2c068233fb295cabc12d5e9c3686a2b44e085a1ade9ba81022b6f97eea099860",
       "tests/integration/land-v52-tidy-io.py": "c9d84e39b4d94052901476e923338a61b3696c3997214e766db6297a58922b5c",
-      "tests/integration/land-v55-cut-paths.py": "74a5bbdf291c0dd7d65bea12f5f41a4fbc511347d543e218fa9f2d556a58e214",
+      "tests/integration/land-v55-cut-paths.py": "fcb9bf1b33e76f0afeadc152a088bf3b71645775d6eae97c2dd56babe9afc91f",
       "tests/integration/land-v55-findings-sent-back.py": "e1747c56e4681e517defd7f338af8816bd99ed0b7787bac54b02a290f4e3ae9d",
       "tests/integration/land_runner.py": "80c38f95d4290dc9de975e4dc72fcd998db2beae8f2ab38c1667a7e04a686d86",
       "tests/integration/nested-crate.py": "046bbb4cbbfdcafc49272991960602a15df1d7dea8481b7708bbfc4569877439",
@@ -2082,30 +2082,22 @@
       "tests/integration/test_batch_record_team.py": "120ab167feadf8bcaa5d9789b1346e804dc1cdbd51b40560b83cb1983aa4e0bb",
       "tests/integration/test_cli_and_land_link_team_skills_match_expected.py": "d3325fac77e7fc54c7a41adbe4b24f30778b48a3a5245f175c1cc22e5c64ca72",
       "tests/integration/test_codeteam_failure_lines_grep.py": "dfce95c219e66dcb97df3583e379eed664a67dc5e5a3af33539de1c80090ba9f",
-      "tests/integration/test_codeteam_jj_loaded_files.py": "963a06bf3c001164db18be14659d12d8e92723b4717a4fbfce91b38f3c451ef4",
       "tests/integration/test_codeteam_unlanded_commits.py": "4e7cb12bf3059285391417863af7363531d5ace2f2715a9f245953ad2e4cbdc4",
-      "tests/integration/test_git_top.py": "8b58f268cd03d61a3fd2774d6506aac64a549375689c1cde476a740b84df784f",
+      "tests/integration/test_git_top.py": "bc85381af59be963be58ac22598453cf670b68f9a4d5d81888dea4c1f4ae2b8a",
       "tests/integration/test_guard_push_up_real_walls.py": "7776309a3b51ccc0ac01ae36cdc8bf805ca415f90288d3a33435901eb4410f00",
       "tests/integration/test_hang_e2e.py": "04066656f93530d16792debc191a07a66264ffeb4d4e12eb6c84f2a2baebf775",
       "tests/integration/test_interface_check.py": "79469a2561fe39207d18a5ec860089de21cbf06c0fa361ccfd3ca038b89b8705",
-      "tests/integration/test_jj_user_config_guard.py": "d9a1aafa2919e7ccda1c314631475b2262974dcd70588ceef21ede0946772eb0",
       "tests/integration/test_kept_branches_detached.py": "3c248f4f52e131a698e64d78f3e0557cb761b6f85e05b8ff4d33044356b67cb3",
       "tests/integration/test_lab_role_text.py": "8640ea5a398e87d64002c373fbf8ce7dee0da907fda7923a690a19b8a7534ee1",
-      "tests/integration/test_land_v55_comment_only.py": "6b645913ad43edae62dd417387af75b9d1af6a4c67b02373b111a6a94c632bee",
-      "tests/integration/test_land_v55_real.py": "c031d6454267430a507ae28cdfe78d46a8e303307786d1ee93c7f4ebdff50afa",
-      "tests/integration/test_land_v55_record_race.py": "01600246dbf5ca7832e0d3660836d06357c5ab81903c21c6df68773cf0d56e79",
-      "tests/integration/test_land_v55_root_lock_build.py": "3f8c933c2b82d6cd1fb8271c13c576de69d725ec0a5c01280fd92000fb8d72cb",
-      "tests/integration/test_land_v55_squash_open_folder.py": "76c89d1ce86f9e091c94fc84957ae0be91efa88a90c2149cbe4e40dd05960de4",
-      "tests/integration/test_land_v55_squash_withdraw.py": "264a8b370edba76c3fa506c96bff0dc54d26f96a368952d2026193ebcaaf30ed",
-      "tests/integration/test_land_v55_withdraw_archive.py": "40e4708a9d53cd3abdbc0c7bf336379607387aa18197797183b1e3e7ae7695c9",
-      "tests/integration/test_land_v55_withdraw_fixes.py": "afb87592378417964e828437c1fa181420526585f576afc53e9e43a87d26870c",
-      "tests/integration/test_land_v55_zit_records.py": "9900f22342f17f1f9f59da2802516cffc0f0da6deb32a0e777dbe5e11226ade4",
+      "tests/integration/test_land_v55_real.py": "a49b0f2b956590a04d3dce2eb9bb934ab0e8e59dd330225604a83807a6005a6d",
+      "tests/integration/test_land_v55_record_race.py": "aa10139934b94fef675883f35f002b83b8eb5f249155530aec59b9f273ca28f4",
+      "tests/integration/test_land_v55_root_lock_build.py": "0df44b06ee5ea1dffbb6585ab4bc101124aed208eac12ca1177998a51c456773",
+      "tests/integration/test_land_v55_zit_records.py": "fdcc7024ebe88a29c16e1366d6ddec53bdf7b2291e4db27ef66d92499a96e7b8",
       "tests/integration/test_land_validation_files.py": "bf586b615df30a86ae017f832ad7dc3687416d56371d05dd33b6d6c7c1ff4ed4",
       "tests/integration/test_mail_route_bare_team.py": "a4be8a9c13d582d08b7562e3eb857bd8e4f9f1127aeaf9f8b6fb98795c71168d",
       "tests/integration/test_orc_package_refusal_real_walls.py": "1e694c517f04d780abbf8296261d78c13077c08b04985c250f99fd1c9b436767",
       "tests/integration/test_own_e2e.py": "6fc70961ea00d2a27d6e15d26d9e6daf46fe6c853bdcc3f6412f462e5441f5f2",
       "tests/integration/test_owners_check.py": "8319bd797c9f17497a3528e54a108f66d3f7a564e5d5b9bae7dacc2c68dc584d",
-      "tests/integration/test_plan_check_jj_diff.py": "9f5052f88344886d9a67b816012613ef2cdda5b48cf7791ca82fdd3e17e73288",
       "tests/integration/test_push_up_zone_interfaces.py": "1f5d624801cfb365d32454c130e144ce3cea21c1afce4aa26cfc89c0bc5e0561",
       "tests/integration/test_queue_refusal_texts.py": "a59352095332746e9959e48c37ad20fb463ed6ebf455c18e1fdf339a8171dc9d",
       "tests/integration/test_quiet_seed.py": "0379f6d8c3fed5d2d43c679b59757f2915b66ddd4bb6354fc64d5fd7d04efbcb",
@@ -3165,10 +3157,10 @@
     "cpu": "measured",
     "wall": "measured"
   },
-  "id": "182443a37c8d5560",
+  "id": "7657c75cd96d20d6",
   "log": {
-    "chars": 8932,
-    "hash": "f33a732ca8d59ef3927b4374bd3f1cab1a7e5ddb71bfb4c146ad51e713ab78bc"
+    "chars": 8841,
+    "hash": "86ed094133387b6a17e9f45e21a09c34069fec2afb2927a705d4b4311deae910"
   },
   "machine": "33874ca7ef37",
   "outcome": {
@@ -3178,7 +3170,7 @@
   },
   "platform": "macos-arm64",
   "selection": "all",
-  "signature": "0e21485fef32d9bae65d6b3e84dbddd06702cc97028b2807754535237e4391fc",
+  "signature": "ad80ffb9de971f14cfc529569c4b0e2434d2536c08f9558b4b3f7bc37172ab40",
   "tests": {
     "earlier_list": "e3b0c44298fc1c14",
     "failures": [],
@@ -3188,10 +3180,10 @@
   },
   "time": {
     "build_seconds": null,
-    "cpu_seconds": 75.72,
+    "cpu_seconds": 52.64,
     "load": null,
-    "started_ms": 1796824292143,
-    "wall_seconds": 456.103821334
+    "started_ms": 1796825251520,
+    "wall_seconds": 238.074470959
   },
   "tools": {}
 }
