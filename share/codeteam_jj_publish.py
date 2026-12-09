@@ -8,11 +8,11 @@ def publish(cwd, base, integration, expected, *, config, run=None) -> str:
     """Move the base branch to integration only if it is still at expected (SPEC v5.5 §8.4, settled S-1, S-5), and
     return integration's commit.
 
-    The base branch is read with git and `ccwuji publish` pushes integration to origin and the base ends on it locally
-    (SPEC v5.5 §8 step 4 names a develop base with a Backporter; moot fact a0747280, "codeteam-jj mr publish push per
-    team"): plain publish is for a develop base with a Backporter, such as mortar's; a team whose published branch is
-    itself the gated one would use `ccwuji publish --no-push`, once a later order builds it. PublishRefused before any
-    write when the base is not at expected, and after it when the base did not end on integration."""
+    The base branch is read with git. cwd's git config codeteam.publishPush decides the push: exactly "false" runs
+    `ccwuji publish --no-push`, which moves the local base only (moot: its remote base branch is the Backporter's to
+    push); "true", any other value or unset runs `ccwuji publish`, which pushes integration to origin and the base ends
+    on it locally. PublishRefused before any write when the base is not at expected, and after it when the base did not
+    end on integration."""
     if not base:
         raise ValueError("a base revision is required")
     if not integration:
@@ -22,7 +22,8 @@ def publish(cwd, base, integration, expected, *, config, run=None) -> str:
     position = _commit(cwd, base, config, run)
     if position != expected:
         raise host.PublishRefused(base, expected, position)
-    host.codeteam_ccwuji(["publish"], cwd, config=config, run=run)
+    host.codeteam_ccwuji(["publish", *(["--no-push"] if _push_off(cwd, config, run) else [])], cwd, config=config,
+                         run=run)
     target = _commit(cwd, integration, config, run)
     position = _commit(cwd, base, config, run)
     if position != target:
@@ -32,3 +33,11 @@ def publish(cwd, base, integration, expected, *, config, run=None) -> str:
 
 def _commit(cwd, revision, config, run):
     return host._git(["rev-parse", revision], cwd, config, run).stdout.strip()
+
+
+def _push_off(cwd, config, run):
+    # git config --get exits 1 for an unset key, which _git raises as JjError: unset reads as push.
+    try:
+        return host._git(["config", "--get", "codeteam.publishPush"], cwd, config, run).stdout.strip() == "false"
+    except host.JjError:
+        return False

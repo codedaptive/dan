@@ -3,7 +3,7 @@
 host: object  # a live view of share/codeteam_jj.py's namespace, set before this file runs by codeteam_jj_load_with_host on codeteam_jj's behalf
 
 
-def rework(repo, zone_folder, origin, zone, *, config, run=None, lock=None, message=None) -> host.Squash:
+def rework(repo, zone_folder, origin, zone, *, config, run=None, lock=None, message=None, wait=True) -> host.Squash:
     """Remake the zone's squash from the zone's tip (SPEC v5.5 §7.4, settled S-2); raises ValueError for an empty or
     blank message.
 
@@ -14,7 +14,8 @@ def rework(repo, zone_folder, origin, zone, *, config, run=None, lock=None, mess
     only on receipt files, which is settled on the zone as origin holds them and the squash made again
     (codeteam_jj_ccwuji_squash_settled); a zone with no squash out raises JjError, ccwuji's answer that the zone has
     nothing to squash raises JjError with that answer on its `answer`, and ccwuji's refusal (with a failed settle step
-    named after it) raises JjError. FoldersOpen and Divergent are not raised.
+    named after it) raises JjError. FoldersOpen and Divergent are not raised. wait is passed to every ccwuji call
+    (codeteam_ccwuji: whether a refusal on Wuji's op-log lock is waited out).
 
     The returned squash is written to the zone's commit record, under the lock; the S-2 record is never rewritten,
     because the loop reads its mtime as the time the squash was last touched."""
@@ -36,7 +37,7 @@ def rework(repo, zone_folder, origin, zone, *, config, run=None, lock=None, mess
         text = _caller_text(current) if message is None else message
         # One argv item, so a text starting with "-" is never read as a flag.
         answer = host._ccwuji_squash_settled(repo, zone_folder, origin, ["squash", name, f"--message={text}"], config,
-                                             run)
+                                             run, wait=wait)
         if answer["outcome"] == "nothing-to-squash":
             # ccwuji answers ok with no change_id here; the answer rides on the error so a caller can tell this from a
             # refusal.

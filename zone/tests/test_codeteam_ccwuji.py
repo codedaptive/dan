@@ -2,6 +2,7 @@
 add_request_folder with `--with` partners."""
 import json
 import re
+import time
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -49,6 +50,50 @@ def test_codeteam_ccwuji(tmp_path, actor, key, output, code, expected, error):
         expected_argv += ["--key", key]
     assert len(calls) == 1
     assert calls[0][0] == expected_argv
+
+
+@pytest.mark.parametrize("scenario,expected_calls,expected_sleeps", [
+    ("oplog-then-ok", 3, [5, 5]),
+    ("oplog-until-limit", 360, [5] * 359),
+    ("other-refusal-not-retried", 1, []),
+    ("busy-other-lock-not-retried", 1, []),
+    ("oplog-no-wait", 1, []),
+])
+def test_codeteam_ccwuji_wait(tmp_path, monkeypatch, scenario, expected_calls, expected_sleeps):
+    jj = load_jj("ccwuji_wait_test")
+    refusal = {"verb": "status", "ok": False, "outcome": "failed", "exit": 5,
+               "next": "repeat the same command", "lines": [
+                   f"the op log's lock: {tmp_path}/.git/wuji/locks/oplog.lock is held by pid 123 on host h for op K since 123 (unix seconds); wait for it to finish"],
+               "owner": None}
+    if scenario == "other-refusal-not-retried":
+        refusal = {"verb": "status", "ok": False, "outcome": "refused", "exit": 3, "lines": ["blocked"]}
+    elif scenario == "busy-other-lock-not-retried":
+        refusal = {"verb": "status", "ok": False, "outcome": "busy", "exit": 4, "lines": [
+            f"the lock {tmp_path}/.git/wuji/locks/land.lock is held by pid 123 on host for op K since 123 (unix seconds); nothing ran"]}
+    ok = {"verb": "status", "ok": True, "outcome": "ready"}
+    calls, sleeps = [], []
+    monkeypatch.setattr(time, "sleep", sleeps.append)
+
+    def run(argv, **kwargs):
+        calls.append(list(argv))
+        answer = ok if scenario == "oplog-then-ok" and len(calls) > 2 else refusal
+        return SimpleNamespace(returncode=0 if answer["ok"] else answer["exit"], stdout=json.dumps(answer), stderr="")
+
+    options = {"config": tmp_path / "settings.toml", "run": run}
+    if scenario == "oplog-no-wait":
+        options["wait"] = False
+    if scenario == "oplog-then-ok":
+        try:
+            result = jj.codeteam_ccwuji(["status"], tmp_path, **options)
+        except jj.JjError as error:
+            result = error.answer
+        assert result == ok
+    else:
+        with pytest.raises(jj.JjError) as caught:
+            jj.codeteam_ccwuji(["status"], tmp_path, **options)
+        assert caught.value.answer == refusal
+    assert calls == [[jj.CCWUJI, "status", "--json", "--actor", "codeteam-land"]] * expected_calls
+    assert sleeps == expected_sleeps
 
 
 @pytest.mark.parametrize("manifest,expected,error", [
@@ -135,6 +180,7 @@ def test_ccwuji_require_version(tmp_path, output, expected, error):
 
 @pytest.mark.parametrize("history,outcome,options,expected", [
     pytest.param("ccwuji", "written", {"integration": "integration", "zones": {"a": ["a"], "b": ["b", "c"]}}, True, id="ccwuji-written"),
+    pytest.param("ccwuji", "written", {"integration": "integration", "zones": {"a": ["a"], "b": ["b", "c"]}, "guard_chain": ".githooks"}, True, id="chain-set"),
     pytest.param("ccwuji", "written", {"integration": "integration", "zones": {"a": ["a"], "b": ["b", "c"]}, "runs_ccjin": False}, True, id="ccwuji-written-no-ccjin"),
     pytest.param("ccwuji", "already-done", {"integration": "integration", "zones": {"a": ["a"], "b": ["b", "c"]}}, False, id="ccwuji-already-done"),
     pytest.param("ccwuji", "guard-refused", {"integration": "integration", "zones": {"a": ["a"], "b": ["b", "c"]}}, "refused", id="ccwuji-foreign-hook"),
@@ -153,10 +199,13 @@ def test_setup_repo(tmp_path, monkeypatch, history, outcome, options, expected):
     calls = []
     exclude = tmp_path / "exclude"
     exclude.write_text("existing\n")
+    chain = options.pop("guard_chain", None)
 
     def run(argv, **kwargs):
         calls.append(argv)
         if argv[0].endswith("/git") or argv[0] == "git":
+            if argv[1:] == ["config", "--get", "codeteam.guardChain"]:
+                return SimpleNamespace(returncode=0 if chain else 1, stdout=chain or "", stderr="")
             return SimpleNamespace(returncode=0, stdout=str(exclude) + "\n", stderr="")
         if argv[1] == "--version":
             response = {"verb": "version", "ok": True, "version": "0.9.0"}
@@ -190,14 +239,15 @@ def test_setup_repo(tmp_path, monkeypatch, history, outcome, options, expected):
                                                  if options.get("runs_ccjin", True)
                                                  else "g7-passed|comments-only|g7-no-new-failure"),
                            "--require-hotfix", "hotfix-tested", "--json", "--actor", "codeteam-land"],
-                          [jj.CCWUJI, "guard", "install", "--json", "--actor", "codeteam-land"]]
-        assert calls[:3] == expected_calls
+                          [jj.GIT, "config", "--get", "codeteam.guardChain"],
+                          [jj.CCWUJI, "guard", "install", *(["--chain", chain] if chain else []),
+                           "--json", "--actor", "codeteam-land"]]
+        assert calls[:4] == expected_calls
         if expected == "refused":
-            assert len(calls) == 3
-        else:
             assert len(calls) == 4
-            assert calls[3][0].split("/")[-1] == "git"
-            assert calls[3][1:] == ["rev-parse", "--git-path", "info/exclude"]
+        else:
+            assert len(calls) == 5
+            assert calls[4] == [jj.GIT, "rev-parse", "--git-path", "info/exclude"]
 
 
 @pytest.mark.parametrize("history,zone", [

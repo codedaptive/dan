@@ -4,16 +4,17 @@ squash and rework."""
 host: object  # a live view of share/codeteam_jj.py's namespace, set before this file runs by codeteam_jj_load_with_host on codeteam_jj's behalf
 
 
-def _ccwuji_squash_settled(repo, zone_folder, origin, args, config, run) -> dict:
+def _ccwuji_squash_settled(repo, zone_folder, origin, args, config, run, *, wait=True) -> dict:
     """Run `ccwuji <args>` in repo and return its answer. When it refuses with a conflict only on ccjin receipt files
     (validation/jin/ and .jin/) and zone_folder is given, the receipts are settled on the zone (_settle_on_zone) and the
     squash runs again; its answer, or its refusal, is the result (SPEC v5.5 §11, "A conflict only on receipt files").
     Any other refusal, or a conflict on any other file, raises the first refusal unchanged. A failed settle step raises
     a new JjError, from that step's error, carrying the first refusal's answer: "<first refusal>; the receipts were not
     settled: <step> failed: <cause>; a conflict this does not settle waits for Wuji 0.9.3", and no second squash runs.
-    The caller holds the zone's ZIT lock."""
+    The caller holds the zone's ZIT lock. wait is passed to every ccwuji call made here, the settle's included
+    (codeteam_ccwuji: whether a refusal on Wuji's op-log lock is waited out)."""
     try:
-        return host.codeteam_ccwuji(args, repo, config=config, run=run)
+        return host.codeteam_ccwuji(args, repo, config=config, run=run, wait=wait)
     except host.JjError as error:
         answer = error.answer or {}
         files = list(answer.get("files") or [])
@@ -21,24 +22,24 @@ def _ccwuji_squash_settled(repo, zone_folder, origin, args, config, run) -> dict
             raise
         # ccwuji's squash leaves nothing paused, so `ccwuji resolve` has nothing to settle: the zone itself takes the
         # receipts as origin holds them, in a commit holding those files only, and the squash is made again.
-        failed = _settle_on_zone(repo, zone_folder, origin, files, config, run)
+        failed = _settle_on_zone(repo, zone_folder, origin, files, config, run, wait)
         if failed:
             step, cause = failed
             unsettled = host.JjError(f"{error}; the receipts were not settled: {step} failed: {cause}; "
                                      "a conflict this does not settle waits for Wuji 0.9.3")
             unsettled.answer = error.answer
             raise unsettled from cause
-    return host.codeteam_ccwuji(args, repo, config=config, run=run)
+    return host.codeteam_ccwuji(args, repo, config=config, run=run, wait=wait)
 
 
-def _settle_on_zone(repo, zone_folder, origin, files, config, run):
+def _settle_on_zone(repo, zone_folder, origin, files, config, run, wait):
     """Refresh zone_folder to the zone's tip, widen it to the receipts' folders the tip holds, write each file as origin
     holds it (host._take_onto), commit those files on the zone, and narrow back after a widen whatever happens. Return
     None, or (step, error) for the first step that failed: "refresh", "widen", "take", "commit" or "narrow"."""
     import os
     step, widened, failed = "refresh", False, None
     try:
-        host.refresh_with(zone_folder, config=config, run=run)
+        host.refresh_with(zone_folder, config=config, run=run, wait=wait)
         step = "widen"
         # ccwuji 0.9.1 refuses `folder widen` of a path not in the repository at the zone's tip, so only the folders
         # the tip holds are widened. A folder only origin has holds only files to write, never one to remove, and the
@@ -49,17 +50,18 @@ def _settle_on_zone(repo, zone_folder, origin, files, config, run):
         if held:
             # The cone holds the zone's paths only, so a receipt the zone has and origin lacks is on disk only after
             # this widen, and its removal is then committed.
-            host.codeteam_ccwuji(["folder", "widen", str(zone_folder), *held], zone_folder, config=config, run=run)
+            host.codeteam_ccwuji(["folder", "widen", str(zone_folder), *held], zone_folder, config=config, run=run,
+                                 wait=wait)
             widened = True
         step = "take"
         host._take_onto(repo, zone_folder, origin, files)
         step = "commit"
-        host.commit_files(zone_folder, files, f"receipts as {origin} holds them", config=config, run=run)
+        host.commit_files(zone_folder, files, f"receipts as {origin} holds them", config=config, run=run, wait=wait)
     except (OSError, host.JjError) as error:
         failed = (step, error)
     if widened:
         try:
-            host.codeteam_ccwuji(["folder", "narrow", str(zone_folder)], zone_folder, config=config, run=run)
+            host.codeteam_ccwuji(["folder", "narrow", str(zone_folder)], zone_folder, config=config, run=run, wait=wait)
         except host.JjError as error:
             failed = failed or ("narrow", error)
     return failed
