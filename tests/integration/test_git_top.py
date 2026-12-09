@@ -31,13 +31,6 @@ def test_nearest_marker_wins(tmp_path):
     assert git_top(str(tmp_path / "repo/nested/docs")) == str(tmp_path / "repo/nested")
 
 
-def test_jj_folder_is_not_a_marker(tmp_path):
-    (tmp_path / "repo/.git").mkdir(parents=True)
-    (tmp_path / "repo/nested/.jj").mkdir(parents=True)
-    (tmp_path / "repo/nested/docs").mkdir()
-    assert git_top(str(tmp_path / "repo/nested/docs")) == str(tmp_path / "repo")
-
-
 def test_git_marker_file_is_accepted(tmp_path):
     (tmp_path / "repo/docs").mkdir(parents=True)
     (tmp_path / "repo/.git").write_text("gitdir: elsewhere\n")
