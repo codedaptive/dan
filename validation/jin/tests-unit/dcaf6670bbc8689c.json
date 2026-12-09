@@ -45,10 +45,10 @@
     "level": "unit"
   },
   "code": {
-    "after": "f53c4e17cf49a76c5bd48b89c7ac8e83e2ed227a34e71a2ca26b22ffb78b338b",
-    "before": "f53c4e17cf49a76c5bd48b89c7ac8e83e2ed227a34e71a2ca26b22ffb78b338b",
+    "after": "ab582acec570cc493de90e33a34777a3f7878ff4650318e7fe88fedd6f866daa",
+    "before": "ab582acec570cc493de90e33a34777a3f7878ff4650318e7fe88fedd6f866daa",
     "clean": true,
-    "commit": "8e61927015e949a9c4eca71dba7c7444ea233e5d",
+    "commit": "5aa424aa373c7ba85045d8fe67c2e574d7852111",
     "cover": "declared",
     "files": {
       "bin/buildq/__init__.py": "485a1d749d50e010c9bcf9417b2da9eb4f8d58124ce0cb73618b1c35c6dcb9be",
@@ -1152,7 +1152,7 @@
       "bin/land_v55/session/preflight_lookup/_output.py": "609f92c0ce20a43ae0e61f6beabf9360c32745f18138874817b7413fcb642ca6",
       "bin/land_v55/session/preflight_lookup/_tests_block.py": "482d9db62695c5be0d8eedd626d6340bd388fc2741f0e93a0afab1b7b583d4b3",
       "bin/land_v55/session/preflight_lookup_cli.py": "6c5e5aef2c50b91957b158c09d6bcf5f91bfe3d9881b3b0cb6200e5c209fea75",
-      "bin/land_v55/session/published_wos.py": "4262804bbaf75a37146ee649f0abd2ab56b7ce0fe260037853e4470ac7d78179",
+      "bin/land_v55/session/published_wos.py": "5d7480c883a9c5eed695e3788247160e81a0bdde1449cf9d7b7b1ff60087d05d",
       "bin/land_v55/session/question/ask_line.py": "6f532af89bdddf03d69d72a4ae495cd08445e370bca5848c4c9f375b8fab1d9a",
       "bin/land_v55/session/question/die.py": "e07d4a27489139e8297b61629ab1ccee91f2f6866c4af8e0fad44c7390f068e7",
       "bin/land_v55/session/question/one_line.py": "116e6e41540db6ee0c094d01487ade99154e88b3f1358ea973db694a4fdb3ca7",
@@ -1279,7 +1279,7 @@
       "bin/land_v55/session/unowned_packages.py": "b73ea52bf89a723566da1897de746b501390c88565be95d7656af93567bcf211",
       "bin/land_v55/session/v55_mirror.py": "dc03c645d493a528a0505799e4db687cbfeea119b07047895145f133d077d512",
       "bin/land_v55/session/v55_provision.py": "1a0acd868205c9dbc7851f20959cfff39165cc0c426c341efc687e12df001ccb",
-      "bin/land_v55/session/v55_req_finished.py": "485cb944e16d48c1ca7d9caddc6c26e49896eaf4596bba09a6ada99e6991673f",
+      "bin/land_v55/session/v55_req_finished.py": "697661f054cbfc7dfbe2f90da755561b2aadf28712e688558a6c493e721909ab",
       "bin/land_v55/session/v55_wo_finished.py": "89bc70db6b89970d36527aff5d665e73bd0ec8046f79a0976c5933a35149c2de",
       "bin/land_v55/session/watch/_owning_session.py": "0d5adb17f957c9f4bf8d1c83cdde77bd5525e8c6765e11bfd8f8e02b60e08137",
       "bin/land_v55/session/watch/addressed_to.py": "f00d77333a05c882d297238bec07e00d2f0e8d306d3638c6e23021cc23363e25",
@@ -2629,10 +2629,10 @@
     "cpu": "measured",
     "wall": "measured"
   },
-  "id": "e885b00a44380a19",
+  "id": "dcaf6670bbc8689c",
   "log": {
-    "chars": 45320,
-    "hash": "2ffc020438cc03ad7933c13efde99fdc6d77418f2b2db50f4987b05b98a0abf7"
+    "chars": 45319,
+    "hash": "f76179862ddfa97468de13814bff0a4591e184b204e17b5e207355a2599604aa"
   },
   "machine": "33874ca7ef37",
   "outcome": {
@@ -2642,7 +2642,7 @@
   },
   "platform": "macos-arm64",
   "selection": "all",
-  "signature": "99a96bafc0ee86c4c36987db32bea9b282890e3b2a687d370c6d8464e0d17fec",
+  "signature": "b2ff9fdb9ac760b75749d3a7f2ac61e22d6344f48e097eb3b337cf0befa90279",
   "tests": {
     "earlier_list": "e3b0c44298fc1c14",
     "failures": [],
@@ -2652,10 +2652,10 @@
   },
   "time": {
     "build_seconds": null,
-    "cpu_seconds": 42.04,
+    "cpu_seconds": 31.99,
     "load": null,
-    "started_ms": 1796827052662,
-    "wall_seconds": 135.834520541
+    "started_ms": 1796828301366,
+    "wall_seconds": 129.065887459
   },
   "tools": {}
 }

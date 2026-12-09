@@ -14,7 +14,7 @@ def branch_leftovers(t, team):
     row's wos (land/v55-published.jsonl), unless a live record, a held mark or an unreadable landed or retired record
     says otherwise (v55_wo_finished), whatever git says of its ancestry and whether a worktree has it checked out.
     Likewise a req/<zone>/rwt-<request> ref (a request worktree's branch, here or on GitHub, where v55's push writes
-    it only as a backup) is allowed until its request is named in a published row's wos while it has no live record
+    it only as a backup) is allowed until its request is named in the wos of a published row of its zone while it has no live record
     and no folder wo/<zone>/<request> (v55_req_finished); a retired record alone never finishes it.
     Backup behind lists the allowed branches whose GitHub copy differs only because it is an ancestor of the local tip
     (v55_mirror's behind): the next push catches them up, so they are not in the not-mirrored list. Without v55 it is

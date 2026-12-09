@@ -14,8 +14,8 @@ def cmd_branch_audit(t: Team, args):
     branches are allowed too, and a wo/* branch is work in progress until its work order is finished by its
     retired record (<wo>.retired.json) or by its name in a published row's wos (land/v55-published.jsonl), unless a
     live record, a held mark or an unreadable landed or retired record says otherwise (v55_wo_finished), checked out
-    or not; a req/<zone>/rwt-<request> branch is work in progress until its request is named in a published row's
-    wos and has neither a live record nor a folder wo/<zone>/<request> (v55_req_finished).
+    or not; a req/<zone>/rwt-<request> branch is work in progress until its request is named in the wos of a published row
+    of its zone and has neither a live record nor a folder wo/<zone>/<request> (v55_req_finished).
     Lists, never deletes; exits 1 when there is anything to clean up. Under [land] v55 it also lists the
     backups that are behind their local branch (the next push catches them up); those alone do not make it exit 1."""
     extra_local, extra_remote, unmirrored, nlocal, nremote, nallowed, backup_behind = host.branch_leftovers(t, host.load_team(t))
