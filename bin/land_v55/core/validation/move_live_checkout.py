@@ -1,7 +1,7 @@
 # move_live_checkout: runs in bin/codeteam-land's namespace, loaded by land_v55/core.
 def move_live_checkout(team: Team, old: str | None, tip: str) -> None:
     """At a publish, put team.repo's live checkout on the published base, so it shows the published code: `git checkout
-    --detach <base>` (whatever .jj remains, SPEC v5.5 §9 step 8). Once it has moved, the restarts the publish's diff
+    --detach <base>` (SPEC v5.5 §9 step 8). Once it has moved, the restarts the publish's diff
     from old to tip owes (_owed_restarts) follow: a checkout with a v2/bin/codeteam2 has the codeteam2 loops running from it restarted on
     that code (restart_repo_loops) when the diff touches loop code; a checkout holding bin/codeteam-land has every
     landing, recheck and validation runner whose program it is asked to restart (request_runner_restarts; each restarts

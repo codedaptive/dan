@@ -39,7 +39,7 @@ def cmd_folder_widen(team, a):
         print(f"{a.wo}: folder widened: {', '.join(added)}")
     else:
         print(f"{a.wo}: nothing to widen: checked {len(rec['paths'])} paths "
-              "(own, owned tests, root_files, deps, conftests, loaded test files, generated, check covers)")
+              "(own, owned tests, root_files, deps, conftests, generated)")
 
 
 def _check(team, rec, wo):

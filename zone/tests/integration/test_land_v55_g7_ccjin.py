@@ -1,4 +1,4 @@
-"""G7 commits its receipts in the integration folder under ccwuji."""
+"""G7 commits its receipts in the integration folder."""
 import importlib
 import os
 
