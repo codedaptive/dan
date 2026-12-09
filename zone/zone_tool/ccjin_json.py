@@ -4,15 +4,13 @@ import os
 import subprocess
 import sys
 import tempfile
-import warnings
 from pathlib import Path
 
 # How many of ccjin's last stderr lines a stderr_tail keeps.
 _TAIL = 20
 
 
-def ccjin_json(root: Path, words: list[str], timeout: float | None = None,
-               stderr_tail: list[str] | None = None) -> dict:
+def ccjin_json(root: Path, words: list[str], stderr_tail: list[str] | None = None) -> dict:
     """The parsed object of `ccjin <words> --json` run in root (for `run -- <command>`, `ccjin run --json --
     <command>`): the binary ZONE_CCJIN, else `ccjin` on PATH.
 
@@ -22,30 +20,21 @@ def ccjin_json(root: Path, words: list[str], timeout: float | None = None,
     "ccjin could not start: <error>", also printed as one stderr line, so a caller that reads only the exit (covered,
     commit-record, job submit) still shows the cause.
 
-    timeout None waits for ccjin however long it takes. With timeout (seconds) only the wait is bounded: ccjin runs
-    in a session of its own with its stdout and its stderr each in a file, so a ccjin still running holds neither of
-    the caller's output streams open; its stderr is passed on once it answers. When it has not answered within timeout
-    it is left running to its own end, untouched, nothing of its stderr is passed on, and the answer is the same broken
-    shape, its reason "ccjin <verb> did not answer within <timeout> s", printed as one stderr line.
+    ccjin runs to its end, however long it takes.
 
-    stderr_tail, an empty list, gets ccjin's last 20 stderr lines (newlines stripped, in order) when there is no
-    timeout; with timeout it is not filled. Its stderr goes to a file, passed on once ccjin answers. The answer is
-    the same either way."""
+    stderr_tail, an empty list, gets ccjin's last 20 stderr lines (newlines stripped, in order). Its stderr goes to a
+    file, passed on once ccjin answers. The answer is the same either way."""
     binary = os.environ.get("ZONE_CCJIN", "").strip() or "ccjin"
     # --json goes before a `--`: after it, the word would reach the command `run -- <command>` runs as a check.
     end = words.index("--") if "--" in words else len(words)
     argv = [binary, *words[:end], "--json", *words[end:]]
     try:
-        if timeout is not None:
-            out = _bounded(argv, root, timeout)
-        elif stderr_tail is None:
+        if stderr_tail is None:
             out = subprocess.run(argv, cwd=root, stdout=subprocess.PIPE, text=True, errors="replace").stdout
         else:
             out = _tailed(argv, root, stderr_tail)
     except OSError as err:
         return _broken(words, f"ccjin could not start: {err}")
-    if out is None:
-        return _broken(words, f"ccjin {words[0]} did not answer within {timeout:g} s")
     try:
         answer = json.loads(out)
     except ValueError:
@@ -68,32 +57,6 @@ def _tailed(argv: list[str], root: Path, tail: list[str]) -> str:
     sys.stderr.flush()
     tail.extend(text.splitlines()[-_TAIL:])
     return out
-
-
-def _bounded(argv: list[str], root: Path, timeout: float) -> str | None:
-    """ccjin's stdout, read from the file it writes to, with the stderr it wrote to its other file copied to ours;
-    or None when it did not finish within timeout: it is then left running to its own end, both files stay open to it
-    after ours close, and nothing of its stderr is copied."""
-    with (tempfile.TemporaryFile("w+", errors="replace") as out,
-          tempfile.TemporaryFile("w+", errors="replace") as err):
-        proc = subprocess.Popen(argv, cwd=root, stdout=out, stderr=err, text=True, start_new_session=True)
-        try:
-            proc.wait(timeout=timeout)
-        except subprocess.TimeoutExpired:
-            pass
-        else:
-            err.seek(0)
-            sys.stderr.write(err.read())
-            sys.stderr.flush()
-            out.seek(0)
-            return out.read()
-    # The child is not waited for or killed. Dropping the last reference puts it on subprocess's list of running
-    # children, which each later Popen reaps once it has ended. Popen's finaliser would warn (ResourceWarning) that
-    # the child is still running; that is expected here, so the warning is silenced.
-    with warnings.catch_warnings():
-        warnings.simplefilter("ignore", ResourceWarning)
-        del proc
-    return None
 
 
 def _broken(words: list[str], reason: str) -> dict:

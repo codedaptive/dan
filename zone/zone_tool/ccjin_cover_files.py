@@ -1,4 +1,4 @@
-"""ccjin_cover_files: the paths a ccjin check's covers take in, matched in Python where no jj fileset read exists."""
+"""ccjin_cover_files: the paths of a file list that a ccjin check's covers take in, matched in Python by jin's rule."""
 import re
 
 

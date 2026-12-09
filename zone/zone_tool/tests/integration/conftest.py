@@ -23,54 +23,6 @@ import zone_tool.start_runner
 from zone_tool.tests.conftest import ROOT, run, scratch_env, write_tree
 
 
-@pytest.fixture
-def wuji_request(tmp_path, monkeypatch):
-    """A real Wuji request folder in an isolated scratch git repository, made with the ccwuji on PATH."""
-    binary = shutil.which("ccwuji")
-    if binary is None:
-        pytest.skip("ccwuji is not on PATH")
-    for key in list(os.environ):
-        if key.startswith("GIT_"):
-            monkeypatch.delenv(key)
-    for key, value in {"HOME": str(tmp_path), "XDG_CONFIG_HOME": str(tmp_path / "xdg"),
-                       "GIT_CONFIG_GLOBAL": str(tmp_path / "gitconfig"), "GIT_CONFIG_NOSYSTEM": "1"}.items():
-        monkeypatch.setenv(key, value)
-    manifest = tmp_path / "team.toml"
-    manifest.write_text('[land]\nhistory = "ccwuji"\nroot_files = ["README"]\n')
-    monkeypatch.setenv("CODETEAM_MANIFEST", str(manifest))
-    env = dict(os.environ)
-    repo = tmp_path / "repo"
-    repo.mkdir()
-
-    def git(*args):
-        return subprocess.run(["git", *map(str, args)], cwd=repo, env=env, check=True, capture_output=True, text=True)
-
-    def wuji(*args, cwd=repo):
-        return subprocess.run([str(binary), *map(str, args)], cwd=cwd, env=env, check=True,
-                              capture_output=True, text=True)
-
-    git("init", "-b", "main")
-    git("config", "user.name", "Test")
-    git("config", "user.email", "test@example.invalid")
-    (repo / "pkg").mkdir()
-    (repo / "docs").mkdir()
-    (repo / "pkg/a.py").write_text("value = 1\n")
-    (repo / "docs/guide.md").write_text("guide\n")
-    (repo / "README").write_text("scratch\n")
-    git("add", ".")
-    git("commit", "-m", "initial")
-    git("branch", "integration")
-    git("init", "--bare", tmp_path / "origin.git")
-    git("remote", "add", "origin", tmp_path / "origin.git")
-    git("push", "-u", "origin", "main")
-    wuji("init", "--actor", "t", "--origin", "main", "--integration", "integration", "--remote", "origin",
-         "--zone", "pkg=pkg", "--root-file", "README")
-    wuji("folder", "zone", "pkg", tmp_path / "zones/pkg", "--actor", "t")
-    folder = tmp_path / "wo/pkg/r1"
-    wuji("folder", "request", "pkg", "r1", folder, "--paths", "pkg", "--actor", "t")
-    return SimpleNamespace(folder=folder, repo=repo, env=env, wuji=wuji)
-
-
 @pytest.fixture(autouse=True)
 def no_session_manifest(monkeypatch):
     """Drop the session's CODETEAM_MANIFEST, so in-process zone-tool calls do not take a ccjin team's branch from
@@ -324,17 +276,29 @@ def target_check_repo(cli_repo, tmp_path, root):
 
 
 @pytest.fixture
-def partner_merge():
-    """make(repo, jj): from repo's main workspace, commit a partner on main adding src/p.txt and rebase ws@ onto main
-    and that partner, so ws's @ becomes a merge moved from another workspace; returns the partner's commit id."""
-    def make(repo, jj):
-        jj(repo, "new", "main", "-m", "partner")
-        (repo / "src/p.txt").write_text("partner\n")
-        partner = jj(repo, "log", "-r", "@", "--no-graph", "-T", "commit_id")
-        jj(repo, "new", partner)
-        jj(repo, "rebase", "-r", "ws@", "-o", "main", "-o", partner)
-        return partner
-    return make
+def sparse_repo(tmp_path, request):
+    """A git sparse-checkout repo with build output outside src and a ccwuji manifest."""
+    repo = tmp_path / "repo"
+    env = scratch_env(tmp_path)
+    files = {"src/a.txt": "source\n", "docs/b.txt": "docs\n", "cargo-target/x": "tracked\n"}
+    files.update({name: "{}\n" for name in request.param})
+    write_tree(repo, files)
+
+    def git(*args):
+        return run(["git", *args], repo, env, check=True).stdout.strip()
+
+    for args in (("init", "-q"), ("add", "-f", "."), ("commit", "-qm", "initial"),
+                 ("sparse-checkout", "init", "--cone"), ("sparse-checkout", "set", "src")):
+        git(*args)
+    (repo / "cargo-target/debug").mkdir(parents=True, exist_ok=True)
+    (repo / "cargo-target/debug/out").write_text("build output\n")
+    manifest = tmp_path / "team.toml"
+    manifest.write_text('[land]\nhistory = "ccwuji"\n')
+
+    def tool(*args):
+        return run([str(ROOT / "bin/zone-tool"), *args], repo, {**env, "CODETEAM_MANIFEST": str(manifest)})
+
+    return repo, git, tool
 
 
 @pytest.fixture

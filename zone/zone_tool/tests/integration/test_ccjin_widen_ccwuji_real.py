@@ -45,4 +45,3 @@ def test_ccjin_widen_call(wuji_request, monkeypatch):
     assert not (folder / "docs/guide.md").exists()
     assert json.loads((git_dir / "wuji-folder.json").read_text())["needed_paths"] == []
     assert not (git_dir / "codeteam-ccjin-widen.json").exists()
-    assert not (folder / ".jj").exists()

@@ -22,15 +22,12 @@ def cmd_check(args):
     gets DIR in its environment. For ZONE_CHECK_CMD, empty root owns passes no paths and
     unmatched owns skips the command. A ZONE_CHECK_TARGET (a rustup triple; make zone-check sets it from a
     command-line TARGET only) makes it `cargo check --manifest-path <DIR>/Cargo.toml --all-targets --target <triple>`
-    through bin/cargo instead, its clean result kept apart per triple. A request folder is widened first (widen_once):
-    a jj folder only when widen_needed says so (no widen record, or one that cannot be read; its own files, the
-    manifest or the working-copy commit changed since the last widen; or its own files or commit id cannot be read);
-    a folder with no .jj goes to jj_widen_request, whose rules decide.
+    through bin/cargo instead, its clean result kept apart per triple. The folder is first handed to widen_once,
+    which passes it to jj_widen_request(root, environ); that shared seam's own rules decide whether it is widened.
     """
     root = top()
-    # The request folder is widened here, before ZONE_CHECK_CMD runs; a jj folder whose widen record matches its own
-    # files, the manifest and the working-copy commit is left as it is, and a folder with no .jj is left to
-    # jj_widen_request's rules.
+    # The folder goes to jj_widen_request (through widen_once) before ZONE_CHECK_CMD runs, so the check reads
+    # the widened tree; jj_widen_request's own rules decide whether anything changes.
     widen_once(root, os.environ)
     g = _guards_load_strict(root)
     ok, tail, shown = run_check(root, args[0] if args and args[0] else _zone_dir(), code_hash(root, None, snapshot(root)), g,
