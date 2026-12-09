@@ -7,14 +7,17 @@ def ccjin_validate(team: Team, a: dict, C: str) -> dict:
     ":", which runs nothing: land-check checks the toolchain fingerprint, stopping with a toolchain result on a
     mismatch, then checks the clone out at C and cleans it; then ccjin_validation_runs makes the ccjin runs there,
     recorded under "ccjin". ccjin's exit 1 means a check ran and failed, so a level exiting 1 makes the result "fail";
-    any other non-zero exit means ccjin gave no pass or fail verdict (no check failed), so it makes the result
-    "broken", with a detail naming the level and its exit code, for validate_one to rerun rather than file. A status
+    exit 6 means a check is unproven, so that level goes to the status read below with the levels that exited 0; any
+    other non-zero exit means ccjin gave no pass or fail verdict (no check failed), so it makes the result "broken",
+    with a detail naming the level and its exit code, for validate_one to rerun rather than file. A status
     answer it cannot read before the runs makes the result "error" with that line, and nothing is held. Otherwise the
     run's receipts file set (the clone's validation/jin/ against C's tree) is held for the next G7 receipts commit
-    (hold_receipts), under the landing lock taken around the hold only. When every level exited 0 or was not run,
+    (hold_receipts), under the landing lock taken around the hold only. When every level exited 0 or 6 or was not run,
     _ccjin_unproven reads each run level's `ccjin status` again (SPEC v5.5 §10 step 4, "A check left unproven"): a
     listed check whose verdict is not "proven" makes the result "unproven", with a detail naming the checks, for
-    validate_one to rerun rather than file; an answer it cannot read makes the result "error" with that line. It reads
+    validate_one to rerun rather than file; an answer it cannot read, or one listing problems, makes the result
+    "error" with that line. A level that exited 6 when the read names no unproven check makes the result "broken"
+    with "ccjin run --level <level> exited 6" in the detail: ccjin contradicted itself, which is never a pass. It reads
     status, not `ccjin proven <C>`: proven reads only C's committed receipts, and this run's receipts are held
     uncommitted in the clone, so proven would call every fresh run unproven. The result is "pass", "fail", "broken",
     "unproven", "error", or check_at's own result when land-check did not pass or fail."""
@@ -37,7 +40,7 @@ def ccjin_validate(team: Team, a: dict, C: str) -> dict:
     if 1 in runs.values():
         return res | {"ccjin": runs, "result": "fail"}
     if broke := [f"ccjin run --level {level} exited {code}" for level, code in runs.items()
-                 if code not in (0, "no checks")]:
+                 if code not in (0, 6, "no checks")]:
         return res | {"ccjin": runs, "result": "broken", "detail": "; ".join(broke)}
     unproven = _ccjin_unproven(team, a, ccjin, runs)
     if isinstance(unproven, str):
@@ -45,6 +48,9 @@ def ccjin_validate(team: Team, a: dict, C: str) -> dict:
     if unproven:
         return res | {"ccjin": runs, "result": "unproven",
                       "detail": "checks unproven after ccjin run: " + ", ".join(unproven)}
+    if six := [f"ccjin run --level {level} exited 6" for level, code in runs.items() if code == 6]:
+        return res | {"ccjin": runs, "result": "broken",
+                      "detail": "; ".join(six) + ", yet ccjin status lists no unproven check"}
     return res | {"ccjin": runs}
 
 
@@ -55,7 +61,8 @@ def _ccjin_unproven(team: Team, a: dict, ccjin: str, runs: dict) -> list[str] | 
     "proven". status, not `ccjin proven <C>`: proven reads only C's committed receipts, and G9's fresh receipts are
     still uncommitted in the clone (held for the next G7 receipts commit), so proven would call every fresh run
     unproven; status reads the code as it stands in the clone, receipts included. A str, one line naming the answer,
-    when an answer is not a JSON object with a "checks" list and no "error" key."""
+    when an answer is not a JSON object with a "checks" list and no "error" key, or naming its first problem when
+    its "problems" list is not empty: a status with problems proves nothing."""
     ids = []
     for level in (level for level, code in runs.items() if code != "no checks"):
         words = ["status", "--level", level, "--json"]
@@ -69,5 +76,7 @@ def _ccjin_unproven(team: Team, a: dict, ccjin: str, runs: dict) -> list[str] | 
         if not (isinstance(answer, dict) and "error" not in answer and isinstance(answer.get("checks"), list)):
             return (f"ccjin {' '.join(words)} answered (exit {status.returncode}): "
                     f"{(status.stdout.strip() or status.stderr.strip())[:300]}")
+        if problems := answer.get("problems"):
+            return f"ccjin {' '.join(words)} lists a problem: {json.dumps(problems[0])[:300]}"
         ids += [check["id"] for check in answer["checks"] if check.get("verdict") != "proven"]
     return ids

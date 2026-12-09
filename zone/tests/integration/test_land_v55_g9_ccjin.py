@@ -89,7 +89,7 @@ def test_validate_run_ccjin(sandbox, case, integration_exit, validation_exit):
     ([(0, 3), (0, 3)], "pass", "", "broken", 2, None),
     ([(0, 4), (0, 4)], "pass", "", "broken", 2, None),
     ([(0, 5), (0, 5)], "pass", "", "broken", 2, None),
-    ([(0, 6), (0, 6)], "pass", "", "broken", 2, None),
+    ([(0, 6), (0, 6)], "pass", "", "unproven", 2, None),
     ([(0, 7), (0, 7)], "pass", "", "broken", 2, None),
     ([(4, 0), (4, 0)], "pass", "", "broken", 2, None),
     ([(1, 5)], "pass", "FAILED MODULES: app/test.js", "fail", 1, "app/test.js"),
@@ -155,6 +155,8 @@ sys.exit(code)
         recorded = cl.validation_rows(team)
         assert len(recorded) == (2 if outcome == "broken" else 1) and recorded[-1] == row
         assert row["result"] == outcome
+        if outcome == "unproven":
+            assert "check" in row["detail"]
         assert calls == [commit] * runs
         if levels is not None:
             assert [json.loads(line) for line in log.read_text().splitlines()] == ["integration", "validation"] * runs
@@ -171,7 +173,7 @@ sys.exit(code)
             if outcome == "broken":
                 assert not (team.dir / cl.BISECT_FILE).exists()
             assert [(call.args[0], call.args[1]) for call in team.notify.call_args_list] == (
-                [("creator", "NOTE")] if outcome == "broken" else [])
+                [("creator", "NOTE")] if outcome in ("broken", "unproven") else [])
 
 
 def test_non_ccjin_suite_failure_bisects(monkeypatch, tmp_path):
@@ -355,9 +357,10 @@ with log.open('a') as f:
 scenario = {scenario!r}
 if args[0] == 'status':
     count = sum(c['args'] == ['run', '--level', level] for c in previous)
-    verdict = 'proven' if scenario == 'proven' and count or scenario == 'retry-pass' and count >= 2 else 'unproven'
+    verdict = 'proven' if scenario in ('proven', 'problems') and count or scenario == 'retry-pass' and count >= 2 else 'unproven'
     checks = [] if scenario == 'no-checks' else [{{'id': level + ('-x' if level == 'integration' else '-y'), 'verdict': verdict}}]
-    print(json.dumps({{'checks': checks, 'problems': []}}))
+    problems = [{{'what': 'bad receipt'}}] if scenario == 'problems' and count else []
+    print(json.dumps({{'checks': checks, 'problems': problems}}))
     sys.exit(0)
 sys.exit(1 if scenario == 'fail' and level == 'integration' else 0)
 ''')
@@ -369,7 +372,7 @@ sys.exit(1 if scenario == 'fail' and level == 'integration' else 0)
 
 
 @pytest.mark.parametrize('scenario,expected', [
-    ('proven', 'pass'), ('unproven', 'unproven'), ('no-checks', 'pass'), ('fail', 'fail'),
+    ('proven', 'pass'), ('unproven', 'unproven'), ('no-checks', 'pass'), ('fail', 'fail'), ('problems', 'error'),
 ])
 def test_ccjin_validate(tmp_path, monkeypatch, scenario, expected):
     team, tier, commit, binary, log = ccjin_fixture(tmp_path, monkeypatch, scenario)
@@ -383,3 +386,6 @@ def test_ccjin_validate(tmp_path, monkeypatch, scenario, expected):
         assert 'integration-x' in result['detail'] and 'validation-y' in result['detail']
     if scenario == 'no-checks':
         assert not [call for call in calls if call['args'][0] == 'run']
+    if scenario == 'problems':
+        assert 'bad receipt' in result['detail']
+        assert [call['args'][2] for call in calls if call['args'][0] == 'run'] == ['integration', 'validation']

@@ -44,10 +44,10 @@
     "level": "unit"
   },
   "code": {
-    "after": "1b634f7c37bdeba50b2b4286768426b1aa67c11dfd757184a2613f3fa7bb4d8d",
-    "before": "1b634f7c37bdeba50b2b4286768426b1aa67c11dfd757184a2613f3fa7bb4d8d",
+    "after": "90dedf89600c39f9e06877622d23f9bdda9c920653aab4bef3630b695a996334",
+    "before": "90dedf89600c39f9e06877622d23f9bdda9c920653aab4bef3630b695a996334",
     "clean": true,
-    "commit": "b291bcc340955a32da3e27f3b90b47f0ffee52f7",
+    "commit": "a1683665c69f22fd991bd691f1812da17b03df1f",
     "cover": "declared",
     "files": {
       "bin/buildq/__init__.py": "485a1d749d50e010c9bcf9417b2da9eb4f8d58124ce0cb73618b1c35c6dcb9be",
@@ -2223,7 +2223,7 @@
       "tests/unit/land-v55-touches_test.py": "26fbd88283e2f58140851966e8ee4e4047db066bf463c5bc08698d942c2e1d14",
       "tests/unit/land-v55-unchanged_since_pass.py": "25e27ede11093ffa3477da87964678092f0a02dbd5af7450757204b824728deb",
       "tests/unit/land-v55-unowned_failure.py": "bd8ed8bd9b9e8938fc0e23b41951cb792e183964dbf96734ad2954725df02030",
-      "tests/unit/land-v55-validation-load-loop.py": "26683c1aec408544f36e8ccac53572e14d4f7d5861007bfceb442aa3bf39402e",
+      "tests/unit/land-v55-validation-load-loop.py": "0da01edfb1395a3626b06c9872d818872df36700058d4040e276ca357160946f",
       "tests/unit/land-v55-validation-text.py": "22f90a5c9ee3e181ad4b0d54961080d67178e7b0cc303c46bb22e54de66b6783",
       "tests/unit/land-v55-validation_zone_owner.py": "1a3cb438cababa45d653b8c1969f34853e1e58631ec841c9fdab478487250ac5",
       "tests/unit/land-v55-wait_for_verdict.py": "cb3b3610ecf00be74dd9e50af0841cf0e4cdb4d2b0bf7e60e1201e4bfce79caa",
@@ -2620,10 +2620,10 @@
     "cpu": "measured",
     "wall": "measured"
   },
-  "id": "6e6a7481d646cee1",
+  "id": "79683ad0b19fc2a9",
   "log": {
     "chars": 45210,
-    "hash": "b547c6a533f2008d0e87e5c04c6b031a5065a4bf2f7eb48c4ac11f257a5862e9"
+    "hash": "4454e17cef81b3b7939ac0c5f029859c6fa0b53e9c031ad2f67352f461ad997f"
   },
   "machine": "33874ca7ef37",
   "outcome": {
@@ -2633,7 +2633,7 @@
   },
   "platform": "macos-arm64",
   "selection": "all",
-  "signature": "214d97241f056eb8e19703067f381a6c950c9898c5a062be345b87e73a187643",
+  "signature": "eceab0e5dfc320178c7c90334af6b6b6f2d7b45950eb2870c51012aef2cb1448",
   "tests": {
     "earlier_list": "e3b0c44298fc1c14",
     "failures": [],
@@ -2643,10 +2643,10 @@
   },
   "time": {
     "build_seconds": null,
-    "cpu_seconds": 115.98,
+    "cpu_seconds": 93.83,
     "load": null,
-    "started_ms": 1796789812423,
-    "wall_seconds": 524.373542708
+    "started_ms": 1796790509449,
+    "wall_seconds": 275.702401417
   },
   "tools": {}
 }
