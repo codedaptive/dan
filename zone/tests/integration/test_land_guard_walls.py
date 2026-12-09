@@ -4,9 +4,10 @@ does (moot #3924, 2026-11-12: mootx01 is apps/* and INSTALLER_INTERFACE.md is it
 its walls with an empty zone and refused the doc).
 Zone integration (rule 11; codeteam-jj Nagatha via #4574, D543): codeteam-land's guard_walls with the real
 lane_walls, both the zone lane's files, on real temp files; and g1_outside_walls' drop of a generated file whose
-input the same change edits (SPEC v5.5 §18) unless the manifest's orchestrator_owns names it. Stage 2 checks
-partner merges against member walls, and Stage 3 reviews each member's own commits in a real Git landing set. The file
-passes 150 lines to keep the Stage 2 walls tests with the partner-rule rows that share partner_repo."""
+input the same change edits (SPEC v5.5 §18) unless the manifest's orchestrator_owns names it; and ccjin receipts under
+validation/jin/ crossing the walls (SPEC v5.5 §18 step 3). Stage 2 checks partner merges against member walls, and Stage 3
+reviews each member's own commits in a real Git landing set. The file is over 150 lines to keep the Stage 2 walls tests
+with the partner-rule rows that share partner_repo."""
 import contextlib
 import importlib.machinery
 import importlib.util
@@ -111,6 +112,60 @@ def test_g1_outside_walls_generated_crossing(tmp_path, files, orchestrator_owns,
         f"orchestrator_owns = {json.dumps(orchestrator_owns)}\n"
         '[land]\ngenerated = { "dist/*.json" = ["src/*.toml"] }\n'
     )
+    with patch.object(cl, "HERE", home / "bin"):
+        assert cl.g1_outside_walls(t, {"zone": "tooling", "tree": str(root)}, files) == expected
+
+
+@pytest.mark.parametrize(
+    "case",
+    [
+        pytest.param("hand-written", id="hand-written"),
+        pytest.param("wrong-name", id="receipt-with-wrong-name"),
+        pytest.param("receipt-and-tests", id="receipt-and-tests"),
+        pytest.param("removed-receipt", id="removed-receipt-with-replacement"),
+    ],
+)
+def test_g1_outside_walls_ccjin_receipts(tmp_path, case):
+    root = tmp_path / "root"
+    home = tmp_path / "home"
+    root.mkdir()
+    home.mkdir()
+    subprocess.run(["git", "init", "-q", str(root)], check=True)
+    subprocess.run(["git", "-C", str(root), "config", "user.name", "Test User"], check=True)
+    subprocess.run(["git", "-C", str(root), "config", "user.email", "test@example.invalid"], check=True)
+    (root / "src").mkdir()
+    (root / "src" / "x.txt").write_text("input\n")
+    (root / "jin.toml").write_text(
+        '[[check]]\nid = "a-check"\nkind = "command"\nlevel = "unit"\n'
+        'covers = ["src"]\nrun = ["bash", "-c", "test -f src/x.txt"]\n'
+    )
+    subprocess.run(["git", "-C", str(root), "add", "jin.toml", "src/x.txt"], check=True)
+    subprocess.run(["git", "-C", str(root), "commit", "-qm", "test input"], check=True)
+    env = {**os.environ, "CODETEAM_MANIFEST": ""}
+    subprocess.run(["ccjin", "init", "--no-learn", "--json"], cwd=root, env=env, check=True, capture_output=True)
+    subprocess.run(["ccjin", "run", "a-check", "--json"], cwd=root, env=env, check=True, capture_output=True)
+    receipt_dir = root / "validation" / "jin" / "a-check"
+    receipt = next(receipt_dir.glob("*.json"))
+    tests = next(receipt_dir.glob("tests-*.txt"))
+    receipt_path = str(receipt.relative_to(root))
+    tests_path = str(tests.relative_to(root))
+    handwritten = "validation/jin/a-check/notes.txt"
+    wrong_name = "validation/jin/a-check/0123456789abcdef.json"
+    removed = "validation/jin/a-check/fedcba9876543210.json"
+    (root / handwritten).write_text("not a receipt\n")
+    if case == "wrong-name":
+        # ccjin refuses to list a tree's checks while a file under validation/jin/ is not a receipt, so the copy
+        # stays out of the rows whose receipts must pass.
+        (root / wrong_name).write_bytes(receipt.read_bytes())
+    files, expected = {
+        "hand-written": ([handwritten], [handwritten]),
+        "wrong-name": ([wrong_name], [wrong_name]),
+        "receipt-and-tests": ([receipt_path, tests_path], []),
+        "removed-receipt": ([removed, receipt_path], []),
+    }[case]
+    zone_docs(home, {})
+    t = team(root, [{"name": "tooling", "path": "src", "owns": ["src"], "role": "zone"}],
+             {"tooling": ["src"]})
     with patch.object(cl, "HERE", home / "bin"):
         assert cl.g1_outside_walls(t, {"zone": "tooling", "tree": str(root)}, files) == expected
 
