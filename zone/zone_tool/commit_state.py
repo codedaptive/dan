@@ -19,7 +19,7 @@ def commit_state(root: Path) -> tuple[str | None, bool]:
     The commit is git HEAD; no HEAD gives (None, False). Clean means git status shows no tracked change and no
     untracked file. In a sparse request folder, jj_folder_sparse gives the sparse paths (for a ccwuji folder,
     `git sparse-checkout list`; see share/codeteam_jj_folder_sparse.py) and jj_seen_changes drops the noise for them:
-    files outside the sparse paths that git reports deleted, and untracked cargo-target/ output, do not count. In a
+    files outside the sparse paths, if git lists them, and untracked cargo-target/ output, do not count. In a
     landing-set member's folder (SPEC v5.5 §17; land's request record for it has a v55_set), a file git shows staged
     only from the merge partners' side (partner_delta: a path a partner changed since its merge base, whose index
     equals @ and which @ does not itself change) does not count either; a partner file also edited on disk, a staged

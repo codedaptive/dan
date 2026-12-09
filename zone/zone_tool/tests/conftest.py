@@ -6,9 +6,11 @@ import importlib.machinery
 import importlib.util
 import os
 import shlex
+import shutil
 import subprocess
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -44,6 +46,59 @@ def load(filename, name):
         return module
     finally:
         sys.dont_write_bytecode = previous
+
+
+@pytest.fixture
+def wuji_request(tmp_path, monkeypatch, request):
+    """A real Wuji request folder in an isolated scratch git repository, made with the ccwuji on PATH."""
+    binary = shutil.which("ccwuji")
+    if binary is None:
+        pytest.skip("ccwuji is not on PATH")
+    for key in list(os.environ):
+        if key.startswith("GIT_"):
+            monkeypatch.delenv(key)
+    for key, value in {"HOME": str(tmp_path), "XDG_CONFIG_HOME": str(tmp_path / "xdg"),
+                       "GIT_CONFIG_GLOBAL": str(tmp_path / "gitconfig"), "GIT_CONFIG_NOSYSTEM": "1"}.items():
+        monkeypatch.setenv(key, value)
+    options = getattr(request, "param", {})
+    root_files = options.get("root_files", ["README"])
+    paths = options.get("paths", "pkg")
+    manifest = tmp_path / "team.toml"
+    manifest.write_text('[land]\nhistory = "ccwuji"\nroot_files = [' +
+                        ', '.join(f'"{name}"' for name in root_files) + ']\n')
+    monkeypatch.setenv("CODETEAM_MANIFEST", str(manifest))
+    env = dict(os.environ)
+    repo = tmp_path / "repo"
+    repo.mkdir()
+
+    def git(*args):
+        return subprocess.run(["git", *map(str, args)], cwd=repo, env=env, check=True, capture_output=True, text=True)
+
+    def wuji(*args, cwd=repo):
+        return subprocess.run([str(binary), *map(str, args)], cwd=cwd, env=env, check=True,
+                              capture_output=True, text=True)
+
+    git("init", "-b", "main")
+    git("config", "user.name", "Test")
+    git("config", "user.email", "test@example.invalid")
+    (repo / "pkg").mkdir()
+    (repo / "docs").mkdir()
+    (repo / "pkg/a.py").write_text("value = 1\n")
+    (repo / "docs/guide.md").write_text("guide\n")
+    (repo / "README").write_text("scratch\n")
+    write_tree(repo, options.get("files", {}))
+    git("add", ".")
+    git("commit", "-m", "initial")
+    git("branch", "integration")
+    git("init", "--bare", tmp_path / "origin.git")
+    git("remote", "add", "origin", tmp_path / "origin.git")
+    git("push", "-u", "origin", "main")
+    wuji("init", "--actor", "t", "--origin", "main", "--integration", "integration", "--remote", "origin",
+         "--zone", f"pkg={paths}", *(word for name in root_files for word in ("--root-file", name)))
+    wuji("folder", "zone", "pkg", tmp_path / "zones/pkg", "--actor", "t")
+    folder = tmp_path / "wo/pkg/r1"
+    wuji("folder", "request", "pkg", "r1", folder, "--paths", paths, "--actor", "t")
+    return SimpleNamespace(folder=folder, repo=repo, env=env, wuji=wuji)
 
 
 @pytest.fixture(scope="session")

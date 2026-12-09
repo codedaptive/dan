@@ -34,14 +34,14 @@ def ccwuji_team(tmp_path, monkeypatch):
     ("sigterm", ["run", "pkg-test"], True,
      [("lock",), ("checks",), ("files", ("docs/", "src/")), ("widen", ("docs/b.txt", "src/a.txt")),
       ("run",), ("narrow", ("docs/b.txt",)), ("unlock",)]),
-    ("ccwuji", ["run", "pkg-test"], True,
+    ("run", ["run", "pkg-test"], True,
      [("lock",), ("checks",), ("files", ("docs/", "src/")), ("widen", ("docs/b.txt", "src/a.txt")),
       ("run",), ("narrow", ("docs/b.txt",)), ("unlock",)]),
-    ("ccwuji-not-checked-out-paths", ["run", "pkg-test"], True,
+    ("not-checked-out-paths", ["run", "pkg-test"], True,
      [("lock",), ("checks",), ("files", ("docs/", "src/")), ("widen", ("docs/b.txt", "src/a.txt")),
       ("run",), ("files", ("LICENSE", "validation/jin")), ("widen", ("LICENSE", "validation/jin/test.py")),
       ("run",), ("narrow", ("docs/b.txt", "LICENSE", "validation/jin/test.py")), ("unlock",)]),
-    ("ccwuji-not-checked-out-path", ["run", "pkg-test"], True,
+    ("not-checked-out-path", ["run", "pkg-test"], True,
      [("lock",), ("checks",), ("files", ("docs/", "src/")), ("widen", ("docs/b.txt", "src/a.txt")),
       ("run",), ("files", ("LICENSE",)), ("widen", ("LICENSE",)), ("run",),
       ("narrow", ("docs/b.txt", "LICENSE")), ("unlock",)]),
@@ -80,7 +80,7 @@ def test_ccjin_widen_call(tmp_path, case, words, is_request, expected, capsys, m
             return {"checks": [{"id": "pkg-test", "covers": ["docs/", "src/"]},
                                {"id": "other", "covers": ["other/"]}]}
         assert args == words
-        if case.startswith("ccwuji") or case in ("ids", "raises", "interrupt", "sigterm", "narrow-raises", "leftover"):
+        if case not in ("command", "status", "not-request"):
             assert state.exists()
         if case == "raises":
             raise RuntimeError("run failed")
