@@ -9,9 +9,8 @@ def provision_claude(t, launch_dir: Path, memory_dir: Path, quiet=False) -> bool
     (made when missing). A worktree whose repo tracks .claude/skills gets the team skills linked by name instead.
     The base checkout (t.repo) keeps its own .claude and gets only the team skills, by name.
 
-    It refuses two folders, creating nothing and returning False (with a warning unless quiet): a launch_dir that
-    does not exist, and a jj workspace (.jj) whose .claude is not codeteam's, since jj would snapshot anything
-    added there into the workspace's working-copy commit.
+    It refuses a launch_dir that does not exist, creating nothing and returning False (with a warning unless
+    quiet).
 
     Safe to run again: init, unit (a unit's worktree) and every render (relink_claude) run it, so a session
     folder picks up entries added to the claude home later. True when anything changed (the folder, the

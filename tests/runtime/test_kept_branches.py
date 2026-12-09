@@ -64,18 +64,13 @@ def test_branch_leftovers_excludes_landing_but_reports_stray(runtime_codeteam, m
     assert result[extra_index] == ["scratch/x"]
 
 
-@pytest.mark.parametrize("v55,jj_repo", [(True, False), (False, True), (False, False)], ids=["v55", "jj-repo", "v54"])
-def test_branch_leftovers_leaves_a_v55_teams_zone_bookmarks_here_and_reports_them_on_github(runtime_codeteam, monkeypatch,
-                                                                                          tmp_path, v55, jj_repo):
-    # Orc-Mortar #4164, D417: mortar pushed zone/gitio and zone/oplog on the patrol's word, and jj made the zones'
-    # squashes immutable. On a v5.5 team (the manifest's flag, or a colocated jj repository) a local zone/* is the
-    # zone's jj bookmark: not outside the rule. Under the manifest's flag a kept zone/* backed up to refs/backup/* is
-    # mirrored (S-23); its refs/heads copy is outside the rule.
+@pytest.mark.parametrize("v55", [True, False], ids=["v55", "v54"])
+def test_branch_leftovers_leaves_a_v55_teams_zone_branches_here_and_reports_them_on_github(runtime_codeteam, monkeypatch,
+                                                                                           tmp_path, v55):
+    # On a v5.5 team (the manifest's flag) a local zone/* is the landing script's: not outside the rule. A kept zone/*
+    # backed up to refs/backup/* is mirrored (S-23); its refs/heads copy is outside the rule.
     team = FakeTeam({"land": {"enabled": True, "v55": v55}})
     team.repo = tmp_path
-    if jj_repo:
-        (tmp_path / ".jj").mkdir()
-    v55 = v55 or jj_repo
 
     def fake_run(args, *, capture_output, text):
         outputs = {

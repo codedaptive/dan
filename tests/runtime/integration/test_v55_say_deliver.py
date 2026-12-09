@@ -7,7 +7,7 @@ import pytest
 @pytest.fixture
 def say_team(runtime_codeteam, monkeypatch, tmp_path):
     for key in list(os.environ):
-        if key.startswith(("CODETEAM_", "HERDR_", "GIT_", "JJ_")) or key == "SSH_AUTH_SOCK":
+        if key.startswith(("CODETEAM_", "HERDR_", "GIT_")) or key == "SSH_AUTH_SOCK":
             monkeypatch.delenv(key)
     monkeypatch.setenv("HOME", str(tmp_path))
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))

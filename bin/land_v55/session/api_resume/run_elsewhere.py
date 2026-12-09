@@ -9,8 +9,8 @@ def run_elsewhere(t: Team, agents=None, teams=None) -> str | None:
     runs_from rule, D413). None for a manifest outside this checkout's teams/, a team with no land job, or a job that
     runs this checkout's tool on this manifest. Cron's jobs stand aside for such a team (D458, Orc-Codeteam-jj #4273):
     mortar runs codeteam-jj's loop and runners (creator #4155), production's teams/mortar.toml is a stale copy with no
-    v55, and its hourly sweep removed worktrees and branches in mortar's colocated jj repo by v1 rules, where a deleted
-    branch is a deleted bookmark; its minute wake would start this checkout's loop on that copy if mortar's died."""
+    v55, and its hourly sweep would remove worktrees and branches in mortar's repository by v1 rules; its minute wake
+    would start this checkout's loop on that copy if mortar's died."""
     import plistlib
     manifest = host.Path(t.manifest).resolve()
     if manifest.parent != host.Path(teams or host.TOOL_DIR / "teams").resolve():

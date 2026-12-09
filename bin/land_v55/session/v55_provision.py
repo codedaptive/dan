@@ -1,9 +1,4 @@
-"""v55_provision: cmd_init's [land] v55 checks and checkouts, as one plan cmd_init follows.
-
-The base check. A colocated jj checkout's git HEAD is the working copy's parent, usually detached, so there is no
-branch to compare with the base: init checks it with jj_base_problem (HEAD is the base bookmark or an ancestor of it)
-instead of head_branch. A v55 team's checkout without .jj gets no check here and cmd_init compares the branch as
-always.
+"""v55_provision: cmd_init's [land] v55 checkout plan, which cmd_init follows.
 
 The checkouts. The branch line has no exchange branch, and integration has a branch but no checkout: Team.assistant_cwd
 sends integration's sessions to their session folders. Only design has a tier checkout. A zone-folder lane has no
@@ -19,7 +14,7 @@ host: object  # bin/codeteam's namespace, set by bind in this folder's __init__.
 
 
 class _V55Team(Protocol):
-    """What v55_provision and its _Plan read of a team (bin/codeteam's Team); a superset of jj_base_problem's _RepoBase."""
+    """What v55_provision and its _Plan read of a team (bin/codeteam's Team)."""
     repo: Path
     base: str
     integration: str
@@ -32,9 +27,8 @@ class _V55Team(Protocol):
 class _Plan:
     """What cmd_init does differently for a v55 team; truthy, so cmd_init can test the plan itself."""
 
-    def __init__(self, t: _V55Team, base_checked: bool) -> None:
+    def __init__(self, t: _V55Team) -> None:
         self._t = t
-        self.base_checked = base_checked
 
     def branch_line(self, team) -> None:
         """Integration's branch from the base and its backup; a lab has no branch line."""
@@ -49,10 +43,7 @@ class _Plan:
 
 
 def v55_provision(t: _V55Team) -> _Plan | None:
-    """None when [land] v55 is off. Else checks a jj checkout's base (exits with the problem) and returns the plan."""
+    """None when [land] v55 is off; else the plan."""
     if not host.land_v55(t):
         return None
-    jj = (t.repo / ".jj").is_dir()
-    if jj and (problem := host.jj_base_problem(t)):
-        host.sys.exit(problem)
-    return _Plan(t, base_checked=jj)
+    return _Plan(t)

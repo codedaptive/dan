@@ -4,9 +4,10 @@ host: object  # bin/codeteam's namespace, set by bind in land_v55/session/__init
 
 
 def launch_exports(t, name, display, model) -> list[tuple[str, str | None]]:
-    """Every variable a seat's launch script sets, in the script's order, as (name, value) with the value
+    """Every variable v1's launch script sets for a seat, in the script's order, as (name, value) with the value
     before the script quotes it (PATH keeps its $HOME and $PATH for the shell); a value of None is an `unset`.
-    Session_env's entries come first, expanded."""
+    Session_env's entries come first, expanded. The loop's Team.seat_env takes these, less every PATH, the JJ_CONFIG
+    unset and the lane block, as its shared part and adds its own."""
     exports = [(k, t.expand(v)) for k, v in host.session_env(t).items()]
     exports += [("TMPDIR", f"{t.scratchpad(name)}/"),
                 # Sessions start from a login bash whose PATH puts the system Python 3.9
@@ -31,11 +32,10 @@ def launch_exports(t, name, display, model) -> list[tuple[str, str | None]]:
     exports += [("CODETEAM_CTX_WINDOW", str(host.compaction_point(t, ctx_window))),
                 # The model and effort the session launched with, for the effort-mode hook (2026-10-31).
                 ("CODETEAM_MODEL", model or ""), ("CODETEAM_EFFORT", t.effort_of(name) or ""),
-                # PATH starts with session_path_head's folders: under [land] v55 on jj history the jj wrapper leads,
-                # so every `jj` a session runs gets the team's config (SPEC v5.5 §11), and a ccwuji team
-                # (history = "ccwuji") gets no wrapper.
+                # PATH starts with session_path_head's folders, so codeteam's own tools come first.
                 ("PATH", f"{':'.join(host.session_path_head(t))}:$PATH")]
-    # JJ_CONFIG is unset under every v55 team, so on jj history only the wrapper sets it (R-28 item 4).
+    # JJ_CONFIG is unset under every v55 team: a manifest's JJ_CONFIG, or one the login shell set, never reaches a
+    # session.
     if host.land_v55(t):
         exports.append(("JJ_CONFIG", None))
     team_lanes = host.load_json(t.team_file, {}).get("lanes", {})
