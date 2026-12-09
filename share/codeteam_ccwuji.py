@@ -6,7 +6,8 @@ import time
 host: object  # a live view of share/codeteam_jj.py's namespace, set before this file runs by codeteam_jj_load_with_host on codeteam_jj's behalf
 
 # While another op holds Wuji's op-log lock, the call is made again every _OPLOG_POLL seconds, at most _OPLOG_CALLS
-# calls in all (30 minutes).
+# calls in all: 30 minutes of sleeps, plus ccwuji's own wait of about 10 s on the lock in each refused call, so up to
+# about 90 minutes.
 _OPLOG_POLL = 5
 _OPLOG_CALLS = 360
 
@@ -21,8 +22,9 @@ def codeteam_ccwuji(args, cwd, *, config, actor=host.ACTOR, key=None, run=None, 
     with the exit code and stderr, and `answer` None, as does a missing cwd or ccwuji binary.
 
     A refusal because another op holds Wuji's op-log lock (_oplog_busy) ran nothing: with wait True the call is made
-    again every 5 seconds, at most 360 calls in all (30 minutes), and the last refusal raises as above; with wait False
-    it raises at once. Any other refusal raises at once."""
+    again every 5 seconds, at most 360 calls in all (30 minutes of sleeps, plus ccwuji's own wait of about 10 s on the
+    lock in each refused call: up to about 90 minutes), and the last refusal raises as above; with wait False it
+    raises after that one call (which includes ccwuji's wait). Any other refusal raises at once."""
     argv = [host.CCWUJI, *args, "--json", *(("--actor", actor) if actor is not None else ()),
             *(("--key", key) if key is not None else ())]
     answer = _ccwuji_once(argv, args, cwd, run)
@@ -40,8 +42,8 @@ def codeteam_ccwuji(args, cwd, *, config, actor=host.ACTOR, key=None, run=None, 
 
 
 def _oplog_busy(answer) -> bool:
-    # ccwuji 0.9.1 refuses with outcome "failed", exit 5, and the line "the op log's lock: <path>/oplog.lock is held by
-    # pid N ...", after its own wait of about 10 s on the lock; nothing ran.
+    # On ccwuji 0.9.1 the refusal is outcome "failed", exit 5, with the line "the op log's lock: <path>/oplog.lock is
+    # held by pid N ...", after ccwuji's own wait of about 10 s on the lock; nothing ran.
     return answer.get("ok") is not True and any(
         "oplog.lock" in line and "held by" in line for line in answer.get("lines", ()))
 

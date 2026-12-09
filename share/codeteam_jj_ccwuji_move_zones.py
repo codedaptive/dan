@@ -4,8 +4,8 @@ codeteam_jj.move_zones.
 A zone's squash out is the commit at refs/wuji/squash/<z> when origin does not hold it, read before the ccwuji call.
 after-publish leaves it on the old origin, so a zone answered moved with a squash out is re-squashed; a zone answered
 current is re-squashed only when its squash's parent is not origin's commit, so a squash made on origin's commit (its parent is origin's commit) keeps
-its approval; a conflicted zone never is. Nothing waits under the locks (every ccwuji call is made with wait False;
-ccwuji's own bounded wait on its lock, about 10 s per refused call, is ccwuji's, not codeteam's): a busy after-publish,
+its approval; a conflicted zone never is. codeteam never polls under the locks (every ccwuji call is made with wait False;
+ccwuji bounds its own lock waits, about 10 s per refused call, and those run under the locks): a busy after-publish,
 or one refused because another op holds Wuji's op-log lock, leaves every zone "later", and such a rereview leaves its
 zone "later", for the next pass, and after-publish failing on a request folder that vanished mid-walk is called again once, at once. A zone
 answered current whose squash out has an approval for another commit gets only `ccwuji rereview` of the approved commit against the squash."""
