@@ -179,8 +179,8 @@ zone-test-status:
 # MAKEFILES). Any of GNUmakefile, makefile or Makefile at the root counts as having one;
 # then this rule is not defined and the repo's own test-one is the only one.
 # zone-tool test-one runs pytest and the tests/*.sh of DIR, from the root, and the scripts in
-# tests/unit, tests/integration and tests/validation (the repo's, and DIR's own tests/<kind>) as the landing tool
-# does, each in its own group. A non-blank PYTEST_ARGS (see zone-test-one above) limits the run to the pytest legs and adds its words to pytest, or, when it names pytest files, to those files only in the run's group, one pytest process per folder's files as planned files run (a named file of another group refuses the run; INTERFACE.md). DIR=. (or any DIR
+# tests/unit, tests/integration and tests/validation (the repo's, and DIR's own tests/<kind>), the files the landing
+# tool runs, each in its own group. A non-blank PYTEST_ARGS (see zone-test-one above) limits the run to the pytest legs and adds its words to pytest, or, when it names pytest files, to those files only in the run's group, one pytest process per folder's files as planned files run (a named file of another group refuses the run; INTERFACE.md). DIR=. (or any DIR
 # that resolves to the root, such as ./) means the lane's owned paths (CODETEAM_OWNS, colon-separated): in a repo shared by several lanes a
 # lane's zone path is `.`, so a zone-test of `.` must run only the paths that lane owns, not
 # every lane's tests. With CODETEAM_OWNS empty zone-tool refuses rather than pass on no

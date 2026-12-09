@@ -80,7 +80,7 @@ def _test_one_plan(path, rel, owned, group="unit", kinds=False):
     owned: the path came from CODETEAM_OWNS, where a FILE runs only if it is a test by name
     (a Python test file, or a .sh in a folder named tests) or a script in a repo test folder;
     given directly as DIR, any .py or .sh file runs. A repo test folder (REPO_TEST_FOLDERS), or a
-    folder holding one, also runs each script directly inside it as Stage 2 does, but only in that
+    folder holding one, also runs each script directly inside it (the files Stage 2 runs), but only in that
     folder's group; an owned script outside its group is skipped too, while one given as DIR runs.
     An owned pytest file or folder whose kind (folder_kind; for a folder, its own kind) is a named kind other than
     group is not run, kinds by name or not: each of its pytest test files is skipped with that kind.
