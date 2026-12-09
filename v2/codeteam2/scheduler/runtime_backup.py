@@ -26,8 +26,8 @@ def backup(self, st, now):
     (2026-10-27: 12 of moot's lane branches were 2 to 167 commits ahead of GitHub). v1's rules apply to the push:
     none when backup is off, backup_min is 0 or there is no origin; force (the machine is the source of truth).
     Under [land] v55 every branch goes to refs/backup/<branch> on the remote, never refs/heads: origin's
-    fetch refspec maps refs/heads/* only, so the push writes no remote-tracking ref for jj in the folders
-    to import (S-23). Restore with `git fetch origin 'refs/backup/*:refs/heads/restored/*'`.
+    fetch refspec maps refs/heads/* only, so the push writes no remote-tracking ref into the team's
+    folders (S-23). Restore with `git fetch origin 'refs/backup/*:refs/heads/restored/*'`.
     After the push, the same job runs v1's `sweep-branches`, which deletes landed branches here and on GitHub.
     The loop can reach GitHub and cron cannot, so for a v2 team cron's `sweep` leaves branches to this job
     (D452), and the job sweeps whether or not it pushes, hourly when the push is off: forge has backup = false,

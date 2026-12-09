@@ -223,6 +223,7 @@ secret-8ed0c0e6ac23cd03
 secret-8ef7e73a032f26e6
 secret-8f4085e9679bfd8e
 secret-9227853e31cfcef5
+secret-92aece8575ea6b68
 secret-92e2e28b96aa2c97
 secret-9455fb39d7ea6353
 secret-9458e43e8bf9d4af
@@ -1015,6 +1016,7 @@ v2/tests/test_read_savings.py::test_read_savings[good_time_lowercase_t_and_z]
 v2/tests/test_read_savings.py::test_read_savings[good_time_lowercase_z]
 v2/tests/test_read_savings.py::test_read_savings[good_time_space_plus_zero]
 v2/tests/test_read_savings.py::test_read_savings[good_time_space_separator]
+v2/tests/test_read_savings.py::test_read_savings[old_mortar_folder_is_not_read]
 v2/tests/test_read_savings.py::test_read_savings[old_temperare_folder_is_not_read]
 v2/tests/test_read_savings.py::test_read_savings[order_and_negative_saving]
 v2/tests/test_read_savings.py::test_read_savings[real_line_shapes]
@@ -1025,6 +1027,10 @@ v2/tests/test_read_savings.py::test_read_savings[session_number]
 v2/tests/test_read_savings.py::test_read_savings[session_whitespace]
 v2/tests/test_read_savings.py::test_read_savings[unreadable_tool_file_does_not_hide_others]
 v2/tests/test_read_savings.py::test_read_savings[zero_offset_z_and_plus_zero]
+v2/tests/test_read_savings.py::test_read_savings_default_root[xdg_empty]
+v2/tests/test_read_savings.py::test_read_savings_default_root[xdg_relative]
+v2/tests/test_read_savings.py::test_read_savings_default_root[xdg_set_absolute]
+v2/tests/test_read_savings.py::test_read_savings_default_root[xdg_unset]
 v2/tests/test_read_task_list.py::test_read_task_list[id_too_long_for_int_sorts_last]
 v2/tests/test_read_task_list.py::test_read_task_list[invalid_json_skipped]
 v2/tests/test_read_task_list.py::test_read_task_list[known_status_completed]
@@ -1149,8 +1155,8 @@ v2/tests/test_squash_held.py::SquashHeldTest::test_blank_squash_records_are_skip
 v2/tests/test_squash_held.py::SquashHeldTest::test_custom_hours_controls_threshold
 v2/tests/test_squash_held.py::SquashHeldTest::test_exactly_two_hours_is_reported
 v2/tests/test_squash_held.py::SquashHeldTest::test_lines_follow_record_filename_order
-v2/tests/test_squash_held.py::SquashHeldTest::test_missing_jj_directory_returns_empty
 v2/tests/test_squash_held.py::SquashHeldTest::test_missing_land_directory_returns_empty
+v2/tests/test_squash_held.py::SquashHeldTest::test_missing_records_directory_returns_empty
 v2/tests/test_squash_held.py::SquashHeldTest::test_new_sent_back_changes_line_once
 v2/tests/test_squash_held.py::SquashHeldTest::test_newer_record_mtime_controls_touch_but_preserves_sent_back_wording
 v2/tests/test_squash_held.py::SquashHeldTest::test_non_squash_files_and_directories_are_ignored
@@ -1379,7 +1385,8 @@ v2/tests/test_team_idle_records.py::test_team_idle_records[undecodable_wo_record
 v2/tests/test_team_launch.py::LaunchParityTests::test_a_lane_names_the_ledger_folder_the_patrol_reads
 v2/tests/test_team_launch.py::LaunchParityTests::test_every_session_gets_zone_mk_and_only_a_lane_gets_its_walls
 v2/tests/test_team_launch.py::LaunchParityTests::test_landing_lane_keeps_session_incremental_setting
-v2/tests/test_team_launch.py::LaunchParityTests::test_settings_keys_match_v1
+v2/tests/test_team_launch.py::test_seat_env_shape[alpha-lane-Coord-alpha]
+v2/tests/test_team_launch.py::test_seat_env_shape[orc-staff-Orc-Fixture]
 v2/tests/test_team_launch.py::test_write_launch_script_resume_requires_transcript_at_launch_cwd[no-transcript]
 v2/tests/test_team_launch.py::test_write_launch_script_resume_requires_transcript_at_launch_cwd[transcript]
 v2/tests/test_team_launch.py::test_write_launch_script_uses_isolated_home[env-expanded]

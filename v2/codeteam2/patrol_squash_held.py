@@ -1,5 +1,5 @@
 """The patrol's SQUASH HELD check for a [land] v55 team: the v5.5 gate, then squash_held on the team's land/ and
-<repo>/.jj (D5539), under the patrol's rule that one check never fails the patrol (D5540).
+<repo>/.git (D5539), under the patrol's rule that one check never fails the patrol (D5540).
 """
 import os
 from collections.abc import Mapping
@@ -29,7 +29,9 @@ def patrol_squash_held(t: _Team, now: float) -> list[str]:
     from .team import v1
     try:
         if v1.land_v55(t):
-            return squash_held(t.root / "land", Path(t.repo) / ".jj", now)
+            # share/codeteam_jj.py's STATE_FOLDER["ccwuji"], where codeteam-land writes the S-2 records; a literal so
+            # the patrol imports no other zone's code.
+            return squash_held(t.root / "land", Path(t.repo) / ".git", now)
     except Exception:      # a patrol never fails on one check
         pass
     return []
