@@ -1,5 +1,7 @@
 """Doc-fix refuses code-read and crew documents while allowing ordinary documents."""
 import importlib
+import os
+import subprocess
 import sys
 
 import pytest
@@ -105,6 +107,51 @@ def test_doc_fix_commit_reports_code_before_crew_and_all_uncommitted(monkeypatch
     assert crew_text in reason
     assert reason.index(code_text) < reason.index(crew_text)
     assert "Kong: revert the spec or rule edits (never yours to fix) and run doc-fix again for the rest." in reason
+
+
+@pytest.mark.parametrize("old,new", [("value = 2\n", "value = 3\n")], ids=["racy-same-size-code"])
+def test_doc_fix_commit_refuses_racy_code(monkeypatch, tmp_path, capsys, old, new):
+    def git(*args):
+        return subprocess.run(["git", "-C", str(tmp_path), *args], check=True, capture_output=True, text=True).stdout.strip()
+
+    git("init", "-b", "work")
+    git("config", "user.name", "Test")
+    git("config", "user.email", "test@example.invalid")
+    git("config", "core.trustctime", "false")
+    code = tmp_path / "app.py"
+    doc = tmp_path / "README.md"
+    code.write_text(old)
+    doc.write_text("before\n")
+    second = 1700000000
+    os.utime(code, (second, second))
+    git("add", "-A")
+    git("commit", "-m", "base")
+    tip = git("rev-parse", "HEAD")
+    index = tmp_path / ".git" / "index"
+    os.utime(index, (second, second))
+    code.write_text(new)
+    os.utime(code, (second, second))
+    doc.write_text("after\n")
+    index_before = index.read_bytes()
+    copyfile = cl.shutil.copyfile
+
+    def copy_later(src, dst, *args, **kwargs):
+        result = copyfile(src, dst, *args, **kwargs)
+        os.utime(dst, (second + 1, second + 1))
+        return result
+
+    monkeypatch.setattr(cl.shutil, "copyfile", copy_later)
+    team = SimpleNamespace(c=lambda key, default=None: default)
+    rec = {"tree": str(tmp_path), "tip": tip, "branch": "work", "wo": "wo-example", "zone": "orc"}
+    try:
+        cl.doc_fix_commit(team, rec, "doc fix")
+    except SystemExit:
+        pass
+    assert "not comment- or doc-only" in capsys.readouterr().err
+    assert code.read_text() == new
+    assert doc.read_text() == "after\n"
+    assert index.read_bytes() == index_before
+    assert git("rev-parse", "HEAD") == tip
 
 
 if __name__ == "__main__":

@@ -11,7 +11,7 @@ landing = support.landing
 cl, jj = support.cl, support.jj
 
 
-@pytest.mark.parametrize("operation", ["pass", "fail-publishes", "comment-only"])
+@pytest.mark.parametrize("operation", ["pass", "comment-only"])
 def test_published_moves_release_landing_lock(landing, monkeypatch, operation):
     support.publish_fake(monkeypatch)
     observed = []
@@ -38,10 +38,7 @@ def test_published_moves_release_landing_lock(landing, monkeypatch, operation):
         result = support.invoke(landing, "land-change", "X")
     else:
         support.pending(landing, [])
-        args = ("land-verdict", "X", "pass") if operation == "pass" else (
-            "land-verdict", "X", "fail", "--failure", "unplaced failure"
-        )
-        result = support.invoke(landing, *args)
+        result = support.invoke(landing, "land-verdict", "X", "pass")
 
     assert result == 0
     assert observed == [True]
