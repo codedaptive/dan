@@ -1,6 +1,5 @@
 """Land evidence recorded by the installed ccwuji in a scratch repository."""
 import importlib
-import json
 import os
 import shutil
 import sys
@@ -35,7 +34,7 @@ def test_add_evidence_real(ccwuji_sandbox, monkeypatch, name, at_g8):
 
     result = ccwuji(repo, "evidence", "list", commit, "--actor", cl.codeteam_jj.ACTOR)
     assert result["ok"] is True
-    assert name in json.dumps(result)
+    assert [record["name"] for record in result["records"]] == [name]
 
 
 if __name__ == "__main__":
