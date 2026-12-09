@@ -4,7 +4,8 @@ host: object  # bin/codeteam-land's namespace, set by land_v55.bind before this 
 
 
 def publish_batch(team: Team, rec: dict, folder: Path, cfg: Path, step: str = "land-verdict",
-                  g7_passed: bool = False, comments_only: bool = False, no_new_failure: bool = False) -> None:
+                  g7_passed: bool = False, comments_only: bool = False, no_new_failure: bool = False,
+                  published: str | None = None) -> None:
     """G8 for a batch record (SPEC v5.5 §8 step 4; its callers hold the landing lock). First, on a team that runs
     ccjin, G8 asks once for the batch (integration_proven), outside the approvals lock, and its "g8" goes to each
     member's record; integration's tip then gets its evidence once (record_publish_evidence: refused, exit 3, base
@@ -31,20 +32,27 @@ def publish_batch(team: Team, rec: dict, folder: Path, cfg: Path, step: str = "l
     (its inline zone moves failed after the publish, exit 1) does not stop the rest, so every member gets its row;
     the first such exit code is then raised.
     Each member's call names its own change ID, and its record carries review_commit, its own squash commit, so the
-    review request reads that member's diff, not the batch's."""
+    review request reads that member's diff, not the batch's.
+    `published`, the commit Wuji already moved base to (wuji_published), finishes a batch whose bookkeeping never ran:
+    no evidence is recorded, nothing runs under approvals_lock and nothing is published again; base is taken as moved
+    to it from the batch's base, and the rest runs as above, each member's publish_landing given the same commit so it
+    publishes nothing either."""
     base = team.m.get("base", "main")
     base_ref = f"refs/heads/{base}"
     expected = (host.recorded_positions(team.dir / host.POSITIONS_FILE) or {}).get(base_ref)
     host.integration_proven(team, rec, folder)
-    host.record_publish_evidence(team, rec, cfg, g7_passed, comments_only, no_new_failure)
-    refused = None
-    with host.approvals_lock(team):
-        left = host.unapproved_members(team, rec)
-        if not left:
-            try:
-                target = host.codeteam_jj.publish(folder, base, team.integration, expected, config=cfg)
-            except host.codeteam_jj.PublishRefused as e:
-                refused = e
+    left, refused, target = [], None, published
+    if published is None:
+        host.record_publish_evidence(team, rec, cfg, g7_passed, comments_only, no_new_failure)
+        with host.approvals_lock(team):
+            left = host.unapproved_members(team, rec)
+            if not left:
+                try:
+                    target = host.codeteam_jj.publish(folder, base, team.integration, expected, config=cfg)
+                except host.codeteam_jj.PublishRefused as e:
+                    refused = e
+    else:
+        expected = rec["base"]
     if left:
         _without(team, rec, left, folder, cfg, expected, step)
         return
@@ -66,7 +74,11 @@ def publish_batch(team: Team, rec: dict, folder: Path, cfg: Path, step: str = "l
                   **({"g8": rec["g8"]} if "g8" in rec else {})}
         host.save_record(team.dir / host.LANDING_FILE, record)
         try:
-            host.publish_landing(team, member["change_id"], record, folder, cfg, step, recheck=False)
+            if published is None:
+                host.publish_landing(team, member["change_id"], record, folder, cfg, step, recheck=False)
+            else:
+                host.publish_landing(team, member["change_id"], record, folder, cfg, step, recheck=False,
+                                     published=target)
         except SystemExit as e:
             exit_code = e.code if exit_code is None else exit_code
     if exit_code is not None:

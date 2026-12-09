@@ -5,7 +5,7 @@ host: object  # bin/codeteam-land's namespace, set by land_v55.bind before this 
 
 def publish_landing(team: Team, change: str, rec: dict, folder: Path, cfg: Path, step: str = "land-verdict",
                     recheck: bool = True, g7_passed: bool = False, comments_only: bool = False,
-                    no_new_failure: bool = False) -> None:
+                    no_new_failure: bool = False, published: str | None = None) -> None:
     """G8 (callers hold the landing lock): on a ccjin team rec first gets "g8" (integration_proven), outside the
     approvals lock; integration's tip then gets its evidence (record_publish_evidence: refused, exit 3, base unmoved).
     Then, in one holding of approvals_lock (so a send-back or withdraw lands either before the read or after base has
@@ -42,21 +42,28 @@ def publish_landing(team: Team, change: str, rec: dict, folder: Path, cfg: Path,
     stands when they fail: exit 1 for a jj, value or OS error, else the error is raised; no zone folder is cleaned,
     SPEC-build-output-clean §2). Under moves_after_lock (the team carries zone_moves_after_lock) the moves are queued
     there instead and run once the landing lock is released. `step`
-    (land-change or land-verdict) names the move-failure message and is the `by` the reset records."""
+    (land-change or land-verdict) names the move-failure message and is the `by` the reset records.
+    `published`, the commit Wuji already moved base to (wuji_published), finishes a publish whose bookkeeping never
+    ran: no evidence is recorded, nothing runs under approvals_lock and nothing is published again; base is taken as
+    moved to it, from the record's base with recheck (accept-positions may already have recorded it), else from the
+    recorded position, and everything after the move runs as above."""
     base = team.m.get("base", "main")
     base_ref = f"refs/heads/{base}"
     expected = (host.recorded_positions(team.dir / host.POSITIONS_FILE) or {}).get(base_ref)
     host.integration_proven(team, rec, folder)
-    host.record_publish_evidence(team, rec, cfg, g7_passed, comments_only, no_new_failure)
-    left, refused = [], None
-    with host.approvals_lock(team):
-        if recheck:
-            left = host.unapproved_members(team, rec)
-        if not left:
-            try:
-                target = host.codeteam_jj.publish(folder, base, team.integration, expected, config=cfg)
-            except host.codeteam_jj.PublishRefused as e:
-                refused = e
+    left, refused, target = [], None, published
+    if published is None:
+        host.record_publish_evidence(team, rec, cfg, g7_passed, comments_only, no_new_failure)
+        with host.approvals_lock(team):
+            if recheck:
+                left = host.unapproved_members(team, rec)
+            if not left:
+                try:
+                    target = host.codeteam_jj.publish(folder, base, team.integration, expected, config=cfg)
+                except host.codeteam_jj.PublishRefused as e:
+                    refused = e
+    elif recheck:
+        expected = rec["base"]
     if left:
         position = host.reset_landing(team, rec, folder, cfg, origin=expected or None, step=step)
         team.notify(host.zone_coordinator(team, rec["zone"]), "NOTE",
