@@ -176,14 +176,14 @@ def test_request(tmp_path, monkeypatch, kind, expected):
 @pytest.mark.parametrize("gained", [("docs/a", "docs/b"), ()])
 def test_widen(tmp_path, monkeypatch, gained):
     calls = []
-    monkeypatch.setattr(codeteam_jj, "widen_for_run", lambda folder, paths, *, config: calls.append((folder, paths)) or gained)
+    monkeypatch.setattr(codeteam_jj, "widen_for_run", lambda folder, paths: calls.append((folder, paths)) or gained)
     assert _widen(tmp_path, ["docs/a", "docs/b"]) == gained
     assert calls == [(tmp_path, ["docs/a", "docs/b"])]
 
 
 def test_narrow(tmp_path, monkeypatch):
     calls = []
-    monkeypatch.setattr(codeteam_jj, "narrow_folder", lambda folder, *, config: calls.append(folder))
+    monkeypatch.setattr(codeteam_jj, "narrow_folder", lambda folder: calls.append(folder))
     _narrow(tmp_path, ["docs/a"])
     assert calls == [tmp_path]
 
@@ -197,7 +197,7 @@ def test_narrow(tmp_path, monkeypatch):
     (["a[1]"], ["a[1]/x.py"]),
 ])
 def test_files(tmp_path, monkeypatch, covers, expected):
-    def file_list(folder, rev, *, config, **kwargs):
+    def file_list(folder, rev, **kwargs):
         assert (folder, rev, kwargs) == (tmp_path, "@", {})
         return ["README.md", "docs/g.md", "docsx/n.txt", "src/a.py", "src/b.py", "src/sub/a.py",
                 "pkg/sub/a.py", "share/a.py", "share/claude-hooks/x.py", "x/a.py/y", "a[1]/x.py", "a1/y.py"]

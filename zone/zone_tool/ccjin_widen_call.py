@@ -130,17 +130,16 @@ def _state_dir(folder: Path) -> Path:
     return wuji_request_dir(folder)
 
 
-# Shared's seams take config as a keyword and do not read it.
 def _files(folder: Path, covers: list[str]) -> list[str]:
-    return ccjin_cover_files(codeteam_jj.file_list(folder, "@", config=None), covers)
+    return ccjin_cover_files(codeteam_jj.file_list(folder, "@"), covers)
 
 
 def _widen(folder: Path, paths: list[str]) -> tuple[str, ...]:
-    return codeteam_jj.widen_for_run(folder, paths, config=None)
+    return codeteam_jj.widen_for_run(folder, paths)
 
 
 def _narrow(folder: Path, paths: list[str]) -> None:
-    codeteam_jj.narrow_folder(folder, config=None)
+    codeteam_jj.narrow_folder(folder)
 
 
 @contextmanager
