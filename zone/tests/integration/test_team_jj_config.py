@@ -59,30 +59,36 @@ def test_team_jj_config_found(config_module, tmp_path, environ, manifest_name, c
     assert config_module.team_jj_config({key: value.format(tmp=tmp_path) for key, value in environ.items()}) == config
 
 
-# The team folder tmp/team has land/jj-config.toml unless team_config is False; make_dir is made a folder first;
-# the token is what the error names for the caller to fix.
-@pytest.mark.parametrize("environ, team_config, make_dir, manifest, token", [
-    pytest.param({"JJ_CONFIG": "bad", "CODETEAM_MANIFEST": "team.toml"}, True, None, None, "JJ_CONFIG",
-                 id="explicit-missing"),
-    pytest.param({"JJ_CONFIG": "bad", "CODETEAM_MANIFEST": "team.toml"}, True, "bad", None, "JJ_CONFIG",
-                 id="explicit-directory"),
-    pytest.param({"CODETEAM_MANIFEST": "team.toml"}, False, None, None, "jj-config.toml", id="team-config-missing"),
-    pytest.param({"CODETEAM_MANIFEST": "team.toml"}, False, "team/land/jj-config.toml", None, "jj-config.toml",
-                 id="team-config-directory"),
-    pytest.param({"CODETEAM_MANIFEST": "none.toml"}, True, None, None, "CODETEAM_MANIFEST", id="manifest-missing"),
-    pytest.param({"CODETEAM_MANIFEST": "none.toml"}, True, "none.toml", None, "CODETEAM_MANIFEST",
-                 id="manifest-directory"),
-    pytest.param({"CODETEAM_MANIFEST": "team.toml"}, True, None, "[invalid\n", "CODETEAM_MANIFEST",
-                 id="manifest-invalid"),
-    pytest.param({}, True, None, None, "CODETEAM_MANIFEST", id="no-route-no-user-config-fallback"),
+# A missing or unreadable manifest is refused and names CODETEAM_MANIFEST.
+@pytest.mark.parametrize("environ, make_dir, manifest", [
+    pytest.param({"CODETEAM_MANIFEST": "none.toml"}, None, None, id="manifest-missing"),
+    pytest.param({"CODETEAM_MANIFEST": "none.toml"}, "none.toml", None, id="manifest-directory"),
+    pytest.param({"CODETEAM_MANIFEST": "team.toml"}, None, "[invalid\n", id="manifest-invalid"),
 ])
-def test_team_jj_config_refused(config_module, tmp_path, environ, team_config, make_dir, manifest, token):
+def test_team_jj_config_refused(config_module, tmp_path, environ, make_dir, manifest):
     (tmp_path / "team" / "land").mkdir(parents=True)
-    if team_config:
-        (tmp_path / "team" / "land" / "jj-config.toml").touch()
+    (tmp_path / "team" / "land" / "jj-config.toml").touch()
     (tmp_path / "team.toml").write_text(manifest or f'worktree_root = "{tmp_path / "team"}"\n')
     if make_dir:
         (tmp_path / make_dir).mkdir()
     with pytest.raises(sys.modules["codeteam_jj"].JjError) as caught:
         config_module.team_jj_config({key: str(tmp_path / value) for key, value in environ.items()})
-    assert token in str(caught.value)
+    assert "CODETEAM_MANIFEST" in str(caught.value)
+
+
+# The team config exists unless team_config is False; make_dir names a directory to create instead of a file.
+@pytest.mark.parametrize("environ, team_config, make_dir", [
+    pytest.param({"JJ_CONFIG": "bad", "CODETEAM_MANIFEST": "team.toml"}, True, None, id="explicit-missing"),
+    pytest.param({"JJ_CONFIG": "bad", "CODETEAM_MANIFEST": "team.toml"}, True, "bad", id="explicit-directory"),
+    pytest.param({"CODETEAM_MANIFEST": "team.toml"}, False, None, id="team-config-missing"),
+    pytest.param({"CODETEAM_MANIFEST": "team.toml"}, False, "team/land/jj-config.toml", id="team-config-directory"),
+    pytest.param({}, True, None, id="no-route-no-user-config-fallback"),
+])
+def test_team_jj_config_none(config_module, tmp_path, environ, team_config, make_dir):
+    (tmp_path / "team" / "land").mkdir(parents=True)
+    if team_config:
+        (tmp_path / "team" / "land" / "jj-config.toml").touch()
+    (tmp_path / "team.toml").write_text(f'worktree_root = "{tmp_path / "team"}"\n')
+    if make_dir:
+        (tmp_path / make_dir).mkdir()
+    assert config_module.team_jj_config({key: str(tmp_path / value) for key, value in environ.items()}) is None

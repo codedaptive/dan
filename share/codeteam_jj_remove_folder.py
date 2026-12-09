@@ -3,7 +3,7 @@
 host: object  # a live view of share/codeteam_jj.py's namespace, set before this file runs by codeteam_jj_load_with_host on codeteam_jj's behalf
 
 
-def remove_folder(cwd, name, *, config, run=None) -> None:
+def remove_folder(cwd, name, *, config=None, run=None) -> None:
     """Remove the ccwuji request folder of that name: the git worktree in cwd's repository on branch
     req/<zone>/<name>, removed with `ccwuji folder remove`. With no such worktree nothing is removed (an unknown name
     is a no-op), and with more than one (two zones each holding a request of that name) JjError names their paths and

@@ -3,7 +3,7 @@
 host: object  # a live view of share/codeteam_jj.py's namespace, set before this file runs by codeteam_jj_load_with_host on codeteam_jj's behalf
 
 
-def squash_out(repo, zone_folder, origin, zone, *, config, run=None) -> str | None:
+def squash_out(repo, zone_folder, origin, zone, *, config=None, run=None) -> str | None:
     """Return the change ID of the zone's squash out, or None; zone is the zone bookmark name ("zone/<zone>" from codeteam-land).
 
     The squash out is refs/wuji/squash/<zone> in repo, which ccwuji keeps until the squash is published or withdrawn,

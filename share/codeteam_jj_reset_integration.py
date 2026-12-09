@@ -4,7 +4,7 @@ codeteam_jj.reset_integration."""
 host: object  # a live view of share/codeteam_jj.py's namespace, set before this file runs by codeteam_jj_load_with_host on codeteam_jj's behalf
 
 
-def reset_integration(cwd, integration, origin, *, config, run=None) -> str:
+def reset_integration(cwd, integration, origin, *, config=None, run=None) -> str:
     """Put integration back on origin after a failed landing (SPEC v5.5 §8.3) and return its commit.
 
     `ccwuji back-out` puts the integration branch ccwuji is configured with back on ccwuji's origin; integration is

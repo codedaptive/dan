@@ -4,7 +4,7 @@ codeteam_jj.land."""
 host: object  # a live view of share/codeteam_jj.py's namespace, set before this file runs by codeteam_jj_load_with_host on codeteam_jj's behalf
 
 
-def land(repo, cwd, integration, squash, message, *, config, run=None) -> host.Landing:
+def land(repo, cwd, integration, squash, message, *, config=None, run=None) -> host.Landing:
     """Land the squash on integration and move integration only if clean (SPEC v5.5 §8.1, §14.2).
 
     `ccwuji land` lands the squash, given as a commit or as the ccwuji change ID (or a unique prefix of one) of a

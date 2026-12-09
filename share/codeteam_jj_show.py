@@ -3,7 +3,7 @@
 host: object  # a live view of share/codeteam_jj.py's namespace, set before this file runs by codeteam_jj_load_with_host on codeteam_jj's behalf
 
 
-def show(cwd, change_id, *, config, approved=None, run=None) -> str:
+def show(cwd, change_id, *, config=None, approved=None, run=None) -> str:
     """Return the change's diff, or with approved only what changed since that commit (SPEC v5.5 §7.4).
 
     The change's commit comes from _ccwuji_commit: its diff is `git show <commit>`, and what changed since approved

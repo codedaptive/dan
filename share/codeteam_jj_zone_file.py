@@ -14,8 +14,7 @@ def _state_folder(repo):
     state = host.Path(repo) / host.STATE_FOLDER[host.history()]
     if not state.is_file():
         return state
-    # Not host._git: it needs a team jj config, which rev-parse never reads and which would make the lock path depend
-    # on the caller's environment, so two processes on one repository could pick different lock files.
+    # Not host._git: it raises JjError on a failing git, and this call keeps `<repo>/.git` instead (below).
     try:
         result = host.subprocess.run([host.GIT, "rev-parse", "--path-format=absolute", "--git-common-dir"],
                                      cwd=str(repo), capture_output=True, text=True, stdin=host.subprocess.DEVNULL)

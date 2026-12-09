@@ -3,7 +3,7 @@
 host: object  # a live view of share/codeteam_jj.py's namespace, set before this file runs by codeteam_jj_load_with_host on codeteam_jj's behalf
 
 
-def release_folder(request_folder, *, config, run=None) -> str:
+def release_folder(request_folder, *, config=None, run=None) -> str:
     """Run `ccwuji folder release <request_folder>` (actor codeteam-land) and return ccwuji's outcome: "released" when
     the folder was on its partners and now sits on its zone alone, "not-on-partners" when it was not on them.
 

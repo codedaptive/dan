@@ -4,7 +4,7 @@ codeteam_jj.refresh_with."""
 host: object  # a live view of share/codeteam_jj.py's namespace, set before this file runs by codeteam_jj_load_with_host on codeteam_jj's behalf
 
 
-def refresh_with(zone_folder, partners=(), *, config, run=None, wait=True) -> tuple:
+def refresh_with(zone_folder, partners=(), *, config=None, run=None, wait=True) -> tuple:
     """Run `ccwuji folder refresh <zone_folder>` with `--with <zone>` per partner, in order (actor codeteam-land), and
     return (merge, ((zone, tip), ...)): the merge commit the folder now sits on and each partner zone's tip in it, as
     ccwuji answers them. With no partners the folder goes back to its zone alone and the result is (None, ()).

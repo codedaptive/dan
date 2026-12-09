@@ -3,7 +3,7 @@
 host: object  # a live view of share/codeteam_jj.py's namespace, set before this file runs by codeteam_jj_load_with_host on codeteam_jj's behalf
 
 
-def move_zones(repo, origin, folders, *, config, approved=None, run=None, try_lock=None, published=None,
+def move_zones(repo, origin, folders, *, config=None, approved=None, run=None, try_lock=None, published=None,
                closed=None) -> dict:
     """Move every zone's work and folder onto the published origin (SPEC v5.5 §9.2, §9.3); return each zone's ZoneMove.
 

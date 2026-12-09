@@ -3,7 +3,7 @@
 host: object  # a live view of share/codeteam_jj.py's namespace, set before this file runs by codeteam_jj_load_with_host on codeteam_jj's behalf
 
 
-def would_merge(cwd, integration, squash, message, *, config, run=None, partners=()) -> host.MergeCheck:
+def would_merge(cwd, integration, squash, message, *, config=None, run=None, partners=()) -> host.MergeCheck:
     """Report whether the squash, with each partner in order, merges onto integration and, if not, the conflicted
     paths; moves no branch.
 

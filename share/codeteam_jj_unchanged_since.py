@@ -3,7 +3,7 @@
 host: object  # a live view of share/codeteam_jj.py's namespace, set before this file runs by codeteam_jj_load_with_host on codeteam_jj's behalf
 
 
-def unchanged_since(cwd, change_id, approved, *, config, run=None) -> bool:
+def unchanged_since(cwd, change_id, approved, *, config=None, run=None) -> bool:
     """True if the change holds the same diff as the approved commit, so its approval stands (settled S-3).
 
     The change's commit comes from _ccwuji_commit and `ccwuji rereview <approved> <commit>` decides, by its

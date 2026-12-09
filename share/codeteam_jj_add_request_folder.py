@@ -3,7 +3,7 @@
 host: object  # a live view of share/codeteam_jj.py's namespace, set before this file runs by codeteam_jj_load_with_host on codeteam_jj's behalf
 
 
-def add_request_folder(repo, zone_folder, folder, name, zone, paths, *, config, run=None, lock=None,
+def add_request_folder(repo, zone_folder, folder, name, zone, paths, *, config=None, run=None, lock=None,
                        wait=True) -> None:
     """Make a request folder from the zone, holding only paths.
 

@@ -3,7 +3,7 @@
 host: object  # a live view of share/codeteam_jj.py's namespace, set before this file runs by codeteam_jj_load_with_host on codeteam_jj's behalf
 
 
-def save_paths(folder, paths, sentence, *, config, run=None) -> tuple:
+def save_paths(folder, paths, sentence, *, config=None, run=None) -> tuple:
     """Run `ccwuji save <sentence> --path <path>...` in folder and return ((path, change), ...) from ccwuji's "saved"
     list, or () when ccwuji answers "unchanged". paths are plain paths, never revsets. save is the request's own verb,
     so it carries no --actor.

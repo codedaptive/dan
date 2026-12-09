@@ -3,7 +3,7 @@
 host: object  # a live view of share/codeteam_jj.py's namespace, set before this file runs by codeteam_jj_load_with_host on codeteam_jj's behalf
 
 
-def widen_for_run(folder, paths, *, config, run=None) -> tuple:
+def widen_for_run(folder, paths, *, config=None, run=None) -> tuple:
     """Run `ccwuji folder widen <folder> <path>...` (actor codeteam-land) once per host._argv_batches(paths) batch, in
     order, and return the sparse paths the folder's checkout gained by them, in sparse_list's order; () when it gained
     none or already held ".", the whole tree. No paths make no widen call.
