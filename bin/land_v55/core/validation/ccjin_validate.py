@@ -16,7 +16,7 @@ def ccjin_validate(team: Team, a: dict, C: str) -> dict:
     _ccjin_unproven reads each run level's `ccjin status` again (SPEC v5.5 §10 step 4, "A check left unproven"): a
     listed check whose verdict is not "proven" makes the result "unproven", with a detail naming the checks, for
     validate_one to rerun rather than file; an answer it cannot read, or one listing problems, makes the result
-    "error" with that line. A level that exited 6 when the read names no unproven check makes the result "broken"
+    "error" with that line. A level that exited 6 when no level's read names an unproven check makes the result "broken"
     with "ccjin run --level <level> exited 6" in the detail: ccjin contradicted itself, which is never a pass. It reads
     status, not `ccjin proven <C>`: proven reads only C's committed receipts, and this run's receipts are held
     uncommitted in the clone, so proven would call every fresh run unproven. The result is "pass", "fail", "broken",
