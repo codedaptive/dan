@@ -104,7 +104,9 @@ def test_ensure_zone_folder_ccwuji(tmp_path, monkeypatch):
     subprocess.run(["git", "init", "-b", "main", str(repo)], check=True, capture_output=True)
     subprocess.run(["git", "-C", str(repo), "-c", "user.name=Test", "-c", "user.email=test@local",
                     "commit", "--allow-empty", "-m", "initial"], check=True, capture_output=True)
-    team = SimpleNamespace(repo=repo, root=tmp_path / "team", m={"base": "main"},
+    land = tmp_path / "land"
+    land.mkdir()
+    team = SimpleNamespace(repo=repo, root=tmp_path / "team", dir=land, m={"base": "main"},
                            zones={"app": ["app"]}, c=lambda key, default: False if key == "seed_index" else default)
     monkeypatch.setattr(cl.codeteam_jj, "history", Mock(return_value="ccwuji"))
     monkeypatch.setattr(cl.codeteam_jj, "add_zone_folder", Mock(side_effect=lambda repo, folder, *a, **kw: folder.mkdir()))
