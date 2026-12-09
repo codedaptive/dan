@@ -31,3 +31,13 @@ on the zone, under its ZIT lock, the receipt files as the branch being moved ont
 again, writing its records from that run's answer. The commit holds receipt files only, so no work enters the zone
 by it. A step this still does not settle stays as it is today and waits for Wuji 0.9.3. That is my reading of the
 bullet's "the landing script settles it"; the outcome is unchanged.
+
+Later still, on 12-08 (Coord-land #27635, from Kong's in-loop check on land's squash-settle-receipts): the paragraph
+above was wrong for the move after a publish. Shared pinned ccwuji 0.9.1 (Coord-shared, 22:34): `ccwuji
+after-publish` replays a zone commit by commit, so a receipts commit at the zone's tip never reaches the commits
+that conflict, and no script settles that move before Wuji 0.9.3. The spec now says so: the zone stays where it was,
+its coordinator is told the conflicts are receipts only and that 0.9.3 settles them, and its squash still goes on.
+The settle the paragraph above describes holds for a squash, a rework or a fold on a zone still on the old base,
+which shared built (take origin's receipts, commit them, squash again). Creator's ask (#27493 (3)) named the
+after-publish path too; that part waits for Wuji 0.9.3, which carries the receipts setting. The zone is not stuck
+meanwhile, since its squash is settled.
