@@ -47,10 +47,10 @@
     "level": "unit"
   },
   "code": {
-    "after": "31f53f3132c6b45a9bed5934375d0182e4de67cd437c96989d2d6733060ca628",
-    "before": "54e78f67950b73b5e5da36ce374e5c269ce52fd265e883160c25859ab035539e",
+    "after": "71e6d6f3a7714188915eb4e5ea366a9da07ddabf7799c0c9d1b024cae18409f0",
+    "before": "71e6d6f3a7714188915eb4e5ea366a9da07ddabf7799c0c9d1b024cae18409f0",
     "clean": false,
-    "commit": "d25c1c28351540f305d9f6285ea58e8dec877860",
+    "commit": "574f44f5b94c76b946a1e64e1c652204cc1515fc",
     "cover": "declared",
     "files": {
       "bin/buildq/__init__.py": "485a1d749d50e010c9bcf9417b2da9eb4f8d58124ce0cb73618b1c35c6dcb9be",
@@ -1724,7 +1724,7 @@
       "share/codeteam_carried_order.py": "468a8df1c0a1ef8bc31cb6d400d74156f4d5f712f56426c01867a94fdd23ff60",
       "share/codeteam_carried_orders.py": "c867a23c4e933976cc221f199907aa4baa2ce6029dcc486c6a1aa2f736768762",
       "share/codeteam_carried_refusal.py": "e6597d3bfe756bef6be8a65e6ecec2f7d21a150ed7a0fe325c8368da40adec05",
-      "share/codeteam_ccwuji.py": "91866cc3a476fa8e648ef0727cd04a820d689fe0b8986372a41a239c0b93e39e",
+      "share/codeteam_ccwuji.py": "c6e2630c10cf2e07902a9be597e3763acbcd06e937c8d40495be3f618d279c13",
       "share/codeteam_ccwuji_require_version.py": "6adcd17e0b8cec54075fae67304ef4d73c58ad9d6ae7059353eb32095f61fc02",
       "share/codeteam_check_role_names.py": "9c1500638b06dab0b54f5089a5f47580983b0278b4d2c040ab6cda3943fbe500",
       "share/codeteam_checkout_notice.py": "4ed1f8eae428e052c3ca01c2907ef17ddd34a137343b0a38b1c4119a6ca86971",
@@ -1768,13 +1768,13 @@
       "share/codeteam_integration_send_back.py": "036d006ff18fea52ae2161ca8c08a98f859cfe242a44ed1e647f74f238d23a8a",
       "share/codeteam_interface_blast.py": "74f9ae95dd57a869a0cde936cf4e2bdf2c403081ec88af8c45fe48049333f365",
       "share/codeteam_itest_lock.py": "3fcb261129a2bdc0db33590b01cd9d5f0d51f1f012b1f9e8d8e4262eedc11d8a",
-      "share/codeteam_jj.py": "bac0b6ec68d3528ef9fed6c4634f196a52910dcf4f6d24c29a8bb17cc67ebd04",
+      "share/codeteam_jj.py": "8cfed5a26e86d4cb7e7588d979cbaff594ed3799fda5adce6fe92fd3deae2fde",
       "share/codeteam_jj_add_request_folder.py": "c04af6590600def71f3ccbb6c8381c3d9fca5ce5f508c53a13de47583e715e71",
       "share/codeteam_jj_add_zone_folder.py": "a9205f80e6c3120a32a388bc8e94c07a72a705a8bff4b33f5a3b496709fd5678",
       "share/codeteam_jj_at_commit.py": "4549b8d438510781c6a4b686cdf911bc20a6097f99423883d9131ece05ea0bff",
       "share/codeteam_jj_at_parents.py": "7194519c5c31a3d30a3801ae5f65c202fee71b7e5f79957127a8e6325b6e44c9",
       "share/codeteam_jj_ccwuji_commit.py": "08421f40f3391ba3bb4f39c7b9c691eeba6e87fb7ab5cbb7c272d901a5fa762e",
-      "share/codeteam_jj_ccwuji_move_zones.py": "3a2ab902d4f678a6a8a8c75ad1ac6b2aa15f51751ffa449a6e2c2daebacdb55c",
+      "share/codeteam_jj_ccwuji_move_zones.py": "da5b59cac4d0a7a0b63cefee4ae3db66d315b735c223a41362b16e542fb38c1f",
       "share/codeteam_jj_ccwuji_squash_settled.py": "d5edb6027e93d3689bc7d8a531f12bf83ad5f06572502f1bfc0d020b22f23dc9",
       "share/codeteam_jj_commit_files.py": "001081403540421771fa30895d89aa6fec9a6346fcd9743f2bb4ff0f5b7b9f79",
       "share/codeteam_jj_config_text.py": "9e68d3dd3ec37578859be2361af3017b2ea5c1743b51cabecf5d738dac7bba35",
@@ -1807,7 +1807,7 @@
       "share/codeteam_jj_merge_check.py": "a4d8e263798ff72c67c87a3d7e4d95cded3ab64883bfb266c075e682ebc6bf87",
       "share/codeteam_jj_messages.py": "45bd59162870a41b746e1cf2c4bb2e4c2581a1adf670ed48267f078c24904fff",
       "share/codeteam_jj_missing_paths.py": "0a878d78ff56a13bd352669047d07140fb7958393eb06364c7db176ae3e55b25",
-      "share/codeteam_jj_move_zones.py": "98ae0f12ba2dd8a9af5f0d329ba15f216cd8cffcc7da1396369e830231d1713a",
+      "share/codeteam_jj_move_zones.py": "f5105c660ba26ee430cc1c4d0b76306ca37d5f6d18a99291f016caee868cbdbc",
       "share/codeteam_jj_narrow_folder.py": "809e05f1e2c3d4987cb3ef7897d6eac99a1b91f635d587cd76e809599edfd277",
       "share/codeteam_jj_publish.py": "32dce69531cc68e74aadb6002992479d78abd53597c97e7be3795ecbd0537c69",
       "share/codeteam_jj_publish_refused.py": "7f371d2759ae1a31106593d12e0620ea61dca708758f2970aba6f846d7e247a9",
@@ -2547,13 +2547,13 @@
       "zone/tests/slot-wrapper-loop.sh": "cd8e931f41db5db0593e9e8da0e1302c822cce7493f7e62b2eb74a1d5cf7ea6c",
       "zone/tests/statusline.sh": "0e139d67855b2b42886224b89c389e9ee9bfd164db1d135286e6c2e5a61e4add",
       "zone/tests/test_codeteam_buildq_labels.py": "15b3c5c395a836fb3e90887221fabaa8f771e40718f7d9fa6c0a2ee32e3777cb",
-      "zone/tests/test_codeteam_ccwuji.py": "7aeda455015d61ff7dafd5a47f89e21f0d904a2de5fe6e5545f034e96563712d",
+      "zone/tests/test_codeteam_ccwuji.py": "1a9c577ba91fbe5dab2293d2643e54cde68cbaed85b6da6929e58a76f636f234",
       "zone/tests/test_codeteam_ccwuji_commit_files.py": "16db501f5b5e461c9657e8919daaf3979379c35e87b3a00ddc377acc5a9b857d",
       "zone/tests/test_codeteam_ccwuji_commit_records.py": "498942e2aef4cd855e24b99d162cd5f1f07c68afd5694a3c135463b23281fa8e",
       "zone/tests/test_codeteam_ccwuji_folders.py": "5807963b2f26230d4339a4a412e71ddbcc6d1df92c3d5908c69a37ad05f4524c",
       "zone/tests/test_codeteam_ccwuji_join_receipts.py": "14925303f6658020a6d1085b9d27c869d54f5eebc1a0228e43d75895f1f04f25",
       "zone/tests/test_codeteam_ccwuji_landing.py": "2f09961759b38cc6120ee49ffa9c82b8a55372a6cc4fed52441cce0f6499dea4",
-      "zone/tests/test_codeteam_ccwuji_move_zones.py": "301ed5bea5d6d25f4e12294fbe190ad8a2f7ca22e30d806e4e7ef55e9faef02b",
+      "zone/tests/test_codeteam_ccwuji_move_zones.py": "20c5ac3f4cce705df51ee7cb84f36d5eea2fe7ec645bc557b42f9c12826e2768",
       "zone/tests/test_codeteam_ccwuji_seams.py": "13bc4c1c0793fa511476a69e9616958b80bd975b564b00b6ce3d2be7364986bd",
       "zone/tests/test_codeteam_check_role_names.py": "f331d03c63614e3043ae5973baf9da37de6cf4f8f7d7848f940278936241b719",
       "zone/tests/test_codeteam_disk_free.py": "59faabe186f9c471f7b33893e576f7adfcaf6d1220d2f4150564fe008e84e5b3",
@@ -2840,20 +2840,20 @@
     "cpu": "measured",
     "wall": "measured"
   },
-  "id": "f606db3b74244476",
+  "id": "992f790106789cf7",
   "log": {
     "chars": 53749,
-    "hash": "51b3fb896847bb4880a22afa2a2d092e084965a5ac41b9299121da9829b1f8b1"
+    "hash": "22d84c245fdbe8c024a0b3070faa983d50e09e75a84f4c3db538586b572989f4"
   },
   "machine": "33874ca7ef37",
   "outcome": {
     "exit_code": 1,
-    "reason": "covered code changed during the run",
-    "verdict": "broken"
+    "reason": "",
+    "verdict": "failed"
   },
   "platform": "macos-arm64",
   "selection": "all",
-  "signature": "2437416d25eaa7e1eabeaeebccd7ba66d0d92694b0ed0d5a8e3e2019204a8303",
+  "signature": "f08ca6231745c02d7f315b895e356f76657c81f82b6e22cafd154a6f52823e47",
   "tests": {
     "earlier_list": "e3b0c44298fc1c14",
     "failures": [],
@@ -2863,10 +2863,10 @@
   },
   "time": {
     "build_seconds": null,
-    "cpu_seconds": 3.63,
+    "cpu_seconds": 2.37,
     "load": null,
-    "started_ms": 1796817768490,
-    "wall_seconds": 38.890791583
+    "started_ms": 1796819867459,
+    "wall_seconds": 32.364435
   },
   "tools": {}
 }
