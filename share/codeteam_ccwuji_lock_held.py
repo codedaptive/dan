@@ -1,0 +1,10 @@
+"""codeteam_ccwuji_lock_held: the held-lock line of a ccwuji refusal, for codeteam_jj._lock_held."""
+
+
+def _lock_held(answer) -> str | None:
+    # The refusal's held-lock line, or None. On ccwuji 0.9.1 folders.lock and join-<zone>.lock answer outcome "busy",
+    # exit 4, "the lock <path>/<name>.lock is held by pid N ...; nothing ran", at once; oplog.lock answers outcome
+    # "failed", exit 5, "the op log's lock: <path>/oplog.lock is held by pid N ...", after ccwuji's own ~10 s wait.
+    if answer.get("ok") is True:
+        return None
+    return next((line for line in answer.get("lines", ()) if ".lock is held by" in line), None)
