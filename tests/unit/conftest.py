@@ -5,7 +5,8 @@ It also holds the fixtures the pytest files here share; none of them is autouse.
 It holds the `fixture` fixture that test_codeteam_queue_batch.py and test_codeteam_batch_queue_skipped.py use,
 and passes 150 lines because it is this folder's one setup file (small-files rule 4).
 
-The hyphenated scripts here run as `python3 FILE`, never load this file, and set up their own imports.
+The hyphenated scripts here run as `python3 FILE`, never load this file, and set up their own imports; jin.toml
+runs the ones that define test_ functions and have no `__main__` through pytest, which does load it.
 """
 import contextlib
 import copy

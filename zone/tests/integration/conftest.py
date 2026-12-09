@@ -12,7 +12,8 @@ that module's copy of codeteam_jj and its `_record` helper.
 
 No fixture here is autouse and there are no hooks; the one setting that reaches other lanes' tests in this folder is
 `collect_ignore`, which names two helper files only. The hyphenated scripts here run as `python3 FILE` and set up
-their own imports; those that call pytest.main load this file too.
+their own imports; those that call pytest.main, and those jin.toml runs through pytest (they define test_ functions
+and have no `__main__`), load this file too.
 
 Longer than 150 lines because it is this folder's one setup file (small-files rule 4): every fixture the folder's
 pytest files share lives here, and so do their helpers `ccwuji_team`, used by `ccwuji_sandbox` and
