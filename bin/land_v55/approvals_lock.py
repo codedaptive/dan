@@ -14,8 +14,8 @@ def approvals_lock(team: Team) -> Iterator[None]:
     write (and again to remove that record when the withdraw fails after that write with the squash still out),
     sent-back-drop across its record's read and write, and G6's check_landing_approval across the re-read and save of
     a kept approval, before the squash's landing-hold lock is taken; approve holds it around each save of an approval
-    (cmd_approve), and its re-record (rerecord_approval) across the re-read and save of a kept approval. The flock is not re-entrant: nothing run inside it
-    takes it again, and the landing lock is never taken inside it (the order is landing, then approvals; the
+    (cmd_approve), and its re-record (rerecord_approval) across the re-read and save of a kept approval. The flock is
+    not re-entrant: nothing run inside it takes it again, and the landing lock is never taken inside it (the order is landing, then approvals; the
     landing-hold lock is never held around it)."""
     with host.file_lock(team.dir / "approvals.lock"):
         yield

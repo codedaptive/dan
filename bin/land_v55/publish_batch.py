@@ -10,7 +10,7 @@ def publish_batch(team: Team, rec: dict, folder: Path, cfg: Path, step: str = "l
     member's record; integration's tip then gets its evidence once (record_publish_evidence: refused, exit 3, base
     unmoved). Then, in one holding of approvals_lock (so a send-back or
     withdraw lands either before the read or after base has moved), the review is read again and, when no member left it, base moves once, to integration, only if it
-    is still where this tool recorded it; nothing else runs under the lock. When a member was sent back or withdrawn
+    is still where this tool recorded it; nothing else runs under the lock. When a member was sent back, withdrawn or reworked
     after it landed (unapproved_members), base does not move; once the lock is released that member and its set
     partners leave (_without) and the rest land again from G6 (reland_rest: under history "ccwuji" they wait for a
     second G7, under jj they publish at once), or, with no rest or none of it landing again, the publish refuses

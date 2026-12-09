@@ -17,8 +17,8 @@ def wait_for_verdict(team: Team, change: str | None, rec: dict, folder: Path, cf
     batch with a member that is not comment-only, each comment-only member is labelled no_build before g7_steps, which
     leaves the files only such members changed out of G7; a batch is published at once only when every member is
     comment-only. A waiting batch prints one line naming its members. A publish here reports a jj or library failure
-    as `<step> <change>: <error>` (`<step>: <error>` for a batch), exit 1 (jj_failures). A single landing sent back or
-    withdrawn after it landed (unapproved_members) is refused, exit 3; a batch member so found leaves with its set
+    as `<step> <change>: <error>` (`<step>: <error>` for a batch), exit 1 (jj_failures). A single landing sent back,
+    withdrawn or reworked after it landed (unapproved_members) is refused, exit 3; a batch member so found leaves with its set
     partners and the rest land again (reland_rest) and publish (publish_batch; under history "ccwuji" they wait for a
     full G7 instead), exit 3 only when nothing is left to publish."""
     host.stamp_in_landing(team, rec, folder, cfg)

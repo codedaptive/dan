@@ -9,7 +9,7 @@ def fail_landing(team: Team, rec: dict, folder: Path, failures: list[str], cfg: 
     squash: each is filed to orc first (g7_fix_forward), and the rest go to failing_members. When the squash owns no failure (its zone is no failure's path's specific owner and its
     changed lines lie on no such failure's path; each such failure is filed to fix forward too), or no failure names a
     place, under jj the landing publishes as it stands (publish_landing, G8: which reads the review again and refuses,
-    exit 3, a squash sent back or withdrawn after it landed), and under history "ccwuji" the base run decides
+    exit 3, a squash sent back, withdrawn or reworked after it landed), and under history "ccwuji" the base run decides
     (off_path_failure: SPEC v5.5 §11, "A G7 failure traced to no squash"). Otherwise integration goes back on base
     (reset_landing), the squash's approval is dropped (drop_approval of its zone, at its landed commit for an old-form
     record) so land-change --all never lands it again unchanged, and it goes back to its zone's coordinator with the
