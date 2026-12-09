@@ -44,10 +44,10 @@
     "level": "unit"
   },
   "code": {
-    "after": "642a6537036c39c3038bca2032d665c501e530a04138b9497f8ffa771cdb8fff",
-    "before": "642a6537036c39c3038bca2032d665c501e530a04138b9497f8ffa771cdb8fff",
+    "after": "3d373c21a7d5113f05328ac63a8171be138d4fe8b2e0c4064dfc8b047ea0cc32",
+    "before": "3d373c21a7d5113f05328ac63a8171be138d4fe8b2e0c4064dfc8b047ea0cc32",
     "clean": false,
-    "commit": "25924f8fadd3a429ab26f2bf9d82cad014f17525",
+    "commit": "3e1cc42aef0df2d21f2cdfbe818616ee5d9ba3f0",
     "cover": "declared",
     "files": {
       "bin/buildq/__init__.py": "485a1d749d50e010c9bcf9417b2da9eb4f8d58124ce0cb73618b1c35c6dcb9be",
@@ -1513,7 +1513,7 @@
       "share/claude-hooks/tar_targets.py": "cfd873e97d16511fe9845f0bd94ec31c813cc57deec62035c17657b82e1342e5",
       "share/claude-hooks/worktree-create.py": "8fd953b8f8a59796bfa1050e7fc7ccce28bf4f6aaabab527c97f5bd1d472b69d",
       "share/claude-hooks/worktree-remove.py": "90570c3d4a0450891c80a00d7cc4cbcdd583accb1e38c8c22befad8495f90df0",
-      "share/claude-hooks/zone-guard.py": "7b07dcad5146a0fde6210a475adee93230c52fe731a4ff792b0a624bc49e1e98",
+      "share/claude-hooks/zone-guard.py": "7001a7c19a036cef5f61f295e5a4b2f30c39f620f3fe8cd95746e24a3b1539ff",
       "share/claude-hooks/zone_guard/__init__.py": "b81a352f7ce8a43e25653f59e04c9679fbb9431eb6fffa3f4da1a0f51e98554a",
       "share/claude-hooks/zone_guard/active.py": "e0e2141b6a11093fb7aac57c39b4f41ad712407dae159ee373a213d61f68ff8d",
       "share/claude-hooks/zone_guard/argument_commands.py": "e5cfa7358ae6ec3c6a35f7fc9c5ffb54a065175291e3762d4db99c3da873802f",
@@ -1525,7 +1525,7 @@
       "share/claude-hooks/zone_guard/awk_scan.py": "1050e234f23c1abf7510b4f40ad63bd931e0b7b8d77881a653238ece317b0e24",
       "share/claude-hooks/zone_guard/backtick_span.py": "8f8c2bab56b6103c4c7f35ddec684fbd5d3f40e9b37da43649653bf191fbc2c1",
       "share/claude-hooks/zone_guard/brace_span.py": "ef2b617045750a9d08986f79e83918eea7f0975bfee2d0c4eb22fe5782379879",
-      "share/claude-hooks/zone_guard/ccwuji_snapshot.py": "c78cb5e71a57ace24305742948aaa36a0867b63f39a6323ddd44040f6628619c",
+      "share/claude-hooks/zone_guard/ccwuji_snapshot.py": "c7c376ccb610acd70bacde35adf58e3abff7b994c0b3e310706b8b2c8779e929",
       "share/claude-hooks/zone_guard/ccwuji_verbs.py": "b1b2b5dd95d50b2519c69e5ee934e100f230038cc910e84a82432fd4b956b7cc",
       "share/claude-hooks/zone_guard/cd_folder.py": "4194b5b59ea7b7be137df70035c6d0d7af1e0a7f0641c5af1df5f649d005f41d",
       "share/claude-hooks/zone_guard/cd_move.py": "d7e324219aee20fef1415816b177c4cbe7c89526f15740a25b5e015c9d51497a",
@@ -1550,7 +1550,7 @@
       "share/claude-hooks/zone_guard/check_write.py": "9bfc32d1b549a836cb8fc7109e7178a33ee34c4dc6fffeee69245869aa60772f",
       "share/claude-hooks/zone_guard/classify.py": "5f4c5183735a4985b539e52779bfc63adb955ea0302b44b583df7565e7e0eb4b",
       "share/claude-hooks/zone_guard/closer_stdins.py": "447b51a7bb811bad99ab5e93e735ca5aea2a597260b3f2666ba1f51700114e54",
-      "share/claude-hooks/zone_guard/config.py": "f78e99f0c8881d7dd64ea3d75796f688f396efc1f214b19377599eb7d73eabd8",
+      "share/claude-hooks/zone_guard/config.py": "934da71952f45ae286abdb2f8b04a9170bc625c486cd7f3be6c6c52cf2f2f919",
       "share/claude-hooks/zone_guard/config_alias.py": "3d7aac42cc4587552a8d5022bb25eb2569d821ab87526bbc30adc288d3571b65",
       "share/claude-hooks/zone_guard/config_set.py": "9f84b1d8f570f9585d925b25b26d443f49dcd9aadab77d4c8c4169050ad9180e",
       "share/claude-hooks/zone_guard/configured_remote_move.py": "de4bcb5c66fb73642a7b6c716b14f891ff06bacad96e0e30494f3e4be4ccc366",
@@ -1579,7 +1579,7 @@
       "share/claude-hooks/zone_guard/in_lane_scratch.py": "d6c29150129b3e6695408753c2b3ed71a72b1f4f1d0152713c6ea9978c8d6a72",
       "share/claude-hooks/zone_guard/in_repository.py": "255a51f70c81f758a03ef4dbbdf6e1ad996a0a2abeea8f7aacf5db21104b6d62",
       "share/claude-hooks/zone_guard/in_zone_rel.py": "5b236df6c3e445fb45b0e6b416dbbcf87e254cc2b75b1fa32e7cbd0d0355cec2",
-      "share/claude-hooks/zone_guard/inner_git.py": "a556878e6b4a6b4fc256325b1d51183b995f2e4a906723705b2cd2eae4e933d1",
+      "share/claude-hooks/zone_guard/inner_git.py": "df3b8260af8189c90889e6d090910bbb63676dfb076450e1f995c1bf7af0dbdd",
       "share/claude-hooks/zone_guard/inside_walls.py": "7f5fc39530770d28d2353549dac68dfe5f9562bee5e1b96677b555eaf92c651c",
       "share/claude-hooks/zone_guard/is_allow_file.py": "51945f51b788b4244f20111d74b916fd4cbdcdd74e890eab64fd5bc9fd347b47",
       "share/claude-hooks/zone_guard/jin_team.py": "0919b8940808ba31ade164dffcb6d3bd4ac5f173c4790fea433c0d734ecd6b3a",
@@ -2229,7 +2229,7 @@
     "cpu": "measured",
     "wall": "measured"
   },
-  "id": "41e839291726a931",
+  "id": "0eb8df2e89397728",
   "log": {
     "chars": 2475,
     "hash": "6bd4e243651f1c6979f83f394f1e7d178d17ce2bc5c559d978e5cb4f6e33e3a8"
@@ -2242,9 +2242,9 @@
   },
   "platform": "macos-arm64",
   "selection": "all",
-  "signature": "2726f4d105b5c48c5bfc7af7eb66c77777fa30a0a8c469093059fc070d259855",
+  "signature": "89fb5b55a8e68ba8bcff20579d26266734d9af7e71a67daf99d03d434ee7b7ed",
   "tests": {
-    "earlier_list": null,
+    "earlier_list": "e3b0c44298fc1c14",
     "failures": [],
     "list": "e3b0c44298fc1c14",
     "missing": [],
@@ -2252,10 +2252,10 @@
   },
   "time": {
     "build_seconds": null,
-    "cpu_seconds": 0.61,
+    "cpu_seconds": 0.81,
     "load": null,
-    "started_ms": 1796806711923,
-    "wall_seconds": 15.288132792
+    "started_ms": 1796807026116,
+    "wall_seconds": 13.914336917
   },
   "tools": {}
 }
