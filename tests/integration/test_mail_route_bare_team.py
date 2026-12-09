@@ -49,7 +49,7 @@ def test_say_routes_only_the_real_team_manifest(tmp_path: Path, manifest_kind: s
         }
         (home / "devlop/.codeteam-hosts.json").write_text(json.dumps(hosts))
         env = {key: value for key, value in os.environ.items()
-               if not key.startswith(("CODETEAM_", "CT_", "HERDR_", "GIT_", "JJ_", "PYTHON"))
+               if not key.startswith(("CODETEAM_", "CT_", "HERDR_", "GIT_", "PYTHON"))
                and key != "SSH_AUTH_SOCK"}
         env.update(HOME=str(home), XDG_CONFIG_HOME=str(home / ".config"),
                    TMPDIR=str(root), PYTHONDONTWRITEBYTECODE="1")

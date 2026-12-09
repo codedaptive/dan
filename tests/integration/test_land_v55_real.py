@@ -2,7 +2,7 @@
 
 Tests of the land, shared and zonetool zones load the fixtures here by path.
 All teams, repositories and worktrees are disposable children of the team sandbox.
-The sandbox environment contains direct and in-process-command jj config writes (S-6).
+The sandbox team keeps its history with ccwuji ([land] history = "ccwuji").
 Git uses an explicit empty global config with system config disabled; no gh runs.
 A stub tmutil comes first on PATH (stub_tmutil), so team_env never reaches Time Machine (S-33).
 """
@@ -24,7 +24,6 @@ import pytest
 
 # Zone and validation tests also load these fixtures with run_path, which does not add their folder.
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from jj_user_config_state import jj_user_config_state
 from quiet_seed import quiet_seed
 from stub_tmutil import stub_tmutil
 
@@ -36,23 +35,21 @@ pytestmark = pytest.mark.skipif(
 
 ROOT = Path(__file__).resolve().parents[2]
 LAND = ROOT / "bin" / "codeteam-land"
-JJ = "/opt/homebrew/bin/jj"
 SEED = tempfile.TemporaryDirectory(prefix="land-v55-real-seed-", dir=ROOT)
 STUB_BIN = stub_tmutil(Path(SEED.name) / "stub-bin")
 
 
 def environment(root: Path) -> dict[str, str]:
     env = {key: value for key, value in os.environ.items()
-           if not key.startswith(("GIT_", "JJ_", "CODETEAM_", "HERDR_"))}
+           if not key.startswith(("GIT_", "CODETEAM_", "HERDR_"))}
     global_config = root / "git-global"
     global_config.write_text("")
-    config = root / "team" / "land" / "jj-config.toml"
     env.update(
         GIT_CONFIG_GLOBAL=str(global_config), GIT_CONFIG_NOSYSTEM="1",
-        GIT_TERMINAL_PROMPT="0", LC_ALL="C", JJ_CONFIG=str(config),
+        GIT_TERMINAL_PROMPT="0", LC_ALL="C",
         GIT_AUTHOR_NAME="Fixture", GIT_AUTHOR_EMAIL="fixture@local",
         GIT_COMMITTER_NAME="Fixture", GIT_COMMITTER_EMAIL="fixture@local",
-        XDG_CONFIG_HOME=str(config.parent / "jj-config-home"),
+        XDG_CONFIG_HOME=str(root / "xdg-config"),
         CODETEAM_QUEUE_DIR=str(root / "build-queue"),
         PATH=f"{STUB_BIN}:{env.get('PATH', os.defpath)}",
     )
@@ -69,7 +66,7 @@ with patch.dict(os.environ, environment(Path(SEED.name)), clear=True):
 
 @pytest.fixture(scope="module")
 def repository_seed():
-    """Copy standalone Git history, before jj, hooks or absolute worktree links exist."""
+    """Copy standalone Git history, before hooks, ccwuji or absolute worktree links exist."""
     # Imported fixtures run once per module; each needs its own repository seed.
     root = Path(tempfile.mkdtemp(dir=SEED.name, prefix="repository-"))
     repo = root / "repo"
@@ -102,15 +99,6 @@ def repository_seed():
     return root
 
 
-def config_state(root, *, sandbox_paths=None):
-    """Snapshot user config, limiting ownership only when the caller supplies paths.
-
-    One-argument consumers keep their original full view, including sandboxes outside
-    this module's SEED. The shared sandbox fixture passes its precise case root.
-    """
-    return jj_user_config_state(root, sandbox_paths)
-
-
 class TeamSandbox:
     def __init__(self, root, seed_root):
         self.root = root
@@ -118,7 +106,6 @@ class TeamSandbox:
         self.team = root / "team"
         self.land_dir = self.team / "land"
         self.manifest = root / "fixture.toml"
-        self.config = self.land_dir / "jj-config.toml"
         self.env = environment(root)
         shutil.copytree(seed_root / "repo", self.repo)
         remote = root / "remote.git"
@@ -144,11 +131,6 @@ class TeamSandbox:
 
     def git(self, *args, cwd=None):
         return self.run(["git", *args], cwd=cwd)
-
-    def jj(self, *args, cwd=None):
-        return self.run([
-            JJ, "--no-pager", "--color", "never", "--config", 'ui.editor="false"', *args,
-        ], cwd=cwd)
 
     def land(self, *args, expected=0):
         stdout, stderr = io.StringIO(), io.StringIO()
@@ -183,6 +165,7 @@ name = "lib"
 path = "lib"
 [land]
 v55 = {str(v55).lower()}
+history = "ccwuji"
 root_files = ["README.md"]
 seed_index = false
 interface = false
@@ -206,22 +189,11 @@ bob_notify = "true"
             if line.startswith("worktree ")
         }
 
-    def commit_id(self, revision, *, cwd=None):
-        return self.jj("log", "--no-graph", "-r", revision, "-T", "commit_id", cwd=cwd).stdout.strip()
-
 
 @pytest.fixture
 def sandbox(repository_seed):
-    user_config = Path.home() / ".config" / "jj"
     with tempfile.TemporaryDirectory(dir=SEED.name, prefix="case-") as folder:
-        root = Path(folder).resolve()
-        before = config_state(user_config, sandbox_paths=(root,))
-        try:
-            yield TeamSandbox(root, repository_seed)
-        finally:
-            assert config_state(user_config, sandbox_paths=(root,)) == before, (
-                "real command changed ~/.config/jj (R-27)"
-            )
+        yield TeamSandbox(Path(folder).resolve(), repository_seed)
 
 
 def test_switch_off_joins_legacy_wo_cut_to_git_worktree(sandbox):
@@ -236,26 +208,3 @@ def test_switch_off_joins_legacy_wo_cut_to_git_worktree(sandbox):
     assert rec["branch"] == "wo/app/legacy"
     assert "workspace" not in rec
     assert not (box.team / "zwt").exists()
-
-
-def commit_request(box, name, path, contents):
-    tree = box.cut(name)
-    (tree / path).write_text(contents)
-    box.jj("commit", "-m", name, cwd=tree)
-    return tree
-
-
-def initial_squash(box):
-    tree = commit_request(box, "feature", "app/a.txt", "reviewed feature\n")
-    box.land("join", "feature")
-    assert not tree.exists()
-    assert box.record("feature", "retired.json")["joined"]
-    assert box.record("feature", "retired.json")["removed_by"] == "join"
-    result = box.land("squash", "app", "-m", "reviewed app feature")
-    verb, change, commit = result.stdout.split()
-    assert verb == "squash"
-    assert box.commit_id(change) == commit
-    assert box.commit_id("zone/app") == commit
-    assert box.jj("file", "show", "-r", change, "app/a.txt").stdout == "reviewed feature\n"
-    assert box.commit_id(f"{change}-") == box.seed
-    return change, commit

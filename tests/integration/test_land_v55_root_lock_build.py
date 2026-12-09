@@ -1,8 +1,8 @@
 """Explicit wo-cut paths joined to a ccwuji request folder and an offline Cargo build.
 
 The disposable workspace models Mortar's root_files, not the live Mortar repo.
-The team keeps its history with Wuji: the manifest sets [land] history = "ccwuji", and the first wo-cut's setup
-runs `ccwuji init` in the sandbox repo.
+The team keeps its history with Wuji: the sandbox's manifest sets [land] history = "ccwuji", and the first
+wo-cut's setup runs `ccwuji init` in the sandbox repo.
 """
 
 import os
@@ -66,7 +66,7 @@ edition = "2021"
     box.git("branch", "-f", "landing", "HEAD")
     box.manifest.write_text(box.manifest.read_text().replace(
         'root_files = ["README.md"]\n',
-        'history = "ccwuji"\nroot_files = ["Cargo.toml", "Cargo.lock", "Makefile", "scripts"]\n',
+        'root_files = ["Cargo.toml", "Cargo.lock", "Makefile", "scripts"]\n',
     ))
 
     paths = ("--paths", "app/Cargo.toml", "app/src") if explicit_paths else ()

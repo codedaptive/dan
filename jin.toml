@@ -257,14 +257,6 @@ run    = ["bash", "-c", 'rc=0; d=$1; shift 2; inc=(); exc=(); cur=inc; for a in 
 covers = ["bin/", "share/", "zone/zone*", "roles/", "teams/", "v2/codeteam2/", "zone/tests/conftest.py", "zone/tests/integration/", "tests/integration/quiet_seed.py"]
 
 [[check]]
-id     = "zone-tests-integration-shared-jj-moves"
-kind   = "command"
-level  = "zone"
-env    = { CODETEAM_MANIFEST = "", CODETEAM_TEST_GROUP ="integration" }
-run    = ["bash", "-c", 'rc=0; d=$1; shift 2; inc=(); exc=(); cur=inc; for a in "$@"; do if [ "$a" = not ]; then cur=exc; elif [ $cur = inc ]; then inc+=("$a"); else exc+=("$a"); fi; done; tests=0; skip=(); scripts=(); for f in "$d"/*.py "$d"/*.sh; do [ -f "$f" ] || continue; b=${f##*/}; hit=0; for g in "${inc[@]}"; do case "$b" in $g) hit=1; break ;; esac; done; for g in "${exc[@]}"; do case "$b" in $g) hit=0; break ;; esac; done; case "$b" in conftest.py|__init__.py|run.sh) ;; test_*.py|*_test.py) if [ $hit = 1 ]; then tests=$((tests+1)); else skip+=("--ignore=$f"); fi ;; *) if [ $hit = 1 ]; then scripts+=("$f"); fi ;; esac; done; if [ "$tests" -gt 0 ]; then /opt/homebrew/bin/python3 -m pytest -q -p no:cacheprovider --rootdir=. "$d" "${skip[@]}" || rc=1; fi; for f in "${scripts[@]}"; do case "$f" in *.sh) bash "$f" ;; *) if ! grep -Eq "__main__|^(sys\.exit|raise SystemExit)" "$f" && grep -Eq "^(async )?def test_|^    def test_" "$f"; then /opt/homebrew/bin/python3 -m pytest -q -p no:cacheprovider --rootdir=. "$f"; else /opt/homebrew/bin/python3 "$f"; fi ;; esac || { echo "FAIL $f"; rc=1; }; done; exit $rc', "bash", "zone/tests/integration", "pick", "test_codeteam_jj_rework_divergent_real.py"]
-covers = ["bin/", "share/", "zone/zone*", "roles/", "teams/", "v2/codeteam2/", "zone/tests/conftest.py", "zone/tests/integration/", "tests/integration/quiet_seed.py"]
-
-[[check]]
 id     = "zone-tests-integration-shared-jj"
 kind   = "command"
 level  = "zone"

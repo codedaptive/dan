@@ -46,10 +46,10 @@
     "level": "integration"
   },
   "code": {
-    "after": "c97a4e3de37db3845a82460294f39b9673cf3fd19e83cbc3e8bd0612d0c13461",
-    "before": "c97a4e3de37db3845a82460294f39b9673cf3fd19e83cbc3e8bd0612d0c13461",
+    "after": "f860d120bc84314731a42c6c68e855ef77f5c15391e7520813dd1c119a040ba6",
+    "before": "f860d120bc84314731a42c6c68e855ef77f5c15391e7520813dd1c119a040ba6",
     "clean": true,
-    "commit": "655e2876e978f3d295f159c853114ab93417bf4c",
+    "commit": "f608d65909b94c048a85900efa4dd5c59eeea9b2",
     "cover": "declared",
     "files": {
       "bin/buildq/__init__.py": "485a1d749d50e010c9bcf9417b2da9eb4f8d58124ce0cb73618b1c35c6dcb9be",
@@ -1975,15 +1975,16 @@
       "teams/bench.toml": "fdaf82e3c14ab3e4ca1282060bd238f94f284db7f29ac32d0517378af85aa616",
       "teams/ccvcslib.toml": "f341de7d170479c2eeb1d776eeac7a0541013637f1aab0780408a86ce47fc96b",
       "teams/codegraph.toml": "749cd6688220de072a3bac3e9aee5ffbf364e7c7da9338ef4832a8b1827d17cf",
-      "teams/codeteam-jj.toml": "2714bf8ee46121b15c5983ac72ddf3f4274f9b91cc029a360ce0139084a6c85e",
+      "teams/codeteam-jj.toml": "c026b024561354900456effd88c1a18e2cb4b86f2712a4ed6d35ef342e142cca",
       "teams/forge.toml": "b7f3473e48fee572aa2a873cf0b8db1f29c059018967f5f535cccecc51919dc1",
       "teams/fulcrum.toml": "2e8c52ccfe294e5fd1ad5c167fd36b4b616b880068dc90b6b7ca8e64979bf80a",
+      "teams/jin-team.toml": "daeaadb12b8d922051fa25603889318783e5b3a0ee497f908332b446aa9e5723",
       "teams/moot.toml": "87f964ff25bc9b3ab270428f59ff8fa96f4541973e54e7b64fc544b4a82e8fb3",
       "teams/tao.toml": "65e18e2a3bba56a063509f7aec123f84f10ffdf917878f6ab7d2a603b6191e3e",
       "teams/tessera.toml": "f199b3d207b50a0b69a4969ee81813d53a6867143460e9a61f3649b2cfe4d33c",
       "teams/wuji.toml": "4194aef6604bc23db08ded47bc9ef34c7f9727745e61d53ce104bc6c4f6e7757",
       "tests/integration/cargo-folders.py": "62cb0b134d3896e958c9b03105d77994a104ae3200f789689386fb73892a3bc3",
-      "tests/integration/conftest.py": "1a41f1fe823f32817053cd113fd6bbd00c88d9e6279eb1491490edd9f4e95fb2",
+      "tests/integration/conftest.py": "68be5c981821634e960b57bedec52c20483b8dd3911730b8c8edf70684ebb443",
       "tests/integration/harness-guard.py": "6c818b9ab460a6d465fae9a786aa0f25051cb33e06faba13d8fc0f738c703b05",
       "tests/integration/jj_user_config_state.py": "4c28c5697b45a384c50ca3357948ef391e0efab34517f96fb74dc9450f6dd5e5",
       "tests/integration/land-build-restore.py": "ddcca9acff94b56488a09aa3714d4685789dd92a32db5b3a5395d142c28c8a05",
@@ -2041,12 +2042,12 @@
       "tests/integration/test_interface_check.py": "79469a2561fe39207d18a5ec860089de21cbf06c0fa361ccfd3ca038b89b8705",
       "tests/integration/test_kept_branches_detached.py": "3c248f4f52e131a698e64d78f3e0557cb761b6f85e05b8ff4d33044356b67cb3",
       "tests/integration/test_lab_role_text.py": "8640ea5a398e87d64002c373fbf8ce7dee0da907fda7923a690a19b8a7534ee1",
-      "tests/integration/test_land_v55_real.py": "a49b0f2b956590a04d3dce2eb9bb934ab0e8e59dd330225604a83807a6005a6d",
-      "tests/integration/test_land_v55_record_race.py": "aa10139934b94fef675883f35f002b83b8eb5f249155530aec59b9f273ca28f4",
-      "tests/integration/test_land_v55_root_lock_build.py": "81d0b0aae6470ff48d034c7150e4ef9e043e0f21310a835f9b4bd7dd1bccb2d4",
-      "tests/integration/test_land_v55_zit_records.py": "86af5ff98ed72cc23c399eabab03be2ace685d09390b7b5104654cb3b7de9c65",
+      "tests/integration/test_land_v55_real.py": "7fca95521c4a7a4a0b72a941122186bad88122ac4752ea8b2f15939a2cf29bc4",
+      "tests/integration/test_land_v55_record_race.py": "64405749e6bea15f3f3da1d66e2fc760eacca6c53c2a436bb4a445aa42046c2b",
+      "tests/integration/test_land_v55_root_lock_build.py": "dc5996dab0ed12d0c56f620548052d862e7bac961f98c6b11645c191ce56f153",
+      "tests/integration/test_land_v55_zit_records.py": "0f2c01364835955529c9e7e0dba92de1a19b235dc0022273b2854e29c6fc3891",
       "tests/integration/test_land_validation_files.py": "bf586b615df30a86ae017f832ad7dc3687416d56371d05dd33b6d6c7c1ff4ed4",
-      "tests/integration/test_mail_route_bare_team.py": "a4be8a9c13d582d08b7562e3eb857bd8e4f9f1127aeaf9f8b6fb98795c71168d",
+      "tests/integration/test_mail_route_bare_team.py": "281734457ac8a4ba1d2ba5cbcfce69348dea6ebbf7e5fa72c799fb3455fa597f",
       "tests/integration/test_orc_package_refusal_real_walls.py": "1e694c517f04d780abbf8296261d78c13077c08b04985c250f99fd1c9b436767",
       "tests/integration/test_own_e2e.py": "6fc70961ea00d2a27d6e15d26d9e6daf46fe6c853bdcc3f6412f462e5441f5f2",
       "tests/integration/test_owners_check.py": "8319bd797c9f17497a3528e54a108f66d3f7a564e5d5b9bae7dacc2c68dc584d",
@@ -3104,10 +3105,10 @@
     "cpu": "measured",
     "wall": "measured"
   },
-  "id": "1e2448bae4116b50",
+  "id": "b95459aeb458c7a7",
   "log": {
-    "chars": 8841,
-    "hash": "b210676d0dd32e392314a8fbeeeff25432526150a58e849d2033ba4709a1e0b6"
+    "chars": 8862,
+    "hash": "6a26ec1fc74a68f8a36b7c71e8b943068e0e4b3a0e52f5fb70b610318a90ecf0"
   },
   "machine": "33874ca7ef37",
   "outcome": {
@@ -3117,7 +3118,7 @@
   },
   "platform": "macos-arm64",
   "selection": "all",
-  "signature": "eccd8a844798bd5c6e6f511092cf0e4cf8e3f803740aa5f07abda110dad59aa1",
+  "signature": "a4f4d72bfc02f66a854eb93b08e09849b3362d8637ebbb0c353114838bd6142b",
   "tests": {
     "earlier_list": "e3b0c44298fc1c14",
     "failures": [],
@@ -3127,10 +3128,10 @@
   },
   "time": {
     "build_seconds": null,
-    "cpu_seconds": 38.26,
+    "cpu_seconds": 55.24,
     "load": null,
-    "started_ms": 1796836585410,
-    "wall_seconds": 194.768642416
+    "started_ms": 1796838527692,
+    "wall_seconds": 277.075046667
   },
   "tools": {}
 }
