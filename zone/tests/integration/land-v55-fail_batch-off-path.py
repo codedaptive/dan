@@ -1,5 +1,6 @@
 """A failure no squash owns goes to the base run (off_path_failure), from fail_landing and fail_batch."""
 import importlib
+import json
 import os
 from contextlib import nullcontext
 from pathlib import Path
@@ -107,6 +108,53 @@ def test_placeless_failure_filed_once(setup, monkeypatch, tmp_path, scenario):
     else:
         cl.land_batch.assert_not_called()
     assert [(call.args[2], call.args[3]) for call in cl.g7_fix_forward.call_args_list] == [(None, placeless)]
+
+
+def test_off_path_fix_forward_resumes_after_filing_error(setup, monkeypatch, tmp_path):
+    team, rec, _ = setup
+    monkeypatch.undo()
+    team.dir = tmp_path
+    for position, member in enumerate(rec["batch"]):
+        member["position"] = position
+    rec["g7_placeless"] = ["p1", "p2", "p3"]
+    path = tmp_path / cl.LANDING_FILE
+    cl.save_record(path, rec)
+    filing = Mock(side_effect=[None, OSError("filing failed")])
+    monkeypatch.setattr(cl, "g7_fix_forward", filing)
+
+    with pytest.raises(OSError, match="filing failed"):
+        cl.off_path_fix_forward(team, rec, [])
+    assert [(call.args[2], call.args[3]) for call in filing.call_args_list] == [(None, "p1"), (None, "p2")]
+    assert rec.get("g7_placeless") == ["p2", "p3"]
+    saved = json.loads(path.read_text())
+    assert saved["g7_placeless"] == ["p2", "p3"]
+
+    filing.reset_mock(side_effect=True)
+    cl.off_path_fix_forward(team, saved, [])
+    assert [(call.args[2], call.args[3]) for call in filing.call_args_list] == [(None, "p2"), (None, "p3")]
+    assert "g7_placeless" not in saved
+    assert "g7_placeless" not in json.loads(path.read_text())
+
+
+def test_publish_batch_files_placeless_before_member_error(setup, monkeypatch, tmp_path):
+    team, rec, _ = setup
+    team.dir, team.m, team.integration = tmp_path, {}, "integration"
+    rec["time"] = "now"
+    rec["g7_placeless"] = ["boom: segfault in runner"]
+    monkeypatch.setattr(cl, "publish_batch", team.real["publish_batch"])
+    monkeypatch.setattr(cl, "g7_fix_forward", Mock())
+    monkeypatch.setattr(cl, "recorded_positions", Mock(return_value={"refs/heads/main": "BASE"}))
+    monkeypatch.setattr(cl, "approvals_lock", lambda team: nullcontext())
+    monkeypatch.setattr(cl, "unapproved_members", Mock(return_value=[]))
+    for name in ("integration_proven", "record_publish_evidence", "record_positions", "drop_taken_receipts",
+                 "move_live_checkout", "mark_approval_published"):
+        monkeypatch.setattr(cl, name, Mock())
+    monkeypatch.setattr(cl.codeteam_jj, "publish", Mock(return_value="TIP"))
+    cl.publish_landing.side_effect = RuntimeError("member failed")
+
+    with pytest.raises(RuntimeError, match="member failed"):
+        cl.publish_batch(team, rec, Path("/integration"), Path("/cfg"), g7_passed=True)
+    cl.g7_fix_forward.assert_called_once_with(team, rec, None, "boom: segfault in runner")
 
 
 if __name__ == "__main__":

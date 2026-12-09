@@ -14,7 +14,9 @@ def publish_batch(team: Team, rec: dict, folder: Path, cfg: Path, step: str = "l
     is still where this tool recorded it; nothing else runs under the lock. When a member was sent back, withdrawn or reworked
     after it landed (unapproved_members), base does not move; once the lock is released that member and its set
     partners leave (_without) and the rest land again from G6 (reland_rest: they wait for a second G7), or, with no rest or none of it landing again, the publish refuses
-    (exit 3). Moved, the new position is recorded, the held G9 set is dropped if
+    (exit 3). Moved, the new position is recorded, the placeless failures rec carries in "g7_placeless" are filed to orc
+    (off_path_fix_forward; members' records never carry them; a failed filing is one stderr line, the publish stands),
+    the held G9 set is dropped if
     the batch's G7 receipts commit took it (drop_taken_receipts; members' records do not carry that commit), and, when
     base moved from its recorded position, the team's live checkout moves onto base and, once it has moved, its loops
     restart, its landing runners are asked to restart and, in codeteam's own checkout, the build queue's restart is
@@ -29,9 +31,8 @@ def publish_batch(team: Team, rec: dict, folder: Path, cfg: Path, step: str = "l
     landing lock inside one), queues those moves for after the lock is released (a repeat move moves no commit
     again, but it re-reads every zone and rewrites the moves record). A member whose publish_landing exits
     (its inline zone moves failed after the publish, exit 1) does not stop the rest, so every member gets its row;
-    the first such exit code is then raised, once the placeless failures rec carries in "g7_placeless" are filed to
-    orc (off_path_fix_forward; members' records never carry them; a failed filing is one stderr line, the publish
-    stands). Refused, or nothing left to publish without the members that left, they are filed before the exit.
+    the first such exit code is then raised. Refused, or nothing left to publish without the members that left, the
+    placeless failures are filed before the exit.
     Each member's call names its own change ID, and its record carries review_commit, its own squash commit, so the
     review request reads that member's diff, not the batch's.
     `published`, the commit Wuji already moved base to (wuji_published), finishes a batch whose bookkeeping never ran:
@@ -63,6 +64,10 @@ def publish_batch(team: Team, rec: dict, folder: Path, cfg: Path, step: str = "l
         host.die(f"publish refused: {refused}; integration reset to {refused.position}; once the orchestrator accepts "
                  f"the moved {base} (accept-positions), land the batch again from G6: land-change --all", host.GATE)
     host.record_positions(team, {base_ref: target}, "publish")
+    try:
+        host.off_path_fix_forward(team, rec, [])
+    except Exception as e:
+        print(f"placeless G7 failures not filed: {e}", file=host.sys.stderr)
     host.drop_taken_receipts(team, rec)
     if target != expected:
         host.move_live_checkout(team, expected, target)
@@ -83,10 +88,6 @@ def publish_batch(team: Team, rec: dict, folder: Path, cfg: Path, step: str = "l
                                      published=target)
         except SystemExit as e:
             exit_code = e.code if exit_code is None else exit_code
-    try:
-        host.off_path_fix_forward(team, rec, [])
-    except Exception as e:
-        print(f"placeless G7 failures not filed: {e}", file=host.sys.stderr)
     if exit_code is not None:
         host.sys.exit(exit_code)
 
