@@ -83,7 +83,7 @@ def publish_landing(team: Team, change: str, rec: dict, folder: Path, cfg: Path,
     if target != expected:
         host.move_live_checkout(team, expected, target)
     host.mark_approval_published(team, rec["zone"], rec["commit"])
-    row = host.published_row(rec, target)
+    row = host.published_row(rec, target, folder, cfg)
     with (team.dir / host.PUBLISHED_FILE).open("a") as log:
         log.write(host.json.dumps(row) + "\n")
     (team.dir / host.LANDING_FILE).unlink()

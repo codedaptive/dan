@@ -1,5 +1,4 @@
-"""cmd_backfill_wos: fills in the wos of the PUBLISHED_FILE rows published from a time on that lack it, under history
-ccwuji, where those rows were written without it."""
+"""cmd_backfill_wos: fills in the wos of the PUBLISHED_FILE rows published from a time on that lack it."""
 from __future__ import annotations
 
 host: object  # bin/codeteam-land's namespace, set by land_v55.bind before this file runs
@@ -18,9 +17,7 @@ def cmd_backfill_wos(team: Team, a: object) -> None:
     `dry run: the record is not written`. Otherwise, under the landing lock and refused while a landing waits
     (LANDING_FILE), when any row is filled the record is replaced at once by a temp file in team.dir in which
     each filled row is that row with "wos" right after "landed" and every other line is byte-identical; then the lines
-    and `filled <n> rows of <file>`. Refused off history ccwuji and for a --since that does not parse."""
-    if host.codeteam_jj.history() != "ccwuji":
-        host.die("backfill-wos: the team's history is not ccwuji; its publishes record wos already")
+    and `filled <n> rows of <file>`. Refused for a --since that does not parse."""
     since = host.aware_time(a.since)
     if since is None:
         host.die(f"backfill-wos: --since {a.since!r} is not an ISO 8601 time")
