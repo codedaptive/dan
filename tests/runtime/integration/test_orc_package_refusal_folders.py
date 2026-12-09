@@ -158,18 +158,18 @@ def test_refused_by_own_lane_never_names_orc(setup_team):
                  id="outside_team_and_repo"),
     pytest.param(["team-product/wo/orc/change/Cargo.toml"], "team-product/wo/orc/change/Cargo.toml", None,
                  id="work_order_root_marker"),
-    pytest.param(["team-product/wo/orc/x/.jj/", "team-product/wo/orc/x/crates/cli/Cargo.toml"],
+    pytest.param(["team-product/wo/orc/x/crates/cli/Cargo.toml"],
                  "team-product/wo/orc/x/crates/cli/src/main.rs", ("`crates/cli` is a code package folder", "lane cli's"),
-                 id="jj_workspace_under_team_root"),
+                 id="work_order_under_team_root"),
     pytest.param(["repo/crates/cli/Cargo.toml"], "repo/crates/cli/new/not-yet.rs", ("`crates/cli` is a code package folder", "lane cli's"),
                  id="new_file_in_package"),
     pytest.param(["team-product/scratch/crates/cli/Cargo.toml"], "team-product/scratch/crates/cli/src/x.rs",
                  ("`scratch/crates/cli` has no lane",), id="file_without_repository_marker"),
     pytest.param(["team-product/scratch/crates/cli/Cargo.toml"], "team-product/scratch",
                  ("`scratch/crates/cli` has no lane",), id="directory_without_repository_marker_holding_package"),
-    pytest.param(["team-product/wo/orc/x/.jj/", "team-product/wo/orc/x/crates/cli/Cargo.toml"], "team-product/wo",
-                 ("`crates/cli` is a code package folder", "lane cli's"), id="directory_above_jj_workspace"),
-    pytest.param(["team-product/wo/orc/y/.jj/", "team-product/wo/orc/y/Cargo.toml"], "team-product/wo", None,
+    pytest.param(["team-product/wo/orc/x/crates/cli/Cargo.toml"], "team-product/wo",
+                 ("`crates/cli` is a code package folder", "lane cli's"), id="directory_above_work_order"),
+    pytest.param(["team-product/wo/orc/y/Cargo.toml"], "team-product/wo", None,
                  id="workspace_root_marker_is_not_a_package"),
     pytest.param(["team-product/scratch/crates/cli/Cargo.toml"], "", None, id="parent_of_team_and_repo"),
     pytest.param(["repo/crates/target/Cargo.toml"], "repo/crates", ("`crates/target`",),
@@ -202,6 +202,24 @@ def test_orc_package_refusal(setup_team, tmp_path, made, target, expected):
         assert reason is None
     else:
         assert all(token in reason for token in expected), reason
+
+
+@pytest.mark.parametrize("marker", [pytest.param(".jj", id="jj_marker_not_repository_top")])
+def test_orc_package_refusal_with_real_walls(tmp_path, monkeypatch, marker):
+    monkeypatch.syspath_prepend(str(HOOKS))
+    monkeypatch.syspath_prepend(str(HOOKS.parent))
+    from orc_package_refusal import orc_package_refusal
+
+    team = tmp_path / "team-product"
+    scratch = team / "scratch"
+    (scratch / marker).mkdir(parents=True)
+    package = scratch / "crates/cli"
+    package.mkdir(parents=True)
+    (package / "Cargo.toml").touch()
+    manifest = tmp_path / "product.toml"
+    manifest.write_text(f"worktree_root = {json.dumps(str(team))}\n")
+    reason = orc_package_refusal(package / "src/x.rs", manifest, tmp_path / "codeteam")
+    assert "`scratch/crates/cli` has no lane" in reason
 
 
 def test_work_order_tree_without_git_marker(setup_team):

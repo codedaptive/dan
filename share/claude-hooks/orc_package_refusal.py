@@ -13,7 +13,7 @@ the team root (the manifest's worktree_root) and the repo checkout (its `repo`).
 refused when a code package folder lies inside it (`rm -rf crates`), and a path with glob
 characters in any part is judged by what it matches (`rm -rf crates/*`, `crates/*/src/x.rs`), or
 as written when it matches nothing (a new `crates/cli/src/*.zz` is inside crates/cli). A package
-is judged against its tree top: the nearest .git or .jj at or above it, else by position
+is judged against its tree top: the nearest .git at or above it, else by position
 <team>/wo/<lane>/<name> or <team>/zwt/<lane>; a marker folder that is its own tree top is no package. Inside the team
 root a path with no tree top is still searched, and a package found there has no lane. The lanes
 and their areas come from lane_walls, read as the orchestrator's walls (lane "orc", zone "."), so
@@ -49,8 +49,8 @@ import lane_walls
 from code_package_folder import PACKAGE_MARKERS, code_package_folder
 
 GLOB_CHARS = frozenset("*?[")
-# Not walked into when searching for a package below a folder: version control and build
-# output, which can be huge (the guard runs before every orc write).
+# Folders not walked into when searching for a package below a folder: version control
+# folders and build output, which can be huge (the guard runs before every orc write).
 WALK_SKIP = frozenset({".git", ".jj", "target", "cargo-target", ".build", "node_modules", "DerivedData"})
 # A tree's top by position below the team root: a work order tree, wo/<lane>/<name> (3 parts),
 # and a lane's zone folder, zwt/<lane> (2).
@@ -63,9 +63,9 @@ def _under(real: str, folder: Path) -> bool:
 
 
 def _tree_top(real: Path, team: Path) -> Path | None:
-    """The nearest folder at or above real holding .git or .jj, else by position the
+    """The nearest folder at or above real holding .git, else by position the
     wo/<lane>/<name> or zwt/<lane> folder of the (real) team root that real lies in, else None."""
-    repo = next((a for a in [real, *real.parents] if (a / ".git").exists() or (a / ".jj").exists()), None)
+    repo = next((a for a in [real, *real.parents] if (a / ".git").exists()), None)
     if repo is not None or team not in real.parents:
         return repo
     parts = real.relative_to(team).parts

@@ -1,10 +1,10 @@
 #!/bin/bash
-# The lane's zwt and wo copies remain walled; lead jj commands use their target folder.
+# The lane's zwt and wo copies remain walled.
 # Validation only (a full drive: R-29, R-33 item 1): every case runs the real zone-guard hook as a subprocess on real git fixtures.
 # The guard comes before the environment loop below, which unsets CODETEAM_TEST_GROUP with the other CODETEAM_* variables.
-# Run with CODETEAM_TEST_GROUP=validation make zone-test-one DIR=zone/tests/zone-guard-jj-folders.sh
+# Run this script with CODETEAM_TEST_GROUP=validation through make zone-test-one.
 if [ "${CODETEAM_TEST_GROUP:-unit}" != validation ]; then
-  echo "skip zone-guard-jj-folders.sh: runs the real zone-guard hook as a subprocess on real git fixtures: validation group only (R-29); run with CODETEAM_TEST_GROUP=validation make zone-test-one DIR=zone/tests/zone-guard-jj-folders.sh"
+  echo "skip $0: runs the real zone-guard hook as a subprocess on real git fixtures: validation group only (R-29)"
   exit 0
 fi
 for v in $(compgen -e); do
@@ -13,7 +13,7 @@ done
 export GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null
 set -e
 source "$(dirname "$0")/zone-guard-setup.sh"
-T="$root/scratchpad/zone-guard-jj-folders-$$"
+T="$root/scratchpad/zone-guard-folder-walls-$$"
 mkdir -p "$T"
 trap 'rm -rf "$T"' EXIT
 export GIT_CEILING_DIRECTORIES="$T" CODETEAM_HOME="$root"
@@ -89,48 +89,6 @@ for kind in zoned walled; do
     if [ "$kind" = zoned ]; then
         expect 0 Bash "{\"command\":\"make zone-test-one DIR=$zone\"}" "$Z" "$kind own zwt make"
         expect 2 Bash "{\"command\":\"make zone-test-one DIR=$zone\"}" "$OZ" "$kind other zwt make"
-    fi
-
-    for cmd in 'diff' 'log' 'status' 'st' 'commit -m x' 'ci -m x' 'absorb' 'resolve'; do
-        expect 0 Bash "{\"command\":\"jj $cmd\"}" "$Z" "$kind jj $cmd own zwt"
-        expect 0 Bash "{\"command\":\"jj $cmd\"}" "$R" "$kind jj $cmd own wo"
-        expect 2 Bash "{\"command\":\"jj $cmd\"}" "$OZ" "$kind jj $cmd other zwt"
-        expect 2 Bash "{\"command\":\"jj $cmd\"}" "$OR" "$kind jj $cmd other wo"
-    done
-    expect 0 Bash '{"command":"jj status"}' "$Z/$(dirname "$own_path")" "$kind jj status own zwt subfolder"
-    expect 2 Bash "{\"command\":\"jj -R $OZ status\"}" "$Z" "$kind jj -R other zwt status"
-    expect 2 Bash "{\"command\":\"jj --repository=$OR diff\"}" "$Z" "$kind jj --repository other wo diff"
-    expect 2 Bash "{\"command\":\"jj -R$OZ log\"}" "$Z" "$kind jj attached -R other zwt log"
-    expect 2 Bash "{\"command\":\"jj status -R $OZ\"}" "$Z" "$kind jj status trailing -R other zwt"
-    expect 0 Bash "{\"command\":\"jj -R $R commit -m x\"}" "$OZ" "$kind jj -R own wo from other zwt"
-    expect 2 Bash "{\"command\":\"jj -R=$OZ status\"}" "$Z" "$kind jj -R= other zwt from own zwt"
-    expect 2 Bash "{\"command\":\"jj -R=$OZ status\"}" /tmp "$kind jj -R= other zwt from outside"
-    expect 0 Bash "{\"command\":\"jj -R=$R diff\"}" "$OZ" "$kind jj -R= own wo from other zwt"
-    expect 2 Bash "{\"command\":\"jj -R zwt/$other st\"}" "$TX" "$kind jj relative -R other zwt"
-    expect 0 Bash "{\"command\":\"jj -R zwt/$lane st\"}" "$TX" "$kind jj relative -R own zwt"
-    expect 2 Bash '{"command":"jj --config ui.editor=false --color never --at-op @ status"}' "$OZ" "$kind jj global value options other zwt"
-    expect 2 Bash '{"command":"jj --no-pager --ignore-working-copy log"}' "$OR" "$kind jj global flags other wo"
-    expect 2 Bash "{\"command\":\"cd $OZ && jj status\"}" "$Z" "$kind jj after cd other zwt"
-    expect 2 Bash "{\"command\":\"env -C $OZ jj diff\"}" "$Z" "$kind jj env -C other zwt"
-    expect 0 Bash '{"command":"jj status"}' /tmp "$kind jj outside protected folders"
-
-    for cmd in 'bookmark list' 'workspace list' 'rebase -b x -o y' 'git fetch' 'squash'; do
-        expect 0 Bash "{\"command\":\"jj $cmd\"}" "$OZ" "$kind reserved jj $cmd other zwt"
-        expect 0 Bash "{\"command\":\"jj $cmd\"}" "$OR" "$kind reserved jj $cmd other wo"
-    done
-    expect 0 Bash '{"command":"jj new"}' "$OZ" "$kind unlisted jj new other zwt"
-
-    if [ "$kind" = walled ]; then
-        # S-21 sends hook inputs to the real pretool process, not to jj.
-        mkdir -p "$R/.jj" "$TX/land/wo"
-        printf '{"tree":"%s","workspace":"rwt-r1","bookmark":"zone/zone","zone_boundary":"1111111111111111111111111111111111111111"}\n' "$R" > "$TX/land/wo/r1.json"
-        exact="{\"command\":\"jj absorb --into '1111111111111111111111111111111111111111..@'\"}"
-        land_absorb="$CODETEAM_HOME/bin/codeteam-land $CODETEAM_MANIFEST absorb r1"
-        expect 2 Bash "$exact" "$R/zone" "S-21 request subfolder absorb refused" "$R" "$land_absorb"
-        expect 2 Bash "$exact" "$R" "S-21 request absorb refused" "$R" "$land_absorb"
-        expect 0 Bash "{\"command\":\"$land_absorb\"}" "$R" "S-21 land absorb allowed" ""
-        rm "$TX/land/wo/r1.json"
-        expect 2 Bash "$exact" "$R" "S-21 missing record still refused" "$R" "$land_absorb"
     fi
 done
 

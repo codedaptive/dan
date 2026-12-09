@@ -65,8 +65,7 @@ HOOK = Path(__file__).resolve().parents[3] / "share/claude-hooks/zone-guard.py"
     ("ccwuji", "other", "ccwuji --help --actor me", 0),
     ("ccwuji", "other", "ccwuji status --actor me", 2),
     ("ccwuji", "own", "/usr/local/bin/ccwuji join", 2),
-    ("jj", "own", "ccwuji join", 0),
-    ("jj", "other", "jj status", 2),
+    pytest.param("absent", "own", "ccwuji join", 2, id="absent-history-join"),
 ])
 def test_pretool_ccwuji_verbs(tmp_path, history, cwd, command, expected):
     home = tmp_path / "home"

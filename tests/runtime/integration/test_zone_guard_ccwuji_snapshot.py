@@ -61,9 +61,12 @@ def _folder(tmp_path, team, scenario, kind, zone):
     pytest.param("attempt", "attempt", "zone", False, 0, id="own-attempt"),
     pytest.param("active", "request", "zone", True, 0, id="stop-active"),
     pytest.param("failure", "request", "zone", False, 3, id="snapshot-fails"),
+    pytest.param("absent-history", "request", "zone", False, 0, id="absent-history"),
 ])
 def test_stop_ccwuji_snapshot(tmp_path, scenario, kind, zone, active, exit_code):
-    home, team, _, env, transcript = _environment(tmp_path)
+    home, team, manifest, env, transcript = _environment(tmp_path)
+    if scenario == "absent-history":
+        manifest.write_text("[land]\n")
     folder = _folder(tmp_path, team, scenario, kind, zone)
     cwd = folder / "child" if scenario == "subfolder" else folder
     cwd.mkdir(exist_ok=True)
@@ -99,13 +102,10 @@ sys.exit(int(os.environ["SNAP_EXIT"]))
     pytest.param("zone", "zone", "zone", id="own-zone"),
     pytest.param("other", "request", "other", id="other-lane"),
     pytest.param("plain", None, None, id="plain-folder"),
-    pytest.param("jj", "request", "zone", id="jj-team"),
 ])
 def test_stop_ccwuji_snapshot_not_started(tmp_path, scenario, kind, zone):
-    _, team, manifest, env, transcript = _environment(tmp_path)
+    _, team, _, env, transcript = _environment(tmp_path)
     folder = _folder(tmp_path, team, scenario, kind, zone)
-    if scenario == "jj":
-        manifest.write_text("")
     calls = tmp_path / "calls.json"
     driver = '''import json, pathlib, runpy, subprocess, sys
 hook, calls = sys.argv[1:]
