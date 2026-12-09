@@ -1,4 +1,4 @@
-"""Folder creation and reuse seed their indexes without holding the jj folder lock."""
+"""Folder creation and reuse seed their indexes without holding the folder lock."""
 import fcntl
 import importlib
 import os
@@ -22,7 +22,7 @@ def folders(tmp_path, monkeypatch):
     root = tmp_path / "team"
     root.mkdir()
     repo = tmp_path / "repo"
-    (repo / ".jj").mkdir(parents=True)
+    (repo / ".git").mkdir(parents=True)
     here = tmp_path / "bin"
     here.mkdir()
     script = here / "codeteam-seed-index"
@@ -87,11 +87,11 @@ def test_missing_index_is_seeded_on_creation_and_reuse(folders, kind):
 
 def test_zone_seed_starts_after_folder_lock_is_released(folders):
     def check_lock(*args, **kwargs):
-        with open(folders.team.repo / ".jj" / cl.codeteam_jj.LOCK_NAME, "a") as lock:
+        with open(folders.team.repo / ".git" / cl.codeteam_jj.LOCK_NAME, "a") as lock:
             try:
                 fcntl.flock(lock.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
             except BlockingIOError:
-                pytest.fail("seed started while the jj folder lock was held")
+                pytest.fail("seed started while the folder lock was held")
             fcntl.flock(lock.fileno(), fcntl.LOCK_UN)
         return folders.process
 

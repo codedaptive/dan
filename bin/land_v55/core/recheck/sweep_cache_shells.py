@@ -4,7 +4,7 @@ def sweep_cache_shells(team: Team) -> None:
     """Delete each request-folder shell <team.root>/wo/<zone>/<name> (a real directory) that no open work order's
     record names and that holds only generated entries (generated_cache), or nothing; print one line naming a shell
     that holds anything else, which it keeps. A folder an open record's tree names is left, silently. The entries
-    are judged before the records are read: wo_cut_folder saves a record before jj makes its folder, so a folder cut
+    are judged before the records are read: wo_cut_folder saves a record before ccwuji makes its folder, so a folder cut
     after the judging is already named."""
     wo_root = team.root / "wo"
     if not wo_root.is_dir():

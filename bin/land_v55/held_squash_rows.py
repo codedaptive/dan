@@ -7,7 +7,7 @@ host: object  # bin/codeteam-land's namespace, set by land_v55.bind before this 
 def held_squash_rows(team: Team) -> list[str]:
     """One line per hold in HOLDS_FILE whose zone still has a folder and whose squash out (zone_squash) is still the
     held change, `<change_id>  <zone>  HELD  waits: held by <by> <MM-DD HH:MM>: <because>`, in the file's order; a hold
-    whose zone jj cannot answer for is shown anyway. [] for a team not on [land] v55."""
+    whose zone the library cannot answer for is shown anyway. [] for a team not on [land] v55."""
     holds = host.squash_holds(team)
     if not holds or not team.v55:
         return []

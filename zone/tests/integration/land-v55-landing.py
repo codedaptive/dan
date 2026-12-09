@@ -21,8 +21,9 @@ setup = importlib.import_module("land-v55-setup")
 ROOT = Path(__file__).resolve().parents[3]
 SEED = tempfile.TemporaryDirectory(prefix="land-v55-landing-seed-", dir=ROOT)
 SEED_REPO = Path(SEED.name) / "repo"
-# The core-to-land_v55 command interface uses a fake jj transport, not a real jj repo.
-(SEED_REPO / ".jj").mkdir(parents=True)
+# The core-to-land_v55 command interface runs over share's library seam (Seam), not a real repository; the locks live
+# in the seed's .git.
+(SEED_REPO / ".git").mkdir(parents=True)
 
 
 environment = partial(setup.environment, SSH_AUTH_SOCK="/tmp/test-agent.sock")
@@ -32,6 +33,62 @@ cl = setup.load_entry("cl_v55_landing", run=None, env=environment(Path(SEED.name
 # g7_commands' guide line for failures naming no place, printed after every step list.
 PLACELESS = cl.g7_commands.__globals__["_PLACELESS_GUIDE"]
 import codeteam_jj as jj
+
+
+class Seam:
+    """The team's history at share's library seam, as ccwuji answers it: revisions, the squash out of each zone, and
+    the diff since an approved commit. Each call that touches the history is listed in calls as (name, path)."""
+    FAKED = ("resolve_revision", "squash_out", "unchanged_since", "show", "land", "reset_integration", "withdraw",
+             "setup_repo", "file_list", "widen_folder")
+
+    def __init__(self):
+        self.revisions = {"X": ("fullchange", "currentcommit"), "fullchange": ("fullchange", "currentcommit")}
+        self.squashes, self.diffs, self.calls, self.interdiffs = {}, {}, [], []
+        self.reset_position = "resetcommit"
+
+    def resolve_revision(self, cwd, revision, *, config, run=None):
+        self.calls.append(("resolve_revision", str(cwd)))
+        if revision not in self.revisions:
+            raise jj.JjError(f"git rev-parse {revision} exited 128")
+        return self.revisions[revision]
+
+    def squash_out(self, repo, zone_folder, origin, zone, *, config, run=None):
+        self.calls.append(("squash_out", str(zone_folder)))
+        return self.squashes.get(zone)
+
+    def unchanged_since(self, cwd, change_id, approved, *, config, run=None):
+        self.interdiffs.append((approved, change_id))
+        return self.diffs.get((approved, change_id), "") == ""
+
+    def show(self, cwd, change_id, *, config, approved=None, run=None):
+        self.interdiffs.append((approved, change_id))
+        return self.diffs.get((approved, change_id), "")
+
+    def land(self, repo, cwd, integration, squash, message, *, config, run=None):
+        self.calls.append(("land", str(cwd)))
+        return jj.Landing(True, "mergecommit", (), ())
+
+    def reset_integration(self, cwd, integration, origin, *, config, run=None):
+        self.calls.append(("reset_integration", origin))
+        return self.reset_position
+
+    def withdraw(self, repo, zone_folder, origin, zone, *, config, run=None, lock=None, keep=None):
+        self.calls.append(("withdraw", str(zone_folder)))
+        change = self.squashes.pop(zone)
+        commit = self.revisions[change][1]
+        if keep:
+            keep(commit)
+        return jj.Squash(change, commit, False)
+
+    def setup_repo(self, repo, **kwargs):
+        self.calls.append(("setup_repo", str(repo)))
+        return True
+
+    def file_list(self, repo, rev, *, config, run=None, filesets=()):
+        return []
+
+    def widen_folder(self, folder, paths, *, config, run=None):
+        self.calls.append(("widen_folder", str(folder)))
 
 
 @pytest.fixture
@@ -52,26 +109,25 @@ def landing(monkeypatch):
             team.notify = Mock()
             for folder in (team.root / "jj-integration", team.root / "zwt" / "app", team.root / "zwt" / "web"):
                 folder.mkdir(parents=True)
-            calls, answers, configs = [], {}, []
-
-            def fake(argv, *, cwd, env, capture_output, text, stdin):
-                args = tuple(argv[3:])
-                calls.append((args, cwd))
-                configs.append((args, env.get("JJ_CONFIG")))
-                return SimpleNamespace(returncode=0, stdout="jj 0.47.1\n" if args == ("--version",) else answers.get(args, ""), stderr="")
-
-            monkeypatch.setattr(jj, "subprocess", SimpleNamespace(run=fake, DEVNULL=subprocess.DEVNULL))
+            seam = Seam()
+            monkeypatch.setattr(jj, "history", lambda: "ccwuji")
+            monkeypatch.setattr(cl, "squash_wos", Mock(return_value=None))
+            monkeypatch.setattr(jj, "subprocess", SimpleNamespace(
+                run=Mock(side_effect=AssertionError("unexpected subprocess")), DEVNULL=subprocess.DEVNULL))
+            for name in Seam.FAKED:
+                monkeypatch.setattr(jj, name, getattr(seam, name))
             monkeypatch.setattr(cl, "git", Mock(return_value=SimpleNamespace(stdout="", stderr="", returncode=0)))
-            monkeypatch.setattr(cl, "out", Mock(return_value="web/view.py\napp/a.py\n"))
+            # A rev-parse answers the ref it names, so base and integration read apart (no Wuji publish to finish).
+            monkeypatch.setattr(cl, "out", Mock(side_effect=lambda repo, *args, **kwargs:
+                                                args[-1] if args[0] == "rev-parse" else "web/view.py\napp/a.py\n"))
+            monkeypatch.setattr(cl, "add_evidence", Mock())
             monkeypatch.setattr(cl, "reach", Mock(return_value=["app"]))
             monkeypatch.setattr(cl, "zone_steps", Mock(return_value=[("tests app (app)", "make zone-test-one DIR=app")]))
             monkeypatch.setattr(cl, "current_positions", lambda team: {"refs/heads/main": "baseold", "refs/heads/integration": "baseold"})
             monkeypatch.setattr(cl, "spawn", Mock())
             monkeypatch.setattr(cl, "Team", lambda *args, **kwargs: team)
-            answers[("log", "--no-graph", "-r", "X", "-T", 'change_id ++ " " ++ commit_id ++ "\\n"')] = "fullchange currentcommit\n"
-            answers[("log", "--no-graph", "-r", "fullchange", "-T", 'change_id ++ " " ++ commit_id ++ "\\n"')] = "fullchange currentcommit\n"
             (team.dir / "v55-positions.json").write_text(json.dumps({"refs": {"refs/heads/main": "baseold", "refs/heads/integration": "baseold"}}))
-            yield SimpleNamespace(team=team, manifest=manifest, calls=calls, answers=answers, configs=configs)
+            yield SimpleNamespace(team=team, manifest=manifest, calls=seam.calls, seam=seam)
 
 
 def invoke(ctx, *args):
@@ -97,16 +153,9 @@ def approve_zone(ctx, commit="currentcommit", zone="app", approved="2026-11-23T1
     return path
 
 
-def place_read(change):
-    # The one jj log that squash_out makes to place a squash's commits against main.
-    return ("log", "--no-graph", "-r", f"change_id({change})", "-T",
-            'commit_id ++ " " ++ if(self.contained_in("::main"), "published", '
-            'if(self.contained_in("main::"), "current", "behind")) ++ "\\n"')
-
-
 def squash(ctx, zone="app", change="fullchange", commit="currentcommit"):
-    (ctx.team.repo / ".jj" / f"codeteam-squash-zone%2F{zone}").write_text(change + "\n")
-    ctx.answers[place_read(change)] = f"{commit} current\n"
+    ctx.seam.squashes[f"zone/{zone}"] = change
+    ctx.seam.revisions[change] = (change, commit)
 
 
 def pending(ctx, changed=None):
@@ -117,14 +166,6 @@ def pending(ctx, changed=None):
 
 def refs(ctx):
     return json.loads((ctx.team.dir / "v55-positions.json").read_text())["refs"]
-
-
-def reset_answers(ctx, monkeypatch):
-    # reset_onto reads origin's current commit first; the fixture's word IDs are no real commit IDs, which
-    # current_commit refuses, so each is its change's current one.
-    monkeypatch.setattr(jj, "current_commit", lambda tree, commit, **kwargs: ("change", commit))
-    ctx.answers[("log", "--no-graph", "-r", "integration & merges() ~ ::baseold", "-T", 'change_id ++ "\\n"')] = "mergestale\n"
-    ctx.answers[("log", "--no-graph", "-r", "integration", "-T", 'commit_id ++ "\\n"')] = "resetcommit\n"
 
 
 def publish_fake(monkeypatch, result="targetcommit"):
@@ -165,8 +206,6 @@ def test_withdraw_during_landing_removes_member_before_publish(landing, monkeypa
     monkeypatch.setattr(jj, "withdraw", withdraw)
     monkeypatch.setattr(cl, "commit_on_base", lambda *args: False)  # the fixture's git answers 0 to every ancestry ask
     monkeypatch.setattr(jj, "reset_integration", lambda *args, **kwargs: "baseold")
-    # The fixture's word IDs are no real commit IDs, which current_commit refuses: each is its change's current one.
-    monkeypatch.setattr(jj, "current_commit", lambda tree, commit, **kwargs: ("change", commit))
     published = Mock(return_value="publishedcommit")
     monkeypatch.setattr(jj, "publish", published)
     result = []
@@ -215,7 +254,7 @@ def test_unchanged_approval_is_rerecorded(landing, monkeypatch, capsys):
 def test_changed_approval_refuses(landing, capsys):
     squash(landing)
     approve_zone(landing, "oldcommit")
-    landing.answers[("interdiff", "--from", "oldcommit", "--to", "currentcommit")] = "changed\n"
+    landing.seam.diffs[("oldcommit", "currentcommit")] = "changed\n"
     assert invoke(landing, "land-change", "X") == 3
     assert capsys.readouterr() == ("", "land-change X: changed since its approval at oldcommit; Kong reviews it again\n")
 
@@ -264,8 +303,8 @@ def test_fail_verdict_requires_failure(landing, capsys):
 
 def test_fail_verdict_resets_and_reports_failures(landing, capsys, monkeypatch):
     path = pending(landing)
+    path.write_text(json.dumps({**json.loads(path.read_text()), "g7_failures": ["app/a.py:3 boom"]}))
     monkeypatch.setattr(cl, "squash_hunks", Mock(return_value={"app/a.py": [(3, 3)], "web/view.py": [(8, 8)]}), raising=False)
-    reset_answers(landing, monkeypatch)
     assert invoke(landing, "land-verdict", "X", "fail", "--failure", "app/a.py:3 boom", "--failure", "web/view.py:8 bad") == 0
     output = capsys.readouterr()
     folder = landing.team.root / "jj-integration"
@@ -274,8 +313,7 @@ def test_fail_verdict_resets_and_reports_failures(landing, capsys, monkeypatch):
         "failed fullchange: integration back on resetcommit; back to zone/app",
     ]
     assert not output.err
-    assert (("bookmark", "set", "integration", "-r", "baseold", "--allow-backwards"), str(landing.team.root / "jj-integration")) in landing.calls
-    assert (("abandon", "mergestale"), str(landing.team.root / "jj-integration")) in landing.calls
+    assert ("reset_integration", "baseold") in landing.calls
     assert refs(landing)["refs/heads/integration"] == "resetcommit"
     assert not path.exists()
     landing.team.notify.assert_called_once_with("Coord-app", "REQUEST", "fullchange failed: app/a.py:3 boom; web/view.py:8 bad; it comes back to the zone with the same change ID to fix and squash again")
@@ -283,13 +321,12 @@ def test_fail_verdict_resets_and_reports_failures(landing, capsys, monkeypatch):
 
 def test_publish_refused_resets_and_removes_landing(landing, monkeypatch, capsys):
     path = pending(landing)
-    reset_answers(landing, monkeypatch)
     monkeypatch.setattr(jj, "publish", Mock(side_effect=jj.PublishRefused("main", "baseold", "othercommit")))
     assert invoke(landing, "land-verdict", "X", "pass") == 3
     assert capsys.readouterr() == ("", "publish refused: base main is at othercommit, not baseold; nothing moved; integration reset to othercommit; once the orchestrator accepts the moved main (accept-positions), land it again from G6: land-change fullchange\n")
     assert refs(landing)["refs/heads/integration"] == "resetcommit"
     assert not path.exists()
-    assert (("bookmark", "set", "integration", "-r", "othercommit", "--allow-backwards"), str(landing.team.root / "jj-integration")) in landing.calls
+    assert ("reset_integration", "othercommit") in landing.calls
 
 
 def test_published_records_base_log_and_removes_landing(landing, monkeypatch, capsys):
@@ -314,23 +351,22 @@ def test_publish_notifies_affected_zone_and_moves_all_folders(landing, monkeypat
     assert invoke(landing, "land-verdict", "X", "pass") == 0
     assert capsys.readouterr() == ("published fullchange to main at targetcommit\nzone/app: moved\nzone/web: moved\n", "")
     landing.team.notify.assert_called_once_with("Coord-web", "NOTE", "fullchange from zone/app is on main at targetcommit: it changes your code or code you call: web/view.py, app/a.py")
-    moves.assert_called_once_with(landing.team.repo, "main", {"zone/app": landing.team.root / "zwt" / "app", "zone/web": landing.team.root / "zwt" / "web"}, config=landing.team.dir / "jj-config.toml", approved={}, published="zone/app", closed={}, try_lock=ANY)
+    moves.assert_called_once_with(landing.team.repo, "main", {"zone/app": landing.team.root / "zwt" / "app", "zone/web": landing.team.root / "zwt" / "web"}, config=landing.team.dir / "jj-config.toml", approved={}, published="zone/app", try_lock=ANY)
 
 
 @pytest.mark.parametrize("state", ["unchanged", "changed", "conflicted", "kept"])
 def test_moved_squash_outcomes(landing, monkeypatch, capsys, state):
     pending(landing, [])
     squash(landing, "web", "webchange", "webold")
-    landing.answers[("log", "--no-graph", "-r", "webchange", "-T", 'change_id ++ " " ++ commit_id ++ "\\n"')] = "webchange webold\n"
     path = approve(landing, "webold", "webchange")
     moved = landing.team.dir / "approvals" / "webnew.json"
     if state in ("changed", "kept"):
-        landing.answers[("interdiff", "--from", "webold", "--to", "webnew")] = "changed\n"
+        landing.seam.diffs[("webold", "webnew")] = "changed\n"
     if state == "kept":
         record = json.loads(path.read_text())
         record.update({"reviewed": "webreviewed", "fix": "fix\n"})
         path.write_text(json.dumps(record))
-        landing.answers[("interdiff", "--from", "webreviewed", "--to", "webnew")] = "fix\n"
+        landing.seam.diffs[("webreviewed", "webnew")] = "fix\n"
     publish_fake(monkeypatch)
     conflicts = {"badcommit": ("web/b.py",)} if state == "conflicted" else {}
     moves = Mock(return_value={"zone/web": jj.ZoneMove("moved", conflicts, "changed" if state == "kept" else state, "webnew", None)})
@@ -352,10 +388,7 @@ def test_moved_squash_outcomes(landing, monkeypatch, capsys, state):
         assert (record["commit_id"], record["how"], record["previous"], record["reviewed"], record["fix"]) == (
             "webnew", "re-record-fix", "webold", "webreviewed", "fix\n")
         landing.team.notify.assert_not_called()
-        assert [(args, cfg) for args, cfg in landing.configs if args[0] == "interdiff"] == [
-            (("interdiff", "--from", "webold", "--to", "webnew"), str(landing.team.dir / "jj-config.toml")),
-            (("interdiff", "--from", "webreviewed", "--to", "webnew"), str(landing.team.dir / "jj-config.toml")),
-        ]
+        assert landing.seam.interdiffs == [("webold", "webnew"), ("webreviewed", "webnew")]
     else:
         lines[1] = "zone/web: moved, with conflicts"
         landing.team.notify.assert_called_once_with("Coord-web", "REQUEST", "zone/web moved onto main, with conflicts in badcommit: web/b.py")
@@ -365,13 +398,11 @@ def test_moved_squash_outcomes(landing, monkeypatch, capsys, state):
 
 @pytest.mark.parametrize("status,conflicts,output", [
     ("later", {}, "zone/web: not moved: busy; it moves at a later pass"),
-    ("requests", {}, "zone/web: not moved: a request folder sits on its work; it moves once that folder joins"),
     ("conflicted", {"c1": ("web/a.py",)}, "zone/web: not moved: conflicts to resolve"),
-], ids=["later", "requests", "conflicted"])
+], ids=["later", "conflicted"])
 def test_deferred_move_is_retried_for_that_zone_only(landing, monkeypatch, capsys, status, conflicts, output):
     pending(landing, [])
     publish_fake(monkeypatch)
-    monkeypatch.setattr(cl, "fold_hint", Mock(return_value=None))  # a refused zone's tip is conflicted too: no fold
     moves = Mock(side_effect=[{"zone/web": jj.ZoneMove(status, conflicts, None, None, None)}, {"zone/web": jj.ZoneMove("moved", {}, None, None, None)}])
     monkeypatch.setattr(jj, "move_zones", moves)
     monkeypatch.setattr(cl, "prune_queue", Mock())
@@ -397,7 +428,6 @@ def test_validation_finding_routes_to_publishing_zone(landing):
 def test_missing_integration_folder_is_made_full_at_integration(landing, monkeypatch):
     folder = landing.team.root / "jj-integration"
     folder.rmdir()
-    (landing.team.dir / "jj-setup.json").write_text("{}")
     add = Mock()
     monkeypatch.setattr(jj, "add_zone_folder", add)
     cfg = landing.team.dir / "jj-config.toml"
@@ -419,13 +449,13 @@ def test_pending_squash_move_prints_status_only(landing, monkeypatch, capsys):
 def test_failed_move_tells_orchestrator_once_and_stays_listed(landing, monkeypatch, capsys):
     pending(landing, [])
     publish_fake(monkeypatch)
-    monkeypatch.setattr(jj, "move_zones", Mock(return_value={"zone/web": jj.ZoneMove("failed", {}, None, None, "jj rebase exited 1: boom")}))
+    monkeypatch.setattr(jj, "move_zones", Mock(return_value={"zone/web": jj.ZoneMove("failed", {}, None, None, "rebase exited 1: boom")}))
     assert invoke(landing, "land-verdict", "X", "pass") == 0
-    assert capsys.readouterr() == ("published fullchange to main at targetcommit\nzone/web: failed: jj rebase exited 1: boom\n", "")
-    landing.team.notify.assert_called_once_with("orc", "NOTE", "move of zone/web failed: jj rebase exited 1: boom")
+    assert capsys.readouterr() == ("published fullchange to main at targetcommit\nzone/web: failed: rebase exited 1: boom\n", "")
+    landing.team.notify.assert_called_once_with("orc", "NOTE", "move of zone/web failed: rebase exited 1: boom")
     path = landing.team.dir / "v55-moves.json"
     assert path.is_file(), "failed zone must remain listed for retry"
-    assert json.loads(path.read_text()) == {"web": "failed: jj rebase exited 1: boom"}
+    assert json.loads(path.read_text()) == {"web": "failed: rebase exited 1: boom"}
 
 
 @pytest.mark.parametrize("held", [True, False], ids=["zit-lock-held", "zit-lock-free-during-merge"])
@@ -458,7 +488,7 @@ def test_land_change_ignores_zit_lock(landing, monkeypatch, capsys, held):
 def test_land_change_ignores_squash_no_longer_out_and_missing_folder(landing, monkeypatch, capsys):
     approve(landing)
     squash(landing)
-    landing.answers[place_read("fullchange")] = "currentcommit published\n"
+    del landing.seam.squashes["zone/app"]  # published: no longer out
     missing = landing.team.root / "zwt" / "web"
     missing.rmdir()
     land = Mock(return_value=jj.Landing(True, "mergecommit", (), ()))
@@ -471,22 +501,9 @@ def test_land_change_ignores_squash_no_longer_out_and_missing_folder(landing, mo
 
 @pytest.mark.parametrize("command", ["land-change", "approve"])
 def test_empty_revision_reports_library_resolution_error(landing, capsys, command):
-    landing.answers[("log", "--no-graph", "-r", "X", "-T", 'change_id ++ " " ++ commit_id ++ "\\n"')] = ""
+    del landing.seam.revisions["X"]
     assert invoke(landing, command, "X") == 1
-    assert capsys.readouterr() == ("", f"{command} X: cannot resolve X to one change: ''\n")
-
-
-def test_unknown_revision_reports_jj_error(landing, monkeypatch, capsys):
-    fake = jj.subprocess.run
-
-    def unknown(argv, **kwargs):
-        if tuple(argv[3:6]) == ("log", "--no-graph", "-r"):
-            return SimpleNamespace(returncode=1, stdout="", stderr='Error: Revision "X" doesn\'t exist\n')
-        return fake(argv, **kwargs)
-
-    monkeypatch.setattr(jj.subprocess, "run", unknown)
-    assert invoke(landing, "land-change", "X") == 1
-    assert capsys.readouterr() == ("", 'land-change X: jj log --no-graph exited 1: Error: Revision "X" doesn\'t exist\n')
+    assert capsys.readouterr().err.startswith(f"{command} X: ")
 
 
 @pytest.mark.parametrize(
@@ -504,6 +521,7 @@ def test_move_raise_updates_record(landing, monkeypatch, zones, before, concurre
     pending(landing, [])
     publish_fake(monkeypatch)
     monkeypatch.setattr(cl, "v55_zones", lambda team: zones)
+    landing.team.zones["gone"] = ["gone"]
     moves = landing.team.dir / cl.MOVES_FILE
     moves.write_text(json.dumps(before))
     monkeypatch.setattr(cl, "move_zones_onto", Mock(side_effect=jj.JjError("move failed")))
@@ -524,6 +542,7 @@ def test_move_raise_folder_appears_after_snapshot_keeps_failure(landing, monkeyp
     pending(landing, [])
     publish_fake(monkeypatch)
     monkeypatch.setattr(cl, "v55_zones", lambda team: ["app", "gone"])
+    landing.team.zones["gone"] = ["gone"]
     moves = landing.team.dir / cl.MOVES_FILE
     moves.write_text(json.dumps({"gone": "failed: x"}))
     monkeypatch.setattr(cl, "move_zones_onto", Mock(side_effect=jj.JjError("move failed")))
@@ -571,24 +590,6 @@ def test_failed_post_publish_moves_are_recorded_and_retried(landing, monkeypatch
     assert not moves_path.exists()
 
 
-def test_zit_checks_version_before_new_in_zone_folder(landing, monkeypatch, capsys):
-    monkeypatch.setattr(cl, "zit_passes", lambda team, folder, zone: True)
-    cl.git.return_value = SimpleNamespace(stdout="zonecommit\n", stderr="", returncode=0)
-    assert invoke(landing, "zit", "app") == 0
-    assert capsys.readouterr() == ("zit app: PASS\n", "")
-    assert landing.calls == [(("--ignore-working-copy", "file", "list", "-r", "zonecommit"), str(landing.team.repo)),
-                             (("--version",), str(landing.team.root / "zwt" / "app")),
-                             (("--ignore-working-copy", "sparse", "list"), str(landing.team.root / "zwt" / "app")),
-                             (("sparse", "set", "--add", "app"), str(landing.team.root / "zwt" / "app")),
-                             (("--version",), str(landing.team.root / "zwt" / "app")),
-                             (("new", "zone/app"), str(landing.team.root / "zwt" / "app")),
-                             (("--ignore-working-copy", "file", "list", "-r", "zone/app"),
-                              str(landing.team.root / "zwt" / "app")),
-                             (("--ignore-working-copy", "diff", "--name-only", "--from",
-                               "heads(::zone/app & ::main)", "--to", "zone/app"),
-                              str(landing.team.root / "zwt" / "app"))]
-
-
 def test_land_change_rereads_commit_at_g6_read(landing, monkeypatch, capsys):
     # A rework between finding the zone and the read of the squash's commit keeps the change ID and changes its commit.
     squash(landing)
@@ -597,17 +598,17 @@ def test_land_change_rereads_commit_at_g6_read(landing, monkeypatch, capsys):
 
     def rework(team, zone, cfg):
         commit = found(team, zone, cfg)
-        landing.answers[("log", "--no-graph", "-r", "fullchange", "-T", 'change_id ++ " " ++ commit_id ++ "\\n"')] = "fullchange reworkcommit\n"
+        landing.seam.revisions["fullchange"] = ("fullchange", "reworkcommit")
         return commit
 
     monkeypatch.setattr(cl, "zone_squash_commit", rework)
-    landing.answers[("interdiff", "--from", "currentcommit", "--to", "reworkcommit")] = "changed\n"
+    landing.seam.diffs[("currentcommit", "reworkcommit")] = "changed\n"
     land = Mock(return_value=jj.Landing(True, "mergecommit", (), ()))
     monkeypatch.setattr(jj, "land", land)
     assert invoke(landing, "land-change", "X") == 3
     assert capsys.readouterr() == ("", "land-change X: changed since its approval at currentcommit; Kong reviews it again\n")
     land.assert_not_called()
-    assert not any(args and args[0] in ("new", "bookmark") for args, _ in landing.calls)
+    assert not any(name in ("land", "reset_integration") for name, _ in landing.calls)
 
 
 @pytest.mark.parametrize("swap_at", [1, 2], ids=["before-g6-read", "at-g6-commit-read"])
@@ -627,7 +628,6 @@ def test_land_change_refuses_another_squash_at_g6_read(landing, monkeypatch, cap
             commit = found(team, zone, cfg)
         if calls == swap_at:
             squash(landing, change="otherchange", commit="othercommit")
-            landing.answers[("log", "--no-graph", "-r", "otherchange", "-T", 'change_id ++ " " ++ commit_id ++ "\\n"')] = "otherchange othercommit\n"
         if calls == 1:
             return commit
         return found(team, zone, cfg)
@@ -702,6 +702,8 @@ def test_verdict_checks_g7_slow_tests_once_before_action(landing, monkeypatch, v
     path = pending(landing)
     record = json.loads(path.read_text())
     record["g7"] = [{"step": "tests app (app)", "command": "make DIR=app"}]
+    if verdict == "fail":
+        record["g7_failures"] = ["app/a.py:3 bad"]
     path.write_text(json.dumps(record))
     slow = Mock()
     monkeypatch.setattr(cl, "g7_slow_tests", slow, raising=False)

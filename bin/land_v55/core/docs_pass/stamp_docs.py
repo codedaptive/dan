@@ -2,8 +2,7 @@
 
 def stamp_docs(team: Team, h: str, base: str) -> str | None:
     """Submit one durable stamp from proven integration, without waiting for checks, review or landing. This is the
-    v5.4 promotion path; v5.5 stamps in the landing (stamp_in_landing, history "ccwuji") or at G8 (stamp_after_publish,
-    history jj)."""
+    v5.4 promotion path; v5.5 stamps in the landing (stamp_in_landing)."""
     if not (team.cfg.get("docs") or {}).get("enabled"):
         return None
     known = stamp_name(team, h)

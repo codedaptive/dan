@@ -1,13 +1,12 @@
-"""keep-sync: fast-forward a branch_keep branch (never the base) to origin's copy; under jj, through the reference guard.
+"""keep-sync: fast-forward a branch_keep branch (never the base) to origin's copy.
 
 A kept branch is one the team keeps beside the landing flow (the manifest's branch_keep): no landing moves it, and
 the guard does not hold it, so this is the codeteam-land command that brings it to origin's copy. The move is a plain
 fast-forward under the team's lock; anything that is not one is refused and leaves the branch as it was, and a
 branch that is a symbolic ref is refused before the fetch. Install-hook runs just before
-the move. Under jj it regenerates the guard from the manifest: a hook written while this branch was the base still
-guards it and would refuse the move, and regenerating keeps the current base guarded. Under history ccwuji it writes
-no guard and unsets codeteam's config hook, so the move goes ahead without it; if a hook.codeteam-land key is still
-set after the unsets, install-hook stops with SystemExit and the move does not run. Both histories install the union logs.
+the move: it writes no guard and unsets codeteam's config hook, so the move goes ahead without it; if a
+hook.codeteam-land key is still set after the unsets, install-hook stops with SystemExit and the move does not run. It
+also installs the union logs.
 """
 from __future__ import annotations
 

@@ -7,7 +7,12 @@ STOPPED_FILE = "v55-stopped.json"
 LANDING_FILE = "v55-landing.json"
 PUBLISHED_FILE = "v55-published.jsonl"
 MOVES_FILE = "v55-moves.json"
-# One row per docs stamp, at G8 or in the landing under ccwuji (SPEC v5.5 §8 step 4): {time, name, commit (null when
+# The placeless G7 failures still owed to orc (SPEC v5.5 §11), [{"landing": the landing's record, "failures": [...]}]
+# oldest first: off_path_fix_forward moves them here out of a landing's "g7_placeless" (at reset_landing, before a publish
+# removes LANDING_FILE, or before it files any), and removes each once filed, so a filing that raises leaves the rest
+# for its next call, whichever landing that is for.
+OWED_FILE = "v55-placeless-owed.json"
+# One row per docs stamp, at G8 or in the landing (SPEC v5.5 §8 step 4): {time, name, commit (null when
 # nothing was stamped), made_by, covers: [change_id, ...]}.
 STAMPS_FILE = "v55-stamps.jsonl"
 # The prefix of a MOVES_FILE value whose zone was published and has not moved since: "published: <value>". ccwuji moves
@@ -22,7 +27,7 @@ REVIEWED_FILE = "v55-reviewed.jsonl"
 BISECT_FILE = "v55-bisect.jsonl"
 # The landing sets (§17 step 1): {name: {"members": [{"zone", "wo"}, ...] in landing order, "named", "squashed"
 # ({zone: the change ID of its last squash at naming}), "g4"}}, written by the set command and cmd_zit's G4 record,
-# read through zone_set and set_published.
+# read through zone_set.
 SETS_FILE = "v55-sets.json"
 # The squashes held out of a batch on purpose (land-hold CHANGE): {change_id: {"zone", "by", "at", "because"}}. Keyed by
 # change ID, so a hold outlives an approval re-recorded (save_approval deletes the old approval file), a rework and a
@@ -32,12 +37,5 @@ HOLDS_FILE = "v55-holds.json"
 # passed and skipped run of validation (SPEC v5.5 Stage 7 steps 1, 4, 5, creator #7311).
 LOAD_FAILURES_FILE = "load-failures.jsonl"
 INTEGRATION_FOLDER = "jj-integration"
-# The receipt files: validation/jin/ and .jin/ (SPEC v5.5 §11, "A conflict only on receipt files"); root: names each
-# folder at the repo root. A jj fileset, parenthesised so a reader's ~RECEIPTS and files(~RECEIPTS) take the
-# complement of both folders.
-RECEIPTS = '(root:"validation/jin" | root:".jin")'
-# The same fileset share/codeteam_jj_move_refusal.py reads: a path with a segment starting .jjconflict- is jj's
-# conflict, materialised and committed as ordinary files, so a tip holding one is not clean. A tuple of jj filesets.
-CONFLICT_FILES = ('root-glob:"**/.jjconflict-*" | root-glob:"**/.jjconflict-*/**"',)
 # The verb that names what still holds a team from its quiet point (SPEC v5.5 §11 step 2).
 DRAIN_CHECK = "drain-check"

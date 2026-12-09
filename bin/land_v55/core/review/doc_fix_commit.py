@@ -12,7 +12,9 @@ def doc_fix_commit(team: Team, rec: dict, message: str) -> tuple[str, list[str],
         index = Path(scratch) / "index"
         real = Path(tree) / out(tree, "rev-parse", "--git-path", "index")
         if real.exists():
-            shutil.copyfile(real, index)
+            # copy2 keeps the index's mtime: git treats an entry whose file mtime is not older than the index's own
+            # as racily clean and rereads it, so a same-size edit in the index's second is still seen as changed.
+            shutil.copy2(real, index)
         written, facts = doc_fix_facts(team, rec, dict(os.environ, GIT_INDEX_FILE=str(index)))
         reason = "\n".join(r for r in (doc_fix_refusal(facts), doc_fix_crew_refusal(facts)) if r is not None)
         if reason:

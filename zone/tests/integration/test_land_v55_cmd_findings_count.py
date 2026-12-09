@@ -11,7 +11,6 @@ import pytest
 setup = importlib.import_module("land-v55-setup")
 sets_setup = importlib.import_module("land-v55-sets-setup")
 sandbox = sets_setup.sandbox
-repository_seed = sets_setup.repository_seed
 
 pytestmark = pytest.mark.skipif(
     os.environ.get("CODETEAM_TEST_GROUP", "unit") != "integration",

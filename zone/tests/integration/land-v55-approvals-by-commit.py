@@ -12,15 +12,11 @@ landing = existing.landing
 invoke = existing.invoke
 squash = existing.squash
 pending = existing.pending
-reset_answers = existing.reset_answers
 
 
 def test_approve_then_land_by_commit(landing):
     squash(landing)
-    landing.answers[("log", "--no-graph", "-r", "currentcommit", "-T", 'change_id ++ " " ++ commit_id ++ "\\n"')] = "fullchange currentcommit\n"
-    landing.answers[("new", "integration", "currentcommit", "--no-edit", "-m", "land fullchange (zone/app)")] = "Created new commit mergeid merge\n"
-    landing.answers[("log", "--no-graph", "-r", "mergeid", "-T", 'if(conflict, "conflicted", "clean") ++ "\\n"')] = "clean\n"
-    landing.answers[("log", "--no-graph", "-r", "integration", "-T", 'commit_id ++ "\\n"')] = "mergecommit\n"
+    landing.seam.revisions["currentcommit"] = ("fullchange", "currentcommit")
 
     assert invoke(landing, "approve", "currentcommit", "currentcommit") == 0
     approval = landing.team.dir / "approvals" / "currentcommit.json"
@@ -33,14 +29,12 @@ def test_approve_then_land_by_commit(landing):
     assert json.loads((landing.team.dir / "v55-landing.json").read_text())["commit"] == "currentcommit"
 
 
-def test_fail_then_land_all_leaves_squash_out(landing, capsys, monkeypatch):
+def test_fail_then_land_all_leaves_squash_out(landing, capsys):
     squash(landing)
     assert invoke(landing, "approve", "X", "currentcommit") == 0
-    pending(landing)
-    reset_answers(landing, monkeypatch)
-    landing.answers[("log", "--no-graph", "-r", "integration", "-T", 'commit_id ++ "\\n"')] = "baseold\n"
-    landing.answers[("new", "integration", "currentcommit", "--no-edit", "-m", "land fullchange (zone/app)")] = "Created new commit mergeid merge\n"
-    landing.answers[("log", "--no-graph", "-r", "mergeid", "-T", 'if(conflict, "conflicted", "clean") ++ "\\n"')] = "clean\n"
+    path = pending(landing)
+    path.write_text(json.dumps({**json.loads(path.read_text()), "g7_failures": ["app/a.py:1 broke"]}))
+    landing.seam.reset_position = "baseold"
     assert invoke(landing, "land-verdict", "fail", "--failure", "app/a.py:1 broke") == 0
     capsys.readouterr()
 
@@ -53,8 +47,8 @@ def test_fail_then_land_all_leaves_squash_out(landing, capsys, monkeypatch):
 def test_fail_then_withdraw_records_no_approval(landing, monkeypatch):
     squash(landing)
     assert invoke(landing, "approve", "X", "currentcommit") == 0
-    pending(landing)
-    reset_answers(landing, monkeypatch)
+    path = pending(landing)
+    path.write_text(json.dumps({**json.loads(path.read_text()), "g7_failures": ["app/a.py:1 broke"]}))
     assert invoke(landing, "land-verdict", "fail", "--failure", "app/a.py:1 broke") == 0
 
     monkeypatch.setattr(existing.cl, "commit_on_base", lambda *args: False)  # the fixture's git answers 0 to every ancestry ask

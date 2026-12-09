@@ -89,7 +89,6 @@ ORDER = (
     "land_entry",
     "tell_bob",
     "git_last_activity",
-    "folder_last_activity",
     "clean_idle",
     "finish_ended_folders",
     "remove_finished_v54_trees",

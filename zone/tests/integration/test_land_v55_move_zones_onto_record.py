@@ -16,7 +16,6 @@ def setup(tmp_path, monkeypatch):
     (tmp_path / "zwt/a").mkdir(parents=True)
     team = SimpleNamespace(root=tmp_path, dir=tmp_path, repo=tmp_path / "repo", notify=Mock(), c=lambda key, default: default)
     jj = SimpleNamespace(squash_out=Mock(return_value="change"), resolve_revision=Mock(return_value=("change", "commit")),
-                         current_commit=Mock(return_value=("change", "commit")), Divergent=cl.codeteam_jj.Divergent,
                          JjError=cl.codeteam_jj.JjError, move_zones=Mock())
     monkeypatch.setattr(cl, "codeteam_jj", jj)
     monkeypatch.setattr(cl, "approved_commit", Mock(return_value="approved"))
@@ -45,10 +44,10 @@ def flip_after_snapshot(monkeypatch, target, first):
         (["divergent squash: two commits", "divergent squash: two commits"],
          ["move of zone/a failed: divergent squash: two commits"],
          ["zone/a: failed: divergent squash: two commits"], "failed: divergent squash: two commits"),
-        (["divergent squash: two commits", "jj rebase exited 1: boom"],
-         ["move of zone/a failed: divergent squash: two commits", "move of zone/a failed: jj rebase exited 1: boom"],
-         ["zone/a: failed: divergent squash: two commits", "zone/a: failed: jj rebase exited 1: boom"],
-         "failed: jj rebase exited 1: boom"),
+        (["divergent squash: two commits", "rebase exited 1: boom"],
+         ["move of zone/a failed: divergent squash: two commits", "move of zone/a failed: rebase exited 1: boom"],
+         ["zone/a: failed: divergent squash: two commits", "zone/a: failed: rebase exited 1: boom"],
+         "failed: rebase exited 1: boom"),
     ],
     ids=["same-failure", "changed-failure"],
 )
@@ -158,7 +157,7 @@ def test_folder_appears_after_snapshot_keeps_failure_without_note(setup, monkeyp
 
     assert json.loads(path.read_text()) == {"b": "failed: boom"}
     jj.move_zones.assert_called_once_with(team.repo, "main", {}, config=team.dir / "jj.toml", approved={},
-                                          published=None, closed={}, try_lock=ANY)
+                                          published=None, try_lock=ANY)
     team.notify.assert_not_called()
     assert len(seen) == 1
 
@@ -174,7 +173,7 @@ def test_folder_vanishes_after_snapshot_move_result_decides_record(setup, monkey
 
     jj.move_zones.assert_called_once_with(team.repo, "main", {"zone/b": target},
                                           config=team.dir / "jj.toml", approved={"zone/b": "approved"},
-                                          published=None, closed={}, try_lock=ANY)
+                                          published=None, try_lock=ANY)
     assert json.loads(path.read_text()) == {"b": "later"}
     assert len(seen) == 1
 

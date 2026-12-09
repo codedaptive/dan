@@ -18,14 +18,14 @@ CFG = Path("/cfg")
 @pytest.mark.parametrize("change, resolved, expected", [
     pytest.param("ch", ("ch", "C1"), "C1", id="resolved"),
     pytest.param(None, None, None, id="no-squash-out"),
-    pytest.param("ch", "divergent", None, id="divergent"),
+    pytest.param("ch", "several", None, id="several-squashes"),
 ])
 def test_zone_squash_commit(monkeypatch, change, resolved, expected):
     monkeypatch.setattr(cl, "zone_squash", Mock(return_value=change))
 
     def resolve(repo, revision, *, config):
-        if resolved == "divergent":
-            raise cl.codeteam_jj.JjError("cannot resolve ch to one change")
+        if resolved == "several":
+            raise cl.codeteam_jj.JjError("change ch names 2 squashes at refs/wuji/squash/, not one")
         return resolved
 
     monkeypatch.setattr(cl.codeteam_jj, "resolve_revision", Mock(side_effect=resolve))

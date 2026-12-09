@@ -1,5 +1,6 @@
 import importlib
 import json
+import sys
 from types import SimpleNamespace
 
 import pytest
@@ -96,3 +97,7 @@ def test_drain_check(monkeypatch, tmp_path, capsys, case, expected, json_output)
             assert any(line == prefix or line.startswith(prefix + " ") or line.startswith(prefix + ":") for line in lines)
     if case == "clean":
         assert not land.exists()
+
+
+if __name__ == "__main__":
+    sys.exit(pytest.main([__file__, "-q"]))

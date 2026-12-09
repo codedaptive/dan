@@ -13,7 +13,8 @@ def base_run(team: Team, rec: dict, folder: Path, cfg: Path) -> tuple[list[dict]
     gives any other verdict (for example unproven, broken, flaky), or none at all, a failed base check with no
     failures named against an entry naming tests, or an answer that cannot be read, is unanswered. Every entry
     answered: nothing is backed out or run. Otherwise
-    reset_landing backs the landing out to the base (integration and its folder on it, LANDING_FILE removed),
+    reset_landing backs the landing out to the base (rec's "g7_placeless" owed in OWED_FILE, integration and its
+    folder on it, LANDING_FILE removed),
     rerun_g7_steps runs the unanswered entries there, and each fails on the base when it fails in that run (failing_entries)."""
     entries = rec["g7_failures"]
     proven = _proven(team, rec["base"], folder) if host.runs_ccjin(team) else {}

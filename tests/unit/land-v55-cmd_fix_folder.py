@@ -25,8 +25,7 @@ def test_parser_dispatches_fix_folder(monkeypatch):
     assert args.change == CHANGE
 
 
-@pytest.mark.parametrize("history", ["ccwuji", "jj"])
-def test_fix_folder_removal_commands(history, tmp_path, monkeypatch, capsys):
+def test_fix_folder_removal_commands(tmp_path, monkeypatch, capsys):
     team = SimpleNamespace(root=tmp_path / "team", repo=tmp_path / "repo", m={"guard": "Kong"},
                            c=Mock(return_value="GuardOverride"))
     name = "fix-ytqvnlltkqmx"
@@ -38,20 +37,15 @@ def test_fix_folder_removal_commands(history, tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(cl, "zone_folder_paths", Mock(return_value=["app/src"]))
     monkeypatch.setattr(cl.codeteam_jj, "current_commit", Mock(return_value=(CHANGE, "a" * 40)))
     monkeypatch.setattr(cl.codeteam_jj, "fix_folder", Mock(return_value=(CHANGE, "a" * 40, folder, name)))
-    monkeypatch.setattr(cl.codeteam_jj, "history", Mock(return_value=history))
 
     cl.cmd_fix_folder(team, SimpleNamespace(change=CHANGE))
     lines = capsys.readouterr().out.splitlines()
-    if history == "ccwuji":
-        save = next((i for i, line in enumerate(lines) if f'cd {folder} && ccwuji save "<sentence>"' == line), None)
-        remove = next((i for i, line in enumerate(lines)
-                       if f"ccwuji folder remove {folder} --actor codeteam-land" in line), None)
-        assert save is not None
-        assert remove is not None and save < remove
-        assert not any("jj workspace remove" in line for line in lines)
-    else:
-        assert any(f"jj workspace remove {name}" in line for line in lines)
-        assert not any("ccwuji folder remove" in line for line in lines)
+    save = next((i for i, line in enumerate(lines) if f'cd {folder} && ccwuji save "<sentence>"' == line), None)
+    remove = next((i for i, line in enumerate(lines)
+                   if f"ccwuji folder remove {folder} --actor codeteam-land" in line), None)
+    assert save is not None
+    assert remove is not None and save < remove
+    assert not any("jj workspace remove" in line for line in lines)
 
 
 if __name__ == "__main__":

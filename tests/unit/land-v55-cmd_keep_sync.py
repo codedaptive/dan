@@ -133,7 +133,6 @@ def test_fast_forward_installs_hook_then_updates_with_expected_old(unit, capsys)
 
 
 def test_ccwuji_fast_forward_does_not_set_guard(unit, monkeypatch, tmp_path, capsys):
-    monkeypatch.setattr(cl.codeteam_jj, "history", Mock(return_value="ccwuji"))
     monkeypatch.setattr(cl, "cmd_install_hook", REAL_INSTALL)
     monkeypatch.setattr(cl, "out", Mock(return_value=str(tmp_path)))
     monkeypatch.setattr(cl, "install_union_logs", Mock())

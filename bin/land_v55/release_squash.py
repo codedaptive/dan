@@ -8,7 +8,7 @@ def release_squash(team: Team, change: str) -> None:
     """Remove the hold recorded under the change ID change resolves to; exit 2 (`<change> is not held`) when that key
     holds nothing. For an unknown name (unknown_revision) the hold recorded under change itself is removed (an
     abandoned squash's hold can still be released), and with none there change names nothing: `<change> is not
-    queued`, exit 5. Any other jj fault goes to jj_failures: `land-hold <change>: <error>`, exit 1."""
+    queued`, exit 5. Any other library fault goes to jj_failures: `land-hold <change>: <error>`, exit 1."""
     cfg = host.jj_config(team)
     holds = host.squash_holds(team)
     with host.jj_failures(f"land-hold {change}"):

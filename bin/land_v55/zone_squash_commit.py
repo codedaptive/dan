@@ -5,7 +5,7 @@ host: object  # bin/codeteam-land's namespace, set by land_v55.bind before this 
 
 def zone_squash_commit(team: Team, zone: str, cfg: Path) -> str | None:
     """The current commit ID of the zone's squash out (zone_squash's change, resolved), or None when the zone has none
-    or its change does not resolve to one commit (a divergent squash), so one divergent zone never stops the others."""
+    or its change does not resolve, so one such zone never stops the others."""
     change_id = host.zone_squash(team, zone, cfg)
     if change_id is None:
         return None

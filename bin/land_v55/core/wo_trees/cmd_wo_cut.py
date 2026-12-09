@@ -1,7 +1,7 @@
 # cmd_wo_cut: runs in bin/codeteam-land's namespace, loaded by land_v55/core.
 
 def cmd_wo_cut(team, a):
-    """Off [land] v55, a git worktree and branch; on, a jj request folder (§3). Prints the path, its only stdout."""
+    """Off [land] v55, a git worktree and branch; on, a ccwuji request folder (§3). Prints the path, its only stdout."""
     staff_as_orc = getattr(a, "staff_as_orc", False)
     if not team.v55:
         wo_cut_git(team, a.zone, a.wo, staff_as_orc)

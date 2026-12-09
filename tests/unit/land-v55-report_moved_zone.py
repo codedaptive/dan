@@ -25,43 +25,33 @@ def test_report_moved_zone_changed_delegates(monkeypatch, capsys, tmp_path):
     assert capsys.readouterr() == ("", "")
 
 
-@pytest.mark.parametrize("status,conflicts,squash,commit,message,hint", [
+@pytest.mark.parametrize("status,conflicts,squash,commit,message", [
     pytest.param("moved", {"c1": ("a.py", "b.py"), "c2": ("c.py",)}, None, None,
-                 "zone/web moved onto main, with conflicts in c1: a.py, b.py; c2: c.py", None, id="moved-conflicts"),
-    pytest.param("moved", {}, "conflicted", "sq1", "zone/web moved onto main, with conflicts in sq1", None, id="moved-squash"),
+                 "zone/web moved onto main, with conflicts in c1: a.py, b.py; c2: c.py", id="moved-conflicts"),
+    pytest.param("moved", {}, "conflicted", "sq1", "zone/web moved onto main, with conflicts in sq1", id="moved-squash"),
     pytest.param("conflicted", {"c1": ("a.py",)}, None, None,
-                 "zone/web not moved: conflicts to resolve in c1: a.py; it moves onto main at the next pass once none is left", None, id="refused"),
+                 "zone/web not moved: conflicts to resolve in c1: a.py; it moves onto main at the next pass once none is left", id="refused"),
     pytest.param("conflicted", {"c1": ("validation/jin/a.json", ".jin/b")}, None, None,
                  "zone/web not moved: conflicts in receipt files only in c1: validation/jin/a.json, .jin/b; "
                  "these are receipts, not work: the zone takes main's receipts, and Wuji 0.9.3 settles them itself; "
-                 "it moves onto main at the next pass once none is left", None, id="refused-receipts-root"),
-    pytest.param("conflicted", {"c1": ("pkg/validation/jin/x.json",), "c2": ("pkg/.jin/y",)}, None, None,
-                 "zone/web not moved: conflicts in receipt files only in c1: pkg/validation/jin/x.json; c2: pkg/.jin/y; "
-                 "these are receipts, not work: the zone takes main's receipts, and Wuji 0.9.3 settles them itself; "
-                 "it moves onto main at the next pass once none is left; HINT", "HINT", id="refused-receipts-nested-fold"),
+                 "it moves onto main at the next pass once none is left", id="refused-receipts-root"),
     pytest.param("conflicted", {"c1": ("validation/jin/a.json", "a.py")}, None, None,
                  "zone/web not moved: conflicts to resolve in c1: validation/jin/a.json, a.py; "
-                 "it moves onto main at the next pass once none is left", None, id="refused-receipt-and-code"),
-    pytest.param("conflicted", {"c1": ("a.py",), "c2": ("b.py",)}, None, None,
-                 "zone/web not moved: conflicts to resolve in c1: a.py; c2: b.py; it moves onto main at the next pass once none is left; HINT", "HINT", id="refused-fold"),
+                 "it moves onto main at the next pass once none is left", id="refused-receipt-and-code"),
     pytest.param("conflicted", {}, None, "sq1",
-                 "zone/web not moved: conflicts to resolve in sq1; it moves onto main at the next pass once none is left", None, id="refused-squash"),
+                 "zone/web not moved: conflicts to resolve in sq1; it moves onto main at the next pass once none is left", id="refused-squash"),
     pytest.param("conflicted", {}, None, None,
-                 "zone/web not moved: conflicts to resolve, none listed; it moves onto main at the next pass once none is left", None, id="refused-none-listed"),
-    pytest.param("moved", {}, None, None, None, None, id="plain-moved"),
+                 "zone/web not moved: conflicts to resolve, none listed; it moves onto main at the next pass once none is left", id="refused-none-listed"),
+    pytest.param("moved", {}, None, None, None, id="plain-moved"),
 ])
-def test_report_moved_zone_conflicts(status, conflicts, squash, commit, message, hint, monkeypatch, tmp_path):
+def test_report_moved_zone_conflicts(status, conflicts, squash, commit, message, tmp_path):
     team = SimpleNamespace(dir=tmp_path, repo=Path("repo"), notify=Mock(), c=lambda key, default: default)
-    fold_hint = Mock(return_value=hint)
-    monkeypatch.setattr(cl, "fold_hint", fold_hint, raising=False)
     move = SimpleNamespace(status=status, conflicts=conflicts, squash=squash, squash_commit=commit)
     cl.report_moved_zone(team, "zone/web", move, "main", None, None, Path("cfg"))
     if message is None:
         team.notify.assert_not_called()
     else:
         team.notify.assert_called_once_with("Coord-web", "REQUEST", message)
-    if hint:
-        fold_hint.assert_called_once_with(team.repo, "zone/web", "c1", Path("cfg"))
 
 
 @pytest.mark.parametrize("passes, expected", [
@@ -79,9 +69,8 @@ def test_report_moved_zone_conflicts(status, conflicts, squash, commit, message,
     pytest.param([("moved", {"c1": ("a.py",)}), ("moved", {"c1": ("a.py",)})],
                  [True, True], id="moved-conflicts-always-sent"),
 ])
-def test_report_moved_zone_requests_per_conflict_set(tmp_path, monkeypatch, passes, expected):
+def test_report_moved_zone_requests_per_conflict_set(tmp_path, passes, expected):
     team = SimpleNamespace(dir=tmp_path, repo=Path("repo"), notify=Mock(), c=lambda key, default: default)
-    monkeypatch.setattr(cl, "fold_hint", Mock(return_value=None))
     sent = []
     for status, conflicts in passes:
         team.notify.reset_mock()

@@ -2,11 +2,9 @@
 import importlib.util
 import json
 import os
-import re
 import subprocess
 import sys
 from pathlib import Path
-from types import SimpleNamespace
 
 import pytest
 
@@ -14,13 +12,11 @@ spec = importlib.util.spec_from_file_location("finding_support", Path(__file__).
 support = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(support)
 team_factory = support.team_factory
-route_team = support.route_team
 _args = support._args
 _published = support._published
 _backlog_team = support._backlog_team
 sets_setup = importlib.import_module("land-v55-sets-setup")
 sandbox = sets_setup.sandbox
-repository_seed = sets_setup.repository_seed
 
 pytestmark = pytest.mark.skipif(
     os.environ.get("CODETEAM_TEST_GROUP") != "integration", reason="zone integration group only"
@@ -133,32 +129,6 @@ def test_comment_finding_joins_docs_order(team_factory, monkeypatch, capsys, bac
             assert "land <wo> --fixes <id> for each id in that record" in text
         if len(fixes) > 1:
             assert fixes[-1] in stderr[-1] and str(record) in stderr[-1]
-
-
-@pytest.mark.skipif(not Path("/opt/homebrew/bin/jj").is_file(), reason="jj is not installed")
-def test_v55_docs_request_route_joins_real_folder(route_team):
-    cl, team = route_team
-    cl.cmd_finding(team, _args("changeone", kind="comment"))
-    recipient, kind, text = team.notify.call_args.args
-    assert (recipient, kind) == ("Kong", "REQUEST")
-    cut = re.search(r"\bwo-cut\s+(\S+)\s+(<wo>)", text)
-    join = re.search(r"\bjoin\s+(<wo>)", text)
-    assert cut is not None, text
-    assert join is not None, text
-    assert cut.group(1) == "app"
-    assert "squash app --fixes changeone#1" in text
-    wo = "app-comment-fixes"
-    cl.cmd_wo_cut(team, SimpleNamespace(zone=cut.group(1), wo=cut.group(2).replace("<wo>", wo)))
-    folder = Path(team.wo(wo)["tree"])
-    (folder / "app" / "x.py").write_text("# fixed comment\n")
-    subprocess.run(["/opt/homebrew/bin/jj", "commit", "-m", "fix comment"], cwd=folder,
-                   env=dict(os.environ, JJ_CONFIG=str(cl.jj_config(team))), check=True, capture_output=True, text=True)
-    cl.cmd_join(team, SimpleNamespace(wo=join.group(1).replace("<wo>", wo)))
-    assert not folder.exists()
-    assert not team.wo_file(wo).exists()
-    retired = json.loads((team.dir / "wo" / f"{wo}.retired.json").read_text())
-    assert retired["joined"]
-    assert retired["removed_by"] == "join"
 
 
 @pytest.mark.parametrize("receipt,ccjin,what,refused", [

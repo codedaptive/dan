@@ -1,4 +1,4 @@
-"""A real v5.5 publish moves the live checkout before restarting its loops."""
+"""Finishing a publish Wuji has made moves the live checkout before restarting its loops."""
 import importlib
 import os
 from pathlib import Path
@@ -17,7 +17,7 @@ pytestmark = pytest.mark.skipif(os.environ.get("CODETEAM_TEST_GROUP", "unit") !=
 @pytest.mark.parametrize("case", ["docs-only", "v2", "session", "v2-rename-out", "dirty", "dirty-v2"])
 def test_publish_moves_live_checkout_and_restarts_only_when_loop_code_changed(tmp_path, monkeypatch, case):
     cl = setup.land_module(monkeypatch, tmp_path, "cl_publish_moves_live_checkout")
-    with setup.v55_team(tmp_path, cl, land_extra='orchestrator = "Skippy"\n') as team:
+    with setup.v55_team(tmp_path, cl, land_extra='orchestrator = "Skippy"\nhistory = "ccwuji"\n') as team:
         repo = team.repo
         monkeypatch.setenv("CODETEAM_MANIFEST", str(team.manifest))
         monkeypatch.setattr(cl, "HERE", tmp_path / "other-checkout" / "bin")
@@ -31,14 +31,7 @@ def test_publish_moves_live_checkout_and_restarts_only_when_loop_code_changed(tm
         setup.git_out(repo, "add", ".")
         setup.git_out(repo, "commit", "-qm", "old checkout")
         old = setup.git_out(repo, "rev-parse", "HEAD")
-        config = tmp_path / "jj.toml"
-        config.write_text('[user]\nname = "Test"\nemail = "test@example.invalid"\n')
-        monkeypatch.setenv("JJ_CONFIG", str(config))
-
-        def jj(*args):
-            return subprocess.run(["jj", *args], cwd=repo, check=True, capture_output=True, text=True).stdout.strip()
-
-        jj("git", "init", "--colocate")
+        setup.git_out(repo, "checkout", "-q", "--detach", old)
         changed = "docs/notes.md" if case == "docs-only" else "app/published.txt"
         (repo / changed).parent.mkdir(parents=True, exist_ok=True)
         (repo / changed).write_text("published\n")
@@ -53,10 +46,11 @@ def test_publish_moves_live_checkout_and_restarts_only_when_loop_code_changed(tm
         if case == "v2-rename-out":
             (repo / "share").mkdir(exist_ok=True)
             (repo / "v2/codeteam2/loop.py").rename(repo / "share/loop.py")
-        jj("commit", "-m", "landed change")
-        new = jj("log", "--no-graph", "-r", "@-", "-T", "commit_id")
-        jj("bookmark", "set", "integration", "-r", new)
-        jj("new", old)
+        setup.git_out(repo, "add", "-A")
+        setup.git_out(repo, "commit", "-qm", "landed change")
+        new = setup.git_out(repo, "rev-parse", "HEAD")
+        setup.git_out(repo, "branch", "-f", "integration", new)
+        setup.git_out(repo, "checkout", "-q", "--detach", old)
         cfg = cl.jj_config(team)
         cl.record_positions(team, {"refs/heads/main": old, "refs/heads/integration": new}, "fixture")
         (team.dir / cl.LANDING_FILE).write_text("{}")
@@ -72,7 +66,7 @@ def test_publish_moves_live_checkout_and_restarts_only_when_loop_code_changed(tm
             if Path(args[0]).name == "ps":
                 return subprocess.CompletedProcess(args, 0, f"123 python3 {program} run {team.manifest}\n", "")
             if "ensure-loop" in args:
-                starts.append((list(args), jj("log", "--no-graph", "-r", "@-", "-T", "commit_id")))
+                starts.append((list(args), setup.git_out(repo, "rev-parse", "HEAD")))
                 return subprocess.CompletedProcess(args, 0, "", "")
             return real_run(args, **kwargs)
 
@@ -80,10 +74,11 @@ def test_publish_moves_live_checkout_and_restarts_only_when_loop_code_changed(tm
         if case in ("dirty", "dirty-v2"):
             (repo / "app/a.txt").write_text("uncommitted edit\n")
 
-        cl.publish_landing(team, "landed-change", rec, repo, cfg)
+        setup.git_out(repo, "branch", "-f", "main", new)
 
-        assert jj("log", "--no-graph", "-r", "main", "-T", "commit_id") == new
-        assert jj("log", "--no-graph", "-r", "@-", "-T", "commit_id") == (old if case in ("dirty", "dirty-v2") else new)
+        cl.publish_landing(team, "landed-change", rec, repo, cfg, published=new)
+
+        assert setup.git_out(repo, "rev-parse", "HEAD") == (old if case in ("dirty", "dirty-v2") else new)
         if case in ("dirty", "dirty-v2"):
             assert (repo / "app/a.txt").read_text() == "uncommitted edit\n"
             assert starts == []
