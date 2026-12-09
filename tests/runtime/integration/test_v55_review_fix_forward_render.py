@@ -33,6 +33,7 @@ KONG_SEND_BACK = (f"{LAND} send-back <change> <commit> --finding", f"{LAND} sent
 KONG_FIX_FORWARD = (
     "--kind boundary", "--severity 1", "FIX-FORWARD:", f"{LAND} squash <zone> --fixes",
     f"{LAND} approve <change> <commit>", "codeteam say <zone> Kong NOTE", "evidence-missing", "--kind test",
+    "test not shown",
     'finding <change> --zone <zone> --where <file> --severity <1-3> --kind convention --what "small-files rule <n>: <what>"',
 )
 

@@ -11,7 +11,7 @@ def test_zone_role_history(v55_history_role, history):
                   "ccwuji log", "git diff", "git log", "Wuji-Change-Id"):
         assert token in text
     for token in ("jj commit", "jj status", "jj diff", "jj log", "jj resolve", "jj absorb", "jj wrapper",
-                  "ccwuji undo", "gap 6", " fold cli", "--wo <wo>", "<start>..@", "jj squash --from"):
+                  "ccwuji undo", "gap 6", " fold cli", "--wo <wo>", "<start>..@", "jj squash --from", "`jj`"):
         assert token not in text
     assert "{{" not in text
 

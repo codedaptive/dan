@@ -8,7 +8,7 @@ _WORDS = {
     "request_folder_kind": "a sparse ccwuji folder",
     "lead_verbs": "`ccwuji status`, `ccwuji log`, `git diff`, `git log`, `ccwuji save \"<sentence>\"` on its own units",
     "verb_resolve": "`ccwuji resolve`",
-    "lead_never": ("Never `ccwuji join`, `ccwuji need`, `ccwuji snapshot`, `ccwuji folder`, a landing verb or `jj`: "
+    "lead_never": ("Never `ccwuji join`, `ccwuji need`, `ccwuji snapshot`, `ccwuji folder` or a landing verb: "
                    "the commands above do those steps."),
     "vcs_rule": (
         "- In a folder of your own you run `ccwuji save \"<sentence>\"`, `ccwuji absorb` and "

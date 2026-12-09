@@ -79,11 +79,12 @@ def test_plan_check_history(plan_check_sandbox, history, scenario, committed_pla
             assert not findings.exists()
 
 
-@pytest.mark.parametrize("changed, expected_exit, outside", [
-    pytest.param("cli/x.txt", 0, False, id="inside"),
-    pytest.param("other/x.txt", 1, True, id="outside"),
+@pytest.mark.parametrize("changed, renamed_from, expected_exit, outside", [
+    pytest.param("cli/x.txt", None, 0, False, id="inside"),
+    pytest.param("other/x.txt", None, 1, True, id="outside"),
+    pytest.param("cli/renamed.txt", "other/x.txt", 1, True, id="rename-inside"),
 ])
-def test_plan_check_walls(plan_check_sandbox, changed, expected_exit, outside):
+def test_plan_check_walls(plan_check_sandbox, changed, renamed_from, expected_exit, outside):
     tree, run = plan_check_sandbox.tree, plan_check_sandbox.run
     run("git", "init", "-b", "zone/cli")
     (tree / ".gitignore").write_text(".test-record-preflight-plan.jsonl\n")
@@ -94,9 +95,14 @@ def test_plan_check_walls(plan_check_sandbox, changed, expected_exit, outside):
     run("git", "commit", "-m", "base")
     base = run("git", "rev-parse", "HEAD")
     run("git", "switch", "-c", "request")
-    (tree / changed).write_text("changed\n")
+    if renamed_from:
+        run("git", "config", "diff.renames", "true")
+        run("git", "mv", renamed_from, changed)
+        run("git", "commit", "-m", "rename into lane")
+    else:
+        (tree / changed).write_text("changed\n")
     result, team = plan_check_sandbox.plan_check(
-        [changed], {"zone": "cli", "base": base},
+        [changed, *([renamed_from] if renamed_from else [])], {"zone": "cli", "base": base},
         'history = "ccwuji"\n[[lanes]]\nname = "cli"\npath = "cli"\n')
     assert result.returncode == expected_exit, (result.stdout, result.stderr)
     if outside:
@@ -104,6 +110,9 @@ def test_plan_check_walls(plan_check_sandbox, changed, expected_exit, outside):
         items = json.loads((team / "land/findings/job.json").read_text())
         assert [(item["kind"], item["where"], item["by"], item["state"]) for item in items] == [
             ("outside-walls", "other/x.txt", "plan-check", "refused")]
+        if renamed_from:
+            assert not any(line.startswith(f"outside-walls {changed}:") for line in result.stdout.splitlines())
+            assert not any(item["kind"] == "outside-walls" and item["where"] == changed for item in items)
     else:
         assert "every changed file is in the plan" in result.stdout
         assert not (team / "land/findings/job.json").exists()

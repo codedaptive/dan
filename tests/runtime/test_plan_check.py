@@ -97,7 +97,8 @@ def test_git_failure_reports_first_stderr_line_without_filing(env):
     assert env.module.plan_check(env.t, "job") == 2
     assert env.err.getvalue() == "plan-check: git diff exited 7: oops\n"
     env.host.cut_base.assert_called_once_with(env.tree, "cli", BASE, env.module._git)
-    env.host.git.assert_called_once_with(env.tree, "diff", "--name-only", "-z", PICK, check=False)
+    env.host.git.assert_called_once_with(env.tree, "diff", "--name-only", "-z", "--no-renames", "--no-relative",
+                                                  "--no-ext-diff", PICK, check=False)
     env.host.plan_findings.assert_not_called()
     env.host.land_module.assert_not_called()
 
