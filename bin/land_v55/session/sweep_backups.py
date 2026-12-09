@@ -4,8 +4,9 @@ host: object  # bin/codeteam's namespace, set by bind in this folder's __init__.
 
 
 def sweep_backups(t, repo) -> dict:
-    """{branch: sha} of origin's refs/backup/<branch> copies (S-23), for sweep_landed_branches under [land] v55; {} with
-    no git call without v55. A failed read warns and returns {}, so the sweep deletes no backup it could not see."""
+    """{branch: sha} of origin's refs/backup/<branch> copies (S-23; a refs/backup/branches/<b> copy has the key
+    branches/<b>), for sweep_landed_branches under [land] v55; {} with no git call without v55. A failed read warns and
+    returns {}, so the sweep deletes no backup it could not see."""
     if not host.land_v55(t):
         return {}
     r = host.subprocess.run(["git", "-C", repo, "ls-remote", "origin", "refs/backup/*"], capture_output=True, text=True)
