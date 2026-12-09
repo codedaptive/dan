@@ -37,9 +37,9 @@ def tool_environment(tmp_path_factory):
     for team, tags in {
         "tessera": ("keep/v54/x", "keep/v54/y"),
         "tao": ("v0.2.0", "v0.3.0", "v0.10.0"),
-        "mortar": ("v0.1.0", "v0.2.0"),
+        "wuji": ("v0.1.0", "v0.2.0"),
         "jin": ("v0.1.0",),
-        "decoy-mortar": ("v9.9.9",),
+        "decoy-wuji": ("v9.9.9",),
     }.items():
         repo = root / team
         repo.mkdir()
@@ -51,10 +51,17 @@ def tool_environment(tmp_path_factory):
         )
         for tag in tags:
             subprocess.run([git, "-C", str(repo), "tag", tag], check=True)
-        if team != "decoy-mortar":
-            (teams / f"{team}.toml").write_text(f"repo = {json.dumps(str(repo))}\n")
-            decoy_repo = root / "decoy-mortar" if team == "mortar" else repo
-            (decoys / f"{team}.toml").write_text(f"repo = {json.dumps(str(decoy_repo))}\n")
+        if team != "decoy-wuji":
+            tool = {"tessera": "ts", "tao": "cctao", "wuji": "ccwuji", "jin": "ccjin"}[team]
+            (teams / f"{team}.toml").write_text(f"repo = {json.dumps(str(repo))}\ntools = [\"{tool}\"]\n")
+            decoy_repo = root / "decoy-wuji" if team == "wuji" else repo
+            (decoys / f"{team}.toml").write_text(f"repo = {json.dumps(str(decoy_repo))}\ntools = [\"{tool}\"]\n")
+
+    (teams / "broken.toml").write_text("this is not valid TOML\n")
+    (teams / "badtools.toml").write_text(f'repo = {json.dumps(str(root / "jin"))}\ntools = "ts"\n')
+    (teams / "vcslib.toml").write_text(f'repo = {json.dumps(str(root / "jin"))}\n')
+    for team in ("dup-a", "dup-b"):
+        (teams / f"{team}.toml").write_text(f'repo = {json.dumps(str(root / "jin"))}\ntools = ["ccdup"]\n')
 
     for name in ("no-version", "not-installed", "version-read"):
         tools = root / name
@@ -104,7 +111,7 @@ def tool_module(tool_environment, request, monkeypatch, tmp_path):
         monkeypatch.chdir(tmp_path)
         monkeypatch.delenv("HOME")
         monkeypatch.setattr(pwd, "getpwuid", Mock(side_effect=KeyError))
-    return module, root / "decoy-mortar", home / ".local" / "bin", tmp_path / "marker"
+    return module, root / "decoy-wuji", home / ".local" / "bin", tmp_path / "marker"
 
 
 @pytest.fixture
