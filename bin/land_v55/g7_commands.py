@@ -15,8 +15,9 @@ _IN_ENV = "( export GROUP=integration CODETEAM_TEST_GROUP=integration; {}\n)"
 # place goes to land-verdict fail wherever it falls, with its message line as printed: a failure naming a missing item
 # goes back to each squash whose diff removes a line holding the name (removed_name_members); otherwise the verdict
 # sends back the squash of the zone that owns the failing code or, when that zone has no squash in the landing, each
-# squash whose changed lines lie on its path, and when none does, files a fix-forward for the owning zone, and that
-# failure does not fail the landing (SPEC v5.5 §8 step 3, Orc #15799). Only an error's place is given, not a warning's.
+# squash whose changed lines lie on its path, and when none does, the base run decides (off_path_failure): a failure
+# that fails on the base too does not fail the landing, and a fix-forward for the owning zone is filed just before it
+# publishes (SPEC v5.5 §8 step 3, Orc #15799). Only an error's place is given, not a warning's.
 # A G7 failure that ran and names no place (a check's or a test step's) lies on no squash: it too goes to land-verdict
 # fail, which files it to orc as a finding on the landing's first change (finding refuses an unpublished change, so the
 # verdict files it, even when every squash goes back); it holds nothing, so with no placed failure and no removed item
