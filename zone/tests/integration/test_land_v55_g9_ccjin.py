@@ -1,9 +1,13 @@
 """G9's local validation receipts and a real-ccjin push-up."""
 import importlib
+import importlib.machinery
+import importlib.util
 import json
 import os
 import shutil
+import subprocess
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
 import pytest
@@ -13,6 +17,11 @@ ccjin_setup = importlib.import_module("land-v55-g4-ccjin-setup")
 sandbox = setup.sandbox
 repository_seed = setup.repository_seed
 pytestmark = setup.pytestmark
+
+loader = importlib.machinery.SourceFileLoader('cl_g9_ccjin_validate', str(Path(__file__).resolve().parents[3] / 'bin/codeteam-land'))
+cl_validate = importlib.util.module_from_spec(importlib.util.spec_from_loader(loader.name, loader))
+with patch.object(subprocess, 'run', return_value=SimpleNamespace(stdout='', returncode=0)):
+    loader.exec_module(cl_validate)
 
 
 @pytest.mark.parametrize("case,integration_exit,validation_exit", [
@@ -293,3 +302,84 @@ def test_real_ccjin_pushup_and_validation(sandbox):
     result = json.loads((box.land_dir / "validation-results.jsonl").read_text().splitlines()[-1])
     assert result["commit"] == published
     assert result.get("ccjin", {}).get("validation") == 0
+
+
+@pytest.mark.parametrize('scenario,expected', [('unproven', 'unproven'), ('retry-pass', 'pass')])
+def test_validate_one_unproven(tmp_path, monkeypatch, scenario, expected):
+    team, tier, commit, binary, log = ccjin_fixture(tmp_path, monkeypatch, scenario)
+    with patch.object(cl_validate, 'check_at', return_value={'result': 'pass', 'time': 'now'}), \
+         patch.object(cl_validate, 'find_tool', return_value=(str(binary), [])), \
+         patch.object(cl_validate, 'validation_test_rows', return_value=[]), \
+         patch.object(cl_validate, 'bisect_blame', return_value=None), \
+         patch.object(cl_validate, 'apply_validation_findings') as findings, \
+         patch.object(cl_validate, 'open_validation_finding') as opened:
+        row = cl_validate.validate_one(team, tier, commit)
+        assert row['result'] == expected
+        if scenario == 'unproven':
+            assert 'integration-x' in row['detail'] and 'validation-y' in row['detail']
+            findings.assert_not_called()
+            opened.assert_not_called()
+            assert [(c.args[0], c.args[1]) for c in team.notify.call_args_list] == [('creator', 'NOTE')]
+            assert commit[:10] in team.notify.call_args.args[2]
+            assert 'integration-x' in team.notify.call_args.args[2]
+            second = cl_validate.validate_one(team, tier, commit)
+            assert second['result'] == 'unproven'
+            assert team.notify.call_count == 1
+        rows = [json.loads(line) for line in (tmp_path / 'validation-results.jsonl').read_text().splitlines()]
+        assert rows == ([row, second] if scenario == 'unproven' else [row])
+    calls = [json.loads(line) for line in log.read_text().splitlines()]
+    runs = [call for call in calls if call['args'][0] == 'run']
+    assert [call['args'][2] for call in runs] == ['integration', 'validation'] * (4 if scenario == 'unproven' else 2)
+
+
+def ccjin_fixture(tmp_path, monkeypatch, scenario):
+    clone = tmp_path / 'clone'
+    clone.mkdir()
+    subprocess.run(['git', 'init', '-q', str(clone)], check=True)
+    subprocess.run(['git', '-C', str(clone), '-c', 'user.name=Test', '-c', 'user.email=test@example.invalid',
+                    'commit', '--allow-empty', '-qm', 'test'], check=True)
+    commit = subprocess.run(['git', '-C', str(clone), 'rev-parse', 'HEAD'], capture_output=True, text=True, check=True).stdout.strip()
+    home = tmp_path / 'home'
+    (home / 'land-check-logs').mkdir(parents=True)
+    monkeypatch.setenv('HOME', str(home))
+    log = tmp_path / 'calls.jsonl'
+    binary = tmp_path / 'ccjin'
+    binary.write_text(f'''#!/usr/bin/env python3
+import json, os, pathlib, sys
+args = sys.argv[1:]
+level = args[2]
+log = pathlib.Path({str(log)!r})
+previous = [json.loads(line) for line in log.read_text().splitlines()] if log.exists() else []
+with log.open('a') as f:
+    f.write(json.dumps({{'args': args, 'cwd': os.getcwd(), 'group': os.environ.get('CODETEAM_TEST_GROUP')}}) + "\\n")
+scenario = {scenario!r}
+if args[0] == 'status':
+    count = sum(c['args'] == ['run', '--level', level] for c in previous)
+    verdict = 'proven' if scenario == 'proven' and count or scenario == 'retry-pass' and count >= 2 else 'unproven'
+    checks = [] if scenario == 'no-checks' else [{{'id': level + ('-x' if level == 'integration' else '-y'), 'verdict': verdict}}]
+    print(json.dumps({{'checks': checks, 'problems': []}}))
+    sys.exit(0)
+sys.exit(1 if scenario == 'fail' and level == 'integration' else 0)
+''')
+    binary.chmod(0o755)
+    team = SimpleNamespace(dir=tmp_path, root=tmp_path, manifest=tmp_path / 'team.toml',
+                           m={'env': {'TMPDIR': str(tmp_path)}}, cfg={}, lab=True, notify=Mock(),
+                           c=lambda key, default=None: ['jin.toml'] if key == 'root_files' else default)
+    return team, {'local': True, 'path': str(clone)}, commit, binary, log
+
+
+@pytest.mark.parametrize('scenario,expected', [
+    ('proven', 'pass'), ('unproven', 'unproven'), ('no-checks', 'pass'), ('fail', 'fail'),
+])
+def test_ccjin_validate(tmp_path, monkeypatch, scenario, expected):
+    team, tier, commit, binary, log = ccjin_fixture(tmp_path, monkeypatch, scenario)
+    with patch.object(cl_validate, 'check_at', return_value={'result': 'pass', 'time': 'now'}), \
+         patch.object(cl_validate, 'find_tool', return_value=(str(binary), [])):
+        result = cl_validate.ccjin_validate(team, tier, commit)
+    assert result['result'] == expected
+    calls = [json.loads(line) for line in log.read_text().splitlines()]
+    assert all(call['cwd'] == tier['path'] and call['group'] == call['args'][2] for call in calls)
+    if scenario == 'unproven':
+        assert 'integration-x' in result['detail'] and 'validation-y' in result['detail']
+    if scenario == 'no-checks':
+        assert not [call for call in calls if call['args'][0] == 'run']
