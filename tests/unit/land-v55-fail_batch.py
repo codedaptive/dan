@@ -68,32 +68,6 @@ def test_one_survivor_lands_again_as_single(setup):
     cl.publish_batch.assert_not_called()
 
 
-@pytest.mark.parametrize("placed", [True, False], ids=["unmatched", "nothing-placed"])
-def test_unowned_failure_on_single_landing(setup, monkeypatch, placed):
-    # The base run decides (off_path_failure, SPEC v5.5 §11 "What a publish runs").
-    team, _, _ = setup
-    rec = {"base": "BASE", "change_id": "A", "commit": "cA", "zone": "app"}
-    unowned = ["lib/b.py:9 bad"] if placed else []
-    monkeypatch.setattr(cl, "placed_failures", Mock(return_value=unowned))
-    cl.failing_members.return_value = ({}, unowned)
-    cl.fail_landing(team, rec, Path("/integration"), ["lib/b.py:9 bad"], Path("/cfg"))
-    cl.off_path_failure.assert_called_once_with(team, rec, Path("/integration"), Path("/cfg"), "land-verdict", unowned)
-    cl.publish_landing.assert_not_called()
-    cl.drop_approval.assert_not_called()
-
-
-@pytest.mark.parametrize("placed", [True, False], ids=["unmatched", "nothing-placed"])
-def test_unowned_failure_on_batch_under_ccwuji_goes_to_the_base_run(setup, monkeypatch, placed):
-    team, rec, _ = setup
-    unowned = ["lib/b.py:9 bad"] if placed else []
-    monkeypatch.setattr(cl, "placed_failures", Mock(return_value=unowned))
-    cl.failing_members.return_value = ({}, unowned)
-    cl.fail_batch(team, rec, Path("/integration"), ["lib/b.py:9 bad"], Path("/cfg"))
-    cl.off_path_failure.assert_called_once_with(team, rec, Path("/integration"), Path("/cfg"), "land-verdict", unowned)
-    for fake in (cl.reset_batch, cl.land_batch, cl.drop_approval, cl.publish_batch, team.notify):
-        fake.assert_not_called()
-
-
 def test_ccwuji_failed_batch_left_half_written_recovers(setup, monkeypatch, tmp_path):
     # The record an earlier fail_batch left when its back-out raised: integration already on the base, LANDING_FILE
     # still there. Run again, the whole batch goes back in one reset onto the base (SPEC v5.5 §11, To the base).

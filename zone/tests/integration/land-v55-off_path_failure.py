@@ -2,6 +2,7 @@
 base_run and off_path_failure, with land's collaborators faked through the loaded script."""
 import importlib
 import json
+import os
 import sys
 from pathlib import Path
 from types import SimpleNamespace
@@ -10,6 +11,7 @@ from unittest.mock import Mock, call
 import pytest
 
 cl = importlib.import_module("land-v55-setup").load_entry("cl_off_path_failure")
+pytestmark = pytest.mark.skipif(os.environ.get("CODETEAM_TEST_GROUP") != "integration", reason="integration only")
 # The functions under test, taken before the team fixture fakes them as off_path_failure's collaborators; each reads
 # its collaborators from cl at call time, so the fakes reach them.
 rerun_g7_steps, base_run, off_path_failure = cl.rerun_g7_steps, cl.base_run, cl.off_path_failure
