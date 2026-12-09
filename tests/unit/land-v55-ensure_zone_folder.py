@@ -27,6 +27,9 @@ class FakePath:
     def is_dir(self):
         return self.present
 
+    def is_file(self):
+        return False
+
 
 @pytest.fixture
 def setup(monkeypatch):
