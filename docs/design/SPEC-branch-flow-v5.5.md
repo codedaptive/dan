@@ -524,15 +524,18 @@ replaced mr, with no second name: every call is `ccwuji <verb>`, and `mr` and `[
     SPEC-land 03). So a member that is not in a set needs no back-out.
 - **A conflict only on receipt files** (creator #27493 (3), REQUIRED; jin #27435, tessera #27425). ccjin renames a
   receipt on every run, so two lines of work that ran the same check from one receipt always conflict on it. When a
-  join, a squash or a zone's move after a publish conflicts only on files under `validation/jin/` or `.jin/`, the
-  landing script settles it and the step goes on: each such file takes the version on the branch being moved onto,
+  join, a squash, a rework or a fold conflicts only on files under `validation/jin/` or `.jin/`, the landing script
+  settles it and the step goes on: each such file takes the version on the branch being moved onto,
   or is removed where that branch has none. A conflict in any other file stops the step as before. A receipt is a
   record of a run, not work. A join settled this way counts as moved, so the request's tests run again (§5 step 2).
-  Where ccwuji pauses the step, the script settles through `ccwuji resolve`. Where it leaves nothing paused (the
-  move after a publish leaves a conflicted zone where it was), the script commits on the zone, under its ZIT lock,
-  the receipt files as the branch being moved onto holds them, and runs the step again; the step's records are
-  written from that run's answer. That commit holds receipt files only. A step this does not settle stays as it is
-  today, the zone left where it was and named, and waits for Wuji 0.9.3 (Coord-shared #27527).
+  Where ccwuji pauses the step, the script settles through `ccwuji resolve`. A squash, a rework or a fold that
+  ccwuji refuses with nothing paused, on a zone still on the old base, is settled by taking origin's version of the
+  receipt files into the zone (a commit of receipt files only, under the zone's ZIT lock) and squashing again; the
+  step's records are written from that run's answer (Coord-shared #27527, pinned on ccwuji 0.9.1). The move after a
+  publish is not settled before Wuji 0.9.3: it replays the zone commit by commit, so a receipts commit at the zone's
+  tip does not reach the commits that conflict. That zone stays where it was, as any conflicted move does, and its
+  coordinator is told that the conflicts are receipts only and that Wuji 0.9.3 settles them. Its squash still goes
+  on, by the settle above (Coord-land #27635).
   This holds until Wuji stops treating receipts as renames (Wuji 0.9.3).
 - **The switch from mr** (PLAN-finish-wuji step 5) moves no team's history.
 
