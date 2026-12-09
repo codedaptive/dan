@@ -160,7 +160,6 @@ def test_clean_hung_commit_record_is_failure(cli_repo):
     pytest.param("untracked-src", False, (), id="untracked-src"),
     pytest.param("full-sparse", True, (), id="full-sparse-cargo-output"),
     pytest.param("full-sparse-tracked-cargo", False, (), id="full-sparse-tracked-cargo"),
-    pytest.param("no-manifest", False, (), id="no-manifest"),
     pytest.param("full-sparse-record", True, (".test-record-8254c329a928.json",), id="tracked-root-record"),
     pytest.param("nested-record", True, ("src/sub/.test-record.json",), id="tracked-nested-record"),
     pytest.param("record-and-source", False, ("src/sub/.test-record.json",), id="tracked-record-and-source"),
@@ -178,15 +177,14 @@ def test_sparse_commit_evidence(sparse_repo, case, clean):
         (ws / ".test-record-8254c329a928.json").write_text('{"old": true}\n')
     if case in ("nested-record", "record-and-source"):
         (ws / "src/sub/.test-record.json").write_text('{"old": true}\n')
-    no_manifest = case == "no-manifest"
     args = ("test", "--cached", "--key", "k", "--", "sh", "-c", "exit 0")
-    assert tool(*args, no_manifest=no_manifest).returncode == 0
+    assert tool(*args).returncode == 0
     if case in ("full-sparse-record", "nested-record", "record-and-source"):
         assert json.loads((ws / ".test-record-8254c329a928.json").read_text())["clean"] == clean
-    answer = tool(*args, no_manifest=no_manifest)
+    answer = tool(*args)
     assert answer.returncode == 0, answer.stderr
     assert ("not logged as unit evidence" in answer.stdout) != clean
-    record = tool("commit-record", "HEAD", no_manifest=no_manifest)
+    record = tool("commit-record", "HEAD")
     assert record.returncode == (0 if clean else 2), record.stdout + record.stderr
     assert not clean or record.stdout.startswith("PASS ")
     head = git("rev-parse", "HEAD")

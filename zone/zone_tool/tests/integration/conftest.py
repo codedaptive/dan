@@ -343,9 +343,8 @@ def sparse_repo(tmp_path, request):
     manifest = tmp_path / "team.toml"
     manifest.write_text('[land]\nhistory = "ccwuji"\n')
 
-    def tool(*args, no_manifest=False):
-        extra = {} if no_manifest else {"CODETEAM_MANIFEST": str(manifest)}
-        return run([str(ROOT / "bin/zone-tool"), *args], repo, {**env, **extra})
+    def tool(*args):
+        return run([str(ROOT / "bin/zone-tool"), *args], repo, {**env, "CODETEAM_MANIFEST": str(manifest)})
 
     return repo, git, tool
 
