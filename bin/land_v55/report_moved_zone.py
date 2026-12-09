@@ -10,10 +10,11 @@ def report_moved_zone(team: Team, key: str, move: codeteam_jj.ZoneMove, base: st
                       approved: str | None, cfg: Path) -> None:
     """A zone's conflicts go to its coordinator as a REQUEST, each commit with its files ("<commit>: <file>, <file>",
     commits joined by "; "). A refused move (status "conflicted", the zone left in place) names the conflicts to
-    resolve before it moves onto base at the next pass, and, when the zone's tip is clean and only older commits are
-    conflicted, the fold that clears them (fold_hint, from the oldest commit listed); it is sent once per set of
-    conflicted commits, not at every pass (SPEC v5.5 §9 step 3, the message), against the set last sent for the zone
-    in team.dir's v55-fold-sent.json, which a move clears. A zone that moved with conflicts (in its commits, or its
+    resolve before it moves onto base at the next pass (when every conflicted file is a receipt, it says these are
+    receipts, not work, that the zone takes base's receipts and Wuji 0.9.3 settles them itself: SPEC v5.5 §11), and,
+    when the zone's tip is clean and only older commits are conflicted, the fold that clears them (fold_hint, from the
+    oldest commit listed); it is sent once per set of conflicted commits, not at every pass (SPEC v5.5 §9 step 3, the
+    message), against the set last sent for the zone in team.dir's v55-fold-sent.json, which a move clears. A zone that moved with conflicts (in its commits, or its
     squash out conflicted) names them at every pass. Either names the squash commit when no conflict is
     listed, and says "none listed" when there is no squash commit either (ccwuji may refuse with an empty map). The
     squash out (change_id, read before the move, names it in the lines) keeps its approval (at approved, read before the
@@ -26,7 +27,10 @@ def report_moved_zone(team: Team, key: str, move: codeteam_jj.ZoneMove, base: st
     if move.status == "conflicted":
         if _record_sent(team, key, sorted(move.conflicts)):
             hint = _hint(team, key, move, cfg)
-            team.notify(coordinator, "REQUEST", f"{key} not moved: conflicts to resolve{where}; it moves onto {base} "
+            what = (f"conflicts in receipt files only{where}; these are receipts, not work: the zone takes {base}'s "
+                    "receipts, and Wuji 0.9.3 settles them itself" if _receipts_only(move)
+                    else f"conflicts to resolve{where}")
+            team.notify(coordinator, "REQUEST", f"{key} not moved: {what}; it moves onto {base} "
                                                 f"at the next pass once none is left{f'; {hint}' if hint else ''}")
     else:
         _record_sent(team, key, None)
@@ -50,6 +54,14 @@ def _hint(team: Team, key: str, move: codeteam_jj.ZoneMove, cfg: Path) -> str | 
         return host.fold_hint(team.repo, key, next(iter(move.conflicts)), cfg)
     except host.codeteam_jj.JjError:
         return None
+
+
+def _receipts_only(move: codeteam_jj.ZoneMove) -> bool:
+    # SPEC v5.5 §11 "A conflict only on receipt files": every conflicted file (at least one) is a receipt, under
+    # validation/jin/ or .jin/ at the root or nested, the same rule as drain_items._receipts_only.
+    paths = [path for paths in move.conflicts.values() for path in paths]
+    return bool(paths) and all(p.startswith(("validation/jin/", ".jin/")) or "/validation/jin/" in p or "/.jin/" in p
+                               for p in paths)
 
 
 def _record_sent(team: Team, key: str, commits: list[str] | None) -> bool:
