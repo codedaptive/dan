@@ -27,3 +27,12 @@ a check it does not need, only to replace a receipt the guard will not let it re
 
 A removal is allowed because ccjin renames a receipt on every run, so a new run shows as one receipt removed and
 another added.
+
+## Note, 2026-12-09 (land #27944)
+
+Building it showed two gaps. ccjin renames a check's tests list whenever its tests change, so a removed tests list
+now passes on the same terms as a removed receipt. And ccjin vouches today only for the newest receipt of each check
+(`ccjin status`; `ccjin show` does not check a signature), so an older receipt cannot be told from a forged one.
+The spec now says outright that a receipt ccjin gives no answer for fails G1, even where ccjin made it. The walls
+stay strict until ccjin can answer for each receipt. A removed receipt is not checked again at the base: the commit
+still holds ccjin's receipt for that check, so no proof is lost.
