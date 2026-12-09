@@ -1,11 +1,9 @@
 """The environment variables a lane's code reads."""
 import ast
-import re
 
 from interface.env_constants import env_constants
 from interface.env_mapping_key import env_mapping_key
-
-SHELL_VAR = re.compile(r"\$\{?([A-Z_][A-Z0-9_]*)")
+from interface.shell_env_reads import shell_env_reads
 
 
 def _environ(node: ast.AST) -> bool:
@@ -37,7 +35,8 @@ def env_items(tree: ast.Module | None, shell_text: str | None) -> set[str]:
     subscript as well), plus every CODETEAM_X a top-level constant binds (env_constants). The constant rule is
     file-wide rather than tied to a key use because one file is read at a time, and such a constant is often
     defined in one module and used as a key in another (share/codeteam_hang.py's CPU_ENV, read by
-    share/codeteam_hang_settings.py). From a shell script, every upper-case $X or ${X...}."""
+    share/codeteam_hang_settings.py). From a shell script, every upper-case $X or ${X...} it reads from its
+    environment, leaving out names it sets itself before reading them (shell_env_reads)."""
     if tree is not None:
         return {name for name in map(_read, ast.walk(tree)) if name} | env_constants(tree)
-    return set(SHELL_VAR.findall(shell_text or ""))
+    return shell_env_reads(shell_text or "")

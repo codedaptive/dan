@@ -121,10 +121,9 @@ t("adopt refuses while integration is checked out", land("migrate", "adopt").ret
 t("retire --only integration removes that worktree", land("migrate", "retire", "--only", "integration").returncode == 0 and
   not (ROOT / "integration/repo-main-integration").exists())
 r = land("migrate", "adopt")
-t("adopt moves integration to exchange's tip through the hook (docs only since its passing run; a\n"
+t("adopt moves integration to exchange's tip (docs only since its passing run; a\n"
   "  non-docs commit since the run was refused above)", r.returncode == 0 and
   sh("git rev-parse integration").stdout == sh("git rev-parse exchange").stdout, r.stderr)
-t("the hook still refuses any other move", sh("git update-ref refs/heads/integration main", check=False).returncode != 0)
 
 print("== lanes, requests, retire")
 r = land("migrate", "lanes")

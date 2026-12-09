@@ -1,6 +1,6 @@
 """Real-team sandbox fixtures, and the legacy (v55 off) wo-cut case.
 
-Tests of the land, shared and zonetool zones load the fixtures here by path.
+zonetool's validation test (test_land_v55_zit_vitest.py) loads the fixtures here by path; the tests beside this file import them.
 All teams, repositories and worktrees are disposable children of the team sandbox.
 The sandbox team keeps its history with ccwuji ([land] history = "ccwuji").
 Git uses an explicit empty global config with system config disabled; no gh runs.

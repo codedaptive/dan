@@ -26,3 +26,17 @@
   - Bob's rule says what the labels are. Orc's orders say how a team's installed jobs survive the switch.
 - **Not chosen:** readers that match only the new prefix, and publishing the shared names ahead of the readers (spec
   section 6).
+
+## Note, 2026-12-09: readers first, then installers, as plain orders (Orc-Codeteam-jj #28591)
+
+- **What changed in the spec.** Section 4.1 no longer lands the switch as one set. Every zone's readers publish
+  first, each as its own order, then land's installers; section 3.4's reinstall by creator comes after the
+  installers publish. Sections 4.2-4.4 name each zone's order instead of its set member.
+- **Who decided.** The one set was Orc's call of 2026-11-27, not Bob's rule, which says only what the labels are.
+  Orc recommended the new order (#28591); the designer wrote it while Bob is away.
+- **Why.**
+  - Shared, buildq and loop already published as the set's members (Orc-Codeteam-jj #22885), and runtime's readers
+    joined as a plain order (runtime #28589), so the one set was no longer how the switch was landing.
+  - No landing set can be named on a ccwuji team (SPEC-branch-flow-v5.5 §17).
+  - A reader that matches both prefixes (section 2) is safe on its own. Only an installer that published before a
+    reader could leave a job the reader misses, so readers first gives what the set was for.

@@ -61,3 +61,14 @@
 - **Not chosen.** One `after-publish` call per zone, each under its own zone's hold, as written on 12-03 for history
   `mr` (next-review fact 10fa30a0, still parked). It would run the published zone's after-publish once per zone and
   would ask Wuji to accept that: a new Wuji gap before the move, only to shorten G6's wait.
+
+## Note, 2026-12-09: a batch's published zones (Coord-land #28524)
+
+- **What changed in the spec.** §9 step 3's ccwuji bullet gets "A batch": `after-publish` names one published zone,
+  so a batch that published several zones makes one call for each, naming it as the published zone, and the zones
+  not published go in one of those calls. No published zone is ever among a call's `--move` zones. §8 step 1 and the
+  bullet's last lines now say G6 waits for the call that moves its zone.
+- **Who decided.** Land asked while building batch-publish-moves (Orc-Codeteam-jj #28370; `move_zones_onto.py:55`).
+  The designer wrote it while Bob is away. It is Wuji's own contract (Wuji SPEC-land 05, "After a batch, the caller
+  makes one call per published member zone"), so the spec catches up to Wuji and to the code; nothing new is decided.
+- **The hold is unchanged.** Each call's zones keep their locks across that call and its re-squashes, as above.

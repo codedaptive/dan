@@ -57,16 +57,23 @@ old prefix to the new one.
      label. A `com.bob.` job that runs another checkout's program is left alone: it belongs to that checkout.
    Each is retired as item 1 retires a job: booted out, checked as item 2 says, and its plist, the file it was found
    in, removed.
-4. After the set that switches the readers publishes, creator reinstalls each team's jobs under `com.codeteam.`. That
-   is team setup, which belongs to creator.
+4. After land's installers publish (section 4.1), creator reinstalls each team's jobs under `com.codeteam.`. That is
+   team setup, which belongs to creator.
 
 ## 4. How the switch lands
-1. Every reader and installer switches in one set, so no part of the tools runs on mixed names. The set is
-   `launchd-label-neutral`, with members from shared, land, runtime, buildq, loop and zonetool.
+1. **Readers first, then installers, each zone as its own order** (Orc-Codeteam-jj #28591). A reader matches both
+   prefixes (section 2), so it is safe alone before any job moves. An installer that published before a reader would
+   install a `com.codeteam.` job that the reader, still on the old prefix, misses. So every zone's readers publish
+   before land's installers, and a zone whose own installer and readers go together (buildq, loop) switches both in
+   its one order.
+   - Shared, buildq and loop published as members of the set `launchd-label-neutral` (Orc-Codeteam-jj #22885).
+     Runtime's readers follow as a plain order (runtime #28589), then land's installers (Orc-Codeteam-jj #28503).
+   - This replaces the one set written on 2026-11-28: no landing set can be named on a team whose history is
+     `ccwuji` (SPEC-branch-flow-v5.5 §17), and the readers' double match gives what the set was for.
 2. The ssh-agent link's plist is renamed to `share/com.codeteam.ssh-agent-link.plist`, and its `Label` key changes
-   with it, in the same set.
-3. Zonetool's member updates `zone/docs/INTERFACE.md` so it names the new labels, and adds one CHANGELOG line.
-4. Buildq's member updates `zone/docs/build-queue.md`, which buildq owns, so that its label line names the new
+   with it, in shared's order.
+3. Zonetool's order updates `zone/docs/INTERFACE.md` so it names the new labels, and adds one CHANGELOG line.
+4. Buildq's order updates `zone/docs/build-queue.md`, which buildq owns, so that its label line names the new
    prefix, and its plist line names the plist `codeteam-buildq install` generates in `~/Library/LaunchAgents`
    (section 1.3), not a file in `share/`.
 5. Dated reports and CHANGELOG history stay as written.
