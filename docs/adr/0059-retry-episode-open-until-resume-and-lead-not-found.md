@@ -28,3 +28,17 @@
     names the folder.
   - **Calling such a lead dead.** The patrol holds no record of its end. A second lead started beside a live one is
     the costly mistake (ADR 0058).
+
+## Note, 2026-12-09: how the patrol finds a row's lead (loop #28819, Orc-Codeteam-jj #28821)
+
+- **What changed in the spec.** SPEC-api-retry-wait §4 point 6 gets "A row's lead". It is the coordinator session's
+  helper that a row token names as `agent-<id>`, or whose first or any later prompt names the row's tree, a
+  `SendMessage` resume included. The most recently written one wins. A row whose stage starts with a wait word
+  (blocked, waits, waiting, held, handed, accepted) gets no lead line.
+- **Who decided.** Bob approved the order, patrol-false-positives, through creator #26919 (item C), and Orc cut it
+  (#26924). Loop built it (pyprksxx 88943094), and Orc asked for the line (#28821). The designer wrote loop's text
+  while Bob is away.
+- **Why.** The patrol matched a helper by its first request folder only, so a live lead working in a second folder
+  got `LEAD NOT FOUND`. A row staged "waits for <what>" still counted as past queued with no live lead (tessera
+  #26492 and #26609, moot #26613; Orc-Codeteam-jj #26924). The wait words are the ones the patrol already skips
+  elsewhere.

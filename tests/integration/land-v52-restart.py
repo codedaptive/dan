@@ -17,6 +17,11 @@ from unittest.mock import Mock, patch
 import pytest
 
 
+def runner_label(restart, team, command):
+    """The launchd label land's service_jobs gives the runner of this subcommand."""
+    return next(label for label, sub, _plist, _log in restart.cl.service_jobs(team) if sub == command)
+
+
 @pytest.mark.parametrize("already", [False, True], ids=["moved", "unchanged"])
 def test_stage7_after_promote_only_when_base_moves(already, restart, tmp_path):
     team = restart.team_at(tmp_path)
@@ -75,7 +80,9 @@ def test_runner_marker_case(command, halted, restart, tmp_path):
     probe.halt.assert_not_called()
     team.notify.assert_not_called()
     text = log.getvalue()
-    assert f"com.bob.codeteam-{restart.RUNNERS[command][1]}.sample" in text
+    label = runner_label(restart, team, command)
+    assert label.endswith(f".codeteam-{restart.RUNNERS[command][1]}.sample")
+    assert label in text
     assert "0123456789" in text
 
 
@@ -124,9 +131,12 @@ def test_runner_waited_case(command, requested_ts, expected, restart, tmp_path):
                 getattr(restart.cl, restart.RUNNERS[command][0])(team, SimpleNamespace(once=False))
             except restart.StopLoop:
                 pass
-    restarts = [line for line in log.getvalue().splitlines() if "com.bob.codeteam-" in line]
+    labels = [label for label, _sub, _plist, _log in restart.cl.service_jobs(team)]
+    restarts = [line for line in log.getvalue().splitlines() if any(label in line for label in labels)]
     assert len(restarts) == 1
-    assert f"com.bob.codeteam-{restart.RUNNERS[command][1]}.sample" in restarts[0]
+    label = runner_label(restart, team, command)
+    assert label.endswith(f".codeteam-{restart.RUNNERS[command][1]}.sample")
+    assert label in restarts[0]
     assert all(token in restarts[0] for token in expected)
     team.notify.assert_not_called()
     assert not (team.dir / "restart" / f"{command}.json").exists()

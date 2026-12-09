@@ -1,4 +1,4 @@
-"""Shell environment reads exclude names assigned before their use."""
+"""Shell environment reads account for assignments, heredocs, and scopes."""
 import sys
 from pathlib import Path
 
@@ -24,6 +24,17 @@ from interface.env_items import env_items
     pytest.param('# MODE=block flips it\necho "$MODE"\n', {"MODE"}, id="comment-is-not-assign"),
     pytest.param('echo "MODE=block"\necho "$MODE"\n', {"MODE"}, id="quoted-is-not-assign"),
     pytest.param('x=1\necho "$x $PATH"\n', {"PATH"}, id="lowercase-ignored"),
+    pytest.param('CODETEAM_X=1 cmd\necho "$CODETEAM_X"\n', {"CODETEAM_X"}, id="prefix-assign-is-not-local"),
+    pytest.param('make CODETEAM_Y=1\necho "$CODETEAM_Y"\n', {"CODETEAM_Y"}, id="make-arg-is-not-local"),
+    pytest.param('readonly X\necho "$X"\n', {"X"}, id="bare-readonly"),
+    pytest.param('declare X\necho "$X"\n', {"X"}, id="bare-declare"),
+    pytest.param('cat <<EOF\n$X\nEOF\n', {"X"}, id="heredoc-unquoted-reads"),
+    pytest.param("cat <<'EOF'\n$X\nEOF\n", set(), id="heredoc-single-quoted"),
+    pytest.param('cat <<"EOF"\n$X\nEOF\n', set(), id="heredoc-double-quoted"),
+    pytest.param('cat <<EOF\nY=1\nEOF\necho "$Y"\n', {"Y"}, id="heredoc-body-is-not-assign"),
+    pytest.param('f() {\n  local X\n}\ng() {\n  echo "$X"\n}\n', {"X"}, id="local-is-function-scoped"),
+    pytest.param('case "$1" in\n  a) F="x y" ;;\nesac\necho "$F"\n', set(), id="case-arm-assign"),
+    pytest.param('E=(--a=1 --b)\necho "${E[@]}"\n', set(), id="array-assign"),
 ])
 def test_env_items(text, expected):
     assert env_items(tree=None, shell_text=text) == expected

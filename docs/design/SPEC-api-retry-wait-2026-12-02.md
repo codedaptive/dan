@@ -198,6 +198,11 @@ session whose turn ended on an API error.
      coordinator runs now, gets a `LEAD NOT FOUND` line naming the row. A coordinator cleared since it started the
      lead runs under a new session id, and the patrol searches no earlier one (Orc-Codeteam-jj #24031, from loop
      #24028). The line never calls the lead dead: the patrol holds no record of its end (point 4).
+   - **A row's lead** (loop #28819, Orc-Codeteam-jj #28821). It is the helper of the coordinator's session that a
+     row token names as `agent-<id>`, or whose first prompt or any later one names the row's tree. A `SendMessage`
+     resume counts as a later prompt. When several helpers match, the one written most recently is the lead.
+   - A row whose stage starts with a wait word (`blocked`, `waits`, `waiting`, `held`, `handed` or `accepted`, in any
+     case) gets no lead line, since it waits on purpose.
    - `watch-agent` exits 3 only for a helper that point 4 finds dead. For a helper in any other state it goes on
      waiting. Its exit 4 line names the state, what the helper waits on, and since when.
 
