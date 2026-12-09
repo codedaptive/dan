@@ -11,7 +11,7 @@ import runpy
 import sys
 import tempfile
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, call, patch
 
 
 SETUP = runpy.run_path(str(Path(__file__).with_name("conftest.py")))
@@ -92,7 +92,7 @@ class RunnerProblemsTests(unittest.TestCase):
         for name, marked in (("unmarked placed: not revived or told", False),
                              ("marked placed: revived", True)):
             with self.subTest(name), tempfile.TemporaryDirectory() as tmp:
-                root = Path(tmp)
+                root = Path(tmp).resolve()
                 teams, devlop = root / "teams", root / "devlop"
                 teams.mkdir()
                 team = devlop / "team-demo"
@@ -121,12 +121,11 @@ class RunnerProblemsTests(unittest.TestCase):
 
     def test_check_teams_uses_resolved_manifest_stem_for_runner_labels(self):
         with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            teams, devlop, elsewhere = root / "teams", root / "devlop", root / "elsewhere"
+            root = Path(tmp).resolve()
+            teams, devlop = root / "teams", root / "devlop"
             teams.mkdir()
-            devlop.mkdir()
-            elsewhere.mkdir()
-            target = elsewhere / "jin.toml"
+            target = devlop / "team-jin" / "team" / "manifest" / "jin.toml"
+            target.parent.mkdir(parents=True)
             heartbeat = team_tree(root, target)
             (teams / "jin-team.toml").symlink_to(target)
             jobs = []
@@ -138,13 +137,15 @@ class RunnerProblemsTests(unittest.TestCase):
             manifests = SETUP["module"]("manifests")
             runners = SETUP["module"]("runner_problems")
             with (patch.object(manifests, "TEAMS", teams), patch.object(manifests, "DEVLOP", devlop),
-                  patch.object(self.teams, "runs_from", return_value=None),
+                  patch.object(self.teams, "runs_from", new=Mock(return_value=None)) as runs_from,
                   patch.object(self.teams, "STATE", root / "state.json"),
                   patch.object(runners, "_print", side_effect=print_job),
                   patch.object(self.teams, "notify"), patch.object(self.teams, "tell_orchestrator"),
                   patch("time.time", return_value=heartbeat.stat().st_mtime),
                   contextlib.redirect_stdout(io.StringIO())):
                 self.teams.check_teams()
+            self.assertEqual(manifests.manifests(teams, devlop), [target])
+            self.assertEqual(runs_from.call_args_list, [call("jin")])
             uid = os.getuid()
             self.assertEqual(jobs, [f"gui/{uid}/{LABEL_PREFIX}.codeteam-land.jin",
                                     f"gui/{uid}/{LABEL_PREFIX}.codeteam-recheck.jin",

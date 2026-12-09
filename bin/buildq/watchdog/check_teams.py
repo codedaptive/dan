@@ -41,8 +41,8 @@ def check_teams():
             subprocess.run([str(checkout / "v2" / "bin" / "codeteam2"), "ensure-loop", str(manifest)],
                            capture_output=True, timeout=120, env=dict(os.environ, HERDR_SESSION="codeteam"))
         if (cfg.get("land") or {}).get("enabled"):
-            # Runner labels end in the resolved manifest's stem, as land names them.
-            problems.extend(runner_problems(m.resolve().stem))
+            # Runner labels end in the resolved manifest's stem, as land names them; manifests() rows are resolved.
+            problems.extend(runner_problems(m.stem))
         for p in problems:
             key = f"{m.stem}: {p.split(' ')[0]} {p.split(' ')[1]}"
             seen[key] = state.get(key, now)

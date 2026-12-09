@@ -41,7 +41,7 @@ class LandCloneFloorTests(unittest.TestCase):
     def test_manifests_take_the_placed_copy_first(self):
         for index in range(8):
             with tempfile.TemporaryDirectory() as tmp:
-                root = Path(tmp)
+                root = Path(tmp).resolve()
                 teams, devlop = root / "teams", root / "devlop"
                 placed = devlop / "team-jj/team/manifest/jj.toml"
                 design = devlop / "team-jj/design/jj/teams/jj.toml"
