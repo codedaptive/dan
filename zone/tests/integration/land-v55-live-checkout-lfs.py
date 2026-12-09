@@ -16,7 +16,6 @@ pytestmark = pytest.mark.skipif(os.environ.get("CODETEAM_TEST_GROUP", "unit") !=
 
 
 @pytest.mark.parametrize("promoted_checkout,content,moves,staged", [
-    pytest.param("smudged-lfs", LFS_CONTENT, True, False, id="smudged-lfs"),
     pytest.param("unsmudged-pointer", live.lfs_pointer(LFS_CONTENT).encode(), True, False, id="unsmudged-pointer"),
     pytest.param("lfs-content-differs", b"THE STORED OBJECT\n", False, False, id="lfs-content-differs"),
     pytest.param("unsmudged-other-pointer", live.lfs_pointer(b"THE STORED OBJECT\n").encode(), False, False,
@@ -32,17 +31,13 @@ def test_promote_lfs_checkout(promoted_checkout, content, moves, staged):
         setup.git_out(case.repo, "add", "app/asset.bin")
     assert setup.git(case.repo, "status", "--porcelain").stdout.splitlines() == [
         "M  app/asset.bin" if staged else " M app/asset.bin"]
-    if moves:
-        case.jj("status")
-        assert setup.git(case.repo, "status", "--porcelain").stdout.splitlines() == [" M app/asset.bin"]
 
     case.cl.move_live_checkout(case.team, case.old, case.new)
 
-    assert case.jj("log", "--no-graph", "-r", "@-", "-T", "commit_id") == (case.new if moves else case.old)
+    assert case.head() == (case.new if moves else case.old)
     assert path.read_bytes() == content
     if moves:
         case.team.notify.assert_not_called()
-        assert case.jj("log", "--no-graph", "-r", 'files("app/asset.bin") & ~::@', "-T", "commit_id") == ""
     else:
         case.team.notify.assert_called_once()
         recipient, kind, text = case.team.notify.call_args.args

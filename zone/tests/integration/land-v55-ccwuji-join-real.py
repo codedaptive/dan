@@ -18,12 +18,8 @@ pytestmark = pytest.mark.skipif(os.environ.get("CODETEAM_TEST_GROUP") != "integr
     ("after-own", {"joined": "2026-01-01T00:00:00+00:00"}, "boundary"),
     ("own", {}, "zone"),
 ], ids=["own-not-on-zone", "own-on-zone", "zone-after-own", "zone-in-history-unjoined"])
-def test_zone_boundary_ccwuji(ccwuji_sandbox, tmp_path, monkeypatch, zone_state, extra, expected):
-    cfg, command, _, make_repo = ccwuji_sandbox
-    monkeypatch.setattr(cl.codeteam_jj, "CCWUJI", shutil.which("ccwuji"))  # the installed release, not the candidate
-    manifest = tmp_path / "team.toml"
-    manifest.write_text('[land]\nhistory = "ccwuji"\n')
-    monkeypatch.setenv("CODETEAM_MANIFEST", str(manifest))
+def test_zone_boundary_ccwuji(ccwuji_sandbox, tmp_path, zone_state, extra, expected):
+    _, command, _, make_repo = ccwuji_sandbox
     repo = make_repo("Test", ["app"], ["zone/app"])
     boundary = command(repo, "git", "rev-parse", "zone/app")
     tree = tmp_path / "request"
@@ -40,7 +36,7 @@ def test_zone_boundary_ccwuji(ccwuji_sandbox, tmp_path, monkeypatch, zone_state,
         command(repo, "git", "update-ref", "refs/heads/zone/app", command(repo, "git", "rev-parse", "HEAD"))
     zone = command(repo, "git", "rev-parse", "zone/app")
     rec = {"tree": str(tree), "zone_boundary": boundary, **extra}
-    actual = cl.zone_boundary(rec, zone, cfg)
+    actual = cl.zone_boundary(rec, zone)
 
     assert actual == {"zone": zone, "boundary": boundary}[expected]
 

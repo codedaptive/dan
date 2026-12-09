@@ -1,5 +1,4 @@
-"""Unit contracts for G4 slow-test reporting's failures. A run at or over the limit, its landed.log row and the
-follow-up's REQUEST and NOTE texts are zone/tests/integration/test_land_v55_slow_zit.py's, through a real zit."""
+"""Unit contracts for G4 slow-test reporting's failures."""
 import importlib
 import sys
 from pathlib import Path

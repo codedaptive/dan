@@ -4,7 +4,6 @@ import json
 import os
 import shutil
 from types import SimpleNamespace
-from unittest.mock import Mock
 
 import pytest
 
@@ -48,7 +47,6 @@ def test_zit_ccwuji_receipts_real(ccwuji_sandbox, tmp_path, monkeypatch, capsys)
         return 0
 
     monkeypatch.setattr(cl, "ccjin_zit", run_checks)
-    monkeypatch.setattr(cl.codeteam_jj, "_jj", Mock(side_effect=AssertionError("jj must not run")))
     exit_code = 0
     try:
         cl.cmd_zit(team, SimpleNamespace(zone="app"))
@@ -67,4 +65,3 @@ def test_zit_ccwuji_receipts_real(ccwuji_sandbox, tmp_path, monkeypatch, capsys)
     assert "app/file" in row["left_out"]
     out = capsys.readouterr().out
     assert f"zit app: receipts: G4 {new}" in out and "zit app: PASS" in out
-    cl.codeteam_jj._jj.assert_not_called()

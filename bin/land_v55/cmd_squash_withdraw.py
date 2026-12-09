@@ -10,8 +10,7 @@ def cmd_squash_withdraw(team, a):
     approved. Exit 0 done, 1 a library refusal, the squash's commit could not
     be kept, or git could not tell whether that commit is on base (then nothing is withdrawn), or a step failed after
     the change ID was retired or while it could not be read whether it was (then the withdrawal stays recorded), 2 a
-    blank --reason or the zone's work conflicted, 3 the zone's ZIT lock held or folders open on its work (join them
-    first), 5 no squash out, it waits on integration for its verdict, or it was published to base while the withdraw
+    blank --reason, 3 the zone's ZIT lock held, 5 no squash out, it waits on integration for its verdict, or it was published to base while the withdraw
     waited for G8's approvals window."""
     host.require_v55("squash-withdraw", team)
     if not a.reason.strip():
@@ -19,16 +18,9 @@ def cmd_squash_withdraw(team, a):
     folder = host.existing_zone_folder(team, "squash-withdraw", a.zone)
     cfg = host.jj_config(team)
     origin = team.m.get("base", "main")
-    change_id, made, approved, folders = _withdraw_under_zit_lock(team, a, folder, origin, cfg)
-    if folders is not None:
-        host.die(f"squash-withdraw {a.zone} refused: folders open on its work: {', '.join(folders)}; join them, then "
-                 "withdraw again once zit has passed", host.GATE)
+    change_id, made, approved = _withdraw_under_zit_lock(team, a, folder, origin, cfg)
     _tell_withdrawn(team, a.zone, change_id, made.commit_id, a.reason, approved)
-    print(f"withdrew {change_id} {made.commit_id}{' conflicted' if made.conflicted else ''}; "
-          f"kept as refs/archive/squash/{change_id}")
-    if made.conflicted:
-        host.die(f"squash-withdraw {a.zone}: the zone's work is conflicted: a lead resolves it, and zit runs again "
-                 "before the next squash", host.CONFLICT)
+    print(f"withdrew {change_id} {made.commit_id}; kept as refs/archive/squash/{change_id}")
 
 
 def _withdraw_under_zit_lock(team, a, folder, origin, cfg):
@@ -47,9 +39,7 @@ def _withdraw_under_zit_lock(team, a, folder, origin, cfg):
     jj_withdraw returns: close its review (drop_squash_review, which takes the approvals lock itself; the flock is not
     re-entrant) and carry its fixes entry to the zone's next squash (drop_fixes) instead of dropping it, since its
     work stays on the zone.
-    Returns its change ID, jj_withdraw's Squash, the commit the zone's approval named before (or None) and the open
-    folders (None when none; with folders open, nothing is withdrawn and the Squash and the approved commit are
-    None)."""
+    Returns its change ID, jj_withdraw's Squash and the commit the zone's approval named before (or None)."""
     key = f"zone/{a.zone}"
     with host.jj_failures(f"squash-withdraw {a.zone}"), host.ExitStack() as held:
         try:
@@ -86,13 +76,9 @@ def _withdraw_under_zit_lock(team, a, folder, origin, cfg):
                          f"withdrawn: {change_id} is still out and its review stands; withdraw again", 1)
 
         # The ZIT lock is held here and its flock is not re-entrant, so jj_withdraw is told not to take it again.
-        # FoldersOpen is caught inside jj_failures, which would turn it into exit 1, and reported once the ZIT lock
-        # is released.
         try:
             made = host.jj_withdraw(team.repo, folder, origin, key, config=cfg, lock=lambda path: host.nullcontext(),
                                     keep=keep)
-        except host.codeteam_jj.FoldersOpen as e:
-            return change_id, None, None, e.folders
         except BaseException as e:
             if saved is not None:
                 _settle_failed_withdraw(team, a.zone, change_id, saved, a.reason, approved, e,
@@ -105,7 +91,7 @@ def _withdraw_under_zit_lock(team, a, folder, origin, cfg):
         except (OSError, ValueError) as e:
             print(f"squash-withdraw {a.zone}: {change_id} withdrawn, but its fixes entry was not carried to the zone's next squash: {e}",
                   file=host.sys.stderr)
-        return change_id, made, approved, None
+        return change_id, made, approved
 
 
 def _tell_withdrawn(team, zone, change_id, commit, reason, approved):

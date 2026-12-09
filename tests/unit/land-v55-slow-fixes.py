@@ -1,5 +1,4 @@
-"""Slow follow-ups in squash fixes and their publish-time closure. A follow-up with no slow-tests file is
-zone/tests/integration/test_land_v55_slow_squash_fixes.py's, with real git."""
+"""Slow follow-ups in squash fixes and their publish-time closure."""
 import contextlib
 import importlib
 import json

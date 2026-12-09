@@ -9,7 +9,6 @@ import pytest
 
 setup = importlib.import_module("land-v55-g4-ccjin-setup")
 sandbox = setup.sandbox
-repository_seed = setup.repository_seed
 pytestmark = setup.pytestmark
 
 
@@ -53,7 +52,7 @@ def test_zit_no_zone_check(sandbox, zone, files, owns, exit_code, verdict, first
             'root_files = ["README.md"]', 'root_files = ["README.md", "jin.toml"]'))
     box.cut("zero-check")
     result = subprocess.run(
-        [str(setup.sets_setup.helpers.LAND), str(box.manifest), "zit", zone],
+        [str(setup.sets_setup.setup.LAND), str(box.manifest), "zit", zone],
         cwd=box.repo, env=box.env, capture_output=True, text=True,
     )
     assert result.returncode == exit_code, result.stdout + result.stderr

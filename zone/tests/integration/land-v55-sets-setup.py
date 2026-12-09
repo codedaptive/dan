@@ -1,184 +1,120 @@
-"""The setup the land-v55-sets-* tests share: helpers, tests/integration/test_land_v55_real.py loaded once (its
-TeamSandbox, config_state, JJ and cl); its repository_seed, sandbox and pytestmark; and the fixtures
-set_with_lib_change (stage12, join-g1: set S over a joined lib change), shared_partner_commit (join-g1: lib and other
-on one commit), g4_sandbox (g4, join-g1: a ZIT probe in the manifest and both members of S joined), origin_sandbox (g5-origin:
-a TeamSandbox in tmp_path) and joined_set (g5-origin: an end-set probe in the manifest and both members of S joined).
-land-v55-sets-squashed.py holds skip's and landing's prepared.
+"""A real v5.5 team under history "ccwuji" for the land tests that drive land's commands end to end: cl, bin/codeteam-land
+loaded once; pytestmark, the integration-group gate; Box, the team; and the fixture sandbox, a Box on the conftest's
+ccwuji_sandbox (isolated XDG homes and git config; skipped when no usable ccwuji is on PATH).
 
-A test file gets it with `sets_setup = importlib.import_module("land-v55-sets-setup")`, as it gets land-v55-setup,
-and binds each fixture it uses, and those the fixture names, as a module attribute under the name its tests ask for
-(`sandbox = sets_setup.g4_sandbox`): pytest finds fixtures only in the test module and conftest. The runners also run
-this file as a script, so importing it only defines names.
+The team's repo holds app/a.txt, app/b.txt, lib/l.txt, other/hidden.txt and README.md on main, pushed to a bare
+origin, with integration and landing on main; its manifest names lanes app (deps lib) and lib, [land] v55 with
+history "ccwuji" and root_files ["README.md"], and the environment its commands run in points CODETEAM_MANIFEST at it,
+so share's history() answers ccwuji whatever its default.
 
-Each prepared fixture (all but origin_sandbox) is built once per module and restored at the same absolute path for
-each later test (land-v55-module-prepared.py), checking R-27 around the build and each test (_config_kept): a copy at
-another path would break, since jj workspaces and git worktrees record absolute paths.
-
-The file is past the 150-line limit because it is the land-v55-sets-* tests' one setup file (small-files rule 4).
+A test file gets it with `sets_setup = importlib.import_module("land-v55-sets-setup")` and binds `sandbox =
+sets_setup.sandbox`: pytest finds fixtures only in the test module and conftest. The runners also run this file as a
+script, so importing it only defines names.
 """
 import contextlib
-import functools
 import importlib
+import io
 import json
-from pathlib import Path
-import shlex
-import sys
+import os
+import subprocess
 
 import pytest
 
 setup = importlib.import_module("land-v55-setup")
-_prepared = importlib.import_module("land-v55-module-prepared")
-_real = Path(__file__).resolve().parents[3] / "tests/integration"
-sys.path.insert(0, str(_real))
-helpers = setup.load_entry("land_v55_sets_real", _real / "test_land_v55_real.py", run=None)
-repository_seed = helpers.repository_seed
-sandbox = helpers.sandbox
-pytestmark = helpers.pytestmark
+cl = setup.load_entry("land_v55_ccwuji_box", run=None, register=True)
+pytestmark = pytest.mark.skipif(os.environ.get("CODETEAM_TEST_GROUP", "unit") != "integration",
+                                reason="integration group only; run with CODETEAM_TEST_GROUP=integration")
+SEED = {"app/a.txt": "app seed\n", "app/b.txt": "second app file\n", "lib/l.txt": "dependency\n",
+        "other/hidden.txt": "excluded\n", "README.md": "root build input\n"}
 
 
-@contextlib.contextmanager
-def _config_kept(root, message=None):
-    """Run the caller's step, then assert ~/.config/jj is as it was for root (R-27), with message if one is given."""
-    user_config = Path.home() / ".config/jj"
-    before = helpers.config_state(user_config, sandbox_paths=(root,))
-    try:
-        yield
-    finally:
-        after = helpers.config_state(user_config, sandbox_paths=(root,))
-        if message:
-            assert after == before, message
-        else:
-            assert after == before
+class Box:
+    """The team under root, its repo made by make_repo (conftest's ccwuji_sandbox) and seeded with SEED."""
 
-
-_R27 = functools.partial(_config_kept, message="real command changed ~/.config/jj (R-27)")
-
-
-@pytest.fixture
-def set_with_lib_change(request, tmp_path_factory, repository_seed):
-    yield from _prepared.module_prepared(request, tmp_path_factory,
-                                         lambda root: _set_with_lib_change(helpers.TeamSandbox(root, repository_seed)),
-                                         _R27)
-
-
-def _set_with_lib_change(box):
-    box.cut("bootstrap")
-    box.land("folder-remove", "bootstrap")
-    box.land("wo-cut", "lib", "lib-change")
-    lib_tree = box.team / "wo/lib/lib-change"
-    (lib_tree / "lib/l.txt").write_text("updated library\n")
-    box.jj("commit", "-m", "library change", cwd=lib_tree)
-    box.land("join", "lib-change")
-    app = box.commit_id("zone/app")
-    lib = box.commit_id("zone/lib")
-    assert app != lib
-    box.land("set", "S", "lib:wl", "app:wa")
-    return box, app, lib
-
-
-@pytest.fixture
-def shared_partner_commit(request, tmp_path_factory, repository_seed):
-    yield from _prepared.module_prepared(
-        request, tmp_path_factory, lambda root: _shared_partner_commit(helpers.TeamSandbox(root, repository_seed)), _R27)
-
-
-def _shared_partner_commit(box):
-    box.manifest.write_text(box.manifest.read_text().replace(
-        '[land]\n', '[[lanes]]\nname = "other"\npath = "other"\n[land]\n',
-    ))
-    box.cut("bootstrap")
-    box.land("folder-remove", "bootstrap")
-    box.land("wo-cut", "lib", "lib-change")
-    lib_tree = box.team / "wo/lib/lib-change"
-    (lib_tree / "lib/l.txt").write_text("updated library\n")
-    box.jj("commit", "-m", "library change", cwd=lib_tree)
-    box.land("join", "lib-change")
-    app, lib = box.commit_id("zone/app"), box.commit_id("zone/lib")
-    box.jj("bookmark", "set", "zone/other", "-r", lib)
-    assert box.commit_id("zone/other") == lib
-    assert app != lib
-    return box, app, lib
-
-
-@pytest.fixture
-def g4_sandbox(request, tmp_path_factory, repository_seed):
-    yield from _prepared.module_prepared(request, tmp_path_factory,
-                                         lambda root: _g4_sandbox(helpers.TeamSandbox(root, repository_seed)),
-                                         _config_kept)
-
-
-def _g4_sandbox(box):
-    probe = box.root / "zit-probe.py"
-    receipt = box.root / "zit-receipt.json"
-    fail = box.root / "fail-zit"
-    probe.write_text('''import json, pathlib, subprocess, sys
-receipt, fail = map(pathlib.Path, sys.argv[1:3])
-cwd = pathlib.Path.cwd()
-def content(path):
-    return path.read_text() if path.is_file() else None
-parents = subprocess.run([sys.argv[3], "log", "--no-graph", "-r", "parents(@)",
-                          "-T", 'commit_id ++ "\\\\n"'], check=True, capture_output=True, text=True)
-receipt.write_text(json.dumps({"cwd": str(cwd), "app": content(cwd / "app/a.txt"),
-                               "lib": content(cwd / "lib/l.txt"), "parents": parents.stdout.splitlines()}))
-sys.exit(7 if fail.exists() else 0)
+    def __init__(self, root, make_repo):
+        self.root = root
+        self.repo = make_repo("Fixture", ["app", "lib", "other"], ["integration", "landing"], remote="remote.git")
+        self.team = root / "team"
+        self.land_dir = self.team / "land"
+        self.manifest = root / "fixture.toml"
+        stubs = root / "stub-bin"
+        stubs.mkdir()
+        (stubs / "tmutil").write_text("#!/bin/sh\nexit 0\n")
+        (stubs / "tmutil").chmod(0o755)
+        self.env = {key: value for key, value in os.environ.items()
+                    if not key.startswith(("GIT_", "JJ_", "CODETEAM_", "HERDR_"))}
+        self.env.update(CODETEAM_MANIFEST=str(self.manifest), CODETEAM_QUEUE_DIR=str(root / "build-queue"),
+                        GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull, GIT_TERMINAL_PROMPT="0", LC_ALL="C",
+                        GIT_AUTHOR_NAME="Fixture", GIT_AUTHOR_EMAIL="fixture@local",
+                        GIT_COMMITTER_NAME="Fixture", GIT_COMMITTER_EMAIL="fixture@local",
+                        PATH=f"{stubs}{os.pathsep}{os.environ.get('PATH', os.defpath)}")
+        for name, text in SEED.items():
+            (self.repo / name).parent.mkdir(parents=True, exist_ok=True)
+            (self.repo / name).write_text(text)
+        self.git("add", ".")
+        self.git("commit", "-qm", "seed")
+        for branch in ("integration", "landing"):
+            self.git("branch", "-f", branch, "HEAD")
+        self.git("push", "-q", "origin", "main")
+        self.manifest.write_text(f'''repo = {json.dumps(str(self.repo))}
+base = "main"
+integration = "integration"
+worktree_root = {json.dumps(str(self.team))}
+[[lanes]]
+name = "app"
+path = "app"
+owns = ["app"]
+deps = ["lib"]
+[[lanes]]
+name = "lib"
+path = "lib"
+[land]
+v55 = true
+history = "ccwuji"
+root_files = ["README.md"]
+seed_index = false
+interface = false
+notify = "true"
+bob_notify = "true"
 ''')
-    command = shlex.join(["python3", str(probe), str(receipt), str(fail), helpers.JJ])
-    with box.manifest.open("a") as manifest:
-        manifest.write(f"test = {json.dumps(command)}\n")
-    box.land("set", "S", "lib:wl", "app:wa")
-    box.land("wo-cut", "app", "wa")
-    app = box.team / "wo/app/wa"
-    (app / "app/a.txt").write_text("app change\n")
-    box.jj("commit", "-m", "app change", cwd=app)
-    box.land("join", "wa", expected=3)
-    box.land("join", "wa")
-    box.land("wo-cut", "lib", "wl")
-    lib = box.team / "wo/lib/wl"
-    (lib / "lib/l.txt").write_text("lib change\n")
-    box.jj("commit", "-m", "lib change", cwd=lib)
-    box.land("join", "wl", expected=3)
-    box.land("join", "wl")
-    return box
+
+    def run(self, argv, *, cwd=None, expected=0):
+        result = subprocess.run([str(arg) for arg in argv], cwd=cwd or self.repo, env=self.env,
+                                capture_output=True, text=True, stdin=subprocess.DEVNULL)
+        assert result.returncode == expected, f"{argv}: expected {expected}, got {result.returncode}\n" \
+                                              f"{result.stdout}{result.stderr}"
+        return result
+
+    def git(self, *args, cwd=None):
+        return self.run(["git", *args], cwd=cwd)
+
+    def land(self, *args, expected=0):
+        """bin/codeteam-land's main on args in this process, with this team's environment."""
+        stdout, stderr = io.StringIO(), io.StringIO()
+        code = 0
+        with pytest.MonkeyPatch.context() as patch, \
+                contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
+            for key in list(os.environ):
+                patch.delenv(key)
+            for key, value in self.env.items():
+                patch.setenv(key, value)
+            try:
+                cl.main([str(self.manifest), *args])
+            except SystemExit as exc:
+                code = exc.code or 0
+        result = subprocess.CompletedProcess([setup.LAND, self.manifest, *args], code,
+                                             stdout.getvalue(), stderr.getvalue())
+        assert code == expected, f"{args}: expected {expected}, got {code}\n{result.stdout}{result.stderr}"
+        return result
+
+    def cut(self, wo, *args):
+        """wo-cut of request wo in app; its folder."""
+        path = self.team / "wo" / "app" / wo
+        assert self.land("wo-cut", "app", wo, *args).stdout == f"{path}\n"
+        return path
 
 
 @pytest.fixture
-def origin_sandbox(tmp_path, repository_seed):
-    user_config = Path.home() / ".config/jj"
-    before = helpers.config_state(user_config, sandbox_paths=(tmp_path,))
-    try:
-        yield helpers.TeamSandbox(tmp_path, repository_seed)
-    finally:
-        assert helpers.config_state(user_config, sandbox_paths=(tmp_path,)) == before
-
-
-@pytest.fixture
-def joined_set(request, tmp_path_factory, repository_seed):
-    yield from _prepared.module_prepared(request, tmp_path_factory,
-                                         lambda root: _joined_set(helpers.TeamSandbox(root, repository_seed)),
-                                         _config_kept)
-
-
-def _joined_set(box):
-    probe = box.root / "zit-probe.py"
-    probe.write_text('''import json, pathlib, sys
-sets, marker = map(pathlib.Path, sys.argv[1:])
-if marker.exists():
-    data = json.loads(sets.read_text())
-    del data["S"]
-    sets.write_text(json.dumps(data))
-''')
-    command = shlex.join(["python3", str(probe), str(box.land_dir / "v55-sets.json"), str(box.root / "end-set")])
-    with box.manifest.open("a") as manifest:
-        manifest.write(f"test = {json.dumps(command)}\n")
-    box.land("set", "S", "lib:wl", "app:wa")
-    for zone, wo, path, content in (
-        ("app", "wa", "app/a.txt", "app change\n"),
-        ("lib", "wl", "lib/l.txt", "lib change\n"),
-    ):
-        box.land("wo-cut", zone, wo)
-        tree = box.team / "wo" / zone / wo
-        (tree / path).write_text(content)
-        box.jj("commit", "-m", wo, cwd=tree)
-        box.land("join", wo, expected=3)
-        box.land("join", wo)
-    return box
+def sandbox(ccwuji_sandbox, tmp_path):
+    _, _, _, make_repo = ccwuji_sandbox
+    return Box(tmp_path, make_repo)
