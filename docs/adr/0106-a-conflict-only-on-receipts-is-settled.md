@@ -51,3 +51,11 @@ keeps integration's version, or loses the file where integration has none, and l
 not changed: any settling is a receipts-only commit on integration inside the landing, as the docs stamp is. No test
 is lost, since G7 runs in full on the batch's tree and records its own receipts, and ccjin answers a check from a
 receipt only when the receipt's code is the code in the tree.
+
+Corrected the same day (Orc-Codeteam-jj #28148, from land #28147): the settle at G6 cannot be a receipts-only
+`ccwuji commit-files` on integration. Land proved on ccwuji 0.9.1 that when the conflicted squash is the first or
+only one landed, `ccwuji land` leaves no landing in flight, and commit-files then refuses. Wuji 0.9.3 settles it
+itself: every landing merge settles receipt paths to the integration tip's side once the repository lists its
+receipts (Wuji SPEC-land 01, ADR 0066 there; `ccwuji init --receipts`). The spec now names that, and says that
+until 0.9.3 such a squash goes back as conflicted, its coordinator told the conflicts are receipts only. From 0.9.3
+the outcome is the one above, and the squash Kong approved is still not changed.
