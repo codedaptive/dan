@@ -44,7 +44,7 @@ def test_cmd_backfill_wos(tmp_path, monkeypatch, capsys, dry_run, landing):
     cl.cmd_backfill_wos(team, args)
     assert capsys.readouterr().out.splitlines() == [
         '2 a one ["alpha"]', '3 b two ["beta"]',
-        "dry run: nothing written" if dry_run else "filled 2 rows of v55-published.jsonl"]
+        "dry run: the record is not written" if dry_run else "filled 2 rows of v55-published.jsonl"]
     if dry_run:
         assert record.read_text() == before
     else:

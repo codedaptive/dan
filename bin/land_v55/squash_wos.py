@@ -43,4 +43,4 @@ def _names(body: str) -> list[str]:
     """One commit message's names: its Wuji-Request values without rwt-, else its Request: tokens."""
     trailers = [line.removeprefix("Wuji-Request:").strip().removeprefix("rwt-") for line in body.splitlines()
                 if line.startswith("Wuji-Request:")]
-    return trailers or [token.rstrip(_TRAILING) for token in host.re.findall(r"Request:\s*(\S+)", body)]
+    return trailers or [token.rstrip(_TRAILING) for token in host.re.findall(r"Request:[ \t]*(\S+)", body)]
