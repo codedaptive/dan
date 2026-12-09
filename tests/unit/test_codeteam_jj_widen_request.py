@@ -14,9 +14,6 @@ FOLDER = Path("/virtual/request-42")
 MANIFEST = "/virtual/team.toml"
 LAND = str(Path(posixpath.normpath(widen.__file__)).parents[1] / "bin" / "codeteam-land")
 
-pytestmark = pytest.mark.usefixtures("virtual_paths")
-
-
 @pytest.fixture(autouse=True)
 def widen_needed(monkeypatch):
     fake = Mock(return_value=True)
@@ -24,23 +21,18 @@ def widen_needed(monkeypatch):
     return fake
 
 
-@pytest.mark.parametrize("root, environ, needed", [
-    (FOLDER, {}, True),
-    (FOLDER, {"CODETEAM_MANIFEST": ""}, True),
-    (FOLDER, {"CODETEAM_MANIFEST": MANIFEST, "CODETEAM_LANDING": "1"}, True),
-    (FOLDER, {"CODETEAM_MANIFEST": MANIFEST, "CODETEAM_BUILDQ_TICKET": "ticket"}, True),
-    (FOLDER, {"CODETEAM_MANIFEST": MANIFEST, "CODETEAM_BUILDQ_TICKET": ""}, True),
-    (Path("/virtual/other"), {"CODETEAM_MANIFEST": MANIFEST}, True),
-    (FOLDER, {"CODETEAM_MANIFEST": MANIFEST}, False),
-], ids=["missing-manifest", "empty-manifest", "landing", "build-ticket", "empty-build-ticket", "non-jj-folder",
-        "jj-record-unchanged"])
-def test_skipped_roots_and_environments_do_not_run(root, environ, needed, widen_needed, finished):
-    widen_needed.return_value = needed
+@pytest.mark.parametrize("root, environ", [
+    (FOLDER, {}),
+    (FOLDER, {"CODETEAM_MANIFEST": ""}),
+    (FOLDER, {"CODETEAM_MANIFEST": MANIFEST, "CODETEAM_LANDING": "1"}),
+    (FOLDER, {"CODETEAM_MANIFEST": MANIFEST, "CODETEAM_BUILDQ_TICKET": "ticket"}),
+    (FOLDER, {"CODETEAM_MANIFEST": MANIFEST, "CODETEAM_BUILDQ_TICKET": ""}),
+    (Path("/virtual/other"), {"CODETEAM_MANIFEST": MANIFEST}),
+], ids=["missing-manifest", "empty-manifest", "landing", "build-ticket", "empty-build-ticket", "non-jj-folder"])
+def test_skipped_roots_and_environments_do_not_run(root, environ, finished):
     calls = []
     assert widen.jj_widen_request(root, environ, run=lambda *a, **kw: calls.append((a, kw)) or finished()) is None
     assert calls == []
-    if not needed:
-        widen_needed.assert_called_once_with(FOLDER)
 
 
 @pytest.mark.parametrize("extra, stdout, home_call", [
@@ -49,21 +41,13 @@ def test_skipped_roots_and_environments_do_not_run(root, environ, needed, widen_
     pytest.param({}, "", 0, id="home-manifest-check"),
     pytest.param({}, "", 1, id="home-manifest-widen"),
 ])
-def test_invokes_land_with_exact_arguments_and_copied_environment(capsys, finished, extra, stdout, home_call, tmp_path, monkeypatch):
+def test_invokes_land_with_exact_arguments_and_copied_environment(capsys, finished, extra, stdout, home_call,
+                                                                  ccwuji_request, tmp_path, monkeypatch):
     calls = []
-    root = FOLDER
-    environ = {"CODETEAM_MANIFEST": MANIFEST, **extra}
+    root, manifest = ccwuji_request
+    environ = {"CODETEAM_MANIFEST": str(manifest), **extra}
     if home_call is not None:
-        monkeypatch.undo()
         monkeypatch.setenv("HOME", str(tmp_path))
-        manifest = tmp_path / "m" / "team.toml"
-        manifest.parent.mkdir()
-        manifest.write_text("")
-        root = tmp_path / "team" / "wo" / "z" / "request-42"
-        (root / ".jj").mkdir(parents=True)
-        record = tmp_path / "team" / "land" / "wo" / "request-42.json"
-        record.parent.mkdir(parents=True)
-        record.write_text("invalid json")
         environ = {"CODETEAM_MANIFEST": "~/m/team.toml"}
 
     def run(argv, **kwargs):
@@ -76,9 +60,9 @@ def test_invokes_land_with_exact_arguments_and_copied_environment(capsys, finish
         assert calls[home_call][0][1] == str(manifest)
         return
     assert calls == [
-        ([LAND, MANIFEST, "folder-widen", "request-42", "--tree", str(FOLDER), "--check"],
+        ([LAND, str(manifest), "folder-widen", "request-42", "--tree", str(root), "--check"],
          {"capture_output": True, "text": True, "env": environ}),
-        ([LAND, MANIFEST, "folder-widen", "request-42", "--tree", str(FOLDER)],
+        ([LAND, str(manifest), "folder-widen", "request-42", "--tree", str(root)],
          {"capture_output": True, "text": True, "env": environ}),
     ]
     assert all(call[1]["env"] is not environ for call in calls)
@@ -91,11 +75,12 @@ def test_invokes_land_with_exact_arguments_and_copied_environment(capsys, finish
     pytest.param(2, True, id="check-failed"),
     pytest.param(OSError("cannot start check"), True, id="check-os-error"),
 ])
-def test_jj_check_outcomes(capsys, monkeypatch, finished, outcome, should_widen):
+def test_check_outcomes(capsys, monkeypatch, finished, ccwuji_request, outcome, should_widen):
     calls = []
     record = Mock()
     monkeypatch.setattr(widen, "_record_widen", record)
-    environ = {"CODETEAM_MANIFEST": MANIFEST}
+    root, manifest = ccwuji_request
+    environ = {"CODETEAM_MANIFEST": str(manifest)}
 
     def run(argv, **kwargs):
         calls.append((argv, kwargs))
@@ -105,10 +90,10 @@ def test_jj_check_outcomes(capsys, monkeypatch, finished, outcome, should_widen)
             return finished(returncode=outcome, stdout="check output\n")
         return finished(stdout="folder widened\n")
 
-    assert widen.jj_widen_request(FOLDER, environ, run=run) is None
-    check = ([LAND, MANIFEST, "folder-widen", "request-42", "--tree", str(FOLDER), "--check"],
+    assert widen.jj_widen_request(root, environ, run=run) is None
+    check = ([LAND, str(manifest), "folder-widen", "request-42", "--tree", str(root), "--check"],
              {"capture_output": True, "text": True, "env": environ})
-    widen_call = ([LAND, MANIFEST, "folder-widen", "request-42", "--tree", str(FOLDER)],
+    widen_call = ([LAND, str(manifest), "folder-widen", "request-42", "--tree", str(root)],
                   {"capture_output": True, "text": True, "env": environ})
     assert calls == ([check, widen_call] if should_widen else [check])
     assert all(call[1]["env"] is not environ for call in calls)
@@ -117,7 +102,7 @@ def test_jj_check_outcomes(capsys, monkeypatch, finished, outcome, should_widen)
         record.assert_not_called()
 
 
-def test_default_runner_is_subprocess_run(monkeypatch, finished):
+def test_default_runner_is_subprocess_run(monkeypatch, finished, ccwuji_request):
     calls = []
 
     def run(argv, **kwargs):
@@ -125,19 +110,19 @@ def test_default_runner_is_subprocess_run(monkeypatch, finished):
         return finished(returncode=1 if "--check" in argv else 0)
 
     monkeypatch.setattr(subprocess, "run", run)
-    environ = {"CODETEAM_MANIFEST": MANIFEST}
-    assert widen.jj_widen_request(FOLDER, environ) is None
+    root, manifest = ccwuji_request
+    environ = {"CODETEAM_MANIFEST": str(manifest)}
+    assert widen.jj_widen_request(root, environ) is None
     assert calls == [
-        ([LAND, MANIFEST, "folder-widen", "request-42", "--tree", str(FOLDER), "--check"],
+        ([LAND, str(manifest), "folder-widen", "request-42", "--tree", str(root), "--check"],
          {"capture_output": True, "text": True, "env": environ}),
-        ([LAND, MANIFEST, "folder-widen", "request-42", "--tree", str(FOLDER)],
+        ([LAND, str(manifest), "folder-widen", "request-42", "--tree", str(root)],
          {"capture_output": True, "text": True, "env": environ}),
     ]
 
 
 @pytest.mark.parametrize("git_kind", ["touch", "mkdir"])
 def test_git_request_folder_history(tmp_path, monkeypatch, finished, widen_needed, git_kind):
-    monkeypatch.setattr(widen, "Path", Path)
     root = tmp_path / "request-42"
     root.mkdir()
     getattr(root / ".git", git_kind)()
@@ -253,9 +238,10 @@ def test_ccwuji_widen_record(initial, boundary, check_exit, merge_parents, expec
     pytest.param(SimpleNamespace(returncode=3, stdout="", stderr=""), "exit 3", id="empty"),
     pytest.param(SimpleNamespace(returncode=3, stdout="", stderr="  \n\n"), "exit 3", id="blank-lines"),
 ])
-def test_failure_prints_one_stderr_line_without_raising(capsys, finished, outcome, tail):
+def test_failure_prints_one_stderr_line_without_raising(capsys, finished, ccwuji_request, outcome, tail):
     calls = []
-    environ = {"CODETEAM_MANIFEST": MANIFEST}
+    root, manifest = ccwuji_request
+    environ = {"CODETEAM_MANIFEST": str(manifest)}
 
     def run(argv, **kwargs):
         calls.append((argv, kwargs))
@@ -265,11 +251,11 @@ def test_failure_prints_one_stderr_line_without_raising(capsys, finished, outcom
             raise outcome
         return outcome
 
-    assert widen.jj_widen_request(FOLDER, environ, run=run) is None
+    assert widen.jj_widen_request(root, environ, run=run) is None
     assert calls == [
-        ([LAND, MANIFEST, "folder-widen", "request-42", "--tree", str(FOLDER), "--check"],
+        ([LAND, str(manifest), "folder-widen", "request-42", "--tree", str(root), "--check"],
          {"capture_output": True, "text": True, "env": environ}),
-        ([LAND, MANIFEST, "folder-widen", "request-42", "--tree", str(FOLDER)],
+        ([LAND, str(manifest), "folder-widen", "request-42", "--tree", str(root)],
          {"capture_output": True, "text": True, "env": environ}),
     ]
     captured = capsys.readouterr()

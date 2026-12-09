@@ -1,28 +1,22 @@
 """Puts the repo's share/ on sys.path once, so the pytest files here import share modules by name, and gives the
-shared lane's tests eleven fixtures: `ccwuji_seeds`, the session's builder of seed git repositories; `ccwuji_sandbox`, an
+shared lane's tests five fixtures: `ccwuji_seeds`, the session's builder of seed git repositories; `ccwuji_sandbox`, an
 isolated team under history "ccwuji" with a builder for its git repository; `ccwuji_module_sandbox`, the same team held for a
-whole module; `seam_repo`, a two-zone ccwuji repo in `ccwuji_sandbox`'s team with `ccwuji init` run; `jj_sandbox`, an empty repo folder for real jj with an
-isolated jj and git configuration; `seen_changes_workspace`, a sparse colocated jj workspace in a cleared environment
-with a fresh `jj_seen_changes`; `commit_of_case`, a builder for one `commit_of` case's folder, config and fake
-process runner; `jj_real_seed`, the session's git seed (folder, commit) that test_codeteam_jj_real.py's `sandbox`
-and the module templates built by test_codeteam_jj_real_template.py's `_template` copy
-from; `scene_seed`, the session's git seed folder, which no test in zone/tests uses now; `real_jj_sandbox`, test_codeteam_jj_real.py's real jj/Git sandbox under the team root; and `real_jj_tools`,
-that module's copy of codeteam_jj and its `_record` helper.
+whole module; `seam_repo`, a two-zone ccwuji repo in `ccwuji_sandbox`'s team with `ccwuji init` run; and
+`commit_of_case`, a builder for one `commit_of` case's folder, config and fake process runner.
 
 No fixture here is autouse and there are no hooks; the one setting that reaches other lanes' tests in this folder is
-`collect_ignore`, which names two helper files only. The hyphenated scripts here run as `python3 FILE` and set up
+`collect_ignore`, which names one helper file only. The hyphenated scripts here run as `python3 FILE` and set up
 their own imports; those that call pytest.main, and those jin.toml runs through pytest (they define test_ functions
 and have no `__main__` or top-level exit), load this file too.
 
 Longer than 150 lines because it is this folder's one setup file (small-files rule 4): every fixture the folder's
 pytest files share lives here, and so do their helpers `ccwuji_team`, used by `ccwuji_sandbox` and
-`ccwuji_module_sandbox`, and the seed builders `_build_seed` and `_build_jj_real_seed`, each used by one fixture here. This lane's files here are conftest.py and
-test_codeteam_*.py, so its helpers (test_codeteam_jj_real_sandbox.py, test_codeteam_ccwuji_landing_wuji.py) carry
-test_ names pytest would collect as test files: collect_ignore keeps a folder run off them, and a run that names one
-explicitly collects zero tests from it.
+`ccwuji_module_sandbox`, and the seed builder `_build_seed`, used by `ccwuji_seeds`. This lane's files here are
+conftest.py and test_codeteam_*.py, so its helper test_codeteam_ccwuji_landing_wuji.py carries a test_ name pytest
+would collect as a test file: collect_ignore keeps a folder run off it, and a run that names it explicitly collects
+zero tests from it.
 """
 import functools
-import importlib
 import importlib.util
 import json
 import os
@@ -35,7 +29,7 @@ from types import SimpleNamespace
 
 import pytest
 
-collect_ignore = ["test_codeteam_jj_real_sandbox.py", "test_codeteam_ccwuji_landing_wuji.py"]
+collect_ignore = ["test_codeteam_ccwuji_landing_wuji.py"]
 
 # The installed ccwuji release, found on PATH; every ccwuji fixture skips when it is None (not installed), below
 # codeteam_jj.CCWUJI_MIN_VERSION, or its version cannot be read.
@@ -47,20 +41,6 @@ _CCWUJI_VERSION = []
 SHARE = str(Path(__file__).resolve().parents[3] / "share")
 if SHARE not in sys.path:
     sys.path.insert(0, SHARE)
-
-_SPEC = importlib.util.spec_from_file_location(
-    "codeteam_jj_open_folders_sandbox",
-    Path(__file__).resolve().parents[1] / "integration" / "test_codeteam_jj_real.py",
-)
-_REAL = importlib.util.module_from_spec(_SPEC)
-_SPEC.loader.exec_module(_REAL)
-real_jj_sandbox = _REAL.sandbox
-
-
-@pytest.fixture
-def real_jj_tools():
-    """Return (jj_folders, _record) from test_codeteam_jj_real.py, the module real_jj_sandbox comes from."""
-    return _REAL.jj_folders, _REAL._record
 
 
 class _Failed(subprocess.CalledProcessError):
@@ -79,8 +59,8 @@ def _command(cwd, *args):
 
 @functools.lru_cache(maxsize=None)
 def _quiet_seed():
-    """Load tests/integration/quiet_seed.py on first use, so only the seed builders' users (ccwuji_seeds, jj_real_seed and
-    scene_seed) need it, and return its quiet_seed."""
+    """Load tests/integration/quiet_seed.py on first use, so only the seed builder's user (ccwuji_seeds) needs it, and
+    return its quiet_seed."""
     spec = importlib.util.spec_from_file_location(
         "shared_ccwuji_quiet_seed", Path(__file__).resolve().parents[3] / "tests" / "integration" / "quiet_seed.py"
     )
@@ -115,42 +95,6 @@ def _build_seed(seed, user, zones, branches, content, remote):
         _command(repo, "git", "branch", branch)
 
 
-def _build_jj_real_seed(folder):
-    """Build test_codeteam_jj_real.py's sandbox seed in folder with git only, under the sandbox env (_isolate) set for
-    the build, and return (folder, the seed commit): jj.toml, an empty git-global, a bare remote.git and repo holding
-    five files in one commit pushed -u to it. Both repos have background maintenance off before their first commit or
-    push, so a copy does not race git's maintenance.lock."""
-    box = _REAL.Sandbox(folder)
-    quiet_seed = _quiet_seed()
-    with pytest.MonkeyPatch.context() as patch:
-        _REAL._isolate(patch, box)
-        (folder / "git-global").write_text("")
-        assert _REAL.jj_folders.write_config(
-            box.config, user_name='Integration "JJ" Tester',
-            user_email="jj-integration@example.invalid", base_bookmark="main",
-        ) is True
-        box.git("init", "--bare", "-b", "main", str(box.remote), cwd=folder)
-        quiet_seed(box.remote, bare=True)
-        box.git("init", "-b", "main", str(box.repo), cwd=folder)
-        quiet_seed(box.repo)
-        files = {
-            "zone/src/widget.py": "VALUE = 'seed'\n",
-            "zone/deps/helper.py": "HELPER = 'dependency'\n",
-            "other/hidden.txt": "other zone\n",
-            "docs/design.md": "unrelated design\n",
-            "Makefile": "all:\n\t@true\n",
-        }
-        for name, text in files.items():
-            path = box.repo / name
-            path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_text(text)
-        box.git("add", ".")
-        box.git("commit", "-m", "seed sparse workspace fixtures")
-        box.git("remote", "add", "origin", str(box.remote))
-        box.git("push", "-u", "origin", "main")
-        return folder, box.git("rev-parse", "HEAD")
-
-
 @pytest.fixture(scope="session")
 def ccwuji_seeds(tmp_path_factory):
     """Return seed(user, zones, branches, content, remote) -> the folder holding repo (and the bare <remote> when
@@ -169,53 +113,6 @@ def ccwuji_seeds(tmp_path_factory):
             built[key] = folder
         return built[key]
 
-    return seed
-
-
-@pytest.fixture(scope="session")
-def jj_real_seed(tmp_path_factory):
-    """Return (folder, commit): the seed test_codeteam_jj_real.py's `sandbox` and the module templates (`_template` in
-    test_codeteam_jj_real_template.py) copy from, built once per session by _build_jj_real_seed in a fresh folder; only
-    git runs there, so it need not sit under the team root."""
-    return _build_jj_real_seed(tmp_path_factory.mktemp("jj-real-seed"))
-
-
-# Identity and signing for scene_seed's commit (scene_seed has no user in zone/tests now), given on the command line because git's config files are off while
-# the seed is built.
-SCENE_GIT = ("git", "-c", "user.name=Test", "-c", "user.email=test@example.invalid", "-c", "commit.gpgsign=false")
-
-
-@pytest.fixture(scope="session")
-def scene_seed(tmp_path_factory):
-    """Return the folder holding a git seed for a move-zones scene (no test in zone/tests uses it now), built once per session with no GIT_* or JJ_* variable from the
-    caller, no git system file and git's global file os.devnull: a bare origin.git, and repo on main with zone/widget.py
-    and base.txt in one commit "seed", origin added and main pushed to it. Both have background maintenance off before
-    the first commit or push, so a copy does not race git's maintenance.lock."""
-    seed = tmp_path_factory.mktemp("move-zones-seed")
-    repo = seed / "repo"
-    quiet_seed = _quiet_seed()
-    with pytest.MonkeyPatch.context() as patch:
-        for key in list(os.environ):
-            if key.startswith(("GIT_", "JJ_")):
-                patch.delenv(key)
-        patch.setenv("GIT_CONFIG_NOSYSTEM", "1")
-        patch.setenv("GIT_CONFIG_GLOBAL", os.devnull)
-
-        def git(*args, cwd=repo):
-            subprocess.run([*SCENE_GIT, *args], cwd=cwd, check=True, capture_output=True, text=True,
-                           stdin=subprocess.DEVNULL)
-
-        git("init", "--bare", "-b", "main", str(seed / "origin.git"), cwd=seed)
-        quiet_seed(seed / "origin.git", bare=True)
-        git("init", "-b", "main", str(repo), cwd=seed)
-        quiet_seed(repo)
-        (repo / "zone").mkdir()
-        (repo / "zone" / "widget.py").write_text("seed\n")
-        (repo / "base.txt").write_text("base\n")
-        git("add", ".")
-        git("commit", "-m", "seed")
-        git("remote", "add", "origin", str(seed / "origin.git"))
-        git("push", "-u", "origin", "main")
     return seed
 
 
@@ -310,91 +207,6 @@ def seam_repo(ccwuji_sandbox):
     ccwuji(repo, "init", "--origin", "main", "--integration", "integration", "--remote", "origin",
            "--zone", "a=a", "--zone", "b=b", "--require-none", "--actor", "test")
     return repo, config, command, ccwuji
-
-
-@pytest.fixture
-def jj_sandbox(tmp_path, monkeypatch):
-    """Return the empty folder tmp_path/repo for real jj, with no GIT_* or JJ_* variable from the caller, jj's user
-    config in tmp_path/jj.toml, XDG config and git's global file under tmp_path, no git system file, and
-    /opt/homebrew/bin first on PATH."""
-    for key in list(os.environ):
-        if key.startswith(("GIT_", "JJ_")):
-            monkeypatch.delenv(key)
-    config = tmp_path / "jj.toml"
-    config.write_text('[user]\nname = "Test User"\nemail = "test@example.invalid"\n')
-    monkeypatch.setenv("JJ_CONFIG", str(config))
-    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "config"))
-    monkeypatch.setenv("GIT_CONFIG_GLOBAL", str(tmp_path / "gitconfig"))
-    monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
-    monkeypatch.setenv("PATH", "/opt/homebrew/bin:" + os.environ.get("PATH", ""))
-    tree = tmp_path / "repo"
-    tree.mkdir()
-    return tree
-
-
-# Dropped from sys.modules around each seen_changes_workspace test so each case imports them fresh.
-MODULES = ("codeteam_jj_seen_changes", "codeteam_jj_git_noise", "codeteam_jj_at_parents", "codeteam_jj_at_commit",
-           "codeteam_partner_delta", "codeteam_set_member", "codeteam_jj_folder_sparse", "codeteam_jj", "team_jj_config")
-
-
-@pytest.fixture
-def seen_changes_workspace(tmp_path, monkeypatch):
-    """Yield (ws, git, jj, seen_changes, mark_member) for a colocated jj repo at tmp_path/repo (src/a.txt and
-    docs/b.txt committed on main) and its workspace tmp_path/ws on main with only src in its sparse patterns. The
-    whole environment is cleared, then PATH, HOME, XDG_CONFIG_HOME, git's config files and author/committer and
-    JJ_CONFIG are set; skips when /opt/homebrew/bin/jj is not executable. git(*args, cwd) returns stdout; jj(*args,
-    cwd) returns stripped stdout; seen_changes is a freshly imported jj_seen_changes; mark_member() writes the request
-    record tmp_path/wo/ws.json naming ws as a member of set "S"."""
-    jj_bin = "/opt/homebrew/bin/jj"
-    if not os.access(jj_bin, os.X_OK):
-        pytest.skip("jj is not executable")
-    for key in list(os.environ):
-        monkeypatch.delenv(key)
-    for key, value in {
-        "PATH": "/opt/homebrew/bin:/usr/bin:/bin",
-        "HOME": str(tmp_path / "home"),
-        "XDG_CONFIG_HOME": str(tmp_path / "xdg"),
-        "GIT_CONFIG_GLOBAL": "/dev/null",
-        "GIT_CONFIG_NOSYSTEM": "1",
-        "GIT_AUTHOR_NAME": "Test",
-        "GIT_AUTHOR_EMAIL": "test@example.invalid",
-        "GIT_COMMITTER_NAME": "Test",
-        "GIT_COMMITTER_EMAIL": "test@example.invalid",
-    }.items():
-        monkeypatch.setenv(key, value)
-    config = tmp_path / "jj-config.toml"
-    config.write_text('[user]\nname = "Test"\nemail = "test@example.invalid"\n[ui]\neditor = "false"\n')
-    monkeypatch.setenv("JJ_CONFIG", str(config))
-    repo, ws = tmp_path / "repo", tmp_path / "ws"
-    (repo / "src").mkdir(parents=True)
-    (repo / "src/a.txt").write_text("source\n")
-    (repo / "docs").mkdir()
-    (repo / "docs/b.txt").write_text("docs\n")
-
-    def git(*args, cwd):
-        return subprocess.run(["git", *args], cwd=cwd, check=True, capture_output=True, text=True).stdout
-
-    def jj(*args, cwd):
-        return subprocess.run([jj_bin, *args], cwd=cwd, check=True, capture_output=True, text=True).stdout.strip()
-
-    def mark_member():
-        record = ws.parent / "wo" / "ws.json"
-        record.parent.mkdir()
-        record.write_text(json.dumps({"tree": str(ws), "v55_set": "S"}))
-
-    git("init", "-q", "-b", "main", cwd=repo)
-    git("add", ".", cwd=repo)
-    git("commit", "-qm", "initial", cwd=repo)
-    jj("git", "init", "--colocate", cwd=repo)
-    jj("workspace", "add", str(ws), "--name", "ws", "-r", "main", "--sparse-patterns", "empty", cwd=repo)
-    jj("sparse", "set", "--add", "src", cwd=ws)
-    for name in MODULES:
-        sys.modules.pop(name, None)
-    try:
-        yield ws, git, jj, importlib.import_module("codeteam_jj_seen_changes").jj_seen_changes, mark_member
-    finally:
-        for name in MODULES:
-            sys.modules.pop(name, None)
 
 
 @pytest.fixture

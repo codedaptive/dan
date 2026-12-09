@@ -1,13 +1,12 @@
 """codeteam_own_files: the paths a v5.5 request folder changed itself, the input to SPEC v5.5 §18's same-request
-input rule, kept for its callers (share/claude-hooks/zone_guard/own_changes.py, bin/land_v55/session/own_files.py,
-codeteam_jj_widen_state.py).
+input rule; no file in bin/, share/ or zone/ calls it now except its test.
 
 The reference commits that bound the request come from the request's record (<team>/land/wo/<name>.json) and are
 checked here. Pure stdlib, importable by path or by name with share/ on sys.path.
 
-It reads no tree: every tree answers None. Its callers read a ccwuji request folder another way (the zone guard's
-generated_write uses zone_guard/git_changes.py there and calls own_changes only for a .jj folder), so a git read here
-would be a second, new reader for a case no caller sends; none is guessed.
+It reads no tree: every tree answers None. A ccwuji request folder is read another way (the zone guard's
+zone_guard/git_changes.py), so a git read here would be a second, new reader for a case no caller sends; none is
+guessed.
 """
 from __future__ import annotations
 

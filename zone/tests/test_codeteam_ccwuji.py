@@ -209,7 +209,6 @@ def test_setup_repo(tmp_path, monkeypatch, history, outcome, options, expected):
     monkeypatch.setenv("CODETEAM_MANIFEST", str(manifest))
     config = tmp_path / "settings.toml"
     config.write_text("[user]\nname = 'test'\n")
-    monkeypatch.setenv("CODETEAM_EXPECTED_CONFIG", str(config))
     monkeypatch.setenv("CODETEAM_JJ_TEST_MARKER", "preserved")
     calls = []
     exclude = tmp_path / "exclude"

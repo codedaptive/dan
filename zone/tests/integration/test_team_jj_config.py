@@ -17,11 +17,17 @@ def config_module(monkeypatch, tmp_path):
     monkeypatch.setenv("HOME", str(tmp_path))
     (tmp_path / ".config" / "jj").mkdir(parents=True)
     (tmp_path / ".config" / "jj" / "config.toml").touch()
+    # Put sys.modules back as it was: a later test file that imported codeteam_jj at collection holds that load's
+    # JjError, and a fresh load left behind would raise another class.
+    saved = {name: sys.modules.get(name) for name in ("team_jj_config", "codeteam_jj")}
     try:
         yield importlib.import_module("team_jj_config")
     finally:
-        for name in ("jj_env", "team_jj_config", "jj_wrapper_main", "codeteam_jj"):
-            sys.modules.pop(name, None)
+        for name, module in saved.items():
+            if module is None:
+                sys.modules.pop(name, None)
+            else:
+                sys.modules[name] = module
 
 
 # Values in environ are paths under tmp_path ("{tmp}"), or "" as given; link: a symlink to the manifest, named in

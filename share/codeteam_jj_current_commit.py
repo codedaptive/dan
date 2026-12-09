@@ -14,8 +14,7 @@ def current_commit(repo, revision, *, config, run=None, retry="fix-folder") -> t
 
     git and ccwuji's squash refs answer it (_ccwuji_commit): a change ID names the squash at refs/wuji/squash/*
     carrying it, a commit ID that commit, whose Wuji-Change-Id (or its own ID when it carries none) is the change;
-    JjError when nothing matches. It never raises Divergent, so retry, the command a Divergent would name, is not
-    used."""
+    JjError when nothing matches. retry is not used."""
     if not host._CHANGE_ID.fullmatch(revision) and not _COMMIT_ID.fullmatch(revision):
         raise ValueError(f"{revision!r} is neither a change ID nor a commit ID")
     return host._ccwuji_commit(repo, revision, config, run)

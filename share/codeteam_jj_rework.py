@@ -14,7 +14,7 @@ def rework(repo, zone_folder, origin, zone, *, config, run=None, lock=None, mess
     only on receipt files, which is settled on the zone as origin holds them and the squash made again
     (codeteam_jj_ccwuji_squash_settled); a zone with no squash out raises JjError, ccwuji's answer that the zone has
     nothing to squash raises JjError with that answer on its `answer`, and ccwuji's refusal (with a failed settle step
-    named after it) raises JjError. FoldersOpen and Divergent are not raised. wait is passed to every ccwuji call
+    named after it) raises JjError. wait is passed to every ccwuji call
     (codeteam_ccwuji: whether a refusal on a held Wuji lock is waited out).
 
     The returned squash is written to the zone's commit record, under the lock; the S-2 record is never rewritten,

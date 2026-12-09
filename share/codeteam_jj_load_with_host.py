@@ -9,7 +9,7 @@ import types
 
 
 class _HostView:
-    # A live view, not a copy: tests load codeteam_jj by path under other names and replace _jj or _log on that load,
+    # A live view, not a copy: tests load codeteam_jj by path under other names and replace _jj or _run on that load,
     # and the moved code must reach the replacement. The dict sits in a slot under a name no host attribute uses, so
     # it never shadows one, and reading it goes through the slot, never through __getattr__.
     __slots__ = ("__namespace",)

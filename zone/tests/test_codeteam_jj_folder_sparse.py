@@ -24,15 +24,3 @@ def test_jj_folder_sparse(tmp_path, monkeypatch, code, expected):
     assert calls[0][0].split("/")[-1] == "git"
     assert calls[0][1:] == ["sparse-checkout", "list"]
 
-
-def test_returns_none_without_running(tmp_path):
-    (tmp_path / ".jj").mkdir()
-    config = {}
-    calls = []
-
-    def run(argv, **kwargs):
-        calls.append(argv)
-        return subprocess.CompletedProcess(argv, 0, "", "")
-
-    assert jj_folder_sparse(tmp_path, config, run=run) is None
-    assert calls == []

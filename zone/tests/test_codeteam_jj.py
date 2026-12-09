@@ -35,8 +35,6 @@ def load_jj(name):
 def configured_environment(tmp_path, monkeypatch):
     (tmp_path / "settings.toml").write_text("[user]\nname = 'test'\n")
     monkeypatch.setenv("CODETEAM_JJ_TEST_MARKER", "preserved")
-    monkeypatch.setenv("CODETEAM_EXPECTED_CONFIG", str(tmp_path / "settings.toml"))
-    monkeypatch.setenv("JJ_CONFIG", "must-be-overridden")
 
 
 @pytest.fixture
@@ -85,10 +83,8 @@ def fake_lock(events, blocked=()):
 
 
 def call_event(argv, cwd):
-    env = {**os.environ, "JJ_CONFIG": os.environ["CODETEAM_EXPECTED_CONFIG"]}
-    if argv[0] == "/opt/homebrew/bin/jj":
-        env["XDG_CONFIG_HOME"] = str(Path(os.environ["CODETEAM_EXPECTED_CONFIG"]).absolute().parent / "jj-config-home")
-    return ("run", argv, {"cwd": str(cwd), "env": env,
+    # Every call gets a copy of the caller's environment, unchanged.
+    return ("run", argv, {"cwd": str(cwd), "env": dict(os.environ),
                           "capture_output": True, "text": True, "stdin": subprocess.DEVNULL})
 
 
@@ -148,6 +144,41 @@ def test_config_text_base_changes_only_alias(jj, base, alias):
 def test_config_text_invalid_base(jj, base, error, match):
     with pytest.raises(error, match=match):
         jj.config_text(user_name="Alice", user_email="alice@example.invalid", **base)
+
+
+@pytest.mark.parametrize("tool,missing_config,inherited", [
+    pytest.param("git", True, False, id="git-missing-unset"),
+    pytest.param("git", True, True, id="git-missing-inherited"),
+    pytest.param("git", False, False, id="git-none-unset"),
+    pytest.param("git", False, True, id="git-none-inherited"),
+    pytest.param("jj", True, False, id="jj-missing-unset"),
+    pytest.param("jj", True, True, id="jj-missing-inherited"),
+    pytest.param("jj", False, False, id="jj-none-unset"),
+    pytest.param("jj", False, True, id="jj-none-inherited"),
+])
+def test_config_home(jj, tmp_path, monkeypatch, tool, missing_config, inherited):
+    for key, value in (("JJ_CONFIG", "caller-jj.toml"), ("XDG_CONFIG_HOME", "/caller/config")):
+        if inherited:
+            monkeypatch.setenv(key, value)
+        else:
+            monkeypatch.delenv(key, raising=False)
+    expected_env = dict(os.environ)
+    calls = []
+
+    def run(argv, **kwargs):
+        calls.append((argv, kwargs))
+        return SimpleNamespace(returncode=0, stdout="", stderr="")
+
+    config = tmp_path / "missing.toml" if missing_config else None
+    try:
+        getattr(jj, f"_{tool}")(["status"], tmp_path, config, run)
+    except TypeError as error:
+        pytest.fail(f"the command must accept config={config!r}: {error}")
+    argv = (["/opt/homebrew/bin/git", "status"] if tool == "git" else
+            ["/opt/homebrew/bin/jj", "--config", 'ui.editor="false"', "status"])
+    assert calls == [(argv, {"cwd": str(tmp_path), "env": expected_env, "capture_output": True,
+                            "text": True, "stdin": subprocess.DEVNULL})]
+    assert calls[0][1]["env"] is not os.environ
 
 
 def test_missing_cwd_becomes_jj_error_naming_folder(jj, tmp_path):

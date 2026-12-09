@@ -7,9 +7,8 @@ def squash_out(repo, zone_folder, origin, zone, *, config, run=None) -> str | No
     """Return the change ID of the zone's squash out, or None; zone is the zone bookmark name ("zone/<zone>" from codeteam-land).
 
     The squash out is refs/wuji/squash/<zone> in repo, which ccwuji keeps until the squash is published or withdrawn,
-    and its change ID is that commit's Wuji-Change-Id trailer; zone_folder and origin are not used. Never raises
-    Divergent. Takes no lock: a caller acting on the answer holds zit_lock(repo, zone) around both, since the flock is
-    not re-entrant.
+    and its change ID is that commit's Wuji-Change-Id trailer; zone_folder and origin are not used. Takes no lock: a
+    caller acting on the answer holds zit_lock(repo, zone) around both, since the flock is not re-entrant.
     """
     if not origin:
         raise ValueError("an origin revision is required")

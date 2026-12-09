@@ -2,10 +2,8 @@
 repository, its zone and request folders, joins, squashes and their review, reworks, landing on integration,
 publishing the base and the moves of every zone after a publish.
 
-The jj names (_jj, _log, JJ, NO_EDITOR, CONFIG_HOME, jj_env, write_config, config_text, Divergent and the jj readers
-beside them) stay for callers outside this library until their lanes drop them. A jj call made through `_jj` runs
-with JJ_CONFIG and XDG_CONFIG_HOME inside the team's folder, so none of them reaches $HOME/.config/jj; git calls get
-JJ_CONFIG only, because git reads XDG_CONFIG_HOME for its own config."""
+The jj names (_jj, JJ, NO_EDITOR, write_config, config_text, drop_jj_folder) stay for callers outside this library
+until their lanes drop them. A jj or git command runs through `_run` with a copy of the caller's environment."""
 
 from contextlib import contextmanager
 from dataclasses import dataclass
@@ -17,13 +15,6 @@ import re
 import subprocess
 import tempfile
 from urllib.parse import quote
-
-# Loaded by path: tests load this module by path, with share/ not on sys.path.
-_jj_env_spec = importlib.util.spec_from_file_location("codeteam_jj_env",
-                                                      Path(__file__).resolve().with_name("jj_env.py"))
-_jj_env_module = importlib.util.module_from_spec(_jj_env_spec)
-_jj_env_spec.loader.exec_module(_jj_env_module)
-jj_env = _jj_env_module.jj_env
 
 JJ = "/opt/homebrew/bin/jj"
 # git is called for what ccwuji has no verb to read: the refs, commits, diffs, branches, worktrees, sparse list and
@@ -44,8 +35,6 @@ STATE_FOLDER = {"ccwuji": ".git"}
 # waiting on a terminal nobody watches. The value is a TOML string: jj 0.47.1 refuses
 # a bare false, which TOML reads as a boolean.
 NO_EDITOR = ("--config", 'ui.editor="false"')
-# Beside the team's jj config: jj keeps each repository's config in <it>/jj/repos/<id>/ (S-6, team/settled.md).
-CONFIG_HOME = "jj-config-home"
 LOCK_NAME = "codeteam-folder-add.lock"
 # Per-zone files in the STATE_FOLDER: the ZIT lock, the change ID of the zone's last squash (the S-2 record), and that
 # squash's change ID and current commit ID (the commit record).
@@ -68,26 +57,11 @@ class JjError(Exception):
     answer = None
 
 
-# One line of `jj resolve --list`: the path, then "<n>-sided conflict" (trial 2, jj-trial-2.log:242-243).
-_CONFLICT_LINE = re.compile(r"^(.+?)\s+\d+-sided conflict")
-# jj names the commit `jj new --no-edit` made only in its "Created new commit" line (jj-trial-2.log:326-327,
-# :535-536). Both streams are searched because that log merges them and cannot show which one jj writes.
-_CREATED = re.compile(r"^Created new commit (\S+)\s", re.MULTILINE)
-_LIST_COMMITS = 'commit_id ++ "\\n"'
-# In jj 0.47.1 working_copies is a list of workspace refs and name() gives the workspace name (checked in scratch: WO-a-1).
-_FOLDER_NAMES = 'working_copies.map(|w| w.name()).join("\\n") ++ "\\n"'
-# One line of `jj resolve --list` with its description kept: "DECISIONS.md    2-sided conflict" (jj-land-publish-hand1.log:249).
-_CONFLICT_DESCRIBED = re.compile(r"^(.+?)\s+(\d+-sided conflict.*)$")
-
-
-# Loaded by path, like jj_env above; it hands codeteam_jj_divergent (the Divergent class) a live view of this module's
-# namespace.
+# Loaded by path: tests load this module by path, with share/ not on sys.path.
 _load_spec = importlib.util.spec_from_file_location("codeteam_jj_load_with_host",
                                                     Path(__file__).resolve().with_name("codeteam_jj_load_with_host.py"))
 _load_module = importlib.util.module_from_spec(_load_spec)
 _load_spec.loader.exec_module(_load_module)
-_divergent = _load_module.codeteam_jj_load_with_host(Path(__file__).resolve().with_name("codeteam_jj_divergent.py"), globals())
-Divergent = _divergent.Divergent
 
 
 def _take(path, names):
@@ -97,13 +71,13 @@ def _take(path, names):
 
 
 # Every other name lives in a sibling codeteam_jj_<stem>.py, or in codeteam_ccwuji.py and its pieces, loaded by path the
-# same way; each sibling reads this module's names through `host`, so a name replaced on this module (_jj, _log,
+# same way; each sibling reads this module's names through `host`, so a name replaced on this module (_jj, _run,
 # subprocess ...) reaches the moved code.
 # Listed in load order: a class, and a function annotated with one, loads after the names it uses as it is made.
 for _stem, _names in (
         ("manifest_path", "codeteam_manifest_path"), ("manifest", "codeteam_jj_manifest"),
         ("history", "codeteam_jj_history"),
-        ("folders_open", "FoldersOpen"), ("sparse_list", "sparse_list"), ("file_list", "file_list"),
+        ("sparse_list", "sparse_list"), ("file_list", "file_list"),
         ("fix_diff", "fix_diff"), ("description", "description"), ("messages", "messages"),
         ("current_commit", "current_commit"), ("fix_folder", "fix_folder"), ("run", "_run"), ("jj", "_jj"),
         ("git", "_git"), ("ccwuji_commit", "_squash_by_change _ccwuji_commit"), ("setup_repo", "setup_repo"),
@@ -113,17 +87,16 @@ for _stem, _names in (
         ("widen_folder", "widen_folder"), ("widen_state", "widen_state"), ("widen_needed", "widen_needed"),
         ("remove_folder", "remove_folder"), ("join_result", "JoinResult"),
         ("squash_class", "Squash"), ("merge_check", "MergeCheck"), ("zone_file", "_zone_file"),
-        ("zit_lock", "zit_lock"), ("zit_try_lock", "zit_try_lock"), ("log", "_log"),
+        ("zit_lock", "zit_lock"), ("zit_try_lock", "zit_try_lock"),
         ("write_record", "_write_record"), ("record_commit", "_record_commit"),
-        ("conflicted_paths", "_conflicted_paths"), ("created", "_created"),
         ("settle_receipts", "_receipt _take_onto settle_receipts"),
         ("ccwuji_squash_settled", "_ccwuji_squash_settled"),
         ("join", "join"), ("recorded", "_recorded"), ("squash_out", "squash_out"),
         ("squash_recorded", "squash_recorded"),
-        ("refuse_open_folders", "_refuse_open_folders"), ("squash", "squash"),
+        ("squash", "squash"),
         ("withdraw", "withdraw"), ("rework", "rework"), ("show", "show"), ("unchanged_since", "unchanged_since"),
         ("resolve_revision", "resolve_revision"), ("put_folder_on", "put_folder_on"), ("would_merge", "would_merge"),
-        ("conflict_lines", "_conflict_lines"), ("landing", "Landing"), ("land", "land"),
+        ("landing", "Landing"), ("land", "land"),
         ("reset_integration", "reset_integration"), ("publish_refused", "PublishRefused"), ("publish", "publish"),
         ("zone_move", "ZoneMove"),
         ("move_zones", "move_zones"),
