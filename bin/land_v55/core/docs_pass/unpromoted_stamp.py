@@ -7,7 +7,7 @@ def unpromoted_stamp(team: Team, h: str, wo: str) -> str | None:
     integration while the one before sat only on landing, so two stamps changed the same version line, and four in one
     morning were sent back at Stage 4, each waiting for a promote, a wo-pull and a hand merge). Landing is one line,
     so the newest landed stamp inside h means every older one is too. This is the v5.4 promotion path; v5.5 stamps
-    in the landing (stamp_in_landing, history "ccwuji") or at G8 (stamp_after_publish, history jj)."""
+    in the landing (stamp_in_landing)."""
     d = team.dir / "wo"
     for f in sorted(d.glob("docs-stamp-*.json")):
         other = f.name[:-len(".json")]

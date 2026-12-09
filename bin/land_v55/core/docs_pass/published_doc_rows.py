@@ -2,15 +2,13 @@
 
 def published_doc_rows(team: Team, rows: list[dict], target: str) -> list[dict]:
     """The rows, shaped as docs-pending rows ({time, wo, zone, hash, docs, together, entry}), of the published rows
-    whose squash owes governed documents, in rows' order. A row's squash merge (under ccwuji the squash commit) is its
-    `landed`; a row written before `landed` was recorded is found by the subject its land gave the merge
-    (land_under_zit_lock) on target's first-parent history (so under ccwuji, which makes no merge, it is never found),
-    and one not found owes nothing (one stderr line). The levels are the squash's Doc-Level lines
+    whose squash owes governed documents, in rows' order. A row's squash commit is its `landed`; a row written before
+    `landed` was recorded is found by the subject its land gave the merge (land_under_zit_lock) on target's
+    first-parent history, and one not found owes nothing (one stderr line). The levels are the squash's Doc-Level lines
     (stated_levels over landed^1..landed), else v5.1 §7's judgement (judged_docs). The published row holds no api
     record, so the api level comes from the squash's own range (api_range_delta); a delta that cannot be read is
-    empty with an "error" key and never stops the stamp. The entry is the squash's subject: landed^2's under jj, and
-    under history "ccwuji", where a land puts the squash commit itself on integration (no merge), landed's own."""
-    ccwuji = codeteam_jj.history() == "ccwuji"     # read once: history() parses the manifest on each call
+    empty with an "error" key and never stops the stamp. The entry is the squash's subject: a land puts the squash
+    commit itself on integration (no merge), so it is landed's own."""
     merges, pairs, owed = None, {}, []
     for row in rows:
         landed = row.get("landed")
@@ -33,8 +31,7 @@ def published_doc_rows(team: Team, rows: list[dict], target: str) -> list[dict]:
         docs, together = judged_docs(team, prev, landed, files, pairs[row["zone"]], per, general, api)
         if docs:
             owed.append({"time": row["time"], "wo": row["change_id"], "zone": row["zone"], "hash": landed, "docs": docs,
-                         "together": together, "entry": out(team.repo, "log", "-1", "--format=%s",
-                                                            landed if ccwuji else f"{landed}^2")})
+                         "together": together, "entry": out(team.repo, "log", "-1", "--format=%s", landed)})
     return owed
 
 

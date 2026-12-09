@@ -34,10 +34,10 @@ def cmd_send_back(team, a):
     (drop_approval) so nothing lands until Kong approves again,
     and tell the zone's coordinator to fix them and squash again. No fix work order is opened: the zone owns the fix
     (S-10). Each finding is WHERE (path:line or path:line-line), SEVERITY (1, 2 or 3) and WHAT; all are checked before
-    any jj call. The new round is the record's top level; an existing record's rounds are kept under "earlier", oldest
+    any library call. The new round is the record's top level; an existing record's rounds are kept under "earlier", oldest
     first (_earlier); anything at the record's path that is not a sent-back record is refused before any write.
     A send-back takes no landing lock (SPEC v5.5 §8 step 1); it waits at most for G8's approvals window, from G8's
-    second review read until base has moved. After the jj checks it takes the approvals lock and under it refuses
+    second review read until base has moved. After those checks it takes the approvals lock and under it refuses
     (host.die, exit 5) a change whose commit is already on base (commit_on_base, which refuses with exit 1 a git read
     that cannot answer): nothing is recorded, the approval stays and nobody is told. Otherwise it reads the earlier rounds and writes the record under that lock, releases
     it, and then drops the approval (drop_approval takes the lock itself; the flock is not re-entrant). The record

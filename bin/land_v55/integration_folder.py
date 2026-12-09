@@ -4,17 +4,13 @@ host: object  # bin/codeteam-land's namespace, set by land_v55.bind before this 
 
 
 def integration_folder(team: Team, cfg: Path) -> Path:
-    """The team's integration folder, made on first use: a full jj workspace on the integration bookmark under jj, a
-    git worktree on the integration branch under ccwuji. Under ccwuji every call first runs ensure_jj_repo (a no-op
-    once its marker is written), so a team switched from jj that still holds its jj integration folder reaches the
-    setup that replaces it; under jj it runs only when the folder is missing. Each call also starts an index seed
-    (seed_folder, when one is due), without waiting for it."""
+    """The team's integration folder, made on first use: a git worktree on the integration branch. Every call first
+    runs ensure_jj_repo (a no-op once its marker is written). Each call also starts an index seed (seed_folder, when
+    one is due), without waiting for it."""
     folder = team.root / host.INTEGRATION_FOLDER
-    if host.codeteam_jj.history() == "ccwuji" or not folder.exists():
-        host.ensure_jj_repo(team, cfg)
-    # Checked again: under ccwuji the setup just run may have made the folder.
+    host.ensure_jj_repo(team, cfg)
     if not folder.exists():
-        folder.parent.mkdir(parents=True, exist_ok=True)      # jj makes the workspace folder, never its parent
+        folder.parent.mkdir(parents=True, exist_ok=True)      # add_zone_folder makes the folder, never its parent
         host.codeteam_jj.add_zone_folder(team.repo, folder, host.INTEGRATION_FOLDER, team.integration, ["."], config=cfg)
         # Q-58, S-11: marks, best effort, the build output that exists now;
         # the hourly sweep marks what builds make later.

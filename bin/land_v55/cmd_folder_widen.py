@@ -6,14 +6,12 @@ host: object  # bin/codeteam-land's namespace, set by land_v55.bind before this 
 def cmd_folder_widen(team, a):
     """Widen the work order's request folder to the files its cut's paths (the zone's owns, for a whole-zone cut) and
     its zone's owned test paths now match, its zone's current root_files and deps entries, the conftest.py files above
-    its paths, the repo-local files its tests load (loaded_test_files), the files on the folder's disk that a glob of
-    its own paths or owned test paths matches and git does not ignore (working_copy_matches), the generated files its
-    changed inputs give ([land] generated) and the files its zone's ccjin unit and zone checks cover
-    (covered_check_files); under history "ccwuji", a zone_folder_paths path its HEAD commit lacks is left out;
+    its paths and the generated files its changed inputs give ([land] generated) (request_folder_target); a
+    zone_folder_paths path its HEAD commit lacks is left out;
     printing the paths added, or, when it adds none, how many paths it checked.
-    zone-tool runs it before each check and test submit in a jj folder, except under the landing gate or inside a build
+    zone-tool runs it before each check and test submit in a request folder, except under the landing gate or inside a build
     job (share/codeteam_jj_widen_request.py), so a request folder cut earlier gains them before
-    ZONE_CHECK_CMD or its tests run. That runs it for zone and other jj folders too, so it returns quietly for a team
+    ZONE_CHECK_CMD or its tests run. That runs it for zone and other folders too, so it returns quietly for a team
     that is not v5.5 or a work order with no file; it exits 2 when the record has no request folder or --tree is not
     it. No land lock: the request folder is its lead's own, and widen_folder only adds; a busy ccwuji folders lock is
     waited for (widen_request_folder).
@@ -21,7 +19,7 @@ def cmd_folder_widen(team, a):
     of request_folder_target that the folder's sparse set lacks, stripped and ordered as widen_folder compares them
     (a sparse set holding "." is a whole-tree folder and lacks nothing), and exits 0 when none is missing, 1 when
     some are, 2 on the argument refusals above and 3 when it could not check
-    (a jj failure, a ValueError or an OSError, writing the jj config included)."""
+    (a library failure, a ValueError or an OSError, writing the jj config included)."""
     if not team.v55 or not team.wo_file(a.wo).exists():
         return
     rec = team.wo(a.wo)

@@ -4,16 +4,14 @@ host: object  # bin/codeteam-land's namespace, set by land_v55.bind before this 
 
 
 def wuji_published(team: Team, rec: dict, what: str) -> str | None:
-    """Under history "ccwuji", the commit Wuji already published for the waiting landing whose codeteam bookkeeping
-    never ran, so the verdict finishes it without publishing again; None when nothing was published (base and
-    integration differ) or under jj, and the normal publish runs. Wuji keeps integration ahead of origin while a
+    """The commit Wuji already published for the waiting landing whose codeteam bookkeeping never ran, so the verdict
+    finishes it without publishing again; None when nothing was published (base and integration differ), and the
+    normal publish runs. Wuji keeps integration ahead of origin while a
     landing is in flight, and a back-out puts integration back on origin, so a local base ref equal to integration
     means no landing is in flight; that the waiting landing is what was published is shown by G7's receipts commit
     being integration's. Refused (exit 3, the record left waiting) when
     G7's receipts commit is not integration's (or was not recorded), or when origin's base, read, is not integration's;
     an origin that cannot be read is one stderr line and the finish goes by the local base."""
-    if host.codeteam_jj.history() != "ccwuji":
-        return None
     base = team.m.get("base", "main")
     main = host.out(team.repo, "rev-parse", f"refs/heads/{base}")
     integration = host.out(team.repo, "rev-parse", f"refs/heads/{team.integration}")

@@ -2,7 +2,7 @@
 # Its two private helpers come first: checked_members is their only caller.
 
 def _refuse_unlandable_set(team: Team, names: list[str]) -> list[dict]:
-    """Refuse a landing set that names a work order twice or one already queued, a member that is a jj request
+    """Refuse a landing set that names a work order twice or one already queued, a member that is a v5.5 request
     folder, or an orc set the v5.4 rules refuse; else the members' records, before any is checked or merged. A queued
     work order whose entry's branches moved past their queued tips is told to cancel the entry and land again."""
     if len(set(names)) != len(names):

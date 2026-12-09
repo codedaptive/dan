@@ -4,13 +4,13 @@ host: object  # bin/codeteam-land's namespace, set by land_v55.bind before this 
 
 
 def cmd_folder_remove(team, a):
-    """Remove a request folder through jj and keep its record as <wo>.retired.json. With no live record, it also
+    """Remove a request folder (remove_request_tree) and keep its record as <wo>.retired.json. With no live record, it also
     removes the folder of a retired record not yet removed, and records that in the retired record. Refused while
     queued, and unless --force for a missing folder, one with changes, or one git cannot read as its own work tree
     (its changes cannot be checked). remove_request_tree removes the folder and dies, recording nothing, if it is
     still there afterwards; it also dies, keeping the folder, when the folder's guard file cannot be read for its
-    security findings, and --force does not pass that. A folder gone_workspace names (a real directory with no jj
-    workspace of team.repo and no .git entry) goes to retire_gone_workspace instead, with or without --force: it
+    security findings, and --force does not pass that. A folder gone_workspace names (a real directory with no .git
+    entry) goes to retire_gone_workspace instead, with or without --force: it
     retires the record and deletes the folder only when it holds nothing but generated caches and build output
     (generated_cache)."""
     if not team.v55:
@@ -19,8 +19,8 @@ def cmd_folder_remove(team, a):
     if host.entry_path(team, a.wo):
         host.die(f"{a.wo} is queued: land-cancel it first")
     tree = host.Path(rec["tree"])
-    if host.gone_workspace(team, tree):
-        host.retire_gone_workspace(team, rec, retired, host.jj_config(team))
+    if host.gone_workspace(tree):
+        host.retire_gone_workspace(team, rec, retired)
         return
     if not tree.is_dir():
         if not a.force:

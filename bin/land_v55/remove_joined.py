@@ -28,14 +28,14 @@ def remove_joined(team: Team, zone: str, cfg: Path) -> None:
         tree = host.Path(rec["tree"])
         if tree.is_dir() and not host.own_work_tree(tree):
             print(f"kept {rec['wo']}: cannot check for changes in {rec['tree']}; folder-remove {rec['wo']} "
-                  f"{'retires it' if host.gone_workspace(team, tree) else '--force removes it'}")
+                  f"{'retires it' if host.gone_workspace(tree) else '--force removes it'}")
             continue
         if host.uncommitted(rec, except_records=not ccjin):
             print(f"kept {rec['wo']}: uncommitted changes in {rec['tree']}")
             continue
         try:
             host.remove_request_tree(team, rec, cfg)
-        except (host.codeteam_jj.JjError, OSError) as e:      # OSError: remove_kept_tree's rmtree
+        except (host.codeteam_jj.JjError, OSError) as e:      # OSError: remove_request_tree's rmtree
             print(f"kept {rec['wo']}: {e}")
             continue
         except SystemExit:      # die() wrote why to stderr

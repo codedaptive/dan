@@ -1,6 +1,5 @@
-"""squash_wos: the work orders a squash's commits name, for its PUBLISHED_FILE row: under history ccwuji from the
-Wuji-Request trailers (or Request: tokens) of the commits the squash was made from, otherwise from the Request lines of
-the squash's jj evolog."""
+"""squash_wos: the work orders a squash's commits name, for its PUBLISHED_FILE row, from the Wuji-Request trailers (or
+Request: tokens) of the commits the squash was made from."""
 from __future__ import annotations
 
 host: object  # bin/codeteam-land's namespace, set by land_v55.bind before this file runs
@@ -13,16 +12,11 @@ def squash_wos(folder: Path, commit: str, cfg: Path) -> list[str] | None:
     """The work orders commit's squash names, each once, sorted; [] when none names one. It runs after the publish,
     so it never raises: None with one stderr line when they cannot be read.
 
-    Under history "ccwuji" commit is the squash S, read with git in folder: its source Z is its `Wuji-Squash-Of:`
-    trailer, else (a merge) its second parent; S has neither: None. Each commit of S^1..Z gives the values of its
-    `Wuji-Request: rwt-<wo>` lines without the rwt- prefix, or, with none, the token after each `Request:` in it.
-    Otherwise the names are those of the `Request: <wo>` lines of every commit in commit's jj evolog."""
+    commit is the squash S, read with git in folder: its source Z is its `Wuji-Squash-Of:` trailer, else (a merge)
+    its second parent; S has neither: None. Each commit of S^1..Z gives the values of its `Wuji-Request: rwt-<wo>`
+    lines without the rwt- prefix, or, with none, the token after each `Request:` in it."""
     try:
-        if host.codeteam_jj.history() == "ccwuji":
-            return _ccwuji_wos(folder, commit, cfg)
-        return sorted({name for name in (line.removeprefix("Request:").strip() for line in host.codeteam_jj._jj(
-            ["evolog", "-r", commit, "--no-graph", "-T", 'commit.description() ++ "\\n"'], folder, cfg, None
-        ).stdout.splitlines() if line.startswith("Request:")) if name})
+        return _ccwuji_wos(folder, commit, cfg)
     except Exception as e:
         print(f"work orders of {commit[:12]} not read: {e}", file=host.sys.stderr)
         return None

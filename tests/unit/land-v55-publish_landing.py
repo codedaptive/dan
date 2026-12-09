@@ -20,8 +20,7 @@ def unit(tmp_path, monkeypatch):
         pass
     class JjError(Exception):
         pass
-    jj = SimpleNamespace(publish=Mock(return_value="target"), PublishRefused=PublishRefused, JjError=JjError,
-                         history=Mock(return_value="jj"))
+    jj = SimpleNamespace(publish=Mock(return_value="target"), PublishRefused=PublishRefused, JjError=JjError)
     monkeypatch.setattr(cl, "codeteam_jj", jj)
     monkeypatch.setattr(cl, "recorded_positions", Mock(return_value={"refs/heads/main": "base"}))
     monkeypatch.setattr(cl, "record_positions", Mock())
@@ -32,9 +31,7 @@ def unit(tmp_path, monkeypatch):
     monkeypatch.setattr(cl, "move_zones_onto", Mock())
     monkeypatch.setattr(cl, "close_fixes", Mock(return_value=[]), raising=False)
     monkeypatch.setattr(cl, "ask_review", Mock(), raising=False)
-    monkeypatch.setattr(cl, "stamp_after_publish", Mock(), raising=False)
     monkeypatch.setattr(cl, "mark_approval_published", Mock())
-    monkeypatch.setattr(cl, "squash_wos", Mock(return_value=None), raising=False)
     monkeypatch.setattr(cl, "move_live_checkout", Mock())
     monkeypatch.setattr(subprocess, "run", Mock(side_effect=AssertionError("unexpected subprocess")))
     team = SimpleNamespace(dir=tmp_path, root=tmp_path, m={"base": "main"}, integration="integration", zones={"app": [], "orc": ["."]}, notify=Mock(), c=lambda key, default: default)
@@ -190,36 +187,34 @@ def test_malformed_map_or_log_is_one_line_and_publish_continues(unit, retry_setu
     cl.ask_review.assert_called_once()
 
 
-@pytest.mark.parametrize("history,runs_ccjin,outcome,g7_passed,comments_only,name,direct,no_build,no_new_failure", [
-    ("ccwuji", True, None, True, False, "ccjin-proven", False, False, False),
-    ("ccwuji", True, "refused", True, False, "ccjin-proven", False, False, False),
-    ("ccwuji", True, "busy", True, False, "ccjin-proven", False, False, False),
-    ("ccwuji", False, None, False, False, None, False, False, False),
-    ("jj", False, None, False, False, None, False, False, False),
-    ("ccwuji", True, None, False, False, None, False, False, False),
-    ("ccwuji", False, None, True, False, "g7-passed", False, False, False),
-    ("ccwuji", False, "refused", True, False, "g7-passed", False, False, False),
-    ("ccwuji", False, "busy", True, False, "g7-passed", False, False, False),
-    ("ccwuji", False, None, False, True, "comments-only", False, False, False),
-    ("ccwuji", True, None, False, True, "comments-only", False, False, False),
-    ("ccwuji", False, "refused", False, True, "comments-only", False, False, False),
-    ("ccwuji", True, "refused", False, True, "comments-only", False, False, False),
-    ("ccwuji", False, "refused", False, False, "g7-no-new-failure", True, False, False),
-    ("ccwuji", False, "refused", False, False, "hotfix-tested", True, False, False),
-    ("ccwuji", True, None, True, False, "comments-only", False, True, False),
-    ("ccwuji", False, None, True, False, "comments-only", False, True, False),
-    ("ccwuji", True, None, False, False, "g7-no-new-failure", False, False, True),
-    ("ccwuji", False, None, True, False, "g7-no-new-failure", False, False, True),
-    ("ccwuji", True, "refused", False, False, "g7-no-new-failure", False, False, True),
-    ("ccwuji", True, None, False, True, "comments-only", False, False, True),
-    ("ccwuji", False, None, False, False, "comments-only", False, True, True),
-    ("jj", True, None, False, False, None, False, False, True),
-], ids=["ccwuji", "ccwuji-refused", "ccwuji-busy", "ccwuji-no-ccjin", "jj", "ccwuji-no-g7-pass",
+@pytest.mark.parametrize("runs_ccjin,outcome,g7_passed,comments_only,name,direct,no_build,no_new_failure", [
+    (True, None, True, False, "ccjin-proven", False, False, False),
+    (True, "refused", True, False, "ccjin-proven", False, False, False),
+    (True, "busy", True, False, "ccjin-proven", False, False, False),
+    (False, None, False, False, None, False, False, False),
+    (True, None, False, False, None, False, False, False),
+    (False, None, True, False, "g7-passed", False, False, False),
+    (False, "refused", True, False, "g7-passed", False, False, False),
+    (False, "busy", True, False, "g7-passed", False, False, False),
+    (False, None, False, True, "comments-only", False, False, False),
+    (True, None, False, True, "comments-only", False, False, False),
+    (False, "refused", False, True, "comments-only", False, False, False),
+    (True, "refused", False, True, "comments-only", False, False, False),
+    (False, "refused", False, False, "g7-no-new-failure", True, False, False),
+    (False, "refused", False, False, "hotfix-tested", True, False, False),
+    (True, None, True, False, "comments-only", False, True, False),
+    (False, None, True, False, "comments-only", False, True, False),
+    (True, None, False, False, "g7-no-new-failure", False, False, True),
+    (False, None, True, False, "g7-no-new-failure", False, False, True),
+    (True, "refused", False, False, "g7-no-new-failure", False, False, True),
+    (True, None, False, True, "comments-only", False, False, True),
+    (False, None, False, False, "comments-only", False, True, True),
+], ids=["ccwuji", "ccwuji-refused", "ccwuji-busy", "ccwuji-no-ccjin", "ccwuji-no-g7-pass",
         "g7-passed", "g7-passed-refused", "g7-passed-busy", "comments-no-ccjin", "comments-ccjin",
         "comments-no-ccjin-refused", "comments-ccjin-refused", "g7-no-new-failure-refused", "hotfix-tested-refused",
         "retried-comments-ccjin", "retried-comments-no-ccjin", "no-new-failure", "no-new-failure-over-g7-passed",
-        "no-new-failure-refused", "no-new-failure-comments", "no-new-failure-no-build", "no-new-failure-jj"])
-def test_publish_landing_evidence(unit, monkeypatch, history, runs_ccjin, outcome, g7_passed, comments_only, name, direct,
+        "no-new-failure-refused", "no-new-failure-comments", "no-new-failure-no-build"])
+def test_publish_landing_evidence(unit, monkeypatch, runs_ccjin, outcome, g7_passed, comments_only, name, direct,
                                   no_build, no_new_failure):
     team = unit.team
     team.repo = team.dir / "repo"
@@ -231,7 +226,6 @@ def test_publish_landing_evidence(unit, monkeypatch, history, runs_ccjin, outcom
         error.answer = {"verb": "evidence", "ok": False, "outcome": outcome, "exit": 3 if outcome == "refused" else 4}
         events.evidence.side_effect = error
     monkeypatch.setattr(cl, "runs_ccjin", Mock(return_value=runs_ccjin))
-    monkeypatch.setattr(cl.codeteam_jj, "history", Mock(return_value=history), raising=False)
     monkeypatch.setattr(cl.codeteam_jj, "codeteam_ccwuji", events.evidence, raising=False)
     monkeypatch.setattr(cl.codeteam_jj, "publish", events.publish)
     monkeypatch.setattr(cl, "out", Mock(return_value="RECEIPTS-TIP"))
@@ -266,7 +260,7 @@ def test_publish_landing_evidence(unit, monkeypatch, history, runs_ccjin, outcom
     expected = []
     if name:
         expected.append(call.evidence(["evidence", "add", name, "RECEIPTS-TIP"], team.repo, config=cfg))
-    elif history == "ccwuji":
+    else:
         assert call(team.repo, "rev-parse", "refs/heads/integration") not in cl.out.call_args_list
     if outcome:
         events.publish.assert_not_called()
