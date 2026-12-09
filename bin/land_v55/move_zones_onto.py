@@ -16,8 +16,8 @@ def move_zones_onto(team: Team, base: str, zones: list[str], cfg: Path, publishe
     when a running landing now holds its squash; such a zone is kept and printed as a held one is. The hold lock is
     released when the library's block for that zone ends (under history "ccwuji", every lock is held until move_zones
     returns, so across the later zones' ZIT try-locks and hold locks); the folder widen, report_moved_zone and the
-    messages come after move_zones returns. Zones the library puts off (busy: a held ZIT lock, or under ccwuji a
-    lock ccwuji holds, kept as "later"; under jj, a request folder on the work that is not a closed workspace: under
+    messages come after move_zones returns. Zones the library puts off (busy: a held ZIT lock, and under ccwuji
+    every zone while the published zone's is held, kept as "later"; under jj, a request folder on the work that is not a closed workspace: under
     ccwuji closed is ignored and after-publish never puts a zone off for a request folder),
     zones whose move the library refused for conflicts (kept as "conflicted", the zone left in place), and zones
     whose move failed (kept as "failed: <error>"; for a divergent squash the error is always land's own, from
@@ -108,10 +108,9 @@ def _commit(team: Team, change_id: str, cfg: Path) -> str | None:
 def _kept_value(team: Team, key: str, move: codeteam_jj.ZoneMove, before: object, mark: str,
                 report: tuple[str, str | None, str | None, Path], held: bool) -> str | None:
     """The record value for key's move, mark (PUBLISHED_MARK or "") before it, or None when the zone leaves the
-    record. A zone not moved (busy: a held ZIT lock, or under ccwuji a lock ccwuji holds; with `held`, a running
-    landing holding its squash; a request folder on its work; or a refused move with conflicts to resolve) is kept,
-    and printed only when `before` (the previous
-    record's value) is not that value; a refused move goes to report_moved_zone at every pass, which sends its REQUEST
+    record. A zone not moved (busy: a held ZIT lock, and under ccwuji every zone while the published zone's is held;
+    with `held`, a running landing holding its squash; a request folder on its work; or a refused move with conflicts
+    to resolve) is kept, and printed only when `before` (the previous record's value) is not that value; a refused move goes to report_moved_zone at every pass, which sends its REQUEST
     once per set of conflicted commits. A failure is printed and sent to the orchestrator as a NOTE under the same
     rule, and touches no approval; its error is divergent_move_error's (always land's own) when the zone has a
     squash out whose change current_commit finds divergent, else the library's. A moved zone leaves the record, is printed (with its conflicts noted) and goes to
