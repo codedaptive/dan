@@ -311,8 +311,9 @@ in `<repo>/.git/` (`STATE_FOLDER`), not `.jj`.
 Under `[land] history = "ccwuji"` these functions start no jj:
 - `add_zone_folder`: `"zone/<z>"` runs `ccwuji folder zone <z> <folder>` in `repo`, after `ccwuji_require_version`; any other
   single revision runs `git worktree add <folder> <revision>` in `repo`. `name`, `paths` and `lock` are not used.
-- `add_zone_folder` and `add_request_folder` with a list of zones raise `JjError` naming the
-  function and saying "landing sets wait for Wuji G6/G7", before any process starts.
+- `add_zone_folder` with a list of zones raises `JjError` naming the
+  function and saying "landing sets wait for Wuji G6/G7", before any process starts. `add_request_folder` does not refuse
+  a list (see its bullet below).
 - `widen_folder`: decided by the folder's checked-out branch (`git branch --show-current`), never by `.jj`.
   - On `zone/<z>`: `ccwuji folder refresh <folder>` (sets the zone paths of ccwuji's config and brings the folder to the zone's
     tip). Returns the sparse paths gained; `paths` is not used.
@@ -351,13 +352,16 @@ Under `[land] history = "ccwuji"` these functions start no jj:
   (None unless set): ccwuji's answer, set when a ccwuji verb refuses and by `rework`'s nothing-to-squash.
 - `require_version(cwd, *, config, run=None) -> tuple[int, int, int]`: runs `--version` in `cwd` and returns jj's
   version. A version below 0.47.1, or output it cannot read as `jj X.Y.Z`, raises `JjError`.
-- `setup_repo(repo, *, config, base, remote="origin", run=None, integration=None, zones=None) -> bool`: runs `require_version` in `repo`; when
+- `setup_repo(repo, *, config, base, remote="origin", run=None, integration=None, zones=None, root_files=(), build_dirs=(), runs_ccjin=True) -> bool`: runs `require_version` in `repo`; when
   `repo/.jj` is not a folder, runs `git init --colocate` in `repo`; then always `bookmark track <base>@<remote>` in
   `repo`. Returns True when it ran the init, False when `.jj` was already there. Under `[land] history = "ccwuji"`,
   `integration` and `zones` (zone name to its list of paths) are both needed: when either is empty, `JjError("ccwuji init
   at <repo> needs integration and zones")` (naming the one missing) before any call. Otherwise `ccwuji_require_version` in
   `repo`, then `ccwuji init --origin <base> --integration <integration> --remote <remote> --zone <zone>=<path>,<path>...`
-  (one `--zone` per entry of `zones`) in `repo`. Returns True when ccwuji's outcome is `"written"`, False for
+  (one `--zone` per entry of `zones`), one `--root-file` per entry of `root_files`, one `--build-dir` per entry of
+  `build_dirs` (repo-relative build-output folders), `--require-land approval`, `--require-publish
+  <proof>|comments-only|g7-no-new-failure` (`<proof>` is `ccjin-proven`, or `g7-passed` when `runs_ccjin` is False) and
+  `--require-hotfix hotfix-tested` in `repo`. Returns True when ccwuji's outcome is `"written"`, False for
   `"already-done"`. No jj call and no `bookmark track`.
 - `add_zone_folder(repo, folder, name, zone, paths, *, config, run=None, lock=None) -> None`: makes a zone folder
   at `zone`, holding only `paths`. Runs `workspace add <folder> --name <name>`, one `-r` per revision of `zone`,
@@ -376,8 +380,9 @@ Under `[land] history = "ccwuji"` these functions start no jj:
 - Under `[land] history = "ccwuji"`, `add_zone_folder` is as listed above. `add_request_folder` with `zone` a single
   revision (a str) runs `ccwuji_require_version` in `repo`, then
   `ccwuji folder request <zone without "zone/"> <name> <folder> --paths <path>...` in `repo`; `zone_folder` and `lock` are
-  not used, the `.jj` folder-add lock is not taken, and codeteam makes none of the `ValueError` and `JjError` checks above. A list of revisions
-  raises `JjError("add_request_folder <name>: landing sets wait for Wuji G6/G7")` before any process starts.
+  not used, the `.jj` folder-add lock is not taken, and codeteam makes none of the `ValueError` and `JjError` checks above. A list of
+  revisions is not refused: its first is the zone, and each later one adds `--with <partner>` (its zone without `"zone/"`),
+  in order, to the `ccwuji folder request` command; the folder is on ccwuji's branch `req/<zone>/<name>`.
 - `fix_folder` (below, beside `fix_diff`) makes its folder through the same function as these two, so with the same
   two commands, refusals and lock.
 - `widen_folder(folder, paths, *, config, run=None) -> tuple[str, ...]`: adds to `folder`'s sparse set each of
@@ -921,11 +926,24 @@ passes through, because git reads `XDG_CONFIG_HOME` too), and the same errors, w
   none of the caller's lock files) and stdout and stderr discarded. With `wait` it waits until the seed has finished;
   without it the seed goes on in the background. A start failure (`OSError`) is not an error.
 - `integration_folder` (`bin/land_v55/integration_folder.py`) seeds `<root>/jj-integration` on every call, without
-  waiting: both its callers hold the landing lock (`team.dir/lock`) and no ZIT lock.
+  waiting: both its callers hold the landing lock (`team.dir/lock`) and no ZIT lock. Under `[land] history = "ccwuji"` every
+  call first runs `ensure_jj_repo` (a no-op once `ccwuji-setup.json` is written), so a team switched from jj that still holds its
+  jj integration folder reaches the setup that replaces it; under jj it runs only when the folder is missing. Under ccwuji
+  the folder is a git worktree on the integration branch.
+- Under ccwuji, once `setup_repo` has returned, `ensure_jj_repo` unsets codeteam's config hook (`hook.codeteam-land.event` and
+  `.command`), so Wuji's guard is the one guard; the guard script file stays. A key already unset is fine; any other failure
+  stops the setup, naming the key, with no marker.
+- `ccwuji_folders(team, cfg)` (`bin/land_v55/ccwuji_folders.py`) is run by `ensure_jj_repo` under ccwuji, after `setup_repo` and
+  before the marker. Each `zwt/<zone>` and the integration folder that has a `.jj` at its top is checked for an unsaved
+  edit (`jj diff -r @` lists a path); one that has it raises a `JjError` naming the folder, before any folder is removed, and
+  no marker is written. Holding the folder lock, it then removes those folders and prunes git's worktree registrations, best effort. After the lock is released it makes each removed
+  zone folder with `ensure_zone_folder` and a removed integration folder as a git worktree on the integration branch.
+- `folder_lock_path(team)` (`bin/land_v55/folder_lock_path.py`): the library's folder lock in the history's state folder (`.jj`,
+  or `.git` under ccwuji); `ensure_zone_folder` and `ccwuji_folders` take it.
 - `ensure_zone_folder` (`bin/land_v55/ensure_zone_folder.py`) seeds `<root>/zwt/<zone>` on every call, after its jj
   folder lock is released and after prepare, with the wait: its caller, v5.5's `wo-cut`, holds no lock. An existing
   zone folder is first widened to the zone's paths, its deps', root_files, the `conftest.py` files above them and the repo-local files their tests load (`widen_zone_folder`) under that folder lock, with the zone's
-  ZIT lock tried without waiting (held: no widen); best effort, a failure is one stderr line and the cut goes on. Then,
+  ZIT lock tried without waiting (held: no widen); best effort, a failure is one stderr line and the cut goes on. With `wait=True` (`wo_cut_folder` and, for `zit`, `existing_zone_folder` pass it; the other callers use the default `wait=False`), an add or widen that ccwuji refuses because its folders lock is held is retried every 2 s with no deadline (`ccwuji_folder_retry`) instead of failing the add or printing `not widened`. Then,
   on every call, made folder or reused, and after that lock is released and before prepare, the manifest's
   `[root_links]` are put beside the folder (in `<root>/zwt/`); a link that already exists is kept, and a target's
   `{root}`, `{home}` and `~` expand as v1's `Team.expand` (`bin/land_v55/session/manifest/_TeamPaths.py`) does.
@@ -975,22 +993,22 @@ passes through, because git reads `XDG_CONFIG_HOME` too), and the same errors, w
   when the record has no `workspace` or its `tree` does not resolve to `<path>`. Otherwise, with the team's jj config, it calls `widen_request_folder` and prints
   `<wo>: folder widened: <path>, ...` when paths were added or, when none are added,
   `<wo>: nothing to widen: checked <n> paths (...)`; a jj failure, without `--check`, is `folder-widen <wo>: <error>` on stderr,
-  exit 1. It makes no `land/` folders and takes no lock (the folder is its lead's own, and the widen only adds).
+  exit 1. It makes no `land/` folders and takes no land lock (the folder is its lead's own, and the widen only adds). A busy ccwuji folders lock is waited for, with no deadline, one stderr line `folder-widen <wo>: waiting for ccwuji's folders lock: <lines>`; other failures exit 1 as before.
   With `--check` it writes nothing to the request folder or its record: it computes the same target as the widen
   (`request_folder_target`, `bin/land_v55/request_folder_target.py`, which `widen_request_folder` also calls) and compares it with the
-  folder's sparse set, stripped and ordered as the widen's comparison is. It exits 0 when nothing is missing
+  folder's sparse set, stripped and ordered as the widen's comparison is. It exits 0 when nothing is missing, or when the sparse set holds `.`
   (`<wo>: nothing missing: checked <n> paths`), 1 when paths are missing (`<wo>: paths missing: a, b` on stdout), 2 on the argument
   refusals above, 3 when it could not check (a jj failure, a bad config or an OS error; `folder-widen <wo>: <error>` on stderr) and 5 on
   a refusal in the target read.
 - **`widen_request_folder(team, rec, cfg) -> tuple[str, ...]`** (`bin/land_v55/widen_request_folder.py`) widens
   `rec["tree"]` to `zone_folder_paths(team, rec["zone"], own)` plus `working_copy_matches(team, rec, own)` (files on the folder's disk that a glob of `own` or of the zone's owned test entries matches, leaving out untracked files git ignores; none for a record with no tree on disk or under history "ccwuji") and `generated_targets(team, rec)`, where `own` is the record's `cut_paths` (the zone's owns when None) plus its `paths`, and a record without `cut_paths` (cut before it was kept) gives its `paths` alone and keeps that earlier widen, so a re-cut picks up new files: `own` plus the zone's owned test paths (owns entries with a tests path part, for a non-orc zone), its
-  current deps' paths, root_files, on a ccjin team the lane's `jin.toml` (`<lane path>/jin.toml`; none for a lane at the root), the `conftest.py` files above its paths and the repo-local files its tests import
+  current deps' paths, root_files, on a ccjin team the lane's `jin.toml` (`<lane path>/jin.toml`; none for a lane at the root, and only when the zone commit tracks it), the `conftest.py` files above its paths and the repo-local files its tests import
   or load by path (a `/` chain with an f-string part is a pattern, matched beside the reading file, then at the repo root, then by ending; orc: its own plus root_files, the `conftest.py` files above them and the repo-local files its tests
   load; an orc folder with no own paths, or with "." among them, stays whole), read at the folder's own working-copy commit (`<workspace>@`, without a
-  snapshot; under history "ccwuji", on `team.repo`'s disk, with no test loads), so a request
+  snapshot; under history "ccwuji", the folder's HEAD commit, with no test loads), so a request
   folder gains only the zone's owned test paths, root_files and deps entries and any file matching `cut_paths` or the zone's owns that joined since its cut, the `conftest.py` files above its paths, the repo-local files its tests load, the working-copy files an owned glob matches (`working_copy_matches`), and the generated files its changed inputs give: `generated_targets`
   (`bin/land_v55/generated_targets.py`) lists the repo files outside its paths that a changed input of the manifest's
-  `[land] generated` table makes, past the zone's walls and not owned by the orchestrator (SPEC v5.5 §18 item 2). It returns the paths added. When the widened paths differ from `rec["paths"]`,
+  `[land] generated` table makes, past the zone's walls and not owned by the orchestrator (SPEC v5.5 §18 item 2). It returns the paths added; while ccwuji refuses the widen because its folders lock is held, it retries every 2 s with no deadline (`ccwuji_folder_retry`), and the paths returned are all those added across the tries. When the widened paths differ from `rec["paths"]`,
   the record takes them and is saved after the widen returns; a failed widen saves nothing.
 - **`working_copy_matches(team, rec, own) -> list[str]`** (`bin/land_v55/working_copy_matches.py`) lists the files on
   `rec["tree"]`'s disk that a glob entry (`*`, `?` or `[`) of `own` or of the zone's owned test entries (owns entries
@@ -999,21 +1017,24 @@ passes through, because git reads `XDG_CONFIG_HOME` too), and the same errors, w
   file made there under an owned glob is in no commit's file list. Each glob is read level by level from its fixed
   leading folder, so a folder the globs do not reach is never read. A record with no tree on disk, or history "ccwuji",
   gives none.
-- **`widen_zone_folder(team, zone, folder, cfg, *, held=False) -> None`** (`bin/land_v55/widen_zone_folder.py`) widens
-  `folder` to `zone_folder_paths(team, zone)` read at `zone/<zone>`'s commit (under history "ccwuji", on `team.repo`'s
-  disk), best effort: it only adds paths, so a `JjError` prints `zone folder <zone> not widened: <error>` and a refusal
+- **`widen_zone_folder(team, zone, folder, cfg, *, held=False, paths=None, raise_errors=False, wait=False) -> None`** (`bin/land_v55/widen_zone_folder.py`) widens
+  `folder` to `zone_folder_paths(team, zone)` read at `zone/<zone>`'s commit, best effort: it only adds paths, so a `JjError` prints `zone folder <zone> not widened: <error>` and a refusal
   of `zone_folder_paths` (the zone's paths match nothing) prints `zone folder <zone> not widened`, both on stderr, and
   the caller goes on. With `held=False` it only tries the zone's ZIT lock and skips the widen silently when it is held
-  (zit widens when it starts); with `held=True` the caller already holds that lock and none is taken. Called by
+  (zit widens when it starts); with `held=True` the caller already holds that lock and none is taken. `paths` are zone folder paths the caller already walked, used as given. `raise_errors=True` lets a `JjError` propagate (after the ZIT lock is released) instead of printing; `wait=True` (`ensure_zone_folder`'s wait and `move_zones_onto`) retries every 2 s with no deadline while ccwuji refuses the widen because its folders lock is held (`ccwuji_folder_retry`). Called by
   `ensure_zone_folder`, by `move_zones_onto` for each zone whose move reports `moved` (at the new base), and by
   `cmd_squash` after a squash or rework returns (`held=True`).
+- **`ccwuji_folder_retry(attempt, what) -> object`** (`bin/land_v55/ccwuji_folder_retry.py`) returns `attempt()`'s value,
+  calling it again every 2 s, with no deadline, while it raises a `JjError` whose ccwuji answer is outcome `busy` naming `folders.lock`
+  (exit 4 also means "ref moved", which is not retried). The first busy refusal prints `<what>: waiting for ccwuji's folders lock: <lines>`
+  to stderr; any other exception propagates at once.
 
 ## bin/codeteam-land keep-sync: fast-forward a branch_keep branch to origin (v5.5)
 
 - **`codeteam-land <m> keep-sync <branch>`** (`bin/land_v55/cmd_keep_sync.py`, `cmd_keep_sync`) fast-forwards a
   local `branch_keep` branch to origin's copy. On a team whose base is not main (temperare: base develop), main is a
   `branch_keep` branch, the Backporter's release line, moved on origin; this is how the local copy follows it. It
-  moves the branch through the reference-transaction guard, not around it.
+  moves the branch through the reference-transaction guard under jj, not around it; under history ccwuji it writes no guard (Wuji's guard holds the refs).
 - Refusals, in this order, each exit 5 with the branch unchanged: the team is not `[land] v55` (`keep-sync needs [land]
   v55`); a name `git check-ref-format --branch` rejects; the base (manifest `base`, default main); a name not in the
   manifest's top-level `branch_keep`; a ref the guard holds (`guarded_refs`: landing, integration, base); the branch
@@ -1024,16 +1045,18 @@ passes through, because git reads `XDG_CONFIG_HOME` too), and the same errors, w
 - Under the team's lock (`Lock`), it fetches `+refs/heads/<branch>:refs/remotes/origin/<branch>` from `origin`; a
   failed fetch exits 1. When the two are already equal it prints `<branch> already at <12 hex>` and exits 0 with
   the branch unchanged.
-- Otherwise it first rewrites the guard from the manifest (`cmd_install_hook`, as `install-hook`, which prints its
+- Otherwise it first runs `cmd_install_hook`, as `install-hook`. Under jj that rewrites the guard from the manifest (printing its
   `installed ...` line), so a hook written while this branch was still the base stops guarding it and the current
-  base is guarded. Then `git update-ref`, under `CODETEAM_LAND_TOOL=1`, moves `refs/heads/<branch>` from the old hash
-  to origin's with the old value checked, and it prints `<branch> <old 12> -> <new 12>`. The guard stays rewritten
+  base is guarded. Under history ccwuji it writes the union logs, unsets codeteam's config hook, checks none is left, writes no guard
+  and prints `history ccwuji: codeteam-land's config hook is not set; Wuji's guard holds the refs`; a `hook.codeteam-land.` key still set
+  stops it with `SystemExit` naming it (exit 1, under the lock, branch unchanged). Then `git update-ref`, under `CODETEAM_LAND_TOOL=1`, moves `refs/heads/<branch>` from the old hash
+  to origin's with the old value checked, and it prints `<branch> <old 12> -> <new 12>`. Under jj the guard stays rewritten
   even if that update-ref then fails.
 - It moves no guarded position (integration, base), so `v55-positions.json` is untouched.
 - Tests: `tests/unit/land-v55-cmd_keep_sync.py` (unit) and `zone/tests/integration/land-v55-keep-sync.py` (a scratch
   team with a scratch origin: a fast-forward moves; a non-fast-forward, the base and an unlisted branch are refused;
   a symbolic local `branch_keep` ref is refused, with the base, the ref and `v55-positions.json` unchanged; a stale
-  guard is rewritten).
+  guard is rewritten, under jj).
 
 ## bin/codeteam-land wo-pull: merge integration or landing into a work order tree
 
@@ -2161,7 +2184,7 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
   `.jjconflict-*` paths under its commit ID), and, when the tip is clean and only older commits are conflicted, ends with
   `; zone/<zone>'s tip <tip> is clean and only older commits are conflicted: fold them into it with
   codeteam-land <manifest> fold <zone>`. A squash or rework that returns first widens the zone folder, best effort,
-  to the zone's folder paths at the new commit (under history "ccwuji", on `team.repo`'s disk) under the ZIT lock it
+  to the zone's folder paths at the new commit under the ZIT lock it
   already holds (`widen_zone_folder`). When any were left, stderr carries
   `squash <zone>: left in place, folders on the zone's work: <name>, <name>` (the workspace names whose working copies sit on
   `roots(<origin>..zone/<zone>):: & working_copies() ~ @`, read under the ZIT lock before the squash, none under history `ccwuji`;
@@ -2357,7 +2380,7 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
   `rebuild_landed_docs`) and keeps its output in that folder's working copy, with integration and the recorded
   positions unmoved. The changed paths are kept as the record's `docs_rebuilt`, or `"all"` when they could not be read.
   `land-verdict` restores them before it moves anything (`bin/land_v55/drop_docs_rebuild.py` `drop_docs_rebuild`). In `bin/land_v55/comment_only_squash.py`
-  `comment_only_squash(team, commit)`, a changed document under a `[land] code_read_docs` prefix (repo path prefixes,
+  `comment_only_squash(team, commit, base=None)` (the diff is against `base`, else the commit's parent), a changed document under a `[land] code_read_docs` prefix (repo path prefixes,
   default `["roles/"]`; read by `bin/land_v55/code_read_docs.py` `code_read_docs(team, paths)`) counts as code, so such
   a squash is not comment-only and runs G7; `codeteam-land doc-fix` lists such a document as code too and refuses it (a finding that sends the work order
   back), and also refuses every other document under `docs/design/` or `rules/` (fixed folders, not a setting; read by
@@ -2509,7 +2532,7 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
   - **The live checkout.** `bin/land_v55/publish_landing.py` `publish_landing`, which publishes a lone squash (and each
     batch member after `publish_batch`), moves the team's live checkout onto base itself when this publish moved base
     from its recorded position (`move_live_checkout`; a batch member's publish, base already there, leaves it be): a
-    clean checkout moves (`jj new <base>`, or `git checkout --detach <base>` in a git-only checkout), and a dirty one
+    clean checkout moves (`jj new <base>` in a jj checkout under history jj, or `git checkout --detach <base>` under history ccwuji, whatever `.jj` remains (SPEC v5.5 §9 step 8), and in a git-only checkout), and a dirty one
     stays where it is and gets one NOTE naming its changed paths, except that an unstaged LFS file, smudged or holding its
     committed pointer, whose pointer the base keeps does not make it dirty: it moves with the checkout and keeps its
     content (`lfs_pointer_kept`). When the checkout holds `v2/bin/codeteam2`, the codeteam2 loops running from it then restart (`restart_repo_loops`) only if the diff from the recorded base
@@ -2522,15 +2545,20 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
     `published_row`): `{time, commit, change_id, zone, landed}`, where `commit` is the target where base moved and `landed` the
     integration commit its own land made (with `wos`, the work orders the squash's Request lines name;
     absent under history ccwuji or when they cannot be read), and `no_build` when the landing record has one.
-  - **The docs stamp.** On a v5.5 team with `[land.docs]` enabled, after a publish (and its review ask, before the zone
+  - **The docs stamp.** Under history `ccwuji` the stamp is made in the landing, before G7 (or before the publish when G7 is
+    skipped), by `bin/land_v55/core/docs_pass/stamp_in_landing.py` `stamp_in_landing` (called first by `wait_for_verdict`): one
+    `docs-stamp-<first 10 characters of the landing's position>` commit on integration, made by `ccwuji commit-files` (message
+    ending with a `Docs-Stamp-Covers:` trailer naming the change IDs, then `Made-By: codeteam-land`), so G7 tests it; a squash
+    a `Docs-Stamp-Covers` trailer in the base's history names is not owed again. `stamp_after_publish` returns None there. Under jj, on a v5.5 team with `[land.docs]` enabled, after a publish (and its review ask, before the zone
     moves) the tool merges one `docs-stamp-<hash>` change onto integration (`<hash>` is the first 10 characters of the
     published commit; `bin/land_v55/core/docs_pass/stamp_after_publish.py` `stamp_after_publish`, `cut_publish_stamp.py`),
     carrying `Made-By: codeteam-land`. It stamps every governed document owed by published squashes no stamp on the base
     covers (`owed_published`), and the next G8 carries it to the base. In a batch only the last member's publish makes
-    the stamp, which covers every member. Each stamp is recorded in `land/v55-stamps.jsonl` as
+    the stamp, which covers every member (jj only). Each stamp is recorded in `land/v55-stamps.jsonl` as
     `{time, name, commit, made_by, covers}`, `commit` null when the owed squashes owed no document or the stamp changed
-    nothing. A failed stamp (including any under `[land] history = "ccwuji"`) writes a `{time, change_id, docs_stamp_error}` row
-    to `land/landed.log`, never holds the publish, and its rows are stamped at the next G8.
+    nothing. A failed stamp writes a `{time, change_id, docs_stamp_error}` row
+    to `land/landed.log` and never holds the publish; under jj its rows are stamped at the next G8, under ccwuji they are
+    made again in the next landing (a failure after the commit leaves it, and its trailer covers those rows).
   - **The moves record.** `bin/land_v55/move_zones_onto.py` `move_zones_onto(team, base, zones, cfg)` keeps
     `land/v55-moves.json` (`MOVES_FILE`), keyed by bare zone name: the put-off zones (`"later"`, `"requests"`) and the
     failed ones (a `Divergent` squash included) as `"failed: <error>"` stay listed, and `bin/land_v55/retry_zone_moves.py`
@@ -2543,8 +2571,8 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
     printing `zone/<zone>: not moved: a running landing holds its squash; it moves once that landing lets it go` once.
     Every zone's move takes its ZIT lock, then its landing-hold lock (`hold_checked`, the `try_lock` `move_zones_onto` passes), and reads
     `LANDING_FILE` again before it rebases: a zone whose squash a landing took since the first read is kept as `later` the same way.
-    A moved zone leaves the record and its folder is widened, best effort,
-    to its zone's folder paths at the new base (`widen_zone_folder`), and `move_zones_onto` removes a
+    A moved zone leaves the record and its folder is widened
+    to its zone's folder paths at the new base (`widen_zone_folder`; best effort, but it waits with no deadline while ccwuji's folders lock is busy), and `move_zones_onto` removes a
     record left empty; `publish_landing`'s raise path (below) can write `{}` when it keeps nothing, and the next pass
     past its checks removes it when jj's checks pass (when jj refuses, it stays). Before its first move, `move_zones_onto`
     records each zone it is about to move as `failed-after-publish` (with the published mark, `published: `, for the
@@ -2592,12 +2620,13 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
     the list of change IDs waiting for a verdict (`[]` when none).
   - **G7 once per batch.** `bin/land_v55/wait_for_verdict.py` `wait_for_verdict(team, change, rec, folder, cfg,
     step)` prints one set of G7 commands for the union, less the files only comment-only members changed (a
-    comment-only member adds nothing to it); when every member is comment-only the batch publishes at once. It
+    comment-only member adds nothing to it); when every member is comment-only the batch publishes at once (under history `ccwuji`, only when the whole diff from
+    the record's base to integration's tip is comment-only too; the publish then passes `comments_only=True`). It
     prints `batch: <n> squashes wait for one verdict: <id> ...`.
   - **`codeteam-land <m> land-verdict [CHANGE] pass|fail [--failure TEXT ...]`.** CHANGE is optional and may be any
-    member's ID; the verdict covers the whole batch. The G7 slow flag runs once per batch, naming every member. On pass, `bin/land_v55/publish_batch.py` `publish_batch(team, rec, folder, cfg, step)` moves the
+    member's ID; the verdict covers the whole batch. The G7 slow flag runs once per batch, naming every member. On pass, `bin/land_v55/publish_batch.py` `publish_batch(team, rec, folder, cfg, step, g7_passed=False, comments_only=False, no_new_failure=False)` moves the
     base once and, when base moved from its recorded position, moves the team's live checkout onto base when its
-    working copy is clean (`move_live_checkout`: `jj new <base>`, or `git checkout --detach <base>` in a git-only
+    working copy is clean (`move_live_checkout`: `jj new <base>` under history jj, or `git checkout --detach <base>` under ccwuji, whatever `.jj` remains, and in a git-only
     checkout); a dirty checkout stays where it is and gets one NOTE naming its changed paths, except that an unstaged LFS file,
     smudged or holding its committed pointer, whose pointer the base keeps does not make it dirty: it moves with the
     checkout and keeps its content (`lfs_pointer_kept`). When the checkout holds `v2/bin/codeteam2`, it then restarts the codeteam2 loops running from it (`restart_repo_loops`) only if the diff
@@ -2658,8 +2687,8 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
     instead prints `<failure>: fix-forward <fid> is open for it; no second fix-forward is sent` and files and sends
     nothing.
   - **Fail on one squash.** `bin/land_v55/fail_landing.py` `fail_landing`: `placed_failures` first files each failure
-    that does not start `<path>:<line>` to orc, as on a batch; `land-verdict fail` with no `--failure` exits 2 before the G7 slow flag. When no
-    failure names a place, or the squash owns no failure (its zone is no placed failure's path's specific owner and its changed lines lie on no such failure's path; `failing_members`), the landing publishes as it stands (`publish_landing`, G8, which reads the review again and refuses, exit 3, a squash sent back or withdrawn after it landed); otherwise
+    that does not start `<path>:<line>` to orc, as on a batch; `land-verdict fail` with no `--failure` exits 2 before the G7 slow flag; so does a fail under history `ccwuji` whose record's `g7_failures` is missing or empty, before the base run, with the landing left waiting. When no
+    failure names a place, or the squash owns no failure (its zone is no placed failure's path's specific owner and its changed lines lie on no such failure's path; `failing_members`), the landing publishes as it stands (`publish_landing`, G8, which reads the review again and refuses, exit 3, a squash sent back or withdrawn after it landed); under `ccwuji` it goes to `off_path_failure`, not `publish_landing`; otherwise
     integration goes back on base, the squash's approval is dropped (`drop_approval`) and the squash goes back to its zone's coordinator with only the failures it owns.
 - **Landing sets (SPEC v5.5 §17).** Members whose changes compile only together, each in its own zone, land whole.
   - **`codeteam-land <m> set NAME ZONE:WO ZONE:WO ...`** (`bin/land_v55/cmd_set.py` `cmd_set`) names a set in
@@ -2669,7 +2698,7 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
     zone that is not one of the team's v5.5 zones, or a zone already in another set (`set NAME: <zones> already in set
     <other>; end it first`). **`set NAME --end`** removes it and prints `set NAME: ended`; exit 2 when members are
     given or no set has that name. `set NAME --end`, and naming NAME again without a member's zone, first take each live request of the released zones (held ones too) out of the set: its committed work and uncommitted edits move off the partner commits onto its zone's side, so a plain join carries no partner's work. A folder whose work is already conflicted, or conflicts there, keeps the set's name, and stdout names it in one line (`set NAME: <wo> stays stamped with set NAME: its <why>`); the set still ends or is replaced. Under history "ccwuji", naming exits 2, and `--end` exits 2 while a member zone has a live
-    request (`set NAME: its zones have live requests; landing sets wait for Wuji G6/G7`). The publish after which every member has a published row of its zone since the set was
+    request (`set NAME: its zones have live requests; landing sets on ccwuji come with wave B, after the switch`; naming says `set NAME: landing sets on ccwuji come with wave B, after the switch`). The publish after which every member has a published row of its zone since the set was
     named that names the member's wo in its `wos` or carries a change ID other than the one `squashed` holds for the zone (`set_published`; in a batch, the last member's) also ends it (`end_set`, called by `publish_landing`),
     printing the same line. An older squash of a member zone still landing when the set was named does not end it. `bin/land_v55/zone_set.py` `zone_set(team, zone)` reads it: the set holding the
     zone, with its `name` and the zone's `partners` (the other member zones, in set order), or None. Beside it,
@@ -2687,7 +2716,7 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
     (`bin/land_v55/zone_boundary.py`). `wo-cut` sets it to `base`. Each `join` records it again from the zone commit read
     under the ZIT lock, through `zone_boundary(rec, zone, cfg)`: a request never joined (no `joined` in its record) gets the zone commit; for
     a request joined before, the recorded boundary stays when that zone commit is one of the request's own commits, or
-    when the request has own commits and all are already on the zone, and otherwise it becomes the zone commit. A record with none reads `base` in its place until a `join` records it.
+    when the request has own commits and all are already on the zone, and otherwise it becomes the zone commit. A record with none reads `base` in its place until a `join` records it. The zone folder's add or widen, the request folder's add and its widen each wait with no deadline while ccwuji's folders lock is held (`ccwuji_folder_retry`).
   - **`join WO`** for such a folder (`bin/land_v55/cmd_join.py`, `bin/land_v55/set_join.py` `set_join`, under the
     zone's ZIT lock; under history "ccwuji" `set_join` exits 2 before any jj call) moves the zone bookmark only on the join that follows G1 on the request merged with each partner's
     side (the last commit of the partner's open set-member request folder, else the partner zone's newest commit), when the folder is already on that merge with nothing new. It first abandons each empty request commit with a partner commit among its parents, then rebases each commit made on a partner
@@ -2703,11 +2732,12 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
     current commit, before shared's join rebases the request (first commit), the bookmark moves, a new merge is made or the record is saved;
     the steps before (abandoned partner merges, fixes rebased off the merge) may already have run, and the next join starts from them. Every
     join, a set member's or not, runs `bin/land_v55/carry_receipts.py` after untracking the test records: when `[land]
-    root_files` lists `jin.toml` and the folder's `@` holds ccjin receipts under `validation/jin/` (new, changed
+    root_files` lists `jin.toml`, then under jj, when the folder's `@` holds ccjin receipts under `validation/jin/` (new, changed
     or deleted), they are squashed into the request's last commit (the one head of `(<zone> | <partner_bound>)..@-`, where `partner_bound` is the partner commits G1 last ran with, their current versions and the partner zones)
     or, with no such head and `@` on one parent, committed alone as `receipts`; anything else is left for join's
-    uncommitted-changes refusal. Under history "ccwuji", with `jin.toml` in `root_files`, the join is refused (exit 5, one stderr line
-    naming ccjin) before any jj call. On the join with nothing new, the bookmark moves to the request's last commit, the
+    uncommitted-changes refusal. Under history "ccwuji" no jj call is made: when every path git's status lists is under
+    `validation/jin/`, they are saved with one `ccwuji save receipts` naming each path, and the join brings that commit with the request's
+    commits; a folder with any other unsaved change is not saved and join refuses it as uncommitted, and a refused save fails the join (exit 1). On the join with nothing new, the bookmark moves to the request's last commit, the
     folder goes on a new merge of the zone with each partner's side, and it prints `joined WO:
     zone/ZONE` (exit 0), then removes the request folder and its build output: it deletes the folder's root-level
     `.test-record*` files (the zone tool's test records; a join does not carry them to the zone), removes the jj
@@ -2781,7 +2811,10 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
   - **G4** (`codeteam-land <m> zit <zone>`) (`ccjin_zit`) runs `ccjin run <id>...` in the zone folder, with the team's integration environment, naming the zone's own zone-level checks by id: a lane whose manifest entry has `jin_checks`, whatever its path, runs its `jin_checks.zone` ids; a folder zone runs the zone-level checks of the `jin.toml` files at or under its own folder (`own_check_ids`: in the order of their folder-relative paths, file order within each; dot-directories and the folders of the zones nested in it are not walked). A zone at `.` is a folder zone only when it has no lane record and every lane has its own folder (a glob, or a path other than `.`); any other zone at `.` is named by ids (`own_checks_scope`). After the
     pass, under the ZIT lock, it captures the receipts file set under `validation/jin/` (new, changed and removed
     files, untracked ones included; never from `git diff`), puts the folder on `jj new <zone>`, replays the set,
-    commits `validation/jin` alone as `receipts: G4` and moves the zone bookmark to `@-`. Any other difference is
+    commits `validation/jin` alone as `receipts: G4` and moves the zone bookmark to `@-`. Under history `ccwuji` it runs without
+    any jj call: it reads the tested zone tip and the left-out paths with git and commits the receipts `receipts: G4` on the zone
+    through `ccwuji commit-files` (`commit_receipts`); a zone in a landing set exits 2 (landing sets on ccwuji come with wave B, after
+    the switch). Any other difference is
     listed by path in the G4 record; it never refuses. A G4 row (zone, tested commit, ccjin exit, receipts commit,
     paths left out) goes in landed.log, on a fail too (receipts null). G4 passes only on ccjin exit 0: exit 2, exit 4 and any other exit fail
     (exit 3). When the zone has no zone-level check id and holds no test file, G4 prints `zit <zone>: no zone tests`,
