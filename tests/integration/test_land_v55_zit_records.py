@@ -1,6 +1,6 @@
-"""ZIT commands joined to real jj sparse folders, make and zone-tool records.
+"""ZIT commands joined to real zone folders, make and zone-tool records.
 
-The shared sandbox isolates Git/jj configuration and checks user jj config unchanged.
+The shared sandbox isolates Git configuration and checks user jj config unchanged.
 Nested zone-tool runs retain an outer make job's ticket when present. Otherwise
 the sandbox's isolated queue uses zone-tool's local fallback, never the live runner.
 Every inner run writes its own execution record.
@@ -8,12 +8,11 @@ Every inner run writes its own execution record.
 
 import json
 import os
-from unittest.mock import patch
 
 import pytest
 
 from test_land_v55_real import (
-    TeamSandbox, cl, pytestmark, repository_seed, sandbox,
+    TeamSandbox, pytestmark, repository_seed, sandbox,
 )
 
 
@@ -93,57 +92,6 @@ def test_orc_zit_runs_unowned_root_and_prints_real_zone_tool_record(
     ]
     assert len(summaries) == 1
     assert f"    {summaries[0]}" in result.stdout
-
-
-def test_zit_widens_real_jj_folder_before_make_runs(zit_box: TeamSandbox) -> None:
-    box = zit_box
-    box.cut("narrow-folder")
-    folder = box.team / "zwt/app"
-    box.jj("sparse", "set", "--remove", "lib", "--remove", "README.md",
-           "--remove", "Makefile", "--add", "other", cwd=folder)
-    assert not (folder / "Makefile").exists()
-    assert not (folder / "README.md").exists()
-    assert not (folder / "lib/l.txt").exists()
-
-    result = box.land("zit", "app")
-
-    assert "zit app: PASS" in result.stdout
-    assert (folder / ".zit-app-ran").read_text() == "app integration executed\n"
-    assert {
-        line.rstrip("/")
-        for line in box.jj("sparse", "list", cwd=folder).stdout.splitlines()
-    } == {
-        "app", "lib", "README.md", "Makefile", "other",
-    }
-    assert (folder / "other/hidden.txt").read_text() == "excluded\n"
-    record, = [json.loads(path.read_text()) for path in folder.glob(".test-record-*.json")]
-    assert record["result"] == "PASS"
-    assert record["group"] == "integration"
-
-
-@pytest.mark.parametrize("missing", ["Makefile", "README.md"])
-def test_zit_preflight_rejects_real_sparse_folder_missing_run_input(
-    zit_box: TeamSandbox, capsys: pytest.CaptureFixture[str], missing: str,
-) -> None:
-    box = zit_box
-    box.cut("missing-input")
-    folder = box.team / "zwt/app"
-    box.jj("sparse", "set", "--remove", missing, cwd=folder)
-    assert (box.repo / missing).is_file()
-    assert not (folder / missing).exists()
-
-    # cmd_zit repairs these sparse paths first; test its public execution boundary
-    # directly to preserve the real missing-input condition for the preflight.
-    with patch.dict(os.environ, box.env, clear=True):
-        assert cl.zit_passes(cl.Team(box.manifest), folder, "app") is False
-
-    output = capsys.readouterr().out
-    if missing == "Makefile":
-        assert f"zit app: could not start: no Makefile in {folder}" in output
-    else:
-        assert f"zit app: could not start: folder too narrow: {folder} lacks README.md" in output
-    assert not list(folder.glob(".test-record-*.json"))
-    assert not (folder / ".zit-app-ran").exists()
 
 
 def test_zit_fails_when_real_makefile_has_no_test_one(zit_box: TeamSandbox) -> None:

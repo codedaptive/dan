@@ -1,7 +1,7 @@
-"""Explicit wo-cut paths joined to real jj sparse folders and an offline Cargo build.
+"""Explicit wo-cut paths joined to the request folder and an offline Cargo build.
 
 The disposable workspace models Mortar's root_files, not the live Mortar repo.
-The shared sandbox contains Git/jj configuration and checks ~/.config/jj unchanged.
+The shared sandbox contains Git configuration and checks ~/.config/jj unchanged.
 """
 
 import os

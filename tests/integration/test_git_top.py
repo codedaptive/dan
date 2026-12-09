@@ -1,4 +1,4 @@
-"""The repository top (.git or .jj) for git commands. Integration: the cases read and write real folders on disk.
+"""The repository top (.git) for git commands. Integration: the cases read and write real folders on disk.
 Skipped unless CODETEAM_TEST_GROUP=integration."""
 import os
 import sys
@@ -13,21 +13,20 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "share/claude-hooks
 from git_top import git_top
 
 
-@pytest.mark.parametrize("marker", [".git", ".jj"])
+@pytest.mark.parametrize("marker", [".git"])
 def test_marker_at_cwd_is_top(tmp_path, marker):
     (tmp_path / "repo" / marker).mkdir(parents=True)
     assert git_top(str(tmp_path / "repo")) == str(tmp_path / "repo")
 
 
-@pytest.mark.parametrize("marker", [".git", ".jj"])
+@pytest.mark.parametrize("marker", [".git"])
 def test_ancestor_marker_is_top(tmp_path, marker):
     (tmp_path / "repo" / marker).mkdir(parents=True)
     (tmp_path / "repo/docs/nested").mkdir(parents=True)
     assert git_top(str(tmp_path / "repo/docs/nested")) == str(tmp_path / "repo")
 
 
-@pytest.mark.parametrize("outer,inner", [(".git", ".jj"), (".jj", ".git"),
-                                          (".git", ".git"), (".jj", ".jj")])
+@pytest.mark.parametrize("outer,inner", [(".git", ".git")])
 def test_nearest_marker_wins(tmp_path, outer, inner):
     (tmp_path / "repo" / outer).mkdir(parents=True)
     (tmp_path / "repo/nested" / inner).mkdir(parents=True)

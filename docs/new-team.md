@@ -122,12 +122,12 @@ A new team starts on branch flow v5 (`docs/design/SPEC-branch-flow-v5.md`; as bu
 - The manifest has `[land] enabled = true` and the zones. Stage 6's validation tier defaults to a local `validate-suite`
   in `<worktree_root>/land/validate`; `[land.validate]` (`local = true`, `path`, `suite`) sets a team's own local tier.
   Moot uses `[land.alphallm]` for a remote tier.
-- `codeteam-land <manifest> install-hook` (integration and base change only by landing; the append-only logs merge
-  by union, v5.1 §5). Under `[land] history = "ccwuji"` it writes only the union merge attributes and unsets
-  `hook.codeteam-land.event` and `.command`: Wuji's own guard (`.git/hooks/reference-transaction`) is the one guard
-  (SPEC v5.5 §11 step 4), and `codeteam-check-team` reports the config hook as a FIX if it is set. Then
-  `alpha-install` (the
-  validation clone), `service install` (the queue, recheck and validation runners: `queue-run`, `recheck-run`, `validate-run`).
+- `codeteam-land <manifest> install-hook` writes the union merge attributes (the append-only logs merge by union,
+  v5.1 §5) and unsets `hook.codeteam-land.event` and `.command`. Wuji's own guard
+  (`.git/hooks/reference-transaction`, from `ccwuji guard install`, which the landing script's setup runs) is the one
+  guard (SPEC v5.5 §11 step 4), and `codeteam-check-team` reports the config hook as a FIX if it is set.
+  Then `alpha-install` (the validation clone), `service install` (the queue, recheck and validation runners:
+  `queue-run`, `recheck-run`, `validate-run`).
 - No standing lane worktrees: coordinators work in `workcrews/<lane>`; every lead's tree is cut from integration.
 - The orchestrator's and designer's own edits land as `orc` work orders.
 
