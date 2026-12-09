@@ -2,6 +2,7 @@
 
 import contextlib
 import json
+import time
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -70,3 +71,68 @@ def test_move_zones(ccwuji_case, scenario):
     ccwuji_calls = [(argv, cwd) for argv, cwd in calls if argv[0] == layer.CCWUJI]
     assert ccwuji_calls == [([layer.CCWUJI, *args], repo),
                         *([([layer.CCWUJI, *squash], repo)] if resquashed else [])]
+
+
+@pytest.mark.parametrize("scenario,statuses,after_count,squash_count,rereview_count", [
+    ("after-busy", ["later", "later"], 1, 0, 0),
+    ("vanished-once", ["moved", "moved"], 2, 0, 0),
+    ("vanished-twice", ["failed", "failed"], 2, 0, 0),
+    ("squash-busy", ["moved", "failed"], 1, 1, 0),
+    ("rereview-busy", ["moved", "later"], 1, 1, 1),
+    ("rereview-next-pass", ["moved", "moved"], 1, 0, 1),
+])
+def test_move_zones_retry(ccwuji_case, monkeypatch, scenario, statuses, after_count, squash_count, rereview_count):
+    repo, config, calls, answers, run = ccwuji_case
+    folders = {"zone/a": repo / "a", "zone/b": repo / "b"}
+    after = ("after-publish", "a", "--move", "b", "--json", "--actor", "codeteam-land")
+    squash = ("squash", "b", "--message=review b", "--json", "--actor", "codeteam-land")
+    rereview = ("rereview", "old", "newc0ffee", "--json", "--actor", "codeteam-land")
+    moved = (0, json.dumps({"verb": "after-publish", "ok": True, "outcome": "moved", "moved": ["a", "b"]}))
+    current = (0, json.dumps({"verb": "after-publish", "ok": True, "outcome": "moved",
+                              "moved": ["a"], "current": ["b"]}))
+    def busy(verb):
+        return (4, json.dumps({"verb": verb, "ok": False, "outcome": "busy", "lines": [
+            f"the lock {repo}/.git/wuji/locks/land.lock is held by pid 123 on host for op K since 123 (unix seconds); nothing ran"]}))
+    failed = (1, json.dumps({"verb": "after-publish", "ok": False, "outcome": "failed",
+                             "lines": [f"git could not find the git dir of {repo / 'gone'}"]}))
+    queues = {after: {"after-busy": [busy("after-publish")], "vanished-once": [failed, moved],
+                      "vanished-twice": [failed, failed], "rereview-next-pass": [current]}.get(scenario, [moved])}
+    if scenario in ("squash-busy", "rereview-busy", "rereview-next-pass"):
+        commit = "newc0ffee" if scenario == "rereview-next-pass" else "c0ffee"
+        answers.update({("rev-parse", "--verify", "--quiet", "refs/wuji/squash/b^{commit}"): (0, f"{commit}\n"),
+                        ("rev-list", "-n", "1", f"main..{commit}"): (0, f"{commit}\n"),
+                        ("rev-parse", f"{commit}^", "main^{commit}"):
+                            (0, "newbase\nnewbase\n" if scenario == "rereview-next-pass" else "oldbase\nnewbase\n"),
+                        ("for-each-ref", "--format=%(contents)", "refs/wuji/squash/b"):
+                            (0, "review b\n\n- r2: b work\n\nWuji-Change-Id: kchange\n")})
+        queues[squash] = [busy("squash") if scenario == "squash-busy" else
+                          (0, json.dumps({"verb": "squash", "ok": True, "outcome": "squashed",
+                                          "change_id": "kchange", "commit": "newc0ffee"}))]
+        queues[rereview] = [busy("rereview") if scenario == "rereview-busy" else
+                            (0, json.dumps({"verb": "rereview", "ok": True, "same_patch": True}))]
+    def queued_run(argv, **kwargs):
+        key = tuple(argv[1:])
+        if argv[0] == layer.CCWUJI and key in queues:
+            calls.append((list(argv), Path(kwargs["cwd"])))
+            queue = queues[key]
+            code, output = queue.pop(0) if len(queue) > 1 else queue[0]
+            return SimpleNamespace(returncode=code, stdout=output, stderr="")
+        if argv[0] == layer.GIT and key not in answers:
+            calls.append((list(argv), Path(kwargs["cwd"])))
+            return SimpleNamespace(returncode=1, stdout="", stderr="")
+        return run(argv, **kwargs)
+    def no_sleep(_seconds):
+        raise AssertionError("move_zones must not wait")
+    monkeypatch.setattr(time, "sleep", no_sleep)
+    result = layer.move_zones(repo, "main", folders, config=config, run=queued_run,
+                              try_lock=lambda path: contextlib.nullcontext(True), published="zone/a",
+                              approved={"zone/b": "old"})
+    count = lambda args: sum(argv[1:] == list(args) for argv, _ in calls if argv[0] == layer.CCWUJI)
+    assert [result[key].status for key in folders] == statuses
+    assert (count(after), count(squash), count(rereview)) == (after_count, squash_count, rereview_count)
+    if scenario == "vanished-twice":
+        assert all(f"git could not find the git dir of {repo / 'gone'}" in result[key].error for key in folders)
+    if scenario == "squash-busy":
+        assert "busy" in result["zone/b"].error
+    if scenario == "rereview-next-pass":
+        assert (result["zone/b"].squash, result["zone/b"].squash_commit) == ("unchanged", "newc0ffee")

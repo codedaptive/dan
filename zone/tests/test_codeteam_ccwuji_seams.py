@@ -1,6 +1,7 @@
 """Contract examples for the ccwuji seams on the history facade."""
 import contextlib
 import json
+import subprocess
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -9,12 +10,16 @@ import pytest
 import codeteam_jj as layer
 
 
-@pytest.mark.parametrize("outcome,expected", [
-    ("joined", layer.JoinResult("joined", {})),
-    ("rebased", layer.JoinResult("moved", {})),
-    ("conflicted", layer.JoinResult("conflicted", {"commit": ("a/file",)})),
+@pytest.mark.parametrize("outcome,present,expected,failure", [
+    pytest.param("joined", True, layer.JoinResult("joined", {}), None, id="joined-present"),
+    pytest.param("joined", False, layer.JoinResult("joined", {}), None, id="joined-absent"),
+    pytest.param("rebased", True, layer.JoinResult("moved", {}), None, id="rebased-present"),
+    pytest.param("rebased", False, layer.JoinResult("moved", {}), None, id="rebased-absent"),
+    pytest.param("conflicted", True, layer.JoinResult("conflicted", {"commit": ("a/file",)}), None, id="conflicted"),
+    pytest.param("joined", True, None, ("worktree", 17, "list failed"), id="list-failed"),
+    pytest.param("joined", True, None, ("reset", 23, "reset failed"), id="reset-failed"),
 ])
-def test_join(ccwuji_case, outcome, expected):
+def test_join(ccwuji_case, monkeypatch, outcome, present, expected, failure):
     repo, config, calls, answers, run = ccwuji_case
     folder = repo / "request"
     folder.mkdir()
@@ -22,9 +27,54 @@ def test_join(ccwuji_case, outcome, expected):
     answers[args] = (1 if outcome == "conflicted" else 0, json.dumps({
         "verb": "join", "ok": outcome != "conflicted", "outcome": outcome,
         "commit": "commit", "files": ["a/file"]}))
-    assert layer.join(repo, folder, "r1", "zone/a", config=config, run=run,
-                      lock=lambda _: contextlib.nullcontext(), with_=("b", "c/r2")) == expected
+    zone_folder = repo / "zone folder"
+    listing = f"worktree {repo}\nHEAD abc\nbranch refs/heads/main\n\n"
+    listing += f"worktree {zone_folder}\nHEAD def\nbranch refs/heads/{'zone/a' if present else 'other'}\n\n"
+    git_calls, lock_events, reset_locked = [], [], []
+    held = [False]
+
+    @contextlib.contextmanager
+    def lock(_):
+        held[0] = True
+        lock_events.append("enter")
+        try:
+            yield
+        finally:
+            lock_events.append("exit")
+            held[0] = False
+
+    def git(argv, **kwargs):
+        git_calls.append(argv)
+        if argv[3:4] == ["reset"]:
+            reset_locked.append(held[0])
+        if failure and argv[3] == failure[0]:
+            return SimpleNamespace(returncode=failure[1], stdout=listing, stderr=f"  {failure[2]}\n")
+        return SimpleNamespace(returncode=0, stdout=listing, stderr="")
+
+    monkeypatch.setattr(layer, "subprocess", SimpleNamespace(run=git, DEVNULL=subprocess.DEVNULL))
+    if failure:
+        with pytest.raises(layer.JjError) as caught:
+            layer.join(repo, folder, "r1", "zone/a", config=config, run=run,
+                       lock=lock, with_=("b", "c/r2"))
+        assert str(failure[1]) in str(caught.value)
+        assert failure[2] in str(caught.value)
+    else:
+        assert layer.join(repo, folder, "r1", "zone/a", config=config, run=run,
+                          lock=lock, with_=("b", "c/r2")) == expected
     assert calls == [([layer.CCWUJI, "join", "--with", "b", "--with", "c/r2", "--json"], folder)]
+    assert lock_events == ["enter", "exit"]
+    list_call = ["git", "-C", str(repo), "worktree", "list", "--porcelain"]
+    reset_call = ["git", "-C", str(zone_folder), "reset", "-q", "--hard", "HEAD"]
+    if outcome == "conflicted":
+        assert git_calls == []
+    elif failure and failure[0] == "worktree":
+        assert git_calls == [list_call]
+    elif present:
+        assert git_calls == [list_call, reset_call]
+        assert reset_locked == [True]
+    else:
+        assert git_calls == [list_call]
+        assert reset_locked == []
 
 
 @pytest.mark.parametrize("partners,answer,expected", [
@@ -61,11 +111,12 @@ def test_release_folder(ccwuji_case, outcome):
     assert calls == [([layer.CCWUJI, "folder", "release", str(folder), "--json", "--actor", "codeteam-land"], folder)]
 
 
-@pytest.mark.parametrize("outcome,after,expected", [
-    pytest.param("widened", "a\nb\n", ("b",), id="widened"),
-    pytest.param("already-widened", "a\n", (), id="already-widened"),
+@pytest.mark.parametrize("outcome,sparse,after,expected", [
+    pytest.param("widened", True, "a\nb\n", ("b",), id="widened"),
+    pytest.param("already-widened", True, "a\n", (), id="already-widened"),
+    pytest.param("already-widened", False, "a\n", (), id="whole-tree"),
 ])
-def test_widen_for_run(ccwuji_case, outcome, after, expected):
+def test_widen_for_run(ccwuji_case, outcome, sparse, after, expected):
     repo, config, calls, answers, run = ccwuji_case
     folder = repo / "request"
     folder.mkdir()
@@ -76,12 +127,16 @@ def test_widen_for_run(ccwuji_case, outcome, after, expected):
     def run_with_sparse(argv, **kwargs):
         if argv[0] == "/opt/homebrew/bin/git":
             calls.append((list(argv), Path(kwargs["cwd"])))
+            if argv[1:] == ["config", "--get", "core.sparseCheckout"]:
+                return SimpleNamespace(returncode=0 if sparse else 1, stdout="true\n" if sparse else "", stderr="")
             return SimpleNamespace(returncode=0, stdout=next(listings), stderr="")
         return run(argv, **kwargs)
 
     assert layer.widen_for_run(folder, ("b", "c"), config=config, run=run_with_sparse) == expected
-    sparse = (["/opt/homebrew/bin/git", "sparse-checkout", "list"], folder)
-    assert calls == [sparse, ([layer.CCWUJI, *args], folder), sparse]
+    git_config = (["/opt/homebrew/bin/git", "config", "--get", "core.sparseCheckout"], folder)
+    listing = (["/opt/homebrew/bin/git", "sparse-checkout", "list"], folder)
+    assert calls == [git_config, *([listing] if sparse else []), ([layer.CCWUJI, *args], folder),
+                     git_config, *([listing] if sparse else [])]
 
 
 @pytest.mark.parametrize("outcome", ["narrowed", "already-narrowed"])

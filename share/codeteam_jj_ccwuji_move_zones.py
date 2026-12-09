@@ -4,7 +4,9 @@ free zone, for codeteam_jj.move_zones.
 A zone's squash out is the commit at refs/wuji/squash/<z> when origin does not hold it, read before the ccwuji call.
 after-publish leaves it on the old origin, so a zone answered moved with a squash out is re-squashed; a zone answered
 current is re-squashed only when its squash's parent is not origin's commit, so a squash made on origin's commit (its parent is origin's commit) keeps
-its approval; a conflicted zone never is."""
+its approval; a conflicted zone never is. Nothing waits under the locks: a busy after-publish leaves every zone "later"
+and a busy rereview leaves its zone "later", for the next pass, and after-publish failing on a request folder that vanished mid-walk is called again once, at once. A zone
+answered current whose squash out has an approval for another commit gets only `ccwuji rereview` of the approved commit against the squash."""
 
 import contextlib
 import re
@@ -35,6 +37,9 @@ def _ccwuji_move_zones(repo, origin, folders, published, approved, *, config, ru
             answer, error = _after_publish(repo, published, outs, config, run)
         except host.JjError as failure:
             return {**moves, **dict.fromkeys(called, host.ZoneMove("failed", {}, None, None, str(failure)))}
+        # Nothing ran, so every zone stays for the next pass; the ExitStack releases the locks.
+        if error is not None and _ccwuji_busy(error):
+            return moves
         stopped = {host.Path(path).resolve()
                    for path in (*answer.get("folders_refused", ()), *answer.get("folders_failed", ()))}
         conflicts = _conflicts(answer.get("lines", ()))
@@ -83,14 +88,28 @@ def _stale(repo, origin, commit, config, run):
 
 def _after_publish(repo, published, movers, config, run):
     # Returns (answer, error); error is ccwuji's refusal whenever ccwuji answered with one (a folder refused or failed,
-    # or a refused move), its answer still read.
+    # a refused move, busy, or a vanished folder on the second call), its answer still read.
     args = ["after-publish", _bare(published), *(part for key in movers for part in ("--move", _bare(key)))]
-    try:
-        return host.codeteam_ccwuji(args, repo, config=config, run=run), None
-    except host.JjError as error:
-        if error.answer is None:
-            raise
-        return error.answer, error
+    for last in (False, True):
+        try:
+            return host.codeteam_ccwuji(args, repo, config=config, run=run), None
+        except host.JjError as error:
+            if error.answer is None:
+                raise
+            if last or not _vanished(error.answer):
+                return error.answer, error
+
+
+def _vanished(answer):
+    # wuji's read of the zones failed on a request folder removed mid-walk, before anything ran: on the next call the
+    # removal has usually finished, and wuji skips a worktree whose folder no longer exists.
+    return answer.get("outcome") == "failed" and any(
+        line.startswith("git could not find the git dir of ") for line in answer.get("lines", ()))
+
+
+def _ccwuji_busy(error):
+    # ccwuji's lock refusal (exit 4) ends "; nothing ran": nothing changed, so the next pass may try again.
+    return isinstance(error.answer, dict) and error.answer.get("outcome") == "busy"
 
 
 def _conflicts(lines):
@@ -111,22 +130,30 @@ def _conflicts(lines):
 def _zone_move(repo, origin, key, folder, answer, error, conflicts, out, approved, config, run):
     bare = _bare(key)
     if bare in answer.get("conflicted", ()):
-        # ccwuji leaves a conflicted zone where it was, so its squash stays as it is.
+        # ccwuji leaves a conflicted zone where it was, so its squash stays as it is. A zone conflicted only on receipt
+        # files stays so too: after-publish replays the zone's own commits and pauses nothing, so neither `ccwuji
+        # resolve` nor a receipt commit on the zone's tip settles it (until Wuji 0.9.3); its squash settles them
+        # (SPEC v5.5 §11, "A conflict only on receipt files").
         return host.ZoneMove("conflicted", conflicts.get(bare, {}), None, None, None)
     if bare not in (*answer.get("moved", ()), *answer.get("current", ())):
         return host.ZoneMove("failed", {}, None, None, "; ".join(
             filter(None, (f"ccwuji after-publish did not move zone {bare}", error and str(error)))))
-    if out is None or (bare not in answer.get("moved", ()) and not out[1]):
+    if out is None:
         return host.ZoneMove("moved", {}, None, None, None)
-    return _resquash(repo, origin, key, folder, out[0], approved, config, run)
+    if bare in answer.get("moved", ()) or out[1]:
+        return _resquash(repo, origin, key, folder, out[0], approved, config, run)
+    # Answered current: a squash whose approval is for another commit (a rereview left busy on an earlier pass) gets only
+    # the rereview, never a second re-squash.
+    if approved is None or approved == out[0]:
+        return host.ZoneMove("moved", {}, None, None, None)
+    return _rereview(repo, approved, out[0], config, run)
 
 
 def _resquash(repo, origin, key, folder, out, approved, config, run):
     # The squash out stays on the old origin; rework's ccwuji squash remakes it on the zone with the same change ID.
     # The lock is a no-op because move_zones already holds the zone's ZIT lock and flock is not re-entrant.
     try:
-        made = host.rework(repo, folder, origin, key, config=config, run=run,
-                           lock=lambda path: contextlib.nullcontext())
+        made = host.rework(repo, folder, origin, key, config=config, run=run, lock=lambda path: contextlib.nullcontext())
     except host.JjError as error:
         if error.answer is not None and error.answer.get("outcome") == "conflict":
             return host.ZoneMove("moved", {out: tuple(error.answer.get("files", ()))}, "conflicted", out, None)
@@ -136,9 +163,16 @@ def _resquash(repo, origin, key, folder, out, approved, config, run):
         return host.ZoneMove("failed", {}, None, None, str(error))
     if approved is None:
         return host.ZoneMove("moved", {}, "pending", made.commit_id, None)
+    return _rereview(repo, approved, made.commit_id, config, run)
+
+
+def _rereview(repo, approved, commit, config, run):
+    # The same patch means the approval stands for the squash at commit. Busy leaves the zone "later": the next pass
+    # finds it current with this squash out and reruns only this rereview.
     try:
-        same = host.codeteam_ccwuji(["rereview", approved, made.commit_id], repo, config=config, run=run)["same_patch"]
+        same = host.codeteam_ccwuji(["rereview", approved, commit], repo, config=config, run=run)["same_patch"]
     except host.JjError as error:
+        if _ccwuji_busy(error):
+            return host.ZoneMove("later", {}, None, None, None)
         return host.ZoneMove("failed", {}, None, None, str(error))
-    # The same patch means the approval stands for the re-squash.
-    return host.ZoneMove("moved", {}, "unchanged" if same else "changed", made.commit_id, None)
+    return host.ZoneMove("moved", {}, "unchanged" if same else "changed", commit, None)

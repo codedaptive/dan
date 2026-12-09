@@ -47,12 +47,13 @@ def test_add_request_folder(jj, tmp_path, monkeypatch, history, zone):
                           (JJ + ["sparse", "set", "--add", "src", "--add", "lib"], str(folder))]
 
 
-@pytest.mark.parametrize("has_jj,listing,paths,added", [
-    pytest.param(True, "src\n", ["src", "lib"], ("lib",), id="ccwuji-jj-entry-ignored"),
-    pytest.param(False, "src/\n", ["src", "lib", "docs"], ("lib", "docs"), id="ccwuji-missing-in-order"),
-    pytest.param(False, "src/\nlib\n", ["src", "lib"], (), id="ccwuji-nothing-missing"),
+@pytest.mark.parametrize("has_jj,sparse,listing,paths,added", [
+    pytest.param(True, True, "src\n", ["src", "lib"], ("lib",), id="ccwuji-jj-entry-ignored"),
+    pytest.param(False, True, "src/\n", ["src", "lib", "docs"], ("lib", "docs"), id="ccwuji-missing-in-order"),
+    pytest.param(False, True, "src/\nlib\n", ["src", "lib"], (), id="ccwuji-nothing-missing"),
+    pytest.param(False, False, "", ["src", "lib"], (), id="ccwuji-whole-tree"),
 ])
-def test_widen_folder(jj, tmp_path, monkeypatch, has_jj, listing, paths, added):
+def test_widen_folder(jj, tmp_path, monkeypatch, has_jj, sparse, listing, paths, added):
     manifest = tmp_path / "team.toml"
     manifest.write_text('[land]\nhistory = "ccwuji"\n')
     monkeypatch.setenv("CODETEAM_MANIFEST", str(manifest))
@@ -62,13 +63,16 @@ def test_widen_folder(jj, tmp_path, monkeypatch, has_jj, listing, paths, added):
 
     def run(argv, **kw):
         events.append((list(argv), str(kw["cwd"])))
+        if argv[1:] == ["config", "--get", "core.sparseCheckout"]:
+            return SimpleNamespace(returncode=0 if sparse else 1, stdout="true\n" if sparse else "", stderr="")
         output = listing if "list" in argv else "req/a/name\n" if "--show-current" in argv else (
             json.dumps({"verb": "need", "ok": True, "outcome": "added"}) if argv[0] == CCWUJI else "jj 0.47.1\n")
         return SimpleNamespace(returncode=0, stdout=output, stderr="")
 
     assert jj.widen_folder(tmp_path, paths, config=tmp_path / "settings.toml", run=run) == added
     assert events == [([GIT, "branch", "--show-current"], str(tmp_path)),
-                      ([GIT, "sparse-checkout", "list"], str(tmp_path)),
+                      ([GIT, "config", "--get", "core.sparseCheckout"], str(tmp_path)),
+                      *([([GIT, "sparse-checkout", "list"], str(tmp_path))] if sparse else []),
                       *[([CCWUJI, "need", path, "--json"], str(tmp_path)) for path in added]]
 
 

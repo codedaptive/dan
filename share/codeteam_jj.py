@@ -2,9 +2,9 @@
 reworks, landing on integration, publishing the base and the moves of every zone after a publish. A team whose manifest
 says `[land] history = "ccwuji"` has ccwuji run the functions with a ccwuji path, each of which says so in its
 docstring (history(), codeteam_ccwuji), move_zones, fix_folder, add_request_folder's list of zones and join's source
-and with_ among them; commit_files, refresh_with, release_folder, widen_for_run, narrow_folder, fold_fix and save_paths
-run only under ccwuji, and add_zone_folder's list of zones refuses naming the function. drop_jj_folder removes a jj
-folder under either history.
+and with_ among them; commit_files, refresh_with, release_folder, widen_for_run, narrow_folder, fold_fix, save_paths
+and settle_receipts run only under ccwuji, and add_zone_folder's list of zones refuses naming the function.
+drop_jj_folder removes a jj folder under either history.
 
 jj calls made through `_jj` run with JJ_CONFIG and XDG_CONFIG_HOME inside the team's folder, so none of them reaches
 $HOME/.config/jj (git calls are not covered, nor is jj run outside this library unless it goes through the wrapper
@@ -31,7 +31,8 @@ jj_env = _jj_env_module.jj_env
 
 JJ = "/opt/homebrew/bin/jj"
 # git is called for what jj has no command for: the repository's merge attributes (check-attr), and under ccwuji the
-# refs, commits, diffs, branches, worktrees, sparse list and file lists that ccwuji has no verb to read.
+# refs, commits, diffs, branches, worktrees, sparse list and its core.sparseCheckout setting, and file lists that
+# ccwuji has no verb to read.
 GIT = "/opt/homebrew/bin/git"
 MIN_VERSION = (0, 47, 1)
 # The installed ccwuji; its --json answers are what codeteam_ccwuji reads. With no absolute home (HOME relative, or no
@@ -131,6 +132,8 @@ for _stem, _names in (
         ("record_commit", "_record_commit"), ("carried", "_carried"), ("record_carried", "_record_carried"),
         ("conflicted_paths", "_conflicted_paths"), ("created", "_created"),
         ("squashed_ancestors", "_squashed_ancestors"),
+        ("settle_receipts", "_receipt _take_onto settle_receipts"),
+        ("ccwuji_squash_settled", "_ccwuji_squash_settled"),
         ("join", "join"), ("recorded", "_recorded"), ("squash_out_id", "_squash_out"), ("squash_out", "squash_out"),
         ("squash_recorded", "squash_recorded"),
         ("refuse_open_folders", "_refuse_open_folders"), ("squash", "_refuse_squash_out _make_squash squash"),
