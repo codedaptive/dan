@@ -1,3 +1,4 @@
+import json
 import os
 from pathlib import Path
 from types import SimpleNamespace
@@ -117,6 +118,38 @@ def test_branch_leftovers_v55_extra_remote_stale_heads_and_orphan_backup(runtime
     result = runtime_codeteam.branch_leftovers(team(manifest, tmp_path), {"lanes": {"cli": {}}})
     assert result[1] == ["refs/backup/backup-only", "zone/cli"]
     assert result[4] == 6
+
+
+@pytest.mark.parametrize("state,expected", [
+    ("live", []),
+    ("folder", []),
+    ("retired", []),
+    ("no-record", []),
+    ("published", ["refs/backup/req/z/rwt-item"]),
+    ("retired-published", ["refs/backup/req/z/rwt-item"]),
+    ("published-folder", []),
+    ("published-live", []),
+], ids=["live", "folder", "retired", "no-record", "published", "retired-published",
+        "published-folder", "published-live"])
+def test_branch_leftovers_v55_request_backup(runtime_codeteam, tmp_path, branch_git, state, expected):
+    wo_dir = tmp_path / "land" / "wo"
+    wo_dir.mkdir(parents=True)
+    record = {"wo": "item", "zone": "z", "tree": "/fixture/item", "branch": "wo/z/item", "tip": "a"}
+    if state in {"live", "published-live"}:
+        (wo_dir / "item.json").write_text(json.dumps(record))
+    if state in {"retired", "retired-published"}:
+        (wo_dir / "item.retired.json").write_text(json.dumps({**record, "retired": "2026-01-01"}))
+    if state in {"folder", "published-folder"}:
+        (tmp_path / "wo" / "z" / "item").mkdir(parents=True)
+    if state in {"published", "retired-published", "published-folder", "published-live"}:
+        row = {"time": "2026-01-01", "commit": "c", "change_id": "x", "zone": "z",
+               "landed": "p", "wos": ["item"]}
+        (tmp_path / "land" / "v55-published.jsonl").write_text(json.dumps(row) + "\n")
+    branch_git("", "", "a\trefs/backup/req/z/rwt-item\n")
+    t = team({"land": {"v55": True}}, tmp_path)
+    t.root = tmp_path
+    result = runtime_codeteam.branch_leftovers(t, {"lanes": {}})
+    assert result[1] == expected
 
 
 def test_branch_leftovers_v55_checked_out_non_kept_is_not_unmirrored(runtime_codeteam, tmp_path, branch_git):
