@@ -21,11 +21,11 @@ def setup(monkeypatch):
     def sparse_list(tree, *, config):
         return list(current)
 
+    # Records every call with the paths it was handed, so a call with nothing to add shows.
     def widen_folder(tree, paths, *, config):
+        calls.append((tuple(paths), tree, config))
         added = tuple(path for path in paths if path not in current)
-        if added:
-            calls.append((added, tree, config))
-            current.extend(added)
+        current.extend(added)
         return added
 
     monkeypatch.setattr(cl, "request_folder_target", target)
