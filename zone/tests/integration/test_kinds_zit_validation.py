@@ -1,16 +1,16 @@
 """Real ZIT and validation runs honor the team's opt-in kind selection."""
 
+import importlib
 import os
 from pathlib import Path
-import sys
 from unittest.mock import patch
 
 import pytest
 
 
 ROOT = Path(__file__).resolve().parents[3]
-sys.path.insert(0, str(ROOT / "tests" / "integration"))
-from test_land_v55_real import TeamSandbox, cl, repository_seed, sandbox
+sets_setup = importlib.import_module("land-v55-sets-setup")
+Box, cl, sandbox = sets_setup.Box, sets_setup.cl, sets_setup.sandbox
 
 pytestmark = pytest.mark.skipif(
     os.environ.get("CODETEAM_TEST_GROUP", "unit") != "integration",
@@ -19,7 +19,7 @@ pytestmark = pytest.mark.skipif(
 
 
 @pytest.fixture
-def kinds_box(sandbox: TeamSandbox, monkeypatch: pytest.MonkeyPatch) -> TeamSandbox:
+def kinds_box(sandbox: Box, monkeypatch: pytest.MonkeyPatch) -> Box:
     box = sandbox
     box.env.pop("PYTEST_ADDOPTS", None)
     box.env.pop("CODETEAM_KINDS_BY_NAME", None)
@@ -41,7 +41,7 @@ def kinds_box(sandbox: TeamSandbox, monkeypatch: pytest.MonkeyPatch) -> TeamSand
     return box
 
 
-def _prepare(box: TeamSandbox, kind: str, enabled: bool) -> None:
+def _prepare(box: Box, kind: str, enabled: bool) -> None:
     tests = box.repo / "app" / "tests"
     (tests / kind).mkdir(parents=True)
     for path, marker in (
@@ -57,13 +57,13 @@ def _prepare(box: TeamSandbox, kind: str, enabled: bool) -> None:
             manifest.write('\n[env]\nCODETEAM_KINDS_BY_NAME = "1"\n')
 
 
-def _assert_markers(box: TeamSandbox, enabled: bool) -> None:
+def _assert_markers(box: Box, enabled: bool) -> None:
     assert (box.repo / ".named-ran").read_text() == "ran"
     assert (box.repo / ".unnamed-ran").exists() is not enabled
 
 
 @pytest.mark.parametrize("enabled", [False, True], ids=["switch-off", "switch-on"])
-def test_zit_kind_selection(kinds_box: TeamSandbox, enabled: bool) -> None:
+def test_zit_kind_selection(kinds_box: Box, enabled: bool) -> None:
     box = kinds_box
     _prepare(box, "integration", enabled)
     with patch.dict(os.environ, box.env, clear=True):

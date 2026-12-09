@@ -18,11 +18,6 @@ def unit(monkeypatch, tmp_path):
     class JjError(Exception):
         pass
 
-    class FoldersOpen(JjError):
-        def __init__(self, folders):
-            self.folders = tuple(folders)
-            super().__init__("open")
-
     events = []
 
     @contextmanager
@@ -41,7 +36,7 @@ def unit(monkeypatch, tmp_path):
         finally:
             events.append("zit exit")
 
-    fake = SimpleNamespace(JjError=JjError, FoldersOpen=FoldersOpen, zit_lock=Mock(side_effect=zit_lock),
+    fake = SimpleNamespace(JjError=JjError, zit_lock=Mock(side_effect=zit_lock),
                            squash_out=Mock(return_value="ID"),
                            withdraw=Mock(return_value=SimpleNamespace(change_id="ID", commit_id="COMMIT", conflicted=False)))
     team = SimpleNamespace(repo=Path("/repo"), dir=tmp_path, m={"base": "main"},
@@ -129,25 +124,6 @@ def test_zit_lock_held_refused(unit, capsys):
     unit.fake.withdraw.assert_not_called()
     assert unit.events == [("require", "squash-withdraw", unit.team)]
     cl.drop_fixes.assert_not_called()
-
-
-def test_open_folders_release_locks_before_refusal(unit, capsys, monkeypatch):
-    unit.fake.withdraw.side_effect = unit.fake.FoldersOpen(("rwt-WO-1", "rwt-WO-2"))
-    die = cl.die
-
-    def record_die(message, code):
-        unit.events.append(("die", message, code))
-        die(message, code)
-
-    monkeypatch.setattr(cl, "die", record_die)
-    message = "squash-withdraw app refused: folders open on its work: rwt-WO-1, rwt-WO-2; join them, then withdraw again once zit has passed"
-    run_refusal(unit, capsys, 3, message)
-    assert unit.events[-2:] == ["zit exit", ("die", message, 3)]
-    cl.git.assert_not_called()
-    cl.save_withdrawal.assert_not_called()
-    cl.drop_squash_review.assert_not_called()
-    cl.drop_fixes.assert_not_called()
-    unit.team.notify.assert_not_called()
 
 
 @pytest.mark.parametrize("step", ["squash_out", "withdraw"])
@@ -247,13 +223,6 @@ def test_approved_squash_notifies_nagatha(unit):
     cl.cmd_squash_withdraw(unit.team, unit.args)
     assert unit.events[-1] == ("notify", "Nagatha", "NOTE", "ID (zone app) withdrawn: reason. It was approved at APPROVED; it is not landed")
     assert cl.save_withdrawal.call_args.args[1]["approved"] == "APPROVED"
-
-
-def test_conflicted_work_reports_and_exits_two(unit, capsys):
-    unit.fake.withdraw.return_value.conflicted = True
-    run_refusal(unit, capsys, 2, "squash-withdraw app: the zone's work is conflicted: a lead resolves it, and zit runs again before the next squash")
-    assert cl.save_withdrawal.call_count == 1
-    assert unit.team.notify.call_count == 1
 
 
 def test_parser_requires_reason_before_team(monkeypatch, capsys):

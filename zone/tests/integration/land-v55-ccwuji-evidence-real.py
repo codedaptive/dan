@@ -28,7 +28,6 @@ def test_add_evidence_real(ccwuji_sandbox, monkeypatch, name, at_g8):
     else:
         command(repo, "git", "config", "user.name", "Test")
         command(repo, "git", "config", "user.email", "test@example.invalid")
-        monkeypatch.setattr(cl.codeteam_jj, "history", lambda: "ccwuji")
         monkeypatch.setattr(cl, "runs_ccjin", lambda team: False)
         cl.record_publish_evidence(team, {"change_id": "A", "zone": "app"}, cfg, False, False, no_new_failure=True)
 

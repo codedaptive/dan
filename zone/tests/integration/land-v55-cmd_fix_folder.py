@@ -45,7 +45,8 @@ def call(unit, change=CHANGE):
 
 def expected_lines(folder):
     return [f"folder: {folder}", f"workspace: {NAME}", f"commit: {COMMIT}", f"change: {CHANGE}",
-            "after the fold, remove the workspace:", f"jj workspace remove {NAME}"]
+            "after the fold, save the folder, then remove it:", f'cd {folder} && ccwuji save "<sentence>"',
+            f"ccwuji folder remove {folder} --actor codeteam-land"]
 
 
 def test_requires_v55_before_other_work(unit):
@@ -109,8 +110,7 @@ def test_unowned_change_dies_without_creating_exchange(unit, capsys):
     unit.fix.assert_not_called()
 
 
-@pytest.mark.parametrize("error", [ValueError("invalid revision"), cl.codeteam_jj.JjError("no visible commit"),
-                                    cl.codeteam_jj.Divergent(CHANGE, ["a", "b"], retry="fix-folder")])
+@pytest.mark.parametrize("error", [ValueError("invalid revision"), cl.codeteam_jj.JjError("no visible commit")])
 def test_resolution_errors_are_contextual_without_creating_exchange(unit, capsys, error):
     unit.resolve.side_effect = error
     with pytest.raises(SystemExit) as caught:

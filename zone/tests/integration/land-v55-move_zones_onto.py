@@ -26,15 +26,12 @@ def moves(tmp_path, monkeypatch):
     jj = SimpleNamespace(squash_out=Mock(return_value=None), move_zones=create_autospec(move_zones))
     monkeypatch.setattr(cl, "codeteam_jj", jj)
     monkeypatch.setattr(cl, "widen_zone_folder", Mock())
-    monkeypatch.setattr(cl, "fold_hint", Mock(return_value=None))  # a refused zone's tip is conflicted too: no fold
     return team, jj
 
 
 @pytest.mark.parametrize("published,status,previous,record,notification,output", [
     ("app", "later", None, {"app": "published: later"}, None, "zone/app: not moved: busy; it moves at a later pass\n"),
     ("app", "later", "published: later", {"app": "published: later"}, None, ""),
-    ("app", "requests", None, {"app": "published: requests"}, None, "zone/app: not moved: a request folder sits on its work; it moves once that folder joins\n"),
-    ("app", "requests", "published: requests", {"app": "published: requests"}, None, ""),
     ("app", "failed", None, {"app": "published: failed: boom"}, "NOTE", "zone/app: failed: boom\n"),
     ("app", "failed", "published: failed: boom", {"app": "published: failed: boom"}, None, ""),
     ("app", "conflicted", None, {"app": "published: conflicted"}, "REQUEST", "zone/app: not moved: conflicts to resolve\n"),
@@ -42,15 +39,13 @@ def moves(tmp_path, monkeypatch):
     ("app", "moved", "published: later", {}, None, "zone/app: moved\n"),
     ("web", "later", None, {"app": "later"}, None, "zone/app: not moved: busy; it moves at a later pass\n"),
     ("web", "later", "later", {"app": "later"}, None, ""),
-    ("web", "requests", None, {"app": "requests"}, None, "zone/app: not moved: a request folder sits on its work; it moves once that folder joins\n"),
-    ("web", "requests", "requests", {"app": "requests"}, None, ""),
     ("web", "failed", None, {"app": "failed: boom"}, "NOTE", "zone/app: failed: boom\n"),
     ("web", "conflicted", None, {"app": "conflicted"}, "REQUEST", "zone/app: not moved: conflicts to resolve\n"),
     ("web", "conflicted", "conflicted", {"app": "conflicted"}, None, ""),
     ("web", "moved-conflicts", None, {}, "REQUEST", "zone/app: moved, with conflicts\n"),
-], ids=["published-later", "published-later-repeat", "published-requests", "published-requests-repeat", "published-failed", "published-failed-repeat",
+], ids=["published-later", "published-later-repeat", "published-failed", "published-failed-repeat",
         "published-conflict", "published-conflict-repeat", "published-moved", "other-later", "other-later-repeat",
-        "other-requests", "other-requests-repeat", "other-failed", "other-conflict", "other-conflict-repeat", "moved-conflicts"])
+        "other-failed", "other-conflict", "other-conflict-repeat", "moved-conflicts"])
 def test_move_zones_onto(moves, capsys, published, status, previous, record, notification, output):
     team, jj = moves
     path = team.dir / "v55-moves.json"
@@ -84,13 +79,13 @@ def test_move_zones_onto(moves, capsys, published, status, previous, record, not
 
 @pytest.mark.parametrize("status, record", [
     ("moved", {}),
-    ("requests", {"app": "published: requests"}),
+    ("later", {"app": "published: later"}),
     ("failed", {"app": "published: failed: boom"}),
-], ids=["moved", "requests", "failed"])
+], ids=["moved", "later", "failed"])
 def test_move_previously_published_first(moves, status, record):
     team, jj = moves
     path = team.dir / "v55-moves.json"
-    path.write_text('{"app":"published: requests"}')
+    path.write_text('{"app":"published: later"}')
     jj.move_zones.side_effect = [
         {"zone/app": ZoneMove(status, {}, None, None, "boom" if status == "failed" else None)},
         {"zone/web": ZoneMove("moved", {}, None, None, None)},

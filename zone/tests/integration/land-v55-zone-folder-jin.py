@@ -8,9 +8,8 @@ import pytest
 
 setup = importlib.import_module("land-v55-g4-ccjin-setup")
 sandbox = setup.sandbox
-repository_seed = setup.repository_seed
 pytestmark = setup.pytestmark
-cl = setup.sets_setup.helpers.cl
+cl = setup.sets_setup.cl
 
 
 @pytest.mark.parametrize("ccjin,present", [(True, True), (True, False), (False, True)],
