@@ -1,6 +1,7 @@
 """A failure no squash owns goes to the base run (off_path_failure), from fail_landing and fail_batch."""
 import importlib
 import os
+from contextlib import nullcontext
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock
@@ -14,6 +15,7 @@ pytestmark = pytest.mark.skipif(os.environ.get("CODETEAM_TEST_GROUP") != "integr
 @pytest.fixture
 def setup(monkeypatch):
     team = SimpleNamespace(dir=Path("/team"), zones={}, notify=Mock(), c=lambda role, default: "orc-session")
+    team.real = {name: getattr(cl, name) for name in ("failing_members", "off_path_failure", "publish_batch")}
     rec = {"base": "BASE", "batch": [{"change_id": "A", "commit": "cA", "zone": "app"}, {"change_id": "B", "commit": "cB", "zone": "lib"},
                                      {"change_id": "C", "commit": "cC", "zone": "web"}]}
     rest = {"base": "BASE", "batch": [{"change_id": "B", "zone": "lib"}, {"change_id": "C", "zone": "web"}]}
@@ -56,6 +58,55 @@ def test_unowned_failure_on_batch_under_ccwuji_goes_to_the_base_run(setup, monke
     cl.off_path_failure.assert_called_once_with(team, rec, Path("/integration"), Path("/cfg"), "land-verdict", unowned)
     for fake in (cl.reset_batch, cl.land_batch, cl.drop_approval, cl.publish_batch, team.notify):
         fake.assert_not_called()
+
+
+@pytest.mark.parametrize("scenario", ["rest-passes", "single-sent-back", "all-sent-back", "rest-fails-on-base"])
+def test_placeless_failure_filed_once(setup, monkeypatch, tmp_path, scenario):
+    team, rec, rest = setup
+    for name, function in team.real.items():
+        monkeypatch.setattr(cl, name, function)
+    team.dir, team.m, team.integration = tmp_path, {}, "integration"
+    rest["time"] = "now"
+    for member in rest["batch"]:
+        member["commit"] = "c" + member["change_id"]
+    monkeypatch.setattr(cl, "specific_owner", lambda team, path: {"app/a.py": "app", "lib/b.py": "lib", "web/c.py": "web"}[path])
+    monkeypatch.setattr(cl, "reset_landing", Mock(return_value="BASE"))
+    monkeypatch.setattr(cl, "g7_fix_forward", Mock())
+    monkeypatch.setattr(cl, "base_run", Mock(return_value=([], False)))
+    monkeypatch.setattr(cl, "recorded_positions", Mock(return_value={"refs/heads/main": "BASE"}))
+    monkeypatch.setattr(cl, "approvals_lock", lambda team: nullcontext())
+    monkeypatch.setattr(cl, "unapproved_members", Mock(return_value=[]))
+    for name in ("integration_proven", "record_publish_evidence", "record_positions", "drop_taken_receipts",
+                 "move_live_checkout", "mark_approval_published"):
+        monkeypatch.setattr(cl, name, Mock())
+    monkeypatch.setattr(cl.codeteam_jj, "publish", Mock(return_value="TIP"))
+    folder, cfg = Path("/integration"), Path("/cfg")
+    placeless = "boom: segfault in runner"
+    failures = ["app/a.py:3 bad", placeless]
+    if scenario == "single-sent-back":
+        cl.fail_landing(team, rec["batch"][0], folder, failures, cfg)
+    else:
+        if scenario == "all-sent-back":
+            failures += ["lib/b.py:9 bad", "web/c.py:7 bad"]
+        cl.fail_batch(team, rec, folder, failures, cfg)
+
+    sent_back = [call.args[1] for call in cl.drop_approval.call_args_list]
+    assert sent_back == ({"single-sent-back": ["app"], "all-sent-back": ["app", "lib", "web"]}.get(scenario, ["app"]))
+    cl.base_run.assert_not_called()
+    if scenario in ("rest-passes", "rest-fails-on-base"):
+        cl.g7_fix_forward.assert_not_called()
+        cl.land_batch.assert_called_once_with(team, ["B", "C"], cfg, zones={"B": "lib", "C": "web"})
+        cl.wait_for_verdict.assert_called_once()
+        landed = cl.wait_for_verdict.call_args.args[2]
+        if scenario == "rest-passes":
+            cl.publish_batch(team, landed, folder, cfg, g7_passed=True)
+        else:
+            cl.fail_batch(team, landed, folder, [placeless], cfg)
+            cl.base_run.assert_called_once()
+        cl.codeteam_jj.publish.assert_called()
+    else:
+        cl.land_batch.assert_not_called()
+    assert [(call.args[2], call.args[3]) for call in cl.g7_fix_forward.call_args_list] == [(None, placeless)]
 
 
 if __name__ == "__main__":

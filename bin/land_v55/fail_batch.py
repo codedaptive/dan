@@ -11,8 +11,10 @@ def fail_batch(team: Team, rec: dict, folder: Path, failures: list[str], cfg: Pa
     member with failures of its own (failing_members) has its approval dropped (drop_approval of its zone, at its
     landed commit for an old-form record), so land-change --all never lands it again unchanged, and goes back to its
     zone's coordinator with only its own failures; the rest land again from G6 (reland_rest) and wait for G7 again in
-    full on their new tip (SPEC v5.5 §11, What a publish runs); the placeless ones are not filed
-    here."""
+    full on their new tip (SPEC v5.5 §11, What a publish runs). The placeless ones get no base run ("A failure that
+    names no place, beside a send-back"): with those rec carries in "g7_placeless", once each, they ride on the
+    relanded record, filed to orc when it publishes; with no rest, or none of it landing again, they are filed to orc
+    now (off_path_fix_forward)."""
     placed, placeless = host.placed_failures(team, rec, failures)
     failing, unowned = host.failing_members(team, folder, rec, placed) if placed else ({}, [])
     if not failing:
@@ -28,7 +30,7 @@ def fail_batch(team: Team, rec: dict, folder: Path, failures: list[str], cfg: Pa
                         "the zone with the same change ID to fix and squash again")
             print(f"failed {member['change_id']}: integration back on {position}; back to zone/{member['zone']}")
     rest = [member for member in members if member["change_id"] not in failing]
-    if not rest:
-        return
-    host.reland_rest(team, rest, cfg)
+    owed = list(dict.fromkeys(rec.get("g7_placeless", []) + placeless))
+    if not (rest and host.reland_rest(team, rest, cfg, placeless=owed)):
+        host.off_path_fix_forward(team, rec, placeless)
 

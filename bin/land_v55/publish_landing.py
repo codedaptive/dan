@@ -36,8 +36,9 @@ def publish_landing(team: Team, change: str, rec: dict, folder: Path, cfg: Path,
     held security findings are filed on the change as fix-forwards (file_held_findings, which never raises), each zone
     that reach names for the changed list from the record's base, other than the publishing one, gets a NOTE at its
     coordinator (a failed reach is one stderr line), and the reviewers after publish are asked to read it (ask_review,
-    which never raises); then the zones move, naming rec's zone as the published one (move_published_zones: the publish
-    stands when they fail: exit 1 for a JjError, value or OS error, else the error is raised; no zone folder is cleaned,
+    which never raises), and the placeless failures rec carries in "g7_placeless" are filed to orc
+    (off_path_fix_forward: a failed filing is one stderr line; not published, they are filed before the exit); then
+    the zones move, naming rec's zone as the published one (move_published_zones: the publish stands when they fail: exit 1 for a JjError, value or OS error, else the error is raised; no zone folder is cleaned,
     SPEC-build-output-clean §2). Under moves_after_lock (the team carries zone_moves_after_lock) the moves are queued
     there instead and run once the landing lock is released. `step`
     (land-change or land-verdict) names the move-failure message and is the `by` the reset records.
@@ -64,6 +65,7 @@ def publish_landing(team: Team, change: str, rec: dict, folder: Path, cfg: Path,
         expected = rec["base"]
     if left:
         position = host.reset_landing(team, rec, folder, cfg, origin=expected or None, step=step)
+        host.off_path_fix_forward(team, rec, [])
         team.notify(host.zone_coordinator(team, rec["zone"]), "NOTE",
                     f"{rec['change_id']} was not published to {base}: it was sent back, withdrawn, or reworked and "
                     "approved again at another commit after it landed. Sent back, it lands again once Kong approves it "
@@ -75,6 +77,7 @@ def publish_landing(team: Team, change: str, rec: dict, folder: Path, cfg: Path,
                  "new commit lands at the next batch", host.GATE)
     if refused:
         host.reset_landing(team, rec, folder, cfg, origin=refused.position, step=step)
+        host.off_path_fix_forward(team, rec, [])
         host.die(f"publish refused: {refused}; integration reset to {refused.position}; once the orchestrator accepts "
                  f"the moved {base} (accept-positions), land it again from G6: land-change {rec['change_id']}",
                  host.GATE)
@@ -101,6 +104,10 @@ def publish_landing(team: Team, change: str, rec: dict, folder: Path, cfg: Path,
                         f"{rec['change_id']} from zone/{rec['zone']} is on {base} at {target}: it changes your code or "
                         f"code you call: {', '.join(rec['changed'])}")
     host.ask_review(team, rec, base, target)
+    try:
+        host.off_path_fix_forward(team, rec, [])
+    except Exception as e:
+        print(f"placeless G7 failures not filed: {e}", file=host.sys.stderr)
     queued = getattr(team, "zone_moves_after_lock", None)
     if queued is None:
         host.move_published_zones(team, rec["zone"], change, step, cfg)

@@ -29,7 +29,9 @@ def publish_batch(team: Team, rec: dict, folder: Path, cfg: Path, step: str = "l
     landing lock inside one), queues those moves for after the lock is released (a repeat move moves no commit
     again, but it re-reads every zone and rewrites the moves record). A member whose publish_landing exits
     (its inline zone moves failed after the publish, exit 1) does not stop the rest, so every member gets its row;
-    the first such exit code is then raised.
+    the first such exit code is then raised, once the placeless failures rec carries in "g7_placeless" are filed to
+    orc (off_path_fix_forward; members' records never carry them; a failed filing is one stderr line, the publish
+    stands). Refused, or nothing left to publish without the members that left, they are filed before the exit.
     Each member's call names its own change ID, and its record carries review_commit, its own squash commit, so the
     review request reads that member's diff, not the batch's.
     `published`, the commit Wuji already moved base to (wuji_published), finishes a batch whose bookkeeping never ran:
@@ -57,6 +59,7 @@ def publish_batch(team: Team, rec: dict, folder: Path, cfg: Path, step: str = "l
         return
     if refused:
         host.reset_batch(team, rec, folder, cfg, origin=refused.position, step=step)
+        host.off_path_fix_forward(team, rec, [])
         host.die(f"publish refused: {refused}; integration reset to {refused.position}; once the orchestrator accepts "
                  f"the moved {base} (accept-positions), land the batch again from G6: land-change --all", host.GATE)
     host.record_positions(team, {base_ref: target}, "publish")
@@ -80,6 +83,10 @@ def publish_batch(team: Team, rec: dict, folder: Path, cfg: Path, step: str = "l
                                      published=target)
         except SystemExit as e:
             exit_code = e.code if exit_code is None else exit_code
+    try:
+        host.off_path_fix_forward(team, rec, [])
+    except Exception as e:
+        print(f"placeless G7 failures not filed: {e}", file=host.sys.stderr)
     if exit_code is not None:
         host.sys.exit(exit_code)
 
@@ -88,9 +95,9 @@ def _without(team: Team, rec: dict, left: list[dict], folder: Path, cfg: Path, e
              step: str) -> None:
     """The members in left leave the batch:
     integration goes back to the recorded base (reset_batch), each leaving member's zone is told and one line printed
-    per member, then the rest land again from G6 (reland_rest, under step) and wait for a second G7 on their new tip
-    (SPEC v5.5 §8 step 4). No rest, or none of it lands
-    again: the publish refuses (exit 3), nothing left to publish."""
+    per member, then the rest land again from G6 (reland_rest, under step, carrying rec's "g7_placeless") and wait for
+    a second G7 on their new tip (SPEC v5.5 §8 step 4). No rest, or none of it lands again: rec's placeless failures
+    are filed to orc (off_path_fix_forward) and the publish refuses (exit 3), nothing left to publish."""
     members = host.landing_members(rec)
     sent = {member["change_id"] for member in left}
     leaving = [member for member in members if member["change_id"] in sent]
@@ -103,9 +110,9 @@ def _without(team: Team, rec: dict, left: list[dict], folder: Path, cfg: Path, e
                     "lands at the next batch")
         print(f"not published {member['change_id']}: integration back on {position}; back to zone/{member['zone']}")
     rest = [member for member in members if member not in leaving]
-    if not rest:
-        host.die(f"publish refused: {', '.join(sorted(sent))} sent back, withdrawn or reworked after landing; integration reset "
-                 f"to {position}; nothing left in the batch to publish", host.GATE)
-    if not host.reland_rest(team, rest, cfg, step=step):
-        host.die(f"publish refused: {', '.join(sorted(sent))} sent back, withdrawn or reworked after landing; integration reset "
-                 f"to {position}; none of the rest landed again, so nothing was left to publish", host.GATE)
+    if rest and host.reland_rest(team, rest, cfg, step=step, placeless=rec.get("g7_placeless", [])):
+        return
+    host.off_path_fix_forward(team, rec, [])
+    why = "none of the rest landed again, so nothing was left to publish" if rest else "nothing left in the batch to publish"
+    host.die(f"publish refused: {', '.join(sorted(sent))} sent back, withdrawn or reworked after landing; integration reset "
+             f"to {position}; {why}", host.GATE)
