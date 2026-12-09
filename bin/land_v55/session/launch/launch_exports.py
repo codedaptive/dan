@@ -32,11 +32,10 @@ def launch_exports(t, name, display, model) -> list[tuple[str, str | None]]:
     exports += [("CODETEAM_CTX_WINDOW", str(host.compaction_point(t, ctx_window))),
                 # The model and effort the session launched with, for the effort-mode hook (2026-10-31).
                 ("CODETEAM_MODEL", model or ""), ("CODETEAM_EFFORT", t.effort_of(name) or ""),
-                # PATH starts with session_path_head's folders: under [land] v55 on jj history the jj wrapper leads,
-                # so every `jj` a session runs gets the team's config (SPEC v5.5 §11), and a ccwuji team
-                # (history = "ccwuji") gets no wrapper.
+                # PATH starts with session_path_head's folders, so codeteam's own tools come first.
                 ("PATH", f"{':'.join(host.session_path_head(t))}:$PATH")]
-    # JJ_CONFIG is unset under every v55 team, so on jj history only the wrapper sets it (R-28 item 4).
+    # JJ_CONFIG is unset under every v55 team: a manifest's JJ_CONFIG, or one the login shell set, never reaches a
+    # session.
     if host.land_v55(t):
         exports.append(("JJ_CONFIG", None))
     team_lanes = host.load_json(t.team_file, {}).get("lanes", {})

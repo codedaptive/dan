@@ -1,8 +1,7 @@
 """The CODETEAM_RIT_SELECTOR hook, shared runtime module loaders, the selector run fixtures, the v5.5 sweep
 test's git team fixture, the branch audit's team helper and git fixture, the zone guard's generated-writes request
-folder, the plan-check sandbox and the set-member plan-check run on it, the manifest-history checker run, the v5.5
-zone-folder lane's real team (`v55_zone_team`), the v5.5 session-env tests' team, set_manifest, calls, launch and
-jj_calls, the no-home cwd local-bin fixture, the zone guard's `guard` team with `shell_expansion`, the `pinned_git`
+folder, the plan-check sandbox, the manifest-history checker run, the v5.5 zone-folder lane's real team
+(`v55_zone_team`), the v5.5 session-env tests' team, set_manifest, calls and launch, the no-home cwd local-bin fixture, the zone guard's `guard` team with `shell_expansion`, the `pinned_git`
 runner, the preflight CLI's `fake_codegraph` and `preflight_cli_tree`, the role render's `role_team`, the real ccjin
 role render's `jin_team`, and watch-agent's session-ended `session_team`."""
 # Over 150 lines: this is the folder's one setup file (small-files rules 3 and 4).
@@ -288,8 +287,8 @@ def generated_write_folder(tmp_path):
 
 @pytest.fixture
 def plan_check_sandbox(tmp_path):
-    """An empty `tree` folder with an environment cut off from the caller's: CODETEAM_, HERDR_, GIT_ and JJ_ variables
-    dropped, a tmp HOME, its own jj config and git identity, and no system or global git config. `run(*args)` runs a
+    """An empty `tree` folder with an environment cut off from the caller's: CODETEAM_, HERDR_ and GIT_ variables
+    dropped, a tmp HOME, its own git identity, and no system or global git config. `run(*args)` runs a
     command in the tree and returns its stdout; `plan_check(files, record, land="")` writes the plan record naming
     `files`, the work order record (`record` plus the tree), and a v5.5 manifest with `land` added to its [land]
     table, runs bin/codeteam plan-check on it, and returns (result, team folder)."""
@@ -297,13 +296,10 @@ def plan_check_sandbox(tmp_path):
     tree.mkdir()
     home = tmp_path / "home"
     home.mkdir()
-    config = tmp_path / "jj.toml"
-    config.write_text('[user]\nname = "Test User"\nemail = "test@example.invalid"\n')
     env = {key: value for key, value in os.environ.items()
-           if not key.startswith(("CODETEAM_", "HERDR_", "GIT_", "JJ_"))}
+           if not key.startswith(("CODETEAM_", "HERDR_", "GIT_"))}
     env.update(
-        HOME=str(home), CODETEAM_HOME=str(home / "codeteam"), JJ_CONFIG=str(config),
-        JJ_USER="Test User", JJ_EMAIL="test@example.invalid", SSH_AUTH_SOCK=str(tmp_path / "dummy.sock"),
+        HOME=str(home), CODETEAM_HOME=str(home / "codeteam"), SSH_AUTH_SOCK=str(tmp_path / "dummy.sock"),
         GIT_SSH_COMMAND="codeteam-own timeout -o BatchMode=yes", GIT_CONFIG_NOSYSTEM="1",
         GIT_CONFIG_GLOBAL=os.devnull, GIT_AUTHOR_NAME="Test User", GIT_AUTHOR_EMAIL="test@example.invalid",
         GIT_COMMITTER_NAME="Test User", GIT_COMMITTER_EMAIL="test@example.invalid",
@@ -334,66 +330,6 @@ def plan_check_sandbox(tmp_path):
         return result, team
 
     return SimpleNamespace(tree=tree, run=run, plan_check=plan_check)
-
-
-@pytest.fixture
-def set_member_plan_check(plan_check_sandbox):
-    tree = plan_check_sandbox.tree
-    jj = partial(plan_check_sandbox.run, "jj")
-
-    def run(shape):
-        jj("git", "init")
-        (tree / ".gitignore").write_text(".test-record-preflight-plan.jsonl\n")
-        jj("commit", "-m", "base")
-        jj("bookmark", "create", "zone/cli", "-r", "@-")
-        zone = jj("log", "--no-graph", "-r", "zone/cli", "-T", "commit_id")
-        record = {"bookmark": "zone/cli", "zone": "cli"}
-        files = ["own.txt"]
-        if shape in ("joined-plain", "joined-old-record"):
-            (tree / "first.txt").write_text("first\n")
-            jj("commit", "-m", "first")
-            jj("bookmark", "set", "zone/cli", "-r", "@-")
-            (tree / "own.txt").write_text("own\n")
-            # A joined record with no zone_boundary takes its base.
-            record.update(joined="2026-01-02T03:04:05+00:00", base=zone)
-            if shape == "joined-plain":
-                record["zone_boundary"] = zone
-            files.insert(0, "first.txt")
-        elif shape == "unjoined-hand-rebased":
-            (tree / "own.txt").write_text("own\n")
-            jj("commit", "-m", "own")
-            own = jj("log", "--no-graph", "-r", "@-", "-T", "change_id")
-            jj("new", zone)
-            (tree / "zone.txt").write_text("zone\n")
-            jj("commit", "-m", "zone moves on")
-            jj("bookmark", "set", "zone/cli", "-r", "@-")
-            jj("rebase", "-r", own, "-d", "zone/cli")
-            jj("new", own)
-            record["zone_boundary"] = zone
-        else:
-            (tree / "partner.txt").write_text("partner\n")
-            jj("commit", "-m", "partner")
-            partner = jj("log", "--no-graph", "-r", "@-", "-T", "commit_id")
-            record["merge_parents"] = [zone, partner]
-            if shape in ("moved", "joined-set-member"):
-                jj("new", zone)
-                (tree / "own.txt").write_text("own\n")
-                jj("commit", "-m", "own")
-                own = jj("log", "--no-graph", "-r", "@-", "-T", "commit_id")
-                if shape == "joined-set-member":
-                    jj("bookmark", "set", "zone/cli", "-r", own)
-                    record.update(joined="2026-01-02T03:04:05+00:00", zone_boundary=zone,
-                                  merge_parents=[own, partner])
-                jj("new", own, partner)
-            else:
-                jj("new", zone, partner)
-                if shape == "in-merge":
-                    (tree / "inmerge.txt").write_text("merge work\n")
-                jj("new")
-                (tree / "own.txt").write_text("own\n")
-        return plan_check_sandbox.plan_check(files, record)
-
-    return run
 
 
 @pytest.fixture(scope="module")
@@ -450,7 +386,7 @@ def v55_zone_team(runtime_codeteam, monkeypatch, tmp_path):
     exclusion), `pgrep` finds no process (session_live), and `open` and `osascript` (open_terminal, osa) only append
     their name and argv as one line to `programs`, so no Terminal window opens and no session starts. claude_source
     has agents/. Returns team, root, home, programs, zone (root/zwt/runtime, not created) and workspace(ours), which
-    makes zone a jj workspace shape (.jj folder, .git file) holding codeteam's .claude when ours."""
+    makes zone a ccwuji zone folder shape (a .git file) holding codeteam's .claude when ours."""
     home, stubs, template = tmp_path / "home", tmp_path / "stubs", tmp_path / "git-template"
     for folder in (home, stubs, template, tmp_path / "claude-source" / "agents"):
         folder.mkdir(parents=True)
@@ -485,7 +421,7 @@ def v55_zone_team(runtime_codeteam, monkeypatch, tmp_path):
     zone = root / "zwt" / "runtime"
 
     def workspace(ours):
-        (zone / ".jj").mkdir(parents=True)
+        zone.mkdir(parents=True)
         (zone / ".git").write_text(f"gitdir: {repo / '.git' / 'worktrees' / 'runtime'}\n")
         if ours:
             (zone / ".claude").mkdir()
@@ -519,7 +455,7 @@ def home_paths_team(v55_zone_team, runtime_codeteam, load_session_module, monkey
     tools = home / "tools"
     (tools / "bin").mkdir(parents=True)
     (tools / "bin" / "codeteam-land").symlink_to(ROOT / "bin" / "codeteam-land")
-    (tools / "share").symlink_to(ROOT / "share", target_is_directory=True)   # history_ccwuji imports from it
+    (tools / "share").symlink_to(ROOT / "share", target_is_directory=True)   # history_problem imports from it
     monkeypatch.setattr(runtime_codeteam, "TOOL_DIR", tools)
     monkeypatch.setattr(runtime_codeteam, "TOOL", tools / "bin" / "codeteam")
     monkeypatch.setattr(runtime_codeteam, "MCP_FILE", tools / "mcp.json")
@@ -580,12 +516,6 @@ def launch():
             team, "orc", team.root, "Orc-Test", "", team.root / "role.md", "", "model", "sid", False,
         ).read_text()
     return write
-
-
-@pytest.fixture
-def jj_calls():
-    """Return jj_calls(calls), the recorded argvs that ran the jj-config command."""
-    return lambda calls: [argv for argv in calls if len(argv) >= 3 and argv[-1] == "jj-config"]
 
 
 # Top-level modules (lane_walls and lane_own_owns in share/, the rest in share/claude-hooks) the guard fixture drops

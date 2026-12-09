@@ -1,5 +1,3 @@
-import subprocess
-
 import pytest
 
 
@@ -38,60 +36,14 @@ def test_session_env_off_keeps_jj_config(runtime_codeteam, team, manifest):
     }
 
 
-@pytest.mark.parametrize("manifest", OFF, ids=OFF_IDS)
-def test_ensure_jj_config_off_does_not_run(runtime_codeteam, team, calls, manifest):
-    team.m = manifest
-    assert runtime_codeteam.ensure_jj_config(team) is None
-    assert calls == []
-
-
-def test_ensure_jj_config_on_runs_once(runtime_codeteam, team, calls):
-    team.m = ON
-    assert runtime_codeteam.ensure_jj_config(team) is None
-    assert calls == [[f"{runtime_codeteam.TOOL_DIR}/bin/codeteam-land", str(team.manifest), "jj-config"]]
-
-
-@pytest.mark.parametrize("error", [FileNotFoundError("missing")], ids=["missing"])
-def test_ensure_jj_config_run_errors_raise_runtime_error(runtime_codeteam, team, monkeypatch, error):
-    team.m = ON
-
-    def run(argv, **kwargs):
-        raise error
-
-    monkeypatch.setattr(runtime_codeteam.subprocess, "run", run)
-    with pytest.raises(RuntimeError):
-        runtime_codeteam.ensure_jj_config(team)
-
-
-def test_ensure_jj_config_nonzero_names_command(runtime_codeteam, team, monkeypatch):
-    team.m = ON
-    monkeypatch.setattr(runtime_codeteam.subprocess, "run", lambda argv, **kwargs: subprocess.CompletedProcess(argv, 1, stdout="", stderr=""))
-    with pytest.raises(RuntimeError, match="jj-config"):
-        runtime_codeteam.ensure_jj_config(team)
-
-
-def test_launch_v55_config_failure_raises(runtime_codeteam, team, set_manifest, launch, monkeypatch):
-    set_manifest(team, ON)
-
-    def run(argv, **kwargs):
-        return subprocess.CompletedProcess(argv, 1 if argv[-1] == "jj-config" else 0, stdout="", stderr="")
-
-    monkeypatch.setattr(runtime_codeteam.subprocess, "run", run)
-    with pytest.raises(RuntimeError):
-        launch(runtime_codeteam, team)
-
-
 @pytest.mark.parametrize("manifest", [{}, {"land": {"enabled": True}}], ids=["absent", "landing"])
-def test_launch_off_preserves_path_and_jj_config(runtime_codeteam, team, calls, set_manifest, launch, jj_calls,
-                                                  manifest):
+def test_launch_off_preserves_path_and_jj_config(runtime_codeteam, team, calls, set_manifest, launch, manifest):
     set_manifest(team, manifest)
     team.env = {"JJ_CONFIG": "/x/jj.toml"}
     script = launch(runtime_codeteam, team)
     assert f'export PATH="{runtime_codeteam.TOOL_DIR}/bin:$PATH"' in script.splitlines()
-    assert "jj-wrapper" not in script
     assert "unset JJ_CONFIG" not in script
     assert "export JJ_CONFIG='/x/jj.toml'" in script.splitlines()
-    assert jj_calls(calls) == []
 
 
 @pytest.mark.parametrize("manifest", [ON, {}, {"land": {"enabled": True}}], ids=["on", "off", "landing"])

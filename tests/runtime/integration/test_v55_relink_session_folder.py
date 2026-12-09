@@ -73,7 +73,6 @@ def test_relink_lane_zone_folder(runtime_codeteam, monkeypatch, tmp_path, capsys
         (zone / ".claude").mkdir()
         (zone / ".claude" / ".gitignore").write_text("local\n" if foreign else "*\n")
     if ready:
-        (zone / ".jj").mkdir()
         (zone / ".git").write_text("gitdir: /repo/.git/worktrees/training\n")
 
     runtime_codeteam.relink_claude(t, {"lanes": {"training": {"path": "."}}})

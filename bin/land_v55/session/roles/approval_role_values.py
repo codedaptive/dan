@@ -16,9 +16,7 @@ _KONG = {
                              "request."),
     "zone_send_for_approval": "Then message Kong \"ready for approval\" with the squash's change ID",
     "zone_g5_fixes": (" Kong fixes doc and comment findings and moves misfiled tests himself (fact 12c82fd6): his fix "
-                      "is folded into the squash, which keeps its change ID, and, under jj history, like a rework the "
-                      "fold waits while a folder other than the zone's own sits on the squash or on work above it "
-                      "(step 5)."),
+                      "is folded into the squash, which keeps its change ID."),
     "zone_moved_approval": ("the landing script re-records its approval when nothing in it changed, or when the only "
                             "change since the commit Kong reviewed is his recorded fix."),
     "zone_withdraw_retired": "its review is closed and Kong (and Nagatha, when approved) are told",

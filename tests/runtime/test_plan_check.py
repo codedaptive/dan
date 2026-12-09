@@ -1,7 +1,7 @@
 import io
 import json
 import posixpath
-import sys
+import re
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock
@@ -11,17 +11,17 @@ import pytest
 
 RECORD = "/team/land/wo/job.json"
 PLAN = "/plans/tree.jsonl"
+BASE = "a" * 40
+PICK = "b" * 40
 MISSING = {"kind": "missing-plan", "where": "/tree", "what": "Reason: missing-plan no preflight-lookup plan is recorded for /tree; fix: rerun `codeteam preflight-lookup <every file the request changes> -p /tree` on the full file set, then plan-check again"}
 X = {"kind": "unplanned-file", "where": "x", "what": "x is unplanned"}
 Y = {"kind": "unplanned-file", "where": "y", "what": "y is unplanned"}
 
 
 @pytest.fixture
-def env(load_session_module, tmp_path, monkeypatch):
-    monkeypatch.setattr(sys, "path", list(sys.path))
+def env(load_session_module, tmp_path):
     tree = str(tmp_path)
-    (tmp_path / ".jj").mkdir()
-    files = {RECORD: json.dumps({"tree": tree, "bookmark": "base", "zone": "cli"})}
+    files = {RECORD: json.dumps({"tree": tree, "zone": "cli", "base": BASE})}
 
     class FakePath:
         def __init__(self, *parts):
@@ -48,35 +48,36 @@ def env(load_session_module, tmp_path, monkeypatch):
             return "2026-01-02T03:04:05+00:00"
 
     out, err = io.StringIO(), io.StringIO()
-    run = Mock(return_value=SimpleNamespace(returncode=0, stdout="x\n", stderr=""))
+    stdout = {"diff": "x\0", "ls-files": ""}
+    git = Mock(side_effect=lambda tree, verb, *args, check: SimpleNamespace(returncode=0, stdout=stdout[verb], stderr=""))
     rows = Mock(return_value=[])
     existing = []
     team = Mock(side_effect=lambda manifest, create: SimpleNamespace(manifest=manifest, create=create))
     append = Mock(side_effect=lambda team, wo, build: build(existing))
     land = SimpleNamespace(Team=team, append_findings=append)
     host = SimpleNamespace(
-        land_v55=Mock(return_value=True), history_ccwuji=Mock(return_value=False), Path=FakePath, json=json,
-        subprocess=SimpleNamespace(run=run), datetime=Clock,
+        land_v55=Mock(return_value=True), history_problem=Mock(return_value=None), Path=FakePath, json=json, re=re,
+        git=git, cut_base=Mock(return_value=PICK), datetime=Clock,
         plan_record_path=Mock(return_value=PLAN), plan_findings=rows, land_module=Mock(return_value=land),
-        TOOL_DIR=Path(__file__).resolve().parents[2], sys=SimpleNamespace(stdout=out, stderr=err, path=sys.path),
+        sys=SimpleNamespace(stdout=out, stderr=err),
     )
-    host.own_files = load_session_module("own_files", host).own_files
     module = load_session_module("plan_check", host)
-    return SimpleNamespace(module=module, host=host, files=files, land=land, existing=existing, out=out, err=err, tree=tree,
+    return SimpleNamespace(module=module, host=host, files=files, stdout=stdout, land=land, existing=existing, out=out,
+                           err=err, tree=tree,
                            t=SimpleNamespace(root="/team", product="demo", manifest=Path("/team/m.toml"),
                                              m={"land": {"root_files": ["jin.toml"]}}))
 
 
-def test_v54_refused_without_running_jj(env):
+def test_v54_refused_without_running_git(env):
     env.host.land_v55.return_value = False
     assert env.module.plan_check(env.t, "job") == 2
     assert env.err.getvalue() == "plan-check: demo is not on [land] v55; nothing checked\n"
-    env.host.subprocess.run.assert_not_called()
+    env.host.git.assert_not_called()
     env.host.land_module.assert_not_called()
 
 
 @pytest.mark.parametrize("record", [
-    None, "not json", "[]", "{}", '{"tree": 1, "bookmark": "base"}', '{"tree": "/tree", "bookmark": null}',
+    None, "not json", "[]", "{}", '{"tree": 1, "zone": "cli"}', '{"tree": "/tree", "zone": null}',
 ])
 def test_invalid_request_record_refused(env, record):
     if record is None:
@@ -85,38 +86,25 @@ def test_invalid_request_record_refused(env, record):
         env.files[RECORD] = record
     assert env.module.plan_check(env.t, "job") == 2
     assert env.err.getvalue() == "plan-check: no request folder record for job at /team/land/wo/job.json\n"
-    env.host.subprocess.run.assert_not_called()
+    env.host.git.assert_not_called()
     env.host.land_module.assert_not_called()
 
 
-@pytest.mark.parametrize("fields", [
-    pytest.param({"bookmark": "zone/cli|all()", "zone": "cli"}, id="shared-refused-bookmark"),
-    pytest.param({"bookmark": "base", "joined": "yes", "base": "zone/cli|all()"}, id="shared-refused-joined-base"),
-])
-def test_shared_refused_record(env, fields):
-    env.files[RECORD] = json.dumps({"tree": env.tree, **fields})
+def test_git_failure_reports_first_stderr_line_without_filing(env):
+    env.host.git.side_effect = lambda tree, verb, *args, check: SimpleNamespace(returncode=7, stdout="",
+                                                                               stderr="oops\nmore\n")
     assert env.module.plan_check(env.t, "job") == 2
-    assert len(env.err.getvalue().splitlines()) == 1
-    assert env.err.getvalue().startswith("plan-check: ")
-    env.host.subprocess.run.assert_not_called()
-    env.host.land_module.assert_not_called()
-
-
-def test_jj_failure_reports_first_stderr_line_without_filing(env):
-    env.host.subprocess.run.return_value = SimpleNamespace(returncode=7, stdout="", stderr="oops\nmore\n")
-    assert env.module.plan_check(env.t, "job") == 2
-    assert env.err.getvalue() == "plan-check: jj log exited 7: oops\n"
-    env.host.subprocess.run.assert_called_once()
-    assert env.host.subprocess.run.call_args.args[0][:4] == ["jj", "log", "-R", env.tree]
-    assert env.host.subprocess.run.call_args.kwargs["cwd"] == env.tree
+    assert env.err.getvalue() == "plan-check: git diff exited 7: oops\n"
+    env.host.cut_base.assert_called_once_with(env.tree, "cli", BASE, env.module._git)
+    env.host.git.assert_called_once_with(env.tree, "diff", "--name-only", "-z", PICK, check=False)
     env.host.plan_findings.assert_not_called()
     env.host.land_module.assert_not_called()
 
 
-def test_jj_that_cannot_start_exits_2_without_filing(env):
-    env.host.subprocess.run.side_effect = FileNotFoundError("x")
+def test_git_that_cannot_start_exits_2_without_filing(env):
+    env.host.git.side_effect = FileNotFoundError("x")
     assert env.module.plan_check(env.t, "job") == 2
-    assert env.err.getvalue() == f"plan-check: jj log could not run in {env.tree}: x\n"
+    assert env.err.getvalue() == f"plan-check: git diff could not run in {env.tree}: x\n"
     env.host.land_module.assert_not_called()
 
 
@@ -162,7 +150,7 @@ def test_rerun_dedupes_but_still_reports(env):
 def test_all_planned_reports_count_without_filing(env, manifest, root_files):
     env.t.m = manifest
     env.files[PLAN] = '{"files": ["x", "y"]}\n'
-    env.host.subprocess.run.return_value.stdout = "x\n\ny\n"
+    env.stdout.update({"diff": "x\0", "ls-files": "y\0x\0"})
     assert env.module.plan_check(env.t, "job") == 0
     env.host.plan_findings.assert_called_once_with(["x", "y"], {"x", "y"}, env.tree, root_files)
     assert env.out.getvalue() == "plan-check job: every changed file is in the plan (2 files)\n"

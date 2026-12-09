@@ -1,5 +1,5 @@
 """cmd_init on a real v5.5 team: a zone-folder lane's missing zone folder stays missing, and an existing zone folder
-that is a jj workspace without a .claude leaves init holding codeteam's .claude, its agents linked to the team's claude
+that is a git worktree without a .claude leaves init holding codeteam's .claude, its agents linked to the team's claude
 home."""
 import os
 from types import SimpleNamespace

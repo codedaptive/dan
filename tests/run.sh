@@ -1170,99 +1170,54 @@ git -C "$BA_REPO" push -q origin "$BA_BASE:refs/backup/worktree-agent-ob3"
 $CT sweep-branches "$BA_DIR/v54.toml" > "$BA_DIR/sweep54.out" 2>&1
 check "backup sweep v5.4 keeps landed orphan" "git -C '$BA_ORIGIN' rev-parse -q --verify refs/backup/worktree-agent-ob3 >/dev/null"
 
-# --- v5.5 init on a colocated jj checkout, entirely inside this test's scratch folder.
-JJT="$T/jjt"; JJR="$JJT/repo"; JJROOT="$JJT/team-root"
-mkdir -p "$JJR/crates/a" "$JJR/crates/b" "$JJT/xdg"
-git init -q -b main "$JJR"
-echo a > "$JJR/crates/a/file"; echo b > "$JJR/crates/b/file"
-git -C "$JJR" add .; G -C "$JJR" commit -qm initial
-cat > "$JJT/jj.toml" <<'EOT'
-[user]
-name = "Test User"
-email = "test@example.invalid"
-EOT
-cat > "$JJT/team.toml" <<EOT
-product = "jjtest"
-repo = "$JJR"
-base = "main"
-worktree_root = "$JJROOT"
-[[lanes]]
-name = "a"
-path = "crates/a"
-[[lanes]]
-name = "b"
-path = "crates/b"
-[land]
-enabled = true
-v55 = true
-EOT
-cat > "$JJT/git-team.toml" <<EOT
-product = "gittest"
-repo = "$JJR"
-base = "main"
-worktree_root = "$JJT/git-root"
-[[lanes]]
-name = "a"
-path = "crates/a"
-EOT
-step "jj init fixture: colocate and start at main" "(git -C '$JJR' checkout -q --detach main && cd '$JJR' && env JJ_CONFIG='$JJT/jj.toml' XDG_CONFIG_HOME='$JJT/xdg' jj git init --colocate >/dev/null 2>>'$JJT/jj.err' && env JJ_CONFIG='$JJT/jj.toml' XDG_CONFIG_HOME='$JJT/xdg' jj new main >/dev/null 2>>'$JJT/jj.err') || { cat '$JJT/jj.err'; false; }"
-check "jj init fixture: git HEAD is detached at main" "{ ! git -C '$JJR' symbolic-ref -q HEAD >/dev/null && [ \"\$(git -C '$JJR' rev-parse HEAD)\" = \"\$(git -C '$JJR' rev-parse refs/heads/main)\" ]; } || { cat '$JJT/jj.err'; false; }"
-git init -q --bare "$JJT/origin.git"
-git -C "$JJR" remote add origin "$JJT/origin.git"
-$CTI init "$JJT/team.toml" --lanes a > "$JJT/a.out" 2>&1; JJ_A_RC=$?
-check "jj init: detached checkout at base is accepted" "[ $JJ_A_RC = 0 ]"
-check "jj init: lane a has a zone folder with its records and claude home" "[ -d '$JJROOT/workcrews/a/ledger' ] && [ -d '$JJROOT/workcrews/a/scratchpad' ] && [ -d '$JJROOT/workcrews/a/.claude' ]"
-check "jj init: no tier or lane worktrees" "[ \"\$(git -C '$JJR' worktree list --porcelain | grep -c '^worktree ')\" = 1 ] && [ \"\$(git -C '$JJR' worktree list --porcelain | head -1)\" = 'worktree $JJR' ] && [ ! -d '$JJROOT/integration/repo-main-integration' ] && [ ! -d '$JJROOT/exchange/repo-integration-exchange' ]"
-check "jj init: no lane a branch" "! git -C '$JJR' show-ref --verify --quiet refs/heads/lane/a"
-check "jj init: no exchange branch" "! git -C '$JJR' show-ref --verify --quiet refs/heads/exchange"
-check "jj init: no exchange backup" "! git -C '$JJT/origin.git' show-ref --verify --quiet refs/backup/exchange"
-check "jj init: integration backup exists" "git -C '$JJT/origin.git' show-ref --verify --quiet refs/backup/integration"
-[ -d "$JJROOT/workcrews/a/ledger" ] && echo preserved > "$JJROOT/workcrews/a/ledger/marker"
-JJ_EXCHANGE_SHA=$(G -C "$JJR" commit-tree 'main^{tree}' -p main -m 'existing exchange')
-git -C "$JJR" branch -f exchange "$JJ_EXCHANGE_SHA"
-git -C "$JJT/origin.git" update-ref -d refs/backup/exchange
-$CTI init "$JJT/team.toml" --lanes b > "$JJT/b.out" 2>&1; JJ_B_RC=$?
-check "jj init: adding lane b succeeds" "[ $JJ_B_RC = 0 ]"
-check "jj init: existing exchange branch unchanged" "[ \"\$(git -C '$JJR' rev-parse --verify refs/heads/exchange)\" = '$JJ_EXCHANGE_SHA' ]"
-check "jj init: existing exchange is not backed up" "! git -C '$JJT/origin.git' show-ref --verify --quiet refs/backup/exchange"
-check "jj init: team records both lanes" "python3 -c \"import json; t=json.load(open('$JJROOT/team/team.json')); assert set(t['lanes']) == {'a', 'b'}\""
-check "jj init: adding b preserves a's ledger" "[ \"\$(cat '$JJROOT/workcrews/a/ledger/marker' 2>/dev/null)\" = preserved ]"
-check "jj init: adding b makes no worktree or lane branch" "[ \"\$(git -C '$JJR' worktree list --porcelain | grep -c '^worktree ')\" = 1 ] && ! git -C '$JJR' show-ref --verify --quiet refs/heads/lane/b"
+# --- init on a plain git checkout: [land] v55 without enabled, and the detached-checkout refusal, inside this test's scratch folder.
+IT="$T/init-git"; IR="$IT/repo"
+mkdir -p "$IR/crates/a"
+git init -q -b main "$IR"
+echo a > "$IR/crates/a/file"
+git -C "$IR" add .; G -C "$IR" commit -qm initial
+git init -q --bare "$IT/origin.git"
+git -C "$IR" remote add origin "$IT/origin.git"
 # [land] v55 without enabled cuts from integration (S-42).
-cat > "$JJT/noenabled-team.toml" <<EOT
-product = "jjtest"
-repo = "$JJR"
+cat > "$IT/noenabled-team.toml" <<EOT
+product = "v55test"
+repo = "$IR"
 base = "main"
-worktree_root = "$JJT/noenabled-root"
+worktree_root = "$IT/noenabled-root"
 [[lanes]]
 name = "a"
 path = "crates/a"
 [land]
 v55 = true
 EOT
-JJ_INTEGRATION_SHA=$(G -C "$JJR" commit-tree 'main^{tree}' -p main -m 'advance integration')
-git -C "$JJR" branch -f integration "$JJ_INTEGRATION_SHA"
-$CTI init "$JJT/noenabled-team.toml" --lanes a > "$JJT/noenabled.out" 2>&1; JJ_NOENABLED_RC=$?
-JJ_NOENABLED_WT=$(git -C "$JJR" worktree list --porcelain | awk '/^worktree / {path = substr($0, 10)} /^branch refs\/heads\/lane\/a$/ {print path}')
-check "jj init without enabled: succeeds" "[ $JJ_NOENABLED_RC = 0 ]"
-check "jj init without enabled: lane starts at integration" "[ -n '$JJ_NOENABLED_WT' ] && [ \"\$(git -C '$JJ_NOENABLED_WT' rev-parse HEAD)\" = \"\$(git -C '$JJR' rev-parse refs/heads/integration)\" ]"
-$CTI status "$JJT/noenabled-team.toml" > "$JJT/noenabled-status.out" 2>&1; JJ_NOENABLED_STATUS_RC=$?
-check "jj init without enabled: status reports only integration" "[ $JJ_NOENABLED_STATUS_RC = 0 ] && grep -Fxq 'jjtest: integration is 1 ahead of main' '$JJT/noenabled-status.out' && ! grep -Fq 'exchange is' '$JJT/noenabled-status.out'"
-echo beyond > "$JJR/crates/a/extra"
-step "jj init fixture: commit beyond main" "{ env JJ_CONFIG='$JJT/jj.toml' XDG_CONFIG_HOME='$JJT/xdg' jj --repository '$JJR' commit -m beyond >/dev/null 2>>'$JJT/jj.err' && ! git -C '$JJR' merge-base --is-ancestor HEAD refs/heads/main; } || { cat '$JJT/jj.err'; false; }"
-$CTI init "$JJT/team.toml" --lanes a > "$JJT/beyond.out" 2>&1; JJ_BEYOND_RC=$?
-check "jj init: head beyond base is refused with repo, base and head" "[ $JJ_BEYOND_RC != 0 ] && grep -Fq '$JJR' '$JJT/beyond.out' && grep -Fq main '$JJT/beyond.out' && grep -Fq \"\$(git -C '$JJR' rev-parse --short=8 HEAD)\" '$JJT/beyond.out'"
-$CTI init "$JJT/git-team.toml" --lanes a > "$JJT/git.out" 2>&1; JJ_GIT_RC=$?
-check "git init: detached checkout keeps the existing refusal" "[ $JJ_GIT_RC != 0 ] && grep -Fq 'must be the checkout of main' '$JJT/git.out'"
+IT_INTEGRATION_SHA=$(G -C "$IR" commit-tree 'main^{tree}' -p main -m 'advance integration')
+git -C "$IR" branch -f integration "$IT_INTEGRATION_SHA"
+$CTI init "$IT/noenabled-team.toml" --lanes a > "$IT/noenabled.out" 2>&1; IT_NOENABLED_RC=$?
+IT_NOENABLED_WT=$(git -C "$IR" worktree list --porcelain | awk '/^worktree / {path = substr($0, 10)} /^branch refs\/heads\/lane\/a$/ {print path}')
+check "init without enabled: succeeds" "[ $IT_NOENABLED_RC = 0 ]"
+check "init without enabled: lane starts at integration" "[ -n '$IT_NOENABLED_WT' ] && [ \"\$(git -C '$IT_NOENABLED_WT' rev-parse HEAD)\" = \"\$(git -C '$IR' rev-parse refs/heads/integration)\" ]"
+$CTI status "$IT/noenabled-team.toml" > "$IT/noenabled-status.out" 2>&1; IT_NOENABLED_STATUS_RC=$?
+check "init without enabled: status reports only integration" "[ $IT_NOENABLED_STATUS_RC = 0 ] && grep -Fxq 'v55test: integration is 1 ahead of main' '$IT/noenabled-status.out' && ! grep -Fq 'exchange is' '$IT/noenabled-status.out'"
+cat > "$IT/git-team.toml" <<EOT
+product = "gittest"
+repo = "$IR"
+base = "main"
+worktree_root = "$IT/git-root"
+[[lanes]]
+name = "a"
+path = "crates/a"
+EOT
+git -C "$IR" checkout -q --detach main
+$CTI init "$IT/git-team.toml" --lanes a > "$IT/git.out" 2>&1; IT_GIT_RC=$?
+check "git init: detached checkout keeps the existing refusal" "[ $IT_GIT_RC != 0 ] && grep -Fq 'must be the checkout of main' '$IT/git.out'"
 
 # Init must reject unowned code before writing state, including on a dry run.
 init_package_case() {
   local d="$T/init-packages" repo="$T/init-packages/repo" root="$T/init-packages/team-root" rc dry_rc good_rc result=0
-  mkdir -p "$repo/crates/cli" "$repo/docs" "$d/xdg"
+  mkdir -p "$repo/crates/cli" "$repo/docs"
   git init -q -b main "$repo"
   echo package > "$repo/crates/cli/Cargo.toml"; echo docs > "$repo/docs/x"
   git -C "$repo" add .; G -C "$repo" commit -qm initial
-  printf '[user]\nname = "Test"\nemail = "test@example.invalid"\n' > "$d/jj.toml"
   cat > "$d/team.toml" <<EOT
 product = "packagetest"
 repo = "$repo"
@@ -1272,10 +1227,10 @@ worktree_root = "$root"
 name = "docs"
 path = "docs"
 EOT
-  env JJ_CONFIG="$d/jj.toml" XDG_CONFIG_HOME="$d/xdg" $CTI init "$d/team.toml" --lanes docs > "$d/init.out" 2>&1; rc=$?
+  $CTI init "$d/team.toml" --lanes docs > "$d/init.out" 2>&1; rc=$?
   [ "$rc" != 0 ] && grep -Fq 'crates/cli has no lane; its code would fall to the orc zone' "$d/init.out" || result=1
   [ ! -e "$root/team/team.json" ] && [ "$(git -C "$repo" worktree list --porcelain | grep -c '^worktree ')" = 1 ] || result=1
-  env JJ_CONFIG="$d/jj.toml" XDG_CONFIG_HOME="$d/xdg" $CTI init "$d/team.toml" --lanes docs --dry-run > "$d/dry.out" 2>&1; dry_rc=$?
+  $CTI init "$d/team.toml" --lanes docs --dry-run > "$d/dry.out" 2>&1; dry_rc=$?
   [ "$dry_rc" != 0 ] && grep -Fq 'crates/cli has no lane; its code would fall to the orc zone' "$d/dry.out" || result=1
   [ ! -e "$root/team/team.json" ] && [ "$(git -C "$repo" worktree list --porcelain | grep -c '^worktree ')" = 1 ] || result=1
   cat >> "$d/team.toml" <<EOT
@@ -1283,7 +1238,7 @@ EOT
 name = "cli"
 path = "crates/cli"
 EOT
-  env JJ_CONFIG="$d/jj.toml" XDG_CONFIG_HOME="$d/xdg" $CTI init "$d/team.toml" --lanes docs --dry-run > "$d/covered.out" 2>&1; good_rc=$?
+  $CTI init "$d/team.toml" --lanes docs --dry-run > "$d/covered.out" 2>&1; good_rc=$?
   [ "$good_rc" = 0 ] || result=1
   [ "$result" = 0 ]
 }

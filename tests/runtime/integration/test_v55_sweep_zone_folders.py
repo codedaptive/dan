@@ -36,7 +36,6 @@ def test_sweep_zone_builds(runtime_codeteam, monkeypatch, tmp_path, zone, keep):
                     "commit", "-q", "--allow-empty", "-m", "base"], check=True)
     subprocess.run(["git", "-C", str(repo), "worktree", "add", "-q", "-b", f"zone/{zone}",
                     str(folder), "main"], check=True)
-    (repo / ".jj").mkdir()
     build = folder / "cargo-target"
     obj = build / "debug" / "obj.o"
     obj.parent.mkdir(parents=True)
@@ -49,7 +48,9 @@ def test_sweep_zone_builds(runtime_codeteam, monkeypatch, tmp_path, zone, keep):
 
     manifest = tmp_path / "team.toml"
     manifest.write_text(f'product = "p"\nrepo = "{repo}"\nbase = "main"\nworktree_root = "{root}"\n'
-                        '[land]\nv55 = true\n')
+                        '[land]\nv55 = true\nhistory = "ccwuji"\n')
+    # The ZIT lock reads the team's history from CODETEAM_MANIFEST: under ccwuji its lock sits in .git.
+    monkeypatch.setenv("CODETEAM_MANIFEST", str(manifest))
     ct = runtime_codeteam
     team = ct.Team(str(manifest))
     monkeypatch.setattr(ct, "_CWDS", None if zone == "running-job" else [])
