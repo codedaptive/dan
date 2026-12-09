@@ -8,11 +8,12 @@ import pytest
         (None, "normal", [], [], 1, {"committed.txt", "working.txt", "new.txt"}),
         ("ccwuji", "normal", ["café.txt"], ["naïve.txt"], 1, {"committed.txt", "working.txt", "new.txt"}),
         ("git", "normal", [], [], 2, None),
+        ("jj", "normal", [], [], 2, None),
         ("ccwuji", "rewritten", ["committed.txt"], [], 0, set()),
         ("ccwuji", "missing-base", [], [], 2, None),
         ("ccwuji", "invalid-base", [], [], 2, None),
     ],
-    ids=["ccwuji", "absent", "ccwuji-non-ascii", "invalid-history", "rewritten-zone", "missing-base", "invalid-base"],
+    ids=["ccwuji", "absent", "ccwuji-non-ascii", "invalid-history", "jj-history", "rewritten-zone", "missing-base", "invalid-base"],
 )
 def test_plan_check_history(plan_check_sandbox, history, scenario, committed_planned, untracked_planned, expected_exit,
                             expected_unplanned):
@@ -57,7 +58,7 @@ def test_plan_check_history(plan_check_sandbox, history, scenario, committed_pla
     if expected_exit == 2:
         lines = result.stderr.splitlines()
         assert len(lines) == 1 and lines[0].startswith("plan-check: ")
-        assert ("history" if history == "git" else "base") in lines[0]
+        assert ("history" if history in ("git", "jj") else "base") in lines[0]
         assert "Traceback" not in result.stderr
         assert not (team / "land/findings").exists()
     else:
