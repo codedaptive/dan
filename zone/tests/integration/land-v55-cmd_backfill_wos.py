@@ -1,12 +1,14 @@
 """Backfill published ccwuji work orders without changing other rows."""
 import importlib
 import json
+import os
 import sys
 from types import SimpleNamespace
 
 import pytest
 
 cl = importlib.import_module("land-v55-setup").load_entry("cl_backfill_wos")
+pytestmark = pytest.mark.skipif(os.environ.get("CODETEAM_TEST_GROUP") != "integration", reason="integration only")
 
 
 @pytest.mark.parametrize("dry_run,landing", [(True, False), (False, False), (False, True)],
