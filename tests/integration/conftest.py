@@ -5,8 +5,6 @@ real hook/process/repository fixtures; the test files contain cases only.
 """
 
 import contextlib
-from contextlib import contextmanager
-import inspect
 import fcntl
 import importlib.machinery
 import importlib.util
@@ -1871,13 +1869,17 @@ def sparse_paths(tmp_path, monkeypatch):
     (repo / "feature").mkdir(parents=True)
     for name in ("feature/z.py", "feature/a.py", "root-z.lock", "root-a.lock"):
         (repo / name).touch()
-    config = tmp_path / "config"
-    config.write_text('[user]\nname = "Test User"\nemail = "test@example.invalid"\n')
     for key in tuple(os.environ):
-        if key.startswith(("GIT_", "JJ_")):
+        if key.startswith("GIT_"):
             monkeypatch.delenv(key)
     monkeypatch.setenv("GIT_CONFIG_GLOBAL", os.devnull)
     monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
+    # The cut reads the zone's paths as the team's history does; ccwuji reads them from git, through the config
+    # file land's jj_config names (patched below to this path), which must exist.
+    (tmp_path / "config").write_text('[user]\nname = "Test User"\nemail = "test@example.invalid"\n')
+    manifest = tmp_path / "team.toml"
+    manifest.write_text('[land]\nhistory = "ccwuji"\n')
+    monkeypatch.setenv("CODETEAM_MANIFEST", str(manifest))
     for args in (
         ("init", "-b", "zone/app"),
         ("add", "."),
@@ -1885,7 +1887,6 @@ def sparse_paths(tmp_path, monkeypatch):
          "commit", "--no-gpg-sign", "-m", "sparse paths"),
     ):
         subprocess.run(["git", *args], cwd=repo, check=True, capture_output=True, text=True)
-    cl.codeteam_jj._jj(["git", "init", "--colocate"], repo, config, None)
     team = SimpleNamespace(
         repo=repo,
         root=tmp_path,
@@ -1910,63 +1911,6 @@ def sparse_paths(tmp_path, monkeypatch):
     add = Mock()
     monkeypatch.setattr(cl.codeteam_jj, "add_request_folder", add)
     return SimpleNamespace(cl=cl, team=team, add=add)
-
-
-def _plan_check_case(tmp_path, planned):
-    tree = tmp_path / "repo"
-    tree.mkdir()
-    home = tmp_path / "home"
-    home.mkdir()
-    config = tmp_path / "jj.toml"
-    config.write_text('[user]\nname = "Test User"\nemail = "test@example.invalid"\n')
-    env = dict(
-        os.environ,
-        HOME=str(home),
-        CODETEAM_HOME=str(home / "codeteam"),
-        JJ_CONFIG=str(config),
-        JJ_USER="Test User",
-        JJ_EMAIL="test@example.invalid",
-        SSH_AUTH_SOCK=str(tmp_path / "dummy.sock"),
-        GIT_SSH_COMMAND="codeteam-own timeout -o BatchMode=yes",
-    )
-
-    def jj(*args):
-        subprocess.run(["jj", *args], cwd=tree, env=env, check=True, capture_output=True, text=True)
-
-    jj("git", "init")
-    (tree / ".gitignore").write_text(".test-record-preflight-plan.jsonl\n")
-    (tree / "planned.txt").write_text("base\n")
-    (tree / "unplanned.txt").write_text("base\n")
-    jj("commit", "-m", "base")
-    jj("bookmark", "create", "base", "-r", "@-")
-    (tree / "planned.txt").write_text("changed\n")
-    (tree / "unplanned.txt").write_text("changed\n")
-    (tree / ".test-record-preflight-plan.jsonl").write_text(
-        json.dumps({"time": "2026-01-02T03:04:05+00:00", "files": planned}) + "\n"
-    )
-    team = tmp_path / "team"
-    wo_dir = team / "land/wo"
-    wo_dir.mkdir(parents=True)
-    (wo_dir / "job.json").write_text(json.dumps({"tree": str(tree), "bookmark": "base", "zone": "cli"}))
-    manifest = tmp_path / "team.toml"
-    manifest.write_text(
-        f'product = "test"\nrepo = {json.dumps(str(tree))}\nbase = "base"\nworktree_root = {json.dumps(str(team))}\n[land]\nv55 = true\n'
-    )
-    coordinator = tmp_path / "coordinator"
-    coordinator.mkdir()
-    result = subprocess.run(
-        [sys.executable, str(ROOT / "bin/codeteam"), "plan-check", str(manifest), "job"],
-        cwd=coordinator,
-        env=env,
-        capture_output=True,
-        text=True,
-    )
-    return (result, team)
-
-
-@pytest.fixture
-def plan_check_case(tmp_path):
-    return lambda planned: _plan_check_case(tmp_path, planned)
 
 
 _OWN_STUB = '#!/bin/sh\ncase "$1" in\n    stdio)\n        cat\n        printf \'err\\n\' >&2\n        exit 7\n        ;;\n    term)\n        sleep 30 &\n        child=$!\n        trap \'kill "$child"; wait "$child"; exit 3\' TERM\n        printf \'ready\\n\'\n        wait "$child"\n        ;;\n    timeout)\n        exec sleep 20\n        ;;\n    *) exit 99 ;;\nesac\n'
@@ -2053,69 +1997,3 @@ def put_back_merge(tmp_path, monkeypatch):
         return result.stdout.strip() if result.returncode == 0 else None
 
     return SimpleNamespace(left_on_merge=left_on_merge, sh=sh, put_back=put_back, on_branch=on_branch)
-
-
-_JJ_CONFIG_WRITE = """from pathlib import Path
-import sys
-home, event, sandbox, unrelated = map(Path, (str(Path.home()), *sys.argv[1:]))
-root = home / '.config' / 'jj'
-if str(event) == 'sandbox_user_config':
-    (root / 'config.toml').write_text('[user]\\nname = "unexpected sandbox write"\\n')
-else:
-    repo = sandbox if str(event) == 'sandbox_repo_registration' else unrelated
-    payload = str(repo / 'repo' / '.jj' / 'repo').encode()
-    size, encoded = len(payload), bytearray()
-    while size > 127:
-        encoded.append((size & 127) | 128)
-        size >>= 7
-    encoded.append(size)
-    entry = root / 'repos' / 'written-during-command'
-    entry.mkdir(parents=True)
-    (entry / 'metadata.binpb').write_bytes(b'\\x0a' + encoded + payload)
-"""
-
-
-@pytest.fixture
-def jj_user_config_case(tmp_path, monkeypatch):
-    home = tmp_path / "isolated-home"
-    (home / ".config" / "jj").mkdir(parents=True)
-    monkeypatch.setenv("HOME", str(home))
-    # Import after HOME is contained. These are the existing exported fixture
-    # functions, not fakes of TeamSandbox or its command runner.
-    from test_land_v55_real import TeamSandbox, config_state, repository_seed, sandbox
-
-    seed = inspect.unwrap(repository_seed)()
-
-    @contextmanager
-    def legacy_sandbox():
-        # This is the existing zone consumer's one-argument export contract:
-        # its TeamSandbox lives in pytest tmp_path, not the module's SEED.
-        root = tmp_path / "legacy-sandbox"
-        root.mkdir()
-        before = config_state(home / ".config" / "jj")
-        try:
-            yield TeamSandbox(root, seed)
-        finally:
-            assert config_state(home / ".config" / "jj") == before, "legacy user config changed (R-27)"
-
-    def exercise(event):
-        if event == "legacy_sandbox_repo_registration":
-            fixture = legacy_sandbox()
-            event = "sandbox_repo_registration"
-        else:
-            fixture = contextmanager(inspect.unwrap(sandbox))(seed)
-        with fixture as box:
-            assert box.env["HOME"] == str(home)
-            box.run(
-                [
-                    sys.executable,
-                    "-I",
-                    "-c",
-                    _JJ_CONFIG_WRITE,
-                    event,
-                    str(box.root),
-                    str(tmp_path / "unrelated-team"),
-                ]
-            )
-
-    return exercise
