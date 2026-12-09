@@ -8,7 +8,7 @@ host: object  # a live view of share/codeteam_jj.py's namespace, set before this
 _GITDIR = "gitdir: "
 
 
-def widen_folder(folder, paths, *, config, run=None, wait=True) -> tuple[str, ...]:
+def widen_folder(folder, paths, *, config=None, run=None, wait=True) -> tuple[str, ...]:
     """Widen a ccwuji folder, never removing a path; the folder's checked-out branch decides how.
 
     On zone/<z> it runs `ccwuji folder refresh`, which sets the zone paths of ccwuji's config and brings the folder to

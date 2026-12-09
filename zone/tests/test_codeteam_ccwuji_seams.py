@@ -10,6 +10,41 @@ import pytest
 import codeteam_jj as layer
 
 
+@pytest.mark.parametrize("call,argv", [
+    pytest.param(lambda p, r: layer.file_list(p, "HEAD", run=r),
+                 lambda p: [layer.GIT, "ls-tree", "-r", "--name-only", "-z", "HEAD"], id="file_list"),
+    pytest.param(lambda p, r: layer.codeteam_ccwuji(["status"], p, run=r),
+                 lambda p: [layer.CCWUJI, "status", "--json", "--actor", "codeteam-land"], id="ccwuji"),
+    pytest.param(lambda p, r: layer.narrow_folder(p, run=r),
+                 lambda p: [layer.CCWUJI, "folder", "narrow", str(p), "--json", "--actor", "codeteam-land"],
+                 id="narrow_folder"),
+    pytest.param(lambda p, r: layer.join(p, p, "r1", "zone/a", run=r, lock=lambda _: contextlib.nullcontext()),
+                 lambda p: [layer.CCWUJI, "join", "--json"], id="join"),
+    pytest.param(lambda p, r: layer.squash(p, p, "main", "zone/a", "message", run=r,
+                                           lock=lambda _: contextlib.nullcontext()),
+                 lambda p: [layer.CCWUJI, "squash", "a", "--message=message", "--json", "--actor", "codeteam-land"],
+                 id="squash"),
+    pytest.param(lambda p, r: layer._git(["status"], p, run=r),
+                 lambda p: [layer.GIT, "status"], id="git"),
+])
+def test_config_optional(ccwuji_case, call, argv):
+    repo, _, calls, answers, run = ccwuji_case
+    answers.update({
+        ("ls-tree", "-r", "--name-only", "-z", "HEAD"): (0, "a/file\0"),
+        ("status", "--json", "--actor", "codeteam-land"): (0, json.dumps({"verb": "status", "ok": True})),
+        ("folder", "narrow", str(repo), "--json", "--actor", "codeteam-land"):
+            (0, json.dumps({"verb": "folder", "ok": True, "paths": ["a"]})),
+        ("join", "--json"): (1, json.dumps({"verb": "join", "ok": False, "outcome": "conflicted",
+                                            "commit": "commit", "files": ["a/file"]})),
+        ("squash", "a", "--message=message", "--json", "--actor", "codeteam-land"):
+            (0, json.dumps({"verb": "squash", "ok": True, "outcome": "squashed",
+                            "change_id": "change", "commit": "commit"})),
+        ("status",): (0, "clean\n"),
+    })
+    call(repo, run)
+    assert calls == [(argv(repo), repo)]
+
+
 @pytest.mark.parametrize("outcome,present,expected,failure", [
     pytest.param("joined", True, layer.JoinResult("joined", {}), None, id="joined-present"),
     pytest.param("joined", False, layer.JoinResult("joined", {}), None, id="joined-absent"),

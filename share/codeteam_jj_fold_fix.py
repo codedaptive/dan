@@ -3,7 +3,7 @@
 host: object  # a live view of share/codeteam_jj.py's namespace, set before this file runs by codeteam_jj_load_with_host on codeteam_jj's behalf
 
 
-def fold_fix(repo, zone, request, *, message=None, config, run=None, lock=None) -> tuple[host.Squash, dict | None]:
+def fold_fix(repo, zone, request, *, message=None, config=None, run=None, lock=None) -> tuple[host.Squash, dict | None]:
     """Fold the fix request's commits into the zone's squash with `ccwuji squash <zone> --fix <request>` (actor
     codeteam-land, in repo), with `--message=<message>` when a message is given, under the zone's ZIT lock, and return
     (Squash, zone_move): the squash keeps its change ID and gets a new commit, and zone_move is ccwuji's answer of how

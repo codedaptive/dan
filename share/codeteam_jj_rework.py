@@ -3,7 +3,7 @@
 host: object  # a live view of share/codeteam_jj.py's namespace, set before this file runs by codeteam_jj_load_with_host on codeteam_jj's behalf
 
 
-def rework(repo, zone_folder, origin, zone, *, config, run=None, lock=None, message=None, wait=True) -> host.Squash:
+def rework(repo, zone_folder, origin, zone, *, config=None, run=None, lock=None, message=None, wait=True) -> host.Squash:
     """Remake the zone's squash from the zone's tip (SPEC v5.5 §7.4, settled S-2); raises ValueError for an empty or
     blank message.
 

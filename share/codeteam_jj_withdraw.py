@@ -3,7 +3,7 @@
 host: object  # a live view of share/codeteam_jj.py's namespace, set before this file runs by codeteam_jj_load_with_host on codeteam_jj's behalf
 
 
-def withdraw(repo, zone_folder, origin, zone, *, config, run=None, lock=None, keep=None) -> host.Squash:
+def withdraw(repo, zone_folder, origin, zone, *, config=None, run=None, lock=None, keep=None) -> host.Squash:
     """Withdraw the zone's squash under zit_lock(repo, zone, lock=lock): the squash is the commit at
     refs/wuji/squash/<name>, where <name> is the zone without its zone/ prefix; with no such ref it raises JjError
     before `keep` and any write. `keep` (when given) runs once with that commit before any write, and an error it

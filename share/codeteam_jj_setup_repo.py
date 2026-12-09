@@ -6,7 +6,7 @@ host: object  # a live view of share/codeteam_jj.py's namespace, set before this
 _TEST_RECORD = "/.test-record*"
 
 
-def setup_repo(repo, *, config, base, remote="origin", run=None, integration=None, zones=None, root_files=(),
+def setup_repo(repo, *, config=None, base, remote="origin", run=None, integration=None, zones=None, root_files=(),
                build_dirs=(), runs_ccjin=True) -> bool:
     """Set repo up for ccwuji and return True if ccwuji wrote its config, False if the same config was there.
 

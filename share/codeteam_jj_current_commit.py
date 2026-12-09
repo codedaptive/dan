@@ -8,7 +8,7 @@ host: object  # a live view of share/codeteam_jj.py's namespace, set before this
 _COMMIT_ID = re.compile(r"[0-9a-f]+")
 
 
-def current_commit(repo, revision, *, config, run=None, retry="fix-folder") -> tuple[str, str]:
+def current_commit(repo, revision, *, config=None, run=None, retry="fix-folder") -> tuple[str, str]:
     """Return (change, commit) for revision, a change ID (or a prefix of one) or a commit ID. Refuses with ValueError
     a revision that is neither ID, before any call.
 

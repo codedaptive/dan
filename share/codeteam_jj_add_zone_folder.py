@@ -4,7 +4,7 @@ codeteam_jj.add_zone_folder."""
 host: object  # a live view of share/codeteam_jj.py's namespace, set before this file runs by codeteam_jj_load_with_host on codeteam_jj's behalf
 
 
-def add_zone_folder(repo, folder, name, zone, paths, *, config, run=None, lock=None, wait=True) -> None:
+def add_zone_folder(repo, folder, name, zone, paths, *, config=None, run=None, lock=None, wait=True) -> None:
     """Make a folder at the zone's revision.
 
     A zone "zone/<z>" is made by `ccwuji folder zone <z>` in repo, on branch zone/<z> with the zone paths of ccwuji's

@@ -6,7 +6,7 @@ import shutil
 host: object  # a live view of share/codeteam_jj.py's namespace, set before this file runs by codeteam_jj_load_with_host on codeteam_jj's behalf
 
 
-def drop_jj_folder(repo, folder, *, config, run=None) -> None:
+def drop_jj_folder(repo, folder, *, config=None, run=None) -> None:
     """Forget the leftover jj workspace in folder and delete the folder (SPEC v5.5, moving every team, step 4: each jj
     zone and integration folder is removed; the repository's .jj stays).
 
@@ -15,7 +15,7 @@ def drop_jj_folder(repo, folder, *, config, run=None) -> None:
     read an empty diff), or when `jj diff -r @` lists any path (an unsaved edit). `jj workspace forget`, run in the
     folder, forgets that workspace and removes its git worktree entry; then the folder is deleted.
 
-    jj runs through _jj, as JJ with the team's config."""
+    jj runs through _jj; config is optional and not read."""
     folder = host.Path(folder)
     if folder.resolve() == host.Path(repo).resolve():
         raise host.JjError(f"drop_jj_folder: {folder} is the repository itself")

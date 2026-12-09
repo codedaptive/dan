@@ -3,7 +3,7 @@
 host: object  # a live view of share/codeteam_jj.py's namespace, set before this file runs by codeteam_jj_load_with_host on codeteam_jj's behalf
 
 
-def narrow_folder(folder, *, config, run=None) -> tuple:
+def narrow_folder(folder, *, config=None, run=None) -> tuple:
     """Run `ccwuji folder narrow <folder>` (actor codeteam-land), setting the folder's checkout back to the paths its
     record asks for (this drops what widen_for_run added), and return the checkout after it as ccwuji answers it in
     `paths`.

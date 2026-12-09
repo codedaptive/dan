@@ -3,7 +3,7 @@
 host: object  # a live view of share/codeteam_jj.py's namespace, set before this file runs by codeteam_jj_load_with_host on codeteam_jj's behalf
 
 
-def squash(repo, zone_folder, origin, zone, message, *, config, run=None, lock=None) -> host.Squash:
+def squash(repo, zone_folder, origin, zone, message, *, config=None, run=None, lock=None) -> host.Squash:
     """Squash the zone's changes since origin into one new commit (SPEC v5.5 §7.1), under zit_lock(repo, zone, lock=lock).
 
     `ccwuji squash` makes the squash from the zone's configured origin and leaves the zone where it is; zone_folder and

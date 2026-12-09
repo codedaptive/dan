@@ -8,7 +8,7 @@ host: object  # a live view of share/codeteam_jj.py's namespace, set before this
 _VERSION = re.compile(r"(\d+)\.(\d+)\.(\d+)")
 
 
-def ccwuji_require_version(cwd, *, config, run=None, wait=True) -> tuple[int, int, int]:
+def ccwuji_require_version(cwd, *, config=None, run=None, wait=True) -> tuple[int, int, int]:
     """Return ccwuji's version from `ccwuji --version --json`, refusing one below CCWUJI_MIN_VERSION or one that cannot
     be read. wait goes to that call: True waits out a held Wuji lock, False raises after one call (codeteam_ccwuji)."""
     answer = host.codeteam_ccwuji(["--version"], cwd, config=config, actor=None, run=run, wait=wait)
