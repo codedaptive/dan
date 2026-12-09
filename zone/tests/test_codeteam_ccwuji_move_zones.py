@@ -80,6 +80,7 @@ def test_move_zones(ccwuji_case, scenario):
     ("vanished-once", ["moved", "moved"], 2, 0, 0),
     ("vanished-twice", ["failed", "failed"], 2, 0, 0),
     ("squash-busy", ["moved", "failed"], 1, 1, 0),
+    ("squash-oplog", ["moved", "failed"], 1, 1, 0),
     ("rereview-busy", ["moved", "later"], 1, 1, 1),
     ("rereview-next-pass", ["moved", "moved"], 1, 0, 1),
 ])
@@ -105,7 +106,7 @@ def test_move_zones_retry(ccwuji_case, monkeypatch, scenario, statuses, after_co
     queues = {after: {"after-busy": [busy("after-publish")], "after-oplog": [oplog("after-publish")],
                       "vanished-once": [failed, moved], "vanished-twice": [failed, failed],
                       "rereview-next-pass": [current]}.get(scenario, [moved])}
-    if scenario in ("squash-busy", "rereview-busy", "rereview-oplog", "rereview-next-pass"):
+    if scenario in ("squash-busy", "squash-oplog", "rereview-busy", "rereview-oplog", "rereview-next-pass"):
         commit = "newc0ffee" if scenario == "rereview-next-pass" else "c0ffee"
         answers.update({("rev-parse", "--verify", "--quiet", "refs/wuji/squash/b^{commit}"): (0, f"{commit}\n"),
                         ("rev-list", "-n", "1", f"main..{commit}"): (0, f"{commit}\n"),
@@ -114,6 +115,7 @@ def test_move_zones_retry(ccwuji_case, monkeypatch, scenario, statuses, after_co
                         ("for-each-ref", "--format=%(contents)", "refs/wuji/squash/b"):
                             (0, "review b\n\n- r2: b work\n\nWuji-Change-Id: kchange\n")})
         queues[squash] = [busy("squash") if scenario == "squash-busy" else
+                          oplog("squash") if scenario == "squash-oplog" else
                           (0, json.dumps({"verb": "squash", "ok": True, "outcome": "squashed",
                                           "change_id": "kchange", "commit": "newc0ffee"}))]
         queues[rereview] = [busy("rereview") if scenario == "rereview-busy" else
@@ -143,5 +145,7 @@ def test_move_zones_retry(ccwuji_case, monkeypatch, scenario, statuses, after_co
         assert all(f"git could not find the git dir of {repo / 'gone'}" in result[key].error for key in folders)
     if scenario == "squash-busy":
         assert "busy" in result["zone/b"].error
+    if scenario == "squash-oplog":
+        assert "oplog.lock" in result["zone/b"].error
     if scenario == "rereview-next-pass":
         assert (result["zone/b"].squash, result["zone/b"].squash_commit) == ("unchanged", "newc0ffee")
