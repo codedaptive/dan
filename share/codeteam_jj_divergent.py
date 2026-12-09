@@ -12,8 +12,8 @@ class Divergent(host.JjError):
     def __init__(self, change_id, commits, retry="squash", safe=None):
         self.change_id = change_id
         self.commits = tuple(commits)
-        # The command to run again once the change is whole: codeteam-land squash for rework and the zone moves,
-        # squash-withdraw for withdraw, fix-folder for current_commit's default.
+        # The command to run again once the change is whole, as the caller names it (codeteam-land squash,
+        # squash-withdraw or fix-folder).
         self.retry = retry
         # The commit ID safe to drop, or None when every copy may be held (by origin, an approval or a landing).
         self.safe = safe

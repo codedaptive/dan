@@ -1,4 +1,4 @@
-"""move_zones under history "ccwuji": the ZIT locks, the one ccwuji after-publish, and the re-squash of a stale squash out."""
+"""move_zones: the ZIT locks, the one ccwuji after-publish, and the re-squash of a stale squash out."""
 
 import contextlib
 import json
