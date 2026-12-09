@@ -2,63 +2,51 @@
 
 def jin_receipts_passing(tree: str, files: list[str]) -> set[str]:
     """Of files, those G1's walls let cross as ccjin receipts (SPEC v5.5 §18 step 3, "Check receipts"). Only a path
-    validation/jin/<check>/<name> is considered, for a <check> the tree's jin.toml files declare (`ccjin checks`):
-    a receipt file <stem>.json in the tree passes when ccjin accepts it (_accepted); a tests list tests-<h>.txt
-    passes when an accepted receipt in the same folder names h as its tests list; a <stem>.json the request removes
-    passes when the tree's folder holds at least one accepted receipt for the check. A removed tests list, any other
-    name, a deeper path and everything under .jin/ never pass. ccjin is not called when no file has the
-    form validation/jin/<check>/<name>; ccjin not found, or an answer that is not JSON, lets nothing pass."""
+    validation/jin/<check>/<name> is considered, for a check with an accepted receipt (_accepted): a <stem>.json in
+    the tree passes when stem is that receipt; a tests-<h>.txt in the tree passes when that receipt's file names h as
+    its tests list; a <stem>.json the request removes passes when stem is a ccjin receipt name (16 lowercase hex
+    digits). A removed tests list, any other name, a deeper path and everything under .jin/ never pass. ccjin is not
+    called when no file has the form validation/jin/<check>/<name>; ccjin not found, or an answer without a checks
+    list, lets nothing pass."""
     shaped = {f: Path(f).parts[2:] for f in files
               if len(Path(f).parts) == 4 and Path(f).parts[:2] == ("validation", "jin")}
     if not shaped:
         return set()
+    accepted = _accepted(tree)
+    return {f for f, (check, name) in shaped.items()
+            if check in accepted and _passes(Path(tree) / "validation" / "jin" / check, name, accepted[check])}
+
+
+def _passes(folder: Path, name: str, receipt: str) -> bool:
+    """Whether folder/name passes, given the stem of the check's accepted receipt in folder."""
+    if name.endswith(".json"):
+        if (folder / name).exists():
+            return name.removesuffix(".json") == receipt
+        return re.fullmatch(r"[0-9a-f]{16}\.json", name) is not None
+    if not (name.startswith("tests-") and name.endswith(".txt") and (folder / name).exists()):
+        return False
+    tests = json.loads((folder / f"{receipt}.json").read_text()).get("tests")
+    return isinstance(tests, dict) and tests.get("list") == name.removeprefix("tests-").removesuffix(".txt")
+
+
+def _accepted(tree: str) -> dict[str, str]:
+    """Each declared check's accepted receipt stem, from one `ccjin status --json` in tree, parsed whatever the exit
+    (0, 6 and 1 are its verdicts; 2 with an empty checks list when a file under validation/jin/ is not a receipt).
+    A row's "receipt" names the newest receipt in the tree whose signature holds and whose name is its id, whether or
+    not the code it covers changed since; it is taken when it is a non-empty string, the row is not "in_store_only"
+    and validation/jin/<check>/<receipt>.json is in the tree. Empty when ccjin is not found or answers no checks
+    list."""
     ccjin, _ = find_tool("ccjin")
     if ccjin is None:
-        return set()
-    checks = _ccjin_json(ccjin, tree, "checks")
-    if not isinstance(checks, dict):
-        return set()
-    declared = {c.get("id") for c in checks.get("checks", []) if isinstance(c, dict)}
-    accepted = {check: _accepted(ccjin, tree, check) for check, _ in shaped.values() if check in declared}
-    return {f for f, (check, name) in shaped.items()
-            if check in accepted and _passes(Path(tree), check, name, accepted[check])}
-
-
-def _passes(tree: Path, check: str, name: str, accepted: dict[str, dict]) -> bool:
-    """Whether validation/jin/<check>/<name> passes, given the folder's accepted receipts by stem."""
-    if name.endswith(".json"):
-        stem = name.removesuffix(".json")
-        return stem in accepted if (tree / "validation" / "jin" / check / name).exists() else bool(accepted)
-    if name.startswith("tests-") and name.endswith(".txt") and (tree / "validation" / "jin" / check / name).exists():
-        h = name.removeprefix("tests-").removesuffix(".txt")
-        return any(isinstance(r.get("tests"), dict) and r["tests"].get("list") == h for r in accepted.values())
-    return False
-
-
-def _accepted(ccjin: str, tree: str, check: str) -> dict[str, dict]:
-    """The receipts in the tree's validation/jin/<check>/ that ccjin accepts as its own, by stem, each with its file's
-    JSON: `ccjin show <stem> --json` answers an object whose "receipt" is the stem, whose "shared" is true (answered
-    from the tree's file, not from a local .jin/ store) and whose check id is <check>. Exit 0 (proven) and 1 (a
-    genuine failed receipt) both answer for the receipt, so the exit is not read."""
-    found = {}
-    for p in sorted((Path(tree) / "validation" / "jin" / check).glob("*.json")):
-        shown = _ccjin_json(ccjin, tree, "show", p.stem)
-        if not (isinstance(shown, dict) and shown.get("receipt") == p.stem and shown.get("shared") is True
-                and isinstance(shown.get("check"), dict) and shown["check"].get("id") == check):
-            continue
-        try:
-            body = json.loads(p.read_text())
-        except (OSError, ValueError):
-            continue
-        if isinstance(body, dict):
-            found[p.stem] = body
-    return found
-
-
-def _ccjin_json(ccjin: str, tree: str, *args: str):
-    """ccjin's --json answer to args, run in tree, parsed whatever the exit; None when it is not JSON."""
-    r = subprocess.run([ccjin, *args, "--json"], cwd=tree, capture_output=True, text=True)
+        return {}
+    r = subprocess.run([ccjin, "status", "--json"], cwd=tree, capture_output=True, text=True)
     try:
-        return json.loads(r.stdout)
+        status = json.loads(r.stdout)
     except ValueError:
-        return None
+        return {}
+    if not (isinstance(status, dict) and isinstance(status.get("checks"), list)):
+        return {}
+    return {row["id"]: row["receipt"] for row in status["checks"]
+            if isinstance(row, dict) and isinstance(row.get("id"), str) and isinstance(row.get("receipt"), str)
+            and row["receipt"] and row.get("in_store_only") is not True
+            and (Path(tree) / "validation" / "jin" / row["id"] / f"{row['receipt']}.json").is_file()}

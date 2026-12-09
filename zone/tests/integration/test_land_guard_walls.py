@@ -121,8 +121,12 @@ def test_g1_outside_walls_generated_crossing(tmp_path, files, orchestrator_owns,
     [
         pytest.param("hand-written", id="hand-written"),
         pytest.param("wrong-name", id="receipt-with-wrong-name"),
+        pytest.param("bad-signature", id="bad-signature"),
         pytest.param("receipt-and-tests", id="receipt-and-tests"),
         pytest.param("removed-receipt", id="removed-receipt-with-replacement"),
+        pytest.param("removed-without-replacement", id="removed-receipt-without-replacement"),
+        pytest.param("removed-non-receipt", id="removed-non-receipt"),
+        pytest.param("stale-receipt", id="stale-receipt"),
     ],
 )
 def test_g1_outside_walls_ccjin_receipts(tmp_path, case):
@@ -154,14 +158,27 @@ def test_g1_outside_walls_ccjin_receipts(tmp_path, case):
     removed = "validation/jin/a-check/fedcba9876543210.json"
     (root / handwritten).write_text("not a receipt\n")
     if case == "wrong-name":
-        # ccjin refuses to list a tree's checks while a file under validation/jin/ is not a receipt, so the copy
-        # stays out of the rows whose receipts must pass.
+        # ccjin refuses to list a tree's checks while a .json file in a check's validation/jin/ folder is not a receipt.
         (root / wrong_name).write_bytes(receipt.read_bytes())
+    elif case == "bad-signature":
+        data = json.loads(receipt.read_text())
+        data["signature"] = "0" * 64
+        receipt.write_text(json.dumps(data))
+    elif case == "removed-without-replacement":
+        receipt.unlink()
+    elif case == "stale-receipt":
+        with (root / "src" / "x.txt").open("a") as source:
+            source.write("changed\n")
+    non_receipt = "validation/jin/a-check/notes.json"
     files, expected = {
         "hand-written": ([handwritten], [handwritten]),
         "wrong-name": ([wrong_name], [wrong_name]),
+        "bad-signature": ([receipt_path], [receipt_path]),
         "receipt-and-tests": ([receipt_path, tests_path], []),
         "removed-receipt": ([removed, receipt_path], []),
+        "removed-without-replacement": ([receipt_path], [receipt_path]),
+        "removed-non-receipt": ([non_receipt, receipt_path], [non_receipt]),
+        "stale-receipt": ([receipt_path, tests_path], []),
     }[case]
     zone_docs(home, {})
     t = team(root, [{"name": "tooling", "path": "src", "owns": ["src"], "role": "zone"}],
