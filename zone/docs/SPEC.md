@@ -25,9 +25,7 @@ What this zone must do. Changes come from the user and the repo-orchestrator.
   until one ends. The window for such a start is about one scan (~3 s), the mirror of the runner's own gap
   (Orc #13947). The live-queue runner starts through launchd outside the client's process tree,
   so killing a build's process tree cannot kill it.
-- A repeat on unchanged code (the folder's files) is answered from its record without queueing. A folder moved from
-  another workspace stays stale until a jj command in it updates it; zone-tool reads with `--ignore-working-copy`, so
-  it refuses to answer or test for a stale folder (exit 5; INTERFACE.md, `zone-tool test`: test records).
+- A repeat on unchanged code (the folder's files) is answered from its record without queueing.
 - A type-check that could not run (its command exited 5, such as a full build queue or a cctao that could not start) is
   never reported as a code failure: zone-tool keeps no check result and exits 7 (COULD_NOT_RUN), from `job submit` and
   `zone-tool check` alike; 5 stays REFUSED.
@@ -36,6 +34,6 @@ What this zone must do. Changes come from the user and the repo-orchestrator.
 
 ## Zone moves after a publish
 
-- A zone whose move onto base failed, a divergent squash included, stays listed for retry and is moved again at each
+- A zone whose move onto base failed stays listed for retry and is moved again at each
   queue-run pass that gets past its restart and position checks, until it moves. The orchestrator hears of a failure
   when the record does not already hold that same failure for the zone, so a repeat on the next pass is silent.
