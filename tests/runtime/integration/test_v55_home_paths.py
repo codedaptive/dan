@@ -22,6 +22,8 @@ def test_v55_home_paths_render(runtime_codeteam, home_paths_team):
     for token in (fixture.home / "devlop/.repos", fixture.home / "devlop/team-*",
                   fixture.tools / "bin/codeteam", fixture.tools / "bin/codeteam-land"):
         assert str(token) in environment
+    for token in ("/devlop/codeteam/", "saved/"):
+        assert token not in environment
     for token in (fixture.home / "devlop/repo", fixture.home / "devlop/team-p", fixture.tools / "bin/codeteam"):
         assert str(token) in "\n".join(roles)
     assert str(fixture.home / "bin/wrapper") in script

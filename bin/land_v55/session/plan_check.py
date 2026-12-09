@@ -79,11 +79,12 @@ def _git_diff(tree: str, zone: str, base: str) -> list[str] | None:
     commit the request was cut at: git diff --name-only against the pick (committed and uncommitted tracked changes),
     then the untracked files git does not ignore, in order and once each; None when cut_base finds no pick or after
     _git prints why a git command fails. Both lists are read with -z, NUL-separated, so a non-ASCII name comes back as
-    written, not quoted."""
+    written, not quoted. The diff lists a rename as its old and its new path, repo-relative whatever the user's config
+    says, as the zone guard's does."""
     pick = host.cut_base(tree, zone, base, _git)
     if pick is None:
         return None
-    diff = _git(tree, "diff", "--name-only", "-z", pick)
+    diff = _git(tree, "diff", "--name-only", "-z", "--no-renames", "--no-relative", "--no-ext-diff", pick)
     if diff is None:
         return None
     untracked = _git(tree, "ls-files", "--others", "--exclude-standard", "-z")
