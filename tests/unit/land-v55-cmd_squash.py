@@ -50,23 +50,25 @@ def test_open_fixes_recorded_for_squash_and_rework(unit, rework):
     cl.widen_zone_folder.assert_called_once_with(unit.team, "app", unit.folder, held=True)
 
 
-@pytest.mark.parametrize("method,conflict,code", [
-    ("squash", True, 2), ("rework", True, 2), ("squash", False, 1),
+CONFLICT = {"outcome": "conflict", "files": ["src/one.py", "src/two.py"]}
+
+
+@pytest.mark.parametrize("method,answer,code,out", [
+    ("squash", CONFLICT, 2, "squash app: conflicted\n  src/one.py\n  src/two.py\n"),
+    ("rework", CONFLICT, 2, "squash app: conflicted\n  src/one.py\n  src/two.py\n"),
+    ("squash", {"outcome": "refused"}, 1, ""),
 ], ids=["squash-conflict", "rework-conflict", "other-refusal"])
-def test_squash_jj_refusals(unit, capsys, method, conflict, code):
+def test_squash_jj_refusals(unit, capsys, method, answer, code, out):
     unit.jj.squash_out.return_value = "old" if method == "rework" else None
     err = unit.jj.JjError("refused")
-    if conflict:
-        err.answer = {"outcome": "conflict", "files": ["src/one.py", "src/two.py"]}
+    err.answer = answer
     getattr(unit.jj, method).side_effect = err
     with pytest.raises(SystemExit) as exc:
         cl.cmd_squash(unit.team, SimpleNamespace(zone="app", message=None, fixes=["f#1"]))
     cl.record_fixes.assert_not_called()
     cl.widen_zone_folder.assert_not_called()
     assert exc.value.code == code
-    if conflict:
-        output = capsys.readouterr().out
-        assert "src/one.py" in output and "src/two.py" in output
+    assert capsys.readouterr().out == out
 
 
 if __name__ == "__main__":
