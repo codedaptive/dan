@@ -30,7 +30,7 @@ def cmd_squash(team, a):
     slow#N ID an open slow-tests follow-up, checked before any jj call (exit 1); the squash or rework records them under
     its change ID (record_fixes), after the IDs its zone holds from a withdrawn squash, and its publish closes them. A
     squash or rework that returns widens the zone folder to its zone's paths at the new commit (under history "ccwuji",
-    on team.repo's disk), under the ZIT lock it holds (widen_zone_folder, held=True)."""
+    zone/<zone>'s tip), under the ZIT lock it holds (widen_zone_folder, held=True)."""
     host.require_v55("squash", team)
     fixes = _open_fixes(team, a)
     folder = host.existing_zone_folder(team, "squash", a.zone)
