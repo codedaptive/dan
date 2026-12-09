@@ -6,7 +6,7 @@ def stamp_levels(take: list[dict]) -> tuple[dict, set[tuple]]:
         for file, level in row["docs"].items():
             if level != "hand":
                 levels[file] = max(levels.get(file) or level, level, key=LEVELS.index)
-            # None means hand: only hand rows touched the file; any level row replaces it.
+            # A file only hand rows touched stays None; a level row replaces None, whichever row comes first.
             levels.setdefault(file, None)
         if len(row.get("together") or []) > 1:
             groups.add(tuple(sorted(row["together"])))

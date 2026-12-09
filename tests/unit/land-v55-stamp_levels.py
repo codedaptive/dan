@@ -1,4 +1,4 @@
-"""The highest document level owed across published rows."""
+"""stamp_levels: a document's level is the highest owed across published rows; None when only hand rows named it."""
 import importlib
 
 import pytest

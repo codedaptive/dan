@@ -11,7 +11,9 @@ pytestmark = pytest.mark.skipif(os.environ.get("CODETEAM_TEST_GROUP") != "integr
 
 
 def landing(ccwuji_sandbox, tmp_path, after_fails, catch_up=False):
-    """A ccwuji team with unstamped published changes and a later landing in an integration folder."""
+    """A ccwuji team whose main holds a published squash of zone a (governed document A_SPEC.md, Doc-Level minor) no
+    stamp covers, and whose integration has since landed a squash of zone b, checked out in an integration folder.
+    catch_up first publishes an earlier squash of zone a that sets A_SPEC.md's version by hand (a hand row)."""
     cfg, command, ccwuji, make_repo = ccwuji_sandbox
     repo = make_repo("Test", ("a", "b"), ("integration", "zone/a", "zone/b"), remote="remote.git")
     command(repo, "git", "config", "user.name", "Test")
