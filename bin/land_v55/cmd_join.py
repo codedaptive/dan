@@ -5,6 +5,7 @@ host: object  # bin/codeteam-land's namespace, set by land_v55.bind before this 
 # join's exit when the join stands but the zone folder sync after it failed; 1, 2, 3 and 5 are taken.
 SYNC_FAILED = 4
 
+
 def cmd_join(team, a):
     """Bring a request folder's last committed change, with the ccjin receipts saved since (carry_receipts says
     how), onto its zone (SPEC v5.5 §5.2-5.3, S-92); the test records the zone tool wrote are taken out of the
@@ -12,7 +13,8 @@ def cmd_join(team, a):
     receipts are work and ride the commits, so a root test record is work there too (SPEC-tatertot-stage5 §4 5.1).
     Exit 0 joined; 4 joined and recorded, but the zone folder sync after it failed (one stderr line names it, as it
     does for a move or conflict whose sync failed); 3 rebased onto the moved zone, so the request's tests run again
-    first; 2 conflicted. A landing set member's request (set_join, §17 step 3) exits 3 when it was rebased, its folder was not on a merge with
+    first; 2 conflicted. A landing set member's request (set_join, §17 step 3) exits 3 when it was rebased, its
+    folder was not on a merge with
     each partner's side (the partner's open set-member folder's committed work when there is one, else the partner
     zone's newest commit; a folder whose rebased commits hold only receipts under validation/jin/ counts as on it
     when each such commit sat on each partner's side), or a partner's side differs from the one G1 last ran with in
@@ -106,7 +108,7 @@ def _remove_joined_folder(team: Team, rec: dict, cfg: Path) -> None:
 
 def _sync_warning(wo: str, result) -> bool:
     """Print one stderr line when the zone folder sync after the join or rebase failed (the join result's warning,
-    git's stderr, its lines joined by "; "); say whether it did."""
+    the sync error's text, its lines joined by "; "); say whether it did."""
     warning = getattr(result, "warning", None)
     if not warning:
         return False

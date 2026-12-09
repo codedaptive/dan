@@ -1,13 +1,16 @@
-"""Join and zit reporting and retirement when workspace removal completes or fails."""
+"""Join and zit reporting and retirement when workspace removal completes or fails; join's sync warning exit."""
 import importlib
 import io
 import json
+import sys
 import tempfile
 import unittest
 from contextlib import ExitStack, nullcontext, redirect_stderr, redirect_stdout
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock, call, patch
+
+import pytest
 
 setup = importlib.import_module("land-v55-setup")
 
@@ -159,4 +162,4 @@ class RemoveJoinedTests(unittest.TestCase):
 
 
 if __name__ == "__main__":
-    unittest.main(verbosity=2)
+    sys.exit(pytest.main([__file__, "-q"]))
