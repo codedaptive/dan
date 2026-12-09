@@ -11,7 +11,7 @@ def fail_batch(team: Team, rec: dict, folder: Path, failures: list[str], cfg: Pa
     member with failures of its own (failing_members) has its approval dropped (drop_approval of its zone, at its
     landed commit for an old-form record), so land-change --all never lands it again unchanged, and goes back to its
     zone's coordinator with only its own failures; the rest land again from G6 (reland_rest) and wait for G7 again in
-    full on their new tip (SPEC v5.5 §11, What a publish runs), which decides the placeless ones: they are not filed
+    full on their new tip (SPEC v5.5 §11, What a publish runs); the placeless ones are not filed
     here."""
     placed, placeless = host.placed_failures(team, rec, failures)
     failing, unowned = host.failing_members(team, folder, rec, placed) if placed else ({}, [])

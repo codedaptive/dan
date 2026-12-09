@@ -19,8 +19,9 @@ _IN_ENV = "( export GROUP=integration CODETEAM_TEST_GROUP=integration; {}\n)"
 # that fails on the base too does not fail the landing, and a fix-forward for the owning zone is filed just before it
 # publishes (SPEC v5.5 §8 step 3, Orc #15799). Only an error's place is given, not a warning's.
 # A G7 failure that ran and names no place (a check's or a test step's) lies on no squash: it too goes to land-verdict
-# fail, which files it to orc as a finding on the landing's first change (finding refuses an unpublished change, so the
-# verdict files it, even when every squash goes back); it holds nothing, so with no placed failure and no removed item
+# fail, which hands it to the base run with the failures no squash owns (off_path_failure); only where it fails on the
+# base too and the landing publishes is it filed to orc as a finding on the landing's first change (finding refuses an
+# unpublished change, so the verdict files it); it holds nothing, so with no placed failure and no removed item
 # named nothing goes back and the landing lands through G8 (Orc #15630; only once the base run
 # shows those failures on the base too, off_path_failure); a placeless failure that names an item a
 # squash removed goes back to that squash. The rule covers test steps too, so it prints whenever steps run.
@@ -61,7 +62,7 @@ def g7_commands(team: Team, folder: Path, base: str, paths: list[str]) -> list[d
     `)` is on a line of its own. Each command prints verbatim, with no indent, between a line
     "--- G7 step <i> of <n>: <step> ---" and a line "--- end of G7 step <i> ---". Then, with check steps, one line on
     giving their errors' places to land-verdict fail (_CHECK_GUIDE), and always one line on giving every failure to
-    land-verdict fail, a placeless one too, which the verdict files to orc (_PLACELESS_GUIDE).
+    land-verdict fail, a placeless one too, which goes to the base run and is filed to orc only where it publishes (_PLACELESS_GUIDE).
     No paths, or no steps: one line that no integration tests reach, and []. The list's no_checks names, on a ccjin
     team, the reached zones when no integration check covers paths (ccjin_g7_steps; else []), and is None on any
     other team or with no paths."""

@@ -1,5 +1,6 @@
-"""g7_fix_forward: file a G7 failure no squash lies on (one off every squash's path that fails on the base too, in a
-landing that publishes, or one that names no place and no item a squash removed) as a fix-forward finding, and send
+"""g7_fix_forward: file a G7 failure no squash lies on (one off every squash's path, or one that names no place and no
+item a squash removed; off_path_fix_forward calls this only when it fails on the base too, in a landing that
+publishes) as a fix-forward finding, and send
 its one REQUEST."""
 from __future__ import annotations
 
@@ -9,7 +10,7 @@ host: object  # bin/codeteam-land's namespace, set by land_v55.bind before this 
 def g7_fix_forward(team: Team, rec: dict, where: str | None, failure: str) -> str:
     """File a G7 failure of the landing rec that goes back to no squash, and return the finding's id. With where
     (`<path>:<line>`), no squash changes a line on its path, it fails on the base too and the landing publishes
-    (off_path_failure), and it goes to the path's fix-forward owner (fix_forward_owner: orc when no zone holds it or
+    (off_path_fix_forward), and it goes to the path's fix-forward owner (fix_forward_owner: orc when no zone holds it or
     zones tie). With where None, the failure names no place and no
     removed item, so it lies on no squash: it goes to orc, filed at where "G7". Either way it is filed by "G7" in
     findings/<first member's change ID>.json (a batch record has no change ID of its own) with the fields
