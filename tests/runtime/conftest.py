@@ -286,6 +286,10 @@ def generated_write_folder(tmp_path):
 
 @pytest.fixture
 def shared_history(request, monkeypatch):
+    """A fake `codeteam_jj` in sys.modules for a test parametrized indirectly with "old" or "new": its
+    `codeteam_jj_history` reads the manifest's `[land] history` as shared's old reader does ("jj" when absent, "jj" and
+    "ccwuji" accepted) or its new one ("ccwuji" when absent, only "ccwuji" accepted), and raises the fake's `JjError`
+    for a `land` that is not a table or any other value. Returns the fake."""
     class JjError(Exception):
         pass
 

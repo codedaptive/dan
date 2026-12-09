@@ -26,6 +26,7 @@ def main(argv):
 
 
 def _history(ct, cl, m):
-    """Raise shared's JjError with codeteam's history_problem for manifest m, so it prints as shared's refusal does."""
+    """Raise shared's JjError carrying codeteam's history_problem text for manifest m, if it has one, so it prints as
+    shared's refusal does."""
     if problem := ct.history_problem(m):
         raise cl.codeteam_jj.JjError(problem)
