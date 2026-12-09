@@ -15,6 +15,8 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock, call, patch
 
+import pytest
+
 setup = importlib.import_module("land-v55-setup")
 
 # Restart markers and stage admissions live beside the queue; keep them out of the checkout.
@@ -144,6 +146,60 @@ def test_after_promote_of_a_fork_restarts_its_runners_and_leaves_lanes_and_the_b
         assert not (fork.dir / "restart").exists()
         assert not module.refresh_lanes.called and not buildq.called and not run.called and not kill.called
         fork.notify.assert_not_called()
+
+
+@pytest.mark.parametrize("history", ["ccwuji", "jj", "error"])
+def test_move_live_checkout_error_history(tmp_path, monkeypatch, history):
+    team = team_at(tmp_path)
+    (team.repo / ".jj").mkdir()
+    error = type("JjError", (Exception,), {})
+    monkeypatch.setattr(cl.codeteam_jj, "JjError", error, raising=False)
+    monkeypatch.setattr(cl.codeteam_jj, "history", Mock(side_effect=error("history unreadable")) if history == "error"
+                        else Mock(return_value=history), raising=False)
+    monkeypatch.setattr(cl, "git", Mock(return_value=SimpleNamespace(returncode=0, stderr="", stdout="")))
+    monkeypatch.setattr(cl, "jj_config", Mock(return_value=tmp_path / "jj.toml"))
+    monkeypatch.setattr(cl.codeteam_jj, "put_folder_on", Mock())
+    result = cl._move_live_checkout_error(team, "main", {})
+    if history == "error":
+        assert "history unreadable" in result
+    else:
+        assert result == ""
+    if history == "ccwuji":
+        cl.git.assert_called_once_with(team.repo, "checkout", "-q", "--detach", "main", check=False)
+    else:
+        cl.git.assert_not_called()
+    if history == "jj":
+        cl.codeteam_jj.put_folder_on.assert_called_once_with(team.repo, "main", config=tmp_path / "jj.toml")
+    else:
+        cl.codeteam_jj.put_folder_on.assert_not_called()
+
+
+@pytest.mark.parametrize("history", ["ccwuji", "jj", "error"])
+def test_move_live_checkout_dirty_history(tmp_path, monkeypatch, history):
+    team = team_at(tmp_path)
+    (team.repo / ".jj").mkdir()
+    error = type("JjError", (Exception,), {})
+    monkeypatch.setattr(cl.codeteam_jj, "JjError", error, raising=False)
+    monkeypatch.setattr(cl.codeteam_jj, "history", Mock(side_effect=error("history unreadable")) if history == "error"
+                        else Mock(return_value=history), raising=False)
+    monkeypatch.setattr(cl, "uncommitted", Mock(return_value=" M app/a.txt\n"))
+    monkeypatch.setattr(cl, "lfs_pointer_kept", Mock(return_value=None))
+    monkeypatch.setattr(cl, "_owed_restarts", Mock(return_value=(False, None, set())))
+    monkeypatch.setattr(cl, "git", Mock(return_value=SimpleNamespace(returncode=0, stderr="", stdout="")))
+    monkeypatch.setattr(cl, "jj_config", Mock(return_value=tmp_path / "jj.toml"))
+    monkeypatch.setattr(cl.codeteam_jj, "put_folder_on", Mock())
+    cl.move_live_checkout(team, OLD, TIP)
+    team.notify.assert_called_once()
+    recipient, kind, text = team.notify.call_args.args
+    assert (recipient, kind) == ("Skippy", "NOTE")
+    if history == "ccwuji":
+        assert "git checkout --detach main" in text and "jj new" not in text
+    elif history == "jj":
+        assert "jj new main" in text
+    else:
+        assert "history unreadable" in text
+    cl.git.assert_not_called()
+    cl.codeteam_jj.put_folder_on.assert_not_called()
 
 
 def test_move_live_checkout_requests_runner_restarts():
@@ -570,15 +626,5 @@ def test_after_promote_notes_refresh_exception_and_restarts_runners():
         assert request["tip"] == TIP
 
 
-failed = 0
-for test in [v for k, v in list(globals().items()) if k.startswith("test_") and callable(v)]:
-    if len(sys.argv) > 1 and test.__name__ not in sys.argv[1:]:
-        continue
-    try:
-        test()
-        print(f"  PASS {test.__name__}")
-    except (Exception, SystemExit) as exc:
-        failed += 1
-        print(f"  FAIL {test.__name__}: {type(exc).__name__}: {exc}")
-print(f"{failed} failed" if failed else "all passed")
-sys.exit(1 if failed else 0)
+if __name__ == "__main__":
+    sys.exit(pytest.main([__file__, "-q", "-p", "no:cacheprovider"]))

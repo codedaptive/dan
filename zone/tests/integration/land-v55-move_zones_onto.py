@@ -31,7 +31,7 @@ def moves(tmp_path, monkeypatch):
 
 
 @pytest.mark.parametrize("published,status,previous,record,notification,output", [
-    ("app", "later", None, {"app": "published: later"}, None, "zone/app: not moved: its ZIT lock is held; it moves at a later pass\n"),
+    ("app", "later", None, {"app": "published: later"}, None, "zone/app: not moved: busy; it moves at a later pass\n"),
     ("app", "later", "published: later", {"app": "published: later"}, None, ""),
     ("app", "requests", None, {"app": "published: requests"}, None, "zone/app: not moved: a request folder sits on its work; it moves once that folder joins\n"),
     ("app", "requests", "published: requests", {"app": "published: requests"}, None, ""),
@@ -40,7 +40,7 @@ def moves(tmp_path, monkeypatch):
     ("app", "conflicted", None, {"app": "published: conflicted"}, "REQUEST", "zone/app: not moved: conflicts to resolve\n"),
     ("app", "conflicted", "published: conflicted", {"app": "published: conflicted"}, None, ""),
     ("app", "moved", "published: later", {}, None, "zone/app: moved\n"),
-    ("web", "later", None, {"app": "later"}, None, "zone/app: not moved: its ZIT lock is held; it moves at a later pass\n"),
+    ("web", "later", None, {"app": "later"}, None, "zone/app: not moved: busy; it moves at a later pass\n"),
     ("web", "later", "later", {"app": "later"}, None, ""),
     ("web", "requests", None, {"app": "requests"}, None, "zone/app: not moved: a request folder sits on its work; it moves once that folder joins\n"),
     ("web", "requests", "requests", {"app": "requests"}, None, ""),

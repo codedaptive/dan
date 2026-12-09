@@ -23,7 +23,7 @@ from types import ModuleType
 FILES = (
     # folders
     "jj_config", "cmd_jj_config", "ensure_jj_repo", "lane_deps", "zone_folder_paths", "lane_jin_toml", "folder_lock_path",
-    "ensure_zone_folder", "ccwuji_folders", "widen_zone_folder", "loaded_test_files", "raw_test_loads",
+    "ccwuji_folder_retry", "ensure_zone_folder", "ccwuji_folders", "widen_zone_folder", "loaded_test_files", "raw_test_loads",
     "wo_cut_folder", "clone_build_output", "refuse_request_folder", "in_sparse", "cmd_folder_remove", "uncommitted",
     "retire_request", "retired_folder_record", "jj_workspace_of", "gone_workspace", "retire_gone_workspace", "workspace_listed", "remove_kept_tree", "own_work_tree", "remove_request_tree",
     # seat commands
@@ -32,7 +32,7 @@ FILES = (
     "receipts_file_set", "replay_receipts", "owned_glob_matches", "zit_passes", "root_file_paths", "missing_root_files", "zone_zit_steps", "zit_log_lines", "zit_slow_tests", "slow_squash_request",
     "remove_joined", "zone_boundary", "zone_own_files", "zone_origin",
     # G6 and G8 records, the approval's READY, the finding's receipt
-    "ccjin_proven", "integration_proven", "add_evidence", "record_publish_evidence", "ready_to_builder", "finding_receipt",
+    "ccjin_proven", "integration_proven", "add_evidence", "record_publish_evidence", "wuji_published", "ready_to_builder", "finding_receipt",
     # ccjin levels, G7 receipts, the held receipts and the set's G4 record
     "ccjin_run_args", "own_checks_scope", "nested_zone_folders", "zone_test_files", "zone_integration_tests", "tree_files", "own_check_ids", "ccjin_has_checks", "ccjin_g7_steps", "g7_test_failures", "failing_entries", "rerun_g7_steps", "base_run", "off_path_failure", "commit_receipts", "commit_g7_receipts", "held_receipts_file", "held_receipts", "hold_receipts", "drop_taken_receipts", "record_set_g4",
     # landing sets (§17)

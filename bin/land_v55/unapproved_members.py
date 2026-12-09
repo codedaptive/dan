@@ -6,13 +6,29 @@ host: object  # bin/codeteam-land's namespace, set by land_v55.bind before this 
 
 def unapproved_members(team: Team, rec: dict) -> list[dict]:
     """The members of rec (landing_members), in order, that were withdrawn (withdrawn/<change_id>.json, as
-    save_withdrawal writes it) or have a sent-back round at their commit (sent_back_records) that no approval at that
-    commit answers (_approved_after)."""
+    save_withdrawal writes it), have a sent-back round at their commit (sent_back_records) that no approval at that
+    commit answers (_approved_after), or were reworked and approved again at another commit (_reworked), on either
+    history (SPEC v5.5 §8 step 4). It reads files only: its callers hold the approvals lock, and nothing else runs
+    under it."""
     rounds = host.sent_back_records(team)
     return [member for member in host.landing_members(rec)
             if (team.dir / "withdrawn" / f"{member['change_id']}.json").exists()
             or any(r["change_id"] == member["change_id"] and r.get("commit_id") == member["commit"]
-                   and not _approved_after(team, member, r) for r in rounds)]
+                   and not _approved_after(team, member, r) for r in rounds)
+            or _reworked(team, member)]
+
+
+def _reworked(team: Team, member: dict) -> bool:
+    """Whether the zone's standing approval (approval_record) names a commit other than the member's and no approval
+    of the zone at the member's commit exists, published or not (approval_files; a record with no "zone" counts as the
+    member's zone): the squash was approved again at another commit after G6 landed it, and save_approval removed the
+    landed commit's record. No standing approval lists nothing here."""
+    standing = host.approval_record(team, member["zone"])
+    if standing is None or standing.get("commit_id") == member["commit"]:
+        return False
+    return not any(approval.get("commit_id") == member["commit"]
+                   and approval.get("zone", member["zone"]) == member["zone"]
+                   for _, approval in host.approval_files(team))
 
 
 def _approved_after(team: Team, member: dict, round_: dict) -> bool:

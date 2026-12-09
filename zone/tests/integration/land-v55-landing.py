@@ -364,7 +364,7 @@ def test_moved_squash_outcomes(landing, monkeypatch, capsys, state):
 
 
 @pytest.mark.parametrize("status,conflicts,output", [
-    ("later", {}, "zone/web: not moved: its ZIT lock is held; it moves at a later pass"),
+    ("later", {}, "zone/web: not moved: busy; it moves at a later pass"),
     ("requests", {}, "zone/web: not moved: a request folder sits on its work; it moves once that folder joins"),
     ("conflicted", {"c1": ("web/a.py",)}, "zone/web: not moved: conflicts to resolve"),
 ], ids=["later", "requests", "conflicted"])

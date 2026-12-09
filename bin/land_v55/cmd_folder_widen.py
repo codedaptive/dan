@@ -9,15 +9,18 @@ def cmd_folder_widen(team, a):
     its paths, the repo-local files its tests load (loaded_test_files), the files on the folder's disk that a glob of
     its own paths or owned test paths matches and git does not ignore (working_copy_matches), the generated files its
     changed inputs give ([land] generated) and the files its zone's ccjin unit and zone checks cover
-    (covered_check_files), printing the paths added, or, when it adds none, how many paths it checked.
+    (covered_check_files); under history "ccwuji", a zone_folder_paths path its HEAD commit lacks is left out;
+    printing the paths added, or, when it adds none, how many paths it checked.
     zone-tool runs it before each check and test submit in a jj folder, except under the landing gate or inside a build
     job (share/codeteam_jj_widen_request.py), so a request folder cut earlier gains them before
     ZONE_CHECK_CMD or its tests run. That runs it for zone and other jj folders too, so it returns quietly for a team
     that is not v5.5 or a work order with no file; it exits 2 when the record has no request folder or --tree is not
-    it. No lock: the request folder is its lead's own, and widen_folder only adds.
+    it. No land lock: the request folder is its lead's own, and widen_folder only adds; a busy ccwuji folders lock is
+    waited for (widen_request_folder).
     With --check it writes nothing to the request folder or its record (no widen, no record save): it lists the paths
-    of request_folder_target that the folder's sparse set lacks, stripped and ordered as widen_folder compares them,
-    and exits 0 when none is missing, 1 when some are, 2 on the argument refusals above and 3 when it could not check
+    of request_folder_target that the folder's sparse set lacks, stripped and ordered as widen_folder compares them
+    (a sparse set holding "." is a whole-tree folder and lacks nothing), and exits 0 when none is missing, 1 when
+    some are, 2 on the argument refusals above and 3 when it could not check
     (a jj failure, a ValueError or an OSError, writing the jj config included)."""
     if not team.v55 or not team.wo_file(a.wo).exists():
         return
@@ -52,7 +55,8 @@ def _check(team, rec, wo):
         host.die(f"folder-widen {wo}: {e}", 3)
     # The same stripping and order as widen_folder's missing-path comparison; no version gate and no `ccwuji folder
     # refresh`, which widen_folder may run first.
-    missing = [p for p in (path.strip().rstrip("/") for path in target) if p not in have]
+    # A sparse set holding "." is a whole-tree folder (ccwuji): it already has every path.
+    missing = [] if "." in have else [p for p in (path.strip().rstrip("/") for path in target) if p not in have]
     if missing:
         print(f"{wo}: paths missing: {', '.join(missing)}")
         raise SystemExit(1)

@@ -5,7 +5,9 @@ host: object  # bin/codeteam-land's namespace, set by land_v55.bind before this 
 
 def cmd_zit(team, a):
     """Run the zone's integration tests in its folder on the zone's newest commit, holding the zone's ZIT lock so no
-    join moves the zone meanwhile (SPEC v5.5 §6; §5 step 1, G3). The folder is first widened to the zone's paths, its
+    join moves the zone meanwhile (SPEC v5.5 §6; §5 step 1, G3). The ZIT lock is taken for each try of the folder
+    refresh (_folder_lock), released while it waits for ccwuji's folders lock (SPEC v5.5 §4 step 1), and kept from
+    the successful try through the run and _narrow. The folder is first widened to the zone's paths, its
     deps', root_files and the conftest.py files above them, so a folder made earlier builds. For the run only it is also
     widened with the zone tip's files that one of its owns globs matches and the files its own commits added or changed
     since its origin that no other zone owns (_tip_owned), so a file a request joined outside the zone's owns entries
@@ -30,12 +32,11 @@ def cmd_zit(team, a):
     key = f"zone/{a.zone}"
     zone_set = host.zone_set(team, a.zone)
     covers = host.zit_cover_paths(team, a.zone, folder, [a.zone, *(zone_set["partners"] if zone_set else [])])
-    with host.jj_failures(f"zit {a.zone}"), host.codeteam_jj.zit_lock(team.repo, key):
-        host.codeteam_jj.widen_folder(folder, host.zone_folder_paths(team, a.zone), config=cfg)
+    # jj_failures outside the lock's retry, so a busy refusal reaches ccwuji_folder_retry first.
+    with host.jj_failures(f"zit {a.zone}"), _folder_lock(team, folder, a.zone, zone_set, cfg):
         if zone_set:
             passed, g4 = _zit_on_merge(team, folder, a.zone, zone_set, cfg, ccjin, covers)
         else:
-            host.codeteam_jj.put_folder_on(folder, key, config=cfg)
             # Nothing of the tip or covers to add (history "ccwuji", orc, or no such file): no widen.
             tip = list(dict.fromkeys([*_tip_owned(team, folder, a.zone, cfg), *covers]))
             added = host.codeteam_jj.widen_folder(folder, tip, config=cfg) if tip else ()
@@ -50,6 +51,26 @@ def cmd_zit(team, a):
             host.sys.exit(host.GATE)
         host.remove_joined(team, a.zone, cfg)
     print(f"zit {a.zone}: PASS")
+
+
+def _folder_lock(team: Team, folder: Path, zone: str, zone_set: dict | None, cfg: Path) -> ExitStack:
+    """An open context holding the zone's ZIT lock, entered once the zone folder is refreshed: widened to the zone's
+    paths (zone_folder_paths) and, for a zone in no landing set, put on zone/<zone>. While ccwuji refuses the widen or
+    the put because its folders lock is held, it waits with no deadline (ccwuji_folder_retry, SPEC v5.5 §4 step 1).
+    The ZIT lock is taken for each try only and released before the wait, so joins of the zone do not wait behind
+    another op's hold on ccwuji's folders lock; the successful try's lock stays held for the caller's run. Any other
+    exception releases the lock and propagates. Under history jj the busy refusal never occurs, so there is one try."""
+    key = f"zone/{zone}"
+
+    def attempt() -> ExitStack:
+        with host.ExitStack() as stack:
+            stack.enter_context(host.codeteam_jj.zit_lock(team.repo, key))
+            host.codeteam_jj.widen_folder(folder, host.zone_folder_paths(team, zone), config=cfg)
+            if not zone_set:
+                host.codeteam_jj.put_folder_on(folder, key, config=cfg)
+            return stack.pop_all()
+
+    return host.ccwuji_folder_retry(attempt, f"zit {zone}")
 
 
 def _run(team: Team, folder: Path, zone: str, cfg: Path, commit: str | None) -> tuple[bool, dict | None]:

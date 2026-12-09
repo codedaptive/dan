@@ -9,6 +9,7 @@ import pytest
 setup = importlib.import_module("land-v55-setup")
 
 cl = setup.load_entry("cl_keep_sync")
+REAL_INSTALL = cl.cmd_install_hook
 
 OLD = "1111111111111111111111111111111111111111"
 NEW = "2222222222222222222222222222222222222222"
@@ -129,6 +130,21 @@ def test_fast_forward_installs_hook_then_updates_with_expected_old(unit, capsys)
     update = ("git", "update-ref", "-m", "codeteam-land keep-sync: fast-forward to origin/release",
               "refs/heads/release", NEW, OLD)
     assert events.index(("lock",)) < events.index(fetch) < events.index(("install",)) < events.index(update) < events.index(("unlock",))
+
+
+def test_ccwuji_fast_forward_does_not_set_guard(unit, monkeypatch, tmp_path, capsys):
+    monkeypatch.setattr(cl.codeteam_jj, "history", Mock(return_value="ccwuji"))
+    monkeypatch.setattr(cl, "cmd_install_hook", REAL_INSTALL)
+    monkeypatch.setattr(cl, "out", Mock(return_value=str(tmp_path)))
+    monkeypatch.setattr(cl, "install_union_logs", Mock())
+    cl.cmd_keep_sync(unit.team, unit.args)
+    assert capsys.readouterr().out.splitlines()[-1] == "release 111111111111 -> 222222222222"
+    assert ("git", "update-ref", "-m", "codeteam-land keep-sync: fast-forward to origin/release",
+            "refs/heads/release", NEW, OLD) in unit.state.events
+    config = [event for event in unit.state.events if event[:3] == ("git", "config", "--local")]
+    assert config == [("git", "config", "--local", "--unset-all", "hook.codeteam-land.event"),
+                      ("git", "config", "--local", "--unset-all", "hook.codeteam-land.command"),
+                      ("git", "config", "--local", "--get-regexp", r"^hook\.codeteam-land\.")]
 
 
 if __name__ == "__main__":

@@ -4,13 +4,14 @@ host: object  # bin/codeteam-land's namespace, set by land_v55.bind before this 
 
 
 def publish_batch(team: Team, rec: dict, folder: Path, cfg: Path, step: str = "land-verdict",
-                  g7_passed: bool = False, comments_only: bool = False, no_new_failure: bool = False) -> None:
+                  g7_passed: bool = False, comments_only: bool = False, no_new_failure: bool = False,
+                  published: str | None = None) -> None:
     """G8 for a batch record (SPEC v5.5 §8 step 4; its callers hold the landing lock). First, on a team that runs
     ccjin, G8 asks once for the batch (integration_proven), outside the approvals lock, and its "g8" goes to each
     member's record; integration's tip then gets its evidence once (record_publish_evidence: refused, exit 3, base
     unmoved). Then, in one holding of approvals_lock (so a send-back or
     withdraw lands either before the read or after base has moved), the review is read again and, when no member left it, base moves once, to integration, only if it
-    is still where this tool recorded it; nothing else runs under the lock. When a member was sent back or withdrawn
+    is still where this tool recorded it; nothing else runs under the lock. When a member was sent back, withdrawn or reworked
     after it landed (unapproved_members), base does not move; once the lock is released that member and its set
     partners leave (_without) and the rest land again from G6 (reland_rest: under history "ccwuji" they wait for a
     second G7, under jj they publish at once), or, with no rest or none of it landing again, the publish refuses
@@ -31,20 +32,27 @@ def publish_batch(team: Team, rec: dict, folder: Path, cfg: Path, step: str = "l
     (its inline zone moves failed after the publish, exit 1) does not stop the rest, so every member gets its row;
     the first such exit code is then raised.
     Each member's call names its own change ID, and its record carries review_commit, its own squash commit, so the
-    review request reads that member's diff, not the batch's."""
+    review request reads that member's diff, not the batch's.
+    `published`, the commit Wuji already moved base to (wuji_published), finishes a batch whose bookkeeping never ran:
+    no evidence is recorded, nothing runs under approvals_lock and nothing is published again; base is taken as moved
+    to it from the batch's base, and the rest runs as above, each member's publish_landing given the same commit so it
+    publishes nothing either."""
     base = team.m.get("base", "main")
     base_ref = f"refs/heads/{base}"
     expected = (host.recorded_positions(team.dir / host.POSITIONS_FILE) or {}).get(base_ref)
     host.integration_proven(team, rec, folder)
-    host.record_publish_evidence(team, rec, cfg, g7_passed, comments_only, no_new_failure)
-    refused = None
-    with host.approvals_lock(team):
-        left = host.unapproved_members(team, rec)
-        if not left:
-            try:
-                target = host.codeteam_jj.publish(folder, base, team.integration, expected, config=cfg)
-            except host.codeteam_jj.PublishRefused as e:
-                refused = e
+    left, refused, target = [], None, published
+    if published is None:
+        host.record_publish_evidence(team, rec, cfg, g7_passed, comments_only, no_new_failure)
+        with host.approvals_lock(team):
+            left = host.unapproved_members(team, rec)
+            if not left:
+                try:
+                    target = host.codeteam_jj.publish(folder, base, team.integration, expected, config=cfg)
+                except host.codeteam_jj.PublishRefused as e:
+                    refused = e
+    else:
+        expected = rec["base"]
     if left:
         _without(team, rec, left, folder, cfg, expected, step)
         return
@@ -66,7 +74,11 @@ def publish_batch(team: Team, rec: dict, folder: Path, cfg: Path, step: str = "l
                   **({"g8": rec["g8"]} if "g8" in rec else {})}
         host.save_record(team.dir / host.LANDING_FILE, record)
         try:
-            host.publish_landing(team, member["change_id"], record, folder, cfg, step, recheck=False)
+            if published is None:
+                host.publish_landing(team, member["change_id"], record, folder, cfg, step, recheck=False)
+            else:
+                host.publish_landing(team, member["change_id"], record, folder, cfg, step, recheck=False,
+                                     published=target)
         except SystemExit as e:
             exit_code = e.code if exit_code is None else exit_code
     if exit_code is not None:
@@ -87,19 +99,20 @@ def _without(team: Team, rec: dict, left: list[dict], folder: Path, cfg: Path, e
     position = host.reset_batch(team, rec, folder, cfg, origin=expected or None, step=step)
     for member in leaving:
         if member["change_id"] in sent:
-            told = (f"{member['change_id']} was not published: it was sent back or withdrawn after it landed. Sent "
-                    "back, it lands again once Kong approves it again; withdrawn, it is retired and the zone's next "
-                    "squash is a new change")
+            told = (f"{member['change_id']} was not published: it was sent back, withdrawn, or reworked and "
+                    "approved again at another commit after it landed. Sent back, it lands again once Kong approves "
+                    "it again; withdrawn, it is retired and the zone's next squash is a new change; reworked, its new "
+                    "commit lands at the next batch")
         else:
-            told = (f"{member['change_id']} comes back with its set {member['v55_set']}: a member was sent back or "
-                    "withdrawn after it landed; the set lands again whole once that member is approved again or the "
+            told = (f"{member['change_id']} comes back with its set {member['v55_set']}: a member was sent back, "
+                    "withdrawn or reworked after it landed; the set lands again whole once that member is approved again or the "
                     "set is ended")
         team.notify(host.zone_coordinator(team, member["zone"]), "NOTE", told)
         print(f"not published {member['change_id']}: integration back on {position}; back to zone/{member['zone']}")
     rest = [member for member in members if member not in leaving]
     if not rest:
-        host.die(f"publish refused: {', '.join(sorted(sent))} sent back or withdrawn after landing; integration reset "
+        host.die(f"publish refused: {', '.join(sorted(sent))} sent back, withdrawn or reworked after landing; integration reset "
                  f"to {position}; nothing left in the batch to publish", host.GATE)
     if not host.reland_rest(team, rest, cfg, step=step):
-        host.die(f"publish refused: {', '.join(sorted(sent))} sent back or withdrawn after landing; integration reset "
+        host.die(f"publish refused: {', '.join(sorted(sent))} sent back, withdrawn or reworked after landing; integration reset "
                  f"to {position}; none of the rest landed again, so nothing was left to publish", host.GATE)

@@ -39,10 +39,18 @@ def configure(box, scenario, ccjin=True, version=None):
     program.write_text(f'''#!/usr/bin/env python3
 import json, pathlib, subprocess, sys
 cwd = pathlib.Path.cwd()
-merge = subprocess.run(["/opt/homebrew/bin/jj", "log", "--no-graph", "-r", "@", "-T", "commit_id"],
-                       capture_output=True, text=True, check=True).stdout
-parents = subprocess.run(["/opt/homebrew/bin/jj", "log", "--no-graph", "-r", "parents(@)", "-T", 'commit_id ++ "\\\\n"'],
-                         capture_output=True, text=True, check=True).stdout.splitlines()
+# Read the commit with jj from a jj folder inside this sandbox; a git repo with no jj folder inside the sandbox (the
+# root test's box.repo) is read with git, so a .jj above the sandbox never answers for it.
+jj_root = subprocess.run(["/opt/homebrew/bin/jj", "root"], capture_output=True, text=True)
+if jj_root.returncode == 0 and pathlib.Path(jj_root.stdout.strip()).resolve().is_relative_to(
+        pathlib.Path({str(box.root)!r}).resolve()):
+    merge = subprocess.run(["/opt/homebrew/bin/jj", "log", "--no-graph", "-r", "@", "-T", "commit_id"],
+                           capture_output=True, text=True, check=True).stdout
+    parents = subprocess.run(["/opt/homebrew/bin/jj", "log", "--no-graph", "-r", "parents(@)", "-T", 'commit_id ++ "\\\\n"'],
+                             capture_output=True, text=True, check=True).stdout.splitlines()
+else:
+    merge = subprocess.run(["git", "rev-parse", "HEAD"], capture_output=True, text=True, check=True).stdout.strip()
+    parents = subprocess.run(["git", "rev-parse", "HEAD^@"], capture_output=True, text=True, check=True).stdout.splitlines()
 with pathlib.Path({str(log)!r}).open("a") as out:
     out.write(json.dumps({{"argv": sys.argv[1:], "cwd": str(cwd), "merge": merge, "parents": parents,
                           "lib": (cwd / "lib/l.txt").read_text()}}) + "\\n")
@@ -135,7 +143,7 @@ import json, os, pathlib, subprocess, sys
 args = sys.argv[1:]
 root = pathlib.Path.cwd()
 case = {case!r}
-checks = [{{"id": level + "-fresh", "level": level, "verdict": "unproven"}}
+checks = [{{"id": level + "-fresh", "level": level, "verdict": "proven" if (pathlib.Path({str(box.root)!r}) / ("ran-" + level)).exists() else "unproven"}}
           for level in ("zone", "harness", "integration", "validation")
           if level not in ("integration", "validation") or case not in ("no-checks", "problem")]
 started = []
@@ -157,7 +165,10 @@ folder.mkdir(parents=True, exist_ok=True)
 (folder / "keep.json").write_text("after\\n")
 (folder / "old.json").unlink(missing_ok=True)
 level = args[2] if args[1] == "--level" else ""
-sys.exit(2 if case in ("problem", level + "-exit-2") else 4 if case == level + "-exit-4" else 0)
+code = 2 if case in ("problem", level + "-exit-2") else 4 if case == level + "-exit-4" else 0
+if code == 0 and case != "ran-nothing":
+    (pathlib.Path({str(box.root)!r}) / ("ran-" + level)).touch()
+sys.exit(code)
 ''')
     program.chmod(0o755)
     return fake, log

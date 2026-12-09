@@ -15,9 +15,15 @@ def cmd_land_verdict(team, a):
     publishes that commit when there is one; under history "ccwuji" a fail on such a record whose "g7_failures" names
     a failure does too, so the receipts ride in a publish the base run allows, and a fail that sends a squash back
     backs them out with the batch.
+    A pass under history "ccwuji" on a landing Wuji already published (wuji_published: base equals integration)
+    finishes it instead: publish_batch or publish_landing with published=, which record no evidence and publish nothing
+    again; the slow-tests flag and the G7 receipts commit, already done by the pass that published, do not run
+    again. It refuses (exit 3, the record left waiting) when G7's receipts commit, or origin's base when read, is not
+    integration's.
     Exit 0 done, 2 a fail without failures, or a fail under history "ccwuji" on a record whose "g7_failures" is
     missing or empty, refused before anything moves (SPEC v5.5 §11 "A fail that names no failure"), 3 publish
-    refused (base moved, or a member sent back or withdrawn after it landed), 5 refused: among them a pass on a record marked "g7_check_again" unless g7-run ran its steps and none
+    refused (base moved, or a member sent back, withdrawn or reworked after it landed) or the finish of a published
+    landing refused (above), 5 refused: among them a pass on a record marked "g7_check_again" unless g7-run ran its steps and none
     failed ("g7_failed" == []); it publishes nothing and leaves the record waiting (_check_rerun).
 
     The change is optional: given, it must be a change that waits, or resolve to the commit one landed; omitted, the
@@ -26,7 +32,7 @@ def cmd_land_verdict(team, a):
     base run decides, off_path_failure, and with one failing the rest wait for a full G7; under jj only when a member went back and g7-run recorded a failed
     compile step do the members left wait for a rerun of the failed compile steps before G8, once: a record already
     re-checked publishes the rest at once; else they publish at once), pass is publish_batch; a pass first
-    reads the review again (unapproved_members): a single landing sent back or withdrawn after it landed is refused
+    reads the review again (unapproved_members): a single landing sent back, withdrawn or reworked after it landed is refused
     with base unmoved, and a batch member so found leaves with its set partners while the rest land again and publish
     (under history "ccwuji" they wait for a full G7: reland_rest).
     The verdict holds the landing lock; a publish's zone moves run after it is released, before the command returns
@@ -52,6 +58,14 @@ def cmd_land_verdict(team, a):
                 host.die(f"{what} fail: G7's record names no failure by test; run g7-run, then give the verdict again",
                          host.CONFLICT)
             folder = host.integration_folder(team, cfg)
+            published = host.wuji_published(team, rec, what) if a.verdict == "pass" else None
+            if published:
+                if "batch" in rec:
+                    host.publish_batch(team, rec, folder, cfg, published=published)
+                else:
+                    host.publish_landing(team, rec["change_id"] if a.change is None else a.change, rec, folder, cfg,
+                                         published=published)
+                return
             host.g7_slow_tests(team, folder, rec)
             if "g7_no_checks" in rec and (a.verdict == "pass" or host.codeteam_jj.history() == "ccwuji"):
                 host.commit_g7_receipts(team, rec, folder, cfg)

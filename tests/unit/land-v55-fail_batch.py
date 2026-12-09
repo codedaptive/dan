@@ -7,6 +7,7 @@ import importlib
 import pytest
 
 cl = importlib.import_module("land-v55-setup").load_entry("cl_fail_batch", env={"SSH_AUTH_SOCK": "/tmp/test-agent.sock"})
+real_reset_batch = cl.reset_batch
 
 
 @pytest.fixture
@@ -140,6 +141,35 @@ def test_unowned_failure_on_batch_under_ccwuji_goes_to_the_base_run(setup, monke
     cl.off_path_failure.assert_called_once_with(team, rec, Path("/integration"), Path("/cfg"), "land-verdict")
     for fake in (cl.reset_batch, cl.land_batch, cl.drop_approval, cl.publish_batch, team.notify):
         fake.assert_not_called()
+
+
+def test_ccwuji_failed_batch_left_half_written_recovers(setup, monkeypatch, tmp_path):
+    # The record an earlier fail_batch left when its back-out raised: integration already on the base, LANDING_FILE
+    # still there. Run again, the whole batch goes back in one reset onto the base (SPEC v5.5 §11, To the base).
+    team, _, _ = setup
+    team.dir, team.integration = tmp_path, "integration"
+    rec = {"base": "BASE", "batch": [{"change_id": "A", "commit": "cA", "zone": "app", "position": "P1"},
+                                     {"change_id": "B", "commit": "cB", "zone": "lib", "position": "P2"}]}
+    (tmp_path / cl.LANDING_FILE).write_text("{}")
+
+    def back_out(folder, integration, origin, config):
+        if origin != "BASE":
+            raise cl.codeteam_jj.JjError(f"ccwuji back-out left integration at BASE, not at {origin}")
+        return "BASE"
+    reset = Mock(side_effect=back_out)
+    jj = SimpleNamespace(history=lambda: "ccwuji", reset_integration=reset, JjError=cl.codeteam_jj.JjError)
+    monkeypatch.setattr(cl, "codeteam_jj", jj)
+    monkeypatch.setattr(cl, "reset_batch", real_reset_batch)
+    monkeypatch.setattr(cl, "record_positions", Mock())
+    monkeypatch.setattr(cl, "reland_rest", Mock())
+    cl.failing_members.return_value = ({"B": ["lib/b.py:9 bad"]}, [])
+    cl.fail_batch(team, rec, Path("/integration"), ["lib/b.py:9 bad"], Path("/cfg"))
+    assert [c.args[2] for c in reset.call_args_list] == ["BASE"]
+    cl.record_positions.assert_called_once_with(team, {"refs/heads/integration": "BASE"}, "land-verdict")
+    assert not (tmp_path / cl.LANDING_FILE).exists()
+    cl.drop_approval.assert_called_once_with(team, "lib", "cB")
+    assert team.notify.call_args.args[:2] == ("coord-lib", "REQUEST")
+    assert cl.reland_rest.call_args.args[1] == [rec["batch"][0]]
 
 
 if __name__ == "__main__":

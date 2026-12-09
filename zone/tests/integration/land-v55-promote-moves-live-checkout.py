@@ -4,6 +4,7 @@ import json
 import os
 from pathlib import Path
 import signal
+import subprocess
 import sys
 from unittest.mock import Mock
 
@@ -57,12 +58,19 @@ def test_promote_keeps_dirty_checkout_and_notes_paths(promoted_checkout):
     assert "new-file.txt" in text.split()
 
 
-def test_promote_moves_clean_git_product_checkout(tmp_path, monkeypatch):
+@pytest.mark.parametrize("history", ["git-only", "ccwuji"])
+def test_promote_moves_clean_git_product_checkout(tmp_path, monkeypatch, history):
     cl = setup.land_module(monkeypatch, tmp_path, "cl_promote_git_product")
-    with setup.v55_team(tmp_path, cl, land_extra='orchestrator = "Skippy"\n') as team:
+    land_extra = 'orchestrator = "Skippy"\n' + ('history = "ccwuji"\n' if history == "ccwuji" else "")
+    with setup.v55_team(tmp_path, cl, land_extra=land_extra) as team:
         monkeypatch.setenv("CODETEAM_MANIFEST", str(team.manifest))
         monkeypatch.setattr(cl, "HERE", tmp_path / "other-checkout" / "bin")
         team.notify = Mock()
+        if history == "ccwuji":
+            config = tmp_path / "jj.toml"
+            config.write_text('[user]\nname = "Test"\nemail = "test@example.invalid"\n')
+            monkeypatch.setenv("JJ_CONFIG", str(config))
+            subprocess.run(["jj", "git", "init", "--colocate"], cwd=team.repo, check=True, capture_output=True)
         old = setup.git_out(team.repo, "rev-parse", "HEAD")
         (team.repo / "app/a.txt").write_text("promoted\n")
         setup.git_out(team.repo, "add", ".")

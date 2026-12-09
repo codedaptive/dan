@@ -87,7 +87,7 @@ def test_queue_run_move_line_is_visible_before_exit(tmp_path):
             marker = child.stderr.readline()
             assert marker == b"after-move\n", marker
             assert child.poll() is None
-            assert "zone/web: not moved: its ZIT lock is held; it moves at a later pass" in output.read_text()
+            assert "zone/web: not moved: busy; it moves at a later pass" in output.read_text()
         finally:
             child.terminate()
             child.wait()

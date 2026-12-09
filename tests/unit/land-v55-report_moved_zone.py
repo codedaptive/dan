@@ -31,6 +31,17 @@ def test_report_moved_zone_changed_delegates(monkeypatch, capsys, tmp_path):
     pytest.param("moved", {}, "conflicted", "sq1", "zone/web moved onto main, with conflicts in sq1", None, id="moved-squash"),
     pytest.param("conflicted", {"c1": ("a.py",)}, None, None,
                  "zone/web not moved: conflicts to resolve in c1: a.py; it moves onto main at the next pass once none is left", None, id="refused"),
+    pytest.param("conflicted", {"c1": ("validation/jin/a.json", ".jin/b")}, None, None,
+                 "zone/web not moved: conflicts in receipt files only in c1: validation/jin/a.json, .jin/b; "
+                 "these are receipts, not work: the zone takes main's receipts, and Wuji 0.9.3 settles them itself; "
+                 "it moves onto main at the next pass once none is left", None, id="refused-receipts-root"),
+    pytest.param("conflicted", {"c1": ("pkg/validation/jin/x.json",), "c2": ("pkg/.jin/y",)}, None, None,
+                 "zone/web not moved: conflicts in receipt files only in c1: pkg/validation/jin/x.json; c2: pkg/.jin/y; "
+                 "these are receipts, not work: the zone takes main's receipts, and Wuji 0.9.3 settles them itself; "
+                 "it moves onto main at the next pass once none is left; HINT", "HINT", id="refused-receipts-nested-fold"),
+    pytest.param("conflicted", {"c1": ("validation/jin/a.json", "a.py")}, None, None,
+                 "zone/web not moved: conflicts to resolve in c1: validation/jin/a.json, a.py; "
+                 "it moves onto main at the next pass once none is left", None, id="refused-receipt-and-code"),
     pytest.param("conflicted", {"c1": ("a.py",), "c2": ("b.py",)}, None, None,
                  "zone/web not moved: conflicts to resolve in c1: a.py; c2: b.py; it moves onto main at the next pass once none is left; HINT", "HINT", id="refused-fold"),
     pytest.param("conflicted", {}, None, "sq1",

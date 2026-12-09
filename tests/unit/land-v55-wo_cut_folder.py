@@ -98,5 +98,28 @@ def test_prepare_failure_propagates_and_keeps_record(setup):
     assert "exclude" not in setup.events
 
 
+@pytest.mark.parametrize("operation", ["add", "widen"])
+def test_cut_waits_for_busy_folder(setup, monkeypatch, capsys, operation):
+    error = cl.codeteam_jj.JjError("ccwuji folder busy")
+    error.answer = {"verb": "folder", "ok": False, "outcome": "busy", "exit": 4,
+                    "lines": ["the lock /repo/.git/wuji/locks/folders.lock is held by pid 4242"]}
+    sleep = Mock()
+    monkeypatch.setattr(cl, "time", SimpleNamespace(sleep=sleep))
+    cl.covered_check_files.return_value = ["lib/x.py"]
+    failing = getattr(setup, operation)
+    failing.side_effect = [error, None]
+    try:
+        result = cl.wo_cut_folder(setup.team, "app", "w", None)
+    except cl.codeteam_jj.JjError as exc:
+        result = exc
+    assert result == setup.path
+    assert failing.call_count == 2 and sleep.call_count == 1
+    assert setup.record.exists()
+    setup.record.unlink.assert_not_called()
+    cl.ensure_zone_folder.assert_called_once_with(setup.team, "app", "cfg", wait=True)
+    lines = capsys.readouterr().err.splitlines()
+    assert len(lines) == 1 and "pid 4242" in lines[0]
+
+
 if __name__ == "__main__":
     raise SystemExit(pytest.main([__file__, "-q"]))
