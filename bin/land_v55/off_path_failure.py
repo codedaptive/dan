@@ -1,6 +1,6 @@
 """off_path_failure: a G7 fail where no member owns a failure (SPEC v5.5 §8 step 3, §11 "What a
 publish runs": "A G7 failure traced to no squash", cases 1-3, and "Where these runs happen"); the failures no squash
-lies on are filed to fix forward (off_path_fix_forward) only in case 1 on a path that publishes."""
+lies on (the unowned ones) are filed to fix forward (off_path_fix_forward) only in case 1 on a path that publishes."""
 from __future__ import annotations
 
 host: object  # bin/codeteam-land's namespace, set by land_v55.bind before this file runs
@@ -48,7 +48,7 @@ def _no_new_failure(team: Team, rec: dict, folder: Path, cfg: Path, step: str, b
     """Case 1. Not backed out: publish as it stands. Backed out: the whole batch lands again in the same order; when
     every member landed and the new tip's tree is the one G7 tested, G7's receipts are committed again (_recommit)
     and it publishes; otherwise the landed record waits for a full G7 (wait_for_verdict). The unowned failures are
-    filed to fix forward, against rec, only where it publishes; rec's "g7_placeless" ride on a landed record."""
+    filed to fix forward, against rec, only where it publishes; rec's "g7_placeless" ride on a landed record that waits for G7 again, else are filed."""
     if not backed:
         print(f"{step}: G7's failures fail on the base too; the landing adds none and publishes as it stands")
         host.off_path_fix_forward(team, rec, unowned)
