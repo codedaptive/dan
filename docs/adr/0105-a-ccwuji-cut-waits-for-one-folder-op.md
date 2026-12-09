@@ -17,3 +17,11 @@ says so exactly. No check is dropped.
 ## Who decided
 
 Designer-CodeteamJJ, on Coord-land #27331.
+
+Later, on 12-08 (Coord-land #27601, order zit-folders-lock-wait, Orc #27585): the wait was written for a cut only, so a
+ZIT run refused "nothing ran" whenever another zone's folder operation held Wuji's folders lock (orc 8 times, land
+twice). §4 step 1 now gives a ZIT run the same wait, with no deadline. It takes its zone's ZIT lock for each try only
+and releases it while it waits, so it holds nothing while it waits and no join, squash or move of its zone queues
+behind it; the zone folder's first-use add waits the same way. The jj-era line "a ZIT run waits at most for one widen"
+already let a ZIT run wait for a folder operation; this says how under Wuji. No check is dropped: the run runs instead
+of refusing.
