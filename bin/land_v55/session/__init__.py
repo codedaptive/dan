@@ -9,11 +9,12 @@ bin/codeteam's own globals.
   module-level values shared through bind (settings, texts, caches) are in its _constants.py, which names them in
   __all__; a value private to one file stays in that file.
 - <name>.py here: the [land] v55 and landing session, seat-files (the files each seat reads, by kind),
-  ensure-jj-config (a no-op kept for v2's launch script), role-text, branch-audit, teardown, init (with its tiers,
+  role-text, branch-audit, teardown, init (with its tiers,
   worktree plan and refusal of a landing branch's checkout: init_tiers, init_worktrees, refuse_landing_checkout),
   status, preflight-lookup (with its plan record: plan_record_path, record_plan), G1's plan-check (plan_findings,
-  land_module, its load of codeteam-land for filing findings, cut_base (the commit a request's changes are read from)
-  and plan_check), package-ownership (R-41) and branch-sweep functions (its backup read and its GitHub-copy delete).
+  land_module, its load of codeteam-land for its walls verdict, receipts and filing findings, cut_base (the commit a
+  request's changes are read from), plan_walls (the zone's walls and ccjin's receipts) and plan_check),
+  package-ownership (R-41) and branch-sweep functions (its backup read and its GitHub-copy delete).
 - rt/, watch_agent/, check_team/, type_all/, question/, continue_tool/, own/, check_manifests/: the functions of
   bin/codeteam-rt, bin/watch-agent, bin/codeteam-check-team, bin/codeteam-type-all, bin/codeteam-question,
   bin/codeteam-continue, bin/codeteam-own and bin/codeteam-check-manifests, one per file; each tool loads its own
@@ -103,13 +104,13 @@ FILES = ("output/say_line", "output/warn", "git/_git_env", "git/git", "git/out",
          "api_resume/cmd_wake", "api_resume/cmd_compact_now", "api_resume/cmd_branch_audit",
          "api_resume/kept_branches", "api_resume/land_v55", "api_resume/approval_mode", "api_resume/review_mode",
          "api_resume/history_problem",
-         "session_path_head", "session_env", "seat_files", "ensure_jj_config",
+         "session_path_head", "session_env", "seat_files",
          "land_template", "landing_note", "landing_promotion_v55", "designer_landing",
          "v55_mirror", "branch_refs", "local_leftovers", "patrol_preamble", "remote_backup_warning",
          "detached_on_base", "v55_provision", "preflight_lookup", "codegraph_run", "seed_index_enabled",
          "seed_index", "preflight_lookup_cli", "lane_start", "status_summary", "unowned_packages",
          "refuse_unowned_packages", "sweep_backups", "delete_github_copies", "plan_record_path", "record_plan",
-         "plan_findings", "land_module", "cut_base", "plan_check", "init_tiers", "refuse_landing_checkout",
+         "plan_findings", "land_module", "cut_base", "plan_walls", "plan_check", "init_tiers", "refuse_landing_checkout",
          "init_worktrees", "published_wos", "v55_wo_finished", "v55_req_finished",
          "api_resume/branch_leftovers", "api_resume/sweep_landed_branches",
          "api_resume/git_error_line", "api_resume/branches_swept_by_loop", "api_resume/run_elsewhere",

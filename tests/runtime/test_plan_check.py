@@ -58,7 +58,8 @@ def env(load_session_module, tmp_path):
     host = SimpleNamespace(
         land_v55=Mock(return_value=True), history_problem=Mock(return_value=None), Path=FakePath, json=json, re=re,
         git=git, cut_base=Mock(return_value=PICK), datetime=Clock,
-        plan_record_path=Mock(return_value=PLAN), plan_findings=rows, land_module=Mock(return_value=land),
+        plan_record_path=Mock(return_value=PLAN), plan_findings=rows, plan_walls=Mock(return_value=([], set())),
+        land_module=Mock(return_value=land),
         sys=SimpleNamespace(stdout=out, stderr=err),
     )
     module = load_session_module("plan_check", host)
@@ -111,7 +112,7 @@ def test_git_that_cannot_start_exits_2_without_filing(env):
 def test_missing_plan_stores_complete_refused_finding(env):
     env.host.plan_findings.return_value = [{key: value.replace("/tree", env.tree) for key, value in MISSING.items()}]
     assert env.module.plan_check(env.t, "job") == 1
-    env.host.plan_findings.assert_called_once_with(["x"], None, env.tree, ["jin.toml"])
+    env.host.plan_findings.assert_called_once_with(["x"], None, env.tree, ["jin.toml"], set())
     env.host.land_module.assert_called_once_with()
     env.land.Team.assert_called_once_with(Path("/team/m.toml"), create=False)
     env.land.append_findings.assert_called_once()
@@ -152,7 +153,7 @@ def test_all_planned_reports_count_without_filing(env, manifest, root_files):
     env.files[PLAN] = '{"files": ["x", "y"]}\n'
     env.stdout.update({"diff": "x\0", "ls-files": "y\0x\0"})
     assert env.module.plan_check(env.t, "job") == 0
-    env.host.plan_findings.assert_called_once_with(["x", "y"], {"x", "y"}, env.tree, root_files)
+    env.host.plan_findings.assert_called_once_with(["x", "y"], {"x", "y"}, env.tree, root_files, set())
     assert env.out.getvalue() == "plan-check job: every changed file is in the plan (2 files)\n"
     env.host.land_module.assert_not_called()
 
@@ -163,7 +164,7 @@ def test_plan_unions_valid_lines_skipping_bad_lines(env):
     assert env.module.plan_check(env.t, "job") == 0
     plan = env.host.plan_findings.call_args.args[1]
     assert "w" in plan
-    env.host.plan_findings.assert_called_once_with(["x"], {"w", "x", "y"}, env.tree, ["jin.toml"])
+    env.host.plan_findings.assert_called_once_with(["x"], {"w", "x", "y"}, env.tree, ["jin.toml"], set())
 
 
 def test_duplicate_rows_are_filed_once(env):

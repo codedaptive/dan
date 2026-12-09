@@ -9,24 +9,26 @@ def findings(load_session_module):
 
 
 @pytest.mark.parametrize(
-    ("changed", "planned", "root_files", "expected"),
+    ("changed", "planned", "root_files", "expected", "receipts"),
     [
-        pytest.param(["x"], None, [], [("missing-plan", "/tree")], id="missing-plan-with-changes"),
-        pytest.param([], None, [], [("missing-plan", "/tree")], id="missing-plan-no-changes"),
-        pytest.param(["x", "y"], {"x", "y"}, [], [], id="all-planned"),
-        pytest.param(["y", "planned", "x"], {"planned"}, [], [("unplanned-file", "y"), ("unplanned-file", "x")], id="changed-order"),
-        pytest.param(["./x", "x", "y", "x"], set(), [], [("unplanned-file", "x"), ("unplanned-file", "y")], id="duplicates"),
-        pytest.param(["./x", "a//b.py"], {"x", "./a/b.py"}, [], [], id="relative-paths"),
-        pytest.param(["/tree/x", "y"], {"x", "/tree/./y"}, [], [], id="absolute-paths"),
-        pytest.param(["dir/x"], {"dir"}, [], [("unplanned-file", "dir/x")], id="directory-not-child"),
+        pytest.param(["x"], None, [], [("missing-plan", "/tree")], set(), id="missing-plan-with-changes"),
+        pytest.param([], None, [], [("missing-plan", "/tree")], set(), id="missing-plan-no-changes"),
+        pytest.param(["x", "y"], {"x", "y"}, [], [], set(), id="all-planned"),
+        pytest.param(["y", "planned", "x"], {"planned"}, [], [("unplanned-file", "y"), ("unplanned-file", "x")], set(), id="changed-order"),
+        pytest.param(["./x", "x", "y", "x"], set(), [], [("unplanned-file", "x"), ("unplanned-file", "y")], set(), id="duplicates"),
+        pytest.param(["./x", "a//b.py"], {"x", "./a/b.py"}, [], [], set(), id="relative-paths"),
+        pytest.param(["/tree/x", "y"], {"x", "/tree/./y"}, [], [], set(), id="absolute-paths"),
+        pytest.param(["dir/x"], {"dir"}, [], [("unplanned-file", "dir/x")], set(), id="directory-not-child"),
         pytest.param(["validation/jin/check-unit.json", "y"], set(), ["Cargo.toml", "jin.toml", "validation"],
-                     [("unplanned-file", "y")], id="jin-team"),
+                     [("unplanned-file", "y")], {"/tree/validation/jin/./check-unit.json"}, id="jin-team"),
+        pytest.param(["validation/jin/check-unit.json", "y"], set(), ["jin.toml"],
+                     [("unplanned-file", "validation/jin/check-unit.json"), ("unplanned-file", "y")], set(), id="jin-unproven"),
         pytest.param(["validation/jin/check-unit.json", "y"], set(), ["Cargo.toml", "validation"],
-                     [("unplanned-file", "validation/jin/check-unit.json"), ("unplanned-file", "y")], id="non-jin-team"),
+                     [("unplanned-file", "validation/jin/check-unit.json"), ("unplanned-file", "y")], set(), id="non-jin-team"),
     ],
 )
-def test_plan_findings(findings, changed, planned, root_files, expected):
-    result = findings(changed, planned, "/tree", root_files)
+def test_plan_findings(findings, changed, planned, root_files, expected, receipts):
+    result = findings(changed, planned, "/tree", root_files, receipts)
     assert [(item["kind"], item["where"]) for item in result] == expected
     if changed == ["dir/x"] and planned == {"dir"}:
         assert result == [{"kind": "unplanned-file", "where": "dir/x", "what": "Reason: unplanned-file dir/x changed but is not in the preflight-lookup plan for /tree; fix: rerun `codeteam preflight-lookup <every file the request changes> -p /tree` on the full file set, then plan-check again"}]

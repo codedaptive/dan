@@ -1,4 +1,5 @@
 import json
+import shutil
 
 import pytest
 
@@ -54,7 +55,7 @@ def test_plan_check_history(plan_check_sandbox, history, scenario, committed_pla
         record["base"] = "zone/cli" if scenario == "invalid-base" else base
     result, team = plan_check_sandbox.plan_check(
         ["planned.txt", *committed_planned, *untracked_planned], record,
-        f'history = "{history}"\n' if history is not None else "",
+        (f'history = "{history}"\n' if history is not None else "") + '[[lanes]]\nname = "cli"\npath = "."\n',
     )
     assert result.returncode == expected_exit, (result.stdout, result.stderr)
     if expected_exit == 2:
@@ -76,3 +77,77 @@ def test_plan_check_history(plan_check_sandbox, history, scenario, committed_pla
                        for item in items)
         else:
             assert not findings.exists()
+
+
+@pytest.mark.parametrize("changed, expected_exit, outside", [
+    pytest.param("cli/x.txt", 0, False, id="inside"),
+    pytest.param("other/x.txt", 1, True, id="outside"),
+])
+def test_plan_check_walls(plan_check_sandbox, changed, expected_exit, outside):
+    tree, run = plan_check_sandbox.tree, plan_check_sandbox.run
+    run("git", "init", "-b", "zone/cli")
+    (tree / ".gitignore").write_text(".test-record-preflight-plan.jsonl\n")
+    for folder in ("cli", "other"):
+        (tree / folder).mkdir()
+        (tree / folder / "x.txt").write_text("base\n")
+    run("git", "add", ".")
+    run("git", "commit", "-m", "base")
+    base = run("git", "rev-parse", "HEAD")
+    run("git", "switch", "-c", "request")
+    (tree / changed).write_text("changed\n")
+    result, team = plan_check_sandbox.plan_check(
+        [changed], {"zone": "cli", "base": base},
+        'history = "ccwuji"\n[[lanes]]\nname = "cli"\npath = "cli"\n')
+    assert result.returncode == expected_exit, (result.stdout, result.stderr)
+    if outside:
+        assert any(line.startswith("outside-walls other/x.txt:") for line in result.stdout.splitlines())
+        items = json.loads((team / "land/findings/job.json").read_text())
+        assert [(item["kind"], item["where"], item["by"], item["state"]) for item in items] == [
+            ("outside-walls", "other/x.txt", "plan-check", "refused")]
+    else:
+        assert "every changed file is in the plan" in result.stdout
+        assert not (team / "land/findings/job.json").exists()
+
+
+@pytest.mark.parametrize("handwritten", [False, True], ids=["receipt-only", "handwritten-notes"])
+def test_plan_check_jin_walls(plan_check_sandbox, handwritten):
+    if shutil.which("ccjin") is None:
+        pytest.skip("ccjin not installed")
+    tree, run = plan_check_sandbox.tree, plan_check_sandbox.run
+    run("git", "init", "-b", "zone/cli")
+    (tree / ".gitignore").write_text(".test-record-preflight-plan.jsonl\n")
+    (tree / "cli").mkdir()
+    (tree / "cli/x.txt").write_text("base\n")
+    (tree / "jin.toml").write_text(
+        '[[check]]\nid = "a-check"\nkind = "command"\nlevel = "unit"\n'
+        'covers = ["cli"]\nrun = ["bash", "-c", "test -f cli/x.txt"]\n')
+    run("git", "add", ".")
+    run("git", "commit", "-m", "input")
+    run("ccjin", "init", "--no-learn", "--json")
+    run("git", "add", "jin.toml", ".gitattributes", "validation/jin/.gitkeep")
+    run("git", "commit", "-m", "jin init")
+    base = run("git", "rev-parse", "HEAD")
+    run("git", "switch", "-c", "request")
+    (tree / "cli/x.txt").write_text("changed\n")
+    run("ccjin", "run", "a-check", "--json")
+    receipt_dir = tree / "validation/jin/a-check"
+    receipt = str(next(receipt_dir.glob("*.json")).relative_to(tree))
+    tests = str(next(receipt_dir.glob("tests-*.txt")).relative_to(tree))
+    notes = "validation/jin/a-check/notes.txt"
+    if handwritten:
+        (tree / notes).write_text("not a receipt\n")
+    result, team = plan_check_sandbox.plan_check(
+        ["cli/x.txt"], {"zone": "cli", "base": base},
+        'history = "ccwuji"\nroot_files = ["jin.toml"]\n[[lanes]]\nname = "cli"\npath = "cli"\n')
+    assert result.returncode == (1 if handwritten else 0), (result.stdout, result.stderr)
+    findings = team / "land/findings/job.json"
+    if handwritten:
+        assert any(line.startswith("outside-walls validation/jin/a-check/notes.txt:")
+                   for line in result.stdout.splitlines())
+        items = json.loads(findings.read_text())
+        assert any(item["kind"] == "outside-walls" and item["where"] == notes
+                   and item["by"] == "plan-check" and item["state"] == "refused" for item in items)
+        assert all(item["where"] not in (receipt, tests) for item in items)
+    else:
+        assert "every changed file is in the plan" in result.stdout
+        assert not findings.exists()

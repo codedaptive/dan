@@ -13,7 +13,8 @@ import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-
+sys.path.insert(0, str(ROOT / "share"))
+from codeteam_runner_jobs import LABEL_PREFIX, OLD_LABEL_PREFIX
 
 def load():
     sys.dont_write_bytecode = True
@@ -25,20 +26,17 @@ def load():
 
 ct = load()
 
-
 def manifest(folder, name="mortar"):
     folder.mkdir(parents=True, exist_ok=True)
     m = folder / f"{name}.toml"
     m.write_text(f'product = "{name}"\nrepo = "{folder / "repo"}"\nbase = "main"\nworktree_root = "{folder / "team"}"\n')
     return m
 
-
-def land_job(agents, name, land, manifest_path):
+def land_job(agents, name, land, manifest_path, prefix):
     agents.mkdir(parents=True, exist_ok=True)
-    with open(agents / f"com.bob.codeteam-land.{name}.plist", "wb") as f:
-        plistlib.dump({"Label": f"com.bob.codeteam-land.{name}",
+    with open(agents / f"{prefix}.codeteam-land.{name}.plist", "wb") as f:
+        plistlib.dump({"Label": f"{prefix}.codeteam-land.{name}",
                        "ProgramArguments": ["/opt/homebrew/bin/python3", str(land), str(manifest_path), "run"]}, f)
-
 
 def setup(d):
     """This checkout's teams/ with a copy of mortar's manifest; another checkout holding the manifest of record."""
@@ -48,45 +46,56 @@ def setup(d):
     return teams, agents, other, copy, record
 
 
-def test_a_copy_of_a_team_another_checkout_runs_stands_aside():
+LAND_JOB_CASES = (
+    ("old_only", None, "other", True),
+    ("new_only", "other", None, True),
+    ("new_wins", "local", "other", False),
+    ("unreadable_new", "unreadable", "other", True),
+)
+
+def test_land_job_prefixes(case):
+    name, new, old, returns_record = case
     with tempfile.TemporaryDirectory() as d:
         teams, agents, other, copy, record = setup(Path(d))
-        land_job(agents, "mortar", other / "bin" / "codeteam-land", record)
-        assert ct.run_elsewhere(ct.Team(str(copy)), agents=agents, teams=teams) == str(record)
-
+        for prefix, job in ((LABEL_PREFIX, new), (OLD_LABEL_PREFIX, old)):
+            if job == "unreadable":
+                agents.mkdir(parents=True, exist_ok=True)
+                (agents / f"{prefix}.codeteam-land.mortar.plist").write_text("not a plist")
+            elif job:
+                land_job(agents, "mortar", (ct.TOOL_DIR if job == "local" else other) / "bin" / "codeteam-land",
+                         record, prefix)
+        expected = str(record) if returns_record else None
+        actual = ct.run_elsewhere(ct.Team(str(copy)), agents=agents, teams=teams)
+        assert actual == expected, f"{name}: expected {expected!r}, got {actual!r}"
 
 def test_a_team_this_checkouts_land_tool_runs_is_this_checkouts():
     with tempfile.TemporaryDirectory() as d:
         teams, agents, other, copy, record = setup(Path(d))
-        land_job(agents, "mortar", ct.TOOL_DIR / "bin" / "codeteam-land", record)
+        land_job(agents, "mortar", ct.TOOL_DIR / "bin" / "codeteam-land", record, OLD_LABEL_PREFIX)
         assert ct.run_elsewhere(ct.Team(str(copy)), agents=agents, teams=teams) is None
-
 
 def test_the_manifest_the_land_job_names_is_its_own_record():
     """codeteam-jj's own checkout running its own teams/mortar.toml: the job names that very manifest."""
     with tempfile.TemporaryDirectory() as d:
         teams, agents, other, copy, record = setup(Path(d))
-        land_job(agents, "mortar", other / "bin" / "codeteam-land", copy)
+        land_job(agents, "mortar", other / "bin" / "codeteam-land", copy, OLD_LABEL_PREFIX)
         assert ct.run_elsewhere(ct.Team(str(copy)), agents=agents, teams=teams) is None
-
 
 def test_a_manifest_outside_this_checkouts_teams_is_never_a_copy():
     """Test teams and other clones' manifests: the cron loop covers teams/*.toml only."""
     with tempfile.TemporaryDirectory() as d:
         teams, agents, other, copy, record = setup(Path(d))
-        land_job(agents, "mortar", other / "bin" / "codeteam-land", record)
+        land_job(agents, "mortar", other / "bin" / "codeteam-land", record, OLD_LABEL_PREFIX)
         elsewhere = manifest(Path(d) / "scratch")
         assert ct.run_elsewhere(ct.Team(str(elsewhere)), agents=agents, teams=teams) is None
-
 
 def test_no_land_job_or_an_unreadable_one_is_this_checkouts():
     with tempfile.TemporaryDirectory() as d:
         teams, agents, other, copy, record = setup(Path(d))
         assert ct.run_elsewhere(ct.Team(str(copy)), agents=agents, teams=teams) is None
         agents.mkdir(parents=True, exist_ok=True)
-        (agents / "com.bob.codeteam-land.mortar.plist").write_text("not a plist")
+        (agents / f"{OLD_LABEL_PREFIX}.codeteam-land.mortar.plist").write_text("not a plist")
         assert ct.run_elsewhere(ct.Team(str(copy)), agents=agents, teams=teams) is None
-
 
 def dispatch(cmd, copy, record):
     """main() for `codeteam <cmd> <copy>`, with run_elsewhere answering the record and every job refusing to run."""
@@ -106,7 +115,6 @@ def dispatch(cmd, copy, record):
             setattr(ct, name, value)
     return calls, out.getvalue()
 
-
 def test_cron_jobs_stand_aside_and_say_so_except_the_minute_wake():
     with tempfile.TemporaryDirectory() as d:
         teams, agents, other, copy, record = setup(Path(d))
@@ -117,17 +125,19 @@ def test_cron_jobs_stand_aside_and_say_so_except_the_minute_wake():
         calls, out = dispatch("wake", copy, record)
         assert calls == [] and out == "", (calls, out)
 
-
 def main():
-    tests = [v for k, v in sorted(globals().items()) if k.startswith("test_") and callable(v)]
+    tests = [(k, v) for k, v in sorted(globals().items())
+             if k.startswith("test_") and callable(v) and v is not test_land_job_prefixes]
+    tests += [(f"test_land_job_prefixes[{case[0]}]", lambda case=case: test_land_job_prefixes(case))
+              for case in LAND_JOB_CASES]
     failed = 0
-    for test in tests:
+    for name, test in tests:
         try:
             test()
-            print(f"  PASS {test.__name__}")
+            print(f"  PASS {name}")
         except Exception as e:                 # noqa: BLE001 - a test's failure of any kind is reported
             failed += 1
-            print(f"  FAIL {test.__name__}: {e!r}")
+            print(f"  FAIL {name}: {e!r}")
     print("all passed" if not failed else f"{failed} failed")
     return 1 if failed else 0
 

@@ -1,7 +1,6 @@
 """The CODETEAM_RIT_SELECTOR hook, shared runtime module loaders, the selector run fixtures, the v5.5 sweep
-test's git team fixture, the branch audit's team helper and git fixture, the zone guard's generated-writes request
-folder, the plan-check sandbox, the manifest-history checker run, the v5.5 zone-folder lane's real team
-(`v55_zone_team`), the v5.5 session-env tests' team, set_manifest, calls and launch, the no-home cwd local-bin fixture, the zone guard's `guard` team with `shell_expansion`, the `pinned_git`
+test's git team fixture, the branch audit's team helper and git fixture, the plan-check sandbox, the manifest-history
+checker run, the v5.5 zone-folder lane's real team (`v55_zone_team`), the v5.5 session-env tests' team, set_manifest, calls and launch, the no-home cwd local-bin fixture, the zone guard's `guard` team with `shell_expansion`, the `pinned_git`
 runner, the preflight CLI's `fake_codegraph` and `preflight_cli_tree`, the role render's `role_team`, the real ccjin
 role render's `jin_team`, and watch-agent's session-ended `session_team`."""
 # Over 150 lines: this is the folder's one setup file (small-files rules 3 and 4).
@@ -242,70 +241,6 @@ def sweep_quiet_team(monkeypatch, tmp_path):
                             ('[land]\nenabled = true\nv55 = true\n' if v55 else ''))
         return SimpleNamespace(repo=repo, root=root, manifest=manifest, old=old)
     return build
-
-
-@pytest.fixture
-def generated_write_folder(tmp_path):
-    home = tmp_path / "home"
-    team = home / "devlop/team-example"
-    request = team / "wo/zone/request-one"
-    request.mkdir(parents=True)
-    # jj needs a user identity, which the tmp HOME lacks, so JJ_CONFIG names a config that holds one.
-    config = tmp_path / "jj.toml"
-    config.write_text('[user]\nname = "Test"\nemail = "test@example.invalid"\n')
-    env = {key: value for key, value in os.environ.items()
-           if not key.startswith(("CODETEAM_", "CT_", "GIT_", "JJ_", "PYTHON"))}
-    env.update({"HOME": str(home), "CODETEAM_SWT": str(team / "workcrews/zone/swt"),
-                "CODETEAM_SESSION": "zone", "CODETEAM_ZONE": "zone", "CODETEAM_OWNS": "zone",
-                "CODETEAM_HOME": str(home / "devlop/codeteam"),
-                "CODETEAM_MANIFEST": str(team / "team.toml"), "JJ_CONFIG": str(config)})
-    (team / "team.toml").write_text(
-        'orchestrator_owns = ["orc/Gen.swift"]\n'
-        '[land]\ngenerated = { "other/Generated.swift" = ["zone/schema.json"], '
-        '"orc/Gen.swift" = ["zone/schema.json"] }\n'
-    )
-    subprocess.run(["jj", "git", "init", str(request)], env=env, check=True, capture_output=True, text=True)
-
-    def run_jj(*args):
-        return subprocess.run(["jj", *args], cwd=request, env=env, check=True,
-                              capture_output=True, text=True).stdout.strip()
-
-    for name in ("zone/schema.json", "other/Generated.swift", "other/unlisted.txt", "orc/Gen.swift"):
-        target = request / name
-        target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_text("base\n")
-    for args in (("describe", "-m", "base"), ("bookmark", "create", "zone/zone"), ("new",)):
-        run_jj(*args)
-    base = run_jj("log", "--no-graph", "-r", "@-", "-T", "commit_id")
-    record = team / "land/wo/request-one.json"
-    record.parent.mkdir(parents=True)
-    data = {"tree": str(request), "workspace": "rwt-request-one", "bookmark": "zone/zone", "base": base}
-    record.write_text(json.dumps(data))
-    return home, request, env, run_jj, record, data
-
-
-@pytest.fixture
-def shared_history(request, monkeypatch):
-    """A fake `codeteam_jj` in sys.modules for a test parametrized indirectly with "old" or "new": its
-    `codeteam_jj_history` reads the manifest's `[land] history` as shared's old reader does ("jj" when absent, "jj" and
-    "ccwuji" accepted) or its new one ("ccwuji" when absent, only "ccwuji" accepted), and raises the fake's `JjError`
-    for a `land` that is not a table or any other value. Returns the fake."""
-    class JjError(Exception):
-        pass
-
-    def read_history(environ):
-        with Path(environ["CODETEAM_MANIFEST"]).open("rb") as manifest:
-            land = tomllib.load(manifest).get("land", {})
-        if not isinstance(land, dict):
-            raise JjError("fake invalid land table")
-        value = land.get("history", "jj" if request.param == "old" else "ccwuji")
-        if value not in (("jj", "ccwuji") if request.param == "old" else ("ccwuji",)):
-            raise JjError(f"fake invalid history: {value}")
-        return value
-
-    fake = SimpleNamespace(JjError=JjError, codeteam_jj_history=read_history)
-    monkeypatch.setitem(sys.modules, "codeteam_jj", fake)
-    return fake
 
 
 @pytest.fixture

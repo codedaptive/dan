@@ -7,13 +7,18 @@ import importlib.util
 import io
 import json
 from pathlib import Path
+import sys
 import tempfile
 from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
 
-SCRIPT = Path(__file__).resolve().parents[2] / "bin" / "codeteam-check-team"
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "share"))
+from codeteam_runner_jobs import LABEL_PREFIX
+
+SCRIPT = ROOT / "bin" / "codeteam-check-team"
 
 
 def load_checker():
@@ -33,25 +38,48 @@ def load_checker():
 
 
 class RunnerChecksTests(unittest.TestCase):
-    def test_land_only_running_checks_both_labels_in_order(self):
-        module, _, _ = load_checker()
-        labels = []
-
-        def running(label):
-            labels.append(label)
-            return "codeteam-land" in label
-
-        self.assertEqual(module.runner_checks("x", running), [
-            (True, "v5: queue-run runs (launchd)", "codeteam-land <m> service install"),
-            (False, "v5: recheck-run runs (launchd)", "codeteam-land <m> service install"),
-            (False, "v5: validate-run runs (launchd)", "codeteam-land <m> service install"),
-        ])
-        self.assertEqual(labels, ["com.bob.codeteam-land.x", "com.bob.codeteam-recheck.x", "com.bob.codeteam-validate.x"])
-
     def test_import_does_not_run_team_checks_or_exit(self):
         _, output, exits = load_checker()
         self.assertEqual(output, "")
         self.assertEqual(exits, [])
+
+    def test_ct_is_the_tools_own_checkout(self):
+        module, _, _ = load_checker()
+        self.assertEqual(module.CT, SCRIPT.resolve().parents[1])
+
+    def test_check_runner_labels(self):
+        module, _, _ = load_checker()
+        exists = Path.exists
+        for name, team in [("link", "x-team"), ("plain", "x")]:
+            with self.subTest(name=name), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                (root / "teams").mkdir()
+                manifest = root / "teams" / f"{team}.toml"
+                if name == "link":
+                    (root / "elsewhere").mkdir()
+                    manifest.symlink_to(root / "elsewhere" / "x.toml")
+                manifest.write_text(f'repo = {json.dumps(str(root))}\nworktree_root = {json.dumps(str(root))}\n'
+                                    '[land]\nenabled = true\n')
+                calls = []
+
+                def run(args, **kwargs):
+                    calls.append(args)
+                    out = "git version 2.53.0" if args[-1] == "--version" else ""
+                    return SimpleNamespace(returncode=0, stdout=out if kwargs.get("text") else out.encode(), stderr="")
+
+                def path_exists(path):
+                    if str(path) in ("/opt/homebrew/bin/git", "/usr/local/bin/git", "/usr/bin/git"):
+                        return str(path) == "/usr/bin/git"
+                    return exists(path)
+
+                with (patch.object(module, "CT", root), patch.object(module, "HOME", root),
+                      patch.object(module, "CATALOG", root),
+                      patch("subprocess.run", side_effect=run), patch("pathlib.Path.exists", path_exists),
+                      patch("sys.dont_write_bytecode", True), contextlib.redirect_stdout(io.StringIO())):
+                    module.check(team)
+                self.assertEqual([args[-1].rsplit("/", 1)[-1] for args in calls if args[0] == "launchctl"],
+                                 [f"{LABEL_PREFIX}.codeteam-{runner}.x"
+                                  for runner in ("land", "recheck", "validate")])
 
     def test_check_landing_guard_by_history(self):
         cases = [

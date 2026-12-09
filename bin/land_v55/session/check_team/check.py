@@ -120,7 +120,8 @@ def check(team):
         # SPEC v5.5 §11 step 4 unsets the hook: Wuji's guard is the one guard.
         host.say(not hook, "v5: no codeteam landing guard hook (Wuji's guard is the one guard)", "git config --unset "
             "hook.codeteam-land.event; git config --unset hook.codeteam-land.command (SPEC v5.5 §11 step 4)")
-        for row in host.runner_checks(team, lambda label: host.subprocess.run(
+        # Land names its runners after the manifest's stem with its link followed (teams/jin-team.toml -> jin.toml).
+        for row in host.runner_checks(mpath.resolve().stem, lambda label: host.subprocess.run(
                 ["launchctl", "print", f"gui/{host.os.getuid()}/{label}"],
                 capture_output=True, text=True).returncode == 0):
             host.say(*row)

@@ -20,8 +20,10 @@ COMMIT = r"[0-9a-f]{40}"
 def plan_check(t: Team, wo: str) -> int:
     """`codeteam plan-check`: compare the files request wo's folder changed (committed, uncommitted and untracked since
     cut_base's pick, the newer of its merge-bases with zone/<zone> and with the record's base, by git) with
-    preflight-lookup's plan for it, print one line per finding (receipts under validation/jin/ are not findings when
-    [land] root_files lists jin.toml) and file each new one in land/findings/<wo>.json as refused.
+    preflight-lookup's plan for it and with the zone's walls (plan_walls), print one line per finding and file each
+    new one in land/findings/<wo>.json as refused. A changed file the plan does not name is a finding, except a
+    receipt under validation/jin/ that ccjin proves when [land] root_files lists jin.toml; a changed file land's G1
+    walls verdict refuses as outside the zone's walls is a finding too.
     Exit 1 with findings, 0 without, 2 with nothing checked: off [land] v55, when shared's reader refuses [land]
     history or the manifest names jj there, without a good request record (one with a str tree, a str zone and a
     40-hex base), when the two merge-bases are not in line, or when git fails or cannot start."""
@@ -40,7 +42,9 @@ def plan_check(t: Team, wo: str) -> int:
     changed = _git_diff(tree, record["zone"], record["base"])
     if changed is None:
         return 2
-    rows = host.plan_findings(changed, _plan(tree), tree, (t.m.get("land") or {}).get("root_files") or [])
+    walls, receipts = host.plan_walls(t, record, changed)
+    rows = [*host.plan_findings(changed, _plan(tree), tree, (t.m.get("land") or {}).get("root_files") or [], receipts),
+            *walls]
     if rows:
         land = host.land_module()
         land.append_findings(land.Team(t.manifest, create=False), wo, _builder(wo, record["zone"], rows))
