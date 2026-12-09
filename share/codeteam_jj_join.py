@@ -40,7 +40,8 @@ def join(repo, request_folder, request, zone, *, config, run=None, lock=None, so
     apply and its files, unless only ccjin receipt files conflicted: codeteam_jj.settle_receipts then takes the zone's
     version of each and join answers "moved". zone is the zone's bookmark itself (zone/<name>). After a ccwuji
     answer of ok, not the settled-receipts "moved", the zone folder is reset to its HEAD under the same lock
-    (_sync_zone_folder). "joined" has already moved the zone, so the caller must have G1 passed in the `--with`
+    (_sync_zone_folder); a failed sync leaves that outcome standing, with warning set to the error's text. "joined"
+    has already moved the zone, so the caller must have G1 passed in the `--with`
     request folder (the merge of the zone with its partners) before it calls join (§17 step 3); "moved" moves nothing on the zone. When neither the zone nor a partner moved, ccwuji gives the zone only the request's own
     commits; when one moved, ccwuji replays the request onto a new merge and answers rebased, join returns "moved",
     and the zone takes nothing. join does not judge whether a partner's move touches the member's reach: the caller
@@ -122,10 +123,15 @@ def _ccwuji_join(repo, request_folder, zone, with_, config, run, lock):
             # Only ccjin receipts conflicted and each took the zone's version: the request was replayed onto the
             # zone, so its tests run again, as after a rebase (creator hotfix 2026-12-08, Orc-Wuji #27386, jin #27379).
             return host.JoinResult("moved", {})
-        _sync_zone_folder(repo, zone)
-    # "rebased": the request now sits on zone commits its tests never saw, as jj's "moved" (§5.2); every other
-    # outcome ccwuji answers ok leaves the request in the zone.
-    return host.JoinResult("moved" if answer["outcome"] == "rebased" else "joined", {})
+        # "rebased": the request now sits on zone commits its tests never saw, as jj's "moved" (§5.2); every other
+        # outcome ccwuji answers ok leaves the request in the zone. The join has landed by now, so a failed sync
+        # cannot undo it: the outcome stands and carries the error as its warning.
+        status = "moved" if answer["outcome"] == "rebased" else "joined"
+        try:
+            _sync_zone_folder(repo, zone)
+        except host.JjError as error:
+            return host.JoinResult(status, {}, str(error))
+    return host.JoinResult(status, {})
 
 
 def _sync_zone_folder(repo, zone):
@@ -133,7 +139,8 @@ def _sync_zone_folder(repo, zone):
     ccwuji 0.9.1 moves the branch the zone folder has checked out without updating the folder, so it shows the join as
     staged reverts that a zit would test and a save would commit (creator hotfix 2026-12-08, tessera #27452/#27482). A
     zone folder holds no work of its own (agent verbs are refused there), so a hard reset to HEAD loses nothing;
-    untracked receipts stay. A failed listing or reset raises JjError; a branch no folder has checked out is a no-op."""
+    untracked receipts stay. A failed listing or reset raises JjError, which _ccwuji_join turns into the join's
+    warning; a branch no folder has checked out is a no-op."""
     listing = host.subprocess.run(["git", "-C", str(repo), "worktree", "list", "--porcelain"], capture_output=True,
                                   text=True)
     if listing.returncode:
