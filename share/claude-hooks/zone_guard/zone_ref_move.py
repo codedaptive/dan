@@ -119,8 +119,7 @@ def zone_ref_move(args, folder, aliases, envs):
     `export`ed variable or a config file written earlier, read only as the hook's own environment and the
     repository's config show it, and an alias from the prefix of an outer command (`env -C`, `sudo -D`, `bash -c`,
     `eval`), which check_command does not pass to check_tool, and so not to check_git (its _check_segment passes
-    only the command's own prefix). Nor does the prefix reach jj's bookmark check: `JJ_CONFIG=<file> jj ...` is
-    judged without it (check_tool). Nor are the commands git runs from config (core.pager, core.sshCommand,
+    only the command's own prefix). Nor are the commands git runs from config (core.pager, core.sshCommand,
     diff.external, a difftool's or mergetool's cmd) or from rebase -i's todo list as edited. A forward move is refused like any other: git has no forward-only guard to lean
     on."""
     words, extra = zone_ref_subcommand(args, folder, aliases, envs)

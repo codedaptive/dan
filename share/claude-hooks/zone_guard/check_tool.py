@@ -8,7 +8,6 @@ from zone_guard.check_copy import check_copy
 from zone_guard.check_dir_helper import check_dir_helper
 from zone_guard.check_git import check_git
 from zone_guard.check_git_apply import check_git_apply
-from zone_guard.check_jj import check_jj
 from zone_guard.check_make import check_make
 from zone_guard.check_moot_test import check_moot_test
 from zone_guard.check_patch import check_patch
@@ -35,11 +34,10 @@ def _check_wrapper_option(envs):
 def check_tool(cmd, words, cwd, envs, stdin=None, process=False):
     """Every check but the package managers' on one command `words` (its basename `cmd`), run from `cwd` under its
     own VAR= prefix `envs`: make, build, test runner, writes, patch, git (git apply's diff targets, then the rest of
-    git), jj and ccwuji (check_ccwuji). `stdin` and `process` are what patch and git apply read: the segment's stdin as stdin_file gives it,
+    git) and ccwuji (check_ccwuji). `stdin` and `process` are what patch and git apply read: the segment's stdin as stdin_file gives it,
     and whether a process substitution stands in the segment. In a lane session a wrapper option the guard does not
     know is refused first (_check_wrapper_option), then a command word the shell rewrites (check_command_word), then
-    the git and jj commands another command's arguments may run (inner_git).
-    jj's zone-bookmark check runs for every lane session; its folder checks for zoned and walled lanes only."""
+    the git commands another command's arguments may run (inner_git)."""
     _check_wrapper_option(envs)
     check_command_word(words[0])
     inner_git(cmd, words, cwd, envs)
@@ -70,7 +68,5 @@ def check_tool(cmd, words, cwd, envs, stdin=None, process=False):
     elif cmd == "git":
         check_git_apply(args, cwd, stdin, process)
         check_git(args, cwd, envs)
-    elif cmd == "jj":
-        check_jj(args, cwd, active() or walls())
     elif cmd == "ccwuji":
         check_ccwuji(args, cwd, active() or walls())

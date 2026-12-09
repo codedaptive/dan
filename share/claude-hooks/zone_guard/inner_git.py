@@ -5,7 +5,6 @@ from zone_guard import state
 from zone_guard.argument_commands import ESCAPE, argument_commands
 from zone_guard.awk_program import awk_program
 from zone_guard.check_git import check_git
-from zone_guard.check_jj import check_jj
 from zone_guard.judged_part import judged_part
 from zone_guard.lane_session import lane_session
 from zone_guard.placeholder_program import placeholder_program
@@ -37,9 +36,8 @@ _AWKS = frozenset(("awk", "gawk", "mawk", "nawk"))
 def _judge(program, rest, cwd, envs):
     """Judges the program word `program` of a command an unlisted runner may run with the words `rest` after it, each
     `{...}` in them made INPUT and INPUT appended: a word the shell rewrites (shell_rewrites: `$G`, a glob, `=git`, a
-    substitution), which may be either, as git (check_git, with `envs`) and as jj (check_jj's zone-bookmark and
-    --config alias checks); else git's words by check_git and jj's by check_jj, by its basename. With no words after
-    it, it runs no subcommand (`which git`) and passes; so does a rewritten word followed by options only, which name
+    substitution), which may be git, as git (check_git, with `envs`); else git's words by check_git, by its basename;
+    any other program's words are not judged here. With no words after it, it runs no subcommand (`which git`) and passes; so does a rewritten word followed by options only, which name
     no subcommand (`pytest $(git ls-files tests) -q`), and any other program (`stat $A $B`)."""
     if not rest:
         return
@@ -49,16 +47,13 @@ def _judge(program, rest, cwd, envs):
         if all(w.startswith("-") for w in rest):
             return
         check_git(filled, cwd, envs)
-        check_jj(filled, cwd, False)
     elif name == "git":
         check_git(filled, cwd, envs)
-    elif name == "jj":
-        check_jj(filled, cwd, False)
 
 
 def _line_runs(commands, cwd, envs):
     """Judges each command of `commands` (argument_commands' tuples) whose program word the shell rewrites by _judge
-    with its own words; True when one runs a program outside _NOT_RUNNERS (git, jj and another unlisted runner among
+    with its own words; True when one runs a program outside _NOT_RUNNERS (git and another unlisted runner among
     them), or a runner strip_prefix reads (env -S, sudo -s)."""
     runs = False
     for _, own, rest in commands:
@@ -87,8 +82,8 @@ def _refeed(line, raw, cwd):
 
 
 def inner_git(cmd, words, cwd, envs):
-    """In a lane session, judges the git and jj commands that the command `words` (its basename `cmd`, neither git
-    nor jj, nor one of _NOT_RUNNERS) may run with its arguments (runner_arguments: rg's --pre value only), for a
+    """In a lane session, judges the git commands that the command `words` (its basename `cmd`, neither git nor one
+    of _NOT_RUNNERS) may run with its arguments (runner_arguments: rg's --pre value only), for a
     runner nobody listed (`parallel git branch -D ::: zone/x`). An awk (_AWKS) is judged by awk_program, which reads
     its program as awk, and none of its arguments is judged as below. Each argument is split the way the shell
     splits it, its quotes removed for that reading (argument_commands: quotes and backslashes removed, a
@@ -97,7 +92,7 @@ def inner_git(cmd, words, cwd, envs):
     them. In a longer argument, a line, a command whose program word the shell rewrites (`'$G branch -D zone/x'`,
     `'$(which git) branch -D zone/x'`) is judged by _judge with its segment's words, and so is one inside a
     substitution span of the argument. When a command of the line or of its spans runs a program outside
-    _NOT_RUNNERS (git, jj or another
+    _NOT_RUNNERS (git or another
     unlisted runner: `'true; git branch -D {}'`, `'unknownrunner $G update-ref ...'`), or a runner strip_prefix reads
     (`'env git ...'`, `'sh -c "git ..."'`), check_command judges the quote-stripped argument as a line (_refeed), its
     leading `+` or `!` dropped (argument_commands' ESCAPE), each `{...}` made INPUT and INPUT appended, so
@@ -125,7 +120,7 @@ def inner_git(cmd, words, cwd, envs):
     so that program is judged as INPUT, not as awk."""
     if state.REFEED and words[0] == INPUT:
         placeholder_program(words[1:], INPUT)
-    if cmd in ("git", "jj") or cmd in _NOT_RUNNERS or not lane_session():
+    if cmd == "git" or cmd in _NOT_RUNNERS or not lane_session():
         return
     if cmd in _AWKS:
         awk_program(words, cwd)

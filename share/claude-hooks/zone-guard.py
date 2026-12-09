@@ -12,7 +12,7 @@ shell writes, git rm, mv, restore, checkout, clean, reset --hard/--merge/--keep,
 push/save/pop/apply/branch) inside a code package folder, or on a folder holding one, are
 refused with the lane that should own it (orc_package_refusal.py, orc_git_refusal.py), so a
 bare `git stash` in a tree holding a package is refused; its git merge, its other git
-commands, jj, make, test and build commands are not checked, and the manifest's
+commands, make, test and build commands are not checked, and the manifest's
 orchestrator_owns is never read for it. The orchestrator is also refused a package manager
 (pnpm, npm, yarn, npx, bun, corepack and their runners) as every session is (pretool below), its
 walls being a git worktree under ~/devlop or ~/dev_docs (check_package_manager.py). The check refuses
@@ -31,18 +31,14 @@ with a git config variable (GIT_CONFIG*, HOME, XDG_CONFIG_HOME, GIT_DIR, GIT_COM
 or `~` in its own VAR= prefix, with a global option word holding `$` or a backtick (a `-c` value only for an alias., include.,
 includeIf. or remote. key, or a key holding `$` or a backtick), or with a -C, --git-dir,
 --work-tree or `-c core.worktree` value starting with `~`; each prints as its own text, not as "outside zone"),
-the compaction and note hooks and the subagent rule. A zoned or walled lane's jj diff, log,
-status, commit, absorb and resolve are refused in a folder that is not one of the lane's
-own; any jj absorb in one of its v5.5 request folders (wo/<lane>/<name> with a .jj) is
-refused with the seat's command to run instead, `codeteam-land <manifest> absorb <request>`; a jj bookmark command that can move its zone bookmark
-back or sideways, delete or rename it is refused (zone_bookmark_move.py); the rest of jj is not checked. A whole-repo lane with no walls
+the compaction and note hooks and the subagent rule. A whole-repo lane with no walls
 gets the compaction and note hooks, and its writes (edits and shell writes) in its own
 worktrees to the paths the team manifest's orchestrator_owns names are refused (a generated file its request may carry aside, as in pretool below), as are
 git add, rm and mv on them; its git commands that move a zone ref are refused (zone_ref_move.py) and git apply's
 patch targets are judged as writes (check_git_apply.py), no other git check (git restore, commit and the rest are
-not checked); of jj only the bookmark refusals (zone_bookmark_move.py, jj_config_aliases.py), no make, test or build check, no subagent
+not checked), no make, test or build check, no subagent
 rule. A whole-repo lane with no walls on a manifest with no orchestrator_owns gets, in pretool, the package-manager
-and du/df checks and the ccjin receipt refusal alone: no git or jj refusal. One script, one mode per hook
+and du/df checks and the ccjin receipt refusal alone: no git refusal. One script, one mode per hook
 event (argv[1]):
 
   pretool   PreToolUse on Edit|Write|MultiEdit|NotebookEdit|Bash. Refuses an edit,
@@ -68,14 +64,8 @@ event (argv[1]):
             are refused when they move a zone ref (zone_ref_move.py), and git apply's
             patch targets are judged as writes (check_git_apply.py); an unwalled lane without
             orchestrator_owns gets the package-manager and du/df checks and the ccjin receipt refusal alone. Every lane
-            session that reaches these checks is refused a jj bookmark command that can move
-            a zone bookmark back or sideways, delete or rename it (zone_bookmark_move.py), or whose own --config or
-            --config-file defines an alias that runs one (jj_config_aliases.py), and a command word the shell
-            rewrites (check_command_word.py). For zoned and
-            walled lanes, jj diff, log, status, commit, absorb and resolve are
-            refused in a folder that is not one of the lane's own, and any jj absorb
-            in a v5.5 request folder is refused: it runs as `codeteam-land <manifest> absorb <request>`; other jj
-            commands are not checked.
+            session that reaches these checks is refused a command word the shell
+            rewrites (check_command_word.py).
             On a ccwuji team a lane session's `ccwuji` command is refused with --actor on a verb
             that writes (save, absorb, resolve), and when its verb is neither an agent verb
             (status, save, resolve, absorb) nor a read verb (log, stats, help); for zoned and walled lanes an agent verb is also refused in a folder that is

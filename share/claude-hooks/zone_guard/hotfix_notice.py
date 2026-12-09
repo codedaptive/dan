@@ -12,7 +12,7 @@ _SHELL_PUNCTUATION = "'\"`;|&()<>"
 
 def _candidates(d):
     # The harness resets a subagent's cwd between calls to the folder it was started in (for a request lead, the git
-    # worktree the harness gave it, not its jj request folder), so the call's own paths are read too, to tell
+    # worktree the harness gave it, not its request folder), so the call's own paths are read too, to tell
     # that the call works in the request folder.
     found = [d.get("cwd")]
     tool_input = d.get("tool_input") or {}
@@ -41,7 +41,7 @@ def _take(name):
 
 def hotfix_notice(d) -> str | None:
     """Land's hotfix notice for a request lead's call in one of its lane's request folders (spec §22 step 5), shown
-    once. The request is the folder's name under <team>/wo/<lane>/ (request_root), so the folder needs no .jj."""
+    once. The request is named by its folder: the folder's name under <team>/wo/<lane>/ (request_root)."""
     if not d.get("agent_id") or d.get("agent_type") != _LEAD_TYPE or not TEAM_ROOT or not LANE:
         return None
     try:

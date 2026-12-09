@@ -57,7 +57,6 @@ def team(built):
     ("Bash", "nice -z touch crates/cli/src/new.rs", "orc", True, False, 2, "crates/cli/src/new.rs"),
     ("Bash", 'git add ":(top)"', "orc", True, True, 0, None),
     ("Bash", "git add crates/cli/src/main.rs", "orc", True, False, 0, None),
-    ("Bash", "jj status", "orc", True, False, 0, None),
     ("Bash", "make zone-test-one DIR=crates/cli", "orc", True, False, 0, None),
     ("Bash", "cargo build", "orc", True, False, 0, None),
     ("Bash", "swift build", "orc", True, False, 0, None),

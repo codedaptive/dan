@@ -8,7 +8,7 @@ Magic is read in its long form (`:(top,glob)crates/*`) and its short form (`:/cr
 default matching lets `*` cross `/`, so `crates/*/main.rs` can name crates/cli/src/main.rs);
 `literal` paths and paths with no glob character are taken as written.
 Other magic words (icase, attr) do not change which folder is named. Reads only the filesystem: symlinks
-and whether .git or .jj exists at or above cwd.
+and whether .git exists at or above cwd.
 """
 import os
 

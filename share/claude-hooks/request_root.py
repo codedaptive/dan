@@ -1,7 +1,7 @@
 """request_root: the v5.5 request folder (`<team>/wo/<lane>/<name>`) a folder equals or is below.
 
-The zone guard's generated-write rule and its refusal of a lead's own jj absorb both judge a path by its request
-folder. Pure stdlib.
+The zone guard's generated-write rule and land's hotfix notice both judge a path by its request folder. Pure
+stdlib.
 """
 import os
 from pathlib import Path
