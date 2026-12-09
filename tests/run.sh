@@ -1210,6 +1210,25 @@ EOT
 git -C "$IR" checkout -q --detach main
 $CTI init "$IT/git-team.toml" --lanes a > "$IT/git.out" 2>&1; IT_GIT_RC=$?
 check "git init: detached checkout keeps the existing refusal" "[ $IT_GIT_RC != 0 ] && grep -Fq 'must be the checkout of main' '$IT/git.out'"
+IT_DETACHED_REPO="$IT/detached-repo"
+mkdir -p "$IT_DETACHED_REPO/crates/a"
+git init -q -b main "$IT_DETACHED_REPO"
+echo a > "$IT_DETACHED_REPO/crates/a/file"
+git -C "$IT_DETACHED_REPO" add .; G -C "$IT_DETACHED_REPO" commit -qm initial
+git -C "$IT_DETACHED_REPO" checkout -q --detach main
+cat > "$IT/detached-v55-team.toml" <<EOT
+product = "detachedv55test"
+repo = "$IT_DETACHED_REPO"
+base = "main"
+worktree_root = "$IT/detached-v55-root"
+[[lanes]]
+name = "a"
+path = "crates/a"
+[land]
+v55 = true
+EOT
+$CTI init "$IT/detached-v55-team.toml" --lanes a > "$IT/detached-v55.out" 2>&1; IT_DETACHED_V55_RC=$?
+check "v55 detached init: checkout detached at base passes" "[ $IT_DETACHED_V55_RC = 0 ]"
 
 # Init must reject unowned code before writing state, including on a dry run.
 init_package_case() {
