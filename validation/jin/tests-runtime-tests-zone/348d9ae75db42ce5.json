@@ -1,5 +1,5 @@
 {
-  "build": "src+070cf9473823",
+  "build": "feef0d5aea5a",
   "check": {
     "definition": {
       "also": [],
@@ -9,6 +9,7 @@
         "tests/runtime/tests/codegraph-first.sh"
       ],
       "env": {
+        "CODETEAM_MANIFEST": "",
         "CODETEAM_TEST_GROUP": "integration"
       },
       "file": "jin.toml",
@@ -31,7 +32,7 @@
       "starts": null,
       "tools": []
     },
-    "definition_hash": "b844786ec6ef0eee2ef40517b6fb552e45800be01fc157b7c471c1155855c29b",
+    "definition_hash": "7e608b6b08578f6ff1698ffa5cb98bfd8332752c1513fdedc3850c7ad62972fd",
     "id": "tests-runtime-tests-zone",
     "kind": "command",
     "level": "zone"
@@ -40,7 +41,7 @@
     "after": "6a8d65777603deb3aae94c0d0ff7f90c81dda97a87e1faf79767befa75dc1261",
     "before": "6a8d65777603deb3aae94c0d0ff7f90c81dda97a87e1faf79767befa75dc1261",
     "clean": false,
-    "commit": "c113dd0709cfdc6172b0d1b20008cc51f2997575",
+    "commit": "bbc46e506d18466449465beff006ec767c4f83dd",
     "cover": "declared",
     "files": {
       "share/claude-hooks/agent-effort-guard.py": "2dd5c4660bfcc8e53b69314af9703e984935d7a3be38c6c240ed3b8c2c0b13e5",
@@ -369,12 +370,12 @@
     "cpu": "measured",
     "wall": "measured"
   },
-  "id": "03ea7c5ac57d9a47",
+  "id": "348d9ae75db42ce5",
   "log": {
     "chars": 1030,
     "hash": "b4bb59e2951d4cea7105cf770baef7ba31a34c263b13a9d98b864e09437a0c30"
   },
-  "machine": "0d331ebc6d0e",
+  "machine": "33874ca7ef37",
   "outcome": {
     "exit_code": 0,
     "reason": "",
@@ -382,22 +383,20 @@
   },
   "platform": "macos-arm64",
   "selection": "all",
-  "signature": "0d69e27cc250b2e1923ecca21eaa76c180ecc760c55958809d41851b7204a54a",
+  "signature": "a425a7a1c8fd766d71d41bca6593292d06cc1b193c830b7823ef6afa2ae9a7ae",
   "tests": {
-    "earlier_list": "e3b0c44298fc1c14",
-    "failed": 0,
+    "earlier_list": null,
     "failures": [],
     "list": "e3b0c44298fc1c14",
     "missing": [],
-    "passed": 0,
-    "skipped": 0
+    "not_counted": true
   },
   "time": {
     "build_seconds": null,
-    "cpu_seconds": 0.04,
+    "cpu_seconds": 0.06,
     "load": null,
-    "started_ms": 1796747330823,
-    "wall_seconds": 2.248876166
+    "started_ms": 1796804603244,
+    "wall_seconds": 2.302001625
   },
   "tools": {}
 }
