@@ -30,9 +30,7 @@ def squash_wos(folder: Path, commit: str, cfg: Path) -> list[str] | None:
 
 def _ccwuji_wos(folder: Path, commit: str, cfg: Path) -> list[str]:
     """The names of the commits S^1..Z of the squash commit (see squash_wos); ValueError when S has no source."""
-    parents, *message = host.codeteam_jj._git(["log", "-1", "--format=%P%n%B", commit], folder, cfg, None
-                                              ).stdout.splitlines()
-    parents = parents.split()
+    parents, message = host.commit_header(folder, commit, cfg)
     source = next((line.removeprefix("Wuji-Squash-Of:").strip() for line in message
                    if line.startswith("Wuji-Squash-Of:")), None) or (parents[1] if len(parents) > 1 else None)
     if source is None:

@@ -9,8 +9,9 @@ def cmd_backfill_wos(team: Team, a: object) -> None:
     """Give each PUBLISHED_FILE row whose time is at or after a.since (ISO 8601, naive is local time) and that has no
     wos key the work orders of its squash (squash_wos), and print `<line number> <zone> <change_id> <wos as JSON>` for
     each row filled. The squash S is the row's landed commit when its message has `Wuji-Change-Id: <change_id>`, else
-    the first of landed's later parents (not the first) whose message has it; a row whose S is not found or whose wos cannot
-    be read stays as it is, with one stderr line naming its line number.
+    the first of landed's later parents (not the first) whose message has it. A row whose S is not found or whose wos
+    cannot be read stays as it is, with a stderr line naming its line number (and squash_wos's own line when it cannot
+    read the commits).
 
     With a.dry_run nothing is written: the lines, then `dry run: nothing written`. Otherwise, under the landing lock and
     refused while a landing waits (LANDING_FILE), the record is replaced at once by a temp file in team.dir in which
@@ -18,7 +19,7 @@ def cmd_backfill_wos(team: Team, a: object) -> None:
     and `filled <n> rows of <file>`. Refused off history ccwuji and for a --since that does not parse."""
     if host.codeteam_jj.history() != "ccwuji":
         host.die("backfill-wos: the team's history is not ccwuji; its publishes record wos already")
-    since = _time(a.since)
+    since = host.aware_time(a.since)
     if since is None:
         host.die(f"backfill-wos: --since {a.since!r} is not an ISO 8601 time")
     path = team.dir / host.PUBLISHED_FILE
@@ -45,7 +46,7 @@ def _filled(team: Team, path: Path, since: dt.datetime) -> tuple[list[str], list
     filled = []
     for number, line in enumerate(lines, 1):
         row = host.json.loads(line) if line.strip() else {}
-        if "wos" in row or (t := _time(row.get("time"))) is None or t < since:
+        if "wos" in row or (t := host.aware_time(row.get("time"))) is None or t < since:
             continue
         squash = _squash(team.repo, row, cfg)
         wos = None if squash is None else host.squash_wos(team.repo, squash, cfg)
@@ -64,10 +65,11 @@ def _squash(repo: Path, row: dict, cfg: Path) -> str | None:
     Wuji-Change-Id line; None when none has it, the row has no landed, or git cannot read them."""
     mark = f"Wuji-Change-Id: {row.get('change_id')}"
     try:
-        parents, message = _header(repo, row["landed"], cfg)
-        if mark in message:
+        parents, message = host.commit_header(repo, row["landed"], cfg)
+        if mark in map(str.strip, message):
             return row["landed"]
-        return next((parent for parent in parents[1:] if mark in _header(repo, parent, cfg)[1]), None)
+        return next((parent for parent in parents[1:]
+                     if mark in map(str.strip, host.commit_header(repo, parent, cfg)[1])), None)
     except Exception:
         return None
 
@@ -82,20 +84,6 @@ def _with_wos(row: dict, wos: list[str]) -> dict:
     return out
 
 
-def _header(repo: Path, rev: str, cfg: Path) -> tuple[list[str], list[str]]:
-    """rev's parents and the lines of its message, each line stripped."""
-    first, *message = host.codeteam_jj._git(["log", "-1", "--format=%P%n%B", rev], repo, cfg, None).stdout.splitlines()
-    return first.split(), [line.strip() for line in message]
-
-
 def _print(filled: list[tuple[int, dict]]) -> None:
     for number, row in filled:
         print(f"{number} {row['zone']} {row['change_id']} {host.json.dumps(row['wos'])}")
-
-
-def _time(value: object) -> dt.datetime | None:
-    """value as an aware datetime, a naive one taken as local time; None when it is not an ISO 8601 str."""
-    try:
-        return host.dt.datetime.fromisoformat(value).astimezone()
-    except (TypeError, ValueError):
-        return None

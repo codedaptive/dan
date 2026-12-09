@@ -12,10 +12,11 @@ cl = importlib.import_module("land-v55-setup").load_entry("cl_backfill_wos")
 @pytest.mark.parametrize("dry_run,landing", [(True, False), (False, False), (False, True)],
                          ids=["dry-run", "rewrite", "landing-refused"])
 def test_cmd_backfill_wos(tmp_path, monkeypatch, capsys, dry_run, landing):
-    team = SimpleNamespace(dir=tmp_path, repo=tmp_path / "repo")
+    team = SimpleNamespace(dir=tmp_path, repo=tmp_path / "repo", m={}, c=lambda key, default: default)
+    team.repo.mkdir()
     record = tmp_path / cl.PUBLISHED_FILE
     before = ('{ "time": "2026-12-07T00:00:00Z", "zone": "a", "change_id": "old", "landed": "old" }\n'
-              '{ "time": "2026-12-08T15:32:00Z", "zone": "a", "change_id": "one", "landed": "direct" }\n'
+              '{ "time": "2026-12-08T15:32:00Z", "zone": "a", "change_id": "one", "landed": "direct", "no_build": "x" }\n'
               '{ "time": "2026-12-09T00:00:00Z", "zone": "b", "change_id": "two", "landed": "merge" }\n'
               '{ "time": "2026-12-09T00:00:00Z", "zone": "c", "change_id": "kept", "landed": "kept", "wos": [] }\n')
     record.write_text(before)
@@ -26,13 +27,13 @@ def test_cmd_backfill_wos(tmp_path, monkeypatch, capsys, dry_run, landing):
     ranges = {"base..source1": "Wuji-Request: rwt-alpha\n\x00",
               "base..source2": "Wuji-Request: rwt-beta\n\x00"}
     def git(args, folder, cfg, env):
-        assert (folder, cfg, env) == (team.repo, tmp_path / "cfg", None)
+        assert (folder, cfg, env) == (team.repo, tmp_path / "jj-config.toml", None)
         if args[:3] == ["log", "-1", "--format=%P%n%B"]:
             return SimpleNamespace(stdout=headers[args[3]])
         assert args[:2] == ["log", "--format=%B%x00"]
         return SimpleNamespace(stdout=ranges[args[2]])
-    monkeypatch.setattr(cl, "codeteam_jj", SimpleNamespace(history=lambda: "ccwuji", _git=git))
-    monkeypatch.setattr(cl, "jj_config", lambda team: tmp_path / "cfg")
+    monkeypatch.setattr(cl, "codeteam_jj", SimpleNamespace(history=lambda: "ccwuji", _git=git,
+                                                           write_config=lambda path, **values: None))
     args = SimpleNamespace(since="2026-12-08T15:32:00Z", dry_run=dry_run)
     if landing:
         with pytest.raises(SystemExit) as exc:
@@ -49,7 +50,7 @@ def test_cmd_backfill_wos(tmp_path, monkeypatch, capsys, dry_run, landing):
     else:
         original = before.splitlines(keepends=True)
         expected = [original[0],
-                    json.dumps({"time": "2026-12-08T15:32:00Z", "zone": "a", "change_id": "one", "landed": "direct", "wos": ["alpha"]}) + "\n",
+                    json.dumps({"time": "2026-12-08T15:32:00Z", "zone": "a", "change_id": "one", "landed": "direct", "wos": ["alpha"], "no_build": "x"}) + "\n",
                     json.dumps({"time": "2026-12-09T00:00:00Z", "zone": "b", "change_id": "two", "landed": "merge", "wos": ["beta"]}) + "\n",
                     original[3]]
         assert record.read_text() == "".join(expected)
