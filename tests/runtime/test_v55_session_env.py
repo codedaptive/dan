@@ -1,9 +1,8 @@
-import subprocess
-
 import pytest
 
 
-ON = {"land": {"v55": True}}
+ON = {"land": {"v55": True, "history": "ccwuji"}}
+LANDING_V55 = {"land": {"enabled": True, "v55": True, "history": "ccwuji"}}
 OFF = [{}, {"land": {"v55": False}}, {"land": {"v55": "true"}}, {"land": {"v55": 1}}]
 OFF_IDS = ["absent", "false", "string", "integer"]
 
@@ -38,60 +37,14 @@ def test_session_env_off_keeps_jj_config(runtime_codeteam, team, manifest):
     }
 
 
-@pytest.mark.parametrize("manifest", OFF, ids=OFF_IDS)
-def test_ensure_jj_config_off_does_not_run(runtime_codeteam, team, calls, manifest):
-    team.m = manifest
-    assert runtime_codeteam.ensure_jj_config(team) is None
-    assert calls == []
-
-
-def test_ensure_jj_config_on_runs_once(runtime_codeteam, team, calls):
-    team.m = ON
-    assert runtime_codeteam.ensure_jj_config(team) is None
-    assert calls == [[f"{runtime_codeteam.TOOL_DIR}/bin/codeteam-land", str(team.manifest), "jj-config"]]
-
-
-@pytest.mark.parametrize("error", [FileNotFoundError("missing")], ids=["missing"])
-def test_ensure_jj_config_run_errors_raise_runtime_error(runtime_codeteam, team, monkeypatch, error):
-    team.m = ON
-
-    def run(argv, **kwargs):
-        raise error
-
-    monkeypatch.setattr(runtime_codeteam.subprocess, "run", run)
-    with pytest.raises(RuntimeError):
-        runtime_codeteam.ensure_jj_config(team)
-
-
-def test_ensure_jj_config_nonzero_names_command(runtime_codeteam, team, monkeypatch):
-    team.m = ON
-    monkeypatch.setattr(runtime_codeteam.subprocess, "run", lambda argv, **kwargs: subprocess.CompletedProcess(argv, 1, stdout="", stderr=""))
-    with pytest.raises(RuntimeError, match="jj-config"):
-        runtime_codeteam.ensure_jj_config(team)
-
-
-def test_launch_v55_config_failure_raises(runtime_codeteam, team, set_manifest, launch, monkeypatch):
-    set_manifest(team, ON)
-
-    def run(argv, **kwargs):
-        return subprocess.CompletedProcess(argv, 1 if argv[-1] == "jj-config" else 0, stdout="", stderr="")
-
-    monkeypatch.setattr(runtime_codeteam.subprocess, "run", run)
-    with pytest.raises(RuntimeError):
-        launch(runtime_codeteam, team)
-
-
 @pytest.mark.parametrize("manifest", [{}, {"land": {"enabled": True}}], ids=["absent", "landing"])
-def test_launch_off_preserves_path_and_jj_config(runtime_codeteam, team, calls, set_manifest, launch, jj_calls,
-                                                  manifest):
+def test_launch_off_preserves_path_and_jj_config(runtime_codeteam, team, calls, set_manifest, launch, manifest):
     set_manifest(team, manifest)
     team.env = {"JJ_CONFIG": "/x/jj.toml"}
     script = launch(runtime_codeteam, team)
     assert f'export PATH="{runtime_codeteam.TOOL_DIR}/bin:$PATH"' in script.splitlines()
-    assert "jj-wrapper" not in script
     assert "unset JJ_CONFIG" not in script
     assert "export JJ_CONFIG='/x/jj.toml'" in script.splitlines()
-    assert jj_calls(calls) == []
 
 
 @pytest.mark.parametrize("manifest", [ON, {}, {"land": {"enabled": True}}], ids=["on", "off", "landing"])
@@ -102,9 +55,9 @@ def test_launch_always_includes_homebrew_path(runtime_codeteam, team, calls, set
 
 @pytest.mark.parametrize(
     "manifest,expected",
-    [({"land": {"enabled": True, "v55": True}}, "perkins-v55.md"),
+    [(LANDING_V55, "perkins-v55.md"),
      ({"land": {"enabled": True, "v55": False}}, "perkins-land.md"),
-     ({}, None), ({"land": {"v55": True}}, None)],
+     ({}, None), (ON, None)],
     ids=["landing-v55", "landing-off", "no-land", "v55-without-enabled"],
 )
 def test_land_template_selects_by_manifest(runtime_codeteam, team, tmp_path, manifest, expected):
@@ -115,13 +68,13 @@ def test_land_template_selects_by_manifest(runtime_codeteam, team, tmp_path, man
 
 
 def test_land_template_v55_falls_back_to_land(runtime_codeteam, team, tmp_path):
-    team.m = {"land": {"enabled": True, "v55": True}}
+    team.m = LANDING_V55
     (tmp_path / "perkins-land.md").write_text("land")
     assert runtime_codeteam.land_template(team, tmp_path, "perkins") == tmp_path / "perkins-land.md"
 
 
 def test_land_template_missing_files_returns_none(runtime_codeteam, team, tmp_path):
-    team.m = {"land": {"enabled": True, "v55": True}}
+    team.m = LANDING_V55
     assert runtime_codeteam.land_template(team, tmp_path, "perkins") is None
 
 
@@ -160,9 +113,9 @@ def role_team(runtime_codeteam, team, monkeypatch):
 @pytest.mark.parametrize(
     "manifest,role,expected",
     [
-        ({"land": {"enabled": True, "v55": True}}, "cli", "# codeteam lane: cli (branch flow v5.5)"),
-        ({"land": {"enabled": True, "v55": True}}, "Kong", "# codeteam assistant: Kong (approval, branch flow v5.5)"),
-        ({"land": {"enabled": True, "v55": True}}, "Nagatha", "# codeteam assistant: Nagatha (builder, branch flow v5.5)"),
+        (LANDING_V55, "cli", "# codeteam lane: cli (branch flow v5.5)"),
+        (LANDING_V55, "Kong", "# codeteam assistant: Kong (approval, branch flow v5.5)"),
+        (LANDING_V55, "Nagatha", "# codeteam assistant: Nagatha (builder, branch flow v5.5)"),
         ({"land": {"enabled": True}}, "cli", None),
         ({"land": {"enabled": True}}, "Kong", "# codeteam assistant: Kong (review, branch flow v5)"),
         ({"land": {"enabled": True}}, "Nagatha", "# codeteam assistant: Nagatha (builder, branch flow v5)"),

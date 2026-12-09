@@ -5,8 +5,9 @@ host: object  # bin/codeteam's namespace, set by bind in land_v55/session/__init
 
 def cmd_init(t: Team, args):
     host.git(t.repo, "rev-parse", "--git-dir")
-    v55 = host.v55_provision(t)     # [land] v55's base check and checkout plan (bin/land_v55/session/); else None
-    if not (v55 and v55.base_checked) and host.head_branch(t.repo) != t.base:
+    v55 = host.v55_provision(t)     # [land] v55's checkout plan (bin/land_v55/session/); else None
+    # G8 leaves a v5.5 live checkout detached at the base (git checkout --detach), which init accepts too.
+    if host.head_branch(t.repo) != t.base and not (v55 and host.detached_on_base(t)):
         host.sys.exit(f"{t.repo} must be the checkout of {t.base}; it is on "
                  f"'{host.head_branch(t.repo) or 'no branch'}'")
     host.refuse_unowned_packages(t)     # R-41: a code package under no lane refuses init, --dry-run too, before any write

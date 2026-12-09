@@ -8,7 +8,7 @@ def main(argv):
     for m in sorted(teams.glob("*.toml")):
         # history before both Teams: codeteam-land's Team reads `land` as a table, so `land = "x"` would trip it first.
         for what, read in (("TOML", lambda: host.tomllib.loads(m.read_text())),
-                           ("history", lambda: cl.codeteam_jj.codeteam_jj_history({"CODETEAM_MANIFEST": str(m)})),
+                           ("history", lambda: _history(ct, cl, m)),
                            ("codeteam", lambda: ct.Team(str(m))),
                            ("codeteam-land", lambda: cl.Team(str(m), create=False))):
             try:
@@ -23,3 +23,10 @@ def main(argv):
         print(f"FAIL {line}")
     print(f"manifests: {len(list(teams.glob('*.toml'))) - len(bad)} load, {len(bad)} do not")
     return 1 if bad else 0
+
+
+def _history(ct, cl, m):
+    """Raise shared's JjError carrying codeteam's history_problem text for manifest m, if it has one, so it prints as
+    shared's refusal does."""
+    if problem := ct.history_problem(m):
+        raise cl.codeteam_jj.JjError(problem)

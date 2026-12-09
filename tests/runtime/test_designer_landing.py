@@ -16,24 +16,14 @@ def module(load_session_module, runtime_codeteam, monkeypatch):
     return load_session_module("designer_landing", runtime_codeteam)
 
 
-@pytest.mark.parametrize("history", [pytest.param(None, id="jj"), pytest.param("ccwuji", id="ccwuji")])
+# SPEC v5.5 §11 step 7: a manifest with no `[land] history` key means ccwuji.
+@pytest.mark.parametrize("history", [pytest.param(None, id="absent"), pytest.param("ccwuji", id="ccwuji")])
 def test_designer_landing_v55_text(module, team, history):
     if history:
         team.m["land"]["history"] = history
     text = module.designer_landing(team)
-    if history:
-        assert 'ccwuji save "<sentence>"' in text
-        assert "jj commit" not in text
-        return
-    assert text == (
-        "\n\n## Committing (spec v5.5)\n\nYour documents land in zone `orc`, the orchestrator's: "
-        "`/fixture/tools/bin/codeteam-land /fixture/team.toml wo-cut orc <name> --paths <docs>` makes a request folder holding those paths plus the root files, conftest.py files and loaded test files they need. "
-        "Generated files are not added at the cut; when the folder is widened (before a check or job submit in it), it also gains the generated files its changed inputs give, where the manifest's `[land.generated]` table lists them and its `orchestrator_owns` does not name them. "
-        "If you change an input of a generated file, cut with no `--paths` instead; that whole-tree folder already holds every generated file, so run its generator there before you commit. "
-        "Edit and commit in that folder (`jj commit`), then `/fixture/tools/bin/codeteam-land /fixture/team.toml join <name>`. The orc zone's `zit`, `squash` and "
-        "the message to Kong are Orc-Example's. Nobody commits on `main` or `integration` "
-        "directly; the guard refuses it.\n"
-    )
+    assert 'ccwuji save "<sentence>"' in text
+    assert "jj commit" not in text
 
 
 def test_designer_landing_v54_text(module, team):
