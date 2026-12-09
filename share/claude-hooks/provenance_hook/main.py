@@ -13,8 +13,10 @@ from provenance_hook.who import who
 
 _EDIT_TOOLS = {"Edit", "Write", "MultiEdit", "NotebookEdit"}
 # A Backporter's commits are public release commits and carry plain messages, so they get no trailers. Both launchers
-# set CODETEAM_SESSION to the assistant's manifest name (v1 bin/codeteam write_launch_script, v2 v2/codeteam2/team.py
-# Team.write_launch_script), which is "Backporter" in moot, mortar and temperare (Orc-Codeteam-jj #6183).
+# set CODETEAM_SESSION to the assistant's manifest name (v1 write_launch_script in
+# bin/land_v55/session/launch/write_launch_script.py; v2 write_launch_script in
+# v2/codeteam2/team/team_write_launch_script.py, bound as Team.write_launch_script in v2/codeteam2/team/team.py),
+# which is "Backporter" in moot, mortar and temperare (Orc-Codeteam-jj #6183).
 _BACKPORTER = "Backporter"
 
 

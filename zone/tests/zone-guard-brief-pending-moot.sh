@@ -3,11 +3,12 @@
 # pending moot file in backticks and says its parked pairs wait for moot when it has content. Missing
 # and whitespace-only files are not named. A control checks all briefs have the zone heading.
 # Each brief runs this worktree's zone-guard.py with source "startup" (never "compact"), using only
-# temporary files under scratchpad/ and a scratch HOME, removed on exit. Four checks on three briefs;
+# temporary files under $TMPDIR (/tmp when unset) and a scratch HOME, removed on exit. Four checks on three briefs;
 # no sleeps, no network.
 root="$(cd "$(dirname "$0")/../.." && pwd)"
 G="$root/share/claude-hooks/zone-guard.py"
-T="$(mktemp -d "$root/scratchpad/zone-guard-brief-pending-moot.XXXXXX")"
+tmp="${TMPDIR:-/tmp}"   # no trailing slash, so the path the guard prints matches $PENDING's string
+T="$(mktemp -d "${tmp%/}/zone-guard-brief-pending-moot.XXXXXX")" || exit 1
 trap 'rm -rf "$T"' EXIT
 for v in $(compgen -e); do case "$v" in CODETEAM_*|CT_*) unset "$v";; esac; done
 mkdir -p "$T/userhome" "$T/codeteam-home"

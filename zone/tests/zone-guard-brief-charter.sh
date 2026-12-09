@@ -4,7 +4,8 @@
 # Each row runs this worktree's start hook with a scratch manifest and HOME.
 root="$(cd "$(dirname "$0")/../.." && pwd)"
 G="$root/share/claude-hooks/zone-guard.py"
-T="$(mktemp -d "$root/scratchpad/zone-guard-brief-charter.XXXXXX")"
+tmp="${TMPDIR:-/tmp}"
+T="$(mktemp -d "${tmp%/}/zone-guard-brief-charter.XXXXXX")" || exit 1
 trap 'rm -rf "$T"' EXIT
 for v in $(compgen -e); do case "$v" in CODETEAM_*|CT_*) unset "$v";; esac; done
 mkdir -p "$T/userhome" "$T/codeteam-home" "$T/team/team" \

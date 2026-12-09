@@ -1,5 +1,5 @@
-"""git_changes: the paths a Wuji request folder changed itself, read with git (SPEC v5.5 §18's same-request input
-rule).
+"""git_changes: the paths a Wuji request folder changed itself, read with git (SPEC v5.5 §18.2 (What crosses) and
+§18.3 (G1 checks it)).
 
 The request started at its merge-base with the zone branch `zone/<lane>`; what it changed is its working tree against
 that base (committed and uncommitted tracked changes) plus its untracked files. Wuji's join rebases the request onto

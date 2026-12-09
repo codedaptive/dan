@@ -3,7 +3,8 @@
 root="$(cd "$(dirname "$0")/../.." && pwd)"
 G="$root/share/claude-hooks/zone-guard.py"
 for v in $(compgen -e); do case "$v" in CODETEAM_*|CT_*) unset "$v";; esac; done
-T=$(mktemp -d "$root/scratchpad/zone-guard-live-walls.XXXXXXXX") || exit 1
+tmp="${TMPDIR:-/tmp}"
+T=$(mktemp -d "${tmp%/}/zone-guard-live-walls.XXXXXXXX") || exit 1
 trap 'rm -rf "$T"' EXIT
 W="$T/team-x/workcrews/AKit/repo-AKit"
 TEAM="$T/team-x/team/team.json"
