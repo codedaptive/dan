@@ -1,4 +1,4 @@
-"""Sparse request paths: saved records and jj adapter receive the expanded, deduplicated paths."""
+"""Sparse request paths: saved records and the folder adapter receive the expanded, deduplicated paths."""
 
 import sys
 

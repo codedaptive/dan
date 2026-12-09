@@ -122,12 +122,12 @@ A new team starts on branch flow v5 (`docs/design/SPEC-branch-flow-v5.md`; as bu
 - The manifest has `[land] enabled = true` and the zones. Stage 6's validation tier defaults to a local `validate-suite`
   in `<worktree_root>/land/validate`; `[land.validate]` (`local = true`, `path`, `suite`) sets a team's own local tier.
   Moot uses `[land.alphallm]` for a remote tier.
-- `codeteam-land <manifest> install-hook` (integration and base change only by landing; the append-only logs merge
-  by union, v5.1 §5). Under `[land] history = "ccwuji"` it writes only the union merge attributes and unsets
-  `hook.codeteam-land.event` and `.command`: Wuji's own guard (`.git/hooks/reference-transaction`) is the one guard
-  (SPEC v5.5 §11 step 4), and `codeteam-check-team` reports the config hook as a FIX if it is set. Then
-  `alpha-install` (the
-  validation clone), `service install` (the queue, recheck and validation runners: `queue-run`, `recheck-run`, `validate-run`).
+- `codeteam-land <manifest> install-hook` writes the union merge attributes (the append-only logs merge by union,
+  v5.1 §5) and unsets `hook.codeteam-land.event` and `.command`. Wuji's own guard
+  (`.git/hooks/reference-transaction`, from `ccwuji guard install`, which the landing script's setup runs) is the one
+  guard (SPEC v5.5 §11 step 4), and `codeteam-check-team` reports the config hook as a FIX if it is set.
+  Then `alpha-install` (the validation clone), `service install` (the queue, recheck and validation runners:
+  `queue-run`, `recheck-run`, `validate-run`).
 - No standing lane worktrees: coordinators work in `workcrews/<lane>`; every lead's tree is cut from integration.
 - The orchestrator's and designer's own edits land as `orc` work orders.
 
@@ -135,7 +135,9 @@ A new team starts on branch flow v5 (`docs/design/SPEC-branch-flow-v5.md`; as bu
 
 Run `codeteam-check-team <name>`: it checks every step above that a machine can check (build settings, ignores,
 make targets, the catalog install, skills, hooks, MCP, a designer, the plugin, the v5 hook, queue, recheck and
-validation runners and the validation tier) and lists what to fix. Then one work order end to end on a throwaway change:
+validation runners and the validation tier) and lists what to fix. A team that ships a CLI tool lists it in its
+manifest as a tools list (`tools = ["<tool>", ...]`), and the check reports each listed tool's version against that
+manifest's repository. Then one work order end to end on a throwaway change:
 a lead in its own tree cut from integration, warm in seconds, units green (Stage 1), `codeteam-land land` (Stage 2
 integration check in the tree), the landing runner's merge (Stage 3), review after landing, Stage 6's `validate-run`
 passing on the new tip (its row in `land/validation-results.jsonl`), and Stage 7 promoting it. Then remove `team/HALTED` and

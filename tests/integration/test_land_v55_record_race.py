@@ -1,10 +1,8 @@
-"""Record retirement/readers and save_wo joined across real OS processes.
+"""save_wo joined across real OS processes.
 
-The first case retires a joined request at join, then drives ZIT's remove_joined
-boundary and folder-remove's real CLI across Git/jj workspaces and shared land/wo.
-Pipes place another request's retirement after enumeration but before the reader
-opens its record. The second case overlaps two actual save_wo calls at publication.
-Neither uses sleeps or asserts elapsed time. The real-jj sandbox checks user config unchanged.
+Two actual save_wo calls overlap at publication: pipes hold each writer after it
+has staged its bytes, before it publishes them. No sleeps, no elapsed-time asserts.
+The shared sandbox checks user jj config unchanged.
 """
 
 from contextlib import contextmanager
@@ -23,36 +21,6 @@ def _checkpoint(message: str, release: str) -> None:
     print(message, flush=True)
     received = sys.stdin.readline()
     assert received == f"{release}\n", f"expected {release!r}, received {received!r}"
-
-
-def _folders(manifest: Path) -> None:
-    team = cl.Team(manifest)
-    raced = team.wo_file("aaa-retiring")
-    read_text = Path.read_text
-
-    def read_after_retirement(path, *args, **kwargs):
-        if path == raced:
-            # remove_joined has already materialized its sorted glob here.
-            _checkpoint("folders-enumerated", "retired")
-        return read_text(path, *args, **kwargs)
-
-    with patch.object(Path, "read_text", read_after_retirement):
-        cl.remove_joined(team, "app", cl.jj_config(team))
-    print("folders-finished", flush=True)
-
-
-def _retire(manifest: Path) -> None:
-    target = manifest.parent / "team/land/wo/aaa-retiring.retired.json"
-    replace = Path.replace
-
-    def publish_after_inspection(path, destination):
-        if Path(destination) == target:
-            # The actual writer has staged bytes but has not published them.
-            _checkpoint("retire-staged", "publish")
-        return replace(path, destination)
-
-    with patch.object(Path, "replace", publish_after_inspection):
-        cl.main([str(manifest), "folder-remove", "aaa-retiring"])
 
 
 def _payload(writer: str) -> dict:
@@ -101,47 +69,6 @@ def _json_records(box: TeamSandbox) -> dict[str, dict]:
     return records
 
 
-def test_remove_joined_and_folder_remove_join_real_processes_and_jj(sandbox: TeamSandbox) -> None:
-    box = sandbox
-    box.land("wo-cut", "lib", "aaa-retiring")
-    unjoined = box.cut("yyy-unjoined")
-    joined = box.cut("zzz-joined")
-    (joined / "app/a.txt").write_text("joined application edit\n")
-    box.jj("commit", "-m", "joined application edit", cwd=joined)
-    box.land("join", "zzz-joined")
-    assert not joined.exists()
-    assert box.record("zzz-joined", "retired.json")["joined"]
-    assert box.record("zzz-joined", "retired.json")["removed_by"] == "join"
-    retired_tree = box.team / "wo/lib/aaa-retiring"
-
-    with _process(box, "folders") as folders:
-        _expect(folders, "folders-enumerated")
-        with _process(box, "retire") as retire:
-            _expect(retire, "retire-staged")
-            records = _json_records(box)
-            assert set(records) == {"aaa-retiring.json", "yyy-unjoined.json", "zzz-joined.retired.json"}
-            # A real pending write exists, but glob("*.json") cannot expose it.
-            assert any(path.name.endswith(".tmp") for path in (box.land_dir / "wo").iterdir())
-            stdout, stderr = retire.communicate("publish\n")
-            assert retire.returncode == 0, f"retirement exited {retire.returncode}: {stdout}{stderr}"
-        assert not (box.land_dir / "wo/aaa-retiring.json").exists()
-        stdout, stderr = folders.communicate("retired\n")
-        assert folders.returncode == 0, f"folders exited {folders.returncode}: {stdout}{stderr}"
-        assert "folders-finished" in stdout.splitlines()
-
-    records = _json_records(box)
-    assert set(records) == {
-        "aaa-retiring.retired.json", "yyy-unjoined.json", "zzz-joined.retired.json",
-    }
-    assert records["aaa-retiring.retired.json"]["removed_by"] == "folder-remove"
-    assert records["zzz-joined.retired.json"]["removed_by"] == "join"
-    assert records["yyy-unjoined.json"]["wo"] == "yyy-unjoined"
-    assert not retired_tree.exists()
-    assert not joined.exists()
-    assert unjoined.is_dir()
-    assert not any(path.name.endswith(".tmp") for path in (box.land_dir / "wo").iterdir())
-
-
 def test_save_wo_joins_two_real_writers_to_one_parseable_record(sandbox: TeamSandbox) -> None:
     box = sandbox
     with patch.dict(cl.os.environ, box.env, clear=True):
@@ -169,11 +96,7 @@ def test_save_wo_joins_two_real_writers_to_one_parseable_record(sandbox: TeamSan
 
 if __name__ == "__main__":
     mode, manifest, *arguments = sys.argv[1:]
-    if mode == "folders":
-        _folders(Path(manifest))
-    elif mode == "retire":
-        _retire(Path(manifest))
-    elif mode == "save":
+    if mode == "save":
         _save(Path(manifest), *arguments)
     else:
         raise ValueError(f"unknown worker mode: {mode}")

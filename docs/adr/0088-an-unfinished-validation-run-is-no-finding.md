@@ -38,3 +38,8 @@ takes this ADR's route. It records `unproven` naming them, neither a pass nor a 
 on the same commit, and on a second unproven ending creator gets the one NOTE and the commit is not due again until
 origin moves. A level with no checks listed is not unproven. Coord-land picked the result and the retry; the NOTE
 after the rerun is this ADR's existing rule. That is my reading.
+
+The same day (Coord-land #27650): when G9's `ccjin status` read after the runs cannot be read, or reports a problem,
+no check's verdict is known, so nothing can be named unproven. The run records `error`, as the same read before the
+runs does, and is tried again as a run that could not run; the receipts its runs made are kept, so the retry is
+answered from them where they hold. §10 step 4's bullet says so.
