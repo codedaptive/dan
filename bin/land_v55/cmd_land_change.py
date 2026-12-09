@@ -15,7 +15,7 @@ def cmd_land_change(team, a):
     run in the integration folder, its output left in that folder's working copy for G7 (rebuild_landed_docs), except a comment-only squash (comment_only_squash, §8 step 5; under history ccwuji
     also only when the whole diff from its base to integration's tip is comment-only, and then the publish records
     "comments-only"): its record says so and it is published at once without G7 (after that stamp), with land-verdict pass's exit codes: 3 the
-    publish refused (base moved, or a member sent back or withdrawn after it landed), 1 a publish failure (which leaves the record waiting for `land-verdict <change> pass`), or the zone moves after the
+    publish refused (base moved, or a member sent back, withdrawn or reworked after it landed), 1 a publish failure (which leaves the record waiting for `land-verdict <change> pass`), or the zone moves after the
     publish failed with a jj, value or OS error (the publish stands; they run after the landing lock is released,
     moves_after_lock; any other move error is raised as itself)
     (wait_for_verdict does this last step).

@@ -10,7 +10,7 @@ def publish_batch(team: Team, rec: dict, folder: Path, cfg: Path, step: str = "l
     member's record; integration's tip then gets its evidence once (record_publish_evidence: refused, exit 3, base
     unmoved). Then, in one holding of approvals_lock (so a send-back or
     withdraw lands either before the read or after base has moved), the review is read again and, when no member left it, base moves once, to integration, only if it
-    is still where this tool recorded it; nothing else runs under the lock. When a member was sent back or withdrawn
+    is still where this tool recorded it; nothing else runs under the lock. When a member was sent back, withdrawn or reworked
     after it landed (unapproved_members), base does not move; once the lock is released that member and its set
     partners leave (_without) and the rest land again from G6 (reland_rest: under history "ccwuji" they wait for a
     second G7, under jj they publish at once), or, with no rest or none of it landing again, the publish refuses
@@ -87,19 +87,20 @@ def _without(team: Team, rec: dict, left: list[dict], folder: Path, cfg: Path, e
     position = host.reset_batch(team, rec, folder, cfg, origin=expected or None, step=step)
     for member in leaving:
         if member["change_id"] in sent:
-            told = (f"{member['change_id']} was not published: it was sent back or withdrawn after it landed. Sent "
-                    "back, it lands again once Kong approves it again; withdrawn, it is retired and the zone's next "
-                    "squash is a new change")
+            told = (f"{member['change_id']} was not published: it was sent back, withdrawn, or reworked and "
+                    "approved again at another commit after it landed. Sent back, it lands again once Kong approves "
+                    "it again; withdrawn, it is retired and the zone's next squash is a new change; reworked, its new "
+                    "commit lands at the next batch")
         else:
-            told = (f"{member['change_id']} comes back with its set {member['v55_set']}: a member was sent back or "
-                    "withdrawn after it landed; the set lands again whole once that member is approved again or the "
+            told = (f"{member['change_id']} comes back with its set {member['v55_set']}: a member was sent back, "
+                    "withdrawn or reworked after it landed; the set lands again whole once that member is approved again or the "
                     "set is ended")
         team.notify(host.zone_coordinator(team, member["zone"]), "NOTE", told)
         print(f"not published {member['change_id']}: integration back on {position}; back to zone/{member['zone']}")
     rest = [member for member in members if member not in leaving]
     if not rest:
-        host.die(f"publish refused: {', '.join(sorted(sent))} sent back or withdrawn after landing; integration reset "
+        host.die(f"publish refused: {', '.join(sorted(sent))} sent back, withdrawn or reworked after landing; integration reset "
                  f"to {position}; nothing left in the batch to publish", host.GATE)
     if not host.reland_rest(team, rest, cfg, step=step):
-        host.die(f"publish refused: {', '.join(sorted(sent))} sent back or withdrawn after landing; integration reset "
+        host.die(f"publish refused: {', '.join(sorted(sent))} sent back, withdrawn or reworked after landing; integration reset "
                  f"to {position}; none of the rest landed again, so nothing was left to publish", host.GATE)

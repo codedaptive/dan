@@ -9,7 +9,8 @@ def cmd_approve(team, a):
     commit, whose zone (zone_at_commit) the approval is saved under. With --with-fix FIX, run before Kong folds his fix
     change FIX into the squash: the approval sits at the reviewed commit and records FIX's diff against it
     (_approve_with_fix). Without a commit, re-record the approval at the current commit when rerecord_approval keeps
-    it; exit 3 when it changed. Each approval saved tells the integration builder (ready_to_builder)."""
+    it; exit 3 when it changed. Each save runs under the approvals lock (SPEC v5.5 §9); each approval saved tells the
+    integration builder (ready_to_builder)."""
     host.require_v55("approve", team)
     cfg = host.jj_config(team)
     with host.jj_failures(f"approve {a.change}"):
@@ -24,7 +25,8 @@ def cmd_approve(team, a):
             return
         if a.commit != current:
             host.die(f"approve {a.change}: it is at {current}, not {a.commit}; review it again")
-        host.save_approval(team, zone, current, "review", previous)
+        with host.approvals_lock(team):
+            host.save_approval(team, zone, current, "review", previous)
         print(f"approved {change_id} {current}")
         host.ready_to_builder(team, zone, change_id, current)
 
@@ -43,6 +45,7 @@ def _approve_with_fix(team, a, change_id, zone, current, previous, cfg):
     fix = host.codeteam_jj.fix_diff(team.repo, a.commit, a.with_fix, config=cfg)
     if not fix.strip():
         host.die(f"approve {a.change}: {a.with_fix} changes nothing since {a.commit}; approve {a.change} {a.commit}")
-    host.save_approval(team, zone, a.commit, "review-fix", previous, reviewed=a.commit, fix=fix)
+    with host.approvals_lock(team):
+        host.save_approval(team, zone, a.commit, "review-fix", previous, reviewed=a.commit, fix=fix)
     print(f"approved {change_id} {a.commit} with the fix {a.with_fix}; land-change holds it until the fix is folded")
     host.ready_to_builder(team, zone, change_id, a.commit, f"it lands once the fix {a.with_fix} is folded in")
