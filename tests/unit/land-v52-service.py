@@ -9,7 +9,6 @@ import os
 import subprocess
 import sys
 import tempfile
-import unittest
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -141,9 +140,4 @@ def test_launchd_reinstall_delegates_to_shared_module():
 
 
 if __name__ == "__main__":
-    tests = unittest.TestSuite(unittest.FunctionTestCase(value, description=name)
-                               for name, value in list(globals().items()) if name.startswith("test_"))
-    result = unittest.TextTestRunner(verbosity=2).run(tests)
-    if not result.wasSuccessful():
-        raise SystemExit(1)
-    print("all passed")
+    raise SystemExit(pytest.main([__file__, "-q"]))
