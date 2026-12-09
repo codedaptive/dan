@@ -18,7 +18,7 @@ def cmd_folder_widen(team, a):
     With --check it writes nothing to the request folder or its record (no widen, no record save): it lists the paths
     of request_folder_target that a widen would still hand widen_folder (uncovered_paths), and exits 0 when none is
     missing, 1 when some are, 2 on the argument refusals above and 3 when it could not check
-    (a library failure, a ValueError or an OSError, writing the jj config included)."""
+    (a library failure, a ValueError or an OSError)."""
     if not team.v55 or not team.wo_file(a.wo).exists():
         return
     rec = team.wo(a.wo)
@@ -30,10 +30,8 @@ def cmd_folder_widen(team, a):
         host.die(f"folder-widen {a.wo}: --tree {a.tree} is not {a.wo}'s request folder {rec['tree']}", 2)
     if a.check:
         return _check(team, rec, a.wo)
-    # Outside jj_failures: a ValueError from writing the config (an empty base) is not a folder-widen failure.
-    cfg = host.jj_config(team)
     with host.jj_failures(f"folder-widen {a.wo}"):
-        added = host.widen_request_folder(team, rec, cfg)
+        added = host.widen_request_folder(team, rec)
     if added:
         print(f"{a.wo}: folder widened: {', '.join(added)}")
     else:
@@ -42,12 +40,11 @@ def cmd_folder_widen(team, a):
 
 
 def _check(team, rec, wo):
-    # Exit 3, not jj_failures' 1: under --check, 1 means paths are missing, so a config, target, sparse or history
+    # Exit 3, not jj_failures' 1: under --check, 1 means paths are missing, so a target, sparse or history
     # failure must not exit 1.
     try:
-        cfg = host.jj_config(team)
         target = host.request_folder_target(team, rec)
-        have = set(host.codeteam_jj.sparse_list(rec["tree"], config=cfg))
+        have = set(host.codeteam_jj.sparse_list(rec["tree"]))
         # The paths widen_request_folder would hand widen_folder; no version gate and no `ccwuji folder refresh`,
         # which widen_folder may run first.
         missing = host.uncovered_paths(rec["tree"], target, have, rec["paths"])

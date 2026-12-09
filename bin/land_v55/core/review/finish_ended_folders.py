@@ -15,17 +15,15 @@ def finish_ended_folders(team: Team) -> None:
     Live v5.5 records only, never a joined or held one. A record carrying v55_set whose zone a landing set holds is
     left, named on one line, since zone_set refuses its set (exit 2), and the pass goes on to the next folders."""
     limit = float(team.c("idle_hours", 6)) * 3600
-    cfg = None
     for f in (team.dir / "wo").glob("*.json"):
         rec = _finish_ended_folders_record(team, f)
         if rec is None:
             continue
-        cfg = cfg or jj_config(team)
         last = git_last_activity(Path(rec["tree"]), exact=True)[0]
         if last is None or time.time() - last <= limit:
             continue
         try:
-            _finish_ended_folders_finish(team, rec, cfg)
+            _finish_ended_folders_finish(team, rec)
         except (codeteam_jj.JjError, OSError) as ex:
             print(f"kept {rec['wo']}: {ex}")
         except SystemExit as ex:      # die() wrote its reason to stderr
@@ -53,7 +51,7 @@ def _finish_ended_folders_record(team, f):
     return rec if Path(rec["tree"]).is_dir() else None
 
 
-def _finish_ended_folders_finish(team, rec, cfg):
+def _finish_ended_folders_finish(team, rec):
     """Join an ended folder's committed work, leave one holding uncommitted changes, and abandon one holding neither;
     a folder an earlier pass's join rebased is left."""
     if rec.get("finish_moved"):
@@ -68,7 +66,7 @@ def _finish_ended_folders_finish(team, rec, cfg):
     elif dirty:
         print(f"kept {rec['wo']}: uncommitted changes in {rec['tree']}")
     else:
-        remove_request_tree(team, rec, cfg)
+        remove_request_tree(team, rec)
         retire_request(team, rec, "abandoned")
 
 

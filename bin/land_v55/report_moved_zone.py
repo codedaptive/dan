@@ -7,7 +7,7 @@ _SENT_FILE = "v55-fold-sent.json"
 
 
 def report_moved_zone(team: Team, key: str, move: codeteam_jj.ZoneMove, base: str, change_id: str | None,
-                      approved: str | None, cfg: Path) -> None:
+                      approved: str | None) -> None:
     """A zone's conflicts go to its coordinator as a REQUEST, each commit with its files ("<commit>: <file>, <file>",
     commits joined by "; "). A refused move (status "conflicted", the zone left in place) names the conflicts to
     resolve before it moves onto base at the next pass (when every conflicted file is a receipt, it says these are
@@ -40,7 +40,7 @@ def report_moved_zone(team: Team, key: str, move: codeteam_jj.ZoneMove, base: st
                 team, zone, move.squash_commit, "re-record", approved)):
             print(f"re-recorded {change_id} {move.squash_commit} (moved, unchanged)")
     elif move.squash == "changed":
-        host.keep_moved_approval(team, key, move, base, change_id, approved, cfg)
+        host.keep_moved_approval(team, key, move, base, change_id, approved)
 
 
 def _receipts_only(move: codeteam_jj.ZoneMove) -> bool:

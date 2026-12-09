@@ -7,7 +7,7 @@ from __future__ import annotations
 host: object  # bin/codeteam-land's namespace, set by land_v55.bind before this file runs
 
 
-def off_path_failure(team: Team, rec: dict, folder: Path, cfg: Path, step: str, unowned: list[str],
+def off_path_failure(team: Team, rec: dict, folder: Path, step: str, unowned: list[str],
                      placeless: list[str]) -> None:
     """cmd_land_verdict has already refused a fail whose record names no failure, so rec["g7_failures"] is non-empty
     here. unowned are the failures no member matched; placeless are the verdict's placeless failures rec did not
@@ -20,17 +20,17 @@ def off_path_failure(team: Team, rec: dict, folder: Path, cfg: Path, step: str, 
     send-back, hold or refusal. Case 3, no group's removal clears them: the batch stays backed out, each member is
     held (hold_squash), what is owed is filed as in case 2, and orc gets one REQUEST naming the failures, each
     one-out run's result and each of placeless; nothing publishes. Cases 2 and 3 file none of unowned."""
-    passing, backed = host.base_run(team, rec, folder, cfg)
+    passing, backed = host.base_run(team, rec, folder)
     if not passing:
-        host.off_path_no_new_failure(team, rec, folder, cfg, step, backed, unowned)
+        host.off_path_no_new_failure(team, rec, folder, step, backed, unowned)
         return
     if "batch" not in rec:
         if not backed:
-            host.reset_landing(team, rec, folder, cfg)
+            host.reset_landing(team, rec, folder)
         _send_back(team, [rec], passing)
         host.file_placeless(team, rec)
         return
-    runs = _one_out(team, rec, folder, cfg, step, passing, backed)
+    runs = _one_out(team, rec, folder, step, passing, backed)
     if runs is None:
         return
     members = host.landing_members(rec)
@@ -47,7 +47,7 @@ def off_path_failure(team: Team, rec: dict, folder: Path, cfg: Path, step: str, 
     print(f"held batch {ids}: no one squash's removal clears {_named(passing)}; orc told")
 
 
-def _one_out(team: Team, rec: dict, folder: Path, cfg: Path, step: str, passing: list[dict],
+def _one_out(team: Team, rec: dict, folder: Path, step: str, passing: list[dict],
              backed: bool) -> list[str] | None:
     """Case 2 for a batch. In landing order, one group at a time (a member alone, or a landing set whole at its
     first member's turn, §17): back out if not yet, land the batch less the group, rerun the passing entries' steps
@@ -57,11 +57,11 @@ def _one_out(team: Team, rec: dict, folder: Path, cfg: Path, step: str, passing:
     runs = []
     for group in _groups(members):
         if not backed:
-            host.reset_landing(team, rec, folder, cfg)
+            host.reset_landing(team, rec, folder)
             backed = True
         out = [member["change_id"] for member in group]
         rest = [member for member in members if member["change_id"] not in out]
-        where, landed = host.land_batch(team, [m["change_id"] for m in rest], cfg,
+        where, landed = host.land_batch(team, [m["change_id"] for m in rest],
                                         zones={m["change_id"]: m["zone"] for m in rest})
         if landed is None:
             runs.append(f"without {', '.join(out)}: nothing landed")
@@ -69,9 +69,9 @@ def _one_out(team: Team, rec: dict, folder: Path, cfg: Path, step: str, passing:
         again = host.failing_entries(passing, host.rerun_g7_steps(team, where, rec, passing))
         if not again:
             _send_back(team, group, passing)
-            host.wait_for_verdict(team, None if "batch" in landed else landed["change_id"], landed, where, cfg, step)
+            host.wait_for_verdict(team, None if "batch" in landed else landed["change_id"], landed, where, step)
             return None
-        host.reset_landing(team, landed, where, cfg)
+        host.reset_landing(team, landed, where)
         runs.append(f"without {', '.join(out)}: {_named(again)} still fail")
     return runs
 

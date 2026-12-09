@@ -25,6 +25,6 @@ def request_folder_target(team: Team, rec: dict) -> list[str]:
 def _in_commit(team: Team, paths: list[str], at: str) -> list[str]:
     # zone_folder_paths returns literal paths unchecked, and ccwuji's need refuses a path the commit lacks. The tree
     # lists files only, so a folder is known by a file under it.
-    files = host.codeteam_jj.file_list(team.repo, at, config=host.jj_config(team))
+    files = host.codeteam_jj.file_list(team.repo, at)
     present = {".", *files, *(str(d) for f in files for d in PurePosixPath(f).parents)}
     return [p for p in paths if p.rstrip("/") in present]

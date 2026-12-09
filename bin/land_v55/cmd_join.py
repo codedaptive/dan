@@ -18,10 +18,9 @@ def cmd_join(team, a):
     rec = team.wo(a.wo)
     if "workspace" not in rec:
         host.die(f"{a.wo} is not a request folder")
-    cfg = host.jj_config(team)
     ccjin = host.runs_ccjin(team)
     with host.jj_failures(f"join {a.wo}"):
-        host.carry_receipts(team, rec, cfg)
+        host.carry_receipts(team, rec)
     dirty = host.uncommitted(rec, except_records=not ccjin)
     if dirty:
         host.die(f"join {a.wo}: uncommitted changes in {rec['tree']}; commit them (ccwuji save) first\n{dirty[:800]}")
@@ -34,14 +33,14 @@ def cmd_join(team, a):
         # Under the lock the zone cannot move, so this is the commit the request is rebased onto or already sits on.
         rec["zone_boundary"] = host.zone_boundary(rec, host.git(rec["tree"], "rev-parse", bookmark).stdout.strip())
         # The ZIT lock is held here and is not re-entrant, so join is told not to take it again.
-        result = host.codeteam_jj.join(team.repo, rec["tree"], "@-", bookmark, config=cfg,
+        result = host.codeteam_jj.join(team.repo, rec["tree"], "@-", bookmark,
                                        lock=lambda _path: host.nullcontext())
     if result.status == "joined":
         rec["joined"] = host.now()
     team.save_wo(rec)
     if result.status == "joined":
         print(f"joined {a.wo}: {bookmark}")
-        _remove_joined_folder(team, rec, cfg)
+        _remove_joined_folder(team, rec)
         return
     if result.status == "moved" and not result.conflicts:
         print(f"moved {a.wo}: rebased onto {bookmark}; run the request's tests again, then join again")
@@ -50,12 +49,12 @@ def cmd_join(team, a):
                 if result.status == "moved" else f"conflicted {a.wo}: resolve, test, join again", result.conflicts)
 
 
-def _remove_joined_folder(team: Team, rec: dict, cfg: Path) -> None:
+def _remove_joined_folder(team: Team, rec: dict) -> None:
     """Remove a joined request's folder and retire its record (removed_by "join"). A removal that fails prints
     `kept <wo>: <reason>` and leaves the record live with "joined", so zit's remove_joined tries again on its
     next pass; the join stands either way."""
     try:
-        host.remove_request_tree(team, rec, cfg)
+        host.remove_request_tree(team, rec)
     except (host.codeteam_jj.JjError, OSError) as e:      # OSError: remove_request_tree's rmtree
         reason = str(e)
     except SystemExit:

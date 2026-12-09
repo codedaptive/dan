@@ -18,7 +18,7 @@ def retry_zone_moves(team: Team) -> None:
         return
     try:
         rows = host.published_rows(team)
-        host.move_zones_onto(team, team.m.get("base", "main"), list(host.moves_record(path)), host.jj_config(team),
+        host.move_zones_onto(team, team.m.get("base", "main"), list(host.moves_record(path)),
                              published=rows[-1]["zone"] if rows else None)
     except (host.codeteam_jj.JjError, ValueError, OSError) as e:
         # The runner keeps going; the zones stay listed for the next pass.

@@ -3,7 +3,7 @@ from __future__ import annotations
 host: object  # bin/codeteam-land's namespace, set by land_v55.bind before this file runs
 
 
-def ensure_ccwuji_repo(team: Team, cfg: Path) -> None:
+def ensure_ccwuji_repo(team: Team) -> None:
     """Set the repository up for ccwuji once; the marker ccwuji-setup.json, written once setup_repo returns, marks it
     done while the repository's .git (a folder, or a worktree's file) is still there. The setup is told whether the
     team runs ccjin (runs_ccjin), which picks the evidence a publish may prove itself with (ccjin-proven, else
@@ -23,7 +23,7 @@ def ensure_ccwuji_repo(team: Team, cfg: Path) -> None:
     ccjin = host.runs_ccjin(team)
     root_files = host.root_file_paths(team)
     host.codeteam_jj.setup_repo(
-        team.repo, config=cfg, base=base, integration=team.integration,
+        team.repo, base=base, integration=team.integration,
         zones={zone: [p for p in host.zone_folder_paths(team, zone, None if zone == "orc" else team.zones[zone],
                                                         at=base)
                       if p not in root_files]

@@ -3,7 +3,7 @@ from __future__ import annotations
 host: object  # bin/codeteam-land's namespace, set by land_v55.bind before this file runs
 
 
-def fail_batch(team: Team, rec: dict, folder: Path, failures: list[str], cfg: Path) -> None:
+def fail_batch(team: Team, rec: dict, folder: Path, failures: list[str]) -> None:
     """G7 fail on a batch (SPEC v5.5 §8 step 3). placed_failures splits the failures: the placed ones go to
     failing_members. The placeless ones rec does not already carry in "g7_placeless" (fresh), and those it carries,
     are owed in OWED_FILE first (off_path_fix_forward with owe_only, uncaught), so a raise in anything after leaves
@@ -23,10 +23,10 @@ def fail_batch(team: Team, rec: dict, folder: Path, failures: list[str], cfg: Pa
     host.off_path_fix_forward(team, rec, fresh, owe_only=True)
     failing, unowned = host.failing_members(team, folder, rec, placed) if placed else ({}, [])
     if not failing:
-        host.off_path_failure(team, rec, folder, cfg, "land-verdict", unowned, fresh)
+        host.off_path_failure(team, rec, folder, "land-verdict", unowned, fresh)
         return
     members = host.landing_members(rec)
-    position = host.reset_batch(team, rec, folder, cfg)
+    position = host.reset_batch(team, rec, folder)
     for member in members:
         if member["change_id"] in failing:
             host.drop_approval(team, member["zone"], member["commit"])
@@ -35,6 +35,6 @@ def fail_batch(team: Team, rec: dict, folder: Path, failures: list[str], cfg: Pa
                         "the zone with the same change ID to fix and squash again")
             print(f"failed {member['change_id']}: integration back on {position}; back to zone/{member['zone']}")
     rest = [member for member in members if member["change_id"] not in failing]
-    if not (rest and host.reland_rest(team, rest, cfg)):
+    if not (rest and host.reland_rest(team, rest)):
         host.file_placeless(team, rec)
 

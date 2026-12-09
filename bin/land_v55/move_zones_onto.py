@@ -3,7 +3,7 @@ from __future__ import annotations
 host: object  # bin/codeteam-land's namespace, set by land_v55.bind before this file runs
 
 
-def move_zones_onto(team: Team, base: str, zones: list[str], cfg: Path, published: str | None = None) -> None:
+def move_zones_onto(team: Team, base: str, zones: list[str], published: str | None = None) -> None:
     """§9.2-9.3: move each of these zones that has a folder onto base and act on each result. `published` is the bare
     name of the zone just published (None when none is known); the main move_zones call names it as
     "zone/<published>" (None for None).
@@ -40,9 +40,9 @@ def move_zones_onto(team: Team, base: str, zones: list[str], cfg: Path, publishe
     previous = host.moves_record(path)
     folders = {z: team.root / "zwt" / z for z in zones if (team.root / "zwt" / z).is_dir()}
     squashes = {f"zone/{z}": change_id for z, folder in folders.items()
-                if (change_id := host.codeteam_jj.squash_out(team.repo, folder, base, f"zone/{z}", config=cfg))}
+                if (change_id := host.codeteam_jj.squash_out(team.repo, folder, base, f"zone/{z}"))}
     approved = {key: commit for key, change_id in squashes.items()
-                if (commit := host.approved_commit(team, key.removeprefix("zone/"), _commit(team, change_id, cfg)))}
+                if (commit := host.approved_commit(team, key.removeprefix("zone/"), _commit(team, change_id)))}
     kept = host.folderless_failures(zones, set(folders), previous)
     unmoved = host.unmoved_published(previous)
     held = host.held_zones(team) & set(folders)
@@ -60,18 +60,18 @@ def move_zones_onto(team: Team, base: str, zones: list[str], cfg: Path, publishe
     stopped = set()
     for call_folders, named in calls:
         named_key = f"zone/{named}" if named else None
-        moves = host.codeteam_jj.move_zones(team.repo, base, call_folders, config=cfg, approved=approved,
+        moves = host.codeteam_jj.move_zones(team.repo, base, call_folders, approved=approved,
                                             published=named_key,
                                             try_lock=host.hold_checked(team, [*call_folders, named_key], stopped))
         for key, move in moves.items():
             zone = key.removeprefix("zone/")
             mark = host.PUBLISHED_MARK if zone == named else ""
-            report = (base, squashes.get(key), approved.get(key), cfg)
+            report = (base, squashes.get(key), approved.get(key))
             value = _kept_value(team, key, move, previous.get(zone), mark, report, zone in stopped)
             if value:
                 kept[zone] = value
             if move.status == "moved":
-                host.widen_zone_folder(team, zone, folders[zone], cfg, wait=True)
+                host.widen_zone_folder(team, zone, folders[zone], wait=True)
     host.save_moves_record(path, kept, previous, ours=ours)
 
 
@@ -88,25 +88,25 @@ def _save_pending(path: Path, kept: dict, calls: list, marked: set, previous: di
     return {zone: record[zone] for zone in pending}
 
 
-def _commit(team: Team, change_id: str, cfg: Path) -> str | None:
+def _commit(team: Team, change_id: str) -> str | None:
     """The squash's current commit ID, for approved_commit to match an old-form approval, which needs its commit; or
     None when it does not resolve to one (no squash, or more than one, carries the change), and then
     only the zone's own unpublished approval matches."""
     try:
-        return host.codeteam_jj.resolve_revision(team.repo, change_id, config=cfg)[1]
+        return host.codeteam_jj.resolve_revision(team.repo, change_id)[1]
     except host.codeteam_jj.JjError:
         return None
 
 
 def _kept_value(team: Team, key: str, move: codeteam_jj.ZoneMove, before: object, mark: str,
-                report: tuple[str, str | None, str | None, Path], held: bool) -> str | None:
+                report: tuple[str, str | None, str | None], held: bool) -> str | None:
     """The record value for key's move, mark (PUBLISHED_MARK or "") before it, or None when the zone leaves the
     record. A zone not moved (busy: a held ZIT lock, and every zone while the published zone's is held; with `held`,
     a running landing holding its squash; or a refused move with conflicts to resolve) is kept, and printed only when `before` (the previous record's value) is not that value; a refused
     move goes to report_moved_zone at every pass, which sends its REQUEST once per set of conflicted commits. A
     failure is printed and sent to the orchestrator as a NOTE under the same
     rule, and touches no approval; its error is the library's. A moved zone leaves the record, is printed (with its conflicts noted) and goes to
-    report_moved_zone. report_moved_zone gets `report` (base, its squash out, its approved commit, the config)."""
+    report_moved_zone. report_moved_zone gets `report` (base, its squash out, its approved commit)."""
     if move.status == "moved":
         print(f"{key}: moved, with conflicts" if move.conflicts or move.squash == "conflicted" else f"{key}: moved")
         host.report_moved_zone(team, key, move, *report)

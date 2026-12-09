@@ -16,22 +16,21 @@ def cmd_zit(team, a):
     host.require_v55("zit", team)
     ccjin = host.runs_ccjin(team)
     folder = host.existing_zone_folder(team, "zit", a.zone)
-    cfg = host.jj_config(team)
     key = f"zone/{a.zone}"
     host.zone_set(team, a.zone)
     # jj_failures outside the lock's retry, so a busy refusal reaches ccwuji_folder_retry first.
-    with host.jj_failures(f"zit {a.zone}"), _folder_lock(team, folder, a.zone, cfg):
-        passed, g4 = _run(team, folder, a.zone, cfg, _tip(folder, key, cfg) if ccjin else None)
+    with host.jj_failures(f"zit {a.zone}"), _folder_lock(team, folder, a.zone):
+        passed, g4 = _run(team, folder, a.zone, _tip(folder, key) if ccjin else None)
         if g4:
-            _carry(team, folder, a.zone, g4, cfg)
+            _carry(team, folder, a.zone, g4)
         if not passed:
             print(f"zit {a.zone}: FAIL")
             host.sys.exit(host.GATE)
-        host.remove_joined(team, a.zone, cfg)
+        host.remove_joined(team, a.zone)
     print(f"zit {a.zone}: PASS")
 
 
-def _folder_lock(team: Team, folder: Path, zone: str, cfg: Path) -> ExitStack:
+def _folder_lock(team: Team, folder: Path, zone: str) -> ExitStack:
     """An open context holding the zone's ZIT lock, entered once the zone folder is refreshed (zone_folder_paths) and
     put on zone/<zone>. While ccwuji refuses the refresh or the put because its folders lock is held, it waits with
     no deadline (ccwuji_folder_retry, SPEC v5.5 §4 step 1). The ZIT lock is taken for each try only and released
@@ -42,14 +41,14 @@ def _folder_lock(team: Team, folder: Path, zone: str, cfg: Path) -> ExitStack:
     def attempt() -> ExitStack:
         with host.ExitStack() as stack:
             stack.enter_context(host.codeteam_jj.zit_lock(team.repo, key))
-            host.codeteam_jj.widen_folder(folder, host.zone_folder_paths(team, zone), config=cfg)
-            host.codeteam_jj.put_folder_on(folder, key, config=cfg)
+            host.codeteam_jj.widen_folder(folder, host.zone_folder_paths(team, zone))
+            host.codeteam_jj.put_folder_on(folder, key)
             return stack.pop_all()
 
     return host.ccwuji_folder_retry(attempt, f"zit {zone}")
 
 
-def _run(team: Team, folder: Path, zone: str, cfg: Path, commit: str | None) -> tuple[bool, dict | None]:
+def _run(team: Team, folder: Path, zone: str, commit: str | None) -> tuple[bool, dict | None]:
     """Run G4 in folder, on the tested tree: (passed, None) from zit_passes when commit is None (no ccjin), else
     ccjin_zit's pass (exit 0, or None: no zone check and no test file, ccjin not run; 8, a test file and no zone
     check, fails) and its G4 entry: the tested commit, the exit and, after exit 0, the receipts file set since the run
@@ -61,25 +60,25 @@ def _run(team: Team, folder: Path, zone: str, cfg: Path, commit: str | None) -> 
     g4 = {"commit": commit, "ccjin": code, "file_set": {}, "left_out": []}
     if code == 0:
         g4["file_set"] = host.receipts_file_set(before, host.receipt_files(folder))
-        g4["left_out"] = _left_out(folder, cfg)
+        g4["left_out"] = _left_out(folder)
     return code in (0, None), g4
 
 
-def _tip(folder: Path, key: str, cfg: Path) -> str:
+def _tip(folder: Path, key: str) -> str:
     """The commit ID of key (zone/<zone>), from git's rev-parse."""
-    return host.codeteam_jj._git(["rev-parse", key], folder, cfg, None).stdout.strip()
+    return host.codeteam_jj._git(["rev-parse", key], folder).stdout.strip()
 
 
-def _left_out(folder: Path, cfg: Path) -> list[str]:
+def _left_out(folder: Path) -> list[str]:
     """The paths outside validation/jin/ the folder changed, as git's status lists them, untracked files included and
     a rename by its new path."""
-    status = host.codeteam_jj._git(["status", "--porcelain", "-uall"], folder, cfg, None).stdout.splitlines()
+    status = host.codeteam_jj._git(["status", "--porcelain", "-uall"], folder).stdout.splitlines()
     return [path for path in (line[3:].split(" -> ")[-1] for line in status) if not path.startswith("validation/jin/")]
 
 
-def _carry(team: Team, folder: Path, zone: str, g4: dict, cfg: Path) -> None:
+def _carry(team: Team, folder: Path, zone: str, g4: dict) -> None:
     """Commit a ccjin G4's receipts on the zone (commit_receipts), print them, write the G4 row in landed.log."""
-    receipts = host.commit_receipts(folder, "G4", g4["file_set"], cfg)
+    receipts = host.commit_receipts(folder, "G4", g4["file_set"])
     if receipts:
         print(f"zit {zone}: receipts: G4 {receipts}")
     for path in g4["left_out"]:

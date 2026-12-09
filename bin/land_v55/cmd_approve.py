@@ -12,16 +12,15 @@ def cmd_approve(team, a):
     it; exit 3 when it changed. Each save runs under the approvals lock (SPEC v5.5 §9); each approval saved tells the
     integration builder (ready_to_builder)."""
     host.require_v55("approve", team)
-    cfg = host.jj_config(team)
     with host.jj_failures(f"approve {a.change}"):
-        change_id, current = host.codeteam_jj.resolve_revision(team.repo, a.change, config=cfg)
-        zone = host.zone_at_commit(team, current, cfg, f"approve {a.change}")
+        change_id, current = host.codeteam_jj.resolve_revision(team.repo, a.change)
+        zone = host.zone_at_commit(team, current, f"approve {a.change}")
         previous = host.approved_commit(team, zone, current)
         if getattr(a, "with_fix", None):
-            _approve_with_fix(team, a, change_id, zone, current, previous, cfg)
+            _approve_with_fix(team, a, change_id, zone, current, previous)
             return
         if a.commit is None:
-            host.rerecord_approval(team, a.change, change_id, zone, current, previous, cfg)
+            host.rerecord_approval(team, a.change, change_id, zone, current, previous)
             return
         if a.commit != current:
             host.die(f"approve {a.change}: it is at {current}, not {a.commit}; review it again")
@@ -31,7 +30,7 @@ def cmd_approve(team, a):
         host.ready_to_builder(team, zone, change_id, current)
 
 
-def _approve_with_fix(team, a, change_id, zone, current, previous, cfg):
+def _approve_with_fix(team, a, change_id, zone, current, previous):
     """Approve the zone's squash at a.commit, its current commit, with the fix change a.with_fix sitting on it: record
     "review-fix" with reviewed a.commit and fix the text of fix_diff from a.commit to a.with_fix. Die when a.commit is
     missing or not current, when the fix's parent is not a.commit, or when the fix changes nothing. Saved, the
@@ -40,9 +39,9 @@ def _approve_with_fix(team, a, change_id, zone, current, previous, cfg):
         host.die(f"approve {a.change}: --with-fix needs the reviewed COMMIT")
     if a.commit != current:
         host.die(f"approve {a.change}: it is at {current}, not {a.commit}; review it again")
-    if host.codeteam_jj.resolve_revision(team.repo, f"{a.with_fix}-", config=cfg)[1] != a.commit:
+    if host.codeteam_jj.resolve_revision(team.repo, f"{a.with_fix}-")[1] != a.commit:
         host.die(f"approve {a.change}: fix {a.with_fix} is not on {a.commit}; make it a change on top of the squash")
-    fix = host.codeteam_jj.fix_diff(team.repo, a.commit, a.with_fix, config=cfg)
+    fix = host.codeteam_jj.fix_diff(team.repo, a.commit, a.with_fix)
     if not fix.strip():
         host.die(f"approve {a.change}: {a.with_fix} changes nothing since {a.commit}; approve {a.change} {a.commit}")
     with host.approvals_lock(team):

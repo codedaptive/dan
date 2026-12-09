@@ -24,11 +24,10 @@ def cmd_back_out(team: Team, a: object) -> None:
         rec = host.json.loads(path.read_text())
         if rec.get("g7_started"):
             host.die("back-out: the landing's G7 has started")
-        cfg = host.jj_config(team)
-        targets = [(*host.hold_target(team, change, cfg, what=f"back-out --hold {change}"), because)
+        targets = [(*host.hold_target(team, change, what=f"back-out --hold {change}"), because)
                    for change, because in holds]
         with host.jj_failures("back-out"):
-            position = host.reset_batch(team, rec, host.integration_folder(team, cfg), cfg, step="back-out")
+            position = host.reset_batch(team, rec, host.integration_folder(team), step="back-out")
         for change_id, zone, because in targets:
             host.save_hold(team, change_id, zone, because)
     for member in host.landing_members(rec):

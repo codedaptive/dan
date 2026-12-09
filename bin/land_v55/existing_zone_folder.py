@@ -17,4 +17,4 @@ def existing_zone_folder(team: Team, command: str, zone: str) -> Path:
     if command == "squash-withdraw":
         host.die(f"{command} {zone}: no zone folder at {folder}")
     with host.jj_failures(f"{command} {zone}"):
-        return host.ensure_zone_folder(team, zone, host.jj_config(team), wait=command == "zit")[0]
+        return host.ensure_zone_folder(team, zone, wait=command == "zit")[0]

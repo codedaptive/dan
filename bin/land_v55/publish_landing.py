@@ -3,7 +3,7 @@ from __future__ import annotations
 host: object  # bin/codeteam-land's namespace, set by land_v55.bind before this file runs
 
 
-def publish_landing(team: Team, change: str, rec: dict, folder: Path, cfg: Path, step: str = "land-verdict",
+def publish_landing(team: Team, change: str, rec: dict, folder: Path, step: str = "land-verdict",
                     recheck: bool = True, g7_passed: bool = False, comments_only: bool = False,
                     no_new_failure: bool = False, published: str | None = None) -> None:
     """G8 (callers hold the landing lock): on a ccjin team rec first gets "g8" (integration_proven), outside the
@@ -56,19 +56,19 @@ def publish_landing(team: Team, change: str, rec: dict, folder: Path, cfg: Path,
     host.integration_proven(team, rec, folder)
     left, refused, target = [], None, published
     if published is None:
-        host.record_publish_evidence(team, rec, cfg, g7_passed, comments_only, no_new_failure)
+        host.record_publish_evidence(team, rec, g7_passed, comments_only, no_new_failure)
         with host.approvals_lock(team):
             if recheck:
                 left = host.unapproved_members(team, rec)
             if not left:
                 try:
-                    target = host.codeteam_jj.publish(folder, base, team.integration, expected, config=cfg)
+                    target = host.codeteam_jj.publish(folder, base, team.integration, expected)
                 except host.codeteam_jj.PublishRefused as e:
                     refused = e
     elif recheck:
         expected = rec["base"]
     if left:
-        position = host.reset_landing(team, rec, folder, cfg, origin=expected or None, step=step)
+        position = host.reset_landing(team, rec, folder, origin=expected or None, step=step)
         host.file_placeless(team, rec)
         team.notify(host.zone_coordinator(team, rec["zone"]), "NOTE",
                     f"{rec['change_id']} was not published to {base}: it was sent back, withdrawn, or reworked and "
@@ -80,7 +80,7 @@ def publish_landing(team: Team, change: str, rec: dict, folder: Path, cfg: Path,
                  "approves it again; withdrawn, it is retired and the zone's next squash is a new change; reworked, its "
                  "new commit lands at the next batch", host.GATE)
     if refused:
-        host.reset_landing(team, rec, folder, cfg, origin=refused.position, step=step)
+        host.reset_landing(team, rec, folder, origin=refused.position, step=step)
         host.file_placeless(team, rec)
         host.die(f"publish refused: {refused}; integration reset to {refused.position}; once the orchestrator accepts "
                  f"the moved {base} (accept-positions), land it again from G6: land-change {rec['change_id']}",
@@ -90,7 +90,7 @@ def publish_landing(team: Team, change: str, rec: dict, folder: Path, cfg: Path,
     if target != expected:
         host.move_live_checkout(team, expected, target)
     host.mark_approval_published(team, rec["zone"], rec["commit"])
-    row = host.published_row(rec, target, folder, cfg)
+    row = host.published_row(rec, target, folder)
     with (team.dir / host.PUBLISHED_FILE).open("a") as log:
         log.write(host.json.dumps(row) + "\n")
     host.off_path_fix_forward(team, rec, [], owe_only=True)
@@ -112,6 +112,6 @@ def publish_landing(team: Team, change: str, rec: dict, folder: Path, cfg: Path,
     host.file_placeless(team, rec)
     queued = getattr(team, "zone_moves_after_lock", None)
     if queued is None:
-        host.move_published_zones(team, rec["zone"], change, step, cfg)
+        host.move_published_zones(team, rec["zone"], change, step)
     else:
-        queued.append((rec["zone"], change, step, cfg))
+        queued.append((rec["zone"], change, step))

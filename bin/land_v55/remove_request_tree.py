@@ -3,7 +3,7 @@ from __future__ import annotations
 host: object  # bin/codeteam-land's namespace, set by land_v55.bind before this file runs
 
 
-def remove_request_tree(team: Team, rec: dict, cfg: Path) -> None:
+def remove_request_tree(team: Team, rec: dict) -> None:
     """Remove the request folder rec["tree"], the ccwuji request folder named rec["workspace"]
     (codeteam_jj.remove_folder); a JjError from the removal propagates. The security findings in the folder's guard file are read first (security_findings); a guard file
     that cannot be read dies with the folder kept. A joined rec's findings are then held for the zone's next publish
@@ -27,7 +27,7 @@ def remove_request_tree(team: Team, rec: dict, cfg: Path) -> None:
             for record in tree.glob(".test-record*"):
                 if record.is_file() and not record.is_symlink():
                     record.unlink()
-        host.codeteam_jj.remove_folder(team.repo, rec["workspace"], config=cfg)
+        host.codeteam_jj.remove_folder(team.repo, rec["workspace"])
         if host.cache_shell(tree) and (team.root / "wo").resolve() in tree.resolve().parents:
             host.shutil.rmtree(tree)
         if host.os.path.lexists(tree):

@@ -20,27 +20,26 @@ def cmd_squash(team, a):
     host.require_v55("squash", team)
     fixes = _open_fixes(team, a)
     folder = host.existing_zone_folder(team, "squash", a.zone)
-    cfg = host.jj_config(team)
     key = f"zone/{a.zone}"
     origin = team.m.get("base", "main")
     # The choice and the act share one hold of the ZIT lock (its flock is not re-entrant), so the library's squash
     # and rework are told not to take it again; squash_out takes none.
     with host.jj_failures(f"squash {a.zone}"), host.codeteam_jj.zit_lock(team.repo, key):
         host.zone_set(team, a.zone)
-        members = host.member_descriptions(team, origin, key, cfg)
-        changed = (host.squash_paths(team, origin, key, cfg)
+        members = host.member_descriptions(team, origin, key)
+        changed = (host.squash_paths(team, origin, key)
                    if any(path for path, _ in host.DOC_LEVEL.findall(f"{members}\n{a.message or ''}")) else None)
-        if change := host.codeteam_jj.squash_out(team.repo, folder, origin, key, config=cfg):
+        if change := host.codeteam_jj.squash_out(team.repo, folder, origin, key):
             # Only a non-empty message is passed: rework refuses "" (it would wipe the description), and an empty -m
             # already means "no message" on the first-squash path below.
             relabel = {"message": host.with_doc_levels(a.message, members, changed)} if a.message else {}
-            made = host.codeteam_jj.rework(team.repo, folder, origin, key, config=cfg,
+            made = host.codeteam_jj.rework(team.repo, folder, origin, key,
                                            lock=lambda path: host.nullcontext(), **relabel)
         else:
             message = host.with_doc_levels(a.message or f"squash {key}", members, changed)
-            made = host.codeteam_jj.squash(team.repo, folder, origin, key, message, config=cfg,
+            made = host.codeteam_jj.squash(team.repo, folder, origin, key, message,
                                            lock=lambda path: host.nullcontext())
-        host.widen_zone_folder(team, a.zone, folder, cfg, held=True)
+        host.widen_zone_folder(team, a.zone, folder, held=True)
     host.record_fixes(team, made.change_id, fixes, a.zone)
     print(f"{'rework' if change else 'squash'} {made.change_id} {made.commit_id}")
 

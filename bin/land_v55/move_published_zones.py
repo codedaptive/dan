@@ -3,7 +3,7 @@ from __future__ import annotations
 host: object  # bin/codeteam-land's namespace, set by land_v55.bind before this file runs
 
 
-def move_published_zones(team: Team, zone: str, change: str, step: str, cfg: Path) -> None:
+def move_published_zones(team: Team, zone: str, change: str, step: str) -> None:
     """A publish's zone moves (§9): every v55 zone moves onto base, naming `zone`, the publishing change's, as the
     published one, and each other zone the record marks published (a batch's member zones, marked by mark_published_moves)
     alone, as published (move_zones_onto). The publish stands when the moves raise. A JjError, ValueError or OSError exits 1
@@ -19,7 +19,7 @@ def move_published_zones(team: Team, zone: str, change: str, step: str, cfg: Pat
     cleans no zone folder's build output (SPEC-build-output-clean §2). publish_landing calls it, or moves_after_lock
     once the landing lock is released and before its command returns."""
     try:
-        host.move_zones_onto(team, team.m.get("base", "main"), host.v55_zones(team), cfg, published=zone)
+        host.move_zones_onto(team, team.m.get("base", "main"), host.v55_zones(team), published=zone)
     except (host.codeteam_jj.JjError, ValueError, OSError) as e:
         zones = host.v55_zones(team)
         with_folder = {z for z in zones if (team.root / "zwt" / z).is_dir()}
