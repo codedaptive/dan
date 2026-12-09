@@ -100,6 +100,8 @@ tests/runtime/test_detached_on_base.py::test_detached_on_base[detached-at-ancest
 tests/runtime/test_detached_on_base.py::test_detached_on_base[detached-at-base]
 tests/runtime/test_detached_on_base.py::test_detached_on_base[detached-off-base]
 tests/runtime/test_detached_on_base.py::test_detached_on_base[other-branch-at-base]
+tests/runtime/test_ensure_jj_config.py::test_ensure_jj_config[v55-off]
+tests/runtime/test_ensure_jj_config.py::test_ensure_jj_config[v55-on]
 tests/runtime/test_guard_fixture_modules.py::test_guard_drops_cached_modules[joined_line]
 tests/runtime/test_guard_fixture_modules.py::test_guard_drops_cached_modules[strip_prefix]
 tests/runtime/test_history_problem.py::test_history_problem[absent-new]
