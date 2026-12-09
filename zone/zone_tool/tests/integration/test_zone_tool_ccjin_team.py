@@ -2,7 +2,6 @@ import json
 import os
 from pathlib import Path
 import re
-import shutil
 
 import pytest
 
@@ -103,22 +102,6 @@ def test_ccjin_team_gates(jin_team, verb, state, expected):
             git("commit", "-qm", "receipts")
     result = tool(verb, *(["HEAD"] if verb == "commit-record" else []))
     assert result.returncode == expected, result.stdout + result.stderr
-
-
-def test_ccjin_team_stale_jj(jj_workspace, partner_merge):
-    binary = shutil.which("ccjin") or str(Path.home() / ".local/bin/ccjin")
-    if not os.access(binary, os.X_OK):
-        pytest.skip("ccjin is not installed")
-    ws, _, jj, tool = jj_workspace
-    (ws / "jin.toml").write_text('# team root\n')
-    manifest = ws.parent / "team.toml"
-    manifest.write_text('[land]\nroot_files = ["jin.toml"]\n')
-    partner_merge(ws.parent / "repo", jj)
-    result = tool("test", "--key", "one src", "--scope", "src", "--", "true",
-                  extra_env={"ZONE_CCJIN": binary, "CODETEAM_TEST_GROUP": "unit", "CODETEAM_MANIFEST": str(manifest)})
-    assert result.returncode == 5, result.stdout + result.stderr
-    assert "zone-test: REFUSED: this jj folder is stale" in result.stdout
-    assert not (ws / "validation/jin").exists()
 
 
 def test_ccjin_team_marker_is_manifest(jin_team):

@@ -7,7 +7,18 @@ import codeteam_jj
 
 import pytest
 
-from zone_tool.ccjin_widen_call import _files, _filesets, _narrow, _request, _widen, ccjin_widen_call
+from zone_tool.ccjin_widen_call import _files, _narrow, _request, _widen, ccjin_widen_call
+
+
+@pytest.fixture(autouse=True)
+def ccwuji_team(tmp_path, monkeypatch):
+    """A team whose [land] history is ccwuji, with a team jj config file for the seams' config argument."""
+    manifest = tmp_path / "team.toml"
+    manifest.write_text('[land]\nhistory = "ccwuji"\n')
+    config = tmp_path / "jj-config.toml"
+    config.write_text("")
+    monkeypatch.setenv("CODETEAM_MANIFEST", str(manifest))
+    monkeypatch.setenv("JJ_CONFIG", str(config))
 
 
 @pytest.mark.parametrize("case,words,is_request,expected", [
@@ -40,27 +51,15 @@ from zone_tool.ccjin_widen_call import _files, _filesets, _narrow, _request, _wi
     ("leftover", ["run", "pkg-test"], True,
      [("lock",), ("narrow", ("old.txt",)), ("checks",), ("files", ("docs/", "src/")),
       ("widen", ("docs/b.txt", "src/a.txt")), ("run",), ("narrow", ("docs/b.txt",)), ("unlock",)]),
-    ("not-checked-out-paths", ["run", "pkg-test"], True,
-     [("lock",), ("checks",), ("files", ("docs/", "src/")), ("widen", ("docs/b.txt", "src/a.txt")),
-      ("run",), ("files", ("LICENSE", "validation/jin")), ("widen", ("LICENSE", "validation/jin/test.py")),
-      ("run",), ("narrow", ("docs/b.txt", "LICENSE", "validation/jin/test.py")), ("unlock",)]),
-    ("not-checked-out-path", ["run", "pkg-test"], True,
-     [("lock",), ("checks",), ("files", ("docs/", "src/")), ("widen", ("docs/b.txt", "src/a.txt")),
-      ("run",), ("files", ("LICENSE",)), ("widen", ("LICENSE",)), ("run",),
-      ("narrow", ("docs/b.txt", "LICENSE")), ("unlock",)]),
     ("command", ["run", "--", "python3", "test.py"], True, [("run",)]),
     ("status", ["status", "pkg-test"], True, [("status",)]),
     ("not-request", ["run", "pkg-test"], False, [("run",)]),
 ])
 def test_ccjin_widen_call(tmp_path, case, words, is_request, expected, capsys, monkeypatch):
-    if case.startswith("ccwuji"):
-        (tmp_path / "gd").mkdir()
-        (tmp_path / ".git").write_text(f"gitdir: {tmp_path / 'gd'}\n")
-        (tmp_path / "gd/wuji-folder.json").write_text('{"kind":"request"}')
-        state = tmp_path / "gd/codeteam-ccjin-widen.json"
-    else:
-        (tmp_path / ".jj").mkdir()
-        state = tmp_path / ".jj" / "codeteam-ccjin-widen.json"
+    (tmp_path / "gd").mkdir()
+    (tmp_path / ".git").write_text(f"gitdir: {tmp_path / 'gd'}\n")
+    (tmp_path / "gd/wuji-folder.json").write_text('{"kind":"request"}')
+    state = tmp_path / "gd/codeteam-ccjin-widen.json"
     if case == "leftover":
         state.write_text(json.dumps(["old.txt"]))
     events = []
@@ -118,7 +117,6 @@ def test_ccjin_widen_call(tmp_path, case, words, is_request, expected, capsys, m
         if case == "narrow-raises":
             raise RuntimeError("narrow failed")
 
-    monkeypatch.setattr(codeteam_jj, "history", lambda: "ccwuji")
     previous_handler = signal.getsignal(signal.SIGTERM)
     wrapped = ccjin_widen_call(call, tmp_path, request=None if case.startswith("ccwuji") else lambda folder: is_request,
                                files=files, widen=widen, narrow=narrow, lock=lock)
@@ -139,8 +137,6 @@ def test_ccjin_widen_call(tmp_path, case, words, is_request, expected, capsys, m
         assert len(capsys.readouterr().out.splitlines()) == 1
     else:
         assert not state.exists()
-    if case.startswith("ccwuji"):
-        assert not (tmp_path / ".jj").exists()
 
 
 @pytest.mark.parametrize("kind,expected", [
@@ -148,7 +144,6 @@ def test_ccjin_widen_call(tmp_path, case, words, is_request, expected, capsys, m
     ("missing", False), ("bad", False), ("no-record", False),
 ])
 def test_request(tmp_path, monkeypatch, kind, expected):
-    monkeypatch.setattr(codeteam_jj, "history", lambda: "ccwuji")
     if kind == "directory":
         (tmp_path / ".git").mkdir()
     elif kind != "missing":
@@ -163,32 +158,17 @@ def test_request(tmp_path, monkeypatch, kind, expected):
 
 @pytest.mark.parametrize("gained", [("docs/a", "docs/b"), ()])
 def test_widen(tmp_path, monkeypatch, gained):
-    monkeypatch.setattr(codeteam_jj, "history", lambda: "ccwuji")
     calls = []
     monkeypatch.setattr(codeteam_jj, "widen_for_run", lambda folder, paths, *, config: calls.append((folder, paths)) or gained)
-    monkeypatch.setattr(codeteam_jj, "widen_folder", lambda *args, **kwargs: ())
     assert _widen(tmp_path, ["docs/a", "docs/b"]) == gained
     assert calls == [(tmp_path, ["docs/a", "docs/b"])]
 
 
 def test_narrow(tmp_path, monkeypatch):
-    monkeypatch.setattr(codeteam_jj, "history", lambda: "ccwuji")
     calls = []
     monkeypatch.setattr(codeteam_jj, "narrow_folder", lambda folder, *, config: calls.append(folder))
-    monkeypatch.setattr(codeteam_jj, "_jj", lambda *args: None)
     _narrow(tmp_path, ["docs/a"])
     assert calls == [tmp_path]
-
-
-@pytest.mark.parametrize("cover,expected", [
-    ("docs/[draft]/x.md", ['root:"docs/[draft]/x.md"']),
-    ("docs/[draft]/*.md", ['root-glob:"docs/[[]draft[]]/*.md"', 'root-glob:"docs/[[]draft[]]/*.md/**"']),
-    ("pkg/{a,b}/?.py", ['root-glob:"pkg/[{]a,b[}]/?.py"', 'root-glob:"pkg/[{]a,b[}]/?.py/**"']),
-    ("src/*.py", ['root-glob:"src/*.py"', 'root-glob:"src/*.py/**"']),
-    ("docs/", ['root:"docs"']),
-])
-def test_filesets(cover, expected):
-    assert _filesets(cover) == expected
 
 
 @pytest.mark.parametrize("covers,expected", [
@@ -200,7 +180,6 @@ def test_filesets(cover, expected):
     (["a[1]"], ["a[1]/x.py"]),
 ])
 def test_files(tmp_path, monkeypatch, covers, expected):
-    monkeypatch.setattr(codeteam_jj, "history", lambda: "ccwuji")
     def file_list(folder, rev, *, config, **kwargs):
         assert (folder, rev, kwargs) == (tmp_path, "@", {})
         return ["README.md", "docs/g.md", "docsx/n.txt", "src/a.py", "src/b.py", "src/sub/a.py",

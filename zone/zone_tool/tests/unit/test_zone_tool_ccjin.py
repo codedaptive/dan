@@ -13,9 +13,9 @@ from zone_tool.ccjin_stop import ccjin_stop
                   "checks_by_path": {"LICENSE": ["pkg-test"], "validation/jin": ["pkg-test"]}, "exit": 2},
                  "ccjin run: not checked out: LICENSE, validation/jin", id="not-checked-out-paths"),
     pytest.param({"verb": "run", "error": "not checked out", "check": "pkg-test", "path": "LICENSE", "exit": 2,
-                  "next": "jj sparse set --add LICENSE"}, "ccjin run: not checked out: LICENSE", id="not-checked-out-path"),
-    pytest.param({"verb": "run", "error": "broken", "reason": "jj failed", "exit": 5, "next": ""},
-                 "ccjin run: broken: jj failed", id="broken-reason"),
+                  "next": "ccwuji folder widen LICENSE"}, "ccjin run: not checked out: LICENSE", id="not-checked-out-path"),
+    pytest.param({"verb": "run", "error": "broken", "reason": "ccwuji failed", "exit": 5, "next": ""},
+                 "ccjin run: broken: ccwuji failed", id="broken-reason"),
 ])
 def test_ccjin_stop(answer, expected, capsys):
     assert ccjin_stop(answer) == NO_VERDICT

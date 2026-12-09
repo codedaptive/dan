@@ -1,4 +1,3 @@
-import sys
 from types import SimpleNamespace
 
 import pytest
@@ -16,8 +15,6 @@ def zt(zt, monkeypatch, tmp_path):
 @pytest.fixture
 def calls(zt, patch_zt, monkeypatch, tmp_path):
     events = []
-    (tmp_path / ".jj").mkdir()
-    monkeypatch.setattr(sys.modules["codeteam_jj"], "widen_needed", lambda root: True)
     patch_zt("top", lambda: tmp_path)
     patch_zt("jj_widen_request", lambda root, env: events.append(("widen", root, env)))
     patch_zt("snapshot", lambda root: events.append(("snapshot", root)) or "snapshot")
@@ -26,42 +23,30 @@ def calls(zt, patch_zt, monkeypatch, tmp_path):
 
 
 @pytest.mark.parametrize(
-    "jj,manifest,landing,ticket,needed,wide,probe",
+    "manifest,landing,ticket",
     [
-        pytest.param(True, True, False, None, False, False, True, id="jj-not-needed"),
-        pytest.param(True, False, False, None, True, False, False, id="jj-no-manifest"),
-        pytest.param(True, True, True, None, True, False, False, id="jj-landing"),
-        pytest.param(True, True, False, "", True, False, False, id="jj-empty-ticket"),
-        pytest.param(False, True, False, None, True, True, False, id="not-jj"),
+        pytest.param(False, False, None, id="no-manifest"),
+        pytest.param(True, True, None, id="landing"),
+        pytest.param(True, False, "", id="empty-ticket"),
     ],
 )
-def test_check_widen_conditions(zt, calls, patch_zt, monkeypatch, tmp_path,
-                                jj, manifest, landing, ticket, needed, wide, probe):
-    if not jj:
-        (tmp_path / ".jj").rmdir()
+def test_check_widen_conditions(zt, calls, patch_zt, tmp_path, manifest, landing, ticket):
+    (tmp_path / ".jj").mkdir()
     if not manifest:
         del zt.os.environ["CODETEAM_MANIFEST"]
     if landing:
         zt.os.environ["CODETEAM_LANDING"] = "1"
     if ticket is not None:
         zt.os.environ["CODETEAM_BUILDQ_TICKET"] = ticket
-    probes = []
-
-    def widen_needed(root):
-        probes.append(root)
-        return needed
-
-    monkeypatch.setattr(sys.modules["codeteam_jj"], "widen_needed", widen_needed)
     patch_zt("_guards_load_strict", lambda root: {})
     patch_zt("guards_write_back", lambda root, guards: None)
     patch_zt("run_check", lambda *args: (True, [], "test"))
     assert zt.cmd_check(["zone"]) == 0
     widens = [event for event in calls if event[0] == "widen"]
-    assert len(widens) == int(wide)
-    if wide:
-        assert widens[0][1] == tmp_path
-        assert widens[0][2] is zt.os.environ
-    assert probes == ([tmp_path] if probe else [])
+    assert len(widens) == 1
+    assert widens[0][1] == tmp_path
+    assert widens[0][2] is zt.os.environ
+    assert calls.index(widens[0]) < next(i for i, event in enumerate(calls) if event[0] == "snapshot")
 
 
 def test_check_widens_before_snapshot_and_hash(zt, calls, patch_zt, tmp_path):
@@ -74,7 +59,16 @@ def test_check_widens_before_snapshot_and_hash(zt, calls, patch_zt, tmp_path):
 
 
 @pytest.mark.parametrize("cached", [False, True], ids=["snapshot", "record-hit"])
-def test_job_submit_widens_before_snapshot_or_record_hit(zt, calls, patch_zt, tmp_path, cached):
+@pytest.mark.parametrize("condition", ["normal", "no-manifest", "landing", "empty-ticket"])
+def test_job_submit_widens_before_snapshot_or_record_hit(zt, calls, patch_zt, tmp_path, cached, condition):
+    if condition != "normal":
+        (tmp_path / ".jj").mkdir()
+    if condition == "no-manifest":
+        del zt.os.environ["CODETEAM_MANIFEST"]
+    elif condition == "landing":
+        zt.os.environ["CODETEAM_LANDING"] = "1"
+    elif condition == "empty-ticket":
+        zt.os.environ["CODETEAM_BUILDQ_TICKET"] = ""
     patch_zt("queue_dir", lambda: SimpleNamespace(exists=lambda: False))
     patch_zt("guard_run", lambda *args: "refused")
 

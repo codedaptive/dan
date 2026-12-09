@@ -324,17 +324,30 @@ def target_check_repo(cli_repo, tmp_path, root):
 
 
 @pytest.fixture
-def partner_merge():
-    """make(repo, jj): from repo's main workspace, commit a partner on main adding src/p.txt and rebase ws@ onto main
-    and that partner, so ws's @ becomes a merge moved from another workspace; returns the partner's commit id."""
-    def make(repo, jj):
-        jj(repo, "new", "main", "-m", "partner")
-        (repo / "src/p.txt").write_text("partner\n")
-        partner = jj(repo, "log", "-r", "@", "--no-graph", "-T", "commit_id")
-        jj(repo, "new", partner)
-        jj(repo, "rebase", "-r", "ws@", "-o", "main", "-o", partner)
-        return partner
-    return make
+def sparse_repo(tmp_path, request):
+    """A git sparse-checkout repo with build output outside src and a ccwuji manifest."""
+    repo = tmp_path / "repo"
+    env = scratch_env(tmp_path)
+    files = {"src/a.txt": "source\n", "docs/b.txt": "docs\n", "cargo-target/x": "tracked\n"}
+    files.update({name: "{}\n" for name in request.param})
+    write_tree(repo, files)
+
+    def git(*args):
+        return run(["git", *args], repo, env, check=True).stdout.strip()
+
+    for args in (("init", "-q"), ("add", "-f", "."), ("commit", "-qm", "initial"),
+                 ("sparse-checkout", "init", "--cone"), ("sparse-checkout", "set", "src")):
+        git(*args)
+    (repo / "cargo-target/debug").mkdir(parents=True, exist_ok=True)
+    (repo / "cargo-target/debug/out").write_text("build output\n")
+    manifest = tmp_path / "team.toml"
+    manifest.write_text('[land]\nhistory = "ccwuji"\n')
+
+    def tool(*args, no_manifest=False):
+        extra = {} if no_manifest else {"CODETEAM_MANIFEST": str(manifest)}
+        return run([str(ROOT / "bin/zone-tool"), *args], repo, {**env, **extra})
+
+    return repo, git, tool
 
 
 @pytest.fixture

@@ -1,9 +1,7 @@
-import os
 import subprocess
 
 import pytest
 from zone_tool.commit_state import commit_state
-from zone_tool.stale_folder import stale_folder
 import zone_tool.widen_once as widen_once
 
 
@@ -30,10 +28,6 @@ def test_commit_state(wuji_request, case, clean):
     head = git("rev-parse", "HEAD")
     assert (head != base) is (case == "saved")
     assert commit_state(folder) == (head, clean)
-
-
-def test_stale_folder(wuji_request):
-    assert stale_folder(wuji_request.folder, os.environ) is None
 
 
 def test_widen_once(wuji_request, monkeypatch):
