@@ -50,10 +50,10 @@
     "level": "unit"
   },
   "code": {
-    "after": "29b2cc0c032bf51bed5638a2370b9d9bb90464ed61810fab6c528d46ccbc7a10",
-    "before": "29b2cc0c032bf51bed5638a2370b9d9bb90464ed61810fab6c528d46ccbc7a10",
+    "after": "6522d4dcc66ceae3aaf2cf8aca85ceec889784e76c91fbfa3d2ac7209edf2270",
+    "before": "6522d4dcc66ceae3aaf2cf8aca85ceec889784e76c91fbfa3d2ac7209edf2270",
     "clean": false,
-    "commit": "33da5fc3f231e3d8f070ce908f427850b8c5d0c9",
+    "commit": "9c621257c33eb8bebb18c9a5370ad2fb9ad0381b",
     "cover": "declared",
     "files": {
       "bin/buildq/__init__.py": "485a1d749d50e010c9bcf9417b2da9eb4f8d58124ce0cb73618b1c35c6dcb9be",
@@ -1005,7 +1005,7 @@
       "bin/land_v55/session/api_resume/tm_exclude_team.py": "5f7d118e3be2aa825a203d4ce28d3b9d5b2bb5ff2fd67f739143b6974cd63abf",
       "bin/land_v55/session/branch_refs.py": "6cc460d1790bd94d28b27b16c40ff8a8a154fd24ace0f0a02bc0ea4b32383265",
       "bin/land_v55/session/check_manifests/load.py": "486603b29b9837e1deed3381ed5a53a85ed0f2a3e448dd6f92019705632163fb",
-      "bin/land_v55/session/check_manifests/main.py": "66e63a68c2f2886bc340dd512ed4454f1e3c0ba17e3e30b09a87128e79c971f5",
+      "bin/land_v55/session/check_manifests/main.py": "39734449119c3e52af4dbd20345ac8dfe1a2395cca68a52d26d838ca7441034a",
       "bin/land_v55/session/check_team/check.py": "aae1a85b4f94ee1cfd310858a7a815a4d17ff4d66497e8519bf85a3bcf177307",
       "bin/land_v55/session/check_team/git.py": "51419ebdeb7fdba5fc04770149f466f518c48f135e5fd5edc1fdad0317877021",
       "bin/land_v55/session/check_team/has_file.py": "f902149804ac3e48d8f510fc21658d940fcdf98cc72256f6e91970c18a9c45a7",
@@ -2035,7 +2035,7 @@
       "tests/runtime/cases_start.sh": "bba655397b577b0cb8bb09ba15ceea3951a34c27d25a81f7ff09cc4876cbb192",
       "tests/runtime/check_names.py": "aa2f6cc14c69c200a8cc0cdaf08924225affc795c10b3893e4a4362bbf33b1d1",
       "tests/runtime/claude-fake": "5dd212f873f812cd6d931e26053e357147630863b936d44a859054bc3bc8f2bf",
-      "tests/runtime/conftest.py": "212f28f1511c6ab1ed92618c3800ffb0d837f42ba091c35644c6d006d2a19a7d",
+      "tests/runtime/conftest.py": "6189546aaaad20b70a76a762e41990a8380c2224945122b617fb5a88455a55cc",
       "tests/runtime/launch-fake": "03e143afc0d94c394d5ddb354ff681fa0992321efcb5ff4e563d953a40dbc830",
       "tests/runtime/name_of.py": "a1ef4d3a8c0041aba5575bc0c30687b2280e2cdf2b21027f009b2ddbc48d46d7",
       "tests/runtime/picks.py": "3ac5c49fa5b1f6bd9e43d738e65f79c6d099180c2d85b6f4449c24bcfc9a90ad",
@@ -2335,10 +2335,10 @@
     "cpu": "measured",
     "wall": "measured"
   },
-  "id": "04264957b12e89ee",
+  "id": "8b3b97af1cf5342c",
   "log": {
     "chars": 54289,
-    "hash": "3769ec18856624f20a3398d8ab6f7746f429be92a32b90f1684d64220b4bbc77"
+    "hash": "73762c27df34a0eeb4fa7ad46affcb450173388f47dcc7a14045eaa9947948ca"
   },
   "machine": "33874ca7ef37",
   "outcome": {
@@ -2348,9 +2348,9 @@
   },
   "platform": "macos-arm64",
   "selection": "all",
-  "signature": "331dbbd9d9a2d4152fc006262ced26a314d3b38a402d7ac2efd6ec9fb0c51b5c",
+  "signature": "31645fd095b613f4a008f92e3b6156ee8c22e24d52a7c7d42177c385d89dcd5c",
   "tests": {
-    "earlier_list": "f59f8b5fc4520f16",
+    "earlier_list": "dfde76ea9f4b7d63",
     "failed": 0,
     "failures": [],
     "list": "dfde76ea9f4b7d63",
@@ -2371,10 +2371,10 @@
   },
   "time": {
     "build_seconds": null,
-    "cpu_seconds": 2.81,
+    "cpu_seconds": 2.62,
     "load": null,
-    "started_ms": 1796809515570,
-    "wall_seconds": 4.393194916
+    "started_ms": 1796810232509,
+    "wall_seconds": 4.342017167
   },
   "tools": {
     "pytest": "9.1.1"
