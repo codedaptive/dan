@@ -135,6 +135,8 @@ def test_check_error_exits_three(setup, capsys, monkeypatch, case):
 @pytest.mark.parametrize("target, sparse, expected_output, expected_exit", [
     pytest.param(["app", "tao.toml"], ["."], "w: nothing missing: checked 2 paths\n", 0, id="whole-tree"),
     pytest.param(["app", "tao.toml"], ["app"], "w: paths missing: tao.toml\n", 1, id="some-missing"),
+    pytest.param(["app/notes.md", "README", " README/"], ["app"], "w: paths missing: README\n", 1,
+                 id="parent-covers-jj-top-level-file-listed-once"),
 ])
 def test_check_outcome(setup, capsys, monkeypatch, target, sparse, expected_output, expected_exit):
     setup.args.check = True

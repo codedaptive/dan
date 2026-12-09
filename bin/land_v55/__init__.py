@@ -81,7 +81,7 @@ FILES = (
     # the approval and its recorded fix (S-3, S-64)
     "approval_files", "zone_approvals", "approval_record", "kept_approval", "save_kept_approval",
     # request folder widened on use
-    "widen_request_folder", "request_folder_target", "generated_targets", "cmd_folder_widen",
+    "widen_request_folder", "request_folder_target", "generated_targets", "uncovered_paths", "cmd_folder_widen",
     # the docs stamp's name (v5.4 and v5.5)
     "stamp_name",
     # migrate's reland work order name

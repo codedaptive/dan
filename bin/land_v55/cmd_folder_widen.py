@@ -16,9 +16,8 @@ def cmd_folder_widen(team, a):
     it. No land lock: the request folder is its lead's own, and widen_folder only adds; a busy ccwuji folders lock is
     waited for (widen_request_folder).
     With --check it writes nothing to the request folder or its record (no widen, no record save): it lists the paths
-    of request_folder_target that the folder's sparse set lacks, stripped and ordered as widen_folder compares them
-    (a sparse set holding "." is a whole-tree folder and lacks nothing), and exits 0 when none is missing, 1 when
-    some are, 2 on the argument refusals above and 3 when it could not check
+    of request_folder_target that the folder does not already check out (uncovered_paths), and exits 0 when none is
+    missing, 1 when some are, 2 on the argument refusals above and 3 when it could not check
     (a library failure, a ValueError or an OSError, writing the jj config included)."""
     if not team.v55 or not team.wo_file(a.wo).exists():
         return
@@ -43,18 +42,17 @@ def cmd_folder_widen(team, a):
 
 
 def _check(team, rec, wo):
-    # Exit 3, not jj_failures' 1: under --check, 1 means paths are missing, so a config, target or sparse failure
-    # must not exit 1.
+    # Exit 3, not jj_failures' 1: under --check, 1 means paths are missing, so a config, target, sparse or history
+    # failure must not exit 1.
     try:
         cfg = host.jj_config(team)
         target = host.request_folder_target(team, rec)
         have = set(host.codeteam_jj.sparse_list(rec["tree"], config=cfg))
+        # The paths widen_request_folder would hand widen_folder; no version gate and no `ccwuji folder refresh`,
+        # which widen_folder may run first.
+        missing = host.uncovered_paths(rec["tree"], target, have)
     except (host.codeteam_jj.JjError, ValueError, OSError) as e:
         host.die(f"folder-widen {wo}: {e}", 3)
-    # The same stripping and order as widen_folder's missing-path comparison; no version gate and no `ccwuji folder
-    # refresh`, which widen_folder may run first.
-    # A sparse set holding "." is a whole-tree folder (ccwuji): it already has every path.
-    missing = [] if "." in have else [p for p in (path.strip().rstrip("/") for path in target) if p not in have]
     if missing:
         print(f"{wo}: paths missing: {', '.join(missing)}")
         raise SystemExit(1)
