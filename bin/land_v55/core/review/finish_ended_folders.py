@@ -12,9 +12,8 @@ def finish_ended_folders(team: Team) -> None:
     records) is left, its record live, named on one line, whether or not it has commits of its own. A folder with no
     commit of its own and no uncommitted change is removed and its record retired as "abandoned". A removal the library,
     the tool or the file system refuses leaves the folder, named on one line, and the pass goes on. Sends no message.
-    Live v5.5 records only, never a joined or held one, nor one carrying the set keys of a landing set still open.
-    A record in a landing set is left, named on one line, since zone_set refuses its set (exit 2), and the pass goes
-    on to the next folders."""
+    Live v5.5 records only, never a joined or held one. A record carrying v55_set whose zone a landing set holds is
+    left, named on one line, since zone_set refuses its set (exit 2), and the pass goes on to the next folders."""
     limit = float(team.c("idle_hours", 6)) * 3600
     cfg = None
     for f in (team.dir / "wo").glob("*.json"):
@@ -47,11 +46,9 @@ def _finish_ended_folders_record(team, f):
         return None
     if rec.get("v55_set"):
         try:
-            landing_set = zone_set(team, rec["zone"])
+            zone_set(team, rec["zone"])
         except SystemExit as ex:      # die() wrote its reason to stderr
             print(f"kept {rec['wo']}: exit {ex.code}")
-            return None
-        if landing_set and landing_set["name"] == rec["v55_set"] and not set_published(team, landing_set):
             return None
     return rec if Path(rec["tree"]).is_dir() else None
 

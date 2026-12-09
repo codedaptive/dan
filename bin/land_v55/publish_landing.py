@@ -31,9 +31,7 @@ def publish_landing(team: Team, change: str, rec: dict, folder: Path, cfg: Path,
     squash's approval is marked published (mark_approval_published), so the next squash needs its own, and the change's
     PUBLISHED_FILE row (published_row) names the commit base moved to and the integration commit its own land made
     (`landed`, the record's position): a batch's members share the commit and keep their own lands, which bisect_blame
-    searches. When that row leaves every member of rec's zone's landing set published (set_published: a squash its
-    request joined into, or one its zone made after the set was named), the set ends (end_set), so a batch's last member
-    ends it. Then §9: the findings and slow-tests follow-ups the change fixes are closed, then those of every earlier
+    searches. Then §9: the findings and slow-tests follow-ups the change fixes are closed, then those of every earlier
     published change whose entry is still in FIXES_FILE (_close_fixes; a failed close is one stderr line), the zone's
     held security findings are filed on the change as fix-forwards (file_held_findings, which never raises), each zone
     that reach names for the changed list from the record's base, other than the publishing one, gets a NOTE at its
@@ -88,9 +86,6 @@ def publish_landing(team: Team, change: str, rec: dict, folder: Path, cfg: Path,
     row = host.published_row(rec, target)
     with (team.dir / host.PUBLISHED_FILE).open("a") as log:
         log.write(host.json.dumps(row) + "\n")
-    landing_set = host.zone_set(team, rec["zone"])
-    if landing_set and host.set_published(team, landing_set):
-        host.end_set(team, landing_set["name"])
     (team.dir / host.LANDING_FILE).unlink()
     print(f"published {rec['change_id']} to {base} at {target}")
     _close_fixes(team, rec["change_id"])
