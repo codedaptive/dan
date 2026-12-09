@@ -26,7 +26,7 @@ PYTEST = {"step": STEP, "check": "cmd-pytest", "tests": ["t/test_a.py::test_bad"
 LINT = {"step": STEP, "check": "cmd-lint", "tests": ["t/test_l.py::test_style"]}
 BUILD = {"step": STEP, "check": "cmd-build", "tests": []}
 COMPILE = {"step": "compile app", "check": None, "tests": []}
-FOLDER, CFG = Path("/integration"), Path("/cfg")
+FOLDER = Path("/integration")
 
 
 def proven(**checks):
@@ -113,7 +113,7 @@ def test_base_run(team, monkeypatch, ccjin_team, answer, failures, rerun, expect
     monkeypatch.setattr(cl, "find_tool", lambda name: ("/opt/bin/ccjin", ("PATH", "~/.local/bin")))
     cl.rerun_g7_steps.return_value = rerun
     rec = batch(member("A", "app", "P1"), g7=G7, g7_failures=failures)
-    assert base_run(team, rec, FOLDER, CFG) == (expected, rerun is not None)
+    assert base_run(team, rec, FOLDER) == (expected, rerun is not None)
     assert runs == ([(["/opt/bin/ccjin", "proven", "BASE", "--json"],
                       {"cwd": FOLDER, "env": {"GROUP": "integration"}, "capture_output": True, "text": True})]
                     if ccjin_team else [])
@@ -121,7 +121,7 @@ def test_base_run(team, monkeypatch, ccjin_team, answer, failures, rerun, expect
         cl.reset_landing.assert_not_called()
         cl.rerun_g7_steps.assert_not_called()
         return
-    cl.reset_landing.assert_called_once_with(team, rec, FOLDER, CFG)
+    cl.reset_landing.assert_called_once_with(team, rec, FOLDER)
     cl.rerun_g7_steps.assert_called_once_with(team, FOLDER, rec, asked)
 
 
@@ -145,41 +145,40 @@ def test_off_path_failure_case_1_publishes_with_no_new_failure(team, monkeypatch
     monkeypatch.setattr(cl, "out", Mock(side_effect=lambda repo, *args: git[args]))
     monkeypatch.setattr(cl.subprocess, "run", Mock(side_effect=lambda args, **kwargs: SimpleNamespace(
         stdout=args[-1].encode(), returncode=0)))
-    off_path_failure(team, rec, FOLDER, CFG, "land-verdict", ["lib/b.py:9 bad"], [])
-    cl.base_run.assert_called_once_with(team, rec, FOLDER, CFG)
+    off_path_failure(team, rec, FOLDER, "land-verdict", ["lib/b.py:9 bad"], [])
+    cl.base_run.assert_called_once_with(team, rec, FOLDER)
     assert cl.g7_fix_forward.call_args_list == (
         [] if new_tree == "T2" else [call(team, rec, "lib/b.py:9", "lib/b.py:9 bad")])
     published = cl.publish_landing if single else cl.publish_batch
     if not backed:
         cl.land_batch.assert_not_called()
         args = (team, "A", rec) if single else (team, rec)
-        published.assert_called_once_with(*args, FOLDER, CFG, "land-verdict", no_new_failure=True)
+        published.assert_called_once_with(*args, FOLDER, "land-verdict", no_new_failure=True)
         return
-    cl.land_batch.assert_called_once_with(team, ["A", "B"], CFG, zones={"A": "app", "B": "lib"})
+    cl.land_batch.assert_called_once_with(team, ["A", "B"], zones={"A": "app", "B": "lib"})
     if new_tree == "nothing":
         cl.wait_for_verdict.assert_not_called()
         cl.publish_batch.assert_not_called()
         return
     if new_tree == "T2":
-        cl.wait_for_verdict.assert_called_once_with(team, None, landed, FOLDER, CFG, "land-verdict")
+        cl.wait_for_verdict.assert_called_once_with(team, None, landed, FOLDER, "land-verdict")
         cl.commit_receipts.assert_not_called()
         cl.publish_batch.assert_not_called()
         return
     cl.commit_receipts.assert_called_once_with(FOLDER, "G7", {
-        "validation/jin/a.json": b"R1:validation/jin/a.json", "validation/jin/g9.json": b"R1:validation/jin/g9.json"},
-        CFG)
+        "validation/jin/a.json": b"R1:validation/jin/a.json", "validation/jin/g9.json": b"R1:validation/jin/g9.json"})
     cl.record_positions.assert_called_once_with(team, {"refs/heads/integration": "R2"}, "receipts: G7")
     assert landed["g7_receipts"] == {"commit": "R2", "held": ["validation/jin/g9.json"]}
     cl.save_record.assert_called_with(team.dir / cl.LANDING_FILE, landed)
-    cl.publish_batch.assert_called_once_with(team, landed, FOLDER, CFG, "land-verdict", no_new_failure=True)
+    cl.publish_batch.assert_called_once_with(team, landed, FOLDER, "land-verdict", no_new_failure=True)
     cl.wait_for_verdict.assert_not_called()
 
 
 def test_off_path_failure_case_2_single_goes_back(team):
     rec = member("A", "app", "P1", base="BASE", g7_failures=[PYTEST])
     cl.base_run.return_value = ([PYTEST], False)
-    off_path_failure(team, rec, FOLDER, CFG, "land-verdict", ["lib/b.py:9 bad"], [])
-    cl.reset_landing.assert_called_once_with(team, rec, FOLDER, CFG)
+    off_path_failure(team, rec, FOLDER, "land-verdict", ["lib/b.py:9 bad"], [])
+    cl.reset_landing.assert_called_once_with(team, rec, FOLDER)
     cl.drop_approval.assert_called_once_with(team, "app", "cA")
     (to, kind, text), = [c.args for c in team.notify.call_args_list]
     assert (to, kind) == ("Coord-app", "REQUEST") and "A" in text and "t/test_a.py::test_bad" in text
@@ -198,16 +197,16 @@ def test_off_path_failure_case_2_batch_sends_back_first_group_that_clears(team, 
     cl.base_run.return_value = ([PYTEST], backed)
     cl.land_batch.side_effect = [(FOLDER, without_a), (FOLDER, without_set)]
     cl.rerun_g7_steps.side_effect = [[PYTEST], [LINT]]
-    off_path_failure(team, rec, FOLDER, CFG, "land-verdict", ["lib/b.py:9 bad"], [])
+    off_path_failure(team, rec, FOLDER, "land-verdict", ["lib/b.py:9 bad"], [])
     cl.g7_fix_forward.assert_not_called()
-    assert cl.land_batch.call_args_list == [call(team, ["B", "C", "D"], CFG, zones={"B": "lib", "C": "web", "D": "doc"}),
-                                            call(team, ["A", "D"], CFG, zones={"A": "app", "D": "doc"})]
+    assert cl.land_batch.call_args_list == [call(team, ["B", "C", "D"], zones={"B": "lib", "C": "web", "D": "doc"}),
+                                            call(team, ["A", "D"], zones={"A": "app", "D": "doc"})]
     assert cl.rerun_g7_steps.call_args_list == [call(team, FOLDER, rec, [PYTEST])] * 2
-    assert cl.reset_landing.call_args_list == ([] if backed else [call(team, rec, FOLDER, CFG)]) + [
-        call(team, without_a, FOLDER, CFG)]
+    assert cl.reset_landing.call_args_list == ([] if backed else [call(team, rec, FOLDER)]) + [
+        call(team, without_a, FOLDER)]
     assert cl.drop_approval.call_args_list == [call(team, "lib", "cB"), call(team, "web", "cC")]
     assert [c.args[:2] for c in team.notify.call_args_list] == [("Coord-lib", "REQUEST"), ("Coord-web", "REQUEST")]
-    cl.wait_for_verdict.assert_called_once_with(team, None, without_set, FOLDER, CFG, "land-verdict")
+    cl.wait_for_verdict.assert_called_once_with(team, None, without_set, FOLDER, "land-verdict")
     cl.publish_batch.assert_not_called()
     cl.hold_squash.assert_not_called()
 
@@ -218,13 +217,13 @@ def test_off_path_failure_case_3_holds_every_member_and_tells_orc(team):
     cl.base_run.return_value = ([PYTEST], True)
     cl.land_batch.side_effect = [(FOLDER, without_a), (None, None)]
     cl.rerun_g7_steps.return_value = [PYTEST]
-    off_path_failure(team, rec, FOLDER, CFG, "land-verdict", ["lib/b.py:9 bad"], [])
+    off_path_failure(team, rec, FOLDER, "land-verdict", ["lib/b.py:9 bad"], [])
     cl.g7_fix_forward.assert_not_called()
     assert [c.args[:2] for c in cl.hold_squash.call_args_list] == [(team, "A"), (team, "B")]
     assert all("t/test_a.py::test_bad" in c.args[2] for c in cl.hold_squash.call_args_list)
     (to, kind, text), = [c.args for c in team.notify.call_args_list]
     assert (to, kind) == ("Coord-orc", "REQUEST") and "t/test_a.py::test_bad" in text
-    cl.reset_landing.assert_called_once_with(team, without_a, FOLDER, CFG)
+    cl.reset_landing.assert_called_once_with(team, without_a, FOLDER)
     for name in ("publish_batch", "publish_landing", "wait_for_verdict", "drop_approval"):
         getattr(cl, name).assert_not_called()
 
@@ -233,12 +232,12 @@ def test_fail_landing_placeless_one_route(team):
     rec = member("A", "app", "P1", base="BASE", g7_failures=[PYTEST])
     failure = "error: something broke"
     cl.base_run.return_value = ([], False)
-    cl.fail_landing(team, rec, FOLDER, [failure], CFG)
-    cl.base_run.assert_called_once_with(team, rec, FOLDER, CFG)
+    cl.fail_landing(team, rec, FOLDER, [failure])
+    cl.base_run.assert_called_once_with(team, rec, FOLDER)
     cl.drop_approval.assert_not_called()
     team.notify.assert_not_called()
     assert cl.g7_fix_forward.call_args_list == [call(team, rec, None, failure)]
-    assert cl.publish_landing.call_args_list == [call(team, "A", rec, FOLDER, CFG, "land-verdict", no_new_failure=True)]
+    assert cl.publish_landing.call_args_list == [call(team, "A", rec, FOLDER, "land-verdict", no_new_failure=True)]
 
 
 if __name__ == "__main__":

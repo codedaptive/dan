@@ -12,12 +12,12 @@ pytestmark = pytest.mark.skipif(os.environ.get("CODETEAM_TEST_GROUP") != "integr
 
 
 def test_unapproved_members_reworked_after_land(ccwuji_sandbox, tmp_path, monkeypatch):
-    cfg, command, ccwuji, make_repo = ccwuji_sandbox
+    _, command, ccwuji, make_repo = ccwuji_sandbox
     monkeypatch.setattr(cl.codeteam_jj, "CCWUJI", shutil.which("ccwuji"))
     repo = make_repo("Test", ["app"], ["integration", "zone/app"], remote="origin.git")
     command(repo, "git", "config", "user.name", "Test")
     command(repo, "git", "config", "user.email", "test@example.invalid")
-    cl.codeteam_jj.setup_repo(repo, config=cfg, base="main", integration="integration",
+    cl.codeteam_jj.setup_repo(repo, base="main", integration="integration",
                               zones={"app": ["app"]}, runs_ccjin=False)
     team = SimpleNamespace(dir=tmp_path, repo=repo, integration="integration")
 
@@ -27,7 +27,7 @@ def test_unapproved_members_reworked_after_land(ccwuji_sandbox, tmp_path, monkey
     ccwuji(request, "save", "first")
     ccwuji(request, "join")
     first = ccwuji(repo, "squash", "app", "--message=first", "--actor", "test")
-    cl.add_evidence(team, "approval", first["commit"], cfg)
+    cl.add_evidence(team, "approval", first["commit"])
     ccwuji(repo, "land", first["commit"], "--actor", "test")
 
     request = tmp_path / "request-rework"
@@ -38,8 +38,8 @@ def test_unapproved_members_reworked_after_land(ccwuji_sandbox, tmp_path, monkey
     second = ccwuji(repo, "squash", "app", "--message=rework", "--actor", "test")
     assert second["change_id"] == first["change_id"]
     assert second["commit"] != first["commit"]
-    cl.add_evidence(team, "approval", second["commit"], cfg)
-    cl.add_evidence(team, "approval", first["commit"], cfg)
+    cl.add_evidence(team, "approval", second["commit"])
+    cl.add_evidence(team, "approval", first["commit"])
     evidence = ccwuji(repo, "evidence", "list", second["commit"], "--actor", cl.codeteam_jj.ACTOR)
     assert evidence["ok"] is True
     assert "approval" in json.dumps(evidence)

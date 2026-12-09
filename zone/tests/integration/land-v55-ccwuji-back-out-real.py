@@ -21,7 +21,7 @@ def invoke(manifest, *args):
 @pytest.mark.parametrize("case", ["reland", "no-landing", "g7-started", "hold-b", "hold-both", "unknown-second-hold",
                                   "reset-fails"])
 def test_back_out(ccwuji_sandbox, tmp_path, monkeypatch, case):
-    cfg, command, ccwuji, make_repo = ccwuji_sandbox
+    _, command, ccwuji, make_repo = ccwuji_sandbox
     repo = make_repo("Test", ("a", "b"), ("integration", "zone/a", "zone/b"), remote="remote.git")
     command(repo, "git", "config", "user.name", "Test")
     command(repo, "git", "config", "user.email", "test@example.invalid")
@@ -34,7 +34,7 @@ def test_back_out(ccwuji_sandbox, tmp_path, monkeypatch, case):
     team = cl.Team(manifest, create=True)
     team.notify = Mock()
     monkeypatch.setattr(cl, "Team", lambda *args, **kwargs: team)
-    cl.ensure_ccwuji_repo(team, cfg)
+    cl.ensure_ccwuji_repo(team)
     base = command(repo, "git", "rev-parse", "main")
     squashes = {}
     for zone in ("a", "b"):
@@ -125,7 +125,7 @@ def test_back_out(ccwuji_sandbox, tmp_path, monkeypatch, case):
 
 
 def test_back_out_split_batch(ccwuji_sandbox, tmp_path, monkeypatch, capsys):
-    cfg, command, ccwuji, make_repo = ccwuji_sandbox
+    _, command, ccwuji, make_repo = ccwuji_sandbox
     repo = make_repo("Test", ("a",), ("integration", "zone/a", "zone/b"), remote="remote.git")
     command(repo, "git", "config", "user.name", "Test")
     command(repo, "git", "config", "user.email", "test@example.invalid")
@@ -138,7 +138,7 @@ def test_back_out_split_batch(ccwuji_sandbox, tmp_path, monkeypatch, capsys):
     team = cl.Team(manifest, create=True)
     team.notify = Mock()
     monkeypatch.setattr(cl, "Team", lambda *args, **kwargs: team)
-    cl.ensure_ccwuji_repo(team, cfg)
+    cl.ensure_ccwuji_repo(team)
     base = command(repo, "git", "rev-parse", "main")
     changes = {}
     for zone in ("a", "b"):

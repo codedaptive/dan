@@ -78,11 +78,11 @@ def test_batch_publication_reworked_member_leaves_without_publishing(tmp_path, m
     monkeypatch.setattr(cl, "move_live_checkout", Mock())
 
     with pytest.raises(SystemExit) as exc:
-        cl.publish_batch(team, rec, tmp_path, tmp_path)
+        cl.publish_batch(team, rec, tmp_path)
 
     assert exc.value.code == 3
     cl.codeteam_jj.publish.assert_not_called()
-    cl.reset_batch.assert_called_once_with(team, rec, tmp_path, tmp_path, origin="BASE", step="land-verdict")
+    cl.reset_batch.assert_called_once_with(team, rec, tmp_path, origin="BASE", step="land-verdict")
     team.notify.assert_called_once()
     approval = json.loads((approvals / "A2.json").read_text())
     assert approval["commit_id"] == "A2"

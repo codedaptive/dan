@@ -48,7 +48,7 @@ def test_approval_operations_under_lock(monkeypatch, tmp_path, operation):
         monkeypatch.setattr(cl, "save_approval", Mock(side_effect=save))
         cl.report_moved_zone(team, "zone/web", SimpleNamespace(status="moved", squash="unchanged", squash_commit="webnew",
                                                                 conflicts={}),
-                             "main", "webchange", "webold", Path("cfg"))
+                             "main", "webchange", "webold")
         assert checks == [True]
         assert saves == [True]
         assert approved_commit(team, "web", "webnew") == "webnew"

@@ -16,21 +16,20 @@ def unit(tmp_path, monkeypatch):
     team = SimpleNamespace(root=tmp_path / "team")
     for name in ("first", "second", "third"):
         (team.root / "zwt" / name).mkdir(parents=True)
-    cfg = object()
     monkeypatch.setattr(cl, "v55_zones", Mock(return_value=["missing", "first", "second", "third"]))
-    monkeypatch.setattr(cl, "zone_squash", Mock(side_effect=lambda team, zone, cfg: {
+    monkeypatch.setattr(cl, "zone_squash", Mock(side_effect=lambda team, zone: {
         "missing": None, "first": "otherchange", "second": "targetchange", "third": "targetchange",
     }[zone]))
-    return SimpleNamespace(team=team, cfg=cfg)
+    return SimpleNamespace(team=team)
 
 
 def test_picks_first_matching_zone(unit):
-    assert cl.zone_for_squash(unit.team, "targetchange", unit.cfg, "fix-folder ref") == "second"
+    assert cl.zone_for_squash(unit.team, "targetchange", "fix-folder ref") == "second"
 
 
 def test_no_matching_zone_dies_with_context(unit, capsys):
     with pytest.raises(SystemExit) as caught:
-        cl.zone_for_squash(unit.team, "unknownchange", unit.cfg, "fix-folder ref")
+        cl.zone_for_squash(unit.team, "unknownchange", "fix-folder ref")
     assert caught.value.code == 5
     assert capsys.readouterr().err == "fix-folder ref: no zone's squash record holds unknownchange\n"
 

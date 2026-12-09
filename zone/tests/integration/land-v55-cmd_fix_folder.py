@@ -20,22 +20,20 @@ def unit(tmp_path, monkeypatch):
     team = SimpleNamespace(root=tmp_path / "team", repo=tmp_path / "repo", m={"guard": "Kong"}, v55=True,
                            c=Mock(return_value="GuardOverride"))
     (team.root / "zwt/app").mkdir(parents=True)
-    cfg = tmp_path / "config"
     parent = team.root / "exchange/GuardOverride"
     paths = ["app/src", "Makefile"]
     fix = Mock(return_value=(CHANGE, COMMIT, parent / NAME, NAME))
     resolve = Mock(return_value=(CHANGE, COMMIT))
     monkeypatch.setattr(cl, "require_v55", Mock())
-    monkeypatch.setattr(cl, "jj_config", Mock(return_value=cfg))
     monkeypatch.setattr(cl, "guard_ledger", Mock(return_value=None))
     monkeypatch.setattr(cl, "v55_zones", Mock(return_value=["missing", "app"]))
     # Only app has a squash out; the folderless zone is asked too and holds none.
     squashes = {"missing": None, "app": COMMIT}
-    monkeypatch.setattr(cl, "zone_squash_commit", Mock(side_effect=lambda team, zone, cfg: squashes[zone]))
+    monkeypatch.setattr(cl, "zone_squash_commit", Mock(side_effect=lambda team, zone: squashes[zone]))
     monkeypatch.setattr(cl, "zone_folder_paths", Mock(return_value=paths))
     monkeypatch.setattr(cl.codeteam_jj, "current_commit", resolve, raising=False)
     monkeypatch.setattr(cl.codeteam_jj, "fix_folder", fix)
-    return SimpleNamespace(team=team, cfg=cfg, fix=fix, resolve=resolve, parent=parent, paths=paths,
+    return SimpleNamespace(team=team, fix=fix, resolve=resolve, parent=parent, paths=paths,
                            squashes=squashes)
 
 
@@ -55,7 +53,6 @@ def test_requires_v55_before_other_work(unit):
         call(unit)
     assert caught.value.code == 5
     cl.require_v55.assert_called_once_with("fix-folder", unit.team)
-    cl.jj_config.assert_not_called()
     unit.resolve.assert_not_called()
     assert not (unit.team.root / "exchange").exists()
 
@@ -66,10 +63,10 @@ def test_guard_ledger_parent_and_zone_paths_are_used(unit, capsys):
     unit.fix.return_value = (CHANGE, COMMIT, parent / NAME, NAME)
     call(unit, "ytqvnllt")
     assert parent.is_dir()
-    unit.resolve.assert_called_once_with(unit.team.repo, "ytqvnllt", config=unit.cfg)
-    assert cl.zone_squash_commit.call_args == mock_call(unit.team, "app", unit.cfg)
+    unit.resolve.assert_called_once_with(unit.team.repo, "ytqvnllt")
+    assert cl.zone_squash_commit.call_args == mock_call(unit.team, "app")
     cl.zone_folder_paths.assert_called_once_with(unit.team, "app")
-    unit.fix.assert_called_once_with(unit.team.repo, parent, CHANGE, unit.paths, config=unit.cfg)
+    unit.fix.assert_called_once_with(unit.team.repo, parent, CHANGE, unit.paths)
     assert capsys.readouterr().out.splitlines() == expected_lines(parent / NAME)
 
 
@@ -77,7 +74,7 @@ def test_missing_guard_ledger_uses_kong_override(unit):
     call(unit)
     unit.team.c.assert_called_once_with("kong", "Kong")
     assert unit.parent.is_dir()
-    unit.fix.assert_called_once_with(unit.team.repo, unit.parent, CHANGE, unit.paths, config=unit.cfg)
+    unit.fix.assert_called_once_with(unit.team.repo, unit.parent, CHANGE, unit.paths)
 
 
 def test_zone_paths_refusal_does_not_create_exchange(unit):
@@ -96,7 +93,7 @@ def test_guard_ledger_expands_home_before_making_parent(unit, tmp_path, monkeypa
     parent = tmp_path / "x/Kong"
     unit.fix.return_value = (CHANGE, COMMIT, parent / NAME, NAME)
     call(unit)
-    unit.fix.assert_called_once_with(unit.team.repo, parent, CHANGE, unit.paths, config=unit.cfg)
+    unit.fix.assert_called_once_with(unit.team.repo, parent, CHANGE, unit.paths)
     assert parent.is_dir()
 
 

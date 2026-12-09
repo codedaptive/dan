@@ -44,9 +44,7 @@ def test_squash_carries_ccwuji_member_level(ccwuji_sandbox, tmp_path, monkeypatc
                  ("remote", "add", "origin", str(tmp_path / "origin.git")), ("push", "origin", "main"),
                  ("branch", "integration"), ("branch", "zone/a")):
         setup.git(repo, *args)
-    cfg = tmp_path / "settings.toml"
-    cfg.write_text("")
-    cl.codeteam_jj.setup_repo(repo, config=cfg, base="main", integration="integration", zones={"a": ["a"]})
+    cl.codeteam_jj.setup_repo(repo, base="main", integration="integration", zones={"a": ["a"]})
     setup.git(repo, "checkout", "-q", "zone/a")
     (repo / "a/file").write_text("work\n")
     (repo / "docs/A.md").write_text("work\n")

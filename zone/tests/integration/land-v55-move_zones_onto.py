@@ -9,11 +9,11 @@ cl = importlib.import_module("land-v55-setup").load_entry("cl_move_published_tes
 ZoneMove = cl.codeteam_jj.ZoneMove
 
 
-def move_zones(repo, origin, folders, *, config, approved=None, run=None, try_lock=None, published=None,
+def move_zones(repo, origin, folders, *, approved=None, run=None, try_lock=None, published=None,
                closed=None) -> dict:
     """The signature of shared's codeteam_jj.move_zones in the history-ccwuji set (share/codeteam_jj_move_zones.py at
-    shared's 88f0917f); the fake below is autospecced on it, so a call with a keyword that library does not take
-    fails."""
+    shared's 88f0917f) without its config, which land does not pass (SPEC v5.5 §11 step 7); the fake below is
+    autospecced on it, so a call with a keyword that library does not take, or with config, fails."""
 
 
 @pytest.fixture
@@ -56,7 +56,7 @@ def test_move_zones_onto(moves, capsys, published, status, previous, record, not
     conflicts = {"abc123": ("src/a.py", "src/b.py")} if status == "conflicted" else {"abc123": ("src/a.py",)} if status == "moved-conflicts" else {}
     jj.move_zones.return_value = {"zone/app": ZoneMove("moved" if status == "moved-conflicts" else status, conflicts, None, None, "boom" if status == "failed" else None)}
 
-    cl.move_zones_onto(team, "main", ["app"], team.dir / "jj.toml", published=published)
+    cl.move_zones_onto(team, "main", ["app"], published=published)
 
     assert jj.move_zones.call_args.kwargs["published"] == f"zone/{published}"
     assert jj.move_zones.call_args.args[2] == {"zone/app": team.root / "zwt/app"}
@@ -91,7 +91,7 @@ def test_move_previously_published_first(moves, status, record):
         {"zone/web": ZoneMove("moved", {}, None, None, None)},
     ]
 
-    cl.move_zones_onto(team, "main", ["app", "web"], team.dir / "jj.toml", published="web")
+    cl.move_zones_onto(team, "main", ["app", "web"], published="web")
 
     assert len(jj.move_zones.call_args_list) == 2
     first, second = jj.move_zones.call_args_list
@@ -114,7 +114,7 @@ def test_move_zones_onto_skips_landing_squash(moves, capsys, batch, published, v
         path.write_text(json.dumps({"app": value}))
     jj.move_zones.return_value = {"zone/web": ZoneMove("moved", {}, None, None, None)}
 
-    cl.move_zones_onto(team, "main", ["app", "web"], team.dir / "jj.toml", published=published)
+    cl.move_zones_onto(team, "main", ["app", "web"], published=published)
 
     assert [call.args[2] for call in jj.move_zones.call_args_list] == [{"zone/web": team.root / "zwt/web"}]
     assert (json.loads(path.read_text()) if path.exists() else {}) == {"app": value}

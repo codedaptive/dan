@@ -21,8 +21,8 @@ def test_unowned_failure_on_single_landing(setup, monkeypatch, placed):
     unowned = ["lib/b.py:9 bad"] if placed else []
     monkeypatch.setattr(cl, "placed_failures", Mock(return_value=(unowned, [])))
     cl.failing_members.return_value = ({}, unowned)
-    cl.fail_landing(team, rec, Path("/integration"), ["lib/b.py:9 bad"], Path("/cfg"))
-    cl.off_path_failure.assert_called_once_with(team, rec, Path("/integration"), Path("/cfg"), "land-verdict", unowned, [])
+    cl.fail_landing(team, rec, Path("/integration"), ["lib/b.py:9 bad"])
+    cl.off_path_failure.assert_called_once_with(team, rec, Path("/integration"), "land-verdict", unowned, [])
     cl.publish_landing.assert_not_called()
     cl.drop_approval.assert_not_called()
 
@@ -33,8 +33,8 @@ def test_unowned_failure_on_batch_under_ccwuji_goes_to_the_base_run(setup, monke
     unowned = ["lib/b.py:9 bad"] if placed else []
     monkeypatch.setattr(cl, "placed_failures", Mock(return_value=(unowned, [])))
     cl.failing_members.return_value = ({}, unowned)
-    cl.fail_batch(team, rec, Path("/integration"), ["lib/b.py:9 bad"], Path("/cfg"))
-    cl.off_path_failure.assert_called_once_with(team, rec, Path("/integration"), Path("/cfg"), "land-verdict", unowned, [])
+    cl.fail_batch(team, rec, Path("/integration"), ["lib/b.py:9 bad"])
+    cl.off_path_failure.assert_called_once_with(team, rec, Path("/integration"), "land-verdict", unowned, [])
     for fake in (cl.reset_batch, cl.land_batch, cl.drop_approval, cl.publish_batch, team.notify):
         fake.assert_not_called()
 
@@ -59,28 +59,28 @@ def test_placeless_failure_filed_once(setup, monkeypatch, tmp_path, scenario):
                  "move_live_checkout", "mark_approval_published"):
         monkeypatch.setattr(cl, name, Mock())
     monkeypatch.setattr(cl.codeteam_jj, "publish", Mock(return_value="TIP"))
-    folder, cfg = Path("/integration"), Path("/cfg")
+    folder = Path("/integration")
     placeless = "boom: segfault in runner"
     failures = ["app/a.py:3 bad", placeless]
     if scenario == "single-sent-back":
-        cl.fail_landing(team, rec["batch"][0], folder, failures, cfg)
+        cl.fail_landing(team, rec["batch"][0], folder, failures)
     else:
         if scenario == "all-sent-back":
             failures += ["lib/b.py:9 bad", "web/c.py:7 bad"]
-        cl.fail_batch(team, rec, folder, failures, cfg)
+        cl.fail_batch(team, rec, folder, failures)
 
     sent_back = [call.args[1] for call in cl.drop_approval.call_args_list]
     assert sent_back == ({"single-sent-back": ["app"], "all-sent-back": ["app", "lib", "web"]}.get(scenario, ["app"]))
     cl.base_run.assert_not_called()
     if scenario in ("rest-passes", "rest-fails-on-base"):
         cl.g7_fix_forward.assert_not_called()
-        cl.land_batch.assert_called_once_with(team, ["B", "C"], cfg, zones={"B": "lib", "C": "web"})
+        cl.land_batch.assert_called_once_with(team, ["B", "C"], zones={"B": "lib", "C": "web"})
         cl.wait_for_verdict.assert_called_once()
         landed = cl.wait_for_verdict.call_args.args[2]
         if scenario == "rest-passes":
-            cl.publish_batch(team, landed, folder, cfg, g7_passed=True)
+            cl.publish_batch(team, landed, folder, g7_passed=True)
         else:
-            cl.fail_batch(team, landed, folder, [placeless], cfg)
+            cl.fail_batch(team, landed, folder, [placeless])
             cl.base_run.assert_called_once()
         cl.codeteam_jj.publish.assert_called()
     else:
@@ -118,9 +118,9 @@ def test_publish_retains_placeless_after_filing_error(setup, monkeypatch, tmp_pa
     monkeypatch.setattr(cl, "squash_wos", Mock(return_value=None))
     monkeypatch.setattr(cl.codeteam_jj, "publish", Mock(return_value="TIP"))
     if kind == "batch":
-        cl.publish_batch(team, rec, tmp_path, tmp_path)
+        cl.publish_batch(team, rec, tmp_path)
     else:
-        cl.publish_landing(team, "A", rec, tmp_path, tmp_path)
+        cl.publish_landing(team, "A", rec, tmp_path)
 
     rows = [json.loads(line) for line in (tmp_path / cl.PUBLISHED_FILE).read_text().splitlines()]
     assert [row["change_id"] for row in rows] == (["A", "B", "C"] if kind == "batch" else ["A"])
@@ -152,6 +152,6 @@ def test_publish_batch_files_placeless_before_member_error(setup, monkeypatch, t
     cl.publish_landing.side_effect = RuntimeError("member failed")
 
     with pytest.raises(RuntimeError, match="member failed"):
-        cl.publish_batch(team, rec, Path("/integration"), Path("/cfg"), g7_passed=True)
+        cl.publish_batch(team, rec, Path("/integration"), g7_passed=True)
     cl.g7_fix_forward.assert_called_once_with(team, rec, None, "boom: segfault in runner")
 

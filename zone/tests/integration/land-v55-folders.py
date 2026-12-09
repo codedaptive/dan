@@ -139,14 +139,13 @@ def remove(team, force=False):
     cl.cmd_folder_remove(team, SimpleNamespace(wo="w", force=force))
 
 
-def test_v55_off_uses_git_worktree_without_jj_or_config():
+def test_v55_off_uses_git_worktree_without_jj():
     with fixture(v55=False) as (team, calls):
         cut(team)
         tree = team.root / "wo" / "app" / "w"
         assert git(team.repo, "rev-parse", "refs/heads/wo/app/w") == git(team.repo, "rev-parse", "integration")
         assert str(tree) in git(team.repo, "worktree", "list", "--porcelain")
         assert calls == []
-        assert not (team.dir / "jj-config.toml").exists()
 
 
 def test_zone_bookmark_is_created_at_base():
@@ -276,7 +275,7 @@ def test_folder_remove_refuses_when_v55_is_off():
     with fixture(v55=False) as (team, calls):
         folder_record(team)
         refuse(lambda: remove(team))
-        assert calls == [] and not (team.dir / "jj-config.toml").exists()
+        assert calls == []
 
 
 def test_wo_retire_refuses_workspace_record_and_names_folder_remove(capsys):
@@ -378,7 +377,7 @@ def test_wo_cut_git_uses_git_even_when_v55_is_enabled():
         assert Path(tree) == team.root / "wo" / "app" / "w"
         assert git(team.repo, "rev-parse", "refs/heads/wo/app/w") == git(team.repo, "rev-parse", "integration")
         assert str(tree) in git(team.repo, "worktree", "list", "--porcelain")
-        assert calls == [] and not (team.dir / "jj-config.toml").exists()
+        assert calls == []
 
 
 if __name__ == "__main__":

@@ -18,7 +18,7 @@ def invoke(manifest, *args):
 
 
 def test_approved_squash_survives_other_zone_publish(ccwuji_sandbox, tmp_path, monkeypatch, capsys):
-    cfg, command, ccwuji, make_repo = ccwuji_sandbox
+    _, command, ccwuji, make_repo = ccwuji_sandbox
     repo = make_repo("Test", ("a", "b"), ("integration", "zone/a", "zone/b"), remote="remote.git")
     command(repo, "git", "config", "user.name", "Test")
     command(repo, "git", "config", "user.email", "test@example.invalid")
@@ -29,7 +29,7 @@ def test_approved_squash_survives_other_zone_publish(ccwuji_sandbox, tmp_path, m
                         '[land]\nv55 = true\nhistory = "ccwuji"\nseed_index = false\nnotify = "true"\n')
     monkeypatch.setenv("CODETEAM_MANIFEST", str(manifest))
     team = cl.Team(manifest, create=True)
-    cl.ensure_ccwuji_repo(team, cfg)
+    cl.ensure_ccwuji_repo(team)
     (team.root / "zwt").mkdir(parents=True, exist_ok=True)
     for zone in ("a", "b"):
         ccwuji(repo, "folder", "zone", zone, str(team.root / "zwt" / zone), "--actor", "test")
@@ -66,7 +66,7 @@ def test_approved_squash_survives_other_zone_publish(ccwuji_sandbox, tmp_path, m
     approval = cl.approval_record(team, "a") or {}
     assert approval.get("commit_id") == new_squash, f"a's approval must name the moved squash: {approval}"
     assert approval.get("how") == "re-record", f"a's approval must be re-recorded: {approval}"
-    assert cl.batch_queue(team, cfg).get(squashes["a"]["change_id"]) == "a", "a must be ready in the landing queue"
+    assert cl.batch_queue(team).get(squashes["a"]["change_id"]) == "a", "a must be ready in the landing queue"
     assert invoke(manifest, "land-change", squashes["a"]["change_id"]) == 0, "a must land after the move"
     assert invoke(manifest, "land-verdict", "pass") == 0, "a must publish after the move"
     assert command(repo, "git", "ls-remote", "origin", "refs/heads/main").split()[0] == command(

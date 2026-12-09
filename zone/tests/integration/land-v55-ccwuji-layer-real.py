@@ -25,7 +25,7 @@ LAST_REFUSING_CCWUJI = (0, 8, 0)
      "Wuji gap 11: init refuses an empty path list"),
 ], ids=["ccjin-app-cone", "orc-whole-tree", "empty-zone-root-files"])
 def test_ensure_ccwuji_repo_ccwuji_real(ccwuji_sandbox, tmp_path, monkeypatch, zone, ccjin, empty, expected, absent, gap):
-    cfg, command, _, make_repo = ccwuji_sandbox
+    _, command, _, make_repo = ccwuji_sandbox
     ccwuji = shutil.which("ccwuji")
     monkeypatch.setattr(cl.codeteam_jj, "CCWUJI", ccwuji)
     version = json.loads(command(tmp_path, ccwuji, "--version", "--json"))["version"]
@@ -47,9 +47,9 @@ def test_ensure_ccwuji_repo_ccwuji_real(ccwuji_sandbox, tmp_path, monkeypatch, z
                                                           {"name": "lib", "path": "lib"}]},
                            c=lambda key, default: root_files if key == "root_files" else default)
 
-    cl.ensure_ccwuji_repo(team, cfg)
+    cl.ensure_ccwuji_repo(team)
     folder = tmp_path / "folder"
-    cl.codeteam_jj.add_zone_folder(repo, folder, f"zwt-{zone}", f"zone/{zone}", [], config=cfg)
+    cl.codeteam_jj.add_zone_folder(repo, folder, f"zwt-{zone}", f"zone/{zone}", [])
 
     assert all((folder / path).is_file() for path in expected)
     assert all(not (folder / path).exists() for path in absent)
@@ -69,7 +69,7 @@ def test_ensure_zone_folder_ccwuji(tmp_path, monkeypatch):
     monkeypatch.setattr(cl.codeteam_jj, "add_zone_folder", Mock(side_effect=lambda repo, folder, *a, **kw: folder.mkdir()))
     monkeypatch.setattr(cl.codeteam_tm, "build_dirs", Mock(return_value=[]))
     monkeypatch.setattr(cl.codeteam_tm, "exclude", Mock())
-    result = cl.ensure_zone_folder(team, "app", tmp_path / "config.toml")
+    result = cl.ensure_zone_folder(team, "app")
 
     assert result == (team.root / "zwt" / "app", "zone/app")
     assert (repo / ".git" / "codeteam-folder-add.lock").is_file()
