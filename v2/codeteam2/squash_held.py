@@ -125,10 +125,10 @@ def squash_held(land_dir: str | os.PathLike[str], records_dir: str | os.PathLike
                 hours: float = _HELD_H) -> list[str]:
     """One line per zone squash recorded in records_dir that land_dir does not show as published, withdrawn, approved
     or landing, and whose newest touch (the record's mtime or Kong's send-back) is at least `hours` old. Its commit is
-    the one _commit reads. Approved: an approval file named by its change ID, or an unpublished approval of its zone at its
-    commit (with no commit, at any). Published: its change ID in v55-published.jsonl, or its zone's approval at its
-    commit marked published (land marks it when base moves onto the commit). Withdrawn matches by change ID; landing,
-    by the waiting record's change ID or any of its batch members'.
+    the one _commit reads. Approved: an approval file named by its change ID, or an unpublished approval of its zone
+    at its commit (with no commit, at any). Published: its change ID in v55-published.jsonl, or its zone's approval at
+    its commit marked published (land marks it when base moves onto the commit). Withdrawn matches by change ID;
+    landing, by the waiting record's change ID or any of its batch members'.
 
     Two gaps: (1) with no usable commit record the match is by zone only: an approval at an earlier commit of the zone
     hides the squash, and, as the published mark is matched by commit (an old-form approval is never marked), a

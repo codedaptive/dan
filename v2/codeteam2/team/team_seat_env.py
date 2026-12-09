@@ -43,7 +43,8 @@ def _exports(self, s, display, model, team):
     task list's unset."""
     t = self.t
     shared = v1.launch_exports(t, s.key, display, model)
-    # After v1's last PATH come only its unsets and its lane block; v2 writes its own lane block and unsets below.
+    # After v1's last PATH come only its one unset (under [land] v55) and its lane block; neither is kept, and v2
+    # writes its own lane block and its task list unset below.
     last_path = max(i for i, (name, _) in enumerate(shared) if name == "PATH")
     # A dict: an [env] name that v1 sets again keeps its first place and takes the later value.
     env = dict((name, value) for name, value in shared[:last_path] if name != "PATH")
