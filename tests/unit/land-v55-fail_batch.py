@@ -68,15 +68,6 @@ def test_one_survivor_lands_again_as_single(setup):
     cl.publish_batch.assert_not_called()
 
 
-def test_set_partner_keeps_its_approval(setup):
-    team, rec, rest = setup
-    for member in rec["batch"][:2]:
-        member["v55_set"] = "pair"
-    cl.failing_members.return_value = ({"A": ["app/a.py:3 bad"], "B": []}, [])
-    cl.fail_batch(team, rec, Path("/integration"), ["app/a.py:3 bad"], Path("/cfg"))
-    cl.drop_approval.assert_called_once_with(team, "app", "cA")
-
-
 def test_unowned_failure_on_single_landing(setup, monkeypatch):
     # The base run decides (off_path_failure, SPEC v5.5 §11 "What a publish runs").
     team, _, _ = setup

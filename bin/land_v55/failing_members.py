@@ -12,8 +12,7 @@ def failing_members(team: Team, folder: Path, rec: dict,
     keeps it). Any other failure `<path>:<line> ...` goes to the member whose zone is its path's specific owner
     (specific_owner); when the path has none or that zone has no squash in the landing, to the members whose changed
     lines lie on its path (unowned_failure), and to the second list when none does (unowned_failure has then filed its
-    fix-forward). A failing member's set partners (members of the batch with the same "v55_set", §17) go back with it,
-    each with an empty failure list."""
+    fix-forward)."""
     members = host.landing_members(rec)
     by_zone = {member["zone"]: member["change_id"] for member in members}
     owned: dict[str, list[str]] = {}
@@ -28,9 +27,5 @@ def failing_members(team: Team, folder: Path, rec: dict,
             unmatched.append(failure)
         for change_id in change_ids:
             owned.setdefault(change_id, []).append(failure)
-    sets = {member["v55_set"] for member in members if member["change_id"] in owned and "v55_set" in member}
-    for member in members:
-        if member.get("v55_set") in sets:
-            owned.setdefault(member["change_id"], [])
     return ({member["change_id"]: owned[member["change_id"]] for member in members if member["change_id"] in owned},
             unmatched)

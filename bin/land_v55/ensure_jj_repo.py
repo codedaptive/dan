@@ -15,7 +15,9 @@ def ensure_jj_repo(team: Team, cfg: Path) -> None:
     Once setup_repo returns, the setup unsets codeteam's config hook (hook.codeteam-land.event and .command) so
     Wuji's guard is the one guard (SPEC v5.5 §11 step 4), leaving the guard script file; an unset key (git exits 5)
     is fine, and any other failure stops the setup naming the key, with no marker. The spec puts this before the
-    /.test-record* exclude, which setup_repo writes; the two do not depend on each other."""
+    /.test-record* exclude, which setup_repo writes; the two do not depend on each other. Then, before the marker,
+    ccwuji_folders replaces the team's jj zone and integration folders (SPEC v5.5 §11 step 4, the move from jj); its
+    JjError naming a folder with an unsaved edit stops the setup with no marker written."""
     marker = team.dir / "ccwuji-setup.json"
     if marker.exists() and (team.repo / host.codeteam_jj.STATE_FOLDER["ccwuji"]).is_dir():
         return
@@ -34,4 +36,5 @@ def ensure_jj_repo(team: Team, cfg: Path) -> None:
     for key in ("hook.codeteam-land.event", "hook.codeteam-land.command"):
         if host.git(team.repo, "config", "--local", "--unset", key, check=False).returncode not in (0, 5):
             host.die(f"setup: git config --unset {key} failed in {team.repo}; Wuji's guard is not the one guard")
+    host.ccwuji_folders(team, cfg)
     host.save_record(marker, {"time": host.now()})

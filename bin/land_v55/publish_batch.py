@@ -86,27 +86,21 @@ def publish_batch(team: Team, rec: dict, folder: Path, cfg: Path, step: str = "l
 
 def _without(team: Team, rec: dict, left: list[dict], folder: Path, cfg: Path, expected: str | None,
              step: str) -> None:
-    """The members in left and their set partners (same "v55_set", §17: the set goes back whole) leave the batch:
+    """The members in left leave the batch:
     integration goes back to the recorded base (reset_batch), each leaving member's zone is told and one line printed
     per member, then the rest land again from G6 (reland_rest, under step) and wait for a second G7 on their new tip
     (SPEC v5.5 §8 step 4). No rest, or none of it lands
     again: the publish refuses (exit 3), nothing left to publish."""
     members = host.landing_members(rec)
     sent = {member["change_id"] for member in left}
-    sets = {member["v55_set"] for member in left if member.get("v55_set")}
-    leaving = [member for member in members if member["change_id"] in sent or member.get("v55_set") in sets]
+    leaving = [member for member in members if member["change_id"] in sent]
     position = host.reset_batch(team, rec, folder, cfg, origin=expected or None, step=step)
     for member in leaving:
-        if member["change_id"] in sent:
-            told = (f"{member['change_id']} was not published: it was sent back, withdrawn, or reworked and "
-                    "approved again at another commit after it landed. Sent back, it lands again once Kong approves "
-                    "it again; withdrawn, it is retired and the zone's next squash is a new change; reworked, its new "
-                    "commit lands at the next batch")
-        else:
-            told = (f"{member['change_id']} comes back with its set {member['v55_set']}: a member was sent back, "
-                    "withdrawn or reworked after it landed; the set lands again whole once that member is approved again or the "
-                    "set is ended")
-        team.notify(host.zone_coordinator(team, member["zone"]), "NOTE", told)
+        team.notify(host.zone_coordinator(team, member["zone"]), "NOTE",
+                    f"{member['change_id']} was not published: it was sent back, withdrawn, or reworked and approved "
+                    "again at another commit after it landed. Sent back, it lands again once Kong approves it again; "
+                    "withdrawn, it is retired and the zone's next squash is a new change; reworked, its new commit "
+                    "lands at the next batch")
         print(f"not published {member['change_id']}: integration back on {position}; back to zone/{member['zone']}")
     rest = [member for member in members if member not in leaving]
     if not rest:

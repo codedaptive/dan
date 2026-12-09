@@ -57,8 +57,7 @@ agents that run this checkout's build queue on the queue's folder, not a fixed l
                                              an open finding or follow-up)
   codeteam-land MANIFEST squash-withdraw ZONE --reason TEXT   [land] v55: take the zone's squash out of
                                              review, retiring its change ID while its work stays on the zone (exit 2:
-                                             the zone's work is conflicted; 3: folders open, join them first, or its
-                                             ZIT lock held)
+                                             a blank --reason; 3: the zone's ZIT lock held)
   codeteam-land MANIFEST show CHANGE [--since-approval]   [land] v55: the change's diff, or only what changed
                                              since Kong's last review (approved or sent back)
   codeteam-land MANIFEST approve CHANGE [COMMIT] [--with-fix FIX]   [land] v55: record the approval of CHANGE
@@ -81,16 +80,11 @@ agents that run this checkout's build queue on the queue's folder, not a fixed l
                                              or a publish refused). No CHANGE, or --all:
                                              land every approved squash, in approval order, as one batch for one
                                              verdict (exit 2: none landed, one conflicted; 3: none landed).
-                                             land-change CHANGE refuses (exit 2) a change whose zone is in a landing
-                                             set: the set lands whole with --all; in the batch form a set waits until
-                                             every member is approved and lands whole in set order; a member's
-                                             conflict or skip takes the set's landed members back off integration
-                                             (conflicted: each goes back to its zone; skipped: the set waits whole)
+                                             Either form refuses (exit 2) a change whose zone is in a landing set
   codeteam-land MANIFEST land-verdict [CHANGE] pass|fail [--failure TEXT ...]   [land] v55: the verdict on what
                                              waits (CHANGE, when given, must be one of the changes waiting): fail
-                                             resets integration and sends each failing squash back to its zone (a
-                                             failing set member's partners go back with it; the rest of the batch
-                                             lands again); pass publishes to base and moves every zone onto it
+                                             resets integration and sends each failing squash back to its zone (the
+                                             rest of the batch lands again); pass publishes to base and moves every zone onto it
                                              (exit 3: publish refused); a comment-only squash
                                              needs no verdict
   codeteam-land MANIFEST g7-run                  [land] v55: run the waiting landing's G7 steps side by side
