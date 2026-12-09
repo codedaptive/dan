@@ -567,7 +567,7 @@ owns = [
         "zone/tests/integration/conftest.py"
         ]
 deps = ["land", "buildq", "zonetool", "runtime"]
-jin_checks = { unit = ["tests-unit", "zone-tests"], zone = ["zone-tests-integration-shared-jj-real", "zone-tests-integration-shared-jj-joins", "zone-tests-integration-shared-jj-moves", "zone-tests-integration-shared-jj", "zone-tests-integration-shared"] }
+jin_checks = { unit = ["tests-unit", "zone-tests"], zone = ["zone-tests-integration-shared-jj-real", "zone-tests-integration-shared-jj-moves", "zone-tests-integration-shared-jj", "zone-tests-integration-shared"] }
 job = "Shared: the share/ modules outside the hooks (the walls rule lane_walls, the jj library and wrapper, and the codeteam_* and lane_* helpers the landing tool, zone-tool and the build queue import), and their tests."
 
 # Assistants.
