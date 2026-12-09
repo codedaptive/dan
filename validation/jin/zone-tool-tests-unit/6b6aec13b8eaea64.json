@@ -47,10 +47,10 @@
     "level": "unit"
   },
   "code": {
-    "after": "aa4681f9bd28bf55a892c47a2b51d2325295e547c0604d4cbfa61c6d8f388953",
-    "before": "aa4681f9bd28bf55a892c47a2b51d2325295e547c0604d4cbfa61c6d8f388953",
+    "after": "7fc07afacf286abb58440411c0918140e4735c8d3b3b570d8549b4fe8076c26e",
+    "before": "7fc07afacf286abb58440411c0918140e4735c8d3b3b570d8549b4fe8076c26e",
     "clean": true,
-    "commit": "ce880caba6b576c6fb957fb364b2e8b6ea04c7c9",
+    "commit": "b38b5393a42f0e24af8a8b34dfb5298e967ac6f0",
     "cover": "declared",
     "files": {
       "bin/buildq/__init__.py": "485a1d749d50e010c9bcf9417b2da9eb4f8d58124ce0cb73618b1c35c6dcb9be",
@@ -559,7 +559,7 @@
       "zone/zone_tool/code_hash.py": "d5a49642d9ccf382501aea0f25b818f74cfaef544bd7dcd1d64a6b09786a50ae",
       "zone/zone_tool/comma_dir_refused.py": "73fb383a260d66c0516e1abac1e677e8111d0857088cc8dcb3cfc37c434532b4",
       "zone/zone_tool/commit_record_options.py": "a19dbe3084b3c4193bb8921d6139cad2ecec36f98c9410ec6314fcf99118ecf0",
-      "zone/zone_tool/commit_state.py": "06352ae1a5f100c74205364f54576a34b23700e91d537657e1b100629261af73",
+      "zone/zone_tool/commit_state.py": "e9e14f6fa8b2fa63b3ebdd2c694ce6f755a4a57a3211fd593d75fa372c1d5167",
       "zone/zone_tool/could_not_run_refusal.py": "6f71a95b96f03934731629c831a3503ceb1ba13e9ba554403e0a4f6d4b6851b7",
       "zone/zone_tool/count_ccjin_run.py": "aaf59cce34c9d34eaf396e36fc309ea9fedfdf0aaa4495b170c0ae81317bfa61",
       "zone/zone_tool/enqueue.py": "be6f5ff24253d2423fe57daf08fdb4fbf7549ca96a22d98a8f68523adbb1be94",
@@ -630,11 +630,11 @@
       "zone/zone_tool/start_runner.py": "3f7b58dd515973dd939160212a13ef8cbfb8c73a20fb539134e8e0a0aa39b4d0",
       "zone/zone_tool/submit_exit.py": "fc8fe29c0668e7a73facbbe6a0606d33228bf6757e8c0ca55e524bd0e9ba4d76",
       "zone/zone_tool/team_manifest.py": "86e61ac717b2dcce67849a022ce3187c58248f2c2b492473c6a23f13bf36d267",
-      "zone/zone_tool/tests/conftest.py": "978a8a16b72711b76ecb17649b0fae07df90bd793f8d0ad42e474e20fd58fec5",
+      "zone/zone_tool/tests/conftest.py": "908c8b0facee0b97ac183811c4fa24fb5830c6b207ef7c304c928479faf8f0bb",
       "zone/zone_tool/tests/unit/test_ccjin_all_proven_status_bound.py": "b33c5a04967a8b2ea388433b52b651c65ff23cb70962889c796e7465e89cfca7",
       "zone/zone_tool/tests/unit/test_ccjin_json.py": "9048dc1d9946a31cd143358fa558ce7a0bf2ebe19b50f142738184e722bcaa86",
       "zone/zone_tool/tests/unit/test_ccjin_run_log.py": "0be4d7f6cd53e0f395e40141e9675101e61953a3546974f27f3b0592f5674956",
-      "zone/zone_tool/tests/unit/test_ccjin_widen_call.py": "dc35a574d157a437807a8587776ee69be2a16d6001f092d04bf8f712488616ff",
+      "zone/zone_tool/tests/unit/test_ccjin_widen_call.py": "985d97413ea5bd6a4c1eeff258ae1d073a2d6e9cd55e85e5e1dcd860b6b2424b",
       "zone/zone_tool/tests/unit/test_cmd_commit_record.py": "1a23b295179b932c9c8d770ec9df419819e65a2f74870e0d11877f249a4891b6",
       "zone/zone_tool/tests/unit/test_cmd_test_status.py": "7aa4d94819f58c3aaa2baa96a70f1e7eadc83a4e2f1f6f660750f68cdcec1484",
       "zone/zone_tool/tests/unit/test_drop_tree_class.py": "41308cd048595f8754efd72cfe6479ddf4099c764b42b76d81f9420d081523da",
@@ -691,10 +691,10 @@
     "cpu": "measured",
     "wall": "measured"
   },
-  "id": "790de31ca4c07e18",
+  "id": "6b6aec13b8eaea64",
   "log": {
-    "chars": 39313,
-    "hash": "8c3e8ba3b4c731f68a0fca22adc67e4b96ce731896869f8c9acefbb6349318c9"
+    "chars": 39302,
+    "hash": "ace375451008cafcc04660c0c39c0c0a553df6269a2f4e96726b07927f9ef826"
   },
   "machine": "33874ca7ef37",
   "outcome": {
@@ -704,13 +704,16 @@
   },
   "platform": "macos-arm64",
   "selection": "all",
-  "signature": "0e1e4742b4155dc960530ea905312d9d9b30fe17db7042c464cedc75446c6b59",
+  "signature": "49bfa44cfff50d98c24f6fec5603ce3d73acda03f6102be4904aa73e4778b420",
   "tests": {
-    "earlier_list": null,
+    "earlier_list": "05c15d30802ad844",
     "failed": 0,
     "failures": [],
-    "list": "617e4a01efbdf16d",
-    "missing": [],
+    "list": "c5c76ddd7f092e3d",
+    "missing": [
+      "secret-9f86a4fe7c4dfd95",
+      "zone/zone_tool/tests/unit/test_zone_tool_repo_scripts.py::test_plan[zone/integration/land-not-kind.py-False-unit-runs20-skipped20]"
+    ],
     "passed": 339,
     "skipped": 1,
     "skipped_names": [
@@ -721,8 +724,8 @@
     "build_seconds": null,
     "cpu_seconds": 0.0,
     "load": null,
-    "started_ms": 1796813149986,
-    "wall_seconds": 1.195356125
+    "started_ms": 1796813680077,
+    "wall_seconds": 1.205815875
   },
   "tools": {
     "pytest": "9.1.1"

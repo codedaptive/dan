@@ -1,7 +1,9 @@
 secret-07669e21b4a55e11
 secret-0e4a269bcaa5cad1
 secret-0fec3e213101c8d2
+secret-2e4403a6eaf97f88
 secret-3765349a44aadefc
+secret-3b5a1cb73fc25bc0
 secret-3d79b8a79be609eb
 secret-4c3d123a081643b5
 secret-54c00b19bfc1723f
@@ -9,13 +11,11 @@ secret-5c2bdb8410874ca7
 secret-6bb5180b6d52cfc3
 secret-8eed00f812c33355
 secret-92ccb3becaf5f852
-secret-a88c81dbcf8537d8
 secret-b2ce8176a69c643a
 secret-bae415c74762d4be
 secret-d5408d2c083d35f9
 secret-d9086a85a5a53be2
 secret-ef2710226786d1da
-secret-f5c5c109a937fa50
 secret-f90dd9f4392ac8dd
 zone/zone_tool/tests/unit/test_ccjin_all_proven_status_bound.py::test_ccjin_all_proven_status_bound[configured]
 zone/zone_tool/tests/unit/test_ccjin_all_proven_status_bound.py::test_ccjin_all_proven_status_bound[default]
@@ -37,12 +37,12 @@ zone/zone_tool/tests/unit/test_ccjin_run_log.py::test_ccjin_run_log_stderr[failu
 zone/zone_tool/tests/unit/test_ccjin_run_log.py::test_ccjin_run_log_stderr[not-checked-out-path]
 zone/zone_tool/tests/unit/test_ccjin_run_log.py::test_ccjin_run_log_stderr[not-checked-out-paths]
 zone/zone_tool/tests/unit/test_ccjin_run_log.py::test_ccjin_run_log_stderr[success-no-details]
-zone/zone_tool/tests/unit/test_ccjin_widen_call.py::test_ccjin_widen_call[ccwuji-words4-True-expected4]
 zone/zone_tool/tests/unit/test_ccjin_widen_call.py::test_ccjin_widen_call[command-words9-True-expected9]
 zone/zone_tool/tests/unit/test_ccjin_widen_call.py::test_ccjin_widen_call[ids-words0-True-expected0]
 zone/zone_tool/tests/unit/test_ccjin_widen_call.py::test_ccjin_widen_call[interrupt-words2-True-expected2]
 zone/zone_tool/tests/unit/test_ccjin_widen_call.py::test_ccjin_widen_call[leftover-words8-True-expected8]
 zone/zone_tool/tests/unit/test_ccjin_widen_call.py::test_ccjin_widen_call[raises-words1-True-expected1]
+zone/zone_tool/tests/unit/test_ccjin_widen_call.py::test_ccjin_widen_call[run-words4-True-expected4]
 zone/zone_tool/tests/unit/test_ccjin_widen_call.py::test_ccjin_widen_call[sigterm-words3-True-expected3]
 zone/zone_tool/tests/unit/test_ccjin_widen_call.py::test_ccjin_widen_call[status-words10-True-expected10]
 zone/zone_tool/tests/unit/test_ccjin_widen_call.py::test_files[covers0-expected0]
