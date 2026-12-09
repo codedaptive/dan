@@ -41,3 +41,13 @@ The settle the paragraph above describes holds for a squash, a rework or a fold 
 which shared built (take origin's receipts, commit them, squash again). Creator's ask (#27493 (3)) named the
 after-publish path too; that part waits for Wuji 0.9.3, which carries the receipts setting. The zone is not stuck
 meanwhile, since its squash is settled.
+
+Later, on 12-09 (Orc-Codeteam-jj #28129, from Nagatha #28116): G6 joins the list. The first multi-zone ccwuji batch,
+the jj-removal callers' batch, split at G6: zonetool, land and runtime came back conflicted only on receipts under
+`validation/jin/` (zone-tests, tests-unit, tests-runtime). Their squashes, cut from one base, had each renamed the
+same receipts, so every batch of zones that ran the same checks would split the same way until Wuji 0.9.3. The
+reason given above holds at landing too: a receipt is a record of a run, not work. A member that conflicts only there
+keeps integration's version, or loses the file where integration has none, and lands. The squash Kong approved is
+not changed: any settling is a receipts-only commit on integration inside the landing, as the docs stamp is. No test
+is lost, since G7 runs in full on the batch's tree and records its own receipts, and ccjin answers a check from a
+receipt only when the receipt's code is the code in the tree.
