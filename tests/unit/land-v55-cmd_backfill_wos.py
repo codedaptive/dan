@@ -23,9 +23,13 @@ def test_cmd_backfill_wos(tmp_path, monkeypatch, capsys, dry_run, landing):
     if landing:
         (tmp_path / cl.LANDING_FILE).write_text("{}")
     headers = {"direct": "base\nWuji-Change-Id: one\nWuji-Squash-Of: source1\n",
-               "merge": "base squash2\nmerge\n", "squash2": "base\nWuji-Change-Id: two\nWuji-Squash-Of: source2\n"}
+               "merge": "base squash2\nmerge\n", "squash2": "base\nWuji-Change-Id: two\nWuji-Squash-Of: source2\n",
+               "old": "base\nWuji-Change-Id: old\nWuji-Squash-Of: source0\n",
+               "kept": "base\nWuji-Change-Id: kept\nWuji-Squash-Of: source3\n"}
     ranges = {"base..source1": "Wuji-Request: rwt-alpha\n\x00",
-              "base..source2": "Wuji-Request: rwt-beta\n\x00"}
+              "base..source2": "Wuji-Request: rwt-beta\n\x00",
+              "base..source0": "Wuji-Request: rwt-too-early\n\x00",
+              "base..source3": "Wuji-Request: rwt-already-had\n\x00"}
     def git(args, folder, cfg, env):
         assert (folder, cfg, env) == (team.repo, tmp_path / "jj-config.toml", None)
         if args[:3] == ["log", "-1", "--format=%P%n%B"]:
