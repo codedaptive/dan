@@ -70,3 +70,26 @@ removed every jj zone folder without checking for a ZIT running in it. Now the s
 without waiting and holds it until that zone's folder is made again. A held lock is named, and nothing is removed.
 This is §9's rule for moves, applied to the setup. I chose to stop rather than wait because the setup runs inside a
 team's first ccwuji command, and the next command tries the setup again. That is my reading.
+
+## Note, 2026-12-09: the jj config file goes with the jj removal (shared #28626)
+
+- **What changed in the spec.** §11's opening paragraph now says, in the past tense, that jj's settings lived in a
+  team config file named by JJ_CONFIG, with a team XDG folder for jj. Once the jj removal publishes (step 7), no
+  call sets either: ccwuji reads neither, and no tool needs the config file or passes it on.
+- **Who decided.** Kong found the old line stale while approving shared's jj-tail round 1 (#28625), after the
+  designer told shared to stop requiring the file (#28578). The designer wrote the line while Bob is away.
+- **Why.** §11 step 7 removes every jj path in shared, land and zonetool, and the config file was jj's only.
+
+## Note, 2026-12-09: step 7 takes step 4's jj-folder removal with it (Coord-land #28639)
+
+- **What changed in the spec.** §11 step 7 gets "Step 4's removal of the jj folders goes too". The jj removal deletes
+  the setup's code that removes jj zone and integration folders, since it is a jj path. A team left out of step 7's
+  count that later runs under ccwuji has its jj folders removed by creator when it is moved, before its first
+  ccwuji command. `.jj` stays until step 8.
+- **Who decided.** Kong read step 4 ("each jj zone and integration folder is removed ... `.jj` stays") as still
+  needing land's `ccwuji_folders.py`, which land deleted on Orc's order (#28577). Coord-land picked step 7. The
+  designer agreed and wrote the line while Bob is away.
+- **Why.** Step 4 is each team's one-time setup, and step 7's condition is that every counted team has landed on
+  ccwuji, so each has run it. Creator counted the halted teams out and said any of them restarting is moved by
+  creator first (#27844). Team setup is creator's, so their folders are too. "`.jj` stays" is about the
+  repository's `.jj`, which nothing here touches.

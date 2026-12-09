@@ -148,7 +148,7 @@ On a team with approval by the landing tool (`[land] approval = "scripted"`), §
      G6 then releases the lock. It holds the lock for those steps and around nothing else. A squash G6 skips or sends
      back leaves the record, as any member that leaves the landing does. So a zone's move after a publish never
      rewrites a squash G6 has taken, and G6 waits at most for one zone's rebase (§9 step 3). On a team whose
-     history is `ccwuji`, it waits at most for the one `ccwuji after-publish` call that moves the zones, and the
+     history is `ccwuji`, it waits at most for the `ccwuji after-publish` call that moves that zone, and the
      re-squashes after it (§9 step 3).
      - **Why the approval is checked before the hold** (land, Orc-Codeteam-jj #25149). The read under the hold is
        what protects the merge: G6 merges the commit whose approval it checked, and from the record write on no move
@@ -244,9 +244,13 @@ and #25149). A zone that is not moved stays in the moves record and is tried aga
      else. The rest of the zone's move comes after: updating its folder, re-checking an approval under the approvals
      lock, and the messages. A read made once before the moves is not enough, because G6 can take a squash between
      that read and the zone's move. That is how the 09:23 and 10:12 breaks on 12-03 happened (land #24818).
-     - **On a team whose history is `ccwuji`** (shared #26820). One call moves every zone at once: `ccwuji
-       after-publish <published> --move <zone>...`. It brings each zone's folder in the same call. So no zone's hold
-       can be shorter than that call.
+     - **On a team whose history is `ccwuji`** (shared #26820). One call moves every zone that was not published at
+       once: `ccwuji after-publish <published> --move <zone>...`. It brings each zone's folder in the same call. So no
+       zone's hold can be shorter than its call.
+       - **A batch** (Coord-land #28524). A call names one published zone (Wuji SPEC-land 05). So a batch that
+         published several zones makes one call for each of them, naming it as the published zone, and the zones
+         that were not published go in one of those calls. A published zone is never among a call's `--move` zones,
+         since Wuji would then replay its published commits again. The order of the calls does not matter.
        - Zone by zone, before the call, the move takes the zone's ZIT lock without waiting, then its landing-hold
          lock, and reads the landing record again. A zone whose squash a running landing now holds stays out of the
          call and in the moves record.
@@ -255,8 +259,8 @@ and #25149). A zone that is not moved stays in the moves record and is tried aga
          must not take that squash meanwhile.
        - It releases those locks when the re-squashes are done. The folder widen, the approval re-check and the
          messages come after, as above.
-       - Wuji is not asked to move one zone per call: the locks held across the one call give what the hold is for,
-         and G6 waits for that call instead of one zone's rebase.
+       - Wuji is not asked to move one zone per call: the locks held across a call give what the hold is for, and G6
+         waits for the call that moves its zone instead of one zone's rebase.
        - The call does not wait for a held Wuji lock beyond Wuji's own wait inside it: a refusal because one is held
          leaves every zone of the call in the moves record for the next pass, so the locks the move holds are never
          held through a wait (§11, "A held Wuji lock").
@@ -388,7 +392,7 @@ and #25149). A zone that is not moved stays in the moves record and is tried aga
 
 ## 11. Settings
 
-These settings live in a config file in the team folder that JJ_CONFIG points to, never in jj's user or repo config. On a team with jj history, every jj call, the scripts' and the agents' own, runs through one jj wrapper first on the sessions' PATH; it sets JJ_CONFIG and, for jj only, an XDG config folder inside the team folder, because jj writes each repository's config under that folder on every command. A team with `[land] history = "ccwuji"` gets no wrapper on its sessions' PATH. A team whose landing runs through ccwuji runs no jj once its milestone 7 orders have published, and milestone 7 ends with no `.jj` folder, jj wrapper or `JJ` path left (milestone 7, fact 2bc1afbf; creator #25933; PLAN-finish-wuji-2026-11-27 step 6; Orc #10765, Kong on b9d0e423). No session sets JJ_CONFIG in its environment.
+**jj's settings, until the jj removal.** On a team with jj history, the settings below lived in a config file in the team folder that JJ_CONFIG pointed to, never in jj's user or repo config. Every jj call, the scripts' and the agents' own, ran through one jj wrapper first on the sessions' PATH. The wrapper set JJ_CONFIG and, for jj only, an XDG config folder inside the team folder, because jj writes each repository's config under that folder on every command. A team with `[land] history = "ccwuji"` gets no wrapper on its sessions' PATH. Once the jj removal publishes (step 7), no call sets JJ_CONFIG or a team XDG config folder: ccwuji reads neither, and no tool needs the config file or passes it on (shared #28626, from Kong's approval #28625; designer #28578). Milestone 7 ends with no `.jj` folder, jj wrapper or `JJ` path left (milestone 7, fact 2bc1afbf; creator #25933; PLAN-finish-wuji-2026-11-27 step 6; Orc #10765, Kong on b9d0e423). No session sets JJ_CONFIG in its environment.
 
 ```toml
 [snapshot]
@@ -699,6 +703,11 @@ codeteam (team-mortar `ledger/reports/M9-jj-to-mr-map.md`, "The switch", answere
 7. **One landing removes jj** once every manifest says `ccwuji` and each team's first landing on ccwuji has
    published. It removes every jj path in shared, land, zonetool and the hooks, the jj wrapper, the `JJ` path and
    jj's role text. From then `[land] history` takes only `ccwuji`, and an absent key means `ccwuji`.
+   - **Step 4's removal of the jj folders goes too** (Coord-land #28639, from Kong's review of land's jj tail). It is
+     a jj path, and every team counted for this step has run step 4 already. A team left out of the count, such as
+     a halted one (creator #27844), that runs under ccwuji after this landing still has its jj zone and integration
+     folders. Creator removes them when moving that team, before its first ccwuji command, as part of team setup.
+     `.jj` itself stays until step 8.
 8. **Creator deletes each team's `.jj` folder** once that landing has published. The way back ends there, and
    milestone 7 is done.
 

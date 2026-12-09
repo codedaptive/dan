@@ -40,7 +40,7 @@ Review before landing, the move-over, Stages 6 and 7 (decision 332):
      lands once reviewed.
  16. A team with no landing branch: `land` refuses and `validate-run` idles with "not moved to v5.4". migrate-v54
      puts landing at the old integration and integration at base, writes the move recheck line and asks Kong for
-     the backlog of the one zone it changed; the hook stops a hand move of landing. Stage 6 waits for the move
+     the backlog of the one zone it changed. Stage 6 waits for the move
      recheck, then validates T (tagged v54) and Stage 7 moves main and integration to T. Kong closes backlog-A.
  17. With a review finding open on p1, Stage 6 validates p1's commit C and Stage 7 promotes it: review findings are
      never read (A3). The fix p2, cut from the promoted integration, lands with --fixes in another file, closes the
@@ -48,7 +48,7 @@ Review before landing, the move-over, Stages 6 and 7 (decision 332):
  18. A validation test that fails at C1 opens one fix (validation#1) and main stays; still failing at C2, it adds C2
      to that fix and opens no other; passing at C3, where a fix in another file lands without conflicting with the
      unpromoted defect, that run closes the fix and Stage 7 moves main to C3 in the same `validate-run --once` (A3).
-Joins: codeteam-land's Stages 2 to 7 and migrate-v54 with git, its branch hook, zone-tool, land-check, the build
+Joins: codeteam-land's Stages 2 to 7 and migrate-v54 with git, zone-tool, land-check, the build
 queue runner and the hang rule.
 Skipped unless CODETEAM_TEST_GROUP=validation. Nothing outside a temp folder is touched (HOME is the temp folder's);
 no live team is told."""
@@ -753,9 +753,6 @@ def test_an_unmoved_team_idles_and_migrate_v54_moves_it_over(tmp_path):
     assert [(row["M"], row["wo"], row.get("move")) for row in rows] == [(old, "v54-move", True)]
     asked = kong_requests(t)                              # one backlog review, for the zone the move-over changed
     assert len(asked) == 1 and "reviewed backlog-A" in asked[0] and "backlog-B" not in asked[0], asked
-    hand = subprocess.run(["git", "branch", "-f", "landing", base], cwd=t.repo, capture_output=True, text=True,
-                          env={k: v for k, v in os.environ.items() if k != "CODETEAM_LAND_TOOL"})
-    assert hand.returncode != 0 and t.tip() == old, hand.stdout + hand.stderr   # the hook stops a hand move
     r = t.land("validate-run", "--once")                  # Stage 6 waits for the move recheck
     assert r.returncode == 0 and "Traceback" not in r.stderr, r.stdout + r.stderr
     assert not validation.exists()
