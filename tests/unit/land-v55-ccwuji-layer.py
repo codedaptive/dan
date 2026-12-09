@@ -1,4 +1,4 @@
-"""Land's history-ccwuji contracts: repository setup (zone and lane jin.toml paths), unknown revisions, manifest
+"""Land's ccwuji contracts: repository setup (zone and lane jin.toml paths), unknown revisions, manifest
 environment and ZIT lock evidence."""
 import importlib
 import os

@@ -23,7 +23,7 @@ def land_under_zit_lock(team: Team, change: str, change_id: str, zone: str,
     # Read when G6 takes the squash, not taken from the revision given: a commit given would still name the commit a
     # rework replaced. zone_squash_commit reads the squash's change ID and resolves it to its commit; zone_squash then
     # reads the change ID again. A match means the commit is change_id's: a withdrawn change ID is retired and never
-    # returns (SPEC v5.5 §7 step 6). A rework or fold beside this makes a new commit, which needs its own approval:
+    # returns (SPEC v5.5 §7 step 6). A rework beside this makes a new commit, which needs its own approval:
     # the re-reads below refuse it; a send-back or withdraw after these reads is G8's second read's.
     current = host.zone_squash_commit(team, zone, cfg)
     if current is None or host.zone_squash(team, zone, cfg) != change_id:

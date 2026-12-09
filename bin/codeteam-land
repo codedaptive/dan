@@ -17,8 +17,8 @@ agents that run this checkout's build queue on the queue's folder, not a fixed l
                [--paths P ...]               under [land] v55: a request folder from the zone's folder instead,
                                              holding P plus the zone's owned test paths (its owns entries with a
                                              `tests` path part), the zone's deps' paths, [land] root_files, the
-                                             conftest.py files above them and the repo-local files their tests
-                                             load (default: the zone folder's paths; orc: the whole tree); exit 2:
+                                             conftest.py files above them (default: the zone folder's paths; orc:
+                                             the whole tree); exit 2:
                                              a landing set holds the zone (landing sets on ccwuji come with wave B,
                                              after the switch)
   codeteam-land MANIFEST set NAME ZONE:WO ZONE:WO ... | set NAME --end   [land] v55: naming a landing set exits
@@ -30,8 +30,7 @@ agents that run this checkout's build queue on the queue's folder, not a fixed l
   codeteam-land MANIFEST fix-folder CHANGE   [land] v55: Kong's fix folder on the change's current commit
   codeteam-land MANIFEST folder-widen WO --tree PATH [--check]   [land] v55: add to WO's request folder at PATH
                                              the zone's owned test paths, the root_files and deps entries added
-                                             since its cut, the conftest.py files above its paths and the
-                                             repo-local files its tests load; when it adds
+                                             since its cut and the conftest.py files above its paths; when it adds
                                              none it prints `<WO>: nothing to widen: checked N paths` (quiet for
                                              a non-v55 team or a WO with no record; exit 2: WO has no request
                                              folder or PATH is not it); --check writes nothing to the request

@@ -1,4 +1,4 @@
-"""Landing-set refusals under Wuji history that run real git: would-merge refuses a set's member."""
+"""Landing-set refusals that run real git: would-merge refuses a set's member."""
 import importlib.machinery
 import importlib.util
 import json

@@ -70,7 +70,7 @@ def _refuse_waiting(what: str, rec: dict) -> None:
 
 def _land_queue(team: Team, queue: dict[str, str], cfg: Path) -> None:
     """Land the batch ({change_id: zone}, batch_queue's) and leave it waiting (or published, when every member is
-    comment-only and, under history ccwuji, so is the whole diff from base to integration's tip); exit 2 or 3 when nothing landed. land_batch takes each member's zone from the queue, so a member
+    comment-only and so is the whole diff from base to integration's tip); exit 2 or 3 when nothing landed. land_batch takes each member's zone from the queue, so a member
     withdrawn since it was queued still holds its set."""
     conflicted = []
     with host.jj_failures("land-change"):

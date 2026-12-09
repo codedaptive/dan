@@ -43,8 +43,6 @@ FILES = (
     # landing
     "integration_folder", "zone_squash", "zone_squash_commit", "zone_at_commit", "try_exclusive", "code_read_docs", "doc_fix_crew_docs", "doc_fix_crew_refusal",
     "comment_only_squash", "cmd_land_change",
-   
-   
     "land_under_zit_lock", "integration_onto_base", "check_landing_approval", "refuse_conflicted_landing", "landing_list", "landing_blast",
     "check_slot_command", "check_slot_steps", "g7_check_step", "cmd_g7_check", "g7_commands", "g7_steps", "g7_owner_zones", "record_row", "g7_slow_tests",
     "landing_members", "drain_items", "cmd_drain_check", "squash_holds", "unknown_revision", "hold_squash", "release_squash", "hold_stamp", "held_squash_rows", "batch_queue", "member_set", "land_batch", "wait_for_verdict",

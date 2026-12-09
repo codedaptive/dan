@@ -1,4 +1,4 @@
-"""A G7 failure traced to no squash under ccwuji (SPEC v5.5 §11 "What a publish runs", cases 1-3): rerun_g7_steps,
+"""A G7 failure traced to no squash (SPEC v5.5 §11 "What a publish runs", cases 1-3): rerun_g7_steps,
 base_run and off_path_failure, with land's collaborators faked through the loaded script."""
 import importlib
 import json
