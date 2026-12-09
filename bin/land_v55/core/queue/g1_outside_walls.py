@@ -11,5 +11,5 @@ def g1_outside_walls(team: Team, rec: dict, files: list[str]) -> list[str]:
     walls = guard_walls(team, rec["zone"])
     generated = generated_key(team.manifest) if walls is not None else None
     crossing = crossing_files(files, walls, generated) if generated else set()
-    receipts = jin_receipts_passing(rec["tree"], [f for f in outside if f not in crossing])
-    return [f for f in outside if f not in crossing and f not in receipts]
+    crossing |= jin_receipts_passing(rec["tree"], [f for f in outside if f not in crossing])
+    return [f for f in outside if f not in crossing]

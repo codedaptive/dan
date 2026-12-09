@@ -5,9 +5,9 @@ its walls with an empty zone and refused the doc).
 Zone integration (rule 11; codeteam-jj Nagatha via #4574, D543): codeteam-land's guard_walls with the real
 lane_walls, both the zone lane's files, on real temp files; and g1_outside_walls' drop of a generated file whose
 input the same change edits (SPEC v5.5 §18) unless the manifest's orchestrator_owns names it; and ccjin receipts under
-validation/jin/ crossing the walls (SPEC v5.5 §18 step 3). Stage 2 checks partner merges against member walls, and Stage 3
-reviews each member's own commits in a real Git landing set. The file is over 150 lines to keep the Stage 2 walls tests
-with the partner-rule rows that share partner_repo."""
+validation/jin/ crossing the walls (SPEC v5.5 §18 step 3). Stage 2 checks partner merges against member walls, and
+Stage 3 reviews each member's own commits in a real Git landing set. The file is over 150 lines to keep the Stage 2
+walls tests with the partner-rule rows that share partner_repo."""
 import contextlib
 import importlib.machinery
 import importlib.util
@@ -127,6 +127,7 @@ def test_g1_outside_walls_generated_crossing(tmp_path, files, orchestrator_owns,
         pytest.param("removed-without-replacement", id="removed-receipt-without-replacement"),
         pytest.param("removed-non-receipt", id="removed-non-receipt"),
         pytest.param("stale-receipt", id="stale-receipt"),
+        pytest.param("unnamed-tests-list", id="tests-list-no-receipt-names"),
     ],
 )
 def test_g1_outside_walls_ccjin_receipts(tmp_path, case):
@@ -170,6 +171,8 @@ def test_g1_outside_walls_ccjin_receipts(tmp_path, case):
         with (root / "src" / "x.txt").open("a") as source:
             source.write("changed\n")
     non_receipt = "validation/jin/a-check/notes.json"
+    unnamed_tests = "validation/jin/a-check/tests-0123456789abcdef.txt"
+    (root / unnamed_tests).write_text("hand-written\n")
     files, expected = {
         "hand-written": ([handwritten], [handwritten]),
         "wrong-name": ([wrong_name], [wrong_name]),
@@ -179,6 +182,7 @@ def test_g1_outside_walls_ccjin_receipts(tmp_path, case):
         "removed-without-replacement": ([receipt_path], [receipt_path]),
         "removed-non-receipt": ([non_receipt, receipt_path], [non_receipt]),
         "stale-receipt": ([receipt_path, tests_path], []),
+        "unnamed-tests-list": ([unnamed_tests, receipt_path], [unnamed_tests]),
     }[case]
     zone_docs(home, {})
     t = team(root, [{"name": "tooling", "path": "src", "owns": ["src"], "role": "zone"}],
