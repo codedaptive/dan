@@ -11,7 +11,7 @@ _WORDS = {
     "lead_never": ("Never `ccwuji join`, `ccwuji need`, `ccwuji snapshot`, `ccwuji folder`, a landing verb or `jj`: "
                    "the commands above do those steps."),
     "vcs_rule": (
-        "- This team runs no `jj`. In a folder of your own you run `ccwuji save \"<sentence>\"`, `ccwuji absorb` and "
+        "- In a folder of your own you run `ccwuji save \"<sentence>\"`, `ccwuji absorb` and "
         "`ccwuji resolve`, and the reads `ccwuji status`, `ccwuji log`, `git diff` and `git log`; every other ccwuji "
         "verb moves a branch, a folder or a record and is the landing script's."),
     "kong_fold": (
@@ -26,7 +26,7 @@ _WORDS = {
     "hidden_commit": "",
     "verb_save": "`ccwuji save \"<sentence>\"`",
     "vcs_rule_zone": (
-        "Every ccwuji call, yours and your leads', runs `ccwuji` itself; this team runs no `jj`. In its own folder "
+        "Every ccwuji call, yours and your leads', runs `ccwuji` itself. In its own folder "
         "an agent runs `ccwuji save \"<sentence>\"`, `ccwuji absorb` and `ccwuji resolve`, and the reads "
         "`ccwuji status`, `ccwuji log`, `git diff` and `git log`. Every other ccwuji verb moves a branch, a folder "
         "or a record and is the landing script's (`ccwuji snapshot` is the end-of-turn hook's): you run no "

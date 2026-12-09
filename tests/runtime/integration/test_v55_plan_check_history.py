@@ -1,3 +1,5 @@
+import json
+
 import pytest
 
 
@@ -64,3 +66,13 @@ def test_plan_check_history(plan_check_sandbox, history, scenario, committed_pla
     else:
         assert {line.removeprefix("unplanned-file ").split(":", 1)[0]
                 for line in result.stdout.splitlines() if line.startswith("unplanned-file ")} == expected_unplanned
+        findings = team / "land/findings/job.json"
+        if expected_exit == 1:
+            items = json.loads(findings.read_text())
+            assert len(items) == len(expected_unplanned)
+            assert {item["where"] for item in items} == expected_unplanned
+            assert all(item["where"] not in ["planned.txt", *committed_planned, *untracked_planned] for item in items)
+            assert all(item["by"] == "plan-check" and item["kind"] == "unplanned-file" and item["state"] == "refused"
+                       for item in items)
+        else:
+            assert not findings.exists()
