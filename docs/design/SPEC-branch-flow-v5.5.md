@@ -130,7 +130,7 @@ On a team with approval by the landing tool (`[land] approval = "scripted"`), §
 
 **Who:** Nagatha and the landing script. **Where:** the integration folder. One landing at a time.
 
-**A landing is a batch** (Bob, 2026-11-17; rule 13). When Nagatha is free, she takes every squash Kong has approved that is waiting, as one batch, so the batch costs one integration test pass. A squash approved while a batch is landing waits for the next one, unless the batch's G7 has not started: then the orchestrator may add every approved squash that is waiting to it (`codeteam-land land-change --all`), under rule 13 (creator #20142, on Orc-Moot #18229). A squash the orchestrator holds (`codeteam-land land-hold <change> --because <reason>`, held with its whole set, §17) is not waiting until it is released (`land-hold <change> --release`), as the queue's hold is in SPEC v5.1:352 (S-108). With one squash waiting, the batch is that squash and nothing below changes. A set (§17) lands whole in one batch, in its own order, and goes back whole; on a team whose history is `ccwuji`, no set can be named until the rest of land's wave B publishes (§11 step 1). A hotfix (§22) is not a landing: it takes no place in a batch and waits for none.
+**A landing is a batch** (Bob, 2026-11-17; rule 13). When Nagatha is free, she takes every squash Kong has approved that is waiting, as one batch, so the batch costs one integration test pass. A squash approved while a batch is landing waits for the next one, unless the batch's G7 has not started: then the orchestrator may add every approved squash that is waiting to it (`codeteam-land land-change --all`), under rule 13 (creator #20142, on Orc-Moot #18229). A squash the orchestrator holds (`codeteam-land land-hold <change> --because <reason>`, held with its whole set, §17) is not waiting until it is released (`land-hold <change> --release`), as the queue's hold is in SPEC v5.1:352 (S-108): no batch takes it, and a `land-change` naming it is refused. With one squash waiting, the batch is that squash and nothing below changes. A set (§17) lands whole in one batch, in its own order, and goes back whole; on a team whose history is `ccwuji`, no set can be named until the rest of land's wave B publishes (§11 step 1). A hotfix (§22) is not a landing: it takes no place in a batch and waits for none.
 
 1. **G6, landing.** The script merges the batch's squashes onto integration in order, the order Kong approved them (for each, `jj new integration <squash> --no-edit`, then `jj bookmark move integration --to <merge>`), and puts the integration folder on the result.
    - **The zone's ZIT lock never holds a landing** (Bob, 2026-11-30, creator #22176 (1), from aimodel #21669: an approved squash was skipped twice while its zone ran ZITs for later work, and the machine sat idle for over 2 h).
@@ -539,7 +539,19 @@ replaced mr, with no second name: every call is `ccwuji <verb>`, and `mr` and `[
     through G6 again, as any member does (§8 step 1). No test has run yet, so landing them again costs only their
     merges, and integration's tree is the one it had before the set. The rest of the batch then goes on.
   - **A squash marked conflicted** moves nothing: `ccwuji land` leaves integration where it was before it (Wuji
-    SPEC-land 03). So a member that is not in a set needs no back-out.
+    SPEC-land 03). So a member that is not in a set needs no back-out of its own.
+  - **On request, after a G6 split** (Orc-Codeteam-jj #28155, Coord-land #28157, from Nagatha #28116). Members can
+    need each other with no set to tie them, since none can be named on ccwuji until wave B (§17). G6 may land some
+    of them and mark the rest conflicted. Nagatha or the orchestrator then backs the landing out:
+    `codeteam-land <manifest> back-out [--hold <change> --because <reason>]...`.
+    - Under the landing lock it runs `ccwuji back-out`, which leaves integration on the base. It clears the landing
+      record, so every member leaves the landing, as any member that leaves it does.
+    - Approvals stand: no squash's commit changed, and G6 checks each one again when it takes it (§8 step 1).
+    - Each `--hold` holds that squash as `land-hold` does (§8), with its whole set and its reason recorded, until
+      `land-hold <change> --release`. The squashes not held are waiting again, for the next batch or a `land-change`.
+    - It is refused, exit 5, with nothing moved or recorded, when no landing is in flight. It is refused the same
+      way once the landing's G7 has started, since a back-out then would take the tree from under G7's run and its
+      record. The script marks G7's start in the landing record.
 - **A conflict only on receipt files** (creator #27493 (3), REQUIRED; jin #27435, tessera #27425). ccjin renames a
   receipt on every run, so two lines of work that ran the same check from one receipt always conflict on it. When a
   join, a squash, a rework or a fold conflicts only on files under `validation/jin/` or `.jin/`, the landing script
