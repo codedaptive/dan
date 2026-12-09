@@ -109,7 +109,8 @@ def _kept_value(team: Team, key: str, move: codeteam_jj.ZoneMove, before: object
                 report: tuple[str, str | None, str | None, Path], held: bool) -> str | None:
     """The record value for key's move, mark (PUBLISHED_MARK or "") before it, or None when the zone leaves the
     record. A zone not moved (busy: a held ZIT lock, or under ccwuji a lock ccwuji holds; with `held`, a running
-    landing holding its squash; a request folder on its work; or a refused move with conflicts to resolve) is kept, and printed only when `before` (the previous
+    landing holding its squash; a request folder on its work; or a refused move with conflicts to resolve) is kept,
+    and printed only when `before` (the previous
     record's value) is not that value; a refused move goes to report_moved_zone at every pass, which sends its REQUEST
     once per set of conflicted commits. A failure is printed and sent to the orchestrator as a NOTE under the same
     rule, and touches no approval; its error is divergent_move_error's (always land's own) when the zone has a
