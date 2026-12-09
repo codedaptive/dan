@@ -15,8 +15,6 @@ def write_launch_script(self, s: Session, resume_sid=None, mail=None, first_prom
     (a lane ended by clear mode starts on `/seat-resume <key>`). `resume_sid` resumes only when its transcript is
     under the launch cwd; otherwise the start is fresh."""
     t = self.t
-    # v1 decides whether [land] v55 needs a jj config; its failure is this launch's failure, text unchanged.
-    v1.ensure_jj_config(t)
     seat = self.seat_env(s)
     cwd, display, _, role, _, _ = v1.launch_target(t, self.team_json(), s.key)
     flags = seat["flags"] + ["--add-dir", str(t.lane_dir(s.key) if s.kind == "lane" else t.root)]

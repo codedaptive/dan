@@ -737,10 +737,10 @@ def seat_transcripts(tmp_path):
                            outside_seat=outside_seat)
 
 
-def squash_held_test_record(jj, zone, cid, stamp):
+def squash_held_test_record(records, zone, cid, stamp):
     from urllib.parse import quote
 
-    path = jj / f"codeteam-squash-{quote('zone/' + zone, safe='')}"
+    path = records / f"codeteam-squash-{quote('zone/' + zone, safe='')}"
     path.write_text(cid + "\n")
     os.utime(path, (stamp, stamp))
     return path

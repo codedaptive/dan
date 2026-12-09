@@ -31,14 +31,14 @@ pytestmark = integration_module
     ],
 )
 def test_squash_held_approval(tmp_path, commit_record, approval_commit, zone, published, expected_line):
-    land, jj = tmp_path / "land", tmp_path / ".jj"
+    land, records = tmp_path / "land", tmp_path / ".git"
     land.mkdir()
-    jj.mkdir()
+    records.mkdir()
     old = dt.datetime.fromisoformat("2026-11-15T04:00:00+00:00").timestamp()
     now = dt.datetime.fromisoformat("2026-11-15T12:00:00+00:00").timestamp()
-    squash_held_test_record(jj, "cli", "abc123", old)
+    squash_held_test_record(records, "cli", "abc123", old)
     if commit_record is not None:
-        (jj / "codeteam-commit-zone%2Fcli").write_text(commit_record)
+        (records / "codeteam-commit-zone%2Fcli").write_text(commit_record)
     approval = {"commit_id": approval_commit, "zone": zone, "approved": "2026-11-15T05:00:00+00:00",
                 "how": "review", "previous": None}
     if published:
@@ -48,4 +48,4 @@ def test_squash_held_approval(tmp_path, commit_record, approval_commit, zone, pu
         expected_line = squash_held_test_no_send_back_line("cli", "abc123", old)
     elif expected_line is not None:
         expected_line = expected_line.format(mtime=dt.datetime.fromtimestamp(old).astimezone().isoformat(timespec="seconds"))
-    assert squash_held(land, jj, now) == ([expected_line] if expected_line is not None else [])
+    assert squash_held(land, records, now) == ([expected_line] if expected_line is not None else [])

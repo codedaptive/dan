@@ -5,8 +5,8 @@ def backup_branches(self):
     """Branches to mirror on GitHub: lane branches, exchange, integration, the landing branch for
     non-lab teams that land, and branches checked out in the team's worktrees (work in progress).
     Under branch flow v5.4, a landed work order's tree is deleted, so until promotion its commits
-    exist only on landing. Under [land] v55 every zone/* bookmark branch is listed too: the jj folders
-    are detached, so the worktree scan never sees them. Never the base (shipped by the session that owns
+    exist only on landing. Under [land] v55 every zone/* branch is listed too, since the worktree
+    scan does not see them. Never the base (shipped by the session that owns
     shipping), other teams' pins, codeteam-land's land/ tree branches or request leads' worktree-* branches."""
     from ..team import v1
     t = self.team.t

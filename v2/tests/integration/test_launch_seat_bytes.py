@@ -22,7 +22,7 @@ def test_write_launch_script_bytes(tmp_path, monkeypatch, key, kind):
     manifest.write_text(
         f'product = "fixture"\nrepo = "{tmp_path}/repo"\nworktree_root = "{tmp_path}/team"\n'
         'repo_name = "fixture"\nbase = "main"\n[[lanes]]\nname = "alpha"\npath = "pkg/alpha"\n'
-        '[env]\nREMOVE_ME = "original"\nKEEP_ME = "hello"\nJJ_CONFIG = "/x/jj.toml"\n'
+        '[env]\nREMOVE_ME = "original"\nKEEP_ME = "hello"\n'
         'EXPANDED = "{root}/shared"\n[v2]\nmcp = false\nstatus_lists = true\n'
         '[v2.session_env.alpha]\nREMOVE_ME = ""\nADDED = "overlay"\n'
     )
@@ -71,7 +71,7 @@ def test_write_launch_script_bytes(tmp_path, monkeypatch, key, kind):
         "export CLAUDE_CODE_FORK_SUBAGENT=0\nexport BASH_DEFAULT_TIMEOUT_MS=1800000\n"
         "export BASH_MAX_TIMEOUT_MS=3600000\nexport CLAUDE_CODE_NO_FLICKER=1\n"
         f"{remove}export KEEP_ME=hello\n"
-        "export JJ_CONFIG=/x/jj.toml\nexport EXPANDED=<TMP>/team/shared\n"
+        "export EXPANDED=<TMP>/team/shared\n"
         f"export TMPDIR=<TMP>/team/{location}/scratchpad/\n"
         f"export CLAUDE_CODE_TMPDIR=<TMP>/team/{location}/scratchpad\n"
         f"export GIT_AUTHOR_NAME={display}\nexport GIT_COMMITTER_NAME={display}\nexport CODETEAM_SESSION={key}\n"

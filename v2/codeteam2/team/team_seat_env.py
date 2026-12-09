@@ -40,10 +40,10 @@ def seat_env(self, s: Session) -> dict:
 
 def _exports(self, s, display, model, team):
     """v1's exports up to its last PATH entry, PATH dropped, then v2's additions, GIT_SSH_COMMAND, PATH and the
-    unsets."""
+    task list's unset."""
     t = self.t
     shared = v1.launch_exports(t, s.key, display, model)
-    # After v1's last PATH come only its JJ_CONFIG unset and its lane block; v2 writes its own of both below.
+    # After v1's last PATH come only its unsets and its lane block; v2 writes its own lane block and unsets below.
     last_path = max(i for i, (name, _) in enumerate(shared) if name == "PATH")
     # A dict: an [env] name that v1 sets again keeps its first place and takes the later value.
     env = dict((name, value) for name, value in shared[:last_path] if name != "PATH")
@@ -72,22 +72,15 @@ def _exports(self, s, display, model, team):
     # tree of the repo, the work order trees of the orchestrator and staff included (Orc-Tessera #3953,
     # 2026-11-12: an orc lead's tree had no zone targets). It turns no guard on: CODETEAM_SWT does that.
     env["MAKEFILES"] = str(CT_HOME / "zone" / "zone.mk")
-    # The additions above can bring JJ_CONFIG back, so under v55 it is dropped again once they are all in.
-    v55 = v1.land_v55(t)
-    if v55:
-        env.pop("JJ_CONFIG", None)
     exports = [[k, v] for k, v in env.items()]
     exports.append(["GIT_SSH_COMMAND", GIT_SSH_COMMAND])
-    # v1's head first: under [land] v55 the jj wrapper folder, then codeteam's bin, whose swift, cargo and
-    # xcodebuild go through codeteam-slot to the build queue (a `dev` slot job; zone/docs/INTERFACE.md).
+    # v1's head first: session_path_head's folders, codeteam's bin among them, whose swift, cargo and xcodebuild
+    # go through codeteam-slot to the build queue (a `dev` slot job; zone/docs/INTERFACE.md).
     exports.append(["PATH", f"{':'.join(v1.session_path_head(t))}:{V2_DIR}/bin:/opt/homebrew/bin:$HOME/.local/bin:$PATH"])
     # The script runs in a herdr pane's shell (the scheduler types `bash <script>` there), which may carry an inherited
     # task list, so a session given none unsets it.
     if task_list_unset(env):
         exports.append(["CLAUDE_CODE_TASK_LIST_ID", None])
-    # Under v55 an inherited JJ_CONFIG is unset after it, so only the jj wrapper sets it (SPEC v5.5 §11).
-    if v55:
-        exports.append(["JJ_CONFIG", None])
     return exports
 
 

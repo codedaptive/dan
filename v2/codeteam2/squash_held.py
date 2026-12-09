@@ -2,8 +2,9 @@
 Orc-Codeteam-jj #3437, D5539).
 
 A squash Kong never answers leaves nothing behind in land/, so nobody hears of it. The squash is read from the zone's
-S-2 record in <repo>/.jj (written by share/codeteam_jj.py's squash, removed by withdraw) and judged against
-codeteam-land's records in land/, as data: no jj call inside the loop's tick, and no import of another zone's code.
+S-2 record in the repo's git folder, <repo>/.git (written by codeteam-land's squash, removed by withdraw), and judged
+against codeteam-land's records in land/, as data: no VCS command inside the loop's tick, and no import of another
+zone's code.
 The line carries the touch time, never an age, so patrol.record (which compares whole lines) reports it once per
 touch and again only when its waits text changes.
 """
@@ -63,21 +64,21 @@ def _landing(land_dir):
     return {m["change_id"] for m in rows if isinstance(m, dict) and "change_id" in m}
 
 
-def _commit(jj_dir, suffix, cid):
+def _commit(records_dir, suffix, cid):
     # The commit ID in the sibling commit record (share/codeteam_jj_record_commit.py's "<change_id> <commit_id>" line)
     # when it is readable and names the same change ID; else None, and the squash is matched by zone only.
     try:
-        words = (jj_dir / f"{_COMMIT_PREFIX}{suffix}").read_text().split()
+        words = (records_dir / f"{_COMMIT_PREFIX}{suffix}").read_text().split()
     except (OSError, UnicodeDecodeError):
         return None
     return words[1] if len(words) == 2 and words[0] == cid else None
 
 
-def _records(jj_dir):
+def _records(records_dir):
     # (zone, change ID, mtime, commit ID or None) per S-2 record file, by file name; blank or unreadable records are
     # skipped. The commit record shares the S-2 record's raw file-name suffix (the quoted "zone/<zone>").
     try:
-        files = sorted(p for p in jj_dir.iterdir() if p.name.startswith(_PREFIX))
+        files = sorted(p for p in records_dir.iterdir() if p.name.startswith(_PREFIX))
     except OSError:
         return []
     out = []
@@ -90,7 +91,7 @@ def _records(jj_dir):
             continue
         if cid:
             suffix = p.name[len(_PREFIX):]
-            out.append((unquote(suffix).removeprefix("zone/"), cid, mtime, _commit(jj_dir, suffix, cid)))
+            out.append((unquote(suffix).removeprefix("zone/"), cid, mtime, _commit(records_dir, suffix, cid)))
     return out
 
 
@@ -120,11 +121,11 @@ def _waits(back, zone_commits, commit):
     return "waits on Kong's review (no approval or send-back recorded)"
 
 
-def squash_held(land_dir: str | os.PathLike[str], jj_dir: str | os.PathLike[str], now: float,
+def squash_held(land_dir: str | os.PathLike[str], records_dir: str | os.PathLike[str], now: float,
                 hours: float = _HELD_H) -> list[str]:
-    """One line per zone squash recorded in jj_dir that land_dir does not show as published, withdrawn, approved or
-    landing, and whose newest touch (the record's mtime or Kong's send-back) is at least `hours` old. Its commit is the
-    one _commit reads. Approved: an approval file named by its change ID, or an unpublished approval of its zone at its
+    """One line per zone squash recorded in records_dir that land_dir does not show as published, withdrawn, approved
+    or landing, and whose newest touch (the record's mtime or Kong's send-back) is at least `hours` old. Its commit is
+    the one _commit reads. Approved: an approval file named by its change ID, or an unpublished approval of its zone at its
     commit (with no commit, at any). Published: its change ID in v55-published.jsonl, or its zone's approval at its
     commit marked published (land marks it when base moves onto the commit). Withdrawn matches by change ID; landing,
     by the waiting record's change ID or any of its batch members'.
@@ -132,15 +133,16 @@ def squash_held(land_dir: str | os.PathLike[str], jj_dir: str | os.PathLike[str]
     Two gaps: (1) with no usable commit record the match is by zone only: an approval at an earlier commit of the zone
     hides the squash, and, as the published mark is matched by commit (an old-form approval is never marked), a
     published squash reports until its v55-published.jsonl row is written. (2) land's kept_approval (an unchanged diff,
-    or only Kong's recorded fix, since the approved commit) needs a jj diff, so is not read here: a squash whose
-    earlier-commit approval land would keep shows held until it is re-recorded at its commit (codeteam-land approve, or
-    land's check at landing); its line, unless sent back, names the zone's approved commits and its own."""
-    land_dir, jj_dir = Path(land_dir), Path(jj_dir)
+    or only Kong's recorded fix, since the approved commit) needs a diff of the two commits, which this check does not
+    run, so it is not read here: a squash whose earlier-commit approval land would keep shows held until it is
+    re-recorded at its commit (codeteam-land approve, or land's check at landing); its line, unless sent back, names
+    the zone's approved commits and its own."""
+    land_dir, records_dir = Path(land_dir), Path(records_dir)
     if not land_dir.is_dir():
         return []
     published, landing, (approved, on_base) = _published(land_dir), _landing(land_dir), _approvals(land_dir)
     out = []
-    for zone, cid, mtime, commit in _records(jj_dir):
+    for zone, cid, mtime, commit in _records(records_dir):
         if (cid in published or (commit and (zone, commit) in on_base) or _approved(approved, zone, commit)
                 or cid in landing or (land_dir / "withdrawn" / f"{cid}.json").exists()
                 or (land_dir / "approvals" / f"{cid}.json").exists()):

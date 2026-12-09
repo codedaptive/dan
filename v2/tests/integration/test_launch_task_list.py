@@ -47,7 +47,6 @@ class LaunchTaskListTests(unittest.TestCase):
 
         install(team_module.v1, "session_path_head", create=True, return_value=[])
         install(team_module.v1, "session_env", create=True, return_value={})
-        install(team_module.v1, "ensure_jj_config", create=True)
         install(team_module.v1, "launch_target", return_value=(
             self.root, "Test", "", self.root / "role.md", "", ""))
         install(team_module.v1, "lane_wt", return_value=self.root)

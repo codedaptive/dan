@@ -136,7 +136,7 @@ def _orchestrator(team, store) -> tuple[frozenset, dict]:
 
 def _commits(t, now) -> tuple:
     """The last day's commits on the team's base and landing branches, as (epoch seconds, full message), read once a
-    pass with v1's git (no jj, D5539); a failed read gives none. The read touches t.repo, t.base and t.m inside the
+    pass with v1's git (D5539); a failed read gives none. The read touches t.repo, t.base and t.m inside the
     try, so a team without them gives none too."""
     from ..team import v1
     try:
