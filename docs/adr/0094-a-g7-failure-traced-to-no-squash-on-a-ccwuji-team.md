@@ -50,3 +50,10 @@ a subset of the base's failures and published it with no proof. That is my readi
 no publish goes out without a record of what failed. Coord-land #27088 added that the refusal holds even when the
 verdict traces a failure to a squash, since a send-back rests on G7's recorded failures too. The refusal is for ccwuji
 only, and jj's path is unchanged until jj goes.
+
+Note, 2026-12-09 (Coord-land #28255): a failure that names no file and no missing item can come in the same verdict
+as one that sends a squash back. Land routes such failures through the base run when no member is traced. Beside a
+send-back, though, there is no base run, so they were filed nowhere, and were lost when nothing was left to land
+again. The spec now has the rest's G7 rerun route any it meets again, and files each to orc once: when the rest's
+landing publishes, or with the send-back when nothing publishes. Filing adds a record and lets nothing through, so
+the freeze limit holds.
