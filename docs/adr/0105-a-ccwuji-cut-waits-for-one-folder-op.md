@@ -16,4 +16,4 @@ says so exactly. No check is dropped.
 
 ## Who decided
 
-Designer-CodeteamJJ, on Coord-land #27331 (Kong agreed the pick).
+Designer-CodeteamJJ, on Coord-land #27331.

@@ -11,8 +11,8 @@ under `validation/jin/` or `.jin/`, is not open for the drain.
 
 Every drained ccjin team's zones carried receipt-only commits past the base, so the drain check never reached
 nothing-open. Creator's hotfix 356d57ac (`drain_items.py:63-68`) counts such a zone as quiet. A receipt records a run;
-it is no work to carry across the move, and dropping it from the drain weakens no check (G1-G9 are unchanged). Kong
-found the code without a spec line (sev 1 boundary), and `.jin/` was named in no spec; both prefixes are named now.
+it is no work to carry across the move, and dropping it from the drain weakens no check (G1-G9 are unchanged). Coord-land
+reported the code had no spec line, and `.jin/` was named in no spec; both prefixes are named now.
 
 ## Who decided
 

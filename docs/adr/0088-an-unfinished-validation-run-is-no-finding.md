@@ -30,3 +30,11 @@
   - **Filing an unfinished run as a finding against its zone.** No zone's code failed, and a bisect of a run that
     never ended in a failure names a squash by chance.
   - **Counting a broken run as passed.** That would let a commit through G9 untested.
+
+Later, on 12-08 (creator #27519, Coord-land #27531, order validate-run-ran-nothing): a G9 run on a ccjin team can end
+with checks still unproven, and nothing said what G9 records then; the retry rule covered only error and toolchain
+results. §10 step 4 gained the bullet "A check left unproven": such a run has not finished for those checks, so it
+takes this ADR's route. It records `unproven` naming them, neither a pass nor a failure, files nothing, runs once more
+on the same commit, and on a second unproven ending creator gets the one NOTE and the commit is not due again until
+origin moves. A level with no checks listed is not unproven. Coord-land picked the result and the retry; the NOTE
+after the rerun is this ADR's existing rule. That is my reading.

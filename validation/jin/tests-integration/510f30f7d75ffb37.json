@@ -46,10 +46,10 @@
     "level": "integration"
   },
   "code": {
-    "after": "0aaddc3876a22cf30e86fb875d0b9f4661fc19ed694f20193cf12592fb2b9487",
-    "before": "0aaddc3876a22cf30e86fb875d0b9f4661fc19ed694f20193cf12592fb2b9487",
+    "after": "5b0c4746ae6600bc6410282ff274ecce9fa65e2e26aa72a021d0285b48505a63",
+    "before": "5b0c4746ae6600bc6410282ff274ecce9fa65e2e26aa72a021d0285b48505a63",
     "clean": true,
-    "commit": "060b72a6f8396969f31c3f0f834184965a99bb0b",
+    "commit": "5ff757f9ae64d32ea98a58b451d53c23abd761d7",
     "cover": "declared",
     "files": {
       "bin/buildq/__init__.py": "485a1d749d50e010c9bcf9417b2da9eb4f8d58124ce0cb73618b1c35c6dcb9be",
@@ -2015,13 +2015,13 @@
       "teams/bench.toml": "fdaf82e3c14ab3e4ca1282060bd238f94f284db7f29ac32d0517378af85aa616",
       "teams/ccvcslib.toml": "f341de7d170479c2eeb1d776eeac7a0541013637f1aab0780408a86ce47fc96b",
       "teams/codegraph.toml": "749cd6688220de072a3bac3e9aee5ffbf364e7c7da9338ef4832a8b1827d17cf",
-      "teams/codeteam-jj.toml": "48fb1a2fdbe258e30b27a1e76eae9e8291580c7eea8b1810b70895c11562ed28",
+      "teams/codeteam-jj.toml": "48166f844f5f8d6b29f924da1201e31bf9f46270eb07bc99a5ed8f5a13434ecc",
       "teams/forge.toml": "b7f3473e48fee572aa2a873cf0b8db1f29c059018967f5f535cccecc51919dc1",
       "teams/fulcrum.toml": "2e8c52ccfe294e5fd1ad5c167fd36b4b616b880068dc90b6b7ca8e64979bf80a",
       "teams/moot.toml": "87f964ff25bc9b3ab270428f59ff8fa96f4541973e54e7b64fc544b4a82e8fb3",
-      "teams/mortar.toml": "afeee14d97cfd1b35e6b7a26a55ffe9b86b49cdaeb5ab1a7cec0b043ffaf9868",
       "teams/tao.toml": "65e18e2a3bba56a063509f7aec123f84f10ffdf917878f6ab7d2a603b6191e3e",
       "teams/tessera.toml": "f199b3d207b50a0b69a4969ee81813d53a6867143460e9a61f3649b2cfe4d33c",
+      "teams/wuji.toml": "4194aef6604bc23db08ded47bc9ef34c7f9727745e61d53ce104bc6c4f6e7757",
       "tests/integration/cargo-folders.py": "62cb0b134d3896e958c9b03105d77994a104ae3200f789689386fb73892a3bc3",
       "tests/integration/conftest.py": "f66dbe8f700a941763413b41dc468d0c19b6a8f4aba992049b8f03e2c6417a5a",
       "tests/integration/harness-guard.py": "6c818b9ab460a6d465fae9a786aa0f25051cb33e06faba13d8fc0f738c703b05",
@@ -3158,10 +3158,10 @@
     "cpu": "measured",
     "wall": "measured"
   },
-  "id": "e1f17624bedf9711",
+  "id": "510f30f7d75ffb37",
   "log": {
-    "chars": 8932,
-    "hash": "efd1c58a6b7036127e3d0b25f47ee891ea758a69d405df971c81ca3dfd2933a8"
+    "chars": 8946,
+    "hash": "b1362aa624e93318c6af35305c2d0e7eccf90d5f3d09794df28b775461f2f590"
   },
   "machine": "33874ca7ef37",
   "outcome": {
@@ -3171,7 +3171,7 @@
   },
   "platform": "macos-arm64",
   "selection": "all",
-  "signature": "65ddf2b12626fe7fa43f4ddf67ba3a823f720057b7c82dd1f4850ec18b6f53bf",
+  "signature": "561a94cb2b4ba43fff38c88df284b8125b41e695235af9bb919503914c20f8db",
   "tests": {
     "earlier_list": "e3b0c44298fc1c14",
     "failures": [],
@@ -3181,10 +3181,10 @@
   },
   "time": {
     "build_seconds": null,
-    "cpu_seconds": 67.45,
+    "cpu_seconds": 93.9,
     "load": null,
-    "started_ms": 1796768518645,
-    "wall_seconds": 408.862331208
+    "started_ms": 1796789730489,
+    "wall_seconds": 672.034026875
   },
   "tools": {}
 }
