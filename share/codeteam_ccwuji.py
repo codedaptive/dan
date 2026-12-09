@@ -1,15 +1,14 @@
 """codeteam_ccwuji: run one ccwuji verb and read its --json answer, for codeteam_jj.codeteam_ccwuji."""
 
 import json
+import sys
 import time
 
 host: object  # a live view of share/codeteam_jj.py's namespace, set before this file runs by codeteam_jj_load_with_host on codeteam_jj's behalf
 
-# While another op holds Wuji's op-log lock, the call is made again every _OPLOG_POLL seconds, at most _OPLOG_CALLS
-# calls in all: 30 minutes of sleeps, plus ccwuji's own wait of about 10 s on the lock in each refused call, so up to
-# about 90 minutes.
-_OPLOG_POLL = 5
-_OPLOG_CALLS = 360
+# While another op holds one of Wuji's locks, the call is made again every _LOCK_POLL seconds until the lock frees,
+# with one stderr line naming the holder; ccwuji itself waits about 10 s on its op-log lock before refusing.
+_LOCK_POLL = 5
 
 
 def codeteam_ccwuji(args, cwd, *, config, actor=host.ACTOR, key=None, run=None, wait=True) -> dict:
@@ -21,18 +20,18 @@ def codeteam_ccwuji(args, cwd, *, config, actor=host.ACTOR, key=None, run=None, 
     verb, outcome and lines, with the answer on the error's `answer`; output that is not a JSON object raises JjError
     with the exit code and stderr, and `answer` None, as does a missing cwd or ccwuji binary.
 
-    A refusal because another op holds Wuji's op-log lock (_oplog_busy) ran nothing: with wait True the call is made
-    again every 5 seconds, at most 360 calls in all (30 minutes of sleeps, plus ccwuji's own wait of about 10 s on the
-    lock in each refused call: up to about 90 minutes), and the last refusal raises as above; with wait False it
-    raises after that one call (which includes ccwuji's wait). Any other refusal raises at once."""
+    A refusal because another op holds one of Wuji's locks (_lock_held) ran nothing: with wait True the call is made
+    again every 5 seconds until the answer is not such a refusal, and the first such refusal prints one line to stderr
+    naming the verb and the lock's holder; ccwuji itself waits about 10 s on its op-log lock before refusing. With wait
+    False it raises after that one call. Any other refusal raises at once."""
     argv = [host.CCWUJI, *args, "--json", *(("--actor", actor) if actor is not None else ()),
             *(("--key", key) if key is not None else ())]
     answer = _ccwuji_once(argv, args, cwd, run)
-    for _ in range(_OPLOG_CALLS - 1 if wait else 0):
-        if not _oplog_busy(answer):
-            break
-        time.sleep(_OPLOG_POLL)
-        answer = _ccwuji_once(argv, args, cwd, run)
+    if wait and (held := _lock_held(answer)):
+        print(f"ccwuji {answer.get('verb', args[0])}: waiting for a held lock: {held}", file=sys.stderr)
+        while _lock_held(answer):
+            time.sleep(_LOCK_POLL)
+            answer = _ccwuji_once(argv, args, cwd, run)
     if answer.get("ok") is True:
         return answer
     error = host.JjError(f"ccwuji {answer.get('verb', args[0])} {answer.get('outcome')}: "
@@ -41,11 +40,13 @@ def codeteam_ccwuji(args, cwd, *, config, actor=host.ACTOR, key=None, run=None, 
     raise error
 
 
-def _oplog_busy(answer) -> bool:
-    # On ccwuji 0.9.1 the refusal is outcome "failed", exit 5, with the line "the op log's lock: <path>/oplog.lock is
-    # held by pid N ...", after ccwuji's own wait of about 10 s on the lock; nothing ran.
-    return answer.get("ok") is not True and any(
-        "oplog.lock" in line and "held by" in line for line in answer.get("lines", ()))
+def _lock_held(answer) -> str | None:
+    # The refusal's held-lock line, or None. On ccwuji 0.9.1 folders.lock and join-<zone>.lock answer outcome "busy",
+    # exit 4, "the lock <path>/<name>.lock is held by pid N ...; nothing ran", at once; oplog.lock answers outcome
+    # "failed", exit 5, "the op log's lock: <path>/oplog.lock is held by pid N ...", after ccwuji's own ~10 s wait.
+    if answer.get("ok") is True:
+        return None
+    return next((line for line in answer.get("lines", ()) if ".lock is held by" in line), None)
 
 
 def _ccwuji_once(argv, args, cwd, run):

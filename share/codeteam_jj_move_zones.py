@@ -17,13 +17,12 @@ def move_zones(repo, origin, folders, *, config, approved=None, run=None, try_lo
     names, and None when ccwuji has nothing to squash; a zone answered current is re-squashed the same way only when
     its squash's parent is not origin's commit, so a squash made on origin's commit (its parent is origin's commit)
     keeps its approval, and one whose approval is for another commit gets only `ccwuji rereview` of the approved
-    commit against it. codeteam never polls under these locks (every ccwuji call here is made with wait
-    False; ccwuji bounds its own lock waits, about 10 s per refused call, and those run under the locks): when
-    after-publish answers busy, or is refused because another op holds Wuji's op-log
-    lock, every zone is "later", and such a rereview leaves its zone "later", for the next pass; a busy or op-log
-    refused rework squash is "failed" like any rework error. after-publish
-    failing because a request folder it walked has vanished is called again once at once, and a second such failure
-    leaves each zone in the call "failed" with ccwuji's error, which names the folder.
+    commit against it. Every ccwuji call here is made with wait False, so codeteam never waits on a lock under these
+    locks (ccwuji itself waits about 10 s on its op-log lock before refusing): when after-publish answers busy or is
+    refused because another op holds one of Wuji's locks, every zone is "later", and such a rereview leaves its zone
+    "later", for the next pass to answer; a busy or held-lock refused rework squash is "failed" like any rework error.
+    after-publish failing because a request folder it walked has vanished is called again once at once, and a second
+    such failure leaves each zone in the call "failed" with ccwuji's error, which names the folder.
 
     closed is not used: `ccwuji after-publish` takes no folder argument (codeteam_jj_ccwuji_move_zones)."""
     if not origin:

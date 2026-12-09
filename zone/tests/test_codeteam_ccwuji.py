@@ -54,35 +54,44 @@ def test_codeteam_ccwuji(tmp_path, actor, key, output, code, expected, error):
 
 @pytest.mark.parametrize("scenario,expected_calls,expected_sleeps", [
     ("oplog-then-ok", 3, [5, 5]),
-    ("oplog-until-limit", 360, [5] * 359),
+    ("join-lock-then-ok", 3, [5, 5]),
+    ("folders-lock-many-then-ok", 8, [5] * 7),
     ("other-refusal-not-retried", 1, []),
-    ("busy-other-lock-not-retried", 1, []),
-    ("oplog-no-wait", 1, []),
+    ("busy-no-lock-not-retried", 1, []),
+    ("lock-no-wait", 1, []),
 ])
-def test_codeteam_ccwuji_wait(tmp_path, monkeypatch, scenario, expected_calls, expected_sleeps):
+def test_codeteam_ccwuji_wait(tmp_path, monkeypatch, capsys, scenario, expected_calls, expected_sleeps):
     jj = load_jj("ccwuji_wait_test")
     refusal = {"verb": "status", "ok": False, "outcome": "failed", "exit": 5,
                "next": "repeat the same command", "lines": [
                    f"the op log's lock: {tmp_path}/.git/wuji/locks/oplog.lock is held by pid 123 on host h for op K since 123 (unix seconds); wait for it to finish"],
                "owner": None}
-    if scenario == "other-refusal-not-retried":
+    if scenario in ("join-lock-then-ok", "folders-lock-many-then-ok", "lock-no-wait"):
+        lock = "folders.lock" if scenario == "folders-lock-many-then-ok" else "join-z.lock"
+        refusal = {"verb": "status", "ok": False, "outcome": "busy", "exit": 4,
+                   "next": "repeat the same command later", "lines": [
+                       f"the lock {tmp_path}/.git/wuji/locks/{lock} is held by pid 78284 on bob-mbpm for op held-by-test since 1796817662 (unix seconds); nothing ran"],
+                   "owner": "pid 78284 on bob-mbpm", "holder_pid": 78284, "holder_host": "bob-mbpm",
+                   "holder_key": "held-by-test", "since": 1796817662}
+    elif scenario == "other-refusal-not-retried":
         refusal = {"verb": "status", "ok": False, "outcome": "refused", "exit": 3, "lines": ["blocked"]}
-    elif scenario == "busy-other-lock-not-retried":
+    elif scenario == "busy-no-lock-not-retried":
         refusal = {"verb": "status", "ok": False, "outcome": "busy", "exit": 4, "lines": [
-            f"the lock {tmp_path}/.git/wuji/locks/land.lock is held by pid 123 on host for op K since 123 (unix seconds); nothing ran"]}
+            "the ref refs/heads/zone/z moved since it was read at abc123; nothing ran"]}
     ok = {"verb": "status", "ok": True, "outcome": "ready"}
     calls, sleeps = [], []
     monkeypatch.setattr(time, "sleep", sleeps.append)
+    succeeds = scenario in ("oplog-then-ok", "join-lock-then-ok", "folders-lock-many-then-ok")
 
     def run(argv, **kwargs):
         calls.append(list(argv))
-        answer = ok if scenario == "oplog-then-ok" and len(calls) > 2 else refusal
+        answer = ok if succeeds and len(calls) >= expected_calls else refusal
         return SimpleNamespace(returncode=0 if answer["ok"] else answer["exit"], stdout=json.dumps(answer), stderr="")
 
     options = {"config": tmp_path / "settings.toml", "run": run}
-    if scenario == "oplog-no-wait":
+    if scenario == "lock-no-wait":
         options["wait"] = False
-    if scenario == "oplog-then-ok":
+    if succeeds:
         try:
             result = jj.codeteam_ccwuji(["status"], tmp_path, **options)
         except jj.JjError as error:
@@ -94,6 +103,12 @@ def test_codeteam_ccwuji_wait(tmp_path, monkeypatch, scenario, expected_calls, e
         assert caught.value.answer == refusal
     assert calls == [[jj.CCWUJI, "status", "--json", "--actor", "codeteam-land"]] * expected_calls
     assert sleeps == expected_sleeps
+    stderr = capsys.readouterr().err
+    if succeeds:
+        assert stderr.count(refusal["lines"][0]) == 1
+        assert len(stderr.splitlines()) == 1
+    else:
+        assert stderr == ""
 
 
 @pytest.mark.parametrize("manifest,expected,error", [
