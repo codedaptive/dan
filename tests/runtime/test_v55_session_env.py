@@ -16,24 +16,10 @@ def test_session_path_head_v55_off(runtime_codeteam, team, set_manifest, manifes
 @pytest.mark.parametrize("manifest", [ON, *OFF], ids=["on", *OFF_IDS])
 def test_session_env_keeps_defaults_and_overrides(runtime_codeteam, team, manifest):
     team.m = manifest
-    team.env = {"BASH_DEFAULT_TIMEOUT_MS": "123", "CUSTOM": "value"}
+    team.env = {"BASH_DEFAULT_TIMEOUT_MS": "123", "CUSTOM": "value", "JJ_CONFIG": "/x/jj.toml"}
     assert runtime_codeteam.session_env(team) == {
         **runtime_codeteam.SESSION_ENV_DEFAULTS, "BASH_DEFAULT_TIMEOUT_MS": "123", "CUSTOM": "value",
-    }
-
-
-def test_session_env_v55_removes_jj_config(runtime_codeteam, team):
-    team.m = ON
-    team.env = {"JJ_CONFIG": "/x/jj.toml", "CUSTOM": "value"}
-    assert runtime_codeteam.session_env(team) == {**runtime_codeteam.SESSION_ENV_DEFAULTS, "CUSTOM": "value"}
-
-
-@pytest.mark.parametrize("manifest", OFF, ids=OFF_IDS)
-def test_session_env_off_keeps_jj_config(runtime_codeteam, team, manifest):
-    team.m = manifest
-    team.env = {"JJ_CONFIG": "/x/jj.toml", "CUSTOM": "value"}
-    assert runtime_codeteam.session_env(team) == {
-        **runtime_codeteam.SESSION_ENV_DEFAULTS, "JJ_CONFIG": "/x/jj.toml", "CUSTOM": "value",
+        "JJ_CONFIG": "/x/jj.toml",
     }
 
 

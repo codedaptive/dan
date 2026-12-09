@@ -8,8 +8,8 @@ bin/codeteam's own globals.
   Team.py with its methods in three private bases beside it (_TeamSessions, _TeamTiers, _TeamPaths). A section's
   module-level values shared through bind (settings, texts, caches) are in its _constants.py, which names them in
   __all__; a value private to one file stays in that file.
-- <name>.py here: the [land] v55 and landing session, seat-files (the files each seat reads, by kind), role-text,
-  branch-audit, teardown, init (with its tiers,
+- <name>.py here: the [land] v55 and landing session, seat-files (the files each seat reads, by kind),
+  ensure-jj-config (a no-op kept for v2's launch script), role-text, branch-audit, teardown, init (with its tiers,
   worktree plan and refusal of a landing branch's checkout: init_tiers, init_worktrees, refuse_landing_checkout),
   status, preflight-lookup (with its plan record: plan_record_path, record_plan), G1's plan-check (plan_findings,
   land_module, its load of codeteam-land for filing findings, cut_base (the commit a request's changes are read from)
@@ -103,7 +103,7 @@ FILES = ("output/say_line", "output/warn", "git/_git_env", "git/git", "git/out",
          "api_resume/cmd_wake", "api_resume/cmd_compact_now", "api_resume/cmd_branch_audit",
          "api_resume/kept_branches", "api_resume/land_v55", "api_resume/approval_mode", "api_resume/review_mode",
          "api_resume/history_problem",
-         "session_path_head", "session_env", "seat_files",
+         "session_path_head", "session_env", "seat_files", "ensure_jj_config",
          "land_template", "landing_note", "landing_promotion_v55", "designer_landing",
          "v55_mirror", "branch_refs", "local_leftovers", "patrol_preamble", "remote_backup_warning",
          "detached_on_base", "v55_provision", "preflight_lookup", "codegraph_run", "seed_index_enabled",

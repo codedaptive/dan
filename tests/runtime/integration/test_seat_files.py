@@ -123,7 +123,7 @@ def test_seat_files(runtime_codeteam, v55_zone_team, tmp_path, load_session_modu
                                     "--strict-mcp-config"]
             assert ["PATH", "/opt/homebrew/bin:$HOME/.local/bin:$PATH"] in exports
             assert sum(key == "PATH" for key, _ in exports) == 2
-            assert ["JJ_CONFIG", None] in exports
+            assert all(key != "JJ_CONFIG" for key, _ in exports)
     elif case == "unmapped-entry":
         monkeypatch.setattr(runtime_codeteam, "CLAUDE_ENTRIES", runtime_codeteam.CLAUDE_ENTRIES + ("widgets",))
         with pytest.raises(SystemExit) as error:
