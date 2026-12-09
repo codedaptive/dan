@@ -18,8 +18,8 @@ def ccjin_validate(team: Team, a: dict, C: str) -> dict:
     validate_one to rerun rather than file; an answer it cannot read, or one listing problems, makes the result
     "error" with that line. A level that exited 6 when no level's read names an unproven check makes the result "broken"
     with "ccjin run --level <level> exited 6" in the detail: ccjin contradicted itself, which is never a pass. It reads
-    status, not `ccjin proven <C>`: proven reads only C's committed receipts, and this run's receipts are held
-    uncommitted in the clone, so proven would call every fresh run unproven. The result is "pass", "fail", "broken",
+    status, not `ccjin proven <C>`: proven reads only C's committed receipts, and this run's receipts are left
+    uncommitted in the clone (a copy held for the next G7 receipts commit), so proven would call every fresh run unproven. The result is "pass", "fail", "broken",
     "unproven", "error", or check_at's own result when land-check did not pass or fail."""
     if not a.get("local"):
         return check_at(team, a, C, "validation", disk_check)

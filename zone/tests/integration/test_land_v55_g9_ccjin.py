@@ -156,7 +156,7 @@ sys.exit(code)
         assert len(recorded) == (2 if outcome == "broken" else 1) and recorded[-1] == row
         assert row["result"] == outcome
         if outcome == "unproven":
-            assert "check" in row["detail"]
+            assert row["detail"].endswith("after ccjin run: check")
         assert calls == [commit] * runs
         if levels is not None:
             assert [json.loads(line) for line in log.read_text().splitlines()] == ["integration", "validation"] * runs
@@ -304,6 +304,7 @@ def test_real_ccjin_pushup_and_validation(sandbox):
     result = json.loads((box.land_dir / "validation-results.jsonl").read_text().splitlines()[-1])
     assert result["commit"] == published
     assert result.get("ccjin", {}).get("validation") == 0
+    assert result["result"] == "pass"
 
 
 @pytest.mark.parametrize('scenario,expected', [('unproven', 'unproven'), ('retry-pass', 'pass')])
