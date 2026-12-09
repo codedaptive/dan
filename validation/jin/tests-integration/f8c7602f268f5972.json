@@ -46,10 +46,10 @@
     "level": "integration"
   },
   "code": {
-    "after": "f860d120bc84314731a42c6c68e855ef77f5c15391e7520813dd1c119a040ba6",
-    "before": "f860d120bc84314731a42c6c68e855ef77f5c15391e7520813dd1c119a040ba6",
+    "after": "4d2550f6c4890357d5a640db2d2d8663a9324cdac8cdb3da30622ff189947e80",
+    "before": "4d2550f6c4890357d5a640db2d2d8663a9324cdac8cdb3da30622ff189947e80",
     "clean": true,
-    "commit": "f608d65909b94c048a85900efa4dd5c59eeea9b2",
+    "commit": "ec001e4f53ac9aeaf5c474f74d5e7b3888c7cf94",
     "cover": "declared",
     "files": {
       "bin/buildq/__init__.py": "485a1d749d50e010c9bcf9417b2da9eb4f8d58124ce0cb73618b1c35c6dcb9be",
@@ -1549,7 +1549,7 @@
       "share/claude-hooks/zone_guard/foreign_folder.py": "31047c6ec2f75ea4f37449eef2e751cebe9074e1ee750333e56f60518ce9a8ef",
       "share/claude-hooks/zone_guard/function_bodies.py": "d88a43c8d0e5a590e4c9ecf78eedd48408b78f8b76e9efd922c9c508cb43b8c5",
       "share/claude-hooks/zone_guard/generated_write.py": "2a9ed31dc66c5c3592fa101260e446028c2105ba9651b9776c1523bd53f16c27",
-      "share/claude-hooks/zone_guard/git_changes.py": "fb43b9fdfc9902443cfd793c064d545343745e3847bd5040bef703a09f9f9046",
+      "share/claude-hooks/zone_guard/git_changes.py": "fecc301a513c55f84d91469e299918477a03705752710a8a1030528bd99e2aab",
       "share/claude-hooks/zone_guard/git_diff_names.py": "01201ef4c535a31446ac38ae16eecb101fec3a6ea923a2d33f60df14e290c9cb",
       "share/claude-hooks/zone_guard/glob_names_allow_list.py": "42f166e949c511d06d2efdac73a6f0171a58bfbe0d16c7b206c40fe9d2b6d322",
       "share/claude-hooks/zone_guard/group_redirects.py": "15cb13410cd7f296b079bb2675a7b3058d772f6715bf57c14b5b39f58b3b300d",
@@ -3105,10 +3105,10 @@
     "cpu": "measured",
     "wall": "measured"
   },
-  "id": "b95459aeb458c7a7",
+  "id": "f8c7602f268f5972",
   "log": {
-    "chars": 8862,
-    "hash": "6a26ec1fc74a68f8a36b7c71e8b943068e0e4b3a0e52f5fb70b610318a90ecf0"
+    "chars": 8863,
+    "hash": "aac4ca29e217770534959cd490ff62ec2d084e90af4d24fcc690d4b0039c3b27"
   },
   "machine": "33874ca7ef37",
   "outcome": {
@@ -3118,7 +3118,7 @@
   },
   "platform": "macos-arm64",
   "selection": "all",
-  "signature": "a4f4d72bfc02f66a854eb93b08e09849b3362d8637ebbb0c353114838bd6142b",
+  "signature": "f8c2f77edef0aa537536f608d2af1b1553eb6dbc2cdb1ed6ebdb1e85fce44717",
   "tests": {
     "earlier_list": "e3b0c44298fc1c14",
     "failures": [],
@@ -3128,10 +3128,10 @@
   },
   "time": {
     "build_seconds": null,
-    "cpu_seconds": 55.24,
+    "cpu_seconds": 60.4,
     "load": null,
-    "started_ms": 1796838527692,
-    "wall_seconds": 277.075046667
+    "started_ms": 1796839134912,
+    "wall_seconds": 415.893001208
   },
   "tools": {}
 }
