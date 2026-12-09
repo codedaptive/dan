@@ -1,3 +1,4 @@
+"""folder-widen on a real ccwuji request folder skips a cut path its HEAD commit lacks and adds the rest."""
 import importlib
 import os
 import shutil
