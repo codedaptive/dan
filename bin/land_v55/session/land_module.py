@@ -14,7 +14,8 @@ def land_module() -> ModuleType:
 
     Loading it is not free: at import codeteam-land sets GIT_SSH_COMMAND and PATH, inserts into sys.path, binds
     land_v55, and may run `launchctl getenv SSH_AUTH_SOCK`. So a caller loads it only when it needs it (plan-check,
-    only when it has findings to file)."""
+    only when a changed file is outside its zone's folders or is a receipt to prove, or when it has findings to
+    file)."""
     global _LAND
     if _LAND is None:
         loader = SourceFileLoader("codeteam_land", str(host.TOOL_DIR / "bin" / "codeteam-land"))
