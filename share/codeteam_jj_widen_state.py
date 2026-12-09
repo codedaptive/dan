@@ -32,12 +32,14 @@ def widen_state(folder) -> tuple[Path, dict | None] | None:
     A jj folder's record is <folder>/.jj/codeteam-widen.json; its own_files are codeteam_own_files on the land record
     (it reads no tree, so it always answers None, and a jj folder's record now is always None) and its commit is the
     working-copy commit id. A ccwuji folder's record is <git dir>/codeteam-widen.json; its own_files are the sorted
-    unique paths that `git diff --name-only <the land record's zone_boundary, else its base>` and `git ls-files
-    --others --exclude-standard` (untracked, not ignored) list, and its commit is `git rev-parse HEAD`. The record now
-    is None when the land record cannot be read as a JSON object, the own files cannot be read, a jj or git read fails
-    or cannot start, or the commit id is empty. All three are in the record because the paths a widen adds come from
-    the own files, from the manifest, and from the commit (its file list and the test sources the widen reads
-    there)."""
+    unique paths that `git log --name-only --format= HEAD --not <the land record's zone_boundary, else its base>
+    <its merge_parents[1:]>` (the files the request's own commits changed: a set member's partner side never counts;
+    merge_parents that is missing or not a list of strings adds no commit), `git diff --name-only HEAD` and `git
+    ls-files --others --exclude-standard` (untracked, not ignored) list, and its commit is `git rev-parse HEAD`. The
+    record now is None when the land record cannot be read as a JSON object, the own files cannot be read, a jj or git
+    read fails or cannot start, or the commit id is empty. All three are in the record because the paths a widen adds
+    come from the own files, from the manifest, and from the commit (its file list and the test sources the widen
+    reads there)."""
     folder = Path(folder)
     if len(folder.parents) < 3:
         return None
@@ -97,9 +99,18 @@ def _git_own_files(folder: Path, land: Path) -> list[str] | None:
     reference = (record.get("zone_boundary") or record.get("base")) if isinstance(record, dict) else None
     if not isinstance(reference, str):
         return None
-    changed = _git(folder, "diff", "--name-only", reference)
-    untracked = None if changed is None else _git(folder, "ls-files", "--others", "--exclude-standard")
-    return None if untracked is None else sorted(set((changed + untracked).splitlines()) - {""})
+    parents = record.get("merge_parents")
+    partners = parents[1:] if isinstance(parents, list) and all(isinstance(p, str) for p in parents) else []
+    # merge_parents[1:] are partner zones, never own (as codeteam_own_files bounds a jj folder, SPEC v5.5 §17).
+    reads = (("log", "--name-only", "--format=", "HEAD", "--not", reference, *partners),
+             ("diff", "--name-only", "HEAD"), ("ls-files", "--others", "--exclude-standard"))
+    files = set()
+    for args in reads:
+        listed = _git(folder, *args)
+        if listed is None:
+            return None
+        files.update(listed.splitlines())
+    return sorted(files - {""})
 
 
 def _git(folder: Path, *args: str) -> str | None:

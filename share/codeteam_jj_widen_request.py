@@ -52,7 +52,7 @@ def jj_widen_request(root, environ: Mapping[str, str], run=None) -> None:
     """Run `codeteam-land <manifest> folder-widen <folder name> --tree <root>` for the request folder at root.
 
     No call for a jj folder or a ccwuji request folder (codeteam_jj.widen_state is not None) that
-    codeteam_jj.widen_needed says is missing no paths, for a root with no .jj folder (unless root holds .git; a
+    codeteam_jj.widen_needed says may not be missing paths, for a root with no .jj folder (unless root holds .git; a
     manifest that cannot be read means no call), with no CODETEAM_MANIFEST, under the landing gate
     (CODETEAM_LANDING=1) or inside a running build job (CODETEAM_BUILDQ_TICKET). For a jj folder or a ccwuji request
     folder, _paths_missing runs `folder-widen --check` first, and when it says nothing is missing there is no widen

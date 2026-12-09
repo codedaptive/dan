@@ -33,11 +33,12 @@ def _ccwuji_squash_settled(repo, zone_folder, origin, args, config, run, *, wait
 
 
 def _settle_on_zone(repo, zone_folder, origin, files, config, run, wait):
-    """Refresh zone_folder to the zone's tip, widen it to the receipts' folders the tip holds (one `git ls-tree -d` and
-    one `ccwuji folder widen` per host._argv_batches batch of those folders, stopping at the first that fails), write
-    each file as origin holds it (host._take_onto), commit those files on the zone, and narrow back whatever happens
-    once any widen batch succeeded. Return None, or (step, error) for the first step that failed: "refresh", "widen"
-    (an ls-tree or a widen of any batch), "take", "commit" or "narrow"."""
+    """Refresh zone_folder to the zone's tip, widen it to the receipts' folders the tip holds (per host._argv_batches
+    batch of those folders, one `git ls-tree -d` and, only when the batch has held folders, one `ccwuji folder widen`
+    of those, stopping at the first that fails), write each file as origin holds it (host._take_onto), commit those
+    files on the zone, and narrow back whatever happens once any widen batch succeeded. Return None, or (step, error)
+    for the first step that failed: "refresh", "widen" (an ls-tree or a widen of any batch), "take", "commit" or
+    "narrow"."""
     import os
     step, widened, failed = "refresh", False, None
     try:

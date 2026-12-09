@@ -156,7 +156,7 @@ def test_git_request_folder_history(tmp_path, monkeypatch, finished, widen_neede
     widen_needed.assert_not_called()
 
 
-@pytest.mark.parametrize("initial, boundary, check_exit, narrow, expected_calls", [
+@pytest.mark.parametrize("initial, boundary, check_exit, merge_parents, expected_calls", [
     pytest.param("match", True, 1, False, [], id="matching-record"),
     pytest.param("missing", True, 1, False, ["check", "widen"], id="missing-record-boundary"),
     pytest.param("missing", False, 1, False, ["check", "widen"], id="missing-record-base"),
@@ -164,9 +164,9 @@ def test_git_request_folder_history(tmp_path, monkeypatch, finished, widen_neede
     pytest.param("manifest", True, 1, False, ["check", "widen"], id="manifest-changed"),
     pytest.param("commit", True, 1, False, ["check", "widen"], id="commit-changed"),
     pytest.param("own", True, 0, False, ["check"], id="check-nothing-missing"),
-    pytest.param("missing", True, 1, True, ["check", "widen"], id="narrow-keeps-match"),
+    pytest.param("missing", True, 1, True, ["check", "widen"], id="set-member-excludes-partner"),
 ])
-def test_ccwuji_widen_record(initial, boundary, check_exit, narrow, expected_calls,
+def test_ccwuji_widen_record(initial, boundary, check_exit, merge_parents, expected_calls,
                              tmp_path, monkeypatch, finished, capsys):
     monkeypatch.undo()  # Restore the real paths and widen_needed, not this file's autouse fakes.
     root = tmp_path / "team" / "wo" / "zone" / "request-42"
@@ -176,7 +176,8 @@ def test_ccwuji_widen_record(initial, boundary, check_exit, narrow, expected_cal
     (root / ".git").write_text("gitdir: ../../../../gitdirs/request-42\n")
     land_record = tmp_path / "team" / "land" / "wo" / "request-42.json"
     land_record.parent.mkdir(parents=True)
-    land_record.write_text(json.dumps({"base": "base-id", **({"zone_boundary": "boundary-id"} if boundary else {})}))
+    land_record.write_text(json.dumps({"base": "base-id", **({"zone_boundary": "boundary-id"} if boundary else {}),
+                                       **({"merge_parents": ["zone-commit", "partner-commit"]} if merge_parents else {})}))
     manifest = tmp_path / "team.toml"
     manifest.write_text('[land]\nhistory = "ccwuji"\n')
     monkeypatch.setenv("CODETEAM_MANIFEST", str(manifest))
@@ -203,19 +204,27 @@ def test_ccwuji_widen_record(initial, boundary, check_exit, narrow, expected_cal
         record.write_text(json.dumps(previous[initial]))
         before = record.stat().st_mtime_ns
     calls = []
-    state = {"after_widen": False, "narrow": False}
+    state = {"after_widen": False}
 
     def git_run(argv, **kwargs):
         if "rev-parse" in argv:
             return finished(stdout=("3333333333333333333333333333333333333333\n" if state["after_widen"]
                                     else "1111111111111111111111111111111111111111\n"))
-        if "diff" in argv:
+        if "log" in argv:
             revision = "boundary-id" if boundary else "base-id"
-            return finished(stdout="shared.py\na.py\n" if revision in argv else "wrong-base.py\n")
+            excluded = argv[argv.index("--not") + 1:] if "--not" in argv else []
+            files = "shared.py\na.py\n" if revision in excluded else "wrong-base.py\n"
+            if merge_parents and "partner-commit" not in excluded:
+                files += "partner.py\n"
+            return finished(stdout=files)
+        if "diff" in argv:
+            if "HEAD" in argv:
+                return finished(stdout="shared.py\n")
+            revision = "boundary-id" if boundary else "base-id"
+            files = "shared.py\na.py\n" if revision in argv else "wrong-base.py\n"
+            return finished(stdout=files + ("partner.py\n" if merge_parents else ""))
         if "ls-files" in argv:
             return finished(stdout="z.py\nshared.py\n" if "--exclude-standard" in argv else "z.py\nshared.py\nignored.py\n")
-        if "sparse-checkout" in argv:
-            return finished(stdout="narrow/path\n" if state["narrow"] else "wide/path\n")
         raise AssertionError(argv)
 
     def run(argv, **kwargs):
@@ -235,12 +244,6 @@ def test_ccwuji_widen_record(initial, boundary, check_exit, narrow, expected_cal
         assert record.stat().st_mtime_ns == before
     elif "widen" in expected_calls:
         assert json.loads(record.read_text()) == now
-    if narrow:
-        state.update(after_widen=False, narrow=True)
-        calls.clear()
-        assert widen.jj_widen_request(root, environ, run=run) is None
-        assert calls == []
-        assert capsys.readouterr() == ("", "")
 
 
 @pytest.mark.parametrize("outcome, tail", [
