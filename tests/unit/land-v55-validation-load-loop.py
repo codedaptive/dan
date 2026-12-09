@@ -173,5 +173,13 @@ def test_real_failure_reaches_open_validation_finding(tmp_path, v55):
     assert json.loads(log.read_text())['kind'] == 'real failure'
 
 
+@pytest.mark.parametrize('rows,target,expected', [
+    ([{'commit': 'old', 'result': 'unproven'}], 'old', False),
+    ([{'commit': 'old', 'result': 'unproven'}], 'new', True),
+])
+def test_validate_due_unproven(rows, target, expected):
+    assert cl.validate_due(rows, target, 1000, 60) is expected
+
+
 if __name__ == '__main__':
     sys.exit(pytest.main([__file__, '-q']))

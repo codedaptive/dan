@@ -143,7 +143,7 @@ import json, os, pathlib, subprocess, sys
 args = sys.argv[1:]
 root = pathlib.Path.cwd()
 case = {case!r}
-checks = [{{"id": level + "-fresh", "level": level, "verdict": "unproven"}}
+checks = [{{"id": level + "-fresh", "level": level, "verdict": "proven" if (pathlib.Path({str(box.root)!r}) / ("ran-" + level)).exists() else "unproven"}}
           for level in ("zone", "harness", "integration", "validation")
           if level not in ("integration", "validation") or case not in ("no-checks", "problem")]
 started = []
@@ -165,7 +165,10 @@ folder.mkdir(parents=True, exist_ok=True)
 (folder / "keep.json").write_text("after\\n")
 (folder / "old.json").unlink(missing_ok=True)
 level = args[2] if args[1] == "--level" else ""
-sys.exit(2 if case in ("problem", level + "-exit-2") else 4 if case == level + "-exit-4" else 0)
+code = 2 if case in ("problem", level + "-exit-2") else 4 if case == level + "-exit-4" else 0
+if code == 0 and case != "ran-nothing":
+    (pathlib.Path({str(box.root)!r}) / ("ran-" + level)).touch()
+sys.exit(code)
 ''')
     program.chmod(0o755)
     return fake, log
