@@ -1,8 +1,10 @@
-"""jj_widen_request: widen a request folder (a jj one, or a git one) to its manifest's current
-sparse paths (codeteam-land folder-widen), best effort, for zone-tool's check and job submit (which put share/ on
-sys.path), only when codeteam_jj.widen_needed says the jj folder may be missing paths and `folder-widen --check`
-does not say that nothing is missing. After a widen that succeeds it writes the record widen_needed compares (the
-request's own files, the manifest's digest and the working-copy commit), as taken just before the widen ran."""
+"""jj_widen_request: widen a request folder (a jj one, or a git one) to its manifest's current sparse paths
+(codeteam-land folder-widen), best effort, for zone-tool's check and job submit (which put share/ on sys.path). For a
+folder that keeps a widen record (a jj folder, or a ccwuji request folder: widen_state is not None) it runs only when
+codeteam_jj.widen_needed says the folder may be missing paths and `folder-widen --check` does not say that nothing is
+missing, and after a widen that succeeds it writes the record widen_needed compares (the request's own files, the
+manifest's digest and the commit), as taken just before the widen ran. Any other git folder is widened on every
+call."""
 
 from collections.abc import Mapping
 import json
@@ -14,8 +16,9 @@ import sys
 def _skipped(root, environ: Mapping[str, str]) -> bool:
     """True when no widen runs: CODETEAM_MANIFEST is missing or empty, the landing gate is running
     (CODETEAM_LANDING=1), a build job is running (CODETEAM_BUILDQ_TICKET is set, even empty), root has a .jj folder
-    and codeteam_jj.widen_needed(root) is False, or root has no .jj folder and either the manifest cannot be read or
-    root is not a git folder (a .git entry). A `[land] history` the layer refuses (any value but "ccwuji") raises
+    and codeteam_jj.widen_needed(root) is False, or root has no .jj folder and the manifest cannot be read, root is
+    not a git folder (a .git entry), or root is a ccwuji request folder (codeteam_jj.widen_state is not None) and
+    codeteam_jj.widen_needed(root) is False. A `[land] history` the layer refuses (any value but "ccwuji") raises
     its JjError for a root with no .jj folder."""
     if (not environ.get("CODETEAM_MANIFEST") or environ.get("CODETEAM_LANDING") == "1"
             or "CODETEAM_BUILDQ_TICKET" in environ):
@@ -32,7 +35,9 @@ def _skipped(root, environ: Mapping[str, str]) -> bool:
         return True
     # Read for its refusal only: an unknown history is refused, not guessed.
     codeteam_jj.codeteam_jj_history(environ)
-    return not (Path(root) / ".git").exists()
+    if not (Path(root) / ".git").exists():
+        return True
+    return codeteam_jj.widen_state(Path(root)) is not None and not codeteam_jj.widen_needed(Path(root))
 
 
 def _report_failure(result) -> None:
@@ -46,17 +51,19 @@ def _report_failure(result) -> None:
 def jj_widen_request(root, environ: Mapping[str, str], run=None) -> None:
     """Run `codeteam-land <manifest> folder-widen <folder name> --tree <root>` for the request folder at root.
 
-    No call for a jj folder that codeteam_jj.widen_needed says is missing no paths, for a root with no .jj folder
-    (unless root holds .git; a manifest that cannot be read means no call), with no
-    CODETEAM_MANIFEST, under the landing gate (CODETEAM_LANDING=1) or inside a running build job
-    (CODETEAM_BUILDQ_TICKET). For a jj folder, _paths_missing runs `folder-widen --check` first, and when it says
-    nothing is missing there is no widen and no record is written. The widen child's stdout is printed as is. A
-    failed widen prints one stderr line and does not raise: the widen only adds root_files, deps entries, conftest.py
-    files, the repo-local files its tests load and generated files, so a check that would have worked without it must
-    still run. An unknown `[land] history` in the manifest of a root with no .jj folder is refused with JjError, not
-    guessed. codeteam_jj.widen_state is taken after the check and just before the widen child runs, and after a widen
-    that exits 0 _record_widen writes it. The manifest argument is codeteam_jj.codeteam_manifest_path's value
-    (CODETEAM_MANIFEST with ~ expanded): a child process never expands it."""
+    No call for a jj folder or a ccwuji request folder (codeteam_jj.widen_state is not None) that
+    codeteam_jj.widen_needed says is missing no paths, for a root with no .jj folder (unless root holds .git; a
+    manifest that cannot be read means no call), with no CODETEAM_MANIFEST, under the landing gate
+    (CODETEAM_LANDING=1) or inside a running build job (CODETEAM_BUILDQ_TICKET). For a jj folder or a ccwuji request
+    folder, _paths_missing runs `folder-widen --check` first, and when it says nothing is missing there is no widen
+    and no record is written; any other git folder goes straight to the widen. The widen child's stdout is printed as
+    is. A failed widen prints one stderr line and does not raise: the widen only adds root_files, deps entries,
+    conftest.py files, the repo-local files its tests load and generated files, so a check that would have worked
+    without it must still run. An unknown `[land] history` in the manifest of a root with no .jj folder is refused
+    with JjError, not guessed. codeteam_jj.widen_state is taken after the check and just before the widen child
+    runs, and after a widen that exits 0 _record_widen writes it. The manifest argument is
+    codeteam_jj.codeteam_manifest_path's value (CODETEAM_MANIFEST with ~ expanded): a child process never expands
+    it."""
     if _skipped(root, environ):
         return
     # Before the try: an OSError resolving this file is not a widen failure, so the except below must not catch it.
@@ -64,7 +71,8 @@ def jj_widen_request(root, environ: Mapping[str, str], run=None) -> None:
     # Imported here, as in _skipped.
     import codeteam_jj
     manifest = codeteam_jj.codeteam_manifest_path(environ)
-    if (Path(root) / ".jj").is_dir() and not _paths_missing(land, manifest, root, environ, run):
+    recorded = (Path(root) / ".jj").is_dir() or codeteam_jj.widen_state(Path(root)) is not None
+    if recorded and not _paths_missing(land, manifest, root, environ, run):
         return
     # Taken after the check and before the widen child: a manifest or tree change made while the widen runs is not one
     # it saw, so it must not be recorded as widened.
@@ -88,9 +96,9 @@ def _paths_missing(land: Path, manifest: str, root, environ: Mapping[str, str], 
     missing). Exit 1 (paths missing), any other exit (could not check, including a land that refuses --check) and an
     OSError starting it all give True, so a needed widen is never skipped. Prints nothing.
 
-    No record is written on exit 0: the record does not cover the files on the folder's disk outside jj's sparse set
-    that land's target includes (working_copy_matches; in no commit), so a record written on this answer could make
-    widen_needed skip a later widen that a new such file makes needed."""
+    No record is written on exit 0: the record does not cover the files on the folder's disk outside its sparse set
+    that land's target includes (in no commit), so a record written on this answer could make widen_needed skip a
+    later widen that a new such file makes needed."""
     try:
         result = (run or subprocess.run)([str(land), manifest, "folder-widen", Path(root).name, "--tree", str(root),
                                           "--check"],
@@ -102,9 +110,8 @@ def _paths_missing(land: Path, manifest: str, root, environ: Mapping[str, str], 
 
 def _record_widen(state) -> None:
     """Write the record now that widen_state gave before the widen ran ({"own_files": [sorted paths], "manifest": its
-    sha256 digest or None, "commit": the working-copy commit id}) at the path it names. Nothing is written when
-    state is None (no jj request folder) or its record now is None. A write that fails prints one stderr line and
-    does not raise."""
+    sha256 digest or None, "commit": the commit id}) at the path it names. Nothing is written when state is None (not
+    a request folder) or its record now is None. A write that fails prints one stderr line and does not raise."""
     if state is None or state[1] is None:
         return
     record, now = state

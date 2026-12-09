@@ -98,10 +98,59 @@ def _receipt_conflict(ccwuji_case, monkeypatch, mixed, commit, failure=None):
     pytest.param(1, None, None, "review a", "tree-partial", id="tree-partial"),
     pytest.param(1, None, None, "review a", "tree-none", id="tree-none"),
     pytest.param(1, None, "git ls-tree -d exited 1: ", "review a", "tree-error", id="tree-error"),
+    pytest.param(1, None, None, "review a", "large", id="settle-large-batched"),
+    pytest.param(1, None, None, "review a", "large-refusal", id="settle-second-widen-refused"),
 ])
 def test_squash(ccwuji_case, monkeypatch, code, answer, error, message, scenario):
     repo, config, calls, answers, run = ccwuji_case
     args = ("squash", "a", f"--message={message}", "--json", "--actor", "codeteam-land")
+    if scenario in ("large", "large-refusal"):
+        folder = repo / "zone"
+        folder.mkdir()
+        dirs = [f"validation/jin/{i:04d}-" + "x" * 50 for i in range(3000)]
+        files = [f"{d}/receipt" for d in dirs]
+        conflict = {"verb": "squash", "ok": False, "outcome": "conflict", "files": files, "lines": ["conflict"]}
+        batches, events = [], []
+        monkeypatch.setattr(layer, "subprocess", SimpleNamespace(
+            run=lambda *a, **kw: SimpleNamespace(returncode=1, stdout=b"", stderr=b""), DEVNULL=subprocess.DEVNULL))
+
+        def run_large(argv, **kwargs):
+            events.append(argv)
+            if argv[1:6] == ["ls-tree", "-d", "--name-only", "HEAD", "--"]:
+                return SimpleNamespace(returncode=0, stdout="\n".join(argv[6:]) + "\n", stderr="")
+            if argv[1:2] == ["squash"]:
+                first = sum(event[1:2] == ["squash"] for event in events) == 1
+                response = conflict if first else {"verb": "squash", "ok": True, "outcome": "squashed",
+                                                   "change_id": "change", "commit": "commit"}
+            elif argv[1:3] == ["folder", "widen"]:
+                assert argv[3] == str(folder) and argv[-3:] == ["--json", "--actor", "codeteam-land"]
+                batches.append(argv[4:-3])
+                refused = scenario == "large-refusal" and len(batches) == 2
+                response = {"verb": "folder", "ok": not refused, "outcome": "refused" if refused else "widened",
+                            "lines": ["widen blocked"] if refused else []}
+            else:
+                response = {"verb": argv[1], "ok": True, "outcome": "done", "commit": "receiptcommit"}
+            return SimpleNamespace(returncode=0 if response["ok"] else 1, stdout=json.dumps(response), stderr="")
+
+        failure = None
+        try:
+            result = layer.squash(repo, folder, "main", "zone/a", message, config=config, run=run_large)
+        except layer.JjError as caught:
+            failure = caught
+        if scenario == "large-refusal":
+            assert failure is not None
+            assert "; the receipts were not settled: widen failed: ccwuji folder refused: widen blocked" in str(failure)
+            assert len(batches) == 2
+            assert [p for batch in batches for p in batch] == dirs[:sum(map(len, batches))]
+            assert any(event[1:3] == ["folder", "narrow"] for event in events)
+            assert sum(event[1:2] == ["squash"] for event in events) == 1
+        else:
+            assert failure is None
+            assert result == layer.Squash("change", "commit", False)
+            assert [p for batch in batches for p in batch] == dirs
+            assert len(batches) > 1
+        assert all(sum(len(p.encode("utf-8")) + 1 for p in batch) <= 65536 for batch in batches)
+        return
     if scenario == "ordinary":
         answers[args] = (code, json.dumps(answer))
     else:

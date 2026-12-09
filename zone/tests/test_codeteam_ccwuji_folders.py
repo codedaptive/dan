@@ -82,18 +82,29 @@ def test_add_zone_folder_wait(jj, tmp_path, monkeypatch, refused, waits):
     assert sleeps == ([5] if waits else [])
 
 
-@pytest.mark.parametrize("has_jj,sparse,listing,paths,added", [
-    pytest.param(True, True, "src\n", ["src", "lib"], ("lib",), id="ccwuji-jj-entry-ignored"),
-    pytest.param(False, True, "src/\n", ["src", "lib", "docs"], ("lib", "docs"), id="ccwuji-missing-in-order"),
-    pytest.param(False, True, "src/\nlib\n", ["src", "lib"], (), id="ccwuji-nothing-missing"),
-    pytest.param(False, False, "", ["src", "lib"], (), id="ccwuji-whole-tree"),
+@pytest.mark.parametrize("has_jj,sparse,listing,paths,added,record", [
+    pytest.param(True, True, "src\n", ["src", "lib"], ("lib",), None, id="ccwuji-jj-entry-ignored"),
+    pytest.param(False, True, "src/\n", ["src", "lib", "docs"], ("lib", "docs"), None, id="ccwuji-missing-in-order"),
+    pytest.param(False, True, "src/\nlib\n", ["src", "lib"], (), None, id="ccwuji-nothing-missing"),
+    pytest.param(False, False, "", ["src", "lib"], (), None, id="ccwuji-whole-tree"),
+    pytest.param(False, True, "a\ntools\n", ["Cargo.lock", "a/x.txt", "tools/AGENTS.md", "a/y.txt", "b/w.txt"],
+                 ("a/y.txt", "b/w.txt"), {"work_order_paths": ["Cargo.lock", "a/x.txt"],
+                                          "needed_paths": ["tools/AGENTS.md"]}, id="recorded-cone"),
+    pytest.param(False, True, "a\ntools\n", ["Cargo.lock", "a/x.txt", "tools/AGENTS.md", "a/y.txt", "b/w.txt"],
+                 ("Cargo.lock", "a/x.txt", "tools/AGENTS.md", "a/y.txt", "b/w.txt"), {}, id="missing-record"),
 ])
-def test_widen_folder(jj, tmp_path, monkeypatch, has_jj, sparse, listing, paths, added):
+def test_widen_folder(jj, tmp_path, monkeypatch, has_jj, sparse, listing, paths, added, record):
     manifest = tmp_path / "team.toml"
     manifest.write_text('[land]\nhistory = "ccwuji"\n')
     monkeypatch.setenv("CODETEAM_MANIFEST", str(manifest))
     if has_jj:
         (tmp_path / ".jj").mkdir()
+    if record is not None:
+        (tmp_path / "git-dir").mkdir()
+        (tmp_path / ".git").write_text("gitdir: git-dir\n")
+        (tmp_path / "Cargo.lock").write_text("lock\n")
+        if record:
+            (tmp_path / "git-dir/wuji-folder.json").write_text(json.dumps(record))
     events = []
 
     def run(argv, **kw):

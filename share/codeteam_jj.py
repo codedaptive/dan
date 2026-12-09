@@ -109,7 +109,7 @@ for _stem, _names in (
         ("git", "_git"), ("ccwuji_commit", "_squash_by_change _ccwuji_commit"), ("setup_repo", "setup_repo"),
         ("exclusive", "_exclusive"), ("try_exclusive", "_try_exclusive"),
         ("add_zone_folder", "add_zone_folder"), ("add_request_folder", "add_request_folder"),
-        ("missing_paths", "missing_paths"),
+        ("argv_batches", "_argv_batches"), ("uncovered_paths", "uncovered_paths"),
         ("widen_folder", "widen_folder"), ("widen_state", "widen_state"), ("widen_needed", "widen_needed"),
         ("remove_folder", "remove_folder"), ("join_result", "JoinResult"),
         ("squash_class", "Squash"), ("merge_check", "MergeCheck"), ("zone_file", "_zone_file"),

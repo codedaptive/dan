@@ -33,9 +33,11 @@ def _ccwuji_squash_settled(repo, zone_folder, origin, args, config, run, *, wait
 
 
 def _settle_on_zone(repo, zone_folder, origin, files, config, run, wait):
-    """Refresh zone_folder to the zone's tip, widen it to the receipts' folders the tip holds, write each file as origin
-    holds it (host._take_onto), commit those files on the zone, and narrow back after a widen whatever happens. Return
-    None, or (step, error) for the first step that failed: "refresh", "widen", "take", "commit" or "narrow"."""
+    """Refresh zone_folder to the zone's tip, widen it to the receipts' folders the tip holds (one `git ls-tree -d` and
+    one `ccwuji folder widen` per host._argv_batches batch of those folders, stopping at the first that fails), write
+    each file as origin holds it (host._take_onto), commit those files on the zone, and narrow back whatever happens
+    once any widen batch succeeded. Return None, or (step, error) for the first step that failed: "refresh", "widen"
+    (an ls-tree or a widen of any batch), "take", "commit" or "narrow"."""
     import os
     step, widened, failed = "refresh", False, None
     try:
@@ -44,15 +46,18 @@ def _settle_on_zone(repo, zone_folder, origin, files, config, run, wait):
         # ccwuji 0.9.1 refuses `folder widen` of a path not in the repository at the zone's tip, so only the folders
         # the tip holds are widened. A folder only origin has holds only files to write, never one to remove, and the
         # take writes those without a widen.
-        dirs = list(dict.fromkeys(os.path.dirname(f) for f in files))
-        listed = host._git(["ls-tree", "-d", "--name-only", "HEAD", "--", *dirs], zone_folder, config, run).stdout
-        held = [d for d in dirs if d in listed.splitlines()]
-        if held:
-            # The cone holds the zone's paths only, so a receipt the zone has and origin lacks is on disk only after
-            # this widen, and its removal is then committed.
-            host.codeteam_ccwuji(["folder", "widen", str(zone_folder), *held], zone_folder, config=config, run=run,
-                                 wait=wait)
-            widened = True
+        # Both the ls-tree and the widen take the folders in argv, so each runs per host._argv_batches batch; a
+        # batch's held folders are a part of it and so fit the same budget.
+        for batch in host._argv_batches(list(dict.fromkeys(os.path.dirname(f) for f in files))):
+            listed = set(host._git(["ls-tree", "-d", "--name-only", "HEAD", "--", *batch], zone_folder, config,
+                                   run).stdout.splitlines())
+            held = [d for d in batch if d in listed]
+            if held:
+                # The cone holds the zone's paths only, so a receipt the zone has and origin lacks is on disk only
+                # after this widen, and its removal is then committed.
+                host.codeteam_ccwuji(["folder", "widen", str(zone_folder), *held], zone_folder, config=config,
+                                     run=run, wait=wait)
+                widened = True
         step = "take"
         host._take_onto(repo, zone_folder, origin, files)
         step = "commit"
