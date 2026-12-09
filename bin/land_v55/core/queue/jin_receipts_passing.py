@@ -31,17 +31,16 @@ def _passes(folder: Path, name: str, receipt: str) -> bool:
 
 def _accepted(tree: str) -> dict[str, str]:
     """Each declared check's accepted receipt stem, from one `ccjin status --json` in tree, parsed whatever the exit
-    (0, 6 and 1 are its verdicts; 2 with an empty checks list when a .json file in a check's validation/jin/ folder is
-    not a receipt). A row's "receipt" names the newest receipt in the tree whose signature holds and whose name is its
-    id, whether or not the code it covers changed since; it is taken when it is a non-empty string, the row is not
-    "in_store_only" and validation/jin/<check>/<receipt>.json is in the tree. Empty when ccjin is not found or answers
-    no checks list."""
+    (2 with an empty checks list when a .json file in a check's validation/jin/ folder is not a receipt). A row's
+    "receipt" names the newest receipt in the tree whose signature holds and whose name is its id, whether or not the
+    code it covers changed since; it is taken when it is a non-empty string, the row is not "in_store_only" and
+    validation/jin/<check>/<receipt>.json is in the tree. Empty when ccjin is not found or answers no checks list."""
     ccjin, _ = find_tool("ccjin")
     if ccjin is None:
         return {}
-    r = subprocess.run([ccjin, "status", "--json"], cwd=tree, capture_output=True, text=True)
     try:
-        status = json.loads(r.stdout)
+        status = json.loads(
+            subprocess.run([ccjin, "status", "--json"], cwd=tree, capture_output=True, text=True).stdout)
     except ValueError:
         return {}
     if not (isinstance(status, dict) and isinstance(status.get("checks"), list)):
