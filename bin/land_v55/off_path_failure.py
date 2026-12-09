@@ -46,7 +46,7 @@ def off_path_failure(team: Team, rec: dict, folder: Path, cfg: Path, step: str, 
 def _no_new_failure(team: Team, rec: dict, folder: Path, cfg: Path, step: str, backed: bool,
                     unowned: list[str]) -> None:
     """Case 1. Not backed out: publish as it stands. Backed out: the whole batch lands again in the same order; when
-    every member landed and the new tip's tree is the one G7 tested, G7's receipts are committed again (_recommit)
+    every member landed and the new tip's tree is the one G7 tested, G7's receipts are committed again (recommit_g7_receipts)
     and it publishes; otherwise the landed record waits for a full G7 (wait_for_verdict). The unowned failures are
     filed to fix forward, against rec, only where it publishes; rec's "g7_placeless" ride on a landed record that waits for G7 again, else are filed."""
     if not backed:
@@ -62,7 +62,7 @@ def _no_new_failure(team: Team, rec: dict, folder: Path, cfg: Path, step: str, b
         return
     again = host.landing_members(landed)
     if [m["change_id"] for m in again] == [m["change_id"] for m in members] and _tree(team, landed) == _tree(team, rec):
-        _recommit(team, rec, landed, folder, cfg)
+        host.recommit_g7_receipts(team, rec, landed, folder, cfg)
         print(f"{step}: G7's failures fail on the base too; landed again on the tree G7 tested, it publishes")
         host.off_path_fix_forward(team, rec, unowned)
         _publish(team, landed, folder, cfg, step)
@@ -122,22 +122,6 @@ def _send_back(team: Team, group: list[dict], passing: list[dict]) -> None:
                     f"{member['change_id']} failed at G7 off the traced path: {_named(passing)} fail with it and pass "
                     "without it; it comes back to the zone with the same change ID to fix and squash again")
         print(f"failed {member['change_id']}: {_named(passing)} pass without it; back to zone/{member['zone']}")
-
-
-def _recommit(team: Team, rec: dict, landed: dict, folder: Path, cfg: Path) -> None:
-    """Commit again the receipts rec's G7 receipts commit held under validation/jin/, read from git (a path the
-    commit deleted, which git show cannot read, as None), as commit_g7_receipts records them; save landed."""
-    if receipts := rec.get("g7_receipts"):
-        commit = receipts["commit"]
-        paths = host.out(team.repo, "diff", "--name-only", f"{commit}^", commit, "--", "validation/jin/").splitlines()
-        shown = {path: host.subprocess.run(["git", "show", f"{commit}:{path}"], cwd=team.repo, capture_output=True)
-                 for path in paths}
-        new = host.commit_receipts(folder, "G7", {path: s.stdout if s.returncode == 0 else None
-                                                  for path, s in shown.items()}, cfg)
-        if new:
-            host.record_positions(team, {f"refs/heads/{team.integration}": new}, "receipts: G7")
-            landed["g7_receipts"] = {"commit": new, "held": receipts["held"]}
-    host.save_record(team.dir / host.LANDING_FILE, landed)
 
 
 def _land(team: Team, members: list[dict], cfg: Path) -> tuple[Path | None, dict | None]:

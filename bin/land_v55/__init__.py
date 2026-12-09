@@ -34,7 +34,7 @@ FILES = (
     # G6 and G8 records, the approval's READY, the finding's receipt
     "ccjin_proven", "integration_proven", "add_evidence", "record_publish_evidence", "wuji_published", "ready_to_builder", "finding_receipt",
     # ccjin levels, G7 receipts, the held receipts and the set's G4 record
-    "ccjin_run_args", "own_checks_scope", "nested_zone_folders", "zone_test_files", "zone_integration_tests", "tree_files", "own_check_ids", "ccjin_has_checks", "ccjin_g7_steps", "g7_test_failures", "failing_entries", "rerun_g7_steps", "base_run", "off_path_failure", "off_path_fix_forward", "commit_receipts", "commit_g7_receipts", "held_receipts_file", "held_receipts", "hold_receipts", "drop_taken_receipts",
+    "ccjin_run_args", "own_checks_scope", "nested_zone_folders", "zone_test_files", "zone_integration_tests", "tree_files", "own_check_ids", "ccjin_has_checks", "ccjin_g7_steps", "g7_test_failures", "failing_entries", "rerun_g7_steps", "base_run", "off_path_failure", "recommit_g7_receipts", "off_path_fix_forward", "commit_receipts", "commit_g7_receipts", "held_receipts_file", "held_receipts", "hold_receipts", "drop_taken_receipts",
     # landing sets (§17)
     "zone_set", "end_set", "release_set_folders", "cmd_set",
     "cmd_squash", "with_doc_levels", "member_descriptions", "squash_paths", "cmd_squash_withdraw", "jj_withdraw", "waiting_landing", "save_withdrawal", "drop_squash_review",
@@ -44,12 +44,12 @@ FILES = (
     "integration_folder", "zone_squash", "zone_squash_commit", "zone_at_commit", "try_exclusive", "code_read_docs", "doc_fix_crew_docs", "doc_fix_crew_refusal",
     "comment_only_squash", "cmd_land_change",
     "land_under_zit_lock", "integration_onto_base", "check_landing_approval", "refuse_conflicted_landing", "landing_list", "landing_blast",
-    "check_slot_command", "check_slot_steps", "g7_check_step", "cmd_g7_check", "g7_commands", "g7_steps", "g7_owner_zones", "record_row", "g7_slow_tests",
+    "check_slot_command", "check_slot_steps", "g7_check_step", "cmd_g7_check", "g7_commands", "code_read_view", "g7_steps", "g7_owner_zones", "record_row", "g7_slow_tests",
     "landing_members", "drain_items", "cmd_drain_check", "squash_holds", "unknown_revision", "hold_squash", "release_squash", "hold_stamp", "held_squash_rows", "batch_queue", "land_batch", "wait_for_verdict",
     "cmd_land_verdict", "cmd_g7_run",
     "unapproved_members", "reland_rest", "reset_batch", "fail_batch", "failing_members", "unowned_failure", "g7_fix_forward", "placed_failures", "missing_name", "removed_name_members",
     "function_ranges", "failing_test_callees", "squash_hunks", "publish_batch",
-    "reset_landing", "reset_onto", "fail_landing", "publish_landing", "commit_header", "squash_wos", "cmd_backfill_wos", "published_row", "move_zones_onto", "move_published_zones", "moves_after_lock",
+    "reset_landing", "reset_onto", "fail_landing", "publish_landing", "close_published_fixes", "commit_header", "squash_wos", "cmd_backfill_wos", "published_row", "move_zones_onto", "move_published_zones", "moves_after_lock",
     "folderless_failures", "file_lock", "landing_hold_lock", "held_zones", "hold_checked", "save_moves_record", "approvals_lock", "rerecord_if_approved", "report_moved_zone", "keep_moved_approval", "retry_gates_open", "retry_zone_moves", "moves_record", "unmoved_published",
     "v55_zones", "zone_for_squash", "zone_coordinator", "v54_orc_refusal",
     # review after publish (§9 step 6)

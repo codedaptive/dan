@@ -53,12 +53,12 @@ _PLACELESS_GUIDE = ("G7: give every failure that ran (a check's or a test step's
 def g7_commands(team: Team, folder: Path, base: str, paths: list[str]) -> list[dict]:
     """The commands G7 runs for a landing that reaches `paths`, printed for Nagatha and returned as
     [{"step", "command"}]. The zones are g7_owner_zones'; when it gives None, production's reach from base,
-    joined with the reach of _code_read_view's team and paths when paths hold code-read documents (code_read_docs).
+    joined with the reach of code_read_view's team and paths when paths hold code-read documents (code_read_docs).
     The check slot's step comes first (_check_steps, g7_check_step: one g7-check over the folders reached, a g7-check
     per folder for a make-only team): with owner zones, for those joined with reach over the changed paths that are
     not documents (the zones holding such a path and every zone whose package depends on one, directly unless [land]
     reach is "chain"), else for the zones. Then the integration test steps for the zones,
-    production's zone_steps with the arguments the queue run's recheck_steps gives it, but with _code_read_view's
+    production's zone_steps with the arguments the queue run's recheck_steps gives it, but with code_read_view's
     team and paths; on a ccjin team (runs_ccjin) instead ccjin_g7_steps' one ccjin step over the integration checks
     that cover paths, and no zone-tool test step. Each command runs in a subshell that exports GROUP=integration and
     CODETEAM_TEST_GROUP=integration, so all of it sees them and the shell that runs it keeps neither; the closing
@@ -71,7 +71,7 @@ def g7_commands(team: Team, folder: Path, base: str, paths: list[str]) -> list[d
     other team or with no paths."""
     checks, steps, no_checks = [], [], None
     if paths:
-        step_team, step_paths = _code_read_view(team, paths)
+        step_team, step_paths = host.code_read_view(team, paths)
         zones = host.g7_owner_zones(team, folder, paths)
         owned = zones is not None
         if not owned:
@@ -118,35 +118,6 @@ def _check_steps(team: Team, folder: Path, base: str, paths: list[str], zones: l
     if owned and (code := [path for path in paths if not path.endswith(docs)]):
         zones = sorted(set(zones) | set(host.reach(team, folder, code, base=base)))
     return host.g7_check_step(team, folder, zones) or []
-
-
-def _code_read_view(team: Team, paths: list[str]) -> tuple[object, list[str]]:
-    """The team and paths zone_steps gets, and whose reach g7_commands adds to team's when g7_owner_zones gives None: team and paths themselves when
-    no path is a code-read document, else a _DocsAsCode view of team and paths without the plain documents, in their
-    order.
-    share/codeteam_zone_steps.py, codeteam_reaching_tests.py and test_folders tell documents from code by suffix alone:
-    with the suffixes off, a code-read document reaches its zone's tests the way code does, and leaving the plain
-    documents out of the paths keeps them reaching nothing themselves. The suffixes off also keep every tracked
-    document as a naming node in codeteam_reaching_tests._nodes, so a document that names a code-read document can
-    pull in the scripts that name it: the view can reach more than code would, never less."""
-    code_read = host.code_read_docs(team, paths)
-    if not code_read:
-        return team, paths
-    docs = tuple(team.c("docs_only_suffixes", [".md"]))
-    return _DocsAsCode(team), [path for path in paths if path in code_read or not path.endswith(docs)]
-
-
-class _DocsAsCode:
-    """team with no docs_only_suffixes; every other config key and attribute is team's."""
-
-    def __init__(self, team: Team) -> None:
-        self._team = team
-
-    def c(self, key: str, default: object = None) -> object:
-        return [] if key == "docs_only_suffixes" else self._team.c(key, default)
-
-    def __getattr__(self, name: str) -> object:
-        return getattr(self._team, name)
 
 
 class _Steps(list):
