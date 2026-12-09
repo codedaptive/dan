@@ -250,8 +250,7 @@ def generated_write_folder(tmp_path):
     team = home / "devlop/team-example"
     request = team / "wo/zone/request-one"
     request.mkdir(parents=True)
-    # The team jj wrapper refuses to run without a team jj config; the fake team.toml leads to none, so JJ_CONFIG
-    # names one.
+    # jj needs a user identity, which the tmp HOME lacks, so JJ_CONFIG names a config that holds one.
     config = tmp_path / "jj.toml"
     config.write_text('[user]\nname = "Test"\nemail = "test@example.invalid"\n')
     env = {key: value for key, value in os.environ.items()
