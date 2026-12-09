@@ -51,7 +51,7 @@ FILES = (
     "cmd_land_verdict", "cmd_g7_run",
     "unapproved_members", "reland_rest", "reset_batch", "fail_batch", "failing_members", "unowned_failure", "g7_fix_forward", "placed_failures", "missing_name", "removed_name_members",
     "function_ranges", "failing_test_callees", "squash_hunks", "publish_batch",
-    "reset_landing", "reset_onto", "fail_landing", "publish_landing", "squash_wos", "published_row", "move_zones_onto", "divergent_move_error", "move_published_zones", "moves_after_lock",
+    "reset_landing", "reset_onto", "fail_landing", "publish_landing", "squash_wos", "cmd_backfill_wos", "published_row", "move_zones_onto", "divergent_move_error", "move_published_zones", "moves_after_lock",
     "folderless_failures", "file_lock", "landing_hold_lock", "held_zones", "hold_checked", "save_moves_record", "approvals_lock", "rerecord_if_approved", "report_moved_zone", "fold_hint", "keep_moved_approval", "retry_gates_open", "retry_zone_moves", "moves_record", "unmoved_published", "closed_folders",
     "v55_zones", "zone_for_squash", "zone_coordinator", "v54_orc_refusal",
     # review after publish (§9 step 6)
