@@ -6,8 +6,8 @@ def jin_receipts_passing(tree: str, files: list[str]) -> set[str]:
     a receipt file <stem>.json in the tree passes when ccjin accepts it (_accepted); a tests list tests-<h>.txt
     passes when an accepted receipt in the same folder names h as its tests list; a <stem>.json the request removes
     passes when the tree's folder holds at least one accepted receipt for the check. A removed tests list, any other
-    name, a deeper path and everything under .jin/ never pass. ccjin is not called when no file is under
-    validation/jin/; ccjin not found, or an answer that is not JSON, lets nothing pass."""
+    name, a deeper path and everything under .jin/ never pass. ccjin is not called when no file has the
+    form validation/jin/<check>/<name>; ccjin not found, or an answer that is not JSON, lets nothing pass."""
     shaped = {f: Path(f).parts[2:] for f in files
               if len(Path(f).parts) == 4 and Path(f).parts[:2] == ("validation", "jin")}
     if not shaped:
