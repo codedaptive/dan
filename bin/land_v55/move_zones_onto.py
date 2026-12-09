@@ -7,7 +7,7 @@ def move_zones_onto(team: Team, base: str, zones: list[str], cfg: Path, publishe
     """§9.2-9.3: move each of these zones that has a folder onto base and act on each result. `published` is the bare
     name of the zone just published (None when none is known); the main move_zones call names it as
     "zone/<published>" (None for None).
-    A zone other than `published` that the previous record marks as published and not moved (unmoved_published) is
+    A zone other than `published` that the previous record marks as published and not moved (unmoved_published: a failed publish's moves, or mark_published_moves for a batch's member zones) is
     moved first, alone, in a call that names it as the published zone; the main call holds every other zone with a
     folder, except a held one (next). A zone with a folder whose squash a running landing holds (held_zones) is in
     no call and not widened: it is kept as "later", with PUBLISHED_MARK when it is `published` or marked, and printed

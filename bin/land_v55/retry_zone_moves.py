@@ -10,7 +10,7 @@ def retry_zone_moves(team: Team) -> None:
     yet moved stays listed, unmoved, until its folder returns or a publish's zones omit it (a put-off one with no folder leaves the record); called by each
     queue-run pass before it takes the landing lock, when retry_gates_open (no restart pending, integration and base on
     their recorded positions), so a pass retries while another process holds that lock. The published zone named to
-    move_zones_onto is the zone of PUBLISHED_FILE's last row, or None when it has no rows. No MOVES_FILE: nothing is
+    move_zones_onto is the zone of PUBLISHED_FILE's last row, or None when it has no rows; each other zone the record marks published (a batch's member zones included) moves alone as published (move_zones_onto). No MOVES_FILE: nothing is
     moved. The zones are the record's keys as moves_record reads them, so a record that is not a JSON object retries
     with no zones: a pass whose checks pass removes it, and one where the library refuses leaves it for the next pass."""
     path = team.dir / host.MOVES_FILE

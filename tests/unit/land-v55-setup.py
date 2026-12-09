@@ -87,7 +87,7 @@ def tm_folders(cl):
         monkeypatch.setattr(cl, "codeteam_tm", time_machine)
         monkeypatch.setattr(cl, "git", Mock(return_value=SimpleNamespace(returncode=0)))
         monkeypatch.setattr(cl, "jj_config", Mock(return_value=tmp_path / "config"))
-        monkeypatch.setattr(cl, "ensure_jj_repo", Mock())
+        monkeypatch.setattr(cl, "ensure_ccwuji_repo", Mock())
         monkeypatch.setattr(cl, "zone_folder_paths", Mock(return_value=["app"]))
         monkeypatch.setattr(cl, "root_links", Mock())
         monkeypatch.setattr(cl, "now", Mock(return_value="now"))

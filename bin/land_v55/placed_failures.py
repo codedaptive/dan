@@ -7,9 +7,8 @@ def placed_failures(team: Team, rec: dict, failures: list[str]) -> tuple[list[st
     """G7's failures split, each part in the order given (SPEC v5.5 §8 step 3): (placed, placeless). Placed are those
     that start `<path>:<line>` and those whose missing item (missing_name) a member's diff removed
     (removed_name_members); failing_members routes them. Placeless are the rest, which name no place and lie on no
-    squash: with no member traced, off_path_failure takes them with the failures no member matched; beside a send-back
-    those not already on rec's "g7_placeless" ride on the rest's landing record when a rest lands again, else are
-    filed to orc with the send-back (SPEC v5.5 §11). Nothing is filed here."""
+    squash: fail_landing and fail_batch owe them in OWED_FILE at once, and the next filing files them to orc (SPEC
+    v5.5 §11). Nothing is owed or filed here."""
     placed, placeless = [], []
     for failure in failures:
         placed_one = host.re.match(r"[^\s:]+:\d+", failure) or _removed_by_member(team, rec, failure)

@@ -1,5 +1,5 @@
-"""Land's ccwuji contracts against real git and ccwuji: repository setup, the zone cones it gives and its move of
-jj folders, and the zone folder's add lock."""
+"""Land's ccwuji contracts against real git and ccwuji: repository setup, the zone cones it gives, and the zone
+folder's add lock."""
 import importlib
 import json
 import os
@@ -24,7 +24,7 @@ LAST_REFUSING_CCWUJI = (0, 8, 0)
     ("lib", False, True, ["root.ini", "shared.ini"], ["app/file", "lib/file"],
      "Wuji gap 11: init refuses an empty path list"),
 ], ids=["ccjin-app-cone", "orc-whole-tree", "empty-zone-root-files"])
-def test_ensure_jj_repo_ccwuji_real(ccwuji_sandbox, tmp_path, monkeypatch, zone, ccjin, empty, expected, absent, gap):
+def test_ensure_ccwuji_repo_ccwuji_real(ccwuji_sandbox, tmp_path, monkeypatch, zone, ccjin, empty, expected, absent, gap):
     cfg, command, _, make_repo = ccwuji_sandbox
     ccwuji = shutil.which("ccwuji")
     monkeypatch.setattr(cl.codeteam_jj, "CCWUJI", ccwuji)
@@ -47,55 +47,12 @@ def test_ensure_jj_repo_ccwuji_real(ccwuji_sandbox, tmp_path, monkeypatch, zone,
                                                           {"name": "lib", "path": "lib"}]},
                            c=lambda key, default: root_files if key == "root_files" else default)
 
-    cl.ensure_jj_repo(team, cfg)
+    cl.ensure_ccwuji_repo(team, cfg)
     folder = tmp_path / "folder"
     cl.codeteam_jj.add_zone_folder(repo, folder, f"zwt-{zone}", f"zone/{zone}", [], config=cfg)
 
     assert all((folder / path).is_file() for path in expected)
     assert all(not (folder / path).exists() for path in absent)
-
-
-@pytest.mark.parametrize("dirty", [False, True], ids=["clean", "unsaved-edit"])
-def test_ensure_jj_repo_migrates_folders(ccwuji_sandbox, tmp_path, monkeypatch, dirty):
-    cfg, command, _, make_repo = ccwuji_sandbox
-    monkeypatch.setattr(cl.codeteam_jj, "CCWUJI", shutil.which("ccwuji"))
-    repo = make_repo("Test", ["app", "lib"], ["integration", "zone/app", "zone/lib"])
-    command(repo, "git", "config", "user.name", "Test")
-    command(repo, "git", "config", "user.email", "test@example.invalid")
-    command(repo, cl.codeteam_jj.JJ, "git", "init", "--colocate")
-    root = tmp_path / "team"
-    (root / "zwt").mkdir(parents=True)
-    land = root / "land"
-    land.mkdir()
-    folders = [root / "zwt" / "app", root / "zwt" / "lib", root / "jj-integration"]
-    names = ["zwt-app", "zwt-lib", "jj-integration"]
-    for folder, name in zip(folders, names):
-        command(repo, cl.codeteam_jj.JJ, "workspace", "add", str(folder), "--name", name)
-    team = SimpleNamespace(repo=repo, root=root, dir=land, integration="integration",
-                           zones={"app": ["app"], "lib": ["lib"]},
-                           m={"base": "main", "lanes": [{"name": "app", "path": "app"},
-                                                          {"name": "lib", "path": "lib"}]},
-                           c=lambda key, default: False if key == "seed_index" else default)
-    marker = land / "ccwuji-setup.json"
-    if dirty:
-        edit = folders[1] / "unsaved"
-        edit.write_text("unsaved work\n")
-        with pytest.raises(cl.codeteam_jj.JjError) as caught:
-            cl.ensure_jj_repo(team, cfg)
-        assert str(folders[1]) in str(caught.value)
-        assert all((folder / ".jj").exists() for folder in folders)
-        assert edit.read_text() == "unsaved work\n"
-        assert not marker.exists()
-    else:
-        cl.ensure_jj_repo(team, cfg)
-        assert all(not (folder / ".jj").exists() for folder in folders)
-        assert (folders[0] / "app/file").is_file()
-        assert (folders[1] / "lib/file").is_file()
-        for folder, branch in zip(folders, ["zone/app", "zone/lib", "integration"]):
-            assert command(folder, "git", "rev-parse", "--abbrev-ref", "HEAD") == branch
-        workspaces = command(repo, cl.codeteam_jj.JJ, "workspace", "list")
-        assert all(f"{name}:" not in workspaces for name in names)
-        assert marker.is_file()
 
 
 def test_ensure_zone_folder_ccwuji(tmp_path, monkeypatch):

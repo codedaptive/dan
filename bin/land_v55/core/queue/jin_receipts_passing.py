@@ -4,10 +4,9 @@ def jin_receipts_passing(tree: str, files: list[str]) -> set[str]:
     """Of files, those G1's walls let cross as ccjin receipts (SPEC v5.5 §18 step 3, "Check receipts"). Only a path
     validation/jin/<check>/<name> is considered, for a check with an accepted receipt (_accepted): a <stem>.json in
     the tree passes when stem is that receipt; a tests-<h>.txt in the tree passes when that receipt's file names h as
-    its tests list; a <stem>.json the request removes passes when stem is a ccjin receipt name (16 lowercase hex
-    digits). A removed tests list, any other name, a deeper path and everything under .jin/ never pass. ccjin is not
-    called when no file has the form validation/jin/<check>/<name>; ccjin not found, or an answer without a checks
-    list, lets nothing pass."""
+    its tests list; a <stem>.json or tests-<stem>.txt the request removes passes when stem is 16 lowercase hex digits.
+    Any other name, a deeper path and everything under .jin/ never pass. ccjin is not called when no file has the form
+    validation/jin/<check>/<name>; ccjin not found, or an answer without a checks list, lets nothing pass."""
     shaped = {f: Path(f).parts[2:] for f in files
               if len(Path(f).parts) == 4 and Path(f).parts[:2] == ("validation", "jin")}
     if not shaped:
@@ -19,11 +18,11 @@ def jin_receipts_passing(tree: str, files: list[str]) -> set[str]:
 
 def _passes(folder: Path, name: str, receipt: str) -> bool:
     """Whether folder/name passes, given the stem of the check's accepted receipt in folder."""
+    if not (folder / name).exists():
+        return re.fullmatch(r"[0-9a-f]{16}\.json|tests-[0-9a-f]{16}\.txt", name) is not None
     if name.endswith(".json"):
-        if (folder / name).exists():
-            return name.removesuffix(".json") == receipt
-        return re.fullmatch(r"[0-9a-f]{16}\.json", name) is not None
-    if not (name.startswith("tests-") and name.endswith(".txt") and (folder / name).exists()):
+        return name.removesuffix(".json") == receipt
+    if not (name.startswith("tests-") and name.endswith(".txt")):
         return False
     tests = json.loads((folder / f"{receipt}.json").read_text()).get("tests")
     return isinstance(tests, dict) and tests.get("list") == name.removeprefix("tests-").removesuffix(".txt")
@@ -34,7 +33,8 @@ def _accepted(tree: str) -> dict[str, str]:
     (2 with an empty checks list when a .json file in a check's validation/jin/ folder is not a receipt). A row's
     "receipt" names the newest receipt in the tree whose signature holds and whose name is its id, whether or not the
     code it covers changed since; it is taken when it is a non-empty string, the row is not "in_store_only" and
-    validation/jin/<check>/<receipt>.json is in the tree. Empty when ccjin is not found or answers no checks list."""
+    validation/jin/<check>/<receipt>.json is in the tree. A check ccjin gives no receipt for has none accepted, so its
+    files fail G1 even where ccjin made them. Empty when ccjin is not found or answers no checks list."""
     ccjin, _ = find_tool("ccjin")
     if ccjin is None:
         return {}

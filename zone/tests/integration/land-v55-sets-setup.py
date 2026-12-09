@@ -42,7 +42,7 @@ class Box:
         (stubs / "tmutil").write_text("#!/bin/sh\nexit 0\n")
         (stubs / "tmutil").chmod(0o755)
         self.env = {key: value for key, value in os.environ.items()
-                    if not key.startswith(("GIT_", "JJ_", "CODETEAM_", "HERDR_"))}
+                    if not key.startswith(("GIT_", "CODETEAM_", "HERDR_"))}
         self.env.update(CODETEAM_MANIFEST=str(self.manifest), CODETEAM_QUEUE_DIR=str(root / "build-queue"),
                         GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull, GIT_TERMINAL_PROMPT="0", LC_ALL="C",
                         GIT_AUTHOR_NAME="Fixture", GIT_AUTHOR_EMAIL="fixture@local",

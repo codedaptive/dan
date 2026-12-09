@@ -6,10 +6,9 @@ host: object  # bin/codeteam-land's namespace, set by land_v55.bind before this 
 def cmd_land_verdict(team, a):
     """G7: Nagatha's verdict on the waiting landing. fail, when the squash owns a failure (failing_members), puts
     integration back on base, drops the squash's approval and sends the squash back to its zone, else leaves it to
-    the base run (fail_landing, off_path_failure); beside a send-back the verdict's fresh placeless failures (those
-    rec does not already carry) ride on the landing record of a batch's rest that lands again (reland_rest), filed to
-    orc when it publishes, else are filed to orc at once with those the reset owed (off_path_fix_forward); pass
-    publishes (G8) and runs §9.
+    the base run (fail_landing, off_path_failure); the verdict's placeless failures are owed in OWED_FILE first and
+    filed to orc once by the next filing (file_placeless): when the landing, or a batch's rest that lands again
+    (reland_rest), publishes, else with the send-back, the hold or the refusal; pass publishes (G8) and runs §9.
     Either verdict first flags G7 tests that ran over the slow-tests limit (g7_slow_tests), which never holds the
     verdict. A ccjin team's landing (its record has "g7_no_checks", which wait_for_verdict and g7-run write only on
     such a team) first commits G7's receipts, with any G9 set held, on integration (commit_g7_receipts), so G8
@@ -29,9 +28,9 @@ def cmd_land_verdict(team, a):
     The change is optional: given, it must be a change that waits, or resolve to the commit one landed; omitted, the
     verdict is on whatever waits. On a batch (SPEC v5.5 §8) the verdict covers every member: the slow-tests flag is
     raised once, naming every member; fail is fail_batch (with no member failing the base run decides,
-    off_path_failure, and with one failing the rest wait for a full G7, the verdict's fresh placeless failures
-    riding on their record: reland_rest; the rest after a one-out send-back, _one_out, and a backed-out batch landed
-    again on another tree, _no_new_failure, carry none: rec's were owed at the reset), pass is publish_batch; a
+    off_path_failure, and with one failing the rest wait for a full G7: reland_rest; the rest after a one-out
+    send-back, off_path_failure's _one_out, and a backed-out batch landed again on another tree,
+    off_path_no_new_failure, wait the same way, with what is owed left for the next filing), pass is publish_batch; a
     pass first reads the review again (unapproved_members):
     a single landing sent back, withdrawn or reworked after it landed is refused with base unmoved, and a batch
     member so found leaves while the rest land again and wait for a full G7 (reland_rest).

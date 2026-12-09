@@ -30,7 +30,7 @@ def test_verdict_finishes_published_batch(ccwuji_sandbox, tmp_path, monkeypatch,
                         '[land]\nv55 = true\nhistory = "ccwuji"\nseed_index = false\n')
     monkeypatch.setenv("CODETEAM_MANIFEST", str(manifest))
     team = cl.Team(manifest, create=True)
-    cl.ensure_jj_repo(team, cfg)
+    cl.ensure_ccwuji_repo(team, cfg)
     base = command(repo, "git", "rev-parse", "main")
     squashes = {}
     for zone in ("a", "b"):

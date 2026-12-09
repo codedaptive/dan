@@ -11,7 +11,8 @@ def save_moves_record(path: Path, kept: dict, previous: dict, ours: dict | None 
     a publish's mark survives a retry moving the same zone; otherwise kept decides, and an empty result removes the
     record. An exclusive flock on MOVES_FILE + ".lock" beside the record covers only the re-read and the save, so no
     other save_moves_record call saves between them; the moves are not under it. Every MOVES_FILE writer goes through
-    it: move_zones_onto (twice per call: before the moves and after them), and move_published_zones's failure path."""
+    it: move_zones_onto (twice per call: before the moves and after them), move_published_zones's failure path, and
+    mark_published_moves."""
     with host.file_lock(path.with_name(path.name + ".lock")):
         for zone, value in host.moves_record(path).items():
             mine = kept.get(zone)

@@ -4,8 +4,8 @@ host: object  # bin/codeteam-land's namespace, set by land_v55.bind before this 
 
 
 def cmd_squash_withdraw(team, a):
-    """Take the zone's squash out of review (jj_withdraw), retiring its change ID while its work stays on the zone,
-    keeping the squash's last commit as refs/archive/squash/<change ID>, recording the withdrawal with its reason,
+    """Take the zone's squash out of review (codeteam_jj.withdraw), retiring its change ID while its work stays on the
+    zone, keeping the squash's last commit as refs/archive/squash/<change ID>, recording the withdrawal with its reason,
     closing its review and carrying its fixes entry to the zone's next squash; tells Kong, and Nagatha when it was
     approved. Exit 0 done, 1 a library refusal, the squash's commit could not
     be kept, or git could not tell whether that commit is on base (then nothing is withdrawn), or a step failed after
@@ -28,18 +28,18 @@ def _withdraw_under_zit_lock(team, a, folder, origin, cfg):
     lock (SPEC v5.5 §8 step 1) and waits at most for G8's approvals window, from G8's second review read until base
     has moved. A squash already on integration is refused from a plain read of the landing record (waiting_landing,
     §7 step 6).
-    jj_withdraw hands its keep the squash's commit before any write. keep, in one hold of the approvals lock, refuses
-    (exit 5) a commit already on base (commit_on_base) or records the withdrawal, then releases the lock and archives
-    the commit. No library call runs under that lock, and G8 holds it from its second read until base has moved, so a
-    withdraw recorded before that read takes the member out of its batch and one after it finds the squash on base.
-    When anything escapes jj_withdraw once the record is saved, _settle_failed_withdraw reads the squash out again
-    (outside the approvals lock): still out, the record is removed under the approvals lock and the failure stands;
-    retired, the record stays, its review is closed, its fixes entry carried and Kong (and Nagatha when approved)
-    told (exit 1); unreadable, the record, its review and its fixes entry stay and nobody is told (exit 1). After
-    jj_withdraw returns: close its review (drop_squash_review, which takes the approvals lock itself; the flock is not
-    re-entrant) and carry its fixes entry to the zone's next squash (drop_fixes) instead of dropping it, since its
-    work stays on the zone.
-    Returns its change ID, jj_withdraw's Squash and the commit the zone's approval named before (or None)."""
+    codeteam_jj.withdraw hands its keep the squash's commit before any write. keep, in one hold of the approvals lock,
+    refuses (exit 5) a commit already on base (commit_on_base) or records the withdrawal, then releases the lock and
+    archives the commit. No library call runs under that lock, and G8 holds it from its second read until base has
+    moved, so a withdraw recorded before that read takes the member out of its batch and one after it finds the squash
+    on base. When anything escapes codeteam_jj.withdraw once the record is saved, _settle_failed_withdraw reads the
+    squash out again (outside the approvals lock): still out, the record is removed under the approvals lock and the
+    failure stands; retired, the record stays, its review is closed, its fixes entry carried and Kong (and Nagatha
+    when approved) told (exit 1); unreadable, the record, its review and its fixes entry stay and nobody is told
+    (exit 1). After codeteam_jj.withdraw returns: close its review (drop_squash_review, which takes the approvals lock
+    itself; the flock is not re-entrant) and carry its fixes entry to the zone's next squash (drop_fixes) instead of
+    dropping it, since its work stays on the zone.
+    Returns its change ID, codeteam_jj.withdraw's Squash and the commit the zone's approval named before (or None)."""
     key = f"zone/{a.zone}"
     with host.jj_failures(f"squash-withdraw {a.zone}"), host.ExitStack() as held:
         try:
@@ -75,10 +75,10 @@ def _withdraw_under_zit_lock(team, a, folder, origin, cfg):
                 host.die(f"squash-withdraw {a.zone}: could not keep {commit} as {ref}: {r.stderr.strip()}; nothing is "
                          f"withdrawn: {change_id} is still out and its review stands; withdraw again", 1)
 
-        # The ZIT lock is held here and its flock is not re-entrant, so jj_withdraw is told not to take it again.
+        # The ZIT lock is held here and its flock is not re-entrant, so the withdraw is told not to take it again.
         try:
-            made = host.jj_withdraw(team.repo, folder, origin, key, config=cfg, lock=lambda path: host.nullcontext(),
-                                    keep=keep)
+            made = host.codeteam_jj.withdraw(team.repo, folder, origin, key, config=cfg,
+                                             lock=lambda path: host.nullcontext(), keep=keep)
         except BaseException as e:
             if saved is not None:
                 _settle_failed_withdraw(team, a.zone, change_id, saved, a.reason, approved, e,
@@ -106,8 +106,8 @@ def _tell_withdrawn(team, zone, change_id, commit, reason, approved):
 
 
 def _settle_failed_withdraw(team, zone, change_id, commit, reason, approved, error, read_squash_out):
-    """After a failure escaping jj_withdraw once the withdrawal is recorded, with the ZIT lock still held. The squash
-    still out: remove the record under the approvals lock and return, so the caller re-raises the failure. Its change
+    """After a failure escaping codeteam_jj.withdraw once the withdrawal is recorded, with the ZIT lock still held. The
+    squash still out: remove the record under the approvals lock and return, so the caller re-raises the failure. Its change
     ID retired: keep the record, close its review (drop_squash_review takes the approvals lock itself), carry its
     fixes entry to the zone's next squash (drop_fixes), tell Kong and Nagatha as a withdraw that succeeds does
     (_tell_withdrawn) and exit 1. Whether it is out cannot be read: keep the record, so G8 never publishes the change,

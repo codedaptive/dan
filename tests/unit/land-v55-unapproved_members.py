@@ -9,13 +9,13 @@ cl = importlib.import_module("land-v55-setup").load_entry("cl_unapproved_rework"
 
 
 @pytest.mark.parametrize("records, expected", [
-    pytest.param([{"commit_id": "B", "zone": "app"}],
-                 [{"change_id": "X", "zone": "app", "commit": "A"}], id="reworked"),
     pytest.param([{"commit_id": "A", "zone": "app"}], [], id="same-commit"),
     pytest.param([], [], id="no-approval"),
     pytest.param([{"commit_id": "A", "zone": "app", "published": True},
                   {"commit_id": "B", "zone": "app"}], [], id="published-member-next-squash"),
     pytest.param([{"commit_id": "B", "zone": "other"}], [], id="other-zone"),
+    pytest.param([{"commit_id": "B", "zone": "app"}],
+                 [{"change_id": "X", "zone": "app", "commit": "A"}], id="reworked"),
 ])
 def test_unapproved_members(tmp_path, records, expected):
     team = SimpleNamespace(dir=tmp_path)

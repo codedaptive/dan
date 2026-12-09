@@ -23,7 +23,7 @@ cl = setup.load_entry('cl_prepare_zit')
 @pytest.fixture
 def sandbox(tmp_path, monkeypatch):
     for key in list(os.environ):
-        if key.startswith(('GIT_', 'JJ_', 'CODETEAM_', 'HERDR_')):
+        if key.startswith(('GIT_', 'CODETEAM_', 'HERDR_')):
             monkeypatch.delenv(key)
     monkeypatch.delenv('SSH_AUTH_SOCK', raising=False)
     home = tmp_path / 'home'
@@ -61,7 +61,7 @@ def sandbox(tmp_path, monkeypatch):
     team = cl.Team(manifest)
     team.notify = Mock()
     cfg = cl.jj_config(team)
-    cl.ensure_jj_repo(team, cfg)
+    cl.ensure_ccwuji_repo(team, cfg)
     return SimpleNamespace(team=team, cfg=cfg, counter=counter, script=script)
 
 

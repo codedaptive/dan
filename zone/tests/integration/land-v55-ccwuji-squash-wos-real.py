@@ -30,7 +30,7 @@ def test_published_row_names_squash_requests(ccwuji_sandbox, tmp_path, monkeypat
                         '[land]\nv55 = true\nhistory = "ccwuji"\nseed_index = false\n')
     monkeypatch.setenv("CODETEAM_MANIFEST", str(manifest))
     team = cl.Team(manifest, create=True)
-    cl.ensure_jj_repo(team, cfg)
+    cl.ensure_ccwuji_repo(team, cfg)
     base = command(repo, "git", "rev-parse", "main")
     request = tmp_path / request_name
     ccwuji(repo, "folder", "request", "a", f"rwt-{request_name}", str(request), "--paths", "a", "--actor", "test")

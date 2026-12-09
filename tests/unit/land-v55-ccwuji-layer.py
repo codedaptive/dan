@@ -23,10 +23,6 @@ cl = importlib.import_module("land-v55-setup").load_entry("cl_ccwuji_layer", run
      {"base": "trunk", "integration": "integration-team",
       "zones": {"app": ["app"], "lib": ["lib"], "orc": ["."]},
       "root_files": [], "build_dirs": ["app/target", "target"], "runs_ccjin": False}, [], True),
-    (True, [], [], {"app": ["app"], "lib": ["lib"]},
-     {"base": "trunk", "integration": "integration-team",
-      "zones": {"app": ["app"], "lib": ["lib"], "orc": ["."]},
-      "root_files": [], "build_dirs": ["app/target", "target"], "runs_ccjin": False}, [], True),
     (False, ["jin.toml", "root-*.lock", "extras/*.txt", "root-a.lock", "missing.literal", "root-*.lock"],
      ["root-b.lock", "root-a.lock", "extras/one.txt"],
      {"app": ["app", "extras/*.txt", "root-a.lock"], "lib": ["lib", "root-b.lock"]},
@@ -59,12 +55,12 @@ cl = importlib.import_module("land-v55-setup").load_entry("cl_ccwuji_layer", run
      [{"name": "app", "path": "app"}, {"name": "lib", "path": "."}], True),
     ("ccwuji", [], [], {"app": ["app"]}, {}, [], False),
     ("ccwuji-worktree", [], [], {"app": ["app"]}, {}, [], False),
-], ids=["ccwuji-first-setup-with-ccjin", "ccwuji-first-setup-without-ccjin", "ccwuji-switched-jj-team",
+], ids=["ccwuji-first-setup-with-ccjin", "ccwuji-first-setup-without-ccjin",
         "ccwuji-globs-deduplicate", "ccwuji-glob-forms-unmatched", "ccwuji-glob-empties-zone",
         "ccwuji-lane-jin-and-exact-root-removal", "ccwuji-lane-jin-missing", "ccwuji-already-setup",
         "already-set-up-worktree"])
-def test_ensure_jj_repo(tmp_path, monkeypatch, already_setup, root_files, disk_files, zones, kwargs, lanes, unsets,
-                        git_rc):
+def test_ensure_ccwuji_repo(tmp_path, monkeypatch, already_setup, root_files, disk_files, zones, kwargs, lanes, unsets,
+                            git_rc):
     repo = tmp_path / "repo"
     if already_setup == "ccwuji-worktree":      # the repo is itself a worktree: its .git is a file
         repo.mkdir()
@@ -79,9 +75,6 @@ def test_ensure_jj_repo(tmp_path, monkeypatch, already_setup, root_files, disk_f
     land.mkdir()
     if already_setup in ("ccwuji", "ccwuji-worktree"):
         (land / "ccwuji-setup.json").write_text('{}')
-    elif already_setup:
-        (repo / ".jj").mkdir()
-        (land / "jj-setup.json").write_text('{}')
     team = SimpleNamespace(repo=repo, dir=land, integration="integration-team", zones=zones,
                            m={"base": "trunk", "lanes": lanes},
                            c=lambda key, default: root_files if key == "root_files" else default)
@@ -98,20 +91,16 @@ def test_ensure_jj_repo(tmp_path, monkeypatch, already_setup, root_files, disk_f
     monkeypatch.setattr(cl, "jj_config", Mock(return_value=tmp_path / "config.toml"))
     monkeypatch.setattr(cl.codeteam_jj, "STATE_FOLDER", {"ccwuji": ".git"})
     monkeypatch.setattr(cl.codeteam_jj, "setup_repo", setup_repo)
-    monkeypatch.setattr(cl, "ccwuji_folders", events.folders)
     cfg = tmp_path / "config.toml"
 
-    cl.ensure_jj_repo(team, cfg)
-    cl.ensure_jj_repo(team, cfg)
+    cl.ensure_ccwuji_repo(team, cfg)
+    cl.ensure_ccwuji_repo(team, cfg)
 
-    if already_setup is True:
-        assert (land / "jj-setup.json").read_text() == '{}'
     assert (land / "ccwuji-setup.json").is_file()
     expected = [] if already_setup in ("ccwuji", "ccwuji-worktree") else [call.setup(repo, config=cfg, **kwargs)]
     if unsets:
         expected += [call.git(repo, "config", "--local", "--unset", "hook.codeteam-land.event", check=False),
-                     call.git(repo, "config", "--local", "--unset", "hook.codeteam-land.command", check=False),
-                     call.folders(team, cfg)]
+                     call.git(repo, "config", "--local", "--unset", "hook.codeteam-land.command", check=False)]
     assert events.mock_calls == expected
 
 
@@ -132,7 +121,7 @@ def test_folder_lock_path(tmp_path, monkeypatch, worktree):
 
 
 @pytest.mark.parametrize("key", ["hook.codeteam-land.event", "hook.codeteam-land.command"], ids=["event", "command"])
-def test_ensure_jj_repo_unset_failure(tmp_path, monkeypatch, capsys, key):
+def test_ensure_ccwuji_repo_unset_failure(tmp_path, monkeypatch, capsys, key):
     repo = tmp_path / "repo"
     repo.mkdir()
     team = SimpleNamespace(repo=repo, dir=tmp_path, integration="integration", zones={}, m={})
@@ -141,45 +130,12 @@ def test_ensure_jj_repo_unset_failure(tmp_path, monkeypatch, capsys, key):
     monkeypatch.setattr(cl, "root_file_paths", Mock(return_value=[]))
     monkeypatch.setattr(cl, "v55_zones", Mock(return_value=[]))
     monkeypatch.setattr(cl.codeteam_tm, "build_dirs", Mock(return_value=[]))
-    monkeypatch.setattr(cl, "ccwuji_folders", Mock())
     monkeypatch.setattr(cl, "git", Mock(side_effect=lambda *args, **kw: SimpleNamespace(
         returncode=1 if args[-1] == key else 0)), raising=False)
     with pytest.raises(SystemExit):
-        cl.ensure_jj_repo(team, tmp_path / "config")
+        cl.ensure_ccwuji_repo(team, tmp_path / "config")
     assert key in capsys.readouterr().err
     assert not (tmp_path / "ccwuji-setup.json").exists()
-    cl.ccwuji_folders.assert_not_called()
-
-
-@pytest.mark.parametrize("prune_rc", [0, 1], ids=["prune-ok", "prune-fails"])
-def test_ccwuji_folders(tmp_path, monkeypatch, prune_rc):
-    team = SimpleNamespace(root=tmp_path, repo=tmp_path / "repo", integration="integration-branch")
-    cfg = tmp_path / "config"
-    app, lib, integration = tmp_path / "zwt" / "app", tmp_path / "zwt" / "lib", tmp_path / "integration"
-    for folder in (app, lib, integration):
-        (folder / ".jj").mkdir(parents=True)
-    events = Mock()
-    events.git.return_value = SimpleNamespace(returncode=prune_rc)
-    monkeypatch.setattr(cl, "v55_zones", Mock(return_value=["app", "lib"]))
-    monkeypatch.setattr(cl, "INTEGRATION_FOLDER", "integration")
-    monkeypatch.setattr(cl, "folder_lock_path", Mock(return_value=tmp_path / "lock"))
-    monkeypatch.setattr(cl.codeteam_jj, "_exclusive", Mock(return_value=nullcontext()))
-    monkeypatch.setattr(cl.codeteam_jj, "_jj", Mock(return_value=SimpleNamespace(stdout="")))
-    monkeypatch.setattr(cl.codeteam_jj, "drop_jj_folder", events.drop)
-    monkeypatch.setattr(cl.codeteam_jj, "add_zone_folder", events.add)
-    monkeypatch.setattr(cl, "ensure_zone_folder", events.ensure)
-    monkeypatch.setattr(cl.codeteam_tm, "build_dirs", Mock(return_value=[]))
-    monkeypatch.setattr(cl.codeteam_tm, "exclude", events.exclude)
-    monkeypatch.setattr(cl, "git", events.git, raising=False)
-
-    cl.ccwuji_folders(team, cfg)
-
-    assert events.mock_calls == [
-        call.drop(team.repo, app, config=cfg), call.drop(team.repo, lib, config=cfg),
-        call.drop(team.repo, integration, config=cfg), call.git(team.repo, "worktree", "prune", check=False),
-        call.ensure(team, "app", cfg), call.ensure(team, "lib", cfg),
-        call.add(team.repo, integration, "integration", "integration-branch", ["."], config=cfg), call.exclude([]),
-    ]
 
 
 @pytest.mark.parametrize("message, expected", [

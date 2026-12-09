@@ -111,7 +111,6 @@ SELECT = {
 def test_landing_subprocess_incremental(tmp_path, monkeypatch, path):
     repo, calls = tmp_path / "repo", []
     (repo / "pkg").mkdir(parents=True)
-    (repo / ".jj").mkdir()
     (tmp_path / "team.toml").write_text(
         f'repo = "{repo}"\nworktree_root = "{tmp_path / "work"}"\n[[lanes]]\nname = "land"\npath = "pkg"\n'
         f'[env]\nCARGO_INCREMENTAL = "1"\nZONE_CHECK_CMD = "check-command"\nTMPDIR = "{tmp_path}/"\n'

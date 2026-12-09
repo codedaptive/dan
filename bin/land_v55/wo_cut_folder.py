@@ -15,7 +15,7 @@ def wo_cut_folder(team: Team, zone: str, wo: str, paths: list[str] | None) -> Pa
     folder's add or widen and the request folder's add each wait, with no deadline, while ccwuji refuses them because its folders lock is held (ccwuji_folder_retry), so a cut
     beside another folder op waits for it instead of failing."""
     cfg = host.jj_config(team)
-    host.ensure_jj_repo(team, cfg)
+    host.ensure_ccwuji_repo(team, cfg)
     zone_folder, bookmark = host.ensure_zone_folder(team, zone, cfg, wait=True)
     path = team.root / "wo" / zone / wo
     path.parent.mkdir(parents=True, exist_ok=True)            # the folder add makes the folder, never its parent

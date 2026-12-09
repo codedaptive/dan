@@ -27,7 +27,7 @@ def isolated_environment(monkeypatch, tmp_path):
     queue = tmp_path / "queue"
     queue.mkdir()
     for key in list(os.environ):
-        if key.startswith(("GIT_", "JJ_", "CODETEAM_", "HERDR_")):
+        if key.startswith(("GIT_", "CODETEAM_", "HERDR_")):
             monkeypatch.delenv(key)
     monkeypatch.setenv("CODETEAM_QUEUE_DIR", str(queue))
     monkeypatch.delenv("CODETEAM_BUILDQ_LAUNCH", raising=False)

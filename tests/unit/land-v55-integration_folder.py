@@ -33,7 +33,7 @@ def setup(monkeypatch):
     seed = Mock(side_effect=lambda *args, **kwargs: events.append("seed"))
     add = Mock(side_effect=lambda *args, **kwargs: events.append("add"))
     monkeypatch.setattr(cl, "seed_folder", seed)
-    monkeypatch.setattr(cl, "ensure_jj_repo", Mock())
+    monkeypatch.setattr(cl, "ensure_ccwuji_repo", Mock())
     monkeypatch.setattr(cl, "codeteam_tm", SimpleNamespace(build_dirs=Mock(), exclude=Mock()))
     monkeypatch.setattr(cl, "codeteam_jj", SimpleNamespace(add_zone_folder=add))
     return SimpleNamespace(team=team, folder=folder, seed=seed, add=add, events=events)
@@ -48,7 +48,7 @@ def test_integration_folder(setup, present):
 
     assert cl.integration_folder(setup.team, sentinel.cfg) is setup.folder
     setup.seed.assert_called_once_with(setup.team, setup.folder, wait=False)
-    assert cl.ensure_jj_repo.call_count == 1
+    assert cl.ensure_ccwuji_repo.call_count == 1
     if present:
         setup.add.assert_not_called()
     else:

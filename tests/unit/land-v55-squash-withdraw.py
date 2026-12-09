@@ -44,7 +44,6 @@ def unit(monkeypatch, tmp_path):
                            notify=Mock(side_effect=lambda *args: events.append(("notify", *args))))
     args = SimpleNamespace(zone="app", reason="reason")
     monkeypatch.setattr(cl, "codeteam_jj", fake)
-    monkeypatch.setattr(cl, "jj_withdraw", fake.withdraw, raising=False)
     monkeypatch.setattr(cl, "Lock", queue_lock)
     # Lock placement is checked in land-v55-rerecord-under-approvals-lock.py.
     monkeypatch.setattr(cl, "approvals_lock", lambda _team: nullcontext())

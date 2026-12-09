@@ -12,8 +12,8 @@ def failing_members(team: Team, folder: Path, rec: dict,
     counts it placed, and says where the other placeless ones go). Any other failure
     `<path>:<line> ...` goes to the member whose zone is its path's specific owner (specific_owner); when the path has
     none or that zone has no squash in the landing, to the members whose changed lines lie on its path
-    (unowned_failure), and to the second list when none does (off_path_failure runs it on the base; off_path_fix_forward
-    files it when it fails there too and the landing publishes)."""
+    (unowned_failure), and to the second list when none does (off_path_failure runs it on the base; file_placeless
+    files it when it fails there too, with the publish or when no member lands again)."""
     members = host.landing_members(rec)
     by_zone = {member["zone"]: member["change_id"] for member in members}
     owned: dict[str, list[str]] = {}

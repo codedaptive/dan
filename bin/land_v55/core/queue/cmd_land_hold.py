@@ -4,7 +4,7 @@ def cmd_land_hold(team, a):
     """Hold a queue entry out of queue-run with who held it, when and why (queue prints it), or release it. A
     land-hold needs a reason and records who held it and when. A hold written without a reason (a bare true) shows
     in queue as `held, no reason recorded`. Under [land] v55, a.wo that names no queue entry is taken as a change. A
-    hold (hold_squash) needs it to be a zone's squash out, else exit 5, and holds that squash out of every batch; a
+    hold (hold_squash) needs it to be a zone's squash out, else exit 5, and holds that squash out of every batch and out of a land-change that names it; a
     release (release_squash) lifts the hold recorded under it. An unknown name (unknown_revision) is `not queued`,
     exit 5, unless a release finds a hold recorded under that name; any other library fault exits 1. The reason is
     asked for before the library runs."""

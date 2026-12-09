@@ -7,7 +7,8 @@ def cmd_land_change(team, a):
     """G6: land the approved change on integration, which is first put on base when its recorded position is behind
     base's (integration_onto_base). Exit 0 landed (its change list printed), 2 conflicted (the squash
     goes back to its zone) or its zone is in a landing set (zone_set, §17: refused, and nothing moves), 3 changed since
-    its approval, 5 refused.
+    its approval, 5 refused (among them a change held with land-hold, however held: the hold's reason and
+    `land-hold <change_id> --release` are printed, and nothing lands or is recorded).
 
     A landing waits in LANDING_FILE for land-verdict (G7), with the integration test commands G7 runs printed and kept
     in its record under "g7" (g7_commands). The docs stamp is first committed onto integration (stamp_in_landing, §8
@@ -80,6 +81,12 @@ def _land_queue(team: Team, queue: dict[str, str], cfg: Path) -> None:
     host.wait_for_verdict(team, rec.get("change_id"), rec, folder, cfg, "land-change")
 
 
+def _refuse_held(what: str, hold: dict | None, change_id: str) -> None:
+    """A squash held with land-hold is not waiting (SPEC v5.5 §8): refuse it, naming why and how to release it."""
+    if hold is not None:
+        host.die(f"{what}: {change_id} is held ({hold.get('because')}): land-hold {change_id} --release")
+
+
 def _land_one(team: Team, change: str, cfg: Path) -> None:
     """Land one named change and leave it waiting for its verdict, or published when it is comment-only. On a team
     that runs ccjin its record carries "g6", ccjin's proven answer for the squash commit landed (ccjin_proven,
@@ -87,6 +94,7 @@ def _land_one(team: Team, change: str, cfg: Path) -> None:
     what = f"land-change {change}"
     with host.jj_failures(what):
         change_id, commit = host.codeteam_jj.resolve_revision(team.repo, change, config=cfg)
+        _refuse_held(what, host.squash_holds(team).get(change_id), change_id)
         zone = host.zone_at_commit(team, commit, cfg, what)
         host.zone_set(team, zone)
         folder, current, landing = host.land_under_zit_lock(team, change, change_id, zone, cfg)

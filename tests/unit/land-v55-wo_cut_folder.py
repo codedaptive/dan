@@ -37,7 +37,7 @@ def setup(monkeypatch):
                            save_wo=lambda rec: records.update({rec["wo"]: rec}), c=lambda key, default: default)
     path = root / "wo" / "app" / "w"
     monkeypatch.setattr(cl, "jj_config", Mock(return_value="cfg"))
-    monkeypatch.setattr(cl, "ensure_jj_repo", Mock())
+    monkeypatch.setattr(cl, "ensure_ccwuji_repo", Mock())
     monkeypatch.setattr(cl, "zone_set", Mock(return_value=None))  # the request is in no landing set
     monkeypatch.setattr(cl, "ensure_zone_folder", Mock(return_value=(root / "zone", "zone/app")))
     monkeypatch.setattr(cl, "root_links", Mock())

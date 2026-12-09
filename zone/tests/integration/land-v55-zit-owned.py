@@ -32,7 +32,7 @@ cl = setup.load_entry("cl_v55_zit_owned")
 ], ids=["buildq", "shared", "loop-marked", "deck", "none"])
 def test_zit_passes_owned_files(tmp_path, monkeypatch, capsys, zone, owns, files, expected):
     for key in list(os.environ):
-        if (key.startswith(("GIT_", "JJ_", "HERDR_", "CODETEAM_")) and key != "CODETEAM_BUILDQ_TICKET") or key in (
+        if (key.startswith(("GIT_", "HERDR_", "CODETEAM_")) and key != "CODETEAM_BUILDQ_TICKET") or key in (
             "PYTEST_ADDOPTS", "PYTEST_ARGS", "MAKEFLAGS", "MAKEFILES", "GROUP"
         ):
             monkeypatch.delenv(key)

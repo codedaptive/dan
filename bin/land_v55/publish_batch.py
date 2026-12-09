@@ -14,9 +14,10 @@ def publish_batch(team: Team, rec: dict, folder: Path, cfg: Path, step: str = "l
     is still where this tool recorded it; nothing else runs under the lock. When a member was sent back, withdrawn or reworked
     after it landed (unapproved_members), base does not move; once the lock is released that member and its set
     partners leave (_without) and the rest land again from G6 (reland_rest: they wait for a second G7), or, with no rest or none of it landing again, the publish refuses
-    (exit 3). Moved, the new position is recorded, the placeless failures rec carries in "g7_placeless" move to
+    (exit 3). Moved, the new position is recorded, each member zone is marked published in the moves record
+    (mark_published_moves), so every member with a zwt folder moves as published, the placeless failures rec carries in "g7_placeless" move to
     OWED_FILE (off_path_fix_forward with owe_only, uncaught, before any member overwrites LANDING_FILE) and are filed
-    to orc (members' records never carry them; a failed filing is one stderr line, the publish stands, and it and the
+    to orc (file_placeless; members' records never carry them; a failed filing is one stderr line, the publish stands, and it and the
     rest stay in OWED_FILE for the next filing, a member's included),
     the held G9 set is dropped if
     the batch's G7 receipts commit took it (drop_taken_receipts; members' records do not carry that commit), and, when
@@ -29,7 +30,7 @@ def publish_batch(team: Team, rec: dict, folder: Path, cfg: Path, step: str = "l
     saved alone in LANDING_FILE and handed to publish_landing with recheck=False and no evidence flag (base has moved and the
     approvals are marked published), whose own publish is now a no-op move (base is already at integration, its recorded position),
     so it writes the member's PUBLISHED_FILE row, removes LANDING_FILE, prints `published <id> ...`, runs §9 for the
-    member and moves the zones naming the member's zone as published, or, under moves_after_lock (its callers hold the
+    member and moves the zones (naming the member's zone as published; each other marked member zone moves alone, as published), or, under moves_after_lock (its callers hold the
     landing lock inside one), queues those moves for after the lock is released (a repeat move moves no commit
     again, but it re-reads every zone and rewrites the moves record). A member whose publish_landing exits
     (its inline zone moves failed after the publish, exit 1) does not stop the rest, so every member gets its row;
@@ -63,23 +64,19 @@ def publish_batch(team: Team, rec: dict, folder: Path, cfg: Path, step: str = "l
         return
     if refused:
         host.reset_batch(team, rec, folder, cfg, origin=refused.position, step=step)
-        try:
-            host.off_path_fix_forward(team, rec, [])
-        except Exception as e:
-            print(f"placeless G7 failures not filed: {e}", file=host.sys.stderr)
+        host.file_placeless(team, rec)
         host.die(f"publish refused: {refused}; integration reset to {refused.position}; once the orchestrator accepts "
                  f"the moved {base} (accept-positions), land the batch again from G6: land-change --all", host.GATE)
     host.record_positions(team, {base_ref: target}, "publish")
+    host.mark_published_moves(team, [member["zone"] for member in host.landing_members(rec)])
     host.off_path_fix_forward(team, rec, [], owe_only=True)
-    try:
-        host.off_path_fix_forward(team, rec, [])
-    except Exception as e:
-        print(f"placeless G7 failures not filed: {e}", file=host.sys.stderr)
+    host.file_placeless(team, rec)
     host.drop_taken_receipts(team, rec)
     if target != expected:
         host.move_live_checkout(team, expected, target)
-    # Each member's moves move every zone, inline or queued until the landing lock is released; a repeat move moves
-    # no commit again, but it re-reads every zone and rewrites the moves record.
+    # Every member zone with a zwt folder is marked published in the moves record (above), so the first member's moves
+    # move each of them as published, each member zone but its own alone; each later member's moves re-read every zone
+    # and rewrite the record, and move no commit again.
     for member in host.landing_members(rec):
         host.mark_approval_published(team, member["zone"], member["commit"])
     exit_code = None
@@ -105,7 +102,7 @@ def _without(team: Team, rec: dict, left: list[dict], folder: Path, cfg: Path, e
     integration goes back to the recorded base (reset_batch, which owes rec's "g7_placeless" in OWED_FILE first), each
     leaving member's zone is told and one line printed per member, then the rest land again from G6 (reland_rest,
     under step) and wait for a second G7 on their new tip (SPEC v5.5 §8 step 4); the owed failures wait for the next
-    filing. No rest, or none of it lands again: the owed failures are filed to orc (off_path_fix_forward; a failed
+    filing. No rest, or none of it lands again: the owed failures are filed to orc (file_placeless; a failed
     filing is one stderr line) and the publish refuses (exit 3), nothing left to publish."""
     members = host.landing_members(rec)
     sent = {member["change_id"] for member in left}
@@ -121,10 +118,7 @@ def _without(team: Team, rec: dict, left: list[dict], folder: Path, cfg: Path, e
     rest = [member for member in members if member not in leaving]
     if rest and host.reland_rest(team, rest, cfg, step=step):
         return
-    try:
-        host.off_path_fix_forward(team, rec, [])
-    except Exception as e:
-        print(f"placeless G7 failures not filed: {e}", file=host.sys.stderr)
+    host.file_placeless(team, rec)
     why = "none of the rest landed again, so nothing was left to publish" if rest else "nothing left in the batch to publish"
     host.die(f"publish refused: {', '.join(sorted(sent))} sent back, withdrawn or reworked after landing; integration reset "
              f"to {position}; {why}", host.GATE)

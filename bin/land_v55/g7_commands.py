@@ -20,12 +20,12 @@ _IN_ENV = "( export GROUP=integration CODETEAM_TEST_GROUP=integration; {}\n)"
 # publishes (SPEC v5.5 §8 step 3, Orc #15799). Only an error's place is given, not a warning's.
 # A G7 failure that ran and names no place (a check's or a test step's) lies on no squash: it too goes to land-verdict
 # fail. One that names an item a squash removed goes back to that squash; the rest hold nothing and are each filed to
-# orc once, as no file names their owner (SPEC v5.5 §11). With no member traced they go to the base run with the
-# failures no squash owns (off_path_failure), and are filed only where they fail on the base too and the landing
-# publishes, so with no placed failure and no removed item named nothing goes back and the landing lands through G8.
-# Beside a send-back they get no base run: the verdict's fresh ones ride on the rest's landing record
-# ("g7_placeless") and are filed when the rest's landing publishes, or with the send-back when nothing is left to land again or nothing publishes
-# (off_path_fix_forward). The rule covers test steps too, so it prints whenever steps run.
+# orc once, as no file names their owner (SPEC v5.5 §11). The verdict owes them in OWED_FILE at once (fail_landing,
+# fail_batch), and the next filing files them (file_placeless): when the landing, or the landing that lands again,
+# publishes, else with the send-back, the hold or the refusal. With no member traced they go to the base run with the
+# failures no squash owns (off_path_failure): where all fail on the base too the landing lands through G8, else the
+# squash whose removal clears them goes back, or when none does the batch is held and orc told. Beside a send-back for
+# a placed failure they get no base run. The rule covers test steps too, so it prints whenever steps run.
 _CHECK_GUIDE = ("G7: a check step that prints \"the check could not run:\" names no code: hold the verdict and tell "
                 "the orchestrator; otherwise give every error's <path>:<line> (not a warning's) to land-verdict fail "
                 "as a --failure, wherever it falls, with the error's message line as printed after it (a compile "
@@ -41,13 +41,12 @@ _PLACELESS_GUIDE = ("G7: give every failure that ran (a check's or a test step's
                     "fail as a --failure, starting with its <path>:<line> when it has one, then its message line as "
                     "printed (a compile or import error's, its code included, names the missing item); a failure "
                     "naming a missing item goes back to each squash that removed it, placed or not; any other failure "
-                    "that names no place lies on no squash and holds nothing: the tool files it to orc once, where it "
-                    "fails on the base too and the landing publishes, or, beside a squash sent back, where the rest's "
-                    "landing publishes or with the send-back when nothing publishes; so when no failure names a place "
-                    "or a removed item nothing goes back and the landing lands through G8 (on a ccwuji team only once "
-                    "the base run shows those failures on the base too). A check that could not run is not such a "
-                    "failure: it "
-                    "holds the verdict.")
+                    "that names no place lies on no squash and holds nothing: the tool files it to orc once, when the "
+                    "landing, or the landing that lands again, publishes, else with the send-back, the hold or the "
+                    "refusal; so when no failure names a place or a removed item the base run decides: "
+                    "the landing lands through G8 when they fail on the base too, else the squash whose removal clears "
+                    "them goes back, or, when none does, the batch is held and orc told. A check that could not run "
+                    "is not such a failure: it holds the verdict.")
 
 
 def g7_commands(team: Team, folder: Path, base: str, paths: list[str]) -> list[dict]:

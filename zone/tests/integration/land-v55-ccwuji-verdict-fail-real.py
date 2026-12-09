@@ -33,7 +33,7 @@ def test_verdict_fail_backs_out_whole_batch(ccwuji_sandbox, tmp_path, monkeypatc
     team = cl.Team(manifest, create=True)
     team.notify = Mock()
     monkeypatch.setattr(cl, "Team", lambda *args, **kwargs: team)
-    cl.ensure_jj_repo(team, cfg)
+    cl.ensure_ccwuji_repo(team, cfg)
     base = command(repo, "git", "rev-parse", "main")
     squashes = {}
     for zone in ("a", "b"):

@@ -73,7 +73,7 @@ def test_queue_run_move_line_is_visible_before_exit(tmp_path):
     driver.write_text(DRIVER)
     output = tmp_path / "queue-run.log"
     env = {key: value for key, value in os.environ.items()
-           if not key.startswith(("CODETEAM_", "HERDR_", "GIT_", "JJ_"))
+           if not key.startswith(("CODETEAM_", "HERDR_", "GIT_"))
            and key != "PYTHONUNBUFFERED"}
     env["CODETEAM_QUEUE_DIR"] = str(tmp_path / "queue")
     env["SSH_AUTH_SOCK"] = str(tmp_path / "ssh.sock")

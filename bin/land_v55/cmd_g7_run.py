@@ -22,14 +22,15 @@ def cmd_g7_run(team: Team, a: object) -> None:
     On a team that runs ccjin now (runs_ccjin), the steps are worked out again before they run (g7_steps) and saved
     in the record, with its "g7_no_checks" when the landing reaches paths, so a landing that waited across the team's
     move to ccjin runs ccjin's steps, not the zone-tool ones saved when it landed, and land-verdict commits G7's
-    receipts; a record marked "g7_check_again" (fail_batch's failed check steps, run once more) keeps its steps. That
-    read, rework and save hold the landing lock, which land-verdict and land-change take to rewrite the same record;
-    any other team runs the saved steps.
+    receipts; a record marked "g7_check_again" (fail_batch's failed check steps, run once more) keeps its steps. Any
+    other team runs the saved steps.
 
     No landing record: die "g7-run: no landing waits for a verdict". No steps: print "g7-run: no G7 steps wait" and
-    exit 0. Otherwise, once the steps end, the names of the failed steps are saved on the waiting record as
+    exit 0. Otherwise, on every team, the record is marked "g7_started" (now) and saved before any step runs, so
+    back-out refuses it from then on (SPEC v5.5 §11). The read, that rework and the save hold the landing lock, which
+    land-verdict, land-change and back-out take to rewrite the same record. Once the steps end, the names of the failed steps are saved on the waiting record as
     "g7_failed", and what each failed step failed (g7_test_failures: by ccjin check and test, or the whole step) as
-    "g7_failures" (_record_failed, under the lock; both [] when no step failed), the last line is "g7-run: <p> of <n>
+    "g7_failures" (_record_failed, under the lock, keeping "g7_started"; both [] when no step failed), the last line is "g7-run: <p> of <n>
     steps passed" (p counts PASS steps only: a skipped step proves nothing), and the exit is 3 when a step failed, 0
     otherwise. The steps run with
     no landing lock held: they run for tens of minutes, and the verdict takes the lock itself. The folder is never
@@ -52,14 +53,18 @@ def cmd_g7_run(team: Team, a: object) -> None:
 
 
 def _landing(team: Team) -> dict:
-    """The waiting landing's record; on a ccjin team, with its G7 steps worked out again and saved under the lock,
-    except on a record marked "g7_check_again", whose steps are the failed check steps fail_batch chose to run again."""
-    if not host.runs_ccjin(team):
-        return _read(team)
+    """The waiting landing's record, read under the landing lock: on a ccjin team, with its G7 steps worked out again,
+    except on a record marked "g7_check_again", whose steps are the failed check steps fail_batch chose to run again;
+    and, when it has steps, marked "g7_started" (now), which back-out reads to refuse (SPEC v5.5 §11). The record is
+    saved when either changed it, before any step runs."""
     with host.Lock(team):
         rec = _read(team)
-        if not rec.get("g7_check_again"):
+        reworked = host.runs_ccjin(team) and not rec.get("g7_check_again")
+        if reworked:
             host.g7_steps(team, team.root / host.INTEGRATION_FOLDER, rec)
+        if rec.get("g7"):
+            rec["g7_started"] = host.now()
+        if reworked or rec.get("g7"):
             host.save_record(team.dir / host.LANDING_FILE, rec)
     return rec
 

@@ -70,11 +70,11 @@ def git(repo: Path, *args: str, check: bool = True, env=None) -> subprocess.Comp
 
 
 def land_module(monkeypatch, tmp_path, name):
-    """A new bin/codeteam-land module named name for one test, through monkeypatch: GIT_, JJ_, CODETEAM_ and HERDR_
-    names gone from os.environ, the ssh socket and build queue in tmp_path, no global or system git config, no git
+    """A new bin/codeteam-land module named name for one test, through monkeypatch: GIT_, CODETEAM_ and HERDR_ names
+    gone from os.environ, the ssh socket and build queue in tmp_path, no global or system git config, no git
     prompt, and the module in sys.modules until the test ends."""
     for key in list(os.environ):
-        if key.startswith(("GIT_", "JJ_", "CODETEAM_", "HERDR_")):
+        if key.startswith(("GIT_", "CODETEAM_", "HERDR_")):
             monkeypatch.delenv(key)
     monkeypatch.setenv("SSH_AUTH_SOCK", str(tmp_path / "ssh.sock"))
     monkeypatch.setenv("CODETEAM_QUEUE_DIR", str(tmp_path / "queue"))
@@ -193,7 +193,7 @@ def v55_team(root: Path, cl, *, land_extra: str = "", lane_extra: str = ""):
     """An isolated environment and seeded v5.5 team, with optional manifest settings, for the context's lifetime."""
     home = root / "home"
     home.mkdir()
-    env = {key: value for key, value in isolated_env(home).items() if not key.startswith("JJ_")}
+    env = isolated_env(home)
     env["XDG_CONFIG_HOME"] = str(home / "config")
     with patch.dict(os.environ, env, clear=True):
         repo = root / "repo"
@@ -253,7 +253,7 @@ def run_ok(args, cwd: Path, env: dict) -> str:
 def cut_request(root: Path, seeds: dict, author: tuple, manifest_tail: str, zone: str, request: str):
     """Under root: a repo of seeds (relative path: text) committed on main by author (name, email), with branch
     integration; team.toml, repo and worktree_root then manifest_tail; request cut in zone by wo-cut. Each command
-    runs with env: no GIT_, JJ_, CODETEAM_ or HERDR_ names but CODETEAM_MANIFEST, team.toml (so share reads its
+    runs with env: no GIT_, CODETEAM_ or HERDR_ names but CODETEAM_MANIFEST, team.toml (so share reads its
     [land] history), HOME under root holding .local/bin/ccwuji, a link to the ccwuji on PATH when there is one (share
     looks for it there), no global or system git config, no git prompt, no ssh agent, a tmutil on PATH that does
     nothing. Returns SimpleNamespace(env, manifest, folder, repo): folder is the request folder wo-cut printed; env is
@@ -268,7 +268,7 @@ def cut_request(root: Path, seeds: dict, author: tuple, manifest_tail: str, zone
         (home / ".local/bin/ccwuji").symlink_to(ccwuji)
     manifest = root / "team.toml"
     env = {key: value for key, value in os.environ.items()
-           if not key.startswith(("GIT_", "JJ_", "CODETEAM_", "HERDR_"))}
+           if not key.startswith(("GIT_", "CODETEAM_", "HERDR_"))}
     env.update(CODETEAM_MANIFEST=str(manifest), HOME=str(home), XDG_CONFIG_HOME=str(home / ".config"), GIT_CONFIG_GLOBAL=os.devnull,
                GIT_CONFIG_NOSYSTEM="1", GIT_TERMINAL_PROMPT="0", LC_ALL="C", SSH_AUTH_SOCK=str(root / "unused-ssh"),
                PATH=f"{stubs}:{env.get('PATH', os.defpath)}")

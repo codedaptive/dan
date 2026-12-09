@@ -7,10 +7,12 @@ STOPPED_FILE = "v55-stopped.json"
 LANDING_FILE = "v55-landing.json"
 PUBLISHED_FILE = "v55-published.jsonl"
 MOVES_FILE = "v55-moves.json"
-# The placeless G7 failures still owed to orc (SPEC v5.5 §11), [{"landing": the landing's record, "failures": [...]}]
-# oldest first: off_path_fix_forward moves them here out of a landing's "g7_placeless" (at reset_landing, before a publish
-# removes LANDING_FILE, or before it files any), and removes each once filed, so a filing that raises leaves the rest
-# for its next call, whichever landing that is for.
+# The G7 failures still owed (SPEC v5.5 §11): placeless ones to orc, and in case 1 the unowned ones against their path,
+# [{"landing": the landing's record, "failures": [...]}] oldest first. owe_failures puts them here, each once: the
+# verdict's placeless ones as fail_landing or fail_batch starts, a landing's carried "g7_placeless" (at reset_landing,
+# before a publish removes LANDING_FILE, or at the verdict) and the unowned ones before they are filed; and
+# off_path_fix_forward removes each once filed, so a filing that raises leaves it and the rest for its next call,
+# whichever landing that is for.
 OWED_FILE = "v55-placeless-owed.json"
 # One row per docs stamp, at G8 or in the landing (SPEC v5.5 §8 step 4): {time, name, commit (null when
 # nothing was stamped), made_by, covers: [change_id, ...]}.

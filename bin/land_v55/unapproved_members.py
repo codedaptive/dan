@@ -22,7 +22,8 @@ def _reworked(team: Team, member: dict) -> bool:
     """Whether the zone's standing approval (approval_record) names a commit other than the member's and no approval
     of the zone at the member's commit exists, published or not (approval_files; a record with no "zone" counts as the
     member's zone): the squash was approved again at another commit after G6 landed it, and save_approval removed the
-    landed commit's record. No standing approval lists nothing here."""
+    landed commit's record (a plain re-record while the landing waits keeps it, so that is not reworked). No
+    standing approval lists nothing here."""
     standing = host.approval_record(team, member["zone"])
     if standing is None or standing.get("commit_id") == member["commit"]:
         return False

@@ -1,36 +1,34 @@
 """off_path_failure: a G7 fail where no member owns a failure (SPEC v5.5 §8 step 3, §11 "What a
 publish runs": "A G7 failure traced to no squash", cases 1-3, and "Where these runs happen"); the failures no squash
-lies on (the unowned ones) are filed to fix forward (off_path_fix_forward) only in case 1 on a path that publishes."""
+lies on (the unowned ones) are filed to fix forward only in case 1, and the placeless ones, already owed, are filed
+to orc once by the next filing ("A failure that names no place, beside a send-back")."""
 from __future__ import annotations
 
 host: object  # bin/codeteam-land's namespace, set by land_v55.bind before this file runs
 
 
-def off_path_failure(team: Team, rec: dict, folder: Path, cfg: Path, step: str, unowned: list[str]) -> None:
+def off_path_failure(team: Team, rec: dict, folder: Path, cfg: Path, step: str, unowned: list[str],
+                     placeless: list[str]) -> None:
     """cmd_land_verdict has already refused a fail whose record names no failure, so rec["g7_failures"] is non-empty
-    here. unowned are the failures no member matched and those that name no place (placed_failures). base_run says
-    which of rec["g7_failures"] pass on the base.
-    Case 1, none does (the landing adds no failure): it publishes with no_new_failure (_no_new_failure), and just
-    before it publishes each unowned failure is filed to fix forward (off_path_fix_forward). Case 2, one does: one
-    squash goes back to its zone (backed out first if base_run did not); a batch is searched one group out at a time
-    (_one_out). Case 3, no group's removal clears them: the batch stays backed out, each member is held
-    (hold_squash) and orc gets one REQUEST naming the failures and each one-out run's result; nothing publishes.
-    Cases 2 and 3 file none of unowned. The placeless failures rec carries in "g7_placeless" (from an earlier
-    send-back) move to OWED_FILE at the reset that backs it out, or at the filing where it publishes as it stands,
-    and are filed to orc once each by the next filing; where nothing publishes, a failed filing is one stderr line
-    and leaves them owed."""
+    here. unowned are the failures no member matched; placeless are the verdict's placeless failures rec did not
+    already carry, which fail_landing or fail_batch has already owed in OWED_FILE. base_run says which of
+    rec["g7_failures"] pass on the base.
+    Case 1, none does (the landing adds no failure): off_path_no_new_failure. Case 2, one does: one squash goes back
+    to its zone (backed out first if base_run did not), then what is owed is filed (file_placeless: a failed filing is
+    one stderr line and leaves it owed); a batch is searched one group out at a time (_one_out), and when a group's
+    removal clears them nothing is filed: what is owed waits for the next filing, the landed rest's publish or a
+    send-back, hold or refusal. Case 3, no group's removal clears them: the batch stays backed out, each member is
+    held (hold_squash), what is owed is filed as in case 2, and orc gets one REQUEST naming the failures, each
+    one-out run's result and each of placeless; nothing publishes. Cases 2 and 3 file none of unowned."""
     passing, backed = host.base_run(team, rec, folder, cfg)
     if not passing:
-        _no_new_failure(team, rec, folder, cfg, step, backed, unowned)
+        host.off_path_no_new_failure(team, rec, folder, cfg, step, backed, unowned)
         return
     if "batch" not in rec:
         if not backed:
             host.reset_landing(team, rec, folder, cfg)
         _send_back(team, [rec], passing)
-        try:
-            host.off_path_fix_forward(team, rec, [])
-        except Exception as e:
-            print(f"placeless G7 failures not filed: {e}", file=host.sys.stderr)
+        host.file_placeless(team, rec)
         return
     runs = _one_out(team, rec, folder, cfg, step, passing, backed)
     if runs is None:
@@ -39,56 +37,22 @@ def off_path_failure(team: Team, rec: dict, folder: Path, cfg: Path, step: str, 
     because = f"G7: {_named(passing)} fail with the batch and pass on the base"
     for member in members:
         host.hold_squash(team, member["change_id"], because)
-    try:
-        host.off_path_fix_forward(team, rec, [])
-    except Exception as e:
-        print(f"placeless G7 failures not filed: {e}", file=host.sys.stderr)
+    host.file_placeless(team, rec)
     ids = ", ".join(member["change_id"] for member in members)
+    named = f" These name no place and go to orc to fix forward: {'; '.join(placeless)}." if placeless else ""
     team.notify(host.zone_coordinator(team, "orc"), "REQUEST",
                 f"G7 batch {ids}: {_named(passing)} fail with the batch and pass on the base, and no one squash's "
                 f"removal makes them pass ({'; '.join(runs)}). The batch stays backed out and each member is held "
-                f"until released: codeteam-land {team.manifest} land-hold <change> --release")
+                f"until released: codeteam-land {team.manifest} land-hold <change> --release.{named}")
     print(f"held batch {ids}: no one squash's removal clears {_named(passing)}; orc told")
-
-
-def _no_new_failure(team: Team, rec: dict, folder: Path, cfg: Path, step: str, backed: bool,
-                    unowned: list[str]) -> None:
-    """Case 1. Not backed out: publish as it stands. Backed out: the whole batch lands again in the same order; when
-    every member landed and the new tip's tree is the one G7 tested, G7's receipts are committed again (recommit_g7_receipts)
-    and it publishes; otherwise the landed record waits for a full G7 (wait_for_verdict). The unowned failures are
-    filed to fix forward, against rec, only where it publishes; rec's "g7_placeless" were owed when it was backed
-    out, and the landed record carries none."""
-    if not backed:
-        print(f"{step}: G7's failures fail on the base too; the landing adds none and publishes as it stands")
-        host.off_path_fix_forward(team, rec, unowned)
-        _publish(team, rec, folder, cfg, step)
-        return
-    members = host.landing_members(rec)
-    folder, landed = _land(team, members, cfg)
-    if landed is None:
-        print(f"{step}: G7's failures fail on the base too, but no member landed again; nothing publishes")
-        try:
-            host.off_path_fix_forward(team, rec, [])
-        except Exception as e:
-            print(f"placeless G7 failures not filed: {e}", file=host.sys.stderr)
-        return
-    again = host.landing_members(landed)
-    if [m["change_id"] for m in again] == [m["change_id"] for m in members] and _tree(team, landed) == _tree(team, rec):
-        host.recommit_g7_receipts(team, rec, landed, folder, cfg)
-        print(f"{step}: G7's failures fail on the base too; landed again on the tree G7 tested, it publishes")
-        host.off_path_fix_forward(team, rec, unowned)
-        _publish(team, landed, folder, cfg, step)
-        return
-    print(f"{step}: G7's failures fail on the base too; landed again on another tree, so G7 runs again")
-    host.wait_for_verdict(team, None if "batch" in landed else landed["change_id"], landed, folder, cfg, step)
 
 
 def _one_out(team: Team, rec: dict, folder: Path, cfg: Path, step: str, passing: list[dict],
              backed: bool) -> list[str] | None:
     """Case 2 for a batch. In landing order, one group at a time (a member alone, or a landing set whole at its
     first member's turn, §17): back out if not yet, land the batch less the group, rerun the passing entries' steps
-    there; when none fails again the group goes back and the landed rest waits for a full G7 (None is returned), else
-    it is backed out and the next group is tried. Returns each run's result when no group cleared them."""
+    there; when none fails again the group goes back and the landed rest waits for a full G7 (None is returned),
+    else it is backed out and the next group is tried. Returns each run's result when no group cleared them."""
     members = host.landing_members(rec)
     runs = []
     for group in _groups(members):
@@ -96,7 +60,9 @@ def _one_out(team: Team, rec: dict, folder: Path, cfg: Path, step: str, passing:
             host.reset_landing(team, rec, folder, cfg)
             backed = True
         out = [member["change_id"] for member in group]
-        where, landed = _land(team, [member for member in members if member["change_id"] not in out], cfg)
+        rest = [member for member in members if member["change_id"] not in out]
+        where, landed = host.land_batch(team, [m["change_id"] for m in rest], cfg,
+                                        zones={m["change_id"]: m["zone"] for m in rest})
         if landed is None:
             runs.append(f"without {', '.join(out)}: nothing landed")
             continue
@@ -129,21 +95,6 @@ def _send_back(team: Team, group: list[dict], passing: list[dict]) -> None:
                     f"{member['change_id']} failed at G7 off the traced path: {_named(passing)} fail with it and pass "
                     "without it; it comes back to the zone with the same change ID to fix and squash again")
         print(f"failed {member['change_id']}: {_named(passing)} pass without it; back to zone/{member['zone']}")
-
-
-def _land(team: Team, members: list[dict], cfg: Path) -> tuple[Path | None, dict | None]:
-    return host.land_batch(team, [m["change_id"] for m in members], cfg, zones={m["change_id"]: m["zone"] for m in members})
-
-
-def _tree(team: Team, rec: dict) -> str:
-    return host.out(team.repo, "rev-parse", f"{host.landing_members(rec)[-1]['position']}^{{tree}}")
-
-
-def _publish(team: Team, rec: dict, folder: Path, cfg: Path, step: str) -> None:
-    if "batch" in rec:
-        host.publish_batch(team, rec, folder, cfg, step, no_new_failure=True)
-    else:
-        host.publish_landing(team, rec["change_id"], rec, folder, cfg, step, no_new_failure=True)
 
 
 def _named(entries: list[dict]) -> str:

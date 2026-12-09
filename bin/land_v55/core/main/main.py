@@ -94,8 +94,10 @@ def main(argv):
     p = sp.add_parser("land-verdict"); p.add_argument("change", nargs="?")
     p.add_argument("verdict", choices=("pass", "fail"))
     p.add_argument("--failure", action="append", help="fail: one failure, as <file:line what>, or a "
-                   "placeless text")
+                   "text that names no place (filed to orc once)")
     sp.add_parser("g7-run")
+    p = sp.add_parser("back-out"); p.add_argument("--hold", action="append", metavar="CHANGE")
+    p.add_argument("--because", action="append", metavar="REASON", help="the reason for the --hold in the same place")
     p = sp.add_parser("wo-hold"); p.add_argument("wo", nargs="?"); p.add_argument("--because")
     p.add_argument("--release", action="store_true")
     p = sp.add_parser("revert"); p.add_argument("wo")
@@ -142,7 +144,7 @@ def main(argv):
          "send-back": cmd_send_back,
          "sent-back-drop": cmd_sent_back_drop,
          "would-merge": cmd_would_merge, "land-change": cmd_land_change, "land-verdict": cmd_land_verdict,
-         "g7-run": cmd_g7_run,
+         "g7-run": cmd_g7_run, "back-out": cmd_back_out,
          "revert": cmd_revert, "install-hook": cmd_install_hook, "accept-positions": cmd_accept_positions,
          "keep-sync": cmd_keep_sync,
          "alpha-install": cmd_alpha_install,

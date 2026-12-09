@@ -90,6 +90,11 @@ agents that run this checkout's build queue on the queue's folder, not a fixed l
   codeteam-land MANIFEST g7-run                  [land] v55: run the waiting landing's G7 steps side by side
                                              (one after another on a ccjin team) through the build
                                              queue (exit 3: a step failed)
+  codeteam-land MANIFEST back-out [--hold CHANGE --because TEXT ...]   [land] v55: take every member off the
+                                             landing in flight and put integration back on its base, holding
+                                             each --hold squash as land-hold does, after the reset; approvals stand
+                                             (exit 5, nothing moved: no landing in flight, its G7 has started, or a
+                                             --hold is unknown or no zone's squash out)
   codeteam-land MANIFEST wo-pull WO [--landing]  merge integration (or landing, with --landing) into the work
                                              order tree (exit 2: conflict)
   codeteam-land MANIFEST land WO [--with WO2 ...] [--feature F] [--fixes ID ...]   check against integration, then

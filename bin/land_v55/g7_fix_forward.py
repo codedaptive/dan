@@ -1,7 +1,8 @@
 """g7_fix_forward: file a G7 failure no squash lies on (one off every squash's path, or one that names no place and no
-item a squash removed) as a fix-forward finding, and send its one REQUEST. off_path_fix_forward calls this for one
-that fails on the base too, in a landing that publishes, and for a placeless one beside a send-back (where None), at
-the rest's publish or with the send-back when nothing is left to land again or nothing publishes."""
+item a squash removed) as a fix-forward finding, and send its one REQUEST. off_path_fix_forward calls this for each
+failure owed in OWED_FILE: one that fails on the base too, with its place (filed with the publish, or when no member
+lands again), and a placeless one (where None), filed by the next filing: a publish, a send-back, a hold or a
+refusal."""
 from __future__ import annotations
 
 host: object  # bin/codeteam-land's namespace, set by land_v55.bind before this file runs

@@ -1,4 +1,4 @@
-"""root_file_paths: the [land] root_files as paths, each glob given as its matches (missing_root_files, ensure_jj_repo)."""
+"""root_file_paths: the [land] root_files as paths, each glob given as its matches (missing_root_files, ensure_ccwuji_repo)."""
 from __future__ import annotations
 
 host: object  # bin/codeteam-land's namespace, set by land_v55.bind before this file runs

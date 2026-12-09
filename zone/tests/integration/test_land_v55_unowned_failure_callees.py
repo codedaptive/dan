@@ -26,7 +26,7 @@ ROOT = Path(__file__).resolve().parents[3]
 @pytest.fixture
 def attribution(tmp_path, monkeypatch):
     for key in list(os.environ):
-        if key.startswith(("GIT_", "JJ_", "CODETEAM_", "HERDR_")):
+        if key.startswith(("GIT_", "CODETEAM_", "HERDR_")):
             monkeypatch.delenv(key)
     monkeypatch.setenv("SSH_AUTH_SOCK", str(tmp_path / "ssh.sock"))
     monkeypatch.setenv("CODETEAM_QUEUE_DIR", str(tmp_path / "queue"))

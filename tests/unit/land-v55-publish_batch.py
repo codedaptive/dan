@@ -21,6 +21,7 @@ def setup(monkeypatch):
     monkeypatch.setattr(cl, "recorded_positions", Mock(return_value={"refs/heads/main": "BASE"}))
     monkeypatch.setattr(cl, "record_positions", Mock())
     monkeypatch.setattr(cl, "reset_batch", Mock(), raising=False)
+    monkeypatch.setattr(cl, "mark_published_moves", Mock(), raising=False)
     monkeypatch.setattr(cl, "move_live_checkout", Mock())
     # Where G8 holds the approvals lock is land-v55-g8-window.py's; /team is no folder to lock in.
     monkeypatch.setattr(cl, "approvals_lock", lambda _team: nullcontext())

@@ -8,7 +8,7 @@ import sys
 import pytest
 
 setup = importlib.import_module("land-v55-setup")
-cl = setup.load_entry("cl_clean_idle_jj_real")
+cl = setup.load_entry("cl_clean_idle_real")
 pytestmark = pytest.mark.skipif(os.environ.get("CODETEAM_TEST_GROUP", "unit") != "integration",
                                 reason="zone integration only")
 
@@ -16,7 +16,7 @@ pytestmark = pytest.mark.skipif(os.environ.get("CODETEAM_TEST_GROUP", "unit") !=
 @pytest.fixture
 def sandbox(tmp_path, monkeypatch):
     for key in list(os.environ):
-        if key.startswith(("GIT_", "JJ_", "CODETEAM_", "HERDR_")):
+        if key.startswith(("GIT_", "CODETEAM_", "HERDR_")):
             monkeypatch.delenv(key)
     home = tmp_path / "home"
     home.mkdir()

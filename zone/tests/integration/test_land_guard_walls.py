@@ -125,6 +125,8 @@ def test_g1_outside_walls_generated_crossing(tmp_path, files, orchestrator_owns,
         pytest.param("receipt-and-tests", id="receipt-and-tests"),
         pytest.param("removed-receipt", id="removed-receipt-with-replacement"),
         pytest.param("removed-without-replacement", id="removed-receipt-without-replacement"),
+        pytest.param("removed-tests-list", id="removed-tests-list-with-receipt"),
+        pytest.param("removed-tests-list-without-receipt", id="removed-tests-list-without-receipt"),
         pytest.param("removed-non-receipt", id="removed-non-receipt"),
         pytest.param("stale-receipt", id="stale-receipt"),
         pytest.param("unnamed-tests-list", id="tests-list-no-receipt-names"),
@@ -157,6 +159,7 @@ def test_g1_outside_walls_ccjin_receipts(tmp_path, case):
     handwritten = "validation/jin/a-check/notes.txt"
     wrong_name = "validation/jin/a-check/0123456789abcdef.json"
     removed = "validation/jin/a-check/fedcba9876543210.json"
+    removed_tests = "validation/jin/a-check/tests-fedcba9876543210.txt"
     (root / handwritten).write_text("not a receipt\n")
     if case == "wrong-name":
         # ccjin refuses to list a tree's checks while a .json file in a check's validation/jin/ folder is not a receipt.
@@ -165,7 +168,7 @@ def test_g1_outside_walls_ccjin_receipts(tmp_path, case):
         data = json.loads(receipt.read_text())
         data["signature"] = "0" * 64
         receipt.write_text(json.dumps(data))
-    elif case == "removed-without-replacement":
+    elif case in ("removed-without-replacement", "removed-tests-list-without-receipt"):
         receipt.unlink()
     elif case == "stale-receipt":
         with (root / "src" / "x.txt").open("a") as source:
@@ -180,6 +183,8 @@ def test_g1_outside_walls_ccjin_receipts(tmp_path, case):
         "receipt-and-tests": ([receipt_path, tests_path], []),
         "removed-receipt": ([removed, receipt_path], []),
         "removed-without-replacement": ([receipt_path], [receipt_path]),
+        "removed-tests-list": ([removed_tests, receipt_path], []),
+        "removed-tests-list-without-receipt": ([removed_tests], [removed_tests]),
         "removed-non-receipt": ([non_receipt, receipt_path], [non_receipt]),
         "stale-receipt": ([receipt_path, tests_path], []),
         "unnamed-tests-list": ([unnamed_tests, receipt_path], [unnamed_tests]),

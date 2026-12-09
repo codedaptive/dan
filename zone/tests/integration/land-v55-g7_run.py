@@ -32,16 +32,16 @@ ROWS = {
     "single-ccjin": (
         ["jin.toml"], {"base": "BASE", "changed": ["a.py", "b.py"], "g7": SAVED},
         ["a.py", "b.py"], [("compile land (bin)", "codeteam-land m g7-check land=bin"), ("ccjin land", "ccjin run land")],
-        {"base": "BASE", "changed": ["a.py", "b.py"], "g7": CCJIN, "g7_no_checks": ["docs"], "g7_failed": [], "g7_failures": []}, False),
+        {"base": "BASE", "changed": ["a.py", "b.py"], "g7": CCJIN, "g7_no_checks": ["docs"], "g7_failed": [], "g7_failures": [], "g7_started": "START"}, False),
     "batch-ccjin": (
         ["jin.toml"], {"base": "BASE", "changed": ["a.py", "shared.py", "b.py"], "batch": MEMBERS, "g7": SAVED},
         ["shared.py", "b.py"], [("compile land (bin)", "codeteam-land m g7-check land=bin"), ("ccjin land", "ccjin run land")],
         {"base": "BASE", "changed": ["a.py", "shared.py", "b.py"], "batch": MEMBERS, "g7": CCJIN,
-         "g7_no_checks": ["docs"], "g7_failed": [], "g7_failures": []}, False),
+         "g7_no_checks": ["docs"], "g7_failed": [], "g7_failures": [], "g7_started": "START"}, False),
     "single-zone-tool": (
         [], {"base": "BASE", "changed": ["a.py", "b.py"], "g7": SAVED},
         None, [("zone-tool land", "zone-tool job --key k")],
-        {"base": "BASE", "changed": ["a.py", "b.py"], "g7": SAVED, "g7_failed": [], "g7_failures": []}, True),
+        {"base": "BASE", "changed": ["a.py", "b.py"], "g7": SAVED, "g7_failed": [], "g7_failures": [], "g7_started": "START"}, True),
 }
 
 
@@ -54,7 +54,7 @@ def test_g7_run_steps(tmp_path, monkeypatch, row):
     team = cl.Team(str(tmp_path / "team.toml"), create=True)
     path = team.dir / cl.LANDING_FILE
     path.write_text(json.dumps(record))
-    asked, ran, concurrency = [], [], []
+    asked, ran, concurrency, started = [], [], [], []
 
     def g7_commands(team_, folder, base, changed):
         asked.append((team_, folder, base, changed))
@@ -62,9 +62,11 @@ def test_g7_run_steps(tmp_path, monkeypatch, row):
 
     def step_results(folder, steps, env, *, concurrent, on_result, keep_text):
         concurrency.append(concurrent)
+        started.append(json.loads(path.read_text()).get("g7_started"))
         ran.extend(steps)
         return [{"outcome": "PASS"} for _ in steps]
 
+    monkeypatch.setattr(cl, "now", lambda: "START")
     monkeypatch.setattr(cl, "g7_commands", g7_commands)
     monkeypatch.setattr(cl, "step_results", step_results)
     monkeypatch.setattr(cl, "team_env", lambda team_, group: {})
@@ -73,6 +75,7 @@ def test_g7_run_steps(tmp_path, monkeypatch, row):
     assert exit_.value.code == 0
     assert asked == ([] if paths is None else [(team, (tmp_path / "work").resolve() / "jj-integration", "BASE", paths)])
     assert ran == run
+    assert started == ["START"]
     assert json.loads(path.read_text()) == after
     assert concurrency == [concurrent]
 

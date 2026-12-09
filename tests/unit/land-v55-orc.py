@@ -203,7 +203,7 @@ def orc_unit(monkeypatch):
 def test_orc_step_wo_cut(orc_unit, monkeypatch, capsys):
     team, cfg = orc_unit.team, orc_unit.cfg
     monkeypatch.setattr(cl, "codeteam_tm", SimpleNamespace(build_dirs=Mock(return_value=[]), exclude=Mock()))
-    monkeypatch.setattr(cl, "ensure_jj_repo", Mock())
+    monkeypatch.setattr(cl, "ensure_ccwuji_repo", Mock())
     monkeypatch.setattr(cl, "ensure_zone_folder", Mock(return_value=(team.root / "zwt" / "orc", "zone/orc")))
     monkeypatch.setattr(cl, "root_links", Mock())
     monkeypatch.setattr(cl, "link_team_skills", Mock(return_value=([], [])))

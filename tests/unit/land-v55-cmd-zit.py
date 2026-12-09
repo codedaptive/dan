@@ -29,7 +29,6 @@ def test_zit_ccwuji_commits_receipts(monkeypatch, capsys):
     monkeypatch.setattr(cl.codeteam_jj, "zit_lock", Mock(return_value=MagicMock()))
     monkeypatch.setattr(cl.codeteam_jj, "widen_folder", Mock(return_value=()))
     monkeypatch.setattr(cl.codeteam_jj, "put_folder_on", Mock())
-    monkeypatch.setattr(cl.codeteam_jj, "_jj", Mock())
     monkeypatch.setattr(cl.codeteam_jj, "_git", Mock(side_effect=lambda args, *a, **kw: SimpleNamespace(
         stdout=" M app/file\n" if args[0] == "status" else "old-tip\n")))
     commit = Mock(return_value="new-tip")
@@ -49,7 +48,6 @@ def test_zit_ccwuji_commits_receipts(monkeypatch, capsys):
     assert {key: row[key] for key in ("zit", "commit", "ccjin", "left_out", "receipts")} == {
         "zit": "zone/z", "commit": "old-tip", "ccjin": 0, "left_out": ["app/file"], "receipts": "new-tip"}
     assert "zit z: PASS" in capsys.readouterr().out
-    cl.codeteam_jj._jj.assert_not_called()
 
 
 @pytest.mark.parametrize("failure", ["widen-busy", "put-busy", "widen-other"])

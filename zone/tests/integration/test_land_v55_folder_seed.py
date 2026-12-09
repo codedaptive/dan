@@ -39,7 +39,7 @@ def folders(tmp_path, monkeypatch):
         Popen=popen, DEVNULL=subprocess.DEVNULL))
     monkeypatch.setattr(cl, "codeteam_tm", SimpleNamespace(build_dirs=Mock(return_value=[]), exclude=Mock()))
     monkeypatch.setattr(cl, "git", Mock(return_value=SimpleNamespace(returncode=0)))
-    monkeypatch.setattr(cl, "ensure_jj_repo", Mock())
+    monkeypatch.setattr(cl, "ensure_ccwuji_repo", Mock())
     monkeypatch.setattr(cl, "zone_folder_paths", Mock(return_value=["app"]))
     monkeypatch.setattr(cl.codeteam_jj, "add_zone_folder",
                         Mock(side_effect=lambda repo, path, *args, **kwargs: path.mkdir()))

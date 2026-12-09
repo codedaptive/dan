@@ -23,6 +23,7 @@ def state(monkeypatch):
     # The replaced records: the zone's earlier one and an old-form one at previous; the new path is listed too.
     monkeypatch.setattr(cl, "zone_approvals", Mock(return_value=[(Path("approvals/A.json"), {}), (NEW, {}),
                                                                  (Path("approvals/oldchange.json"), {})]))
+    monkeypatch.setattr(cl, "json_or_none", Mock(return_value=None))  # no waiting landing: nothing is kept
     monkeypatch.setattr(cl, "save_record", Mock())
     monkeypatch.setattr(cl, "now", Mock(return_value="time"))
     removed = []
