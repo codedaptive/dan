@@ -36,9 +36,10 @@ def publish_landing(team: Team, change: str, rec: dict, folder: Path, cfg: Path,
     held security findings are filed on the change as fix-forwards (file_held_findings, which never raises), each zone
     that reach names for the changed list from the record's base, other than the publishing one, gets a NOTE at its
     coordinator (a failed reach is one stderr line), and the reviewers after publish are asked to read it (ask_review,
-    which never raises), and the placeless failures rec carries in "g7_placeless" are filed to orc
-    (off_path_fix_forward: a failed filing is one stderr line; refused as sent back, withdrawn or reworked, or as
-    base moved, they are filed before the exit, and on any other refusal or failure none is); then
+    which never raises), and the placeless failures rec carries in "g7_placeless", with any an earlier landing left
+    in OWED_FILE, are filed to orc (off_path_fix_forward, which moves rec's to OWED_FILE first: a failed filing is one
+    stderr line, and it and the rest stay in OWED_FILE for the next filing; refused as sent back, withdrawn or
+    reworked, or as base moved, they are filed before the exit, and on any other refusal or failure none is); then
     the zones move, naming rec's zone as the published one (move_published_zones: the publish stands when they fail: exit 1 for a JjError, value or OS error, else the error is raised; no zone folder is cleaned,
     SPEC-build-output-clean §2). Under moves_after_lock (the team carries zone_moves_after_lock) the moves are queued
     there instead and run once the landing lock is released. `step`

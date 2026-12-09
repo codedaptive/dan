@@ -110,30 +110,50 @@ def test_placeless_failure_filed_once(setup, monkeypatch, tmp_path, scenario):
     assert [(call.args[2], call.args[3]) for call in cl.g7_fix_forward.call_args_list] == [(None, placeless)]
 
 
-def test_off_path_fix_forward_resumes_after_filing_error(setup, monkeypatch, tmp_path):
-    team, rec, _ = setup
+@pytest.mark.parametrize("kind", ["batch", "single"])
+def test_publish_retains_placeless_after_filing_error(setup, monkeypatch, tmp_path, capsys, kind):
+    team, batch, _ = setup
     monkeypatch.undo()
-    team.dir = tmp_path
-    for position, member in enumerate(rec["batch"]):
-        member["position"] = position
+    team.dir, team.m, team.integration = tmp_path, {}, "integration"
+    for position, member in enumerate(batch["batch"]):
+        member.update(position=position, changed=[])
+    batch["time"] = "now"
+    rec = batch if kind == "batch" else {**batch["batch"][0], "base": "BASE", "time": "now"}
     rec["g7_placeless"] = ["p1", "p2", "p3"]
-    path = tmp_path / cl.LANDING_FILE
-    cl.save_record(path, rec)
-    filing = Mock(side_effect=[None, OSError("filing failed")])
-    monkeypatch.setattr(cl, "g7_fix_forward", filing)
+    cl.save_record(tmp_path / cl.LANDING_FILE, rec)
+    filed, failing = [], [True]
 
-    with pytest.raises(OSError, match="filing failed"):
-        cl.off_path_fix_forward(team, rec, [])
-    assert [(call.args[2], call.args[3]) for call in filing.call_args_list] == [(None, "p1"), (None, "p2")]
-    assert rec.get("g7_placeless") == ["p2", "p3"]
-    saved = json.loads(path.read_text())
-    assert saved["g7_placeless"] == ["p2", "p3"]
+    def file_failure(team, landing, where, failure):
+        if failing[0] and filed:
+            raise RuntimeError("filing failed")
+        filed.append((cl.landing_members(landing)[0]["change_id"], where, failure))
 
-    filing.reset_mock(side_effect=True)
-    cl.off_path_fix_forward(team, saved, [])
-    assert [(call.args[2], call.args[3]) for call in filing.call_args_list] == [(None, "p2"), (None, "p3")]
-    assert "g7_placeless" not in saved
-    assert "g7_placeless" not in json.loads(path.read_text())
+    monkeypatch.setattr(cl, "g7_fix_forward", file_failure)
+    monkeypatch.setattr(cl, "recorded_positions", Mock(return_value={"refs/heads/main": "BASE"}))
+    monkeypatch.setattr(cl, "approvals_lock", lambda team: nullcontext())
+    monkeypatch.setattr(cl, "unapproved_members", Mock(return_value=[]))
+    for name in ("integration_proven", "record_publish_evidence", "record_positions", "drop_taken_receipts",
+                 "move_live_checkout", "mark_approval_published", "close_published_fixes", "file_held_findings",
+                 "ask_review", "move_published_zones"):
+        monkeypatch.setattr(cl, name, Mock())
+    monkeypatch.setattr(cl, "reach", Mock(return_value=[]))
+    monkeypatch.setattr(cl, "squash_wos", Mock(return_value=None))
+    monkeypatch.setattr(cl.codeteam_jj, "publish", Mock(return_value="TIP"))
+    if kind == "batch":
+        cl.publish_batch(team, rec, tmp_path, tmp_path)
+    else:
+        cl.publish_landing(team, "A", rec, tmp_path, tmp_path)
+
+    rows = [json.loads(line) for line in (tmp_path / cl.PUBLISHED_FILE).read_text().splitlines()]
+    assert [row["change_id"] for row in rows] == (["A", "B", "C"] if kind == "batch" else ["A"])
+    errors = capsys.readouterr().err.splitlines()
+    assert errors and all("filing failed" in line for line in errors)
+    assert filed == [("A", None, "p1")]
+    failing[0] = False
+    other = {"change_id": "other", "zone": "other"}
+    cl.off_path_fix_forward(team, other, [])
+    cl.off_path_fix_forward(team, other, [])
+    assert filed == [("A", None, "p1"), ("A", None, "p2"), ("A", None, "p3")]
 
 
 def test_publish_batch_files_placeless_before_member_error(setup, monkeypatch, tmp_path):
