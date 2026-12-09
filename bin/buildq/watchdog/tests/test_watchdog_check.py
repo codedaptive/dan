@@ -119,6 +119,37 @@ class RunnerProblemsTests(unittest.TestCase):
                     notify.assert_not_called()
                     tell.assert_not_called()
 
+    def test_check_teams_uses_resolved_manifest_stem_for_runner_labels(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            teams, devlop, elsewhere = root / "teams", root / "devlop", root / "elsewhere"
+            teams.mkdir()
+            devlop.mkdir()
+            elsewhere.mkdir()
+            target = elsewhere / "jin.toml"
+            heartbeat = team_tree(root, target)
+            (teams / "jin-team.toml").symlink_to(target)
+            jobs = []
+
+            def print_job(run, job):
+                jobs.append(job)
+                return SETUP["done"](0, "state = running")
+
+            manifests = SETUP["module"]("manifests")
+            runners = SETUP["module"]("runner_problems")
+            with (patch.object(manifests, "TEAMS", teams), patch.object(manifests, "DEVLOP", devlop),
+                  patch.object(self.teams, "runs_from", return_value=None),
+                  patch.object(self.teams, "STATE", root / "state.json"),
+                  patch.object(runners, "_print", side_effect=print_job),
+                  patch.object(self.teams, "notify"), patch.object(self.teams, "tell_orchestrator"),
+                  patch("time.time", return_value=heartbeat.stat().st_mtime),
+                  contextlib.redirect_stdout(io.StringIO())):
+                self.teams.check_teams()
+            uid = os.getuid()
+            self.assertEqual(jobs, [f"gui/{uid}/{LABEL_PREFIX}.codeteam-land.jin",
+                                    f"gui/{uid}/{LABEL_PREFIX}.codeteam-recheck.jin",
+                                    f"gui/{uid}/{LABEL_PREFIX}.codeteam-validate.jin"])
+
     def test_check_reports_all_runner_problems_for_land_enabled_team(self):
         with tempfile.TemporaryDirectory() as tmp, contextlib.ExitStack() as stack:
             root = Path(tmp)

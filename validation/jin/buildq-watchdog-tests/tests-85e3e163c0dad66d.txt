@@ -19,6 +19,7 @@ bin/buildq/watchdog/tests/test_retire_old_jobs.py::test_retire_old_jobs[first-fo
 bin/buildq/watchdog/tests/test_watchdog_check.py::CheckTests::test_each_part_runs_in_order_when_one_fails
 bin/buildq/watchdog/tests/test_watchdog_check.py::RunnerProblemsTests::test_check_reports_all_runner_problems_for_land_enabled_team
 bin/buildq/watchdog/tests/test_watchdog_check.py::RunnerProblemsTests::test_check_teams_respects_up_marker_for_placed_manifest
+bin/buildq/watchdog/tests/test_watchdog_check.py::RunnerProblemsTests::test_check_teams_uses_resolved_manifest_stem_for_runner_labels
 bin/buildq/watchdog/tests/test_watchdog_check.py::RunnerProblemsTests::test_import_has_no_side_effects
 bin/buildq/watchdog/tests/test_watchdog_check.py::RunnerProblemsTests::test_runner_problems
 bin/buildq/watchdog/tests/test_watchdog_check.py::TellOrchestratorTests::test_check_teams_tells_the_orchestrator
