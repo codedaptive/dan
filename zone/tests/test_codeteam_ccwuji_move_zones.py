@@ -14,7 +14,8 @@ import codeteam_jj as layer
 # The current-stale and current-at-origin re-squashes are proven on real Wuji in
 # zone/tests/integration/test_codeteam_ccwuji_landing_real.py::test_move_zones.
 @pytest.mark.parametrize("scenario", ["missing-published", "published-locked", "other-locked", "folder-refused", "argv",
-                                      "nothing-to-squash"])
+                                      "nothing-to-squash", "squash-of-refused", "zone-held", "folder-failed",
+                                      "conflict", "conflict-folder-refused", "conflict-partner-merge", "git-failed"])
 def test_move_zones(ccwuji_case, scenario):
     repo, config, calls, answers, run = ccwuji_case
     folders = {"zone/a": repo / "a", "zone/b": repo / "b"}
@@ -30,14 +31,50 @@ def test_move_zones(ccwuji_case, scenario):
 
     moves = [] if scenario == "other-locked" else ["--move", "b"]
     args = ("after-publish", "a", *moves, "--json", "--actor", "codeteam-land")
-    refused = scenario == "folder-refused"
     resquashed = scenario == "nothing-to-squash"
-    answers[args] = (3 if refused else 0, json.dumps({
-        "verb": "after-publish", "ok": not refused, "outcome": "refused" if refused else "moved",
-        "lines": [], "moved": ["a"] if refused or not moves else ["a", "b"],
-        "current": [], "conflicted": [], "rebase": [], "folders_moved": [],
-        "folders_refused": [str(folders["zone/b"])] if refused else [], "folders_failed": [],
-    }))
+    exit_code, outcome = {
+        "folder-refused": (3, "folder-not-moved"), "squash-of-refused": (3, "refused"),
+        "zone-held": (3, "zone-held"), "folder-failed": (5, "folder-failed"),
+        "conflict-folder-refused": (3, "folder-not-moved"), "git-failed": (5, "failed"),
+        "conflict": (0, "after-published"), "conflict-partner-merge": (0, "after-published"),
+    }.get(scenario, (0, "moved"))
+    answer = {"verb": "after-publish", "ok": exit_code == 0, "outcome": outcome, "exit": exit_code,
+              "next": None, "lines": [], "owner": None}
+    if scenario == "squash-of-refused":
+        answer["lines"] = [
+            "zone a's published squash was made from c0ffee, which zone a does not hold, itself or as a recorded replay",
+            "any zone named before it was already moved; no zone folder was brought to its tip",
+        ]
+    elif scenario == "git-failed":
+        answer["lines"] = ["git failed while reading or replaying a zone",
+                           "any zone named before it was already moved; no zone folder was brought to its tip"]
+    else:
+        conflict = scenario in ("conflict", "conflict-folder-refused", "conflict-partner-merge")
+        answer.update({
+            "moved": ["a"] if not moves or scenario in ("zone-held", "folder-failed") or conflict else ["a", "b"],
+            "current": [], "conflicted": ["b"] if conflict else [], "rebase": [], "folders_moved": [],
+            "folders_refused": ([str(folders["zone/b"])] if scenario == "folder-refused" else
+                                [str(folders["zone/a"])] if scenario == "conflict-folder-refused" else []),
+            "folders_failed": [str(folders["zone/a"])] if scenario == "folder-failed" else [],
+            "on_merge": [str(folders["zone/b"])] if scenario == "conflict-partner-merge" else [],
+            "held": ["b"] if scenario == "zone-held" else [],
+        })
+        if scenario == "zone-held":
+            answer["owner"] = "the holders of the join locks listed"
+            answer["lines"] = ["zone a moved from old to new", "zone a has no zone folder",
+                               "zone b not moved: join-b is held by pid 123 on h since 1796817662 (unix seconds)"]
+        if conflict:
+            answer["lines"] = ["zone a moved from old to new", "zone a has no zone folder",
+                               "zone b left in place at tip: replaying c1 onto origin conflicts in:", "file1"]
+            if scenario == "conflict-folder-refused":
+                answer["owner"] = "the zone folders listed"
+                answer["lines"][1:2] = [f"the zone folder {folders['zone/a']} was not brought to new: local changes are in the way at:",
+                                         "dirty", "nothing in it changed"]
+            if scenario == "conflict-partner-merge":
+                answer["lines"].append(f"left {folders['zone/b']}: on a partner merge for a run; ccwuji folder refresh brings it to the tip")
+            else:
+                answer["lines"].extend(["file2", "zone b has no zone folder"])
+    answers[args] = (exit_code, json.dumps(answer))
     squash = ("squash", "b", "--message=review b", "--json", "--actor", "codeteam-land")
     if resquashed:
         # b has a squash out: its ref's commit is not in main.
@@ -62,10 +99,25 @@ def test_move_zones(ccwuji_case, scenario):
         assert [result[key].status for key in folders] == ["later", "later"]
         assert calls == []
         return
-    assert result["zone/a"].status == "moved"
-    assert result["zone/b"].status == {"other-locked": "later", "folder-refused": "failed"}.get(scenario, "moved")
-    if refused:
-        assert "ccwuji after-publish refused" in result["zone/b"].error
+    assert [result[key].status for key in folders] == {
+        "other-locked": ["moved", "later"], "folder-refused": ["moved", "failed"],
+        "squash-of-refused": ["refused", "refused"], "zone-held": ["moved", "later"],
+        "folder-failed": ["failed", "failed"], "git-failed": ["failed", "failed"],
+        "conflict": ["moved", "conflicted"], "conflict-folder-refused": ["failed", "conflicted"],
+        "conflict-partner-merge": ["moved", "conflicted"],
+    }.get(scenario, ["moved", "moved"])
+    error_text = {"folder-refused": "folder-not-moved",
+                  "squash-of-refused": "zone a's published squash was made from c0ffee"}.get(scenario)
+    if error_text:
+        assert error_text in result["zone/b"].error
+    if scenario == "zone-held":
+        assert result["zone/b"].error is None
+    if scenario in ("conflict", "conflict-folder-refused", "conflict-partner-merge"):
+        assert result["zone/b"].conflicts == {
+            "conflict": {"c1": ("file1", "file2")},
+            "conflict-folder-refused": {"c1": ("file1", "file2")},
+            "conflict-partner-merge": {"c1": ("file1",)},
+        }[scenario]
     if resquashed:
         assert (result["zone/b"].squash, result["zone/b"].squash_commit) == (None, None)
     ccwuji_calls = [(argv, cwd) for argv, cwd in calls if argv[0] == layer.CCWUJI]

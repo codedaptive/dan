@@ -1,5 +1,7 @@
 """rework: remake a zone's squash from the zone's tip with ccwuji, for codeteam_jj.rework."""
 
+import re
+
 host: object  # a live view of share/codeteam_jj.py's namespace, set before this file runs by codeteam_jj_load_with_host on codeteam_jj's behalf
 
 
@@ -9,9 +11,10 @@ def rework(repo, zone_folder, origin, zone, *, config=None, run=None, lock=None,
 
     Under zit_lock(repo, zone, lock=lock), `ccwuji squash <z> --message=<text>` in repo (z is zone without its "zone/")
     remakes the squash at refs/wuji/squash/<z> from the zone's tip (same change ID, new commit when the zone or text
-    changed); text is message, or with message None the caller's text of the current squash's message (its paragraphs
-    before ccwuji's request lines and trailers); zone_folder and origin are used only when it refuses with a conflict
-    only on receipt files, which is settled on the zone as origin holds them and the squash made again
+    changed); text is message, or with message None the caller's text of the current squash's message (without a last
+    paragraph made wholly of Wuji-<Key> trailers, and the request lines before it); zone_folder and origin are used
+    only when it refuses with a conflict only on receipt files, which is settled on the zone as origin holds them and
+    the squash made again
     (codeteam_jj_ccwuji_squash_settled); a zone with no squash out raises JjError, ccwuji's answer that the zone has
     nothing to squash raises JjError with that answer on its `answer`, and ccwuji's refusal (with a failed settle step
     named after it) raises JjError. wait is passed to every ccwuji call
@@ -50,10 +53,16 @@ def rework(repo, zone_folder, origin, zone, *, config=None, run=None, lock=None,
     return host.Squash(answer["change_id"], answer["commit"], False)
 
 
+_WUJI_TRAILER = re.compile(r"Wuji-[\w-]+: ")
+
+
 def _caller_text(squash_message):
-    # ccwuji's squash message is the caller's text, then a paragraph of "- <request>: <subject>" lines, then the trailer
-    # paragraph (`ccwuji help squash`).
-    paragraphs = squash_message.strip().split("\n\n")[:-1]
-    if paragraphs and all(line.startswith("- ") and ": " in line for line in paragraphs[-1].splitlines()):
+    # ccwuji's squash message is the caller's text, then a paragraph of "- <request>: <subject>" lines, then a paragraph
+    # of Wuji-<Key> trailers (`ccwuji help squash`). Only a last paragraph made wholly of those trailers is ccwuji's, so
+    # a caller's own last paragraph (a Doc-Level line, or the whole text when there is one paragraph) is kept.
+    paragraphs = squash_message.strip().split("\n\n")
+    if all(_WUJI_TRAILER.match(line) for line in paragraphs[-1].splitlines()):
         paragraphs.pop()
+        if paragraphs and all(line.startswith("- ") and ": " in line for line in paragraphs[-1].splitlines()):
+            paragraphs.pop()
     return "\n\n".join(paragraphs)

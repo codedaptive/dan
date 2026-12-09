@@ -11,8 +11,10 @@ def move_zones(repo, origin, folders, *, config=None, approved=None, run=None, t
     `ccwuji after-publish <published> --move <z>...` moves it and every zone of folders whose ZIT lock is free, all
     locks held across the call; while published's lock is held every zone is "later" and ccwuji does not run. A zone
     ccwuji left in place is "conflicted" with the commit whose replay conflicts and its files; a zone whose folder
-    ccwuji refused or failed is "failed"; a zone answered moved with a squash out (the commit at refs/wuji/squash/<z>,
-    when origin does not hold it) is re-squashed with rework, its squash "pending" without an approval, else
+    ccwuji refused or failed is "failed"; a zone ccwuji's after-publish refused (exit 3, not busy, held-lock or a zone
+    held by another op's join lock) and did not move is "refused", with ccwuji's text in its error; a zone ccwuji left
+    out because another op holds its join lock is "later"; a zone answered moved with a squash out (the commit at
+    refs/wuji/squash/<z>, when origin does not hold it) is re-squashed with rework, its squash "pending" without an approval, else
     "unchanged" or "changed" by `ccwuji rereview`, or "conflicted" with the old squash commit and the files ccwuji
     names, and None when ccwuji has nothing to squash; a zone answered current is re-squashed the same way only when
     its squash's parent is not origin's commit, so a squash made on origin's commit (its parent is origin's commit)

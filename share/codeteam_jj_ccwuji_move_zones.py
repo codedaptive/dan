@@ -6,10 +6,12 @@ after-publish leaves it on the old origin, so a zone answered moved with a squas
 current is re-squashed only when its squash's parent is not origin's commit, so a squash made on origin's commit keeps
 its approval; a conflicted zone never is. Every ccwuji call here is made with wait False, so codeteam never waits on a
 lock under the ZIT locks (ccwuji itself waits about 10 s on its op-log lock before refusing): a busy or held-lock
-refused after-publish leaves every zone "later", and such a rereview leaves its zone "later", for the next pass to
-answer; after-publish failing on a request folder that vanished mid-walk is called again once, at once. A zone answered
-current whose squash out has an approval for another commit gets only `ccwuji rereview` of the approved commit against
-the squash."""
+refused after-publish leaves every zone "later", a zone it left out because another op holds its join lock (`held`)
+is "later" too, and such a rereview leaves its zone "later", for the next pass to answer. Any other after-publish
+refusal (exit 3) leaves each zone it did not move "refused", its error carrying ccwuji's text; a zone left unmoved
+by any other failure is "failed". after-publish failing on a request folder that vanished mid-walk is called again
+once, at once. A zone answered current whose squash out has an approval for another
+commit gets only `ccwuji rereview` of the approved commit against the squash."""
 
 import contextlib
 import re
@@ -18,7 +20,7 @@ host: object  # a live view of share/codeteam_jj.py's namespace, set before this
 
 # ccwuji's line for a zone it left in place; one line per conflicted file follows, up to the next line starting _ENDS.
 _CONFLICTED = re.compile(r"^zone (?P<zone>\S+) left in place at \S+: replaying (?P<commit>\S+) onto origin conflicts in:$")
-_ENDS = ("zone ", "the zone folder ", "brought the zone folder ", "request ")
+_ENDS = ("zone ", "the zone folder ", "brought the zone folder ", "request ", "left ")
 
 
 def _ccwuji_move_zones(repo, origin, folders, published, approved, *, config, run, try_lock) -> dict:
@@ -140,8 +142,14 @@ def _zone_move(repo, origin, key, folder, answer, error, conflicts, out, approve
         # resolve` nor a receipt commit on the zone's tip settles it (until Wuji 0.9.3); its squash settles them
         # (SPEC v5.5 §11, "A conflict only on receipt files").
         return host.ZoneMove("conflicted", conflicts.get(bare, {}), None, None, None)
+    if bare in answer.get("held", ()):
+        # ccwuji left the zone out because another op holds its join lock: it moves at the next pass.
+        return host.ZoneMove("later", {}, None, None, None)
     if bare not in (*answer.get("moved", ()), *answer.get("current", ())):
-        return host.ZoneMove("failed", {}, None, None, "; ".join(
+        # ccwuji's Refused (exit 3) is a refused squash-of or an unrelated history (a held zone is answered above): not
+        # a failure.
+        status = "refused" if error and answer.get("exit") == 3 else "failed"
+        return host.ZoneMove(status, {}, None, None, "; ".join(
             filter(None, (f"ccwuji after-publish did not move zone {bare}", error and str(error)))))
     if out is None:
         return host.ZoneMove("moved", {}, None, None, None)
