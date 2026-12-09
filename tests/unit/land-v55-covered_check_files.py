@@ -1,4 +1,5 @@
 import importlib
+import sys
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock
@@ -30,3 +31,7 @@ def test_covered_check_files(monkeypatch, zones, tips, files, expected):
     monkeypatch.setattr(cl.codeteam_jj, "file_list", lambda repo, tip, config: files[tip])
     assert cl.covered_check_files(team, "app", folder, zones) == expected
     covers.assert_called_once_with(team, "app", folder, ["unit", "zone"])
+
+
+if __name__ == "__main__":
+    sys.exit(pytest.main([__file__, "-q"]))

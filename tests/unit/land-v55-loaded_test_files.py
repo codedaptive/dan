@@ -2,6 +2,7 @@
 import ast
 import hashlib
 import importlib
+import sys
 from types import SimpleNamespace
 from unittest.mock import patch
 
@@ -84,3 +85,7 @@ def test_loaded_test_files(repo, second_commit, second_files, expected, second_r
     if second_reads is not None:
         assert len(reads) - before == second_reads
         assert second_parses == second_reads
+
+
+if __name__ == "__main__":
+    sys.exit(pytest.main([__file__, "-q"]))

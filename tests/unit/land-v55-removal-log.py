@@ -1,5 +1,6 @@
 import importlib
 import json
+import sys
 from types import SimpleNamespace
 from unittest.mock import Mock
 
@@ -71,3 +72,7 @@ def test_removed_queue_entry_is_logged(tmp_path, monkeypatch, removal, expected)
 
     assert not entry.exists()
     assert json.loads((tmp_path / "landed.log").read_text().splitlines()[-1]) == expected
+
+
+if __name__ == "__main__":
+    sys.exit(pytest.main([__file__, "-q"]))

@@ -1,4 +1,5 @@
 import importlib
+import sys
 from types import SimpleNamespace
 from unittest.mock import Mock
 
@@ -39,3 +40,7 @@ def test_zone_folder_paths(tmp_path, monkeypatch, history, at, own, tracked, dis
     assert cl.zone_folder_paths(team, "app", own, at=at) == expected
     if history == "ccwuji":
         loaded.assert_not_called()
+
+
+if __name__ == "__main__":
+    sys.exit(pytest.main([__file__, "-q"]))

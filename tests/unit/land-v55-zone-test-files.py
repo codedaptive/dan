@@ -1,4 +1,5 @@
 import importlib
+import sys
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -30,3 +31,7 @@ def test_zone_test_files(manifest, zones, zone, globs, files, expected):
     team = SimpleNamespace(m=manifest, zones=zones, repo=Path("/repo"),
                            c=lambda key, default: globs if key == "test_globs" else default)
     assert cl.zone_test_files(team, zone, files) == expected
+
+
+if __name__ == "__main__":
+    sys.exit(pytest.main([__file__, "-q"]))
