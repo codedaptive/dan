@@ -20,7 +20,7 @@ def cmd_land_change(team, a):
 
     With no change, or --all, the batch form (SPEC v5.5 §8): every approved squash out (batch_queue) lands in approval
     order; one whose zone a landing set holds refuses the batch (exit 2). None: one line, exit 0. One: as if it were named. Two
-    or more: land_batch lands each in turn (a conflicted or refused member does not stop the rest; a refused one, or
+    or more: land_batch lands each in turn (a conflicted or refused member does not stop the rest; a refused one
     waits for the next batch) and the landed ones wait for one verdict (wait_for_verdict);
     exit 0 when any landed, else 2 when any conflicted, else 3. A change and --all together: exit 2.
 
