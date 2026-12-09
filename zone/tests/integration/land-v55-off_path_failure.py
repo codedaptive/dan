@@ -226,5 +226,22 @@ def test_off_path_failure_case_3_holds_every_member_and_tells_orc(team):
         getattr(cl, name).assert_not_called()
 
 
+@pytest.mark.parametrize("passing", [
+    pytest.param([PYTEST], id="case-2-placeless-one-route"),
+    pytest.param([], id="case-1-placeless-filed"),
+])
+def test_fail_landing_placeless_one_route(team, passing):
+    rec = member("A", "app", "P1", base="BASE", g7_failures=[PYTEST])
+    failure = "error: something broke"
+    cl.base_run.return_value = (passing, False)
+    cl.fail_landing(team, rec, FOLDER, [failure], CFG)
+    cl.base_run.assert_called_once_with(team, rec, FOLDER, CFG)
+    assert cl.drop_approval.call_args_list == ([call(team, "app", "cA")] if passing else [])
+    assert [c.args[:2] for c in team.notify.call_args_list] == ([('Coord-app', 'REQUEST')] if passing else [])
+    assert cl.g7_fix_forward.call_args_list == ([] if passing else [call(team, rec, None, failure)])
+    assert cl.publish_landing.call_args_list == (
+        [] if passing else [call(team, "A", rec, FOLDER, CFG, "land-verdict", no_new_failure=True)])
+
+
 if __name__ == "__main__":
     sys.exit(pytest.main([__file__, "-q"]))

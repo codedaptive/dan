@@ -3,17 +3,16 @@ from __future__ import annotations
 host: object  # bin/codeteam-land's namespace, set by land_v55.bind before this file runs
 
 
-def placed_failures(team: Team, rec: dict, failures: list[str]) -> list[str]:
-    """The failures failing_members routes, in order: those that start `<path>:<line>`, and a placeless one whose
-    missing item (missing_name) a member's diff removed (removed_name_members, SPEC v5.5 §8 step 3). Each other
-    placeless one is filed to orc (g7_fix_forward)."""
-    placed = []
+def placed_failures(team: Team, rec: dict, failures: list[str]) -> tuple[list[str], list[str]]:
+    """G7's failures split, each part in the order given (SPEC v5.5 §8 step 3): (placed, placeless). Placed are those
+    that start `<path>:<line>` and those whose missing item (missing_name) a member's diff removed
+    (removed_name_members); failing_members routes them. Placeless are the rest, which name no place and lie on no
+    squash; off_path_failure takes them with the failures no member matched. Nothing is filed here."""
+    placed, placeless = [], []
     for failure in failures:
-        if host.re.match(r"[^\s:]+:\d+", failure) or _removed_by_member(team, rec, failure):
-            placed.append(failure)
-        else:
-            host.g7_fix_forward(team, rec, None, failure)
-    return placed
+        placed_one = host.re.match(r"[^\s:]+:\d+", failure) or _removed_by_member(team, rec, failure)
+        (placed if placed_one else placeless).append(failure)
+    return placed, placeless
 
 
 def _removed_by_member(team: Team, rec: dict, failure: str) -> bool:

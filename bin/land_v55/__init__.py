@@ -34,7 +34,7 @@ FILES = (
     # G6 and G8 records, the approval's READY, the finding's receipt
     "ccjin_proven", "integration_proven", "add_evidence", "record_publish_evidence", "wuji_published", "ready_to_builder", "finding_receipt",
     # ccjin levels, G7 receipts, the held receipts and the set's G4 record
-    "ccjin_run_args", "own_checks_scope", "nested_zone_folders", "zone_test_files", "zone_integration_tests", "tree_files", "own_check_ids", "ccjin_has_checks", "ccjin_g7_steps", "g7_test_failures", "failing_entries", "rerun_g7_steps", "base_run", "off_path_failure", "commit_receipts", "commit_g7_receipts", "held_receipts_file", "held_receipts", "hold_receipts", "drop_taken_receipts",
+    "ccjin_run_args", "own_checks_scope", "nested_zone_folders", "zone_test_files", "zone_integration_tests", "tree_files", "own_check_ids", "ccjin_has_checks", "ccjin_g7_steps", "g7_test_failures", "failing_entries", "rerun_g7_steps", "base_run", "off_path_failure", "off_path_fix_forward", "commit_receipts", "commit_g7_receipts", "held_receipts_file", "held_receipts", "hold_receipts", "drop_taken_receipts",
     # landing sets (§17)
     "zone_set", "end_set", "release_set_folders", "cmd_set",
     "cmd_squash", "with_doc_levels", "member_descriptions", "squash_paths", "cmd_squash_withdraw", "jj_withdraw", "waiting_landing", "save_withdrawal", "drop_squash_review",

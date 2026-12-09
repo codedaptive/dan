@@ -160,10 +160,11 @@ removes a line holding the name (removed_name_members), whichever zone owns the 
 (placed_failures keeps it); any other goes to the member whose zone is the failing path's specific_owner (SPEC v5.5 §8
 step 3); when the path has no specific owner, or its owner has no squash in the batch, it goes to the members whose changed lines lie on the
 failing test's path (unowned_failure, the one place of Bob's V55-BATCH-1 rule, over function_ranges,
-failing_test_callees and squash_hunks); when none does, nothing goes back for it and g7_fix_forward files it as a G7
+failing_test_callees and squash_hunks); when none does, the base run decides (off_path_failure), and when it fails on
+the base too and the landing publishes, nothing goes back for it and g7_fix_forward (off_path_fix_forward) files it as a G7
 finding for the failing test's fix_forward_owner, with one FIX-FORWARD REQUEST (finding-drop withdraws it), and files
-nothing more while that finding is open (a failure naming no place and no removed item, split off by placed_failures, is filed the same
-way to orc); a batch pass first reads each member's review again, under approvals_lock until base has moved (unapproved_members: withdrawn, or sent back at its commit and not approved at it since), and a member found so leaves, the rest landing again from G6 and waiting for a full G7 (exit 3 when none is left), else moves base once and publishes each member (publish_batch); a single pass (publish_landing) refuses, exit 3, a change so found, with base unmoved and integration back on base. That one move of base also
+nothing more while that finding is open (a failure naming no place and no removed item, split off by placed_failures, goes to off_path_failure
+with them and is filed the same way, to orc); a batch pass first reads each member's review again, under approvals_lock until base has moved (unapproved_members: withdrawn, or sent back at its commit and not approved at it since), and a member found so leaves, the rest landing again from G6 and waiting for a full G7 (exit 3 when none is left), else moves base once and publishes each member (publish_batch); a single pass (publish_landing) refuses, exit 3, a change so found, with base unmoved and integration back on base. That one move of base also
 moves the team's live checkout (its manifest repo) onto base (git checkout --detach) when its working copy is clean; an unstaged
 LFS file, smudged or holding the committed pointer itself, whose pointer the base keeps does not count and keeps
 its content; restarts the codeteam2 loops running from it when it holds v2/bin/codeteam2 and the publish's diff

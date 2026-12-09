@@ -38,7 +38,7 @@ def test_unowned_failure_on_single_landing(setup, monkeypatch, placed):
     team, _, _ = setup
     rec = {"base": "BASE", "change_id": "A", "commit": "cA", "zone": "app"}
     unowned = ["lib/b.py:9 bad"] if placed else []
-    monkeypatch.setattr(cl, "placed_failures", Mock(return_value=unowned))
+    monkeypatch.setattr(cl, "placed_failures", Mock(return_value=(unowned, [])))
     cl.failing_members.return_value = ({}, unowned)
     cl.fail_landing(team, rec, Path("/integration"), ["lib/b.py:9 bad"], Path("/cfg"))
     cl.off_path_failure.assert_called_once_with(team, rec, Path("/integration"), Path("/cfg"), "land-verdict", unowned)
@@ -50,7 +50,7 @@ def test_unowned_failure_on_single_landing(setup, monkeypatch, placed):
 def test_unowned_failure_on_batch_under_ccwuji_goes_to_the_base_run(setup, monkeypatch, placed):
     team, rec, _ = setup
     unowned = ["lib/b.py:9 bad"] if placed else []
-    monkeypatch.setattr(cl, "placed_failures", Mock(return_value=unowned))
+    monkeypatch.setattr(cl, "placed_failures", Mock(return_value=(unowned, [])))
     cl.failing_members.return_value = ({}, unowned)
     cl.fail_batch(team, rec, Path("/integration"), ["lib/b.py:9 bad"], Path("/cfg"))
     cl.off_path_failure.assert_called_once_with(team, rec, Path("/integration"), Path("/cfg"), "land-verdict", unowned)

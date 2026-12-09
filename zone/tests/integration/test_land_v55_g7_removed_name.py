@@ -65,9 +65,9 @@ def test_failing_members_removed_name(tmp_path, monkeypatch, failure, removed_a,
         {"change_id": "B", "zone": "other_engine", "commit": commit_b, "changed": ["other_engine/b.rs"]},
         {"change_id": "C", "zone": "cli", "commit": commit_c, "changed": ["crates/cli/src/check/settle_rule.rs"]},
     ]}
-    failures = cl.placed_failures(team, rec, [failure])
-    assert failures == [failure]
-    assert cl.failing_members(team, repo, rec, failures) == (
+    placed, placeless = cl.placed_failures(team, rec, [failure])
+    assert (placed, placeless) == ([failure], [])
+    assert cl.failing_members(team, repo, rec, placed) == (
         {change_id: [failure] for change_id in expected}, [failure] if unmatched else [])
     assert list(cl.all_findings(team)) == []
     team.notify.assert_not_called()
