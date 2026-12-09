@@ -46,8 +46,9 @@ def cmd_test_one(args):
     itself when it is named tests, else in <folder>/tests/, each as `bash <file>`.
     tests/unit, tests/integration and tests/validation (REPO_TEST_FOLDERS), as a folder or inside
     one, and the same kind folders in the folder's own tests folder (zone/tests/integration for
-    DIR=zone; D501), also run each script directly in them as the landing tool does: a .py that is not a pytest
-    file by name as `python3 <file>`, a .sh under bash; each folder's only when the group
+    DIR=zone; D501), also run each script directly in them, the files the landing tool runs: a .py that is not a pytest
+    file by name under pytest when it has test_ functions and no __main__ or top-level sys.exit/raise SystemExit,
+    else as `python3 <file>`; a .sh under bash; each folder's only when the group
     (test_group) is its own, with one "skipped" line per folder left out.
     A .py file given as DIR runs under pytest, a .sh file under bash (with kinds by name, below, only in its kind's
     run; zone.mk's own `make zone-test-one` gives a .py or .sh test file of another named kind its kind as the group,

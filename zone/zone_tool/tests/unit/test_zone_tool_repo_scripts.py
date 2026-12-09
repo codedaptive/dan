@@ -5,6 +5,11 @@ import pytest
 
 TU, TI, TV = "tests/unit/land-a.py", "tests/integration/land-flow.py", "tests/validation/land-docs.py"
 ZU, ZI, ZV = "zone/tests/unit/land-unit.py", "zone/tests/integration/land-alpha.py", "zone/tests/validation/land-docs.py"
+BODIES = {
+    "zone/tests/integration/land-pytest-only.py": "import os\n\ndef test_x():\n    assert os.path\n",
+    "zone/tests/integration/land-main.py": "def test_x():\n    assert True\n\nif __name__ == '__main__':\n    pass\n",
+    "zone/tests/integration/land-exit.py": "import sys\n\ndef test_x():\n    assert True\n\nsys.exit(0)\n",
+}
 
 
 @pytest.mark.parametrize("rel,owned,group,runs,skipped", [
@@ -33,9 +38,17 @@ ZU, ZI, ZV = "zone/tests/unit/land-unit.py", "zone/tests/integration/land-alpha.
      [(ZU, "unit"), (ZV, "validation")]),
     ("zone/tests/integration", False, "integration", [("py", "zone/tests/integration"), ("script", ZI)], []),
     (ZI, True, "integration", [("script", ZI)], []),
+    ("zone/tests/integration/land-pytest-only.py", True, "integration",
+     [("py", "zone/tests/integration/land-pytest-only.py")], []),
+    ("zone/tests/integration/land-main.py", True, "integration",
+     [("script", "zone/tests/integration/land-main.py")], []),
+    ("zone/tests/integration/land-exit.py", True, "integration",
+     [("script", "zone/tests/integration/land-exit.py")], []),
     # integration/ outside a tests folder is no kind folder; only the path's own tests folder counts, not a deeper one.
     ("zone/integration/land-not-kind.py", False, "unit", [("py", "zone/integration/land-not-kind.py")], []),
     ("zone/sub", True, "integration", [("script", "zone/sub/tests/integration/land-deep.py")], []),
 ])
 def test_plan(zt, plan_tree, rel, owned, group, runs, skipped):
+    if rel in BODIES:
+        (plan_tree / rel).write_text(BODIES[rel])
     assert zt._test_one_plan(plan_tree / rel, rel, owned, group) == (runs, skipped)

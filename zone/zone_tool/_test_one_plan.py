@@ -5,6 +5,7 @@ from pathlib import Path
 from codeteam_folder_kind import folder_kind
 from codeteam_shell_gate import shell_skip_kind
 from zone_tool._is_py_test import _is_py_test
+from zone_tool._runs_under_pytest import _runs_under_pytest
 
 
 # test-one: the repo-level `make test-one DIR=...` for a repo zone.mk reaches only through
@@ -20,9 +21,11 @@ TEST_ONE_SKIP_DIRS = {"__pycache__", "node_modules", "cargo-target", ".build"}
 # manifest's [land] unit_tests, integration_tests and validation_tests, which no team overrides. The landing tool
 # (bin/codeteam-land repo_test_steps) runs every .py and .sh file directly inside one (with changed files, those that
 # reach one), except conftest.py and
-# __init__.py (REPO_TEST_NOT_SCRIPTS), a .py that is not a pytest file by name as a plain script: tests/unit in
+# __init__.py (REPO_TEST_NOT_SCRIPTS): tests/unit in
 # Stage 2's unit step, tests/integration in its integration step and tests/validation in Stage 6's validate-suite.
-# test-one runs them the same way, so a lane's receipt covers what the landing tool will run (Orc-Codeteam-jj #4048,
+# test-one runs the same files, so a lane's receipt covers what the landing tool will run: a .py that is not a pytest
+# file by name runs under pytest when it has test functions and is not a program of its own (_runs_under_pytest, the
+# rule of the zone's jin loops), else as a plain script (Orc-Codeteam-jj #4048,
 # D378: codeteam's land-*.py scripts were skipped as "not a test by name", and the lane's record said PASS with none
 # of them run; #4069, D386: a validation script ran under pytest, whose INTERNALERROR on its sys.exit(0) recorded
 # FAIL; #4074: the exception for conftest.py and __init__.py).
@@ -42,13 +45,15 @@ def _kind_folder_group(norm_dir):
     return kind if kind in KIND_FOLDERS and os.path.basename(parent) == "tests" else None
 
 
-def _repo_script_kind(name):
-    """How a file directly inside a repo test folder runs, as Stage 2 runs it: "sh" (bash), "script" (python3 FILE),
-    or None (a pytest file, which pytest runs, or conftest.py, __init__.py and other files, which do not run)."""
+def _repo_script_kind(path):
+    """How a file directly inside a repo test folder runs: "sh" (bash), "py" (pytest, for a script with test functions
+    that is not a program of its own: _runs_under_pytest), "script" (python3 FILE), or None (a pytest file by name,
+    which pytest runs, or conftest.py, __init__.py and other files, which do not run)."""
+    name = path.name
     if name.endswith(".sh"):
         return "sh"
     if name.endswith(".py") and not _is_py_test(name) and name not in REPO_TEST_NOT_SCRIPTS:
-        return "script"
+        return "py" if _runs_under_pytest(path) else "script"
     return None
 
 
@@ -114,12 +119,12 @@ def _test_one_plan(path, rel, owned, group="unit", kinds=False):
             if not inside.is_dir():
                 continue
             for f in sorted(inside.iterdir()):
-                kind = _repo_script_kind(f.name) if f.is_file() else None
+                kind = _repo_script_kind(f) if f.is_file() else None
                 if kind:
                     script(str(Path(rel) / f.relative_to(path)), kind, folder_group, gate=True)
     elif path.is_file():
         folder_group = _kind_folder_group(os.path.dirname(norm))
-        kind = _repo_script_kind(path.name) if folder_group else None
+        kind = _repo_script_kind(path) if folder_group else None
         if kind:
             script(rel, kind, folder_group, gate=owned)
         elif path.suffix == ".py" and (not owned or _is_py_test(path.name)):
