@@ -1,6 +1,6 @@
 """ccwuji_snapshot: start Wuji's snapshot of the lane's request or attempt folder the session works in, detached.
 
-The Stop hook calls it on a ccwuji team so a turn's unsaved edits are kept in Wuji's snapshot refs. Claude Code gives
+The Stop hook calls it so a turn's unsaved edits are kept in Wuji's snapshot refs. Claude Code gives
 the Stop hook 15 s and the turn waits on it, while a snapshot of a big tree can take longer: so the run is started in
 its own session with no pipes and never waited for; ccwuji-snapshot-run.py beside the hooks runs it and logs a
 failure. A zone folder is skipped: Wuji refuses a snapshot there. Only a session's Stop runs it: no SubagentStop hook

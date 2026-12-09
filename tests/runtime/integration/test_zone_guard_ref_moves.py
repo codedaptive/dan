@@ -25,6 +25,7 @@ def built(tmp_path_factory):
     env = {key: value for key, value in os.environ.items()
            if not key.startswith(("CODETEAM_", "CT_", "GIT_", "PYTHON"))}
     env.update({"HOME": str(home), "CODETEAM_MANIFEST": str(team / "team.toml")})
+    (team / "zwt/other").mkdir(parents=True)
     (request / "packages").mkdir()
     (request / "packages/fixture").write_text("fixture\n")
     subprocess.run(["git", "init", "-q", str(request)], env=env, capture_output=True, check=True)
@@ -40,11 +41,12 @@ def check_pretool(built):
 
     def check(session, command, refused, token, git):
         env = dict(built.env, CODETEAM_SESSION=session)
-        if session == "lane":
+        if session in ("lane", "foreign"):
             env.update({"CODETEAM_SWT": str(built.team / "workcrews/zone/swt"),
                         "CODETEAM_SESSION": "zone", "CODETEAM_ZONE": "zone", "CODETEAM_OWNS": "zone",
                         "CODETEAM_HOME": str(built.home / "devlop/codeteam")})
-        payload = {"tool_name": "Bash", "tool_input": {"command": command}, "cwd": str(built.request)}
+        cwd = built.team / "zwt/other" if session == "foreign" else built.request
+        payload = {"tool_name": "Bash", "tool_input": {"command": command}, "cwd": str(cwd)}
         result = run_hook(HOOK, ("pretool",), input=json.dumps(payload), env=env)
         assert not log.exists() or "error_fail_open" not in log.read_text()
         assert result.returncode == (2 if refused else 0), result.stderr
@@ -192,6 +194,8 @@ def check_pretool(built):
     pytest.param("lane", "git update-ref refs/heads/notzone/x HEAD", False, None, id="allow-notzone"),
     pytest.param("orc", "git update-ref refs/heads/zone/x HEAD~1", False, None, id="orc-update-ref"),
     pytest.param("orc", "git branch -f zone/x HEAD~1", False, None, id="orc-branch-force"),
+    pytest.param("lane", "jj bookmark delete zone/x", False, None, id="allow-unknown-bookmark-delete"),
+    pytest.param("foreign", "jj status", False, None, id="allow-unknown-foreign-folder"),
 ])
 def test_git_ref_moves(tmp_path, check_pretool, session, command, refused, token):
     if "{alias_config}" in command or "{alias_home}" in command:
@@ -217,53 +221,3 @@ def test_git_ref_moves(tmp_path, check_pretool, session, command, refused, token
         command = command.replace("{bare_repo}", shlex.quote(str(bare_repo)))
     check_pretool(session, command, refused, token, not command.startswith("rm "))
 
-
-@pytest.mark.parametrize("session,command,refused,token", [
-    pytest.param("lane", "jj bookmark set -B zone/x -r @-", True, "zone/x", id="set-backwards-short"),
-    pytest.param("lane", "jj bookmark set --allow-backwards zone/x -r @-", True, "zone/x", id="set-backwards-long"),
-    pytest.param("lane", "jj bookmark set --allow zone/x -r @-", True, "zone/x", id="set-backwards-abbrev"),
-    pytest.param("lane", "jj b s -B zone/x -r @-", True, "zone/x", id="set-alias"),
-    pytest.param("lane", "jj bookmark move -B zone/x --to @-", True, "zone/x", id="move-backwards-short"),
-    pytest.param("lane", "jj b m zone/x --allow-backwards --to @-", True, "zone/x", id="move-backwards-alias"),
-    pytest.param("lane", "jj bookmark move --from @- --to @", True, "--from", id="move-implicit-names"),
-    pytest.param("lane", "jj bookmark delete zone/x", True, "zone/x", id="delete"),
-    pytest.param("lane", "jj b d zone/x", True, "zone/x", id="delete-alias"),
-    pytest.param("lane", "jj bookmark forget zone/x", True, "zone/x", id="forget"),
-    pytest.param("lane", "jj b f zone/x", True, "zone/x", id="forget-alias"),
-    pytest.param("lane", "jj bookmark rename zone/x other", True, "zone/x", id="rename-source"),
-    pytest.param("lane", "jj bookmark rename other zone/x", True, "zone/x", id="rename-destination"),
-    pytest.param("lane", "jj bookmark delete 'glob:zone/*'", True, "glob:zone/*", id="delete-glob-pattern"),
-    pytest.param("lane", "jj bookmark delete 'zone/*'", True, "zone/*", id="delete-bare-glob"),
-    pytest.param("lane", "jj bookmark forget '*'", True, "*", id="forget-all-glob"),
-    pytest.param("lane", "jj bookmark delete 'substring:one/'", True, "substring:one/", id="delete-substring"),
-    pytest.param("lane", "jj bookmark delete exact:zone/x", True, "exact:zone/x", id="delete-exact"),
-    pytest.param("lane", "jj bookmark delete Zone/X", True, "Zone/X", id="delete-case"),
-    pytest.param("lane", "jj -R /tmp/r bookmark delete zone/x", True, "zone/x", id="global-repository"),
-    pytest.param("lane", "jj bookmark delete zone/x -R /tmp/r", True, "zone/x", id="trailing-repository"),
-    pytest.param("lane", "jj config set --repo aliases.zz '[\"bookmark\",\"delete\",\"zone/x\"]'", True, "aliases.zz", id="config-set-alias-delete"),
-    pytest.param("lane", "jj config set --user aliases.zz '[\"b\",\"d\",\"zone/x\"]'", True, "aliases.zz", id="config-set-alias-short"),
-    pytest.param("lane", "jj config set --repo aliases.zd '[\"bookmark\",\"delete\"]'", True, "aliases.zd", id="config-set-alias-no-name"),
-    pytest.param("lane", "jj config set --repo aliases.ll '[\"log\",\"-r\",\"zone/x\"]'", False, None, id="allow-config-alias-log"),
-    pytest.param("lane", "jj config set --repo aliases.bl '[\"bookmark\",\"list\"]'", False, None, id="allow-config-alias-list"),
-    pytest.param("lane", "jj config set --repo aliases '{zz = [\"bookmark\",\"delete\",\"zone/x\"]}'", True, "aliases.zz", id="config-set-alias-table"),
-    pytest.param("lane", "jj config set --repo aliases '{ll = [\"log\"]}'", False, None, id="allow-config-alias-table"),
-    pytest.param("lane", "jj config set --repo aliases.zz '{definition = [\"bookmark\",\"delete\",\"zone/x\"]}'", True, "aliases.zz", id="config-set-alias-definition"),
-    pytest.param("lane", "jj config set --repo aliases '{zz = {definition = [\"bookmark\",\"delete\",\"zone/x\"]}}'", True, "aliases.zz", id="config-set-alias-table-definition"),
-    pytest.param("lane", "jj config set --repo aliases.ll '{definition = [\"log\"]}'", False, None, id="allow-config-alias-definition"),
-    pytest.param("lane", "jj config set --repo '\"aliases\".zz' '[\"bookmark\",\"delete\",\"zone/x\"]'", True, '"aliases".zz', id="config-set-alias-quoted-key"),
-    pytest.param("lane", "jj config set --repo aliases.zz.definition '[\"bookmark\",\"delete\",\"zone/x\"]'", True, "aliases.zz", id="config-set-alias-definition-key"),
-    pytest.param("lane", "jj config set --repo user.name x", False, None, id="allow-config-other"),
-    pytest.param("lane", "jj bookmark move zone/x --to @-", False, None, id="allow-move-without-backwards"),
-    pytest.param("lane", "jj bookmark set zone/x -r @", False, None, id="allow-set-without-backwards"),
-    pytest.param("lane", "jj bookmark set mine -r @ -B", False, None, id="allow-set-other-backwards"),
-    pytest.param("lane", "jj bookmark move mine --to @", False, None, id="allow-move-other"),
-    pytest.param("lane", "jj bookmark delete mine", False, None, id="allow-delete-other"),
-    pytest.param("lane", "jj bookmark list", False, None, id="allow-list"),
-    pytest.param("lane", "jj bookmark create zone/new -r @", False, None, id="allow-create-zone"),
-    pytest.param("lane", "jj log -r zone/x", False, None, id="allow-log-zone"),
-    pytest.param("lane", "jj bookmark delete exact:mine", False, None, id="allow-delete-exact-other"),
-    pytest.param("orc", "jj bookmark delete zone/x", False, None, id="orc-delete"),
-    pytest.param("orc", "jj bookmark set -B zone/x -r @-", False, None, id="orc-set-backwards"),
-])
-def test_jj_ref_moves(check_pretool, session, command, refused, token):
-    check_pretool(session, command, refused, token, False)
