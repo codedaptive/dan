@@ -21,8 +21,7 @@ def unit(monkeypatch):
     fake = SimpleNamespace(zit_lock=Mock(return_value=nullcontext()),
                            squash_out=Mock(return_value="existing-change"),
                            rework=Mock(return_value=made), squash=Mock(return_value=made),
-                           _log=Mock(return_value=""), _FOLDER_NAMES=object(), history=Mock(return_value="jj"),
-                           file_list=Mock(return_value=[]))
+                           _git=Mock(return_value=SimpleNamespace(stdout="")))
     config = object()
     monkeypatch.setattr(cl, "codeteam_jj", fake)
     monkeypatch.setattr(cl, "require_v55", Mock())
@@ -45,7 +44,7 @@ def unit(monkeypatch):
 )
 def test_rework_passes_nonempty_message(unit, capsys, message, members, description, expected):
     unit.args.message = message
-    unit.fake._log.side_effect = lambda folder, revset, *args: members if ".." in revset else description
+    unit.fake._git.return_value = SimpleNamespace(stdout=members)
     cl.cmd_squash(unit.team, unit.args)
     unit.fake.squash.assert_not_called()
     assert capsys.readouterr().out == "rework change commit\n"
@@ -66,14 +65,13 @@ def test_rework_omits_absent_message(unit, message):
 
 
 @pytest.mark.parametrize(
-    "history, members, expected",
+    "members, expected",
     [
-        pytest.param("jj", "", "m", id="jj-no-level"),
+        pytest.param("", "m", id="no-level"),
     ],
 )
-def test_first_squash_receives_message_positionally(unit, history, members, expected):
-    unit.fake.history.return_value = history
-    unit.fake._log.side_effect = lambda folder, revset, *args: members if ".." in revset else ""
+def test_first_squash_receives_message_positionally(unit, members, expected):
+    unit.fake._git.return_value = SimpleNamespace(stdout=members)
     unit.fake.squash_out.return_value = None
     unit.args.message = "m"
     cl.cmd_squash(unit.team, unit.args)

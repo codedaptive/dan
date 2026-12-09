@@ -3,7 +3,7 @@
 _COVERS_KEY = "Docs-Stamp-Covers"     # the stamp commit's trailer: the change IDs it stamped
 
 def stamp_in_landing(team: Team, rec: dict, folder: Path, cfg: Path) -> str | None:
-    """The docs stamp on a v5.5 team whose history is "ccwuji", with [land.docs] enabled (SPEC v5.5 §8 step 4): made
+    """The docs stamp on a v5.5 team with [land.docs] enabled (SPEC v5.5 §8 step 4): made
     in the landing, after G6 has landed rec and before G7 or a publish without G7, so G7 tests it with the batch.
     One stamp, docs-stamp-<rec's position[:10]>, covers every published squash no stamp on rec's base covers
     (owed_published). It is written into folder, the integration folder, and only the paths it adds to folder's
@@ -13,12 +13,12 @@ def stamp_in_landing(team: Team, rec: dict, folder: Path, cfg: Path) -> str | No
     commit, made_by, covers} is appended, commit null when nothing was taken or changed. Owed rows a covers trailer in
     rec's base's history names are not owed: a stamp that committed is never made again while its commit stays in
     the base's history, even when recording the position or appending its STAMPS row failed. Returns the name when a
-    commit was made, else None; also None, running nothing, on another history, a team not v5.5 or with docs off,
+    commit was made, else None; also None, running nothing, on a team not v5.5 or with docs off,
     and when nothing is owed. Any failure is never raised: the error is logged in team.log as `docs_stamp_error`
     and printed, and None is returned. A failure before the commit puts the stamp's paths back in folder, records
     nothing and leaves integration unmoved, so the next landing owes the same rows. A failure after it (recording
     the position, appending the STAMPS row) leaves the commit on integration, and its trailer covers those rows."""
-    if not (codeteam_jj.history() == "ccwuji" and team.v55 and (team.cfg.get("docs") or {}).get("enabled")):
+    if not (team.v55 and (team.cfg.get("docs") or {}).get("enabled")):
         return None
     before = None
     try:

@@ -38,7 +38,5 @@ ORDER = (
     "owed_published",
     "published_doc_rows",
     "write_publish_stamp",
-    "cut_publish_stamp",
-    "stamp_after_publish",
     "stamp_in_landing",
 )

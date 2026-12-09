@@ -115,22 +115,6 @@ def test_guarded_refs_order_and_deduplication():
         assert cl.guarded_refs(team) == ["refs/heads/integration"]
 
 
-def test_guard_hook_requires_tool_marker_but_lab_has_no_marker_rule():
-    with tempfile.TemporaryDirectory() as tmp:
-        root = Path(tmp); team = team_at(root); common = root / "git"
-        with patch.object(cl, "out", return_value=str(common)), patch.object(cl, "git"):
-            cl.cmd_install_hook(team, SimpleNamespace())
-        hook = (common / "codeteam-land-guard").read_text()
-        assert '[ "${CODETEAM_LAND_TOOL}" = "1" ]' in hook
-        assert hook.index('"${CODETEAM_LAND_TOOL}"') < hook.index('adopt=')
-        assert 'integration must copy base' in hook
-        assert 'git merge-base --is-ancestor "$new" "refs/heads/landing"' in hook
-        team.lab = True; team.landing = team.integration = "main"
-        with patch.object(cl, "out", return_value=str(common)), patch.object(cl, "git"):
-            cl.cmd_install_hook(team, SimpleNamespace())
-        assert "CODETEAM_LAND_TOOL" not in (common / "codeteam-land-guard").read_text()
-
-
 def test_move_landing_uses_compare_and_move_and_marker():
     with tempfile.TemporaryDirectory() as tmp:
         team = team_at(Path(tmp))

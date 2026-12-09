@@ -63,7 +63,6 @@ def main(argv):
     p = sp.add_parser("folder-widen"); p.add_argument("wo")
     p.add_argument("--tree", required=True, help="the work order's request folder (its record's tree), not a path to add")
     p.add_argument("--check", action="store_true", help="list the paths the folder lacks; no write to it or its record; exit 1 if any")
-    sp.add_parser("jj-config")
     sp.add_parser(DRAIN_CHECK).add_argument("--json", action="store_true")
     p = sp.add_parser("set"); p.add_argument("name")
     p.add_argument("members", nargs="*", metavar="ZONE:WO", help="the set's members, in the order they land")
@@ -76,9 +75,6 @@ def main(argv):
                    help="names the first squash (default: squash zone/<zone>); on a rework, replaces the squash's "
                         "description (omitted: kept)")
     p = sp.add_parser("squash-withdraw"); p.add_argument("zone"); p.add_argument("--reason", required=True)
-    p = sp.add_parser("fold"); p.add_argument("zone")
-    p.add_argument("--wo", default=None, help="fold the request's own commits in its folder instead of the zone's")
-    p = sp.add_parser("absorb"); p.add_argument("wo")
     p = sp.add_parser("show"); p.add_argument("change"); p.add_argument("--since-approval", action="store_true")
     p = sp.add_parser("fix-folder"); p.add_argument("change")
     p = sp.add_parser("approve"); p.add_argument("change"); p.add_argument("commit", nargs="?")
@@ -137,8 +133,8 @@ def main(argv):
          "doc-fix": cmd_doc_fix,
          "first-time": cmd_first_time, "layers": cmd_layers,
          "land-cancel": cmd_land_cancel, "wo-retire": cmd_wo_retire, "wo-hold": cmd_wo_hold, "folder-remove": cmd_folder_remove,
-         "folder-widen": cmd_folder_widen, "jj-config": cmd_jj_config, DRAIN_CHECK: cmd_drain_check,
-         "set": cmd_set, "join": cmd_join, "zit": cmd_zit, "squash": cmd_squash, "squash-withdraw": cmd_squash_withdraw, "fold": cmd_fold, "absorb": cmd_absorb, "show": cmd_show, "approve": cmd_approve,
+         "folder-widen": cmd_folder_widen, DRAIN_CHECK: cmd_drain_check,
+         "set": cmd_set, "join": cmd_join, "zit": cmd_zit, "squash": cmd_squash, "squash-withdraw": cmd_squash_withdraw, "show": cmd_show, "approve": cmd_approve,
          "fix-folder": cmd_fix_folder,
          "send-back": cmd_send_back,
          "sent-back-drop": cmd_sent_back_drop,

@@ -52,14 +52,11 @@ def setup(monkeypatch):
     monkeypatch.setattr(cl, "git", Mock(return_value=SimpleNamespace(returncode=0)))
     monkeypatch.setattr(cl, "zone_folder_paths", Mock(return_value=["app"]))
     calls = []
-    current = ["app"]
 
-    def jj(args, cwd, config, run):
-        calls.append((list(args), cwd, config))
-        if "sparse" in args and "set" in args:
-            events.append("set")
-        output = "jj 0.47.1\n" if "--version" in args else "\n".join(current)
-        return SimpleNamespace(stdout=output)
+    def widen(folder, paths, *, config):
+        calls.append((folder, list(paths), config))
+        events.append("set")
+        return ()
 
     class ZitLock:
         def __enter__(self):
@@ -69,13 +66,13 @@ def setup(monkeypatch):
             events.append("zit-exit")
 
     zit = Mock(side_effect=lambda *args, **kwargs: ZitLock())
-    monkeypatch.setattr(cl.codeteam_jj, "_jj", jj)
+    monkeypatch.setattr(cl.codeteam_jj, "widen_folder", widen)
     monkeypatch.setattr(cl.codeteam_jj, "zit_lock", zit)
     monkeypatch.setattr(cl.codeteam_jj, "add_zone_folder", add)
     monkeypatch.setattr(cl, "nullcontext", nullcontext)
     monkeypatch.setattr(cl, "codeteam_tm", SimpleNamespace(build_dirs=Mock(), exclude=Mock(side_effect=lambda *args: events.append("exclude"))))
     return SimpleNamespace(team=team, folder=folder, seed=seed, add=add, prepare=prepare, events=events,
-                           calls=calls, current=current, zit=zit)
+                           calls=calls, zit=zit)
 
 
 def test_existing_zone_is_seeded_and_returns_folder_and_bookmark(setup):
@@ -116,9 +113,7 @@ def test_zone_paths_are_resolved_outside_locks_and_applied(setup, monkeypatch, e
     cl.zone_folder_paths.assert_called_once_with(setup.team, "app")
     landing_lock.assert_not_called()
     if existing:
-        sets = [(args, cwd, config) for args, cwd, config in setup.calls if "sparse" in args and "set" in args]
-        assert sets == [(["sparse", "set", "--add", "tao.toml", "--add", "tests/unit/conftest.py"],
-                         setup.folder, sentinel.cfg)]
+        assert setup.calls == [(setup.folder, ["app", "tao.toml", "tests/unit/conftest.py"], sentinel.cfg)]
         assert (setup.events.index("flock") < setup.events.index("zit-enter") < setup.events.index("set")
                 < setup.events.index("zit-exit") < setup.events.index("exit"))
         setup.zit.assert_called_once_with(setup.team.repo, "zone/app", lock=cl.try_exclusive)
@@ -147,11 +142,7 @@ def test_busy_zit_lock_skips_widen_and_still_seeds(setup, capsys):
 def test_widen_error_is_reported_and_folder_still_seeded(setup, monkeypatch, capsys, failure, reason):
     setup.folder.present = True
     if failure == "jj":
-        def jj(args, cwd, config, run):
-            if "sparse" in args and "list" in args:
-                raise cl.codeteam_jj.JjError("list failed")
-            return SimpleNamespace(stdout="jj 0.47.1\n")
-        monkeypatch.setattr(cl.codeteam_jj, "_jj", jj)
+        monkeypatch.setattr(cl.codeteam_jj, "widen_folder", Mock(side_effect=cl.codeteam_jj.JjError("list failed")))
     elif failure == "walk-jj":
         cl.zone_folder_paths.side_effect = cl.codeteam_jj.JjError("file list failed")
     else:

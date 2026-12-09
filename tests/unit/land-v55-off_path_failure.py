@@ -153,7 +153,7 @@ def test_off_path_failure_case_1_publishes_with_no_new_failure(team, monkeypatch
         cl.commit_receipts.assert_not_called()
         cl.publish_batch.assert_not_called()
         return
-    cl.commit_receipts.assert_called_once_with(FOLDER, "integration", "G7", {
+    cl.commit_receipts.assert_called_once_with(FOLDER, "G7", {
         "validation/jin/a.json": b"R1:validation/jin/a.json", "validation/jin/g9.json": b"R1:validation/jin/g9.json"},
         CFG)
     cl.record_positions.assert_called_once_with(team, {"refs/heads/integration": "R2"}, "receipts: G7")

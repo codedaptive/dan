@@ -6,8 +6,8 @@ def cmd_land_hold(team, a):
     in queue as `held, no reason recorded`. Under [land] v55, a.wo that names no queue entry is taken as a change. A
     hold (hold_squash) needs it to be a zone's squash out, else exit 5, and holds that squash out of every batch; a
     release (release_squash) lifts the hold recorded under it. An unknown name (unknown_revision) is `not queued`,
-    exit 5, unless a release finds a hold recorded under that name; any other jj fault exits 1. The reason is asked
-    for before jj runs."""
+    exit 5, unless a release finds a hold recorded under that name; any other library fault exits 1. The reason is
+    asked for before the library runs."""
     p = entry_path(team, a.wo)
     if p is None:
         team.v55 or die(f"{a.wo} is not queued")

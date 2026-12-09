@@ -1,21 +1,19 @@
 # move_live_checkout: runs in bin/codeteam-land's namespace, loaded by land_v55/core.
 def move_live_checkout(team: Team, old: str | None, tip: str) -> None:
-    """At a publish, put team.repo's live checkout on the published base, so it shows the published code: `jj new
-    <base>` in a jj checkout under history jj, `git checkout --detach <base>` under ccwuji (whatever .jj remains, SPEC
-    v5.5 §9 step 8) and in a git-only one. Once it has moved, the restarts the publish's diff from old to tip owes
-    (_owed_restarts) follow: a checkout with a v2/bin/codeteam2 has the codeteam2 loops running from it restarted on
+    """At a publish, put team.repo's live checkout on the published base, so it shows the published code: `git checkout
+    --detach <base>` (whatever .jj remains, SPEC v5.5 §9 step 8). Once it has moved, the restarts the publish's diff
+    from old to tip owes (_owed_restarts) follow: a checkout with a v2/bin/codeteam2 has the codeteam2 loops running from it restarted on
     that code (restart_repo_loops) when the diff touches loop code; a checkout holding bin/codeteam-land has every
     landing, recheck and validation runner whose program it is asked to restart (request_runner_restarts; each restarts
     itself between jobs) when the diff touches the landing tool, and only the runners whose manifest is a
     teams/<team>.toml of the checkout the diff changed when it does not; and codeteam's own checkout (own_checkout) has
     the build queue's restart requested (request_buildq_restart) when it touches build-queue code, with the changed
     build-queue files. Each is owed when old is None (a first publish, nothing to diff) or the diff, or a program file
-    restart_targets reads, cannot be read (it cannot tell). A checkout with uncommitted changes (its git status; under
-    jj a colocated checkout's git HEAD is @-, so @'s own changes show) other than unstaged LFS files that are smudged or
+    restart_targets reads, cannot be read (it cannot tell). A checkout with uncommitted changes (its git status) other than unstaged LFS files that are smudged or
     hold the committed pointer itself (lfs_pointer_kept), which move with it and keep their content, stays where it is
     and restarts and requests nothing: one NOTE names each other changed path and what to do, with the loop, runner and
     build-queue restarts it owes once moved. The base has already moved: a git status that fails (die's SystemExit,
-    whose reason die has written to stderr), a history that cannot be read (JjError) or a failed move, or a kept file's
+    whose reason die has written to stderr) or a failed move, or a kept file's
     content not written back (OSError), is a NOTE and restarts nothing, and a restart or restart request that fails with
     OSError is a NOTE; none is raised past the publish."""
     base = team.m.get("base", "main")
@@ -28,15 +26,10 @@ def move_live_checkout(team: Team, old: str | None, tip: str) -> None:
     kept = {line: pointer for line in dirty.splitlines() if (pointer := lfs_pointer_kept(team.repo, base, line))}
     paths = [path for line in dirty.splitlines() if line not in kept for path in line[3:].split(" -> ")]
     if paths:
-        try:
-            move = f"jj new {base}" if _jj_moves(team) else f"git checkout --detach {base}"
-        except codeteam_jj.JjError as ex:
-            promote_note(team, f"live checkout {team.repo} not moved to {base} at {tip[:10]}: its history cannot be "
-                               f"read: {ex}. Changed: {' '.join(paths)}")
-            return
         owed = _owed_wording(*_owed_restarts(team, old, tip))
         promote_note(team, f"live checkout {team.repo} not moved to {base} at {tip[:10]}: commit or restore its "
-                           f"uncommitted changes, then run {move} there{owed}. Changed: {' '.join(paths)}")
+                           f"uncommitted changes, then run git checkout --detach {base} there{owed}. Changed: "
+                           f"{' '.join(paths)}")
         return
     try:
         error = _move_live_checkout_error(team, base, {team.repo / line[3:]: pointer for line, pointer in kept.items()})
@@ -67,30 +60,20 @@ def move_live_checkout(team: Team, old: str | None, tip: str) -> None:
 
 def _move_live_checkout_error(team: Team, base: str, kept: dict[Path, str]) -> str:
     """Move a clean checkout onto base; what went wrong, or "" once it moved. Each kept file (a smudged or
-    pointer-holding LFS file, to its committed pointer text) holds that pointer during either move, so jj new's
-    snapshot does not record the content in the @ it leaves and git checkout neither refuses nor carries a modified
-    file, and gets its content back afterwards, whether or not the move ran; an OSError writing it back is raised."""
+    pointer-holding LFS file, to its committed pointer text) holds that pointer during the move, so git checkout
+    neither refuses nor carries a modified file, and gets its content back afterwards, whether or not the move ran; an OSError writing it back is raised."""
     saved = {}
     try:
         for file, pointer in kept.items():
             saved[file] = file.read_bytes()
             file.write_text(pointer)
-        if _jj_moves(team):
-            codeteam_jj.put_folder_on(team.repo, base, config=jj_config(team))
-            return ""
         moved = git(team.repo, "checkout", "-q", "--detach", base, check=False)
-    except (codeteam_jj.JjError, ValueError, OSError, subprocess.CalledProcessError) as ex:
+    except (OSError, subprocess.CalledProcessError) as ex:
         return str(ex)
     finally:
         for file, content in saved.items():
             file.write_bytes(content)
     return moved.stderr.strip() if moved.returncode else ""
-
-
-def _jj_moves(team: Team) -> bool:
-    """Whether the checkout moves with jj: it has a .jj folder and its history is jj; under ccwuji git moves it.
-    Raises codeteam_jj.JjError when the history cannot be read."""
-    return (team.repo / ".jj").is_dir() and codeteam_jj.history() != "ccwuji"
 
 
 def _owed_restarts(team: Team, old: str | None, tip: str) -> tuple[bool, list[str] | None, set[Path] | None]:

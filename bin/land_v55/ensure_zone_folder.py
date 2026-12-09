@@ -38,7 +38,7 @@ def ensure_zone_folder(team: Team, zone: str, cfg: Path, *, wait: bool = False) 
             if not folder.exists():
                 if died:
                     raise died
-                folder.parent.mkdir(parents=True, exist_ok=True)  # jj makes the workspace folder, never its parent
+                folder.parent.mkdir(parents=True, exist_ok=True)  # add_zone_folder makes the folder, never its parent
                 host.codeteam_jj.add_zone_folder(team.repo, folder, f"zwt-{zone}", bookmark, paths,
                                                  config=cfg, lock=lambda path: host.nullcontext())
                 return True
@@ -68,15 +68,15 @@ def ensure_zone_folder(team: Team, zone: str, cfg: Path, *, wait: bool = False) 
         # Q-58, S-11: outside the lock, which other cuts wait on (tmutil can take seconds a folder). Marks, best
         # effort, the build output that exists now; the hourly sweep marks what builds make later.
         host.codeteam_tm.exclude(host.codeteam_tm.build_dirs(folder))
-    # Outside the folder lock too, like the prepare, and the callers (wo_cut_folder, set_member_keys, and
-    # existing_zone_folder for zit and squash) hold no lock, so the seed may wait for its copy.
+    # Outside the folder lock too, like the prepare, and the callers (wo_cut_folder, and existing_zone_folder for zit
+    # and squash) hold no lock, so the seed may wait for its copy.
     host.seed_folder(team, folder)
     return folder, bookmark
 
 
 def _ensure_branch(team: Team, bookmark: str) -> None:
-    """Make the zone's git branch at base when it is missing; the colocated repository imports it as a bookmark on jj's
-    next command. The create is checked again under the folder lock, so two cuts never both make it."""
+    """Make the zone's git branch at base when it is missing. The create is checked again under the folder lock, so
+    two cuts never both make it."""
     if _branch_exists(team, bookmark):
         return
     with host.codeteam_jj._exclusive(host.folder_lock_path(team)):

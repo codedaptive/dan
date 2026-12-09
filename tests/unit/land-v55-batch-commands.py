@@ -33,8 +33,8 @@ def setup(tmp_path, monkeypatch):
     monkeypatch.setattr(cl, "fail_landing", Mock())
     monkeypatch.setattr(cl, "g7_slow_tests", Mock())
     monkeypatch.setattr(cl, "integration_folder", lambda team, cfg: Path("/integration"))
-    monkeypatch.setattr(cl, "codeteam_jj", SimpleNamespace(resolve_revision=Mock(side_effect=lambda repo, change, config: (change, "COMMIT")),
-                                                           history=lambda: "jj"))
+    monkeypatch.setattr(cl, "wuji_published", Mock(return_value=None))
+    monkeypatch.setattr(cl, "codeteam_jj", SimpleNamespace(resolve_revision=Mock(side_effect=lambda repo, change, config: (change, "COMMIT"))))
     return team
 
 
@@ -80,6 +80,8 @@ def test_batch_verdict_dispatch_passes_whole_batch_to_slow_flag(setup, change, v
         rec["g7_check_again"] = True
     if failed is not None:
         rec["g7_failed"] = failed
+    if verdict == "fail":
+        rec["g7_failures"] = [{"step": "s", "check": None, "tests": []}]
     path = setup.dir / cl.LANDING_FILE
     path.write_text(json.dumps(rec))
     failures = ["app/a.py:3 bad"] if verdict == "fail" else []
@@ -105,7 +107,8 @@ def test_batch_verdict_dispatch_passes_whole_batch_to_slow_flag(setup, change, v
 
 @pytest.mark.parametrize("verdict", ["pass", "fail"])
 def test_single_verdict_keeps_single_dispatch(setup, verdict):
-    rec = {"change_id": "A", "zone": "app"}
+    rec = {"change_id": "A", "zone": "app",
+           **({"g7_failures": [{"step": "s", "check": None, "tests": []}]} if verdict == "fail" else {})}
     (setup.dir / cl.LANDING_FILE).write_text(json.dumps(rec))
     failures = ["app/a.py:3 bad"] if verdict == "fail" else []
     cl.cmd_land_verdict(setup, SimpleNamespace(change="A", verdict=verdict, failure=failures))
@@ -115,30 +118,21 @@ def test_single_verdict_keeps_single_dispatch(setup, verdict):
         cl.fail_landing.assert_called_once_with(setup, rec, Path("/integration"), failures, Path("/cfg"))
 
 
-@pytest.mark.parametrize("history, batched, committed", [
-    pytest.param("ccwuji", True, True, id="ccwuji-batch"),
-    pytest.param("ccwuji", False, True, id="ccwuji-single"),
-    pytest.param("jj", True, False, id="jj-batch"),
+@pytest.mark.parametrize("batched", [
+    pytest.param(True, id="ccwuji-batch"),
+    pytest.param(False, id="ccwuji-single"),
 ])
-def test_fail_on_ccjin_record_commits_g7_receipts_under_ccwuji(setup, monkeypatch, history, batched, committed):
-    # Under ccwuji G7's receipts ride in the publish an off-path fail may make (SPEC v5.5 §11); a traced fail backs
-    # them out with the batch.
-    monkeypatch.setattr(cl.codeteam_jj, "history", lambda: history, raising=False)
+def test_fail_on_ccjin_record_commits_g7_receipts_under_ccwuji(setup, monkeypatch, batched):
+    # G7's receipts ride in the publish an off-path fail may make (SPEC v5.5 §11); a traced fail backs them out with
+    # the batch.
     monkeypatch.setattr(cl, "commit_g7_receipts", Mock())
-    monkeypatch.setattr(cl, "drop_docs_rebuild", Mock())
-    rec = {"base": "BASE", "g7_no_checks": [],
-           **({"g7_failures": [{"step": "s", "check": None, "tests": []}]} if history == "ccwuji" else {}),
+    rec = {"base": "BASE", "g7_no_checks": [], "g7_failures": [{"step": "s", "check": None, "tests": []}],
            **({"batch": [{"change_id": "A", "zone": "app"}, {"change_id": "B", "zone": "lib"}]} if batched
               else {"change_id": "A", "zone": "app"})}
     (setup.dir / cl.LANDING_FILE).write_text(json.dumps(rec))
     cl.cmd_land_verdict(setup, SimpleNamespace(change=None, verdict="fail", failure=["lib/b.py:9 bad"]))
     folder = Path("/integration")
-    if committed:
-        cl.commit_g7_receipts.assert_called_once_with(setup, rec, folder, Path("/cfg"))
-        cl.drop_docs_rebuild.assert_not_called()
-    else:
-        cl.drop_docs_rebuild.assert_called_once_with(rec, folder, Path("/cfg"))
-        cl.commit_g7_receipts.assert_not_called()
+    cl.commit_g7_receipts.assert_called_once_with(setup, rec, folder, Path("/cfg"))
     failed = cl.fail_batch if batched else cl.fail_landing
     failed.assert_called_once_with(setup, rec, folder, ["lib/b.py:9 bad"], Path("/cfg"))
 
@@ -154,9 +148,7 @@ def test_fail_naming_no_failure_is_refused_before_anything_moves_under_ccwuji(se
     def die(message, code=cl.REFUSED):
         raise DieCalled(message, code)
     monkeypatch.setattr(cl, "die", die)
-    monkeypatch.setattr(cl.codeteam_jj, "history", lambda: "ccwuji", raising=False)
     monkeypatch.setattr(cl, "commit_g7_receipts", Mock())
-    monkeypatch.setattr(cl, "drop_docs_rebuild", Mock())
     rec = {"base": "BASE", "g7_no_checks": [], **failures,
            **({"batch": [{"change_id": "A", "zone": "app"}, {"change_id": "B", "zone": "lib"}]} if batched
               else {"change_id": "A", "zone": "app"})}
@@ -167,7 +159,7 @@ def test_fail_naming_no_failure_is_refused_before_anything_moves_under_ccwuji(se
         cl.cmd_land_verdict(setup, SimpleNamespace(change=None, verdict="fail", failure=["lib/b.py:9 bad"]))
     assert exc.value.args[1] == cl.CONFLICT == 2
     assert "g7-run" in exc.value.args[0]
-    for name in ("commit_g7_receipts", "drop_docs_rebuild", "g7_slow_tests", "fail_batch", "fail_landing"):
+    for name in ("commit_g7_receipts", "g7_slow_tests", "fail_batch", "fail_landing"):
         getattr(cl, name).assert_not_called()
     assert path.read_text() == written
 

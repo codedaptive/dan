@@ -4,6 +4,5 @@ host: object  # bin/codeteam-land's namespace, set by land_v55.bind before this 
 
 
 def folder_lock_path(team: Team) -> Path:
-    """The library's folder lock, in the history's state folder (.jj, or .git under ccwuji)."""
-    jj = host.codeteam_jj
-    return team.repo / jj.STATE_FOLDER[jj.history()] / jj.LOCK_NAME
+    """The library's folder lock, in the repository's .git."""
+    return team.repo / host.codeteam_jj.STATE_FOLDER["ccwuji"] / host.codeteam_jj.LOCK_NAME

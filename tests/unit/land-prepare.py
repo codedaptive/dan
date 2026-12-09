@@ -96,15 +96,6 @@ def test_no_prepare_does_not_touch_tree(setup, monkeypatch):
     setup.lock_open.assert_not_called()
 
 
-def test_jj_mark_and_command_without_git(setup):
-    setup.dirs.add("tree/.jj")
-    setup.files["tree/lock"] = b"abc"
-    cl.prepare(setup.team, setup.tree)
-    assert setup.files["tree/.jj/codeteam-prepared"] == ABC_DIGEST
-    setup.out.assert_not_called()
-    setup.run.assert_called_once_with("install", shell=True, cwd=setup.tree, capture_output=True, text=True, env={"TEST": "1"})
-
-
 @pytest.mark.parametrize("mark, key, lock, ran, expected", [
     pytest.param(None, True, None, True, "none\n", id="first-run-marks-git-dir"),
     pytest.param(None, False, None, True, "none\n", id="absent-default-key"),
