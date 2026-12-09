@@ -58,20 +58,26 @@ cl = importlib.import_module("land-v55-setup").load_entry("cl_ccwuji_layer", run
       "root_files": ["jin.toml", "scripts"], "build_dirs": ["app/target", "target"], "runs_ccjin": True},
      [{"name": "app", "path": "app"}, {"name": "lib", "path": "."}], True),
     ("ccwuji", [], [], {"app": ["app"]}, {}, [], False),
+    ("ccwuji-worktree", [], [], {"app": ["app"]}, {}, [], False),
 ], ids=["ccwuji-first-setup-with-ccjin", "ccwuji-first-setup-without-ccjin", "ccwuji-switched-jj-team",
         "ccwuji-globs-deduplicate", "ccwuji-glob-forms-unmatched", "ccwuji-glob-empties-zone",
-        "ccwuji-lane-jin-and-exact-root-removal", "ccwuji-lane-jin-missing", "ccwuji-already-setup"])
+        "ccwuji-lane-jin-and-exact-root-removal", "ccwuji-lane-jin-missing", "ccwuji-already-setup",
+        "already-set-up-worktree"])
 def test_ensure_jj_repo(tmp_path, monkeypatch, already_setup, root_files, disk_files, zones, kwargs, lanes, unsets,
                         git_rc):
     repo = tmp_path / "repo"
-    (repo / ".git").mkdir(parents=True)
+    if already_setup == "ccwuji-worktree":      # the repo is itself a worktree: its .git is a file
+        repo.mkdir()
+        (repo / ".git").write_text("gitdir: /elsewhere/.git/worktrees/repo\n")
+    else:
+        (repo / ".git").mkdir(parents=True)
     for name in disk_files:
         path = repo / name
         path.parent.mkdir(parents=True, exist_ok=True)
         path.touch()
     land = tmp_path / "land"
     land.mkdir()
-    if already_setup == "ccwuji":
+    if already_setup in ("ccwuji", "ccwuji-worktree"):
         (land / "ccwuji-setup.json").write_text('{}')
     elif already_setup:
         (repo / ".jj").mkdir()
@@ -101,12 +107,28 @@ def test_ensure_jj_repo(tmp_path, monkeypatch, already_setup, root_files, disk_f
     if already_setup is True:
         assert (land / "jj-setup.json").read_text() == '{}'
     assert (land / "ccwuji-setup.json").is_file()
-    expected = [] if already_setup == "ccwuji" else [call.setup(repo, config=cfg, **kwargs)]
+    expected = [] if already_setup in ("ccwuji", "ccwuji-worktree") else [call.setup(repo, config=cfg, **kwargs)]
     if unsets:
         expected += [call.git(repo, "config", "--local", "--unset", "hook.codeteam-land.event", check=False),
                      call.git(repo, "config", "--local", "--unset", "hook.codeteam-land.command", check=False),
                      call.folders(team, cfg)]
     assert events.mock_calls == expected
+
+
+@pytest.mark.parametrize("worktree", [False, True], ids=["repo", "repo-is-a-worktree"])
+def test_folder_lock_path(tmp_path, monkeypatch, worktree):
+    repo, common = tmp_path / "repo", tmp_path / "main" / ".git"
+    repo.mkdir()
+    if worktree:
+        (repo / ".git").write_text(f"gitdir: {common}/worktrees/repo\n")
+    else:
+        (repo / ".git").mkdir()
+    git = Mock(return_value=SimpleNamespace(returncode=0, stdout=f"{common}\n"))
+    monkeypatch.setattr(cl, "git", git, raising=False)
+    lock = cl.folder_lock_path(SimpleNamespace(repo=repo))
+    assert lock == (common if worktree else repo / ".git") / cl.codeteam_jj.LOCK_NAME
+    if worktree:
+        git.assert_called_once_with(repo, "rev-parse", "--path-format=absolute", "--git-common-dir", check=False)
 
 
 @pytest.mark.parametrize("key", ["hook.codeteam-land.event", "hook.codeteam-land.command"], ids=["event", "command"])
