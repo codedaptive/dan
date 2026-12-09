@@ -9,9 +9,9 @@ def publish(cwd, base, integration, expected, *, config, run=None) -> str:
     return integration's commit.
 
     The base branch is read with git. cwd's git config codeteam.publishPush decides the push: exactly "false" runs
-    `ccwuji publish --no-push`, which moves the local base only (moot: its remote base branch is the Backporter's to
-    push); "true", any other value or unset runs `ccwuji publish`, which pushes integration to origin and the base ends
-    on it locally. PublishRefused before any write when the base is not at expected, and after it when the base did not
+    `ccwuji publish --no-push`, which moves the local base only, and the remote base is pushed outside this call;
+    otherwise `ccwuji publish` runs, which pushes integration to origin and the base ends on it locally.
+    PublishRefused before any write when the base is not at expected, and after it when the base did not
     end on integration."""
     if not base:
         raise ValueError("a base revision is required")

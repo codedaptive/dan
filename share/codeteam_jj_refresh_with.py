@@ -11,7 +11,7 @@ def refresh_with(zone_folder, partners=(), *, config, run=None, wait=True) -> tu
 
     Takes no codeteam lock: the caller holds the zone's ZIT lock around it. A ccwuji refusal raises JjError with
     ccwuji's answer on `answer` (codeteam_ccwuji); wait is passed to codeteam_ccwuji, which with wait True waits out a
-    refusal on Wuji's op-log lock."""
+    refusal on a held Wuji lock."""
     answer = host.codeteam_ccwuji(
         ["folder", "refresh", str(zone_folder), *(item for zone in partners for item in ("--with", zone))],
         zone_folder, config=config, run=run, wait=wait)

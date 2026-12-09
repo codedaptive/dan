@@ -27,9 +27,9 @@ def codeteam_ccwuji(args, cwd, *, config, actor=host.ACTOR, key=None, run=None, 
     argv = [host.CCWUJI, *args, "--json", *(("--actor", actor) if actor is not None else ()),
             *(("--key", key) if key is not None else ())]
     answer = _ccwuji_once(argv, args, cwd, run)
-    if wait and (held := _lock_held(answer)):
+    if wait and (held := host._lock_held(answer)):
         print(f"ccwuji {answer.get('verb', args[0])}: waiting for a held lock: {held}", file=sys.stderr)
-        while _lock_held(answer):
+        while host._lock_held(answer):
             time.sleep(_LOCK_POLL)
             answer = _ccwuji_once(argv, args, cwd, run)
     if answer.get("ok") is True:
@@ -38,15 +38,6 @@ def codeteam_ccwuji(args, cwd, *, config, actor=host.ACTOR, key=None, run=None, 
                          f"{'; '.join(answer.get('lines', ()))}")
     error.answer = answer
     raise error
-
-
-def _lock_held(answer) -> str | None:
-    # The refusal's held-lock line, or None. On ccwuji 0.9.1 folders.lock and join-<zone>.lock answer outcome "busy",
-    # exit 4, "the lock <path>/<name>.lock is held by pid N ...; nothing ran", at once; oplog.lock answers outcome
-    # "failed", exit 5, "the op log's lock: <path>/oplog.lock is held by pid N ...", after ccwuji's own ~10 s wait.
-    if answer.get("ok") is True:
-        return None
-    return next((line for line in answer.get("lines", ()) if ".lock is held by" in line), None)
 
 
 def _ccwuji_once(argv, args, cwd, run):

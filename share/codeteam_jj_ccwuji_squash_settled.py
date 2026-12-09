@@ -12,7 +12,7 @@ def _ccwuji_squash_settled(repo, zone_folder, origin, args, config, run, *, wait
     a new JjError, from that step's error, carrying the first refusal's answer: "<first refusal>; the receipts were not
     settled: <step> failed: <cause>; a conflict this does not settle waits for Wuji 0.9.3", and no second squash runs.
     The caller holds the zone's ZIT lock. wait is passed to every ccwuji call made here, the settle's included
-    (codeteam_ccwuji: whether a refusal on Wuji's op-log lock is waited out)."""
+    (codeteam_ccwuji: whether a refusal on a held Wuji lock is waited out)."""
     try:
         return host.codeteam_ccwuji(args, repo, config=config, run=run, wait=wait)
     except host.JjError as error:
