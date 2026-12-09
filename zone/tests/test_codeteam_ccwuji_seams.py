@@ -16,8 +16,12 @@ import codeteam_jj as layer
     pytest.param("rebased", True, layer.JoinResult("moved", {}), None, id="rebased-present"),
     pytest.param("rebased", False, layer.JoinResult("moved", {}), None, id="rebased-absent"),
     pytest.param("conflicted", True, layer.JoinResult("conflicted", {"commit": ("a/file",)}), None, id="conflicted"),
-    pytest.param("joined", True, None, ("worktree", 17, "list failed"), id="list-failed"),
-    pytest.param("joined", True, None, ("reset", 23, "reset failed"), id="reset-failed"),
+    pytest.param("joined", True, layer.JoinResult("joined", {}, warning="git worktree list exited 17: list failed"),
+                 ("worktree", 17, "list failed"), id="list-failed"),
+    pytest.param("joined", True, layer.JoinResult("joined", {}, warning="git reset exited 23: reset failed"),
+                 ("reset", 23, "reset failed"), id="reset-failed"),
+    pytest.param("rebased", True, layer.JoinResult("moved", {}, warning="git reset exited 23: reset failed"),
+                 ("reset", 23, "reset failed"), id="rebased-reset-failed"),
 ])
 def test_join(ccwuji_case, monkeypatch, outcome, present, expected, failure):
     repo, config, calls, answers, run = ccwuji_case
@@ -52,15 +56,8 @@ def test_join(ccwuji_case, monkeypatch, outcome, present, expected, failure):
         return SimpleNamespace(returncode=0, stdout=listing, stderr="")
 
     monkeypatch.setattr(layer, "subprocess", SimpleNamespace(run=git, DEVNULL=subprocess.DEVNULL))
-    if failure:
-        with pytest.raises(layer.JjError) as caught:
-            layer.join(repo, folder, "r1", "zone/a", config=config, run=run,
-                       lock=lock, with_=("b", "c/r2"))
-        assert str(failure[1]) in str(caught.value)
-        assert failure[2] in str(caught.value)
-    else:
-        assert layer.join(repo, folder, "r1", "zone/a", config=config, run=run,
-                          lock=lock, with_=("b", "c/r2")) == expected
+    assert layer.join(repo, folder, "r1", "zone/a", config=config, run=run,
+                      lock=lock, with_=("b", "c/r2")) == expected
     assert calls == [([layer.CCWUJI, "join", "--with", "b", "--with", "c/r2", "--json"], folder)]
     assert lock_events == ["enter", "exit"]
     list_call = ["git", "-C", str(repo), "worktree", "list", "--porcelain"]
