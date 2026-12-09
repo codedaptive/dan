@@ -75,6 +75,8 @@ def test_move_zones(ccwuji_case, scenario):
 
 @pytest.mark.parametrize("scenario,statuses,after_count,squash_count,rereview_count", [
     ("after-busy", ["later", "later"], 1, 0, 0),
+    ("after-oplog", ["later", "later"], 1, 0, 0),
+    ("rereview-oplog", ["moved", "later"], 1, 1, 1),
     ("vanished-once", ["moved", "moved"], 2, 0, 0),
     ("vanished-twice", ["failed", "failed"], 2, 0, 0),
     ("squash-busy", ["moved", "failed"], 1, 1, 0),
@@ -93,11 +95,17 @@ def test_move_zones_retry(ccwuji_case, monkeypatch, scenario, statuses, after_co
     def busy(verb):
         return (4, json.dumps({"verb": verb, "ok": False, "outcome": "busy", "lines": [
             f"the lock {repo}/.git/wuji/locks/land.lock is held by pid 123 on host for op K since 123 (unix seconds); nothing ran"]}))
+    def oplog(verb):
+        return (5, json.dumps({"verb": verb, "ok": False, "outcome": "failed", "exit": 5,
+            "next": "repeat the same command", "lines": [
+                f"the op log's lock: {repo}/.git/wuji/locks/oplog.lock is held by pid 123 on host h for op K since 123 (unix seconds); wait for it to finish"],
+            "owner": None}))
     failed = (1, json.dumps({"verb": "after-publish", "ok": False, "outcome": "failed",
                              "lines": [f"git could not find the git dir of {repo / 'gone'}"]}))
-    queues = {after: {"after-busy": [busy("after-publish")], "vanished-once": [failed, moved],
-                      "vanished-twice": [failed, failed], "rereview-next-pass": [current]}.get(scenario, [moved])}
-    if scenario in ("squash-busy", "rereview-busy", "rereview-next-pass"):
+    queues = {after: {"after-busy": [busy("after-publish")], "after-oplog": [oplog("after-publish")],
+                      "vanished-once": [failed, moved], "vanished-twice": [failed, failed],
+                      "rereview-next-pass": [current]}.get(scenario, [moved])}
+    if scenario in ("squash-busy", "rereview-busy", "rereview-oplog", "rereview-next-pass"):
         commit = "newc0ffee" if scenario == "rereview-next-pass" else "c0ffee"
         answers.update({("rev-parse", "--verify", "--quiet", "refs/wuji/squash/b^{commit}"): (0, f"{commit}\n"),
                         ("rev-list", "-n", "1", f"main..{commit}"): (0, f"{commit}\n"),
@@ -109,6 +117,7 @@ def test_move_zones_retry(ccwuji_case, monkeypatch, scenario, statuses, after_co
                           (0, json.dumps({"verb": "squash", "ok": True, "outcome": "squashed",
                                           "change_id": "kchange", "commit": "newc0ffee"}))]
         queues[rereview] = [busy("rereview") if scenario == "rereview-busy" else
+                            oplog("rereview") if scenario == "rereview-oplog" else
                             (0, json.dumps({"verb": "rereview", "ok": True, "same_patch": True}))]
     def queued_run(argv, **kwargs):
         key = tuple(argv[1:])

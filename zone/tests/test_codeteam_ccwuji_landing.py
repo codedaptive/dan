@@ -50,20 +50,38 @@ def test_join(ccwuji_case, monkeypatch, outcome, expected):
     assert calls == [([str(Path.home() / ".local/bin/ccwuji"), *args], folder)]
 
 
-@pytest.mark.parametrize("moved", [True, False], ids=["base-moved", "base-unmoved-after-publish"])
-def test_publish(ccwuji_case, moved):
+@pytest.mark.parametrize("scenario", ["base-moved", "base-unmoved-after-publish",
+                                      "push-false", "push-true", "push-unset"])
+def test_publish(ccwuji_case, scenario):
     repo, config, calls, answers, run = ccwuji_case
-    answers[("rev-parse", "main")] = (0, "other\n" if moved else "old\n")
+    answers[("config", "--get", "codeteam.publishPush")] = {
+        "push-false": (0, "false\n"), "push-true": (0, "true\n")}.get(scenario, (1, ""))
+    answers[("rev-parse", "main")] = (0, "other\n" if scenario == "base-moved" else "old\n")
     answers[("rev-parse", "integration")] = (0, "new\n")
-    args = ("publish", "--json", "--actor", "codeteam-land")
-    answers[args] = (0, json.dumps({"verb": "publish", "ok": True, "outcome": "published", "lines": []}))
-    with pytest.raises(layer.PublishRefused):
-        layer.publish(repo, "main", "integration", "old", config=config, run=run)
-    if moved:
-        assert all(argv[0] != str(Path.home() / ".local/bin/ccwuji") for argv, _ in calls)
+    plain = ("publish", "--json", "--actor", "codeteam-land")
+    no_push = ("publish", "--no-push", "--json", "--actor", "codeteam-land")
+    for args in (plain, no_push):
+        answers[args] = (0, json.dumps({"verb": "publish", "ok": True, "outcome": "published", "lines": []}))
+    main_reads = []
+
+    def queued_run(argv, **kwargs):
+        if scenario.startswith("push-") and argv[0] == layer.GIT and tuple(argv[1:]) == ("rev-parse", "main"):
+            main_reads.append(1)
+            calls.append((list(argv), Path(kwargs["cwd"])))
+            return SimpleNamespace(returncode=0, stdout="old\n" if len(main_reads) == 1 else "new\n", stderr="")
+        return run(argv, **kwargs)
+
+    if scenario.startswith("push-"):
+        assert layer.publish(repo, "main", "integration", "old", config=config, run=queued_run) == "new"
+        expected = no_push if scenario == "push-false" else plain
+        assert [(argv, cwd) for argv, cwd in calls if argv[0] == layer.CCWUJI] == [([layer.CCWUJI, *expected], repo)]
     else:
-        # ccwuji answers ok, yet the base still reads the old commit afterwards: the read-back refuses.
-        assert ([str(Path.home() / ".local/bin/ccwuji"), *args], repo) in calls
+        with pytest.raises(layer.PublishRefused):
+            layer.publish(repo, "main", "integration", "old", config=config, run=queued_run)
+        if scenario == "base-moved":
+            assert all(argv[0] != layer.CCWUJI for argv, _ in calls)
+        else:
+            assert ([layer.CCWUJI, *plain], repo) in calls
 
 
 def test_reset_integration(ccwuji_case):

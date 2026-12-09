@@ -133,7 +133,7 @@ for _stem, _names in (
         ("drop_jj_folder", "drop_jj_folder"),
         ("config_text", "_toml_string _revset_string config_text"), ("write_config", "write_config")):
     _take(Path(__file__).resolve().parent / f"codeteam_jj_{_stem}.py", _names)
-_take(Path(__file__).resolve().with_name("codeteam_ccwuji.py"), "codeteam_ccwuji")
+_take(Path(__file__).resolve().with_name("codeteam_ccwuji.py"), "codeteam_ccwuji _oplog_busy")
 _take(Path(__file__).resolve().with_name("codeteam_ccwuji_require_version.py"), "ccwuji_require_version")
 del _stem, _names, _take
 
