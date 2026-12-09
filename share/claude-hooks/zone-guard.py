@@ -66,7 +66,7 @@ event (argv[1]):
             orchestrator_owns gets the package-manager and du/df checks and the ccjin receipt refusal alone. Every lane
             session that reaches these checks is refused a command word the shell
             rewrites (check_command_word.py).
-            On a ccwuji team a lane session's `ccwuji` command is refused with --actor on a verb
+            A lane session's `ccwuji` command is refused with --actor on a verb
             that writes (save, absorb, resolve), and when its verb is neither an agent verb
             (status, save, resolve, absorb) nor a read verb (log, stats, help); for zoned and walled lanes an agent verb is also refused in a folder that is
             not one of the lane's own (check_ccwuji.py).
@@ -117,7 +117,7 @@ event (argv[1]):
             with no moot note filed, sends the session back to file it, once. A push
             is a command that runs one (runs_push), not text that names it. A Write,
             Edit or MultiEdit of the lane's ledger/memory/pending-moot.md after the push counts
-            as filed (the pair parked while moot does not answer). On a ccwuji team, first of
+            as filed (the pair parked while moot does not answer). First of
             all, a lane session starts `ccwuji snapshot` of its Wuji request or attempt folder,
             detached, and never waits for it (ccwuji_snapshot.py).
   start     SessionStart (startup, resume, compact). The zone brief for a lane; for the

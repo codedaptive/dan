@@ -21,7 +21,7 @@ CT_HOME = Path(os.environ.get("CODETEAM_HOME", str(HOME / "devlop" / "codeteam")
 # The codeteam command hooks call (say, compact-now): v1, or codeteam2 for a team on herdr (2026-10-24).
 CT_BIN = os.path.expanduser(os.environ.get("CODETEAM_BIN") or str(CT_HOME / "bin" / "codeteam"))
 LOG = HOME / ".claude" / "audit" / "hook-events.log"
-# The Wuji binary the Stop hook runs `snapshot` with on a ccwuji team: CODETEAM_CCWUJI, else `ccwuji` on PATH.
+# The Wuji binary the Stop hook runs `snapshot` with: CODETEAM_CCWUJI, else `ccwuji` on PATH.
 CCWUJI = os.path.expanduser(os.environ.get("CODETEAM_CCWUJI") or "ccwuji")
 LANE_DIR = Path(SWT).parent if SWT else None
 # Where a lane parks its moot memory pairs while moot does not answer, to file them when it does.

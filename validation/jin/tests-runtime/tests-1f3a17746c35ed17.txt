@@ -191,13 +191,12 @@ tests/runtime/test_manifests_load.py::test_manifest_loads[codeteam-jj.toml]
 tests/runtime/test_manifests_load.py::test_manifest_loads[forge.toml]
 tests/runtime/test_manifests_load.py::test_manifest_loads[fulcrum.toml]
 tests/runtime/test_manifests_load.py::test_manifest_loads[moot.toml]
-tests/runtime/test_manifests_load.py::test_manifest_loads[mortar.toml]
 tests/runtime/test_manifests_load.py::test_manifest_loads[tao.toml]
 tests/runtime/test_manifests_load.py::test_manifest_loads[tessera.toml]
+tests/runtime/test_manifests_load.py::test_manifest_loads[wuji.toml]
 tests/runtime/test_manifests_load.py::test_manifests_exist
 tests/runtime/test_manifests_load.py::test_orc_name[set]
 tests/runtime/test_manifests_load.py::test_orc_name[unset]
-tests/runtime/test_orc_pathspec.py::test_nearest_jj_workspace_is_top
 tests/runtime/test_orc_pathspec.py::test_orc_pathspec[.-docs-docs]
 tests/runtime/test_orc_pathspec.py::test_orc_pathspec[:!crates/cli-.-None]
 tests/runtime/test_orc_pathspec.py::test_orc_pathspec[:(exclude)crates/cli-.-None]
@@ -213,6 +212,7 @@ tests/runtime/test_orc_pathspec.py::test_orc_pathspec[:/crates/cli-docs-crates/c
 tests/runtime/test_orc_pathspec.py::test_orc_pathspec[:^crates/cli-.-None]
 tests/runtime/test_orc_pathspec.py::test_orc_pathspec[crates/*/main.rs-.-crates]
 tests/runtime/test_orc_pathspec.py::test_orc_pathspec[crates/cli/src/main.rs-.-crates/cli/src/main.rs]
+tests/runtime/test_orc_pathspec.py::test_top_ignores_jj_workspace
 tests/runtime/test_orc_pathspec.py::test_top_without_repository_returns_cwd
 tests/runtime/test_package_checks.py::test_called_process_error_is_one_failing_row
 tests/runtime/test_package_checks.py::test_no_unowned_packages_is_one_success_row

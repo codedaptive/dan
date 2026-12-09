@@ -36,8 +36,9 @@ _AWKS = frozenset(("awk", "gawk", "mawk", "nawk"))
 def _judge(program, rest, cwd, envs):
     """Judges the program word `program` of a command an unlisted runner may run with the words `rest` after it, each
     `{...}` in them made INPUT and INPUT appended: a word the shell rewrites (shell_rewrites: `$G`, a glob, `=git`, a
-    substitution), which may be git, as git (check_git, with `envs`); else git's words by check_git, by its basename;
-    any other program's words are not judged here. With no words after it, it runs no subcommand (`which git`) and passes; so does a rewritten word followed by options only, which name
+    substitution), which may be git (check_git, with `envs`); else git's words by check_git, by its basename;
+    any other program's words are not judged here. With no words after it, it runs no subcommand (`which git`) and
+    passes; so does a rewritten word followed by options only, which name
     no subcommand (`pytest $(git ls-files tests) -q`), and any other program (`stat $A $B`)."""
     if not rest:
         return
