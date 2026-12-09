@@ -7,8 +7,9 @@ def cmd_land_verdict(team, a):
     """G7: Nagatha's verdict on the waiting landing. fail, when the squash owns a failure (failing_members), puts
     integration back on base, drops the squash's approval and sends the squash back to its zone, else leaves it to
     the base run (fail_landing, off_path_failure); beside a send-back the placeless failures ride on the landing
-    record of a batch's rest that lands again (reland_rest; off_path_failure's _one_out and _no_new_failure), filed
-    to orc when it publishes, else are filed to orc at once (off_path_fix_forward); pass publishes (G8) and runs §9.
+    record of a batch's rest that lands again (reland_rest, _one_out), or a backed-out batch that lands again whole
+    (_no_new_failure), filed to orc when it publishes, else are filed to orc at once (off_path_fix_forward); pass
+    publishes (G8) and runs §9.
     Either verdict first flags G7 tests that ran over the slow-tests limit (g7_slow_tests), which never holds the
     verdict. A ccjin team's landing (its record has "g7_no_checks", which wait_for_verdict and g7-run write only on
     such a team) first commits G7's receipts, with any G9 set held, on integration (commit_g7_receipts), so G8

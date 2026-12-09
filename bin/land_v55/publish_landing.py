@@ -37,9 +37,11 @@ def publish_landing(team: Team, change: str, rec: dict, folder: Path, cfg: Path,
     that reach names for the changed list from the record's base, other than the publishing one, gets a NOTE at its
     coordinator (a failed reach is one stderr line), and the reviewers after publish are asked to read it (ask_review,
     which never raises), and the placeless failures rec carries in "g7_placeless", with any an earlier landing left
-    in OWED_FILE, are filed to orc (off_path_fix_forward, which moves rec's to OWED_FILE first: a failed filing is one
-    stderr line, and it and the rest stay in OWED_FILE for the next filing; refused as sent back, withdrawn or
-    reworked, or as base moved, they are filed before the exit, and on any other refusal or failure none is); then
+    in OWED_FILE, are filed to orc (off_path_fix_forward: rec's were moved to OWED_FILE, with owe_only, before
+    LANDING_FILE was removed, so a raise after the removal leaves them owed; a failed filing is one stderr line, and
+    it and the rest stay in OWED_FILE for the next filing; refused as sent back, withdrawn or reworked, or as base
+    moved, they are filed before the exit, a failed filing again one stderr line before the refusal, and on any
+    other refusal or failure none is); then
     the zones move, naming rec's zone as the published one (move_published_zones: the publish stands when they fail: exit 1 for a JjError, value or OS error, else the error is raised; no zone folder is cleaned,
     SPEC-build-output-clean §2). Under moves_after_lock (the team carries zone_moves_after_lock) the moves are queued
     there instead and run once the landing lock is released. `step`
@@ -67,7 +69,10 @@ def publish_landing(team: Team, change: str, rec: dict, folder: Path, cfg: Path,
         expected = rec["base"]
     if left:
         position = host.reset_landing(team, rec, folder, cfg, origin=expected or None, step=step)
-        host.off_path_fix_forward(team, rec, [])
+        try:
+            host.off_path_fix_forward(team, rec, [])
+        except Exception as e:
+            print(f"placeless G7 failures not filed: {e}", file=host.sys.stderr)
         team.notify(host.zone_coordinator(team, rec["zone"]), "NOTE",
                     f"{rec['change_id']} was not published to {base}: it was sent back, withdrawn, or reworked and "
                     "approved again at another commit after it landed. Sent back, it lands again once Kong approves it "
@@ -79,7 +84,10 @@ def publish_landing(team: Team, change: str, rec: dict, folder: Path, cfg: Path,
                  "new commit lands at the next batch", host.GATE)
     if refused:
         host.reset_landing(team, rec, folder, cfg, origin=refused.position, step=step)
-        host.off_path_fix_forward(team, rec, [])
+        try:
+            host.off_path_fix_forward(team, rec, [])
+        except Exception as e:
+            print(f"placeless G7 failures not filed: {e}", file=host.sys.stderr)
         host.die(f"publish refused: {refused}; integration reset to {refused.position}; once the orchestrator accepts "
                  f"the moved {base} (accept-positions), land it again from G6: land-change {rec['change_id']}",
                  host.GATE)
@@ -91,6 +99,7 @@ def publish_landing(team: Team, change: str, rec: dict, folder: Path, cfg: Path,
     row = host.published_row(rec, target, folder, cfg)
     with (team.dir / host.PUBLISHED_FILE).open("a") as log:
         log.write(host.json.dumps(row) + "\n")
+    host.off_path_fix_forward(team, rec, [], owe_only=True)
     (team.dir / host.LANDING_FILE).unlink()
     print(f"published {rec['change_id']} to {base} at {target}")
     host.close_published_fixes(team, rec["change_id"])

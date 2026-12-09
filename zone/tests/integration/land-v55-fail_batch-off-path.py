@@ -177,5 +177,81 @@ def test_publish_batch_files_placeless_before_member_error(setup, monkeypatch, t
     cl.g7_fix_forward.assert_called_once_with(team, rec, None, "boom: segfault in runner")
 
 
+@pytest.fixture
+def real(setup, monkeypatch, tmp_path):
+    """land's own code for real, with save_record writing into tmp_path; publish's neighbours faked."""
+    team, batch, _ = setup
+    monkeypatch.undo()
+    team.dir, team.m, team.integration = tmp_path, {}, "integration"
+    for position, member in enumerate(batch["batch"]):
+        member.update(position=position, changed=[])
+    batch["time"] = "now"
+    monkeypatch.setattr(cl, "recorded_positions", Mock(return_value={"refs/heads/main": "BASE"}))
+    monkeypatch.setattr(cl, "approvals_lock", lambda team: nullcontext())
+    monkeypatch.setattr(cl, "zone_coordinator", lambda team, zone: "coord-" + zone)
+    for name in ("integration_proven", "record_publish_evidence", "record_positions", "drop_taken_receipts",
+                 "move_live_checkout", "mark_approval_published", "close_published_fixes", "file_held_findings",
+                 "ask_review", "move_published_zones", "g7_fix_forward"):
+        monkeypatch.setattr(cl, name, Mock())
+    monkeypatch.setattr(cl, "reset_landing", Mock(return_value="BASE"))
+    monkeypatch.setattr(cl, "reset_batch", Mock(return_value="BASE"))
+    monkeypatch.setattr(cl, "squash_wos", Mock(return_value=None))
+    monkeypatch.setattr(cl.codeteam_jj, "publish", Mock(return_value="TIP"))
+    return team, batch
+
+
+def owed_failures(team):
+    path = team.dir / cl.OWED_FILE
+    return [entry["failures"] for entry in json.loads(path.read_text())] if path.exists() else []
+
+
+@pytest.mark.parametrize("kind, refusal", [("single", "sent-back"), ("single", "base-moved"), ("batch", "base-moved"),
+                                           ("batch", "all-left")],
+                         ids=["landing-sent-back", "landing-base-moved", "batch-base-moved", "batch-all-left"])
+def test_refusal_keeps_placeless_when_filing_raises(real, monkeypatch, capsys, kind, refusal):
+    team, batch = real
+    rec = batch if kind == "batch" else {**batch["batch"][0], "base": "BASE", "time": "now"}
+    rec["g7_placeless"] = ["p1", "p2"]
+    cl.g7_fix_forward.side_effect = RuntimeError("filing failed")
+    left = {"sent-back": [rec], "all-left": batch["batch"]}.get(refusal, [])
+    monkeypatch.setattr(cl, "unapproved_members", Mock(return_value=left))
+    if refusal == "base-moved":
+        cl.codeteam_jj.publish.side_effect = cl.codeteam_jj.PublishRefused("main", "BASE", "MOVED")
+    with pytest.raises(SystemExit) as exit_:
+        if kind == "batch":
+            cl.publish_batch(team, rec, team.dir, team.dir)
+        else:
+            cl.publish_landing(team, "A", rec, team.dir, team.dir)
+    assert exit_.value.code == 3
+    errors = capsys.readouterr().err.splitlines()
+    assert len(errors) == 2
+    assert errors[0].startswith("placeless G7 failures not filed:") and "filing failed" in errors[0]
+    assert errors[1].startswith("publish refused:")
+    assert owed_failures(team) == [["p1", "p2"]]
+
+
+def test_note_raise_after_unlink_keeps_placeless_owed(real, monkeypatch):
+    team, batch = real
+    rec = {**batch["batch"][0], "base": "BASE", "time": "now", "g7_placeless": ["p1"]}
+    cl.save_record(team.dir / cl.LANDING_FILE, rec)
+    monkeypatch.setattr(cl, "unapproved_members", Mock(return_value=[]))
+    monkeypatch.setattr(cl, "reach", Mock(return_value=["lib"]))
+    team.notify = Mock(side_effect=RuntimeError("notify down"))
+    with pytest.raises(RuntimeError, match="notify down"):
+        cl.publish_landing(team, "A", rec, team.dir, team.dir)
+    assert not (team.dir / cl.LANDING_FILE).exists()
+    assert owed_failures(team) == [["p1"]]
+
+
+def test_owed_after_crash_files_each_once(real):
+    team, batch = real
+    landing = {**batch["batch"][0], "base": "BASE", "time": "now"}
+    cl.save_record(team.dir / cl.OWED_FILE, [{"landing": landing, "failures": ["p1", "p2"]}])
+    rec = {**landing, "g7_placeless": ["p1", "p2"]}
+    cl.save_record(team.dir / cl.LANDING_FILE, rec)
+    cl.off_path_fix_forward(team, rec, [])
+    assert [(call.args[2], call.args[3]) for call in cl.g7_fix_forward.call_args_list] == [(None, "p1"), (None, "p2")]
+
+
 if __name__ == "__main__":
     raise SystemExit(pytest.main([__file__, "-q"]))
