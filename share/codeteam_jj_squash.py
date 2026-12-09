@@ -37,8 +37,8 @@ def squash(repo, zone_folder, origin, zone, message, *, config, run=None, lock=N
     Under history "ccwuji", `ccwuji squash` makes the squash from the zone's configured origin and leaves the zone where
     it is; zone_folder and origin are used only when it refuses with a conflict only on receipt files, which is settled
     on the zone as origin holds them and the squash made again (codeteam_jj_ccwuji_squash_settled). Both records are
-    written from ccwuji's answer, and ccwuji's refusal, or its answer that the zone has nothing to squash, raises
-    JjError with neither record written."""
+    written from ccwuji's answer, and ccwuji's refusal (with a failed settle step named after it), or its answer that
+    the zone has nothing to squash, raises JjError with neither record written."""
     if not origin:
         raise ValueError("an origin revision is required")
     if not zone:
