@@ -1,4 +1,4 @@
-"""The team's jj config file, found from the caller's environment for the jj wrapper (SPEC v5.5 §11)."""
+"""The team's jj config file, found from the caller's environment, for callers outside this library that run jj (SPEC v5.5 §11)."""
 
 from collections.abc import Mapping
 import os

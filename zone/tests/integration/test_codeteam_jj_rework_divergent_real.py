@@ -1,5 +1,5 @@
-"""Real jj helpers that test_land_v55_move_divergent_no_rerecord_real.py, test_land_v55_withdraw_divergent_real.py and
-test_codeteam_jj_divergent_drop_real.py load: `squash_state`, `publish_other`, `commits` and `snapshot`, with this
+"""Real jj helpers that test_land_v55_move_divergent_no_rerecord_real.py and test_land_v55_withdraw_divergent_real.py
+load: `squash_state`, `publish_other`, `commits` and `snapshot`, with this
 module's `sandbox`, `jj` and `_real`. It holds no tests of its own."""
 
 import importlib.util
