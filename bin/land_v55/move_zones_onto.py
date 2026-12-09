@@ -112,7 +112,8 @@ def _kept_value(team: Team, key: str, move: codeteam_jj.ZoneMove, before: object
     record. A zone not moved (busy: a held ZIT lock, and under ccwuji every zone while the published zone's is held;
     with `held`, a running landing holding its squash; a request folder on its work; or a refused move with conflicts
     to resolve) is kept, and printed only when `before` (the previous record's value) is not that value; a refused
-    move goes to report_moved_zone at every pass, which sends its REQUEST once per set of conflicted commits. A failure is printed and sent to the orchestrator as a NOTE under the same
+    move goes to report_moved_zone at every pass, which sends its REQUEST once per set of conflicted commits. A
+    failure is printed and sent to the orchestrator as a NOTE under the same
     rule, and touches no approval; its error is divergent_move_error's (always land's own) when the zone has a
     squash out whose change current_commit finds divergent, else the library's. A moved zone leaves the record, is printed (with its conflicts noted) and goes to
     report_moved_zone. report_moved_zone gets `report` (base, its squash out, its approved commit, the jj config)."""
