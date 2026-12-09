@@ -1,5 +1,6 @@
-"""folder-widen on a real ccwuji request folder skips a cut path its HEAD commit lacks and adds the rest
-(--check lists them)."""
+"""folder-widen on a real ccwuji request folder skips a cut path its HEAD commit lacks and adds the rest (--check
+lists them), and skips the paths the cone folder already checks out, so with no uncovered path it widens nothing (--check
+finds nothing missing)."""
 import importlib
 import json
 import os
