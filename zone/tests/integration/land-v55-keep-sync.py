@@ -1,4 +1,4 @@
-"""Keep-sync against a scratch origin and the real reference guard."""
+"""Keep-sync against a scratch origin."""
 import os
 import subprocess
 from pathlib import Path
@@ -41,7 +41,7 @@ def push_release(case, new, force=False):
 
 
 def scratch(tmp_path, base):
-    """A repo on base with a release branch pushed to a bare origin, its manifest's base, and the guard installed."""
+    """A repo on base with a release branch pushed to a bare origin, and its manifest's base; install-hook has run (it sets no ref guard)."""
     repo = tmp_path / "repo"
     repo.mkdir()
     env = dict(os.environ, GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull,
