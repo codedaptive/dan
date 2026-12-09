@@ -181,7 +181,8 @@ def git_common(tmp_path, monkeypatch):
     def respond(returncode):
         def run(argv, **kwargs):
             assert argv[0] == "/opt/homebrew/bin/git" and "rev-parse" in argv
-            return SimpleNamespace(returncode=returncode, stdout=f"{tmp_path / 'common'}\n" if not returncode else "", stderr="")
+            # The common folder for every returncode: only the code's returncode check can keep it out.
+            return SimpleNamespace(returncode=returncode, stdout=f"{tmp_path / 'common'}\n", stderr="")
         monkeypatch.setattr(subprocess, "run", run)
     return respond
 
@@ -189,13 +190,20 @@ def git_common(tmp_path, monkeypatch):
 @pytest.mark.parametrize("git_file,returncode,folder", [
     pytest.param(False, 0, ".git", id="git-folder"),
     pytest.param(True, 0, "common", id="worktree-common"),
-    pytest.param(True, 128, ".git", id="worktree-git-fails"),
+    pytest.param(True, 128, None, id="worktree-git-fails"),
 ])
 def test_zit_lock_quoted_path_and_exit_on_exception(jj, tmp_path, git_common, git_file, returncode, folder):
     git = tmp_path / ".git"
     git.write_text("gitdir: elsewhere\n") if git_file else git.mkdir()
+    (tmp_path / "common").mkdir()
     git_common(returncode)
     events = []
+    if folder is None:
+        with pytest.raises(jj.JjError, match=f"^no git repository at {tmp_path}$"):
+            with jj.zit_lock(tmp_path, "team/zone-a", lock=fake_lock(events)):
+                pass
+        assert events == []
+        return
     with pytest.raises(RuntimeError, match="^body$"):
         with jj.zit_lock(tmp_path, "team/zone-a", lock=fake_lock(events)):
             events.append("body")
