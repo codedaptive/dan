@@ -14,6 +14,8 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
+import pytest
+
 setup = importlib.import_module("land-v55-setup")
 
 os.environ["CODETEAM_QUEUE_DIR"] = str(Path(tempfile.mkdtemp(prefix="land-queue-")) / "queue")
@@ -22,7 +24,8 @@ cl = setup.load_entry("cl_service", run={"stdout": "", "stderr": "", "returncode
 
 
 class FakeLaunchctl:
-    def __init__(self, loaded=None, bootstraps=None):
+    def __init__(self, loaded=None, bootstraps=None, failed_bootouts=()):
+        self.failed_bootouts = set(failed_bootouts)
         self.loaded = dict(loaded or {})
         self.bootstraps = {label: list(results) for label, results in (bootstraps or {}).items()}
         self.events = []
@@ -44,10 +47,61 @@ class FakeLaunchctl:
             rc, stderr = results.pop(0) if results else (0, "")
             return SimpleNamespace(returncode=rc, stdout="", stderr=stderr)
         assert action == "bootout"
-        return SimpleNamespace(returncode=0, stdout="", stderr="")
+        return SimpleNamespace(returncode=5 if label in self.failed_bootouts else 0, stdout="", stderr="")
 
     def sleep(self, seconds):
         self.events.append(("sleep", seconds))
+
+
+# refused: the old job's bootout fails and launchctl print still finds it loaded (SPEC-launchd-labels 3.2).
+@pytest.mark.parametrize("case,loaded", [("fresh", 0), ("over-old-job", 1), ("refused", 2)])
+def test_service_install(tmp_path, monkeypatch, capsys, case, loaded):
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    manifest = tmp_path / "sample.toml"
+    manifest.write_text(f'repo = "{repo}"\nworktree_root = "{tmp_path / "team"}"\n[land]\n')
+    team = cl.Team(str(manifest))
+    agents = tmp_path / "Library/LaunchAgents"
+    agents.mkdir(parents=True)
+    old = "com.bob.codeteam-land.sample"
+    new = "com.codeteam.codeteam-land.sample"
+    if case != "fresh":
+        (agents / f"{old}.plist").write_text("")
+    fake = FakeLaunchctl(loaded={old: loaded}, failed_bootouts={old} if case == "refused" else ())
+    monkeypatch.setattr(Path, "home", lambda: tmp_path)
+    monkeypatch.setattr(cl.codeteam_launchd.subprocess, "run", fake.run)
+    monkeypatch.setattr(cl.codeteam_launchd.time, "sleep", fake.sleep)
+    monkeypatch.setattr(cl.os, "getuid", lambda: 501)
+    exit_code = 0
+    try:
+        cl.cmd_service(team, SimpleNamespace(action="install"))
+    except SystemExit as exc:
+        exit_code = exc.code
+    stderr = capsys.readouterr().err
+    bootstraps = [event[1][-1] for event in fake.events if event[0] == "run" and event[1][1] == "bootstrap"]
+    if case == "refused":
+        assert exit_code == 1
+        assert old in stderr
+        assert not (agents / f"{new}.plist").exists()
+        assert str(agents / f"{new}.plist") not in bootstraps
+    else:
+        assert exit_code == 0
+        if case == "fresh":
+            assert {p.name for p in agents.iterdir()} == {
+                "com.codeteam.codeteam-land.sample.plist",
+                "com.codeteam.codeteam-recheck.sample.plist",
+                "com.codeteam.codeteam-validate.sample.plist",
+            }
+            assert set(bootstraps) == {str(agents / name) for name in (
+                "com.codeteam.codeteam-land.sample.plist",
+                "com.codeteam.codeteam-recheck.sample.plist",
+                "com.codeteam.codeteam-validate.sample.plist")}
+        else:
+            assert not (agents / f"{old}.plist").exists()
+            assert (agents / f"{new}.plist").exists()
+            assert str(agents / f"{new}.plist") in bootstraps
+            assert fake.events.index(("run", ["launchctl", "bootout", f"gui/501/{old}"])) < fake.events.index(
+                ("run", ["launchctl", "bootstrap", "gui/501", str(agents / f"{new}.plist")]))
 
 
 def test_imports_launchd_from_own_checkout():

@@ -3,7 +3,8 @@
 def cmd_service(team: Team, a) -> None:
     """Install, remove or report the queue-run, recheck-run and validate-run launchd jobs.
 
-    Install polls after each bootout and continues after reported failures, naming them and exiting non-zero.
+    Install polls after each bootout and continues after reported failures, naming them and exiting non-zero. A job
+    whose reinstall is refused or whose load fails has the plist this install wrote removed, so no new job is left.
     All restart on exit and idle while the team is halted; Stage 7 restart requests exit between whole stage jobs.
     """
     uid = os.getuid()
@@ -13,6 +14,7 @@ def cmd_service(team: Team, a) -> None:
             path.write_text(service_plist(team, label, subcommand, log))
             reason = launchd_reinstall(label, path, uid)
             if reason:
+                path.unlink()
                 print(f"{label} not installed: {reason}", file=sys.stderr)
                 failed.append(label)
                 continue
