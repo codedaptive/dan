@@ -117,16 +117,21 @@ def check(team):
     land = m.get("land") or {}
     if land.get("enabled"):
         hook = host.git(repo, "config", "--get", "hook.codeteam-land.command")
-        host.say(bool(hook) and host.Path(hook).exists(), "v5: the landing guard hook is installed", "codeteam-land <m> install-hook")
-        # The guard is a config hook (hook.<name>.command), which git runs from 2.54 on; an older git on the PATH moves
-        # integration with no guard at all (2026-11-08: Homebrew's 2.53, first on every session's PATH).
-        old_gits = []
-        for g in dict.fromkeys(["/opt/homebrew/bin/git", "/usr/local/bin/git", "/usr/bin/git"]):
-            if host.Path(g).exists():
-                v = host.re.search(r"(\d+)\.(\d+)", host.subprocess.run([g, "--version"], capture_output=True, text=True).stdout)
-                if v and (int(v.group(1)), int(v.group(2))) < (2, 54):
-                    old_gits.append(f"{g} {v.group(0)}")
-        host.say(not old_gits, "v5: every git on the PATH runs the guard (2.54+)", "upgrade: " + ", ".join(old_gits))
+        # Same default as share/codeteam_jj_history.py's codeteam_jj_history ("jj"); this tool does not load codeteam-land.
+        if land.get("history", "jj") == "ccwuji":  # SPEC v5.5 §11 step 4 unsets the hook: Wuji's guard is the one guard
+            host.say(not hook, "v5: no codeteam landing guard hook (Wuji's guard is the one guard)", "git config --unset "
+                "hook.codeteam-land.event; git config --unset hook.codeteam-land.command (SPEC v5.5 §11 step 4)")
+        else:
+            host.say(bool(hook) and host.Path(hook).exists(), "v5: the landing guard hook is installed", "codeteam-land <m> install-hook")
+            # This guard is a config hook (hook.<name>.command), which git runs from 2.54 on; an older git on the PATH
+            # moves integration with no guard at all (2026-11-08: Homebrew's 2.53, first on every session's PATH).
+            old_gits = []
+            for g in dict.fromkeys(["/opt/homebrew/bin/git", "/usr/local/bin/git", "/usr/bin/git"]):
+                if host.Path(g).exists():
+                    v = host.re.search(r"(\d+)\.(\d+)", host.subprocess.run([g, "--version"], capture_output=True, text=True).stdout)
+                    if v and (int(v.group(1)), int(v.group(2))) < (2, 54):
+                        old_gits.append(f"{g} {v.group(0)}")
+            host.say(not old_gits, "v5: every git on the PATH runs the guard (2.54+)", "upgrade: " + ", ".join(old_gits))
         for row in host.runner_checks(team, lambda label: host.subprocess.run(
                 ["launchctl", "print", f"gui/{host.os.getuid()}/{label}"],
                 capture_output=True, text=True).returncode == 0):
