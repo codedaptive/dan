@@ -6,8 +6,8 @@ host: object  # bin/codeteam's namespace, set by bind in land_v55/session/__init
 def launch_exports(t, name, display, model) -> list[tuple[str, str | None]]:
     """Every variable v1's launch script sets for a seat, in the script's order, as (name, value) with the value
     before the script quotes it (PATH keeps its $HOME and $PATH for the shell); a value of None is an `unset`.
-    Session_env's entries come first, expanded. The loop's Team.seat_env takes these, less every PATH and the lane
-    block, as its shared part and adds its own."""
+    Session_env's entries come first, expanded. The loop's Team.seat_env takes these, less every PATH, the JJ_CONFIG
+    unset and the lane block, as its shared part and adds its own."""
     exports = [(k, t.expand(v)) for k, v in host.session_env(t).items()]
     exports += [("TMPDIR", f"{t.scratchpad(name)}/"),
                 # Sessions start from a login bash whose PATH puts the system Python 3.9
@@ -34,6 +34,10 @@ def launch_exports(t, name, display, model) -> list[tuple[str, str | None]]:
                 ("CODETEAM_MODEL", model or ""), ("CODETEAM_EFFORT", t.effort_of(name) or ""),
                 # PATH starts with session_path_head's folders, so codeteam's own tools come first.
                 ("PATH", f"{':'.join(host.session_path_head(t))}:$PATH")]
+    # JJ_CONFIG is unset under every v55 team: a manifest's JJ_CONFIG, or one the login shell set, never reaches a
+    # session.
+    if host.land_v55(t):
+        exports.append(("JJ_CONFIG", None))
     team_lanes = host.load_json(t.team_file, {}).get("lanes", {})
     if name in team_lanes:
         exports += _lane_exports(t, name, team_lanes[name])
