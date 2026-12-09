@@ -84,20 +84,18 @@ def test_ensure_ccwuji_repo(tmp_path, monkeypatch, already_setup, root_files, di
     setup_repo = events.setup
     events.git.return_value = SimpleNamespace(returncode=git_rc)
     monkeypatch.setattr(cl, "git", events.git, raising=False)
-    def file_list(repo_, rev, *, config):
+    def file_list(repo_, rev):
         assert repo_ == repo and rev == "trunk"
         return disk_files
     monkeypatch.setattr(cl.codeteam_jj, "file_list", file_list)
-    monkeypatch.setattr(cl, "jj_config", Mock(return_value=tmp_path / "config.toml"))
     monkeypatch.setattr(cl.codeteam_jj, "STATE_FOLDER", {"ccwuji": ".git"})
     monkeypatch.setattr(cl.codeteam_jj, "setup_repo", setup_repo)
-    cfg = tmp_path / "config.toml"
 
-    cl.ensure_ccwuji_repo(team, cfg)
-    cl.ensure_ccwuji_repo(team, cfg)
+    cl.ensure_ccwuji_repo(team)
+    cl.ensure_ccwuji_repo(team)
 
     assert (land / "ccwuji-setup.json").is_file()
-    expected = [] if already_setup in ("ccwuji", "ccwuji-worktree") else [call.setup(repo, config=cfg, **kwargs)]
+    expected = [] if already_setup in ("ccwuji", "ccwuji-worktree") else [call.setup(repo, **kwargs)]
     if unsets:
         expected += [call.git(repo, "config", "--local", "--unset", "hook.codeteam-land.event", check=False),
                      call.git(repo, "config", "--local", "--unset", "hook.codeteam-land.command", check=False)]
@@ -133,7 +131,7 @@ def test_ensure_ccwuji_repo_unset_failure(tmp_path, monkeypatch, capsys, key):
     monkeypatch.setattr(cl, "git", Mock(side_effect=lambda *args, **kw: SimpleNamespace(
         returncode=1 if args[-1] == key else 0)), raising=False)
     with pytest.raises(SystemExit):
-        cl.ensure_ccwuji_repo(team, tmp_path / "config")
+        cl.ensure_ccwuji_repo(team)
     assert key in capsys.readouterr().err
     assert not (tmp_path / "ccwuji-setup.json").exists()
 

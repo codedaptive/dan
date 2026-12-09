@@ -31,7 +31,6 @@ def test_fix_folder_removal_commands(tmp_path, monkeypatch, capsys):
     name = "fix-ytqvnlltkqmx"
     folder = team.root / "exchange" / "GuardOverride" / name
     monkeypatch.setattr(cl, "require_v55", Mock())
-    monkeypatch.setattr(cl, "jj_config", Mock(return_value=tmp_path / "config"))
     monkeypatch.setattr(cl, "guard_ledger", Mock(return_value=None))
     monkeypatch.setattr(cl, "zone_at_commit", Mock(return_value="app"))
     monkeypatch.setattr(cl, "zone_folder_paths", Mock(return_value=["app/src"]))

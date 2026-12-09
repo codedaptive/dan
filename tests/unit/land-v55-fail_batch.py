@@ -41,15 +41,15 @@ def test_failing_member_gets_only_its_failure_and_rest_lands_again(setup, capsys
                  {"step": "test app", "command": "test app"},
                  {"step": "compile lib", "command": "check lib"}]
     rec["g7_failed"] = failed
-    cl.fail_batch(team, rec, Path("/integration"), ["app/a.py:3 bad"], Path("/cfg"))
+    cl.fail_batch(team, rec, Path("/integration"), ["app/a.py:3 bad"])
     output = capsys.readouterr().out
     team.notify.assert_called_once_with("coord-app", "REQUEST", "A failed: app/a.py:3 bad; it comes back to the zone with the same change ID to fix and squash again")
     assert "failed A: integration back on BASE; back to zone/app" in output
     cl.drop_approval.assert_called_once_with(team, "app", "cA")
-    cl.land_batch.assert_called_once_with(team, ["B", "C"], Path("/cfg"), zones={"B": "lib", "C": "web"})
+    cl.land_batch.assert_called_once_with(team, ["B", "C"], zones={"B": "lib", "C": "web"})
     cl.off_path_failure.assert_not_called()
     # The rest waits for a full G7 on its new tip (SPEC v5.5 §11, What a publish runs): no recheck list, no publish.
-    cl.wait_for_verdict.assert_called_once_with(team, None, rest, Path("/integration"), Path("/cfg"), "land-verdict")
+    cl.wait_for_verdict.assert_called_once_with(team, None, rest, Path("/integration"), "land-verdict")
     assert "g7_check_again" not in rest
     assert "G7 step" not in output
     cl.publish_batch.assert_not_called()
@@ -61,8 +61,8 @@ def test_one_survivor_lands_again_as_single(setup):
     cl.failing_members.return_value = ({"A": ["app/a.py:3 bad"], "B": ["lib/b.py:9 bad"]}, [])
     single = {"change_id": "C", "zone": "web", "base": "BASE"}
     cl.land_batch.return_value = (Path("/integration"), single)
-    cl.fail_batch(team, rec, Path("/integration"), ["app/a.py:3 bad", "lib/b.py:9 bad"], Path("/cfg"))
-    cl.wait_for_verdict.assert_called_once_with(team, "C", single, Path("/integration"), Path("/cfg"), "land-verdict")
+    cl.fail_batch(team, rec, Path("/integration"), ["app/a.py:3 bad", "lib/b.py:9 bad"])
+    cl.wait_for_verdict.assert_called_once_with(team, "C", single, Path("/integration"), "land-verdict")
     cl.publish_landing.assert_not_called()
     assert cl.drop_approval.call_args_list == [call(team, "app", "cA"), call(team, "lib", "cB")]
     cl.publish_batch.assert_not_called()
@@ -77,7 +77,7 @@ def test_ccwuji_failed_batch_left_half_written_recovers(setup, monkeypatch, tmp_
                                      {"change_id": "B", "commit": "cB", "zone": "lib", "position": "P2"}]}
     (tmp_path / cl.LANDING_FILE).write_text("{}")
 
-    def back_out(folder, integration, origin, config):
+    def back_out(folder, integration, origin):
         if origin != "BASE":
             raise cl.codeteam_jj.JjError(f"ccwuji back-out left integration at BASE, not at {origin}")
         return "BASE"
@@ -88,7 +88,7 @@ def test_ccwuji_failed_batch_left_half_written_recovers(setup, monkeypatch, tmp_
     monkeypatch.setattr(cl, "record_positions", Mock())
     monkeypatch.setattr(cl, "reland_rest", Mock())
     cl.failing_members.return_value = ({"B": ["lib/b.py:9 bad"]}, [])
-    cl.fail_batch(team, rec, Path("/integration"), ["lib/b.py:9 bad"], Path("/cfg"))
+    cl.fail_batch(team, rec, Path("/integration"), ["lib/b.py:9 bad"])
     assert [c.args[2] for c in reset.call_args_list] == ["BASE"]
     cl.record_positions.assert_called_once_with(team, {"refs/heads/integration": "BASE"}, "land-verdict")
     assert not (tmp_path / cl.LANDING_FILE).exists()

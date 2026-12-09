@@ -30,12 +30,10 @@ def unit(tmp_path, monkeypatch):
                            repo=tmp_path / "repo", m={"base": "main"},
                            c=lambda key, default: default, notify=Mock(), save_wo=Mock(),
                            wo_file=lambda wo: land / "wo" / f"{wo}.json")
-    cfg = land / "config"
     resolve = Mock(return_value=("fullchange", "currentcommit"))
-    squash = Mock(side_effect=lambda team, zone, cfg: "fullchange" if zone == "app" else None)
+    squash = Mock(side_effect=lambda team, zone: "fullchange" if zone == "app" else None)
     show = Mock(return_value="diff output\n")
     save = Mock(wraps=cl.save_record)
-    monkeypatch.setattr(cl, "jj_config", Mock(return_value=cfg))
     monkeypatch.setattr(cl, "git", Mock(return_value=SimpleNamespace(returncode=1, stdout="", stderr="")))
     monkeypatch.setattr(cl, "zone_squash", squash)
     monkeypatch.setattr(cl, "save_record", save)
@@ -48,7 +46,7 @@ def unit(tmp_path, monkeypatch):
     monkeypatch.setattr(cl, "spawn", Mock(side_effect=AssertionError("unexpected notice")))
     monkeypatch.setattr(cl, "cmd_wo_cut", Mock(side_effect=AssertionError("unexpected work order")))
     monkeypatch.setattr(cl, "cmd_finding", Mock(side_effect=AssertionError("unexpected finding work")))
-    return SimpleNamespace(team=team, cfg=cfg, resolve=resolve, squash=squash, show=show, save=save)
+    return SimpleNamespace(team=team, resolve=resolve, squash=squash, show=show, save=save)
 
 
 def args(findings=None, commit="currentcommit"):
@@ -111,7 +109,7 @@ def test_send_back_rejects_stale_commit_without_side_effects(unit, capsys):
         cl.cmd_send_back(unit.team, args(commit="stale"))
     assert exc.value.code == 5
     assert capsys.readouterr().err == "send-back X: it is at currentcommit, not stale; review it again\n"
-    unit.resolve.assert_called_once_with(unit.team.repo, "X", config=unit.cfg)
+    unit.resolve.assert_called_once_with(unit.team.repo, "X")
     unit.team.notify.assert_not_called()
     assert files(unit.team) == before
 
@@ -155,7 +153,7 @@ def test_send_back_removes_approval_and_does_not_open_work(unit):
 
 @pytest.mark.parametrize(("zone", "recipient"), [("app", "Coord-app"), ("orc", "orc")])
 def test_send_back_notifies_coordinator_once_with_all_findings(unit, zone, recipient):
-    unit.squash.side_effect = lambda team, candidate, cfg: "fullchange" if candidate == zone else None
+    unit.squash.side_effect = lambda team, candidate: "fullchange" if candidate == zone else None
     cl.cmd_send_back(unit.team, args())
     unit.team.notify.assert_called_once()
     to, kind, text = unit.team.notify.call_args.args
@@ -204,10 +202,10 @@ def test_show_review_range(unit, capsys, approved, out, sent, since, expected):
     if approved is not None:
         approval(unit.team, approved, published=not out)
     if not out:
-        unit.squash.side_effect = lambda team, zone, cfg: None
+        unit.squash.side_effect = lambda team, zone: None
     sent_back(unit.team, sent)
     cl.cmd_show(unit.team, SimpleNamespace(change="X", since_approval=since))
-    unit.show.assert_called_once_with(unit.team.repo, "currentcommit", config=unit.cfg, approved=expected)
+    unit.show.assert_called_once_with(unit.team.repo, "currentcommit", approved=expected)
     assert capsys.readouterr().out == "diff output\n"
 
 

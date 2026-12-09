@@ -43,7 +43,7 @@ def unit(tmp_path, monkeypatch):
 
 def test_publish_notifies_reached_zones_in_order_except_publisher(unit):
     cl.reach.return_value = ["web", "app", "orc"]
-    cl.publish_landing(unit.team, "change", unit.rec, unit.team.dir, unit.team.dir)
+    cl.publish_landing(unit.team, "change", unit.rec, unit.team.dir)
     cl.reach.assert_called_once_with(unit.team, unit.team.dir, unit.rec["changed"], base="base0")
     assert unit.team.notify.call_args_list == [
         call("Coord-web", "NOTE", "change from zone/app is on main at target: it changes your code or code you call: file"),
@@ -53,7 +53,7 @@ def test_publish_notifies_reached_zones_in_order_except_publisher(unit):
 
 def test_reach_error_reports_and_publish_continues(unit, capsys):
     cl.reach.side_effect = OSError("zone-tool gone")
-    cl.publish_landing(unit.team, "change", unit.rec, unit.team.dir, unit.team.dir)
+    cl.publish_landing(unit.team, "change", unit.rec, unit.team.dir)
     assert capsys.readouterr().err.splitlines() == ["publish NOTEs not sent: zone-tool gone"]
     unit.team.notify.assert_not_called()
     cl.ask_review.assert_called_once()
@@ -75,13 +75,13 @@ def test_close_notes_and_review_follow_published_row_and_precede_moves(unit):
     cl.ask_review.side_effect = ask
     cl.move_zones_onto.side_effect = lambda *args, **kwargs: events.append("moves")
     cl.mark_approval_published.side_effect = lambda *args: events.append(("published", *args))
-    cl.publish_landing(unit.team, "change", unit.rec, unit.team.dir, unit.team.dir)
+    cl.publish_landing(unit.team, "change", unit.rec, unit.team.dir)
     assert events == [("published", unit.team, "app", "S1"), "close", "note", "review", "moves"]
 
 
 def test_close_oserror_does_not_block_publish_or_moves(unit, capsys):
     cl.close_fixes.side_effect = OSError("disk error")
-    cl.publish_landing(unit.team, "change", unit.rec, unit.team.dir, unit.team.dir)
+    cl.publish_landing(unit.team, "change", unit.rec, unit.team.dir)
     assert "disk error" in capsys.readouterr().err
     assert json.loads((unit.team.dir / cl.PUBLISHED_FILE).read_text())["change_id"] == "change"
     cl.move_zones_onto.assert_called_once()
@@ -109,7 +109,7 @@ def test_published_leftovers_are_retried_in_map_order(unit, retry_setup):
     (unit.team.dir / cl.FIXES_FILE).write_text(json.dumps({"Z": ["f#9"], "A": ["f#1"], "C": ["f#3"]}))
     (unit.team.dir / cl.PUBLISHED_FILE).write_text(
         json.dumps({"change_id": "A"}) + "\n" + json.dumps({"change_id": "Z"}) + "\n")
-    cl.publish_landing(unit.team, "change", unit.rec, unit.team.dir, unit.team.dir)
+    cl.publish_landing(unit.team, "change", unit.rec, unit.team.dir)
     assert cl.close_fixes.call_args_list == [call(unit.team, "change"), call(unit.team, "Z"), call(unit.team, "A")]
 
 
@@ -121,7 +121,7 @@ def test_retry_error_is_reported_and_publish_continues(unit, retry_setup, capsys
         return []
 
     cl.close_fixes.side_effect = close
-    cl.publish_landing(unit.team, "change", unit.rec, unit.team.dir, unit.team.dir)
+    cl.publish_landing(unit.team, "change", unit.rec, unit.team.dir)
     lines = capsys.readouterr().err.splitlines()
     assert len(lines) == 1 and "A" in lines[0] and str(error) in lines[0]
     rows = [json.loads(line) for line in (unit.team.dir / cl.PUBLISHED_FILE).read_text().splitlines()]
@@ -139,7 +139,7 @@ def test_retry_error_does_not_mask_move_failure(unit, retry_setup, capsys):
     cl.close_fixes.side_effect = close
     cl.move_zones_onto.side_effect = cl.codeteam_jj.JjError("move failed")
     with pytest.raises(SystemExit) as exc:
-        cl.publish_landing(unit.team, "change", unit.rec, unit.team.dir, unit.team.dir)
+        cl.publish_landing(unit.team, "change", unit.rec, unit.team.dir)
     assert exc.value.code == 1
     lines = capsys.readouterr().err.splitlines()
     assert len(lines) == 2
@@ -154,7 +154,7 @@ def test_retry_releases_findings_lock_before_closing(unit, retry_setup):
         return []
 
     cl.close_fixes.side_effect = close
-    cl.publish_landing(unit.team, "change", unit.rec, unit.team.dir, unit.team.dir)
+    cl.publish_landing(unit.team, "change", unit.rec, unit.team.dir)
     assert retry_setup.events == ["close:change", "lock", "unlock", "close:A"]
     retry_setup.lock.assert_called_once_with(unit.team)
 
@@ -162,14 +162,14 @@ def test_retry_releases_findings_lock_before_closing(unit, retry_setup):
 def test_no_fixes_map_does_not_construct_findings_lock(unit, monkeypatch):
     lock = Mock()
     monkeypatch.setattr(cl, "FindingsLock", lock)
-    cl.publish_landing(unit.team, "change", unit.rec, unit.team.dir, unit.team.dir)
+    cl.publish_landing(unit.team, "change", unit.rec, unit.team.dir)
     lock.assert_not_called()
     cl.close_fixes.assert_called_once_with(unit.team, "change")
 
 
 def test_publishing_change_is_not_closed_twice(unit, retry_setup):
     (unit.team.dir / cl.FIXES_FILE).write_text(json.dumps({"change": ["f#2"]}))
-    cl.publish_landing(unit.team, "change", unit.rec, unit.team.dir, unit.team.dir)
+    cl.publish_landing(unit.team, "change", unit.rec, unit.team.dir)
     cl.close_fixes.assert_called_once_with(unit.team, "change")
 
 
@@ -180,7 +180,7 @@ def test_publishing_change_is_not_closed_twice(unit, retry_setup):
 ], ids=["log-row-not-object", "map-null", "map-list"])
 def test_malformed_map_or_log_is_one_line_and_publish_continues(unit, retry_setup, capsys, name, text):
     (unit.team.dir / name).write_text(text)
-    cl.publish_landing(unit.team, "change", unit.rec, unit.team.dir, unit.team.dir)
+    cl.publish_landing(unit.team, "change", unit.rec, unit.team.dir)
     lines = capsys.readouterr().err.splitlines()
     assert len(lines) == 1 and lines[0].startswith("published changes' findings not retried:")
     cl.close_fixes.assert_called_once_with(unit.team, "change")
@@ -219,7 +219,7 @@ def test_publish_landing_evidence(unit, monkeypatch, runs_ccjin, outcome, g7_pas
                                   no_build, no_new_failure):
     team = unit.team
     team.repo = team.dir / "repo"
-    cfg, folder = team.dir / "config", team.dir / "integration"
+    folder = team.dir / "integration"
     events = Mock()
     events.publish.return_value = "target"
     if outcome:
@@ -243,30 +243,30 @@ def test_publish_landing_evidence(unit, monkeypatch, runs_ccjin, outcome, g7_pas
         kwargs["no_new_failure"] = True
     if direct:
         with pytest.raises(SystemExit) as exc:
-            cl.add_evidence(team, name, "RECEIPTS-TIP", cfg)
+            cl.add_evidence(team, name, "RECEIPTS-TIP")
         assert exc.value.code == 3
         events.publish.assert_not_called()
-        assert events.mock_calls == [call.evidence(["evidence", "add", name, "RECEIPTS-TIP"], team.repo, config=cfg)]
+        assert events.mock_calls == [call.evidence(["evidence", "add", name, "RECEIPTS-TIP"], team.repo)]
         return
     if outcome == "refused":
         with pytest.raises(SystemExit) as exc:
-            cl.publish_landing(team, "change", unit.rec, folder, cfg, **kwargs)
+            cl.publish_landing(team, "change", unit.rec, folder, **kwargs)
         assert exc.value.code == 3
     elif outcome == "busy":
         with pytest.raises(cl.codeteam_jj.JjError):
-            cl.publish_landing(team, "change", unit.rec, folder, cfg, **kwargs)
+            cl.publish_landing(team, "change", unit.rec, folder, **kwargs)
     else:
-        cl.publish_landing(team, "change", unit.rec, folder, cfg, **kwargs)
+        cl.publish_landing(team, "change", unit.rec, folder, **kwargs)
 
     expected = []
     if name:
-        expected.append(call.evidence(["evidence", "add", name, "RECEIPTS-TIP"], team.repo, config=cfg))
+        expected.append(call.evidence(["evidence", "add", name, "RECEIPTS-TIP"], team.repo))
     else:
         assert call(team.repo, "rev-parse", "refs/heads/integration") not in cl.out.call_args_list
     if outcome:
         events.publish.assert_not_called()
     else:
-        expected.append(call.publish(folder, "main", "integration", "base", config=cfg))
+        expected.append(call.publish(folder, "main", "integration", "base"))
     assert events.mock_calls == expected
     if name:
         assert call(team.repo, "rev-parse", "refs/heads/integration") in cl.out.call_args_list

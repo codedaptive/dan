@@ -1,7 +1,6 @@
 """The batch queue is ordered by approval, then change ID."""
 import importlib
 import json
-from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock
 
@@ -21,8 +20,8 @@ def queue_team(tmp_path, monkeypatch, squashes, approvals, holds=None):
     for zone in squashes:
         (team.root / "zwt" / zone).mkdir(parents=True)
     monkeypatch.setattr(cl, "v55_zones", lambda team: [*squashes, "absent"])
-    monkeypatch.setattr(cl, "zone_squash", Mock(side_effect=lambda team, zone, cfg: (squashes.get(zone) or (None,))[0]))
-    monkeypatch.setattr(cl, "zone_squash_commit", Mock(side_effect=lambda team, zone, cfg: (squashes[zone] or (None, None))[1]))
+    monkeypatch.setattr(cl, "zone_squash", Mock(side_effect=lambda team, zone: (squashes.get(zone) or (None,))[0]))
+    monkeypatch.setattr(cl, "zone_squash_commit", Mock(side_effect=lambda team, zone: (squashes[zone] or (None, None))[1]))
     monkeypatch.setattr(cl, "approval_record", Mock(side_effect=lambda team, zone, commit: (
         {"approved": approvals[zone]} if zone in approvals and commit == squashes[zone][1] else None)))
     return team
@@ -40,7 +39,7 @@ def test_approved_squashes_sorted_by_approval_and_id_excluding_missing_squashes_
                        "z6": ("D", None)},
                       {"z1": "2026-01-02T00:00:00Z", "z2": "2026-01-01T00:00:00Z", "z3": "2026-01-01T00:00:00Z",
                        "z6": "2026-01-01T00:00:00Z"}, holds)
-    assert list(cl.batch_queue(team, Path("/cfg")).items()) == expected
+    assert list(cl.batch_queue(team).items()) == expected
 
 
 @pytest.mark.parametrize("a, y", [
@@ -49,7 +48,7 @@ def test_approved_squashes_sorted_by_approval_and_id_excluding_missing_squashes_
 ])
 def test_approval_time_orders_squashes(tmp_path, monkeypatch, a, y):
     team = queue_team(tmp_path, monkeypatch, {"z1": ("A", "c1"), "z2": ("Y", "c2")}, {"z1": a, "z2": y})
-    assert list(cl.batch_queue(team, Path("/cfg")).items()) == [("Y", "z2"), ("A", "z1")]
+    assert list(cl.batch_queue(team).items()) == [("Y", "z2"), ("A", "z1")]
 
 
 if __name__ == "__main__":

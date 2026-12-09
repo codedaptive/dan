@@ -28,7 +28,7 @@ def state(monkeypatch):
 
 def test_keep_moved_approval_no_approval_requests_review(state, capsys):
     team, move, jj = state
-    cl.keep_moved_approval(team, "zone/web", move, "main", "webchange", None, Path("cfg"))
+    cl.keep_moved_approval(team, "zone/web", move, "main", "webchange", None)
     cl.kept_approval.assert_not_called()
     cl.save_approval.assert_not_called()
     cl.save_kept_approval.assert_not_called()

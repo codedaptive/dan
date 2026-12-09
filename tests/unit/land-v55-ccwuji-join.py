@@ -23,14 +23,13 @@ def test_carry_receipts_ccwuji(tmp_path, monkeypatch, root_files, status, paths)
     save = Mock()
     monkeypatch.setattr(cl.codeteam_jj, "_git", git)
     monkeypatch.setattr(cl.codeteam_jj, "save_paths", save)
-    cfg = tmp_path / "config"
-    cl.carry_receipts(team, {"tree": str(tmp_path)}, cfg)
+    cl.carry_receipts(team, {"tree": str(tmp_path)})
     if paths is None:
         git.assert_not_called()
     else:
-        git.assert_called_once_with(["status", "--porcelain", "-uall", "--no-renames"], tmp_path, cfg, None)
+        git.assert_called_once_with(["status", "--porcelain", "-uall", "--no-renames"], tmp_path)
     if paths:
-        save.assert_called_once_with(tmp_path, paths, "receipts", config=cfg)
+        save.assert_called_once_with(tmp_path, paths, "receipts")
     else:
         save.assert_not_called()
 

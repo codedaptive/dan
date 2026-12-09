@@ -22,7 +22,7 @@ def test_move_zones_onto(tmp_path, monkeypatch, capsys):
     approval = tmp_path / "approvals" / "old.json"
     before = approval.read_bytes()
 
-    cl.move_zones_onto(team, "main", ["web"], tmp_path / "cfg")
+    cl.move_zones_onto(team, "main", ["web"])
 
     record = json.loads((tmp_path / cl.MOVES_FILE).read_text())["web"]
     assert approval.read_bytes() == before
@@ -46,7 +46,7 @@ def test_move_zones_onto_waits_to_widen(tmp_path, monkeypatch, capsys):
         zit_lock=lambda *args, **kwargs: nullcontext(), widen_folder=widen))
     monkeypatch.setattr(cl, "time", SimpleNamespace(sleep=Mock()))
 
-    cl.move_zones_onto(team, "main", ["orc"], tmp_path / "cfg", published="orc")
+    cl.move_zones_onto(team, "main", ["orc"], published="orc")
 
     assert widen.call_count == 2
     assert "not widened" not in capsys.readouterr().err

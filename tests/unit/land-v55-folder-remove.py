@@ -31,7 +31,6 @@ class FolderRemoveTests(unittest.TestCase):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
         self.team = FakeTeam(Path(self.temp.name))
-        self.cfg = self.team.dir / "config"
         self.team.save_wo({"wo": "wo-b", "zone": "app", "tree": str(self.team.root / "gone"),
                            "workspace": "workspace-b"})
         self.live = self.team.wo_file("wo-b")
@@ -39,7 +38,6 @@ class FolderRemoveTests(unittest.TestCase):
         self.stack = ExitStack()
         self.addCleanup(self.stack.close)
         self.stack.enter_context(patch.object(cl, "entry_path", return_value=None))
-        self.stack.enter_context(patch.object(cl, "jj_config", return_value=self.cfg))
         self.stack.enter_context(patch.object(cl, "now", return_value="fixed-time"))
         self.errors = self.stack.enter_context(redirect_stderr(io.StringIO()))
 

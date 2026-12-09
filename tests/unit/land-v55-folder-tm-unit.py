@@ -16,7 +16,7 @@ def test_integration_folder_exclusion(folders, tmp_path, exists):
     folder = tmp_path / "jj-integration"
     if exists:
         folder.mkdir()
-    assert cl.integration_folder(folders.team, folders.cfg) == folder
+    assert cl.integration_folder(folders.team) == folder
     assert folders.time_machine.build_dirs.call_args_list == ([] if exists else [call(folder)])
     assert folders.time_machine.exclude.call_args_list == ([] if exists else [call([folder / "DerivedData"])])
 

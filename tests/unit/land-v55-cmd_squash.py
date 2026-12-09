@@ -22,15 +22,14 @@ def unit(tmp_path, monkeypatch):
                          _git=Mock(return_value=SimpleNamespace(stdout="")))
     monkeypatch.setattr(cl, "codeteam_jj", jj)
     monkeypatch.setattr(cl, "require_v55", Mock())
-    folder, cfg = tmp_path / "zwt" / "app", tmp_path / "jj.toml"
+    folder = tmp_path / "zwt" / "app"
     monkeypatch.setattr(cl, "existing_zone_folder", Mock(return_value=folder))
-    monkeypatch.setattr(cl, "jj_config", Mock(return_value=cfg))
     monkeypatch.setattr(cl, "find_finding", Mock(return_value={"state": "open"}))
     monkeypatch.setattr(cl, "record_fixes", Mock(), raising=False)
     monkeypatch.setattr(cl, "zone_set", Mock(return_value=None))  # the zone is in no landing set
     monkeypatch.setattr(cl, "widen_zone_folder", Mock())
     monkeypatch.setattr(subprocess, "run", Mock(side_effect=AssertionError("unexpected subprocess")))
-    return SimpleNamespace(team=SimpleNamespace(repo=tmp_path, m={"base": "main"}), jj=jj, folder=folder, cfg=cfg)
+    return SimpleNamespace(team=SimpleNamespace(repo=tmp_path, m={"base": "main"}), jj=jj, folder=folder)
 
 
 @pytest.mark.parametrize("finding", [None, {"state": "closed"}])
@@ -48,7 +47,7 @@ def test_open_fixes_recorded_for_squash_and_rework(unit, rework):
     unit.jj.squash_out.return_value = "old" if rework else None
     cl.cmd_squash(unit.team, SimpleNamespace(zone="app", message=None, fixes=["f#1", "g#2"]))
     cl.record_fixes.assert_called_once_with(unit.team, "fullchange", ["f#1", "g#2"], "app")
-    cl.widen_zone_folder.assert_called_once_with(unit.team, "app", unit.folder, unit.cfg, held=True)
+    cl.widen_zone_folder.assert_called_once_with(unit.team, "app", unit.folder, held=True)
 
 
 if __name__ == "__main__":

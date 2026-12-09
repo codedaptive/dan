@@ -18,7 +18,6 @@ def state(monkeypatch):
                          show=Mock(return_value="fix\n"), fix_diff=Mock(return_value="fix\n"))
     monkeypatch.setattr(cl, "codeteam_jj", jj)
     monkeypatch.setattr(cl, "require_v55", Mock())
-    monkeypatch.setattr(cl, "jj_config", Mock(return_value=Path("cfg")))
     monkeypatch.setattr(cl, "jj_failures", lambda label: contextlib.nullcontext())
     team.held, team.saves_under_lock = False, []
 
@@ -46,17 +45,17 @@ def test_approve_saves_under_lock(state, capsys, with_fix):
         args.with_fix = "F"
     cl.cmd_approve(team, args)
     if with_fix:
-        assert jj.resolve_revision.call_args_list == [call(team.repo, "short", config=Path("cfg")), call(team.repo, "F-", config=Path("cfg"))]
-        jj.fix_diff.assert_called_once_with(team.repo, "R", "F", config=Path("cfg"))
+        assert jj.resolve_revision.call_args_list == [call(team.repo, "short"), call(team.repo, "F-")]
+        jj.fix_diff.assert_called_once_with(team.repo, "R", "F")
         cl.save_approval.assert_called_once_with(team, "app", "R", "review-fix", "A", reviewed="R", fix="fix\n")
         assert capsys.readouterr().out == "approved id R with the fix F; land-change holds it until the fix is folded\n"
     else:
-        jj.resolve_revision.assert_called_once_with(team.repo, "short", config=Path("cfg"))
+        jj.resolve_revision.assert_called_once_with(team.repo, "short")
         jj.fix_diff.assert_not_called()
         jj.show.assert_not_called()
         cl.save_approval.assert_called_once_with(team, "app", "R", "review", "A")
         assert capsys.readouterr().out == "approved id R\n"
-    cl.zone_at_commit.assert_called_once_with(team, "R", Path("cfg"), "approve short")
+    cl.zone_at_commit.assert_called_once_with(team, "R", "approve short")
     cl.approved_commit.assert_called_once_with(team, "app", "R")
     assert team.saves_under_lock == [True]
 
@@ -70,7 +69,7 @@ def test_with_fix_requires_current_reviewed_commit(state, capsys, commit, error)
     with pytest.raises(SystemExit):
         cl.cmd_approve(team, SimpleNamespace(change="short", commit=commit, with_fix="F"))
     assert capsys.readouterr().err == error
-    jj.resolve_revision.assert_called_once_with(team.repo, "short", config=Path("cfg"))
+    jj.resolve_revision.assert_called_once_with(team.repo, "short")
     jj.fix_diff.assert_not_called()
     cl.save_approval.assert_not_called()
 
@@ -81,7 +80,7 @@ def test_with_fix_rejects_fix_not_on_reviewed_commit(state, capsys):
     with pytest.raises(SystemExit):
         cl.cmd_approve(team, SimpleNamespace(change="short", commit="R", with_fix="F"))
     assert capsys.readouterr().err == "approve short: fix F is not on R; make it a change on top of the squash\n"
-    assert jj.resolve_revision.call_args_list == [call(team.repo, "short", config=Path("cfg")), call(team.repo, "F-", config=Path("cfg"))]
+    assert jj.resolve_revision.call_args_list == [call(team.repo, "short"), call(team.repo, "F-")]
     jj.fix_diff.assert_not_called()
     cl.save_approval.assert_not_called()
 
@@ -93,14 +92,14 @@ def test_empty_fix_is_refused(state, capsys):
     with pytest.raises(SystemExit):
         cl.cmd_approve(team, SimpleNamespace(change="short", commit="R", with_fix="F"))
     assert capsys.readouterr().err == "approve short: F changes nothing since R; approve short R\n"
-    jj.fix_diff.assert_called_once_with(team.repo, "R", "F", config=Path("cfg"))
+    jj.fix_diff.assert_called_once_with(team.repo, "R", "F")
     cl.save_approval.assert_not_called()
 
 
 def test_without_commit_rerecords_under_the_zone(state):
     team, jj = state
     cl.cmd_approve(team, SimpleNamespace(change="short", commit=None))
-    cl.rerecord_approval.assert_called_once_with(team, "short", "id", "app", "R", "A", Path("cfg"))
+    cl.rerecord_approval.assert_called_once_with(team, "short", "id", "app", "R", "A")
     cl.save_approval.assert_not_called()
 
 

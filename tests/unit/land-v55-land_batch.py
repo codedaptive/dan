@@ -16,8 +16,8 @@ def setup(tmp_path, monkeypatch):
     for z in ["app", "lib", "bad", "locked"]:
         (tmp_path / "zwt" / z).mkdir(parents=True)
     monkeypatch.setattr(cl, "v55_zones", lambda team: ["app", "lib", "bad", "locked"])
-    monkeypatch.setattr(cl, "zone_squash", lambda team, z, cfg: {"app": "A", "lib": "B", "bad": "C", "locked": "D"}[z])
-    def land(team, change, change_id, zone, cfg):
+    monkeypatch.setattr(cl, "zone_squash", lambda team, z: {"app": "A", "lib": "B", "bad": "C", "locked": "D"}[z])
+    def land(team, change, change_id, zone):
         if change == "D":
             raise SystemExit(3)
         if change == "C":
@@ -38,7 +38,7 @@ def setup(tmp_path, monkeypatch):
 
 def test_landed_members_write_progressive_single_and_batch_records(setup):
     team, saves = setup
-    folder, rec = cl.land_batch(team, ["A", "B"], Path("/cfg"))
+    folder, rec = cl.land_batch(team, ["A", "B"])
     assert folder == Path("/integration")
     assert saves == [
         (team.dir / cl.LANDING_FILE, {"change_id": "A", "commit": "CA", "zone": "app", "position": "P1",
@@ -48,7 +48,7 @@ def test_landed_members_write_progressive_single_and_batch_records(setup):
             {"change_id": "B", "commit": "CB", "zone": "lib", "position": "P2", "changed": ["shared.py", "b.py"]}],
             "position": "P2", "base": "BASE", "changed": ["a.py", "shared.py", "b.py"], "time": "TIME"})]
     assert cl.land_under_zit_lock.call_args_list == [
-        call(team, "A", "A", "app", Path("/cfg")), call(team, "B", "B", "lib", Path("/cfg"))]
+        call(team, "A", "A", "app"), call(team, "B", "B", "lib")]
     assert rec["changed"] == ["final.py"]
     cl.landing_list.assert_called_once_with(team, folder, "BASE", "P2")
     assert [c.args[1] for c in cl.record_positions.call_args_list] == [{"refs/heads/integration": "P1"}, {"refs/heads/integration": "P2"}]
@@ -56,7 +56,7 @@ def test_landed_members_write_progressive_single_and_batch_records(setup):
 
 def test_conflict_lets_the_rest_go_on(setup):
     team, saves = setup
-    folder, rec = cl.land_batch(team, ["C", "A"], Path("/cfg"))
+    folder, rec = cl.land_batch(team, ["C", "A"])
     assert [c.args[1] for c in cl.land_under_zit_lock.call_args_list] == ["C", "A"]
     assert folder == Path("/integration")
     assert rec == {"change_id": "A", "commit": "CA", "zone": "app", "position": "P1", "base": "BASE",

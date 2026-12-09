@@ -30,20 +30,20 @@ class FakeHistory:
             return True
         return any(self.ancestor(ancestor, parent) for parent in self.parents.get(commit, ()))
 
-    def resolve_revision(self, repo, rev, *, config, run=None):
+    def resolve_revision(self, repo, rev, *, run=None):
         return "fullchange", self.resolve(rev)
 
-    def publish(self, cwd, base, integration, expected, *, config, run=None):
+    def publish(self, cwd, base, integration, expected, *, run=None):
         if self.bookmarks[base] != expected:
             raise cl.codeteam_jj.PublishRefused(base, expected, self.bookmarks[base])
         self.bookmarks[base] = self.bookmarks[integration]
         return self.bookmarks[base]
 
-    def reset_integration(self, cwd, integration, origin, *, config, run=None):
+    def reset_integration(self, cwd, integration, origin, *, run=None):
         self.bookmarks[integration] = self.resolve(origin)
         return self.bookmarks[integration]
 
-    def land(self, repo, cwd, integration, squash, message, *, config, run=None):
+    def land(self, repo, cwd, integration, squash, message, *, run=None):
         self.counter += 1
         merge = f"M{self.counter}"
         self.parents[merge] = (self.bookmarks[integration], self.resolve(squash))
@@ -59,8 +59,6 @@ def world(tmp_path, monkeypatch):
     (root / "zwt" / "app").mkdir(parents=True)
     land = root / "land"
     land.mkdir()
-    cfg = land / "jj-config.toml"
-    cfg.write_text("")
     team = SimpleNamespace(v55=True, zones={"app": []}, m={"base": "main"}, integration="integration",
                            c=lambda key, default: default, notify=Mock(), repo=tmp_path, root=root, dir=land,
                            manifest=tmp_path / "team.toml", cfg={})
@@ -74,11 +72,10 @@ def world(tmp_path, monkeypatch):
         returncode=0, stderr="", stdout=jj.resolve(args[1].removeprefix("refs/heads/")) + "\n"
         if args[0] == "rev-parse" else ""))
     monkeypatch.setattr(cl, "Lock", lambda team: contextlib.nullcontext())
-    monkeypatch.setattr(cl, "jj_config", lambda team: cfg)
-    monkeypatch.setattr(cl, "integration_folder", lambda team, cfg: folder)
+    monkeypatch.setattr(cl, "integration_folder", lambda team: folder)
     monkeypatch.setattr(cl, "current_positions", lambda team: {
         "refs/heads/main": jj.bookmarks["main"], "refs/heads/integration": jj.bookmarks["integration"]})
-    monkeypatch.setattr(cl, "zone_squash", lambda team, zone, cfg: "fullchange")
+    monkeypatch.setattr(cl, "zone_squash", lambda team, zone: "fullchange")
     monkeypatch.setattr(cl, "check_landing_approval", Mock())
     monkeypatch.setattr(cl, "landing_list", lambda *args: [])
     monkeypatch.setattr(cl, "comment_only_squash", Mock(return_value=False))
