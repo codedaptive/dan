@@ -10,9 +10,7 @@ def refresh_with(zone_folder, partners=(), *, config, run=None) -> tuple:
     ccwuji answers them. With no partners the folder goes back to its zone alone and the result is (None, ()).
 
     Takes no codeteam lock: the caller holds the zone's ZIT lock around it. A ccwuji refusal raises JjError with
-    ccwuji's answer on `answer` (codeteam_ccwuji). Under history "jj" it raises JjError before any process starts."""
-    if host.history() != "ccwuji":
-        raise host.JjError("refresh_with: only under history \"ccwuji\"")
+    ccwuji's answer on `answer` (codeteam_ccwuji)."""
     answer = host.codeteam_ccwuji(
         ["folder", "refresh", str(zone_folder), *(item for zone in partners for item in ("--with", zone))],
         zone_folder, config=config, run=run)

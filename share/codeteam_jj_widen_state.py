@@ -24,11 +24,11 @@ def widen_state(folder) -> tuple[Path, dict | None] | None:
     """None when folder is not a jj request folder: it has no .jj entry, is too shallow to have a team root at
     parents[2] (the team layout <team root>/wo/<zone>/<name>), or its land record <team root>/land/wo/<name>.json
     does not exist. Else the widen record's path, <folder>/.jj/codeteam-widen.json, and the record now:
-    {"own_files": codeteam_own_files on the land record, sorted (jj log snapshots, so an uncommitted own edit
-    counts), "manifest": the sha256 hex digest of the file os.environ["CODETEAM_MANIFEST"] names (as codeteam_manifest_path gives it), or None when that
+    {"own_files": codeteam_own_files on the land record, "manifest": the sha256 hex digest of the file os.environ["CODETEAM_MANIFEST"] names (as codeteam_manifest_path gives it), or None when that
     variable is unset or empty or the file cannot be read, "commit": the folder's working-copy commit id}. The record
-    now is None when the land record cannot be read as a JSON object, codeteam_own_files returns None, jj cannot
-    start, or the commit id cannot be read. All three are in the record because the paths a widen adds come from the
+    now is None when the land record cannot be read as a JSON object, codeteam_own_files returns None (it reads no
+    tree, so it always does, and the record now is always None), jj cannot start, or the commit id cannot be read. All
+    three are in the record because the paths a widen adds come from the
     own files, from the manifest, and from the working-copy commit (its file list and the test sources the widen
     reads there)."""
     folder = Path(folder)
@@ -38,7 +38,6 @@ def widen_state(folder) -> tuple[Path, dict | None] | None:
     if not land.exists():
         return None
     own = _own_files(folder, land)
-    # After _own_files: its jj log has just snapshotted the working copy, so the commit read here includes every edit.
     commit = None if own is None else _commit(folder)
     return folder / ".jj" / _RECORD, ({"own_files": own, "manifest": _manifest_digest(), "commit": commit}
                                       if commit else None)

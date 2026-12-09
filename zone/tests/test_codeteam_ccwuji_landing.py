@@ -1,5 +1,5 @@
-"""Landing backend calls under history "ccwuji" against a recorded runner (would_merge with partners under both
-histories, join with a source), plus the read-back refusals after publish and back-out (zone/tests/integration/test_codeteam_ccwuji_landing_real.py proves join, land, publish and reset_integration on real Wuji)."""
+"""Landing backend calls against a recorded runner (would_merge with partners, join with a source), plus the
+read-back refusals after publish and back-out (zone/tests/integration/test_codeteam_ccwuji_landing_real.py proves join, land, publish and reset_integration on real Wuji)."""
 
 import contextlib
 import json
@@ -12,36 +12,21 @@ import pytest
 import codeteam_jj as layer
 
 
-@pytest.mark.parametrize("history,scenario", [
-    pytest.param("ccwuji", "clean", id="ccwuji-partners-clean"),
-    pytest.param("ccwuji", "conflict", id="ccwuji-partners-conflict-step-2"),
-    pytest.param("jj", "clean", id="jj-partners"),
+@pytest.mark.parametrize("scenario", [
+    pytest.param("clean", id="ccwuji-partners-clean"),
+    pytest.param("conflict", id="ccwuji-partners-conflict-step-2"),
 ])
-def test_would_merge(request, history, scenario):
-    repo, config, calls, answers, run = request.getfixturevalue(f"{history}_case")
-    if history == "ccwuji":
-        args = ("would-merge", "squash", "--with", "p1", "--with", "p2", "--json", "--actor", "codeteam-land")
-        answer = {"verb": "would-merge", "ok": scenario == "clean",
-                  "outcome": "merges" if scenario == "clean" else "conflict",
-                  "step": {"number": 2, "commit": "p1"}, "files": ["src/conflict.py"]}
-        answers[args] = (0 if scenario == "clean" else 1, json.dumps(answer))
-    else:
-        visible = ("log", "--ignore-working-copy", "--no-graph", "-r",
-                   "present(squash) | present(p1) | present(p2)", "-T",
-                   'commit_id ++ " " ++ hidden ++ " " ++ change_id ++ "\\n"')
-        new = ("new", "integration", "squash", "p1", "p2", "--no-edit", "-m", "land")
-        status = ("log", "--no-graph", "-r", "vsmvyqlr", "-T", 'if(conflict, "conflicted", "clean") ++ "\\n"')
-        answers[new] = ("", "Created new commit vsmvyqlr c4964b69 land\n")
-        answers[status] = ("clean\n", "")
+def test_would_merge(ccwuji_case, scenario):
+    repo, config, calls, answers, run = ccwuji_case
+    args = ("would-merge", "squash", "--with", "p1", "--with", "p2", "--json", "--actor", "codeteam-land")
+    answer = {"verb": "would-merge", "ok": scenario == "clean",
+              "outcome": "merges" if scenario == "clean" else "conflict",
+              "step": {"number": 2, "commit": "p1"}, "files": ["src/conflict.py"]}
+    answers[args] = (0 if scenario == "clean" else 1, json.dumps(answer))
     expected = layer.MergeCheck(scenario == "clean", () if scenario == "clean" else ("src/conflict.py",))
     assert layer.would_merge(repo, "integration", "squash", "land", config=config, run=run,
                              partners=("p1", "p2")) == expected
-    if history == "ccwuji":
-        assert calls == [([str(Path.home() / ".local/bin/ccwuji"), *args], repo)]
-    else:
-        assert (visible, repo) in calls
-        assert (new, repo) in calls
-        assert (("abandon", "vsmvyqlr"), repo) in calls
+    assert calls == [([str(Path.home() / ".local/bin/ccwuji"), *args], repo)]
 
 
 @pytest.mark.parametrize("outcome,expected", [

@@ -1,15 +1,11 @@
-"""jj steps for branch flow v5.5: the team's repository, its zone and request folders, joins, squashes and their review,
-reworks, landing on integration, publishing the base and the moves of every zone after a publish. A team whose manifest
-says `[land] history = "ccwuji"` has ccwuji run the functions with a ccwuji path, each of which says so in its
-docstring (history(), codeteam_ccwuji), move_zones, fix_folder, add_request_folder's list of zones and join's source
-and with_ among them; commit_files, refresh_with, release_folder, widen_for_run, narrow_folder, fold_fix, save_paths
-and settle_receipts run only under ccwuji, and add_zone_folder's list of zones refuses naming the function.
-drop_jj_folder removes a jj folder under either history.
+"""The team's history steps for branch flow v5.5, run by ccwuji, the one history codeteam knows (history()): the team's
+repository, its zone and request folders, joins, squashes and their review, reworks, landing on integration,
+publishing the base and the moves of every zone after a publish.
 
-jj calls made through `_jj` run with JJ_CONFIG and XDG_CONFIG_HOME inside the team's folder, so none of them reaches
-$HOME/.config/jj (git calls are not covered, nor is jj run outside this library unless it goes through the wrapper
-share/jj-wrapper/jj first on PATH, which sets the same environment with jj_env);
-git calls get JJ_CONFIG only, because git reads XDG_CONFIG_HOME for its own config."""
+The jj names (_jj, _log, JJ, NO_EDITOR, CONFIG_HOME, jj_env, write_config, config_text, Divergent and the jj readers
+beside them) stay for callers outside this library until their lanes drop them. A jj call made through `_jj` runs
+with JJ_CONFIG and XDG_CONFIG_HOME inside the team's folder, so none of them reaches $HOME/.config/jj; git calls get
+JJ_CONFIG only, because git reads XDG_CONFIG_HOME for its own config."""
 
 from contextlib import contextmanager
 from dataclasses import dataclass
@@ -30,11 +26,9 @@ _jj_env_spec.loader.exec_module(_jj_env_module)
 jj_env = _jj_env_module.jj_env
 
 JJ = "/opt/homebrew/bin/jj"
-# git is called for what jj has no command for: the repository's merge attributes (check-attr), and under ccwuji the
-# refs, commits, diffs, branches, worktrees, sparse list and its core.sparseCheckout setting, and file lists that
-# ccwuji has no verb to read.
+# git is called for what ccwuji has no verb to read: the refs, commits, diffs, branches, worktrees, sparse list and
+# its core.sparseCheckout setting, and file lists.
 GIT = "/opt/homebrew/bin/git"
-MIN_VERSION = (0, 47, 1)
 # The installed ccwuji; its --json answers are what codeteam_ccwuji reads. With no absolute home (HOME relative, or no
 # home found for the user) the bare name is looked up on PATH: a relative path would run whatever sits under the current folder.
 CCWUJI = _ccwuji if os.path.isabs(_ccwuji := os.path.expanduser("~/.local/bin/ccwuji")) else "ccwuji"
@@ -43,28 +37,24 @@ CCWUJI = _ccwuji if os.path.isabs(_ccwuji := os.path.expanduser("~/.local/bin/cc
 CCWUJI_MIN_VERSION = (0, 9, 0)
 # ccwuji's --actor on the verbs codeteam runs for the team; a request's own verbs (need, join, save, status) carry none.
 ACTOR = "codeteam-land"
-# The folder that holds the ZIT locks and the squash records, commit records and carried lists, by history: ccwuji
-# keeps no .jj, so under ccwuji they live in .git.
-STATE_FOLDER = {"jj": ".jj", "ccwuji": ".git"}
-# Every call passes this so a command that would open an editor fails instead of
+# The folder that holds the ZIT locks, squash records and commit records, keyed by history(): ccwuji keeps no .jj, so
+# they live in .git.
+STATE_FOLDER = {"ccwuji": ".git"}
+# Every jj call passes this so a command that would open an editor fails instead of
 # waiting on a terminal nobody watches. The value is a TOML string: jj 0.47.1 refuses
 # a bare false, which TOML reads as a boolean.
 NO_EDITOR = ("--config", 'ui.editor="false"')
 # Beside the team's jj config: jj keeps each repository's config in <it>/jj/repos/<id>/ (S-6, team/settled.md).
 CONFIG_HOME = "jj-config-home"
 LOCK_NAME = "codeteam-folder-add.lock"
-# Per-zone files in the STATE_FOLDER: the ZIT lock, the change ID of the zone's last squash (the S-2 record), that
-# squash's change ID and current commit ID (the commit record), and the change and commit IDs of every original a
-# squash or rework carried (the carried list), kept through publish and withdraw.
+# Per-zone files in the STATE_FOLDER: the ZIT lock, the change ID of the zone's last squash (the S-2 record), and that
+# squash's change ID and current commit ID (the commit record).
 ZIT_LOCK_PREFIX = "codeteam-zit-"
 SQUASH_PREFIX = "codeteam-squash-"
 # Must not start with SQUASH_PREFIX: the loop's v2/codeteam2/squash_held.py reads every file with that prefix in the
 # state folder as a change-ID record.
 SQUASH_COMMIT_PREFIX = "codeteam-commit-"
-# Must not start with SQUASH_PREFIX or SQUASH_COMMIT_PREFIX, so no reader of those records takes the list for one.
-CARRIED_PREFIX = "codeteam-carried-"
 
-_VERSION = re.compile(r"jj (\d+)\.(\d+)\.(\d+)")
 # jj and Wuji write change IDs in the letters k-z and commit IDs in hex, so the two never overlap.
 _CHANGE_ID = re.compile(r"[k-z]+")
 _UNION_MERGE_ARGS = (
@@ -88,12 +78,10 @@ _LIST_COMMITS = 'commit_id ++ "\\n"'
 _FOLDER_NAMES = 'working_copies.map(|w| w.name()).join("\\n") ++ "\\n"'
 # One line of `jj resolve --list` with its description kept: "DECISIONS.md    2-sided conflict" (jj-land-publish-hand1.log:249).
 _CONFLICT_DESCRIBED = re.compile(r"^(.+?)\s+(\d+-sided conflict.*)$")
-# git merge-file takes exactly two sides and a base, so only a plain 2-sided conflict can be unioned; one
-# "including 1 deletion" (jj-land-publish-hand2.log:482) cannot.
-_UNION_CANDIDATE = "2-sided conflict"
 
 
-# Loaded by path, like jj_env above; it hands codeteam_jj_divergent a live view of this module's namespace.
+# Loaded by path, like jj_env above; it hands codeteam_jj_divergent (the Divergent class) a live view of this module's
+# namespace.
 _load_spec = importlib.util.spec_from_file_location("codeteam_jj_load_with_host",
                                                     Path(__file__).resolve().with_name("codeteam_jj_load_with_host.py"))
 _load_module = importlib.util.module_from_spec(_load_spec)
@@ -118,32 +106,27 @@ for _stem, _names in (
         ("folders_open", "FoldersOpen"), ("sparse_list", "sparse_list"), ("file_list", "file_list"),
         ("fix_diff", "fix_diff"), ("description", "description"), ("messages", "messages"),
         ("current_commit", "current_commit"), ("fix_folder", "fix_folder"), ("run", "_run"), ("jj", "_jj"),
-        ("git", "_git"), ("ccwuji_commit", "_squash_by_change _ccwuji_commit"), ("require_version", "require_version"),
-        ("setup_repo", "setup_repo"),
-        ("exclusive", "_exclusive"), ("try_exclusive", "_try_exclusive"), ("jj_dir", "_jj_dir"),
-        ("add_folder", "_add_folder"),
+        ("git", "_git"), ("ccwuji_commit", "_squash_by_change _ccwuji_commit"), ("setup_repo", "setup_repo"),
+        ("exclusive", "_exclusive"), ("try_exclusive", "_try_exclusive"),
         ("add_zone_folder", "add_zone_folder"), ("add_request_folder", "add_request_folder"),
         ("missing_paths", "missing_paths"),
         ("widen_folder", "widen_folder"), ("widen_state", "widen_state"), ("widen_needed", "widen_needed"),
         ("remove_folder", "remove_folder"), ("join_result", "JoinResult"),
         ("squash_class", "Squash"), ("merge_check", "MergeCheck"), ("zone_file", "_zone_file"),
-        ("zit_lock", "zit_lock"), ("zit_try_lock", "zit_try_lock"), ("log", "_log"), ("visible_commits", "visible_commits"),
-        ("write_record", "_write_record"),
-        ("record_commit", "_record_commit"), ("carried", "_carried"), ("record_carried", "_record_carried"),
+        ("zit_lock", "zit_lock"), ("zit_try_lock", "zit_try_lock"), ("log", "_log"),
+        ("write_record", "_write_record"), ("record_commit", "_record_commit"),
         ("conflicted_paths", "_conflicted_paths"), ("created", "_created"),
-        ("squashed_ancestors", "_squashed_ancestors"),
         ("settle_receipts", "_receipt _take_onto settle_receipts"),
         ("ccwuji_squash_settled", "_ccwuji_squash_settled"),
-        ("join", "join"), ("recorded", "_recorded"), ("squash_out_id", "_squash_out"), ("squash_out", "squash_out"),
+        ("join", "join"), ("recorded", "_recorded"), ("squash_out", "squash_out"),
         ("squash_recorded", "squash_recorded"),
-        ("refuse_open_folders", "_refuse_open_folders"), ("squash", "_refuse_squash_out _make_squash squash"),
-        ("withdraw", "withdraw"), ("read_squash", "_read_squash"), ("rework", "rework"), ("show", "show"), ("unchanged_since", "unchanged_since"),
+        ("refuse_open_folders", "_refuse_open_folders"), ("squash", "squash"),
+        ("withdraw", "withdraw"), ("rework", "rework"), ("show", "show"), ("unchanged_since", "unchanged_since"),
         ("resolve_revision", "resolve_revision"), ("put_folder_on", "put_folder_on"), ("would_merge", "would_merge"),
-        ("conflict_lines", "_conflict_lines"), ("union_paths", "union_paths"), ("union_step", "_union_step"),
-        ("state", "_state"), ("landing", "Landing"), ("land", "_settle_merge land"),
+        ("conflict_lines", "_conflict_lines"), ("landing", "Landing"), ("land", "land"),
         ("reset_integration", "reset_integration"), ("publish_refused", "PublishRefused"), ("publish", "publish"),
-        ("zone_move", "ZoneMove"), ("move_refusal", "_move_refusal"), ("drop_zone_copy", "drop_zone_copy"),
-        ("move_zones", "_settle_moved _squash_after_move _move_zone move_zones"),
+        ("zone_move", "ZoneMove"),
+        ("move_zones", "move_zones"),
         ("ccwuji_move_zones", "_ccwuji_move_zones"), ("commit_files", "commit_files"),
         ("refresh_with", "refresh_with"), ("release_folder", "release_folder"), ("widen_for_run", "widen_for_run"),
         ("narrow_folder", "narrow_folder"), ("fold_fix", "fold_fix"), ("save_paths", "save_paths"),
@@ -156,6 +139,6 @@ del _stem, _names, _take
 
 
 def history() -> str:
-    """The team's history, "jj" or "ccwuji", read from CODETEAM_MANIFEST's manifest on each call
-    (codeteam_jj_history)."""
+    """The team's history, which is "ccwuji": CODETEAM_MANIFEST's manifest is read on each call, and a manifest naming
+    any other history is refused (codeteam_jj_history)."""
     return codeteam_jj_history(os.environ)

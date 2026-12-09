@@ -1,28 +1,23 @@
 """codeteam_own_files: the paths a v5.5 request folder changed itself, the input to SPEC v5.5 §18's same-request
-input rule.
+input rule, kept for its callers (share/claude-hooks/zone_guard/own_changes.py, bin/land_v55/session/own_files.py,
+codeteam_jj_widen_state.py).
 
-The request's own commits are those in `::@` that no reference commit reaches; the reference commits come from the
-request's record (<team>/land/wo/<name>.json). Pure stdlib, importable by path or by name with share/ on sys.path.
+The reference commits that bound the request come from the request's record (<team>/land/wo/<name>.json) and are
+checked here. Pure stdlib, importable by path or by name with share/ on sys.path.
 
-It reads jj only: a tree with no .jj entry is refused (None) with no jj call. Under history "ccwuji" a request folder is
-a git folder with no .jj and a team on ccwuji runs no jj (S-94), so that is how a ccwuji folder is refused, not read by
-a guessed git equivalent. It keys on the folder alone: unlike share/codeteam_jj_widen_folder.py and
-codeteam_jj_widen_request.py, it does not read the team's `[land] history`. No ccwuji read is wired here.
+It reads no tree: every tree answers None. Its callers read a ccwuji request folder another way (the zone guard's
+generated_write uses zone_guard/git_changes.py there and calls own_changes only for a .jj folder), so a git read here
+would be a second, new reader for a case no caller sends; none is guessed.
 """
 from __future__ import annotations
 
 from collections.abc import Callable
-from pathlib import Path
 import re
-import subprocess
 
 _COMMIT = re.compile(r"[0-9a-f]{40}")
-# The bookmark goes into a revset, so only a plain bookmark name may pass: no operators, no leading or trailing "-"
-# (read as a revset operator), no ".." (a range).
+# Only a plain bookmark name may pass: no operators, no leading or trailing "-" (read as a revision operator), no
+# ".." (a range).
 _BOOKMARK = re.compile(r"[A-Za-z0-9._/-]+")
-# Each commit's diff is against its auto-merged parents, so a merge commit lists only what was added inside it and
-# the partner side of a merge never shows in its files.
-_FILES = 'self.diff().files().map(|e| e.path() ++ "\\n").join("")'
 
 
 def _is_commit(value: object) -> bool:
@@ -63,33 +58,11 @@ def _references(record: dict) -> list[str] | str:
 
 
 def codeteam_own_files(tree, record: dict, *, report: Callable[[str], None] | None = None,
-                       run=subprocess.run) -> list[str] | None:
-    """The sorted repo-relative paths request folder tree changed itself, by one `jj log` through run.
-
-    None, after passing report a one-line reason when report is given, when the record's bookmark or merge_parents
-    is malformed, after a join its zone_boundary (base when zone_boundary is absent) is not a commit id, or tree
-    has no .jj; jj is not run then.
-    None, with jj's exit code and first stderr line passed to report when given, when jj log exits non-zero. Raises
-    OSError when jj cannot start.
-    """
+                       run=None) -> list[str] | None:
+    """None for every tree, after passing report a one-line reason when report is given: the record's own fault when
+    its bookmark or merge_parents is malformed, or after a join its zone_boundary (base when zone_boundary is absent)
+    is not a commit id; else that no tree is read. No process starts; run is not used."""
     references = _references(record)
-    if isinstance(references, str):
-        reason = references
-    elif not (Path(tree) / ".jj").exists():
-        reason = f"{tree} has no .jj: not a jj request folder"
-    else:
-        reason = None
-    if reason is not None:
-        if report is not None:
-            report(reason)
-        return None
-    # Not a range `jj diff -r '(R)..@'`: across a partner merge it errors "Cannot diff revsets with gaps" or counts
-    # the partner's commits as own. jj log snapshots the working copy first, so an own edit not yet committed counts.
-    # jj prints paths relative to its cwd, not to -R, so it runs in the tree to print repo-relative ones.
-    log = run(["jj", "log", "-R", str(tree), "--no-graph", "-r", f"::@ ~ ::({'|'.join(references)})", "-T", _FILES],
-              cwd=tree, capture_output=True, text=True, stdin=subprocess.DEVNULL)
-    if log.returncode != 0:
-        if report is not None:
-            report(f"jj log exited {log.returncode}: {(log.stderr.splitlines() or [''])[0]}")
-        return None
-    return sorted({line for line in log.stdout.splitlines() if line})
+    if report is not None:
+        report(references if isinstance(references, str) else f"{tree}: own files are not read here")
+    return None

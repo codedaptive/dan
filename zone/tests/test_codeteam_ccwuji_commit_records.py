@@ -1,4 +1,4 @@
-"""Commit-record outcomes of squash, rework and withdraw under history "ccwuji" and jj, with every command faked."""
+"""Commit-record outcomes of squash, rework and withdraw with ccwuji, with every command faked."""
 
 import builtins
 import json
@@ -244,25 +244,3 @@ def test_withdraw(ccwuji_case, exists):
         assert not kept
         assert all("withdraw" not in argv for argv, _ in calls)
 
-
-@pytest.mark.parametrize("history", ["jj"])
-def test_withdraw_jj(jj_case):
-    repo, config, calls, answers, run = jj_case
-    folder = repo / "zone"
-    record = repo / ".jj" / "codeteam-squash-zone%2Fa"
-    record.write_text("nxrrlxty\n")
-    commit_record = repo / ".jj" / "codeteam-commit-zone%2Fa"
-    commit_record.write_text("nxrrlxty c0ffee\n")
-    place = ("log", "--no-graph", "-r", "change_id(nxrrlxty)", "-T", 'commit_id ++ " " ++ if(self.contained_in("::main"), "published", if(self.contained_in("main::"), "current", "behind")) ++ "\\n"')
-    answers[place] = ("c0ffee current\n", "")
-    kept = []
-    assert layer.withdraw(repo, folder, "main", "zone/a", config=config, run=run,
-                          keep=lambda commit: kept.append((commit, list(calls)))) == layer.Squash("nxrrlxty", "c0ffee", False)
-    assert kept[0][0] == "c0ffee"
-    assert kept[0][1] == calls[:3]
-    assert calls == [(command, folder) for command in [("--version",), place,
-        ("log", "--no-graph", "-r", "nxrrlxty:: & working_copies() ~ @", "-T", 'working_copies.map(|w| w.name()).join("\\n") ++ "\\n"'),
-        ("metaedit", "--update-change-id", "nxrrlxty"),
-        ("new", "zone/a"), ("log", "--no-graph", "-r", "main..zone/a", "-T", 'if(conflict, commit_id ++ "\\n")')]]
-    assert not record.exists()
-    assert not commit_record.exists()

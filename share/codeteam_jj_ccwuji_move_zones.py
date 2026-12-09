@@ -1,5 +1,5 @@
-"""_ccwuji_move_zones: move_zones under history "ccwuji", one `ccwuji after-publish` for the published zone and every
-free zone, for codeteam_jj.move_zones.
+"""_ccwuji_move_zones: move_zones's body, one `ccwuji after-publish` for the published zone and every free zone, for
+codeteam_jj.move_zones.
 
 A zone's squash out is the commit at refs/wuji/squash/<z> when origin does not hold it, read before the ccwuji call.
 after-publish leaves it on the old origin, so a zone answered moved with a squash out is re-squashed; a zone answered

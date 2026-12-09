@@ -134,16 +134,14 @@ def test_default_runner_is_subprocess_run(monkeypatch, finished):
     ]
 
 
-@pytest.mark.parametrize("history, git_kind, should_run", [
-    ("ccwuji", "touch", True), ("ccwuji", "mkdir", True), ("jj", "touch", False),
-])
-def test_git_request_folder_history(tmp_path, monkeypatch, finished, widen_needed, history, git_kind, should_run):
+@pytest.mark.parametrize("git_kind", ["touch", "mkdir"])
+def test_git_request_folder_history(tmp_path, monkeypatch, finished, widen_needed, git_kind):
     monkeypatch.setattr(widen, "Path", Path)
     root = tmp_path / "request-42"
     root.mkdir()
     getattr(root / ".git", git_kind)()
     manifest = tmp_path / "team.toml"
-    manifest.write_text(f'[land]\nhistory = "{history}"\n')
+    manifest.write_text('[land]\nhistory = "ccwuji"\n')
     environ = {"CODETEAM_MANIFEST": str(manifest)}
     calls = []
 
@@ -152,8 +150,8 @@ def test_git_request_folder_history(tmp_path, monkeypatch, finished, widen_neede
         return finished()
 
     widen.jj_widen_request(root, environ, run=run)
-    assert calls == ([([LAND, str(manifest), "folder-widen", "request-42", "--tree", str(root)],
-                       {"capture_output": True, "text": True, "env": environ})] if should_run else [])
+    assert calls == [([LAND, str(manifest), "folder-widen", "request-42", "--tree", str(root)],
+                      {"capture_output": True, "text": True, "env": environ})]
     widen_needed.assert_not_called()
 
 
