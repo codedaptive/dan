@@ -75,6 +75,7 @@ def test_move_zones(ccwuji_case, scenario):
 
 @pytest.mark.parametrize("scenario,statuses,after_count,squash_count,rereview_count", [
     ("after-busy", ["later", "later"], 1, 0, 0),
+    ("after-folders-busy", ["later", "later"], 1, 0, 0),
     ("after-oplog", ["later", "later"], 1, 0, 0),
     ("rereview-oplog", ["moved", "later"], 1, 1, 1),
     ("vanished-once", ["moved", "moved"], 2, 0, 0),
@@ -103,7 +104,13 @@ def test_move_zones_retry(ccwuji_case, monkeypatch, scenario, statuses, after_co
             "owner": None}))
     failed = (1, json.dumps({"verb": "after-publish", "ok": False, "outcome": "failed",
                              "lines": [f"git could not find the git dir of {repo / 'gone'}"]}))
-    queues = {after: {"after-busy": [busy("after-publish")], "after-oplog": [oplog("after-publish")],
+    folders_busy = (4, json.dumps({"verb": "after-publish", "ok": False, "outcome": "busy", "exit": 4,
+        "next": "repeat the same command later", "lines": [
+            f"the lock {repo}/.git/wuji/locks/folders.lock is held by pid 78284 on bob-mbpm for op held-by-test since 1796817662 (unix seconds); nothing ran"],
+        "owner": "pid 78284 on bob-mbpm", "holder_pid": 78284, "holder_host": "bob-mbpm",
+        "holder_key": "held-by-test", "since": 1796817662}))
+    queues = {after: {"after-busy": [busy("after-publish")], "after-folders-busy": [folders_busy],
+                      "after-oplog": [oplog("after-publish")],
                       "vanished-once": [failed, moved], "vanished-twice": [failed, failed],
                       "rereview-next-pass": [current]}.get(scenario, [moved])}
     if scenario in ("squash-busy", "squash-oplog", "rereview-busy", "rereview-oplog", "rereview-next-pass"):
