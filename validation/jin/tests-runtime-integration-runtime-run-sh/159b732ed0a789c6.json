@@ -11,16 +11,17 @@
         "roles",
         "teams",
         "v2/codeteam2",
-        "tests/runtime/*.*",
-        "tests/runtime/*-fake",
-        "tests/runtime/integration"
+        "tests/run.sh",
+        "tests/runtime",
+        "tests/runtime/integration/test_run_sh_*"
       ],
       "env": {
+        "CODETEAM_MANIFEST": "",
         "CODETEAM_TEST_GROUP": "integration"
       },
       "file": "jin.toml",
       "fresh": null,
-      "id": "tests-runtime-integration-runtime",
+      "id": "tests-runtime-integration-runtime-run-sh",
       "ignore": [],
       "kind": "test",
       "level": "zone",
@@ -38,25 +39,23 @@
         "no:cacheprovider",
         "--rootdir=.",
         "tests/runtime/integration",
-        "--ignore-glob=tests/runtime/integration/test_orc_*",
-        "--ignore-glob=tests/runtime/integration/test_zone_guard_*",
-        "--ignore-glob=tests/runtime/integration/test_v55_*",
-        "--ignore-glob=tests/runtime/integration/test_run_sh_*"
+        "-o",
+        "python_files=test_run_sh_*.py"
       ],
       "runner": "pytest",
       "starts": null,
       "tools": []
     },
-    "definition_hash": "11cc2b7fae0f6d7fa5eda3fc63bffb9661af500a0ae7cdd6848748c5fce684ac",
-    "id": "tests-runtime-integration-runtime",
+    "definition_hash": "8d681325b63ed3db0ac1e727424f8efc415215e835a3d3ee22e012e7cd49f867",
+    "id": "tests-runtime-integration-runtime-run-sh",
     "kind": "test",
     "level": "zone"
   },
   "code": {
-    "after": "506942d9feb662040956ce0013569664b9ef056b2decdf67cebb95990b62a605",
-    "before": "506942d9feb662040956ce0013569664b9ef056b2decdf67cebb95990b62a605",
+    "after": "191bba3e84326387b358a4cc577f10d4c51b34e605ffb2b71feccccd185048e3",
+    "before": "191bba3e84326387b358a4cc577f10d4c51b34e605ffb2b71feccccd185048e3",
     "clean": false,
-    "commit": "b4582eb504fbf0cceb7d8faed5ab7278041b5e12",
+    "commit": "c8ebdb9eb57f27f6c5b15578b8814c2a6dfc1c18",
     "cover": "declared",
     "files": {
       "bin/buildq/__init__.py": "485a1d749d50e010c9bcf9417b2da9eb4f8d58124ce0cb73618b1c35c6dcb9be",
@@ -1008,7 +1007,7 @@
       "bin/land_v55/session/branch_refs.py": "6cc460d1790bd94d28b27b16c40ff8a8a154fd24ace0f0a02bc0ea4b32383265",
       "bin/land_v55/session/check_manifests/load.py": "486603b29b9837e1deed3381ed5a53a85ed0f2a3e448dd6f92019705632163fb",
       "bin/land_v55/session/check_manifests/main.py": "a7c58093fb09feba9379d71c1e24ac6b9ffecf078b8862d6c3b08e2838fff7b9",
-      "bin/land_v55/session/check_team/check.py": "af65ea6f9508de27578e46f30a8e71a2ce538d02643802df49c03cdefea9b9c7",
+      "bin/land_v55/session/check_team/check.py": "0474f2ee5e5d946e8e7c9f475286363f357a83acf7c6c54c9e13fe32671c1f6d",
       "bin/land_v55/session/check_team/git.py": "51419ebdeb7fdba5fc04770149f466f518c48f135e5fd5edc1fdad0317877021",
       "bin/land_v55/session/check_team/has_file.py": "f902149804ac3e48d8f510fc21658d940fcdf98cc72256f6e91970c18a9c45a7",
       "bin/land_v55/session/check_team/runner_checks.py": "1705e10d072eff9baa0e7f4a4816e2dbdd818c8cf68aafd9a157cd853fc2383d",
@@ -2026,13 +2025,14 @@
       "teams/bench.toml": "fdaf82e3c14ab3e4ca1282060bd238f94f284db7f29ac32d0517378af85aa616",
       "teams/ccvcslib.toml": "f341de7d170479c2eeb1d776eeac7a0541013637f1aab0780408a86ce47fc96b",
       "teams/codegraph.toml": "749cd6688220de072a3bac3e9aee5ffbf364e7c7da9338ef4832a8b1827d17cf",
-      "teams/codeteam-jj.toml": "021ca2892e3b3f1e62752a0e5ef4d64c8ee0e83ed56bb9090be612aff6a3a6c2",
+      "teams/codeteam-jj.toml": "48fb1a2fdbe258e30b27a1e76eae9e8291580c7eea8b1810b70895c11562ed28",
       "teams/forge.toml": "b7f3473e48fee572aa2a873cf0b8db1f29c059018967f5f535cccecc51919dc1",
       "teams/fulcrum.toml": "2e8c52ccfe294e5fd1ad5c167fd36b4b616b880068dc90b6b7ca8e64979bf80a",
       "teams/moot.toml": "87f964ff25bc9b3ab270428f59ff8fa96f4541973e54e7b64fc544b4a82e8fb3",
       "teams/mortar.toml": "afeee14d97cfd1b35e6b7a26a55ffe9b86b49cdaeb5ab1a7cec0b043ffaf9868",
       "teams/tao.toml": "65e18e2a3bba56a063509f7aec123f84f10ffdf917878f6ab7d2a603b6191e3e",
       "teams/tessera.toml": "f199b3d207b50a0b69a4969ee81813d53a6867143460e9a61f3649b2cfe4d33c",
+      "tests/run.sh": "c200a4f6d8b422614c42c9ca387881f56184a2ee6b087457ed2d2678a4f6b505",
       "tests/runtime/case_picked.sh": "d9bdf60ad8c08e4f1e6fc4c9cfb82eb1860675dce4958bf0d065920f094fddd3",
       "tests/runtime/cases_start.sh": "bba655397b577b0cb8bb09ba15ceea3951a34c27d25a81f7ff09cc4876cbb192",
       "tests/runtime/check_names.py": "aa2f6cc14c69c200a8cc0cdaf08924225affc795c10b3893e4a4362bbf33b1d1",
@@ -2187,6 +2187,16 @@
       "tests/runtime/test_watch_agent_states.py": "b1e5d995f3a9646704f4470516401f9316718ec795caa714ad9b9c1878385e91",
       "tests/runtime/test_zone_guard_own_name.py": "aeb29b375cfeb8cd30ad85ed0aeb7a1f22d50d40992a32512ac41af127266274",
       "tests/runtime/test_zone_restart_refuse.py": "eca4754cb6756d51acac8a6868d4939865f378ac97162e46fcdeacb7bc44d352",
+      "tests/runtime/tests/codegraph-first.sh": "3458075b1288c5a01105259d015436f830dd1ff86c3877d39ae093d864d0c852",
+      "tests/runtime/tests/integration/conftest.py": "9b912940060210007ed5bf26cfacb0cba881a900c91af236a9307f59017b8707",
+      "tests/runtime/tests/integration/question-tool.py": "5306c707440d9d20f6ce2edd5538b57ca3dd936bd2a3871703d49f796d19ee91",
+      "tests/runtime/tests/integration/test_pinned_git.py": "bc06067c32c03d0a77aa9256d1a481e8af8c4ad378666d6df3bc25b71e415cc2",
+      "tests/runtime/tests/integration/test_preflight_lookup_pool.py": "90886f70652364a117d57c57756597ab3cfb99b37b1434fb827da1b8bbe37df5",
+      "tests/runtime/tests/integration/test_tool_versions.py": "7345a678421d9a167ba5fe2c2551c6fd76cd1983017607b4004e550706d6e3e8",
+      "tests/runtime/tests/integration/test_type_all_exit_dialog.py": "4aa5e364e6adf76dd5f04ce7b9703aed2ed68acf24cc0b5d2cf7b8a2f1f77d82",
+      "tests/runtime/tests/unit/own.py": "75f2eb54035fb43917418795420bc85fa6e222bf6c8ec9d97a99e1f8b6438757",
+      "tests/runtime/tests/unit/test_rt_alive.py": "efb84ce521e8c08310f2d0c96f7a3c37c805a053b9d8ee511192a86a8ce690e2",
+      "tests/runtime/tests/zone-guard.sh": "898f9cd2a7169c1e66c8a2b4681eb2e60b68edb7972d57d8c62d636f8ae5f8a6",
       "v2/codeteam2/__init__.py": "d3389537842c841db07eac93d2f080f65c7fd7d485addddf0409f48cbb494333",
       "v2/codeteam2/agent_check_action.py": "3f3465ce795415bfa6a79a5ca0ec7706e0c3bf2043f79afd4a0070453e4a8bc8",
       "v2/codeteam2/agent_check_alert.py": "fdbbe710d85d3fecb9cc9fe364e7eb6353b242fc3ca7d3a45d71468d514750b6",
@@ -2944,9 +2954,9 @@
       "roles",
       "teams",
       "v2/codeteam2",
-      "tests/runtime/*.*",
-      "tests/runtime/*-fake",
-      "tests/runtime/integration"
+      "tests/run.sh",
+      "tests/runtime",
+      "tests/runtime/integration/test_run_sh_*"
     ],
     "sealed": false
   },
@@ -2955,10 +2965,10 @@
     "cpu": "measured",
     "wall": "measured"
   },
-  "id": "79e882f211a9f03b",
+  "id": "159b732ed0a789c6",
   "log": {
-    "chars": 14902,
-    "hash": "5ee6d84212806c00aedf603657a74b3e514210a26e81ea171bf53ea1772ad7f1"
+    "chars": 2984,
+    "hash": "51b55d5d85829e436b78a69d3e30379559ffb97f20ac6a89a361920889e0ff80"
   },
   "machine": "33874ca7ef37",
   "outcome": {
@@ -2968,22 +2978,22 @@
   },
   "platform": "macos-arm64",
   "selection": "all",
-  "signature": "ed25b9775112c03eb1aff40d77533a8efd839a3e5c976ad75205e74ea1414afe",
+  "signature": "90cb92a65033ee1a9ec477a33b900d5677f0df6ad351b06d13ef88dc17dfd659",
   "tests": {
-    "earlier_list": "8682c60805f7a9fa",
+    "earlier_list": null,
     "failed": 0,
     "failures": [],
-    "list": "8682c60805f7a9fa",
+    "list": "e97005a033bfc7a7",
     "missing": [],
-    "passed": 126,
+    "passed": 21,
     "skipped": 0
   },
   "time": {
     "build_seconds": null,
-    "cpu_seconds": 6.31,
+    "cpu_seconds": 29.24,
     "load": null,
-    "started_ms": 1796767981957,
-    "wall_seconds": 48.890448958
+    "started_ms": 1796789780003,
+    "wall_seconds": 175.185726958
   },
   "tools": {
     "pytest": "9.1.1"
