@@ -19,12 +19,13 @@ _IN_ENV = "( export GROUP=integration CODETEAM_TEST_GROUP=integration; {}\n)"
 # that fails on the base too does not fail the landing, and a fix-forward for the owning zone is filed just before it
 # publishes (SPEC v5.5 §8 step 3, Orc #15799). Only an error's place is given, not a warning's.
 # A G7 failure that ran and names no place (a check's or a test step's) lies on no squash: it too goes to land-verdict
-# fail, which hands it to the base run with the failures no squash owns (off_path_failure); only where it fails on the
-# base too and the landing publishes is it filed to orc as a finding on the landing's first change (finding refuses an
-# unpublished change, so the verdict files it); it holds nothing, so with no placed failure and no removed item
-# named nothing goes back and the landing lands through G8 (Orc #15630; only once the base run
-# shows those failures on the base too, off_path_failure); a placeless failure that names an item a
-# squash removed goes back to that squash. The rule covers test steps too, so it prints whenever steps run.
+# fail. One that names an item a squash removed goes back to that squash; the rest hold nothing and are each filed to
+# orc once, as no file names their owner (SPEC v5.5 §11). With no member traced they go to the base run with the
+# failures no squash owns (off_path_failure), and are filed only where they fail on the base too and the landing
+# publishes, so with no placed failure and no removed item named nothing goes back and the landing lands through G8.
+# Beside a send-back they get no base run: they ride on the rest's landing record ("g7_placeless") and are filed when
+# the rest's landing publishes, or with the send-back when nothing is left to land again or nothing publishes
+# (off_path_fix_forward). The rule covers test steps too, so it prints whenever steps run.
 _CHECK_GUIDE = ("G7: a check step that prints \"the check could not run:\" names no code: hold the verdict and tell "
                 "the orchestrator; otherwise give every error's <path>:<line> (not a warning's) to land-verdict fail "
                 "as a --failure, wherever it falls, with the error's message line as printed after it (a compile "
@@ -40,10 +41,12 @@ _PLACELESS_GUIDE = ("G7: give every failure that ran (a check's or a test step's
                     "fail as a --failure, starting with its <path>:<line> when it has one, then its message line as "
                     "printed (a compile or import error's, its code included, names the missing item); a failure "
                     "naming a missing item goes back to each squash that removed it, placed or not; any other failure "
-                    "that names no place lies on no squash: the verdict files it to orc as a finding on the landing's "
-                    "first change, which holds nothing, so when no failure names a place or a removed item nothing "
-                    "goes back and the landing lands through G8 (on a ccwuji team only once the base run shows those "
-                    "failures on the base too). A check that could not run is not such a failure: it "
+                    "that names no place lies on no squash and holds nothing: the tool files it to orc once, where it "
+                    "fails on the base too and the landing publishes, or, beside a squash sent back, where the rest's "
+                    "landing publishes or with the send-back when nothing publishes; so when no failure names a place "
+                    "or a removed item nothing goes back and the landing lands through G8 (on a ccwuji team only once "
+                    "the base run shows those failures on the base too). A check that could not run is not such a "
+                    "failure: it "
                     "holds the verdict.")
 
 
@@ -62,7 +65,7 @@ def g7_commands(team: Team, folder: Path, base: str, paths: list[str]) -> list[d
     `)` is on a line of its own. Each command prints verbatim, with no indent, between a line
     "--- G7 step <i> of <n>: <step> ---" and a line "--- end of G7 step <i> ---". Then, with check steps, one line on
     giving their errors' places to land-verdict fail (_CHECK_GUIDE), and always one line on giving every failure to
-    land-verdict fail, a placeless one too, which goes to the base run and is filed to orc only where it publishes (_PLACELESS_GUIDE).
+    land-verdict fail, a placeless one too, and on where that goes (_PLACELESS_GUIDE).
     No paths, or no steps: one line that no integration tests reach, and []. The list's no_checks names, on a ccjin
     team, the reached zones when no integration check covers paths (ccjin_g7_steps; else []), and is None on any
     other team or with no paths."""

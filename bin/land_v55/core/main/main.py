@@ -94,7 +94,7 @@ def main(argv):
     p = sp.add_parser("land-verdict"); p.add_argument("change", nargs="?")
     p.add_argument("verdict", choices=("pass", "fail"))
     p.add_argument("--failure", action="append", help="fail: one failure, as <file:line what>, or a "
-                   "placeless text, which is filed to orc")
+                   "placeless text")
     sp.add_parser("g7-run")
     p = sp.add_parser("wo-hold"); p.add_argument("wo", nargs="?"); p.add_argument("--because")
     p.add_argument("--release", action="store_true")

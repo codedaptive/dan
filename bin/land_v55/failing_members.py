@@ -9,11 +9,11 @@ def failing_members(team: Team, folder: Path, rec: dict,
     in batch order, each member's failures in the order given, and the failures no member matched. A failure that
     names a missing item (missing_name) goes first to each member whose diff removes a line holding that name
     (removed_name_members), whichever zone owns the failing file; such a failure may name no place (placed_failures
-    counts it placed; the other placeless ones go to off_path_failure with the unmatched). Any other failure
+    counts it placed, and says where the other placeless ones go). Any other failure
     `<path>:<line> ...` goes to the member whose zone is its path's specific owner (specific_owner); when the path has
     none or that zone has no squash in the landing, to the members whose changed lines lie on its path
-    (unowned_failure), and to the second list when none does (off_path_fix_forward files it when it fails on the base
-    too and the landing publishes)."""
+    (unowned_failure), and to the second list when none does (off_path_failure runs it on the base; off_path_fix_forward
+    files it when it fails there too and the landing publishes)."""
     members = host.landing_members(rec)
     by_zone = {member["zone"]: member["change_id"] for member in members}
     owned: dict[str, list[str]] = {}
