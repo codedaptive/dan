@@ -87,19 +87,20 @@ def _without(team: Team, rec: dict, left: list[dict], folder: Path, cfg: Path, e
     position = host.reset_batch(team, rec, folder, cfg, origin=expected or None, step=step)
     for member in leaving:
         if member["change_id"] in sent:
-            told = (f"{member['change_id']} was not published: it was sent back or withdrawn after it landed. Sent "
-                    "back, it lands again once Kong approves it again; withdrawn, it is retired and the zone's next "
-                    "squash is a new change")
+            told = (f"{member['change_id']} was not published: it was sent back, withdrawn, or reworked and "
+                    "approved again at another commit after it landed. Sent back, it lands again once Kong approves "
+                    "it again; withdrawn, it is retired and the zone's next squash is a new change; reworked, its new "
+                    "commit lands at the next batch")
         else:
-            told = (f"{member['change_id']} comes back with its set {member['v55_set']}: a member was sent back or "
-                    "withdrawn after it landed; the set lands again whole once that member is approved again or the "
+            told = (f"{member['change_id']} comes back with its set {member['v55_set']}: a member was sent back, "
+                    "withdrawn or reworked after it landed; the set lands again whole once that member is approved again or the "
                     "set is ended")
         team.notify(host.zone_coordinator(team, member["zone"]), "NOTE", told)
         print(f"not published {member['change_id']}: integration back on {position}; back to zone/{member['zone']}")
     rest = [member for member in members if member not in leaving]
     if not rest:
-        host.die(f"publish refused: {', '.join(sorted(sent))} sent back or withdrawn after landing; integration reset "
+        host.die(f"publish refused: {', '.join(sorted(sent))} sent back, withdrawn or reworked after landing; integration reset "
                  f"to {position}; nothing left in the batch to publish", host.GATE)
     if not host.reland_rest(team, rest, cfg, step=step):
-        host.die(f"publish refused: {', '.join(sorted(sent))} sent back or withdrawn after landing; integration reset "
+        host.die(f"publish refused: {', '.join(sorted(sent))} sent back, withdrawn or reworked after landing; integration reset "
                  f"to {position}; none of the rest landed again, so nothing was left to publish", host.GATE)

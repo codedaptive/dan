@@ -63,9 +63,10 @@ def test_fail_then_withdraw_records_no_approval(landing, monkeypatch):
     assert (record["commit_id"], record["approved"]) == ("currentcommit", None)
 
 
-def test_batch_publication_preserves_other_approval_of_member_zone(tmp_path, monkeypatch):
+def test_batch_publication_reworked_member_leaves_without_publishing(tmp_path, monkeypatch):
     cl = importlib.import_module("land-v55-setup").load_entry("cl_batch_approval", env={"SSH_AUTH_SOCK": "/tmp/test-agent.sock"})
-    team = SimpleNamespace(dir=tmp_path, m={"base": "main"}, integration="integration", c=lambda key, default=None: default)
+    team = SimpleNamespace(dir=tmp_path, m={"base": "main"}, integration="integration",
+                           c=lambda key, default=None: default, notify=Mock())
     approvals = tmp_path / "approvals"
     cl.save_approval(team, "app", "A1", "review", None)
     cl.save_approval(team, "app", "A2", "review", "A1")
@@ -74,12 +75,21 @@ def test_batch_publication_preserves_other_approval_of_member_zone(tmp_path, mon
         {"change_id": "A", "zone": "app", "position": "P1", "commit": "A1"}]}
     monkeypatch.setattr(cl.codeteam_jj, "publish", Mock(return_value="TARGET"))
     monkeypatch.setattr(cl, "recorded_positions", Mock(return_value={"refs/heads/main": "BASE"}))
+    monkeypatch.setattr(cl, "integration_proven", Mock())
+    monkeypatch.setattr(cl, "record_publish_evidence", Mock())
+    monkeypatch.setattr(cl, "reset_batch", Mock(return_value="BASE"))
+    monkeypatch.setattr(cl, "zone_coordinator", lambda team, zone: "coord-" + zone)
     monkeypatch.setattr(cl, "record_positions", Mock())
     monkeypatch.setattr(cl, "publish_landing", Mock())
     monkeypatch.setattr(cl, "move_live_checkout", Mock())
 
-    cl.publish_batch(team, rec, tmp_path, tmp_path)
+    with pytest.raises(SystemExit) as exc:
+        cl.publish_batch(team, rec, tmp_path, tmp_path)
 
+    assert exc.value.code == 3
+    cl.codeteam_jj.publish.assert_not_called()
+    cl.reset_batch.assert_called_once_with(team, rec, tmp_path, tmp_path, origin="BASE", step="land-verdict")
+    team.notify.assert_called_once()
     approval = json.loads((approvals / "A2.json").read_text())
     assert approval["commit_id"] == "A2"
     assert approval.get("published") is None

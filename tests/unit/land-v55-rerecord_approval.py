@@ -1,6 +1,7 @@
 """rerecord_approval keeping an approval across only its recorded fix. Its other outcomes (unchanged, re-record, no
 record, changed since approval) are zone/tests/integration/land-v55-seat.py's test_approve_ tests, through
 cmd_approve."""
+import contextlib
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock
@@ -18,10 +19,11 @@ def state(monkeypatch):
     team = SimpleNamespace(repo=Path("repo"), m={})
     jj = SimpleNamespace(unchanged_since=Mock(return_value=False), show=Mock(return_value="fix\n"))
     monkeypatch.setattr(cl, "codeteam_jj", jj)
-    monkeypatch.setattr(cl, "approval_record", Mock(return_value={"reviewed": "R", "fix": "fix\n"}))
+    monkeypatch.setattr(cl, "approval_record", Mock(return_value={"commit_id": "A", "reviewed": "R", "fix": "fix\n"}))
     monkeypatch.setattr(cl, "kept_approval", Mock())
     monkeypatch.setattr(cl, "save_kept_approval", Mock(), raising=False)
     monkeypatch.setattr(cl, "save_approval", Mock())
+    monkeypatch.setattr(cl, "approvals_lock", lambda team: contextlib.nullcontext())
     monkeypatch.setattr(cl, "die", Mock(side_effect=lambda msg, code=cl.REFUSED: (_ for _ in ()).throw(SystemExit(code))))
     return team, jj
 

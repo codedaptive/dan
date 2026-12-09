@@ -10,10 +10,11 @@ def publish_landing(team: Team, change: str, rec: dict, folder: Path, cfg: Path,
     approvals lock; integration's tip then gets its evidence (record_publish_evidence: refused, exit 3, base unmoved).
     Then, in one holding of approvals_lock (so a send-back or withdraw lands either before the read or after base has
     moved), with recheck the review is read again and, when it stands, base moves to integration only if it is still
-    where this tool recorded it; nothing else runs under the lock. A change sent back or withdrawn after it landed
-    (unapproved_members) is not published: once the lock is released integration goes back to the recorded base
-    (reset_landing), the zone's coordinator is told it lands again once Kong approves it again (sent back) or is retired
-    (withdrawn: its next squash is a new change), and the publish refuses (exit 3) with base unmoved. publish_batch
+    where this tool recorded it; nothing else runs under the lock. A change sent back, withdrawn, or reworked and
+    approved again at another commit after it landed (unapproved_members) is not published: once the lock is released
+    integration goes back to the recorded base (reset_landing), the zone's coordinator is told it lands again once Kong
+    approves it again (sent back), is retired (withdrawn: its next squash is a new change) or lands at its new commit
+    in the next batch (reworked), and the publish refuses (exit 3) with base unmoved. publish_batch
     passes recheck=False for its members, as it has moved base and checked them already; the move still runs under the
     lock. A refused move (base moved): once the lock is released integration goes back to the base where it is now and
     the change lands again from G6 after accept-positions (exit 3): base is not recorded, so the next land-change stops
@@ -59,12 +60,14 @@ def publish_landing(team: Team, change: str, rec: dict, folder: Path, cfg: Path,
     if left:
         position = host.reset_landing(team, rec, folder, cfg, origin=expected or None, step=step)
         team.notify(host.zone_coordinator(team, rec["zone"]), "NOTE",
-                    f"{rec['change_id']} was not published to {base}: it was sent back or withdrawn after it landed. "
-                    "Sent back, it lands again once Kong approves it again; withdrawn, it is retired and the zone's "
-                    "next squash is a new change")
-        host.die(f"publish refused: {rec['change_id']} was sent back or withdrawn after it landed; integration reset to "
-                 f"{position}; sent back, it lands again once Kong approves it again; withdrawn, it is retired and the "
-                 "zone's next squash is a new change", host.GATE)
+                    f"{rec['change_id']} was not published to {base}: it was sent back, withdrawn, or reworked and "
+                    "approved again at another commit after it landed. Sent back, it lands again once Kong approves it "
+                    "again; withdrawn, it is retired and the zone's next squash is a new change; reworked, its new "
+                    "commit lands at the next batch")
+        host.die(f"publish refused: {rec['change_id']} was sent back, withdrawn, or reworked and approved again at "
+                 f"another commit after it landed; integration reset to {position}; sent back, it lands again once Kong "
+                 "approves it again; withdrawn, it is retired and the zone's next squash is a new change; reworked, its "
+                 "new commit lands at the next batch", host.GATE)
     if refused:
         host.reset_landing(team, rec, folder, cfg, origin=refused.position, step=step)
         host.die(f"publish refused: {refused}; integration reset to {refused.position}; once the orchestrator accepts "

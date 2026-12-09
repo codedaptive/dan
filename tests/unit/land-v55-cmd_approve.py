@@ -20,6 +20,7 @@ def state(monkeypatch):
     monkeypatch.setattr(cl, "require_v55", Mock())
     monkeypatch.setattr(cl, "jj_config", Mock(return_value=Path("cfg")))
     monkeypatch.setattr(cl, "jj_failures", lambda label: contextlib.nullcontext())
+    monkeypatch.setattr(cl, "approvals_lock", lambda team: contextlib.nullcontext())
     monkeypatch.setattr(cl, "zone_at_commit", Mock(return_value="app"))
     monkeypatch.setattr(cl, "approved_commit", Mock(return_value="A"))
     monkeypatch.setattr(cl, "save_approval", Mock())
