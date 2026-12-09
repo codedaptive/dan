@@ -157,9 +157,9 @@ def test_service_jobs_and_plists():
     with tempfile.TemporaryDirectory() as tmp, patch.object(Path, "home", return_value=Path(tmp)):
         team = make_team(Path(tmp))
         jobs = cl.service_jobs(team)
-        assert jobs == [("com.bob.codeteam-land.sample", "queue-run", Path(tmp) / "Library/LaunchAgents/com.bob.codeteam-land.sample.plist", team.dir / "queue-run.log"),
-                        ("com.bob.codeteam-recheck.sample", "recheck-run", Path(tmp) / "Library/LaunchAgents/com.bob.codeteam-recheck.sample.plist", team.dir / "recheck-run.log"),
-                        ("com.bob.codeteam-validate.sample", "validate-run", Path(tmp) / "Library/LaunchAgents/com.bob.codeteam-validate.sample.plist", team.dir / "validate-run.log")]
+        assert jobs == [("com.codeteam.codeteam-land.sample", "queue-run", Path(tmp) / "Library/LaunchAgents/com.codeteam.codeteam-land.sample.plist", team.dir / "queue-run.log"),
+                        ("com.codeteam.codeteam-recheck.sample", "recheck-run", Path(tmp) / "Library/LaunchAgents/com.codeteam.codeteam-recheck.sample.plist", team.dir / "recheck-run.log"),
+                        ("com.codeteam.codeteam-validate.sample", "validate-run", Path(tmp) / "Library/LaunchAgents/com.codeteam.codeteam-validate.sample.plist", team.dir / "validate-run.log")]
         for label, subcommand, _, log in jobs:
             text = cl.service_plist(team, label, subcommand, log)
             for value in (label, subcommand, "KeepAlive", "RunAtLoad", "ProcessType", "Interactive"):
@@ -183,12 +183,12 @@ def test_service_status_reports_all_three_jobs():
         with patch.object(cl.subprocess, "run", return_value=SimpleNamespace(returncode=0, stdout="state = running\n")) as run, \
                 patch.object(cl, "halted", return_value=False), contextlib.redirect_stdout(output):
             cl.cmd_service(team, SimpleNamespace(action="status"))
-        assert output.getvalue().splitlines() == ["com.bob.codeteam-land.sample: state = running",
-                                                  "com.bob.codeteam-recheck.sample: state = running",
-                                                  "com.bob.codeteam-validate.sample: state = running"]
+        assert output.getvalue().splitlines() == ["com.codeteam.codeteam-land.sample: state = running",
+                                                  "com.codeteam.codeteam-recheck.sample: state = running",
+                                                  "com.codeteam.codeteam-validate.sample: state = running"]
         assert len(run.call_args_list) == 3
         assert [c.args[0][-1].rsplit("/", 1)[-1] for c in run.call_args_list] == [
-            "com.bob.codeteam-land.sample", "com.bob.codeteam-recheck.sample", "com.bob.codeteam-validate.sample"]
+            "com.codeteam.codeteam-land.sample", "com.codeteam.codeteam-recheck.sample", "com.codeteam.codeteam-validate.sample"]
         assert all(c.args[0][:2] == ["launchctl", "print"] for c in run.call_args_list)
 
 
@@ -203,14 +203,15 @@ def test_parser_recheck_run():
             assert run.call_count == 2
 
 
-failed = 0
-for test in [v for k, v in list(globals().items()) if k.startswith("test_") and callable(v)
-             and (len(sys.argv) == 1 or k in sys.argv[1:])]:
-    try:
-        test()
-        print(f"  PASS {test.__name__}")
-    except (Exception, SystemExit) as exc:
-        failed += 1
-        print(f"  FAIL {test.__name__}: {type(exc).__name__}: {exc}")
-print(f"{failed} failed" if failed else "all passed")
-sys.exit(1 if failed else 0)
+if __name__ == "__main__":
+    failed = 0
+    for test in [v for k, v in list(globals().items()) if k.startswith("test_") and callable(v)
+                 and (len(sys.argv) == 1 or k in sys.argv[1:])]:
+        try:
+            test()
+            print(f"  PASS {test.__name__}")
+        except (Exception, SystemExit) as exc:
+            failed += 1
+            print(f"  FAIL {test.__name__}: {type(exc).__name__}: {exc}")
+    print(f"{failed} failed" if failed else "all passed")
+    sys.exit(1 if failed else 0)
