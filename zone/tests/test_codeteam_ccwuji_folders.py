@@ -1,4 +1,4 @@
-"""The history facade's folder verbs under each history, against a fake runner: add_request_folder for one zone,
+"""The history facade's folder verbs, against a fake runner: add_request_folder for one zone,
 widen_folder adding only the paths a ccwuji folder lacks, and remove_folder refusing a name two folders share."""
 import json
 from pathlib import Path
@@ -10,18 +10,13 @@ import pytest
 from test_codeteam_jj import configured_environment, fake_lock, jj, load_jj  # noqa: F401
 
 
-JJ = ["/opt/homebrew/bin/jj", "--config", 'ui.editor="false"']
 GIT = "/opt/homebrew/bin/git"
 CCWUJI = str(Path.home() / ".local/bin/ccwuji")
 
 
-@pytest.mark.parametrize("history,zone", [
-    pytest.param("jj", "zone/a", id="jj"),
-    pytest.param("ccwuji", "zone/a", id="ccwuji-request"),
-])
-def test_add_request_folder(jj, tmp_path, monkeypatch, history, zone):
+def test_add_request_folder(jj, tmp_path, monkeypatch):
     manifest = tmp_path / "team.toml"
-    manifest.write_text(f'[land]\nhistory = "{history}"\n')
+    manifest.write_text('[land]\nhistory = "ccwuji"\n')
     monkeypatch.setenv("CODETEAM_MANIFEST", str(manifest))
     (tmp_path / ".jj").mkdir()
     folder, zone_folder = tmp_path / "folder", tmp_path / "zone-folder"
@@ -33,18 +28,11 @@ def test_add_request_folder(jj, tmp_path, monkeypatch, history, zone):
             '{"verb":"folder","ok":true,"outcome":"made"}' if argv[0] == CCWUJI else "jj 0.47.1\n")
         return SimpleNamespace(returncode=0, stdout=output, stderr="")
 
-    jj.add_request_folder(tmp_path, zone_folder, folder, "name", zone, ["src", "lib"],
+    jj.add_request_folder(tmp_path, zone_folder, folder, "name", "zone/a", ["src", "lib"],
                           config=tmp_path / "settings.toml", run=run, lock=fake_lock([]))
-    if history == "ccwuji":
-        assert events == [([CCWUJI, "--version", "--json"], str(tmp_path)),
-                          ([CCWUJI, "folder", "request", "a", "name", str(folder), "--paths", "src", "lib",
-                            "--json", "--actor", "codeteam-land"], str(tmp_path))]
-    else:
-        revisions = ["-r", "zone/a"]
-        assert events == [(JJ + ["--version"], str(tmp_path)),
-                          (JJ + ["workspace", "add", str(folder), "--name", "name", *revisions,
-                                 "--sparse-patterns", "empty"], str(zone_folder)),
-                          (JJ + ["sparse", "set", "--add", "src", "--add", "lib"], str(folder))]
+    assert events == [([CCWUJI, "--version", "--json"], str(tmp_path)),
+                      ([CCWUJI, "folder", "request", "a", "name", str(folder), "--paths", "src", "lib",
+                        "--json", "--actor", "codeteam-land"], str(tmp_path))]
 
 
 @pytest.mark.parametrize("has_jj,sparse,listing,paths,added", [
@@ -76,14 +64,13 @@ def test_widen_folder(jj, tmp_path, monkeypatch, has_jj, sparse, listing, paths,
                       *[([CCWUJI, "need", path, "--json"], str(tmp_path)) for path in added]]
 
 
-@pytest.mark.parametrize("history,found", [
-    pytest.param("jj", 0, id="jj"),
-    pytest.param("ccwuji", 1, id="ccwuji-request"),
-    pytest.param("ccwuji", 2, id="ccwuji-two-zones"),
+@pytest.mark.parametrize("found", [
+    pytest.param(1, id="ccwuji-request"),
+    pytest.param(2, id="ccwuji-two-zones"),
 ])
-def test_remove_folder(jj, tmp_path, monkeypatch, history, found):
+def test_remove_folder(jj, tmp_path, monkeypatch, found):
     manifest = tmp_path / "team.toml"
-    manifest.write_text(f'[land]\nhistory = "{history}"\n')
+    manifest.write_text('[land]\nhistory = "ccwuji"\n')
     monkeypatch.setenv("CODETEAM_MANIFEST", str(manifest))
     folder = tmp_path / "request"
     listing = f"worktree {tmp_path}\nHEAD 123\nbranch refs/heads/main\n\n"
@@ -99,7 +86,7 @@ def test_remove_folder(jj, tmp_path, monkeypatch, history, found):
                                                  if argv[0] == CCWUJI else "jj 0.47.1\n")
         return SimpleNamespace(returncode=0, stdout=output, stderr="")
 
-    git = [([GIT, "worktree", "list", "--porcelain"], str(tmp_path))] if history == "ccwuji" else []
+    git = [([GIT, "worktree", "list", "--porcelain"], str(tmp_path))]
     if found == 2:
         with pytest.raises(jj.JjError) as caught:
             jj.remove_folder(tmp_path, "name", config=tmp_path / "settings.toml", run=run)
@@ -107,6 +94,5 @@ def test_remove_folder(jj, tmp_path, monkeypatch, history, found):
         assert events == git
         return
     jj.remove_folder(tmp_path, "name", config=tmp_path / "settings.toml", run=run)
-    expected = [([CCWUJI, "folder", "remove", str(folder), "--json", "--actor", "codeteam-land"], str(tmp_path))] if found else [
-        (JJ + ["--version"], str(tmp_path)), (JJ + ["workspace", "remove", "name"], str(tmp_path))]
-    assert events == git + expected
+    assert events == git + [([CCWUJI, "folder", "remove", str(folder), "--json", "--actor", "codeteam-land"],
+                             str(tmp_path))]

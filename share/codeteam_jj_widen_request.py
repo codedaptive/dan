@@ -1,4 +1,4 @@
-"""jj_widen_request: widen a request folder (a jj one, or a git one under history "ccwuji") to its manifest's current
+"""jj_widen_request: widen a request folder (a jj one, or a git one) to its manifest's current
 sparse paths (codeteam-land folder-widen), best effort, for zone-tool's check and job submit (which put share/ on
 sys.path), only when codeteam_jj.widen_needed says the jj folder may be missing paths and `folder-widen --check`
 does not say that nothing is missing. After a widen that succeeds it writes the record widen_needed compares (the
@@ -15,7 +15,8 @@ def _skipped(root, environ: Mapping[str, str]) -> bool:
     """True when no widen runs: CODETEAM_MANIFEST is missing or empty, the landing gate is running
     (CODETEAM_LANDING=1), a build job is running (CODETEAM_BUILDQ_TICKET is set, even empty), root has a .jj folder
     and codeteam_jj.widen_needed(root) is False, or root has no .jj folder and either the manifest cannot be read or
-    root is not a git folder (a .git entry) of a team whose `[land] history` is "ccwuji"."""
+    root is not a git folder (a .git entry). A `[land] history` the layer refuses (any value but "ccwuji") raises
+    its JjError for a root with no .jj folder."""
     if (not environ.get("CODETEAM_MANIFEST") or environ.get("CODETEAM_LANDING") == "1"
             or "CODETEAM_BUILDQ_TICKET" in environ):
         return True
@@ -29,7 +30,9 @@ def _skipped(root, environ: Mapping[str, str]) -> bool:
     except codeteam_jj.JjError:
         # The widen is best effort: an unreadable manifest names no team to widen for, so nothing runs.
         return True
-    return not (codeteam_jj.codeteam_jj_history(environ) == "ccwuji" and (Path(root) / ".git").exists())
+    # Read for its refusal only: an unknown history is refused, not guessed.
+    codeteam_jj.codeteam_jj_history(environ)
+    return not (Path(root) / ".git").exists()
 
 
 def _report_failure(result) -> None:
@@ -44,7 +47,7 @@ def jj_widen_request(root, environ: Mapping[str, str], run=None) -> None:
     """Run `codeteam-land <manifest> folder-widen <folder name> --tree <root>` for the request folder at root.
 
     No call for a jj folder that codeteam_jj.widen_needed says is missing no paths, for a root with no .jj folder
-    (unless the team's history is "ccwuji" and root holds .git; a manifest that cannot be read means no call), with no
+    (unless root holds .git; a manifest that cannot be read means no call), with no
     CODETEAM_MANIFEST, under the landing gate (CODETEAM_LANDING=1) or inside a running build job
     (CODETEAM_BUILDQ_TICKET). For a jj folder, _paths_missing runs `folder-widen --check` first, and when it says
     nothing is missing there is no widen and no record is written. The widen child's stdout is printed as is. A

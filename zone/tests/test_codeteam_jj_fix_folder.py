@@ -1,4 +1,4 @@
-"""Unit contracts for cutting a sparse fix workspace."""
+"""Unit contracts for cutting a fix folder."""
 from types import SimpleNamespace
 from unittest.mock import Mock
 
@@ -6,7 +6,6 @@ import pytest
 
 
 CHANGE = "ytqvnlltkqmxrxyzwyknqvltkmxryzqw"
-COMMIT = "a" * 40
 
 
 class JjError(Exception):
@@ -15,9 +14,8 @@ class JjError(Exception):
 
 @pytest.fixture
 def unit(tmp_path, load_share):
-    host = SimpleNamespace(current_commit=Mock(return_value=(CHANGE, "b" * 40)), _add_folder=Mock(),
-                           _log=Mock(return_value=COMMIT + "\n"), JjError=JjError,
-                           _LIST_COMMITS='commit_id ++ "\\n"', history=Mock(return_value="jj"))
+    host = SimpleNamespace(current_commit=Mock(return_value=(CHANGE, "b" * 40)), _squash_by_change=Mock(),
+                           add_request_folder=Mock(), _git=Mock(), JjError=JjError)
     module = load_share("codeteam_jj_fix_folder.py", host)
     return SimpleNamespace(module=module, host=host, repo=tmp_path / "repo", parent=tmp_path / "guard",
                            config=object(), run=object(), lock=object(), paths=["zone/src", "Makefile"])
@@ -32,5 +30,5 @@ def test_current_commit_refusal_propagates_without_add(unit):
     unit.host.current_commit.side_effect = ValueError("bad revision")
     with pytest.raises(ValueError, match="bad revision"):
         call(unit)
-    unit.host._add_folder.assert_not_called()
-
+    unit.host._squash_by_change.assert_not_called()
+    unit.host.add_request_folder.assert_not_called()

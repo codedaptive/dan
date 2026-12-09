@@ -28,7 +28,6 @@ Z = "e" * 40
     "joined-invalid-boundary-valid-base", "bookmark-double-dot", "bookmark-leading-dash",
     "joined-no-boundary-invalid-base"])
 def test_codeteam_own_files(tmp_path, record, field):
-    (tmp_path / ".jj").mkdir()
     run = Mock()
     report = Mock()
     result = codeteam_own_files(tmp_path, record, report=report, run=run)
@@ -38,3 +37,19 @@ def test_codeteam_own_files(tmp_path, record, field):
     assert isinstance(report.call_args.args[0], str)
     assert len(report.call_args.args[0].splitlines()) == 1
     assert field in report.call_args.args[0]
+
+
+@pytest.mark.parametrize("record,has_jj", [
+    ({"bookmark": "zone/shared"}, False),
+    ({"bookmark": "zone/shared", "merge_parents": [A, B]}, True),
+    ({"bookmark": "zone/shared", "joined": True, "zone_boundary": Z, "base": C, "merge_parents": [L, B]}, True),
+], ids=["no-jj", "jj-before-join", "jj-joined"])
+def test_codeteam_own_files_reads_no_tree(tmp_path, record, has_jj):
+    if has_jj:
+        (tmp_path / ".jj").mkdir()
+    run = Mock()
+    report = Mock()
+    assert codeteam_own_files(tmp_path, record, report=report, run=run) is None
+    run.assert_not_called()
+    report.assert_called_once()
+    assert len(report.call_args.args[0].splitlines()) == 1

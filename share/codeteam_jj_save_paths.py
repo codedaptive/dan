@@ -8,10 +8,7 @@ def save_paths(folder, paths, sentence, *, config, run=None) -> tuple:
     list, or () when ccwuji answers "unchanged". paths are plain paths, never revsets. save is the request's own verb,
     so it carries no --actor.
 
-    A ccwuji refusal raises JjError with ccwuji's answer on `answer` (its refused_paths among it; codeteam_ccwuji).
-    Under history "jj" it raises JjError before any process starts."""
-    if host.history() != "ccwuji":
-        raise host.JjError("save_paths: only under history \"ccwuji\"")
+    A ccwuji refusal raises JjError with ccwuji's answer on `answer` (its refused_paths among it; codeteam_ccwuji)."""
     answer = host.codeteam_ccwuji(["save", sentence, *(item for path in paths for item in ("--path", path))], folder,
                                   config=config, actor=None, run=run)
     if answer["outcome"] == "unchanged":

@@ -191,26 +191,6 @@ def test_save_paths(ccwuji_case, scenario, expected):
     assert calls == [([layer.CCWUJI, "save", "save validation", "--path", "validation/jin", "--json"], folder)]
 
 
-@pytest.mark.parametrize("name,args", [
-    ("join", ("join",)), ("refresh_with", ("refresh",)), ("release_folder", ("release",)),
-    ("widen_for_run", ("widen",)), ("narrow_folder", ("narrow",)),
-    ("fold_fix", ("fold",)), ("save_paths", ("save",)),
-])
-def test_jj_refusals(ccwuji_case, name, args):
-    repo, config, calls, _, run = ccwuji_case
-    (repo / "team.toml").write_text('[land]\nhistory = "jj"\n')
-    folder = repo / "folder"
-    folder.mkdir()
-    arguments = {"join": (repo, folder, "r", "zone/a"), "refresh_with": (folder, ("b",)),
-                 "release_folder": (folder,), "widen_for_run": (folder, ("b",)),
-                 "narrow_folder": (folder,), "fold_fix": (repo, "zone/a", "r"),
-                 "save_paths": (folder, ("b",), "save")}
-    extra = {"with_": ("b",)} if name == "join" else {}
-    with pytest.raises(layer.JjError):
-        getattr(layer, name)(*arguments[name], config=config, run=run, **extra)
-    assert calls == []
-
-
 @pytest.mark.parametrize("dirty", [True, False], ids=["dirty", "clean"])
 def test_drop_jj_folder(ccwuji_case, dirty):
     repo, config, calls, answers, run = ccwuji_case

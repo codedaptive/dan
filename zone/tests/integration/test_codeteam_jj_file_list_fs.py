@@ -7,7 +7,6 @@ import pytest
 import codeteam_jj as jj
 
 
-JJ = "/opt/homebrew/bin/jj"
 GIT = "/opt/homebrew/bin/git"
 pytestmark = pytest.mark.skipif(
     os.environ.get("CODETEAM_TEST_GROUP", "unit") != "integration", reason="integration group only"
@@ -27,23 +26,6 @@ def isolated_config(tmp_path, monkeypatch):
     config.write_text('[user]\nname = "Test"\nemail = "test@example.invalid"\n')
     monkeypatch.setenv("JJ_CONFIG", str(config))
     return config
-
-
-@pytest.mark.skipif(not Path(JJ).is_file(), reason="jj is not installed")
-@pytest.mark.parametrize("filesets,expected", [
-    pytest.param((), ["a b.txt", "café.txt", "z.md"], id="whole-revision"),
-    pytest.param(('root-glob:\"*.txt\"',), ["a b.txt", "café.txt"], id="root-glob"),
-])
-def test_file_list_real_revision_without_snapshot(tmp_path, isolated_config, filesets, expected):
-    repo = tmp_path / "repo"
-    repo.mkdir()
-    subprocess.run([JJ, "git", "init", str(repo)], check=True, capture_output=True, text=True)
-    for name in ("a b.txt", "café.txt", "z.md"):
-        (repo / name).write_text("tracked\n")
-    subprocess.run([JJ, "status"], cwd=repo, check=True, capture_output=True, text=True)
-    (repo / "new.txt").write_text("not snapshotted\n")
-
-    assert jj.file_list(repo, "@", config=isolated_config, filesets=filesets) == expected
 
 
 @pytest.mark.skipif(not Path(GIT).is_file(), reason="git is not installed")
