@@ -4,7 +4,6 @@ import pytest
 # Read by conftest's manifest_history_check: (name, `[land] history` line, refused); None writes `land = "x"`.
 MANIFEST_HISTORY_CASES = [
     ("absent", "", False),
-    ("jj", 'history = "jj"\n', False),
     ("mr", 'history = "mr"\n', True),
     ("ccwuji", 'history = "ccwuji"\n', False),
     ("git", 'history = "git"\n', True),

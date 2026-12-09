@@ -10,7 +10,7 @@ def team_config(tmp_path):
 
 @pytest.fixture
 def host(runtime_codeteam, monkeypatch):
-    state = SimpleNamespace(calls=[], enabled=True, problem="", zone_folder=False)
+    state = SimpleNamespace(calls=[], enabled=True, zone_folder=False)
 
     def fake(name, result=None):
         def call(*args):
@@ -20,7 +20,6 @@ def host(runtime_codeteam, monkeypatch):
 
     for name, result in (
         ("land_v55", "enabled"),
-        ("jj_base_problem", "problem"),
         ("ensure_branch", None),
         ("backup", None),
         ("_zone_folder_lane", "zone_folder"),
@@ -37,25 +36,8 @@ def test_disabled_returns_none_without_other_host_calls(runtime_codeteam, team_c
     assert host.calls == [("land_v55", (team_config,))]
 
 
-def test_jj_checkout_checks_base(runtime_codeteam, team_config, host):
-    (team_config.repo / ".jj").mkdir()
-    plan = runtime_codeteam.v55_provision(team_config)
-    assert plan.base_checked is True
-    assert host.calls == [("land_v55", (team_config,)), ("jj_base_problem", (team_config,))]
-
-
-def test_jj_base_problem_exits_with_exact_message(runtime_codeteam, team_config, host):
-    (team_config.repo / ".jj").mkdir()
-    host.problem = "the checkout is not at the base"
-    with pytest.raises(SystemExit) as exc:
-        runtime_codeteam.v55_provision(team_config)
-    assert exc.value.code == "the checkout is not at the base"
-    assert host.calls == [("land_v55", (team_config,)), ("jj_base_problem", (team_config,))]
-
-
-def test_non_jj_checkout_skips_base_check(runtime_codeteam, team_config, host):
-    plan = runtime_codeteam.v55_provision(team_config)
-    assert plan.base_checked is False
+def test_enabled_returns_plan_reading_only_land_v55(runtime_codeteam, team_config, host):
+    assert runtime_codeteam.v55_provision(team_config) is not None
     assert host.calls == [("land_v55", (team_config,))]
 
 

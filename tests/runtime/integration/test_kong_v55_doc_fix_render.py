@@ -38,9 +38,6 @@ def role_team(runtime_codeteam, tmp_path, monkeypatch):
         ), id="zone-v55"),
         pytest.param("kong", True, (
             'finding <change> --zone <zone> --where <file> --severity <1-3> --kind convention --what "small-files rule <n>: <what>"',
-            "jj squash --from <fix> --into <squash>",
-            "jj workspace remove",
-            "jj interdiff",
             "approve <change> <reviewed> --with-fix <fix>",
         ), id="kong-v55"),
         pytest.param("kong", False, (
@@ -77,14 +74,8 @@ def test_rendered_role_tokens(runtime_codeteam, role_team, monkeypatch, role, v5
         assert f"| `{land} approve <change> <reviewed> --with-fix <fix>` |" in text
         assert "approve the squash at its new commit" not in text
         assert "then approve at the new commit" not in text
-        approval = "the commit you reviewed and your fix"
-        fold = "jj squash --from <fix> --into <squash>"
-        assert text.count(approval) == 1
-        assert text.count(fold) == 1
-        assert text.index(approval) < text.index(fold)
+        assert text.count("the commit you reviewed and your fix") == 1
         command = "approve <change> <reviewed> --with-fix <fix>"
-        assert command in text
-        assert text.index(command) < text.index(fold)
         heading = "### A squash moved by a publish"
         assert heading in text
         section = text.split(heading, 1)[1]

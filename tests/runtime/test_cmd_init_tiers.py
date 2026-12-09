@@ -92,7 +92,7 @@ def test_cmd_init_tiers(setup_init, monkeypatch, mode):
     if mode == "v55_without_landing":
         t.m = {"land": {"v55": True}}
     if mode.startswith("v55"):
-        plan = SimpleNamespace(base_checked=True, branch_line=Mock(), standing_worktree=lambda r: True)
+        plan = SimpleNamespace(branch_line=Mock(), standing_worktree=lambda r: True)
         monkeypatch.setattr(m, "v55_provision", lambda t: plan)
     m.cmd_init(t, args())
     if mode == "v54_landing":

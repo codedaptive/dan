@@ -58,9 +58,9 @@ class RunnerChecksTests(unittest.TestCase):
             ("ccwuji", False, "guard"),
             ("ccwuji", True, "guard"),
             (None, False, "guard"),
-            ("jj", False, "guard"),
+            (None, True, "guard"),
             ("ccwuji", False, "old-git"),
-            ("jj", False, "old-git"),
+            (None, False, "old-git"),
         ]
         module, _, _ = load_checker()
         exists = Path.exists
@@ -96,21 +96,16 @@ class RunnerChecksTests(unittest.TestCase):
                       patch("sys.dont_write_bytecode", True), contextlib.redirect_stdout(io.StringIO())):
                     module.check("x")
                 if check == "old-git":
-                    fixes = [row for row in rows if row[0] is False and "every git on the PATH" in row[1]
-                             and "upgrade:" in row[2]]
-                    self.assertEqual(bool(fixes), history == "jj")
+                    self.assertFalse(any("every git on the PATH" in row[1] for row in rows))
                 else:
                     guard = [row for row in rows if "landing guard" in row[1]]
                     self.assertEqual(len(guard), 1)
                     ok, _, hint = guard[0]
-                    self.assertIs(ok, history == "ccwuji" and not installed)
-                    if history == "ccwuji":
-                        self.assertFalse(any("install-hook" in row[2] for row in rows))
-                        if installed:
-                            self.assertIn("hook.codeteam-land.event", hint)
-                            self.assertIn("hook.codeteam-land.command", hint)
-                    else:
-                        self.assertIn("codeteam-land <m> install-hook", hint)
+                    self.assertIs(ok, not installed)
+                    self.assertFalse(any("install-hook" in row[2] for row in rows))
+                    if installed:
+                        self.assertIn("hook.codeteam-land.event", hint)
+                        self.assertIn("hook.codeteam-land.command", hint)
 
 
 if __name__ == "__main__":

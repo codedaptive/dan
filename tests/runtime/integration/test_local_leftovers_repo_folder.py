@@ -1,4 +1,4 @@
-"""local_leftovers on a repo folder; a ZIT because local_leftovers checks a real repo folder for .jj."""
+"""local_leftovers off [land] v55: zone branches are reported, ok branches are not, and the result is sorted."""
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -8,12 +8,6 @@ import pytest
 @pytest.fixture
 def module(load_session_module):
     return load_session_module("local_leftovers", SimpleNamespace(land_v55=lambda t: False, Path=Path))
-
-
-def test_local_leftovers_jj_directory_hides_zone_branches(module, tmp_path):
-    (tmp_path / ".jj").mkdir()
-    team = SimpleNamespace(repo=tmp_path)
-    assert module.local_leftovers(team, {"zone/cli": "a", "feature": "b"}, lambda b: False) == ["feature"]
 
 
 def test_local_leftovers_without_v55_includes_zone_branches(module, tmp_path):

@@ -12,8 +12,8 @@ import pytest
                      "root/workcrews/app", ("root/zwt/app", "root/workcrews/app"), id="v55-zone-missing"),
         pytest.param("[land]\nenabled = true\nv55 = true\n", {"path": "."}, "bare",
                      "root/workcrews/app", ("root/zwt/app", "root/workcrews/app"), id="v55-zone-bare-folder"),
-        pytest.param("[land]\nenabled = true\nv55 = true\n", {"path": "."}, "jj-no-git",
-                     "root/workcrews/app", ("root/zwt/app", "root/workcrews/app"), id="v55-zone-jj-without-git-file"),
+        pytest.param("[land]\nenabled = true\nv55 = true\n", {"path": "."}, "no-git",
+                     "root/workcrews/app", ("root/zwt/app", "root/workcrews/app"), id="v55-zone-without-git-file"),
         pytest.param("[land]\nenabled = true\nv55 = true\n", {"path": "."}, "foreign-claude",
                      "root/workcrews/app", ("root/zwt/app", "root/workcrews/app"), id="v55-zone-foreign-claude"),
         pytest.param("[land]\nenabled = true\nv55 = true\n", {"path": "."}, "no-claude",
@@ -40,13 +40,11 @@ def test_lane_cwd(runtime_codeteam, monkeypatch, capsys, tmp_path, land, rec, zo
     folder = tmp_path / "root" / "zwt" / "app"
     if zone != "missing":
         folder.mkdir(parents=True)
-    if zone in ("ready", "jj-no-git", "foreign-claude", "no-claude"):
-        (folder / ".jj").mkdir()
     if zone in ("ready", "foreign-claude", "no-claude"):
         (folder / ".git").write_text("gitdir: /repo/.git/worktrees/app\n")
-    if zone in ("ready", "foreign-claude"):
+    if zone in ("ready", "no-git", "foreign-claude"):
         (folder / ".claude").mkdir()
-    if zone == "ready":
+    if zone in ("ready", "no-git"):
         (folder / ".claude" / ".gitignore").write_text("*\n")
     if zone == "foreign-claude":
         (folder / ".claude" / "PROJECT.md").write_text("# project\n")

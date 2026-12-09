@@ -4,7 +4,6 @@ host: object  # bin/codeteam's namespace, set by bind in land_v55/session/__init
 
 
 def write_launch_script(t, name, cwd, display, agent, role, mode, model, sid, resume, recover=False) -> Path:
-    host.ensure_jj_config(t)   # under [land] v55 the team's jj config exists before any session starts
     flags = host.launch_flags(t, name, agent, mode, model)
     flags += ["--settings", host.json.dumps(host.launch_settings(t, name, display))]
     if host.MCP_FILE.exists():
