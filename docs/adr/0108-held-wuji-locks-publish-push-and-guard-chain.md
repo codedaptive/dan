@@ -41,3 +41,17 @@ by design, and the publish call is that move. The wait cannot circle: a Wuji loc
 process, and no `ccwuji` process takes a codeteam lock. What waits behind G8 fails nothing. To let the lock go, G8
 would have to read every review again after each wait, and a send-back in the gap would send the batch back through
 G6 and, on ccwuji, a second G7: far dearer than a wait.
+
+## Note, 2026-12-09: Wuji 0.9.3 leaves only the zone whose join lock is held (shared #28873)
+
+- **What changed in the spec.** §9 step 3 gets "A zone whose join lock is held". On Wuji 0.9.3 `after-publish`
+  takes each zone's `join-<zone>` lock without waiting. A zone whose lock is held stays where it is, and the call
+  moves the rest and exits 3. That zone stays in the moves record as `later` for the next pass, and its holder need
+  not be named. A refusal of the whole call still leaves every zone of the call. §11's "Never under a codeteam
+  lock" says the same.
+- **Who decided.** Kong found the 0.9.1 wording stale in his check of shared's refused-by-cause. Orc had already
+  ruled the mapping: a held lock is `later`, a conflicting replay is `conflicted`, anything else is `refused`
+  (#28845). The designer wrote shared's pick while Bob is away.
+- **Why.** That is Wuji's contract (SPEC-cli 06, after-publish: "A zone whose `join-<z>` is held is left out ...
+  The other zones go on, and the command exits 3 for it"). A zone left for the next pass waits for nothing, so
+  naming its holder would serve diagnosis only, and Wuji's own line already names it.

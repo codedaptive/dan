@@ -38,7 +38,7 @@ gate = "/opt/homebrew/bin/python3 -m pytest -q v2/tests && /opt/homebrew/bin/pyt
 # zone/tests/integration; one that crosses into another lane stays in tests/integration, Nagatha's.
 # The orchestrator also owns what no lane does: teams/ (the live manifests; changed only with Bob's go-ahead),
 # mcp.json, windows.toml, docs, scripts and the root files and folders (README.md, MANUAL-zones.md, .gitignore,
-# scratchpad, saved, reports), and tests/unit/test_gates_integration.py, which tests tests/validation/gates_integration.py.
+# scratchpad, saved, reports).
 orchestrator_owns = ["teams", "mcp.json", "windows.toml", "tests/integration", "tests/validation", "docs", "scripts", "README.md", "MANUAL-zones.md", ".gitignore", "scratchpad", "saved", "reports"]
 
 # The conversion cut (Bob #7653; plan ~/dev_docs/forge-design/24-PLAN-codeteam-jj-conversion-2026-11-20.md,

@@ -261,9 +261,14 @@ and #25149). A zone that is not moved stays in the moves record and is tried aga
          messages come after, as above.
        - Wuji is not asked to move one zone per call: the locks held across a call give what the hold is for, and G6
          waits for the call that moves its zone instead of one zone's rebase.
-       - The call does not wait for a held Wuji lock beyond Wuji's own wait inside it: a refusal because one is held
-         leaves every zone of the call in the moves record for the next pass, so the locks the move holds are never
-         held through a wait (§11, "A held Wuji lock").
+       - The call does not wait for a held Wuji lock beyond Wuji's own wait inside it, so the locks the move holds
+         are never held through a wait (§11, "A held Wuji lock"). A refusal of the whole call because one is held
+         leaves every zone of the call in the moves record for the next pass.
+       - **A zone whose join lock is held** (Wuji 0.9.3; shared #28873, Orc-Codeteam-jj #28845). `after-publish`
+         takes each zone's `join-<zone>` lock without waiting. A zone whose lock is held is left where it is, with
+         its folder untouched, and the call moves the others and exits 3 for it (Wuji SPEC-cli 06). That zone stays
+         in the moves record as `later` and moves at a later pass, as a zone whose ZIT lock is held does. Its holder
+         need not be named.
    - **Why.** The landing's merge on integration has the approved commit as its parent. A move made meanwhile rewrites
      that squash onto the new origin, so jj holds two copies of one change. Abandoning the old copy, as jj's hint says,
      empties the landing. At 09:23 on 12-03 the move after the 51b98386 publish rewrote runtime's squash `nmkpuozn`
@@ -419,7 +424,8 @@ replaced mr, with no second name: every call is `ccwuji <verb>`, and `mr` and `[
   - **Never under a codeteam lock.** No step waits so while it holds one of codeteam's own locks (the folder lock, a
     ZIT lock, a landing-hold lock), since every step that needs that lock would wait behind it. A cut, a ZIT run and
     the zone folder's first-use add let their locks go before each wait and take them again for the next try (§4
-    step 1); a squash and a fold do the same. A move leaves the zones of its call for the next pass (§9 step 3).
+    step 1); a squash and a fold do the same. A move leaves the zones of its call for the next pass, or on Wuji
+    0.9.3 only the zone whose join lock is held (§9 step 3).
   - **G8 is the one exception.** It holds the approvals lock from its second read until origin has moved (§8 step
     4), and `ccwuji publish` is that move, so G8 waits inside it. What queues behind it (a send-back, a withdraw, an
     approval's re-check after a move) only waits, and the wait always ends: a Wuji lock is held only inside one

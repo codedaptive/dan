@@ -1898,14 +1898,15 @@ def sparse_paths(tmp_path, monkeypatch):
     )
     # M7's jj tail lands across zones: land renames ensure_jj_repo to ensure_ccwuji_repo and later deletes jj_config,
     # while this file is orc's. Patch whichever names land's module has, so orc and land can land in either order.
-    # Drop the two fallbacks once land's jj-config-drop is on main.
+    # Drop the two fallbacks, and the ensure_zone_folder fake's catch-all for main's cfg argument, once land's
+    # jj-config-drop is on main.
     if hasattr(cl, "jj_config"):
         monkeypatch.setattr(cl, "jj_config", Mock(return_value=tmp_path / "config"))
     monkeypatch.setattr(cl, "ensure_ccwuji_repo" if hasattr(cl, "ensure_ccwuji_repo") else "ensure_jj_repo", Mock())
     monkeypatch.setattr(
         cl,
         "ensure_zone_folder",
-        Mock(side_effect=lambda team, zone, cfg, wait=False: (tmp_path / "zwt" / zone, f"zone/{zone}")),
+        Mock(side_effect=lambda team, zone, *_cfg, wait=False, **_kw: (tmp_path / "zwt" / zone, f"zone/{zone}")),
     )
     monkeypatch.setattr(cl, "root_links", Mock())
     monkeypatch.setattr(cl, "now", Mock(return_value="now"))
