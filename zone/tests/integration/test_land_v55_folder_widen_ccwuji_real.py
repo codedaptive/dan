@@ -1,4 +1,5 @@
-"""folder-widen on a real ccwuji request folder skips a cut path its HEAD commit lacks and adds the rest."""
+"""folder-widen on a real ccwuji request folder skips a cut path its HEAD commit lacks and adds the rest
+(--check lists them)."""
 import importlib
 import os
 import shutil
@@ -12,8 +13,12 @@ cl = setup.load_entry("cl_folder_widen_ccwuji_real", run=None)
 pytestmark = pytest.mark.skipif(os.environ.get("CODETEAM_TEST_GROUP") != "integration", reason="integration only")
 
 
-@pytest.mark.parametrize("gone,existing", [("gone", "other")], ids=["missing-literal"])
-def test_folder_widen_skips_gone_literal(ccwuji_sandbox, tmp_path, monkeypatch, capsys, gone, existing):
+@pytest.mark.parametrize("gone,existing,check,exit_want,sparse", [
+    ("gone", "other", False, None, ["app", "other"]),
+    ("gone", "other", True, 1, ["app"]),
+], ids=["missing-literal", "check-lists-existing-only"])
+def test_folder_widen_skips_gone_literal(ccwuji_sandbox, tmp_path, monkeypatch, capsys, gone, existing, check,
+                                         exit_want, sparse):
     _, command, ccwuji, make_repo = ccwuji_sandbox
     monkeypatch.setattr(cl.codeteam_jj, "CCWUJI", shutil.which("ccwuji"))
     repo = make_repo("Test", ("app", "other"), ("integration", "zone/app"))
@@ -36,10 +41,14 @@ def test_folder_widen_skips_gone_literal(ccwuji_sandbox, tmp_path, monkeypatch, 
 
     exit_code = None
     try:
-        cl.cmd_folder_widen(team, SimpleNamespace(wo="w", tree=str(folder), check=False))
+        cl.cmd_folder_widen(team, SimpleNamespace(wo="w", tree=str(folder), check=check))
     except SystemExit as exc:
         exit_code = exc.code
     output = capsys.readouterr()
-    assert exit_code is None, f"folder-widen exited {exit_code}: {output.out}\n{output.err}"
-    assert command(folder, "git", "sparse-checkout", "list").splitlines() == ["app", "other"]
-    assert (folder / "other/file").read_text() == "other"
+    assert exit_code == exit_want, f"folder-widen exited {exit_code}: {output.out}\n{output.err}"
+    assert command(folder, "git", "sparse-checkout", "list").splitlines() == sparse
+    if check:
+        missing = output.out.split("paths missing: ", 1)[1].strip().split(", ")
+        assert existing in missing and gone not in missing
+    else:
+        assert (folder / "other/file").read_text() == "other"

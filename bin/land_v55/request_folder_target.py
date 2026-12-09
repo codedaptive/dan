@@ -12,13 +12,13 @@ def request_folder_target(team: Team, rec: dict) -> list[str]:
     the conftest.py files above them and the repo-local files its tests load (loaded_test_files), with globs expanded,
     so a file matching them that joined since the cut is in the list; an orc whole-tree folder stays whole. It reads at
     the folder's own working-copy commit (<workspace>@, without a snapshot; under history "ccwuji", the folder's HEAD
-    commit, and only the paths that commit has are kept: "." and its files and their parent folders). Then come the
-    files on the folder's disk that a glob of the own paths or of the zone's owned test entries matches and git does
-    not ignore (working_copy_matches: jj tracks no file outside the sparse set, so a file made there is in no commit's
-    list; none for a record with no tree on disk or under history "ccwuji"), and the generated files its changed
-    inputs give (generated_targets), and last the files the zone's ccjin unit and zone checks cover at the tips of the
-    zone and its set partners (covered_check_files, asked in the record's zone_folder; none for a record without one),
-    which the cut put in."""
+    commit, and only the zone_folder_paths paths that commit has are kept: "." and its files and their parent
+    folders). Then come the files on the folder's disk that a glob of the own paths or of the zone's owned test
+    entries matches and git does not ignore (working_copy_matches: jj tracks no file outside the sparse set, so a file
+    made there is in no commit's list; none for a record with no tree on disk or under history "ccwuji"), and the
+    generated files its changed inputs give (generated_targets), and last the files the zone's ccjin unit and zone
+    checks cover at the tips of the zone and its set partners (covered_check_files, asked in the record's zone_folder;
+    none for a record without one), which the cut put in."""
     own = rec["paths"]
     if "cut_paths" in rec:
         cut = team.zones.get(rec["zone"], []) if rec["cut_paths"] is None else rec["cut_paths"]
@@ -38,4 +38,4 @@ def _in_commit(team: Team, paths: list[str], at: str) -> list[str]:
     # lists files only, so a folder is known by a file under it.
     files = host.codeteam_jj.file_list(team.repo, at, config=host.jj_config(team))
     present = {".", *files, *(str(d) for f in files for d in PurePosixPath(f).parents)}
-    return [p for p in paths if p in present]
+    return [p for p in paths if p.rstrip("/") in present]
