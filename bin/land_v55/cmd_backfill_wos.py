@@ -8,13 +8,15 @@ host: object  # bin/codeteam-land's namespace, set by land_v55.bind before this 
 def cmd_backfill_wos(team: Team, a: object) -> None:
     """Give each PUBLISHED_FILE row whose time is at or after a.since (ISO 8601, naive is local time) and that has no
     wos key the work orders of its squash (squash_wos), and print `<line number> <zone> <change_id> <wos as JSON>` for
-    each row filled. The squash S is the row's landed commit when its message has `Wuji-Change-Id: <change_id>`, else
+    each row filled. The squash S (the approved squash, the commit a publish passes squash_wos) is the row's
+    landed commit when its message has `Wuji-Change-Id: <change_id>`, else
     the first of landed's later parents (not the first) whose message has it. A row whose S is not found or whose wos
     cannot be read stays as it is, with a stderr line naming its line number (and squash_wos's own line when it cannot
     read the commits).
 
-    With a.dry_run nothing is written: the lines, then `dry run: nothing written`. Otherwise, under the landing lock and
-    refused while a landing waits (LANDING_FILE), the record is replaced at once by a temp file in team.dir in which
+    With a.dry_run the record is not written (jj_config still writes the team's jj config): the lines, then
+    `dry run: the record is not written`. Otherwise, under the landing lock and refused while a landing waits
+    (LANDING_FILE), when any row is filled the record is replaced at once by a temp file in team.dir in which
     each filled row is that row with "wos" right after "landed" and every other line is byte-identical; then the lines
     and `filled <n> rows of <file>`. Refused off history ccwuji and for a --since that does not parse."""
     if host.codeteam_jj.history() != "ccwuji":
@@ -25,7 +27,7 @@ def cmd_backfill_wos(team: Team, a: object) -> None:
     path = team.dir / host.PUBLISHED_FILE
     if a.dry_run:
         _print(_filled(team, path, since)[1])
-        print("dry run: nothing written")
+        print("dry run: the record is not written")
         return
     with host.Lock(team):
         if (team.dir / host.LANDING_FILE).exists():
