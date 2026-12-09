@@ -17,11 +17,13 @@ def cmd_land_verdict(team, a):
     backs them out with the batch.
     A pass under history "ccwuji" on a landing Wuji already published (wuji_published: base equals integration)
     finishes it instead: publish_batch or publish_landing with published=, which record no evidence and publish nothing
-    again; the slow-tests flag and the G7 receipts commit, already done by the pass that published, do not run again. It refuses (exit 3, the record left waiting) when G7's
-    receipts commit, or origin's base, is not integration's.
+    again; the slow-tests flag and the G7 receipts commit, already done by the pass that published, do not run
+    again. It refuses (exit 3, the record left waiting) when G7's receipts commit, or origin's base when read, is not
+    integration's.
     Exit 0 done, 2 a fail without failures, or a fail under history "ccwuji" on a record whose "g7_failures" is
     missing or empty, refused before anything moves (SPEC v5.5 §11 "A fail that names no failure"), 3 publish
-    refused (base moved, or a member sent back, withdrawn or reworked after it landed), 5 refused: among them a pass on a record marked "g7_check_again" unless g7-run ran its steps and none
+    refused (base moved, or a member sent back, withdrawn or reworked after it landed) or the finish of a published
+    landing refused (above), 5 refused: among them a pass on a record marked "g7_check_again" unless g7-run ran its steps and none
     failed ("g7_failed" == []); it publishes nothing and leaves the record waiting (_check_rerun).
 
     The change is optional: given, it must be a change that waits, or resolve to the commit one landed; omitted, the
