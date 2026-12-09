@@ -19,6 +19,7 @@ pytestmark = pytest.mark.skipif(os.environ.get("CODETEAM_TEST_GROUP", "unit") !=
         pytest.param("version-read", "  PASS ccjin 0.1.0 is current (v0.1.0)", False, id="version-read-ccjin"),
         pytest.param("not-installed", "  INFO ts 0.1.0, newest release unknown", False, id="no-release-tag-ts"),
         pytest.param("not-installed", "  PASS ccwuji 0.2.0 is current (v0.2.0)", True, id="manifest-from-checkout"),
+        pytest.param("not-installed", "  INFO ccdup named by more than one manifest (dup-a.toml, dup-b.toml); not checked", False, id="duplicate-ccdup"),
     ],
     indirect=["tool_module"],
 )
@@ -28,8 +29,11 @@ def test_tool_versions(tool_module, capsys, expected, check_checkout):
 
     lines = capsys.readouterr().out.splitlines()
     assert module.bad == 0
-    assert len(lines) == 5
-    assert {line.split(maxsplit=2)[1] for line in lines[1:]} == {"ts", "cctao", "ccwuji", "ccjin"}
+    assert len(lines) == 8
+    assert lines[0] == "== tools"
+    assert lines[1] == "  INFO teams/badtools.toml: tools is not a list of tool names"
+    assert lines[2].startswith("  INFO teams/broken.toml unreadable: ")
+    assert [line.split(maxsplit=2)[1] for line in lines[3:]] == ["ccdup", "ccjin", "cctao", "ccwuji", "ts"]
     assert not marker.exists()
     assert lines.count(expected.format(local_bin=local_bin)) == 1
     if check_checkout:
