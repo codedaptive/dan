@@ -31,7 +31,6 @@ def calls(zt, patch_zt, monkeypatch, tmp_path):
     ],
 )
 def test_check_widen_conditions(zt, calls, patch_zt, tmp_path, manifest, landing, ticket):
-    (tmp_path / ".jj").mkdir()
     if not manifest:
         del zt.os.environ["CODETEAM_MANIFEST"]
     if landing:
@@ -61,8 +60,6 @@ def test_check_widens_before_snapshot_and_hash(zt, calls, patch_zt, tmp_path):
 @pytest.mark.parametrize("cached", [False, True], ids=["snapshot", "record-hit"])
 @pytest.mark.parametrize("condition", ["normal", "no-manifest", "landing", "empty-ticket"])
 def test_job_submit_widens_before_snapshot_or_record_hit(zt, calls, patch_zt, tmp_path, cached, condition):
-    if condition != "normal":
-        (tmp_path / ".jj").mkdir()
     if condition == "no-manifest":
         del zt.os.environ["CODETEAM_MANIFEST"]
     elif condition == "landing":

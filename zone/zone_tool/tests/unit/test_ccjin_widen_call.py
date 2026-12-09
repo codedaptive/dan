@@ -118,7 +118,7 @@ def test_ccjin_widen_call(tmp_path, case, words, is_request, expected, capsys, m
             raise RuntimeError("narrow failed")
 
     previous_handler = signal.getsignal(signal.SIGTERM)
-    wrapped = ccjin_widen_call(call, tmp_path, request=None if case.startswith("ccwuji") else lambda folder: is_request,
+    wrapped = ccjin_widen_call(call, tmp_path, request=lambda folder: is_request,
                                files=files, widen=widen, narrow=narrow, lock=lock)
     if case == "raises":
         with pytest.raises(RuntimeError, match="run failed"):
