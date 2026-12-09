@@ -4,9 +4,10 @@ host: object  # bin/codeteam-land's namespace, set by land_v55.bind before this 
 
 
 def widen_request_folder(team: Team, rec: dict, cfg: Path) -> tuple[str, ...]:
-    """Add to a v5.5 request folder the paths request_folder_target gives for the record that it does not already check
-    out (uncovered_paths), and return those added: the sparse paths the folder holds after the widen that it did not
-    before, in sparse_list's order. When every target path is already checked out, widen_folder is not called.
+    """Add to a v5.5 request folder the paths request_folder_target gives for the record that uncovered_paths still
+    finds missing (a path the record already holds and the folder already checks out is skipped), and return those
+    added: the sparse paths the folder holds after the widen that it did not before, in sparse_list's order. When none
+    is missing, widen_folder is not called.
     While ccwuji refuses the widen because its folders lock is held (`ccwuji need` takes it), it waits with no deadline
     (ccwuji_folder_retry). The sparse set is read before the first try, so a path a try added before it met the busy
     lock is still reported. When the target differs from the record's paths, the record takes it once the widen has
@@ -14,7 +15,7 @@ def widen_request_folder(team: Team, rec: dict, cfg: Path) -> tuple[str, ...]:
     target = host.request_folder_target(team, rec)
     lib = host.codeteam_jj
     before = set(lib.sparse_list(rec["tree"], config=cfg))
-    missing = host.uncovered_paths(rec["tree"], target, before)
+    missing = host.uncovered_paths(rec["tree"], target, before, rec["paths"])
     if missing:
         host.ccwuji_folder_retry(lambda: lib.widen_folder(rec["tree"], missing, config=cfg),
                                  f"folder-widen {rec['wo']}" if "wo" in rec else f"folder-widen {rec['tree']}")

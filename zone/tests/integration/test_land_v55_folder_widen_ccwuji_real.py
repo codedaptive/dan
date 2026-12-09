@@ -57,8 +57,16 @@ def test_folder_widen_skips_gone_literal(ccwuji_sandbox, tmp_path, monkeypatch, 
         assert (folder / "other/file").read_text() == "other"
 
 
-@pytest.mark.parametrize("check", [True, False], ids=["check", "widen"])
-def test_folder_widen_cone_already_contains_files(ccwuji_sandbox, tmp_path, monkeypatch, capsys, check):
+# cut: the paths the request was cut with (land's record holds the same); a covered path the record lacks (a root file
+# added after the cut) is still needed once, so ccwuji's save accepts an edit to it.
+@pytest.mark.parametrize("cut,check,exit_want,needed", [
+    (["app", "app/notes.md", "README"], True, None, []),
+    (["app", "app/notes.md", "README"], False, None, []),
+    (["app", "app/notes.md"], True, 1, []),
+    (["app", "app/notes.md"], False, None, ["README"]),
+], ids=["check", "widen", "check-unrecorded-root-file", "widen-unrecorded-root-file"])
+def test_folder_widen_cone_already_contains_files(ccwuji_sandbox, tmp_path, monkeypatch, capsys, cut, check,
+                                                  exit_want, needed):
     _, command, ccwuji, make_repo = ccwuji_sandbox
     monkeypatch.setattr(cl.codeteam_jj, "CCWUJI", shutil.which("ccwuji"))
     repo = make_repo("Test", ("app",), ())
@@ -72,7 +80,7 @@ def test_folder_widen_cone_already_contains_files(ccwuji_sandbox, tmp_path, monk
            "--zone", "app=app", "--require-none", "--actor", "codeteam-land")
     ccwuji(repo, "folder", "zone", "app", str(tmp_path / "zone"), "--actor", "codeteam-land")
     folder = tmp_path / "request"
-    ccwuji(repo, "folder", "request", "app", "w", str(folder), "--paths", "app", "--actor", "codeteam-land")
+    ccwuji(repo, "folder", "request", "app", "w", str(folder), "--paths", *cut, "--actor", "codeteam-land")
     manifest = tmp_path / "team.toml"
     manifest.write_text(f'repo = "{repo}"\nworktree_root = "{tmp_path / "team"}"\n'
                         '[land]\nhistory = "ccwuji"\nv55 = true\nroot_files = ["README"]\n'
@@ -80,7 +88,7 @@ def test_folder_widen_cone_already_contains_files(ccwuji_sandbox, tmp_path, monk
     monkeypatch.setenv("CODETEAM_MANIFEST", str(manifest))
     team = cl.Team(manifest)
     team.save_wo({"wo": "w", "zone": "app", "tree": str(folder), "workspace": "w",
-                  "cut_paths": ["app", "app/notes.md"], "paths": ["app", "app/notes.md"]})
+                  "cut_paths": ["app", "app/notes.md"], "paths": cut})
     record = folder / Path(command(folder, "git", "rev-parse", "--git-dir")) / "wuji-folder.json"
     assert json.loads(record.read_text())["needed_paths"] == []
     assert command(folder, "git", "sparse-checkout", "list").splitlines() == ["app"]
@@ -93,8 +101,8 @@ def test_folder_widen_cone_already_contains_files(ccwuji_sandbox, tmp_path, monk
     except SystemExit as exc:
         exit_code = exc.code
     output = capsys.readouterr()
-    assert exit_code is None or exit_code == 0, f"folder-widen exited {exit_code}: {output.out}\n{output.err}"
+    assert exit_code == exit_want, f"folder-widen exited {exit_code}: {output.out}\n{output.err}"
     if check:
-        assert "nothing missing" in output.out
-    assert json.loads(record.read_text())["needed_paths"] == []
+        assert output.out == ("w: paths missing: README\n" if exit_want else "w: nothing missing: checked 3 paths\n")
+    assert json.loads(record.read_text())["needed_paths"] == needed
     assert command(folder, "git", "sparse-checkout", "list").splitlines() == ["app"]

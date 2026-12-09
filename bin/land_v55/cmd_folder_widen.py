@@ -16,7 +16,7 @@ def cmd_folder_widen(team, a):
     it. No land lock: the request folder is its lead's own, and widen_folder only adds; a busy ccwuji folders lock is
     waited for (widen_request_folder).
     With --check it writes nothing to the request folder or its record (no widen, no record save): it lists the paths
-    of request_folder_target that the folder does not already check out (uncovered_paths), and exits 0 when none is
+    of request_folder_target that a widen would still hand widen_folder (uncovered_paths), and exits 0 when none is
     missing, 1 when some are, 2 on the argument refusals above and 3 when it could not check
     (a library failure, a ValueError or an OSError, writing the jj config included)."""
     if not team.v55 or not team.wo_file(a.wo).exists():
@@ -50,7 +50,7 @@ def _check(team, rec, wo):
         have = set(host.codeteam_jj.sparse_list(rec["tree"], config=cfg))
         # The paths widen_request_folder would hand widen_folder; no version gate and no `ccwuji folder refresh`,
         # which widen_folder may run first.
-        missing = host.uncovered_paths(rec["tree"], target, have)
+        missing = host.uncovered_paths(rec["tree"], target, have, rec["paths"])
     except (host.codeteam_jj.JjError, ValueError, OSError) as e:
         host.die(f"folder-widen {wo}: {e}", 3)
     if missing:
