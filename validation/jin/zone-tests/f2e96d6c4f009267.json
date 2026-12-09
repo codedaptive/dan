@@ -1776,7 +1776,7 @@
       "share/codeteam_jj_at_parents.py": "7194519c5c31a3d30a3801ae5f65c202fee71b7e5f79957127a8e6325b6e44c9",
       "share/codeteam_jj_ccwuji_commit.py": "08421f40f3391ba3bb4f39c7b9c691eeba6e87fb7ab5cbb7c272d901a5fa762e",
       "share/codeteam_jj_ccwuji_move_zones.py": "da5b59cac4d0a7a0b63cefee4ae3db66d315b735c223a41362b16e542fb38c1f",
-      "share/codeteam_jj_ccwuji_squash_settled.py": "7f2bd59d0c5837a9562b353d83a26042514ce2eb626072d6096ccc6ba93546d0",
+      "share/codeteam_jj_ccwuji_squash_settled.py": "c7757d66dab65bca17d9fa08e5ad40a676792d3ca3de97ae78eff1aeb787197e",
       "share/codeteam_jj_commit_files.py": "1402ba889405c6f521b3dafff04104c9b00b3956df28fdc1c6d0a04d6d9bf262",
       "share/codeteam_jj_config_text.py": "9e68d3dd3ec37578859be2361af3017b2ea5c1743b51cabecf5d738dac7bba35",
       "share/codeteam_jj_conflict_lines.py": "64498b799e2da8d89205942d9ef4b1a895c2f05d9c2c8091fbc6054c9ab39813",
@@ -2840,16 +2840,16 @@
     "cpu": "measured",
     "wall": "measured"
   },
-  "id": "f3d6442965fb6dca",
+  "id": "f2e96d6c4f009267",
   "log": {
-    "chars": 53747,
-    "hash": "6e03709e9cbffe09a89ad50b3f57ef73cdb5419b56f414ca14b20348d5a30e17"
+    "chars": 50939,
+    "hash": "c05732da67e543f11e7744dcfb192c89fedc6ef74cc3f48c0469b45af71c20f3"
   },
   "machine": "33874ca7ef37",
   "outcome": {
-    "exit_code": 1,
+    "exit_code": 0,
     "reason": "",
-    "verdict": "failed"
+    "verdict": "proven"
   },
   "platform": "macos-arm64",
   "selection": "all",

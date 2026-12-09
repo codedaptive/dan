@@ -1792,7 +1792,7 @@
       "share/codeteam_jj_at_parents.py": "7194519c5c31a3d30a3801ae5f65c202fee71b7e5f79957127a8e6325b6e44c9",
       "share/codeteam_jj_ccwuji_commit.py": "08421f40f3391ba3bb4f39c7b9c691eeba6e87fb7ab5cbb7c272d901a5fa762e",
       "share/codeteam_jj_ccwuji_move_zones.py": "da5b59cac4d0a7a0b63cefee4ae3db66d315b735c223a41362b16e542fb38c1f",
-      "share/codeteam_jj_ccwuji_squash_settled.py": "7f2bd59d0c5837a9562b353d83a26042514ce2eb626072d6096ccc6ba93546d0",
+      "share/codeteam_jj_ccwuji_squash_settled.py": "c7757d66dab65bca17d9fa08e5ad40a676792d3ca3de97ae78eff1aeb787197e",
       "share/codeteam_jj_commit_files.py": "1402ba889405c6f521b3dafff04104c9b00b3956df28fdc1c6d0a04d6d9bf262",
       "share/codeteam_jj_config_text.py": "9e68d3dd3ec37578859be2361af3017b2ea5c1743b51cabecf5d738dac7bba35",
       "share/codeteam_jj_conflict_lines.py": "64498b799e2da8d89205942d9ef4b1a895c2f05d9c2c8091fbc6054c9ab39813",
@@ -2299,7 +2299,7 @@
       "tests/unit/test_codeteam_integration_send_back.py": "415f79b7429b56ab7ca03ddb46d444fe348654f01eae0443450c48382ef6ba82",
       "tests/unit/test_codeteam_interface_blast.py": "761f3b6e81ec0d6f29463ee83c5476ffbb7b79c2037693a446a499dfa0099ae3",
       "tests/unit/test_codeteam_itest_lock.py": "506dff5fd3b803528b1ee644fee12a2fcd3292e46c068801a6f283a47bac960b",
-      "tests/unit/test_codeteam_jj_widen_request.py": "65efcbca263ddb18ab1f4cbb68a84060ecee5da40edad329b69a9f67fcc0e7b4",
+      "tests/unit/test_codeteam_jj_widen_request.py": "6fb20e90f23ca919257dbe1de00f57755425b0547a3cb06889721df24060033e",
       "tests/unit/test_codeteam_job_team.py": "68e49d46b11229e8001b57e366ee560bc7e712ff68ac79d18840a1ecbe541556",
       "tests/unit/test_codeteam_json_paths.py": "9bf52f336b01b1183581dffc3db81e26168ee09a9667e74bc65677a5ac39f578",
       "tests/unit/test_codeteam_keep_stage2_records.py": "e95f65883bfcdc044947778ffd0e39cb1127c5e59378c45ef43da450053ac751",
@@ -2613,10 +2613,10 @@
     "cpu": "measured",
     "wall": "measured"
   },
-  "id": "8765d70a17a4cd64",
+  "id": "995b32d8e3778e8a",
   "log": {
     "chars": 243187,
-    "hash": "02eb53d21a3d6e8cbc7c004096ad0539c967b7324e0c29d21831f8f1af2b447f"
+    "hash": "be247e799315ebf41c2b44b1249406d622d66c7ab4846d18f0b345f6770b5ccf"
   },
   "machine": "33874ca7ef37",
   "outcome": {
