@@ -11,8 +11,8 @@ def failing_members(team: Team, folder: Path, rec: dict,
     (removed_name_members), whichever zone owns the failing file; such a failure may name no place (placed_failures
     keeps it). Any other failure `<path>:<line> ...` goes to the member whose zone is its path's specific owner
     (specific_owner); when the path has none or that zone has no squash in the landing, to the members whose changed
-    lines lie on its path (unowned_failure), and to the second list when none does (unowned_failure has then filed its
-    fix-forward)."""
+    lines lie on its path (unowned_failure), and to the second list when none does (off_path_failure files its
+    fix-forward when it fails on the base too and the landing publishes)."""
     members = host.landing_members(rec)
     by_zone = {member["zone"]: member["change_id"] for member in members}
     owned: dict[str, list[str]] = {}

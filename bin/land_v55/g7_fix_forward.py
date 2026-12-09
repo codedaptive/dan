@@ -1,5 +1,6 @@
-"""g7_fix_forward: file a G7 failure no squash lies on (one off every squash's path, or one that names no place and no
-item a squash removed) as a fix-forward finding, and send its one REQUEST."""
+"""g7_fix_forward: file a G7 failure no squash lies on (one off every squash's path that fails on the base too, in a
+landing that publishes, or one that names no place and no item a squash removed) as a fix-forward finding, and send
+its one REQUEST."""
 from __future__ import annotations
 
 host: object  # bin/codeteam-land's namespace, set by land_v55.bind before this file runs
@@ -7,8 +8,9 @@ host: object  # bin/codeteam-land's namespace, set by land_v55.bind before this 
 
 def g7_fix_forward(team: Team, rec: dict, where: str | None, failure: str) -> str:
     """File a G7 failure of the landing rec that goes back to no squash, and return the finding's id. With where
-    (`<path>:<line>`), no squash changes a line on its path, and it goes to the path's fix-forward owner
-    (fix_forward_owner: orc when no zone holds it or zones tie). With where None, the failure names no place and no
+    (`<path>:<line>`), no squash changes a line on its path, it fails on the base too and the landing publishes
+    (off_path_failure), and it goes to the path's fix-forward owner (fix_forward_owner: orc when no zone holds it or
+    zones tie). With where None, the failure names no place and no
     removed item, so it lies on no squash: it goes to orc, filed at where "G7". Either way it is filed by "G7" in
     findings/<first member's change ID>.json (a batch record has no change ID of its own) with the fields
     change_finding writes, holds nothing, and the owner's coordinator gets one REQUEST starting `FIX-FORWARD <id> |`,
@@ -42,8 +44,8 @@ def g7_fix_forward(team: Team, rec: dict, where: str | None, failure: str) -> st
         why = (f"G7 failure that names no place: {failure} | It lies on no squash, so nothing goes back for it and it "
                "holds nothing")
     else:
-        why = (f"{where} failed in G7: {failure} | No squash in the landing changes a line on its path, so nothing "
-               "goes back and the landing lands through G8")
+        why = (f"{where} failed in G7: {failure} | No squash in the landing changes a line on its path and it fails "
+               "on the base too, so nothing goes back and the landing lands through G8")
     team.notify(host.zone_coordinator(team, owner), "REQUEST",
                 f"FIX-FORWARD {fid} | zone {owner} | landing {', '.join(member['change_id'] for member in members)} | "
                 f"{why}; it is fixed forward in the zone's next squash: {m} squash {owner} --fixes {fid}. "

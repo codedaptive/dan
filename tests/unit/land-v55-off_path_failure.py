@@ -48,7 +48,7 @@ def team(monkeypatch):
     monkeypatch.setattr(cl, "zone_coordinator", lambda team, zone: f"Coord-{zone}")
     for name in ("reset_landing", "rerun_g7_steps", "land_batch", "wait_for_verdict", "publish_batch",
                  "publish_landing", "drop_approval", "hold_squash", "commit_receipts", "record_positions",
-                 "save_record", "base_run"):
+                 "save_record", "base_run", "g7_fix_forward"):
         monkeypatch.setattr(cl, name, Mock(name=name))
     cl.reset_landing.return_value = "BASE"
     return SimpleNamespace(dir=Path("/team"), repo=Path("/repo"), integration="integration", manifest=Path("/team.toml"),
@@ -125,6 +125,7 @@ def test_base_run(team, monkeypatch, ccjin_team, answer, failures, rerun, expect
     pytest.param(True, False, None, id="single-not-backed-out"),
     pytest.param(False, True, "T1", id="backed-out-same-tree"),
     pytest.param(False, True, "T2", id="backed-out-tree-differs"),
+    pytest.param(False, True, "nothing", id="backed-out-nothing-lands"),
 ])
 def test_off_path_failure_case_1_publishes_with_no_new_failure(team, monkeypatch, single, backed, new_tree):
     members = [member("A", "app", "P1"), member("B", "lib", "P2")]
@@ -132,15 +133,17 @@ def test_off_path_failure_case_1_publishes_with_no_new_failure(team, monkeypatch
         "g7_failures": [PYTEST], "g7_receipts": {"commit": "R1", "held": ["validation/jin/g9.json"]}}
     landed = batch(member("A", "app", "Q1"), member("B", "lib", "Q2"))
     cl.base_run.return_value = ([], backed)
-    cl.land_batch.return_value = (FOLDER, landed)
+    cl.land_batch.return_value = (None, None) if new_tree == "nothing" else (FOLDER, landed)
     cl.commit_receipts.return_value = "R2"
     git = {("rev-parse", "P2^{tree}"): "T1", ("rev-parse", "Q2^{tree}"): new_tree,
            ("diff", "--name-only", "R1^", "R1", "--", "validation/jin/"): "validation/jin/a.json\nvalidation/jin/g9.json"}
     monkeypatch.setattr(cl, "out", Mock(side_effect=lambda repo, *args: git[args]))
     monkeypatch.setattr(cl.subprocess, "run", Mock(side_effect=lambda args, **kwargs: SimpleNamespace(
         stdout=args[-1].encode(), returncode=0)))
-    off_path_failure(team, rec, FOLDER, CFG, "land-verdict")
+    off_path_failure(team, rec, FOLDER, CFG, "land-verdict", ["lib/b.py:9 bad"])
     cl.base_run.assert_called_once_with(team, rec, FOLDER, CFG)
+    assert cl.g7_fix_forward.call_args_list == (
+        [] if new_tree in ("T2", "nothing") else [call(team, rec, "lib/b.py:9", "lib/b.py:9 bad")])
     published = cl.publish_landing if single else cl.publish_batch
     if not backed:
         cl.land_batch.assert_not_called()
@@ -148,6 +151,10 @@ def test_off_path_failure_case_1_publishes_with_no_new_failure(team, monkeypatch
         published.assert_called_once_with(*args, FOLDER, CFG, "land-verdict", no_new_failure=True)
         return
     cl.land_batch.assert_called_once_with(team, ["A", "B"], CFG, zones={"A": "app", "B": "lib"})
+    if new_tree == "nothing":
+        cl.wait_for_verdict.assert_not_called()
+        cl.publish_batch.assert_not_called()
+        return
     if new_tree == "T2":
         cl.wait_for_verdict.assert_called_once_with(team, None, landed, FOLDER, CFG, "land-verdict")
         cl.commit_receipts.assert_not_called()
@@ -166,11 +173,13 @@ def test_off_path_failure_case_1_publishes_with_no_new_failure(team, monkeypatch
 def test_off_path_failure_case_2_single_goes_back(team):
     rec = member("A", "app", "P1", base="BASE", g7_failures=[PYTEST])
     cl.base_run.return_value = ([PYTEST], False)
-    off_path_failure(team, rec, FOLDER, CFG, "land-verdict")
+    off_path_failure(team, rec, FOLDER, CFG, "land-verdict", ["lib/b.py:9 bad"])
     cl.reset_landing.assert_called_once_with(team, rec, FOLDER, CFG)
     cl.drop_approval.assert_called_once_with(team, "app", "cA")
     (to, kind, text), = [c.args for c in team.notify.call_args_list]
-    assert (to, kind) == ("Coord-app", "REQUEST") and "t/test_a.py::test_bad" in text
+    assert (to, kind) == ("Coord-app", "REQUEST") and "A" in text and "t/test_a.py::test_bad" in text
+    assert "FIX-FORWARD" not in text
+    cl.g7_fix_forward.assert_not_called()
     for name in ("publish_landing", "publish_batch", "land_batch", "wait_for_verdict"):
         getattr(cl, name).assert_not_called()
 
@@ -184,7 +193,8 @@ def test_off_path_failure_case_2_batch_sends_back_first_group_that_clears(team, 
     cl.base_run.return_value = ([PYTEST], backed)
     cl.land_batch.side_effect = [(FOLDER, without_a), (FOLDER, without_set)]
     cl.rerun_g7_steps.side_effect = [[PYTEST], [LINT]]
-    off_path_failure(team, rec, FOLDER, CFG, "land-verdict")
+    off_path_failure(team, rec, FOLDER, CFG, "land-verdict", ["lib/b.py:9 bad"])
+    cl.g7_fix_forward.assert_not_called()
     assert cl.land_batch.call_args_list == [call(team, ["B", "C", "D"], CFG, zones={"B": "lib", "C": "web", "D": "doc"}),
                                             call(team, ["A", "D"], CFG, zones={"A": "app", "D": "doc"})]
     assert cl.rerun_g7_steps.call_args_list == [call(team, FOLDER, rec, [PYTEST])] * 2
@@ -203,7 +213,8 @@ def test_off_path_failure_case_3_holds_every_member_and_tells_orc(team):
     cl.base_run.return_value = ([PYTEST], True)
     cl.land_batch.side_effect = [(FOLDER, without_a), (None, None)]
     cl.rerun_g7_steps.return_value = [PYTEST]
-    off_path_failure(team, rec, FOLDER, CFG, "land-verdict")
+    off_path_failure(team, rec, FOLDER, CFG, "land-verdict", ["lib/b.py:9 bad"])
+    cl.g7_fix_forward.assert_not_called()
     assert [c.args[:2] for c in cl.hold_squash.call_args_list] == [(team, "A"), (team, "B")]
     assert all("t/test_a.py::test_bad" in c.args[2] for c in cl.hold_squash.call_args_list)
     (to, kind, text), = [c.args for c in team.notify.call_args_list]

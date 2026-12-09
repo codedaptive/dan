@@ -1,21 +1,24 @@
 """off_path_failure: a G7 fail where no member owns a failure (SPEC v5.5 §8 step 3, §11 "What a
-publish runs": "A G7 failure traced to no squash", cases 1-3, and "Where these runs happen")."""
+publish runs": "A G7 failure traced to no squash", cases 1-3, and "Where these runs happen"), and the fix-forward of
+each failure no squash lies on, filed only in case 1 on a path that publishes."""
 from __future__ import annotations
 
 host: object  # bin/codeteam-land's namespace, set by land_v55.bind before this file runs
 
 
-def off_path_failure(team: Team, rec: dict, folder: Path, cfg: Path, step: str) -> None:
+def off_path_failure(team: Team, rec: dict, folder: Path, cfg: Path, step: str, unowned: list[str]) -> None:
     """cmd_land_verdict has already refused a fail whose record names no failure, so rec["g7_failures"] is non-empty
-    here. base_run says which of those failures pass on the base.
-    Case 1, none does (the landing adds no failure): it publishes with no_new_failure (_no_new_failure). Case 2, one
-    does: one squash goes back to its zone (backed out first if base_run did not); a batch is searched one group out
-    at a time (_one_out). Case 3, no group's removal clears them: the batch stays backed out, each member is held
+    here. unowned are the failures no member matched, each starting `<path>:<line>`. base_run says which of
+    rec["g7_failures"] pass on the base.
+    Case 1, none does (the landing adds no failure): it publishes with no_new_failure (_no_new_failure), and just
+    before it publishes each unowned failure is filed to fix forward (g7_fix_forward at its `<path>:<line>`). Case 2,
+    one does: one squash goes back to its zone (backed out first if base_run did not); a batch is searched one group
+    out at a time (_one_out). Case 3, no group's removal clears them: the batch stays backed out, each member is held
     (hold_squash) and orc gets one REQUEST naming the failures and each one-out run's result; nothing publishes.
-    The fix-forward order for the failing code was already filed by placed_failures or unowned_failure."""
+    Cases 2 and 3 file no fix-forward."""
     passing, backed = host.base_run(team, rec, folder, cfg)
     if not passing:
-        _no_new_failure(team, rec, folder, cfg, step, backed)
+        _no_new_failure(team, rec, folder, cfg, step, backed, unowned)
         return
     if "batch" not in rec:
         if not backed:
@@ -37,12 +40,15 @@ def off_path_failure(team: Team, rec: dict, folder: Path, cfg: Path, step: str) 
     print(f"held batch {ids}: no one squash's removal clears {_named(passing)}; orc told")
 
 
-def _no_new_failure(team: Team, rec: dict, folder: Path, cfg: Path, step: str, backed: bool) -> None:
+def _no_new_failure(team: Team, rec: dict, folder: Path, cfg: Path, step: str, backed: bool,
+                    unowned: list[str]) -> None:
     """Case 1. Not backed out: publish as it stands. Backed out: the whole batch lands again in the same order; when
     every member landed and the new tip's tree is the one G7 tested, G7's receipts are committed again (_recommit)
-    and it publishes; otherwise the landed record waits for a full G7 (wait_for_verdict)."""
+    and it publishes; otherwise the landed record waits for a full G7 (wait_for_verdict). The unowned failures are
+    filed to fix forward, against rec, only where it publishes."""
     if not backed:
         print(f"{step}: G7's failures fail on the base too; the landing adds none and publishes as it stands")
+        _fix_forward(team, rec, unowned)
         _publish(team, rec, folder, cfg, step)
         return
     members = host.landing_members(rec)
@@ -54,6 +60,7 @@ def _no_new_failure(team: Team, rec: dict, folder: Path, cfg: Path, step: str, b
     if [m["change_id"] for m in again] == [m["change_id"] for m in members] and _tree(team, landed) == _tree(team, rec):
         _recommit(team, rec, landed, folder, cfg)
         print(f"{step}: G7's failures fail on the base too; landed again on the tree G7 tested, it publishes")
+        _fix_forward(team, rec, unowned)
         _publish(team, landed, folder, cfg, step)
         return
     print(f"{step}: G7's failures fail on the base too; landed again on another tree, so G7 runs again")
@@ -130,6 +137,11 @@ def _land(team: Team, members: list[dict], cfg: Path) -> tuple[Path | None, dict
 
 def _tree(team: Team, rec: dict) -> str:
     return host.out(team.repo, "rev-parse", f"{host.landing_members(rec)[-1]['position']}^{{tree}}")
+
+
+def _fix_forward(team: Team, rec: dict, unowned: list[str]) -> None:
+    for failure in unowned:
+        host.g7_fix_forward(team, rec, host.re.match(r"[^\s:]+:\d+", failure).group(0), failure)
 
 
 def _publish(team: Team, rec: dict, folder: Path, cfg: Path, step: str) -> None:
