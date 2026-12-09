@@ -111,6 +111,7 @@ def landing(monkeypatch):
                 folder.mkdir(parents=True)
             seam = Seam()
             monkeypatch.setattr(jj, "history", lambda: "ccwuji")
+            monkeypatch.setattr(cl, "squash_wos", Mock(return_value=None))
             monkeypatch.setattr(jj, "subprocess", SimpleNamespace(
                 run=Mock(side_effect=AssertionError("unexpected subprocess")), DEVNULL=subprocess.DEVNULL))
             for name in Seam.FAKED:

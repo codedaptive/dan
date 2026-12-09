@@ -2,16 +2,17 @@
 """G4 runs integration groups in both ports of a kit."""
 import importlib
 import os
+import shutil
 import subprocess
 import sys
 
 import pytest
 
 setup = importlib.import_module("land-v55-setup")
-pytestmark = pytest.mark.skipif(
+pytestmark = [pytest.mark.skipif(
     os.environ.get("CODETEAM_TEST_GROUP", "unit") != "integration",
     reason="integration group only; run with CODETEAM_TEST_GROUP=integration",
-)
+), pytest.mark.skipif(shutil.which("ccwuji") is None, reason="ccwuji is not on PATH")]
 
 
 def test_zit_runs_swift_and_rust_port_integration_groups(tmp_path):
@@ -24,6 +25,7 @@ def test_zit_runs_swift_and_rust_port_integration_groups(tmp_path):
          "packages/kits/GeniusLocusKit/rust/tests/integration/kit.rs": "#[test]\nfn kit() { assert!(true); }\n"},
         ("Fixture", "fixture@local"),
         '''[land]
+history = "ccwuji"
 enabled = true
 v55 = true
 seed_index = false
