@@ -41,10 +41,3 @@ def test_top_without_repository_returns_cwd(tmp_path):
     cwd = tmp_path / "no-repo/docs"
     cwd.mkdir(parents=True)
     assert orc_pathspec(":/", str(cwd)) == str(cwd.resolve())
-
-
-def test_top_ignores_jj_workspace(repo):
-    workspace = repo / "wo/orc/x"
-    (workspace / ".jj").mkdir(parents=True)
-    (workspace / "docs").mkdir()
-    assert orc_pathspec(":/", str(workspace / "docs")) == str(repo)

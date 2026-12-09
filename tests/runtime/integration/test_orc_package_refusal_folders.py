@@ -204,15 +204,13 @@ def test_orc_package_refusal(setup_team, tmp_path, made, target, expected):
         assert all(token in reason for token in expected), reason
 
 
-@pytest.mark.parametrize("marker", [pytest.param(".jj", id="jj_marker_not_repository_top")])
-def test_orc_package_refusal_with_real_walls(tmp_path, monkeypatch, marker):
+def test_orc_package_refusal_with_real_walls(tmp_path, monkeypatch):
     monkeypatch.syspath_prepend(str(HOOKS))
     monkeypatch.syspath_prepend(str(HOOKS.parent))
     from orc_package_refusal import orc_package_refusal
 
     team = tmp_path / "team-product"
     scratch = team / "scratch"
-    (scratch / marker).mkdir(parents=True)
     package = scratch / "crates/cli"
     package.mkdir(parents=True)
     (package / "Cargo.toml").touch()

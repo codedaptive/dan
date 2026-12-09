@@ -194,8 +194,8 @@ def check_pretool(built):
     pytest.param("lane", "git update-ref refs/heads/notzone/x HEAD", False, None, id="allow-notzone"),
     pytest.param("orc", "git update-ref refs/heads/zone/x HEAD~1", False, None, id="orc-update-ref"),
     pytest.param("orc", "git branch -f zone/x HEAD~1", False, None, id="orc-branch-force"),
-    pytest.param("lane", "jj bookmark delete zone/x", False, None, id="allow-unknown-bookmark-delete"),
-    pytest.param("foreign", "jj status", False, None, id="allow-unknown-foreign-folder"),
+    pytest.param("lane", "frob bookmark delete zone/x", False, None, id="allow-unknown-bookmark-delete"),
+    pytest.param("foreign", "frob status", False, None, id="allow-unknown-foreign-folder"),
 ])
 def test_git_ref_moves(tmp_path, check_pretool, session, command, refused, token):
     if "{alias_config}" in command or "{alias_home}" in command:
