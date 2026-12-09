@@ -50,3 +50,14 @@ approved again leaves the approval at the landed commit standing, so that commit
 tested it, and the rework's work waits for his review of the zone's next squash, as §9 step 3's re-check already
 sends it. Holding it back would add no proof, and catching it would need a history read inside G8's approvals-lock
 hold, which §8 step 4 keeps to reads of the review records. §12's G8 row names the reworked member too.
+
+## Note, 2026-12-09: an approval re-recorded with the same patch still publishes (Coord-land #28677)
+
+- **What changed in the spec.** §8 step 4 now says that an approval re-recorded at a new commit whose interdiff
+  against the landed commit is empty (§7 step 4's unchanged move) is no rework, so the landed commit publishes. Any
+  other difference, Kong's recorded fix included, still keeps the member back.
+- **Who decided.** Land asked, on its order approved-squash-kept-on-move (creator #28544), whose code re-records the
+  approval of a squash that a waiting landing holds. Read literally, G8's rework rule would refuse that squash. The
+  designer wrote land's pick while Bob is away.
+- **Why.** The rework rule exists because the landed commit was no longer the approved work (tao #27457). With an
+  empty interdiff it still is, so refusing it would hold back approved, G7-tested work for nothing.

@@ -30,7 +30,7 @@ kind   = "command"
 level  = "unit"
 env    = { CODETEAM_MANIFEST = "", CODETEAM_TEST_GROUP ="unit" }
 run    = ["bash", "-c", 'rc=0; /opt/homebrew/bin/python3 -m pytest -q -p no:cacheprovider --rootdir=. "$@" || rc=1; for f in "$1"/*.py "$1"/*.sh; do [ -f "$f" ] || continue; case "${f##*/}" in test_*.py|*_test.py|conftest.py|__init__.py|run.sh) continue ;; *.sh) bash "$f" ;; *) if ! grep -Eq "__main__|^(sys\.exit|raise SystemExit)" "$f" && grep -Eq "^(async )?def test_|^    def test_" "$f"; then /opt/homebrew/bin/python3 -m pytest -q -p no:cacheprovider --rootdir=. "$f"; else /opt/homebrew/bin/python3 "$f"; fi ;; esac || { echo "FAIL $f"; rc=1; }; done; exit $rc', "bash", "tests/unit"]
-covers = ["bin/", "share/", "zone/zone*", "roles/", "teams/", "tests/unit/"]
+covers = ["bin/", "share/", "zone/zone*", "roles/", "teams/", "scripts/interface/", "tests/unit/"]
 
 [[check]]
 id     = "tests-integration"
