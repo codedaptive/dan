@@ -9,9 +9,9 @@ def add_request_folder(repo, zone_folder, folder, name, zone, paths, *, config, 
 
     zone is the zone's revision, or a list of revisions; with a list the folder sits on a new merge of them. A
     landing-set member's merge parents are the zone's commit, then each partner zone's (SPEC v5.5 §17 step 2).
-    The folder is made by `ccwuji folder request <zone> <name> <folder> --paths <paths...>` in repo, on ccwuji's own
-    branch req/<zone>/<name>, with `--with <partner>` for each partner zone of a list in order; zone_folder and lock
-    are not used.
+    The folder is made by `ccwuji folder request <zone> <name> <folder> --paths <paths...>` (the paths that fit one
+    argv; see below) in repo, on ccwuji's own branch req/<zone>/<name>, with `--with <partner>` for each partner zone
+    of a list in order; zone_folder and lock are not used.
 
     When paths do not fit one argv (_argv_batches gives more than one batch), `folder request` takes the first batch
     and each remaining path is added in order with its own `ccwuji need` in the folder. A need that fails raises
