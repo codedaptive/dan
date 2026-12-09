@@ -17,6 +17,7 @@ pytestmark = setup.pytestmark
 
 @pytest.mark.parametrize("case,integration_exit,validation_exit", [
     ("receipts", 0, 0),
+    ("ran-nothing", 0, 0),
     ("no-checks", "no checks", "no checks"),
     ("non-ccjin", None, None),
 ])
@@ -57,14 +58,17 @@ def test_validate_run_ccjin(sandbox, case, integration_exit, validation_exit):
         assert not calls and not held
         return
     assert row.get("ccjin") == {"integration": integration_exit, "validation": validation_exit}
-    assert row["result"] == "pass"
+    assert row["result"] == ("unproven" if case == "ran-nothing" else "pass")
+    if case == "ran-nothing":
+        assert "integration-fresh" in row["detail"] and "validation-fresh" in row["detail"]
     assert all(call["cwd"] == str(clone) and call["commit"] == commit for call in calls)
-    assert [(call["args"], call["group"]) for call in calls if call["args"][0] == "status"] == [
-        (["status", "--level", "integration", "--json"], "integration"),
-        (["status", "--level", "validation", "--json"], "validation")]
+    statuses = [(["status", "--level", level, "--json"], level) for level in ("integration", "validation")]
+    attempts = 2 if case == "ran-nothing" else 1
+    assert [(call["args"], call["group"]) for call in calls if call["args"][0] == "status"] == (
+        statuses * attempts * (1 if case == "no-checks" else 2))
     runs = [call for call in calls if call["args"][0] == "run"]
     assert [(call["args"], call["group"]) for call in runs] == ([] if case == "no-checks" else [
-        (["run", "--level", "integration"], "integration"), (["run", "--level", "validation"], "validation")])
+        (["run", "--level", "integration"], "integration"), (["run", "--level", "validation"], "validation")] * attempts)
     assert {check for call in runs for check in call["started"]} == (
         set() if case in ("no-checks", "problem") else {"integration-fresh", "validation-fresh"})
     if case == "receipts":
@@ -121,7 +125,8 @@ def test_validate_one_broken_runs(monkeypatch, tmp_path, levels, check_result, t
 import json, pathlib, sys
 args = sys.argv[1:]
 if args[0] == "status":
-    print(json.dumps({{"checks": [{{"id": "check"}}]}}))
+    marker = pathlib.Path({str(tmp_path)!r}) / ("ran-" + args[2])
+    print(json.dumps({{"checks": [{{"id": "check", "verdict": "proven" if marker.exists() else "unproven"}}]}}))
     sys.exit(0)
 p = pathlib.Path({str(log)!r})
 previous = p.read_text().splitlines() if p.exists() else []
@@ -131,6 +136,8 @@ with p.open("a") as f:
 code = {levels!r}[min(len(previous) // 2, {len(levels) - 1})][0 if level == "integration" else 1]
 if code == 1:
     print({tail!r})
+if code == 0:
+    (pathlib.Path({str(tmp_path)!r}) / ("ran-" + level)).touch()
 sys.exit(code)
 ''')
             tool.chmod(0o755)
