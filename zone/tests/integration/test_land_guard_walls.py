@@ -89,17 +89,18 @@ def test_the_walls_landing_reads_allow_a_root_lock_unless_the_orchestrator_owns_
 
 
 @pytest.mark.parametrize(
-    "files, orchestrator_owns, expected",
+    "files, orchestrator_owns, lane_shared, expected",
     [
-        pytest.param(["src/input.toml", "dist/output.json"], [], [], id="input-and-generated"),
-        pytest.param(["dist/output.json"], [], ["dist/output.json"], id="generated-alone"),
-        pytest.param(["src/input.toml", "dist/output.json"], ["dist/output.json"],
+        pytest.param(["src/input.toml", "dist/output.json"], [], [], [], id="input-and-generated"),
+        pytest.param(["dist/output.json"], [], [], ["dist/output.json"], id="generated-alone"),
+        pytest.param(["src/input.toml", "dist/output.json"], ["dist/output.json"], [],
                      ["dist/output.json"], id="orchestrator-owned"),
-        pytest.param(["src/input.toml", "dist/output.json", "other/file.py"], [], ["other/file.py"],
+        pytest.param(["src/input.toml", "dist/output.json", "other/file.py"], [], [], ["other/file.py"],
                      id="other-outside"),
+        pytest.param(["Cargo.toml"], [], ["Cargo.toml"], [], id="lane-shared"),
     ],
 )
-def test_g1_outside_walls_generated_crossing(tmp_path, files, orchestrator_owns, expected):
+def test_g1_outside_walls_generated_crossing(tmp_path, files, orchestrator_owns, lane_shared, expected):
     root = tmp_path / "root"
     home = tmp_path / "home"
     root.mkdir()
@@ -110,6 +111,7 @@ def test_g1_outside_walls_generated_crossing(tmp_path, files, orchestrator_owns,
              {"tooling": ["src"]})
     t.manifest.write_text(
         f"orchestrator_owns = {json.dumps(orchestrator_owns)}\n"
+        f"lane_shared = {json.dumps(lane_shared)}\n"
         '[land]\ngenerated = { "dist/*.json" = ["src/*.toml"] }\n'
     )
     with patch.object(cl, "HERE", home / "bin"):
