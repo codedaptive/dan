@@ -5,8 +5,7 @@ host: object  # bin/codeteam-land's namespace, set by land_v55.bind before this 
 
 def widen_zone_folder(team: Team, zone: str, folder: Path, cfg: Path, *, held: bool = False,
                       paths: list[str] | None = None, raise_errors: bool = False) -> None:
-    """Widen the zone's folder to its zone folder paths at zone/<zone>'s commit (under history "ccwuji",
-    on team.repo's disk), best effort: a widen only adds paths
+    """Widen the zone's folder to its zone folder paths at zone/<zone>'s commit, best effort: a widen only adds paths
     the folder worked without until now, so a JjError prints `zone folder <zone> not widened: <e>`, a die in
     zone_folder_paths (the zone's paths match nothing; die already printed why) prints `zone folder <zone> not
     widened`, and the caller goes on; the next use or zit retries.

@@ -93,6 +93,11 @@ def test_ensure_jj_repo(tmp_path, monkeypatch, history, already_setup, root_file
     if history == "jj":
         setup_repo.side_effect = lambda *args, **kwargs: (repo / ".jj").mkdir()
     monkeypatch.setattr(cl.codeteam_jj, "history", Mock(return_value=history))
+    def file_list(repo_, rev, *, config):
+        assert repo_ == repo and rev == "trunk"
+        return disk_files
+    monkeypatch.setattr(cl.codeteam_jj, "file_list", file_list)
+    monkeypatch.setattr(cl, "jj_config", Mock(return_value=tmp_path / "config.toml"))
     monkeypatch.setattr(cl.codeteam_jj, "STATE_FOLDER", {"jj": ".jj", "ccwuji": ".git"})
     monkeypatch.setattr(cl.codeteam_jj, "setup_repo", setup_repo)
     monkeypatch.setattr(cl, "ccwuji_folders", events.folders, raising=False)

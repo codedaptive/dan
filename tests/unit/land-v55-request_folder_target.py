@@ -8,13 +8,18 @@ import pytest
 cl = importlib.import_module("land-v55-setup").load_entry("cl_request_folder_target_unit")
 
 
-@pytest.mark.parametrize("zone_folder,partners,expected", [
-    ("zone-folder", ["partner", "other"], ["app/a.py", "work.py", "generated.py", "lib/x.py"]),
-    (None, [], ["app/a.py", "work.py", "generated.py"]),
-], ids=["partners-covered-last", "no-zone-folder"])
-def test_request_folder_target(monkeypatch, zone_folder, partners, expected):
+@pytest.mark.parametrize("history,zone_folder,partners,expected,at", [
+    ("jj", "zone-folder", ["partner", "other"], ["app/a.py", "work.py", "generated.py", "lib/x.py"], "rwt-w@"),
+    ("jj", None, [], ["app/a.py", "work.py", "generated.py"], "rwt-w@"),
+    ("ccwuji", None, [], ["app/a.py", "work.py", "generated.py"], "request-sha"),
+], ids=["partners-covered-last", "no-zone-folder", "ccwuji-request-head"])
+def test_request_folder_target(monkeypatch, history, zone_folder, partners, expected, at):
     team = SimpleNamespace(zones={"app": ["app"]})
-    rec = {"zone": "app", "workspace": "rwt-w", "paths": ["app"], "partners": partners}
+    rec = {"zone": "app", "workspace": "rwt-w", "tree": "request-tree", "paths": ["app"], "partners": partners}
+    monkeypatch.setattr(cl.codeteam_jj, "history", Mock(return_value=history))
+    monkeypatch.setattr(cl, "git", Mock(side_effect=lambda repo, *args, **kwargs: {
+        (rec["tree"], "rev-parse", "HEAD"): SimpleNamespace(returncode=0, stdout="request-sha\n")
+    }[(repo, *args)]), raising=False)
     if zone_folder is not None:
         rec["zone_folder"] = zone_folder
     monkeypatch.setattr(cl, "zone_folder_paths", Mock(return_value=["app/a.py"]))
@@ -23,6 +28,7 @@ def test_request_folder_target(monkeypatch, zone_folder, partners, expected):
     covered = Mock(return_value=["lib/x.py"])
     monkeypatch.setattr(cl, "covered_check_files", covered)
     assert cl.request_folder_target(team, rec) == expected
+    cl.zone_folder_paths.assert_called_once_with(team, "app", ["app"], at=at)
     if zone_folder is not None:
         covered.assert_called_once_with(team, "app", Path(zone_folder), ["app", "partner", "other"])
     else:
