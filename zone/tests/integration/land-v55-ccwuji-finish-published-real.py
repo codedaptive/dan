@@ -56,17 +56,22 @@ def test_verdict_finishes_published_batch(ccwuji_sandbox, tmp_path, monkeypatch,
     assert command(repo, "git", "ls-remote", "origin", "refs/heads/main").split()[0] == tip
     evidence = ccwuji(repo, "evidence", "list", tip, "--actor", "codeteam-land")["records"]
 
-    record["g7_receipts"]["commit"] = base
-    landing.write_text(json.dumps(record))
-    waiting = landing.read_text()
-    capsys.readouterr()
-    assert invoke(manifest, "land-verdict", "pass") == 3
-    err = capsys.readouterr().err
-    assert base[:7] in err and tip[:7] in err
+    remote = str(repo.parent / "remote.git")
     published = team.dir / cl.PUBLISHED_FILE
-    assert not published.exists() or not published.read_text().strip()
-    assert landing.read_text() == waiting
+    # Refusal rows: G7's receipts commit is not integration's; origin's main is not integration's.
+    for g7, origin in ((base, tip), (tip, base)):
+        record["g7_receipts"]["commit"] = g7
+        landing.write_text(json.dumps(record))
+        command(repo, "git", "--git-dir", remote, "update-ref", "refs/heads/main", origin)
+        waiting = landing.read_text()
+        capsys.readouterr()
+        assert invoke(manifest, "land-verdict", "pass") == 3
+        err = capsys.readouterr().err
+        assert base[:7] in err and tip[:7] in err
+        assert not published.exists() or not published.read_text().strip()
+        assert landing.read_text() == waiting
 
+    command(repo, "git", "--git-dir", remote, "update-ref", "refs/heads/main", tip)
     record["g7_receipts"]["commit"] = tip
     landing.write_text(json.dumps(record))
     moves = team.dir / cl.MOVES_FILE
