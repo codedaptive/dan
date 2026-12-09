@@ -23,8 +23,9 @@ def land_batch(team: Team, change_ids: list[str], cfg: Path, conflicted: list[st
     every landed member comes off with them, and the members not in the set land again here, in their order, before
     the later members. Skipped: the set waits whole for the next batch, nobody is told, and each of its members taken
     off or later gets a line saying so. Conflicted: its later members do not land; each other one goes to its zone's
-    coordinator, told it comes back with its set. After the last member the change list over base..its position is printed once (landing_list, §8 step 2) as the record's
-    "changed"; its caller saves it. Returns integration's folder and it, or (None, None) if none stays on."""
+    coordinator, told it comes back with its set. After the last member the change list over base..its position is
+    printed once (landing_list, §8 step 2) as the record's "changed"; its caller saves it. Returns integration's
+    folder and it, or (None, None) if none stays on."""
     folder, rec, members, base = None, None, [], None
     origins: dict[str, str | None] = {}
     gone: dict[str, tuple[str, str]] = {}
