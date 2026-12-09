@@ -2,14 +2,17 @@ from __future__ import annotations
 
 host: object  # bin/codeteam-land's namespace, set by land_v55.bind before this file runs
 
+# join's exit when the join stands but the zone folder sync after it failed; 1, 2, 3 and 5 are taken.
+SYNC_FAILED = 4
 
 def cmd_join(team, a):
     """Bring a request folder's last committed change, with the ccjin receipts saved since (carry_receipts says
     how), onto its zone (SPEC v5.5 §5.2-5.3, S-92); the test records the zone tool wrote are taken out of the
     request's commits and left out of the uncommitted check, except for a team that runs ccjin (runs_ccjin), whose
     receipts are work and ride the commits, so a root test record is work there too (SPEC-tatertot-stage5 §4 5.1).
-    Exit 0 joined; 3 rebased onto the moved zone, so the request's tests run again first; 2 conflicted. A landing
-    set member's request (set_join, §17 step 3) exits 3 when it was rebased, its folder was not on a merge with
+    Exit 0 joined; 4 joined and recorded, but the zone folder sync after it failed (one stderr line names it, as it
+    does for a move or conflict whose sync failed); 3 rebased onto the moved zone, so the request's tests run again
+    first; 2 conflicted. A landing set member's request (set_join, §17 step 3) exits 3 when it was rebased, its folder was not on a merge with
     each partner's side (the partner's open set-member folder's committed work when there is one, else the partner
     zone's newest commit; a folder whose rebased commits hold only receipts under validation/jin/ counts as on it
     when each such commit sat on each partner's side), or a partner's side differs from the one G1 last ran with in
@@ -62,7 +65,10 @@ def cmd_join(team, a):
     if result.status == "joined":
         print(f"joined {a.wo}: {bookmark}")
         _remove_joined_folder(team, rec, cfg)
+        if _sync_warning(a.wo, result):
+            host.sys.exit(SYNC_FAILED)
         return
+    _sync_warning(a.wo, result)
     if result.status == "moved" and not result.conflicts:
         print(f"moved {a.wo}: rebased onto {bookmark}; run the request's tests again, then join again")
         host.sys.exit(host.GATE)
@@ -96,6 +102,17 @@ def _remove_joined_folder(team: Team, rec: dict, cfg: Path) -> None:
         host.retire_request(team, rec, "join", quiet=True)
         return
     print(f"kept {rec['wo']}: {reason}")
+
+
+def _sync_warning(wo: str, result) -> bool:
+    """Print one stderr line when the zone folder sync after the join or rebase failed (the join result's warning,
+    git's stderr, its lines joined by "; "); say whether it did."""
+    warning = getattr(result, "warning", None)
+    if not warning:
+        return False
+    detail = "; ".join(line.strip() for line in warning.splitlines() if line.strip())
+    print(f"{wo}: zone folder sync failed: {detail}", file=host.sys.stderr)
+    return True
 
 
 def _conflicted(heading: str, conflicts: dict) -> None:
