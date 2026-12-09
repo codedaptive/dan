@@ -26,6 +26,7 @@ import importlib.util
 import json
 import os
 import shlex
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -252,17 +253,23 @@ def run_ok(args, cwd: Path, env: dict) -> str:
 def cut_request(root: Path, seeds: dict, author: tuple, manifest_tail: str, zone: str, request: str):
     """Under root: a repo of seeds (relative path: text) committed on main by author (name, email), with branch
     integration; team.toml, repo and worktree_root then manifest_tail; request cut in zone by wo-cut. Each command
-    runs with env: no GIT_, JJ_, CODETEAM_ or HERDR_ names, HOME under root, no global or system git config, no git
-    prompt, no ssh agent, a tmutil on PATH that does nothing. Returns SimpleNamespace(env, manifest, folder, repo):
-    folder is the request folder wo-cut printed; env is a dict the test may extend."""
+    runs with env: no GIT_, JJ_, CODETEAM_ or HERDR_ names but CODETEAM_MANIFEST, team.toml (so share reads its
+    [land] history), HOME under root holding .local/bin/ccwuji, a link to the ccwuji on PATH when there is one (share
+    looks for it there), no global or system git config, no git prompt, no ssh agent, a tmutil on PATH that does
+    nothing. Returns SimpleNamespace(env, manifest, folder, repo): folder is the request folder wo-cut printed; env is
+    a dict the test may extend."""
     repo, home, stubs = root / "repo", root / "home", root / "bin"
     for path in (repo, home, stubs):
         path.mkdir()
     (stubs / "tmutil").write_text("#!/bin/sh\nexit 0\n")
     (stubs / "tmutil").chmod(0o755)
+    if ccwuji := shutil.which("ccwuji"):
+        (home / ".local/bin").mkdir(parents=True)
+        (home / ".local/bin/ccwuji").symlink_to(ccwuji)
+    manifest = root / "team.toml"
     env = {key: value for key, value in os.environ.items()
            if not key.startswith(("GIT_", "JJ_", "CODETEAM_", "HERDR_"))}
-    env.update(HOME=str(home), XDG_CONFIG_HOME=str(home / ".config"), GIT_CONFIG_GLOBAL=os.devnull,
+    env.update(CODETEAM_MANIFEST=str(manifest), HOME=str(home), XDG_CONFIG_HOME=str(home / ".config"), GIT_CONFIG_GLOBAL=os.devnull,
                GIT_CONFIG_NOSYSTEM="1", GIT_TERMINAL_PROMPT="0", LC_ALL="C", SSH_AUTH_SOCK=str(root / "unused-ssh"),
                PATH=f"{stubs}:{env.get('PATH', os.defpath)}")
     for name, text in seeds.items():
@@ -272,7 +279,6 @@ def cut_request(root: Path, seeds: dict, author: tuple, manifest_tail: str, zone
                  ("config", "commit.gpgSign", "false"), ("add", "."), ("commit", "-qm", "seed"),
                  ("branch", "integration")):
         run_ok(["git", *args], repo, env)
-    manifest = root / "team.toml"
     manifest.write_text(f"repo = {json.dumps(str(repo))}\nworktree_root = {json.dumps(str(root / 'team'))}\n"
                         + manifest_tail)
     folder = Path(run_ok([LAND, manifest, "wo-cut", zone, request], repo, env))

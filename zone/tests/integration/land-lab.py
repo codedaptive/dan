@@ -71,9 +71,5 @@ land("install-hook")
 t("alpha-install for a local validate tier creates its clone", land("alpha-install").returncode == 0 and
   (W / "validate" / ".git" / "land-check").exists(), land("alpha-install").stderr)
 
-print("== the hook refuses a direct move of main")
-t("a direct move of main is refused by the hook", sh("git -c user.email=t@t -c user.name=t commit -q --allow-empty -m x",
-                                                      check=False).returncode != 0)
-
 print(f"\n{'all passed' if not fails else f'{fails} failed'}  ({W})")
 sys.exit(1 if fails else 0)

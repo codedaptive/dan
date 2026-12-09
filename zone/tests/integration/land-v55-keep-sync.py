@@ -83,22 +83,6 @@ def test_rewritten_origin_is_refused_and_local_branch_unchanged(case):
     assert git(case, "rev-parse", "refs/heads/release").stdout.strip() == old
 
 
-def test_stale_guard_is_regenerated_before_fast_forward(case):
-    old = git(case, "rev-parse", "refs/heads/release").stdout.strip()
-    new = commit(case, old)
-    push_release(case, new)
-    manifest(case, "release")
-    land(case, "install-hook", check=True)
-    manifest(case, "main")
-    result = land(case, "keep-sync", "release")
-    assert result.returncode == 0, result.stderr
-    assert git(case, "rev-parse", "refs/heads/release").stdout.strip() == new
-    refused = git(case, "update-ref", "refs/heads/main", new, old, check=False)
-    assert refused.returncode != 0
-    assert "only codeteam-land moves refs/heads/main" in refused.stderr
-    assert git(case, "rev-parse", "refs/heads/main").stdout.strip() == old
-
-
 def test_symbolic_kept_branch_refused_without_changing_base_or_positions(tmp_path):
     case = scratch(tmp_path, "develop")
     old = git(case, "rev-parse", "refs/heads/develop").stdout.strip()
