@@ -9,7 +9,7 @@ def cmd_backfill_wos(team: Team, a: object) -> None:
     """Give each PUBLISHED_FILE row whose time is at or after a.since (ISO 8601, naive is local time) and that has no
     wos key the work orders of its squash (squash_wos), and print `<line number> <zone> <change_id> <wos as JSON>` for
     each row filled. The squash S is the row's landed commit when its message has `Wuji-Change-Id: <change_id>`, else
-    the first of landed's parents after the first whose message has it; a row whose S is not found or whose wos cannot
+    the first of landed's later parents (not the first) whose message has it; a row whose S is not found or whose wos cannot
     be read stays as it is, with one stderr line naming its line number.
 
     With a.dry_run nothing is written: the lines, then `dry run: nothing written`. Otherwise, under the landing lock and
