@@ -3,8 +3,8 @@
 def write_publish_stamp(team: Team, tree: Path, target: str, take: list[dict], stage: Callable[[], None]) -> None:
     """Write the docs stamp for take into tree with the v5.4 writers, the documents' versions measured from target,
     then run the [land.docs] after step there. stage() runs first, so an after step that works from tracked files
-    (moot's `make public-docs`) sees the changelog files this stamp creates; the jj stamp stages everything, the
-    ccwuji stamp only its own paths. A failing after step raises StampFailed with its output and the stamp's
+    (moot's `make public-docs`) sees the changelog files this stamp creates; stamp_in_landing's stage() stages only
+    the stamp's own paths. A failing after step raises StampFailed with its output and the stamp's
     sources."""
     levels, groups = stamp_levels(take)
     targets = document_targets(team, tree, levels, target)

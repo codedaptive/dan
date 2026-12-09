@@ -5,7 +5,7 @@ host: object  # bin/codeteam-land's namespace, set by land_v55.bind before this 
 
 def zit_slow_tests(team: Team, folder: Path, zone: str, results: list[dict]) -> None:
     """Flag a zone's ZIT run whose test steps ran over the limit (R-35; production D463's slow_tests_flag): log the
-    flag with the zone's commit (@- in folder, "unknown" when jj cannot say) and report it through report_slow_tests
+    flag with the zone's commit (@- in folder, its HEAD; "unknown" when it cannot be read) and report it through report_slow_tests
     as source G4, whose REQUEST asks for the fix in the zone's next squash (slow_squash_request). A step's run is its
     zone-test records' intervals (its "records", resolved against folder; one record_row each), so time outside them
     (the queue, a lock, a sweep before zone-tool's clock) is not counted. A record that cannot be read, or whose time

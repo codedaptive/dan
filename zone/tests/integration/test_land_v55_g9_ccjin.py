@@ -4,7 +4,6 @@ import importlib.machinery
 import importlib.util
 import json
 import os
-import shutil
 import subprocess
 from pathlib import Path
 from types import SimpleNamespace
@@ -15,7 +14,6 @@ import pytest
 setup = importlib.import_module("land-v55-sets-setup")
 ccjin_setup = importlib.import_module("land-v55-g4-ccjin-setup")
 sandbox = setup.sandbox
-repository_seed = setup.repository_seed
 pytestmark = setup.pytestmark
 
 loader = importlib.machinery.SourceFileLoader('cl_g9_ccjin_validate', str(Path(__file__).resolve().parents[3] / 'bin/codeteam-land'))
@@ -59,7 +57,7 @@ def test_validate_run_ccjin(sandbox, case, integration_exit, validation_exit):
     row = json.loads((box.land_dir / "validation-results.jsonl").read_text().splitlines()[-1])
     assert row["commit"] == commit
     calls = [json.loads(line) for line in log.read_text().splitlines()] if log.exists() else []
-    cl = setup.helpers.cl
+    cl = setup.cl
     with patch.dict(os.environ, box.env, clear=True):
         held = cl.held_receipts(cl.Team(box.manifest))
     if not ccjin:
@@ -233,78 +231,6 @@ def test_broken_validation_never_moves_last_pass(monkeypatch, tmp_path):
         probes = [json.loads(line) for line in (team.dir / cl.BISECT_FILE).read_text().splitlines()]
         assert calls == [d, c]
         assert [probe["from"] for probe in probes] == [p]
-
-
-def test_real_ccjin_pushup_and_validation(sandbox):
-    box = sandbox
-    # ~/.local/bin/ccjin is a temporary queue script (until ccjin #5336): each call waits until one of its ten slots is
-    # free, and the run holding this test already holds one of them. It also finds its binary under $HOME, which this
-    # test moves. So pick the real binary (else the ccjin on PATH) before HOME and PATH change, and link it first on
-    # PATH, so every inner ccjin skips the queue. The ccjin-real branch goes when the queue goes.
-    real = Path.home() / ".local/bin/ccjin-real"
-    binary = real if real.exists() else Path(shutil.which("ccjin"))
-    tool_dir = box.root / "ccjin-bin"
-    tool_dir.mkdir()
-    (tool_dir / "ccjin").symlink_to(binary)
-    assert box.run([binary, "--version"]).stdout.split()[0] == "ccjin"
-    (box.repo / "jin.toml").write_text("# team root\n")
-    (box.repo / ".gitattributes").write_text("validation/jin/** -diff\n")
-    (box.repo / "validation/jin").mkdir(parents=True)
-    (box.repo / "validation/jin/.gitkeep").write_text("")
-    checks = ""
-    for level in ("zone", "integration", "validation"):
-        checks += f'[[check]]\nid = "app-{level}"\nkind = "command"\nlevel = "{level}"\ncovers = ["."]\nrun = ["true"]\n\n'
-    (box.repo / "app/jin.toml").write_text(checks)
-    box.git("add", "jin.toml", ".gitattributes", "validation", "app/jin.toml")
-    box.git("commit", "-qm", "declare checks")
-    for branch in ("integration", "landing"):
-        box.git("branch", "-f", branch, "main")
-    box.manifest.write_text(box.manifest.read_text().replace(
-        'root_files = ["README.md"]', 'root_files = ["README.md", "jin.toml", "validation", ".gitattributes"]')
-        .replace('path = "app"\nowns = ["app"]', 'path = "app"\nowns = ["app"]\ntest = "true"')
-        .replace('deps = ["lib"]\n[[lanes]]\nname = "lib"\npath = "lib"\n', '')
-        + f'\n[env]\nZONE_CHECK_CMD = "true"\n\n[land.validate]\nlocal = true\npath = {json.dumps(str(box.root / "validate"))}\nsuite = "true"\ntoolchain = ["true"]\n')
-    box.env["PATH"] = f'{tool_dir}{os.pathsep}{box.env["PATH"]}'
-    home = box.root / "home"
-    home.mkdir()
-    box.env["HOME"] = str(home)
-    probe = box.run([binary, "checks", "--json"])
-    assert {check["id"] for check in json.loads(probe.stdout)["checks"]} == {"app-zone", "app-integration", "app-validation"}
-    tree = box.cut("proof")
-    (tree / "app/a.txt").write_text("proof change\n")
-    box.jj("commit", "-m", "proof change", cwd=tree)
-    box.land("join", "proof")
-    box.land("zit", "app")
-    assert box.jj("log", "--no-graph", "-r", "zone/app", "-T", "description").stdout.strip() == "receipts: G4"
-    g4_files = box.git("ls-tree", "-r", "--name-only", "zone/app", "validation/jin/app-zone").stdout.splitlines()
-    # ccjin writes the receipt (<id>.json) and its test-name list (tests-<hash>.txt); the receipt names the id.
-    g4_receipts = [path for path in g4_files if path.endswith(".json")]
-    assert len(g4_receipts) == 1
-    g4_receipt = Path(g4_receipts[0]).stem
-    _, change, commit = box.land("squash", "app", "-m", "proof squash").stdout.split()
-    box.land("approve", change, commit)
-    box.land("land-change", change)
-    box.land("g7-run")
-    g7_files = list((box.team / "jj-integration/validation/jin/app-integration").glob("*.json"))
-    assert len(g7_files) == 1
-    g7_receipt = g7_files[0].stem
-    box.land("land-verdict", "pass")
-    published = box.commit_id("main")
-    assert box.jj("log", "--no-graph", "-r", published, "-T", "description").stdout.strip() == "receipts: G7"
-    row = json.loads((box.land_dir / "v55-published.jsonl").read_text().splitlines()[-1])
-    assert row["g6"]["commit"] == commit
-    assert {item["check"]: (item["verdict"], item["receipt"]) for item in row["g6"]["checks"]} == {
-        "app-zone": ("proven", g4_receipt), "app-integration": ("unproven", None), "app-validation": ("unproven", None)}
-    assert row["g8"]["commit"] == published
-    assert {item["check"]: (item["verdict"], item["receipt"]) for item in row["g8"]["checks"]} == {
-        "app-zone": ("proven", g4_receipt), "app-integration": ("proven", g7_receipt), "app-validation": ("unproven", None)}
-    published_files = box.git("ls-tree", "-r", "--name-only", published, "validation/jin").stdout.splitlines()
-    assert set(g4_files) <= set(published_files)
-    box.land("validate-run", "--once")
-    result = json.loads((box.land_dir / "validation-results.jsonl").read_text().splitlines()[-1])
-    assert result["commit"] == published
-    assert result.get("ccjin", {}).get("validation") == 0
-    assert result["result"] == "pass"
 
 
 @pytest.mark.parametrize('scenario,expected', [('unproven', 'unproven'), ('retry-pass', 'pass')])

@@ -43,7 +43,7 @@ def setup(tmp_path, monkeypatch):
     pytest.param("dots", {"data": ["test_data_a"], "training": ["test_train_b"], "testing": ["test_test_c"]},
                  id="tie-owner-orc"),
 ])
-def test_no_hunk_on_path_returns_empty_and_files_fix_forward(setup, owner, map_lanes, monkeypatch):
+def test_no_hunk_on_path_returns_empty_and_files_nothing(setup, owner, map_lanes, monkeypatch):
     team, folder, rec = setup
     filing = Mock()
     monkeypatch.setattr(cl, "g7_fix_forward", filing, raising=False)
@@ -57,7 +57,7 @@ def test_no_hunk_on_path_returns_empty_and_files_fix_forward(setup, owner, map_l
         cl.owning_zone.return_value = owner
     path = "tests/test_train_b.py" if owner == "dots" else "tests/test.py"
     assert cl.unowned_failure(team, folder, rec, f"{path}:3 failed app/a.py:2") == []
-    filing.assert_called_once_with(team, rec, f"{path}:3", f"{path}:3 failed app/a.py:2")
+    filing.assert_not_called()
 
 
 def test_multiple_frames_and_callees_return_batch_order(setup):
@@ -105,8 +105,7 @@ def test_hunk_function_boundaries(setup, hunk, expected, monkeypatch):
     monkeypatch.setattr(cl, "g7_fix_forward", filing, raising=False)
     cl.squash_hunks.side_effect = lambda team, commit: {"app/a.py": [hunk]} if commit == "CA" else {}
     assert cl.unowned_failure(team, folder, rec, "tests/test.py:3 failed app/a.py:12") == expected
-    if not expected:
-        filing.assert_called_once_with(team, rec, "tests/test.py:3", "tests/test.py:3 failed app/a.py:12")
+    filing.assert_not_called()
 
 
 @pytest.mark.parametrize("line", [10, 12, 30], ids=["first-line", "inside", "last-line"])

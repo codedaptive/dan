@@ -2,7 +2,7 @@
 
 def finish_ended_folders(team: Team) -> None:
     """Join or abandon each request folder whose lead has ended without joining. No lead pid is recorded for a request
-    folder, so a lead has ended when its folder is idle past [land].idle_hours (6) by folder_last_activity's exact
+    folder, so a lead has ended when its folder is idle past [land].idle_hours (6) by git_last_activity's exact
     reading; a folder it cannot read (git cannot, or lists more than 5000 changed paths) is left. A folder with a
     commit of its own past its zone and no uncommitted change but the zone tool's test records is joined, unless its
     zone's ZIT lock is held (its ZITs are running): then it waits for the next pass. A join that exits (3 rebased onto
@@ -10,11 +10,10 @@ def finish_ended_folders(team: Team) -> None:
     "finish_moved", since the request's tests run again (G1) before it joins: a later pass leaves a marked folder,
     named on one line, and never joins or abandons it. A folder with uncommitted changes (but the zone tool's test
     records) is left, its record live, named on one line, whether or not it has commits of its own. A folder with no
-    commit of its own and no uncommitted change is removed and its record retired as "abandoned". A removal jj, the
-    tool or the file system refuses leaves the folder, named on one line, and the pass goes on. Sends no message.
-    Live v5.5 records only, never a joined or held one, nor one carrying the set keys of a landing set still open.
-    Under history "ccwuji" a record in a landing set is left, named on one line, since zone_set refuses its set
-    (exit 2), and the pass goes on to the next folders."""
+    commit of its own and no uncommitted change is removed and its record retired as "abandoned". A removal the library,
+    the tool or the file system refuses leaves the folder, named on one line, and the pass goes on. Sends no message.
+    Live v5.5 records only, never a joined or held one. A record carrying v55_set whose zone a landing set holds is
+    left, named on one line, since zone_set refuses its set (exit 2), and the pass goes on to the next folders."""
     limit = float(team.c("idle_hours", 6)) * 3600
     cfg = None
     for f in (team.dir / "wo").glob("*.json"):
@@ -22,7 +21,7 @@ def finish_ended_folders(team: Team) -> None:
         if rec is None:
             continue
         cfg = cfg or jj_config(team)
-        last = folder_last_activity(Path(rec["tree"]), cfg, exact=True)
+        last = git_last_activity(Path(rec["tree"]), exact=True)[0]
         if last is None or time.time() - last <= limit:
             continue
         try:
@@ -35,8 +34,8 @@ def finish_ended_folders(team: Team) -> None:
 
 def _finish_ended_folders_record(team, f):
     """The live request folder record in `f` that may be finished, or None (also when it vanishes or is torn as it
-    is read: retired or being written). A record carrying v55_set waits while its zone's set is that set and open;
-    under history "ccwuji" zone_set refuses any set (die, exit 2), so that record is left, named on one line."""
+    is read: retired or being written). A record carrying v55_set whose zone a landing set holds is left, named on
+    one line, as zone_set refuses it (die, exit 2)."""
     if f.name.endswith((".landed.json", ".retired.json")):
         return None
     try:
@@ -47,11 +46,9 @@ def _finish_ended_folders_record(team, f):
         return None
     if rec.get("v55_set"):
         try:
-            landing_set = zone_set(team, rec["zone"])
+            zone_set(team, rec["zone"])
         except SystemExit as ex:      # die() wrote its reason to stderr
             print(f"kept {rec['wo']}: exit {ex.code}")
-            return None
-        if landing_set and landing_set["name"] == rec["v55_set"] and not set_published(team, landing_set):
             return None
     return rec if Path(rec["tree"]).is_dir() else None
 
@@ -63,7 +60,7 @@ def _finish_ended_folders_finish(team, rec, cfg):
         print(f"kept {rec['wo']}: rebased onto its zone; its tests run again before it joins")
         return
     dirty = uncommitted(rec, except_records=True)
-    own = _finish_ended_folders_own(rec, cfg)
+    own = _finish_ended_folders_own(rec)
     if own and dirty:
         print(f"kept {rec['wo']}: commits and uncommitted changes")
     elif own:
@@ -75,17 +72,11 @@ def _finish_ended_folders_finish(team, rec, cfg):
         retire_request(team, rec, "abandoned")
 
 
-def _finish_ended_folders_own(rec, cfg):
-    """The ids of the folder's own commits past its zone, "" when it has none. A folder cut in an ended set sits on
-    its partner merge: merge_parents' commits are not its own. Under history "ccwuji" the folder is a plain git
-    worktree and its last commit is HEAD."""
-    since = [rec["bookmark"], *rec.get("merge_parents", [])]
-    if codeteam_jj.history() == "ccwuji":
-        return git(rec["tree"], "rev-list", "HEAD", "--not", *since).stdout.strip()
-    # --ignore-working-copy: a snapshot would rewrite the working-copy change of a folder this pass may keep and
-    # auto-track its new files; @- is the same either way, and uncommitted's git read already saw the uncommitted edits.
-    return codeteam_jj._jj(["--ignore-working-copy", "log", "--no-graph", "-r", f"({'|'.join(since)})..@-",
-                            "-T", "commit_id"], rec["tree"], cfg, None).stdout.strip()
+def _finish_ended_folders_own(rec):
+    """The ids of the folder's own commits past its zone, "" when it has none: the folder is a git worktree and its
+    last commit is HEAD. A folder cut in an ended set sits on its partner merge: merge_parents' commits are not its
+    own."""
+    return git(rec["tree"], "rev-list", "HEAD", "--not", rec["bookmark"], *rec.get("merge_parents", [])).stdout.strip()
 
 
 def _finish_ended_folders_join(team, rec):

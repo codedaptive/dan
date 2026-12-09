@@ -41,7 +41,8 @@ SETUP = {
         monkeypatch.setenv("PATH", str(tmp_path))),
     "validate": lambda monkeypatch, repo, **_: ((repo / "tests/validation").mkdir(parents=True),
                                                 (repo / "tests/validation/drive.py").touch(), monkeypatch.chdir(repo)),
-    "cut-stamp": lambda tmp_path, **_: (tmp_path / "config").touch(),
+    "prepare": lambda monkeypatch, repo, **_: ((repo / ".git").mkdir(),
+                                               monkeypatch.setattr(cl, "out", lambda tree, *args: str(repo / ".git"))),
     "write-stamp": lambda team, repo, **_: team.save_wo({"wo": "stamp", "tree": str(repo)}),
 }
 
@@ -76,10 +77,7 @@ RUN = {
     "validate": lambda team, **_: _exits(cl.cmd_validate_suite, team),
     "local-tier": lambda team, **_: _tier(team, local=True, remote_env={"CARGO_INCREMENTAL": "1"}),
     "remote-tier": lambda team, **_: _tier(team),
-    "cut-stamp": lambda tmp_path, team, repo, **_: cl.cut_publish_stamp(team, repo, tmp_path / "config", "abc",
-                                                                         "stamp", []),
     "write-stamp": lambda team, **_: cl.write_stamp_commit(team, "stamp", "abc", [], "base"),
-    "rebuild-docs": lambda tmp_path, team, repo, **_: cl.rebuild_landed_docs(team, {}, repo, tmp_path / "config"),
 }
 
 
@@ -105,9 +103,7 @@ SELECT = {
     "validate": lambda cmd: isinstance(cmd, str) and "zone-tool" in cmd,
     "local-tier": lambda cmd: "land-check" in str(cmd),
     "remote-tier": lambda cmd: "land-check" in str(cmd),
-    "cut-stamp": lambda cmd: cmd == "docs-command",
     "write-stamp": lambda cmd: cmd == "docs-command",
-    "rebuild-docs": lambda cmd: cmd == "docs-command",
 }
 
 

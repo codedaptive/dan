@@ -1,6 +1,7 @@
 """The landing hold is exclusive per zone and lasts only for its block."""
 import fcntl
 import importlib
+import sys
 from types import SimpleNamespace
 
 import pytest
@@ -30,3 +31,7 @@ def test_landing_hold_lock(tmp_path, raises):
     except RuntimeError:
         assert raises
     assert free(tmp_path / "v55-hold-b.lock")
+
+
+if __name__ == "__main__":
+    sys.exit(pytest.main([__file__, "-q"]))

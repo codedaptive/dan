@@ -22,7 +22,7 @@ def setup(monkeypatch):
     monkeypatch.setattr(cl, "save_record", Mock(side_effect=lambda path, rec: None))
     monkeypatch.setattr(cl, "publish_batch", Mock(), raising=False)
     monkeypatch.setattr(cl, "publish_landing", Mock())
-    monkeypatch.setattr(cl, "rebuild_landed_docs", Mock(), raising=False)
+    monkeypatch.setattr(cl, "out", Mock(return_value="TIP"))
     monkeypatch.setattr(cl, "stamp_in_landing", Mock(), raising=False)
     return team, rec
 
@@ -48,25 +48,22 @@ IN = (Path("/integration"), Path("/cfg"), "land-change")
 TIP_CHECK = [("TIP", "BASE")]
 
 
-# history, batch?, comment-only member commits, base-to-tip answer -> publish_landing kwargs, publish_batch kwargs,
+# batch?, comment-only member commits, base-to-tip answer -> publish_landing kwargs, publish_batch kwargs,
 # G7's changed files, no_build on rec, no_build on each member, the base-to-tip calls
-@pytest.mark.parametrize("history, batch, cheap, whole, landing, batched, g7, rec_label, labels, checks", [
-    pytest.param("ccwuji", False, {"CA"}, True, {"comments_only": True}, None, None, True, [True], TIP_CHECK,
+@pytest.mark.parametrize("batch, cheap, whole, landing, batched, g7, rec_label, labels, checks", [
+    pytest.param(False, {"CA"}, True, {"comments_only": True}, None, None, True, [True], TIP_CHECK,
                  id="ccwuji-single-published"),
-    pytest.param("ccwuji", False, {"CA"}, False, None, None, ["a.py"], False, [False], TIP_CHECK,
+    pytest.param(False, {"CA"}, False, None, None, ["a.py"], False, [False], TIP_CHECK,
                  id="ccwuji-single-whole-diff-code"),
-    pytest.param("ccwuji", True, {"CA", "CB"}, True, None, {"comments_only": True}, None, True, [True, True],
+    pytest.param(True, {"CA", "CB"}, True, None, {"comments_only": True}, None, True, [True, True],
                  TIP_CHECK, id="ccwuji-batch-published"),
-    pytest.param("ccwuji", True, {"CA", "CB"}, False, None, None, ["a.py", "shared.py", "b.py"], False,
+    pytest.param(True, {"CA", "CB"}, False, None, None, ["a.py", "shared.py", "b.py"], False,
                  [False, False], TIP_CHECK, id="ccwuji-batch-whole-diff-code"),
-    pytest.param("jj", False, {"CA"}, False, {}, None, None, True, [True], [], id="jj-single"),
-    pytest.param("jj", True, {"CA", "CB"}, False, None, {}, None, True, [True, True], [], id="jj-batch"),
 ])
-def test_publish_when_whole_diff_comment_only(setup, monkeypatch, capsys, history, batch, cheap, whole, landing,
-                                              batched, g7, rec_label, labels, checks):
+def test_publish_when_whole_diff_comment_only(setup, monkeypatch, capsys, batch, cheap, whole, landing, batched, g7,
+                                              rec_label, labels, checks):
     team, rec = setup
     rec = rec if batch else dict(SINGLE)
-    monkeypatch.setattr(cl.codeteam_jj, "history", lambda: history)
     monkeypatch.setattr(cl, "out", Mock(side_effect=lambda repo, *args: "TIP" if (repo, *args) == (
         Path("/repo"), "rev-parse", "refs/heads/integration") else "WRONG"))
     cl.comment_only_squash.side_effect = lambda team, commit, base=None: commit in cheap if base is None else whole

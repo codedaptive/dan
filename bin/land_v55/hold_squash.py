@@ -9,7 +9,7 @@ def hold_squash(team: Team, change: str, because: str) -> None:
     out it is (zone_at_commit, which exits 5 when no zone's is), who held it (CODETEAM_SESSION, else "?"), when and
     why; batch_queue then leaves that zone, and any landing set holding it, out of the batch. An unknown name
     (unknown_revision) names neither a queue entry nor a squash: `<change> is not queued`, exit 5, as for any other
-    team. Any other jj fault goes to jj_failures: `land-hold <change>: <error>`, exit 1."""
+    team. Any other library fault goes to jj_failures: `land-hold <change>: <error>`, exit 1."""
     cfg = host.jj_config(team)
     what = f"land-hold {change}"
     with host.jj_failures(what):

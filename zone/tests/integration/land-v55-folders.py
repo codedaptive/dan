@@ -9,7 +9,6 @@ import shutil
 import subprocess
 import sys
 import tempfile
-import tomllib
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
@@ -24,9 +23,6 @@ setup = importlib.import_module("land-v55-setup")
 ROOT = Path(__file__).resolve().parents[3]
 cl = setup.load_entry("cl_v55_folders")
 import codeteam_jj as jj
-
-JJ = "/opt/homebrew/bin/jj"
-NO_EDITOR = ("--config", 'ui.editor="false"')
 
 
 def git(repo, *args):
@@ -48,7 +44,7 @@ def build_seed(repo: Path) -> None:
         git(repo, "branch", "landing")
 
 
-# Copy only the standalone repository, before jj state, hooks or worktrees exist.
+# Copy only the standalone repository, before hooks or worktrees exist.
 SEED = tempfile.TemporaryDirectory(prefix="land-v55-folders-seed-", dir=ROOT)
 SEED_REPO = Path(SEED.name) / "repo"
 build_seed(SEED_REPO)
@@ -75,34 +71,45 @@ def fixture(v55=True, land_extra='', lane_owns='["app", "extras/*.txt", "missing
             team.notify = Mock()
             calls = []
 
-            def fake(argv, *, cwd, env, capture_output, text, stdin):
-                calls.append((list(argv), cwd, env["JJ_CONFIG"], Path(env["JJ_CONFIG"]).is_file()))
-                if argv[3:] == ["git", "init", "--colocate"]:
-                    (Path(cwd) / ".jj").mkdir()
-                if argv[3:5] == ["workspace", "add"]:
-                    # Real jj 0.47.1 makes the workspace folder but not its parent: "Cannot access <folder>", exit 1.
-                    if not Path(argv[5]).parent.is_dir():
-                        return SimpleNamespace(returncode=1, stdout="", stderr=f"Error: Cannot access {argv[5]}")
-                    (Path(argv[5]) / ".jj").mkdir(parents=True)
-                if argv[3:5] == ["workspace", "remove"]:
-                    # Real jj deletes the workspace's folder and its git worktree; a missing folder has no worktree.
-                    wo = argv[5].removeprefix("rwt-")
-                    for line in git(team.repo, "worktree", "list", "--porcelain").splitlines():
-                        tree = line.removeprefix("worktree ")
-                        if line.startswith("worktree ") and tree.endswith(f"/{wo}") and Path(tree).is_dir():
-                            git(team.repo, "worktree", "remove", "--force", tree)
-                if argv[3:7] == ["--ignore-working-copy", "log", "--no-graph", "-r"] and argv[8:] == ["-T", "commit_id"]:
-                    # A request's <workspace>@ is on the commit it was cut from, as after a real cut.
-                    rev = "zone/app" if argv[7].endswith("@") else argv[7]
-                    return SimpleNamespace(returncode=0, stdout=git(team.repo, "rev-parse", rev), stderr="")
-                if argv[3:7] == ["--ignore-working-copy", "file", "list", "-r"]:
-                    # Real jj lists the revision's tree.
-                    return SimpleNamespace(returncode=0, stdout=git(team.repo, "ls-tree", "-r", "--name-only", argv[7])
-                                           + "\n", stderr="")
-                return SimpleNamespace(returncode=0, stdout="jj 0.47.1\n" if argv[3:] == ["--version"] else "", stderr="")
+            run = subprocess.run
 
-            with patch.object(jj, "subprocess", SimpleNamespace(run=fake, DEVNULL=subprocess.DEVNULL)), \
-                    patch.object(cl, "spawn"):
+            def git_only(argv, **kwargs):
+                # file_list reads the revision's tree with git; every ccwuji folder op is faked below.
+                assert argv[0] == jj.GIT, argv
+                return run(argv, **kwargs)
+
+            def made(folder):
+                # The folder op makes the folder, never its parent.
+                if not Path(folder).parent.is_dir():
+                    raise jj.JjError(f"cannot make {folder}: its parent is missing")
+                Path(folder).mkdir()
+
+            def setup_repo(repo, **kwargs):
+                calls.append(("setup_repo", repo))
+                return True
+
+            def add_zone_folder(repo, folder, name, zone, paths, **kwargs):
+                calls.append(("add_zone_folder", folder, name, zone, paths))
+                made(folder)
+
+            def add_request_folder(repo, zone_folder, folder, name, zone, paths, **kwargs):
+                calls.append(("add_request_folder", folder, name, zone, paths))
+                made(folder)
+
+            def remove_folder(cwd, name, **kwargs):
+                # The folder and its git worktree go; a missing folder has no worktree.
+                calls.append(("remove_folder", name))
+                wo = name.removeprefix("rwt-")
+                for line in git(team.repo, "worktree", "list", "--porcelain").splitlines():
+                    tree = line.removeprefix("worktree ")
+                    if line.startswith("worktree ") and tree.endswith(f"/{wo}") and Path(tree).is_dir():
+                        git(team.repo, "worktree", "remove", "--force", tree)
+
+            seam = {"setup_repo": setup_repo, "add_zone_folder": add_zone_folder,
+                    "add_request_folder": add_request_folder, "remove_folder": remove_folder}
+            with patch.object(jj, "history", lambda: "ccwuji"), \
+                    patch.object(jj, "subprocess", SimpleNamespace(run=git_only, DEVNULL=subprocess.DEVNULL)), \
+                    patch.multiple(jj, **seam), patch.object(cl, "spawn"):
                 yield team, calls
 
 
@@ -142,51 +149,6 @@ def test_v55_off_uses_git_worktree_without_jj_or_config():
         assert not (team.dir / "jj-config.toml").exists()
 
 
-def test_config_exists_before_each_jj_call_and_is_selected():
-    with fixture() as (team, calls):
-        cut(team)
-        assert cl.codeteam_jj is jj
-        assert calls
-        assert all(config == str(team.dir / "jj-config.toml") and existed for _, _, config, existed in calls)
-
-
-def test_config_uses_git_identity_and_auto_track():
-    with fixture(land_extra='jj_auto_track = ["*.py", "docs/**"]') as (team, calls):
-        git(team.repo, "config", "user.name", "Example Author")
-        git(team.repo, "config", "user.email", "author@example.test")
-        assert cl.jj_config(team) == team.dir / "jj-config.toml"
-        config = tomllib.loads((team.dir / "jj-config.toml").read_text())
-        assert config["user"] == {"name": "Example Author", "email": "author@example.test"}
-        assert config["snapshot"]["auto-track"] == '(glob:"*.py" | glob:"docs/**") ~ root-glob:".test-record*"'
-
-
-def test_repository_setup_runs_again_when_jj_state_is_gone_though_marked():
-    with fixture() as (team, calls):
-        cut(team, "first")
-        assert (team.dir / "jj-setup.json").is_file()
-        shutil.rmtree(team.repo / ".jj")
-        calls.clear()
-        cut(team, "second")
-        argvs = [row[0] for row in calls]
-        assert [JJ, *NO_EDITOR, "git", "init", "--colocate"] in argvs
-        assert [JJ, *NO_EDITOR, "bookmark", "track", "main@origin"] in argvs
-
-
-def test_repository_setup_runs_once():
-    with fixture() as (team, calls):
-        cut(team, "first")
-        setup = [[JJ, *NO_EDITOR, "--version"], [JJ, *NO_EDITOR, "git", "init", "--colocate"],
-                 [JJ, *NO_EDITOR, "bookmark", "track", "main@origin"]]
-        assert [row[0] for row in calls[:3]] == setup
-        assert (team.dir / "jj-setup.json").is_file()
-        calls.clear()
-        cut(team, "second")
-        assert not any(row[0][3:] in (["git", "init", "--colocate"],
-                                       ["bookmark", "track", "main@origin"]) for row in calls)
-        assert not any(row[0][3:5] == ["workspace", "add"] and row[0][5] == str(team.root / "zwt" / "app")
-                       for row in calls)
-
-
 def test_zone_bookmark_is_created_at_base():
     with fixture() as (team, calls):
         cut(team)
@@ -194,28 +156,6 @@ def test_zone_bookmark_is_created_at_base():
                                 capture_output=True, text=True)
         assert result.returncode == 0
         assert result.stdout.strip() == git(team.repo, "rev-parse", "main")
-
-
-def test_zone_folder_sparse_paths_include_deps_roots_and_expanded_globs():
-    with fixture(land_extra='root_files = ["README.md", "lib", "extras/*.txt"]') as (team, calls):
-        cut(team)
-        zone = team.root / "zwt" / "app"
-        commands = [(argv, cwd) for argv, cwd, _, _ in calls]
-        assert ([JJ, *NO_EDITOR, "workspace", "add", str(zone), "--name", "zwt-app", "-r", "zone/app",
-                 "--sparse-patterns", "empty"], str(team.repo)) in commands
-        assert ([JJ, *NO_EDITOR, "sparse", "set", "--add", "app", "--add", "extras/a.txt", "--add",
-                 "extras/b.txt", "--add", "lib", "--add", "README.md"], str(zone)) in commands
-
-
-def test_request_folder_uses_explicit_paths_and_zone_folder_as_cwd():
-    with fixture() as (team, calls):
-        cut(team, paths=["app/a.txt", "README.md"])
-        zone, tree = team.root / "zwt" / "app", team.root / "wo" / "app" / "w"
-        commands = [(argv, cwd) for argv, cwd, _, _ in calls]
-        assert ([JJ, *NO_EDITOR, "workspace", "add", str(tree), "--name", "rwt-w", "-r", "zone/app",
-                 "--sparse-patterns", "empty"], str(zone)) in commands
-        assert ([JJ, *NO_EDITOR, "sparse", "set", "--add", "app/a.txt", "--add", "README.md", "--add", "lib"],
-                str(tree)) in commands
 
 
 def test_request_record_has_folder_fields_and_no_git_branch():
@@ -238,7 +178,6 @@ def test_wo_cut_prints_only_the_request_path(capsys):
     with fixture() as (team, calls):
         cut(team)
         assert capsys.readouterr().out == f"{team.root / 'wo' / 'app' / 'w'}\n"
-        assert any(argv[3:5] == ["workspace", "add"] for argv, _, _, _ in calls)
 
 
 def test_empty_zone_sparse_paths_refuse_with_zone_name(capsys):
@@ -261,12 +200,10 @@ def test_staff_cut_uses_orc_full_tree_sparse_path():
     with fixture() as (team, calls):
         cut(team, zone="reviewer", staff_as_orc=True)
         assert team.wo("w")["paths"] == ["."]
-        assert ([JJ, *NO_EDITOR, "sparse", "set", "--add", "."], str(team.root / "zwt" / "orc")) in [
-            (argv, cwd) for argv, cwd, _, _ in calls]
 
 
 @pytest.mark.parametrize("state", ["live", "switch-retired"])
-def test_folder_remove_calls_jj_from_repo_and_retires_record(state):
+def test_folder_remove_retires_record(state):
     with fixture() as (team, calls):
         rec = folder_record(team)
         if state == "switch-retired":
@@ -276,9 +213,6 @@ def test_folder_remove_calls_jj_from_repo_and_retires_record(state):
             (team.dir / "wo" / "w.retired.json").write_text(json.dumps(rec))
             team.wo_file("w").unlink()
         remove(team)
-        assert ([JJ, *NO_EDITOR, "workspace", "remove", "rwt-w"], str(team.repo)) in [
-            (argv, cwd) for argv, cwd, _, _ in calls]
-        assert all(config == str(team.dir / "jj-config.toml") and existed for _, _, config, existed in calls)
         rec = json.loads((team.dir / "wo" / "w.retired.json").read_text())
         assert rec["retired"] and rec["removed_by"] == "folder-remove"
         if state == "switch-retired":
@@ -311,7 +245,7 @@ def test_folder_remove_refuses_record(state):
 
 
 def sparse_record(team):
-    """A request folder holding only app/: git sees every file outside the sparse set as deleted (jj 0.47.1)."""
+    """A request folder holding only app/: git sees every file outside the sparse set as deleted."""
     rec = folder_record(team)
     rec["paths"] = ["app"]
     team.save_wo(rec)
@@ -324,7 +258,6 @@ def test_folder_remove_ignores_files_outside_the_sparse_paths():
     with fixture() as (team, calls):
         sparse_record(team)
         remove(team)
-        assert any(argv[3:] == ["workspace", "remove", "rwt-w"] for argv, _, _, _ in calls)
         assert not team.wo_file("w").exists()
 
 
@@ -335,7 +268,6 @@ def test_folder_remove_force_accepts_folder(state):
         if state == "dirty":
             (Path(rec["tree"]) / "untracked").write_text("work")
         remove(team, force=True)
-        assert any(argv[3:] == ["workspace", "remove", "rwt-w"] for argv, _, _, _ in calls)
         assert not team.wo_file("w").exists()
         assert json.loads((team.dir / "wo" / "w.retired.json").read_text())["removed_by"] == "folder-remove"
 
@@ -387,29 +319,24 @@ def test_wo_pull_refuses_workspace_record_before_git(capsys):
         assert calls == []
 
 
-def wrap_jj(step):
-    """Run step(argv, cwd, inner, kw) in place of the fixture's fake jj runner."""
-    inner = jj.subprocess.run
-    return patch.object(jj.subprocess, "run", lambda argv, **kw: step(argv, kw["cwd"], inner, kw))
-
-
 def test_zone_folder_add_holds_the_folder_lock_with_the_bookmark_made():
     with fixture() as (team, calls):
         seen = []
 
         def probe():
-            with open(team.repo / ".jj" / jj.LOCK_NAME, "a") as other:
+            with open(team.repo / ".git" / jj.LOCK_NAME, "a") as other:
                 try:
                     fcntl.flock(other.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
                     return "free"
                 except BlockingIOError:
                     return "held"
 
-        def step(argv, cwd, inner, kw):
-            if argv[3:5] == ["workspace", "add"] and argv[5] == str(team.root / "zwt" / "app"):
-                branch = subprocess.run(["git", "rev-parse", "-q", "--verify", "refs/heads/zone/app"], cwd=team.repo)
-                seen.append(("add", probe(), branch.returncode))
-            return inner(argv, **kw)
+        add_zone_folder = jj.add_zone_folder
+
+        def add(repo, folder, *args, **kwargs):
+            branch = subprocess.run(["git", "rev-parse", "-q", "--verify", "refs/heads/zone/app"], cwd=team.repo)
+            seen.append(("add", probe(), branch.returncode))
+            return add_zone_folder(repo, folder, *args, **kwargs)
 
         real_git = cl.git
 
@@ -418,19 +345,14 @@ def test_zone_folder_add_holds_the_folder_lock_with_the_bookmark_made():
                 seen.append(("branch", probe()))
             return real_git(cwd, *args, **kw)
 
-        with wrap_jj(step), patch.object(cl, "git", git_probe):
+        with patch.object(jj, "add_zone_folder", add), patch.object(cl, "git", git_probe):
             cut(team)
         assert seen == [("branch", "held"), ("add", "held", 0)]
 
 
 def test_request_folder_add_that_made_nothing_leaves_no_record():
     with fixture() as (team, calls):
-        def step(argv, cwd, inner, kw):
-            if argv[3:5] == ["workspace", "add"] and argv[7] == "rwt-w":
-                return SimpleNamespace(returncode=1, stdout="", stderr="fixture failure")
-            return inner(argv, **kw)
-
-        with wrap_jj(step):
+        with patch.object(jj, "add_request_folder", side_effect=jj.JjError("fixture failure")):
             refuse(lambda: cut(team))
         assert not (team.root / "wo" / "app" / "w").exists()
         assert not team.wo_file("w").exists()
@@ -440,12 +362,11 @@ def test_request_folder_add_that_made_the_folder_keeps_its_record():
     with fixture() as (team, calls):
         tree = team.root / "wo" / "app" / "w"
 
-        def step(argv, cwd, inner, kw):
-            if argv[3:5] == ["sparse", "set"] and cwd == str(tree):
-                return SimpleNamespace(returncode=1, stdout="", stderr="fixture failure")
-            return inner(argv, **kw)
+        def add(repo, zone_folder, folder, *args, **kwargs):
+            folder.mkdir()
+            raise jj.JjError("fixture failure")
 
-        with wrap_jj(step):
+        with patch.object(jj, "add_request_folder", add):
             refuse(lambda: cut(team))
         assert tree.is_dir()
         assert team.wo("w")["workspace"] == "rwt-w"

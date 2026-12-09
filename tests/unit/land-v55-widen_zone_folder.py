@@ -1,4 +1,5 @@
 import importlib
+import sys
 from contextlib import nullcontext
 from types import SimpleNamespace
 from unittest.mock import Mock
@@ -33,3 +34,7 @@ def test_widen_zone_folder_wait(tmp_path, monkeypatch, capsys, case, calls, slee
         assert "not widened" not in stderr
     else:
         assert stderr == "zone folder web not widened: folder refused\n"
+
+
+if __name__ == "__main__":
+    sys.exit(pytest.main([__file__, "-q"]))

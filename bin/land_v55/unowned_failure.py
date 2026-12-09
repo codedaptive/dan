@@ -22,10 +22,8 @@ def unowned_failure(team: Team, folder: Path, rec: dict, failure: str) -> list[s
     one of its diff hunks (squash_hunks) overlaps one of those functions. Without either index, or when a CodeGraph read
     cannot answer, the frames alone decide, by file: a member is on the path when its own diff (squash_hunks, not the
     record's "changed", which also lists CodeGraph dependents) changed a file a frame names, and one line says so. Two
-    or more members on the path: all of them. None: nothing goes back for it, g7_fix_forward files it at the first frame
-    for the failing test's file's fix-forward owner (one finding and one REQUEST, none again while that finding is
-    open), and the result is []. Under history "ccwuji", a landing where no member owns a failure then publishes only
-    once the base run shows its failures on the base too (off_path_failure)."""
+    or more members on the path: all of them. None: the result is [], and off_path_failure decides by the base run
+    whether a fix-forward is filed for it."""
     frames = [(path, int(line)) for path, line in host.re.findall(_FRAME, failure)]
     members = host.landing_members(rec)
     ranges = _path_ranges(team, folder, frames)
@@ -35,8 +33,6 @@ def unowned_failure(team: Team, folder: Path, rec: dict, failure: str) -> list[s
         on_path = [m["change_id"] for m in members if files.intersection(host.squash_hunks(team, m["commit"]))]
     else:
         on_path = [m["change_id"] for m in members if _overlaps(host.squash_hunks(team, m["commit"]), ranges)]
-    if not on_path:
-        host.g7_fix_forward(team, rec, f"{frames[0][0]}:{frames[0][1]}", failure)
     return on_path
 
 

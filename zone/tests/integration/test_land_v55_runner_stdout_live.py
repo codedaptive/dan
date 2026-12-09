@@ -62,7 +62,7 @@ def test_queue_run_move_line_is_visible_before_exit(tmp_path):
     team = tmp_path / "team"
     (team / "land").mkdir(parents=True)
     (team / "zwt" / "web").mkdir(parents=True)
-    (team / "land" / "v55-moves.json").write_text(json.dumps({"web": "requests"}))
+    (team / "land" / "v55-moves.json").write_text(json.dumps({"web": "conflicted"}))
     manifest = tmp_path / "throwaway.toml"
     manifest.write_text(
         f"repo = {json.dumps(str(tmp_path / 'repo'))}\n"

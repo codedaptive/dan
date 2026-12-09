@@ -14,7 +14,9 @@ setup = importlib.import_module("land-v55-setup")
 cl = setup.load_entry("cl_v55_refused")
 
 
-class FakeJj:
+class FakeHistory:
+    """The team's history at share's library seam: base and integration branches over a commit graph."""
+
     def __init__(self):
         self.bookmarks = {"main": "O", "integration": "M1"}
         self.parents = {"E": (), "O": ("E",), "S": ("E",), "M1": ("E", "S")}
@@ -28,46 +30,25 @@ class FakeJj:
             return True
         return any(self.ancestor(ancestor, parent) for parent in self.parents.get(commit, ()))
 
-    def run(self, argv, **kwargs):
-        args = argv[3:]
-        out, err, code = "", "", 0
-        if args == ["--version"]:
-            out = "jj 0.47.1\n"
-        elif args[:3] == ["log", "--no-graph", "-r"]:
-            rev, template = args[3], args[5]
-            if " & merges() ~ ::" in rev:
-                commit = self.resolve(rev.split(" & ")[0])
-                origin = self.resolve(rev.split("::")[1])
-                if len(self.parents.get(commit, ())) > 1 and not self.ancestor(commit, origin):
-                    out = commit + "\n"
-            elif template.startswith('if(conflict'):
-                out = "clean\n"
-            elif template.startswith('change_id ++ " "'):
-                out = "fullchange S\n"
-            else:
-                out = self.resolve(rev) + "\n"
-        elif args[:2] == ["bookmark", "set"]:
-            self.bookmarks[args[2]] = self.resolve(args[args.index("-r") + 1])
-        elif args[:2] == ["bookmark", "move"]:
-            bookmark = args[2]
-            target = self.resolve(args[args.index("--to") + 1])
-            old = self.bookmarks[bookmark]
-            if "--from" in args and self.resolve(args[args.index("--from") + 1]) != old:
-                pass
-            elif not self.ancestor(old, target):
-                code, err = 1, "Refusing to move bookmark backwards or sideways\n"
-            else:
-                self.bookmarks[bookmark] = target
-        elif args[0] == "new" and "--no-edit" in args:
-            self.counter += 1
-            commit = f"M{self.counter}"
-            self.parents[commit] = (self.resolve(args[1]), self.resolve(args[2]))
-            err = f"Created new commit {commit} merge\n"
-        elif args[0] in ("new", "abandon"):
-            pass
-        else:
-            raise AssertionError(f"unexpected jj command: {args!r}")
-        return SimpleNamespace(returncode=code, stdout=out, stderr=err)
+    def resolve_revision(self, repo, rev, *, config, run=None):
+        return "fullchange", self.resolve(rev)
+
+    def publish(self, cwd, base, integration, expected, *, config, run=None):
+        if self.bookmarks[base] != expected:
+            raise cl.codeteam_jj.PublishRefused(base, expected, self.bookmarks[base])
+        self.bookmarks[base] = self.bookmarks[integration]
+        return self.bookmarks[base]
+
+    def reset_integration(self, cwd, integration, origin, *, config, run=None):
+        self.bookmarks[integration] = self.resolve(origin)
+        return self.bookmarks[integration]
+
+    def land(self, repo, cwd, integration, squash, message, *, config, run=None):
+        self.counter += 1
+        merge = f"M{self.counter}"
+        self.parents[merge] = (self.bookmarks[integration], self.resolve(squash))
+        self.bookmarks[integration] = merge
+        return cl.codeteam_jj.Landing(True, merge, (), ())
 
 
 @pytest.fixture
@@ -83,8 +64,15 @@ def world(tmp_path, monkeypatch):
     team = SimpleNamespace(v55=True, zones={"app": []}, m={"base": "main"}, integration="integration",
                            c=lambda key, default: default, notify=Mock(), repo=tmp_path, root=root, dir=land,
                            manifest=tmp_path / "team.toml", cfg={})
-    jj = FakeJj()
-    monkeypatch.setattr(cl.codeteam_jj, "subprocess", SimpleNamespace(run=jj.run, DEVNULL=subprocess.DEVNULL))
+    jj = FakeHistory()
+    monkeypatch.setattr(cl.codeteam_jj, "history", lambda: "ccwuji")
+    monkeypatch.setattr(cl.codeteam_jj, "subprocess", SimpleNamespace(
+        run=Mock(side_effect=AssertionError("unexpected subprocess")), DEVNULL=subprocess.DEVNULL))
+    for name in ("resolve_revision", "publish", "reset_integration", "land"):
+        monkeypatch.setattr(cl.codeteam_jj, name, getattr(jj, name))
+    monkeypatch.setattr(cl, "git", lambda repo, *args, **kwargs: SimpleNamespace(
+        returncode=0, stderr="", stdout=jj.resolve(args[1].removeprefix("refs/heads/")) + "\n"
+        if args[0] == "rev-parse" else ""))
     monkeypatch.setattr(cl, "Lock", lambda team: contextlib.nullcontext())
     monkeypatch.setattr(cl, "jj_config", lambda team: cfg)
     monkeypatch.setattr(cl, "integration_folder", lambda team, cfg: folder)
@@ -97,8 +85,7 @@ def world(tmp_path, monkeypatch):
     monkeypatch.setattr(cl, "move_zones_onto", Mock())
     monkeypatch.setattr(cl, "move_live_checkout", Mock())
     monkeypatch.setattr(cl.codeteam_jj, "zit_lock", lambda *args, **kwargs: contextlib.nullcontext())
-    # The fake's word IDs are no real commit IDs, which current_commit refuses: each commit is its change's current one.
-    monkeypatch.setattr(cl.codeteam_jj, "current_commit", lambda tree, commit, **kwargs: ("change", commit))
+    monkeypatch.setattr(cl, "add_evidence", Mock())
     (land / cl.POSITIONS_FILE).write_text(json.dumps({"refs": {"refs/heads/main": "E", "refs/heads/integration": "M1"}}))
     (land / cl.LANDING_FILE).write_text(json.dumps({"change_id": "fullchange", "commit": "S", "zone": "app",
                                                    "position": "M1", "base": "E", "changed": []}))
@@ -158,6 +145,8 @@ def test_second_verdict_publishes_forward_from_moved_origin(world):
 
 def test_failed_verdict_resets_to_landing_base(world, monkeypatch):
     monkeypatch.setattr(cl, "squash_hunks", Mock(return_value={"a.py": [(1, 1)]}), raising=False)
+    landing = world.team.dir / cl.LANDING_FILE
+    landing.write_text(json.dumps({**json.loads(landing.read_text()), "g7_failures": ["a.py:1 bad"]}))
     assert verdict(world, "fail") == 0
     assert world.jj.bookmarks["integration"] == "E"
     assert not (world.team.dir / cl.LANDING_FILE).exists()

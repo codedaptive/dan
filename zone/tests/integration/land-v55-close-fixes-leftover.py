@@ -38,8 +38,7 @@ def publishing(tmp_path, monkeypatch):
     monkeypatch.setattr(cl, "move_zones_onto", Mock())
     monkeypatch.setattr(cl, "move_live_checkout", Mock())
     monkeypatch.setattr(cl, "ask_review", Mock())
-    monkeypatch.setattr(cl, "stamp_after_publish", Mock())
-    monkeypatch.setattr(cl, "squash_wos", Mock(return_value=None), raising=False)
+    monkeypatch.setattr(cl, "squash_wos", Mock(return_value=None))
     monkeypatch.setattr(subprocess, "run", Mock(side_effect=AssertionError("unexpected subprocess")))
     team = SimpleNamespace(dir=tmp_path, root=tmp_path, m={"base": "main"},
                            integration="integration", zones={"app": []}, notify=Mock(), c=lambda key, default: default)
@@ -91,6 +90,28 @@ def test_failed_leftover_is_retried_on_next_publish(publishing, monkeypatch, cap
     assert cl.find_finding(team, "f#3")["state"] == "open"
     assert json.loads((team.dir / cl.FIXES_FILE).read_text()) == {"C": ["f#3"]}
     assert "closed f#1 (fixed by A)" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("failure", [pytest.param(RuntimeError("close failed"), id="runtime-error")])
+def test_close_published_fixes_continues_after_own_failure(publishing, monkeypatch, capsys, failure):
+    team = publishing
+    real_close = cl.close_fixes
+
+    def close(team, change_id):
+        if change_id == "B":
+            raise failure
+        return real_close(team, change_id)
+
+    monkeypatch.setattr(cl, "close_fixes", close)
+    error = None
+    try:
+        cl.close_published_fixes(team, "B")
+    except Exception as exc:
+        error = exc
+    assert error is None, f"own close propagated: {error}"
+    lines = capsys.readouterr().err.splitlines()
+    assert len(lines) == 1 and "B" in lines[0] and "close failed" in lines[0]
+    assert cl.find_finding(team, "f#1")["state"] == "closed"
 
 
 if __name__ == "__main__":

@@ -42,7 +42,6 @@ def setup(monkeypatch):
     monkeypatch.setattr(cl, "ensure_zone_folder", Mock(return_value=(root / "zone", "zone/app")))
     monkeypatch.setattr(cl, "root_links", Mock())
     monkeypatch.setattr(cl, "zone_folder_paths", Mock(return_value=["app"]))
-    monkeypatch.setattr(cl, "covered_check_files", Mock(return_value=[]))
     widen = Mock(side_effect=lambda *args, **kw: events.append("widen"))
     monkeypatch.setattr(cl.codeteam_jj, "widen_folder", widen)
     monkeypatch.setattr(cl, "now", Mock(return_value="now"))
@@ -68,17 +67,6 @@ def test_prepare_once_after_add_before_exclude(setup):
     setup.widen.assert_not_called()
 
 
-@pytest.mark.parametrize("covers", [["lib/x.py"]], ids=["nested-covered-file"])
-def test_cut_widens_covered_files_after_add(setup, covers):
-    cl.covered_check_files.return_value = covers
-    assert cl.wo_cut_folder(setup.team, "app", "w", ["app"]) == setup.path
-    assert setup.records["w"]["paths"] == ["app", "lib/x.py"]
-    setup.add.assert_called_once_with(setup.team.repo, setup.team.root / "zone", setup.path,
-                                      "rwt-w", "zone/app", ["app"], config="cfg")
-    setup.widen.assert_called_once_with(setup.path, ["lib/x.py"], config="cfg")
-    assert setup.events == ["add", "widen", "clone_build_output", "prepare", "exclude"]
-
-
 def test_add_failure_does_not_prepare(setup):
     setup.add.side_effect = cl.codeteam_jj.JjError("add failed")
     with pytest.raises(cl.codeteam_jj.JjError):
@@ -98,15 +86,13 @@ def test_prepare_failure_propagates_and_keeps_record(setup):
     assert "exclude" not in setup.events
 
 
-@pytest.mark.parametrize("operation", ["add", "widen"])
-def test_cut_waits_for_busy_folder(setup, monkeypatch, capsys, operation):
+def test_cut_waits_for_busy_folder(setup, monkeypatch, capsys):
     error = cl.codeteam_jj.JjError("ccwuji folder busy")
     error.answer = {"verb": "folder", "ok": False, "outcome": "busy", "exit": 4,
                     "lines": ["the lock /repo/.git/wuji/locks/folders.lock is held by pid 4242"]}
     sleep = Mock()
     monkeypatch.setattr(cl, "time", SimpleNamespace(sleep=sleep))
-    cl.covered_check_files.return_value = ["lib/x.py"]
-    failing = getattr(setup, operation)
+    failing = setup.add
     failing.side_effect = [error, None]
     try:
         result = cl.wo_cut_folder(setup.team, "app", "w", None)

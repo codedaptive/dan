@@ -3,89 +3,13 @@ import importlib
 import sys
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import MagicMock, Mock, call
+from unittest.mock import MagicMock, Mock
 
 import pytest
 
 setup = importlib.import_module("land-v55-setup")
 
 cl = setup.load_entry("cl_v55_cmd_zit")
-
-
-MANY = tuple(f"long/path-{i:04d}" for i in range(1001))
-
-
-@pytest.mark.parametrize("owns, own_files, tip_files, added, narrow_calls, fail_batch", [
-    # The glob's match and the zone's own changed files, widened once each, glob matches first.
-    (["tests/x/integration/test_*"], ["tests/x/integration/test_a.py", "tests/y/test_c.py"],
-     ["tests/x/integration/test_a.py", "tests/y/test_c.py"], ("tests/x/integration/test_a.py",),
-     [call.jj(["sparse", "set", "--remove", "tests/x/integration/test_a.py"],
-              Path("zone-folder"), Path("config"), None)], None),
-    # No glob: the zone's own changed files alone.
-    (["tests/x/integration"], ["tests/y/test_c.py"], ["tests/y/test_c.py"], ("tests/y/test_c.py",),
-     [call.jj(["sparse", "set", "--remove", "tests/y/test_c.py"], Path("zone-folder"), Path("config"), None)], None),
-    # 1,001 added paths narrow in batches of 200; the second batch fails, so its JjError ends the narrow there.
-    ([], list(MANY), list(MANY), MANY,
-     [call.jj(["sparse", "set", *(arg for path in MANY[start:start + 200] for arg in ("--remove", path))],
-              Path("zone-folder"), Path("config"), None) for start in (0, 200)], 2),
-], ids=["glob", "own", "second-batch-fails"])
-def test_zit_widens_zone_folder_under_lock_before_put(monkeypatch, capsys, owns, own_files, tip_files, added,
-                                                      narrow_calls, fail_batch):
-    team = SimpleNamespace(repo=Path("repo"), zones={"z": owns}, c=lambda key, default: default)
-    folder = Path("zone-folder")
-    cfg = Path("config")
-    paths = ["crates/app", "Cargo.toml", "Makefile"]
-    events = Mock()
-    lock = MagicMock()
-    events.attach_mock(lock, "lock")
-    widen = Mock(side_effect=[(), added])
-    put = Mock()
-    run = Mock(return_value=True)
-
-    listed = ["tests/x/integration/test_a.py", "tests/x/integration/other.py", "tests/x/integration/sub/test_b.py",
-              "tests/y/test_c.py"]
-    file_list = Mock(return_value=listed)
-    own = Mock(return_value=own_files)
-    jj_command = Mock()
-    if fail_batch:
-        jj_command.side_effect = [None, cl.codeteam_jj.JjError("batch failed")]
-    events.attach_mock(widen, "widen")
-    events.attach_mock(put, "put")
-    events.attach_mock(run, "run")
-    events.attach_mock(jj_command, "jj")
-    events.attach_mock(file_list, "file_list")
-    events.attach_mock(own, "own")
-    monkeypatch.setattr(cl, "zone_own_files", own)
-    monkeypatch.setattr(cl, "require_v55", Mock())
-    monkeypatch.setattr(cl, "existing_zone_folder", Mock(return_value=folder))
-    monkeypatch.setattr(cl, "zone_set", Mock(return_value=None))  # the zone is in no landing set
-    monkeypatch.setattr(cl, "jj_config", Mock(return_value=cfg))
-    zone_paths = Mock(return_value=paths)
-    monkeypatch.setattr(cl, "zone_folder_paths", zone_paths)
-    monkeypatch.setattr(cl, "zit_passes", run)
-    monkeypatch.setattr(cl, "remove_joined", Mock())
-    monkeypatch.setattr(cl.codeteam_jj, "zit_lock", Mock(return_value=lock))
-    monkeypatch.setattr(cl.codeteam_jj, "widen_folder", widen, raising=False)
-    monkeypatch.setattr(cl.codeteam_jj, "put_folder_on", put)
-    monkeypatch.setattr(cl.codeteam_jj, "_jj", jj_command)
-    monkeypatch.setattr(cl.codeteam_jj, "file_list", file_list, raising=False)
-
-    if fail_batch:
-        with pytest.raises(SystemExit) as error:
-            cl.cmd_zit(team, SimpleNamespace(zone="z"))
-        assert error.value.code == 1
-        assert capsys.readouterr() == ("", "zit z: batch failed\n")
-        assert events.jj.mock_calls == [call(*item.args, **item.kwargs) for item in narrow_calls]
-        return
-    cl.cmd_zit(team, SimpleNamespace(zone="z"))
-
-    assert capsys.readouterr() == ("zit z: PASS\n", "")
-    zone_paths.assert_called_once_with(team, "z")
-    assert events.mock_calls == [call.lock.__enter__(), call.widen(folder, paths, config=cfg),
-                                 call.put(folder, "zone/z", config=cfg),
-                                 call.file_list(folder, "zone/z", config=cfg),
-                                 call.own(team, folder, "z", cfg, listed), call.widen(folder, tip_files, config=cfg),
-                                 call.run(team, folder, "z"), *narrow_calls, call.lock.__exit__(None, None, None)]
 
 
 def test_zit_ccwuji_commits_receipts(monkeypatch, capsys):
@@ -102,7 +26,6 @@ def test_zit_ccwuji_commits_receipts(monkeypatch, capsys):
     replay = Mock()
     monkeypatch.setattr(cl, "replay_receipts", replay)
     monkeypatch.setattr(cl, "remove_joined", Mock())
-    monkeypatch.setattr(cl.codeteam_jj, "history", Mock(return_value="ccwuji"))
     monkeypatch.setattr(cl.codeteam_jj, "zit_lock", Mock(return_value=MagicMock()))
     monkeypatch.setattr(cl.codeteam_jj, "widen_folder", Mock(return_value=()))
     monkeypatch.setattr(cl.codeteam_jj, "put_folder_on", Mock())
@@ -144,12 +67,12 @@ def test_zit_folder_refresh_waits_outside_lock(monkeypatch, capsys, failure):
     first = {"widen": True, "put": True}
 
     def widen(_folder, paths, *, config):
-        events.append("widen" if paths == ["app"] else "tip-widen")
-        if paths == ["app"] and first["widen"]:
+        events.append("widen")
+        if first["widen"]:
             first["widen"] = False
             if failure.startswith("widen"):
                 raise error
-        return () if paths == ["app"] else ("tip",)
+        return ()
 
     def put(*args, **kwargs):
         events.append("put")
@@ -165,16 +88,12 @@ def test_zit_folder_refresh_waits_outside_lock(monkeypatch, capsys, failure):
     monkeypatch.setattr(cl, "zone_set", Mock(return_value=None))
     monkeypatch.setattr(cl, "jj_config", Mock(return_value=cfg))
     monkeypatch.setattr(cl, "zone_folder_paths", Mock(return_value=["app"]))
-    monkeypatch.setattr(cl, "zone_own_files", Mock(return_value=["tip"]))
     monkeypatch.setattr(cl, "zit_passes", run)
     monkeypatch.setattr(cl, "remove_joined", Mock())
     monkeypatch.setattr(cl, "time", SimpleNamespace(sleep=sleep))
-    monkeypatch.setattr(cl.codeteam_jj, "history", Mock(return_value="jj"))
     monkeypatch.setattr(cl.codeteam_jj, "zit_lock", Mock(return_value=lock))
     monkeypatch.setattr(cl.codeteam_jj, "widen_folder", widen)
     monkeypatch.setattr(cl.codeteam_jj, "put_folder_on", put)
-    monkeypatch.setattr(cl.codeteam_jj, "file_list", Mock(return_value=["tip"]))
-    monkeypatch.setattr(cl.codeteam_jj, "_jj", Mock(side_effect=lambda *args: events.append("narrow")))
 
     exit_code = None
     try:
@@ -195,7 +114,7 @@ def test_zit_folder_refresh_waits_outside_lock(monkeypatch, capsys, failure):
     assert "waiting for ccwuji's folders lock" in err and "zit z" in err
     sleep.assert_called_once()
     before_wait = ["enter", "widen"] + (["put"] if failure == "put-busy" else [])
-    assert events == before_wait + ["exit", "sleep", "enter", "widen", "put", "tip-widen", "run", "narrow", "exit"]
+    assert events == before_wait + ["exit", "sleep", "enter", "widen", "put", "run", "exit"]
 
 
 if __name__ == "__main__":

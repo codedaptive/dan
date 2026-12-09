@@ -1,5 +1,5 @@
 """A refused publish, then origin moves again before accept-positions: the next land-change lands on that origin.
-The fake jj is tests/unit/land-v55-refused-publish.py's."""
+The fake history is tests/unit/land-v55-refused-publish.py's."""
 import contextlib
 import importlib
 import json
@@ -16,17 +16,22 @@ setup = importlib.import_module("land-v55-setup")
 cl = setup.load_entry("cl_v55_refused")
 
 
-class FakeJj(setup.load_entry("refused_publish", Path(__file__).with_name("land-v55-refused-publish.py"),
-                              run=None).FakeJj):
-    """land-v55-refused-publish.py's jj, recording each command's arguments in calls."""
+SEAM = ("resolve_revision", "publish", "reset_integration", "land")
+
+
+class FakeHistory(setup.load_entry("refused_publish", Path(__file__).with_name("land-v55-refused-publish.py"),
+                                   run=None).FakeHistory):
+    """land-v55-refused-publish.py's history, recording the name of each library call in calls."""
 
     def __init__(self):
         super().__init__()
         self.calls = []
 
-    def run(self, argv, **kwargs):
-        self.calls.append(argv[3:])
-        return super().run(argv, **kwargs)
+    def recorded(self, name):
+        def call(*args, **kwargs):
+            self.calls.append(name)
+            return getattr(super(FakeHistory, self), name)(*args, **kwargs)
+        return call
 
 
 @pytest.fixture
@@ -42,16 +47,22 @@ def world(tmp_path, monkeypatch):
     team = SimpleNamespace(v55=True, zones={"app": []}, m={"base": "main"}, integration="integration",
                            c=lambda key, default: default, notify=Mock(), repo=tmp_path, root=root, dir=land,
                            manifest=tmp_path / "team.toml", cfg={})
-    jj = FakeJj()
+    jj = FakeHistory()
 
     def fake_git(repo, *args, **kwargs):
-        code = 0
+        code, out = 0, ""
         if args[:2] == ("merge-base", "--is-ancestor"):
             code = 0 if jj.ancestor(args[2], args[3]) else 1
-        return SimpleNamespace(returncode=code, stdout="", stderr="")
+        elif args[0] == "rev-parse":
+            out = jj.resolve(args[1].removeprefix("refs/heads/")) + "\n"
+        return SimpleNamespace(returncode=code, stdout=out, stderr="")
 
     monkeypatch.setattr(cl, "git", fake_git)
-    monkeypatch.setattr(cl.codeteam_jj, "subprocess", SimpleNamespace(run=jj.run, DEVNULL=subprocess.DEVNULL))
+    monkeypatch.setattr(cl.codeteam_jj, "history", lambda: "ccwuji")
+    monkeypatch.setattr(cl.codeteam_jj, "subprocess", SimpleNamespace(
+        run=Mock(side_effect=AssertionError("unexpected subprocess")), DEVNULL=subprocess.DEVNULL))
+    for name in SEAM:
+        monkeypatch.setattr(cl.codeteam_jj, name, jj.recorded(name))
     monkeypatch.setattr(cl, "Lock", lambda team: contextlib.nullcontext())
     monkeypatch.setattr(cl, "jj_config", lambda team: cfg)
     monkeypatch.setattr(cl, "integration_folder", lambda team, cfg: folder)
@@ -63,8 +74,7 @@ def world(tmp_path, monkeypatch):
     monkeypatch.setattr(cl, "g7_commands", Mock(return_value=[]), raising=False)
     monkeypatch.setattr(cl, "move_zones_onto", Mock())
     monkeypatch.setattr(cl.codeteam_jj, "zit_lock", lambda *args, **kwargs: contextlib.nullcontext())
-    # The fake's word IDs are no real commit IDs, which current_commit refuses: each commit is its change's current one.
-    monkeypatch.setattr(cl.codeteam_jj, "current_commit", lambda tree, commit, **kwargs: ("change", commit))
+    monkeypatch.setattr(cl, "add_evidence", Mock())
     (land / cl.POSITIONS_FILE).write_text(json.dumps({"refs": {"refs/heads/main": "E", "refs/heads/integration": "M1"}}))
     (land / cl.LANDING_FILE).write_text(json.dumps({"change_id": "fullchange", "commit": "S", "zone": "app",
                                                    "position": "M1", "base": "E", "changed": []}))
@@ -129,8 +139,7 @@ def test_equal_positions_land_without_reset_or_extra_output(world, capsys):
     capsys.readouterr()
     world.jj.calls.clear()
     assert land_change(world) == 0
-    merge_call = next(i for i, args in enumerate(world.jj.calls) if args[0] == "new" and "--no-edit" in args)
-    assert not any(args[:2] == ["bookmark", "set"] for args in world.jj.calls[:merge_call])
+    assert "reset_integration" not in world.jj.calls[:world.jj.calls.index("land")]
     assert capsys.readouterr().out == "landed fullchange on integration at M2\n"
 
 
@@ -169,20 +178,14 @@ def test_diverged_integration_does_not_reset_or_write(world, monkeypatch, capsys
     assert capsys.readouterr().out == ""
 
 
-@pytest.mark.parametrize("visible", [
-    pytest.param("O2", id="base-current"),
-    pytest.param("O3", id="base-hidden"),
-])
-def test_ancestor_integration_moves_and_records_returned_position(world, monkeypatch, capsys, visible):
+def test_ancestor_integration_moves_and_records_returned_position(world, monkeypatch, capsys):
     world.jj.parents["O2"] = ("O",)
     path = world.team.dir / cl.POSITIONS_FILE
     path.write_text(json.dumps({"refs": {"refs/heads/main": "O2", "refs/heads/integration": "O"}}))
     reset = Mock(return_value="reset-position")
     monkeypatch.setattr(cl.codeteam_jj, "reset_integration", reset)
-    monkeypatch.setattr(cl.codeteam_jj, "history", lambda: "jj")
-    monkeypatch.setattr(cl.codeteam_jj, "current_commit", Mock(return_value=("basechange", visible)))
     cl.integration_onto_base(world.team, world.folder, world.cfg)
-    reset.assert_called_once_with(world.folder, "integration", visible, config=world.cfg)
+    reset.assert_called_once_with(world.folder, "integration", "O2", config=world.cfg)
     record = json.loads(path.read_text())
     assert record["refs"] == {"refs/heads/main": "O2", "refs/heads/integration": "reset-position"}
     assert record["by"] == "land-change"

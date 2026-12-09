@@ -1,8 +1,9 @@
-"""Preparation is independent for each real jj workspace."""
+"""Preparation is independent for each real ccwuji folder."""
 import importlib
 import json
 import os
 import shlex
+import shutil
 import subprocess
 from pathlib import Path
 from types import SimpleNamespace
@@ -12,10 +13,9 @@ import pytest
 
 setup = importlib.import_module("land-v55-setup")
 
-JJ = Path('/opt/homebrew/bin/jj')
 pytestmark = [
     pytest.mark.skipif(os.environ.get('CODETEAM_TEST_GROUP', 'unit') != 'integration', reason='zone integration only'),
-    pytest.mark.skipif(not JJ.is_file(), reason='jj is not installed'),
+    pytest.mark.skipif(shutil.which('ccwuji') is None, reason='ccwuji is not on PATH'),
 ]
 cl = setup.load_entry('cl_prepare_zit')
 
@@ -55,13 +55,18 @@ def sandbox(tmp_path, monkeypatch):
     script.write_text(f'#!/bin/sh\npwd >> {shlex.quote(str(counter))}\ntouch prepared-marker\n')
     manifest = tmp_path / 'team.toml'
     manifest.write_text(f'repo = {json.dumps(str(repo))}\nworktree_root = {json.dumps(str(tmp_path / "team"))}\n'
-                        f'[land]\nv55 = true\nseed_index = false\nprepare = {json.dumps("/bin/sh " + shlex.quote(str(script)))}\n'
+                        f'[land]\nv55 = true\nhistory = "ccwuji"\nseed_index = false\nprepare = {json.dumps("/bin/sh " + shlex.quote(str(script)))}\n'
                         'prepare_key = "app/lock"\n[[lanes]]\nname = "app"\npath = "app"\nowns = ["app"]\n')
+    monkeypatch.setenv('CODETEAM_MANIFEST', str(manifest))
     team = cl.Team(manifest)
     team.notify = Mock()
     cfg = cl.jj_config(team)
     cl.ensure_jj_repo(team, cfg)
     return SimpleNamespace(team=team, cfg=cfg, counter=counter, script=script)
+
+
+def git_dir(tree):
+    return Path(setup.git_out(tree, 'rev-parse', '--path-format=absolute', '--git-dir'))
 
 
 def test_prepare_reuse_change_and_request_workspace(sandbox):
@@ -72,7 +77,7 @@ def test_prepare_reuse_change_and_request_workspace(sandbox):
     assert sandbox.counter.is_file()
     assert sandbox.counter.read_text().splitlines() == [str(zone)]
     assert (zone / 'prepared-marker').is_file()
-    assert (zone / '.jj/codeteam-prepared').is_file()
+    assert (git_dir(zone) / 'codeteam-prepared').is_file()
     cl.ensure_zone_folder(team, 'app', cfg)
     assert sandbox.counter.read_text().splitlines() == [str(zone)]
     (zone / 'app/lock').write_text('second\n')
@@ -81,7 +86,7 @@ def test_prepare_reuse_change_and_request_workspace(sandbox):
     cl.wo_cut_folder(team, 'app', 'w', None)
     assert sandbox.counter.read_text().splitlines() == [str(zone), str(zone), str(request)]
     assert (request / 'prepared-marker').is_file()
-    assert (request / '.jj/codeteam-prepared').is_file()
+    assert (git_dir(request) / 'codeteam-prepared').is_file()
 
 
 def test_failure_refuses_cut_with_output_tail(sandbox, capsys):

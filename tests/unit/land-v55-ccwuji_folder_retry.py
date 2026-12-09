@@ -1,5 +1,6 @@
 """The ccwuji folder lock waits without masking other errors."""
 import importlib
+import sys
 from types import SimpleNamespace
 from unittest.mock import Mock
 
@@ -33,3 +34,7 @@ def test_ccwuji_folder_retry(monkeypatch, capsys, case):
         assert raised.value is error
         assert attempt.call_count == 1 and sleep.call_count == 0
         assert capsys.readouterr().err == ""
+
+
+if __name__ == "__main__":
+    sys.exit(pytest.main([__file__, "-q"]))

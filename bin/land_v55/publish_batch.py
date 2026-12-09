@@ -13,9 +13,12 @@ def publish_batch(team: Team, rec: dict, folder: Path, cfg: Path, step: str = "l
     withdraw lands either before the read or after base has moved), the review is read again and, when no member left it, base moves once, to integration, only if it
     is still where this tool recorded it; nothing else runs under the lock. When a member was sent back, withdrawn or reworked
     after it landed (unapproved_members), base does not move; once the lock is released that member and its set
-    partners leave (_without) and the rest land again from G6 (reland_rest: under history "ccwuji" they wait for a
-    second G7, under jj they publish at once), or, with no rest or none of it landing again, the publish refuses
-    (exit 3). Moved, the new position is recorded, the held G9 set is dropped if
+    partners leave (_without) and the rest land again from G6 (reland_rest: they wait for a second G7), or, with no rest or none of it landing again, the publish refuses
+    (exit 3). Moved, the new position is recorded, the placeless failures rec carries in "g7_placeless" move to
+    OWED_FILE (off_path_fix_forward with owe_only, uncaught, before any member overwrites LANDING_FILE) and are filed
+    to orc (members' records never carry them; a failed filing is one stderr line, the publish stands, and it and the
+    rest stay in OWED_FILE for the next filing, a member's included),
+    the held G9 set is dropped if
     the batch's G7 receipts commit took it (drop_taken_receipts; members' records do not carry that commit), and, when
     base moved from its recorded position, the team's live checkout moves onto base and, once it has moved, its loops
     restart, its landing runners are asked to restart and, in codeteam's own checkout, the build queue's restart is
@@ -30,7 +33,9 @@ def publish_batch(team: Team, rec: dict, folder: Path, cfg: Path, step: str = "l
     landing lock inside one), queues those moves for after the lock is released (a repeat move moves no commit
     again, but it re-reads every zone and rewrites the moves record). A member whose publish_landing exits
     (its inline zone moves failed after the publish, exit 1) does not stop the rest, so every member gets its row;
-    the first such exit code is then raised.
+    the first such exit code is then raised. Refused, or nothing left to publish without the members that left, the
+    placeless failures are moved to OWED_FILE and filed before the exit (one that raises is one stderr line and stays
+    there, and the refusal follows).
     Each member's call names its own change ID, and its record carries review_commit, its own squash commit, so the
     review request reads that member's diff, not the batch's.
     `published`, the commit Wuji already moved base to (wuji_published), finishes a batch whose bookkeeping never ran:
@@ -58,9 +63,18 @@ def publish_batch(team: Team, rec: dict, folder: Path, cfg: Path, step: str = "l
         return
     if refused:
         host.reset_batch(team, rec, folder, cfg, origin=refused.position, step=step)
+        try:
+            host.off_path_fix_forward(team, rec, [])
+        except Exception as e:
+            print(f"placeless G7 failures not filed: {e}", file=host.sys.stderr)
         host.die(f"publish refused: {refused}; integration reset to {refused.position}; once the orchestrator accepts "
                  f"the moved {base} (accept-positions), land the batch again from G6: land-change --all", host.GATE)
     host.record_positions(team, {base_ref: target}, "publish")
+    host.off_path_fix_forward(team, rec, [], owe_only=True)
+    try:
+        host.off_path_fix_forward(team, rec, [])
+    except Exception as e:
+        print(f"placeless G7 failures not filed: {e}", file=host.sys.stderr)
     host.drop_taken_receipts(team, rec)
     if target != expected:
         host.move_live_checkout(team, expected, target)
@@ -87,32 +101,30 @@ def publish_batch(team: Team, rec: dict, folder: Path, cfg: Path, step: str = "l
 
 def _without(team: Team, rec: dict, left: list[dict], folder: Path, cfg: Path, expected: str | None,
              step: str) -> None:
-    """The members in left and their set partners (same "v55_set", §17: the set goes back whole) leave the batch:
-    integration goes back to the recorded base (reset_batch), each leaving member's zone is told and one line printed
-    per member, then the rest land again from G6 (reland_rest, under step): under history "ccwuji" they wait for a
-    second G7 on their new tip (SPEC v5.5 §8 step 4), under jj they publish at once. No rest, or none of it lands
-    again: the publish refuses (exit 3), nothing left to publish."""
+    """The members in left leave the batch:
+    integration goes back to the recorded base (reset_batch, which owes rec's "g7_placeless" in OWED_FILE first), each
+    leaving member's zone is told and one line printed per member, then the rest land again from G6 (reland_rest,
+    under step) and wait for a second G7 on their new tip (SPEC v5.5 §8 step 4); the owed failures wait for the next
+    filing. No rest, or none of it lands again: the owed failures are filed to orc (off_path_fix_forward; a failed
+    filing is one stderr line) and the publish refuses (exit 3), nothing left to publish."""
     members = host.landing_members(rec)
     sent = {member["change_id"] for member in left}
-    sets = {member["v55_set"] for member in left if member.get("v55_set")}
-    leaving = [member for member in members if member["change_id"] in sent or member.get("v55_set") in sets]
+    leaving = [member for member in members if member["change_id"] in sent]
     position = host.reset_batch(team, rec, folder, cfg, origin=expected or None, step=step)
     for member in leaving:
-        if member["change_id"] in sent:
-            told = (f"{member['change_id']} was not published: it was sent back, withdrawn, or reworked and "
-                    "approved again at another commit after it landed. Sent back, it lands again once Kong approves "
-                    "it again; withdrawn, it is retired and the zone's next squash is a new change; reworked, its new "
-                    "commit lands at the next batch")
-        else:
-            told = (f"{member['change_id']} comes back with its set {member['v55_set']}: a member was sent back, "
-                    "withdrawn or reworked after it landed; the set lands again whole once that member is approved again or the "
-                    "set is ended")
-        team.notify(host.zone_coordinator(team, member["zone"]), "NOTE", told)
+        team.notify(host.zone_coordinator(team, member["zone"]), "NOTE",
+                    f"{member['change_id']} was not published: it was sent back, withdrawn, or reworked and approved "
+                    "again at another commit after it landed. Sent back, it lands again once Kong approves it again; "
+                    "withdrawn, it is retired and the zone's next squash is a new change; reworked, its new commit "
+                    "lands at the next batch")
         print(f"not published {member['change_id']}: integration back on {position}; back to zone/{member['zone']}")
     rest = [member for member in members if member not in leaving]
-    if not rest:
-        host.die(f"publish refused: {', '.join(sorted(sent))} sent back, withdrawn or reworked after landing; integration reset "
-                 f"to {position}; nothing left in the batch to publish", host.GATE)
-    if not host.reland_rest(team, rest, cfg, step=step):
-        host.die(f"publish refused: {', '.join(sorted(sent))} sent back, withdrawn or reworked after landing; integration reset "
-                 f"to {position}; none of the rest landed again, so nothing was left to publish", host.GATE)
+    if rest and host.reland_rest(team, rest, cfg, step=step):
+        return
+    try:
+        host.off_path_fix_forward(team, rec, [])
+    except Exception as e:
+        print(f"placeless G7 failures not filed: {e}", file=host.sys.stderr)
+    why = "none of the rest landed again, so nothing was left to publish" if rest else "nothing left in the batch to publish"
+    host.die(f"publish refused: {', '.join(sorted(sent))} sent back, withdrawn or reworked after landing; integration reset "
+             f"to {position}; {why}", host.GATE)

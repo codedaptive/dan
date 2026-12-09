@@ -35,16 +35,12 @@ def setup(monkeypatch):
     monkeypatch.setattr(cl, "seed_folder", seed)
     monkeypatch.setattr(cl, "ensure_jj_repo", Mock())
     monkeypatch.setattr(cl, "codeteam_tm", SimpleNamespace(build_dirs=Mock(), exclude=Mock()))
-    monkeypatch.setattr(cl, "codeteam_jj", SimpleNamespace(add_zone_folder=add, history=Mock()))
+    monkeypatch.setattr(cl, "codeteam_jj", SimpleNamespace(add_zone_folder=add))
     return SimpleNamespace(team=team, folder=folder, seed=seed, add=add, events=events)
 
 
-@pytest.mark.parametrize("history,present,ensure_calls", [
-    ("jj", True, 0), ("jj", False, 1),
-    ("ccwuji", True, 1), ("ccwuji", False, 1),
-], ids=["jj-present", "jj-missing", "ccwuji-present", "ccwuji-missing"])
-def test_integration_folder(setup, history, present, ensure_calls):
-    cl.codeteam_jj.history.return_value = history
+@pytest.mark.parametrize("present", [True, False], ids=["ccwuji-present", "ccwuji-missing"])
+def test_integration_folder(setup, present):
     setup.folder.present = present
     if present:
         setup.seed.side_effect = None
@@ -52,7 +48,7 @@ def test_integration_folder(setup, history, present, ensure_calls):
 
     assert cl.integration_folder(setup.team, sentinel.cfg) is setup.folder
     setup.seed.assert_called_once_with(setup.team, setup.folder, wait=False)
-    assert cl.ensure_jj_repo.call_count == ensure_calls
+    assert cl.ensure_jj_repo.call_count == 1
     if present:
         setup.add.assert_not_called()
     else:

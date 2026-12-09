@@ -1,8 +1,7 @@
-"""Landing-set behaviour under Wuji history."""
+"""Landing sets refused until wave B, and a set named before the switch ended."""
 import importlib
 import json
 from types import SimpleNamespace
-from unittest.mock import Mock
 
 import pytest
 
@@ -13,7 +12,7 @@ MEMBERS = [{"zone": "A", "wo": "wo1"}, {"zone": "B", "wo": "wo2"}]
 
 
 @pytest.fixture
-def team(tmp_path, monkeypatch):
+def team(tmp_path):
     (tmp_path / "land").mkdir()
     team = setup.FakeTeam(cl, tmp_path / "land")
     team.root = tmp_path
@@ -23,8 +22,6 @@ def team(tmp_path, monkeypatch):
     team.zones = {"A": ["a"], "B": ["b"]}
     team.m = {}
     team.c = lambda key, default: default
-    monkeypatch.setattr(cl.codeteam_jj, "history", Mock(return_value="ccwuji"))
-    monkeypatch.setattr(cl.codeteam_jj, "STATE_FOLDER", {"jj": ".jj", "ccwuji": ".git"})
     return team
 
 
@@ -73,15 +70,11 @@ def test_zone_set(team, capsys, zone, code):
         assert result is None
 
 
-def test_cmd_join(team, monkeypatch, capsys):
+def test_cmd_join(team, capsys):
     (team.repo / ".git").mkdir()
     team.save_wo({"wo": "wo1", "zone": "A", "workspace": "wo1", "v55_set": "bundle",
                   "tree": str(team.root / "missing"), "bookmark": "zone/A", "partners": ["B"],
                   "merge_parents": ["base", "partner"]})
-    jj = Mock(side_effect=SystemExit(99))
-    log = Mock(side_effect=SystemExit(99))
-    monkeypatch.setattr(cl.codeteam_jj, "_jj", jj)
-    monkeypatch.setattr(cl.codeteam_jj, "_log", log)
     exit_code = None
     try:
         cl.cmd_join(team, SimpleNamespace(wo="wo1"))
@@ -89,25 +82,6 @@ def test_cmd_join(team, monkeypatch, capsys):
         exit_code = exc.code
     assert exit_code == 2
     assert WAIT in capsys.readouterr().err
-    jj.assert_not_called()
-    log.assert_not_called()
-
-
-def test_set_join(team, tmp_path, monkeypatch, capsys):
-    rec = {"wo": "wo1", "zone": "A", "v55_set": "bundle", "partners": ["B"],
-           "merge_parents": ["base", "partner"], "bookmark": "zone/A", "tree": str(tmp_path / "request")}
-    jj = Mock(side_effect=SystemExit(99))
-    log = Mock(side_effect=SystemExit(99))
-    monkeypatch.setattr(cl.codeteam_jj, "_jj", jj)
-    monkeypatch.setattr(cl.codeteam_jj, "_log", log)
-
-    with pytest.raises(SystemExit) as exc:
-        cl.set_join(team, rec, tmp_path / "config.toml")
-
-    assert exc.value.code == 2
-    assert WAIT in capsys.readouterr().err
-    jj.assert_not_called()
-    log.assert_not_called()
 
 
 if __name__ == "__main__":

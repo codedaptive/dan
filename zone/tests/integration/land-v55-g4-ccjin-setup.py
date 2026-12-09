@@ -1,15 +1,12 @@
-"""Sandbox and external ccjin probes shared by the G4, G7 and G9 receipt tests.
+"""Sandbox and external ccjin probes shared by the G4 and G9 receipt tests.
 
 This setup exceeds 150 lines because it holds the shared probes for these integration tests.
 """
 import importlib
 import os
 
-import pytest
-
 sets_setup = importlib.import_module("land-v55-sets-setup")
 sandbox = sets_setup.sandbox
-repository_seed = sets_setup.repository_seed
 pytestmark = sets_setup.pytestmark
 
 
@@ -39,18 +36,8 @@ def configure(box, scenario, ccjin=True, version=None):
     program.write_text(f'''#!/usr/bin/env python3
 import json, pathlib, subprocess, sys
 cwd = pathlib.Path.cwd()
-# Read the commit with jj from a jj folder inside this sandbox; a git repo with no jj folder inside the sandbox (the
-# root test's box.repo) is read with git, so a .jj above the sandbox never answers for it.
-jj_root = subprocess.run(["/opt/homebrew/bin/jj", "root"], capture_output=True, text=True)
-if jj_root.returncode == 0 and pathlib.Path(jj_root.stdout.strip()).resolve().is_relative_to(
-        pathlib.Path({str(box.root)!r}).resolve()):
-    merge = subprocess.run(["/opt/homebrew/bin/jj", "log", "--no-graph", "-r", "@", "-T", "commit_id"],
-                           capture_output=True, text=True, check=True).stdout
-    parents = subprocess.run(["/opt/homebrew/bin/jj", "log", "--no-graph", "-r", "parents(@)", "-T", 'commit_id ++ "\\\\n"'],
-                             capture_output=True, text=True, check=True).stdout.splitlines()
-else:
-    merge = subprocess.run(["git", "rev-parse", "HEAD"], capture_output=True, text=True, check=True).stdout.strip()
-    parents = subprocess.run(["git", "rev-parse", "HEAD^@"], capture_output=True, text=True, check=True).stdout.splitlines()
+merge = subprocess.run(["git", "rev-parse", "HEAD"], capture_output=True, text=True, check=True).stdout.strip()
+parents = subprocess.run(["git", "rev-parse", "HEAD^@"], capture_output=True, text=True, check=True).stdout.splitlines()
 with pathlib.Path({str(log)!r}).open("a") as out:
     out.write(json.dumps({{"argv": sys.argv[1:], "cwd": str(cwd), "merge": merge, "parents": parents,
                           "lib": (cwd / "lib/l.txt").read_text()}}) + "\\n")
@@ -172,38 +159,3 @@ sys.exit(code)
 ''')
     program.chmod(0o755)
     return fake, log
-
-
-@pytest.fixture
-def g7_box(tmp_path, repository_seed, request):
-    scenario, ids, *versions = request.param
-    box = sets_setup.helpers.TeamSandbox(tmp_path, repository_seed)
-    log = configure(box, scenario, ccjin=scenario != "non-ccjin", version=versions[0] if versions else None)
-    box.manifest.write_text(box.manifest.read_text().replace(
-        'path = "app"\nowns = ["app"]', 'path = "app"\nowns = ["app"]\ntest = "true"').replace(
-        'deps = ["lib"]\n[[lanes]]\nname = "lib"\npath = "lib"\n', '')
-        + '\n[env]\nZONE_CHECK_CMD = "true"\n')
-    if ids is not None:
-        lane = 'glob = "ap*"' if ids == "glob" else 'path = "."\nowns = ["app"]'
-        if ids != "glob":
-            lane += '\njin_checks = { integration = ' + ids + ' }'
-        box.manifest.write_text(box.manifest.read_text().replace('path = "app"\nowns = ["app"]', lane))
-    for branch in ("integration", "landing"):
-        box.git("branch", "-f", branch, "main")
-    box.git("push", "origin", "main")
-    box.seed = box.git("rev-parse", "main").stdout.strip()
-    tree = box.cut("g7work")
-    if scenario == "comment-only":
-        (tree / "app/notes.md").write_text("# notes\n")
-    elif scenario != "cover-delete-only":
-        (tree / "app/a.txt").write_text("g7 change\n")
-    if scenario in ("cover-delete", "cover-delete-only"):
-        (tree / "app/b.txt").unlink()
-    box.jj("commit", "-m", "g7 change", cwd=tree)
-    if scenario == "no-g7":
-        (tree / "app/a.txt").write_text("app seed\n")
-        box.jj("commit", "-m", "revert change", cwd=tree)
-    box.land("join", "g7work")
-    _, change, commit = box.land("squash", "app", "-m", "g7 squash").stdout.split()
-    box.land("approve", change, commit)
-    return box, change, log

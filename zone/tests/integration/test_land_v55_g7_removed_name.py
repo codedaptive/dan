@@ -13,7 +13,7 @@ pytestmark = pytest.mark.skipif(
 )
 
 
-@pytest.mark.parametrize("failure, removed_a, removed_b, added_a, expected, finding", [
+@pytest.mark.parametrize("failure, removed_a, removed_b, added_a, expected, unmatched", [
     pytest.param("crates/cli/src/check/settle_rule.rs:46 error[E0425]: cannot find function `run_clippy_with_config_files_as` in crate `engines`",
                  "run_clippy_with_config_files_as", "other", "", ["A"], False, id="htao-owner-has-squash"),
     pytest.param("crates/cli/src/check/settle_rule.rs:46 ImportError: cannot import name 'Engine' from 'engines'",
@@ -25,11 +25,11 @@ pytestmark = pytest.mark.skipif(
     pytest.param("crates/cli/src/check/settle_rule.rs:46 error[E0425]: cannot find function `run` in crate `engines`",
                  "run", "other", "fn run() {}\n", ["A"], False, id="removed-and-added-elsewhere"),
     pytest.param("other/test.py:4 ImportError: cannot import name 'X' from 'engines'",
-                 "X_extra", "other", "", [], True, id="no-whole-word-match-fix-forward"),
+                 "X_extra", "other", "", [], True, id="no-whole-word-match-unmatched"),
     pytest.param("error[E0425]: cannot find function `run` in crate `engines`",
                  "run", "other", "", ["A"], False, id="placeless-remover"),
 ])
-def test_failing_members_removed_name(tmp_path, monkeypatch, failure, removed_a, removed_b, added_a, expected, finding):
+def test_failing_members_removed_name(tmp_path, monkeypatch, failure, removed_a, removed_b, added_a, expected, unmatched):
     cl = setup.land_module(monkeypatch, tmp_path, "removed_name_codeteam_land")
     repo = tmp_path / "repo"
     repo.mkdir()
@@ -65,15 +65,9 @@ def test_failing_members_removed_name(tmp_path, monkeypatch, failure, removed_a,
         {"change_id": "B", "zone": "other_engine", "commit": commit_b, "changed": ["other_engine/b.rs"]},
         {"change_id": "C", "zone": "cli", "commit": commit_c, "changed": ["crates/cli/src/check/settle_rule.rs"]},
     ]}
-    failures = cl.placed_failures(team, rec, [failure])
-    assert failures == [failure]
-    assert cl.failing_members(team, repo, rec, failures) == (
-        {change_id: [failure] for change_id in expected}, [failure] if finding else [])
-    findings = list(cl.all_findings(team))
-    if finding:
-        assert [(item["zone"], item["where"], item["what"]) for item in findings] == [
-            ("other", "other/test.py:4", failure)]
-        assert team.notify.call_count == 1
-    else:
-        assert findings == []
-        team.notify.assert_not_called()
+    placed, placeless = cl.placed_failures(team, rec, [failure])
+    assert (placed, placeless) == ([failure], [])
+    assert cl.failing_members(team, repo, rec, placed) == (
+        {change_id: [failure] for change_id in expected}, [failure] if unmatched else [])
+    assert list(cl.all_findings(team)) == []
+    team.notify.assert_not_called()

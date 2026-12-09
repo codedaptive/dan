@@ -36,14 +36,13 @@ def _landings(team):
 
 
 def _sets(team):
-    # Read directly, not through zone_set, which refuses under history "ccwuji".
+    # Read directly, not through zone_set, which refuses a zone a set holds.
     path = team.dir / host.SETS_FILE
     return [_item("set", name, None) for name in host.json.loads(path.read_text())] if path.is_file() else []
 
 
 def _commit(team, branch):
-    # The branch's commit, or "" when git has no such branch. A colocated jj repo exports its bookmarks to
-    # refs/heads, and ccwuji keeps zone/<zone> branches, so one git read serves both histories.
+    # The branch's commit, or "" when git has no such branch: ccwuji keeps zone/<zone> branches.
     read = host.git(team.repo, "rev-parse", "--verify", "-q", f"refs/heads/{branch}^{{commit}}", check=False)
     return read.stdout.strip() if read.returncode == 0 else ""
 

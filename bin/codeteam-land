@@ -5,7 +5,7 @@ A zone receives other zones' work through integration. Current unit records sati
 non-docs-only sets compile and run repo unit tests in the first work order tree before Stage 3 review; queue-run runs
 their integration tests once for each batch of ready entries. The runner lands one reviewed entry at a time, merging its members in order before moving
 landing once. Stage 7 copies the proven base to integration. Under [land] v55 an approved squash lands on integration
-in the team's jj integration folder, Nagatha's verdict publishes it to base or sends it back to its zone (a
+in the team's integration folder, Nagatha's verdict publishes it to base or sends it back to its zone (a
 comment-only squash is published with no verdict), every zone then moves onto the new base, and validation tests the
 base's tip with no Stage 7. When a checkout of codeteam's tools is promoted (this one,
 or a fork other teams run), Stage 7 restarts the loops and requests exits between whole stage jobs from the runners that
@@ -14,90 +14,50 @@ runner tick that sees it, since the build queue's runner adopts running jobs (D5
 agents that run this checkout's build queue on the queue's folder, not a fixed label.
 
   codeteam-land MANIFEST wo-cut ZONE WO          a work order tree from integration's tip (git; warm build clone)
-               [--paths P ...]               under [land] v55: a jj request folder from the zone's folder instead,
+               [--paths P ...]               under [land] v55: a request folder from the zone's folder instead,
                                              holding P plus the zone's owned test paths (its owns entries with a
                                              `tests` path part), the zone's deps' paths, [land] root_files, the
-                                             conftest.py files above them and the repo-local files their tests
-                                             load (default: the zone folder's paths; orc: the whole tree); a landing set's
-                                             member is cut on a merge of its zone with each partner zone, holding
-                                             the partners' paths too
-  codeteam-land MANIFEST set NAME ZONE:WO ZONE:WO ... | set NAME --end   [land] v55: name a landing set, whose
-                                             members compile only together, in the order they land (naming NAME
-                                             again replaces it; exit 2: an argument error or a zone already in
-                                             another set), or end it; ending it or dropping a zone takes that
-                                             zone's open requests, held ones too, out of the set (committed
-                                             work and uncommitted edits move off the partner merge onto the
-                                             zone's side; a folder whose work is already conflicted, or
-                                             conflicts there, stays stamped, named); under ccwuji
-                                             history naming exits 2, and
-                                             --end exits 2 while a member zone has a live request (landing sets on
-                                             ccwuji come with wave B, after the switch)
+                                             conftest.py files above them (default: the zone folder's paths; orc:
+                                             the whole tree); exit 2:
+                                             a landing set holds the zone (landing sets on ccwuji come with wave B,
+                                             after the switch)
+  codeteam-land MANIFEST set NAME ZONE:WO ZONE:WO ... | set NAME --end   [land] v55: naming a landing set exits
+                                             2 (landing sets on ccwuji come with wave B, after the switch); --end
+                                             ends a set named before the switch, taking its zones' held requests
+                                             out of it (exit 2: members given, no such set, or a member zone has a
+                                             live request)
   codeteam-land MANIFEST folder-remove WO [--force]   [land] v55: remove a request folder and retire its record
   codeteam-land MANIFEST fix-folder CHANGE   [land] v55: Kong's fix folder on the change's current commit
   codeteam-land MANIFEST folder-widen WO --tree PATH [--check]   [land] v55: add to WO's request folder at PATH
                                              the zone's owned test paths, the root_files and deps entries added
-                                             since its cut, the conftest.py files above its paths and the
-                                             repo-local files its tests load; when it adds
+                                             since its cut and the conftest.py files above its paths; when it adds
                                              none it prints `<WO>: nothing to widen: checked N paths` (quiet for
                                              a non-v55 team or a WO with no record; exit 2: WO has no request
                                              folder or PATH is not it); --check writes nothing to the request
                                              folder or its record and exits 0 when nothing is missing
                                              (`<WO>: nothing missing: checked N paths`), 1 when paths are missing
                                              (`<WO>: paths missing: a, b`), 2 as above, 3 when it could not check
-                                             (a jj failure, a bad config or an OS error; on stderr as
+                                             (a git or ccwuji failure, a bad config or an OS error; on stderr as
                                              `folder-widen <WO>: <error>`), 5 a refusal while reading the target
-  codeteam-land MANIFEST jj-config               [land] v55: write the team's jj config and print its path (no jj call)
   codeteam-land MANIFEST drain-check [--json]   [land] v55: name what still holds the team from its quiet point (SPEC v5.5 §11 step 2); read only; exit 0 nothing open, 3 something open
   codeteam-land MANIFEST join WO                 [land] v55: put the request folder's last commit on its zone
-                                             (exit 3: rebased onto the moved zone; 2: conflicted); a set member's
-                                             request is rebased onto the zone if it is not on it, without its
-                                             partners' commits, and exits 3, its folder on a merge with each
-                                             partner's side for G1 (the last commit of the partner's open set
-                                             member folder, else the partner zone's newest commit); joined again with nothing new on
-                                             that merge, it moves the zone (exit 0)
+                                             (exit 3: rebased onto the moved zone; 2: conflicted, or the request
+                                             or its zone is in a landing set)
   codeteam-land MANIFEST zit ZONE               [land] v55: the zone's integration tests under its ZIT lock; on a
-                                             pass, remove its joined request folders; a landing set member's ZITs
-                                             run on a merge with its partner zones (their paths added for the run,
-                                             then removed), and the pass records the partner commits, their trees and
-                                             its own origin in its set
+                                             pass, remove its joined request folders (exit 2: a landing set holds
+                                             the zone)
   codeteam-land MANIFEST squash ZONE [--fixes ID ...] [-m MESSAGE]   [land] v55: squash the zone onto base, or
-                                             fold new work into its squash still out (a first squash leaves in place
-                                             the folders on the zone's work, named on stderr, none under history
-                                             "ccwuji"; a fold into a squash out moves the zone's idle request folders
-                                             on it onto the new squash, named on stderr; exit 2: conflicted (a
-                                             commit since origin, tip included, or a .jjconflict-* path in the
-                                             tip's tree), refused before anything is made, naming the files, plus
-                                             the fold when the tip is clean; or the squash made is conflicted;
-                                             3: a
-                                             fold into a squash out with a lead running in a request folder on it
-                                             (run squash again once it hands back) or another folder open on it
-                                             (join it first), or a
-                                             set member with no zit pass, or whose partners' trees or its own origin
-                                             changed since its last zit pass, a partner's new commit with the same
-                                             tree counting as unmoved: run zit again); -m names the first squash, or
-                                             on a rework replaces its description; the squash's message carries its
-                                             members' Doc-Level lines for the documents it changes, one per
-                                             document at its highest level (a rework without -m under history "ccwuji"
-                                             adds none); --fixes: the open
-                                             findings and slow-tests follow-ups it fixes, closed when it publishes
-                                             (exit 1: not an open finding or follow-up)
-  codeteam-land MANIFEST fold ZONE [--wo WO]   [land] v55, history "jj": fold the conflicted commits under a clean
-                                             tip into it, keeping its tree: the zone's commits since origin, or with
-                                             --wo the request's own commits in its folder (exit 2: the tip is
-                                             conflicted or holds a .jjconflict-* path, naming the files; 3: a request
-                                             folder open on the commits it would rewrite, naming it, or a running
-                                             landing holds the zone's squash; 5: nothing to fold, the zone's squash
-                                             out among those commits, history not jj, a zone this team does not know,
-                                             or --wo naming no request folder of that zone; 1: a jj failure, or a
-                                             folded tip whose tree differs or that is conflicted)
-  codeteam-land MANIFEST absorb WO   [land] v55, history "jj": absorb the request folder's unsaved changes into the
-                                             request's own commits that last touched those lines, the range read
-                                             from its record (exit 5: history not jj, or not a request folder; 1: a
-                                             jj failure)
+                                             remake its squash still out from the zone's tip (exit 1: ccwuji
+                                             refused it, a conflicted squash among them; 2: a landing set holds the
+                                             zone); -m names the first squash, or on a rework replaces its
+                                             description; the squash's message carries its members' Doc-Level lines
+                                             for the documents it changes, one per document at its highest level (a
+                                             rework without -m adds none); --fixes: the open findings and
+                                             slow-tests follow-ups it fixes, closed when it publishes (exit 1: not
+                                             an open finding or follow-up)
   codeteam-land MANIFEST squash-withdraw ZONE --reason TEXT   [land] v55: take the zone's squash out of
                                              review, retiring its change ID while its work stays on the zone (exit 2:
-                                             the zone's work is conflicted; 3: folders open, join them first, or its
-                                             ZIT lock held)
+                                             a blank --reason; 3: the zone's ZIT lock held)
   codeteam-land MANIFEST show CHANGE [--since-approval]   [land] v55: the change's diff, or only what changed
                                              since Kong's last review (approved or sent back)
   codeteam-land MANIFEST approve CHANGE [COMMIT] [--with-fix FIX]   [land] v55: record the approval of CHANGE
@@ -112,24 +72,19 @@ agents that run this checkout's build queue on the queue's folder, not a fixed l
   codeteam-land MANIFEST sent-back-drop CHANGE --reason WHY   [land] v55: drop CHANGE's latest sent-back round,
                                              filed in error, so findings --open stops listing it; logs who and why,
                                              and keeps the round, so the approval send-back removed is still owed
-  codeteam-land MANIFEST would-merge CHANGE      [land] v55: try CHANGE onto integration and report its conflicts;
-                                             a landing set member's squash is tried with its partners' squashes
+  codeteam-land MANIFEST would-merge CHANGE      [land] v55: try CHANGE onto integration and report its conflicts
+                                             (exit 2: conflicted, or a landing set holds a zone of the team)
   codeteam-land MANIFEST land-change [CHANGE] [--all]   [land] v55: land the approved CHANGE on integration and list
                                              what it changes; a comment-only squash is then published at once, with no
                                              verdict (exit 2: conflicted, back to its zone; 3: changed since approved
                                              or a publish refused). No CHANGE, or --all:
                                              land every approved squash, in approval order, as one batch for one
                                              verdict (exit 2: none landed, one conflicted; 3: none landed).
-                                             land-change CHANGE refuses (exit 2) a change whose zone is in a landing
-                                             set: the set lands whole with --all; in the batch form a set waits until
-                                             every member is approved and lands whole in set order; a member's
-                                             conflict or skip takes the set's landed members back off integration
-                                             (conflicted: each goes back to its zone; skipped: the set waits whole)
+                                             Either form refuses (exit 2) a change whose zone is in a landing set
   codeteam-land MANIFEST land-verdict [CHANGE] pass|fail [--failure TEXT ...]   [land] v55: the verdict on what
                                              waits (CHANGE, when given, must be one of the changes waiting): fail
-                                             resets integration and sends each failing squash back to its zone (a
-                                             failing set member's partners go back with it; the rest of the batch
-                                             lands again); pass publishes to base and moves every zone onto it
+                                             resets integration and sends each failing squash back to its zone (the
+                                             rest of the batch lands again); pass publishes to base and moves every zone onto it
                                              (exit 3: publish refused); a comment-only squash
                                              needs no verdict
   codeteam-land MANIFEST g7-run                  [land] v55: run the waiting landing's G7 steps side by side
@@ -193,8 +148,8 @@ verdict), v55-sets.json (the landing sets), v55-published.jsonl, v55-stamps.json
 v55-fixes.json (the findings each squash fixes), v55-fold-sent.json (the conflicted commits last sent to each zone's
 coordinator), v55-reviewed.jsonl (reviews after
 publish), v55-bisect.jsonl (validation runs of a bisect), v55-moves.json (zones put off to
-a later pass, whose move was refused for conflicts, or whose move failed), jj-config.toml, jj-setup.json
-(ccwuji-setup.json under history ccwuji), approvals/<commit_id>.json (a zone's approval, at its squash's commit) and
+a later pass, whose move was refused for conflicts, or whose move failed), jj-config.toml, ccwuji-setup.json,
+approvals/<commit_id>.json (a zone's approval, at its squash's commit) and
 sent-back/<change_id>.json (findings Kong sent back; a dropped round keeps a `dropped` entry),
 withdrawn/<change_id>.json (a withdrawn squash), the bookmarks zone/<zone>, the integration folder
 <root>/jj-integration, a G8 docs stamp's folder <root>/stamps/<name> while it is cut, the zone folders
@@ -315,9 +270,6 @@ from codeteam_test_moves import test_moves
 from codeteam_owe_test_moves import owe_test_moves
 from codeteam_batch_name import BATCH as _BATCH, batch_name as _batch_name
 from codeteam_refusal_cause import refusal_cause as _refusal_cause
-from codeteam_partner_delta import partner_delta
-from codeteam_jj_at_commit import jj_at_commit
-from codeteam_jj_at_parents import jj_at_parents
 from lane_branch_head import lane_branch_head
 from lane_cleanup_landing import lane_cleanup_landing
 from lane_entry_moved import lane_entry_moved

@@ -9,7 +9,7 @@ def main(argv):
     sp = ap.add_subparsers(dest="cmd", required=True)
     p = sp.add_parser("wo-cut"); p.add_argument("zone"); p.add_argument("wo")
     p.add_argument("--staff-as-orc", action="store_true")
-    p.add_argument("--paths", action="extend", nargs="+", help="[land] v55: the request folder's paths; for orc these plus root_files, the conftest.py files above them and the files their tests load (none: the whole tree), for any other zone these and the zone's owned test paths (none: the zone's own paths) plus its deps' paths, root_files, the conftest.py files above them and the repo-local files their tests load")
+    p.add_argument("--paths", action="extend", nargs="+", help="[land] v55: the request folder's paths; for orc these plus root_files and the conftest.py files above them (none: the whole tree), for any other zone these and the zone's owned test paths (none: the zone's own paths) plus its deps' paths, root_files and the conftest.py files above them")
     p = sp.add_parser("wo-pull"); p.add_argument("wo")
     p.add_argument("--landing", action="store_true", help="merge the landing branch instead of integration")
     p = sp.add_parser("land"); p.add_argument("wo"); p.add_argument("--with", dest="with_", action="extend", nargs="+")
@@ -42,6 +42,8 @@ def main(argv):
     p.add_argument("--json", action="store_true")
     p = sp.add_parser("findings-count"); p.add_argument("--zone"); p.add_argument("--until")
     p.add_argument("--json", action="store_true")
+    p = sp.add_parser("backfill-wos"); p.add_argument("--since", required=True)
+    p.add_argument("--dry-run", action="store_true")
     p = sp.add_parser("tool-check"); p.add_argument("paths", nargs="*")
     p.add_argument("--wo", help="the work order or change the findings are recorded under")
     p = sp.add_parser("g7-check"); p.add_argument("folders", nargs="+", metavar="ZONE=FOLDER")
@@ -63,7 +65,6 @@ def main(argv):
     p = sp.add_parser("folder-widen"); p.add_argument("wo")
     p.add_argument("--tree", required=True, help="the work order's request folder (its record's tree), not a path to add")
     p.add_argument("--check", action="store_true", help="list the paths the folder lacks; no write to it or its record; exit 1 if any")
-    sp.add_parser("jj-config")
     sp.add_parser(DRAIN_CHECK).add_argument("--json", action="store_true")
     p = sp.add_parser("set"); p.add_argument("name")
     p.add_argument("members", nargs="*", metavar="ZONE:WO", help="the set's members, in the order they land")
@@ -76,9 +77,6 @@ def main(argv):
                    help="names the first squash (default: squash zone/<zone>); on a rework, replaces the squash's "
                         "description (omitted: kept)")
     p = sp.add_parser("squash-withdraw"); p.add_argument("zone"); p.add_argument("--reason", required=True)
-    p = sp.add_parser("fold"); p.add_argument("zone")
-    p.add_argument("--wo", default=None, help="fold the request's own commits in its folder instead of the zone's")
-    p = sp.add_parser("absorb"); p.add_argument("wo")
     p = sp.add_parser("show"); p.add_argument("change"); p.add_argument("--since-approval", action="store_true")
     p = sp.add_parser("fix-folder"); p.add_argument("change")
     p = sp.add_parser("approve"); p.add_argument("change"); p.add_argument("commit", nargs="?")
@@ -96,7 +94,7 @@ def main(argv):
     p = sp.add_parser("land-verdict"); p.add_argument("change", nargs="?")
     p.add_argument("verdict", choices=("pass", "fail"))
     p.add_argument("--failure", action="append", help="fail: one failure, as <file:line what>, or a "
-                   "placeless text, which is filed to orc")
+                   "placeless text")
     sp.add_parser("g7-run")
     p = sp.add_parser("wo-hold"); p.add_argument("wo", nargs="?"); p.add_argument("--because")
     p.add_argument("--release", action="store_true")
@@ -132,13 +130,14 @@ def main(argv):
         {"wo-cut": cmd_wo_cut, "wo-pull": cmd_wo_pull, "land": cmd_land, "queue": cmd_queue,
          "queue-run": cmd_queue_run, "recheck-run": cmd_recheck_run, "land-one": cmd_land_one, "land-hold": cmd_land_hold, "land-next": cmd_land_next, "wo-tag": cmd_wo_tag, "feature-done": cmd_feature_done,
          "finding": cmd_finding, "findings": cmd_findings, "findings-count": cmd_findings_count,
+         "backfill-wos": cmd_backfill_wos,
          "tool-check": cmd_tool_check, "g7-check": cmd_g7_check,
          "finding-drop": cmd_finding_drop, "finding-rekind": rekind_finding, "reviewed": cmd_reviewed,
          "doc-fix": cmd_doc_fix,
          "first-time": cmd_first_time, "layers": cmd_layers,
          "land-cancel": cmd_land_cancel, "wo-retire": cmd_wo_retire, "wo-hold": cmd_wo_hold, "folder-remove": cmd_folder_remove,
-         "folder-widen": cmd_folder_widen, "jj-config": cmd_jj_config, DRAIN_CHECK: cmd_drain_check,
-         "set": cmd_set, "join": cmd_join, "zit": cmd_zit, "squash": cmd_squash, "squash-withdraw": cmd_squash_withdraw, "fold": cmd_fold, "absorb": cmd_absorb, "show": cmd_show, "approve": cmd_approve,
+         "folder-widen": cmd_folder_widen, DRAIN_CHECK: cmd_drain_check,
+         "set": cmd_set, "join": cmd_join, "zit": cmd_zit, "squash": cmd_squash, "squash-withdraw": cmd_squash_withdraw, "show": cmd_show, "approve": cmd_approve,
          "fix-folder": cmd_fix_folder,
          "send-back": cmd_send_back,
          "sent-back-drop": cmd_sent_back_drop,

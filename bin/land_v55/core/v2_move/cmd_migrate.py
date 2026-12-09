@@ -77,7 +77,7 @@ def cmd_migrate(team, a):
             known = failing                          # Bob's named exception: adopted red, never marked green
         base_ref = team.m.get("base", "main")
         # The check, the move and its record share one lock so no tool move lands between them and the queue's guard
-        # never sees integration moved unrecorded; the swap below refuses a move by anything that ignores the lock (jj).
+        # never sees integration moved unrecorded; the swap below refuses a move by anything that ignores the lock.
         with Lock(team):
             old = out(team.repo, "rev-parse", f"refs/heads/{team.integration}")
             behind = list(dict.fromkeys(out(team.repo, "rev-list", "--no-merges", f"{ex_tip}..{old}").split() +

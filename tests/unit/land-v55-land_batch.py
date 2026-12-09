@@ -68,58 +68,5 @@ def test_conflict_lets_the_rest_go_on(setup):
     assert cl.refuse_conflicted_landing.call_args.kwargs["go_on"] is True
 
 
-@pytest.mark.parametrize("outcome,changes,expected_calls,expected_members", [
-    ("skipped", ["A", "B", "C"], ["A", "B", "C", "A"], [("A", "P1R")]),
-    ("conflicted", ["A", "B", "C"], ["A", "B", "C", "A"], [("A", "P1R")]),
-    ("skipped", ["B", "F", "C", "E", "D"], ["B", "F", "C", "D"], [("D", "P3")]),
-], ids=["skipped-after-non-set", "conflicted-after-non-set", "skipped-no-non-set"])
-def test_ccwuji_set_back_out_and_reland(setup, monkeypatch, capsys, outcome, changes, expected_calls, expected_members):
-    team, saves = setup
-    team.dir.mkdir()
-    (team.dir / cl.LANDING_FILE).touch()
-    team.notify = Mock()
-    zones = {"A": "app", "B": "lib", "C": "bad", "D": "locked", "E": "extra", "F": "other"}
-    monkeypatch.setattr(cl.codeteam_jj, "history", Mock(return_value="ccwuji"))
-    monkeypatch.setattr(cl, "zone_set", lambda team, zone: {"name": "S"} if zone in {"lib", "bad", "extra", "other"} else None)
-    monkeypatch.setattr(cl, "recorded_positions", Mock(return_value={"refs/heads/main": "BASE", "refs/heads/integration": "BASE"}))
-    attempts = []
-
-    def land(team, change, change_id, zone, cfg):
-        attempts.append(change)
-        if change == "C":
-            if outcome == "skipped":
-                raise SystemExit(3)
-            return Path("/integration"), "CC", SimpleNamespace(landed=False, resolved=[], conflicts=["x.py"])
-        position = "P1R" if change == "A" and attempts.count("A") == 2 else {"A": "P1", "B": "P2", "F": "PF", "D": "P3"}[change]
-        return Path("/integration"), "C" + change, SimpleNamespace(landed=True, position=position, resolved=[])
-
-    def reset(team, folder, origin, cfg):
-        assert origin == "BASE", "ccwuji back-out only accepts the batch base"
-        return "BASE"
-
-    monkeypatch.setattr(cl, "land_under_zit_lock", Mock(side_effect=land))
-    monkeypatch.setattr(cl, "reset_onto", Mock(side_effect=reset))
-    conflicted = []
-    folder, rec = cl.land_batch(team, changes, Path("/cfg"), conflicted=conflicted, zones=zones)
-    assert folder == Path("/integration")
-    cl.reset_onto.assert_called_once_with(team, folder, "BASE", Path("/cfg"))
-    assert attempts == expected_calls
-    assert [(member["change_id"], member["position"]) for member in rec.get("batch", [rec])] == expected_members
-    assert rec["base"] == "BASE"
-    assert call(team, {"refs/heads/integration": "BASE"}, "land-change") in cl.record_positions.call_args_list
-    assert conflicted == (["C"] if outcome == "conflicted" else [])
-    if outcome == "conflicted":
-        team.notify.assert_called_once()
-        assert team.notify.call_args.args[:2] == ("Coord-lib", "REQUEST")
-        assert "B comes back with its set S" in team.notify.call_args.args[2]
-    else:
-        team.notify.assert_not_called()
-        output = capsys.readouterr().out
-        assert "skipped set S" in output
-        assert "B comes off with set S" in output
-        if "E" in changes:
-            assert "held E" in output
-
-
 if __name__ == "__main__":
     raise SystemExit(pytest.main([__file__, "-q"]))

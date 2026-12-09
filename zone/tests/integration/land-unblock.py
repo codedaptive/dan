@@ -121,22 +121,6 @@ def land(case: SimpleNamespace, *args: str, session: str = "orc") -> subprocess.
     return subprocess.CompletedProcess([LAND, str(case.manifest), *args], code, stdout.getvalue(), stderr.getvalue())
 
 
-def test_git_hook_allows_adopted_base_but_refuses_unrelated_base_and_integration():
-    with fixture() as case:
-        tip = git(case.repo, "rev-parse", "integration").stdout.strip()
-        moved = git(case.repo, "update-ref", "refs/heads/main", tip, check=False,
-                    env=dict(os.environ, CODETEAM_LAND_TOOL="1"))
-        assert moved.returncode == 0, moved.stderr
-        git(case.repo, "checkout", "-q", "--detach")
-        (case.repo / "A" / "x").write_text("9\n")
-        git(case.repo, "commit", "-qam", "not on landing")
-        other = git(case.repo, "rev-parse", "HEAD").stdout.strip()
-        refused = git(case.repo, "update-ref", "refs/heads/main", other, check=False)
-        assert refused.returncode != 0 and "only codeteam-land" in refused.stderr, refused.stderr
-        refused = git(case.repo, "update-ref", "refs/heads/integration", other, check=False)
-        assert refused.returncode != 0, refused.stderr
-
-
 def test_queue_storage_prunes_landed_entry_sets_unknown_aside_and_notifies():
     with fixture() as case:
         state = case.team_root / "land"

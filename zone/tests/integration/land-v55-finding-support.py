@@ -44,38 +44,6 @@ def team_factory(tmp_path, monkeypatch):
     return make_team
 
 
-@pytest.fixture
-def route_team(team_factory, tmp_path, monkeypatch):
-    cl, team = team_factory(True)
-    for key in list(os.environ):
-        if key.startswith(("GIT_", "JJ_", "CODETEAM_", "HERDR_")):
-            monkeypatch.delenv(key)
-    home = tmp_path / "home"
-    home.mkdir()
-    monkeypatch.setenv("HOME", str(home))
-    monkeypatch.setenv("XDG_CONFIG_HOME", str(home / "config"))
-    monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
-    monkeypatch.setenv("GIT_CONFIG_GLOBAL", str(home / "gitconfig"))
-    monkeypatch.setenv("CODETEAM_QUEUE_DIR", str(tmp_path / "queue"))
-    monkeypatch.setenv("CODETEAM_SESSION", "Nagatha")
-    for args in (("init", "-q", "-b", "main"), ("config", "user.name", "Fixture"),
-                 ("config", "user.email", "fixture@local"), ("config", "commit.gpgSign", "false")):
-        _git(team.repo, *args)
-    (team.repo / "app").mkdir()
-    (team.repo / "app" / "x.py").write_text("# base\n")
-    for args in (("add", "."), ("commit", "-qm", "seed"), ("branch", "integration"), ("branch", "landing")):
-        _git(team.repo, *args)
-    team.manifest.write_text(
-        f'repo = {json.dumps(str(team.repo))}\nworktree_root = {json.dumps(str(team.root))}\n'
-        '[land]\nv55 = true\nseed_index = false\nroot_files = []\nguard = "Kong"\n'
-        '[[lanes]]\nname = "app"\npath = "app"\nowns = ["app"]\n'
-    )
-    team = cl.Team(team.manifest)
-    team.notify = Mock()
-    _published(team)
-    return cl, team
-
-
 def _args(feature, severity=3, kind="spec", zone="app", where=None):
     return SimpleNamespace(feature=feature, wo=None, same_as=None, zone=zone,
                            where=where if where is not None else f"{zone}/x.py:1", severity=severity, kind=kind,

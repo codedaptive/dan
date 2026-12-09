@@ -124,46 +124,6 @@ def test_a4_open_work_order_reviews_only_commits_not_on_landing_and_backlog_per_
             assert row["from"] == base and row["to"] == old and row["state"] == "pending" and row["requested"]
 
 
-def test_hook_refuses_unmarked_and_out_of_rule_moves():
-    with fixture() as (team, base, untrailed):
-        git(team.repo, "branch", "landing", base)
-        git(team.repo, "branch", "-f", "integration", base)
-        tree = git(team.repo, "rev-parse", f"{base}^{{tree}}")
-        landed = git(team.repo, "commit-tree", tree, "-p", base, "-m", "landing\n\nLanded-By: codeteam land-one")
-        cl.cmd_install_hook(team, SimpleNamespace())
-
-        def move(branch, commit, marked=False):
-            env = {key: value for key, value in os.environ.items() if key != "CODETEAM_LAND_TOOL"}
-            if marked:
-                env["CODETEAM_LAND_TOOL"] = "1"
-            return subprocess.run(["git", "update-ref", f"refs/heads/{branch}", commit], cwd=team.repo,
-                                  capture_output=True, text=True, env=env)
-
-        result = move("landing", landed)
-        assert result.returncode != 0, "unmarked landing moved to an otherwise valid landing commit"
-        assert git(team.repo, "rev-parse", "landing") == base
-        # A valid trailer isolates the integration/base rules from the first-parent trailer rule.
-        result = move("main", landed, marked=True)
-        assert result.returncode != 0, "base moved to a commit not on landing"
-        result = move("landing", untrailed, marked=True)
-        assert result.returncode != 0, "landing accepted a first-parent commit without its trailer"
-        result = move("landing", landed, marked=True)
-        assert result.returncode == 0, result.stdout + result.stderr
-        result = move("integration", landed, marked=True)
-        assert result.returncode != 0, "integration copied landing instead of base"
-        result = move("main", landed)
-        assert result.returncode != 0, "unmarked base moved to a commit already on landing"
-        assert git(team.repo, "rev-parse", "main") == base
-        result = move("main", landed, marked=True)
-        assert result.returncode == 0, result.stdout + result.stderr
-        result = move("integration", landed)
-        assert result.returncode != 0, "unmarked integration moved to base's commit"
-        assert git(team.repo, "rev-parse", "integration") == base
-        result = move("integration", landed, marked=True)
-        assert result.returncode == 0, result.stdout + result.stderr
-        assert [git(team.repo, "rev-parse", branch) for branch in ("landing", "main", "integration")] == [landed, landed, landed]
-
-
 def test_finding_and_verdict_after_doc_fix_and_cancel(monkeypatch):
     with fixture() as (team, base, old):
         git(team.repo, "branch", "landing", base)

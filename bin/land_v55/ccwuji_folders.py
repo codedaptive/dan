@@ -10,7 +10,7 @@ def ccwuji_folders(team: Team, cfg: Path) -> None:
     ensure_zone_folder (ccwuji folder zone, root_links, prepare, seed) and a removed integration folder as a git
     worktree on the integration branch. Request folders are not in the set: the drain (§11 step 2) leaves none open
     before the move. A folder with no `.jj` (a ccwuji folder, or none) is left alone, and a zone never cut is made on
-    first use, as before.
+    first use.
 
     Every folder is checked for an unsaved edit (`jj diff -r @` lists a path) before any is removed, so a JjError
     naming the folder stops the setup with nothing removed. The checks and removals hold the folder lock

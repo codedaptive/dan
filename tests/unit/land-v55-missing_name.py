@@ -1,5 +1,6 @@
 """Names carried by missing-item compile and import errors."""
 import importlib
+import sys
 
 import pytest
 
@@ -29,3 +30,7 @@ cl = importlib.import_module("land-v55-setup").load_entry("cl_missing_name")
         "test-failure"])
 def test_missing_name(failure, expected):
     assert cl.missing_name(failure) == expected
+
+
+if __name__ == "__main__":
+    sys.exit(pytest.main([__file__, "-q"]))

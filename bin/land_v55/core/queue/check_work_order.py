@@ -5,10 +5,12 @@ def check_work_order(team: Team, rec: dict, partners=()) -> list[str]:
     exceptions hold here too (R-3): the zone's reference docs, and a lock file anywhere unless the manifest's
     orchestrator_owns names it, so a work order can commit the lock its build regenerates (D431; Orc-Moot #4568, D540).
     A generated file outside the zone lands with the change that edits its input, unless the manifest's
-    orchestrator_owns names it (SPEC v5.5 §18; g1_outside_walls). partners are the other set members' records: a
-    commit on a partner's own first-parent chain and not on rec's is the partner's, walled in the partner's check;
-    every other commit, a fast-forward onto a partner's tip included, is rec's, and so is a hand-made edit in a merge
-    commit itself (work_order_files, own_commits)."""
+    orchestrator_owns names it, and a ccjin receipt (or the tests list it names) under validation/jin/ lands when
+    ccjin accepts it for a declared check, or when the request removes a receipt while the tree holds an accepted one
+    for that check (SPEC v5.5 §18; g1_outside_walls). partners are the other set members' records: a commit on a
+    partner's own first-parent chain and not on rec's is the partner's, walled in the partner's check; every other
+    commit, a fast-forward onto a partner's tip included, is rec's, and so is a hand-made edit in a merge commit itself
+    (work_order_files, own_commits)."""
     if out(rec["tree"], "status", "--porcelain", "--untracked-files=no"):
         die(f"{rec['wo']}: the tree has uncommitted changes; commit them first")
     files = work_order_files(team, rec, partners)
