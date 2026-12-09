@@ -1,33 +1,20 @@
-"""The v5.5 session PATH and launch script for a manifest written to disk and read back through the shared history
-reader."""
+"""The v5.5 session PATH and launch script for a manifest written to disk."""
 
 import pytest
 
 
-ON = {"land": {"v55": True}}
+ON = {"land": {"v55": True, "history": "ccwuji"}}
 
 
-@pytest.mark.parametrize(
-    "manifest,expected",
-    [
-        ({"land": {"v55": True, "history": "ccwuji"}}, ["bin"]),
-        ({"land": {"v55": True}}, ["bin"]),
-    ],
-    ids=["ccwuji", "absent"],
-)
-def test_session_path_head_v55_on(runtime_codeteam, team, set_manifest, manifest, expected):
-    set_manifest(team, manifest)
-    assert runtime_codeteam.session_path_head(team) == [f"{runtime_codeteam.TOOL_DIR}/{part}" for part in expected]
+def test_session_path_head_v55_on(runtime_codeteam, team, set_manifest):
+    set_manifest(team, ON)
+    assert runtime_codeteam.session_path_head(team) == [f"{runtime_codeteam.TOOL_DIR}/bin"]
 
 
 @pytest.mark.parametrize(
     "manifest,with_jj_config",
-    [
-        (ON, False),
-        (ON, True),
-        ({"land": {"v55": True, "history": "ccwuji"}}, True),
-    ],
-    ids=["absent", "absent-jj-config", "ccwuji-jj-config"],
+    [(ON, False), (ON, True)],
+    ids=["ccwuji", "ccwuji-jj-config"],
 )
 def test_launch_v55(runtime_codeteam, team, calls, set_manifest, launch, manifest, with_jj_config):
     set_manifest(team, manifest)

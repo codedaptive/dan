@@ -1,8 +1,9 @@
 #!/opt/homebrew/bin/python3
 """codeteam-check-manifests [DIR]: every teams/*.toml of this checkout loads.
 
-Each manifest is read the four ways the tools read it: as TOML, for its `[land] history` (by shared's reader,
-share/codeteam_jj_history.py, which refuses a value it does not know), by codeteam's Team (bin/codeteam: modes, tiers,
+Each manifest is read the four ways the tools read it: as TOML, for its `[land] history` (by codeteam's
+history_problem, through shared's reader share/codeteam_jj_history.py; a value either does not know, and jj, is
+refused), by codeteam's Team (bin/codeteam: modes, tiers,
 assistants, lanes) and by codeteam-land's Team. Nothing is created or changed. Exit 1 naming each manifest that does not load, so
 it cannot land (2026-11-09: a Nagatha entry with a tier a lab team cannot have landed, aimodel's and
 bench's manifests stopped loading, and aimodel's loop stayed down)."""

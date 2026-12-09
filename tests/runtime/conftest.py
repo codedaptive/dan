@@ -285,6 +285,26 @@ def generated_write_folder(tmp_path):
 
 
 @pytest.fixture
+def shared_history(request, monkeypatch):
+    class JjError(Exception):
+        pass
+
+    def read_history(environ):
+        with Path(environ["CODETEAM_MANIFEST"]).open("rb") as manifest:
+            land = tomllib.load(manifest).get("land", {})
+        if not isinstance(land, dict):
+            raise JjError("fake invalid land table")
+        value = land.get("history", "jj" if request.param == "old" else "ccwuji")
+        if value not in (("jj", "ccwuji") if request.param == "old" else ("ccwuji",)):
+            raise JjError(f"fake invalid history: {value}")
+        return value
+
+    fake = SimpleNamespace(JjError=JjError, codeteam_jj_history=read_history)
+    monkeypatch.setitem(sys.modules, "codeteam_jj", fake)
+    return fake
+
+
+@pytest.fixture
 def plan_check_sandbox(tmp_path):
     """An empty `tree` folder with an environment cut off from the caller's: CODETEAM_, HERDR_ and GIT_ variables
     dropped, a tmp HOME, its own git identity, and no system or global git config. `run(*args)` runs a

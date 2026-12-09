@@ -1,7 +1,8 @@
 import pytest
 
 
-ON = {"land": {"v55": True}}
+ON = {"land": {"v55": True, "history": "ccwuji"}}
+LANDING_V55 = {"land": {"enabled": True, "v55": True, "history": "ccwuji"}}
 OFF = [{}, {"land": {"v55": False}}, {"land": {"v55": "true"}}, {"land": {"v55": 1}}]
 OFF_IDS = ["absent", "false", "string", "integer"]
 
@@ -54,9 +55,9 @@ def test_launch_always_includes_homebrew_path(runtime_codeteam, team, calls, set
 
 @pytest.mark.parametrize(
     "manifest,expected",
-    [({"land": {"enabled": True, "v55": True}}, "perkins-v55.md"),
+    [(LANDING_V55, "perkins-v55.md"),
      ({"land": {"enabled": True, "v55": False}}, "perkins-land.md"),
-     ({}, None), ({"land": {"v55": True}}, None)],
+     ({}, None), (ON, None)],
     ids=["landing-v55", "landing-off", "no-land", "v55-without-enabled"],
 )
 def test_land_template_selects_by_manifest(runtime_codeteam, team, tmp_path, manifest, expected):
@@ -67,13 +68,13 @@ def test_land_template_selects_by_manifest(runtime_codeteam, team, tmp_path, man
 
 
 def test_land_template_v55_falls_back_to_land(runtime_codeteam, team, tmp_path):
-    team.m = {"land": {"enabled": True, "v55": True}}
+    team.m = LANDING_V55
     (tmp_path / "perkins-land.md").write_text("land")
     assert runtime_codeteam.land_template(team, tmp_path, "perkins") == tmp_path / "perkins-land.md"
 
 
 def test_land_template_missing_files_returns_none(runtime_codeteam, team, tmp_path):
-    team.m = {"land": {"enabled": True, "v55": True}}
+    team.m = LANDING_V55
     assert runtime_codeteam.land_template(team, tmp_path, "perkins") is None
 
 
@@ -112,9 +113,9 @@ def role_team(runtime_codeteam, team, monkeypatch):
 @pytest.mark.parametrize(
     "manifest,role,expected",
     [
-        ({"land": {"enabled": True, "v55": True}}, "cli", "# codeteam lane: cli (branch flow v5.5)"),
-        ({"land": {"enabled": True, "v55": True}}, "Kong", "# codeteam assistant: Kong (approval, branch flow v5.5)"),
-        ({"land": {"enabled": True, "v55": True}}, "Nagatha", "# codeteam assistant: Nagatha (builder, branch flow v5.5)"),
+        (LANDING_V55, "cli", "# codeteam lane: cli (branch flow v5.5)"),
+        (LANDING_V55, "Kong", "# codeteam assistant: Kong (approval, branch flow v5.5)"),
+        (LANDING_V55, "Nagatha", "# codeteam assistant: Nagatha (builder, branch flow v5.5)"),
         ({"land": {"enabled": True}}, "cli", None),
         ({"land": {"enabled": True}}, "Kong", "# codeteam assistant: Kong (review, branch flow v5)"),
         ({"land": {"enabled": True}}, "Nagatha", "# codeteam assistant: Nagatha (builder, branch flow v5)"),
