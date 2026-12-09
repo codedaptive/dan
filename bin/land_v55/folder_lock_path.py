@@ -5,11 +5,11 @@ host: object  # bin/codeteam-land's namespace, set by land_v55.bind before this 
 
 def folder_lock_path(team: Team) -> Path:
     """The library's folder lock, in the repository's .git; when the repository is itself a worktree (its .git is a
-    file), in the common git folder git names for it, or in .git's place when git names none."""
+    file), in the common git folder git names for it; when git names none, at <repo>/.git/<lock> as for a
+    repository, which fails there since .git is a file."""
     state = team.repo / host.codeteam_jj.STATE_FOLDER["ccwuji"]
     if state.is_file():
-        # A worktree's .git is a file, so a lock beside it fails (creator hotfix 2026-12-08, moot #54859:
-        # NotADirectoryError on <checkout>/.git/codeteam-folder-add.lock).
+        # A worktree's .git is a file, so a lock under it fails with NotADirectoryError.
         common = host.git(team.repo, "rev-parse", "--path-format=absolute", "--git-common-dir",
                           check=False).stdout.strip()
         if common:

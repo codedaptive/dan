@@ -28,7 +28,7 @@ def cmd_land_verdict(team, a):
     raised once, naming every member; fail is fail_batch (with no member failing the base run decides,
     off_path_failure, and with one failing the rest wait for a full G7), pass is publish_batch; a pass first reads
     the review again (unapproved_members): a single landing sent back, withdrawn or reworked after it landed is
-    refused with base unmoved, and a batch member so found leaves with its set partners while the rest land again
+    refused with base unmoved, and a batch member so found leaves while the rest land again
     and wait for a full G7 (reland_rest).
     The verdict holds the landing lock; a publish's zone moves run after it is released, before the command returns
     (moves_after_lock). The first move failure is raised after the rest ran: exit 1 for a library, value or OS error
