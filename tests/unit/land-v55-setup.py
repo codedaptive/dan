@@ -76,7 +76,7 @@ def tm_folders(cl):
     @pytest.fixture
     def folders(tmp_path, monkeypatch):
         repo = tmp_path / "repo"
-        (repo / ".jj").mkdir(parents=True)
+        (repo / ".git").mkdir(parents=True)
         record = tmp_path / "record.json"
         record.touch()
         team = SimpleNamespace(repo=repo, root=tmp_path, dir=tmp_path / "land", m={"base": "main"},

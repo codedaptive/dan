@@ -4,7 +4,7 @@ def docs_pass(team, row, rec):
     """After one landing (Bob, 2026-11-09: the changing lines leave the documents). Nothing is written to the repo here:
     the level each governed document needs is recorded in land/docs-pending.jsonl, and promotion (v5.4) stamps versions
     and dates and writes the changelog entries once (stamp_docs; v5.5 stamps from the published rows, in the landing
-    under "ccwuji" (stamp_in_landing) or at G8 (stamp_after_publish)). The level is the one the work order states
+    (stamp_in_landing)). The level is the one the work order states
     (stated_levels); a document whose version the work order set by hand is left to it; otherwise the tool judges (judged_docs): MAJOR for removed or changed public
     declarations and MINOR for added ones on the zone's SPEC and INTERFACE, PATCH for a governed document that changed.
     A zone's SPEC and INTERFACE move together. Also here: dependency changes are recorded for dependent zones

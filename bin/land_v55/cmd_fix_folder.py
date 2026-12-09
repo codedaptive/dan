@@ -13,9 +13,8 @@ def cmd_fix_folder(team, a):
     failure after it (a failed sparse set, or the read of the folder's commit) leaves the folder and its workspace;
     and fix_folder can leave a parent folder this made empty. When a.change is neither a
     prefix of the change nor of its current commit, a line says the folder is on the current commit, which Kong
-    reviews again before approving. The removal printed is `jj workspace remove <name>`; under history ccwuji it is a
-    `ccwuji save` in the folder, then `ccwuji folder remove <folder> --actor codeteam-land`, as ccwuji removes no
-    unsaved folder."""
+    reviews again before approving. The removal printed is a `ccwuji save` in the folder, then `ccwuji folder remove
+    <folder> --actor codeteam-land`, as ccwuji removes no unsaved folder."""
     host.require_v55("fix-folder", team)
     cfg = host.jj_config(team)
     what = f"fix-folder {a.change}"
@@ -34,10 +33,6 @@ def cmd_fix_folder(team, a):
     if not change.startswith(a.change) and not commit.startswith(a.change):
         print(f"{a.change} is not the change's current commit; the folder is on {commit}: review it again before "
               "approving")
-    if host.codeteam_jj.history() == "ccwuji":
-        print("after the fold, save the folder, then remove it:")
-        print(f'cd {folder} && ccwuji save "<sentence>"')
-        print(f"ccwuji folder remove {folder} --actor {host.codeteam_jj.ACTOR}")
-        return
-    print("after the fold, remove the workspace:")
-    print(f"jj workspace remove {name}")
+    print("after the fold, save the folder, then remove it:")
+    print(f'cd {folder} && ccwuji save "<sentence>"')
+    print(f"ccwuji folder remove {folder} --actor {host.codeteam_jj.ACTOR}")

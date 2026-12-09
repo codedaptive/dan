@@ -85,6 +85,9 @@ def world(tmp_path, monkeypatch):
                            manifest=tmp_path / "team.toml", cfg={})
     jj = FakeJj()
     monkeypatch.setattr(cl.codeteam_jj, "subprocess", SimpleNamespace(run=jj.run, DEVNULL=subprocess.DEVNULL))
+    monkeypatch.setattr(cl, "git", lambda repo, *args, **kwargs: SimpleNamespace(
+        returncode=0, stderr="", stdout=jj.resolve(args[1].removeprefix("refs/heads/")) + "\n"
+        if args[0] == "rev-parse" else ""))
     monkeypatch.setattr(cl, "Lock", lambda team: contextlib.nullcontext())
     monkeypatch.setattr(cl, "jj_config", lambda team: cfg)
     monkeypatch.setattr(cl, "integration_folder", lambda team, cfg: folder)
@@ -97,8 +100,7 @@ def world(tmp_path, monkeypatch):
     monkeypatch.setattr(cl, "move_zones_onto", Mock())
     monkeypatch.setattr(cl, "move_live_checkout", Mock())
     monkeypatch.setattr(cl.codeteam_jj, "zit_lock", lambda *args, **kwargs: contextlib.nullcontext())
-    # The fake's word IDs are no real commit IDs, which current_commit refuses: each commit is its change's current one.
-    monkeypatch.setattr(cl.codeteam_jj, "current_commit", lambda tree, commit, **kwargs: ("change", commit))
+    monkeypatch.setattr(cl, "add_evidence", Mock())
     (land / cl.POSITIONS_FILE).write_text(json.dumps({"refs": {"refs/heads/main": "E", "refs/heads/integration": "M1"}}))
     (land / cl.LANDING_FILE).write_text(json.dumps({"change_id": "fullchange", "commit": "S", "zone": "app",
                                                    "position": "M1", "base": "E", "changed": []}))
@@ -158,6 +160,8 @@ def test_second_verdict_publishes_forward_from_moved_origin(world):
 
 def test_failed_verdict_resets_to_landing_base(world, monkeypatch):
     monkeypatch.setattr(cl, "squash_hunks", Mock(return_value={"a.py": [(1, 1)]}), raising=False)
+    landing = world.team.dir / cl.LANDING_FILE
+    landing.write_text(json.dumps({**json.loads(landing.read_text()), "g7_failures": ["a.py:1 bad"]}))
     assert verdict(world, "fail") == 0
     assert world.jj.bookmarks["integration"] == "E"
     assert not (world.team.dir / cl.LANDING_FILE).exists()

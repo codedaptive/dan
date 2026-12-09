@@ -39,7 +39,7 @@ def publish_landing(team: Team, change: str, rec: dict, folder: Path, cfg: Path,
     that reach names for the changed list from the record's base, other than the publishing one, gets a NOTE at its
     coordinator (a failed reach is one stderr line), and the reviewers after publish are asked to read it (ask_review,
     which never raises); then the zones move, naming rec's zone as the published one (move_published_zones: the publish
-    stands when they fail: exit 1 for a jj, value or OS error, else the error is raised; no zone folder is cleaned,
+    stands when they fail: exit 1 for a JjError, value or OS error, else the error is raised; no zone folder is cleaned,
     SPEC-build-output-clean §2). Under moves_after_lock (the team carries zone_moves_after_lock) the moves are queued
     there instead and run once the landing lock is released. `step`
     (land-change or land-verdict) names the move-failure message and is the `by` the reset records.
@@ -85,7 +85,7 @@ def publish_landing(team: Team, change: str, rec: dict, folder: Path, cfg: Path,
     if target != expected:
         host.move_live_checkout(team, expected, target)
     host.mark_approval_published(team, rec["zone"], rec["commit"])
-    row = host.published_row(rec, target, folder, cfg)
+    row = host.published_row(rec, target)
     with (team.dir / host.PUBLISHED_FILE).open("a") as log:
         log.write(host.json.dumps(row) + "\n")
     landing_set = host.zone_set(team, rec["zone"])
@@ -106,10 +106,6 @@ def publish_landing(team: Team, change: str, rec: dict, folder: Path, cfg: Path,
                         f"{rec['change_id']} from zone/{rec['zone']} is on {base} at {target}: it changes your code or "
                         f"code you call: {', '.join(rec['changed'])}")
     host.ask_review(team, rec, base, target)
-    try:
-        host.stamp_after_publish(team, rec, folder, cfg, target)
-    except (Exception, SystemExit) as e:
-        team.log({"time": host.now(), "change_id": rec["change_id"], "docs_stamp_error": f"{type(e).__name__}: {e}"})
     queued = getattr(team, "zone_moves_after_lock", None)
     if queued is None:
         host.move_published_zones(team, rec["zone"], change, step, cfg)

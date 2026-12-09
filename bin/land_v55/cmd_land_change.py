@@ -10,13 +10,11 @@ def cmd_land_change(team, a):
     nothing moves), 3 changed since its approval, 5 refused.
 
     A landing waits in LANDING_FILE for land-verdict (G7), with the integration test commands G7 runs printed and kept
-    in its record under "g7" (g7_commands). Under history "ccwuji" the docs stamp is first committed onto integration
-    (stamp_in_landing, §8 step 4). Then, on another history, the [land.docs] after step, when the team has one, is
-    run in the integration folder, its output left in that folder's working copy for G7 (rebuild_landed_docs), except a comment-only squash (comment_only_squash, §8 step 5; under history ccwuji
-    also only when the whole diff from its base to integration's tip is comment-only, and then the publish records
-    "comments-only"): its record says so and it is published at once without G7 (after that stamp), with land-verdict pass's exit codes: 3 the
-    publish refused (base moved, or a member sent back, withdrawn or reworked after it landed), 1 a publish failure (which leaves the record waiting for `land-verdict <change> pass`), or the zone moves after the
-    publish failed with a jj, value or OS error (the publish stands; they run after the landing lock is released,
+    in its record under "g7" (g7_commands). The docs stamp is first committed onto integration (stamp_in_landing, §8
+    step 4). A comment-only squash (comment_only_squash, §8 step 5) does not wait when the whole diff from its base to
+    integration's tip is comment-only too: its record says so, the publish records "comments-only", and it is
+    published at once without G7 (after that stamp), with land-verdict pass's exit codes: 3 the publish refused (base moved, or a member sent back, withdrawn or reworked after it landed), 1 a publish failure (which leaves the record waiting for `land-verdict <change> pass`), or the zone moves after the
+    publish failed with a library, value or OS error (the publish stands; they run after the landing lock is released,
     moves_after_lock; any other move error is raised as itself)
     (wait_for_verdict does this last step).
 
@@ -42,7 +40,7 @@ def cmd_land_change(team, a):
     what = "land-change" if a.change is None else f"land-change {a.change}"
     with host.moves_after_lock(team), host.Lock(team):
         cfg = host.jj_config(team)
-        # S-1 before any jj call: a ref moved by anything else stops every landing.
+        # S-1 before any library call: a ref moved by anything else stops every landing.
         if host.positions_hold(team):
             host.die(f"{what}: the v55 guard holds landings: integration or base is off its recorded position")
         waiting = team.dir / host.LANDING_FILE

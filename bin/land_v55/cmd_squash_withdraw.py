@@ -7,7 +7,7 @@ def cmd_squash_withdraw(team, a):
     """Take the zone's squash out of review (jj_withdraw), retiring its change ID while its work stays on the zone,
     keeping the squash's last commit as refs/archive/squash/<change ID>, recording the withdrawal with its reason,
     closing its review and carrying its fixes entry to the zone's next squash; tells Kong, and Nagatha when it was
-    approved. Exit 0 done, 1 a jj or library refusal (a divergent squash among them), the squash's commit could not
+    approved. Exit 0 done, 1 a library refusal, the squash's commit could not
     be kept, or git could not tell whether that commit is on base (then nothing is withdrawn), or a step failed after
     the change ID was retired or while it could not be read whether it was (then the withdrawal stays recorded), 2 a
     blank --reason or the zone's work conflicted, 3 the zone's ZIT lock held or folders open on its work (join them
@@ -38,7 +38,7 @@ def _withdraw_under_zit_lock(team, a, folder, origin, cfg):
     §7 step 6).
     jj_withdraw hands its keep the squash's commit before any write. keep, in one hold of the approvals lock, refuses
     (exit 5) a commit already on base (commit_on_base) or records the withdrawal, then releases the lock and archives
-    the commit. No jj call runs under that lock, and G8 holds it from its second read until base has moved, so a
+    the commit. No library call runs under that lock, and G8 holds it from its second read until base has moved, so a
     withdraw recorded before that read takes the member out of its batch and one after it finds the squash on base.
     When anything escapes jj_withdraw once the record is saved, _settle_failed_withdraw reads the squash out again
     (outside the approvals lock): still out, the record is removed under the approvals lock and the failure stands;
@@ -77,9 +77,9 @@ def _withdraw_under_zit_lock(team, a, folder, origin, cfg):
                 host.save_withdrawal(team, {"change_id": change_id, "commit_id": commit, "zone": a.zone,
                                             "reason": a.reason, "time": host.now(), "ref": ref, "approved": approved})
                 saved = commit
-            # Not a ref jj imports, so the archived commit (the squash's pre-withdraw commit, which jj hides once its
-            # change ID is retired) stays reachable and jj util gc keeps it. Written before any jj write: a failure
-            # here finds the squash still out, so the record is removed and its review stands for a rerun.
+            # The ref keeps the archived commit (the squash's pre-withdraw commit) reachable once its change ID is
+            # retired. Written before any library write: a failure here finds the squash still out, so the record is
+            # removed and its review stands for a rerun.
             r = host.git(team.repo, "update-ref", ref, commit, check=False)
             if r.returncode != 0:
                 host.die(f"squash-withdraw {a.zone}: could not keep {commit} as {ref}: {r.stderr.strip()}; nothing is "

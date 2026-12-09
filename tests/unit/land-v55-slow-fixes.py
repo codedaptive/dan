@@ -1,5 +1,5 @@
 """Slow follow-ups in squash fixes and their publish-time closure. A follow-up with no slow-tests file is
-zone/tests/integration/test_land_v55_slow_squash_fixes.py's, with real jj and git."""
+zone/tests/integration/test_land_v55_slow_squash_fixes.py's, with real git."""
 import contextlib
 import importlib
 import json
@@ -28,8 +28,8 @@ def unit(monkeypatch):
     jj = SimpleNamespace(
         zit_lock=Mock(return_value=contextlib.nullcontext()),
         squash_out=Mock(return_value=None), squash=Mock(return_value=made),
-        rework=Mock(return_value=made), _log=Mock(return_value=""), _FOLDER_NAMES=object(),
-        history=Mock(return_value="jj"), file_list=Mock(return_value=[]),
+        rework=Mock(return_value=made), _git=Mock(return_value=SimpleNamespace(stdout="")),
+        file_list=Mock(return_value=[]),
     )
 
     class Lock(contextlib.nullcontext):

@@ -11,11 +11,11 @@ def widen_request_folder(team: Team, rec: dict, cfg: Path) -> tuple[str, ...]:
     lock is still reported. When the target differs from the record's paths, the record takes it once the widen has
     returned (uncommitted reads rec["paths"]); a failed widen saves nothing."""
     target = host.request_folder_target(team, rec)
-    jj = host.codeteam_jj
-    before = set(jj.sparse_list(rec["tree"], config=cfg))
-    host.ccwuji_folder_retry(lambda: jj.widen_folder(rec["tree"], target, config=cfg),
+    lib = host.codeteam_jj
+    before = set(lib.sparse_list(rec["tree"], config=cfg))
+    host.ccwuji_folder_retry(lambda: lib.widen_folder(rec["tree"], target, config=cfg),
                              f"folder-widen {rec['wo']}" if "wo" in rec else f"folder-widen {rec['tree']}")
-    added = tuple(path for path in jj.sparse_list(rec["tree"], config=cfg) if path not in before)
+    added = tuple(path for path in lib.sparse_list(rec["tree"], config=cfg) if path not in before)
     if target != rec["paths"]:
         rec["paths"] = target
         team.save_wo(rec)

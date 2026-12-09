@@ -16,7 +16,7 @@ def setup(monkeypatch):
         position = "MOVED"
     team = SimpleNamespace(dir=Path("/team"), m={"base": "main"}, integration="integration", c=lambda key, default: default)
     rec = {"base": "BASE", "time": "TIME", "batch": [{"change_id": "A", "zone": "app", "position": "P1", "commit": "CA"}, {"change_id": "B", "zone": "lib", "position": "P2", "commit": "CB", "no_build": "comment-only"}]}
-    jj = SimpleNamespace(publish=Mock(return_value="TARGET"), PublishRefused=PublishRefused, history=Mock(return_value="jj"))
+    jj = SimpleNamespace(publish=Mock(return_value="TARGET"), PublishRefused=PublishRefused)
     monkeypatch.setattr(cl, "codeteam_jj", jj)
     monkeypatch.setattr(cl, "recorded_positions", Mock(return_value={"refs/heads/main": "BASE"}))
     monkeypatch.setattr(cl, "record_positions", Mock())
@@ -80,31 +80,30 @@ def test_member_exit_is_saved_until_remaining_members_publish(setup):
     assert [event for event in events if isinstance(event, str)] == ["A", "B"]
 
 
-@pytest.mark.parametrize("history,runs_ccjin,outcome,g7_passed,comments_only,name,no_build,no_new_failure", [
-    ("ccwuji", True, None, True, False, "ccjin-proven", False, False),
-    ("ccwuji", True, "refused", True, False, "ccjin-proven", False, False),
-    ("ccwuji", True, "busy", True, False, "ccjin-proven", False, False),
-    ("ccwuji", False, None, False, False, None, False, False),
-    ("jj", False, None, False, False, None, False, False),
-    ("ccwuji", True, None, False, False, None, False, False),
-    ("ccwuji", False, None, True, False, "g7-passed", False, False),
-    ("ccwuji", False, "refused", True, False, "g7-passed", False, False),
-    ("ccwuji", False, "busy", True, False, "g7-passed", False, False),
-    ("ccwuji", False, None, False, True, "comments-only", False, False),
-    ("ccwuji", True, None, False, True, "comments-only", False, False),
-    ("ccwuji", False, "refused", False, True, "comments-only", False, False),
-    ("ccwuji", True, "refused", False, True, "comments-only", False, False),
-    ("ccwuji", True, None, True, False, "comments-only", True, False),
-    ("ccwuji", False, None, True, False, "comments-only", True, False),
-    ("ccwuji", True, None, False, False, "g7-no-new-failure", False, True),
-    ("ccwuji", False, "refused", True, False, "g7-no-new-failure", False, True),
-    ("ccwuji", True, None, False, True, "comments-only", False, True),
-    ("ccwuji", False, None, False, False, "comments-only", True, True),
-], ids=["ccwuji", "ccwuji-refused", "ccwuji-busy", "ccwuji-no-ccjin", "jj", "ccwuji-no-g7-pass",
+@pytest.mark.parametrize("runs_ccjin,outcome,g7_passed,comments_only,name,no_build,no_new_failure", [
+    (True, None, True, False, "ccjin-proven", False, False),
+    (True, "refused", True, False, "ccjin-proven", False, False),
+    (True, "busy", True, False, "ccjin-proven", False, False),
+    (False, None, False, False, None, False, False),
+    (True, None, False, False, None, False, False),
+    (False, None, True, False, "g7-passed", False, False),
+    (False, "refused", True, False, "g7-passed", False, False),
+    (False, "busy", True, False, "g7-passed", False, False),
+    (False, None, False, True, "comments-only", False, False),
+    (True, None, False, True, "comments-only", False, False),
+    (False, "refused", False, True, "comments-only", False, False),
+    (True, "refused", False, True, "comments-only", False, False),
+    (True, None, True, False, "comments-only", True, False),
+    (False, None, True, False, "comments-only", True, False),
+    (True, None, False, False, "g7-no-new-failure", False, True),
+    (False, "refused", True, False, "g7-no-new-failure", False, True),
+    (True, None, False, True, "comments-only", False, True),
+    (False, None, False, False, "comments-only", True, True),
+], ids=["ccwuji", "ccwuji-refused", "ccwuji-busy", "ccwuji-no-ccjin", "ccwuji-no-g7-pass",
         "g7-passed", "g7-passed-refused", "g7-passed-busy", "comments-no-ccjin", "comments-ccjin",
         "comments-no-ccjin-refused", "comments-ccjin-refused", "retried-comments-ccjin", "retried-comments-no-ccjin",
         "no-new-failure", "no-new-failure-over-g7-passed-refused", "no-new-failure-comments", "no-new-failure-no-build"])
-def test_publish_batch_evidence(setup, monkeypatch, history, runs_ccjin, outcome, g7_passed, comments_only, name, no_build,
+def test_publish_batch_evidence(setup, monkeypatch, runs_ccjin, outcome, g7_passed, comments_only, name, no_build,
                                 no_new_failure):
     team, rec, jj, _ = setup
     team.repo = Path("/repo")
@@ -118,7 +117,6 @@ def test_publish_batch_evidence(setup, monkeypatch, history, runs_ccjin, outcome
         events.evidence.side_effect = error
     monkeypatch.setattr(jj, "JjError", error_type, raising=False)
     monkeypatch.setattr(cl, "runs_ccjin", Mock(return_value=runs_ccjin))
-    monkeypatch.setattr(jj, "history", Mock(return_value=history), raising=False)
     monkeypatch.setattr(jj, "codeteam_ccwuji", events.evidence, raising=False)
     monkeypatch.setattr(jj, "publish", events.publish)
     monkeypatch.setattr(cl, "out", Mock(return_value="RECEIPTS-TIP"))
@@ -146,7 +144,7 @@ def test_publish_batch_evidence(setup, monkeypatch, history, runs_ccjin, outcome
     expected = []
     if name:
         expected.append(call.evidence(["evidence", "add", name, "RECEIPTS-TIP"], team.repo, config=cfg))
-    elif history == "ccwuji":
+    else:
         assert call(team.repo, "rev-parse", "refs/heads/integration") not in cl.out.call_args_list
     if outcome:
         events.publish.assert_not_called()
@@ -158,11 +156,9 @@ def test_publish_batch_evidence(setup, monkeypatch, history, runs_ccjin, outcome
 
 
 
-@pytest.mark.parametrize("history", ["jj", "ccwuji"])
-def test_member_sent_back_after_landing_leaves_and_rest_lands_again(setup, monkeypatch, capsys, history):
+def test_member_sent_back_after_landing_leaves_and_rest_lands_again(setup, monkeypatch, capsys):
     team, rec, jj, events = setup
     team.notify = Mock()
-    jj.history.return_value = history
     single = {"change_id": "B", "zone": "lib", "base": "BASE"}
     monkeypatch.setattr(cl, "integration_proven", Mock())
     monkeypatch.setattr(cl, "record_publish_evidence", Mock())
@@ -176,13 +172,9 @@ def test_member_sent_back_after_landing_leaves_and_rest_lands_again(setup, monke
     assert "not published A: integration back on BASE; back to zone/app" in capsys.readouterr().out
     cl.land_batch.assert_called_once_with(team, ["B"], Path("/cfg"), zones={"B": "lib"})
     jj.publish.assert_not_called()
-    if history == "ccwuji":
-        # A second G7 on the new tip (SPEC v5.5 §8 step 4, §11): the rest waits for it under the caller's step.
-        cl.wait_for_verdict.assert_called_once_with(team, "B", single, Path("/integration"), Path("/cfg"), "land-change")
-        cl.publish_landing.assert_not_called()
-    else:
-        cl.publish_landing.assert_called_once_with(team, "B", single, Path("/integration"), Path("/cfg"))
-        cl.wait_for_verdict.assert_not_called()
+    # A second G7 on the new tip (SPEC v5.5 §8 step 4, §11): the rest waits for it under the caller's step.
+    cl.wait_for_verdict.assert_called_once_with(team, "B", single, Path("/integration"), Path("/cfg"), "land-change")
+    cl.publish_landing.assert_not_called()
 
 if __name__ == "__main__":
     raise SystemExit(pytest.main([__file__, "-q"]))

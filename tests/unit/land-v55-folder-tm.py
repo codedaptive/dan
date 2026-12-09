@@ -24,8 +24,9 @@ def test_zone_folder_exclusion(folders, tmp_path, monkeypatch, exists):
 
 
 def test_zone_exclusion_runs_after_lock_release(folders):
+
     def check_lock(paths):
-        with open(folders.team.repo / ".jj" / cl.codeteam_jj.LOCK_NAME, "a") as lock:
+        with open(folders.team.repo / ".git" / cl.codeteam_jj.LOCK_NAME, "a") as lock:
             fcntl.flock(lock.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
             fcntl.flock(lock.fileno(), fcntl.LOCK_UN)
 

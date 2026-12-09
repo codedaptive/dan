@@ -116,8 +116,8 @@ def _recommit(team: Team, rec: dict, landed: dict, folder: Path, cfg: Path) -> N
         paths = host.out(team.repo, "diff", "--name-only", f"{commit}^", commit, "--", "validation/jin/").splitlines()
         shown = {path: host.subprocess.run(["git", "show", f"{commit}:{path}"], cwd=team.repo, capture_output=True)
                  for path in paths}
-        new = host.commit_receipts(folder, team.integration, "G7",
-                                   {path: s.stdout if s.returncode == 0 else None for path, s in shown.items()}, cfg)
+        new = host.commit_receipts(folder, "G7", {path: s.stdout if s.returncode == 0 else None
+                                                  for path, s in shown.items()}, cfg)
         if new:
             host.record_positions(team, {f"refs/heads/{team.integration}": new}, "receipts: G7")
             landed["g7_receipts"] = {"commit": new, "held": receipts["held"]}

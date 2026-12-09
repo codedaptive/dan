@@ -79,7 +79,6 @@ def test_ccwuji_set_back_out_and_reland(setup, monkeypatch, capsys, outcome, cha
     (team.dir / cl.LANDING_FILE).touch()
     team.notify = Mock()
     zones = {"A": "app", "B": "lib", "C": "bad", "D": "locked", "E": "extra", "F": "other"}
-    monkeypatch.setattr(cl.codeteam_jj, "history", Mock(return_value="ccwuji"))
     monkeypatch.setattr(cl, "zone_set", lambda team, zone: {"name": "S"} if zone in {"lib", "bad", "extra", "other"} else None)
     monkeypatch.setattr(cl, "recorded_positions", Mock(return_value={"refs/heads/main": "BASE", "refs/heads/integration": "BASE"}))
     attempts = []

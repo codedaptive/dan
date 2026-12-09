@@ -1,6 +1,4 @@
 ORDER = (
-    "hook",
-    "hook_move_rule",
     "guarded_refs",
     "union_logs",
     "union_family",

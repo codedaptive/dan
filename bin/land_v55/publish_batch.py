@@ -13,8 +13,7 @@ def publish_batch(team: Team, rec: dict, folder: Path, cfg: Path, step: str = "l
     withdraw lands either before the read or after base has moved), the review is read again and, when no member left it, base moves once, to integration, only if it
     is still where this tool recorded it; nothing else runs under the lock. When a member was sent back, withdrawn or reworked
     after it landed (unapproved_members), base does not move; once the lock is released that member and its set
-    partners leave (_without) and the rest land again from G6 (reland_rest: under history "ccwuji" they wait for a
-    second G7, under jj they publish at once), or, with no rest or none of it landing again, the publish refuses
+    partners leave (_without) and the rest land again from G6 (reland_rest: they wait for a second G7), or, with no rest or none of it landing again, the publish refuses
     (exit 3). Moved, the new position is recorded, the held G9 set is dropped if
     the batch's G7 receipts commit took it (drop_taken_receipts; members' records do not carry that commit), and, when
     base moved from its recorded position, the team's live checkout moves onto base and, once it has moved, its loops
@@ -89,8 +88,8 @@ def _without(team: Team, rec: dict, left: list[dict], folder: Path, cfg: Path, e
              step: str) -> None:
     """The members in left and their set partners (same "v55_set", §17: the set goes back whole) leave the batch:
     integration goes back to the recorded base (reset_batch), each leaving member's zone is told and one line printed
-    per member, then the rest land again from G6 (reland_rest, under step): under history "ccwuji" they wait for a
-    second G7 on their new tip (SPEC v5.5 §8 step 4), under jj they publish at once. No rest, or none of it lands
+    per member, then the rest land again from G6 (reland_rest, under step) and wait for a second G7 on their new tip
+    (SPEC v5.5 §8 step 4). No rest, or none of it lands
     again: the publish refuses (exit 3), nothing left to publish."""
     members = host.landing_members(rec)
     sent = {member["change_id"] for member in left}
