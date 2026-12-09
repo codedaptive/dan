@@ -17,7 +17,7 @@ world = existing.world
 
 @pytest.fixture(autouse=True)
 def no_squash_wos(monkeypatch):
-    # These tests compare stderr exactly; the squash's work orders are not what they test.
+    # The move-failure test compares stderr exactly; the squash's work orders are not what these tests check.
     monkeypatch.setattr(cl, "squash_wos", Mock(return_value=None))
 
 
