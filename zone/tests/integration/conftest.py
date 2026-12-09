@@ -1,13 +1,12 @@
 """Puts the repo's share/ on sys.path once, so the pytest files here import share modules by name, and gives the
-shared lane's tests ten fixtures: `ccwuji_seeds`, the session's builder of seed git repositories; `ccwuji_sandbox`, an
+shared lane's tests eleven fixtures: `ccwuji_seeds`, the session's builder of seed git repositories; `ccwuji_sandbox`, an
 isolated team under history "ccwuji" with a builder for its git repository; `ccwuji_module_sandbox`, the same team held for a
-whole module; `jj_sandbox`, an empty repo folder for real jj with an
+whole module; `seam_repo`, a two-zone ccwuji repo in `ccwuji_sandbox`'s team with `ccwuji init` run; `jj_sandbox`, an empty repo folder for real jj with an
 isolated jj and git configuration; `seen_changes_workspace`, a sparse colocated jj workspace in a cleared environment
 with a fresh `jj_seen_changes`; `commit_of_case`, a builder for one `commit_of` case's folder, config and fake
 process runner; `jj_real_seed`, the session's git seed (folder, commit) that test_codeteam_jj_real.py's `sandbox`
 and the module templates built by test_codeteam_jj_real_template.py's `_template` copy
-from; `scene_seed`, the session's git seed folder that
-test_codeteam_jj_move_zones_closed_real.py's `scene` copies; `real_jj_sandbox`, test_codeteam_jj_real.py's real jj/Git sandbox under the team root; and `real_jj_tools`,
+from; `scene_seed`, the session's git seed folder, which no test in zone/tests uses now; `real_jj_sandbox`, test_codeteam_jj_real.py's real jj/Git sandbox under the team root; and `real_jj_tools`,
 that module's copy of codeteam_jj and its `_record` helper.
 
 No fixture here is autouse and there are no hooks; the one setting that reaches other lanes' tests in this folder is
@@ -180,14 +179,14 @@ def jj_real_seed(tmp_path_factory):
     return _build_jj_real_seed(tmp_path_factory.mktemp("jj-real-seed"))
 
 
-# Identity and signing for scene_seed's commit, given on the command line because git's config files are off while
+# Identity and signing for scene_seed's commit (scene_seed has no user in zone/tests now), given on the command line because git's config files are off while
 # the seed is built.
 SCENE_GIT = ("git", "-c", "user.name=Test", "-c", "user.email=test@example.invalid", "-c", "commit.gpgsign=false")
 
 
 @pytest.fixture(scope="session")
 def scene_seed(tmp_path_factory):
-    """Return the folder holding scene's git seed, built once per session with no GIT_* or JJ_* variable from the
+    """Return the folder holding a git seed for a move-zones scene (no test in zone/tests uses it now), built once per session with no GIT_* or JJ_* variable from the
     caller, no git system file and git's global file os.devnull: a bare origin.git, and repo on main with zone/widget.py
     and base.txt in one commit "seed", origin added and main pushed to it. Both have background maintenance off before
     the first commit or push, so a copy does not race git's maintenance.lock."""
@@ -332,8 +331,7 @@ def jj_sandbox(tmp_path, monkeypatch):
     return tree
 
 
-# Dropped from sys.modules around each seen_changes_workspace test so each case imports them fresh
-# (as test_codeteam_jj_folder_sparse_fs.py does).
+# Dropped from sys.modules around each seen_changes_workspace test so each case imports them fresh.
 MODULES = ("codeteam_jj_seen_changes", "codeteam_jj_git_noise", "codeteam_jj_at_parents", "codeteam_jj_at_commit",
            "codeteam_partner_delta", "codeteam_set_member", "codeteam_jj_folder_sparse", "codeteam_jj", "team_jj_config")
 
