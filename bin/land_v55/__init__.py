@@ -36,7 +36,7 @@ FILES = (
     # ccjin levels, G7 receipts, the held receipts and the set's G4 record
     "ccjin_run_args", "own_checks_scope", "nested_zone_folders", "zone_test_files", "zone_integration_tests", "tree_files", "own_check_ids", "ccjin_has_checks", "ccjin_g7_steps", "g7_test_failures", "failing_entries", "rerun_g7_steps", "base_run", "off_path_failure", "commit_receipts", "commit_g7_receipts", "held_receipts_file", "held_receipts", "hold_receipts", "drop_taken_receipts",
     # landing sets (§17)
-    "zone_set", "set_published", "end_set", "release_set_folders", "cmd_set",
+    "zone_set", "end_set", "release_set_folders", "cmd_set",
     "cmd_squash", "with_doc_levels", "member_descriptions", "squash_paths", "cmd_squash_withdraw", "jj_withdraw", "waiting_landing", "save_withdrawal", "drop_squash_review",
     "approved_commit", "save_approval", "drop_approval", "mark_approval_published", "cmd_show", "cmd_fix_folder", "cmd_approve", "rerecord_approval", "commit_on_base", "cmd_send_back",
     "sent_back_commit", "sent_back_record", "sent_back_records", "sent_back_open", "cmd_sent_back_drop", "cmd_would_merge",
@@ -45,7 +45,7 @@ FILES = (
     "comment_only_squash", "cmd_land_change",
     "land_under_zit_lock", "integration_onto_base", "check_landing_approval", "refuse_conflicted_landing", "landing_list", "landing_blast",
     "check_slot_command", "check_slot_steps", "g7_check_step", "cmd_g7_check", "g7_commands", "g7_steps", "g7_owner_zones", "record_row", "g7_slow_tests",
-    "landing_members", "drain_items", "cmd_drain_check", "squash_holds", "unknown_revision", "hold_squash", "release_squash", "hold_stamp", "held_squash_rows", "batch_queue", "member_set", "land_batch", "wait_for_verdict",
+    "landing_members", "drain_items", "cmd_drain_check", "squash_holds", "unknown_revision", "hold_squash", "release_squash", "hold_stamp", "held_squash_rows", "batch_queue", "land_batch", "wait_for_verdict",
     "cmd_land_verdict", "cmd_g7_run",
     "unapproved_members", "reland_rest", "reset_batch", "fail_batch", "failing_members", "unowned_failure", "g7_fix_forward", "placed_failures", "missing_name", "removed_name_members",
     "function_ranges", "failing_test_callees", "squash_hunks", "publish_batch",

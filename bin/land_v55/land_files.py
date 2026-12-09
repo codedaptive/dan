@@ -22,7 +22,7 @@ REVIEWED_FILE = "v55-reviewed.jsonl"
 BISECT_FILE = "v55-bisect.jsonl"
 # The landing sets (§17 step 1): {name: {"members": [{"zone", "wo"}, ...] in landing order, "named", "squashed"
 # ({zone: the change ID of its last squash at naming}), "g4"}}, written by the set command and cmd_zit's G4 record,
-# read through zone_set and set_published.
+# read through zone_set.
 SETS_FILE = "v55-sets.json"
 # The squashes held out of a batch on purpose (land-hold CHANGE): {change_id: {"zone", "by", "at", "because"}}. Keyed by
 # change ID, so a hold outlives an approval re-recorded (save_approval deletes the old approval file), a rework and a
