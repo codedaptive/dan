@@ -42,6 +42,8 @@ def main(argv):
     p.add_argument("--json", action="store_true")
     p = sp.add_parser("findings-count"); p.add_argument("--zone"); p.add_argument("--until")
     p.add_argument("--json", action="store_true")
+    p = sp.add_parser("backfill-wos"); p.add_argument("--since", required=True)
+    p.add_argument("--dry-run", action="store_true")
     p = sp.add_parser("tool-check"); p.add_argument("paths", nargs="*")
     p.add_argument("--wo", help="the work order or change the findings are recorded under")
     p = sp.add_parser("g7-check"); p.add_argument("folders", nargs="+", metavar="ZONE=FOLDER")
@@ -132,6 +134,7 @@ def main(argv):
         {"wo-cut": cmd_wo_cut, "wo-pull": cmd_wo_pull, "land": cmd_land, "queue": cmd_queue,
          "queue-run": cmd_queue_run, "recheck-run": cmd_recheck_run, "land-one": cmd_land_one, "land-hold": cmd_land_hold, "land-next": cmd_land_next, "wo-tag": cmd_wo_tag, "feature-done": cmd_feature_done,
          "finding": cmd_finding, "findings": cmd_findings, "findings-count": cmd_findings_count,
+         "backfill-wos": cmd_backfill_wos,
          "tool-check": cmd_tool_check, "g7-check": cmd_g7_check,
          "finding-drop": cmd_finding_drop, "finding-rekind": rekind_finding, "reviewed": cmd_reviewed,
          "doc-fix": cmd_doc_fix,
