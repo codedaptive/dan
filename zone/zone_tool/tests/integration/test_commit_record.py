@@ -1,4 +1,4 @@
-"""zone-tool test's commit log and commit-record's answer from it, in a git repo and in a sparse jj workspace."""
+"""zone-tool test's commit log and commit-record's answer in git and sparse-checkout repositories."""
 import json
 
 import pytest
@@ -154,36 +154,21 @@ def test_clean_hung_commit_record_is_failure(cli_repo):
     assert len(answer.stdout.splitlines()) == 1
 
 
-@pytest.mark.parametrize("case,clean,jj_workspace", [
+@pytest.mark.parametrize("case,clean,sparse_repo", [
     pytest.param("sparse-src", True, (), id="sparse-untouched-with-cargo-output"),
-    pytest.param("sparse-merge", True, (), id="clean-sparse-two-parent-merge"),
     pytest.param("tracked-src", False, (), id="tracked-src"),
     pytest.param("untracked-src", False, (), id="untracked-src"),
     pytest.param("full-sparse", True, (), id="full-sparse-cargo-output"),
     pytest.param("full-sparse-tracked-cargo", False, (), id="full-sparse-tracked-cargo"),
-    pytest.param("no-jj-config", False, (), id="missing-jj-config-falls-back-to-git"),
     pytest.param("full-sparse-record", True, (".test-record-8254c329a928.json",), id="tracked-root-record"),
     pytest.param("nested-record", True, ("src/sub/.test-record.json",), id="tracked-nested-record"),
     pytest.param("record-and-source", False, ("src/sub/.test-record.json",), id="tracked-record-and-source"),
-], indirect=["jj_workspace"])
-def test_jj_workspace_commit_evidence(jj_workspace, case, clean):
-    ws, git, jj, tool = jj_workspace
-    before = git(ws, "rev-parse", "HEAD")
-    if case == "sparse-merge":
-        (ws.parent / "wo").mkdir()
-        (ws.parent / "wo" / "ws.json").write_text(json.dumps({"tree": str(ws), "v55_set": "S"}))
-        jj(ws, "new", "main", "-m", "partner")
-        (ws / "src/p.txt").write_text("partner\n")
-        partner = jj(ws, "log", "-r", "@", "--no-graph", "-T", "commit_id")
-        jj(ws, "new", "main", "-m", "own")
-        own = jj(ws, "log", "-r", "@", "--no-graph", "-T", "commit_id")
-        jj(ws, "new", own, partner)
-        parents = jj(ws, "log", "-r", "@", "--no-graph", "-T", 'parents.map(|p| p.commit_id()).join("\\n")').splitlines()
-        assert parents == [own, partner]
-        assert "The working copy has no changes." in jj(ws, "status")
-        assert git(ws, "rev-parse", "HEAD") == own
+], indirect=["sparse_repo"])
+def test_sparse_commit_evidence(sparse_repo, case, clean):
+    ws, git, tool = sparse_repo
+    before = git("rev-parse", "HEAD")
     if case.startswith("full-sparse"):
-        jj(ws, "sparse", "set", "--add", ".")
+        git("sparse-checkout", "set", "--cone", "src", "docs", "cargo-target")
     edits = {"tracked-src": "src/a.txt", "untracked-src": "src/new.txt", "full-sparse-tracked-cargo": "cargo-target/x",
              "record-and-source": "src/a.txt"}
     if case in edits:
@@ -192,20 +177,16 @@ def test_jj_workspace_commit_evidence(jj_workspace, case, clean):
         (ws / ".test-record-8254c329a928.json").write_text('{"old": true}\n')
     if case in ("nested-record", "record-and-source"):
         (ws / "src/sub/.test-record.json").write_text('{"old": true}\n')
-    no_config = case == "no-jj-config"
     args = ("test", "--cached", "--key", "k", "--", "sh", "-c", "exit 0")
-    assert tool(*args, no_config=no_config).returncode == 0
+    assert tool(*args).returncode == 0
     if case in ("full-sparse-record", "nested-record", "record-and-source"):
         assert json.loads((ws / ".test-record-8254c329a928.json").read_text())["clean"] == clean
-    answer = tool(*args, no_config=no_config)
+    answer = tool(*args)
     assert answer.returncode == 0, answer.stderr
     assert ("not logged as unit evidence" in answer.stdout) != clean
-    record = tool("commit-record", "HEAD", no_config=no_config)
+    record = tool("commit-record", "HEAD")
     assert record.returncode == (0 if clean else 2), record.stdout + record.stderr
     assert not clean or record.stdout.startswith("PASS ")
-    head = git(ws, "rev-parse", "HEAD")
-    if case == "sparse-merge":
-        assert head == parents[0]
-    else:
-        assert head == before == jj(ws, "--ignore-working-copy", "log", "-r", "@-", "--no-graph", "-T", "commit_id")
+    head = git("rev-parse", "HEAD")
+    assert head == before
     assert not clean or head in record.stdout

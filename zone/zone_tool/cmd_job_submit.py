@@ -23,7 +23,6 @@ from zone_tool.record_path import record_path
 from zone_tool.run_fallback import run_fallback
 from zone_tool.skipped_line import skipped_line
 from zone_tool.snapshot import snapshot
-from zone_tool.stale_folder import stale_folder
 from zone_tool.submit_exit import submit_exit
 from zone_tool.top import top
 from zone_tool.wait_job import wait_job
@@ -70,17 +69,12 @@ def cmd_job_submit(args):
     A record that answers --cached or --single is printed as `zone-tool test` prints it, with no job. On a ccjin team
     (jin_team) no record answers: when ccjin proves every check the run selects (ccjin_all_proven), `zone-tool test`
     runs here, answered from receipts, with no job and no guard; otherwise the guards (guard_run) and the queue go on
-    as below. ccjin_all_proven's status is bounded (CODETEAM_CCJIN_STATUS_WAIT): a status that does not answer in time
-    is not proven, so the job is queued.
+    as below.
     Inside a running job (CODETEAM_BUILDQ_TICKET, also set for a fallback run's test) the test just runs here.
-    Otherwise a stale jj folder (stale_folder) prints its refusal and exits 5 (REFUSED) first: nothing is widened,
-    no record answers and nothing is queued, with or without --cached, --single and --wait (under the team's
-    auto-update-stale the widen's sparse change would update a stale folder, leaving an edit jj has not seen only in
-    a divergent commit). Next, a request folder's non-unit-group run of a folder or the lane's whole set
-    (whole_set_refused, on --scope DIR, else the lane's zone) prints its REFUSED line and exits 5 the same way. Else the
-    request folder is widened (widen_once; a jj folder only when widen_needed says so: no widen record yet, its own
-    files changed since the last widen, or either cannot be read), so the record (or ccjin's status) and the run see
-    the widened tree.
+    Otherwise a request folder's non-unit-group run of a folder or the lane's whole set (whole_set_refused, on --scope
+    DIR, else the lane's zone) prints its REFUSED line and exits 5 first: nothing is widened, no record answers and
+    nothing is queued, with or without --cached, --single and --wait. Else the request folder is widened (widen_once),
+    so the record (or ccjin's status) and the run see the widened tree.
     --timeout S and --timeout=S pass through unchanged and have no effect since v5.2.
     Exits 5 (REFUSED) on any guard refusal but one: a type-check that could not run (CouldNotRunRefusal) exits 7
     (COULD_NOT_RUN). A damaged or unreadable guard file is a refusal that exits 5: it names the file
@@ -96,13 +90,9 @@ def _submit(args):
     if os.environ.get("CODETEAM_BUILDQ_TICKET"):
         return cmd_test(test_args)
     root = top()
-    if stale := stale_folder(root, os.environ):
-        print(stale, flush=True)
-        return REFUSED
     if whole_set_refused(root, o["scope"] or _zone_dir()):
         return REFUSED
-    # The request folder is widened here, before its tests run; a jj folder whose widen record matches its own files,
-    # both readable, is left as it is.
+    # The request folder is widened here, before its tests run.
     widen_once(root, os.environ)
     if jin_team(os.environ):
         if ccjin_all_proven(root, o["scope"]):

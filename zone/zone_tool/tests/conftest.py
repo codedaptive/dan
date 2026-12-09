@@ -1,20 +1,21 @@
 """Setup shared by zone-tool's tests: the repo root, path-loaded bin scripts, patching zone-tool's globals, the
-integration and validation gates, a fresh tree for `make warm`, a scratch git repo driven through the real CLI, a
-jj workspace, and plan trees. Past 150 lines because it is the one setup file the test folders share (small-files
+integration and validation gates, a fresh tree for `make warm`, a scratch git repo driven through the real CLI,
+and plan trees. Past 150 lines because it is the one setup file the test folders share (small-files
 rule 4)."""
 import importlib.machinery
 import importlib.util
 import os
 import shlex
+import shutil
 import subprocess
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
 ROOT = Path(__file__).resolve().parents[3]
 HERE = Path(__file__).resolve().parent
-JJ = "/opt/homebrew/bin/jj"
 sys.path[:0] = [str(ROOT / "share"), str(ROOT / "zone")]
 
 
@@ -45,6 +46,59 @@ def load(filename, name):
         return module
     finally:
         sys.dont_write_bytecode = previous
+
+
+@pytest.fixture
+def wuji_request(tmp_path, monkeypatch, request):
+    """A real Wuji request folder in an isolated scratch git repository, made with the ccwuji on PATH."""
+    binary = shutil.which("ccwuji")
+    if binary is None:
+        pytest.skip("ccwuji is not on PATH")
+    for key in list(os.environ):
+        if key.startswith("GIT_"):
+            monkeypatch.delenv(key)
+    for key, value in {"HOME": str(tmp_path), "XDG_CONFIG_HOME": str(tmp_path / "xdg"),
+                       "GIT_CONFIG_GLOBAL": str(tmp_path / "gitconfig"), "GIT_CONFIG_NOSYSTEM": "1"}.items():
+        monkeypatch.setenv(key, value)
+    options = getattr(request, "param", {})
+    root_files = options.get("root_files", ["README"])
+    paths = options.get("paths", "pkg")
+    manifest = tmp_path / "team.toml"
+    manifest.write_text('[land]\nhistory = "ccwuji"\nroot_files = [' +
+                        ', '.join(f'"{name}"' for name in root_files) + ']\n')
+    monkeypatch.setenv("CODETEAM_MANIFEST", str(manifest))
+    env = dict(os.environ)
+    repo = tmp_path / "repo"
+    repo.mkdir()
+
+    def git(*args):
+        return subprocess.run(["git", *map(str, args)], cwd=repo, env=env, check=True, capture_output=True, text=True)
+
+    def wuji(*args, cwd=repo):
+        return subprocess.run([str(binary), *map(str, args)], cwd=cwd, env=env, check=True,
+                              capture_output=True, text=True)
+
+    git("init", "-b", "main")
+    git("config", "user.name", "Test")
+    git("config", "user.email", "test@example.invalid")
+    (repo / "pkg").mkdir()
+    (repo / "docs").mkdir()
+    (repo / "pkg/a.py").write_text("value = 1\n")
+    (repo / "docs/guide.md").write_text("guide\n")
+    (repo / "README").write_text("scratch\n")
+    write_tree(repo, options.get("files", {}))
+    git("add", ".")
+    git("commit", "-m", "initial")
+    git("branch", "integration")
+    git("init", "--bare", tmp_path / "origin.git")
+    git("remote", "add", "origin", tmp_path / "origin.git")
+    git("push", "-u", "origin", "main")
+    wuji("init", "--actor", "t", "--origin", "main", "--integration", "integration", "--remote", "origin",
+         "--zone", f"pkg={paths}", *(word for name in root_files for word in ("--root-file", name)))
+    wuji("folder", "zone", "pkg", tmp_path / "zones/pkg", "--actor", "t")
+    folder = tmp_path / "wo/pkg/r1"
+    wuji("folder", "request", "pkg", "r1", folder, "--paths", paths, "--actor", "t")
+    return SimpleNamespace(folder=folder, repo=repo, env=env, wuji=wuji)
 
 
 @pytest.fixture(scope="session")
@@ -147,49 +201,6 @@ def caller_tmp(cli_repo, tmp_path):
     cli_repo[1].update(TMPDIR=str(folder), ZONE_CHECK="0", ZONE_PYTHON=sys.executable,
                        PYTHONDONTWRITEBYTECODE="1", PYTEST_DISABLE_PLUGIN_AUTOLOAD="1")
     return folder
-
-
-@pytest.fixture
-def jj_workspace(tmp_path, request):
-    """(ws, git, jj, tool): a colocated jj repo's second workspace, sparse to src/, with docs/ outside it and
-    untracked cargo-target/ output; tool(no_config=True) runs without JJ_CONFIG and CODETEAM_MANIFEST, and
-    tool(extra_env={...}) adds those variables to its environment. An indirect
-    parameter (request.param) lists extra files, relative to the repo root, tracked in the initial commit."""
-    if not os.access(JJ, os.X_OK):
-        pytest.skip("jj is not executable")
-    config = tmp_path / "jj-config.toml"
-    config.write_text('[user]\nname = "Test"\nemail = "test@example.invalid"\n[ui]\neditor = "false"\n')
-    env = scratch_env(tmp_path)
-    env.update(SSH_AUTH_SOCK=str(tmp_path / "agent.sock"), JJ_CONFIG=str(config), XDG_CONFIG_HOME=str(tmp_path / "xdg"))
-    repo, ws = tmp_path / "repo", tmp_path / "ws"
-
-    def git(cwd, *args):
-        return run(["git", *args], cwd, env, check=True).stdout.strip()
-
-    def jj(cwd, *args):
-        return run([JJ, *args], cwd, env, check=True).stdout.strip()
-
-    for rel, text in (("src/a.txt", "source\n"), ("docs/b.txt", "docs\n"), ("cargo-target/x", "tracked build file\n")):
-        (repo / rel).parent.mkdir(parents=True, exist_ok=True)
-        (repo / rel).write_text(text)
-    for rel in getattr(request, "param", ()):
-        (repo / rel).parent.mkdir(parents=True, exist_ok=True)
-        (repo / rel).write_text("{}\n")
-    git(repo, "init", "-q", "-b", "main")
-    git(repo, "add", ".")
-    git(repo, "commit", "-qm", "initial")
-    jj(repo, "git", "init", "--colocate")
-    jj(repo, "workspace", "add", str(ws), "--name", "ws", "-r", "main", "--sparse-patterns", "empty")
-    jj(ws, "sparse", "set", "--add", "src")
-    (ws / "cargo-target" / "debug").mkdir(parents=True)
-    (ws / "cargo-target" / "debug" / "out").write_text("build output\n")
-
-    def tool(*args, no_config=False, extra_env=None):
-        drop = ("JJ_CONFIG", "CODETEAM_MANIFEST") if no_config else ()
-        return run([str(ROOT / "bin/zone-tool"), *args], ws,
-                   {**{k: v for k, v in env.items() if k not in drop}, **(extra_env or {})})
-
-    return ws, git, jj, tool
 
 
 @pytest.fixture
