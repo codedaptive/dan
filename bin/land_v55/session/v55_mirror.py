@@ -9,7 +9,7 @@ def v55_mirror(t, remote, local, allow, lines):
     refs/heads branch, on the remote and here, to its tip. extra_remote, sorted, lists the leftovers on the remote:
     each refs/heads branch outside those names, and, as refs/backup/<branch>, each backup of a branch outside them
     that has no local branch. branch_leftovers then drops from it a non-lab team's integration and landing branches and
-    the wo/* ones whose work order is not finished.
+    the wo/* and req/* ones whose work order or request is not finished.
     behind(branch, local_sha) is True when the branch is compared on refs/backup, its backup differs from local_sha,
     and the backup is an ancestor of local_sha in the local repository (`git merge-base <backup> <local>` prints the
     backup): the next push catches it up. A backup git does not have locally prints nothing, so it counts as

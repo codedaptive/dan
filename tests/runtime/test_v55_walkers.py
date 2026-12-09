@@ -241,6 +241,25 @@ def test_sweep_deletes_landed_orphan_backup_by_full_ref(runtime_codeteam, backup
     assert messages == ["deleted landed branch worktree-a (GitHub backup)"]
 
 
+@pytest.mark.parametrize("backups,unlanded_sha,dry_run,delete,expected_messages", [
+    ({"branches/lane/a": "a"}, None, False, True,
+     ["deleted landed branch branches/lane/a (GitHub backup)"]),
+    ({"branches/lane/a": "a", "branches/lane/b": "b"}, "b", False, True,
+     ["deleted landed branch branches/lane/a (GitHub backup)"]),
+    ({"branches/lane/a": "a"}, None, True, False,
+     ["would delete landed branch branches/lane/a (GitHub backup)"]),
+], ids=["landed", "unlanded", "dry-run"])
+def test_sweep_landed_legacy_branch_backups(runtime_codeteam, backup_sweep, backups, unlanded_sha, dry_run,
+                                             delete, expected_messages):
+    calls, messages, _ = backup_sweep(backups=backups, unlanded_sha=unlanded_sha)
+    runtime_codeteam.sweep_landed_branches(backup_team(True), {"lanes": {}}, dry_run)
+    assert messages == expected_messages
+    assert [call for call in calls if call[3:4] == ["push"]] == (
+        [["git", "-C", "/fixture", "push", "-q", "origin", "--delete", "refs/backup/branches/lane/a"]]
+        if delete else []
+    )
+
+
 def test_sweep_calls_backup_reader_when_backup_enabled_and_origin_exists(runtime_codeteam, backup_sweep):
     _, _, backup_calls = backup_sweep()
     t = backup_team(True)

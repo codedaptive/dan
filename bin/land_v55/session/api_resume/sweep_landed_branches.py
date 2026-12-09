@@ -16,7 +16,9 @@ def sweep_landed_branches(t: Team, team, dry_run: bool) -> int:
     that copy has landed as well, and under [land] v55 so does its refs/backup/<branch> copy (S-23), by the same test,
     also when the branch is gone here. A branch whose work has not landed here stays, and so do its GitHub copies.
     A wo/<zone>/<wo> branch is judged by the landing tool's record of <wo> (wo_landed), not by walking every kept
-    branch: a moot sweep over 228 such GitHub copies took over ten minutes that way."""
+    branch: a moot sweep over 228 such GitHub copies took over ten minutes that way.
+    Under v55 a refs/backup/branches/<b> copy goes from GitHub alone (not as a SWEEP_BRANCH_KINDS branch) when <b>
+    is not a branch here and its tip is in the base."""
     import fnmatch
     repo = str(t.repo)
     def git_lines(*a):
@@ -140,13 +142,19 @@ def sweep_landed_branches(t: Team, team, dry_run: bool) -> int:
                                       if (go_remote or go_backup) and b in retired else "")
 
     backups = host.sweep_backups(t, repo) if github else {}
+    legacy = lambda b: (b.startswith("branches/") and b in backups and b.removeprefix("branches/") not in local
+                        and ok("cat-file", "-e", f"{backups[b]}^{{commit}}")
+                        and ok("merge-base", "--is-ancestor", backups[b], t.base))
     n = 0
     for b in sorted(set(local) | set(remote) | set(backups)):
-        if not ours(b):
+        if legacy(b):
+            go_local, go_remote, go_backup = False, False, True
+        elif not ours(b):
             continue
-        go_local = b in local and landed(b, local[b])
-        go_remote = b in remote and landed(b, remote[b])
-        go_backup = b in backups and landed(b, backups[b])
+        else:
+            go_local = b in local and landed(b, local[b])
+            go_remote = b in remote and landed(b, remote[b])
+            go_backup = b in backups and landed(b, backups[b])
         if b in local and not go_local:
             continue           # not landed here: the work stays, and so do its GitHub copies
         if not (go_local or go_remote or go_backup):

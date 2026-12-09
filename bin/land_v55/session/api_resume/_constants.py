@@ -24,7 +24,8 @@ API_RESUME_LINE = ("codeteam: your last request was refused by the API ({err}), 
 # a request lead's worktree-<name> (the WorktreeCreate hook), a feature's unit/<lane>/<f>, and a v5.4 work order's
 # wo/<zone>/<wo> (codeteam-land cuts it, and the loop's backup mirrors it to GitHub; landing and wo-retire delete only
 # the local branch: Orc-Moot #3867, #3992, D355). Under [land] v55 the sweep also deletes a landed branch of these
-# kinds from GitHub's refs/backup/<branch> (S-23, Orc #5083).
+# kinds from GitHub's refs/backup/<branch> (S-23, Orc #5083), and a leftover refs/backup/branches/<b> whose branch is gone
+# here and whose tip is in the base.
 # Every other branch outside the rule (release lines, snap/*, pin/*, hand-made ones) is only
 # reported (patrol, branch-audit); a person decides.
 SWEEP_BRANCH_KINDS = ("worktree-*", "unit/*", "wo/*")

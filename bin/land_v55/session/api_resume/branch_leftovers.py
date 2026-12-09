@@ -13,6 +13,9 @@ def branch_leftovers(t, team):
     allowed until its work order is finished by its retired record (<wo>.retired.json) or by its name in a published
     row's wos (land/v55-published.jsonl), unless a live record, a held mark or an unreadable landed or retired record
     says otherwise (v55_wo_finished), whatever git says of its ancestry and whether a worktree has it checked out.
+    Likewise a req/<zone>/rwt-<request> ref (a request worktree's branch, here or on GitHub, where v55's push writes
+    it only as a backup) is allowed until its request is named in the wos of a published row of its zone while it has no live record
+    and no folder wo/<zone>/<request> (v55_req_finished); a retired record alone never finishes it.
     Backup behind lists the allowed branches whose GitHub copy differs only because it is an ancestor of the local tip
     (v55_mirror's behind): the next push catches them up, so they are not in the not-mirrored list. Without v55 it is
     always empty."""
@@ -33,11 +36,14 @@ def branch_leftovers(t, team):
 
     v55 = host.land_v55(t)
     finished = host.v55_wo_finished(t) if v55 else None
+    req_finished = host.v55_req_finished(t) if v55 else None
     team_branches = {t.integration, host.landing_branch(t)} if v55 and not t.lab else set()
 
     def ok(b):
         if finished and b.startswith("wo/"):
             return not finished(b)
+        if req_finished and b.startswith("req/"):
+            return not req_finished(b)
         return (b in keep or b in checked_out or b in team_branches
                 or any(host.fnmatch.fnmatch(b, g) for g in allow))
     extra_local = host.local_leftovers(t, local, ok)
@@ -45,7 +51,7 @@ def branch_leftovers(t, team):
     if v55:
         mirror, extra_remote, behind = host.v55_mirror(t, remote, local, allow, lines)
         extra_remote = [r for r in extra_remote if not ((b := r.removeprefix("refs/backup/")) in team_branches
-                                                        or (b.startswith("wo/") and ok(b)))]
+                                                        or (b.startswith(("wo/", "req/")) and ok(b)))]
     else:
         mirror = remote.get
         extra_remote = sorted(b for b in remote if not ok(b))
