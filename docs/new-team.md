@@ -135,7 +135,9 @@ A new team starts on branch flow v5 (`docs/design/SPEC-branch-flow-v5.md`; as bu
 
 Run `codeteam-check-team <name>`: it checks every step above that a machine can check (build settings, ignores,
 make targets, the catalog install, skills, hooks, MCP, a designer, the plugin, the v5 hook, queue, recheck and
-validation runners and the validation tier) and lists what to fix. Then one work order end to end on a throwaway change:
+validation runners and the validation tier) and lists what to fix. A team that ships a CLI tool lists it in its
+manifest as a tools list (`tools = ["<tool>", ...]`), and the check reports each listed tool's version against that
+manifest's repository. Then one work order end to end on a throwaway change:
 a lead in its own tree cut from integration, warm in seconds, units green (Stage 1), `codeteam-land land` (Stage 2
 integration check in the tree), the landing runner's merge (Stage 3), review after landing, Stage 6's `validate-run`
 passing on the new tip (its row in `land/validation-results.jsonl`), and Stage 7 promoting it. Then remove `team/HALTED` and
