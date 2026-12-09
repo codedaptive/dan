@@ -9,7 +9,7 @@ def ensure_zone_folder(team: Team, zone: str, cfg: Path, *, wait: bool = False) 
     tests load, which a folder made earlier may lack; widen_zone_folder). The manifest's [root_links] are then put beside the folder, the folder is prepared
     (the manifest's [land] prepare, when its key changed) and seeded with an index when it has none (waiting for
     the seed to finish); returns (folder, bookmark).
-    wait=True (wo_cut_folder): while ccwuji refuses the add or the widen because its folders lock is held, wait for it
+    wait=True (wo_cut_folder, and existing_zone_folder for zit): while ccwuji refuses the add or the widen because its folders lock is held, wait for it
     with no deadline (ccwuji_folder_retry) instead of failing the add or printing `not widened`; each try takes the
     folder lock and releases it before the wait, so other cuts and ZITs wait behind one try, not the whole wait.
     wait=False: a busy add raises and a busy widen prints `zone folder <zone> not widened: <e>`, like any other JjError."""
