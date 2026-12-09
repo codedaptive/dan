@@ -1,6 +1,7 @@
 """ZIT commands joined to real zone folders, make and zone-tool records.
 
-The shared sandbox isolates Git configuration and checks user jj config unchanged.
+The team keeps its history with Wuji: the manifest sets [land] history = "ccwuji", and the first wo-cut's setup
+runs `ccwuji init` in the sandbox repo, so each zone folder is a ccwuji folder.
 Nested zone-tool runs retain an outer make job's ticket when present. Otherwise
 the sandbox's isolated queue uses zone-tool's local fallback, never the live runner.
 Every inner run writes its own execution record.
@@ -58,7 +59,7 @@ def test_unowned_input():
     box.git("branch", "-f", "landing", "HEAD")
     box.manifest.write_text(box.manifest.read_text().replace(
         'root_files = ["README.md"]\n',
-        'root_files = ["README.md", "Makefile"]\n',
+        'history = "ccwuji"\nroot_files = ["README.md", "Makefile"]\n',
     ))
     return box
 

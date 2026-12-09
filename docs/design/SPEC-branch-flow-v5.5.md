@@ -503,6 +503,14 @@ replaced mr, with no second name: every call is `ccwuji <verb>`, and `mr` and `[
     3. **No one squash's removal makes them pass:** nothing in the batch publishes, since a new break never does, and
        the orchestrator gets the failure with each run's record.
 
+    **A failure that names no place, beside a send-back** (Coord-land #28255). Some failures name no file and no
+    missing item, so no zone owns them and no trace can follow them. When no member is traced, they go to the base
+    run with the rest, as above. When the same verdict sends a squash back (§8 step 3), they get no base run of their
+    own. The rest runs G7 again in full, and any of them that run meets again is routed by that run, as its own
+    failures are. Each is filed to orc once, since no file names its owner. It is filed when the rest's landing
+    publishes, or with the send-back when nothing is left to land again or nothing publishes. So a failure G7
+    recorded is never dropped unfiled, and none is filed twice.
+
     **A fail that names no failure** (Coord-land #27048, from Kong's severity 1 on g7-fail-base-fixes). Sometimes G7's
     record names no failing check or test: the record holds no failures, or an empty list. Such a fail is refused
     whether or not the verdict traces a failure to a squash (Coord-land #27088). A send-back rests on the failures G7

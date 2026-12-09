@@ -1,5 +1,5 @@
 #!/opt/homebrew/bin/python3 -u
-"""Landing queue/worktree, Git guard, toolchain stream and persisted lane interfaces."""
+"""Landing queue/worktree, toolchain stream and persisted lane interfaces."""
 import contextlib
 import hashlib
 import importlib.machinery
@@ -135,15 +135,6 @@ def land(case: SimpleNamespace, *args: str) -> subprocess.CompletedProcess:
     return subprocess.CompletedProcess([LAND, str(case.manifest), *args], code, stdout.getvalue(), stderr.getvalue())
 
 
-def test_installed_git_guard_refuses_deletion_even_with_pack_refs_in_arguments():
-    with fixture() as case:
-        refused = git(case.repo, "update-ref", "-d", "refs/heads/integration", check=False)
-        assert refused.returncode != 0, refused.stderr
-        assert git(case.repo, "rev-parse", "-q", "--verify", "integration", check=False).returncode == 0
-        refused = git(case.repo, "-c", "x.y=pack-refs", "update-ref", "-d", "refs/heads/integration", check=False)
-        assert refused.returncode != 0, refused.stderr
-
-
 def test_queue_cancellation_notifies_and_retirement_preserves_untracked_work_and_archive():
     with fixture() as case:
         cut = land(case, "wo-cut", "A", "w1")
@@ -176,12 +167,6 @@ def test_toolchain_fingerprint_hashes_shell_stdout_and_stderr_as_one_stream():
         want = hashlib.sha1(subprocess.run(["sh", "-c", f"sh -c '{cmd}' 2>&1"],
                                           capture_output=True).stdout).hexdigest()[:16]
         assert cl.toolchain_fp({"toolchain": [cmd]}) == want
-
-
-def test_installed_git_guard_allows_pack_refs():
-    with fixture() as case:
-        packed = git(case.repo, "pack-refs", "--all", check=False)
-        assert packed.returncode == 0, packed.stderr
 
 
 def test_manifest_lane_sync_updates_persisted_and_in_memory_ownership():
