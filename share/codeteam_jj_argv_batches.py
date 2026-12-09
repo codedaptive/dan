@@ -1,8 +1,10 @@
-"""_argv_batches: split paths into argv-sized batches, for codeteam_jj's `ccwuji folder widen` calls."""
+"""_argv_batches: split paths into argv-sized batches, for codeteam_jj's `ccwuji folder widen` and
+`ccwuji folder request` calls."""
 
-# macOS's ARG_MAX is 1 MiB for argv and the environment together, and ccwuji 0.9.1's `folder widen` takes its paths in
-# argv only. 64 KiB per call leaves the rest for the environment and the other arguments; widen is additive within a
-# run, so the batches together widen what one call would.
+# macOS's ARG_MAX is 1 MiB for argv and the environment together, and ccwuji 0.9.1's `folder widen` and
+# `folder request` take their paths in argv only. 64 KiB per call leaves the rest for the environment and the other
+# arguments. widen is additive within a run, so the batches together widen what one call would; a request folder is
+# made with the first batch and the rest are added with one `ccwuji need` each.
 _BUDGET = 65536
 
 

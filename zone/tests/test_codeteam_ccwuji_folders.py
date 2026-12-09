@@ -16,25 +16,68 @@ GIT = "/opt/homebrew/bin/git"
 CCWUJI = str(Path.home() / ".local/bin/ccwuji")
 
 
-def test_add_request_folder(jj, tmp_path, monkeypatch):
+@pytest.mark.parametrize("scenario", [
+    pytest.param("under-budget", id="under-budget"),
+    pytest.param("over-budget", id="over-budget"),
+    pytest.param("refused-need", id="refused-need"),
+    pytest.param("no-wait", id="no-wait"),
+    pytest.param("default-waits", id="default-waits"),
+])
+def test_add_request_folder(jj, tmp_path, monkeypatch, scenario):
     manifest = tmp_path / "team.toml"
     manifest.write_text('[land]\nhistory = "ccwuji"\n')
     monkeypatch.setenv("CODETEAM_MANIFEST", str(manifest))
     (tmp_path / ".jj").mkdir()
     folder, zone_folder = tmp_path / "folder", tmp_path / "zone-folder"
-    events = []
+    # Each long path costs 61 argv bytes; 1,074 fit in 65,536 bytes, but 1,075 do not.
+    paths = (["src", "lib"] if scenario == "under-budget" else
+             [f"{i:04d}-" + "x" * 55 for i in range(2000)])
+    first, remaining = (paths, []) if scenario == "under-budget" else (paths[:1074], paths[1074:])
+    events, sleeps = [], []
+    monkeypatch.setattr(time, "sleep", sleeps.append)
+    busy = {"verb": "need", "ok": False, "outcome": "busy", "exit": 4,
+            "lines": [f"the lock {tmp_path}/.git/wuji/locks/folders.lock is held by pid 123"]}
+    refused = {"verb": "need", "ok": False, "outcome": "refused", "exit": 3, "lines": ["blocked"]}
 
     def run(argv, **kw):
         events.append((list(argv), str(kw["cwd"])))
-        output = '{"verb":"version","ok":true,"version":"0.9.0"}' if argv[0] == CCWUJI and "--version" in argv else (
-            '{"verb":"folder","ok":true,"outcome":"made"}' if argv[0] == CCWUJI else "jj 0.47.1\n")
-        return SimpleNamespace(returncode=0, stdout=output, stderr="")
+        if "--version" in argv:
+            answer = {"verb": "version", "ok": True, "version": "0.9.0"}
+        elif argv[1] == "folder":
+            answer = {"verb": "folder", "ok": True, "outcome": "made"}
+        elif scenario == "refused-need" and argv[2] == remaining[1]:
+            answer = refused
+        elif scenario in ("no-wait", "default-waits") and argv[2] == remaining[0] and events.count(
+                (list(argv), str(kw["cwd"]))) == 1:
+            answer = busy
+        else:
+            answer = {"verb": "need", "ok": True, "outcome": "added"}
+        return SimpleNamespace(returncode=answer.get("exit", 0), stdout=json.dumps(answer), stderr="")
 
-    jj.add_request_folder(tmp_path, zone_folder, folder, "name", "zone/a", ["src", "lib"],
-                          config=tmp_path / "settings.toml", run=run, lock=fake_lock([]))
-    assert events == [([CCWUJI, "--version", "--json"], str(tmp_path)),
-                      ([CCWUJI, "folder", "request", "a", "name", str(folder), "--paths", "src", "lib",
-                        "--json", "--actor", "codeteam-land"], str(tmp_path))]
+    options = {"wait": False} if scenario == "no-wait" else {}
+    error = None
+    try:
+        jj.add_request_folder(tmp_path, zone_folder, folder, "name", "zone/a", paths,
+                              config=tmp_path / "settings.toml", run=run, lock=fake_lock([]), **options)
+    except (jj.JjError, TypeError) as caught:
+        error = caught
+
+    expected = [([CCWUJI, "--version", "--json"], str(tmp_path)),
+                ([CCWUJI, "folder", "request", "a", "name", str(folder), "--paths", *first,
+                  "--json", "--actor", "codeteam-land"], str(tmp_path))]
+    needed = remaining[:2] if scenario == "refused-need" else remaining[:1] if scenario == "no-wait" else remaining
+    if scenario == "default-waits":
+        needed = remaining[:1] + remaining
+    expected += [([CCWUJI, "need", path, "--json"], str(folder)) for path in needed]
+    assert events == expected
+    assert sleeps == ([5] if scenario == "default-waits" else [])
+    if scenario in ("refused-need", "no-wait"):
+        assert isinstance(error, jj.JjError)
+        if scenario == "refused-need":
+            assert remaining[1] in str(error)
+            assert str(folder) in str(error)
+    else:
+        assert error is None
 
 
 @pytest.mark.parametrize("refused,waits", [
