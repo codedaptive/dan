@@ -32,7 +32,8 @@ def cmd_land_change(team, a):
     or more: land_batch lands each in turn (a conflicted or refused member does not stop the rest; a refused one, or
     a landing set with one, waits for the next batch) and the landed ones wait for one verdict (wait_for_verdict);
     exit 0 when any landed, else 2 when any conflicted, else 3. A change and --all together: exit 2. While a landing
-    waits for its verdict, the batch form adds to it and a named change is refused, exit 5 (add_to_landed).
+    waits for its verdict, the batch form adds the squashes not in it, before its G7 has started (add_to_landed); a
+    named change, an add with nothing to add, or an add once its G7 has started is refused, exit 5.
 
     The change named is resolved once, to its change ID, which names it in the printed lines, and its commit, whose
     zone (zone_at_commit) is the one whose squash out lands. No ZIT lock is held (SPEC v5.5 §8 step 1): G6 reads
