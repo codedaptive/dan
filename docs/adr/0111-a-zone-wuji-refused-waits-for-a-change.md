@@ -79,3 +79,10 @@ only when a value changed since, and in practice a batch sends one NOTE. Making 
 publish's order of moves to save a NOTE that rarely comes. "A conflicted move" means a zone left `conflicted` in place,
 which its coordinator alone is told of; a zone that moved with conflicts after waiting in the record is reported as
 moved, since its value changed, and its coordinator is told its conflicts as before.
+
+Note, 2026-12-10 (creator #29868, Coord-land #29888): "A zone already on the base" now covers a zone with a squash
+out when that squash also has the new origin as an ancestor; a squash not yet on it keeps its zone in the call. The
+first text kept every zone with a squash out in the call, so at aimodel on 12-10 orc, data and Model-Finder, whose
+squashes had already moved, were reported busy and moved three or four times in ten minutes. A squash already on the
+new origin has nothing to move, and its approval was kept or dropped when it moved (§7 step 4), so the call adds
+nothing. Not chosen: leaving the line as it was and quieting the NOTE instead. The calls themselves were the waste.

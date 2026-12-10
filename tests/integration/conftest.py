@@ -1866,8 +1866,12 @@ def sent_back_findings(tmp_path, monkeypatch):
 def sparse_paths(tmp_path, monkeypatch):
     cl = _land_module("cl_v55_cut_paths", "bin/codeteam-land", tmp_path, monkeypatch)
     repo = tmp_path / "repo"
-    (repo / "feature").mkdir(parents=True)
-    for name in ("feature/z.py", "feature/a.py", "root-z.lock", "root-a.lock"):
+    # Every literal path the zones and root_files name is in the commit: a literal the zone's commit lacks is left out
+    # of the folder's paths (land's widen-skip-missing), and this test is about expansion and order, not that drop.
+    for folder in ("feature", "default/app", "deps/lib", "deps/tools"):
+        (repo / folder).mkdir(parents=True)
+    for name in ("feature/z.py", "feature/a.py", "root-z.lock", "root-a.lock", "shared.lock", "default/app/main.py",
+                 "deps/lib/lib.py", "deps/tools/tool.py"):
         (repo / name).touch()
     for key in tuple(os.environ):
         if key.startswith("GIT_"):
