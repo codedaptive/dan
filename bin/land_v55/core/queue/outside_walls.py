@@ -4,10 +4,10 @@ def outside_walls(team: Team, rec: dict, files: list[str]) -> list[str]:
     """Of files, those outside the work order's zone, read as the zone guard reads its walls (SPEC v5.5 §17: each zone
     keeps its own walls; §18 step 3, "Three readings of the walls"). For an orc work order, the files inside a code
     package folder of its tree. For any other zone, a file is outside when the manifest's orchestrator_owns names it,
-    before anything else; otherwise it is inside when it lies in the zone (and, for a walled whole-repo lane, in the
-    lane's area), or is the zone's reference doc in the guard's reference folders, a lock file or a lane_shared path.
-    With the walls unreadable, only a file in the zone is inside. Generated files and receipts cross in
-    g1_outside_walls."""
+    before anything else; otherwise it is inside when it lies in the zone, or is the zone's reference doc in the
+    guard's reference folders, a lock file or a lane_shared path. For a walled whole-repo lane, a file the guard's own
+    refused_by gives to another owner is outside first (another lane's area or reference doc). With the walls
+    unreadable, only a file in the zone is inside. Generated files and receipts cross in g1_outside_walls."""
     if rec["zone"] == "orc":
         return [f for f in files if _in_code_package(rec["tree"], f)]
     walls = guard_walls(team, rec["zone"])
@@ -20,7 +20,11 @@ def _inside_walls(team: Team, zone: str, walls, f: str) -> bool:
         return in_zone(team, f, zone)
     if walls.orchestrator_owned(f):
         return False
-    if in_zone(team, f, zone) and (not walls.walled() or walls.in_area(f)):
+    if walls.walled():
+        import lane_walls
+        if lane_walls.refused_by(f, walls) is not None:
+            return False
+    if in_zone(team, f, zone):
         return True
     return walls.owns_doc(f) or walls.lockfile(f) or walls.lane_shared_path(f)
 
