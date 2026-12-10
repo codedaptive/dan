@@ -40,7 +40,7 @@ _unit_loader = importlib.machinery.SourceFileLoader(
     "land_v55_unit_setup", str(Path(__file__).resolve().parents[3] / "tests" / "unit" / "land-v55-setup.py"))
 _unit = importlib.util.module_from_spec(importlib.util.spec_from_loader(_unit_loader.name, _unit_loader))
 _unit_loader.exec_module(_unit)
-LAND, load_entry, team, tm_folders = _unit.LAND, _unit.load_entry, _unit.team, _unit.tm_folders
+LAND, load_entry, team, tm_folders, no_seat = _unit.LAND, _unit.load_entry, _unit.team, _unit.tm_folders, _unit.no_seat
 COMMITTER = MappingProxyType({"GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@t",
                               "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@t"})
 
@@ -439,6 +439,7 @@ def cover_landing(ccwuji_sandbox, tmp_path, monkeypatch):
             squashes[zone] = squash
             cl.cmd_approve(team, SimpleNamespace(change=squash["change_id"], commit=squash["commit"], with_fix=None))
         cl.record_positions(team, {"refs/heads/main": base, "refs/heads/integration": base}, "test")
+        monkeypatch.delenv("CODETEAM_SESSION", raising=False)
         cl.cmd_land_change(team, SimpleNamespace(change=None, all=True))
         rec = json.loads((team.dir / cl.LANDING_FILE).read_text())
         team.notify.reset_mock()

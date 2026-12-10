@@ -12,7 +12,9 @@ support = importlib.import_module("land-v55-placeless-setup")
 cl, setup = support.cl, support.setup
 cover_support = importlib.import_module("land-v55-setup")
 cover_landing, cover_ccjin = cover_support.cover_landing, cover_support.cover_ccjin
-pytestmark = pytest.mark.skipif(os.environ.get("CODETEAM_TEST_GROUP") != "integration", reason="integration only")
+no_seat = cover_support.no_seat
+pytestmark = [pytest.mark.usefixtures("no_seat"),
+              pytest.mark.skipif(os.environ.get("CODETEAM_TEST_GROUP") != "integration", reason="integration only")]
 
 
 @pytest.mark.parametrize("failures", [pytest.param(["a/file:1 bad", "b/file:1 bad"], id="mixed-check-cover")])

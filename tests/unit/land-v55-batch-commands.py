@@ -8,6 +8,9 @@ from unittest.mock import Mock
 
 import pytest
 
+no_seat = importlib.import_module("land-v55-setup").no_seat
+pytestmark = pytest.mark.usefixtures("no_seat")
+
 cl = importlib.import_module("land-v55-setup").load_entry("cl_batch_commands", env={"SSH_AUTH_SOCK": "/tmp/test-agent.sock"})
 batch_queue = cl.batch_queue
 
@@ -19,7 +22,7 @@ class DieCalled(Exception):
 
 @pytest.fixture
 def setup(tmp_path, monkeypatch):
-    team = SimpleNamespace(dir=tmp_path, root=tmp_path, repo=Path("/repo"), integration="integration", m={"base": "main"}, notify=Mock())
+    team = SimpleNamespace(dir=tmp_path, root=tmp_path, repo=Path("/repo"), integration="integration", m={"base": "main"}, c=lambda k, d: d, notify=Mock())
     monkeypatch.setattr(cl, "require_v55", Mock())
     monkeypatch.setattr(cl, "Lock", lambda team: nullcontext())
     monkeypatch.setattr(cl, "jj_failures", lambda step: nullcontext())

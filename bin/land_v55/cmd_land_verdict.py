@@ -39,10 +39,13 @@ def cmd_land_verdict(team, a):
     member so found leaves while the rest land again and wait for a full G7 (reland_rest).
     The verdict holds the landing lock; a publish's zone moves run after it is released, before the command returns
     (moves_after_lock). The first move failure is raised after the rest ran: exit 1 for a library, value or OS error
-    (move_published_zones), else the error itself; the publish stands."""
+    (move_published_zones), else the error itself; the publish stands.
+    Under the landing lock, before anything else, require_seat lets only the integrator's session and a run with no
+    session give it; any other is refused, exit 5."""
     what = "land-verdict" if a.change is None else f"land-verdict {a.change}"
     host.require_v55("land-verdict", team)
     with host.moves_after_lock(team), host.Lock(team):
+        host.require_seat(team, "land-verdict")
         path = team.dir / host.LANDING_FILE
         if not path.is_file():
             host.die(f"{what}: no landing waits for a verdict")

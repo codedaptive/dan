@@ -11,6 +11,9 @@ from unittest.mock import Mock
 
 import pytest
 
+no_seat = importlib.import_module("land-v55-setup").no_seat
+pytestmark = pytest.mark.usefixtures("no_seat")
+
 setup = importlib.import_module("land-v55-setup")
 
 cl = setup.load_entry("cl_v55_refused")

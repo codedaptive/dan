@@ -12,6 +12,9 @@ from unittest.mock import Mock, patch
 
 import pytest
 
+no_seat = importlib.import_module("land-v55-setup").no_seat
+pytestmark = pytest.mark.usefixtures("no_seat")
+
 setup = importlib.import_module("land-v55-setup")
 
 os.environ["CODETEAM_QUEUE_DIR"] = str(Path(tempfile.mkdtemp(prefix="land-queue-")) / "queue")

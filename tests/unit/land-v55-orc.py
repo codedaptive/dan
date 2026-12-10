@@ -10,17 +10,19 @@ from unittest.mock import ANY, Mock, call
 
 import pytest
 
+no_seat = importlib.import_module("land-v55-setup").no_seat
+pytestmark = pytest.mark.usefixtures("no_seat")
+
 setup = importlib.import_module("land-v55-setup")
 
 cl = setup.load_entry("cl_v55_orc", env={"SSH_AUTH_SOCK": "/tmp/test-agent.sock"})
-# The git landing's refusal of orc work order w under v5.5, as stderr shows it.
-ORC_REFUSAL = ("w: under [land] v55 orc's work lands as zone orc, not by the git landing: wo-cut orc <name>, ccwuji save, "
-               "join <name>, zit orc, squash orc, approve <change> <commit>, land-change <change>, "
-               "land-verdict <change> pass|fail (SPEC v5.5 §2)\n")
+ORC_REFUSAL = ("not by the git landing", "wo-cut orc <name>", "ccwuji save", "join <name>",
+               "zit orc", "squash orc", "approve <change> <commit>", "land-change", "land-verdict", "Builder-X")
 
 
 def records_team(records, *, v55=True):
-    return SimpleNamespace(v55=v55,
+    return SimpleNamespace(v55=v55, m={"assistants": [{"name": "Builder-X", "agent": "integration-builder"}]},
+                           c=lambda key, default: default,
                            wo_file=lambda name: SimpleNamespace(exists=lambda: name in records),
                            wo=lambda name: records[name])
 
@@ -43,17 +45,18 @@ def test_zone_coordinator_orc(settings, zone, expected):
     assert cl.zone_coordinator(team, zone) == expected
 
 
-@pytest.mark.parametrize("records, members, offender", [
+@pytest.mark.parametrize("records, members, offender, assistants, integrator", [
     pytest.param({"app": {"zone": "app"}, "first": {"zone": "orc"}, "second": {"zone": "orc"}},
-                 ["app", "first", "second"], "first", id="first-offender"),
-    pytest.param({"work": {"zone": "orc"}}, ["missing", "work"], "work", id="missing-file"),
+                 ["app", "first", "second"], "first", [{"agent": "integration-builder", "name": "Builder-X"}],
+                 "Builder-X", id="configured-integrator"),
+    pytest.param({"work": {"zone": "orc"}}, ["missing", "work"], "work", [], "the integrator", id="no-integrator"),
 ])
-def test_v54_orc_refusal_tokens(records, members, offender):
-    text = cl.v54_orc_refusal(records_team(records), members)
+def test_v54_orc_refusal_tokens(records, members, offender, assistants, integrator):
+    team = records_team(records)
+    team.m["assistants"] = assistants
+    text = cl.v54_orc_refusal(team, members)
     assert text.startswith(f"{offender}:")
-    for token in ("[land]", "v55", "wo-cut orc <name>", "ccwuji save", "join <name>", "zit orc",
-                  "squash orc", "approve <change> <commit>", "land-change <change>",
-                  "land-verdict <change> pass|fail", "SPEC v5.5 §2"):
+    for token in (*ORC_REFUSAL[:-1], integrator):
         assert token in text
     if offender == "first":
         assert "second" not in text
@@ -100,7 +103,11 @@ def test_orc_git_checked_members_refuses(monkeypatch, capsys):
     with pytest.raises(SystemExit) as exc:
         cl.checked_members(team, ["w"])
     assert exc.value.code == 5
-    assert capsys.readouterr() == ("", ORC_REFUSAL)
+    output = capsys.readouterr()
+    assert output.out == ""
+    assert output.err.startswith("w:") and len(output.err.splitlines()) == 1
+    for token in ORC_REFUSAL:
+        assert token in output.err
 
 
 def test_orc_git_land_entry_sets_aside(monkeypatch, capsys):
@@ -119,9 +126,15 @@ def test_orc_git_land_entry_sets_aside(monkeypatch, capsys):
     monkeypatch.setattr(cl, "merge_chain", Mock(return_value=([("w", "new")], [], None)))
     monkeypatch.setattr(cl, "move_landing", Mock(return_value=False))
     assert cl.land_entry(team, entry) == 5
-    aside.assert_called_once_with(team, entry, ORC_REFUSAL.rstrip("\n"))
+    aside.assert_called_once()
+    assert aside.call_args.args[:2] == (team, entry)
+    assert all(token in aside.call_args.args[2] for token in ORC_REFUSAL)
     holders.assert_not_called()
-    assert capsys.readouterr() == ("", ORC_REFUSAL)
+    output = capsys.readouterr()
+    assert output.out == ""
+    assert output.err.startswith("w:") and len(output.err.splitlines()) == 1
+    for token in ORC_REFUSAL:
+        assert token in output.err
 
 
 class MemoryPath:

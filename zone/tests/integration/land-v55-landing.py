@@ -17,6 +17,8 @@ from unittest.mock import ANY, Mock, patch
 import pytest
 
 setup = importlib.import_module("land-v55-setup")
+no_seat = setup.no_seat
+pytestmark = pytest.mark.usefixtures("no_seat")
 
 ROOT = Path(__file__).resolve().parents[3]
 SEED = tempfile.TemporaryDirectory(prefix="land-v55-landing-seed-", dir=ROOT)

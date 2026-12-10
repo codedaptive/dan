@@ -26,6 +26,11 @@ from unittest.mock import Mock, patch
 
 import pytest
 
+@pytest.fixture
+def no_seat(monkeypatch):
+    monkeypatch.delenv("CODETEAM_SESSION", raising=False)
+
+
 LAND = Path(__file__).resolve().parents[2] / "bin" / "codeteam-land"
 # What subprocess.run returns by default while a module executes, so loading it runs no real command.
 QUIET = MappingProxyType({"stdout": "", "returncode": 0})

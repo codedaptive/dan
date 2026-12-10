@@ -15,7 +15,9 @@ def v54_orc_refusal(team: Team, wos: list[str]) -> str | None:
         rec = team.wo(wo)
         if ("workspace" not in rec and rec.get("zone") == "orc" and rec.get("made_by") != "codeteam-land"
                 and "migrated" not in rec):
+            integrator = host.integration_builder(team)
+            name = "the integrator" if integrator is None else f"the integrator ({integrator})"
             return (f"{wo}: under [land] v55 orc's work lands as zone orc, not by the git landing: wo-cut orc <name>, "
-                    "ccwuji save, join <name>, zit orc, squash orc, approve <change> <commit>, land-change <change>, "
-                    "land-verdict <change> pass|fail (SPEC v5.5 §2)")
+                    "ccwuji save, join <name>, zit orc, squash orc, approve <change> <commit>; then "
+                    f"{name} runs land-change <change> and land-verdict <change> pass|fail (SPEC v5.5 §2)")
     return None

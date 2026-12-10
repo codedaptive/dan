@@ -1,5 +1,6 @@
 """The v5.5 seat command contract."""
 import importlib
+import json
 import os
 import shutil
 import subprocess
@@ -122,6 +123,93 @@ def test_join_refuses_non_request(seat, capsys):
     assert invoke(cl.cmd_join, seat.team, {"wo": "w"}) == 5
     assert capsys.readouterr() == ("", "w is not a request folder\n")
     assert seat.calls == []
+
+
+@pytest.mark.parametrize("session,change,all_flag,waiting,allowed", [
+    pytest.param(None, None, False, "waiting", True, id="allowed-unset-batch"),
+    pytest.param(None, "other", False, "waiting", True, id="allowed-unset-named"),
+    pytest.param("", None, False, "waiting", True, id="allowed-empty-batch"),
+    pytest.param("", "other", False, "waiting", True, id="allowed-empty-named"),
+    pytest.param("Builder-X", None, False, "waiting", True, id="allowed-integrator-batch"),
+    pytest.param("Builder-X", None, True, "waiting", True, id="allowed-integrator-all"),
+    pytest.param("Builder-X", "other", False, "waiting", True, id="allowed-integrator-named"),
+    pytest.param("Orc-Custom", None, False, "waiting", True, id="allowed-orchestrator-no-args"),
+    pytest.param("Orc-Custom", None, True, "waiting", True, id="allowed-orchestrator-all"),
+    pytest.param("Orc-Custom", None, False, "absent", False, id="orchestrator-no-landing"),
+    pytest.param("Orc-Custom", None, True, "started", False, id="orchestrator-after-g7"),
+    pytest.param("Orc-Custom", "other", False, "waiting", False, id="orchestrator-named"),
+    pytest.param("orc", None, True, "waiting", False, id="unconfigured-orchestrator"),
+    pytest.param("Kong", None, True, "waiting", False, id="kong-batch"),
+    pytest.param("Kong", "other", False, "waiting", False, id="kong-named"),
+    pytest.param("Coord-land", None, True, "waiting", False, id="coordinator-batch"),
+    pytest.param("Coord-land", "other", False, "waiting", False, id="coordinator-named"),
+])
+def test_land_change_refuses_seat(tmp_path, monkeypatch, capsys, session, change, all_flag, waiting, allowed):
+    with setup.v55_team(tmp_path, cl, land_extra='orchestrator = "Orc-Custom"\n') as initial:
+        with initial.manifest.open("a") as manifest:
+            manifest.write('\n[[assistants]]\nname = "Builder-X"\nagent = "integration-builder"\n')
+        team = cl.Team(initial.manifest)
+        landing = team.dir / cl.LANDING_FILE
+        rec = {"change_id": "waiting"}
+        if waiting == "started":
+            rec["g7_started"] = "2026-01-01T00:00:00Z"
+        record = json.dumps(rec)
+        if waiting != "absent":
+            landing.write_text(record)
+        if allowed:
+            (team.dir / cl.POSITIONS_FILE).write_text('{"refs": {}}')
+            (team.dir / cl.STOPPED_FILE).touch()
+        if session is None:
+            monkeypatch.delenv("CODETEAM_SESSION", raising=False)
+        else:
+            monkeypatch.setenv("CODETEAM_SESSION", session)
+        with pytest.raises(SystemExit) as exc:
+            cl.cmd_land_change(team, SimpleNamespace(change=change, all=all_flag))
+        assert exc.value.code == 5
+        output = capsys.readouterr()
+        assert len(output.err.splitlines()) == 1
+        if allowed:
+            assert "v55 guard holds landings" in output.err
+            assert "Builder-X" not in output.err
+        else:
+            assert "Builder-X" in output.err
+        assert landing.read_text() == record if waiting != "absent" else not landing.exists()
+
+
+@pytest.mark.parametrize("session,allowed,integrator", [
+    pytest.param(None, True, True, id="allowed-unset"),
+    pytest.param("", True, True, id="allowed-empty"),
+    pytest.param("Builder-X", True, True, id="allowed-integrator"),
+    pytest.param("Kong", False, True, id="kong"),
+    pytest.param("Coord-land", False, True, id="coordinator"),
+    pytest.param("Orc-Custom", False, True, id="orchestrator"),
+    pytest.param("orc", False, True, id="unconfigured-orchestrator"),
+    pytest.param("Kong", False, False, id="no-integrator"),
+])
+def test_land_verdict_refuses_seat(tmp_path, monkeypatch, capsys, session, allowed, integrator):
+    with setup.v55_team(tmp_path, cl, land_extra='orchestrator = "Orc-Custom"\n') as initial:
+        if integrator:
+            with initial.manifest.open("a") as manifest:
+                manifest.write('\n[[assistants]]\nname = "Builder-X"\nagent = "integration-builder"\n')
+        team = cl.Team(initial.manifest)
+        landing = team.dir / cl.LANDING_FILE
+        record = json.dumps({"change_id": "waiting", "g7_check_again": True})
+        landing.write_text(record)
+        if session is None:
+            monkeypatch.delenv("CODETEAM_SESSION", raising=False)
+        else:
+            monkeypatch.setenv("CODETEAM_SESSION", session)
+        with pytest.raises(SystemExit) as exc:
+            cl.cmd_land_verdict(team, SimpleNamespace(change=None, verdict="pass", failure=None))
+        assert exc.value.code == 5
+        output = capsys.readouterr()
+        assert len(output.err.splitlines()) == 1
+        if allowed:
+            assert "failed compile steps wait to run once more" in output.err
+            assert "Builder-X" not in output.err
+        else:
+            assert ("Builder-X" if integrator else "the integrator") in output.err
+        assert landing.read_text() == record
 
 
 if __name__ == "__main__":
