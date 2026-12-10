@@ -121,7 +121,11 @@ def landing(monkeypatch):
                 run=Mock(side_effect=AssertionError("unexpected subprocess")), DEVNULL=subprocess.DEVNULL))
             for name in Seam.FAKED:
                 monkeypatch.setattr(jj, name, getattr(seam, name))
-            monkeypatch.setattr(cl, "git", Mock(return_value=SimpleNamespace(stdout="", stderr="", returncode=0)))
+            def git(repo, *args, **kwargs):
+                zone_read = (args[:2] == ("merge-base", "--is-ancestor")
+                             and (args[-1].startswith("refs/heads/zone/") or args[-1] == "HEAD"))
+                return SimpleNamespace(stdout="", stderr="", returncode=int(zone_read))
+            monkeypatch.setattr(cl, "git", Mock(side_effect=git))
             # A rev-parse answers the ref it names, so base and integration read apart (no Wuji publish to finish).
             def out(repo, *args, **kwargs):
                 if args[:3] == ("show", "-s", "--format=%H %ct"):
@@ -212,7 +216,7 @@ def test_withdraw_during_landing_removes_member_before_publish(landing, monkeypa
         return jj.Squash("fullchange", "currentcommit", False)
 
     monkeypatch.setattr(jj, "withdraw", withdraw)
-    monkeypatch.setattr(cl, "commit_on_base", lambda *args: False)  # the fixture's git answers 0 to every ancestry ask
+    monkeypatch.setattr(cl, "commit_on_base", lambda *args: False)  # the fixture's git answers 0 for base-branch ancestry
     monkeypatch.setattr(jj, "reset_integration", lambda *args, **kwargs: "baseold")
     published = Mock(return_value="publishedcommit")
     monkeypatch.setattr(jj, "publish", published)

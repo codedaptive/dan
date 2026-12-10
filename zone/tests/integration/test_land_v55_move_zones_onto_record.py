@@ -224,13 +224,17 @@ moved_deck_team = importlib.import_module("land-v55-setup").moved_deck_team
 git_out = importlib.import_module("land-v55-setup").git_out
 
 
-def test_already_moved_zone_not_relisted_when_published_zone_busy(moved_deck_team):
+@pytest.mark.parametrize("previously_deferred", [False, True], ids=["unlisted", "previously-deferred"])
+def test_already_moved_zone_not_relisted_when_published_zone_busy(moved_deck_team, capsys, previously_deferred):
     cl, team = moved_deck_team
     zones = ["web", "deck"]
     cl.move_zones_onto(team, "main", zones, published="web")
     assert git_out(team.repo, "rev-parse", "zone/deck") == git_out(team.repo, "rev-parse", "main")
     assert git_out(team.root / "zwt/deck", "rev-parse", "HEAD") == git_out(team.repo, "rev-parse", "main")
     team.notify.reset_mock()
+    capsys.readouterr()
+    if previously_deferred:
+        (team.dir / "v55-moves.json").write_text(json.dumps({"deck": "later", "web": "published: later"}))
 
     with cl.codeteam_jj.zit_lock(team.repo, "zone/web"):
         cl.move_zones_onto(team, "main", zones, published="web")
@@ -238,7 +242,12 @@ def test_already_moved_zone_not_relisted_when_published_zone_busy(moved_deck_tea
     record = json.loads((team.dir / "v55-moves.json").read_text())
     assert record["web"] == "published: later"
     assert "deck" not in record
-    assert not any("zone/deck" in str(note) for note in team.notify.call_args_list)
+    deck_notes = [note for note in team.notify.call_args_list if "zone/deck" in str(note)]
+    if previously_deferred:
+        assert "zone/deck: moved" in capsys.readouterr().out.splitlines()
+        assert deck_notes == [call("orc", "NOTE", "move of zone/deck: moved onto main")]
+    else:
+        assert deck_notes == []
 
 
 @pytest.mark.parametrize("batch, expected", [
