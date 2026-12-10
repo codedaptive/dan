@@ -64,7 +64,9 @@ def test_move_zones_onto_competing_approvals(ccwuji_sandbox, tmp_path, monkeypat
     if case == "replaced":
         assert not new_approval.exists(), diagnostic
         assert len(lines) == 1, diagnostic
-        assert all(token in lines[0] for token in ("standing_approval", old_commit, other_commit, "made before", "pending")), diagnostic
+        assert all(token in lines[0] for token in ("standing_approval", f"found none for {old_commit}",
+                                                    f"the approval names {other_commit}", "made before")), diagnostic
+        assert lines[0].endswith("; the move left it pending"), diagnostic
     else:
         assert new_approval.exists(), f"missing {new_approval}; {diagnostic}"
         record = json.loads(new_approval.read_text())
