@@ -1,4 +1,5 @@
 import importlib
+import json
 import os
 import subprocess
 import sys
@@ -41,11 +42,47 @@ def test_ccjin_zit(tmp_path, monkeypatch, capsys, present, expected):
     assert result == expected
     commands = [call.args[0][1] for call in calls.call_args_list if Path(call.args[0][0]).name == "ccjin"]
     if present:
-        assert commands == ["run"]
+        assert commands == ["status", "run"]
     else:
         assert commands == []
         output = capsys.readouterr().out
         assert "could not start" in output and str(folder) in output and "pkg/jin.toml" in output
+
+
+@pytest.mark.parametrize("fresh,first_exit,expected", [
+    pytest.param(False, 1, 0, id="failed-receipt"),
+    pytest.param(True, 0, 1, id="flag"),
+])
+def test_ccjin_zit_fresh_receipts(tmp_path, monkeypatch, fresh, first_exit, expected):
+    folder, marker = tmp_path / "repo", tmp_path / "marker"
+    folder.mkdir()
+    (folder / "input.txt").write_text("input\n")
+    (folder / "jin.toml").write_text(
+        '[[check]]\nid = "pkg-zone"\nkind = "command"\nlevel = "zone"\n'
+        'covers = ["input.txt"]\nrun = ["sh", "-c", \'test -f "$SCRATCH_MARKER"\']\n')
+    (tmp_path / "team.toml").write_text(
+        f'repo = {json.dumps(str(folder))}\nworktree_root = {json.dumps(str(tmp_path / "work"))}\n'
+        '[[lanes]]\nname = "land"\njin_checks = { zone = ["pkg-zone"] }\n'
+        f'[env]\nSCRATCH_MARKER = {json.dumps(str(marker))}\nTMPDIR = {json.dumps(str(tmp_path))}\n'
+        '[land]\nroot_files = ["jin.toml"]\n')
+    monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
+    monkeypatch.setenv("GIT_CONFIG_GLOBAL", os.devnull)
+    monkeypatch.setenv("CODETEAM_SESSION", "")
+    for args in (["init", "-q"], ["add", "."],
+                 ["-c", "user.name=Scratch", "-c", "user.email=scratch@example.invalid",
+                  "-c", "core.hooksPath=/dev/null", "commit", "-qm", "base"]):
+        subprocess.run(["git", *args], cwd=folder, check=True, capture_output=True)
+    team = cl.Team(str(tmp_path / "team.toml"), create=True)
+    if fresh:
+        marker.touch()
+    first = subprocess.run([cl.find_tool("ccjin")[0], "run", "pkg-zone"], cwd=folder,
+                           env=cl.team_env(team, "integration"), capture_output=True, text=True)
+    assert first.returncode == first_exit, first.stdout + first.stderr
+    if fresh:
+        marker.unlink()
+    else:
+        marker.touch()
+    assert cl.ccjin_zit(team, folder, "land", *([True] if fresh else [])) == expected
 
 
 if __name__ == "__main__":

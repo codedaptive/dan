@@ -9,6 +9,7 @@ from unittest.mock import Mock
 import pytest
 
 cl = importlib.import_module("land-v55-setup").load_entry("cl_batch_commands", env={"SSH_AUTH_SOCK": "/tmp/test-agent.sock"})
+batch_queue = cl.batch_queue
 
 
 class DieCalled(Exception):
@@ -191,6 +192,35 @@ def test_conflict_go_on_notifies_and_returns(setup, monkeypatch, capsys):
     assert cl.refuse_conflicted_landing(setup, "A", "app", landing, go_on=True) is None
     setup.notify.assert_called_once_with("coord-app", "REQUEST", "A conflicted on integration: a.py; the squash comes back with the same change ID to resolve and squash again")
     assert capsys.readouterr().out == "conflicted A: back to zone/app\nunion-resolved: CHANGELOG.md\n  a.py\n"
+
+
+@pytest.mark.parametrize("case, code", [("ready", 0), ("unapproved", 5), ("held", 5), ("replaced", 5)])
+def test_cmd_land_change_named_set(setup, monkeypatch, capsys, case, code):
+    team = setup
+    (team.dir / cl.SETS_FILE).write_text(json.dumps({"pair": {
+        "members": [{"zone": "lib", "wo": "wb"}, {"zone": "app", "wo": "wa"}],
+        "named": "2025-12-01T00:00:00+00:00", "squashed": {}, "g4": {}}}))
+    monkeypatch.setattr(cl, "zone_at_commit", lambda team, commit, what: "lib")
+    monkeypatch.setattr(cl, "v55_zones", lambda team: ["app", "lib"])
+    monkeypatch.setattr(cl, "zone_squash", lambda team, zone: {"app": "A", "lib": "NEW" if case == "replaced" else "B"}[zone])
+    monkeypatch.setattr(cl, "zone_squash_commit", lambda team, zone: {"app": "CA", "lib": "CB"}[zone])
+    monkeypatch.setattr(cl, "standing_approval", lambda team, zone, commit: None if case == "unapproved" and zone == "app" else {"approved": "2026-01-01T00:00:00+00:00"})
+    monkeypatch.setattr(cl, "squash_holds", lambda team: {"A": {"zone": "app", "because": "pause"}} if case == "held" else {})
+    monkeypatch.setattr(cl, "wait_for_verdict", Mock())
+    monkeypatch.setattr(cl, "batch_queue", batch_queue)
+    cl.land_batch.return_value = (Path("/integration"), {"batch": [{"change_id": "B"}, {"change_id": "A"}]})
+    try:
+        cl.cmd_land_change(team, SimpleNamespace(change="B", all=False))
+        actual = 0
+    except SystemExit as exc:
+        actual = exc.code
+    assert actual == code
+    if code:
+        output = capsys.readouterr()
+        assert ("B" if case == "replaced" else "A") in output.err + output.out
+        cl.land_batch.assert_not_called()
+    else:
+        assert cl.land_batch.call_args.args[1] == ["B", "A"]
 
 
 if __name__ == "__main__":

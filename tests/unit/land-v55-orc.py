@@ -231,7 +231,7 @@ def test_orc_step_zit(orc_unit, monkeypatch, capsys):
     monkeypatch.setattr(cl.codeteam_jj, "remove_folder", remove)
     # With no step, G4 lists the tested tree for orc's test files; this orc holds none.
     monkeypatch.setattr(cl.codeteam_jj, "file_list", Mock(return_value=[]))
-    cl.cmd_zit(team, SimpleNamespace(zone="orc"))
+    cl.cmd_zit(team, SimpleNamespace(zone="orc", fresh=False))
     assert capsys.readouterr() == ("zit orc: no zone integration tests\nzit orc: PASS\n", "")
     refresh.assert_called_once_with(team.root / "zwt" / "orc", ["."], wait=False)
     remove.assert_called_once_with(team.repo, "rwt-w")

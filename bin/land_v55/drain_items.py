@@ -35,7 +35,7 @@ def _landings(team):
 
 
 def _sets(team):
-    # Read directly, not through zone_set, which refuses a zone a set holds.
+    # Read directly: zone_set answers for one zone, not for the sets.
     path = team.dir / host.SETS_FILE
     return [_item("set", name, None) for name in host.json.loads(path.read_text())] if path.is_file() else []
 

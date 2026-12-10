@@ -7,10 +7,10 @@ def cmd_squash(team, a):
     """Squash the zone's work since base into one change on base (SPEC v5.5 §7.1), or, while its last squash is still
     out, remake that squash from the zone's tip (settled S-2); a non-empty -m then also replaces that squash's
     description. Exit 2 when ccwuji refuses the squash or rework for a conflict, naming the conflicted files (no
-    conflicted squash is made); exit 1 for any other ccwuji refusal. A zone a landing set holds exits 2 through
-    zone_set before anything is made (landing sets on ccwuji come with wave B, after the switch). The message a first
-    squash writes carries the Doc-Level lines of the commits it replaces (origin..zone/<zone>, read once under the
-    lock), one per document at its highest level (with_doc_levels), so the docs pass still sees them; a line naming a
+    conflicted squash is made); exit 1 for any other ccwuji refusal. A zone a landing set holds squashes its own
+    changes as any zone does (SPEC v5.5 §17 step 5). The message a first squash writes carries the Doc-Level lines of
+    the commits it replaces (origin..zone/<zone>, read once under the lock), one per document at its highest level
+    (with_doc_levels), so the docs pass still sees them; a line naming a
     document the squash's net change from origin leaves untouched (squash_paths, read under the lock only when a
     member line or -m names a document) is left out. A rework with -m carries them the same way; without -m it passes
     no message and adds no member level (ccwuji remakes the squash from its caller text). Each --fixes ID must be an
@@ -26,7 +26,6 @@ def cmd_squash(team, a):
     # The choice and the act share one hold of the ZIT lock (its flock is not re-entrant), so the library's squash
     # and rework are told not to take it again; squash_out takes none.
     with host.jj_failures(f"squash {a.zone}"), host.codeteam_jj.zit_lock(team.repo, key):
-        host.zone_set(team, a.zone)
         members = host.member_descriptions(team, origin, key)
         changed = (host.squash_paths(team, origin, key)
                    if any(path for path, _ in host.DOC_LEVEL.findall(f"{members}\n{a.message or ''}")) else None)

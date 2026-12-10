@@ -36,7 +36,7 @@ def test_zit_ccwuji_commits_receipts(monkeypatch, capsys):
 
     exit_code = None
     try:
-        cl.cmd_zit(team, SimpleNamespace(zone="z"))
+        cl.cmd_zit(team, SimpleNamespace(zone="z", fresh=False))
     except SystemExit as error:
         exit_code = error.code
     assert exit_code is None
@@ -105,7 +105,7 @@ def test_zit_folder_refresh_waits_outside_lock(monkeypatch, capsys, failure):
 
     exit_code = None
     try:
-        cl.cmd_zit(team, SimpleNamespace(zone="z"))
+        cl.cmd_zit(team, SimpleNamespace(zone="z", fresh=False))
     except SystemExit as exc:
         exit_code = exc.code
     out, err = capsys.readouterr()

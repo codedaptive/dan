@@ -1,5 +1,6 @@
 """G6 batch landing persists progress and continues after conflicts."""
 import copy
+import json
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock, call
@@ -12,7 +13,7 @@ cl = importlib.import_module("land-v55-setup").load_entry("cl_land_batch", env={
 
 @pytest.fixture
 def setup(tmp_path, monkeypatch):
-    team = SimpleNamespace(dir=tmp_path / "team", root=tmp_path, repo=tmp_path / "repo", integration="integration", m={"base": "main"}, c=lambda key, default: default)
+    team = SimpleNamespace(dir=tmp_path / "team", root=tmp_path, repo=tmp_path / "repo", integration="integration", m={"base": "main"}, c=lambda key, default: default, notify=Mock())
     for z in ["app", "lib", "bad", "locked"]:
         (tmp_path / "zwt" / z).mkdir(parents=True)
     monkeypatch.setattr(cl, "v55_zones", lambda team: ["app", "lib", "bad", "locked"])
@@ -66,6 +67,45 @@ def test_conflict_lets_the_rest_go_on(setup):
         "changed": ["a.py", "shared.py"], "time": "TIME"})]
     assert cl.refuse_conflicted_landing.call_count == 1
     assert cl.refuse_conflicted_landing.call_args.kwargs["go_on"] is True
+
+
+@pytest.mark.parametrize("case", ["landed", "skipped", "conflict"])
+def test_land_batch_named_set(setup, monkeypatch, capsys, case):
+    team, _ = setup
+    team.dir.mkdir()
+    (team.dir / cl.SETS_FILE).write_text(json.dumps({"pair": {
+        "members": [{"zone": "app", "wo": "wa"}, {"zone": "lib", "wo": "wb"},
+                    {"zone": "locked", "wo": "wd"}],
+        "named": "2025-12-01T00:00:00+00:00", "squashed": {}, "g4": {}}}))
+
+    def land(team, change, change_id, zone):
+        if change == "B" and case == "skipped":
+            raise SystemExit(5)
+        if change == "B" and case == "conflict":
+            return Path("/integration"), "CB", SimpleNamespace(landed=False, resolved=[], conflicts=["x"])
+        return Path("/integration"), "C" + change, SimpleNamespace(landed=True, position="P" + change, resolved=[])
+
+    cl.land_under_zit_lock.side_effect = land
+    monkeypatch.setattr(cl, "reset_onto", Mock(return_value="BASE"))
+    try:
+        _, rec = cl.land_batch(team, ["A", "C", "B", "D"], [],
+                               {"A": "app", "B": "lib", "C": "bad", "D": "locked"})
+    except SystemExit as exc:
+        pytest.fail(f"land batch exited {exc.code}")
+    if case == "landed":
+        assert [(m["change_id"], m.get("v55_set")) for m in rec["batch"]] == [
+            ("A", "pair"), ("C", None), ("B", "pair"), ("D", "pair")]
+    else:
+        assert rec["change_id"] == "C"
+        assert [c.args[1] for c in cl.land_under_zit_lock.call_args_list] == ["A", "C", "B", "C"]
+        cl.reset_onto.assert_called_once_with(team, Path("/integration"), "BASE")
+        assert {"refs/heads/integration": "BASE"} in [c.args[1] for c in cl.record_positions.call_args_list]
+        output = capsys.readouterr().out
+        assert "A" in output and "D" in output
+        if case == "conflict":
+            assert cl.refuse_conflicted_landing.call_args.args[1] == "B"
+        else:
+            assert "B" in output
 
 
 if __name__ == "__main__":

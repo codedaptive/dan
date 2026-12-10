@@ -31,8 +31,10 @@ def publish_landing(team: Team, change: str, rec: dict, folder: Path, step: str 
     squash's approval is marked published (mark_approval_published), so the next squash needs its own, and the change's
     PUBLISHED_FILE row (published_row) names the commit base moved to and the integration commit its own land made
     (`landed`, the record's position): a batch's members share the commit and keep their own lands, which bisect_blame
-    searches. Then §9: the findings and slow-tests follow-ups the change fixes are closed, then those of every earlier
-    published change whose entry is still in FIXES_FILE (close_published_fixes; a failed close is one stderr line), the zone's
+    searches. Once `published <id>` is printed, when that row leaves every member of a landing set holding rec's zone
+    published (set_published), the set ends (_end_published_set), so a batch's last member ends it. Then §9: the
+    findings and slow-tests follow-ups the change fixes are closed, then those of every earlier published change whose
+    entry is still in FIXES_FILE (close_published_fixes; a failed close is one stderr line), the zone's
     held security findings are filed on the change as fix-forwards (file_held_findings, which never raises), each zone
     that reach names for the changed list from the record's base, other than the publishing one, gets a NOTE at its
     coordinator (a failed reach is one stderr line), and the reviewers after publish are asked to read it (ask_review,
@@ -42,7 +44,9 @@ def publish_landing(team: Team, change: str, rec: dict, folder: Path, step: str 
     stderr line, and it and the rest stay in OWED_FILE for the next filing; refused as sent back, withdrawn or
     reworked, or as base moved, they are filed before the exit, a failed filing again one stderr line before the
     refusal, and on any other refusal or failure none is); then
-    the zones move, naming rec's zone as the published one, and each other zone the moves record marks published (a batch's member zones) moving alone as published (move_published_zones: the publish stands when they fail: exit 1 for a JjError, value or OS error, else the error is raised; no zone folder is cleaned,
+    the zones move, naming rec's zone as the published one, and each other zone the moves record marks published (a
+    batch's member zones) moving alone as published (move_published_zones: the publish stands when they fail: exit 1
+    for a JjError, value or OS error, else the error is raised; no zone folder is cleaned,
     SPEC-build-output-clean §2). Under moves_after_lock (the team carries zone_moves_after_lock) the moves are queued
     there instead and run once the landing lock is released. `step`
     (land-change or land-verdict) names the move-failure message and is the `by` the reset records.
@@ -96,6 +100,7 @@ def publish_landing(team: Team, change: str, rec: dict, folder: Path, step: str 
     host.off_path_fix_forward(team, rec, [], owe_only=True)
     (team.dir / host.LANDING_FILE).unlink()
     print(f"published {rec['change_id']} to {base} at {target}")
+    _end_published_set(team, rec["zone"])
     host.close_published_fixes(team, rec["change_id"])
     host.file_held_findings(team, rec["zone"], row)
     try:
@@ -115,3 +120,18 @@ def publish_landing(team: Team, change: str, rec: dict, folder: Path, step: str 
         host.move_published_zones(team, rec["zone"], change, step)
     else:
         queued.append((rec["zone"], change, step))
+
+
+def _end_published_set(team: Team, zone: str) -> None:
+    """End each landing set in SETS_FILE that holds zone once every member has published (set_published, SPEC v5.5
+    §17 step 8): first the open requests of the set's member zones (set_live_records with held: held ones too, not
+    joined ones, none of another zone) are taken off their partners (release_set_folders, which prints a line for each
+    whose release conflicts; that request keeps its partners), then the set ends (end_set), conflicts or not; the
+    publish does not exit for them."""
+    path = team.dir / host.SETS_FILE
+    sets = host.json.loads(path.read_text()) if path.exists() else {}
+    for name, landing_set in sets.items():
+        zones = {member["zone"] for member in landing_set["members"]}
+        if zone in zones and host.set_published(team, landing_set):
+            host.release_set_folders(team, name, host.set_live_records(team, zones, held=True))
+            host.end_set(team, name)

@@ -26,7 +26,6 @@ def unit(monkeypatch):
     monkeypatch.setattr(cl, "require_v55", Mock())
     monkeypatch.setattr(cl, "existing_zone_folder", Mock(return_value=Path("/no/such/folder")))
     monkeypatch.setattr(cl, "jj_failures", Mock(return_value=nullcontext()))
-    monkeypatch.setattr(cl, "zone_set", Mock(return_value=None))  # the zone is in no landing set
     monkeypatch.setattr(cl, "record_fixes", Mock())  # these tests are about the message, not the fixes record
     monkeypatch.setattr(cl, "widen_zone_folder", Mock())  # nor the zone folder's widen after the squash
     return SimpleNamespace(fake=fake,

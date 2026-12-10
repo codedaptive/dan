@@ -16,10 +16,12 @@ def off_path_failure(team: Team, rec: dict, folder: Path, step: str, unowned: li
     first (cover_members, SPEC v5.5 §8 step 3, "On a team that tests through ccjin", rule 3), on the landing tree:
     base_run may reset folder to the base, where the landing's added files are missing and ccjin cannot select them.
     Case 1, none passes on the base (the landing adds no failure): off_path_no_new_failure. Otherwise the landing is
-    backed out if base_run did not, and only a member in the cover of the passing entries' checks may go back. Case 2, one squash in that cover goes back to its
-    zone, then what is owed is filed (file_placeless: a failed filing is one stderr line and leaves it owed); a batch
+    backed out if base_run did not, and only a squash, or a landing set, with a member in the cover of the passing
+    entries' checks may go back; a set partner outside that cover keeps its approval (§17 step 6). Case 2, one squash
+    in that cover goes back to its zone, then what is owed is filed (file_placeless: a failed filing is one stderr line and leaves it owed); a batch
     is searched one group out at a time (_one_out), trying only the groups with a member in that cover, and when a
-    group's removal clears them nothing is filed: what is owed waits for the next filing, the landed rest's publish or
+    group's removal clears them the group goes back, a set partner outside that cover keeping its approval (§17 step
+    6), and nothing is filed: what is owed waits for the next filing, the landed rest's publish or
     a send-back, hold or refusal. Case 3, a single squash outside that cover, or no group's removal clears them (no
     group qualifies: no one-out runs): the landing stays backed out, each member is held (hold_squash), what is owed
     is filed as in case 2, and orc gets one REQUEST naming the failures, each one-out run's result and each of
@@ -35,12 +37,12 @@ def off_path_failure(team: Team, rec: dict, folder: Path, step: str, unowned: li
         host.reset_landing(team, rec, folder)
     members = host.landing_members(rec)
     if "batch" not in rec and rec["change_id"] in cover:
-        _send_back(team, [rec], passing)
+        _send_back(team, [rec], passing, cover)
         host.file_placeless(team, rec)
         return
     groups = ([group for group in _groups(members) if any(member["change_id"] in cover for member in group)]
               if "batch" in rec else [])
-    runs = _one_out(team, rec, step, passing, groups)
+    runs = _one_out(team, rec, step, passing, groups, cover)
     if runs is None:
         return
     kind = "batch" if "batch" in rec else "landing"
@@ -59,10 +61,12 @@ def off_path_failure(team: Team, rec: dict, folder: Path, step: str, unowned: li
     print(f"held {kind} {ids}: {why}; orc told")
 
 
-def _one_out(team: Team, rec: dict, step: str, passing: list[dict], groups: list[list[dict]]) -> list[str] | None:
+def _one_out(team: Team, rec: dict, step: str, passing: list[dict], groups: list[list[dict]],
+             cover: set[str]) -> list[str] | None:
     """Case 2 for a batch, backed out already. In landing order, one of groups at a time (a member alone, or a landing
     set whole at its first member's turn, §17): land the batch less the group, rerun the passing entries' steps
-    there; when none fails again the group goes back and the landed rest waits for a full G7 (None is returned),
+    there; when none fails again the group goes back (_send_back: only its members in cover lose their
+    approval) and the landed rest waits for a full G7 (None is returned),
     else it is backed out and the next group is tried. Returns each run's result when no group cleared them."""
     members = host.landing_members(rec)
     runs = []
@@ -76,7 +80,7 @@ def _one_out(team: Team, rec: dict, step: str, passing: list[dict], groups: list
             continue
         again = host.failing_entries(passing, host.rerun_g7_steps(team, where, rec, passing))
         if not again:
-            _send_back(team, group, passing)
+            _send_back(team, group, passing, cover)
             host.wait_for_verdict(team, None if "batch" in landed else landed["change_id"], landed, where, step)
             return None
         host.reset_landing(team, landed, where)
@@ -95,11 +99,22 @@ def _groups(members: list[dict]) -> list[list[dict]]:
     return groups
 
 
-def _send_back(team: Team, group: list[dict], passing: list[dict]) -> None:
-    """Each member of group goes back as a traced squash does: its approval dropped, its zone told."""
+def _send_back(team: Team, group: list[dict], passing: list[dict], cover: set[str]) -> None:
+    """group goes back to its zones (§17 step 6, "Who keeps an approval"): a member in cover (the failure is traced
+    to it) has its approval dropped and is told to fix and squash again; a set partner outside cover keeps its
+    approval at its commit and is told it comes back with its set and which members failed."""
+    traced = [member["change_id"] for member in group if member["change_id"] in cover]
     for member in group:
+        coordinator = host.zone_coordinator(team, member["zone"])
+        if member["change_id"] not in cover:
+            team.notify(coordinator, "REQUEST",
+                        f"{member['change_id']} comes back with its set {member['v55_set']}: {', '.join(traced)} "
+                        f"failed at G7 off the traced path ({_named(passing)}); the set lands again whole once that "
+                        "is fixed and squashed again")
+            print(f"{member['change_id']} keeps its approval: back with its set to zone/{member['zone']}")
+            continue
         host.drop_approval(team, member["zone"], member["commit"])
-        team.notify(host.zone_coordinator(team, member["zone"]), "REQUEST",
+        team.notify(coordinator, "REQUEST",
                     f"{member['change_id']} failed at G7 off the traced path: {_named(passing)} fail with it and pass "
                     "without it; it comes back to the zone with the same change ID to fix and squash again")
         print(f"failed {member['change_id']}: {_named(passing)} pass without it; back to zone/{member['zone']}")

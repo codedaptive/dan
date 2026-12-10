@@ -8,16 +8,18 @@ SYNC_FAILED = 4
 
 def cmd_join(team, a):
     """Bring a request folder's last committed change, with the ccjin receipts saved since (carry_receipts says
-    how), onto its zone (SPEC v5.5 §5.2-5.3, S-92); the test records the zone tool wrote are left out of the
-    uncommitted check, except for a team that runs ccjin (runs_ccjin), whose receipts are work and ride the commits,
-    so a root test record is work there too (SPEC-tatertot-stage5 §4 5.1). Exit 0 joined; 4 joined and recorded, but
-    the zone folder sync after it failed (one stderr line names the sync error, as it does for a move or conflict
-    whose sync failed); 3 rebased onto the moved zone, so the request's tests run again first; 2 conflicted. Exit 2
-    also, before the zone is read, when a landing set holds the request's zone (zone_set) or its record names a set
-    ("v55_set"): landing sets on ccwuji come with wave B, after the switch. Every outcome saves the record with
-    zone_boundary: the zone commit read under the ZIT lock, or the boundary already recorded where zone_boundary.py
-    keeps it. A join then removes the folder, its build output with it, and retires the record
-    (_remove_joined_folder), before any sync failure is reported; a moved or conflicted request keeps its folder."""
+    how), onto its zone (SPEC v5.5 §5.2-5.3, S-92, §17 "On ccwuji" step 3); the test records the zone tool wrote are
+    left out of the uncommitted check, except for a team that runs ccjin (runs_ccjin), whose receipts are work and ride
+    the commits, so a root test record is work there too (SPEC-tatertot-stage5 §4 5.1). The join runs `ccwuji join`
+    with `--with` for each partner the request names (request_partners, in Wuji's names: wuji_partner), under the ZIT
+    lock of every zone it rewrites under (_join_under_locks). Exit 0 joined; 4 joined and recorded, but the zone
+    folder sync after it failed (one stderr line names the sync error, as it does for a move or conflict whose sync
+    failed); 3 rebased onto the moved zone, so the request's tests run again first, or a partner conflicted and
+    nothing moved, or the set changed while the locks were taken and nothing was rewritten; 2 conflicted. Every
+    outcome but a changed set saves the record with zone_boundary: the zone commit read under the ZIT locks, or the
+    boundary already recorded where zone_boundary.py keeps it. A join then removes the folder, its build output with
+    it, and retires the record (_remove_joined_folder), before any sync failure is reported; a moved or conflicted
+    request keeps its folder."""
     host.require_v55("join", team)
     rec = team.wo(a.wo)
     if "workspace" not in rec:
@@ -29,16 +31,7 @@ def cmd_join(team, a):
     if dirty:
         host.die(f"join {a.wo}: uncommitted changes in {rec['tree']}; commit them (ccwuji save) first\n{dirty[:800]}")
     bookmark = rec["bookmark"]
-    host.zone_set(team, rec["zone"])
-    if "v55_set" in rec:
-        host.die(f"join {a.wo}: in landing set {rec['v55_set']}: "
-                 "landing sets on ccwuji come with wave B, after the switch", host.CONFLICT)
-    with host.jj_failures(f"join {a.wo}"), host.codeteam_jj.zit_lock(team.repo, bookmark):
-        # Under the lock the zone cannot move, so this is the commit the request is rebased onto or already sits on.
-        rec["zone_boundary"] = host.zone_boundary(rec, host.git(rec["tree"], "rev-parse", bookmark).stdout.strip())
-        # The ZIT lock is held here and is not re-entrant, so join is told not to take it again.
-        result = host.codeteam_jj.join(team.repo, rec["tree"], "@-", bookmark,
-                                       lock=lambda _path: host.nullcontext())
+    result = _join_under_locks(team, rec)
     if result.status == "joined":
         rec["joined"] = host.now()
     team.save_wo(rec)
@@ -54,6 +47,50 @@ def cmd_join(team, a):
         host.sys.exit(host.GATE)
     _conflicted(f"moved {a.wo}: rebased onto {bookmark} with conflicts; resolve, test, join again"
                 if result.status == "moved" else f"conflicted {a.wo}: resolve, test, join again", result.conflicts)
+
+
+def _join_under_locks(team: Team, rec: dict):
+    """Take the ZIT lock of each zone the join rewrites under (_join_view), in zone-name order, waiting for each, and
+    hold them all for the whole join, so two partners' joins never wait on each other in a circle. Under the locks
+    read the set, partners and zones again: when any of them differs (the set named again, ended, renamed or its
+    members changed), exit 3 before anything is rewritten, and the next join reads the set afresh (SPEC v5.5 §17
+    step 3). A partner that conflicts (ccwuji join's "refused" answer naming the partner) saves the record and exits
+    3, with nothing moved."""
+    wo, bookmark = rec["wo"], rec["bookmark"]
+    seen = _join_view(team, rec)
+    with host.jj_failures(f"join {wo}"), host.ExitStack() as locks:
+        for zone in seen[1]:
+            locks.enter_context(host.codeteam_jj.zit_lock(team.repo, f"zone/{zone}"))
+        partners, zones, landing_set = _join_view(team, rec)
+        if (partners, zones, landing_set) != seen:
+            host.die(f"join {wo}: the landing set changed during the join; nothing was rewritten; join again",
+                     host.GATE)
+        # Under the locks the zone cannot move, so this is the commit the request is rebased onto or already sits on.
+        rec["zone_boundary"] = host.zone_boundary(rec, host.git(rec["tree"], "rev-parse", bookmark).stdout.strip())
+        try:
+            # The ZIT locks are held here and are not re-entrant, so join is told not to take its own again.
+            return host.codeteam_jj.join(team.repo, rec["tree"], "@-", bookmark,
+                                         lock=lambda _path: host.nullcontext(),
+                                         with_=tuple(host.wuji_partner(word) for word in partners))
+        except host.codeteam_jj.JjError as error:
+            answer = error.answer
+            if not (isinstance(answer, dict) and answer.get("outcome") == "refused" and "partner" in answer):
+                raise
+        team.save_wo(rec)
+        print(f"refused {wo}: partner {answer['partner']} conflicts in {', '.join(answer.get('files', ()))}; "
+              "nothing moved; resolve with the partner, then join again")
+        host.sys.exit(host.GATE)
+
+
+def _join_view(team: Team, rec: dict) -> tuple[list[str], list[str], tuple | None]:
+    """What the join acts on: the request's partners (request_partners: "<zone>" or "<zone>/<request>"); the zones
+    its join rewrites under, sorted by name (its own zone, each member zone of its landing set and each partner's
+    zone); and its landing set as zone_set returns it (name, members in order, "named" stamp; None when no set)."""
+    partners = host.request_partners(team, rec["zone"], rec["wo"])
+    record = host.zone_set(team, rec["zone"])
+    members = [member["zone"] for member in record["members"]] if record else []
+    landing_set = (record["name"], record["members"], record.get("named")) if record else None
+    return partners, sorted({rec["zone"], *members, *(partner.split("/", 1)[0] for partner in partners)}), landing_set
 
 
 def _remove_joined_folder(team: Team, rec: dict) -> None:

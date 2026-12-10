@@ -1,4 +1,5 @@
 """Failure attribution, reset, and re-landing of survivors."""
+import json
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock, call
@@ -95,6 +96,42 @@ def test_ccwuji_failed_batch_left_half_written_recovers(setup, monkeypatch, tmp_
     cl.drop_approval.assert_called_once_with(team, "lib", "cB")
     assert team.notify.call_args.args[:2] == ("coord-lib", "REQUEST")
     assert cl.reland_rest.call_args.args[1] == [rec["batch"][0]]
+
+
+@pytest.mark.parametrize("covered", [False, True], ids=["no-check", "partner-in-cover"])
+def test_failing_members_include_set_partners(monkeypatch, tmp_path, covered):
+    team = SimpleNamespace(zones={"app": ["app"], "lib": ["lib"], "web": ["web"], "ops": ["ops"]},
+                           repo=tmp_path, root=tmp_path, dir=tmp_path, m={}, cfg={}, manifest=tmp_path / "team.toml")
+    rec = {"batch": [{"change_id": "A", "commit": "cA", "zone": "app", "v55_set": "bundle"},
+                     {"change_id": "B", "commit": "cB", "zone": "lib", "v55_set": "bundle"},
+                     {"change_id": "C", "commit": "cC", "zone": "web"},
+                     {"change_id": "D", "commit": "cD", "zone": "ops", "v55_set": "other"}]}
+    monkeypatch.setattr(cl, "find_tool", lambda name: ("/ccjin" if covered else None, None))
+    if covered:
+        rec["g7_failures"] = [{"check": "lib-check", "tests": []}]
+        def run(args, **kwargs):
+            if args[0] == "git":
+                paths = {"cA": "app/a.py", "cB": "lib/b.py", "cC": "web/c.py", "cD": "ops/d.py"}
+                return SimpleNamespace(stdout=paths[args[-1]], returncode=0)
+            return SimpleNamespace(stdout=json.dumps({"checks": [{"id": "lib-check", "covers": ["lib"]}]}), returncode=0)
+        monkeypatch.setattr(cl.subprocess, "run", run)
+    assert cl.failing_members(team, tmp_path, rec, ["app/a.py:3 bad"]) == (
+        {"A": ["app/a.py:3 bad"], "B": []}, [])
+
+
+def test_fail_batch_set_partner_keeps_approval(setup, monkeypatch):
+    team, rec, _ = setup
+    rec["batch"][0]["v55_set"] = "bundle"
+    rec["batch"][1]["v55_set"] = "bundle"
+    cl.failing_members.return_value = ({"A": ["app/a.py:3 bad"], "B": []}, [])
+    monkeypatch.setattr(cl, "reland_rest", Mock(return_value=True))
+
+    cl.fail_batch(team, rec, Path("/integration"), ["app/a.py:3 bad"])
+
+    assert cl.drop_approval.call_args_list == [call(team, "app", "cA")]
+    partner = [args for args in team.notify.call_args_list if args.args[0] == "coord-lib"]
+    assert len(partner) == 1 and "bundle" in partner[0].args[2] and "A" in partner[0].args[2]
+    assert cl.reland_rest.call_args.args[1] == [rec["batch"][2]]
 
 
 if __name__ == "__main__":

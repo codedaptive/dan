@@ -12,8 +12,9 @@ def finish_ended_folders(team: Team) -> None:
     records) is left, its record live, named on one line, whether or not it has commits of its own. A folder with no
     commit of its own and no uncommitted change is removed and its record retired as "abandoned". A removal the library,
     the tool or the file system refuses leaves the folder, named on one line, and the pass goes on. Sends no message.
-    Live v5.5 records only, never a joined or held one. A record carrying v55_set whose zone a landing set holds is
-    left, named on one line, since zone_set refuses its set (exit 2), and the pass goes on to the next folders."""
+    Live v5.5 records only, never a joined or held one. A record carrying v55_set, or whose request has partners
+    (request_partners), is left, named on one line, since its own commits cannot be told from its partners' there, and
+    the pass goes on to the next folders."""
     limit = float(team.c("idle_hours", 6)) * 3600
     for f in (team.dir / "wo").glob("*.json"):
         rec = _finish_ended_folders_record(team, f)
@@ -32,8 +33,9 @@ def finish_ended_folders(team: Team) -> None:
 
 def _finish_ended_folders_record(team, f):
     """The live request folder record in `f` that may be finished, or None (also when it vanishes or is torn as it
-    is read: retired or being written). A record carrying v55_set whose zone a landing set holds is left, named on
-    one line, as zone_set refuses it (die, exit 2)."""
+    is read: retired or being written). A record carrying v55_set, or whose request has partners (request_partners),
+    is left, named on one line: its folder holds its partners' commits beside its own, which rev-list cannot tell
+    apart."""
     if f.name.endswith((".landed.json", ".retired.json")):
         return None
     try:
@@ -42,13 +44,12 @@ def _finish_ended_folders_record(team, f):
         return None
     if "workspace" not in rec or any(rec.get(k) for k in ("joined", "held")):
         return None
-    if rec.get("v55_set"):
-        try:
-            zone_set(team, rec["zone"])
-        except SystemExit as ex:      # die() wrote its reason to stderr
-            print(f"kept {rec['wo']}: exit {ex.code}")
-            return None
-    return rec if Path(rec["tree"]).is_dir() else None
+    if not Path(rec["tree"]).is_dir():
+        return None
+    if rec.get("v55_set") or request_partners(team, rec["zone"], rec["wo"]):
+        print(f"kept {rec['wo']}: in a landing set, its partners' commits beside its own")
+        return None
+    return rec
 
 
 def _finish_ended_folders_finish(team, rec):

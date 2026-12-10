@@ -1,6 +1,7 @@
 """Squash validates and records finding fixes."""
 import contextlib
 import importlib
+import json
 import subprocess
 import sys
 from types import SimpleNamespace
@@ -26,7 +27,6 @@ def unit(tmp_path, monkeypatch):
     monkeypatch.setattr(cl, "existing_zone_folder", Mock(return_value=folder))
     monkeypatch.setattr(cl, "find_finding", Mock(return_value={"state": "open"}))
     monkeypatch.setattr(cl, "record_fixes", Mock(), raising=False)
-    monkeypatch.setattr(cl, "zone_set", Mock(return_value=None))  # the zone is in no landing set
     monkeypatch.setattr(cl, "widen_zone_folder", Mock())
     monkeypatch.setattr(subprocess, "run", Mock(side_effect=AssertionError("unexpected subprocess")))
     return SimpleNamespace(team=SimpleNamespace(repo=tmp_path, m={"base": "main"}), jj=jj, folder=folder)
@@ -69,6 +69,20 @@ def test_squash_jj_refusals(unit, capsys, method, answer, code, out):
     cl.widen_zone_folder.assert_not_called()
     assert exc.value.code == code
     assert capsys.readouterr().out == out
+
+
+@pytest.mark.parametrize("rework", [False, True], ids=["first", "rework"])
+def test_squash_named_set(unit, tmp_path, monkeypatch, capsys, rework):
+    unit.team.dir = tmp_path
+    (tmp_path / cl.SETS_FILE).write_text(json.dumps({"pair": {
+        "members": [{"zone": "app", "wo": "wa"}, {"zone": "lib", "wo": "wb"}],
+        "named": "2025-12-01T00:00:00+00:00", "squashed": {}, "g4": {}}}))
+    unit.jj.squash_out.return_value = "old" if rework else None
+    try:
+        cl.cmd_squash(unit.team, SimpleNamespace(zone="app", message=None, fixes=[]))
+    except SystemExit as exc:
+        pytest.fail(f"squash exited {exc.code}")
+    assert "fullchange" in capsys.readouterr().out
 
 
 if __name__ == "__main__":

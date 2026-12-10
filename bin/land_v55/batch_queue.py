@@ -10,8 +10,10 @@ def batch_queue(team: Team) -> dict[str, str]:
     The approval counts only at its own commit or forward of it (standing_approval): a squash at a commit made before
     the approval, or one whose order against it cannot be read, does not queue. A zone whose squash does not resolve
     to one commit (a divergent squash) does not queue, nor does one whose squash's change ID is held (squash_holds,
-    land-hold CHANGE), which counts as unapproved. An approved zone a landing set holds (zone_set, §17) refuses the
-    whole queue (exit 2). The zones go with the queue: land_batch takes each member's zone from it."""
+    land-hold CHANGE), which counts as unapproved. A zone a landing set holds (landing_set, §17) queues only when every
+    member zone's squash out is approved (so none is held); the set's members then queue together, in set order, at
+    the place the latest of their approvals takes. A set with any member unapproved or held waits whole: none of its
+    members queues. The zones go with the queue: land_batch takes each member's zone from it."""
     approved = {}
     holds = host.squash_holds(team)
     for zone in host.v55_zones(team):
@@ -22,6 +24,11 @@ def batch_queue(team: Team) -> dict[str, str]:
             # save_approval writes the time with its UTC offset, so approvals recorded under different offsets still
             # order by time.
             approved[zone] = (host.dt.datetime.fromisoformat(record["approved"]), change_id)
+    # Keyed by the member zones in set order, so each member of one set yields the same entry once.
+    places = {}
     for zone in approved:
-        host.zone_set(team, zone)
-    return {approved[zone][1]: zone for zone in sorted(approved, key=approved.__getitem__)}
+        held = host.landing_set(team, zone)
+        zones = (zone,) if held is None else tuple(held["zones"])
+        if all(member in approved for member in zones):
+            places[zones] = max(approved[member] for member in zones)
+    return {approved[zone][1]: zone for zones in sorted(places, key=places.__getitem__) for zone in zones}

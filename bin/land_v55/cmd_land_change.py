@@ -6,25 +6,31 @@ host: object  # bin/codeteam-land's namespace, set by land_v55.bind before this 
 def cmd_land_change(team, a):
     """G6: land the approved change on integration, which is first put on base when its recorded position is behind
     base's (integration_onto_base). Exit 0 landed (its change list printed), 2 conflicted (the squash
-    goes back to its zone) or its zone is in a landing set (zone_set, §17: refused, and nothing moves), 3 changed since
-    its approval, made before Kong's newer approval of the squash, or its order against that approval cannot be shown,
-    5 refused (among them a change held with
-    land-hold, however held: the hold's reason and `land-hold <change_id> --release` are printed, and nothing lands
-    or is recorded).
+    goes back to its zone), 3 changed since its approval, made before Kong's newer approval of the squash, or its order
+    against that approval cannot be shown, 5 refused (among them a change held with land-hold, however held: the
+    hold's reason and `land-hold <change_id> --release` are printed, and nothing lands or is recorded).
+
+    A change whose zone is in a landing set (landing_set, §17) lands its whole set as one batch, in set order, as the
+    batch form below lands one, when its zone's squash out is still the change named (zone_squash, read again as
+    below), every member's squash out is approved and none is held; otherwise it is refused, exit 5, naming the
+    change no longer out or the member that waits (a held one with its hold's reason and release command), and
+    nothing lands or is recorded.
 
     A landing waits in LANDING_FILE for land-verdict (G7), with the integration test commands G7 runs printed and kept
     in its record under "g7" (g7_commands). The docs stamp is first committed onto integration (stamp_in_landing, §8
     step 4). A comment-only squash (comment_only_squash, §8 step 5) does not wait when the whole diff from its base to
     integration's tip is comment-only too: its record says so, the publish records "comments-only", and it is
-    published at once without G7 (after that stamp), with land-verdict pass's exit codes: 3 the publish refused (base moved, or a member sent back, withdrawn or reworked after it landed), 1 a publish failure (which leaves the record waiting for `land-verdict <change> pass`), or the zone moves after the
+    published at once without G7 (after that stamp), with land-verdict pass's exit codes: 3 the publish refused (base
+    moved, or a member sent back, withdrawn or reworked after it landed), 1 a publish failure (which leaves the record
+    waiting for `land-verdict <change> pass`), or the zone moves after the
     publish failed with a library, value or OS error (the publish stands; they run after the landing lock is released,
     moves_after_lock; any other move error is raised as itself)
     (wait_for_verdict does this last step).
 
     With no change, or --all, the batch form (SPEC v5.5 §8): every approved squash out (batch_queue) lands in approval
-    order; one whose zone a landing set holds refuses the batch (exit 2). None: one line, exit 0. One: as if it were named. Two
-    or more: land_batch lands each in turn (a conflicted or refused member does not stop the rest; a refused one
-    waits for the next batch) and the landed ones wait for one verdict (wait_for_verdict);
+    order, a landing set whole at its latest member's approval. None: one line, exit 0. One: as if it were named. Two
+    or more: land_batch lands each in turn (a conflicted or refused member does not stop the rest; a refused one, or
+    a landing set with one, waits for the next batch) and the landed ones wait for one verdict (wait_for_verdict);
     exit 0 when any landed, else 2 when any conflicted, else 3. A change and --all together: exit 2.
 
     The change named is resolved once, to its change ID, which names it in the printed lines, and its commit, whose
@@ -34,7 +40,8 @@ def cmd_land_change(team, a):
     withdrawn change ID is retired and never returns (SPEC v5.5 §7 step 6), and
     the approval check at that commit runs once, at G6, and exactly that commit lands and is recorded; neither waits
     for the zone's squash command. Under the zone's landing-hold lock (land_under_zit_lock) the squash is written into
-    LANDING_FILE before its merge and its commit read again: moved since the check, it leaves the record, exit 5. A comment-only publish's zone moves run after the
+    LANDING_FILE before its merge and its commit read again: moved since the check, it leaves the record, exit 5. A
+    comment-only publish's zone moves run after the
     landing lock is released, before the command returns (moves_after_lock)."""
     host.require_v55("land-change", team)
     every = getattr(a, "all", False)
@@ -72,8 +79,8 @@ def _refuse_waiting(what: str, rec: dict) -> None:
 
 def _land_queue(team: Team, queue: dict[str, str]) -> None:
     """Land the batch ({change_id: zone}, batch_queue's) and leave it waiting (or published, when every member is
-    comment-only and so is the whole diff from base to integration's tip); exit 2 or 3 when nothing landed. land_batch takes each member's zone from the
-    queue."""
+    comment-only and so is the whole diff from base to integration's tip); exit 2 or 3 when nothing landed. land_batch
+    takes each member's zone from the queue."""
     conflicted = []
     with host.jj_failures("land-change"):
         folder, rec = host.land_batch(team, list(queue), conflicted, queue)
@@ -88,17 +95,44 @@ def _refuse_held(what: str, hold: dict | None, change_id: str) -> None:
         host.die(f"{what}: {change_id} is held ({hold.get('because')}): land-hold {change_id} --release")
 
 
+def _set_queue(team: Team, what: str, held: dict) -> dict[str, str]:
+    """The landing set `held` (landing_set's) as a batch queue, {change_id: zone} in set order, when every member
+    zone's squash out is approved at its commit (standing_approval) and none is held; else refused (exit 5), naming
+    the member that waits, and nothing lands or is recorded."""
+    holds = host.squash_holds(team)
+    queue = {}
+    for zone in held["zones"]:
+        change_id = host.zone_squash(team, zone)
+        if change_id is None:
+            host.die(f"{what}: zone {zone} has no squash out; set {held['name']} lands whole")
+        _refuse_held(what, holds.get(change_id), change_id)
+        if host.standing_approval(team, zone, host.zone_squash_commit(team, zone)) is None:
+            host.die(f"{what}: {change_id} waits for its approval; set {held['name']} lands whole")
+        queue[change_id] = zone
+    return queue
+
+
 def _land_one(team: Team, change: str) -> None:
     """Land one named change and leave it waiting for its verdict, or published when it is comment-only. On a team
     that runs ccjin its record carries "g6", ccjin's proven answer for the squash commit landed (ccjin_proven,
-    SPEC-tatertot-stage5 §5.4)."""
+    SPEC-tatertot-stage5 §5.4). A change whose zone is in a landing set (landing_set, §17) lands its whole set as one
+    batch, in set order (_set_queue, _land_queue), once its zone's squash out (zone_squash) is read again and is
+    still that change; a different one refuses it, exit 5, before anything lands."""
     what = f"land-change {change}"
     with host.jj_failures(what):
         change_id, commit = host.codeteam_jj.resolve_revision(team.repo, change)
         _refuse_held(what, host.squash_holds(team).get(change_id), change_id)
         zone = host.zone_at_commit(team, commit, what)
-        host.zone_set(team, zone)
-        folder, current, landing = host.land_under_zit_lock(team, change, change_id, zone)
+        held = host.landing_set(team, zone)
+        if held is not None:
+            if host.zone_squash(team, zone) != change_id:
+                host.die(f"{what}: no zone's squash record holds {change_id}")
+            queue = _set_queue(team, what, held)
+        else:
+            folder, current, landing = host.land_under_zit_lock(team, change, change_id, zone)
+    if held is not None:
+        _land_queue(team, queue)
+        return
     if not landing.landed:
         host.refuse_conflicted_landing(team, change_id, zone, landing)
     host.record_positions(team, {f"refs/heads/{team.integration}": landing.position}, "land-change")
