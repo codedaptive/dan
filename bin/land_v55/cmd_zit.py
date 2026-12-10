@@ -71,7 +71,7 @@ def _folder_lock(team: Team, folder: Path, zone: str, ccjin: bool, partners: lis
                 host.codeteam_jj.widen_folder(folder, host.zone_folder_paths(team, zone), wait=False)
             if ccjin:
                 host.codeteam_jj.widen_for_run(folder, [path for path in host.zone_folder_paths(
-                    team, zone, checks_folder=folder) if path != "."])
+                    team, zone, checks_folder=folder) if path != "."], wait=False)
             return stack.pop_all(), merged
 
     return host.ccwuji_folder_retry(attempt, f"zit {zone}")
@@ -141,7 +141,7 @@ def _refresh_back(folder: Path) -> None:
 def _narrow_folder(folder: Path) -> None:
     # narrow_folder has no wait argument: it polls a held lock inside the call (codeteam_ccwuji, wait True), so that
     # wait happens here, not in ccwuji_folder_retry with the ZIT lock released.
-    host.codeteam_jj.narrow_folder(folder)
+    host.codeteam_jj.narrow_folder(folder, wait=False)
 
 
 _NOT_DONE = {_refresh_back: "zone folder not brought back to its zone", _narrow_folder: "zone folder not narrowed"}

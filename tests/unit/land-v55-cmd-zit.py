@@ -50,7 +50,7 @@ def test_zit_ccwuji_commits_receipts(monkeypatch, capsys):
     assert "zit z: PASS" in capsys.readouterr().out
 
 
-@pytest.mark.parametrize("failure", ["widen-busy", "widen-other", "narrow-busy"])
+@pytest.mark.parametrize("failure", ["widen-busy", "widen-other", "widen_for_run-busy", "narrow-busy"])
 def test_zit_folder_refresh_waits_outside_lock(monkeypatch, capsys, failure):
     team = SimpleNamespace(repo=Path("repo"), zones={"z": []}, c=lambda key, default: default, log=Mock())
     folder = Path("zone-folder")
@@ -63,20 +63,31 @@ def test_zit_folder_refresh_waits_outside_lock(monkeypatch, capsys, failure):
     lock.__enter__.side_effect = lambda: events.append("enter")
     lock.__exit__.side_effect = lambda *args: events.append("exit")
     first = True
+    waits = []
 
     def widen(_folder, paths, *, wait=True):
         nonlocal first
         assert wait is False
         events.append("widen")
-        if first and failure != "narrow-busy":
+        if first and failure in ("widen-busy", "widen-other"):
             first = False
             raise error
         return ()
 
-    def narrow(_folder):
+    def widen_for_run(_folder, paths, *, wait=True):
         nonlocal first
+        waits.append(("widen_for_run", wait))
+        events.append("widen_for_run")
+        if wait is False and first and failure == "widen_for_run-busy":
+            first = False
+            raise error
+        return ()
+
+    def narrow(_folder, *, wait=True):
+        nonlocal first
+        waits.append(("narrow", wait))
         events.append("narrow")
-        if first:
+        if wait is False and first and failure == "narrow-busy":
             first = False
             raise error
         return ()
@@ -84,9 +95,10 @@ def test_zit_folder_refresh_waits_outside_lock(monkeypatch, capsys, failure):
     put = Mock()
 
     sleep = Mock(side_effect=lambda *_: events.append("sleep"))
-    run = Mock(side_effect=lambda *args: events.append("run") or (0 if failure == "narrow-busy" else True))
+    ccjin = failure in ("widen_for_run-busy", "narrow-busy")
+    run = Mock(side_effect=lambda *args: events.append("run") or (0 if ccjin else True))
     monkeypatch.setattr(cl, "require_v55", Mock())
-    monkeypatch.setattr(cl, "runs_ccjin", Mock(return_value=failure == "narrow-busy"))
+    monkeypatch.setattr(cl, "runs_ccjin", Mock(return_value=ccjin))
     monkeypatch.setattr(cl, "existing_zone_folder", Mock(return_value=folder))
     monkeypatch.setattr(cl, "zone_set", Mock(return_value=None))
     monkeypatch.setattr(cl, "zone_folder_paths", Mock(return_value=["app"]))
@@ -97,7 +109,7 @@ def test_zit_folder_refresh_waits_outside_lock(monkeypatch, capsys, failure):
     monkeypatch.setattr(cl, "time", SimpleNamespace(sleep=sleep))
     monkeypatch.setattr(cl.codeteam_jj, "zit_lock", Mock(return_value=lock))
     monkeypatch.setattr(cl.codeteam_jj, "widen_folder", widen)
-    monkeypatch.setattr(cl.codeteam_jj, "widen_for_run", Mock(return_value=()))
+    monkeypatch.setattr(cl.codeteam_jj, "widen_for_run", widen_for_run)
     monkeypatch.setattr(cl.codeteam_jj, "narrow_folder", narrow)
     monkeypatch.setattr(cl.codeteam_jj, "_git", Mock(side_effect=lambda args, *a, **kw: SimpleNamespace(
         stdout="" if args[0] == "status" else "old-tip\n")))
@@ -110,10 +122,21 @@ def test_zit_folder_refresh_waits_outside_lock(monkeypatch, capsys, failure):
         exit_code = exc.code
     out, err = capsys.readouterr()
     put.assert_not_called()
+    if ccjin:
+        assert waits == ([('widen_for_run', False), ('narrow', False), ('narrow', False)]
+                         if failure == "narrow-busy" else
+                         [('widen_for_run', False), ('widen_for_run', False), ('narrow', False)])
     if failure == "narrow-busy":
         assert exit_code is None
         assert out == "zit z: PASS\n"
-        assert events == ["enter", "widen", "run", "narrow", "exit", "sleep", "enter", "narrow", "exit"]
+        assert events == ["enter", "widen", "widen_for_run", "run", "narrow", "exit", "sleep", "enter", "narrow", "exit"]
+        sleep.assert_called_once()
+        return
+    if failure == "widen_for_run-busy":
+        assert exit_code is None
+        assert out == "zit z: PASS\n"
+        assert events == ["enter", "widen", "widen_for_run", "exit", "sleep", "enter", "widen",
+                          "widen_for_run", "run", "narrow", "exit"]
         sleep.assert_called_once()
         return
     if failure == "widen-other":
