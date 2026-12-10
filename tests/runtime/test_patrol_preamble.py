@@ -15,8 +15,8 @@ V54 = (
     "one from the lead's worktree and the order. BLOCKED LEAD, RETRY WAIT LEAD or QUIET LEAD: the lead is alive; "
     "start no new lead in its folder. HANDED BACK LEAD: tell the lane to accept the return, or stage or close the row. "
     "LEAD NOT FOUND: ask the lane whether that lead still runs; it is not dead. "
-    "SERIAL: tell the lane which queued requests touch different "
-    "files and can run as parallel leads. BRANCHES: find whose they are; finished work's branches go "
+    "SERIAL: tell the lane to start a lead for each queued request. "
+    "BRANCHES: find whose they are; finished work's branches go "
     "(here and on GitHub), live work's get pushed. Lines: "
 )
 V55 = (
@@ -25,8 +25,8 @@ V55 = (
     "one from the lead's worktree and the order. BLOCKED LEAD, RETRY WAIT LEAD or QUIET LEAD: the lead is alive; "
     "start no new lead in its folder. HANDED BACK LEAD: tell the lane to accept the return, or stage or close the row. "
     "LEAD NOT FOUND: ask the lane whether that lead still runs; it is not dead. "
-    "SERIAL: tell the lane which queued requests touch different "
-    "files and can run as parallel leads. BRANCHES: find whose they are; finished work's branches go "
+    "SERIAL: tell the lane to start a lead for each queued request. "
+    "BRANCHES: find whose they are; finished work's branches go "
     "(here and on GitHub); live work's are copied to refs/backup/* on GitHub, never pushed to its branches. Lines: "
 )
 

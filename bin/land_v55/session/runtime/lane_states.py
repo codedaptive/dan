@@ -67,7 +67,7 @@ def _judge(t, n, name, wts, leads, now):
     if tree:
         return "active"                # a tree and no lead to read
     # A lead just started is open work: active keeps done_quiet_min at None (so swap_out will not /exit the lane for
-    # its slot), keeps the patrol's IDLE WITH WORK quiet, and counts toward SERIAL's running leads. The order's mtime
+    # its slot), keeps the patrol's IDLE WITH WORK quiet, and shows in SERIAL's "N lead running". The order's mtime
     # says when it was written, not that the lead is alive, so the row stays active only until its order is a day
     # old. No order (missing, or named differently from the row): parked, as for an old row nobody closed.
     age = host._order_age_min(t, n, name, now)

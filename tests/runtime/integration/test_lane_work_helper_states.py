@@ -132,20 +132,25 @@ def test_lane_work_no_session_no_agent_token(runtime_codeteam, monkeypatch, tmp_
     ("handback", "HANDED BACK LEAD", None, "2026-01-01T00:00:01.000Z"),
     ("idle", "BLOCKED LEAD", "echo hello", "2026-01-01T00:00:01.000Z"),
     ("serial", "BLOCKED LEAD", "echo hello", "2026-01-01T00:00:01.000Z"),
+    ("serial-one", "BLOCKED LEAD", "echo hello", "2026-01-01T00:00:01.000Z"),
+    ("serial-none", "BLOCKED LEAD", "echo hello", "2026-01-01T00:00:01.000Z"),
+    ("serial-led", "BLOCKED LEAD", "echo hello", "2026-01-01T00:00:01.000Z"),
     ("not-found", "LEAD NOT FOUND", None, None),
     ("not-found-serial", "LEAD NOT FOUND", None, None),
 ], ids=["dead", "blocked", "retry", "quiet", "handed-back-only", "blocked-no-idle", "blocked-serial",
-        "not-found", "not-found-serial"])
+        "serial-one", "serial-none", "serial-led", "not-found", "not-found-serial"])
 def test_cmd_patrol_helper_lines(patrol_setup, monkeypatch, tmp_path, capsys, case, prefix, detail, since):
     ct, team, now, transcript = patrol_setup
     monkeypatch.setenv("CODETEAM_HOME", str(tmp_path))
     monkeypatch.setenv("HOME", str(tmp_path))
-    transcript.build("command" if case in ("idle", "serial") else
+    transcript.build("command" if case == "idle" or case.startswith("serial") else
                      "taskstop" if case.startswith("not-found") else case)
     serial = case in ("serial", "not-found-serial")
+    extra_rows = {"serial-one": "q · queued · -\n", "serial-none": "",
+                  "serial-led": "q · queued · agent-q1\nq2 · queued · agent-q2\n"}
     (tmp_path / ".ledger.md").write_text("r · lead · agent-parent123\n" +
                                          ("q · queued · -\n" if case == "idle" or serial else "") +
-                                         ("q2 · queued · -\n" if serial else ""))
+                                         ("q2 · queued · -\n" if serial else "") + extra_rows.get(case, ""))
     session = transcript.path.parent.parent.with_suffix(".jsonl")
     if case.startswith("not-found"):
         session = session.with_name("another-session.jsonl")
@@ -153,7 +158,7 @@ def test_cmd_patrol_helper_lines(patrol_setup, monkeypatch, tmp_path, capsys, ca
     monkeypatch.setattr(ct, "load_json", lambda path, default: {
         "lane": {"state": "awake", "pid": 1, "transcript": str(session)}})
     monkeypatch.setattr(ct, "time", SimpleNamespace(time=lambda: now))
-    monkeypatch.setattr(ct, "transcript_quiet_min", lambda e, now: 0 if serial else ct.PATROL_IDLE_MIN + 1)
+    monkeypatch.setattr(ct, "transcript_quiet_min", lambda e, now: 0 if serial or case in extra_rows else ct.PATROL_IDLE_MIN + 1)
     monkeypatch.setattr(ct, "_rt", lambda: SimpleNamespace(alive=lambda pid: True))
     monkeypatch.setattr(ct, "branch_leftovers", lambda t, team: ([], [], []))
     monkeypatch.setattr(ct, "waiting_files", lambda t, n: [])
@@ -173,3 +178,8 @@ def test_cmd_patrol_helper_lines(patrol_setup, monkeypatch, tmp_path, capsys, ca
         assert not any("IDLE WITH WORK" in line for line in lines)
     if serial:
         assert any(line.startswith("lane: SERIAL") and "1 lead running" in line for line in lines)
+    if case in extra_rows:
+        serial_lines = [line for line in lines if line.startswith("lane: SERIAL")]
+        assert bool(serial_lines) == (case == "serial-one")
+        if serial_lines:
+            assert "1 lead running" in serial_lines[0]

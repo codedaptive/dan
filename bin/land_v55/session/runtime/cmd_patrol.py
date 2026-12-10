@@ -11,14 +11,20 @@ _LEAD_LINES = {"dead": "{n}: DEAD LEAD on {row}: {id}, {what} (since {since})",
                "not found": "{n}: LEAD NOT FOUND on {row}: {id}"}
 
 
+def _has_lead(t: Team, n: str, wts: str) -> bool:
+    """A queued row's lead: an agent- token in its tree field, or an id there that resolves to a tree."""
+    ids = [i.strip() for i in wts.split(",") if i.strip() not in ("", "-")]
+    return any(i.startswith("agent-") for i in ids) or bool(ids and host._lead_paths(t, n, ids))
+
+
 def cmd_patrol(t: Team, args):
     """Cron, every 30 minutes. Find what Orc would otherwise learn only by asking:
     coordinators idle with open work (a queued request or a dead lead), each lead's
     state as its records show it among its coordinator's helpers as it runs now (a
     handed-back lead names the return; a lead not there is LEAD NOT FOUND, never
-    dead), and lanes running one
-    request at a time with more queued. Posts one REQUEST to the orchestrator
-    when there is something new to act on; silent otherwise."""
+    dead), and awake lanes with a queued request no lead has taken up, whatever
+    else runs. Posts one REQUEST to the orchestrator when there is something new
+    to act on; silent otherwise."""
     team = host.load_team(t); reg = host.load_json(host.registry_file(t), {}); now = host.time.time()
     flags = []
     for n, r in sorted(team["lanes"].items()):
@@ -34,8 +40,9 @@ def cmd_patrol(t: Team, args):
         flags += [_LEAD_LINES[kind].format(n=n, row=row, id=lead, what=what, since=since)
                   for row, leads in states.items() if row in active or row in dead or row in returned
                   for lead, kind, what, since in leads]
-        if awake and len(queued) >= 2 and len(active) <= 1 and not (quiet is not None and quiet >= host.PATROL_IDLE_MIN):
-            flags.append(f"{n}: SERIAL, {len(active)} lead running and {len(queued)} queued ({', '.join(queued[:4])})")
+        unled = [row[0] for row in rows if row[1] == "queued" and not _has_lead(t, n, row[2])]
+        if awake and unled and not (quiet is not None and quiet >= host.PATROL_IDLE_MIN):
+            flags.append(f"{n}: SERIAL, {len(active)} lead running and {len(unled)} queued with no lead ({', '.join(unled[:4])})")
         if parked:
             # The patrol skips a waiting row by any WAIT_STAGE word only on a landing team; on every team by a stage
             # starting 'waits for', and elsewhere also by an awaited feature the stage names (_row_waits).
