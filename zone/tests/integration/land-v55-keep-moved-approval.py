@@ -45,13 +45,13 @@ def test_keep_moved_approval(state, capsys, mode):
     cl.keep_moved_approval(team, "zone/web", move, "main", "webchange", "webold")
     jj.unchanged_since.assert_called_once_with(team.repo, "webnew", "webold")
     if mode in ("recorded-fix", "changed-interdiff"):
-        jj.fix_diff.assert_called_once_with(team.repo, "R", "webnew")
+        jj.fix_diff.assert_called_once_with(team.repo, "webold", "webnew")
     else:
         jj.fix_diff.assert_not_called()
     if mode == "recorded-fix":
         cl.save_approval.assert_called_once_with(team, "web", "webnew", "re-record-fix", "webold")
         team.notify.assert_not_called()
-        assert capsys.readouterr() == ("re-recorded webchange webnew (moved, only the recorded fix since R)\n", "")
+        assert capsys.readouterr() == ("re-recorded webchange webnew (moved, only the recorded fix since webold)\n", "")
     elif mode == "unchanged":
         cl.save_approval.assert_called_once_with(team, "web", "webnew", "re-record", "webold")
         team.notify.assert_not_called()

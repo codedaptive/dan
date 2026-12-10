@@ -9,7 +9,8 @@ def cmd_approve(team, a):
     commit, whose zone (zone_at_commit) the approval is saved under. With --with-fix REQUEST, run before the fold of
     Kong's fix request REQUEST into the squash: the approval sits at the reviewed commit and records the request's
     name, tip and diff from its start commit (_approve_with_fix). Without a commit, re-record the approval at the current commit when rerecord_approval keeps
-    it; exit 3 when it changed. Each save runs under the approvals lock (SPEC v5.5 §9); each approval saved tells the
+    it; exit 3 when it changed, or when the current commit was made before the approval or their order cannot be shown.
+    Each save runs under the approvals lock (SPEC v5.5 §9); each approval saved tells the
     integration builder (ready_to_builder)."""
     host.require_v55("approve", team)
     with host.jj_failures(f"approve {a.change}"):

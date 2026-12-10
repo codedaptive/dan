@@ -22,6 +22,9 @@ def test_approval_operations_under_lock(monkeypatch, tmp_path, capsys, operation
         monkeypatch.setattr(cl.codeteam_jj, "squash_out", lambda *args: "webchange")
         monkeypatch.setattr(cl.codeteam_jj, "resolve_revision", lambda *args: ("webchange", "webnew"))
         monkeypatch.setattr(cl.codeteam_jj, "unchanged_since", lambda *args: True)
+        # team.repo is not a repository: webnew's committer time is given, after webold's approval, so the keep runs
+        # forward (made_after_approval).
+        monkeypatch.setattr(cl, "commit_times", lambda team, commits: {commit: 4_102_444_800 for commit in commits})
         real_lock = cl.approvals_lock
         moved = []
 

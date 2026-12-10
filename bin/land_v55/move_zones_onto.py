@@ -11,27 +11,32 @@ def move_zones_onto(team: Team, base: str, zones: list[str], published: str | No
     or mark_published_moves for a batch's member zones) is moved first, alone, in a call that names it as the published
     zone; the main call holds every other zone that moves, except a held or backed-off one (next). A zone whose squash a
     running landing holds (held_zones) is in no call and not widened: it is kept as "later", with PUBLISHED_MARK when it
-    is `published` or marked, and printed and sent once, until the landing lets it go. Every call passes
+    is `published` or marked, and printed and told once, until the landing lets it go. Every call passes
     move_zones a try_lock (hold_checked): after a zone's ZIT lock it takes the zone's landing-hold lock and reads the
     landing record again, and puts the zone off when a running landing now holds its squash; such a zone is kept and
     printed as a held one is. The hold lock is held until move_zones returns; the folder widen, report_moved_zone and
     the messages come after it returns. Zones the library puts off (busy, kept as "later"), zones whose move the library
     left conflicted (kept as "conflicted", the zone left in place), zones ccwuji refused (kept as "refused@<key>:
     <error>") and zones whose move failed (kept as "failed: <error>") stay in MOVES_FILE for the next queue-run pass
-    that gets past its restart and position checks; _kept_value says what each result prints and sends. A zone that
-    moves, not held, is backed off (backed_off) when its previous value is a refused move under the key it has now: it
-    is in no call and keeps that value, with no print and no NOTE, until a new key puts it back in the calls. While
-    `published` is backed off there is no main call (ccwuji's refusal names the published zone, and marks every zone of
-    a call it refuses): each zone the main call would hold waits with it, keeping its previous value, or kept as "later"
-    (PUBLISHED_MARK before it when marked) and printed and sent when it has none (_wait). An unmoved published zone is kept
-    with PUBLISHED_MARK before the value it would otherwise have; every moved zone leaves the record, and its
-    folder, if it has one, is widened to its zone's paths at the new base (widen_zone_folder, waiting while ccwuji's
-    folders lock is busy). A zone with neither a folder nor a branch that these zones name keeps a failure, a conflicted
-    or refused move, or the mark (folderless_failures); the final save merges this call's values with other writers'
-    (save_moves_record). Which zones move, each mover's squash out (folder or not) and its approval are read once,
-    before the moves. Before the first move the record is saved with every zone in a call as "failed-after-publish",
-    PUBLISHED_MARK before it when `published` or marked (_save_pending), so a command that dies mid-moves leaves them
-    for retry_zone_moves; the final save counts those values as its own."""
+    that gets past its restart and position checks; _kept_value says what each result prints and tells. A zone that
+    moves, not held or at base, is backed off (backed_off) when its previous value is a refused move under the key it
+    has now: it is in no call and keeps that value, with no print and nothing told, until a new key puts it back in the
+    calls. While `published` is backed off there is no main call (ccwuji's refusal names the published zone, and marks
+    every zone of a call it refuses): each zone the main call would hold waits with it, keeping its previous value, or
+    kept as "later" (PUBLISHED_MARK before it when marked) and printed and told when it has none (_wait). An unmoved
+    published zone is kept with PUBLISHED_MARK before the value it would otherwise have. A mover not `published`,
+    marked or held, with no squash out and already at base (zone_at_base) is in no call and leaves the record, printed
+    and told as moved when it was in it. Every moved zone leaves the record, and its folder, if it has one, is widened
+    to its zone's paths at the new base (widen_zone_folder, waiting while ccwuji's folders lock is busy). A zone with
+    neither a folder nor a branch that these zones name keeps a failure, a conflicted or refused move, or the mark
+    (folderless_failures); the final save merges this call's values with other writers' (save_moves_record). Which
+    zones move, each mover's squash out (folder or not) and its approval are read once, before the moves, the approval
+    kept only while it stands for the squash's commit (standing_approval). Before the first
+    move the record is saved with every zone in a call as "failed-after-publish", PUBLISHED_MARK before it when
+    `published` or marked (_save_pending), so a command that dies mid-moves leaves them for retry_zone_moves; the final
+    save counts those values as its own. What the call tells is gathered in one notes dict (outcome -> zone names,
+    note_move) and sent to the orchestrator as one NOTE (send_move_note) when the work ends, also when the moves raise;
+    a call with nothing to tell sends nothing."""
     path = team.dir / host.MOVES_FILE
     previous = host.moves_record(path)
     folders = {z: team.root / "zwt" / z for z in zones if (team.root / "zwt" / z).is_dir()}
@@ -39,42 +44,51 @@ def move_zones_onto(team: Team, base: str, zones: list[str], published: str | No
     squashes = {f"zone/{z}": change_id for z, folder in movers.items()
                 if (change_id := host.codeteam_jj.squash_out(team.repo, folder, base, f"zone/{z}"))}
     approved = {key: commit for key, change_id in squashes.items()
-                if (commit := host.approved_commit(team, key.removeprefix("zone/"),
-                                                   host.squash_commit(team, change_id)))}
+                if (commit := (host.standing_approval(team, key.removeprefix("zone/"),
+                                                      host.squash_commit(team, change_id)) or {}).get("commit_id"))}
     kept = host.folderless_failures(zones, set(movers), previous)
     unmoved = host.unmoved_published(previous)
     held = host.held_zones(team) & set(movers)
-    for zone in held:
-        kept[zone] = (host.PUBLISHED_MARK if zone == published or zone in unmoved else "") + "later"
-        host.note_move(team, previous.get(zone), kept[zone], f"zone/{zone}: not moved: {_NOT_MOVED['held']}",
-                       f"move of zone/{zone}: not moved: {_NOT_MOVED['held']}")
-    backoff = {z for z in movers
-               if z not in held and host.backed_off(team, previous.get(z), squashes.get(f"zone/{z}"))}
-    kept |= {z: previous[z] for z in backoff}
-    marked = [z for z in unmoved if z in movers and z != published and z not in held | backoff]
-    calls = [({f"zone/{z}": movers[z]}, z) for z in marked]
-    rest = {f"zone/{z}": folder for z, folder in movers.items() if z not in {*marked, *held, *backoff}}
-    if published in backoff:
-        _wait(team, kept, rest, previous, unmoved)
-    elif rest or not held | backoff:
-        calls.append((rest, published))
-    ours = _save_pending(path, kept, calls, {published, *unmoved}, previous)
-    stopped = set()
-    for call_folders, named in calls:
-        named_key = f"zone/{named}" if named else None
-        moves = host.codeteam_jj.move_zones(team.repo, base, call_folders, approved=approved,
-                                            published=named_key,
-                                            try_lock=host.hold_checked(team, [*call_folders, named_key], stopped))
-        for key, move in moves.items():
-            zone = key.removeprefix("zone/")
-            mark = host.PUBLISHED_MARK if zone == named else ""
-            report = (base, squashes.get(key), approved.get(key))
-            value = _kept_value(team, key, move, previous.get(zone), mark, report, zone in stopped)
-            if value:
-                kept[zone] = value
-            if move.status == "moved" and zone in folders:
-                host.widen_zone_folder(team, zone, folders[zone], wait=True)
-    host.save_moves_record(path, kept, previous, ours=ours)
+    notes = {}
+    try:
+        for zone in held:
+            kept[zone] = (host.PUBLISHED_MARK if zone == published or zone in unmoved else "") + "later"
+            host.note_move(notes, previous.get(zone), kept[zone], f"zone/{zone}: not moved: {_NOT_MOVED['held']}",
+                           f"not moved: {_NOT_MOVED['held'].split(';')[0]}", zone)
+        at_base = {z for z in movers if z != published and z not in {*unmoved, *held} and f"zone/{z}" not in squashes
+                   and host.zone_at_base(team, z, base, folders.get(z))}
+        for zone in (z for z in at_base if previous.get(z) is not None):
+            print(f"zone/{zone}: moved")
+            notes.setdefault(f"moved onto {base}", []).append(zone)
+        backoff = {z for z in movers
+                   if z not in held | at_base and host.backed_off(team, previous.get(z), squashes.get(f"zone/{z}"))}
+        kept |= {z: previous[z] for z in backoff}
+        marked = [z for z in unmoved if z in movers and z != published and z not in held | backoff]
+        calls = [({f"zone/{z}": movers[z]}, z) for z in marked]
+        rest = {f"zone/{z}": folder for z, folder in movers.items() if z not in {*marked, *held, *backoff, *at_base}}
+        if published in backoff:
+            _wait(notes, kept, rest, previous, unmoved)
+        elif rest or not held | backoff:
+            calls.append((rest, published))
+        ours = _save_pending(path, kept, calls, {published, *unmoved}, previous)
+        stopped = set()
+        for call_folders, named in calls:
+            named_key = f"zone/{named}" if named else None
+            moves = host.codeteam_jj.move_zones(team.repo, base, call_folders, approved=approved,
+                                                published=named_key,
+                                                try_lock=host.hold_checked(team, [*call_folders, named_key], stopped))
+            for key, move in moves.items():
+                zone = key.removeprefix("zone/")
+                mark = host.PUBLISHED_MARK if zone == named else ""
+                report = (base, squashes.get(key), approved.get(key))
+                value = _kept_value(team, notes, key, move, previous.get(zone), mark, report, zone in stopped)
+                if value:
+                    kept[zone] = value
+                if move.status == "moved" and zone in folders:
+                    host.widen_zone_folder(team, zone, folders[zone], wait=True)
+        host.save_moves_record(path, kept, previous, ours=ours)
+    finally:
+        host.send_move_note(team, notes)
 
 
 def _save_pending(path: Path, kept: dict, calls: list, marked: set, previous: dict) -> dict:
@@ -90,45 +104,48 @@ def _save_pending(path: Path, kept: dict, calls: list, marked: set, previous: di
     return {zone: record[zone] for zone in pending}
 
 
-def _wait(team: Team, kept: dict, rest: dict, previous: dict, unmoved: set) -> None:
+def _wait(notes: dict, kept: dict, rest: dict, previous: dict, unmoved: set) -> None:
     """Keep each zone of rest, waiting with the backed-off published zone: its previous value, or "later"
-    (PUBLISHED_MARK before it when it is in unmoved), printed as not moved and sent as a NOTE, when it has none."""
+    (PUBLISHED_MARK before it when it is in unmoved), printed as not moved and added to notes as "not moved: busy",
+    when it has none."""
     for zone in (key.removeprefix("zone/") for key in rest):
         kept[zone] = previous.get(zone, (host.PUBLISHED_MARK if zone in unmoved else "") + "later")
-        host.note_move(team, previous.get(zone), kept[zone], f"zone/{zone}: not moved: {_NOT_MOVED['later']}",
-                       f"move of zone/{zone}: not moved: {_NOT_MOVED['later']}")
+        host.note_move(notes, previous.get(zone), kept[zone], f"zone/{zone}: not moved: {_NOT_MOVED['later']}",
+                       f"not moved: {_NOT_MOVED['later'].split(';')[0]}", zone)
 
 
-def _kept_value(team: Team, key: str, move: codeteam_jj.ZoneMove, before: object, mark: str,
+def _kept_value(team: Team, notes: dict, key: str, move: codeteam_jj.ZoneMove, before: object, mark: str,
                 report: tuple[str, str | None, str | None], held: bool) -> str | None:
     """The record value for key's move, mark (PUBLISHED_MARK or "") before it, or None when the zone leaves the
     record. A zone put off (busy: a held ZIT lock, and every zone while the published zone's is held; with `held`, a
     running landing holding its squash; kept as "later"), a failure ("failed: <error>", the library's error) and a
-    move ccwuji refused ("refused@<key>: <error>", ccwuji's text, key from refused_key) are printed and sent to the
-    orchestrator as a NOTE only when `before` (the previous record's value) is not that value, and touch no approval.
-    A conflicted move is kept and printed under the same rule, with no NOTE: it goes to report_moved_zone at every
-    pass, which sends the coordinator's REQUEST once per set of conflicted commits (a new set keeps the same value
-    here). A moved zone leaves the record, is printed (with its conflicts noted) and goes to report_moved_zone; when it
-    was in the previous record, the orchestrator gets a NOTE that it moved. report_moved_zone gets `report`."""
+    move ccwuji refused ("refused@<key>: <error>", ccwuji's text, key from refused_key) are printed and added to notes
+    (as "not moved: <reason up to its first ';'>", "failed: <error>" or "refused by ccwuji: <error>") only when
+    `before` (the previous record's value) is not that value, and touch no approval. A conflicted move is kept and
+    printed under the same rule, with nothing in notes: it goes to report_moved_zone at every pass, which sends the
+    coordinator's REQUEST once per set of conflicted commits (a new set keeps the same value here). A moved zone leaves
+    the record, is printed (with its conflicts noted) and goes to report_moved_zone; when it was in the previous record,
+    it is added to notes as "moved onto <base>". report_moved_zone gets `report`."""
+    zone = key.removeprefix("zone/")
     if move.status == "moved":
         print(f"{key}: moved, with conflicts" if move.conflicts or move.squash == "conflicted" else f"{key}: moved")
         host.report_moved_zone(team, key, move, *report)
         if before is not None:
-            team.notify(team.c("orchestrator", "orc"), "NOTE", f"move of {key}: moved onto {report[0]}")
+            notes.setdefault(f"moved onto {report[0]}", []).append(zone)
         return None
     if move.status == "failed":
         value = f"{mark}failed: {move.error}"
-        host.note_move(team, before, value, f"{key}: failed: {move.error}", f"move of {key} failed: {move.error}")
+        host.note_move(notes, before, value, f"{key}: failed: {move.error}", f"failed: {move.error}", zone)
         return value
     if move.status == "refused":
         value = f"{mark}refused@{host.refused_key(team, report[1])}: {move.error}"
-        host.note_move(team, before, value, f"{key}: not moved: {_NOT_MOVED['held' if held else 'refused']}: "
-                       f"{move.error}", f"move of {key} refused by ccwuji: {move.error}")
+        host.note_move(notes, before, value, f"{key}: not moved: {_NOT_MOVED['held' if held else 'refused']}: "
+                       f"{move.error}", f"refused by ccwuji: {move.error}", zone)
         return value
     value = mark + move.status
     reason = _NOT_MOVED['held' if held else move.status]
     if move.status != "conflicted":
-        host.note_move(team, before, value, f"{key}: not moved: {reason}", f"move of {key}: not moved: {reason}")
+        host.note_move(notes, before, value, f"{key}: not moved: {reason}", f"not moved: {reason.split(';')[0]}", zone)
         return value
     if before != value:
         print(f"{key}: not moved: {reason}")

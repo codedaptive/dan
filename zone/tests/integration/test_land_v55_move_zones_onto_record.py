@@ -18,7 +18,7 @@ def setup(tmp_path, monkeypatch):
     jj = SimpleNamespace(squash_out=Mock(return_value="change"), resolve_revision=Mock(return_value=("change", "commit")),
                          JjError=cl.codeteam_jj.JjError, move_zones=Mock())
     monkeypatch.setattr(cl, "codeteam_jj", jj)
-    monkeypatch.setattr(cl, "approved_commit", Mock(return_value="approved"))
+    monkeypatch.setattr(cl, "approval_record", Mock(return_value={"commit_id": "commit"}))
     monkeypatch.setattr(cl, "widen_zone_folder", Mock())  # a moved folder's widen is not under test here
     return team, jj
 
@@ -42,10 +42,10 @@ def flip_after_snapshot(monkeypatch, target, first):
     "failures, notes, output, recorded",
     [
         (["divergent squash: two commits", "divergent squash: two commits"],
-         ["move of zone/a failed: divergent squash: two commits"],
+         ["zone moves: failed: divergent squash: two commits (1): a"],
          ["zone/a: failed: divergent squash: two commits"], "failed: divergent squash: two commits"),
         (["divergent squash: two commits", "rebase exited 1: boom"],
-         ["move of zone/a failed: divergent squash: two commits", "move of zone/a failed: rebase exited 1: boom"],
+         ["zone moves: failed: divergent squash: two commits (1): a", "zone moves: failed: rebase exited 1: boom (1): a"],
          ["zone/a: failed: divergent squash: two commits", "zone/a: failed: rebase exited 1: boom"],
          "failed: rebase exited 1: boom"),
     ],
@@ -76,10 +76,10 @@ def test_same_failure_after_put_off_pass_is_sent_again(setup, capsys):
     assert json.loads(path.read_text()) == {"a": "later"}
     cl.move_zones_onto(team, "main", ["a"])
     assert len(team.notify.call_args_list) == 3
-    assert team.notify.call_args_list[0] == call("orc", "NOTE", "move of zone/a failed: divergent squash: two commits")
+    assert team.notify.call_args_list[0] == call("orc", "NOTE", "zone moves: failed: divergent squash: two commits (1): a")
     recipient, kind, message = team.notify.call_args_list[1].args
-    assert (recipient, kind) == ("orc", "NOTE") and "zone/a" in message and "busy" in message
-    assert team.notify.call_args_list[2] == call("orc", "NOTE", "move of zone/a failed: divergent squash: two commits")
+    assert (recipient, kind) == ("orc", "NOTE") and message == "zone moves: not moved: busy (1): a"
+    assert team.notify.call_args_list[2] == call("orc", "NOTE", "zone moves: failed: divergent squash: two commits (1): a")
     assert capsys.readouterr().out.splitlines() == [
         "zone/a: failed: divergent squash: two commits", "zone/a: not moved: busy; it moves at a later pass",
         "zone/a: failed: divergent squash: two commits",
@@ -148,7 +148,7 @@ def test_non_object_record_is_replaced_and_failure_notified(setup):
     cl.move_zones_onto(team, "main", ["a"])
 
     assert json.loads(path.read_text()) == {"a": "failed: boom"}
-    team.notify.assert_called_once_with("orc", "NOTE", "move of zone/a failed: boom")
+    team.notify.assert_called_once_with("orc", "NOTE", "zone moves: failed: boom (1): a")
 
 
 def test_folder_appears_after_snapshot_keeps_failure_without_note(setup, monkeypatch):
@@ -176,7 +176,7 @@ def test_folder_vanishes_after_snapshot_move_result_decides_record(setup, monkey
     cl.move_zones_onto(team, "main", ["b"])
 
     jj.move_zones.assert_called_once_with(team.repo, "main", {"zone/b": target},
-                                          approved={"zone/b": "approved"},
+                                          approved={"zone/b": "commit"},
                                           published=None, try_lock=ANY)
     assert json.loads(path.read_text()) == {"b": "later"}
     assert len(seen) == 1
@@ -220,7 +220,34 @@ def test_move_zones_records_all_pending_before_first_move(setup, published, prev
 
 
 folderless_move = importlib.import_module("land-v55-setup").folderless_move
+moved_deck_team = importlib.import_module("land-v55-setup").moved_deck_team
 git_out = importlib.import_module("land-v55-setup").git_out
+
+
+@pytest.mark.parametrize("previously_deferred", [False, True], ids=["unlisted", "previously-deferred"])
+def test_already_moved_zone_not_relisted_when_published_zone_busy(moved_deck_team, capsys, previously_deferred):
+    cl, team = moved_deck_team
+    zones = ["web", "deck"]
+    cl.move_zones_onto(team, "main", zones, published="web")
+    assert git_out(team.repo, "rev-parse", "zone/deck") == git_out(team.repo, "rev-parse", "main")
+    assert git_out(team.root / "zwt/deck", "rev-parse", "HEAD") == git_out(team.repo, "rev-parse", "main")
+    team.notify.reset_mock()
+    capsys.readouterr()
+    if previously_deferred:
+        (team.dir / "v55-moves.json").write_text(json.dumps({"deck": "later", "web": "published: later"}))
+
+    with cl.codeteam_jj.zit_lock(team.repo, "zone/web"):
+        cl.move_zones_onto(team, "main", zones, published="web")
+
+    record = json.loads((team.dir / "v55-moves.json").read_text())
+    assert record["web"] == "published: later"
+    assert "deck" not in record
+    deck_notes = [note for note in team.notify.call_args_list if "deck" in str(note)]
+    if previously_deferred:
+        assert "zone/deck: moved" in capsys.readouterr().out.splitlines()
+        assert team.notify.call_args_list == [call("orc", "NOTE", "zone moves: moved onto main (1): deck")]
+    else:
+        assert deck_notes == []
 
 
 @pytest.mark.parametrize("batch, expected", [

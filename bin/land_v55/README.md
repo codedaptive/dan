@@ -45,10 +45,13 @@ withdraw and a G7 fail drop it (drop_approval). Each command resolves the change
 land-change, approve, show, send-back and fix-folder then find the zone whose squash out is at that commit
 (zone_at_commit). An approval holds at a later commit of the squash while
 its diff is unchanged since (settled S-3) or, for one recorded with approve --with-fix (before the fold, at the commit
-Kong reviewed, while his fix is its own change), while the interdiff from that commit is exactly the recorded fix
-(kept_approval, over approval_record; land-change, approve and a zone move's keep_moved_approval, which
-report_moved_zone calls, keep it this way); land-change holds the change until the fix is folded; anything else voids
-it. Each command writes the team's config file first (S-4) and gives its path to the library's calls (zit_lock takes
+Kong reviewed, while his fix is its own change), while the interdiff from the commit the approval names (the one Kong
+reviewed, or the one a re-record moved it to) is the recorded fix, the two diffs compared without their index lines and
+hunk-header line numbers and the rest byte for byte (kept_approval, over approval_record;
+land-change, approve and a zone move's keep_moved_approval, which report_moved_zone calls, keep it this way);
+land-change holds the change until the fix is folded, and the fold re-records the approval at the folded commit, or
+asks Kong again when the fold carried more; the fold waits for no other request folder of the zone; anything else
+voids it. Each command writes the team's config file first (S-4) and gives its path to the library's calls (zit_lock takes
 none). The library keys a zone's ZIT lock and its
 S-2 squash record by the zone string it is given, so zit, squash and squash-withdraw, which name a zone, give it as its
 bookmark zone/<zone>, as wo-cut records it; land-change keys

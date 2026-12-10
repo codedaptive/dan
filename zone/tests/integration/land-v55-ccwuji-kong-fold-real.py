@@ -4,6 +4,7 @@ import json
 import os
 import shutil
 from types import SimpleNamespace
+from unittest.mock import Mock
 
 import pytest
 
@@ -23,7 +24,8 @@ def test_approve_and_keep_fold(ccwuji_sandbox, tmp_path, monkeypatch, later_save
     command(repo, "git", "config", "user.name", "Test")
     command(repo, "git", "config", "user.email", "test@example.invalid")
     cl.codeteam_jj.setup_repo(repo, base="main", integration="integration", zones={"app": ["app"]}, runs_ccjin=False)
-    team = SimpleNamespace(dir=tmp_path, repo=repo, integration="integration", v55=True, zones=["app"], m={})
+    team = SimpleNamespace(dir=tmp_path, repo=repo, integration="integration", v55=True, zones=["app"], m={},
+                           notify=Mock(), c=lambda key, default: key)
 
     first = tmp_path / "first"
     ccwuji(repo, "folder", "request", "app", "first", str(first), "--paths", "app", "--actor", "test")
@@ -74,8 +76,14 @@ def test_approve_and_keep_fold(ccwuji_sandbox, tmp_path, monkeypatch, later_save
     assert exit_code is None
     assert not fix.exists()
     current = cl.codeteam_jj.resolve_revision(repo, squash["change_id"])[1]
-    result = cl.kept_approval(team, "app", reviewed, current)
-    assert result == (("re-record-fix", reviewed) if expected_keep else None)
+    if expected_keep:
+        assert (tmp_path / "approvals" / f"{current}.json").exists()
+        folded = json.loads((tmp_path / "approvals" / f"{current}.json").read_text())
+        assert (folded["how"], folded["commit_id"], folded["previous"]) == ("re-record-fix", current, reviewed)
+    else:
+        assert not (tmp_path / "approvals" / f"{current}.json").exists()
+        assert team.notify.call_count == 1
+        assert team.notify.call_args.args[1] == "REQUEST"
 
 
 @pytest.mark.parametrize("case, error", [

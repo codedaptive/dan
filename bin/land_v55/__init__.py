@@ -6,7 +6,7 @@ annotations are the exception: they are never evaluated (from __future__ import 
 sets each file's `host` before the file runs, to an object that reads the namespace it is handed at call time, so a
 patch on the script reaches these functions, and two loads of the script never share one. code_read_docs.py,
 doc_fix_crew_refusal.py, failing_entries.py, held_receipts_file.py, in_cover.py, is_module_name.py, lane_jin_toml.py, note_move.py, own_check_ids.py, owned_glob_matches.py, print_tool_findings.py,
-receipt_files.py, receipt_path.py, receipts_file_set.py, replay_receipts.py, runs_ccjin.py, spec_doc.py and zone_folders.py read no host; zone_folders.py is for bin/codeteam's side, loaded by path, so it is not in FILES.
+receipt_files.py, receipt_path.py, receipts_file_set.py, replay_receipts.py, runs_ccjin.py, send_move_note.py, spec_doc.py and zone_folders.py read no host; zone_folders.py is for bin/codeteam's side, loaded by path, so it is not in FILES.
 land_files.py (CONSTANTS) holds no function and reads no host: it names the [land] v55 files, the integration folder
 and the drain-check verb (DRAIN_CHECK), and bind hands its names to the script with the functions.
 
@@ -43,14 +43,14 @@ FILES = (
     # landing
     "integration_folder", "zone_squash", "zone_squash_commit", "zone_at_commit", "try_exclusive", "code_read_docs", "doc_fix_crew_docs", "doc_fix_crew_refusal",
     "comment_only_squash", "cmd_land_change",
-    "land_under_zit_lock", "integration_onto_base", "check_landing_approval", "refuse_conflicted_landing", "landing_list", "landing_blast",
+    "land_under_zit_lock", "integration_onto_base", "check_landing_approval", "made_after_approval", "standing_approval", "refuse_conflicted_landing", "landing_list", "landing_blast",
     "check_slot_command", "check_slot_steps", "g7_check_step", "cmd_g7_check", "g7_commands", "code_read_view", "g7_steps", "g7_owner_zones", "record_row", "g7_slow_tests",
     "landing_members", "drain_items", "cmd_drain_check", "squash_holds", "unknown_revision", "hold_target", "save_hold", "hold_squash", "release_squash", "hold_stamp", "held_squash_rows", "batch_queue", "land_batch", "wait_for_verdict",
     "cmd_land_verdict", "cmd_g7_run", "cmd_back_out",
     "unapproved_members", "reland_rest", "reset_batch", "fail_batch", "failing_members", "unowned_failure", "g7_fix_forward", "placed_failures", "missing_name", "removed_name_members",
     "function_ranges", "failing_test_callees", "squash_hunks", "publish_batch",
     "reset_landing", "reset_onto", "fail_landing", "publish_landing", "close_published_fixes", "commit_header", "squash_wos", "cmd_backfill_wos", "published_row", "move_zones_onto", "squash_commit", "refused_key", "backed_off", "move_published_zones", "moves_after_lock",
-    "folderless_failures", "zone_movers", "zone_branch_exists", "file_lock", "landing_hold_lock", "held_zones", "hold_checked", "save_moves_record", "approvals_lock", "rerecord_if_approved", "report_moved_zone", "keep_moved_approval", "retry_gates_open", "retry_zone_moves", "moves_record", "unmoved_published", "mark_published_moves", "note_move",
+    "folderless_failures", "zone_movers", "zone_branch_exists", "zone_at_base", "file_lock", "landing_hold_lock", "held_zones", "hold_checked", "save_moves_record", "approvals_lock", "rerecord_if_approved", "report_moved_zone", "keep_moved_approval", "retry_gates_open", "retry_zone_moves", "moves_record", "unmoved_published", "mark_published_moves", "note_move", "send_move_note",
     "v55_zones", "zone_for_squash", "zone_coordinator", "v54_orc_refusal",
     # review after publish (§9 step 6)
     "published_change", "record_fixes", "close_fixes", "drop_fixes", "ask_review", "route_finding", "rekind_finding", "change_finding", "change_reviewed",

@@ -6,7 +6,7 @@ host: object  # bin/codeteam-land's namespace, set by land_v55.bind before this 
 def keep_moved_approval(team: Team, key: str, move: codeteam_jj.ZoneMove, base: str, change_id: str | None,
                         approved: str | None) -> None:
     """A moved zone's changed squash keeps its approval (at approved, read before the move) when kept_approval keeps
-    it (the diff unchanged since the approved commit, S-3, or only Kong's recorded fix since the commit he reviewed,
+    it (the diff unchanged since the approved commit, S-3, or only Kong's recorded fix since the approved commit,
     S-64), else goes to Kong, who is told the squash by change_id; a library failure in that check goes to Kong too, rather
     than raising and stopping the later zones' reports and the moves record. The kept approval is re-recorded through
     rerecord_if_approved (the check stays outside its lock), so an approval dropped during the move stays dropped."""

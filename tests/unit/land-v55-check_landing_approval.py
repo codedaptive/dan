@@ -17,6 +17,7 @@ def state(monkeypatch):
     jj = SimpleNamespace(unchanged_since=Mock(return_value=False), show=Mock(return_value="fix\n"))
     monkeypatch.setattr(cl, "codeteam_jj", jj)
     monkeypatch.setattr(cl, "approval_record", Mock(return_value={"commit_id": "A", "reviewed": "R", "fix": "fix\n"}))
+    monkeypatch.setattr(cl, "made_after_approval", Mock(return_value=True), raising=False)
     monkeypatch.setattr(cl, "kept_approval", Mock())
     monkeypatch.setattr(cl, "save_kept_approval", Mock(), raising=False)
     monkeypatch.setattr(cl, "save_approval", Mock())
@@ -24,12 +25,19 @@ def state(monkeypatch):
     return team, jj
 
 
-@pytest.mark.parametrize("dropped", [False, True], ids=["kept", "dropped"])
-def test_kept_approval_is_rechecked_under_lock(state, monkeypatch, dropped):
+@pytest.mark.parametrize("approved,current,forward,dropped,exit_expected", [
+    pytest.param("A", "C", True, False, None, id="kept"),
+    pytest.param("A", "C", True, True, 3, id="dropped"),
+    pytest.param("B", "A", False, False, 3, id="backward-refused"),
+    pytest.param("B", "A", None, False, 3, id="unreadable-refused"),
+    pytest.param("B", "A", True, False, None, id="forward-kept"),
+])
+def test_kept_approval_is_rechecked_under_lock(state, monkeypatch, approved, current, forward, dropped, exit_expected):
     team, _ = state
     held = False
     reads = []
-    record = {"commit_id": "A", "reviewed": "R", "fix": "fix\n"}
+    record = {"commit_id": approved, "reviewed": "R", "fix": "fix\n"}
+    cl.made_after_approval.return_value = forward
 
     @contextmanager
     def approvals_lock(lock_team):
@@ -42,7 +50,7 @@ def test_kept_approval_is_rechecked_under_lock(state, monkeypatch, dropped):
             held = False
 
     def read_approval(*args):
-        assert args == (team, "app", "C")
+        assert args == (team, "app", current)
         reads.append(held)
         return None if dropped and len(reads) > 1 else record
 
@@ -57,19 +65,29 @@ def test_kept_approval_is_rechecked_under_lock(state, monkeypatch, dropped):
 
     exit_code = None
     try:
-        cl.check_landing_approval(team, "short", "id", "app", "C")
+        cl.check_landing_approval(team, "short", "id", "app", current)
     except SystemExit as exc:
         exit_code = exc.code
 
-    if dropped:
+    assert exit_code == exit_expected
+    if not forward:
+        assert reads == [False]
+        cl.kept_approval.assert_not_called()
         cl.save_kept_approval.assert_not_called()
-        assert exit_code == 3
+        message = cl.die.call_args.args[0]
+        if forward is None:
+            assert "older" not in message.lower()
+            assert approved in message and current in message
+        else:
+            assert "older" in message.lower()
     else:
-        assert exit_code is None
-        cl.save_kept_approval.assert_called_once_with(team, "app", "id", "C", ("re-record-fix", "R"), "A")
-        cl.die.assert_not_called()
-    assert reads == [False, True]
-    cl.kept_approval.assert_called_once_with(team, "app", "A", "C")
+        assert reads == [False, True]
+        cl.kept_approval.assert_called_once_with(team, "app", approved, current)
+        if dropped:
+            cl.save_kept_approval.assert_not_called()
+        else:
+            cl.save_kept_approval.assert_called_once_with(team, "app", "id", current, ("re-record-fix", "R"), approved)
+            cl.die.assert_not_called()
     cl.save_approval.assert_not_called()
 
 

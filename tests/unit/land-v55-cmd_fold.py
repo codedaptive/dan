@@ -13,17 +13,19 @@ cl = setup.load_entry("cl_cmd_fold_unit")
 
 @pytest.mark.parametrize("case, statuses, exit_code, named", [
     pytest.param("joined", ["joined"], 0, None, id="joined"),
+    pytest.param("older", ["joined"], 0, None, id="older-than-standing-approval"),
     pytest.param("moved", ["moved", "joined"], 0, None, id="moved-then-joined"),
     pytest.param("unknown", [], 5, None, id="unknown-zone"),
     pytest.param("held", [], 3, None, id="landing-hold"),
-    pytest.param("open", [], 3, "other-work", id="other-request-open"),
+    pytest.param("open", ["joined"], 0, None, id="other-request-open"),
     pytest.param("missing", [], 5, None, id="missing-fix"),
     pytest.param("dirty", [], 5, "fix-123456789abc", id="unsaved-fix"),
     pytest.param("conflict", ["conflicted"], 2, None, id="conflicted-join"),
     pytest.param("warning", ["joined"], 4, None, id="joined-with-warning"),
 ])
 def test_cmd_fold(monkeypatch, tmp_path, capsys, case, statuses, exit_code, named):
-    team = SimpleNamespace(repo=tmp_path / "repo", root=tmp_path, dir=tmp_path, m={}, zones=["app"], v55=True)
+    team = SimpleNamespace(repo=tmp_path / "repo", root=tmp_path, dir=tmp_path, m={}, zones=["app"], v55=True,
+                           notify=Mock(), c=lambda key, default: default)
     folder = tmp_path / "fix-123456789abc"
     listing = "" if case == "missing" else f"worktree {folder}\nbranch refs/heads/req/app/fix-123456789abc\n\n"
     if case == "open":
@@ -64,6 +66,12 @@ def test_cmd_fold(monkeypatch, tmp_path, capsys, case, statuses, exit_code, name
     monkeypatch.setattr(cl, "held_zones", Mock(return_value={"app"} if case == "held" else set()))
     monkeypatch.setattr(cl, "landing_hold_lock", lambda *a, **kw: contextlib.nullcontext())
     monkeypatch.setattr(cl, "git", Mock(side_effect=git))
+    monkeypatch.setattr(cl, "approval_record", Mock(return_value={"commit_id": "approved-commit"} if case == "older" else None))
+    monkeypatch.setattr(cl, "standing_approval", Mock(return_value=None), raising=False)
+    monkeypatch.setattr(cl, "kept_approval", Mock(return_value=("re-record", "reviewed")))
+    monkeypatch.setattr(cl, "rerecord_if_approved", Mock())
+    monkeypatch.setattr(cl, "save_kept_approval", Mock())
+    monkeypatch.setattr(cl, "zone_squash_commit", Mock(return_value="old-commit"))
     args = SimpleNamespace(zone="unknown" if case == "unknown" else "app", fix="fix-123456789abc")
     exit_actual = None
     try:
@@ -77,7 +85,15 @@ def test_cmd_fold(monkeypatch, tmp_path, capsys, case, statuses, exit_code, name
         assert str(folder) in output.err
     if case == "open":
         assert lock_state["listings"] == [True]
-    if case in ("joined", "moved", "warning"):
+    if case == "older":
+        cl.kept_approval.assert_not_called()
+        cl.rerecord_if_approved.assert_not_called()
+        cl.save_kept_approval.assert_not_called()
+        assert [c.args[:2] for c in team.notify.call_args_list] == [("Kong", "REQUEST")]
+        assert "approved-commit" in output.out
+    else:
+        team.notify.assert_not_called()
+    if case in ("joined", "moved", "warning", "open", "older"):
         assert "squash-change" in output.out
         assert "new-commit" in output.out
         assert [event[0] for event in events.mock_calls] == ["join"] * len(statuses) + ["fold_fix", "remove_folder"]
