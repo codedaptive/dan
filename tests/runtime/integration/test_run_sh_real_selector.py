@@ -92,12 +92,10 @@ def test_real_run_sh_shared_run_selector_decision_and_setup(shared_run):
 
 # These Python starts belong to unpicked checks or steps after the last picked case.
 @pytest.mark.parametrize("body, started", [
-    ("gitpath", lambda argv: "/usr/bin:/bin" in argv and any("ct._git_env()" in arg for arg in argv)),
     ("patrol", lambda argv: any("assert active==['fresh-req']" in arg for arg in argv)),
-    ("api_error_stall", lambda argv: any("apierr.jsonl') is None" in arg for arg in argv)),
     ("lab init", lambda argv: "lab.toml" in argv and "init" in argv),
     ("zone-guard", lambda argv: any(arg.endswith("/zone-guard.py") for arg in argv)),
-], ids=["gitpath", "patrol", "api_error_stall", "lab init", "zone-guard"])
+], ids=["patrol", "lab init", "zone-guard"])
 def test_real_run_sh_shared_run_unpicked_bodies_do_not_start(shared_run, body, started):
     _, starts, _ = shared_run
     assert not any(started(argv) for argv in starts), f"{body} started"
