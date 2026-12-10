@@ -288,6 +288,8 @@ def test_orc_step_land_change(orc_unit, monkeypatch, capsys):
     monkeypatch.setattr(cl, "recorded_positions", Mock(return_value={"refs/heads/main": "baseold"}))
     monkeypatch.setattr(cl, "check_landing_approval", Mock())
     monkeypatch.setattr(cl, "integration_folder", Mock(return_value=team.root / "jj-integration"))
+    monkeypatch.setattr(cl, "clean_integration_folder", Mock())
+    monkeypatch.setattr(cl, "git", Mock(return_value=SimpleNamespace(stdout="INTEGRATION\n")))
     monkeypatch.setattr(cl, "landing_list", Mock(return_value=[]))
     monkeypatch.setattr(cl, "g7_commands", Mock(return_value=[]), raising=False)
     saved = Mock()

@@ -45,7 +45,7 @@ FILES = (
     # landing
     "integration_folder", "zone_squash", "zone_squash_commit", "zone_at_commit", "try_exclusive", "code_read_docs", "doc_fix_crew_docs", "doc_fix_crew_refusal",
     "comment_only_squash", "cmd_land_change",
-    "land_under_zit_lock", "integration_onto_base", "check_landing_approval", "made_after_approval", "standing_approval", "refuse_conflicted_landing", "landing_list", "landing_blast",
+    "land_under_zit_lock", "clean_integration_folder", "integration_onto_base", "check_landing_approval", "made_after_approval", "standing_approval", "refuse_conflicted_landing", "landing_list", "landing_blast",
     "check_slot_command", "check_slot_steps", "g7_check_step", "cmd_g7_check", "g7_commands", "code_read_view", "g7_steps", "g7_owner_zones", "record_row", "g7_slow_tests",
     "landing_members", "drain_items", "cmd_drain_check", "squash_holds", "unknown_revision", "hold_target", "save_hold", "hold_squash", "release_squash", "hold_stamp", "held_squash_rows", "batch_queue", "split_landed", "land_batch", "add_to_landed", "wait_for_verdict",
     "cmd_land_verdict", "cmd_g7_run", "cmd_back_out",
@@ -67,7 +67,7 @@ FILES = (
     "findings_key", "filtered_findings", "print_findings", "finding_line", "finding_counts", "aware_time", "cmd_findings_count",
     # guarded positions (S-1), and keep-sync, which moves none of them
     "v55_refs", "current_positions", "recorded_positions", "record_positions", "positions_hold",
-    "cmd_accept_positions", "cmd_keep_sync",
+    "cmd_accept_positions", "accepted_publications", "cmd_keep_sync",
     # §10 bisect
     "published_rows", "published_zone", "open_validation_tests", "failing_names", "bisect_step", "bisect_published",
     "bisect_blame", "bisect_answer",
