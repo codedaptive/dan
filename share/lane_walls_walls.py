@@ -16,9 +16,9 @@ class Walls:
     "_" are comments); `orchestrator_owns` is the manifest's top-level list of paths the
     orchestrator owns on every lane (S-8), matched as `owns` is; `lane_shared` is the manifest's
     top-level list of paths any lane may edit, matched as `owns` is; both empty by default.
-    Methods: others, walled, in_area, owns_doc, lockfile, orchestrator_owned (is a path one the
-    orchestrator owns), which refused_by asks first, and lane_shared_path (is a path any lane may
-    edit), which it asks next."""
+    Methods: others, walled, in_area, in_g1_zone (land G1's zone test), owns_doc, lockfile,
+    orchestrator_owned (is a path one the orchestrator owns), which refused_by asks first, and
+    lane_shared_path (is a path any lane may edit), which it asks next."""
     lane: str
     zone: str
     owns: tuple[str, ...]
@@ -45,6 +45,15 @@ class Walls:
         tool's wall check asks this too, so a work order may commit the lock its build
         regenerates (D431, D540)."""
         return os.path.basename(rel) in host.LOCKFILES and not self.orchestrator_owned(rel)
+
+    def in_g1_zone(self, rel):
+        """True when rel is in the lane's zone as land's G1 builds it (Team._zones) and matches it
+        (touches_zone): a "." lane with owns has exactly its owns, a "." lane without owns the whole
+        repo, any other lane its zone folder and its owns. Unlike in_area it neither walls off other
+        lanes' areas nor asks refused_by."""
+        zone, owns = self.zone.strip("/") or ".", [o.strip("/") for o in self.owns]
+        dirs = owns if zone == "." and owns else [zone, *owns]
+        return any(d in (".", "") or host._matches(rel, d) for d in dirs)
 
     def lane_shared_path(self, rel):
         """True when rel matches an entry of lane_shared (the folder and what is under it, an exact
