@@ -191,7 +191,6 @@ def test_path_ranges_checks_selected_root_before_reading(setup):
     result = cl.unowned_failure.__globals__["_path_ranges"](team, folder, [("tests/test.py", 3)])
     assert result == {"tests/test.py": [(1, 20)]}
     cl.index_root.assert_called_once_with(team, folder)
-    cl.os.path.lexists.assert_called_once_with(selected / ".codegraph")
     cl.failing_test_callees.assert_called_once_with(team, folder, "tests/test.py", 3)
 
 

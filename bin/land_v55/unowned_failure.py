@@ -16,13 +16,14 @@ def unowned_failure(team: Team, folder: Path, rec: dict, failure: str) -> list[s
     that holds that tier: every member whose changed lines lie on the failing test's path, by change ID in batch order.
     The frames are the failure text's `<path>:<line>` tokens: the first, which starts the text (fail_batch and
     fail_landing split placeless failures off before this runs), is the failing test's file:line, any more its stack.
-    With a CodeGraph index under the root index_root picks (folder, or team.repo when folder has no .codegraph), and the
-    CLI on PATH, the path is the innermost function enclosing each frame and each callee of the one enclosing the first
-    (function_ranges, failing_test_callees), each from the index's real start and end lines, and a member is on it when
-    one of its diff hunks (squash_hunks) overlaps one of those functions. Without either index, or when a CodeGraph read
-    cannot answer, the frames alone decide, by file: a member is on the path when its own diff (squash_hunks, not the
-    record's "changed", which also lists CodeGraph dependents) changed a file a frame names, and one line says so. Two
-    or more members on the path: all of them. None: the result is [], and off_path_failure decides by the base run
+    With a CodeGraph database (.codegraph/codegraph.db) under the root index_root picks (folder, or team.repo when
+    folder has no .codegraph or only a ccting index), and the CLI on PATH, the path is the innermost function enclosing
+    each frame and each callee of the one enclosing the first (function_ranges, failing_test_callees), each from the
+    index's real start and end lines, and a member is on it when one of its diff hunks (squash_hunks) overlaps one of
+    those functions. Without that database or the CLI, or when a CodeGraph read cannot answer, the frames alone
+    decide, by file: a member is on the path when its own diff (squash_hunks, not the record's "changed", which also
+    lists CodeGraph dependents) changed a file a frame names, and one line says so. Two or more members on the path:
+    all of them. None: the result is [], and off_path_failure decides by the base run
     whether a fix-forward is filed for it."""
     frames = [(path, int(line)) for path, line in host.re.findall(_FRAME, failure)]
     members = host.landing_members(rec)
@@ -39,8 +40,9 @@ def unowned_failure(team: Team, folder: Path, rec: dict, failure: str) -> list[s
 def _path_ranges(team: Team, folder: Path, frames: list[tuple[str, int]]) -> dict[str, list[tuple[int, int]]] | None:
     """The line ranges, by file, of the functions on the failing test's path: the innermost function enclosing each
     frame and each callee, from the index's real start and end lines. None when the root index_root picks has no
-    .codegraph (a broken symlink counts as one), without the CLI, or when one of the reads cannot answer."""
-    index = host.index_root(team, folder) / ".codegraph"
+    .codegraph/codegraph.db (a broken symlink counts as one), without the CLI, or when one of the reads cannot
+    answer."""
+    index = host.index_root(team, folder) / ".codegraph" / "codegraph.db"
     if not host.os.path.lexists(index) or not host.shutil.which(host.CG):
         return None
     callees = host.failing_test_callees(team, folder, *frames[0])

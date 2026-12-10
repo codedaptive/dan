@@ -489,6 +489,7 @@ def dependent_crates_team(tmp_path):
     subprocess.run(["git", "-C", str(repo), "-c", "user.email=test@example.invalid", "-c", "user.name=Test",
                     "commit", "-qm", "initial"], check=True, env=env)
     (repo / ".codegraph").mkdir()
+    (repo / ".codegraph" / "codegraph.db").touch()
     codegraph = tmp_path / "codegraph"
     codegraph.write_text('#!/bin/sh\nprintf \'%s\\n\' \'{"affectedTests": ["crates/base/tests/test_base.rs"]}\'\n')
     codegraph.chmod(0o755)

@@ -65,6 +65,7 @@ def test_g7_selects_lanes_owning_affected_tests(tmp_path, paths, lanes, affected
     subprocess.run(["git", "-C", str(repo), "-c", "user.email=test@example.invalid", "-c", "user.name=Test",
                     "commit", "-qm", "initial"], check=True, env=env)
     (repo / ".codegraph").mkdir()
+    (repo / ".codegraph" / "codegraph.db").touch()
     folder = repo if folder_is_repo else tmp_path / "integration"
     if not folder_is_repo:
         shutil.copytree(repo, folder, ignore=shutil.ignore_patterns(".codegraph", ".git"))
