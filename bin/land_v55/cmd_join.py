@@ -12,12 +12,15 @@ def cmd_join(team, a):
     left out of the uncommitted check, except for a team that runs ccjin (runs_ccjin), whose receipts are work and ride
     the commits, so a root test record is work there too (SPEC-tatertot-stage5 §4 5.1). The join runs `ccwuji join`
     with `--with` for each partner the request names (request_partners, in Wuji's names: wuji_partner), under the ZIT
-    lock of every zone it rewrites under (_join_under_locks). Exit 0 joined; 4 joined and recorded, but the zone
+    lock of every zone it rewrites under (_join_under_locks). Before anything moves, the request's last commit must
+    have a passing tool-check (require_tool_check: else exit 3, nothing moved and the record not saved; SPEC v5.5 §5
+    step 1), and a rebase with no conflicts keeps that pass when the request's own diff is byte-identical
+    (carry_tool_check). Exit 0 joined; 4 joined and recorded, but the zone
     folder sync after it failed (one stderr line names the sync error, as it does for a move or conflict whose sync
     failed); 3 rebased, so the request's tests run again first (unless only partner commits outside the zone's reach
     moved: join then runs once more at once, and exits 3 only if that second join is a rebase too), or a partner
-    conflicted and nothing moved, or the set changed while the locks were taken and nothing was rewritten; 2 conflicted. Every
-    outcome but a changed set saves the record with zone_boundary: the zone commit read under the ZIT locks, or the
+    conflicted and nothing moved, or the set changed while the locks were taken and nothing was rewritten, or no
+    passing tool-check and nothing moved; 2 conflicted. Every outcome but a changed set and a missing tool-check saves the record with zone_boundary: the zone commit read under the ZIT locks, or the
     boundary already recorded where zone_boundary.py keeps it. A join then removes the folder, its build output with
     it, and retires the record (_remove_joined_folder), before any sync failure is reported; a moved or conflicted
     request keeps its folder."""
@@ -31,6 +34,7 @@ def cmd_join(team, a):
     dirty = host.uncommitted(rec, except_records=not ccjin)
     if dirty:
         host.die(f"join {a.wo}: uncommitted changes in {rec['tree']}; commit them (ccwuji save) first\n{dirty[:800]}")
+    row = host.require_tool_check(team, rec)
     bookmark = rec["bookmark"]
     result = _join_under_locks(team, rec)
     if result.status == "joined":
@@ -44,6 +48,7 @@ def cmd_join(team, a):
         return
     _sync_warning(a.wo, result)
     if result.status == "moved" and not result.conflicts:
+        host.carry_tool_check(team, rec, row)
         print(f"moved {a.wo}: rebased onto {bookmark}; run the request's tests again, then join again")
         host.sys.exit(host.GATE)
     _conflicted(f"moved {a.wo}: rebased onto {bookmark} with conflicts; resolve, test, join again"

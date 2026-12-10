@@ -98,6 +98,8 @@ def test_join_lock_order(tmp_path, monkeypatch, zone, members, partners, changed
         ("remove_request_tree", None), ("retire_request", None),
     ):
         monkeypatch.setattr(cl, name, Mock(return_value=value))
+    monkeypatch.setattr(cl, "require_tool_check", Mock(return_value={"tree": "tree", "own_diff": "a" * 64,
+                                                                    "exit": 0}), raising=False)
     monkeypatch.setattr(cl.codeteam_jj, "zit_lock", zit_lock)
     monkeypatch.setattr(cl.codeteam_jj, "join", join_mock)
 

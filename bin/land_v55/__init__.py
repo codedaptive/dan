@@ -28,7 +28,7 @@ FILES = (
     "retire_request", "retired_folder_record", "gone_workspace", "retire_gone_workspace", "own_work_tree", "remove_request_tree",
     "review_fails", "carry_review_fails",
     # seat commands
-    "require_v55", "jj_failures", "existing_zone_folder", "cmd_join", "pass_stands", "carry_receipts", "runs_ccjin", "cmd_zit",
+    "require_v55", "jj_failures", "existing_zone_folder", "cmd_join", "require_tool_check", "carry_tool_check", "pass_stands", "carry_receipts", "runs_ccjin", "cmd_zit",
     "ccjin_zit", "receipt_files", "receipt_path",
     "receipts_file_set", "replay_receipts", "owned_glob_matches", "zit_passes", "root_file_paths", "missing_root_files", "zone_zit_steps", "zit_log_lines", "zit_slow_tests", "slow_squash_request",
     "remove_joined", "zone_boundary",
@@ -62,7 +62,8 @@ FILES = (
     # the --fixes ids land and wo-tag take
     "check_fix_ids",
     # the check slot's tool check (S-54, S-55)
-    "cmd_tool_check", "print_tool_findings", "cctao_check_run", "check_command_run", "tool_check_key", "tool_check_base", "json_or_none", "report_at_top",
+    "cmd_tool_check", "tool_check", "record_tool_check", "append_tool_check", "own_diff_hash", "git_stdout",
+    "print_tool_findings", "cctao_check_run", "check_command_run", "tool_check_key", "tool_check_base", "json_or_none", "report_at_top",
     # findings listing (v5.4 and v5.5)
     "findings_key", "filtered_findings", "print_findings", "finding_line", "finding_counts", "aware_time", "cmd_findings_count",
     # guarded positions (S-1), and keep-sync, which moves none of them

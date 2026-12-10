@@ -5,7 +5,9 @@ def finish_ended_folders(team: Team) -> None:
     folder, so a lead has ended when its folder is idle past [land].idle_hours (6) by git_last_activity's exact
     reading; a folder it cannot read (git cannot, or lists more than 5000 changed paths) is left. A folder with a
     commit of its own past its zone and no uncommitted change but the zone tool's test records is joined, unless its
-    zone's ZIT lock is held (its ZITs are running): then it waits for the next pass. A join that exits (3 rebased onto
+    zone's ZIT lock is held (its ZITs are running): then it waits for the next pass. Before the join tool-check runs in
+    the folder (tool_check); a non-zero exit leaves the folder, named on one line, with no join and no "finish_moved"
+    mark. A join that exits (3 rebased onto
     a moved zone; 2 conflicted) leaves the folder, named on one line. A join that rebased marks the live record
     "finish_moved", since the request's tests run again (G1) before it joins: a later pass leaves a marked folder,
     named on one line, and never joins or abandons it. A folder with uncommitted changes (but the zone tool's test
@@ -79,7 +81,8 @@ def _finish_ended_folders_own(rec):
 
 
 def _finish_ended_folders_join(team, rec):
-    """Join the folder onto its zone when the zone's ZIT lock is free; a join that exits is named on one line, and one
+    """Join the folder onto its zone when the zone's ZIT lock is free and tool-check passes in it (tool_check, which
+    records the pass the join's gate reads); a failing tool-check or a join that exits is named on one line, and a join
     that rebased (GATE) marks the live record "finish_moved"."""
     try:
         # A probe, released before the join: cmd_join takes this lock itself, waiting, and it is not re-entrant. A ZIT
@@ -87,6 +90,10 @@ def _finish_ended_folders_join(team, rec):
         with codeteam_jj.zit_lock(team.repo, rec["bookmark"], lock=try_exclusive):
             pass
     except BlockingIOError:      # the zone's ZITs hold the lock: the next pass tries again
+        return
+    code = tool_check(team, Path(rec["tree"]), rec["wo"], [])
+    if code:
+        print(f"kept {rec['wo']}: tool-check exit {code}; its coordinator runs it")
         return
     try:
         cmd_join(team, SimpleNamespace(wo=rec["wo"]))
