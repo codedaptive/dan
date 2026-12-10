@@ -6,7 +6,7 @@ host: object  # bin/codeteam-land's namespace, set by land_v55.bind before this 
 
 
 def cmd_findings_count(team: Team, a: object) -> None:
-    """Count every finding row, every sent-back round and every G2 FAIL row (_g2_rows), whatever their state and
+    """Count every finding row, every sent-back round and every finding of a G2 FAIL row (_g2_rows), whatever their state and
     whatever team.v55 is, with --zone and --until filters; print four lines of counts, the first
     `findings N: land/findings a, sent-back b, G2 c` (five on a team that runs ccjin, whose counts add "receipt" and a
     `by receipt:` line), or the counts as JSON with --json.
@@ -40,7 +40,8 @@ def _kept(items: list[dict], zone: str | None, until: dt.datetime | None) -> lis
 
 
 def _g2_rows(team: Team) -> list[dict]:
-    """Every line of team.dir/reviews/*.jsonl (files in name order) that parses as a JSON object; [] with no folder."""
+    """Every line of team.dir/reviews/*.jsonl (files in name order) that parses as a JSON object whose findings is a
+    list of objects; [] with no folder."""
     rows = []
     for path in sorted((team.dir / "reviews").glob("*.jsonl")):
         for line in path.read_text().splitlines():
@@ -48,6 +49,7 @@ def _g2_rows(team: Team) -> list[dict]:
                 row = host.json.loads(line)
             except ValueError:
                 continue
-            if isinstance(row, dict):
+            if isinstance(row, dict) and isinstance(row.get("findings"), list) \
+                    and all(isinstance(f, dict) for f in row["findings"]):
                 rows.append(row)
     return rows

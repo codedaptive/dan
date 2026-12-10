@@ -273,7 +273,7 @@ covers_nothing lines. Before it runs, the [land] root_files the top lacks (missi
 shares) are printed, and under cctao a rule file missing at the top means the check could not run. The findings
 command's listing helpers (findings_key, filtered_findings, print_findings, finding_line) serve v5.4 and v5.5
 alike: bind runs for every team, and findings_key resolves a published change only under [land] v55. findings-count
-(cmd_findings_count, finding_counts) counts every finding, sent-back round and G2 FAIL row (reviews/<zone>.jsonl) by
+(cmd_findings_count, finding_counts) counts every finding, sent-back round and finding of a G2 FAIL row (reviews/<zone>.jsonl) by
 kind, Reason: and raiser (a G2 finding by Reason: only), and on a team that runs ccjin the findings rows by receipt
 ("id", "none" or "(not given)"), under either, and writes nothing.
 
