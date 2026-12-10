@@ -225,7 +225,7 @@ Import by path as above: `from codeteam_source_mtimes import source_mtimes`. Pur
   regular file under `dest_tree` whose counterpart at the same relative path in `source_tree` is a regular file with
   the same bytes takes the source file's mtime (nanoseconds; its own atime is kept), so cargo reads the cloned build
   output as fresh. Changed files, files missing from `source_tree`, and symlinks keep their mtimes. Folders named
-  `.git`, `.jj`, `cargo-target`, `target`, `DerivedData`, `.build` or `node_modules` are not walked, at any depth
+  `.git`, `cargo-target`, `target`, `DerivedData`, `.build` or `node_modules` are not walked, at any depth
   below `dest_tree`. Commit times are never used. An OSError on one file skips that file; a `source_tree` that is
   not a folder changes nothing.
 
@@ -630,7 +630,7 @@ missing git gives `"/opt/homebrew/bin/git not found"`; a missing `cwd` folder gi
   file in the request folder that is byte-identical to the same file in the zone folder then takes the zone folder's
   mtime (`source_mtimes`, `share/codeteam_source_mtimes.py`), so the cloned build output is not older than the
   unchanged sources, and cargo, where the zone folder's build is current, does not rebuild unchanged crates. Files
-  under `.git`, `.jj`, `cargo-target`, `target`, `DerivedData`, `.build` and `node_modules` keep their own mtimes,
+  under `.git`, `cargo-target`, `target`, `DerivedData`, `.build` and `node_modules` keep their own mtimes,
   and files that differ keep their checkout mtime. A failed prepare exits 1 with the
   record and folder left in place;
   `codeteam-land <m> folder-remove <wo> --force` retires them. `folder-remove <wo>` with no live record also removes
@@ -2132,15 +2132,15 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
     `land/v55-moves.json` (`MOVES_FILE`), keyed by bare zone name: the put-off zones (`"later"`), the refused ones (`"conflicted"`) and the
     failed ones as `"failed: <error>"` stay listed, and `bin/land_v55/retry_zone_moves.py`
     `retry_zone_moves(team)` retries them at each queue-run pass that gets past its restart and position checks: each
-    listed zone that has a folder is tried onto base again (one put off or failed again stays listed), and a zone with
-    no folder that holds a failure stays listed, unmoved, until its folder returns or a publish's zones omit it (a
-    put-off one with no folder leaves the record). A zone with a folder whose squash a running landing holds (the waiting
+    listed zone that has a folder or a `zone/<zone>` branch is tried onto base again (one put off, conflicted, refused or failed again stays listed), and a zone with
+    neither that holds a failure, a conflicted or refused move or a published mark stays listed, unmoved, until one returns or a publish's zones omit it (a
+    put-off one with neither leaves the record). A zone whose squash a running landing holds (the waiting
     landing record names it, from G6 until G8 publishes it or it is sent back, withdrawn or failed by `land-verdict`) is not
     moved: it is kept as `later` (`published: later` when it is the published or a marked zone) and retried each pass,
     printing `zone/<zone>: not moved: a running landing holds its squash; it moves once that landing lets it go` once.
     Every zone's move takes its ZIT lock, then its landing-hold lock (`hold_checked`, the `try_lock` `move_zones_onto` passes), and reads
     `LANDING_FILE` again before it rebases: a zone whose squash a landing took since the first read is kept as `later` the same way.
-    A moved zone leaves the record and its folder is widened
+    A moved zone leaves the record and its folder, if it has one, is widened
     to its zone's folder paths at the new base (`widen_zone_folder`; best effort, but it waits with no deadline while ccwuji's folders lock is busy), and `move_zones_onto` removes a
     record left empty; `publish_landing`'s raise path (below) can write `{}` when it keeps nothing, and the next pass
     past its checks removes it when its checks pass (when the library refuses, it stays). Before its first move, `move_zones_onto`
@@ -2155,14 +2155,14 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
     the next write, and `retry_zone_moves` on one moves no zones and removes it when its checks pass (when the library refuses,
     it stays for the next pass). When the moves raise after a publish, `publish_landing`
     replaces the record with the folderless failures it held and `"failed-after-publish"` for every zone with a
-    folder, and exits 1 with `<step> <change>: moves after the publish failed: <error>; every zone with a folder is
-    retried at the next queue-run pass that gets past its checks, and a failed zone with no folder stays listed until
-    its folder returns`. On
-    both paths one snapshot of which zones have a `zwt/<zone>` folder, taken by the caller, decides each zone, and
-    `bin/land_v55/folderless_failures.py` `folderless_failures(zones, with_folder, previous)`, which reads no disk,
-    keeps a listed zone outside that snapshot that holds a failure (a string starting `"failed"`: `"failed: <error>"`
-    or `"failed-after-publish"`) as it is, with no print and no NOTE, until a pass finds its folder and moves it or a
-    pass's zones omit it; a put-off zone with no folder leaves the record. After the moves, `publish_landing` cleans
+    folder or a branch, and exits 1 with `<step> <change>: moves after the publish failed: <error>; every zone with a folder or a branch is
+    retried at the next queue-run pass that gets past its checks, and a failed zone with neither stays listed until
+    one returns`. On
+    both paths one snapshot of which zones have a `zwt/<zone>` folder or a `zone/<zone>` branch (`zone_movers`), taken by the caller, decides each zone, and
+    `bin/land_v55/folderless_failures.py` `folderless_failures(zones, movers, previous)`, which reads no disk,
+    keeps a listed zone outside that snapshot that holds a failure, a conflicted or refused move or a published mark (a string starting `"failed"`, `"conflicted"`, `"refused"` or `PUBLISHED_MARK`) as it is, with no print and no NOTE,
+    until a pass finds its folder or branch and moves it or a
+    pass's zones omit it; a put-off zone with neither leaves the record. After the moves, `publish_landing` cleans
     no zone folder: no `make clean` and no `make clean-builds` (SPEC-build-output-clean §2).
 - **A landing is a batch (rule 13, SPEC v5.5 §8, Bob 2026-11-17).**
   - **`codeteam-land <m> land-change [CHANGE] [--all]`.** With CHANGE it lands that one squash as before (exit 2 for a landing set's member: see Landing sets). With no
