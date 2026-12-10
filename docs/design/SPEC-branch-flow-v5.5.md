@@ -174,6 +174,10 @@ On a team with approval by the landing tool (`[land] approval = "scripted"`), §
    - A changed file in no zone's scope reaches no kit, except a `Cargo.lock`, which reaches the kits holding the crates it changes; a contract file adds its consumers' kits. Bob, 2026-11-21 (D615, creator #8297): "integration tests only the changed kit and the kits that touch it, never every kit".
 3. **G7, integration tests.** Nagatha runs the integration tests once, for the union of the batch's changed functions. No slow tests. Nothing else lands meanwhile.
    - Fail: each failure is traced, by file and line, to the zone that owns the failing code, and only that zone's squash goes back to it, with the same change ID and the failures. Integration goes back to origin (`jj bookmark set integration -r <origin> --allow-backwards`), the script merges the rest of the batch again in the same order, and the rest lands through G8 (Bob: "the rest lands through G8"). When the failing step is a compile or check step, the rest runs that step once more before G8, since a blame by file can name the wrong squash and leave the cause in the batch; if it fails again, it is traced and sent back as above. Test steps are not rerun (Bob, 2026-11-27, via creator #20149, on Orc-Moot #13797: a develop that did not compile was published). On a team whose history is `ccwuji`, the rest runs G7 again in full (§11, "What a publish runs"). G9 tests the new origin commit as Stage 7 step 1 says: when a landing since the last passing run changed product code or a validation test.
+   - **On a team that tests through ccjin** (creator #28865, REQUIRED; Orc-Codeteam-jj #28867; Coord-land #28999). At tessera, G7 sent parity's squash back for a failure in a tessera-server check that ccjin marked flaky, though the squash changed only test strings that binary never compiles. The next G7 then answered that check from the failed receipt without running it. Three rules hold for G7's ccjin checks, before any failure is traced:
+     1. **A `flaky` check runs once more.** A check whose run ends `flaky` (SPEC-jin §9: a test failed, then passed on ccjin's own rerun), where flaky does not count for it, runs once more on the same tree with `ccjin run --fresh <check>` before the verdict. That run's verdict stands: `proven` is a pass, and `failed`, or `flaky` again, is a failure, traced as below. There is no third run.
+     2. **A failed receipt answers no verdict.** A receipt that records `failed`, or `flaky` where flaky does not count, never answers G7 or a run made for its verdict: G7 again after a send-back, the base run and the one-out runs (§11, "What a publish runs"). Such a check runs again with `ccjin run --fresh <check>`. A `proven` receipt still answers, as it does everywhere else.
+     3. **A squash is blamed only inside the check's cover.** A squash goes back for a failing check only when a path its diff touches lies in that check's cover: the set ccjin hashes for the check's receipts (SPEC-jin §6, `ccjin run`), which for a check with no `covers` is the whole repository. This holds for every route in this step, whether by the zone that owns the failing code, by a missing item, or by a changed line on the path. A failure that leaves no squash to blame is traced to no squash, and goes to the base run as the last bullet of this step says (§11, "A G7 failure traced to no squash"). It is not a failure that names no place, which §11 files to orc.
    - **A failure that names a missing item** (Bob, 2026-12-02, creator #23750, confirming creator #23616: htao published a develop that did not compile). Some failures are a compile or import error naming an item that cannot be found, such as Rust's E0425, E0433, E0412 or E0599, or Python's `cannot import name <X>` or `has no attribute <X>`. For such a failure, that item's name is first matched against the lines each batch squash's diff removes (`jj diff -r <change>`), as a whole word. Each squash with a removed line holding the name goes back to its zone with the failure by file and line (two or more if two or more match), whichever zone owns the file that failed, and the rest lands through G8 as above. Only a failure that matches no squash is routed by the bullet above or the one below. The error names the item the batch took away, so the squash that removed it holds the cause even when the file that fails is another zone's and no changed line lies on its path. At htao, G7 failed with E0425 at `crates/cli/src/check/settle_rule.rs:46`, "cannot find function `run_clippy_with_config_files_as` in crate `engines`". The batch's only squash, engines', had removed that function. cli had no squash in the batch, so the path tracing found nothing and the squash was published.
    - A failure in code whose zone has no squash in the batch (Bob, 2026-11-17, creator #4702; V55-BATCH-1) is read from the record, never by re-running parts of the batch: "The history tells you which squash holds the diff that caused the problem; there is no reason to waste time on a binary search." The failing test's file and line and the functions on its path (the stack, plus CodeGraph's callees of the failing test) are matched against each batch squash's diff (`jj diff -r <change>`). Each squash whose changed lines lie on that path goes back to its zone with the failure by file and line, two or more if two or more do, and the rest land through G8 as above. If no squash's changed lines lie on the failing path, nothing goes back, the whole batch lands through G8 (rule 13: "the rest of the batch stands"), and a fix work order goes to the zone that owns the failing code. The fix is forward, as at G9 (Stage 7 step 4), because a cause off the path is possible: a data file, a manifest or a constant the test reads. On a team whose history is `ccwuji`, the failing checks then run on the base, and the batch publishes only when they fail there too; when they pass there, a run with one squash out at a time finds the squash to send back (§11, "What a publish runs").
    - This tracing is G7's. A recheck of a batch outside G7 routes its own failures as the landing tool records them (S-104).
@@ -208,7 +212,9 @@ For a squash that moved with its zone, re-checking that its approval still stand
 - a squash of its own that a running landing holds.
 
 **The moves record** (land's moves-fast-after-publish, and Kong's severity 1 finding on it; Orc-Codeteam-jj #24836
-and #25149). A zone that is not moved stays in the moves record and is tried again at each pass (step 3).
+and #25149). A zone that is not moved stays in the moves record and is tried again at each pass (step 3). A zone Wuji
+refused is the one exception: it is tried again only once something it was refused on has changed (step 3, "A zone
+Wuji refused").
 - **Written before the first move.** Before any zone moves, each zone the publish will move is written into the moves
   record as owed a move. Each zone's entry takes its result as it moves. So moves that stop part way, their process
   killed included, leave the zones not yet moved for the next pass.
@@ -269,6 +275,20 @@ and #25149). A zone that is not moved stays in the moves record and is tried aga
          its folder untouched, and the call moves the others and exits 3 for it (Wuji SPEC-cli 06). That zone stays
          in the moves record as `later` and moves at a later pass, as a zone whose ZIT lock is held does. Its holder
          need not be named.
+       - **A zone Wuji refused** (creator #28711, REQUIRED; Orc-Codeteam-jj #28719 and #28745; Coord-land #29007).
+         An `after-publish` exit 3 for a zone that is neither a held lock (above) nor a replay that conflicts is a
+         refusal. The zone stays in the moves record as `refused`, with Wuji's text. Asked again with nothing
+         changed, Wuji gives the same answer, so the zone is tried again only once one of these has changed since
+         the refusal:
+         - the positions the moves record keeps for it, which a new publish moves;
+         - its squash's change ID;
+         - that squash's commit.
+
+         Until then each pass leaves it as it is. When the refused zone is the call's published zone, no
+         `after-publish` call naming it is made until one of these changes. `later`, `conflicted` and `failed` are
+         still tried again at each pass. At moot on 12-09, `after-publish` refused every zone whose newest squash on
+         origin was a jj-era one with no `Wuji-` trailers, and the move service asked again every 18 s (moot
+         #56366-#56379).
    - **Why.** The landing's merge on integration has the approved commit as its parent. A move made meanwhile rewrites
      that squash onto the new origin, so jj holds two copies of one change. Abandoning the old copy, as jj's hint says,
      empties the landing. At 09:23 on 12-03 the move after the 51b98386 publish rewrote runtime's squash `nmkpuozn`
@@ -501,7 +521,8 @@ replaced mr, with no second name: every call is `ccwuji <verb>`, and `mr` and `[
   - **A G7 failure traced to no squash** (Bob, 2026-12-07, creator #26182, answering Q-ccwuji-offpath). When §8 step 3
     finds no squash's changed lines on a failing path, the landing script runs the failing checks on the base as it
     stands, the commit the publish would move from. It answers each from ccjin's receipts for that commit where they
-    exist, so often nothing runs. Then:
+    exist, so often nothing runs. A receipt that records a failure answers nothing, and that check runs fresh (§8
+    step 3, "On a team that tests through ccjin", rule 2). Then:
     1. **They fail on the base too:** G7's failures are a subset of the base's, so the batch adds no failure. The
        script records `g7-no-new-failure`, the batch publishes, and a fix order goes to the zone that owns the
        failing code (rule 13).
@@ -532,7 +553,7 @@ replaced mr, with no second name: every call is `ccwuji <verb>`, and `mr` and `[
 
     **Where these runs happen** (Coord-land #26569). In the integration folder, where G7 ran:
     - **The base run.** Where ccjin's receipts for the base commit answer every failing check, nothing runs and
-      nothing is backed out. Otherwise the script backs the batch out (`ccwuji back-out`), which leaves integration
+      nothing is backed out. Only a `proven` receipt answers here (§8 step 3, rule 2). Otherwise the script backs the batch out (`ccwuji back-out`), which leaves integration
       and its folder on the base, and runs there each G7 step that failed. The failures compare by test: a G7 failure
       fails on the base too when the same test fails in the base's run.
     - **Case 1.** A batch that was backed out lands again whole, in the same order, and its receipts are committed
@@ -727,7 +748,7 @@ codeteam (team-mortar `ledger/reports/M9-jj-to-mr-map.md`, "The switch", answere
 | G4 | ZITs; a set member's on the merge with its partners (§17); again on a squash that keeps a change back (§19) | zone coordinator | ZWT | same lead resumed, in a new RWT |
 | G5 | Approval; the first review is the whole review. With approval by the landing tool (§21): a clean merge onto integration and, on a ccjin team, `ccjin proven`, with the model reviews after publish | Kong; the landing tool under §21 | squash, read-only; each fix in its own folder (§7 step 3) | under §21: back to the zone only when it would not merge or ccjin does not prove it, with the files or checks named; every review finding fix-forward after publish. Otherwise: code findings back to the zone (a `roles/` finding is code), or, under `review = "fix-forward"`, approved and each code finding filed forward after publish, an interface flaw as a severity-1 boundary finding with its calling zones warned (§7 step 3); doc and comment findings fixed, misfiled tests moved, by Kong's helpers; a `docs/design/` or `rules/` `.md` finding, which his doc fix refuses, a fix-forward for its owner after publish, nothing back (§7 step 3) |
 | G6 | Landing, one batch of approved squashes (§8) | landing script | integration | the conflicted squash back to its zone (a set: every member, §17); the rest go on; a conflict only in `Cargo.toml`, `Cargo.lock` and shared list files never goes back: Kong resolves it at landing, or Nagatha makes his resolution, and under §21 Nagatha makes it (§8 step 1); from Wuji 0.9.3, a conflict only in check receipts never goes back: `ccwuji land` keeps integration's version (§8 step 1); the zone's ZIT lock never holds a landing (§8 step 1) |
-| G7 | Integration tests, once per batch; none for a comment-only squash (§8 step 5) | Nagatha | integration | the squash owning the failing code back to its zone (a set: every member, §17); integration back to origin; the rest land through G8 |
+| G7 | Integration tests, once per batch; none for a comment-only squash (§8 step 5) | Nagatha | integration | the squash owning the failing code back to its zone (a set: every member, §17), on a ccjin team only when its diff lies in the failing check's cover, after one fresh run of a `flaky` check (§8 step 3); integration back to origin; the rest land through G8 |
 | G8 | Publish, once per batch | landing script | origin | integration back to origin; the batch lands again; a member sent back or withdrawn since it landed, or reworked and approved again at its new commit, leaves, with its set (§8 step 4) |
 | G9 | Full build, RITs and validation | alphaLLM | its clone | fix forward |
 
