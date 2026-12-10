@@ -134,6 +134,25 @@ code package folder, naming the lane whose area covers it or saying it has none 
 the package-manager cases above are refused too, "inside the walls" meaning a folder under `~/devlop` or `~/dev_docs` that is in a git
 worktree; `orchestrator_owns` is not read for it, and `git add` is not judged. In pretool, a designer's or Kong's session gets the package-manager cases, `du` and `df`, and the ccjin receipt refusal alone.
 
+After each Bash call of a lane and of its subagents, the zone-guard context check
+(`share/claude-hooks/zone_guard/shell_writes_check.py`; SPEC v5.5 §18.2 and §18.3) judges the paths the call changed in
+the lane's request worktree as land's G1 does. A changed path is kept when it is in the lane's zone (a `.` lane with
+`owns` has its `owns`; a `.` lane without, the whole repo; any other lane its zone folder and `owns`) or is a lock file,
+a `lane_shared` path or the lane's own reference doc, and `refused_by` lets the lane edit it; or when it is a generated
+file that crosses (`generated_write`) and `orchestrator_owns` does not name it. A ccjin receipt or tests list that G1's
+receipt rule lets cross is kept too. Every other changed path, one in no lane's zone included, is undone and the block
+names it. A new untracked file is copied to `<LANE_DIR>/ledger/shell-writes/quarantine/<tool_use_id>/` and removed. A
+tracked path has its patch saved there and is restored to the request's base in the worktree and the index (removed
+where the base has no such path). A path the call also committed stays in HEAD; the block says so, since G1 refuses it
+at landing. Left as they are and named: a path changed before the call, a folder (a nested repository included), a
+special file (a FIFO, socket or device, never opened or copied), and a path git cannot restore. The guard is stricter
+than G1 in three cases, each a boundary against land: a path `orchestrator_owns` names inside the zone; a zone's
+reference doc outside the reference folders; and, for a walled whole-repo lane, a path in another lane's area or a
+reference doc named for another lane, which G1 keeps because it reads that lane's zone as the whole repo. The check sees
+no write a process makes after the call returns, no other call's write in the same worktree during this one (counted as
+this call's), and nothing after a call that leaves git unable to read the request's changes (a merge, say). G1 still
+judges every path the request lands.
+
 Case: paths match exactly (`V2/x` is not inside `v2`, and a glob is matched with `fnmatchcase`). Case is folded
 only to refuse more: a walled lane's `in_area` refuses a case-only match of another lane's area, and `refused_by`
 names an owner for a case-only match. A zoned lane (zone not `"."`) never has `V2/x` in its area, and `refused_by`
