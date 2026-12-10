@@ -44,10 +44,10 @@
     "level": "zone"
   },
   "code": {
-    "after": "6640d6a3be1d12751a28f0cadb959334bbb41776895e55bdea12ca50c261255a",
-    "before": "6640d6a3be1d12751a28f0cadb959334bbb41776895e55bdea12ca50c261255a",
+    "after": "e6aac5c380bde87776d81584912d07f2a72a8b77a4838dc895714ea0a0c6014d",
+    "before": "e6aac5c380bde87776d81584912d07f2a72a8b77a4838dc895714ea0a0c6014d",
     "clean": true,
-    "commit": "9021152cc14fd66a5b34e8524d7926e09f5376e2",
+    "commit": "64f72bcc354ff41594b0a762f53dc88ed8df7afa",
     "cover": "declared",
     "files": {
       "bin/codeteam-land": "0513774f112a7aeed0689ad553e25dee7a1da29f68681db6536e3ac0db607cb0",
@@ -114,7 +114,7 @@
       "bin/land_v55/cmd_squash_withdraw.py": "70aa952972ad6fd9230f47efb00957c6edc1c45ba9d82de719c40a69d7b3f251",
       "bin/land_v55/cmd_tool_check.py": "f4e52d2e6e8e25b85673197d2f57c675087c61c5077b84a1e74da9f72a65d448",
       "bin/land_v55/cmd_would_merge.py": "1c87ee5ed1bcb9682e4032097b9904f11d365e1104249640c0cd7b8c48df09ac",
-      "bin/land_v55/cmd_zit.py": "ce32b3fafe0990922b1290056e046c0f99cd07637a713d2a9289d4365c91c0ef",
+      "bin/land_v55/cmd_zit.py": "62273ef8d19371e184593b44f530f13f55837ecbee4ed22fcc7ec3db9ce30c01",
       "bin/land_v55/code_read_docs.py": "c03326e062a3c8e6200e235032f83c3248cabb511f6f94de47130828eb6332dc",
       "bin/land_v55/code_read_view.py": "c1cdc50815f687c5b325ab1c43306f4e13555b5537ffe1b63afa924829ce2f9c",
       "bin/land_v55/comment_only_squash.py": "07c667c2bfab29eb500a2c972f4925ad25d3fc2b50773613d8b1115a7bcbf757",
@@ -1277,7 +1277,7 @@
       "tests/unit/land-v55-check_slot_steps.py": "54680abd4bd8991b4336bc77d033ec47c07e06edff58fdb55ef3bbe31223de20",
       "tests/unit/land-v55-close_fixes.py": "7aee8f35021c2e28acd482393c00b6442a6442e6a9d15d6d8a3b48d507bfec32",
       "tests/unit/land-v55-cmd-squash.py": "6fad06457650fc999a3e1f645d2072a7bb12c045d9545cff15ffa3a26460d52d",
-      "tests/unit/land-v55-cmd-zit.py": "ff8bb0ccd19fb090a8ef69fce3f2435ae66b42b0561d1b0bdfd6627dff271088",
+      "tests/unit/land-v55-cmd-zit.py": "6cc0c901abcafd7c373012c985ebb47faf07745183cbf1987f7691b4544df6a2",
       "tests/unit/land-v55-cmd_approve.py": "509fb5ea0d64d8b774bf089888d53d2b9f506a2c083ce867f00dd3b94bf48b1a",
       "tests/unit/land-v55-cmd_findings_count.py": "ded23b1a53efb128a66da3445eba68781128454c4dcf7ee8e3490b3bf00bd985",
       "tests/unit/land-v55-cmd_fix_folder.py": "f4d1d4023b72b1ad9a1a5714c4d58fbdc7ea437ed1e9fbb939c7fd0d8c916a7e",
@@ -1521,7 +1521,7 @@
       "zone/tests/integration/land-v55-zero-check-hole.py": "d27d2e15d3beb12d01e449b86570329f0e96a6d96a867c53167f87bd9e98e5b5",
       "zone/tests/integration/land-v55-zit-owned.py": "2c7738c18f09f454b2e458cdd437c1d6715f8f397f3b40697a88b40650221bd8",
       "zone/tests/integration/land-v55-zit-skip.py": "8ef0889390c5dfb8d5fc958bb96032d8c576dda5206b12d45f3d957da7de3b96",
-      "zone/tests/integration/land-v55-zit-widen-covers.py": "abf273046d5ae5587d4e377a7f9de995981c1e73b6f47b1c01d9cd8f28ffc5c7",
+      "zone/tests/integration/land-v55-zit-widen-covers.py": "e38ceead5aad3612624cdd28be9689694adba91e2f181ea7fb1706cda1f138a7",
       "zone/tests/integration/land-v55-zone-folder-jin.py": "2ab4e1e0fef5930bb341b090270eab9bc8652a089e4d783a2090ace16e95b732",
       "zone/tests/integration/land-v55-zone_folder_paths-covers.py": "1e7e0a691276b932f4e5d8586b539bbb01632c80421a0dd6c2f6f1ba5584ee41",
       "zone/tests/integration/land-v55-zone_for_squash.py": "fb417bf2ac25d3c4988c2d122d658ac6fa9727e43bfdb04bdca1d8cd306f2809",
@@ -1632,7 +1632,7 @@
     "cpu": "measured",
     "wall": "measured"
   },
-  "id": "f40fa489d1b80edf",
+  "id": "069c3694f96909e7",
   "log": {
     "chars": 18,
     "hash": "47160dab1774e854f5e41242a9abd760b71927ac7277ce1039e818f8040eb336"
@@ -1645,7 +1645,7 @@
   },
   "platform": "macos-arm64",
   "selection": "all",
-  "signature": "37550da84a3aabcd1b05a9f48880e509e08fd45c0aaa53763673ca822c603f16",
+  "signature": "353f267daa463d38845709ecb200d0b7366a473e76faf988295fffe6314111fe",
   "tests": {
     "earlier_list": "e3b0c44298fc1c14",
     "failures": [],
@@ -1655,10 +1655,10 @@
   },
   "time": {
     "build_seconds": null,
-    "cpu_seconds": 4.22,
+    "cpu_seconds": 8.3,
     "load": null,
-    "started_ms": 1796883628180,
-    "wall_seconds": 15.81077875
+    "started_ms": 1796884789141,
+    "wall_seconds": 30.180926042
   },
   "tools": {}
 }
