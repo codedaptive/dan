@@ -7,8 +7,8 @@ def approval_record(team: Team, zone: str, commit: str | None = None) -> dict | 
     """The approval of the zone's squash out, from its records (zone_approvals). A record that another record names as
     its "previous" is superseded, so the chain's newest link wins whatever the clocks say; among the records left, the
     newest by "approved" among those with the zone, else the old-form record whose "commit_id" is commit. If every
-    record is superseded (a cycle), all of them are weighed by time. No records gives None. An "approved" that is not
-    an ISO time sorts last among records of its kind, so an unreadable time never hides a readable record of that kind."""
+    record is superseded (a cycle), all of them are weighed by time. No records gives None. An "approved" that is not an
+    ISO time sorts last among records of its kind, so an unreadable time never hides a readable record of that kind."""
     records = [record for _, record in host.zone_approvals(team, zone, commit)]
     superseded = {r["previous"] for r in records if r.get("previous") not in (None, r.get("commit_id"))}
     current = [r for r in records if r.get("commit_id") not in superseded]
