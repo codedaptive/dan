@@ -42,10 +42,10 @@ def flip_after_snapshot(monkeypatch, target, first):
     "failures, notes, output, recorded",
     [
         (["divergent squash: two commits", "divergent squash: two commits"],
-         ["move of zone/a failed: divergent squash: two commits"],
+         ["zone moves: failed: divergent squash: two commits (1): a"],
          ["zone/a: failed: divergent squash: two commits"], "failed: divergent squash: two commits"),
         (["divergent squash: two commits", "rebase exited 1: boom"],
-         ["move of zone/a failed: divergent squash: two commits", "move of zone/a failed: rebase exited 1: boom"],
+         ["zone moves: failed: divergent squash: two commits (1): a", "zone moves: failed: rebase exited 1: boom (1): a"],
          ["zone/a: failed: divergent squash: two commits", "zone/a: failed: rebase exited 1: boom"],
          "failed: rebase exited 1: boom"),
     ],
@@ -76,10 +76,10 @@ def test_same_failure_after_put_off_pass_is_sent_again(setup, capsys):
     assert json.loads(path.read_text()) == {"a": "later"}
     cl.move_zones_onto(team, "main", ["a"])
     assert len(team.notify.call_args_list) == 3
-    assert team.notify.call_args_list[0] == call("orc", "NOTE", "move of zone/a failed: divergent squash: two commits")
+    assert team.notify.call_args_list[0] == call("orc", "NOTE", "zone moves: failed: divergent squash: two commits (1): a")
     recipient, kind, message = team.notify.call_args_list[1].args
-    assert (recipient, kind) == ("orc", "NOTE") and "zone/a" in message and "busy" in message
-    assert team.notify.call_args_list[2] == call("orc", "NOTE", "move of zone/a failed: divergent squash: two commits")
+    assert (recipient, kind) == ("orc", "NOTE") and message == "zone moves: not moved: busy (1): a"
+    assert team.notify.call_args_list[2] == call("orc", "NOTE", "zone moves: failed: divergent squash: two commits (1): a")
     assert capsys.readouterr().out.splitlines() == [
         "zone/a: failed: divergent squash: two commits", "zone/a: not moved: busy; it moves at a later pass",
         "zone/a: failed: divergent squash: two commits",
@@ -148,7 +148,7 @@ def test_non_object_record_is_replaced_and_failure_notified(setup):
     cl.move_zones_onto(team, "main", ["a"])
 
     assert json.loads(path.read_text()) == {"a": "failed: boom"}
-    team.notify.assert_called_once_with("orc", "NOTE", "move of zone/a failed: boom")
+    team.notify.assert_called_once_with("orc", "NOTE", "zone moves: failed: boom (1): a")
 
 
 def test_folder_appears_after_snapshot_keeps_failure_without_note(setup, monkeypatch):

@@ -464,7 +464,7 @@ def test_failed_move_tells_orchestrator_once_and_stays_listed(landing, monkeypat
     monkeypatch.setattr(jj, "move_zones", Mock(return_value={"zone/web": jj.ZoneMove("failed", {}, None, None, "rebase exited 1: boom")}))
     assert invoke(landing, "land-verdict", "X", "pass") == 0
     assert capsys.readouterr() == ("published fullchange to main at targetcommit\nzone/web: failed: rebase exited 1: boom\n", "")
-    landing.team.notify.assert_called_once_with("orc", "NOTE", "move of zone/web failed: rebase exited 1: boom")
+    landing.team.notify.assert_called_once_with("orc", "NOTE", "zone moves: failed: rebase exited 1: boom (1): web")
     path = landing.team.dir / "v55-moves.json"
     assert path.is_file(), "failed zone must remain listed for retry"
     assert json.loads(path.read_text()) == {"web": "failed: rebase exited 1: boom"}

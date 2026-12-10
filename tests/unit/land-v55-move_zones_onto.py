@@ -29,7 +29,7 @@ def test_move_zones_onto(tmp_path, monkeypatch, capsys):
     assert list(approval.parent.iterdir()) == [approval]
     assert record == "failed: cannot read the squash"
     assert capsys.readouterr().out == "zone/web: failed: cannot read the squash\n"
-    assert team.notify.call_args.args == ("orc", "NOTE", "move of zone/web failed: cannot read the squash")
+    assert team.notify.call_args.args == ("orc", "NOTE", "zone moves: failed: cannot read the squash (1): web")
 
 
 @pytest.mark.parametrize("record_commit, made_after, resolves, expected", [
@@ -116,7 +116,7 @@ def test_retry_zone_moves_refused_backoff(tmp_path, monkeypatch, capsys, change,
         assert len(lines) == 1 and "zone/web" in lines[0] and error in lines[0]
         team.notify.assert_called_once()
         assert team.notify.call_args.args[1] == "NOTE"
-        assert "zone/web" in team.notify.call_args.args[2] and error in team.notify.call_args.args[2]
+        assert team.notify.call_args.args[2] == "zone moves: refused by ccwuji: no squash-of (1): web"
     assert fake.move_zones.call_count == 1
     before = moves.read_bytes()
 
@@ -137,21 +137,25 @@ def test_retry_zone_moves_refused_backoff(tmp_path, monkeypatch, capsys, change,
         team.notify.assert_called_once()
 
 
-@pytest.mark.parametrize("statuses, held, first_move, note_count, requests", [
-    pytest.param(["later"] * 3, False, False, 1, 0, id="busy-three-passes"),
-    pytest.param(["later"] * 3, True, False, 1, 0, id="held-three-passes"),
-    pytest.param(["later", "later", "moved"], False, False, 2, 0, id="later-then-moved"),
-    pytest.param(["moved"], False, True, 0, 0, id="first-move"),
-    pytest.param(["conflicted"] * 3, False, False, 0, 1, id="same-conflicts"),
+@pytest.mark.parametrize("statuses, held, first_move, extra, notes, request_zone", [
+    pytest.param(["later"] * 3, False, False, {}, ["zone moves: not moved: busy (1): web"], None, id="busy-three-passes"),
+    pytest.param(["later"] * 3, True, False, {}, ["zone moves: not moved: a running landing holds its squash (1): web"], None, id="held-three-passes"),
+    pytest.param(["later", "later", "moved"], False, False, {}, ["zone moves: not moved: busy (1): orc", "zone moves: moved onto main (1): orc"], None, id="later-then-moved"),
+    pytest.param(["moved"], False, True, {}, [], None, id="first-move"),
+    pytest.param(["conflicted"] * 3, False, False, {}, [], "web", id="same-conflicts"),
+    pytest.param(["later"] * 2, False, False, {"app": "later", "orc": "moved"}, ["zone moves: not moved: busy (2): web, app; moved onto main (1): orc"], None, id="grouped-then-unchanged"),
+    pytest.param(["later"], False, False, {"app": "conflicted"}, ["zone moves: not moved: busy (1): web"], "app", id="busy-and-conflicted"),
 ])
-def test_retry_zone_moves_notes_on_record_change(tmp_path, monkeypatch, statuses, held, first_move, note_count, requests):
+def test_retry_zone_moves_notes_on_record_change(tmp_path, monkeypatch, statuses, held, first_move, extra, notes, request_zone):
     zone = "orc" if statuses[-1] == "moved" else "web"
-    (tmp_path / "zwt" / zone).mkdir(parents=True)
+    for name in (zone, *extra):
+        (tmp_path / "zwt" / name).mkdir(parents=True)
     team = SimpleNamespace(root=tmp_path, dir=tmp_path, repo=tmp_path, m={}, v55=True,
                            c=lambda key, default: default, notify=Mock())
-    moves = [{f"zone/{zone}": SimpleNamespace(status=status, conflicts={"abc123": ("src/a.py",)}
-              if status == "conflicted" else {}, squash=None, squash_commit=None, error=None)}
-             for status in statuses]
+    moves = [{f"zone/{name}": SimpleNamespace(status=value, conflicts={"abc123": ("src/a.py",)}
+              if value == "conflicted" else {}, squash=None, squash_commit=None, error=None)
+              for name, value in {zone: status, **{k: v for k, v in extra.items() if i == 0 or v != "moved"}}.items()}
+             for i, status in enumerate(statuses)]
     monkeypatch.setattr(cl, "codeteam_jj", SimpleNamespace(
         JjError=cl.codeteam_jj.JjError, squash_out=Mock(return_value=None), move_zones=Mock(side_effect=moves),
         zit_lock=lambda *args, **kwargs: nullcontext(), widen_folder=Mock()))
@@ -161,19 +165,17 @@ def test_retry_zone_moves_notes_on_record_change(tmp_path, monkeypatch, statuses
     if first_move:
         cl.move_zones_onto(team, "main", [zone])
     else:
-        (tmp_path / cl.MOVES_FILE).write_text(json.dumps({zone: "failed-after-publish"}))
-    for _ in range(3 if not first_move else 2):
+        (tmp_path / cl.MOVES_FILE).write_text(json.dumps({name: "failed-after-publish" for name in (zone, *extra)}))
+    for _ in range(len(statuses) if not first_move else 2):
         cl.retry_zone_moves(team)
 
-    notes = [call.args for call in team.notify.call_args_list if call.args[1] == "NOTE"]
-    assert len(notes) == note_count
-    tokens = ["holds its squash" if held else "busy", "moved onto main"][:note_count]
-    assert all(target == "orc" and f"zone/{zone}" in text and token in text
-               for (target, _, text), token in zip(notes, tokens))
-    assert team.notify.call_count == note_count + requests
-    if requests:
-        assert team.notify.call_args.args[:2] == ("Coord-web", "REQUEST")
-        assert "zone/web" in team.notify.call_args.args[2]
+    sent = [call.args for call in team.notify.call_args_list if call.args[1] == "NOTE"]
+    assert sent == [("orc", "NOTE", text) for text in notes]
+    requests = [call.args for call in team.notify.call_args_list if call.args[1] == "REQUEST"]
+    assert len(requests) == (1 if request_zone else 0)
+    if request_zone:
+        assert requests[0][:2] == (f"Coord-{request_zone}", "REQUEST")
+        assert f"zone/{request_zone}" in requests[0][2]
 
 
 if __name__ == "__main__":
