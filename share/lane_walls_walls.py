@@ -64,7 +64,12 @@ class Walls:
         with no other lane's area owns the whole repo. A zoned lane's area is its zone folder
         and its `owns`, compared exactly."""
         if self.walled():
-            return not any(host._matches(rel.casefold(), pat.casefold()) for _, pat in self.others())
+            # The longest owned entry holding rel wins (as path_owner and longest_owners judge): another lane's
+            # folder entry ("tests") does not take a file this lane lists by a longer entry
+            # ("tests/test_x.py"), existing or new (creator 12-09, aimodel #29373, #28025).
+            own = max((len(p) for p in self.owns if host._matches(rel, p)), default=-1)
+            return not any(len(pat) >= own and host._matches(rel.casefold(), pat.casefold())
+                           for _, pat in self.others())
         if self.zone == ".":
             return True
         return (rel == self.zone or rel.startswith(self.zone + "/")
