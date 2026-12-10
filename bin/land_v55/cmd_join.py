@@ -14,9 +14,9 @@ def cmd_join(team, a):
     with `--with` for each partner the request names (request_partners, in Wuji's names: wuji_partner), under the ZIT
     lock of every zone it rewrites under (_join_under_locks). Exit 0 joined; 4 joined and recorded, but the zone
     folder sync after it failed (one stderr line names the sync error, as it does for a move or conflict whose sync
-    failed); 3 rebased onto the moved zone or onto a partner move that touches the zone's reach (or after which the
-    second join did not join), so the request's tests run again first, or a partner conflicted and
-    nothing moved, or the set changed while the locks were taken and nothing was rewritten; 2 conflicted. Every
+    failed); 3 rebased, so the request's tests run again first (unless only partner commits outside the zone's reach
+    moved: join then runs once more at once, and exits 3 only if that second join is a rebase too), or a partner
+    conflicted and nothing moved, or the set changed while the locks were taken and nothing was rewritten; 2 conflicted. Every
     outcome but a changed set saves the record with zone_boundary: the zone commit read under the ZIT locks, or the
     boundary already recorded where zone_boundary.py keeps it. A join then removes the folder, its build output with
     it, and retires the record (_remove_joined_folder), before any sync failure is reported; a moved or conflicted
