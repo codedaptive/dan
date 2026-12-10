@@ -13,7 +13,8 @@ def cmd_squash(team, a):
     (with_doc_levels), so the docs pass still sees them; a line naming a
     document the squash's net change from origin leaves untouched (squash_paths, read under the lock only when a
     member line or -m names a document) is left out. A rework with -m carries them the same way; without -m it passes
-    no message and adds no member level (ccwuji remakes the squash from its caller text). Each --fixes ID must be an
+    no message and adds no member level (ccwuji remakes the squash from its caller text, or writes its own subject
+    when that text is empty). Each --fixes ID must be an
     open finding, or for a slow#N ID an open slow-tests follow-up, checked before the ZIT lock is taken (exit 1); the
     squash or rework records them under its change ID (record_fixes), after the IDs its zone holds from a withdrawn
     squash, and its publish closes them. A squash or rework that returns widens the zone folder to its zone's paths at

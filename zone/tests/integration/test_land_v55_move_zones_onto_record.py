@@ -224,13 +224,24 @@ moved_deck_team = importlib.import_module("land-v55-setup").moved_deck_team
 git_out = importlib.import_module("land-v55-setup").git_out
 
 
-@pytest.mark.parametrize("previously_deferred", [False, True], ids=["unlisted", "previously-deferred"])
-def test_already_moved_zone_not_relisted_when_published_zone_busy(moved_deck_team, capsys, previously_deferred):
+@pytest.mark.parametrize("previously_deferred, squash", [
+    pytest.param(False, "none", id="unlisted"),
+    pytest.param(True, "none", id="previously-deferred"),
+    pytest.param(False, "on-base", id="on-base-unlisted"),
+    pytest.param(True, "on-base", id="on-base-previously-deferred"),
+    pytest.param(False, "old-base", id="old-base-unlisted"),
+])
+def test_already_moved_zone_not_relisted_when_published_zone_busy(moved_deck_team, capsys, previously_deferred, squash):
     cl, team = moved_deck_team
     zones = ["web", "deck"]
     cl.move_zones_onto(team, "main", zones, published="web")
     assert git_out(team.repo, "rev-parse", "zone/deck") == git_out(team.repo, "rev-parse", "main")
     assert git_out(team.root / "zwt/deck", "rev-parse", "HEAD") == git_out(team.repo, "rev-parse", "main")
+    if squash != "none":
+        parent = "main" if squash == "on-base" else "main^"
+        commit = git_out(team.repo, "commit-tree", f"{parent}^{{tree}}", "-p", parent,
+                         "-m", "deck squash\n\nWuji-Change-Id: qrstuvwx")
+        git_out(team.repo, "update-ref", "refs/wuji/squash/deck", commit)
     team.notify.reset_mock()
     capsys.readouterr()
     if previously_deferred:
@@ -241,6 +252,9 @@ def test_already_moved_zone_not_relisted_when_published_zone_busy(moved_deck_tea
 
     record = json.loads((team.dir / "v55-moves.json").read_text())
     assert record["web"] == "published: later"
+    if squash == "old-base":
+        assert record["deck"] == "later"
+        return
     assert "deck" not in record
     deck_notes = [note for note in team.notify.call_args_list if "deck" in str(note)]
     if previously_deferred:

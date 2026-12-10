@@ -151,7 +151,7 @@ stays put and gets one NOTE naming the dirty paths and, when they would have res
 (move_live_checkout). After the zone moves (made once the landing lock is released, before the command returns: moves_after_lock), the publish
 runs no clean of a zone folder: zone build output stays across a publish (SPEC-build-output-clean §2). A moved
 zone's approval is re-recorded (rerecord_if_approved) under approvals_lock, which drop_approval also takes, and only
-while the approval read before the move still stands; the landing lock is not taken. G8 holds approvals_lock from its
+while the approval read before the move still stands; a moved zone with an approval record that was not passed prints why (unkept_approval); the landing lock is not taken. G8 holds approvals_lock from its
 second review read (unapproved_members) until base has moved (the push) and runs nothing
 else under it, so a send-back or withdraw lands either before that read or after the move.
 land-change with no change, or

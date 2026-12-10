@@ -59,8 +59,11 @@ def test_ensure_zone_folder_ccwuji(tmp_path, monkeypatch):
     repo = tmp_path / "repo"
     repo.mkdir()
     subprocess.run(["git", "init", "-b", "main", str(repo)], check=True, capture_output=True)
+    (repo / "app").mkdir()
+    (repo / "app" / "file").write_text("app\n")
+    subprocess.run(["git", "-C", str(repo), "add", "app/file"], check=True, capture_output=True)
     subprocess.run(["git", "-C", str(repo), "-c", "user.name=Test", "-c", "user.email=test@local",
-                    "commit", "--allow-empty", "-m", "initial"], check=True, capture_output=True)
+                    "commit", "-m", "initial"], check=True, capture_output=True)
     land = tmp_path / "land"
     land.mkdir()
     team = SimpleNamespace(repo=repo, root=tmp_path / "team", dir=land, m={"base": "main"},

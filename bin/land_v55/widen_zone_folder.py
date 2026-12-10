@@ -7,7 +7,7 @@ def widen_zone_folder(team: Team, zone: str, folder: Path, *, held: bool = False
                       paths: list[str] | None = None, raise_errors: bool = False, wait: bool = False) -> None:
     """Widen the zone's folder to its zone folder paths at zone/<zone>'s commit, best effort: a widen only adds paths
     the folder worked without until now, so a JjError prints `zone folder <zone> not widened: <e>`, a die in
-    zone_folder_paths (the zone's paths match nothing; die already printed why) prints `zone folder <zone> not
+    zone_folder_paths (the zone's paths are not in its commit; die already printed why) prints `zone folder <zone> not
     widened`, and the caller goes on; the next use or zit retries.
     raise_errors=True: a JjError propagates instead of printing, after the ZIT lock is released, so ensure_zone_folder's
     wait can tell ccwuji's busy folders lock from other errors (ccwuji_folder_retry) and print the line itself.

@@ -19,7 +19,8 @@ def report_moved_zone(team: Team, key: str, move: codeteam_jj.ZoneMove, base: st
     squash out (change_id, read before the move, names it in the lines) keeps its approval (at approved, read before the
     move) when unchanged (settled S-3): re-recorded at the moved commit under the zone through rerecord_if_approved, so
     an approval dropped during the move (a send-back or withdrawal) stays dropped. A changed squash goes to
-    keep_moved_approval. A pending squash (not approved yet) needs nothing."""
+    keep_moved_approval. A pending squash (not approved yet) needs nothing here; move_zones_onto prints why a
+    record it did not pass was not kept (unkept_approval)."""
     where = "; ".join(f"{commit}: {', '.join(paths)}" for commit, paths in move.conflicts.items()) or move.squash_commit
     where = f" in {where}" if where else ", none listed"
     coordinator = host.zone_coordinator(team, key.removeprefix("zone/"))

@@ -89,7 +89,7 @@ class Seam:
         return True
 
     def file_list(self, repo, rev, *, run=None, filesets=()):
-        return []
+        return ["app/a.py", "web/view.py", "gone/g.py"]   # files under the lanes' owns, and the move tests' zone gone
 
     def widen_folder(self, folder, paths, *, run=None):
         self.calls.append(("widen_folder", str(folder)))
