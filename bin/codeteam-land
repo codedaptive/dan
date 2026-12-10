@@ -139,6 +139,7 @@ agents that run this checkout's build queue on the queue's folder, not a fixed l
   codeteam-land MANIFEST doc-fix WO -m MESSAGE   the Stage 3 reviewer commits its comment and doc fixes and its moves
                                                  of misfiled tests into integration or validation (D574, D576)
   codeteam-land MANIFEST install-hook            the reference-transaction hook guarding landing, integration and base
+  codeteam-land MANIFEST ensure-ccwuji           [land] v55: set the repository up for ccwuji once (runtime's init calls it)
   codeteam-land MANIFEST accept-positions        [land] v55: record integration's and base's current tips as the guarded ones
   codeteam-land MANIFEST keep-sync BRANCH        [land] v55: fast-forward a branch_keep branch (not the base) to origin's copy
   codeteam-land MANIFEST finding CHANGE --zone Z --where W --severity 1|2|3 --kind K --what TEXT [--belongs B]

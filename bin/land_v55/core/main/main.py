@@ -111,6 +111,7 @@ def main(argv):
     p.add_argument("--release", action="store_true")
     p = sp.add_parser("revert"); p.add_argument("wo")
     sp.add_parser("install-hook")
+    sp.add_parser("ensure-ccwuji")
     sp.add_parser("accept-positions")
     p = sp.add_parser("keep-sync"); p.add_argument("branch")
     sp.add_parser("alpha-install")
@@ -154,7 +155,8 @@ def main(argv):
          "sent-back-drop": cmd_sent_back_drop,
          "would-merge": cmd_would_merge, "land-change": cmd_land_change, "land-verdict": cmd_land_verdict,
          "g7-run": cmd_g7_run, "back-out": cmd_back_out,
-         "revert": cmd_revert, "install-hook": cmd_install_hook, "accept-positions": cmd_accept_positions,
+         "revert": cmd_revert, "install-hook": cmd_install_hook, "ensure-ccwuji": cmd_ensure_ccwuji,
+         "accept-positions": cmd_accept_positions,
          "keep-sync": cmd_keep_sync,
          "alpha-install": cmd_alpha_install,
          "alpha-bisect": cmd_alpha_bisect, "host-reserve": cmd_host_reserve, "host-release": cmd_host_release,

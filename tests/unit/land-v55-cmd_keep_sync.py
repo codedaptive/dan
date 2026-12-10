@@ -141,7 +141,8 @@ def test_ccwuji_fast_forward_does_not_set_guard(unit, monkeypatch, tmp_path, cap
     assert ("git", "update-ref", "-m", "codeteam-land keep-sync: fast-forward to origin/release",
             "refs/heads/release", NEW, OLD) in unit.state.events
     config = [event for event in unit.state.events if event[:3] == ("git", "config", "--local")]
-    assert config == [("git", "config", "--local", "--unset-all", "hook.codeteam-land.event"),
+    assert config == [("git", "config", "--local", "--get-regexp", r"^hook\.codeteam-land\."),
+                      ("git", "config", "--local", "--unset-all", "hook.codeteam-land.event"),
                       ("git", "config", "--local", "--unset-all", "hook.codeteam-land.command"),
                       ("git", "config", "--local", "--get-regexp", r"^hook\.codeteam-land\.")]
 
