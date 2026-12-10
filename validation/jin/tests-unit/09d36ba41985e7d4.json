@@ -46,10 +46,10 @@
     "level": "unit"
   },
   "code": {
-    "after": "224291954e0219795267eb1b2d32db77f95ce58c9f5c4587595e30cf45a7f3aa",
-    "before": "224291954e0219795267eb1b2d32db77f95ce58c9f5c4587595e30cf45a7f3aa",
+    "after": "030700dd30f98e1bf33efcc9286aeb8dc3ead1ac4b30cfdffc3f4a3386cb2edb",
+    "before": "030700dd30f98e1bf33efcc9286aeb8dc3ead1ac4b30cfdffc3f4a3386cb2edb",
     "clean": true,
-    "commit": "e221ea65f7c2079793f2849c78824cbb854a28ac",
+    "commit": "1e5537f3269b0b1c1e205eaf9cc428ae7833973b",
     "cover": "declared",
     "files": {
       "bin/buildq/__init__.py": "485a1d749d50e010c9bcf9417b2da9eb4f8d58124ce0cb73618b1c35c6dcb9be",
@@ -1371,7 +1371,7 @@
       "bin/land_v55/zone_boundary.py": "a0c1fdc550956624dbc75f204f3b2b38ca177ff1e75d08ea5a9955cdbc91fa84",
       "bin/land_v55/zone_branch_exists.py": "3297877fd5b8aaa75e52efb66bcac70a31cf31d962b5a0c5fad8aeb332db9c1e",
       "bin/land_v55/zone_coordinator.py": "f58450a4a8cba078eb99a98a5ecaf50045654e6beaeaab370f819cf50111264f",
-      "bin/land_v55/zone_folder_paths.py": "0a99bd21c4e6cf9d146e66399f2da2b6ead905a3f03317cd470c3659c9241cd9",
+      "bin/land_v55/zone_folder_paths.py": "bea2ddad9b1ba2cee219dcaaebb4c852bb443b6da7a0c4474f660838733871f5",
       "bin/land_v55/zone_folders.py": "3c8e3bc41a992f83496f96f4ea8766c7a0a6954fefffc1d7777bfdc43584d7e1",
       "bin/land_v55/zone_for_squash.py": "d0607810e4177042a87eade579d7843592dd565de4ece9df09adf830443087f5",
       "bin/land_v55/zone_integration_tests.py": "b4c5140a5f3f86137655fc600eab4b4d626fdf3be90eafcda2ca08a10bdd53bf",
@@ -2241,7 +2241,7 @@
       "tests/unit/land-v55-zone-folders.py": "9ab37ec670bb4bd59520dd6d337fac547400f99caea0502645df574f191f934f",
       "tests/unit/land-v55-zone-test-files.py": "af1e3d9cad7e82f1017fdd2d975a9da9ec414a23e78d395bc43981afe23f988d",
       "tests/unit/land-v55-zone_at_commit.py": "bbddc1a574aa170969863c2047357207748408a56c754baabe9ffe1937886ad5",
-      "tests/unit/land-v55-zone_folder_paths.py": "ed29468f7eef7399a2977a1f723121d6240b053976fe3dad5cdfd6ecb3aebf34",
+      "tests/unit/land-v55-zone_folder_paths.py": "b5badf41fd087116ab841c6ca684fda2fd217844f780925b22d3ab62a37ebdc3",
       "tests/unit/land-wall-lockfiles.py": "732e69be5e9052d8c2029c74061f29c2d1739248a985310d321066f89c3a61a1",
       "tests/unit/land-warm-clone.py": "9a78f43300c9f59b43eb328c8e6288e189020e8aa1e0cde3e2c8a8265b409bbc",
       "tests/unit/land-wo-hold.py": "cb1780c8d87b0d346ae0639861b7e3de918608814c6a631a0e6f913a1879f29e",
@@ -2621,10 +2621,10 @@
     "cpu": "measured",
     "wall": "measured"
   },
-  "id": "7ab87297064b7520",
+  "id": "09d36ba41985e7d4",
   "log": {
-    "chars": 46573,
-    "hash": "e08a6ea3182892728ee56fc0e08eafe5ed9851768575cfb614fa5ca517799abc"
+    "chars": 46579,
+    "hash": "21209b6454e751b086545c1f77b77ccd0eb94a22f1ae04cf441449eb33a0617f"
   },
   "machine": "33874ca7ef37",
   "outcome": {
@@ -2634,7 +2634,7 @@
   },
   "platform": "macos-arm64",
   "selection": "all",
-  "signature": "cf29916875164ad26098d7009f2d674a10223d489f7c753287f8164bbfb4815b",
+  "signature": "177bd0fb09417d61a667e789462eb1d87b80b55e36d4e502eced550ff417093e",
   "tests": {
     "earlier_list": "e3b0c44298fc1c14",
     "failures": [],
@@ -2644,10 +2644,10 @@
   },
   "time": {
     "build_seconds": null,
-    "cpu_seconds": 42.9,
+    "cpu_seconds": 34.14,
     "load": null,
-    "started_ms": 1796907532020,
-    "wall_seconds": 176.956734583
+    "started_ms": 1796909716728,
+    "wall_seconds": 126.581330334
   },
   "tools": {}
 }
