@@ -107,12 +107,14 @@ and `snapshot` among them, and runs through the seat's commands (`codeteam-land`
 agent runs"). Refusals print with the CCWUJI: route. Not judged: ccwuji inside another command's arguments, and git's
 hooks running `ccwuji guard-hook`.
 
-Stop: for a lane session whose working folder lies in one of the lane's Wuji request or attempt folders
-(`.git` names a git dir whose `wuji-folder.json` has that kind and the lane as zone), the hook first starts
+Stop and SubagentStop: for a lane session (or subagent) whose working folder lies in one of the lane's Wuji request or
+attempt folders (`.git` names a git dir whose `wuji-folder.json` has that kind and the lane as zone), each hook first starts
 `<ccwuji> snapshot --actor codeteam-zone-guard` in that folder. It runs detached and is never waited for. `<ccwuji>` is
 `CODETEAM_CCWUJI`, else `ccwuji` on PATH. A non-zero exit is logged to `~/.claude/audit/hook-events.log` as
-`result=ccwuji_snapshot_failed`. Zone folders are skipped, since Wuji refuses a snapshot there. Only the session's Stop
-hook runs it; there is no SubagentStop hook.
+`result=ccwuji_snapshot_failed`. Zone folders are skipped, since Wuji refuses a snapshot there. The session's Stop hook
+(zone-guard.py stop) runs it from the session's cwd. The SubagentStop hook (zone-guard.py subagent-stop) runs it for a
+subagent, from the cwd of the last record in agent_transcript_path, since the hook input's cwd is the parent session's.
+Both are detached and print nothing.
 
 For an unwalled whole-repo lane (zone `"."`, no other lane's area in team.json) the pretool hook runs in full when the
 manifest's top-level `orchestrator_owns` is non-empty, and for that lane it refuses two kinds of change to a path
