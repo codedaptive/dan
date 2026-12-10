@@ -40,7 +40,8 @@ class FakeLaunchctl:
             assert self.prints[label] <= 300, "print polling did not stop at the bound"
             remaining = self.loaded.get(label, 0)
             self.loaded[label] = max(remaining - 1, 0)
-            return SimpleNamespace(returncode=0 if remaining else 113, stdout="", stderr="")
+            return SimpleNamespace(returncode=0 if remaining else 113,
+                                   stdout="state = running\n" if remaining else "", stderr="")
         if action == "bootstrap":
             results = self.bootstraps.get(label, [])
             rc, stderr = results.pop(0) if results else (0, "")
@@ -53,7 +54,8 @@ class FakeLaunchctl:
 
 
 # refused: the old job's bootout fails and launchctl print still finds it loaded (SPEC-launchd-labels 3.2).
-@pytest.mark.parametrize("case,loaded", [("fresh", 0), ("over-old-job", 1), ("refused", 2)])
+@pytest.mark.parametrize("case,loaded", [("fresh", 0), ("over-old-job", 1), ("refused", 2),
+                                         ("refused-existing", 2)])
 def test_service_install(tmp_path, monkeypatch, capsys, case, loaded):
     repo = tmp_path / "repo"
     repo.mkdir()
@@ -66,7 +68,9 @@ def test_service_install(tmp_path, monkeypatch, capsys, case, loaded):
     new = "com.codeteam.codeteam-land.sample"
     if case != "fresh":
         (agents / f"{old}.plist").write_text("")
-    fake = FakeLaunchctl(loaded={old: loaded}, failed_bootouts={old} if case == "refused" else ())
+    if case == "refused-existing":
+        (agents / f"{new}.plist").write_bytes(b"existing plist\x00bytes")
+    fake = FakeLaunchctl(loaded={old: loaded}, failed_bootouts={old} if case.startswith("refused") else ())
     monkeypatch.setattr(Path, "home", lambda: tmp_path)
     monkeypatch.setattr(cl.codeteam_launchd.subprocess, "run", fake.run)
     monkeypatch.setattr(cl.codeteam_launchd.time, "sleep", fake.sleep)
@@ -78,10 +82,14 @@ def test_service_install(tmp_path, monkeypatch, capsys, case, loaded):
         exit_code = exc.code
     stderr = capsys.readouterr().err
     bootstraps = [event[1][-1] for event in fake.events if event[0] == "run" and event[1][1] == "bootstrap"]
-    if case == "refused":
+    if case.startswith("refused"):
         assert exit_code == 1
         assert old in stderr
-        assert not (agents / f"{new}.plist").exists()
+        if case == "refused-existing":
+            assert (agents / f"{new}.plist").exists()
+            assert (agents / f"{new}.plist").read_bytes() == b"existing plist\x00bytes"
+        else:
+            assert not (agents / f"{new}.plist").exists()
         assert str(agents / f"{new}.plist") not in bootstraps
     else:
         assert exit_code == 0
@@ -101,6 +109,36 @@ def test_service_install(tmp_path, monkeypatch, capsys, case, loaded):
             assert str(agents / f"{new}.plist") in bootstraps
             assert fake.events.index(("run", ["launchctl", "bootout", f"gui/501/{old}"])) < fake.events.index(
                 ("run", ["launchctl", "bootstrap", "gui/501", str(agents / f"{new}.plist")]))
+
+
+@pytest.mark.parametrize("action,loaded,expected", [
+    pytest.param("status", {"com.bob.codeteam-land.sample": 1},
+                 "com.bob.codeteam-land.sample: state = running", id="status-old"),
+    pytest.param("status", {"com.bob.codeteam-land.sample": 1, "com.codeteam.codeteam-land.sample": 1},
+                 "com.codeteam.codeteam-land.sample: state = running", id="status-both"),
+    pytest.param("status", {}, "com.codeteam.codeteam-land.sample: not loaded", id="status-neither"),
+    pytest.param("remove", {"com.bob.codeteam-land.sample": 1}, None, id="remove-old"),
+])
+def test_service_status_remove(tmp_path, monkeypatch, capsys, action, loaded, expected):
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    manifest = tmp_path / "sample.toml"
+    manifest.write_text(f'repo = "{repo}"\nworktree_root = "{tmp_path / "team"}"\n[land]\n')
+    agents = tmp_path / "Library/LaunchAgents"
+    agents.mkdir(parents=True)
+    old_plist = agents / "com.bob.codeteam-land.sample.plist"
+    if action == "remove":
+        old_plist.write_text("")
+    fake = FakeLaunchctl(loaded=loaded)
+    monkeypatch.setattr(Path, "home", lambda: tmp_path)
+    monkeypatch.setattr(cl.codeteam_launchd.subprocess, "run", fake.run)
+    monkeypatch.setattr(cl.os, "getuid", lambda: 501)
+    cl.cmd_service(cl.Team(str(manifest)), SimpleNamespace(action=action))
+    if action == "status":
+        assert capsys.readouterr().out.splitlines()[0] == expected
+    else:
+        assert ("run", ["launchctl", "bootout", "gui/501/com.bob.codeteam-land.sample"]) in fake.events
+        assert not old_plist.exists()
 
 
 def test_imports_launchd_from_own_checkout():
