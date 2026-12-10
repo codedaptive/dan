@@ -18,8 +18,7 @@ def reinstall(label: str, plist, uid: int, *, run=None, sleep=None,
     sleep = sleep or host.time.sleep
     if label.startswith(f"{host.LABEL_PREFIX}.") and not host.retire_old_label(
             label, Path(plist).parent, uid, run=run, sleep=sleep):
-        old = host.OLD_LABEL_PREFIX + label[len(host.LABEL_PREFIX):]
-        return host.ReinstallResult(False, f"{old} is still loaded after its bootout")
+        return host.ReinstallResult(False, f"{host.old_label(label)} is still loaded after its bootout")
     target = f"gui/{uid}/{label}"
     host._launchctl(["launchctl", "bootout", target], run)
     host.wait_for_bootout(target, run=run, sleep=sleep, poll_s=poll_s)

@@ -5,7 +5,7 @@ import pytest
 
 
 @pytest.mark.parametrize("code,expected", [
-    pytest.param(0, ("src", "docs"), id="ccwuji-no-jj-no-config"),
+    pytest.param(0, ("src", "docs"), id="ccwuji-git-lists"),
     pytest.param(1, None, id="ccwuji-git-fails"),
 ])
 def test_jj_folder_sparse(tmp_path, monkeypatch, code, expected):

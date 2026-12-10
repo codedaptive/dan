@@ -2,8 +2,7 @@
 repository, its zone and request folders, joins, squashes and their review, reworks, landing on integration,
 publishing the base and the moves of every zone after a publish.
 
-The jj names (_jj, JJ, NO_EDITOR, write_config, config_text, drop_jj_folder) stay for callers outside this library
-until their lanes drop them. A jj or git command runs through `_run` with a copy of the caller's environment."""
+A git command runs through `_run` with a copy of the caller's environment."""
 
 from contextlib import contextmanager
 from dataclasses import dataclass
@@ -16,7 +15,6 @@ import subprocess
 import tempfile
 from urllib.parse import quote
 
-JJ = "/opt/homebrew/bin/jj"
 # git is called for what ccwuji has no verb to read: the refs, commits, diffs, branches, worktrees, sparse list and
 # its core.sparseCheckout setting, and file lists.
 GIT = "/opt/homebrew/bin/git"
@@ -31,10 +29,6 @@ ACTOR = "codeteam-land"
 # The folder that holds the ZIT locks, squash records and commit records, keyed by history(): ccwuji keeps no .jj, so
 # they live in .git, or for a git worktree (whose .git is a file) in the main repository's common git folder.
 STATE_FOLDER = {"ccwuji": ".git"}
-# Every jj call passes this so a command that would open an editor fails instead of
-# waiting on a terminal nobody watches. The value is a TOML string: jj 0.47.1 refuses
-# a bare false, which TOML reads as a boolean.
-NO_EDITOR = ("--config", 'ui.editor="false"')
 LOCK_NAME = "codeteam-folder-add.lock"
 # Per-zone files in the STATE_FOLDER: the ZIT lock, the change ID of the zone's last squash (the S-2 record), and that
 # squash's change ID and current commit ID (the commit record).
@@ -46,9 +40,6 @@ SQUASH_COMMIT_PREFIX = "codeteam-commit-"
 
 # jj and Wuji write change IDs in the letters k-z and commit IDs in hex, so the two never overlap.
 _CHANGE_ID = re.compile(r"[k-z]+")
-_UNION_MERGE_ARGS = (
-    """merge-args = ["-c", 'git merge-file -p --union "$0" "$1" "$2" > "$3"', "$left", "$base", "$right", "$output"]"""
-)
 
 
 class JjError(Exception):
@@ -71,7 +62,7 @@ def _take(path, names):
 
 
 # Every other name lives in a sibling codeteam_jj_<stem>.py, or in codeteam_ccwuji.py and its pieces, loaded by path the
-# same way; each sibling reads this module's names through `host`, so a name replaced on this module (_jj, _run,
+# same way; each sibling reads this module's names through `host`, so a name replaced on this module (_run, _git,
 # subprocess ...) reaches the moved code.
 # Listed in load order: a class, and a function annotated with one, loads after the names it uses as it is made.
 for _stem, _names in (
@@ -79,7 +70,7 @@ for _stem, _names in (
         ("history", "codeteam_jj_history"),
         ("sparse_list", "sparse_list"), ("file_list", "file_list"),
         ("fix_diff", "fix_diff"), ("description", "description"), ("messages", "messages"),
-        ("current_commit", "current_commit"), ("fix_folder", "fix_folder"), ("run", "_run"), ("jj", "_jj"),
+        ("current_commit", "current_commit"), ("fix_folder", "fix_folder"), ("run", "_run"),
         ("git", "_git"), ("ccwuji_commit", "_squash_by_change _ccwuji_commit"), ("setup_repo", "setup_repo"),
         ("exclusive", "_exclusive"), ("try_exclusive", "_try_exclusive"),
         ("add_zone_folder", "add_zone_folder"), ("add_request_folder", "add_request_folder"),
@@ -102,9 +93,7 @@ for _stem, _names in (
         ("move_zones", "move_zones"),
         ("ccwuji_move_zones", "_ccwuji_move_zones"), ("commit_files", "commit_files"),
         ("refresh_with", "refresh_with"), ("release_folder", "release_folder"), ("widen_for_run", "widen_for_run"),
-        ("narrow_folder", "narrow_folder"), ("fold_fix", "fold_fix"), ("save_paths", "save_paths"),
-        ("drop_jj_folder", "drop_jj_folder"),
-        ("config_text", "_toml_string _revset_string config_text"), ("write_config", "write_config")):
+        ("narrow_folder", "narrow_folder"), ("fold_fix", "fold_fix"), ("save_paths", "save_paths")):
     _take(Path(__file__).resolve().parent / f"codeteam_jj_{_stem}.py", _names)
 _take(Path(__file__).resolve().with_name("codeteam_ccwuji_lock_held.py"), "_lock_held")
 _take(Path(__file__).resolve().with_name("codeteam_ccwuji.py"), "codeteam_ccwuji")

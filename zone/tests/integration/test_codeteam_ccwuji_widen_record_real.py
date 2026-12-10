@@ -15,7 +15,7 @@ pytestmark = pytest.mark.skipif(
 
 
 def test_widen_needed_after_narrow(seam_repo, tmp_path):
-    repo, config, git, ccwuji = seam_repo
+    repo, git, ccwuji = seam_repo
     zone = tmp_path / "team" / "zone"
     folder = tmp_path / "team" / "wo" / "a" / "r1"
     folder.parent.mkdir(parents=True)
@@ -32,8 +32,8 @@ def test_widen_needed_after_narrow(seam_repo, tmp_path):
     assert record.resolve().parent == Path(git(folder, "git", "rev-parse", "--absolute-git-dir")).resolve()
     record.write_text(json.dumps(now))
 
-    layer.widen_for_run(folder, ["b"], config=config)
-    layer.narrow_folder(folder, config=config)
+    layer.widen_for_run(folder, ["b"])
+    layer.narrow_folder(folder)
     assert layer.widen_needed(folder) is False
     (folder / "a" / "file").write_text("own change\n")
     assert layer.widen_needed(folder) is True

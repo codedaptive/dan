@@ -1,10 +1,10 @@
-"""_run: one jj or git command with codeteam's errors, for codeteam_jj._run."""
+"""_run: one git command with codeteam's errors, for codeteam_jj._run."""
 
 host: object  # a live view of share/codeteam_jj.py's namespace, set before this file runs by codeteam_jj_load_with_host on codeteam_jj's behalf
 
 
-def _run(command, args, cwd, config=None, run=None):
-    """Run command with args in cwd under a copy of the caller's environment; config is accepted and not read.
+def _run(command, args, cwd, run=None):
+    """Run command with args in cwd under a copy of the caller's environment.
     JjError when the program or cwd is missing, or the command exits non-zero."""
     try:
         result = (run or host.subprocess.run)([*command, *args], cwd=str(cwd), env=dict(host.os.environ),

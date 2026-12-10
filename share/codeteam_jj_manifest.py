@@ -1,4 +1,4 @@
-"""codeteam_jj_manifest: read a team manifest, for codeteam_jj.codeteam_jj_manifest and team_jj_config."""
+"""codeteam_jj_manifest: read a team manifest, for codeteam_jj.codeteam_jj_manifest."""
 
 import tomllib
 

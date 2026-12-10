@@ -17,7 +17,7 @@ import codeteam_jj as layer
                                       "nothing-to-squash", "squash-of-refused", "zone-held", "folder-failed",
                                       "conflict", "conflict-folder-refused", "conflict-partner-merge", "git-failed"])
 def test_move_zones(ccwuji_case, scenario):
-    repo, config, calls, answers, run = ccwuji_case
+    repo, calls, answers, run = ccwuji_case
     folders = {"zone/a": repo / "a", "zone/b": repo / "b"}
     locked = {"published-locked": "zone%2Fa", "other-locked": "zone%2Fb"}.get(scenario)
     def try_lock(path):
@@ -25,7 +25,7 @@ def test_move_zones(ccwuji_case, scenario):
 
     if scenario == "missing-published":
         with pytest.raises(ValueError):
-            layer.move_zones(repo, "main", folders, config=config, run=run, try_lock=try_lock)
+            layer.move_zones(repo, "main", folders, run=run, try_lock=try_lock)
         assert calls == []
         return
 
@@ -93,7 +93,7 @@ def test_move_zones(ccwuji_case, scenario):
             return SimpleNamespace(returncode=1, stdout="", stderr="")
         return run(argv, **kwargs)
 
-    result = layer.move_zones(repo, "main", folders, config=config, run=run_with_absent_refs,
+    result = layer.move_zones(repo, "main", folders, run=run_with_absent_refs,
                               try_lock=try_lock, published="zone/a")
     if scenario == "published-locked":
         assert [result[key].status for key in folders] == ["later", "later"]
@@ -138,7 +138,7 @@ def test_move_zones(ccwuji_case, scenario):
     ("rereview-next-pass", ["moved", "moved"], 1, 0, 1),
 ])
 def test_move_zones_retry(ccwuji_case, monkeypatch, scenario, statuses, after_count, squash_count, rereview_count):
-    repo, config, calls, answers, run = ccwuji_case
+    repo, calls, answers, run = ccwuji_case
     folders = {"zone/a": repo / "a", "zone/b": repo / "b"}
     after = ("after-publish", "a", "--move", "b", "--json", "--actor", "codeteam-land")
     squash = ("squash", "b", "--message=review b", "--json", "--actor", "codeteam-land")
@@ -194,7 +194,7 @@ def test_move_zones_retry(ccwuji_case, monkeypatch, scenario, statuses, after_co
     def no_sleep(_seconds):
         raise AssertionError("move_zones must not wait")
     monkeypatch.setattr(time, "sleep", no_sleep)
-    result = layer.move_zones(repo, "main", folders, config=config, run=queued_run,
+    result = layer.move_zones(repo, "main", folders, run=queued_run,
                               try_lock=lambda path: contextlib.nullcontext(True), published="zone/a",
                               approved={"zone/b": "old"})
     count = lambda args: sum(argv[1:] == list(args) for argv, _ in calls if argv[0] == layer.CCWUJI)

@@ -3,7 +3,7 @@
 host: object  # a live view of share/codeteam_jj.py's namespace, set before this file runs by codeteam_jj_load_with_host on codeteam_jj's behalf
 
 
-def would_merge(cwd, integration, squash, message, *, config=None, run=None, partners=()) -> host.MergeCheck:
+def would_merge(cwd, integration, squash, message, *, run=None, partners=()) -> host.MergeCheck:
     """Report whether the squash, with each partner in order, merges onto integration and, if not, the conflicted
     paths; moves no branch.
 
@@ -19,7 +19,7 @@ def would_merge(cwd, integration, squash, message, *, config=None, run=None, par
         raise ValueError("a merge message is required")
     withs = [word for partner in partners for word in ("--with", partner)]
     try:
-        host.codeteam_ccwuji(["would-merge", squash, *withs], cwd, config=config, run=run)
+        host.codeteam_ccwuji(["would-merge", squash, *withs], cwd, run=run)
     except host.JjError as error:
         # ccwuji answers a conflict as a refusal (ok false, exit 1) that lists the files and the step that conflicted.
         if error.answer is None or error.answer.get("outcome") != "conflict":

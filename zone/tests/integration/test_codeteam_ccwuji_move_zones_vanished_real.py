@@ -7,7 +7,7 @@ import codeteam_jj as layer
 
 
 def test_move_zones_vanished_real(tmp_path, monkeypatch, ccwuji_sandbox):
-    config, git, ccwuji, make_repo = ccwuji_sandbox
+    _, git, ccwuji, make_repo = ccwuji_sandbox
     repo = make_repo("Test", ("a", "b"), ("integration", "zone/a", "zone/b"), content="base\n", remote="remote.git")
     git(repo, "git", "checkout", "zone/a")
     (repo / "a/file").write_text("request work\n")
@@ -28,10 +28,10 @@ def test_move_zones_vanished_real(tmp_path, monkeypatch, ccwuji_sandbox):
     def no_sleep(_seconds):
         raise AssertionError("move_zones must not wait")
     monkeypatch.setattr(time, "sleep", no_sleep)
-    result = layer.move_zones(repo, "main", folders, config=config, published="zone/a")
+    result = layer.move_zones(repo, "main", folders, published="zone/a")
     assert [result[key].status for key in folders] == ["failed", "failed"]
     assert all("git could not find the git dir of" in result[key].error and str(other) in result[key].error
                for key in folders)
     shutil.rmtree(other)
-    result = layer.move_zones(repo, "main", folders, config=config, published="zone/a")
+    result = layer.move_zones(repo, "main", folders, published="zone/a")
     assert [result[key].status for key in folders] == ["moved", "moved"]

@@ -14,11 +14,8 @@ def retire_old_label(label: str, agents: Path, uid: int, *, run=None, sleep=None
     True when the old job is no longer loaded, False when launchd still has it loaded after a failed bootout.
     Raises ValueError when `label` does not start with LABEL_PREFIX and a dot.
     """
-    new_prefix = f"{host.LABEL_PREFIX}."
-    if not label.startswith(new_prefix):
-        raise ValueError(f"{label!r} does not start with {new_prefix!r}")
+    old = host.old_label(label)
     run = run or host.subprocess.run
-    old = host.OLD_LABEL_PREFIX + label[len(host.LABEL_PREFIX):]
     target = f"gui/{uid}/{old}"
     booted_out = not host._launchctl(["launchctl", "bootout", target], run).returncode
     (agents / f"{old}.plist").unlink(missing_ok=True)

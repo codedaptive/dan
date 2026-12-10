@@ -22,7 +22,7 @@ def test_ccwuji_require_version(tmp_path, monkeypatch, ccwuji_sandbox, verb):
     monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path / "xdg-state"))
     *_, make_repo = ccwuji_sandbox
     repo = make_repo("Test", ("a",), ("integration",))
-    assert jj.ccwuji_require_version(repo, config=tmp_path / "settings.toml") >= jj.CCWUJI_MIN_VERSION
+    assert jj.ccwuji_require_version(repo) >= jj.CCWUJI_MIN_VERSION
 
 
 @pytest.mark.parametrize("foreign_hook", [
@@ -30,7 +30,7 @@ def test_ccwuji_require_version(tmp_path, monkeypatch, ccwuji_sandbox, verb):
     pytest.param(True, id="real-foreign-hook-refused"),
 ])
 def test_setup_repo(tmp_path, ccwuji_sandbox, foreign_hook):
-    config, *_, make_repo = ccwuji_sandbox
+    *_, make_repo = ccwuji_sandbox
     repo = make_repo("Test", ("a",), ("integration", "zone/a"), content="base\n", remote="origin.git")
     exclude = repo / ".git" / "info" / "exclude"
     exclude.write_text("existing\n")
@@ -41,7 +41,7 @@ def test_setup_repo(tmp_path, ccwuji_sandbox, foreign_hook):
             hook = hooks / name
             hook.write_text("#!/bin/sh\nexit 0\n")
             hook.chmod(0o755)
-    options = {"config": config, "base": "main", "integration": "integration", "zones": {"a": ["a"]}}
+    options = {"base": "main", "integration": "integration", "zones": {"a": ["a"]}}
     if foreign_hook:
         with pytest.raises(jj.JjError) as caught:
             jj.setup_repo(repo, **options)

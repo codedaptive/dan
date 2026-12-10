@@ -14,8 +14,8 @@ class FakeHost:
         self.output, self.error = output, error
         self.calls = []
 
-    def _git(self, args, repo, config, run):
-        self.calls.append((args, repo, config, run))
+    def _git(self, args, repo, run=None):
+        self.calls.append((args, repo, run))
         if self.error is not None:
             raise self.error
         return subprocess.CompletedProcess(args, 0, self.output, "")
@@ -32,8 +32,8 @@ def test_file_list(load_share, filesets, explicit_run, output, expected, argv, e
     error = JjError("process failed") if error_kind == "process" else None
     host = FakeHost(output, error)
     module = load_share("codeteam_jj_file_list.py", host=host)
-    repo, config, run = object(), object(), object()
-    kwargs = {"config": config, "filesets": filesets}
+    repo, run = object(), object()
+    kwargs = {"filesets": filesets}
     if explicit_run:
         kwargs["run"] = run
     if error_kind:
@@ -46,4 +46,4 @@ def test_file_list(load_share, filesets, explicit_run, output, expected, argv, e
             assert "fileset" in str(caught.value).lower()
     else:
         assert module.file_list(repo, "rev", **kwargs) == expected
-    assert host.calls == ([] if argv is None else [(argv, repo, config, run if explicit_run else None)])
+    assert host.calls == ([] if argv is None else [(argv, repo, run if explicit_run else None)])

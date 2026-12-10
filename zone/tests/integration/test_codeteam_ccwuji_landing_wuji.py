@@ -4,13 +4,9 @@ A helper for test_codeteam_ccwuji_landing_real.py, which loads it by path; it ho
 because the lane's walls allow that name here; conftest.py's collect_ignore keeps folder runs off it.
 """
 
-import codeteam_jj as layer
 
-
-def wuji(root, patch, sandbox):
-    config, command, call, make_repo = sandbox
-    # Any jj start fails the test: under ccwuji no jj runs.
-    patch.setattr(layer, "JJ", str(root / "no-jj"))
+def wuji(root, sandbox):
+    _, command, call, make_repo = sandbox
     repo = make_repo("Test", ("a", "b"), ("integration", "zone/a", "zone/b"), content="base\n", remote="remote.git")
     request = root / "request"
     call(repo, "init", "--origin", "main", "--integration", "integration", "--remote", "origin",
@@ -18,4 +14,4 @@ def wuji(root, patch, sandbox):
     call(repo, "folder", "request", "a", "r1", str(request), "--paths", "a", "--actor", "test")
     (request / "a/file").write_text("request work\n")
     call(request, "save", "work")
-    return repo, request, config, command, call
+    return repo, request, command, call

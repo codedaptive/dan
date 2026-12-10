@@ -16,21 +16,21 @@ _spec.loader.exec_module(_helper)
 
 
 @pytest.fixture
-def wuji(tmp_path, monkeypatch, ccwuji_sandbox):
-    return _helper.wuji(tmp_path, monkeypatch, ccwuji_sandbox)
+def wuji(tmp_path, ccwuji_sandbox):
+    return _helper.wuji(tmp_path, ccwuji_sandbox)
 
 
 @pytest.fixture(scope="module")
 def shared_wuji(ccwuji_module_sandbox):
     """The absent rows only read the repo (rework's refusal leaves just its empty ZIT lock file) and share this one
     build; the rows that write take `wuji`."""
-    root, patch, sandbox = ccwuji_module_sandbox
-    return _helper.wuji(root, patch, sandbox)
+    root, _, sandbox = ccwuji_module_sandbox
+    return _helper.wuji(root, sandbox)
 
 
 @pytest.mark.parametrize("scenario", ["joined", "moved", "conflicted"])
 def test_join(wuji, scenario):
-    repo, request, config, git, ccwuji = wuji
+    repo, request, git, ccwuji = wuji
     saved = git(request, "git", "rev-parse", "HEAD")
     if scenario != "joined":
         other = repo.parent / "other-request"
@@ -47,7 +47,7 @@ def test_join(wuji, scenario):
         "conflicted": layer.JoinResult("conflicted", {saved: ("a/file",)}),
     }
     before = git(repo, "git", "rev-parse", "zone/a")
-    assert layer.join(repo, request, "@-", "zone/a", config=config) == expected[scenario]
+    assert layer.join(repo, request, "@-", "zone/a") == expected[scenario]
     if scenario == "joined":
         assert git(repo, "git", "rev-parse", "zone/a") == saved
     if scenario == "conflicted":
@@ -56,9 +56,9 @@ def test_join(wuji, scenario):
 
 @pytest.mark.parametrize("message", [pytest.param("review a", id="ordinary"), pytest.param("--json", id="json-flag")])
 def test_squash(wuji, message):
-    repo, request, config, git, ccwuji = wuji
+    repo, request, git, ccwuji = wuji
     ccwuji(request, "join")
-    result = layer.squash(repo, request, "main", "zone/a", message, config=config)
+    result = layer.squash(repo, request, "main", "zone/a", message)
     assert result.conflicted is False
     assert result.commit_id == git(repo, "git", "rev-parse", "refs/wuji/squash/a")
     assert git(repo, "git", "log", "-1", "--format=%s", "refs/wuji/squash/a") == message
@@ -70,7 +70,7 @@ def test_squash(wuji, message):
 
 @pytest.mark.parametrize("scenario", ["commit", "change-id", "change-prefix", "conflicted"])
 def test_land(wuji, scenario):
-    repo, request, config, git, ccwuji = wuji
+    repo, request, git, ccwuji = wuji
     if scenario == "conflicted":
         other = repo.parent / "other-zone-request"
         ccwuji(repo, "folder", "request", "b", "r2", str(other), "--paths", "a", "--actor", "test")
@@ -85,7 +85,7 @@ def test_land(wuji, scenario):
         ccwuji(repo, "publish", "--no-push", "--actor", "codeteam-land")
         squash = other_squash
     revisions = {"change-id": squash["change_id"], "change-prefix": squash["change_id"][:8]}
-    result = layer.land(repo, repo, "integration", revisions.get(scenario, squash["commit"]), "land a", config=config)
+    result = layer.land(repo, repo, "integration", revisions.get(scenario, squash["commit"]), "land a")
     if scenario == "conflicted":
         assert result == layer.Landing(False, None, ("a/file",), ())
     else:
@@ -98,7 +98,7 @@ def test_land(wuji, scenario):
 @pytest.mark.parametrize("scenario", ["published", "resquash-unchanged", "conflicted",
                                       "current-stale", "current-at-origin"])
 def test_move_zones(wuji, scenario):
-    repo, request, config, git, ccwuji = wuji
+    repo, request, git, ccwuji = wuji
     folders = {"zone/a": repo.parent / "zone-a"}
     ccwuji(repo, "folder", "zone", "a", str(folders["zone/a"]), "--actor", "test")
     approved = {}
@@ -130,7 +130,7 @@ def test_move_zones(wuji, scenario):
         assert "b" in answer["current"]
         assert git(repo, "git", "rev-parse", "refs/wuji/squash/b^") == git(
             repo, "git", "rev-parse", "main" if scenario == "current-at-origin" else "main^")
-    result = layer.move_zones(repo, "main", folders, config=config, approved=approved, published="zone/a")
+    result = layer.move_zones(repo, "main", folders, approved=approved, published="zone/a")
     assert result["zone/a"].status == "moved"
     assert result["zone/a"].squash is None
     if scenario in ("current-stale", "current-at-origin"):
@@ -161,33 +161,33 @@ def test_move_zones(wuji, scenario):
 
 
 def test_publish(wuji):
-    repo, request, config, git, ccwuji = wuji
+    repo, request, git, ccwuji = wuji
     ccwuji(request, "join")
     squash = ccwuji(repo, "squash", "a", "--message=review a", "--actor", "test")
     ccwuji(repo, "land", squash["commit"], "--actor", "test")
     base = git(repo, "git", "rev-parse", "main")
     target = git(repo, "git", "rev-parse", "integration")
-    assert layer.publish(repo, "main", "integration", base, config=config) == target
+    assert layer.publish(repo, "main", "integration", base) == target
     assert git(repo, "git", "rev-parse", "main") == target
     assert git(repo, "git", "--git-dir", str(repo.parent / "remote.git"), "rev-parse", "main") == target
 
 
 def test_reset_integration(wuji):
-    repo, request, config, git, ccwuji = wuji
+    repo, request, git, ccwuji = wuji
     ccwuji(request, "join")
     squash = ccwuji(repo, "squash", "a", "--message=review a", "--actor", "test")
     ccwuji(repo, "land", squash["commit"], "--actor", "test")
     base = git(repo, "git", "rev-parse", "main")
-    assert layer.reset_integration(repo, "integration", "main", config=config) == base
+    assert layer.reset_integration(repo, "integration", "main") == base
     assert git(repo, "git", "rev-parse", "integration") == base
 
 
 def test_withdraw(wuji):
-    repo, request, config, git, ccwuji = wuji
+    repo, request, git, ccwuji = wuji
     ccwuji(request, "join")
     squash = ccwuji(repo, "squash", "a", "--message=review a", "--actor", "test")
     kept = []
-    result = layer.withdraw(repo, request, "main", "zone/a", config=config, keep=kept.append)
+    result = layer.withdraw(repo, request, "main", "zone/a", keep=kept.append)
     assert result == layer.Squash(squash["change_id"], squash["commit"], False)
     assert kept == [squash["commit"]]
     assert git(repo, "git", "for-each-ref", "--format=%(refname)", "refs/wuji/squash/a") == ""
@@ -195,7 +195,7 @@ def test_withdraw(wuji):
 
 @pytest.mark.parametrize("scenario", ["clean", "conflict", "partner-clean", "partner-conflict"])
 def test_ccwuji_reader_contract_would_merge(wuji, scenario):
-    repo, request, config, git, ccwuji = wuji
+    repo, request, git, ccwuji = wuji
     if scenario != "clean":
         other = repo.parent / "other-zone-request"
         path = "b" if scenario == "partner-clean" else "a"
@@ -214,14 +214,14 @@ def test_ccwuji_reader_contract_would_merge(wuji, scenario):
     expected = layer.MergeCheck(False, ("a/file",)) if scenario in ("conflict", "partner-conflict") else layer.MergeCheck(True, ())
     if scenario.startswith("partner-"):
         partner = git(repo, "git", "rev-parse", "refs/wuji/squash/b")
-        assert layer.would_merge(repo, "integration", commit, "review a", config=config, partners=(partner,)) == expected
+        assert layer.would_merge(repo, "integration", commit, "review a", partners=(partner,)) == expected
     else:
-        assert layer.would_merge(repo, "integration", commit, "review a", config=config) == expected
+        assert layer.would_merge(repo, "integration", commit, "review a") == expected
 
 
 @pytest.mark.parametrize("scenario", ["squashed", "absent"])
 def test_ccwuji_reader_contract_squash_out(request, scenario):
-    repo, folder, config, git, ccwuji = request.getfixturevalue("shared_wuji" if scenario == "absent" else "wuji")
+    repo, folder, git, ccwuji = request.getfixturevalue("shared_wuji" if scenario == "absent" else "wuji")
     expected = None
     if scenario == "squashed":
         ccwuji(folder, "join")
@@ -229,15 +229,15 @@ def test_ccwuji_reader_contract_squash_out(request, scenario):
         expected = git(repo, "git", "log", "-1", "--format=%(trailers:key=Wuji-Change-Id,valueonly)",
                        "refs/wuji/squash/a")
         assert expected
-    assert layer.squash_out(repo, folder, "main", "zone/a", config=config) == expected
+    assert layer.squash_out(repo, folder, "main", "zone/a") == expected
 
 
 @pytest.mark.parametrize("scenario", ["more-work", "relabel", "dash-message", "absent"])
 def test_ccwuji_reader_contract_rework(request, scenario):
-    repo, folder, config, git, ccwuji = request.getfixturevalue("shared_wuji" if scenario == "absent" else "wuji")
+    repo, folder, git, ccwuji = request.getfixturevalue("shared_wuji" if scenario == "absent" else "wuji")
     if scenario == "absent":
         with pytest.raises(layer.JjError, match="zone zone/a has no squash to rework"):
-            layer.rework(repo, folder, "main", "zone/a", config=config)
+            layer.rework(repo, folder, "main", "zone/a")
         return
     ccwuji(folder, "join")
     ccwuji(repo, "squash", "a", "--message=a: first", "--actor", "test")
@@ -252,7 +252,7 @@ def test_ccwuji_reader_contract_rework(request, scenario):
         ccwuji(other, "save", "more work")
         ccwuji(other, "join")
     message = {"relabel": "a: relabel", "dash-message": "-x relabel"}.get(scenario)
-    result = layer.rework(repo, folder, "main", "zone/a", config=config, message=message,
+    result = layer.rework(repo, folder, "main", "zone/a", message=message,
                           lock=lambda path: contextlib.nullcontext())
     after = git(repo, "git", "rev-parse", ref)
     assert result == layer.Squash(change, after, False)

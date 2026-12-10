@@ -3,7 +3,7 @@
 host: object  # a live view of share/codeteam_jj.py's namespace, set before this file runs by codeteam_jj_load_with_host on codeteam_jj's behalf
 
 
-def withdraw(repo, zone_folder, origin, zone, *, config=None, run=None, lock=None, keep=None) -> host.Squash:
+def withdraw(repo, zone_folder, origin, zone, *, run=None, lock=None, keep=None) -> host.Squash:
     """Withdraw the zone's squash under zit_lock(repo, zone, lock=lock): the squash is the commit at
     refs/wuji/squash/<name>, where <name> is the zone without its zone/ prefix; with no such ref it raises JjError
     before `keep` and any write. `keep` (when given) runs once with that commit before any write, and an error it
@@ -18,12 +18,12 @@ def withdraw(repo, zone_folder, origin, zone, *, config=None, run=None, lock=Non
     name = zone.removeprefix("zone/")
     with host.zit_lock(repo, zone, lock=lock):
         try:
-            commit = host._git(["rev-parse", f"refs/wuji/squash/{name}"], repo, config, run).stdout.strip()
+            commit = host._git(["rev-parse", f"refs/wuji/squash/{name}"], repo, run=run).stdout.strip()
         except host.JjError as error:
             raise host.JjError(f"zone {zone} has no squash to withdraw") from error
         if keep is not None:
             keep(commit)
-        answer = host.codeteam_ccwuji(["withdraw", name], repo, config=config, run=run)
+        answer = host.codeteam_ccwuji(["withdraw", name], repo, run=run)
         for prefix in (host.SQUASH_PREFIX, host.SQUASH_COMMIT_PREFIX):
             host._zone_file(repo, prefix, zone).unlink(missing_ok=True)
     return host.Squash(answer["change_id"], commit, False)

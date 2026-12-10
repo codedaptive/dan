@@ -25,7 +25,7 @@ import codeteam_jj as layer
     ),
 ])
 def test_settle_receipts(ccwuji_case, monkeypatch, files, zone_files, expected, contents):
-    repo, config, _, _, run = ccwuji_case
+    repo, _, _, run = ccwuji_case
     folder = repo / "request"
     for name in files:
         path = folder / name
@@ -44,7 +44,7 @@ def test_settle_receipts(ccwuji_case, monkeypatch, files, zone_files, expected, 
 
     monkeypatch.setattr(layer, "subprocess", SimpleNamespace(
         run=show, DEVNULL=subprocess.DEVNULL, PIPE=subprocess.PIPE))
-    assert layer.settle_receipts(repo, folder, "base-ref", config=config, run=run) is expected
+    assert layer.settle_receipts(repo, folder, "base-ref", run=run) is expected
     for name, value in contents.items():
         path = folder / name
         assert (path.read_bytes() if path.exists() else None) == value

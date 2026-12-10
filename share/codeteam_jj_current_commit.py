@@ -8,7 +8,7 @@ host: object  # a live view of share/codeteam_jj.py's namespace, set before this
 _COMMIT_ID = re.compile(r"[0-9a-f]+")
 
 
-def current_commit(repo, revision, *, config=None, run=None, retry="fix-folder") -> tuple[str, str]:
+def current_commit(repo, revision, *, run=None, retry="fix-folder") -> tuple[str, str]:
     """Return (change, commit) for revision, a change ID (or a prefix of one) or a commit ID. Refuses with ValueError
     a revision that is neither ID, before any call.
 
@@ -17,4 +17,4 @@ def current_commit(repo, revision, *, config=None, run=None, retry="fix-folder")
     JjError when nothing matches. retry is not used."""
     if not host._CHANGE_ID.fullmatch(revision) and not _COMMIT_ID.fullmatch(revision):
         raise ValueError(f"{revision!r} is neither a change ID nor a commit ID")
-    return host._ccwuji_commit(repo, revision, config, run)
+    return host._ccwuji_commit(repo, revision, run=run)

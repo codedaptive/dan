@@ -18,12 +18,12 @@ def unit(tmp_path, load_share):
                            add_request_folder=Mock(), _git=Mock(), JjError=JjError)
     module = load_share("codeteam_jj_fix_folder.py", host)
     return SimpleNamespace(module=module, host=host, repo=tmp_path / "repo", parent=tmp_path / "guard",
-                           config=object(), run=object(), lock=object(), paths=["zone/src", "Makefile"])
+                           run=object(), lock=object(), paths=["zone/src", "Makefile"])
 
 
 def call(unit, revision="bbbbbbbb", paths=None):
     return unit.module.fix_folder(unit.repo, unit.parent, revision, unit.paths if paths is None else paths,
-                                  config=unit.config, run=unit.run, lock=unit.lock)
+                                  run=unit.run, lock=unit.lock)
 
 
 def test_current_commit_refusal_propagates_without_add(unit):

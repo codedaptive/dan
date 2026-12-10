@@ -28,7 +28,7 @@ import codeteam_jj as layer
     ),
 ])
 def test_join(ccwuji_case, monkeypatch, files, zone_files, expected):
-    repo, config, _, _, _ = ccwuji_case
+    repo, _, _, _ = ccwuji_case
     folder = repo / "request"
     for name in files:
         path = folder / name
@@ -55,7 +55,7 @@ def test_join(ccwuji_case, monkeypatch, files, zone_files, expected):
     monkeypatch.setattr(layer, "codeteam_ccwuji", ccwuji)
     monkeypatch.setattr(layer, "subprocess", SimpleNamespace(
         run=show, DEVNULL=subprocess.DEVNULL, PIPE=subprocess.PIPE))
-    result = layer.join(repo, folder, "request", "zone/shared", config=config,
+    result = layer.join(repo, folder, "request", "zone/shared",
                         lock=lambda _: contextlib.nullcontext())
 
     assert result == expected

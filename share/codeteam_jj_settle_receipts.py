@@ -10,7 +10,7 @@ def _receipt(path):
     return path.startswith(("validation/jin/", ".jin/")) or "/validation/jin/" in path or "/.jin/" in path
 
 
-def settle_receipts(repo, folder, onto, *, config=None, run):
+def settle_receipts(repo, folder, onto, *, run):
     """Finish a ccwuji join or replay in folder paused only on ccjin receipt files (validation/jin/ and .jin/, at the
     top or nested): per conflicted commit `ccwuji resolve` writes the files (files-written), each takes its version at
     onto (`git show <onto>:<file>` in repo) or is removed when onto has none, and `ccwuji resolve` again applies the
@@ -21,7 +21,7 @@ def settle_receipts(repo, folder, onto, *, config=None, run):
     import os
     for _ in range(60):
         try:
-            answer = host.codeteam_ccwuji(["resolve"], folder, config=config, actor=None, run=run)
+            answer = host.codeteam_ccwuji(["resolve"], folder, actor=None, run=run)
         except host.JjError as error:
             answer = error.answer or {}
         outcome, files = answer.get("outcome"), list(answer.get("files") or [])

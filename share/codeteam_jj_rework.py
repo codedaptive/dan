@@ -5,7 +5,7 @@ import re
 host: object  # a live view of share/codeteam_jj.py's namespace, set before this file runs by codeteam_jj_load_with_host on codeteam_jj's behalf
 
 
-def rework(repo, zone_folder, origin, zone, *, config=None, run=None, lock=None, message=None, wait=True) -> host.Squash:
+def rework(repo, zone_folder, origin, zone, *, run=None, lock=None, message=None, wait=True) -> host.Squash:
     """Remake the zone's squash from the zone's tip (SPEC v5.5 §7.4, settled S-2); raises ValueError for an empty or
     blank message.
 
@@ -34,13 +34,13 @@ def rework(repo, zone_folder, origin, zone, *, config=None, run=None, lock=None,
     with host.zit_lock(repo, zone, lock=lock):
         # A missing ref lists nothing.
         current = host._git(["for-each-ref", "--format=%(contents)", f"refs/wuji/squash/{name}"],
-                            repo, config, run).stdout
+                            repo, run=run).stdout
         if not current.strip():
             raise host.JjError(f"zone {zone} has no squash to rework")
         text = _caller_text(current) if message is None else message
         # One argv item, so a text starting with "-" is never read as a flag.
-        answer = host._ccwuji_squash_settled(repo, zone_folder, origin, ["squash", name, f"--message={text}"], config,
-                                             run, wait=wait)
+        answer = host._ccwuji_squash_settled(repo, zone_folder, origin, ["squash", name, f"--message={text}"],
+                                             run=run, wait=wait)
         if answer["outcome"] == "nothing-to-squash":
             # ccwuji answers ok with no change_id here; the answer rides on the error so a caller can tell this from a
             # refusal.

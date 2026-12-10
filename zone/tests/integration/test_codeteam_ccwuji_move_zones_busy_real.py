@@ -8,7 +8,7 @@ import codeteam_jj as layer
 
 
 def test_move_zones_busy_real(tmp_path, monkeypatch, ccwuji_sandbox):
-    config, git, ccwuji, make_repo = ccwuji_sandbox
+    _, git, ccwuji, make_repo = ccwuji_sandbox
     repo = make_repo("Test", ("a", "b"), ("integration", "zone/a", "zone/b"), content="base\n", remote="remote.git")
     git(repo, "git", "checkout", "zone/a")
     (repo / "a/file").write_text("request work\n")
@@ -32,10 +32,10 @@ def test_move_zones_busy_real(tmp_path, monkeypatch, ccwuji_sandbox):
         raise AssertionError("move_zones must not wait")
     monkeypatch.setattr(time, "sleep", no_sleep)
     try:
-        result = layer.move_zones(repo, "main", folders, config=config, published="zone/a")
+        result = layer.move_zones(repo, "main", folders, published="zone/a")
         assert result["zone/a"].status == "later"
         assert git(repo, "git", "rev-parse", "main") == before
     finally:
         lock.unlink(missing_ok=True)
-    result = layer.move_zones(repo, "main", folders, config=config, published="zone/a")
+    result = layer.move_zones(repo, "main", folders, published="zone/a")
     assert result["zone/a"].status == "moved"

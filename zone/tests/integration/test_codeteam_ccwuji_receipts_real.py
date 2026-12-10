@@ -10,7 +10,7 @@ import codeteam_jj as layer
 
 @pytest.mark.parametrize("scenario", ["squash", "rework", "other-file"])
 def test_receipt_conflicts(ccwuji_sandbox, tmp_path, scenario):
-    config, git, ccwuji, make_repo = ccwuji_sandbox
+    _, git, ccwuji, make_repo = ccwuji_sandbox
     repo = make_repo("Test", ("a", "b"), ("integration", "zone/a", "zone/b"), remote="remote.git")
     receipt = "validation/jin/t/{}.json"
     bodies = {name: json.dumps({"check": "t", "run": name, "lines": [f"line {i}" for i in range(30)]},
@@ -47,22 +47,22 @@ def test_receipt_conflicts(ccwuji_sandbox, tmp_path, scenario):
     a_squash = ccwuji(repo, "squash", "a", "--message=review a", "--actor", "test")
     ccwuji(repo, "land", a_squash["commit"], "--actor", "test")
     ccwuji(repo, "publish", "--no-push", "--actor", "test")
-    moved = layer.move_zones(repo, "main", folders, config=config, approved={}, published="zone/a")
+    moved = layer.move_zones(repo, "main", folders, approved={}, published="zone/a")
     assert moved["zone/b"].status == "conflicted"
     before = git(repo, "git", "rev-parse", "zone/b")
     if scenario == "other-file":
         squash_before = git(repo, "git", "rev-parse", "refs/wuji/squash/b")
         with pytest.raises(layer.JjError, match="a/file"):
-            layer.squash(repo, folders["zone/b"], "main", "zone/b", "review b", config=config)
+            layer.squash(repo, folders["zone/b"], "main", "zone/b", "review b")
         assert git(repo, "git", "rev-parse", "zone/b") == before
         assert git(repo, "git", "rev-parse", "refs/wuji/squash/b") == squash_before
         return
     if scenario == "rework":
-        result = layer.rework(repo, folders["zone/b"], "main", "zone/b", config=config,
+        result = layer.rework(repo, folders["zone/b"], "main", "zone/b",
                               lock=lambda path: contextlib.nullcontext())
         assert result.change_id == old_squash["change_id"]
     else:
-        result = layer.squash(repo, folders["zone/b"], "main", "zone/b", "review b", config=config)
+        result = layer.squash(repo, folders["zone/b"], "main", "zone/b", "review b")
     assert result.conflicted is False
     assert git(repo, "git", "show", f"{result.commit_id}:validation/jin/t/A.json") == bodies["A"].strip()
     assert git(repo, "git", "ls-tree", "--name-only", result.commit_id, "validation/jin/t/B.json") == ""
@@ -75,7 +75,7 @@ def test_receipt_conflicts(ccwuji_sandbox, tmp_path, scenario):
 
 @pytest.mark.parametrize("scenario", ["origin-only-dir", "dirty-zone-folder"])
 def test_rework_receipt_settle_after_publish(ccwuji_sandbox, tmp_path, scenario):
-    config, git, ccwuji, make_repo = ccwuji_sandbox
+    _, git, ccwuji, make_repo = ccwuji_sandbox
     repo = make_repo("Test", ("a", "b"), ("integration", "zone/a", "zone/b"), remote="remote.git")
     root = "validation/jin/"
     unit = root + "tests-unit/"
@@ -122,7 +122,7 @@ def test_rework_receipt_settle_after_publish(ccwuji_sandbox, tmp_path, scenario)
     a_squash = ccwuji(repo, "squash", "a", "--message=review a", "--actor", "test")
     ccwuji(repo, "land", a_squash["commit"], "--actor", "test")
     ccwuji(repo, "publish", "--no-push", "--actor", "test")
-    moved = layer.move_zones(repo, "main", folders, config=config, approved={}, published="zone/a")
+    moved = layer.move_zones(repo, "main", folders, approved={}, published="zone/a")
     assert moved["zone/b"].status == "conflicted"
     dirty = folders["zone/b"] / unit / "Z1.json"
     if scenario == "dirty-zone-folder":
@@ -138,7 +138,7 @@ def test_rework_receipt_settle_after_publish(ccwuji_sandbox, tmp_path, scenario)
         assert dirty.read_bytes() == b"rewritten receipt\n"
         assert git(repo, "git", "show", f"zone/b:{unit}Z1.json") == (body("R1") + "b's run\njoined receipt\n").strip()
         with pytest.raises(layer.JjError) as caught:
-            layer.rework(repo, folders["zone/b"], "main", "zone/b", config=config)
+            layer.rework(repo, folders["zone/b"], "main", "zone/b")
         assert "refresh failed:" in str(caught.value)
         assert "local changes are in the way" in str(caught.value)
         assert caught.value.answer["outcome"] == "conflict"
@@ -147,7 +147,7 @@ def test_rework_receipt_settle_after_publish(ccwuji_sandbox, tmp_path, scenario)
         assert dirty.read_bytes() == b"rewritten receipt\n"
         return
     try:
-        result = layer.rework(repo, folders["zone/b"], "main", "zone/b", config=config)
+        result = layer.rework(repo, folders["zone/b"], "main", "zone/b")
     except layer.JjError as error:
         result = error
     assert isinstance(result, layer.Squash), str(result)

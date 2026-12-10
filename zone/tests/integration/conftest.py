@@ -2,7 +2,7 @@
 shared lane's tests five fixtures: `ccwuji_seeds`, the session's builder of seed git repositories; `ccwuji_sandbox`, an
 isolated team under history "ccwuji" with a builder for its git repository; `ccwuji_module_sandbox`, the same team held for a
 whole module; `seam_repo`, a two-zone ccwuji repo in `ccwuji_sandbox`'s team with `ccwuji init` run; and
-`commit_of_case`, a builder for one `commit_of` case's folder, config and fake process runner.
+`commit_of_case`, a builder for one `commit_of` case's folder and fake process runner.
 
 No fixture here is autouse and there are no hooks; the one setting that reaches other lanes' tests in this folder is
 `collect_ignore`, which names one helper file only. The hyphenated scripts here run as `python3 FILE` and set up
@@ -137,8 +137,8 @@ def _ccwuji_version(root):
 
 
 def ccwuji_team(root, patch, seeds):
-    """Set up the team that ccwuji_sandbox describes under root, its env set on patch, and return (config, command, ccwuji,
-    make_repo). Skips the test when no ccwuji is on PATH, when its version (read once per session, cwd root) is below
+    """Set up the team that ccwuji_sandbox describes under root, its env set on patch, and return (root, command,
+    ccwuji, make_repo). Skips the test when no ccwuji is on PATH, when its version (read once per session, cwd root) is below
     codeteam_jj.CCWUJI_MIN_VERSION, or when that version cannot be read; it never fails on the version."""
     import codeteam_jj
 
@@ -158,8 +158,6 @@ def ccwuji_team(root, patch, seeds):
     manifest = root / "team.toml"
     manifest.write_text('[land]\nhistory = "ccwuji"\n')
     patch.setenv("CODETEAM_MANIFEST", str(manifest))
-    config = root / "jj.toml"
-    config.write_text('[user]\nname = "test"\n')
 
     def ccwuji(cwd, *args):
         return json.loads(_command(cwd, CCWUJI, *args, "--json"))
@@ -174,14 +172,14 @@ def ccwuji_team(root, patch, seeds):
             _command(repo, "git", "remote", "set-url", "origin", str(root / remote))
         return repo
 
-    return config, _command, ccwuji, make_repo
+    return root, _command, ccwuji, make_repo
 
 
 @pytest.fixture
 def ccwuji_sandbox(tmp_path, monkeypatch, ccwuji_seeds):
-    """Return (config, command, ccwuji, make_repo) for a team under history "ccwuji" whose XDG homes stay under tmp_path and
-    whose git config is off (no system file, global file os.devnull). command(cwd, *args) runs a program and returns
-    its stripped stdout; ccwuji(cwd, *args) runs `ccwuji ... --json` (the one on PATH) and returns its parsed answer. On a non-zero
+    """Return (root, command, ccwuji, make_repo) for a team under history "ccwuji" whose XDG homes stay under tmp_path and
+    whose git config is off (no system file, global file os.devnull). root is the team's folder, tmp_path.
+    command(cwd, *args) runs a program and returns its stripped stdout; ccwuji(cwd, *args) runs `ccwuji ... --json` (the one on PATH) and returns its parsed answer. On a non-zero
     exit both raise subprocess.CalledProcessError, whose message carries the program's stdout and stderr.
     make_repo(user, zones, branches, content=None, remote=None) copies the session's seed for those arguments to
     tmp_path/repo: main with one commit holding <zone>/file for each zone (its text `content`, or the zone's name when
@@ -192,7 +190,7 @@ def ccwuji_sandbox(tmp_path, monkeypatch, ccwuji_seeds):
 
 @pytest.fixture(scope="module")
 def ccwuji_module_sandbox(tmp_path_factory, ccwuji_seeds):
-    """Yield (root, patch, (config, command, ccwuji, make_repo)): ccwuji_sandbox's team under one fresh root for the whole
+    """Yield (root, patch, (root, command, ccwuji, make_repo)): ccwuji_sandbox's team under one fresh root for the whole
     module, its env held set by patch until the module's last row ends, since codeteam_jj reads it while the rows run."""
     with pytest.MonkeyPatch.context() as patch:
         root = tmp_path_factory.mktemp("ccwuji-module")
@@ -201,58 +199,31 @@ def ccwuji_module_sandbox(tmp_path_factory, ccwuji_seeds):
 
 @pytest.fixture
 def seam_repo(ccwuji_sandbox):
-    """A two-zone ccwuji repo, isolated under this test's temporary directory."""
-    config, command, ccwuji, make_repo = ccwuji_sandbox
+    """Return (repo, command, ccwuji): a two-zone ccwuji repo, isolated under this test's temporary directory, with
+    ccwuji_sandbox's command and ccwuji."""
+    _, command, ccwuji, make_repo = ccwuji_sandbox
     repo = make_repo("Test", ("a", "b", "validation"), ("integration", "zone/a", "zone/b"))
     ccwuji(repo, "init", "--origin", "main", "--integration", "integration", "--remote", "origin",
            "--zone", "a=a", "--zone", "b=b", "--require-none", "--actor", "test")
-    return repo, config, command, ccwuji
+    return repo, command, ccwuji
 
 
 @pytest.fixture
-def commit_of_case(tmp_path, monkeypatch):
-    """Return build(revision, history, code, output, stderr) -> (root, calls, run, selected_config, log, refs,
-    verify) for one commit_of case in root = tmp_path. History "ccwuji*" or "bad-history" sets CODETEAM_MANIFEST to a
-    team.toml naming history "ccwuji" ("svn" for bad-history); root gets .git, and .jj unless history is "no-jj-dir" or
-    "ccwuji-no-jj"; root/jj.toml is written unless history is "ccwuji-no-config"; selected_config is None for histories "git"
-    and "no-config-at", else that jj.toml. run(argv, **kwargs) records argv in calls and answers jj --version (0.40.0
-    for "old-jj", else 0.47.1), the jj log argv `log`, and git's `refs` and `verify` argvs (verify exits 1 for
-    "ccwuji-no-squash") with (code, output, stderr); any other process fails the test."""
-    import codeteam_jj
+def commit_of_case(tmp_path):
+    """Return build(revision, code, output) -> (root, calls, run, verify) for one commit_of case in root = tmp_path.
+    run(argv, **kwargs) records argv in calls and answers git's `verify` argv (rev-parse --verify -q
+    <revision>^{commit}) with (code, output, empty stderr); any other process fails the test."""
 
-    def build(revision, history, code, output, stderr):
-        monkeypatch.delenv("CODETEAM_MANIFEST", raising=False)
-        if history.startswith("ccwuji") or history == "bad-history":
-            manifest = tmp_path / "team.toml"
-            manifest.write_text('[land]\nhistory = "svn"\n' if history == "bad-history" else '[land]\nhistory = "ccwuji"\n')
-            monkeypatch.setenv("CODETEAM_MANIFEST", str(manifest))
-        if history not in ("no-jj-dir", "ccwuji-no-jj"):
-            (tmp_path / ".jj").mkdir()
-        (tmp_path / ".git").mkdir()
-        config = tmp_path / "jj.toml"
-        if history != "ccwuji-no-config":
-            config.write_text('[user]\nname = "test"\n')
+    def build(revision, code, output):
         calls = []
-        log = ["log", "--no-graph", "-r", revision, "-T", 'change_id ++ " " ++ commit_id ++ "\\n"']
-        refs = ["for-each-ref",
-                "--format=%(refname:lstrip=3) %(objectname) %(trailers:key=Wuji-Change-Id,valueonly,separator=)",
-                "refs/wuji/squash/"]
         verify = ["rev-parse", "--verify", "-q", f"{revision}^{{commit}}"]
 
         def run(argv, **kwargs):
             calls.append(list(argv))
-            if argv == [codeteam_jj.JJ, "--config", 'ui.editor="false"', "--version"]:
-                return SimpleNamespace(returncode=0, stdout="jj 0.40.0\n" if history == "old-jj" else "jj 0.47.1\n",
-                                       stderr="")
-            if argv == [codeteam_jj.JJ, "--config", 'ui.editor="false"', *log]:
-                return SimpleNamespace(returncode=code, stdout=output, stderr=stderr)
-            if Path(argv[0]).name == "git" and argv[1:] in (refs, verify):
-                if history == "ccwuji-no-squash" and argv[1:] == verify:
-                    return SimpleNamespace(returncode=1, stdout="", stderr="")
-                return SimpleNamespace(returncode=code, stdout=output, stderr=stderr)
+            if Path(argv[0]).name == "git" and argv[1:] == verify:
+                return SimpleNamespace(returncode=code, stdout=output, stderr="")
             pytest.fail(f"unexpected process: {argv}")
 
-        selected_config = None if history in ("git", "no-config-at") else config
-        return tmp_path, calls, run, selected_config, log, refs, verify
+        return tmp_path, calls, run, verify
 
     return build
