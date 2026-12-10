@@ -8,11 +8,13 @@ _HUNK_HEADER = re.compile(r"^@@ -\d+(?:,\d+)? \+\d+(?:,\d+)? @@")
 
 
 def _without_positions(diff: str) -> str:
-    """The diff without its `index ` lines and with each hunk header's line numbers dropped (`@@ @@` and the section
-    text after it): the fix re-diffed after a rebase moves its blobs and lines, not its text."""
-    return "".join(
+    """The diff without its `index ` lines and with each hunk header's line numbers dropped (leaving
+    `@@ @@` and the section text after it): the fix re-diffed after a rebase moves its blobs and lines, not its text.
+    It splits on "\\n" only, as git ends diff lines, so a carriage return or form feed inside a content line never
+    starts a line of its own."""
+    return "\n".join(
         _HUNK_HEADER.sub("@@ @@", line, count=1)
-        for line in diff.splitlines(keepends=True)
+        for line in diff.split("\n")
         if not line.startswith("index ")
     )
 
