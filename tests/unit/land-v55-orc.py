@@ -193,6 +193,7 @@ def orc_unit(monkeypatch):
     monkeypatch.setattr(cl, "file_lock", lambda path: contextlib.nullcontext())
     monkeypatch.setattr(cl, "comment_only_squash", Mock(return_value=False))
     monkeypatch.setattr(cl, "widen_zone_folder", Mock())
+    monkeypatch.setattr(cl, "zone_at_base", Mock(return_value=False))  # repo is a MemoryPath: no git to read
     monkeypatch.setattr(cl, "squash_wos", Mock(return_value=None))
     monkeypatch.setattr(cl.codeteam_jj, "zit_lock", Mock(side_effect=lambda *args, **kwargs: contextlib.nullcontext()))
     return SimpleNamespace(team=team, files=files)
