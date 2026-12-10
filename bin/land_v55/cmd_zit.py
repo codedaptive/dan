@@ -8,7 +8,8 @@ def cmd_zit(team, a):
     join moves the zone meanwhile (SPEC v5.5 §6; §5 step 1, G3). A zone in a landing set exits 2 first (zone_set:
     landing sets wait for wave B). The ZIT lock is taken for each try of the folder refresh (_folder_lock), released
     while it waits for ccwuji's folders lock (SPEC v5.5 §4 step 1), and kept from the successful try through the run.
-    The folder is refreshed to the zone's paths (`ccwuji folder refresh`, through widen_folder). On a pass it removes
+    The folder is refreshed to the zone's paths (`ccwuji folder refresh`, through widen_folder), on a ccjin team with
+    the tracked covers of each check a zone path falls under (checks_folder, SPEC v5.5 §11 step 4). On a pass it removes
     any of the zone's joined request folders whose removal at join failed (remove_joined). A team that runs ccjin
     (runs_ccjin) runs ccjin instead (_run), and its receipts and G4 row are written (_carry): the tested zone tip and
     the paths left out are read with git and the receipts are committed on the zone through commit_files
@@ -41,7 +42,7 @@ def _folder_lock(team: Team, folder: Path, zone: str) -> ExitStack:
     def attempt() -> ExitStack:
         with host.ExitStack() as stack:
             stack.enter_context(host.codeteam_jj.zit_lock(team.repo, key))
-            host.codeteam_jj.widen_folder(folder, host.zone_folder_paths(team, zone))
+            host.codeteam_jj.widen_folder(folder, host.zone_folder_paths(team, zone, checks_folder=folder))
             host.codeteam_jj.put_folder_on(folder, key)
             return stack.pop_all()
 
