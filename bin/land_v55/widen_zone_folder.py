@@ -10,7 +10,8 @@ def widen_zone_folder(team: Team, zone: str, folder: Path, *, held: bool = False
     zone_folder_paths (the zone's paths are not in its commit; die already printed why) prints `zone folder <zone> not
     widened`, and the caller goes on; the next use or zit retries.
     raise_errors=True: a JjError propagates instead of printing, after the ZIT lock is released, so ensure_zone_folder's
-    wait can tell ccwuji's busy folders lock from other errors (ccwuji_folder_retry) and print the line itself.
+    wait can tell ccwuji's busy folders or op-log lock from other errors (ccwuji_folder_retry) and print the line
+    itself.
     held=False: the zone's ZIT lock is only tried, never waited on, so there is no lock-order deadlock with zit, which
     holds the ZIT lock and never the folder lock, and a running ZIT never sees files appear mid-run. When zit, a join
     or a squash holds it the widen is skipped silently; zit widens when it starts. A JjError taking the lock is best
@@ -19,7 +20,7 @@ def widen_zone_folder(team: Team, zone: str, folder: Path, *, held: bool = False
     paths: the zone folder paths the caller already walked (ensure_zone_folder, outside both locks); the folder is
     widened to them as given and zone_folder_paths is not called, so the ZIT lock covers only the widen. None: they are
     walked here, under the ZIT lock.
-    wait=True: while ccwuji refuses the widen because its folders lock is held, retry with no deadline
+    wait=True: while ccwuji refuses the widen because its folders or op-log lock is held, retry with no deadline
     (ccwuji_folder_retry); each try takes the ZIT lock as held says and releases it before the wait. Any other JjError
     is best effort as above, even under raise_errors."""
     if wait:

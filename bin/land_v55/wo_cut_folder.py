@@ -18,8 +18,8 @@ def wo_cut_folder(team: Team, zone: str, wo: str, paths: list[str] | None,
     partner's side, and the record keeps the words as given under "partners"; a partner ccwuji refuses for a conflict
     raises JjError and makes no folder, so no record is left. A ZONE/REQUEST word reaches ccwuji as
     ZONE/rwt-REQUEST (wuji_partner). The zone folder's add or widen and the request folder's add each wait, with no
-    deadline, while ccwuji refuses them because its folders lock is held (ccwuji_folder_retry), so a cut beside
-    another folder op waits for it instead of failing."""
+    deadline, while ccwuji refuses them because its folders or op-log lock is held (ccwuji_folder_retry), so a cut
+    beside another folder op waits for it instead of failing."""
     host.ensure_ccwuji_repo(team)
     zone_folder, bookmark = host.ensure_zone_folder(team, zone, wait=True)
     path = team.root / "wo" / zone / wo

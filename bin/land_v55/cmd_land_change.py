@@ -31,7 +31,9 @@ def cmd_land_change(team, a):
     order, a landing set whole at its latest member's approval. None: one line, exit 0. One: as if it were named. Two
     or more: land_batch lands each in turn (a conflicted or refused member does not stop the rest; a refused one, or
     a landing set with one, waits for the next batch) and the landed ones wait for one verdict (wait_for_verdict);
-    exit 0 when any landed, else 2 when any conflicted, else 3. A change and --all together: exit 2.
+    exit 0 when any landed, else 2 when any conflicted, else 3. A change and --all together: exit 2. While a landing
+    waits for its verdict, the batch form adds the squashes not in it, before its G7 has started (add_to_landed); a
+    named change, an add with nothing to add, or an add once its G7 has started is refused, exit 5.
 
     The change named is resolved once, to its change ID, which names it in the printed lines, and its commit, whose
     zone (zone_at_commit) is the one whose squash out lands. No ZIT lock is held (SPEC v5.5 §8 step 1): G6 reads
@@ -54,7 +56,8 @@ def cmd_land_change(team, a):
             host.die(f"{what}: the v55 guard holds landings: integration or base is off its recorded position")
         waiting = team.dir / host.LANDING_FILE
         if waiting.is_file():
-            _refuse_waiting(what, host.json.loads(waiting.read_text()))
+            host.add_to_landed(team, what, a.change, host.json.loads(waiting.read_text()))
+            return
         change = a.change
         if change is None:
             with host.jj_failures(what):
@@ -67,14 +70,6 @@ def cmd_land_change(team, a):
                 return
             change = next(iter(queue))
         _land_one(team, change)
-
-
-def _refuse_waiting(what: str, rec: dict) -> None:
-    """A landing already waits for its verdict: refuse, naming each change that waits."""
-    ids = [member["change_id"] for member in host.landing_members(rec)]
-    if len(ids) == 1:
-        host.die(f"{what}: {ids[0]} is landed and waits for its verdict: land-verdict {ids[0]} pass|fail")
-    host.die(f"{what}: {' '.join(ids)} are landed and wait for one verdict: land-verdict pass|fail")
 
 
 def _land_queue(team: Team, queue: dict[str, str]) -> None:

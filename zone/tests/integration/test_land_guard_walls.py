@@ -109,6 +109,7 @@ def test_g1_outside_walls_generated_crossing(tmp_path, files, orchestrator_owns,
     zone_docs(home, {})
     t = team(root, [{"name": "tooling", "path": "src", "owns": ["src"], "role": "zone"}],
              {"tooling": ["src"]})
+    t.c = lambda key, default: default
     t.manifest.write_text(
         f"orchestrator_owns = {json.dumps(orchestrator_owns)}\n"
         f"lane_shared = {json.dumps(lane_shared)}\n"
@@ -181,12 +182,15 @@ def test_g1_outside_walls_ccjin_receipts(tmp_path, case):
     non_receipt = str(receipt_dir.relative_to(root) / "notes.json")
     unnamed_tests = str(receipt_dir.relative_to(root) / "tests-0123456789abcdef.txt")
     (root / unnamed_tests).write_text("hand-written\n")
+    if case == "removed-tests-list":
+        subprocess.run(["git", "-C", str(root), "add", receipt_path, tests_path], check=True)
+        subprocess.run(["git", "-C", str(root), "commit", "-qm", "replacement receipt"], check=True)
     files, expected = {
         "hand-written": ([handwritten], [handwritten]),
         "wrong-name": ([wrong_name], [wrong_name]),
         "bad-signature": ([receipt_path], [receipt_path]),
         "receipt-and-tests": ([receipt_path, tests_path], []),
-        "removed-receipt": ([removed, receipt_path], []),
+        "removed-receipt": ([removed, receipt_path], [removed]),
         "removed-without-replacement": ([receipt_path], [receipt_path]),
         "removed-tests-list": ([removed_tests, receipt_path], []),
         "removed-tests-list-without-receipt": ([removed_tests], [removed_tests]),
@@ -199,6 +203,7 @@ def test_g1_outside_walls_ccjin_receipts(tmp_path, case):
     zone_docs(home, {})
     t = team(root, [{"name": "tooling", "path": "src", "owns": ["src"], "role": "zone"}],
              {"tooling": ["src"]})
+    t.c = lambda key, default: ["jin.toml"] if key == "root_files" else default
     with patch.object(cl, "HERE", home / "bin"):
         assert cl.g1_outside_walls(t, {"zone": "tooling", "tree": str(root)}, files) == expected
 

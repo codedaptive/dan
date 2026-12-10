@@ -28,7 +28,7 @@ def move_zones_onto(team: Team, base: str, zones: list[str], published: str | No
     marked or held and already at base (zone_at_base: its branch, folder and squash out, if any, descend from base) is
     in no call and leaves the record, printed and told as moved when it was in it. Every moved zone leaves the record,
     and its folder, if it has one, is widened to its zone's paths at the new base (widen_zone_folder, waiting while
-    ccwuji's folders lock is busy). A zone with neither a folder nor a branch that these zones name keeps a failure,
+    a ccwuji lock is busy). A zone with neither a folder nor a branch that these zones name keeps a failure,
     a conflicted or refused move, or the mark (folderless_failures); the final save merges this call's values with
     other writers' (save_moves_record). Which zones move, each mover's squash out (folder or not) and its approval
     are read once, before the moves, the approval kept only while it stands for the squash's commit

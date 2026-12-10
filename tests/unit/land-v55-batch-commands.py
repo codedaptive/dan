@@ -63,19 +63,34 @@ def test_waiting_batch_refuses_and_lists_all_ids(setup, monkeypatch):
         cl.cmd_land_change(setup, SimpleNamespace(change=None, all=True))
     assert exc.value.args == (
         "land-change: A B are landed and wait for one verdict: land-verdict pass|fail", cl.REFUSED)
-    cl.batch_queue.assert_not_called()
+    cl.batch_queue.assert_called_once_with(setup)
 
 
-@pytest.mark.parametrize("change,verdict,recheck,failed,exit_code", [
-    pytest.param(None, "pass", False, None, 0, id="batch-pass"),
-    pytest.param("B", "pass", False, None, 0, id="named-batch-pass"),
-    pytest.param("A", "fail", False, None, 0, id="batch-fail"),
-    pytest.param(None, "pass", True, None, 5, id="recheck-not-run"),
-    pytest.param(None, "pass", True, ["compile app"], 5, id="recheck-failed"),
-    pytest.param(None, "pass", True, [], 0, id="recheck-passed"),
+@pytest.mark.parametrize("change,verdict,recheck,failed,extra,exit_code", [
+    pytest.param(None, "pass", False, None, {}, 0, id="batch-pass"),
+    pytest.param("B", "pass", False, None, {}, 0, id="named-batch-pass"),
+    pytest.param("A", "fail", False, None, {}, 0, id="batch-fail"),
+    pytest.param(None, "pass", True, None, {}, 5, id="recheck-not-run"),
+    pytest.param(None, "pass", True, ["compile app"], {}, 5, id="recheck-failed"),
+    pytest.param(None, "pass", True, [], {}, 0, id="recheck-passed"),
+    pytest.param(None, "pass", False, None,
+                 {"added": "2026-01-01T10:00:00+00:00", "g7": [{"step": "s", "command": "c"}]},
+                 5, id="added-g7-not-run"),
+    pytest.param(None, "pass", False, None,
+                 {"added": "2026-01-01T10:00:00+00:00", "g7": [{"step": "s", "command": "c"}],
+                  "g7_started": "2026-01-01T09:00:00+00:00", "g7_failed": []},
+                 5, id="added-g7-before-add"),
+    pytest.param(None, "pass", False, None,
+                 {"added": "2026-01-01T10:00:00+00:00", "g7": [{"step": "s", "command": "c"}],
+                  "g7_started": "2026-01-01T10:05:00+00:00", "g7_failed": []},
+                 0, id="added-g7-ran-after"),
+    pytest.param(None, "pass", False, None,
+                 {"added": "2026-01-01T10:00:00+00:00", "g7": []},
+                 0, id="added-no-g7-steps"),
 ])
-def test_batch_verdict_dispatch_passes_whole_batch_to_slow_flag(setup, change, verdict, recheck, failed, exit_code):
+def test_batch_verdict_dispatch_passes_whole_batch_to_slow_flag(setup, change, verdict, recheck, failed, extra, exit_code):
     rec = {"base": "BASE", "batch": [{"change_id": "A", "zone": "app"}, {"change_id": "B", "zone": "lib"}]}
+    rec.update(extra)
     if recheck:
         rec["g7_check_again"] = True
     if failed is not None:
