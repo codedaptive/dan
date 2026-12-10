@@ -21,9 +21,11 @@ GIT = "/opt/homebrew/bin/git"
 # The installed ccwuji; its --json answers are what codeteam_ccwuji reads. With no absolute home (HOME relative, or no
 # home found for the user) the bare name is looked up on PATH: a relative path would run whatever sits under the current folder.
 CCWUJI = _ccwuji if os.path.isabs(_ccwuji := os.path.expanduser("~/.local/bin/ccwuji")) else "ccwuji"
-# ccwuji 0.9.0 closes Wuji gaps 10 and 11: a whole-tree folder '.' and a zone of root files only (SPEC v5.5 §11,
-# step 1).
-CCWUJI_MIN_VERSION = (0, 9, 0)
+# ccwuji 0.9.3 is the floor: it has the --with verbs that landing sets use (folder request --with, join --with,
+# folder refresh --with), honours WUJI_FOLDERS_WAIT_SECS (codeteam_ccwuji sets it to 0 for wait=False) and passes over
+# a zone whose join lock is held on after-publish (SPEC v5.5 §9 step 3). It keeps 0.9.0's whole-tree folder '.' and
+# zone of root files only (§11 step 1).
+CCWUJI_MIN_VERSION = (0, 9, 3)
 # ccwuji's --actor on the verbs codeteam runs for the team; a request's own verbs (need, join, save, status) carry none.
 ACTOR = "codeteam-land"
 # The folder that holds the ZIT locks, squash records and commit records, keyed by history(): ccwuji keeps no .jj, so

@@ -42,7 +42,7 @@ def test_add_request_folder(jj, tmp_path, monkeypatch, scenario):
     def run(argv, **kw):
         events.append((list(argv), str(kw["cwd"])))
         if "--version" in argv:
-            answer = {"verb": "version", "ok": True, "version": "0.9.0"}
+            answer = {"verb": "version", "ok": True, "version": "0.9.3"}
         elif argv[1] == "folder":
             answer = {"verb": "folder", "ok": True, "outcome": "made"}
         elif scenario == "refused-need" and argv[2] == remaining[1]:
@@ -109,7 +109,7 @@ def test_add_zone_folder_wait(jj, tmp_path, monkeypatch, refused, waits):
         verb = "version" if "--version" in argv else "folder"
         if verb == refused and calls.count(list(argv)) == 1:
             return SimpleNamespace(returncode=4, stdout=json.dumps(refusal), stderr="")
-        answer = {"verb": "version", "ok": True, "version": "0.9.1"} if verb == "version" else {
+        answer = {"verb": "version", "ok": True, "version": "0.9.3"} if verb == "version" else {
             "verb": "folder", "ok": True, "outcome": "made"}
         return SimpleNamespace(returncode=0, stdout=json.dumps(answer), stderr="")
 

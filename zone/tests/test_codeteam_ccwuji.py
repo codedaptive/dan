@@ -188,8 +188,9 @@ def test_ccwuji_home(tmp_path, monkeypatch, home, expected):
 
 
 @pytest.mark.parametrize("output,expected,error", [
-    pytest.param('{"verb":"version","ok":true,"version":"0.9.0"}', (0, 9, 0), None, id="minimum"),
-    pytest.param('{"verb":"version","ok":true,"version":"0.8.0"}', None, r"need 0\.9\.0 or later", id="old-0.8"),
+    pytest.param('{"verb":"version","ok":true,"version":"0.9.3"}', (0, 9, 3), None, id="minimum"),
+    pytest.param('{"verb":"version","ok":true,"version":"0.9.2"}', None, r"need 0\.9\.3 or later", id="old-0.9.2"),
+    pytest.param('{"verb":"version","ok":true,"version":"0.8.0"}', None, r"need 0\.9\.3 or later", id="old-0.8"),
     pytest.param('unreadable', None, "ccwuji", id="unreadable"),
 ])
 def test_ccwuji_require_version(tmp_path, output, expected, error):
@@ -205,7 +206,7 @@ def test_ccwuji_require_version(tmp_path, output, expected, error):
             jj.ccwuji_require_version(tmp_path, run=run)
     else:
         assert jj.ccwuji_require_version(tmp_path, run=run) == expected
-        assert jj.CCWUJI_MIN_VERSION == (0, 9, 0)
+        assert jj.CCWUJI_MIN_VERSION == (0, 9, 3)
     assert calls == [[jj.CCWUJI, "--version", "--json"]]
 
 
@@ -236,7 +237,7 @@ def test_setup_repo(tmp_path, monkeypatch, history, outcome, options, expected):
                 return SimpleNamespace(returncode=0 if chain else 1, stdout=chain or "", stderr="")
             return SimpleNamespace(returncode=0, stdout=str(exclude) + "\n", stderr="")
         if argv[1] == "--version":
-            response = {"verb": "version", "ok": True, "version": "0.9.0"}
+            response = {"verb": "version", "ok": True, "version": "0.9.3"}
         elif argv[1] == "guard":
             response = ({"verb": "guard install", "ok": False, "outcome": "refused", "lines": ["foreign pre-commit hook"], "exit": 3}
                         if outcome == "guard-refused" else {"verb": "guard install", "ok": True, "outcome": "written"})
@@ -291,7 +292,7 @@ def test_add_request_folder(jj, tmp_path, monkeypatch, history, zone):
 
     def run(argv, **kw):
         events.append((list(argv), str(kw["cwd"])))
-        output = ('{"verb":"version","ok":true,"version":"0.9.0"}' if "--version" in argv
+        output = ('{"verb":"version","ok":true,"version":"0.9.3"}' if "--version" in argv
                   else '{"verb":"folder","ok":true,"outcome":"made"}')
         return SimpleNamespace(returncode=0, stdout=output, stderr="")
 
