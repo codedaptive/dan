@@ -14,3 +14,8 @@
   - The pane's process is often the shell or a child of the recorded process, so the check accepts the recorded
     process group, with a matching start time.
 - **Not chosen:** checking the PID alone, which item 3 refuses; checking only the pane's name.
+
+Note, 2026-12-09 (Coord-runtime #29319, from Kong on type-all-owner-check): SPEC-gortex-additions §3 now says which
+record takes `unknown owner`. It is where the tool keeps its state for the session: the loop's session record, and
+`codeteam-continue`'s entry in `continue-state.json`, beside its `continue.log` line. `type-all` keeps no state by
+design, so its printed line is its record. A log line alone is not the record of a tool that keeps state.

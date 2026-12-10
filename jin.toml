@@ -159,13 +159,12 @@ covers = ["bin/", "share/", "zone/zone*", "roles/", "teams/", "v2/codeteam2/", "
 
 # The cases moved out of tests/run.sh that need no team run.sh builds: backup audit, git init, init packages
 # (run-sh-tail-split, runtime #29146). run.sh does not call run-tail.sh, so this check is the one that runs them.
-# Until run-tail.sh is on main the check passes with nothing run; orc drops that guard once it is.
 [[check]]
 id     = "tests-run-tail"
 kind   = "command"
 level  = "zone"
 env    = { CODETEAM_MANIFEST = "", CODETEAM_TEST_GROUP ="integration" }
-run    = ["bash", "-c", '[ -f tests/runtime/run-tail.sh ] || { echo "no tests/runtime/run-tail.sh yet"; exit 0; }; bash tests/runtime/run-tail.sh']
+run    = ["bash", "tests/runtime/run-tail.sh"]
 covers = ["bin/", "share/", "zone/zone*", "roles/", "teams/", "tests/runtime/"]
 
 # The runtime lane's suite: slow, makes git worktrees in scratchpad/. Its validation-group cases (real tmutil and
