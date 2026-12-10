@@ -1,8 +1,11 @@
 #!/opt/homebrew/bin/python3 -u
-"""check_work_order lets a zone's work order carry a lock file the zone guard lets every lane edit, and still refuses
-one the manifest's orchestrator_owns names (R-3; Orc-Moot #4568, D540: a Rust work order that adds a dependency edge
-must commit the root Cargo.lock its build regenerates, D431, and landing refused it as outside the zone). Unit: the
-walls are a fake standing in for share/claude-hooks/lane_walls.py, and git is never run."""
+"""G1's walls readings, with the walls a fake standing in for share/claude-hooks/lane_walls.py. check_work_order lets a
+zone's work order carry a lock file the zone guard lets every lane edit, and still refuses one the manifest's
+orchestrator_owns names (R-3; Orc-Moot #4568, D540: a Rust work order that adds a dependency edge must commit the root
+Cargo.lock its build regenerates, D431, and landing refused it as outside the zone). It also reads the walls as the zone
+guard does (SPEC v5.5 §18 step 3, "Three readings of the walls"): orchestrator_owns first, whole-repo lanes by area,
+reference docs, and a code package folder refused to orc. g1_outside_walls lets a receipt removal cross only when the
+request's commit holds the receipt. Git is never run: commit_holds is patched."""
 import contextlib
 import importlib
 import io
