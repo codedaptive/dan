@@ -10,7 +10,8 @@ def test_interface_changes(truncated, interface_callers):
     assert argv[-2:] == ["-l", "10000"]
     if truncated:
         error = record.get("interface_error", "")
-        assert error.startswith("codegraph callers own:")
+        # The tool's name is land's cg and no longer leads the text (shared ting-callers); the old prefix still passes.
+        assert error.removeprefix("codegraph ").startswith("callers own:")
         assert "incomplete" in error
     else:
         assert "interface_error" not in record
