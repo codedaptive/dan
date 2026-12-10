@@ -6,8 +6,8 @@ host: object  # bin/codeteam-land's namespace, set by land_v55.bind before this 
 def landing_blast(team: Team, folder: Path, base: str) -> tuple[list[str], list[str]] | None:
     """blast's lines for G7 and its dependents' files, for the folder against base. ccting answers when the folder has
     a .codegraph/tessera.db and the ccting CLI is installed, else codegraph when it has a .codegraph/codegraph.db and
-    the codegraph CLI. None without either, when blast fails, when ccting marks its read incomplete ("completeness"),
-    or when the answer is in a shape read here as none. Integration has already moved and its position is recorded
+    the codegraph CLI. None without either, when blast fails, when ccting's completeness.indexState says "partial", or
+    when the answer is in a shape read here as none. Integration has already moved and its position is recorded
     when this runs, so a bad answer falls back to the changed files rather than raising."""
     index = folder / ".codegraph"
     if (index / "tessera.db").exists() and host.shutil.which(host.CCTING):
@@ -20,7 +20,7 @@ def landing_blast(team: Team, folder: Path, base: str) -> tuple[list[str], list[
         r = host.subprocess.run([tool, "blast", "-b", base, "-f", "json", "--strict", "-p", str(folder)],
                                 capture_output=True, text=True)
         blast = host.json.loads(r.stdout)
-        if "completeness" in blast:
+        if (blast.get("completeness") or {}).get("indexState") == "partial":
             return None
         impacted = blast.get("impacted", [])
         lines = [f"  {seed['name']} ({seed['path']}:{seed['span']})" for seed in blast.get("seeds", [])]

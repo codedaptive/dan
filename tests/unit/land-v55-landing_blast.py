@@ -19,6 +19,7 @@ cl = setup.load_entry("cl_v55_landing_blast_unit")
         pytest.param(set(), "", 0, None, None, id="no-index"),
         pytest.param({".codegraph"}, "", 0, None, None, id="bare-directory"),
         pytest.param({"tessera.db"}, '{"completeness":{"indexState":"partial"}}', 0, "ting", None, id="incomplete"),
+        pytest.param({"tessera.db"}, '{"completeness":{"indexState":"complete"},"seeds":[{"name":"view","path":"web/view.py","span":"L3-L9"}],"impacted":[{"name":"render","path":"app/a.py","span":"L12-L20"}]}', 0, "ting", (["  view (web/view.py:L3-L9)", "    called by render (app/a.py:12)"], ["app/a.py"]), id="complete-with-completeness"),
         pytest.param({"tessera.db"}, "", 1, "ting", None, id="empty-no-index"),
     ],
 )
