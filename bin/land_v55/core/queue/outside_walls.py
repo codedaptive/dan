@@ -9,7 +9,8 @@ def outside_walls(team: Team, rec: dict, files: list[str]) -> list[str]:
     in the zone, or is the zone's reference doc in the guard's reference folders, a lock file or a lane_shared path.
     For a walled whole-repo lane, a file the guard's own refused_by gives to another owner is outside first (another
     lane's area or reference doc, or no lane's). With the walls unreadable, only a file in the zone is inside.
-    Generated files and accepted receipts cross in g1_outside_walls (jin_receipts_passing; nothing under .jin/)."""
+    Generated files cross in g1_outside_walls, and accepted receipts too on a team that tests through ccjin
+    (runs_ccjin, jin_receipts_passing; nothing under .jin/)."""
     if rec["zone"] == "orc":
         return [f for f in files if receipt_path(f) or _in_code_package(rec["tree"], f)]
     walls = guard_walls(team, rec["zone"])

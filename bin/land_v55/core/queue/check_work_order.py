@@ -7,9 +7,10 @@ def check_work_order(team: Team, rec: dict, partners=()) -> list[str]:
     a lock file anywhere unless orchestrator_owns names it (only when the guard's walls can be read), and for orc no
     file inside a code package folder, each such file listed with the lane whose area covers it, or "no lane". A
     generated file outside the zone lands with the change that edits its input, unless the manifest's
-    orchestrator_owns names it, and a ccjin receipt (or the tests list it names) under validation/jin/ lands when
-    ccjin accepts it for a declared check, or when the request removes a receipt or a tests list while the request's
-    commit holds an accepted receipt for that check (§18; g1_outside_walls). partners are the other set members'
+    orchestrator_owns names it, and, on a team that tests through ccjin (runs_ccjin), a ccjin receipt (or the tests
+    list it names) under validation/jin/ lands when ccjin accepts it for a declared check, or when the request removes
+    a receipt or a tests list while the request's commit holds an accepted receipt for that check; on any other team
+    no receipt lands (§18; g1_outside_walls). partners are the other set members'
     records: a commit on a partner's own first-parent chain and not on rec's is the partner's, walled in the
     partner's check; every other commit, a fast-forward onto a partner's tip included, is rec's, and so is a
     hand-made edit in a merge commit itself (work_order_files, own_commits)."""
