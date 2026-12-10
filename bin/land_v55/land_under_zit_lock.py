@@ -21,9 +21,10 @@ def land_under_zit_lock(team: Team, change: str, change_id: str,
     moved commit name the change ID, the approved commit and the current one. A merge that conflicts takes the member
     back out of the record too; a landed one stays until its caller saves the full record. A merge that raises is
     re-raised after integration's ref, read before and after it, is checked (_failed): unmoved, the member leaves the
-    record; moved, integration is backed out onto where it was, its position recorded and the member taken out, or,
-    when the back-out fails, the moved position is recorded, the member stays in the record for `back-out` and
-    JjError is raised (exit 1 through jj_failures). change and
+    record; moved with no earlier member of this landing on integration, integration is backed out onto where it was,
+    its position recorded and the member taken out; otherwise, or when the back-out fails, integration's position
+    then is recorded, the member stays in the record for `back-out` and JjError is raised (exit 1 through
+    jj_failures). change and
     change_id name the squash in the messages and the merge's description. Returns the folder, that commit ID and the
     library's Landing."""
     key = f"zone/{zone}"
@@ -82,32 +83,39 @@ def _integration(team: Team) -> str:
 def _failed(team: Team, change: str, folder: Path, path: Path, previous: dict | None, before: str,
             error: BaseException) -> None:
     """After a merge that raised: integration unmoved, the member leaves the record. Moved (ccwuji can move the ref and
-    then stop), it is backed out onto `before`. `ccwuji back-out` reaches only ccwuji's origin, so this succeeds when
-    `before` is origin, that is when no earlier member of this landing is on integration. Backed out, the member leaves
-    the record, the position is recorded and one stderr line names both positions; the caller re-raises. Not backed
-    out, the moved position is recorded, so the guard does not stop on a move this tool made, and the member stays in
-    the record with "position" and, when it has none, "base", for `back-out`, and JjError is raised (exit 1 through
-    jj_failures; a batch stops there rather than skipping the member)."""
+    then stop) with no earlier member of this landing on integration (no record before this member, so `before` is
+    ccwuji's origin, the only place `ccwuji back-out` reaches), it is backed out: back on `before`, the member leaves
+    the record, the position is recorded and one stderr line names both positions; the caller re-raises. Otherwise
+    (earlier members on integration, which a back-out would take off too, or a back-out that failed) integration is
+    read again and that position recorded, so the guard does not stop on a move this tool made; the member stays in
+    the record with that "position" and, when the record has none, "base", for `back-out`, and JjError is raised
+    (exit 1 through jj_failures; a batch stops there rather than skipping the member)."""
     after = _integration(team)
     if after == before:
         _restore(path, previous)
         return
     ref = f"refs/heads/{team.integration}"
-    try:
-        position = host.reset_onto(team, folder, before)
-    except (host.codeteam_jj.JjError, ValueError) as back:
-        host.record_positions(team, {ref: after}, "land-change")
-        base = host.recorded_positions(team.dir / host.POSITIONS_FILE)[f"refs/heads/{team.m.get('base', 'main')}"]
-        rec = host.json_or_none(path)
-        host.save_record(path, {"base": base, **rec, "position": after})
-        # Raised, not host.die: land_batch takes a SystemExit for a skipped member and would save over this record.
-        raise host.codeteam_jj.JjError(
-            f"{team.integration} moved to {after} and was not backed out ({back}) after the merge failed: {error}; "
-            "take the landing off with `codeteam-land back-out`") from error
-    _restore(path, previous)
-    host.record_positions(team, {ref: position}, "land-change")
-    print(f"land-change {change}: {team.integration} moved to {after} when the merge failed; backed out onto "
-          f"{position}", file=host.sys.stderr)
+    why = "earlier members of this landing are on it"
+    if previous is None:
+        try:
+            position = host.reset_onto(team, folder, before)
+        except (host.codeteam_jj.JjError, ValueError) as back:
+            why = f"the back-out failed: {back}"
+        else:
+            _restore(path, previous)
+            host.record_positions(team, {ref: position}, "land-change")
+            print(f"land-change {change}: {team.integration} moved to {after} when the merge failed; backed out onto "
+                  f"{position}", file=host.sys.stderr)
+            return
+    now = _integration(team)
+    host.record_positions(team, {ref: now}, "land-change")
+    base = (host.recorded_positions(team.dir / host.POSITIONS_FILE) or {}).get(f"refs/heads/{team.m.get('base', 'main')}")
+    rec = host.json_or_none(path)
+    host.save_record(path, {**({"base": base} if base else {}), **rec, "position": now})
+    # Raised, not host.die: land_batch takes a SystemExit for a skipped member and would save over this record.
+    raise host.codeteam_jj.JjError(
+        f"{team.integration} is at {now} after the merge failed ({error}) and was not backed out ({why}); take the "
+        "landing off with `codeteam-land back-out`") from error
 
 
 def _restore(path: Path, previous: dict | None) -> None:
