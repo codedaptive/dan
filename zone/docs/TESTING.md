@@ -55,7 +55,10 @@ and signals with no real clock waits.
 `zone/tests/test_launchd.py` checks the bootout wait's counts and sleeps, the one bootstrap retry, the combined
 reinstall's order and reasons (a `LABEL_PREFIX` label retires its `OLD_LABEL_PREFIX` copy before the bootstrap,
 installs nothing while that copy stays loaded, and an `OLD_LABEL_PREFIX` label has no retire step),
-`retire_old_label`'s bootout, plist removal and verdict (with the new label's plist left alone, and a label not under `LABEL_PREFIX` refused with ValueError), the exact launchctl
+`retire_old_label`'s bootout, plist removal and verdict (with the new label's plist left alone, and a label not under `LABEL_PREFIX` refused with ValueError),
+`old_label`'s swap and its ValueError for a label not under `LABEL_PREFIX` and a dot, `old_job_installed`'s plist by
+file name or by Label, and its absence, `old_job_present`'s plist answer (no launchctl run), loaded-only answer and
+absent answer (one `launchctl print`), and the ValueError of both, the exact launchctl
 arguments (no timeout), and that import starts no
 process, through a fake launchctl and sleep; it runs no launchctl and no real sleep.
 `bin/buildq/runner/tests/test_buildq_team_slot.py` is a pytest unit test of the runner's team guarantee (who starts, over the budget

@@ -63,10 +63,10 @@
     "level": "zone"
   },
   "code": {
-    "after": "b7906d6022573bcbd18c70e28811e218dcb6edfcecb40f0bfafa97c9e7c05f8a",
-    "before": "b7906d6022573bcbd18c70e28811e218dcb6edfcecb40f0bfafa97c9e7c05f8a",
+    "after": "f1ef8a93333fdea36b3286a96d9de746ed6f5bfa6efcb8601b3cbf9a48fe4c42",
+    "before": "f1ef8a93333fdea36b3286a96d9de746ed6f5bfa6efcb8601b3cbf9a48fe4c42",
     "clean": true,
-    "commit": "539edcdc6a622e49bcdb68a2f65e9d7340923396",
+    "commit": "494d5cbc64ce80fc7fc08d03b9d47bb16494541f",
     "cover": "declared",
     "files": {
       "bin/buildq/__init__.py": "485a1d749d50e010c9bcf9417b2da9eb4f8d58124ce0cb73618b1c35c6dcb9be",
@@ -242,7 +242,7 @@
       "share/codeteam_carried_orders.py": "c867a23c4e933976cc221f199907aa4baa2ce6029dcc486c6a1aa2f736768762",
       "share/codeteam_carried_refusal.py": "e6597d3bfe756bef6be8a65e6ecec2f7d21a150ed7a0fe325c8368da40adec05",
       "share/codeteam_ccwuji.py": "25f39b4f41206dcde5e8147b23a9dc4949c6d344f31b803c4c817071aecb018d",
-      "share/codeteam_ccwuji_lock_held.py": "3d15ce7e8da5036e2e9e563910cec90274df53199863baf01f778f50e0584649",
+      "share/codeteam_ccwuji_lock_held.py": "66f8cc649994ae36a8f4ec7489c84166e8810371421d7970bf88fa556dab2426",
       "share/codeteam_ccwuji_require_version.py": "99da1ecc9871d0c721f447db7b88fca796823ab10a680aabfb845a258c6f620b",
       "share/codeteam_check_role_names.py": "9c1500638b06dab0b54f5089a5f47580983b0278b4d2c040ab6cda3943fbe500",
       "share/codeteam_checkout_notice.py": "4ed1f8eae428e052c3ca01c2907ef17ddd34a137343b0a38b1c4119a6ca86971",
@@ -291,7 +291,7 @@
       "share/codeteam_jj_add_zone_folder.py": "dd8fc4718e72223514af42c9d53ad5ba641b21c51d9f2c7854f0bb488b1c638f",
       "share/codeteam_jj_argv_batches.py": "17c13fbe4232d9fd1b0448adfb754e8d243bd556d887105cd053917a10afd450",
       "share/codeteam_jj_ccwuji_commit.py": "08421f40f3391ba3bb4f39c7b9c691eeba6e87fb7ab5cbb7c272d901a5fa762e",
-      "share/codeteam_jj_ccwuji_move_zones.py": "da5b59cac4d0a7a0b63cefee4ae3db66d315b735c223a41362b16e542fb38c1f",
+      "share/codeteam_jj_ccwuji_move_zones.py": "41059c23c13ac79f0f1eb6b800f6f160b2820dce9eb7c633a5162eee7cf6b981",
       "share/codeteam_jj_ccwuji_squash_settled.py": "c7757d66dab65bca17d9fa08e5ad40a676792d3ca3de97ae78eff1aeb787197e",
       "share/codeteam_jj_commit_files.py": "1b01f640371d5582b7ba8b830afbad01e745acc012cbe4fbd94a664b8d9970f0",
       "share/codeteam_jj_config_text.py": "9e68d3dd3ec37578859be2361af3017b2ea5c1743b51cabecf5d738dac7bba35",
@@ -317,7 +317,7 @@
       "share/codeteam_jj_manifest_path.py": "88f499e11348e0ddb77ea7f86ed4720f0bd659147de3bd52763a4f2c9925f2e2",
       "share/codeteam_jj_merge_check.py": "a4d8e263798ff72c67c87a3d7e4d95cded3ab64883bfb266c075e682ebc6bf87",
       "share/codeteam_jj_messages.py": "8cb55f1f2168a360489d90dcca3b9a60e2e6d4f20be1f48196cdabbf6e1e90b8",
-      "share/codeteam_jj_move_zones.py": "e12bafe2374c8a5ab634b131471dd5975e4e4d13f3f9f0a5421611d43bcdeef6",
+      "share/codeteam_jj_move_zones.py": "927ca6e8467e45fabe142f0f6ba7a7461f9a2d5bb233f52ece40a4975f73b8c4",
       "share/codeteam_jj_narrow_folder.py": "3293f86c3df0dd785dcebd4ef1bde62f47d6b2892871d9a864c20225a597f019",
       "share/codeteam_jj_publish.py": "1622bc71f44983fc4e0b017ea5595ecb31b2ed25db8f0e6bd983761a219cd613",
       "share/codeteam_jj_publish_refused.py": "7f371d2759ae1a31106593d12e0620ea61dca708758f2970aba6f846d7e247a9",
@@ -329,7 +329,7 @@
       "share/codeteam_jj_remove_folder.py": "ca2ecb7a7d2e10518f72aa04b46aafdb89c454684c7a24725307b13a54049d8d",
       "share/codeteam_jj_reset_integration.py": "5091e5247a6fce0ef3bc780760d01267c48380973e2290a932b98d123826f13c",
       "share/codeteam_jj_resolve_revision.py": "c52f58f77e4be81b65d2caffbe55942152aa725087546b8c9e3f77016b8d7c56",
-      "share/codeteam_jj_rework.py": "54f006fb348023bb4b91876d04ce6c16995460d3275837308a601a1ff6145e1b",
+      "share/codeteam_jj_rework.py": "86eb552eae3a1887b9d9966127f33e44ce2716cad374dac6fd92888042945264",
       "share/codeteam_jj_run.py": "5ea4958b6d6aa9f69b17817bd3dcefc8f8e3d57a880bc637e6044dfe16a0162e",
       "share/codeteam_jj_save_paths.py": "883e7350c6adb0ba64efb73a83c2b7a7b4a4a58cd400020e42b050429c0f6642",
       "share/codeteam_jj_seen_changes.py": "38234102b1bc0c870214e41ec1ce6f347977db3a78ad9d5bef90ef0f7ea531e2",
@@ -356,7 +356,7 @@
       "share/codeteam_jj_zit_lock.py": "3bb3c98312dab611a1d9aed00e1fd6e683c7e0dbd9a33152ca3b2e4971835462",
       "share/codeteam_jj_zit_try_lock.py": "4ac0107ffcf625e3b2cb3e5ae4b0a6ac8d041182944bee310a4eb5f86432573b",
       "share/codeteam_jj_zone_file.py": "6a9a2de914e6ac0ef6d3c14003a99b53cfc4d5b28df6657fe38e7e82b2e98151",
-      "share/codeteam_jj_zone_move.py": "6b1dfc9d4213c15e1621daa3a7810a39be8d2b3456014bd8aa4b8bace501e6ad",
+      "share/codeteam_jj_zone_move.py": "5655b8786edcf1576b0f1bd9c15482a154049eba5d514b900aeacf6e1c0bdc80",
       "share/codeteam_job_port.py": "a41f3ec77aec8588da2c36ec74b95aaf61af8cf99442fbc47ea651c7de143663",
       "share/codeteam_job_team.py": "f99f24ec18cf75846b9e774b063aff2c6bd14f0e99cfc15ab59048499853405b",
       "share/codeteam_json_paths.py": "2932ab77163ae02bdb3d9525795dbcf07a278986c9bbd7a0146d57c88ad1f649",
@@ -686,10 +686,10 @@
     "cpu": "measured",
     "wall": "measured"
   },
-  "id": "9135f3d2f8cc4e43",
+  "id": "a27184b256bbe068",
   "log": {
     "chars": 14312,
-    "hash": "746c158537538f160c95c3d74952c39c85c288a41865a30427e4ee2da49a1516"
+    "hash": "23c419ddd461f98179a8918fc35cb4e00ee0c8b6a781619a0e36b59ec442054b"
   },
   "machine": "33874ca7ef37",
   "outcome": {
@@ -699,7 +699,7 @@
   },
   "platform": "macos-arm64",
   "selection": "all",
-  "signature": "675a16a2567c0063f1cc40dba9def19a0ae42c090511849535ac968f15f4a1c1",
+  "signature": "0045e1bc63ed50bc01efe4918aae7c63d1212a5ddf1020d6c7981430c5672161",
   "tests": {
     "earlier_list": "648c1edc98fd8035",
     "failed": 0,
@@ -711,10 +711,10 @@
   },
   "time": {
     "build_seconds": null,
-    "cpu_seconds": 6.38,
+    "cpu_seconds": 15.97,
     "load": null,
-    "started_ms": 1796860688888,
-    "wall_seconds": 57.897524417
+    "started_ms": 1796871658241,
+    "wall_seconds": 109.872027917
   },
   "tools": {
     "pytest": "9.1.1"
