@@ -9,7 +9,7 @@ _SENT_FILE = "v55-fold-sent.json"
 def report_moved_zone(team: Team, key: str, move: codeteam_jj.ZoneMove, base: str, change_id: str | None,
                       approved: str | None) -> None:
     """A zone's conflicts go to its coordinator as a REQUEST, each commit with its files ("<commit>: <file>, <file>",
-    commits joined by "; "). A refused move (status "conflicted", the zone left in place) names the conflicts to
+    commits joined by "; "). A conflicted move (status "conflicted", the zone left in place) names the conflicts to
     resolve before it moves onto base at the next pass (when every conflicted file is a receipt, it says these are
     receipts, not work, that the zone takes base's receipts and Wuji 0.9.3 settles them itself: SPEC v5.5 §11's step
     this does not settle, which waits for Wuji 0.9.3); it is sent once per set of conflicted commits, not at every pass (SPEC v5.5 §9 step 3, the message), against the set last sent for the zone

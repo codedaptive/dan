@@ -153,7 +153,7 @@ verdict), v55-sets.json (the landing sets), v55-published.jsonl, v55-stamps.json
 v55-fixes.json (the findings each squash fixes), v55-fold-sent.json (the conflicted commits last sent to each zone's
 coordinator), v55-reviewed.jsonl (reviews after
 publish), v55-bisect.jsonl (validation runs of a bisect), v55-moves.json (zones put off to
-a later pass, whose move was refused for conflicts, or whose move failed), jj-config.toml, ccwuji-setup.json,
+a later pass, whose move was refused for conflicts or by ccwuji, or whose move failed), jj-config.toml, ccwuji-setup.json,
 approvals/<commit_id>.json (a zone's approval, at its squash's commit) and
 sent-back/<change_id>.json (findings Kong sent back; a dropped round keeps a `dropped` entry),
 withdrawn/<change_id>.json (a withdrawn squash), the bookmarks zone/<zone>, the integration folder
