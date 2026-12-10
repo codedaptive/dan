@@ -36,3 +36,9 @@ now passes on the same terms as a removed receipt. And ccjin vouches today only 
 The spec now says outright that a receipt ccjin gives no answer for fails G1, even where ccjin made it. The walls
 stay strict until ccjin can answer for each receipt. A removed receipt is not checked again at the base: the commit
 still holds ccjin's receipt for that check, so no proof is lost.
+
+Note, 2026-12-09 (Coord-runtime #29270, from Kong's severity 1 on plan-check-receipts-out): §18's "Check receipts" now says
+that no `.jin/` file passes. `.jin/` is ccjin's local store, git ignores it, and ccjin writes the receipts that go
+forward only under `validation/jin/` (SPEC-jin §7). So a `.jin/` path in a request's diff fails G1, and plan-check
+sends it to the same check rather than leaving it for landing. The receipt pass is for a team that tests through
+ccjin. On another team, a file under either path is outside the walls like any other.

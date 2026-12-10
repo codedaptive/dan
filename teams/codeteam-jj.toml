@@ -165,7 +165,7 @@ owns = [
         "zone/tests/integration/test_land_v55_join_after_squash.py"
         ]
 deps = ["shared", "buildq", "runtime", "zonetool"]
-jin_checks = { unit = ["tests-unit"], zone = ["zone-tests-integration-land-gates", "zone-tests-integration-land-folders", "zone-tests-integration-land-findings", "zone-tests-integration-land-old", "zone-tests-integration-land"] }
+jin_checks = { unit = ["tests-unit"], zone = ["zone-tool-check-land", "zone-tests-integration-land-gates", "zone-tests-integration-land-folders", "zone-tests-integration-land-findings", "zone-tests-integration-land-old", "zone-tests-integration-land"] }
 job = "Landing: bin/codeteam-land and bin/land_v55 (v5.4 and v5.5 stages: queue, check, land, promote; findings, results and validation records; every jj seat command), and their tests."
 
 # bin/land_v55/session is bin/codeteam's (since 11-11, 7 of its 9 commits came with bin/codeteam; the other two,
@@ -466,7 +466,6 @@ owns = [
         "share/codeteam_*.py",
         "share/lane_*.py",
         "share/jj_*.py",
-        "share/team_jj_config.py",
         "tests/unit/detached-wo-branches.py",
         "tests/unit/host-reservation.py",
         "tests/unit/kinds-switch.py",
@@ -555,7 +554,6 @@ owns = [
         "zone/tests/integration/test_jj_*",
         "zone/tests/integration/test_lane_branch_head.py",
         "zone/tests/integration/test_lane_hold_moved.py",
-        "zone/tests/integration/test_team_jj_config.py",
         "zone/tests/lane-walls.sh",
         "zone/tests/test_codeteam_*",
         "zone/tests/test_hang_rule.py",

@@ -46,3 +46,9 @@ in the after-publish call too. Its branch moves, no folder is made, and a refusa
 since it has no squash out. "One call moves every zone" already meant it, but land's move named only zones with a
 folder, and zone/deck sat a day behind main. Wuji moves every named zone's branch and only the folders that exist
 (Wuji SPEC-cli 06), so no new Wuji verb is needed.
+
+Note, 2026-12-09 (creator #28171, from moot #28091 and aimodel #26996; Orc-Codeteam-jj #29136; Coord-land #29258):
+§9 "The moves record" gains "One NOTE per change". The move tells the orchestrator about a zone only when its moves-record
+value changes: put off, failed, refused, or moved after waiting. It never sends one per retry pass. A conflicted move
+sends the orchestrator nothing, since its coordinator already gets one REQUEST per set of conflicted commits. This
+widens to every status the note-once that moves-refused-backoff gave refused moves.
