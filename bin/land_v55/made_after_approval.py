@@ -8,8 +8,8 @@ def made_after_approval(team: Team, record: dict, commit: str) -> bool | None:
     record's "approved" ISO time, compared as timestamps so times written under different UTC offsets compare. True
     when at or after, False when earlier, None when either time cannot be read: commit is empty, git fails (out exits
     through die, so SystemExit) or cannot start (OSError: no such repo folder), the commit has no time, or "approved"
-    is missing, not a string, not ISO, or has no UTC offset. check_landing_approval and rerecord_approval refuse a None with their own messages; standing_approval
-    keeps no approval for anything but True."""
+    is missing, not a string, not ISO, or has no UTC offset. check_landing_approval and rerecord_approval refuse a None
+    with their own messages; standing_approval keeps no approval for anything but True."""
     if not commit:
         return None
     try:
