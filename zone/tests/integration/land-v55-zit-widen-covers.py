@@ -82,7 +82,7 @@ def test_zit_widen_covers(ccwuji_sandbox, tmp_path, monkeypatch, capsys, observe
         narrow = next(i for i, entry in enumerate(entries) if entry["args"][:2] == ["folder", "narrow"])
         verbs = [entry["args"][:2] for entry in entries]
         assert not [verb for verb in verbs[widen + 1:narrow] if verb[0] in ("folder", "need")], verbs
-        assert entries[narrow]["free"] is True
+        assert entries[narrow]["free"] is False
     else:
         assert seen == [True]
 

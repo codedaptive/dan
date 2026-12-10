@@ -13,28 +13,40 @@ def cmd_zit(team, a):
     The refresh (`ccwuji folder refresh`, through widen_folder) sets the folder's paths and brings it to the zone's
     tip; on a ccjin team the folder is then widened for this run by the tracked covers of each check a zone path falls
     under (widen_for_run, SPEC v5.5 §11 step 4). On a pass, still under the lock, it removes any of the zone's joined
-    request folders whose removal at join failed (remove_joined). On a ccjin team the folder is narrowed back once the
-    lock is released, pass, fail or error (_narrow, SPEC v5.5 §11 step 1). A team that runs ccjin (runs_ccjin) runs ccjin
-    instead (_run), and its receipts and G4 row are written (_carry): the tested zone tip and the paths left out are
-    read with git and the receipts are committed on the zone through commit_files (commit_receipts). Exit 0 pass, 3
-    fail; 1 for a library failure; 2 for a set member."""
+    request folders whose removal at join failed (remove_joined). On a ccjin team the folder is narrowed back after
+    the run, pass, fail or error, still under the run's ZIT lock, so the next G4 run cannot widen between this run and
+    the narrow and have its covers taken back (SPEC v5.5 §11 step 1). A narrow that fails is tried again once the lock
+    is released, each try under the ZIT lock again (_narrow, SPEC v5.5 §4 step 1). A team that runs ccjin
+    (runs_ccjin) runs ccjin instead (_run), and its receipts and G4 row are written (_carry): the tested zone tip and
+    the paths left out are read with git and the receipts are committed on the zone through commit_files
+    (commit_receipts). Exit 0 pass, 3 fail (the FAIL line follows the narrow); 1 for a library failure; 2 for a set
+    member."""
     host.require_v55("zit", team)
     ccjin = host.runs_ccjin(team)
     folder = host.existing_zone_folder(team, "zit", a.zone)
     key = f"zone/{a.zone}"
     host.zone_set(team, a.zone)
     passed = False
+    unnarrowed, refused = ccjin, None
     try:
         # jj_failures outside the lock's retry, so a busy refusal reaches ccwuji_folder_retry first.
         with host.jj_failures(f"zit {a.zone}"), _folder_lock(team, folder, a.zone, ccjin):
-            passed, g4 = _run(team, folder, a.zone, _tip(folder, key) if ccjin else None)
-            if g4:
-                _carry(team, folder, a.zone, g4)
-            if passed:
-                host.remove_joined(team, a.zone)
+            try:
+                passed, g4 = _run(team, folder, a.zone, _tip(folder, key) if ccjin else None)
+                if g4:
+                    _carry(team, folder, a.zone, g4)
+                if passed:
+                    host.remove_joined(team, a.zone)
+            finally:
+                if ccjin:
+                    try:
+                        _narrow_folder(folder)
+                        unnarrowed = False
+                    except host.codeteam_jj.JjError as e:
+                        refused = e
     finally:
-        if ccjin:
-            _narrow(folder, a.zone)
+        if unnarrowed:
+            _narrow(team, folder, a.zone, refused)
     if not passed:
         print(f"zit {a.zone}: FAIL")
         host.sys.exit(host.GATE)
@@ -64,13 +76,30 @@ def _folder_lock(team: Team, folder: Path, zone: str, ccjin: bool) -> ExitStack:
     return host.ccwuji_folder_retry(attempt, f"zit {zone}")
 
 
-def _narrow(folder: Path, zone: str) -> None:
-    """Take back the run's widening (narrow_folder), after the ZIT lock is released. Best effort: a failure is
-    reported on stderr and the run's result stands, since the next zit's refresh resets the folder's paths anyway."""
+def _narrow(team: Team, folder: Path, zone: str, refused: Exception | None) -> None:
+    """Narrow the folder again after the run's ZIT lock is released: refused is the narrow's answer under that lock
+    (None when the refresh failed and no narrow was tried). ccwuji_folder_retry judges it first, so a busy refusal on
+    ccwuji's folders lock waits with the ZIT lock released and each further try takes the ZIT lock for its own narrow
+    (SPEC v5.5 §4 step 1, §11 step 1). Best effort: any other failure is one stderr line and the run's result stands,
+    since the next zit's refresh resets the folder's paths anyway."""
+    pending = [refused] if refused else []
+
+    def attempt() -> None:
+        if pending:
+            raise pending.pop()
+        with host.codeteam_jj.zit_lock(team.repo, f"zone/{zone}"):
+            _narrow_folder(folder)
+
     try:
-        host.codeteam_jj.narrow_folder(folder)
+        host.ccwuji_folder_retry(attempt, f"zit {zone}")
     except host.codeteam_jj.JjError as e:
         print(f"zit {zone}: zone folder not narrowed: {e}", file=host.sys.stderr)
+
+
+def _narrow_folder(folder: Path) -> None:
+    # narrow_folder waits on a busy folders lock inside the call (codeteam_ccwuji, wait True); passing wait=False here
+    # would hand that wait to ccwuji_folder_retry, with the ZIT lock released.
+    host.codeteam_jj.narrow_folder(folder)
 
 
 def _run(team: Team, folder: Path, zone: str, commit: str | None) -> tuple[bool, dict | None]:
