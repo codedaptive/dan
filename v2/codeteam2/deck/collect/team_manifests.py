@@ -9,7 +9,7 @@ def team_manifests(teams_dir=None, *, home=None, devlop=None):
     for each team x, the first found of <devlop or ~/devlop>/team-x/team/manifest/x.toml, then
     <home or CT_HOME>/teams/x.toml, then team-x/design/*/teams/x.toml (first in sorted order). The team's own
     placed copy wins because CT_HOME's teams/ can hold lagging copies of other teams' manifests.
-    Teams that keep their manifest in their own repo are shown too (Bob, 2026-11-12, D380). A leading ~ in
+    Teams that keep their manifest in their own repo are shown too (Bob, 2026-11-12). A leading ~ in
     teams_dir, home or devlop is the user's home."""
     if teams_dir is not None:
         return sorted(Path(teams_dir).expanduser().glob("*.toml"))
