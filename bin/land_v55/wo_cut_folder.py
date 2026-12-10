@@ -3,18 +3,23 @@ from __future__ import annotations
 host: object  # bin/codeteam-land's namespace, set by land_v55.bind before this file runs
 
 
-def wo_cut_folder(team: Team, zone: str, wo: str, paths: list[str] | None) -> Path:
+def wo_cut_folder(team: Team, zone: str, wo: str, paths: list[str] | None,
+                  partners: list[str] | None = None) -> Path:
     """A request folder from the zone's folder, and its record. It starts with an APFS clone (clonefile) of whichever
     of the zone folder's DerivedData and cargo-target exist, so that build output takes no new space until written;
     where the volume cannot clone, it starts without them. After a clone, the files unchanged from the zone folder take
     its mtimes, so, where the zone folder's build is current, the cloned build output is no longer older than them
     (slow#31 cause 2); other causes can still rebuild crates. No index at creation (the index is seeded lazily:
-    SPEC §3); the manifest's [land] prepare runs in it. A zone a landing set holds is refused (zone_set, exit 2)
-    before any record is written. The record also keeps cut_paths, the paths as given (None: the whole zone), beside
-    its expanded paths (zone_folder_paths', which on a ccjin team also hold the covers of the checks they fall under,
-    read from ccjin in the zone folder), so a widen re-expands them; the folder is added with them. The zone
-    folder's add or widen and the request folder's add each wait, with no deadline, while ccwuji refuses them because its folders lock is held (ccwuji_folder_retry), so a cut
-    beside another folder op waits for it instead of failing."""
+    SPEC §3); the manifest's [land] prepare runs in it. The record also keeps cut_paths, the paths as given (None: the
+    whole zone), beside its expanded paths (zone_folder_paths', which on a ccjin team also hold the covers of the
+    checks they fall under, read from ccjin in the zone folder), so a widen re-expands them; the folder is added with
+    them. With partners
+    (ZONE or ZONE/REQUEST words, SPEC v5.5 §17 step 2) the folder sits on a merge of the zone's tip with each
+    partner's side, and the record keeps the words as given under "partners"; a partner ccwuji refuses for a conflict
+    raises JjError and makes no folder, so no record is left. A ZONE/REQUEST word reaches ccwuji as
+    ZONE/rwt-REQUEST (wuji_partner). The zone folder's add or widen and the request folder's add each wait, with no
+    deadline, while ccwuji refuses them because its folders lock is held (ccwuji_folder_retry), so a cut beside
+    another folder op waits for it instead of failing."""
     host.ensure_ccwuji_repo(team)
     zone_folder, bookmark = host.ensure_zone_folder(team, zone, wait=True)
     path = team.root / "wo" / zone / wo
@@ -25,13 +30,15 @@ def wo_cut_folder(team: Team, zone: str, wo: str, paths: list[str] | None) -> Pa
            "bookmark": bookmark, "paths": host.zone_folder_paths(team, zone, paths, checks_folder=zone_folder),
            "cut_paths": paths,
            "cut": host.now(), "base": base, "zone_boundary": base, "v55": True}
-    host.zone_set(team, zone)
+    if partners:
+        rec["partners"] = partners
     # The record first, as the git cut does: a failed add that left a folder leaves a record folder-remove --force
     # can retire; one that made nothing leaves no record.
     team.save_wo(rec)
     try:
         host.ccwuji_folder_retry(lambda: host.codeteam_jj.add_request_folder(
-            team.repo, zone_folder, path, rec["workspace"], bookmark, rec["paths"]), f"wo-cut {wo}")
+            team.repo, zone_folder, path, rec["workspace"], [bookmark, *map(host.wuji_partner, partners)] if partners
+            else bookmark, rec["paths"]), f"wo-cut {wo}")
     except (host.codeteam_jj.JjError, ValueError):
         if not path.exists():
             team.wo_file(wo).unlink()

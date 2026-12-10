@@ -137,7 +137,7 @@ def test_landing_subprocess_incremental(tmp_path, monkeypatch, path):
         RUN[path](tmp_path=tmp_path, monkeypatch=monkeypatch, team=team, repo=repo)
     values = [_seen(cmd, kwargs) for cmd, kwargs in calls if SELECT[path](cmd)]
     assert values and all(value == "0" for value in values)
-    assert path != "g4-ccjin" or len(values) == 1
+    assert path != "g4-ccjin" or len(values) == 2
     assert team.m["env"]["CARGO_INCREMENTAL"] == "1"
     assert dict(os.environ) == before
 

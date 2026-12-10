@@ -36,7 +36,8 @@ FILES = (
     # ccjin levels, G7 receipts, the held receipts and the set's G4 record
     "ccjin_run_args", "own_checks_scope", "nested_zone_folders", "zone_test_files", "zone_integration_tests", "tree_files", "own_check_ids", "ccjin_has_checks", "ccjin_g7_steps", "in_cover", "cover_members", "ccjin_answer", "fresh_failed_receipts", "rerun_flaky", "g7_test_failures", "failing_entries", "rerun_g7_steps", "base_run", "off_path_failure", "off_path_no_new_failure", "recommit_g7_receipts", "off_path_fix_forward", "owe_failures", "file_placeless","commit_receipts", "commit_g7_receipts", "held_receipts_file", "held_receipts", "hold_receipts", "drop_taken_receipts",
     # landing sets (§17)
-    "zone_set", "end_set", "release_set_folders", "cmd_set",
+    "zone_set", "end_set", "release_set_folders", "cmd_set", "request_partners", "wuji_partner",
+    "landing_set", "set_left_out", "set_live_records",
     "cmd_squash", "with_doc_levels", "member_descriptions", "squash_paths", "cmd_squash_withdraw", "waiting_landing", "save_withdrawal", "drop_squash_review",
     "approved_commit", "save_approval", "drop_approval", "mark_approval_published", "cmd_show", "cmd_fix_folder", "cmd_fold", "cmd_approve", "rerecord_approval", "commit_on_base", "cmd_send_back",
     "sent_back_commit", "sent_back_record", "sent_back_records", "sent_back_open", "cmd_sent_back_drop", "cmd_would_merge",
@@ -49,6 +50,7 @@ FILES = (
     "cmd_land_verdict", "cmd_g7_run", "cmd_back_out",
     "unapproved_members", "reland_rest", "reset_batch", "fail_batch", "failing_members", "unowned_failure", "g7_fix_forward", "placed_failures", "missing_name", "removed_name_members",
     "function_ranges", "failing_test_callees", "squash_hunks", "publish_batch",
+    "set_published",
     "reset_landing", "reset_onto", "fail_landing", "publish_landing", "close_published_fixes", "commit_header", "squash_wos", "cmd_backfill_wos", "published_row", "move_zones_onto", "squash_commit", "refused_key", "backed_off", "move_published_zones", "moves_after_lock",
     "folderless_failures", "zone_movers", "zone_branch_exists", "zone_at_base", "file_lock", "landing_hold_lock", "held_zones", "hold_checked", "save_moves_record", "approvals_lock", "rerecord_if_approved", "report_moved_zone", "keep_moved_approval", "retry_gates_open", "retry_zone_moves", "moves_record", "unmoved_published", "mark_published_moves", "note_move", "send_move_note",
     "v55_zones", "zone_for_squash", "zone_coordinator", "v54_orc_refusal",

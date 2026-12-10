@@ -177,5 +177,29 @@ def test_member_sent_back_after_landing_leaves_and_rest_lands_again(setup, monke
     cl.wait_for_verdict.assert_called_once_with(team, "B", single, Path("/integration"), "land-change")
     cl.publish_landing.assert_not_called()
 
+def test_publish_batch_sent_back_set_leaves_together(setup, monkeypatch, capsys):
+    team, rec, jj, _ = setup
+    team.notify = Mock()
+    rec["batch"][0]["v55_set"] = "bundle"
+    rec["batch"][1]["v55_set"] = "bundle"
+    rec["batch"] += [{"change_id": "C", "zone": "web", "commit": "CC"},
+                     {"change_id": "D", "zone": "ops", "commit": "CD", "v55_set": "other"}]
+    monkeypatch.setattr(cl, "integration_proven", Mock())
+    monkeypatch.setattr(cl, "record_publish_evidence", Mock())
+    monkeypatch.setattr(cl, "unapproved_members", Mock(return_value=[rec["batch"][0]]))
+    monkeypatch.setattr(cl, "zone_coordinator", lambda team, zone: "coord-" + zone)
+    monkeypatch.setattr(cl, "reland_rest", Mock(return_value=True))
+    cl.reset_batch.return_value = "BASE"
+
+    cl.publish_batch(team, rec, Path("/integration"), "land-change")
+
+    output = capsys.readouterr().out
+    assert "not published A" in output and "not published B" in output
+    partner = [args for args in team.notify.call_args_list if args.args[0] == "coord-lib"]
+    assert len(partner) == 1 and "bundle" in partner[0].args[2] and "A" in partner[0].args[2]
+    assert cl.reland_rest.call_args.args[1] == rec["batch"][2:]
+    jj.publish.assert_not_called()
+
+
 if __name__ == "__main__":
     raise SystemExit(pytest.main([__file__, "-q"]))

@@ -1,4 +1,4 @@
-"""Landing sets refused until wave B, and a set named before the switch ended."""
+"""Naming, ending and looking up landing sets."""
 import importlib
 import json
 from types import SimpleNamespace
@@ -7,7 +7,6 @@ import pytest
 
 setup = importlib.import_module("land-v55-setup")
 cl = setup.load_entry("cl_ccwuji_sets")
-WAIT = "landing sets on ccwuji come with wave B, after the switch"
 MEMBERS = [{"zone": "A", "wo": "wo1"}, {"zone": "B", "wo": "wo2"}]
 
 
@@ -25,63 +24,74 @@ def team(tmp_path):
     return team
 
 
-@pytest.mark.parametrize("action,existing,live,code", [
-    ("name", False, False, 2),
-    ("name", True, False, 2),
-    ("end", True, True, 2),
-    ("end", True, False, None),
-], ids=["name-absent", "name-existing", "end-live", "end-no-live"])
-def test_cmd_set(team, capsys, action, existing, live, code):
+GONE = {"wo": "wo1", "zone": "A", "workspace": "rwt-wo1", "tree": "/nowhere/wo1", "partners": ["B/wo2"]}
+
+
+@pytest.mark.parametrize("members,end,existing,live,code", [
+    (["A:wo1", "B:wo2"], False, {}, None, None),
+    (["A:wo1"], False, {}, None, 2),
+    (["A:wo1", "A:wo2"], False, {}, None, 2),
+    (["A:wo1", "C:wo2"], False, {}, None, 2),
+    (["A:wo1", "B:wo2"], False, {"other": {"members": MEMBERS}}, None, 2),
+    ([], True, {"bundle": {"members": MEMBERS}}, None, None),
+    ([], True, {"bundle": {"members": MEMBERS}}, GONE, None),
+    ([], True, {}, None, 2),
+    (["A:wo1"], True, {"bundle": {"members": MEMBERS}}, None, 2),
+], ids=["name", "too-few", "duplicate-zone", "unknown-zone", "zone-held", "end", "end-folder-gone", "end-unknown",
+        "end-members"])
+def test_cmd_set(team, capsys, monkeypatch, members, end, existing, live, code):
+    monkeypatch.setattr(cl.codeteam_jj, "squash_recorded",
+                        lambda repo, zone: "squash-a" if zone == "zone/A" else None)
     path = team.dir / cl.SETS_FILE
-    original = json.dumps({"bundle": {"members": MEMBERS, "named": "then", "g4": {}}})
-    if existing:
-        path.write_text(original)
+    original = json.dumps(existing)
+    path.write_text(original)
     if live:
-        team.save_wo({"wo": "wo1", "zone": "A", "workspace": "wo1"})
-    args = SimpleNamespace(name="bundle", end=action == "end",
-                           members=[] if action == "end" else ["A:wo1", "B:wo2"])
-    exit_code = None
+        team.save_wo(dict(live))
     try:
-        cl.cmd_set(team, args)
+        cl.cmd_set(team, SimpleNamespace(name="bundle", end=end, members=members))
+        exit_code = None
     except SystemExit as exc:
         exit_code = exc.code
     output = capsys.readouterr()
     assert exit_code == code
     if code == 2:
-        assert WAIT in output.err
-        assert path.read_text() == original if existing else not path.exists()
-    else:
-        assert "set bundle: ended" in output.out
+        assert path.read_text() == original
+    elif end:
+        assert output.out.strip().splitlines()[-1] == "set bundle: ended"
         assert "bundle" not in json.loads(path.read_text())
+        if live:
+            assert "partners" not in json.loads(team.wo_file("wo1").read_text())
+    else:
+        assert output.out.strip() == "set bundle: A:wo1 B:wo2"
+        record = json.loads(path.read_text())["bundle"]
+        assert record["members"] == MEMBERS
+        assert record["named"]
+        assert record["squashed"] == {"A": "squash-a"}
+        assert record["g4"] == {}
 
 
-@pytest.mark.parametrize("zone,code", [("A", 2), ("C", None)], ids=["held", "free"])
-def test_zone_set(team, capsys, zone, code):
+@pytest.mark.parametrize("zone,expected", [
+    ("A", {"members": MEMBERS, "name": "bundle", "partners": ["B"]}),
+    ("C", None),
+], ids=["held", "free"])
+def test_zone_set(team, zone, expected):
     (team.dir / cl.SETS_FILE).write_text(json.dumps({"bundle": {"members": MEMBERS}}))
-    exit_code, result = None, None
     try:
         result = cl.zone_set(team, zone)
     except SystemExit as exc:
-        exit_code = exc.code
-    assert exit_code == code
-    if code == 2:
-        assert WAIT in capsys.readouterr().err
-    else:
-        assert result is None
+        result = f"exit {exc.code}"
+    assert result == expected
 
 
-def test_cmd_join(team, capsys):
-    (team.repo / ".git").mkdir()
-    team.save_wo({"wo": "wo1", "zone": "A", "workspace": "wo1", "v55_set": "bundle",
-                  "tree": str(team.root / "missing"), "bookmark": "zone/A", "partners": ["B"],
-                  "merge_parents": ["base", "partner"]})
-    exit_code = None
-    try:
-        cl.cmd_join(team, SimpleNamespace(wo="wo1"))
-    except SystemExit as exc:
-        exit_code = exc.code
-    assert exit_code == 2
-    assert WAIT in capsys.readouterr().err
+@pytest.mark.parametrize("record,expected", [
+    (None, []),
+    ({"wo": "wo1", "zone": "A", "tree": "/nowhere/wo1", "partners": ["B/wo2"]}, ["B/wo2"]),
+    ({"wo": "wo1", "zone": "A", "tree": "/nowhere/wo1"}, []),
+], ids=["no-record", "folder-gone", "no-partners"])
+def test_request_partners(team, record, expected):
+    if record:
+        team.save_wo(record)
+    assert cl.request_partners(team, "A", "wo1") == expected
 
 
 if __name__ == "__main__":

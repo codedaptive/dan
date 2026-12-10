@@ -93,6 +93,7 @@ class RemoveJoinedTests(unittest.TestCase):
                     ("zone_set", None), ("zone_boundary", "boundary"), ("git", SimpleNamespace(stdout="boundary\n")),
                 ):
                     stack.enter_context(patch.object(cl, collaborator, return_value=value))
+                stack.enter_context(patch.object(cl, "request_partners", return_value=[]))
                 stack.enter_context(patch.object(cl.codeteam_jj, "zit_lock", return_value=nullcontext()))
                 stack.enter_context(patch.object(cl.codeteam_jj, "join", return_value=SimpleNamespace(
                     status=status, conflicts={}, warning=sync_warning)))
@@ -128,7 +129,7 @@ class RemoveJoinedTests(unittest.TestCase):
                     self.output.truncate()
                     error = None
                     try:
-                        cl.cmd_zit(self.team, SimpleNamespace(zone="app"))
+                        cl.cmd_zit(self.team, SimpleNamespace(zone="app", fresh=False))
                     except (Exception, SystemExit) as exc:
                         error = exc
                     self.assertIsNone(error)
@@ -142,7 +143,7 @@ class RemoveJoinedTests(unittest.TestCase):
         self.fake_zit_collaborators()
         remove = Mock(return_value=None)
         with patch.object(cl.codeteam_jj, "remove_folder", remove):
-            cl.cmd_zit(self.team, SimpleNamespace(zone="app"))
+            cl.cmd_zit(self.team, SimpleNamespace(zone="app", fresh=False))
         self.assertIn("zit app: PASS", self.output.getvalue())
         self.assertEqual(remove.call_args_list, [call(self.team.repo, "workspace-a"),
                                                  call(self.team.repo, "workspace-b")])

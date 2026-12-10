@@ -1,5 +1,7 @@
-"""Join's carry of ccjin receipts."""
+"""Join's carry of ccjin receipts, and join's lock order and set-changed exit."""
 import importlib
+import json
+from contextlib import contextmanager
 from types import SimpleNamespace
 from unittest.mock import Mock
 
@@ -32,6 +34,87 @@ def test_carry_receipts_ccwuji(tmp_path, monkeypatch, root_files, status, paths)
         save.assert_called_once_with(tmp_path, paths, "receipts")
     else:
         save.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    "zone,members,partners,changed,expected_exit,expected_locks,expected_with",
+    [
+        ("app", None, [], None, None, ["zone/app"], ()),
+        ("web", ["web", "app", "db"], ["app/wo2", "db"], None, None,
+         ["zone/app", "zone/db", "zone/web"], ("app/rwt-wo2", "db")),
+        ("web", ["web", "app"], [], "members", 3, ["zone/app", "zone/web"], None),
+        ("app", ["app", "web"], ["web"], "ended", 3, ["zone/app", "zone/web"], None),
+        ("app", ["app", "web"], ["web"], "renamed", 3, ["zone/app", "zone/web"], None),
+    ],
+    ids=["no-set-no-partners", "member-and-partner-order", "set-changed-mid-join",
+         "set-ended-mid-join", "set-renamed-mid-join"],
+)
+def test_join_lock_order(tmp_path, monkeypatch, zone, members, partners, changed,
+                         expected_exit, expected_locks, expected_with):
+    team = importlib.import_module("land-v55-setup").FakeTeam(cl, tmp_path)
+    team.save_wo({"wo": "wo1", "zone": zone, "tree": str(tmp_path / "tree"),
+                  "workspace": "wo1", "bookmark": f"zone/{zone}", "partners": partners})
+    sets_file = team.dir / cl.SETS_FILE
+
+    def write_set(zones, name="set1"):
+        sets_file.write_text(json.dumps({name: {"members": [
+            {"zone": member, "wo": "wo1"} for member in zones
+        ]}}))
+
+    if members is not None:
+        write_set(members)
+
+    events = []
+    held = []
+    held_at_join = []
+
+    @contextmanager
+    def zit_lock(repo, key):
+        assert repo == team.repo
+        events.append(("enter", key))
+        held.append(key)
+        if len(events) == 1:
+            if changed == "members":
+                write_set(["web", "app", "db"])
+            elif changed == "ended":
+                sets_file.write_text(json.dumps({}))
+            elif changed == "renamed":
+                write_set(members, "set2")
+        try:
+            yield
+        finally:
+            events.append(("exit", key))
+            held.remove(key)
+
+    def join(*args, **kwargs):
+        held_at_join.append(set(held))
+        return SimpleNamespace(status="joined", conflicts={}, warning=None)
+
+    join_mock = Mock(side_effect=join)
+    for name, value in (
+        ("require_v55", None), ("runs_ccjin", False), ("carry_receipts", None),
+        ("uncommitted", ""), ("zone_boundary", "boundary"),
+        ("git", SimpleNamespace(stdout="boundary\n")),
+        ("remove_request_tree", None), ("retire_request", None),
+    ):
+        monkeypatch.setattr(cl, name, Mock(return_value=value))
+    monkeypatch.setattr(cl.codeteam_jj, "zit_lock", zit_lock)
+    monkeypatch.setattr(cl.codeteam_jj, "join", join_mock)
+
+    exit_code = None
+    try:
+        cl.cmd_join(team, SimpleNamespace(wo="wo1"))
+    except SystemExit as exc:
+        exit_code = exc.code
+    assert exit_code == expected_exit
+    assert [key for event, key in events if event == "enter"] == expected_locks
+    if expected_with is None:
+        join_mock.assert_not_called()
+    else:
+        join_mock.assert_called_once()
+        assert held_at_join == [set(expected_locks)]
+        assert "with_" in join_mock.call_args.kwargs
+        assert tuple(join_mock.call_args.kwargs["with_"]) == expected_with
 
 
 if __name__ == "__main__":

@@ -78,6 +78,8 @@ def test_finish_ended_folders_ccwuji(ccwuji_sandbox, tmp_path, monkeypatch, has_
     assert exit_code is None
 
     output = capsys.readouterr().out.splitlines()
+    if held_set:
+        assert any(line.startswith("kept a:") for line in output)
     expected = "kept w: commits and uncommitted changes" if has_own else f"kept w: uncommitted changes in {tree}"
     assert expected in output
     assert team.wo_file("w").exists()

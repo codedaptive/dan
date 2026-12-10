@@ -57,5 +57,34 @@ def test_approval_time_orders_squashes(tmp_path, monkeypatch, a, y):
     assert list(cl.batch_queue(team).items()) == [("Y", "z2"), ("A", "z1")]
 
 
+@pytest.mark.parametrize("case, expected", [
+    ("ready", [("C", "c"), ("B", "b"), ("A", "a")]),
+    ("unapproved", [("C", "c")]),
+    ("held", [("C", "c")]),
+    ("released", [("C", "c"), ("B", "b"), ("A", "a")]),
+    ("no-set", [("A", "a"), ("C", "c"), ("B", "b")]),
+])
+def test_batch_queue_named_set(tmp_path, monkeypatch, case, expected):
+    holds = {"A": {"zone": "a", "because": "pause"}} if case in ("held", "released") else {}
+    approvals = {"a": ("ca", "2026-01-01T00:00:01+00:00"),
+                 "c": ("cc", "2026-01-01T00:00:02+00:00"),
+                 "b": ("cb", "2026-01-01T00:00:03+00:00")}
+    if case == "unapproved":
+        del approvals["b"]
+    team = queue_team(tmp_path, monkeypatch, {"a": ("A", "ca"), "b": ("B", "cb"),
+                                             "c": ("C", "cc")}, approvals, holds)
+    if case != "no-set":
+        (team.dir / cl.SETS_FILE).write_text(json.dumps({"pair": {
+            "members": [{"zone": "b", "wo": "wb"}, {"zone": "a", "wo": "wa"}],
+            "named": "2025-12-01T00:00:00+00:00", "squashed": {}, "g4": {}}}))
+    if case == "released":
+        (team.dir / "v55-holds.json").write_text("{}")
+    try:
+        result = list(cl.batch_queue(team).items())
+    except SystemExit as exc:
+        pytest.fail(f"batch queue exited {exc.code}, expected {expected}")
+    assert result == expected
+
+
 if __name__ == "__main__":
     raise SystemExit(pytest.main([__file__, "-q"]))

@@ -131,6 +131,8 @@ def test_g1_outside_walls_generated_crossing(tmp_path, files, orchestrator_owns,
         pytest.param("removed-tests-list-without-receipt", id="removed-tests-list-without-receipt"),
         pytest.param("removed-non-receipt", id="removed-non-receipt"),
         pytest.param("stale-receipt", id="stale-receipt"),
+        pytest.param("mixed-case-receipt-and-tests", id="mixed-case-receipt-and-tests"),
+        pytest.param("mixed-case-stale-receipt", id="mixed-case-stale-receipt"),
         pytest.param("unnamed-tests-list", id="tests-list-no-receipt-names"),
     ],
 )
@@ -144,24 +146,25 @@ def test_g1_outside_walls_ccjin_receipts(tmp_path, case):
     subprocess.run(["git", "-C", str(root), "config", "user.email", "test@example.invalid"], check=True)
     (root / "src").mkdir()
     (root / "src" / "x.txt").write_text("input\n")
+    check_id = "A-Check" if case.startswith("mixed-case-") else "a-check"
     (root / "jin.toml").write_text(
-        '[[check]]\nid = "a-check"\nkind = "command"\nlevel = "unit"\n'
+        f'[[check]]\nid = "{check_id}"\nkind = "command"\nlevel = "unit"\n'
         'covers = ["src"]\nrun = ["bash", "-c", "test -f src/x.txt"]\n'
     )
     subprocess.run(["git", "-C", str(root), "add", "jin.toml", "src/x.txt"], check=True)
     subprocess.run(["git", "-C", str(root), "commit", "-qm", "test input"], check=True)
     env = {**os.environ, "CODETEAM_MANIFEST": ""}
     subprocess.run(["ccjin", "init", "--no-learn", "--json"], cwd=root, env=env, check=True, capture_output=True)
-    subprocess.run(["ccjin", "run", "a-check", "--json"], cwd=root, env=env, check=True, capture_output=True)
-    receipt_dir = root / "validation" / "jin" / "a-check"
+    subprocess.run(["ccjin", "run", check_id, "--json"], cwd=root, env=env, check=True, capture_output=True)
+    receipt_dir = next((root / "validation" / "jin").glob("*/tests-*.txt")).parent
     receipt = next(receipt_dir.glob("*.json"))
     tests = next(receipt_dir.glob("tests-*.txt"))
     receipt_path = str(receipt.relative_to(root))
     tests_path = str(tests.relative_to(root))
-    handwritten = "validation/jin/a-check/notes.txt"
-    wrong_name = "validation/jin/a-check/0123456789abcdef.json"
-    removed = "validation/jin/a-check/fedcba9876543210.json"
-    removed_tests = "validation/jin/a-check/tests-fedcba9876543210.txt"
+    handwritten = str(receipt_dir.relative_to(root) / "notes.txt")
+    wrong_name = str(receipt_dir.relative_to(root) / "0123456789abcdef.json")
+    removed = str(receipt_dir.relative_to(root) / "fedcba9876543210.json")
+    removed_tests = str(receipt_dir.relative_to(root) / "tests-fedcba9876543210.txt")
     (root / handwritten).write_text("not a receipt\n")
     if case == "wrong-name":
         # ccjin refuses to list a tree's checks while a .json file in a check's validation/jin/ folder is not a receipt.
@@ -172,11 +175,11 @@ def test_g1_outside_walls_ccjin_receipts(tmp_path, case):
         receipt.write_text(json.dumps(data))
     elif case in ("removed-without-replacement", "removed-tests-list-without-receipt"):
         receipt.unlink()
-    elif case == "stale-receipt":
+    elif case in ("stale-receipt", "mixed-case-stale-receipt"):
         with (root / "src" / "x.txt").open("a") as source:
             source.write("changed\n")
-    non_receipt = "validation/jin/a-check/notes.json"
-    unnamed_tests = "validation/jin/a-check/tests-0123456789abcdef.txt"
+    non_receipt = str(receipt_dir.relative_to(root) / "notes.json")
+    unnamed_tests = str(receipt_dir.relative_to(root) / "tests-0123456789abcdef.txt")
     (root / unnamed_tests).write_text("hand-written\n")
     files, expected = {
         "hand-written": ([handwritten], [handwritten]),
@@ -189,6 +192,8 @@ def test_g1_outside_walls_ccjin_receipts(tmp_path, case):
         "removed-tests-list-without-receipt": ([removed_tests], [removed_tests]),
         "removed-non-receipt": ([non_receipt, receipt_path], [non_receipt]),
         "stale-receipt": ([receipt_path, tests_path], []),
+        "mixed-case-receipt-and-tests": ([receipt_path, tests_path], []),
+        "mixed-case-stale-receipt": ([receipt_path, tests_path], []),
         "unnamed-tests-list": ([unnamed_tests, receipt_path], [unnamed_tests]),
     }[case]
     zone_docs(home, {})

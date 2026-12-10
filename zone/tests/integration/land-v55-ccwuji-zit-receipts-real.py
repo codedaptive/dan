@@ -39,7 +39,7 @@ def test_zit_ccwuji_receipts_real(ccwuji_sandbox, tmp_path, monkeypatch, capsys)
     monkeypatch.setenv("CODETEAM_MANIFEST", str(manifest))
     team = cl.Team(manifest)
 
-    def run_checks(team, checked_folder, zone):
+    def run_checks(team, checked_folder, zone, fresh):
         assert checked_folder == folder and zone == "app"
         (folder / "validation/jin/old.json").unlink()
         (folder / "validation/jin/new.json").write_text("new receipt\n")
@@ -49,7 +49,7 @@ def test_zit_ccwuji_receipts_real(ccwuji_sandbox, tmp_path, monkeypatch, capsys)
     monkeypatch.setattr(cl, "ccjin_zit", run_checks)
     exit_code = 0
     try:
-        cl.cmd_zit(team, SimpleNamespace(zone="app"))
+        cl.cmd_zit(team, SimpleNamespace(zone="app", fresh=False))
     except SystemExit as error:
         exit_code = error.code
     assert exit_code == 0

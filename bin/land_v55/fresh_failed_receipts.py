@@ -1,5 +1,6 @@
-"""fresh_failed_receipts: run fresh the ccjin checks of G7-family steps whose receipts record a failure, so no such
-receipt answers the steps (SPEC v5.5 §8 step 3, "On a team that tests through ccjin", rule 2)."""
+"""fresh_failed_receipts: run fresh the ccjin checks of ccjin steps (the G7 family's, and zit's G4 run) whose receipts
+record a failure, so no such receipt answers the steps (SPEC v5.5 §8 step 3, "On a team that tests through ccjin",
+rule 2)."""
 from __future__ import annotations
 
 host: object  # bin/codeteam-land's namespace, set by land_v55.bind before this file runs

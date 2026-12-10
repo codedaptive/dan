@@ -10,6 +10,9 @@ def main(argv):
     p = sp.add_parser("wo-cut"); p.add_argument("zone"); p.add_argument("wo")
     p.add_argument("--staff-as-orc", action="store_true")
     p.add_argument("--paths", action="extend", nargs="+", help="[land] v55: the request folder's paths; for orc these plus root_files and the conftest.py files above them (none: the whole tree), for any other zone these and the zone's owned test paths (none: the zone's own paths) plus its deps' paths, root_files and the conftest.py files above them")
+    p.add_argument("--with", dest="with_", action="extend", nargs="+", metavar="ZONE|ZONE/REQUEST",
+                   help="[land] v55: cut the request on a merge of its zone's tip with each partner's side "
+                        "(ccwuji folder request --with)")
     p = sp.add_parser("wo-pull"); p.add_argument("wo")
     p.add_argument("--landing", action="store_true", help="merge the landing branch instead of integration")
     p = sp.add_parser("land"); p.add_argument("wo"); p.add_argument("--with", dest="with_", action="extend", nargs="+")
@@ -72,6 +75,8 @@ def main(argv):
     p.add_argument("--end", action="store_true", help="end the set")
     p = sp.add_parser("join"); p.add_argument("wo")
     p = sp.add_parser("zit"); p.add_argument("zone")
+    p.add_argument("--fresh", action="store_true",
+                   help="run every check fresh (`ccjin run --fresh`), so no receipt answers")
     p = sp.add_parser("squash"); p.add_argument("zone")
     p.add_argument("--fixes", action="append", dest="fixes", metavar="ID", help="an open finding or slow-tests follow-up this squash fixes")
     p.add_argument("-m", "--message", dest="message", default=None,

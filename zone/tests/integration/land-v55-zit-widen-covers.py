@@ -66,12 +66,12 @@ def test_zit_widen_covers(ccwuji_sandbox, tmp_path, monkeypatch, capsys, observe
         monkeypatch.setattr(cl.codeteam_jj, "CCWUJI", str(wrapper))
 
     if not observe_lock:
-        def run_checks(team, checked_folder, zone):
+        def run_checks(team, checked_folder, zone, fresh):
             seen.append((checked_folder / "shared/s.txt").exists())
             return 0
 
         monkeypatch.setattr(cl, "ccjin_zit", run_checks)
-    assert cl.cmd_zit(team, SimpleNamespace(zone="app")) is None
+    assert cl.cmd_zit(team, SimpleNamespace(zone="app", fresh=False)) is None
     output = capsys.readouterr().out
     assert "zit app: PASS" in output
     assert not (folder / "shared/s.txt").exists()

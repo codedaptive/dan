@@ -8,7 +8,8 @@ def cmd_wo_cut(team, a):
         return
     zone = cut_zone(team, a.zone, a.wo, staff_as_orc)
     try:
-        path = wo_cut_folder(team, zone, a.wo, getattr(a, "paths", None))
+        path = wo_cut_folder(team, zone, a.wo, getattr(a, "paths", None), getattr(a, "with_", None))
     except (codeteam_jj.JjError, ValueError) as e:
-        die(f"wo-cut {a.wo}: {e}", 1)
+        # ccwuji exits 3 when a --with partner's side conflicts with the zone's; its lines name the partner and files.
+        die(f"wo-cut {a.wo}: {e}", 3 if (getattr(e, "answer", None) or {}).get("exit") == 3 else 1)
     print(path)

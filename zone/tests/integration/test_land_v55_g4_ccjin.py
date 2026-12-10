@@ -21,4 +21,4 @@ def test_root_zone_own_checks(sandbox):
     with patch.dict(os.environ, box.env, clear=True):
         team = cl.Team(str(box.manifest), create=True)
         assert cl.ccjin_zit(team, box.repo, "orc") == 0
-    assert [json.loads(line)["argv"] for line in log.read_text().splitlines()] == [["run", "root", "app"]]
+    assert [json.loads(line)["argv"] for line in log.read_text().splitlines()] == [["status", "root", "app", "--json"], ["run", "root", "app"]]

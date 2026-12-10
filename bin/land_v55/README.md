@@ -69,12 +69,15 @@ root test record counts as uncommitted work, as it does for zit's remove_joined.
 A lane's G1 and G3 run its `jin_checks.unit` ids (`ccjin run <ids>`, `ccjin status <ids>`). A lane without them runs
 `--level unit <path>`. An owns lane without them is refused at render, naming the lane.
 Its zit runs the zone's zone checks in place of the ZITs (ccjin_zit, ccjin_run_args, own_checks_scope, own_check_ids),
-always as `ccjin run <id>...` (SPEC-tatertot-stage5 §1 "A folder zone's own checks", §2 G4): a lane whose manifest entry
+as `ccjin run <id>...` (`ccjin run --fresh <id>...` with --fresh, below; SPEC-tatertot-stage5 §1 "A folder zone's own checks", §2 G4): a lane whose manifest entry
 has jin_checks runs its jin_checks.zone ids, whatever its path, and orc, which has no lane, runs the manifest's
 orchestrator_jin_checks.zone ids (§1 "The orc zone"). A folder zone without jin_checks (path not ".", nested_zone_folders)
 runs the ids of the level-zone checks in the jin.toml files at or under its path, leaving out the folders of the zones
 nested in it. Any other zone at "." has no ids, so no check, since any path there selects every zone's checks. The run
-makes no `ccjin status` call and passes no path. Only ccjin's exit 0 passes (Orc #20563, SPEC-tensile-2026-11-20.md).
+passes no path. Before it, fresh_failed_receipts asks `ccjin status <id>... --json` and runs fresh the checks whose last
+receipt failed, or is flaky where flaky does not count (SPEC v5.5 §8 step 3 rule 2), so a failed receipt never answers
+G4; `zit ZONE --fresh` instead runs every check fresh (`ccjin run --fresh <id>...`), so no receipt answers. Only
+ccjin's exit 0 passes (Orc #20563, SPEC-tensile-2026-11-20.md).
 A zone that selects no zone check (no ids, or a folder zone whose check files declare none) runs no ccjin, and G4
 reads the zone's test files in the tested tree (zone_test_files: is_test_file with [land] test_globs, over the files
 under a folder zone's path less its nested zones, or those an ids zone's owns entries match, orc's orchestrator_owns;
@@ -116,7 +119,7 @@ integration checks whose covers match a file the batch deleted and of every inte
 runs on every batch; `.` when the checks answer cannot be read. With no selectors, or no check for them, it runs
 nothing and prints `G7: no integration check covers this batch, nothing runs`; the waiting record's "g7_no_checks"
 then lists the reached zones, else [].
-Around G7's ccjin steps, fresh_failed_receipts runs fresh (`ccjin run --fresh`) the checks whose receipts record failed or
+Around G7's ccjin steps (and before zit's run, above), fresh_failed_receipts runs fresh (`ccjin run --fresh`) the checks whose receipts record failed or
 flaky (a flaky one only where flaky does not count for it: `ccjin status <id> --json` exits 7), so a failed receipt never answers G7, and rerun_flaky runs once more, fresh, the flaky checks of a failed step,
 whose verdict stands (SPEC v5.5 §8 step 3, "On a team that tests through ccjin", rules 1 and 2).
 On such a record land-verdict pass (a fail too, which names a failure in "g7_failures") first commits G7's receipts, with the G9 receipts held (below), on integration as one
