@@ -12,7 +12,9 @@ def stamp_in_landing(team: Team, rec: dict, folder: Path) -> str | None:
     MADE_BY; integration's new tip is recorded as this tool's position. Then the STAMPS_FILE record {time, name,
     commit, made_by, covers} is appended, commit null when nothing was taken or changed. Owed rows a covers trailer in
     rec's base's history names are not owed: a stamp that committed is never made again while its commit stays in
-    the base's history, even when recording the position or appending its STAMPS row failed. Returns the name when a
+    the base's history, even when recording the position or appending its STAMPS row failed. No stamp is made when
+    integration's history since rec's base already holds a commit with such a trailer: that is the landing's own
+    stamp, and an add to the landed batch (§8, "Adding to a landed batch") makes none. Returns the name when a
     commit was made, else None; also None, running nothing, on a team not v5.5 or with docs off,
     and when nothing is owed. Any failure is never raised: the error is logged in team.log as `docs_stamp_error`
     and printed, and None is returned. A failure before the commit puts the stamp's paths back in folder, records
@@ -22,6 +24,8 @@ def stamp_in_landing(team: Team, rec: dict, folder: Path) -> str | None:
         return None
     before = None
     try:
+        if _stamped_on(team, f"{rec['base']}..refs/heads/{team.integration}"):
+            return None
         stamped = _stamped_on(team, rec["base"])
         owed = [row for row in owed_published(team, rec["base"]) if row["change_id"] not in stamped]
         if not owed:
@@ -43,10 +47,10 @@ def stamp_in_landing(team: Team, rec: dict, folder: Path) -> str | None:
     return name if commit else None
 
 
-def _stamped_on(team: Team, base: str) -> set[str]:
-    """The change IDs the Docs-Stamp-Covers trailers of base's ancestry name."""
+def _stamped_on(team: Team, revisions: str) -> set[str]:
+    """The change IDs the Docs-Stamp-Covers trailers of the commits git log lists for revisions name."""
     return set(out(team.repo, "log", "--fixed-strings", f"--grep={_COVERS_KEY}: ",
-                   f"--format=%(trailers:key={_COVERS_KEY},valueonly,unfold)", base).split())
+                   f"--format=%(trailers:key={_COVERS_KEY},valueonly,unfold)", revisions).split())
 
 
 def _commit(team: Team, rec: dict, folder: Path, name: str, take: list[dict],
