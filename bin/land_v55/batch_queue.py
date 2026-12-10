@@ -10,8 +10,8 @@ def batch_queue(team: Team) -> dict[str, str]:
     The approval counts only at its own commit or forward of it (standing_approval): a squash at a commit made before
     the approval, or one whose order against it cannot be read, does not queue. A zone whose squash does not resolve
     to one commit (a divergent squash) does not queue, nor does one whose squash's change ID is held (squash_holds,
-    land-hold CHANGE), which counts as unapproved. An approved zone a landing set holds (zone_set, §17) refuses the whole queue
-    (exit 2). The zones go with the queue: land_batch takes each member's zone from it."""
+    land-hold CHANGE), which counts as unapproved. An approved zone a landing set holds (zone_set, §17) refuses the
+    whole queue (exit 2). The zones go with the queue: land_batch takes each member's zone from it."""
     approved = {}
     holds = host.squash_holds(team)
     for zone in host.v55_zones(team):

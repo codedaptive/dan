@@ -11,7 +11,8 @@ def cmd_fold(team, a):
     the fix folder joins the zone (once more when the join answers "moved" without conflicts), codeteam_jj.fold_fix
     remakes the squash from what it carried plus the fix, keeping its change ID, and the fix folder is removed. The
     squash's approval, read before the fold, is then re-recorded at the folded commit (_rerecord); the approval carried
-    is the one standing at the pre-fold commit (standing_approval), never one made after it. Prints
+    is the one standing at the pre-fold commit (standing_approval): a record naming it, or one it was made at or after;
+    none when it was made before the approval. Prints
     `fold <zone> <change_id> <commit_id>` last.
 
     Exit 5 for a zone this team does not know. The rest runs under the zone's ZIT lock, and the fold under its landing

@@ -7,7 +7,8 @@ def cmd_land_change(team, a):
     """G6: land the approved change on integration, which is first put on base when its recorded position is behind
     base's (integration_onto_base). Exit 0 landed (its change list printed), 2 conflicted (the squash
     goes back to its zone) or its zone is in a landing set (zone_set, §17: refused, and nothing moves), 3 changed since
-    its approval or made before Kong's newer approval of the squash, 5 refused (among them a change held with
+    its approval, made before Kong's newer approval of the squash, or its order against that approval cannot be shown,
+    5 refused (among them a change held with
     land-hold, however held: the hold's reason and `land-hold <change_id> --release` are printed, and nothing lands
     or is recorded).
 
