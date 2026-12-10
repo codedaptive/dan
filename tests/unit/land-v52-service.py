@@ -1,6 +1,7 @@
 #!/opt/homebrew/bin/python3 -u
-"""Contracts for reinstalling the landing team's launchd services. The unit tests (ZUT, rule 11): where
-codeteam-land loads share/codeteam_launchd from, and that launchd_reinstall hands its arguments to it. The tests that
+"""Contracts for the landing team's launchd services. The unit tests (ZUT, rule 11): where
+codeteam-land loads share/codeteam_launchd from, that launchd_reinstall hands its arguments to it, and the
+cmd_service install, status and remove rows, run with a fake launchctl. The tests that
 run the real reinstall in share/codeteam_launchd, with launchctl and sleep faked, are in
 tests/integration/land-v52-service.py (Orc-Codeteam-jj #4332, D479)."""
 import importlib.machinery
@@ -53,7 +54,8 @@ class FakeLaunchctl:
         self.events.append(("sleep", seconds))
 
 
-# refused: the old job's bootout fails and launchctl print still finds it loaded (SPEC-launchd-labels 3.2).
+# refused: the old job's bootout fails and launchctl print still finds it loaded (SPEC-launchd-labels 3.2); the new
+# plist is then removed, or in refused-existing given back the bytes it had before the install.
 @pytest.mark.parametrize("case,loaded", [("fresh", 0), ("over-old-job", 1), ("refused", 2),
                                          ("refused-existing", 2)])
 def test_service_install(tmp_path, monkeypatch, capsys, case, loaded):
