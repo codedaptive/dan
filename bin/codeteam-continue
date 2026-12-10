@@ -13,7 +13,9 @@ It types only when all of these hold:
 - it hasn't been nudged since its turn ended (herdr's completion count has moved since the last nudge);
 - herdr's pid and birth token for it equal the identity its team's state recorded for this start (identity_refused);
   a session with no recorded identity, or none in its team, gets nothing; the refusal text is logged and kept as
-  `unknown_owner` in its state entry (a later match removes it).
+  `unknown_owner` in its state entry. The owner is checked only when it is about to type (after the error line, no
+  draft, under the hourly cap); an agent those tests stop keeps the mark until a later check finds the recorded
+  owner again and clears it.
 After 5 nudges in an hour for the same session it stops nudging it and sends Bob a herdr notification instead.
 Log: codeteam/scratchpad/continue.log.
 State: codeteam/run/continue-state.json (per session: nudge record and any `unknown_owner`).
