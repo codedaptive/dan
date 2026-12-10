@@ -9,8 +9,9 @@ import json
 from zone_guard.ccwuji_snapshot import ccwuji_snapshot
 from zone_guard.tail_lines import tail_lines
 
-# Claude Code writes the cwd on each user and assistant record, so the last few hundred KB hold one; the read
-# stays cheap however long the subagent ran.
+# Claude Code writes the cwd on each user and assistant record, so the last few hundred KB normally hold one; the read
+# stays cheap however long the subagent ran. When the last record is longer than this window, the tail holds no whole
+# record, so no snapshot is taken, silently.
 _TAIL_BYTES = 300_000
 
 
