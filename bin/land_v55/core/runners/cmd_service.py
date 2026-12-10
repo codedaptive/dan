@@ -8,19 +8,25 @@ import codeteam_runner_jobs
 def cmd_service(team: Team, a) -> None:
     """Install, remove or report the queue-run, recheck-run and validate-run launchd jobs.
 
-    Install polls after each bootout and continues after reported failures, naming them and exiting non-zero. A job
-    whose reinstall is refused or whose load fails has a plist this install created removed, and one it overwrote
-    given its old bytes back, so no new job is left. Status and remove also find a job still under the old label
-    prefix; status takes the com.codeteam job when its plist is installed, else the old job when its plist is
-    installed, else whichever is loaded, com.codeteam first; remove finds the old job by its plist's Label as install
-    does. All restart on exit and idle while the team is halted; Stage 7 restart requests exit
+    Install skips a job whose plist already holds the bytes it would write and which launchctl shows loaded: no
+    write, no bootout, no bootstrap, no line; when every job is skipped it prints `service install: already done`.
+    Any other job is reinstalled. Install polls after each bootout and continues after reported failures, naming them
+    and exiting non-zero. A job whose reinstall is refused or whose load fails has a plist this install created
+    removed, and one it overwrote given its old bytes back, so no new job is left. Status and remove also find a job
+    still under the old label prefix; status takes the com.codeteam job when its plist is installed, else the old job
+    when its plist is installed, else whichever is loaded, com.codeteam first; remove finds the old job by its plist's
+    Label as install does. All restart on exit and idle while the team is halted; Stage 7 restart requests exit
     between whole stage jobs.
     """
     uid = os.getuid()
     failed = []
-    for label, subcommand, path, log in service_jobs(team):
+    jobs = service_jobs(team)
+    skipped = 0
+    for label, subcommand, path, log in jobs:
         if a.action == "install":
-            if not _install_job(team, label, subcommand, path, log, uid):
+            if _job_current(team, label, subcommand, path, log, uid):
+                skipped += 1
+            elif not _install_job(team, label, subcommand, path, log, uid):
                 failed.append(label)
         elif a.action == "remove":
             _remove_job(label, path, uid)
@@ -28,6 +34,15 @@ def cmd_service(team: Team, a) -> None:
             _job_status(team, label, path, uid)
     if failed:
         die(f"service install: {len(failed)} job(s) not installed: {', '.join(failed)}", 1)
+    if a.action == "install" and skipped == len(jobs):
+        print("service install: already done")
+
+
+def _job_current(team: Team, label: str, subcommand: str, path: Path, log: Path, uid: int) -> bool:
+    """True when path holds exactly the plist install would write and launchd has the job loaded; the bytes are
+    compared first, so a missing or changed plist asks launchctl nothing."""
+    return (path.exists() and path.read_bytes() == service_plist(team, label, subcommand, log).encode()
+            and _launchd_print(label, uid).returncode == 0)
 
 
 def _old_label(label: str) -> str:

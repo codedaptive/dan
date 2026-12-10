@@ -2,11 +2,19 @@
 def cmd_alpha_install(team, args):
     """Install land-check and the clone on the validation tier.
 
-    On a local tier install_land_check clones the repo when .git is missing and rewrites the clone's land-check; on a
-    remote tier it rewrites ~/bin/land-check on the host. A running validation reads that script, so the install
-    waits for its validate_lock."""
+    On a local tier whose clone's land-check already matches this codeteam-land's, it writes nothing and prints
+    `alpha-install: already done`; otherwise install_land_check clones the repo when .git is missing and rewrites the
+    clone's land-check. On a remote tier it always rewrites ~/bin/land-check on the host. A running validation reads
+    that script, so the install waits for its validate_lock."""
     a = alpha_cfg(team) or die("no [land.alphallm] host, path and suite in the manifest")
     with validate_lock(team):
+        try:
+            current = a.get("local") and installed_land_check_digest(a) == land_check_digest()
+        except (Exception, SystemExit):
+            current = False                         # an unreadable installed copy needs reinstalling
+        if current:
+            print("alpha-install: already done")
+            return
         error = install_land_check(team, a)
     if error is not None:
         die(f"alpha-install failed: {error}")
