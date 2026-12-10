@@ -52,5 +52,51 @@ def test_move_zones_onto_waits_to_widen(tmp_path, monkeypatch, capsys):
     assert "not widened" not in capsys.readouterr().err
 
 
+@pytest.mark.parametrize("change, calls", [
+    pytest.param("unchanged", 1, id="unchanged"),
+    pytest.param("positions", 2, id="positions"),
+    pytest.param("squash", 2, id="squash"),
+    pytest.param("squash-commit", 2, id="squash-commit"),
+])
+def test_retry_zone_moves_refused_backoff(tmp_path, monkeypatch, capsys, change, calls):
+    (tmp_path / "zwt/web").mkdir(parents=True)
+    team = SimpleNamespace(root=tmp_path, dir=tmp_path, repo=tmp_path, m={}, v55=True,
+                           c=lambda key, default: default, notify=Mock())
+    error = "no squash-of"
+    refused = SimpleNamespace(status="refused", conflicts={}, squash=None, squash_commit=None, error=error)
+    fake = SimpleNamespace(JjError=cl.codeteam_jj.JjError, squash_out=Mock(return_value="change1"),
+                           resolve_revision=Mock(return_value=("change1", "a" * 40)),
+                           move_zones=Mock(return_value={"zone/web": refused}))
+    monkeypatch.setattr(cl, "codeteam_jj", fake)
+    moves = tmp_path / cl.MOVES_FILE
+    positions = tmp_path / cl.POSITIONS_FILE
+    moves.write_text(json.dumps({"web": "failed-after-publish"}))
+    positions.write_text(json.dumps({"refs": {"refs/heads/main": "a" * 40}}))
+
+    cl.retry_zone_moves(team)
+    record = json.loads(moves.read_text())["web"]
+    assert record.startswith("refused") and error in record
+    lines = capsys.readouterr().out.splitlines()
+    assert len(lines) == 1 and "zone/web" in lines[0] and error in lines[0]
+    team.notify.assert_called_once()
+    assert team.notify.call_args.args[1] == "NOTE"
+    assert "zone/web" in team.notify.call_args.args[2] and error in team.notify.call_args.args[2]
+    assert fake.move_zones.call_count == 1
+    before = moves.read_bytes()
+
+    if change == "positions":
+        positions.write_text(json.dumps({"refs": {"refs/heads/main": "b" * 40}}))
+    elif change == "squash":
+        fake.squash_out.return_value = "change2"
+    elif change == "squash-commit":
+        fake.resolve_revision.return_value = ("change1", "b" * 40)
+    cl.retry_zone_moves(team)
+    assert fake.move_zones.call_count == calls
+    if change == "unchanged":
+        assert moves.read_bytes() == before
+        assert capsys.readouterr().out == ""
+        team.notify.assert_called_once()
+
+
 if __name__ == "__main__":
     sys.exit(pytest.main([__file__, "-q"]))

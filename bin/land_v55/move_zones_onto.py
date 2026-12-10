@@ -17,13 +17,17 @@ def move_zones_onto(team: Team, base: str, zones: list[str], published: str | No
     held until move_zones returns, so across the later zones' ZIT try-locks and hold locks; the folder widen,
     report_moved_zone and the messages come after move_zones returns. Zones the library puts off (busy: a held ZIT
     lock, and every zone while the published zone's is held, kept as "later"), zones whose move the library refused
-    for conflicts (kept as "conflicted", the zone left in place), and zones whose move failed (kept as
+    for conflicts (kept as "conflicted", the zone left in place), zones ccwuji refused (kept as
+    "refused@<key>: <error>", ccwuji's text, key from refused_key) and zones whose move failed (kept as
     "failed: <error>", the library's error) stay in MOVES_FILE for the next queue-run pass that gets past its restart
-    and position checks. A refused zone's conflicts go to its coordinator as a REQUEST (report_moved_zone), as do a moved zone's. A published zone that has not moved is kept with
+    and position checks. A conflicted zone's conflicts go to its coordinator as a REQUEST (report_moved_zone), as do a
+    moved zone's. A zone with a folder, not held, whose previous value (PUBLISHED_MARK aside) is a refused move under
+    the key the zone has now is in no call and keeps that value, with no print and no NOTE; a new key (a publish
+    re-records the positions, a new squash, the squash at a new commit) puts it back in the calls. A published zone that has not moved is kept with
     PUBLISHED_MARK before the value it would otherwise have; every moved zone leaves the record. A zone not moved is
-    printed, and a refused or failed one reported, only when the record does not already hold that same value for the
-    zone (_kept_value). A zone with no folder that these zones name, whose record value is a failure, a refused move
-    or carries the mark, keeps that value with no print and no NOTE (folderless_failures); a zone these zones
+    printed, and a refused or failed one sent to the orchestrator as a NOTE, only when the record does not already hold
+    that same value for the zone (_kept_value). A zone with no folder that these zones name, whose record value is a
+    failure, a conflicted or refused move or carries the mark, keeps that value with no print and no NOTE (folderless_failures); a zone these zones
     omit that the record held unchanged since this call read it, and a put-off zone with no folder, leave the
     record; a zone another writer added or changed during this call keeps its current value when this call keeps
     none, and when both keep one the value carrying PUBLISHED_MARK wins, else this call's (save_moves_record). Which
@@ -51,10 +55,12 @@ def move_zones_onto(team: Team, base: str, zones: list[str], published: str | No
         if previous.get(zone) != value:
             print(f"zone/{zone}: not moved: {_NOT_MOVED['held']}")
         kept[zone] = value
-    marked = [z for z in unmoved if z in folders and z != published and z not in held]
+    backoff = {z for z in folders if z not in held and _backed_off(team, previous.get(z), squashes.get(f"zone/{z}"))}
+    kept |= {z: previous[z] for z in backoff}
+    marked = [z for z in unmoved if z in folders and z != published and z not in held | backoff]
     calls = [({f"zone/{z}": folders[z]}, z) for z in marked]
-    rest = {f"zone/{z}": folder for z, folder in folders.items() if z not in marked and z not in held}
-    if rest or not held:
+    rest = {f"zone/{z}": folder for z, folder in folders.items() if z not in {*marked, *held, *backoff}}
+    if rest or not held | backoff:
         calls.append((rest, published))
     ours = _save_pending(path, kept, calls, {published, *unmoved}, previous)
     stopped = set()
@@ -98,14 +104,27 @@ def _commit(team: Team, change_id: str) -> str | None:
         return None
 
 
+def _refused_key(team: Team, change_id: str | None) -> str:
+    """refused_key for the zone whose squash out is change_id (None when it has none)."""
+    return host.refused_key(team, change_id, _commit(team, change_id) if change_id else None)
+
+
+def _backed_off(team: Team, before: object, change_id: str | None) -> bool:
+    """Whether `before`, the zone's previous record value, is a refused move (PUBLISHED_MARK aside) recorded under the
+    key the zone has now; the key is computed only for a refused value."""
+    value = before.removeprefix(host.PUBLISHED_MARK) if isinstance(before, str) else ""
+    return value.startswith("refused@") and value.startswith(f"refused@{_refused_key(team, change_id)}:")
+
+
 def _kept_value(team: Team, key: str, move: codeteam_jj.ZoneMove, before: object, mark: str,
                 report: tuple[str, str | None, str | None], held: bool) -> str | None:
     """The record value for key's move, mark (PUBLISHED_MARK or "") before it, or None when the zone leaves the
     record. A zone not moved (busy: a held ZIT lock, and every zone while the published zone's is held; with `held`,
-    a running landing holding its squash; or a refused move with conflicts to resolve) is kept, and printed only when `before` (the previous record's value) is not that value; a refused
+    a running landing holding its squash; or a conflicted move with conflicts to resolve) is kept, and printed only when `before` (the previous record's value) is not that value; a conflicted
     move goes to report_moved_zone at every pass, which sends its REQUEST once per set of conflicted commits. A
-    failure is printed and sent to the orchestrator as a NOTE under the same
-    rule, and touches no approval; its error is the library's. A moved zone leaves the record, is printed (with its conflicts noted) and goes to
+    failure ("failed: <error>", the library's error) and a move ccwuji refused ("refused@<key>: <error>", ccwuji's text,
+    key from refused_key) are printed and sent to the orchestrator as a NOTE under the same rule, and touch no
+    approval. A moved zone leaves the record, is printed (with its conflicts noted) and goes to
     report_moved_zone. report_moved_zone gets `report` (base, its squash out, its approved commit)."""
     if move.status == "moved":
         print(f"{key}: moved, with conflicts" if move.conflicts or move.squash == "conflicted" else f"{key}: moved")
@@ -116,6 +135,12 @@ def _kept_value(team: Team, key: str, move: codeteam_jj.ZoneMove, before: object
         if before != value:
             print(f"{key}: failed: {move.error}")
             team.notify(team.c("orchestrator", "orc"), "NOTE", f"move of {key} failed: {move.error}")
+        return value
+    if move.status == "refused":
+        value = f"{mark}refused@{_refused_key(team, report[1])}: {move.error}"
+        if before != value:
+            print(f"{key}: not moved: {_NOT_MOVED['held' if held else 'refused']}: {move.error}")
+            team.notify(team.c("orchestrator", "orc"), "NOTE", f"move of {key} refused by ccwuji: {move.error}")
         return value
     value = mark + move.status
     if before != value:
@@ -129,4 +154,5 @@ def _kept_value(team: Team, key: str, move: codeteam_jj.ZoneMove, before: object
 
 _NOT_MOVED = {"later": "busy; it moves at a later pass",
               "conflicted": "conflicts to resolve",
+              "refused": "ccwuji refused it; it is tried again after a publish or a change of its squash",
               "held": "a running landing holds its squash; it moves once that landing lets it go"}

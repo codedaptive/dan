@@ -64,6 +64,8 @@ def test_squash_carries_ccwuji_member_level(ccwuji_sandbox, tmp_path, monkeypatc
         assert "Doc-Level: docs/A.md major" not in message.splitlines()
     else:
         assert "Doc-Level: docs/A.md major" in message.splitlines()
+        assert "Wuji-Zone: a" in message.splitlines()
+        assert any(line.startswith("Wuji-Squash-Of: ") for line in message.splitlines())
 
 
 if __name__ == "__main__":
