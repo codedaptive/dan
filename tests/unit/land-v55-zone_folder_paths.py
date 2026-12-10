@@ -23,7 +23,7 @@ cl = importlib.import_module("land-v55-setup").load_entry("cl_zone_folder_paths_
     (None, None, ["lib/x.py", "app/a.py"], [], ["lib/", "./app"], {"app": ["lib/", "./app"]}, [], [], []),
     ("request-sha", None, [], [], None, {"app": ["gone.py"]}, [], [], ["gone.py"]),
 ], ids=["ccwuji-zone-tip-glob", "ccwuji-explicit-glob", "ccwuji-untracked-jin",
-        "ccwuji-tracked-jin", "ccwuji-tracked-conftest", "missing-zone-tip", "missing-explicit-own",
+        "ccwuji-tracked-jin", "ccwuji-tracked-conftest", "missing-zone-tip", "missing-zone-own-as-own",
         "missing-owned-test", "missing-dependency", "missing-root", "new-request-path",
         "normalised-present", "all-missing"])
 def test_zone_folder_paths(tmp_path, monkeypatch, capsys, at, own, tracked, disk, expected, zones, deps, roots, missing):

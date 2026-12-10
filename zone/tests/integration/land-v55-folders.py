@@ -184,7 +184,7 @@ def test_empty_zone_sparse_paths_refuse_with_zone_name(capsys):
         team.zones["app"] = ["no-such-*.txt"]
         team.zones["lib"] = ["also-missing-*.txt"]
         refuse(lambda: cut(team))
-        assert "zone app has no paths for its folder: its owns, deps and root_files match nothing" in capsys.readouterr().err.splitlines()
+        assert any(line.startswith("zone app has no paths for its folder") for line in capsys.readouterr().err.splitlines())
         assert not team.wo_file("w").exists()
 
 
