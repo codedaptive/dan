@@ -46,10 +46,10 @@
     "level": "integration"
   },
   "code": {
-    "after": "dddecd21e229f62db7684f0b486eaad2abebe520b442ac988b9463f93722c5e8",
-    "before": "dddecd21e229f62db7684f0b486eaad2abebe520b442ac988b9463f93722c5e8",
+    "after": "09e007b1f8eee65be6e596af313e39f274451f6231675b80266cd9281f5a2e9b",
+    "before": "09e007b1f8eee65be6e596af313e39f274451f6231675b80266cd9281f5a2e9b",
     "clean": true,
-    "commit": "84b9dcf2727df7e898b62a412d3c32bd8fc20590",
+    "commit": "92a78bf6902820d5b3f9ec49153319e19919e04f",
     "cover": "declared",
     "files": {
       "bin/buildq/__init__.py": "485a1d749d50e010c9bcf9417b2da9eb4f8d58124ce0cb73618b1c35c6dcb9be",
@@ -1955,7 +1955,7 @@
       "teams/bench.toml": "fdaf82e3c14ab3e4ca1282060bd238f94f284db7f29ac32d0517378af85aa616",
       "teams/ccvcslib.toml": "f341de7d170479c2eeb1d776eeac7a0541013637f1aab0780408a86ce47fc96b",
       "teams/codegraph.toml": "749cd6688220de072a3bac3e9aee5ffbf364e7c7da9338ef4832a8b1827d17cf",
-      "teams/codeteam-jj.toml": "0abba57f1400c7cb765aa48281ea0c5f57b624bb89dd10e1ce5620728096c8d0",
+      "teams/codeteam-jj.toml": "2bd61e1fb334ff0fcbdc637d62b0205940cbe02e29562073dbca6122234f10a0",
       "teams/forge.toml": "b7f3473e48fee572aa2a873cf0b8db1f29c059018967f5f535cccecc51919dc1",
       "teams/fulcrum.toml": "2e8c52ccfe294e5fd1ad5c167fd36b4b616b880068dc90b6b7ca8e64979bf80a",
       "teams/jin-team.toml": "daeaadb12b8d922051fa25603889318783e5b3a0ee497f908332b446aa9e5723",
@@ -3088,10 +3088,10 @@
     "cpu": "measured",
     "wall": "measured"
   },
-  "id": "3092ac38615be788",
+  "id": "aa4c5164ac54c150",
   "log": {
-    "chars": 8856,
-    "hash": "2752e24fdf2a5214457f2bef5a0a515ae2b333532d2b14fc05488b3c1ea0765f"
+    "chars": 8864,
+    "hash": "e7e59437aba63c5e60f6855a101fc41e9b9d177d5996817fdceeff49d810e7ac"
   },
   "machine": "33874ca7ef37",
   "outcome": {
@@ -3101,7 +3101,7 @@
   },
   "platform": "macos-arm64",
   "selection": "all",
-  "signature": "38d824da75ea4f4da68823125f93ecc038e37ae6aec9eb7dbc12de205b4b4271",
+  "signature": "f97edd2e20d58542375631a764bb5ccb3c2503f9d4c91d8191d104d82779a221",
   "tests": {
     "earlier_list": "e3b0c44298fc1c14",
     "failures": [],
@@ -3111,10 +3111,10 @@
   },
   "time": {
     "build_seconds": null,
-    "cpu_seconds": 65.05,
+    "cpu_seconds": 62.65,
     "load": null,
-    "started_ms": 1796868915436,
-    "wall_seconds": 415.590865875
+    "started_ms": 1796870009166,
+    "wall_seconds": 375.163880125
   },
   "tools": {}
 }

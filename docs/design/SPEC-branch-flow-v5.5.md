@@ -253,6 +253,11 @@ Wuji refused").
      - **On a team whose history is `ccwuji`** (shared #26820). One call moves every zone that was not published at
        once: `ccwuji after-publish <published> --move <zone>...`. It brings each zone's folder in the same call. So no
        zone's hold can be shorter than its call.
+       - **A zone with no zone folder** (Coord-land #29109, Orc-Codeteam-jj #29100) is in the call too. Its branch
+         moves, and no folder is made. Wuji moves the branch of every zone the call names, and brings only the folders
+         that exist (Wuji SPEC-cli 06). Its refusal is recorded and backed off as below. With no squash out, only
+         its positions can change. At codeteam-jj on 12-09, zone/deck had no folder, so no move named it, and it sat
+         a day behind main.
        - **A batch** (Coord-land #28524). A call names one published zone (Wuji SPEC-land 05). So a batch that
          published several zones makes one call for each of them, naming it as the published zone, and the zones
          that were not published go in one of those calls. A published zone is never among a call's `--move` zones,
@@ -475,6 +480,12 @@ replaced mr, with no second name: every call is `ccwuji <verb>`, and `mr` and `[
   `ccwuji squash <zone>` remakes the squash from the zone's whole tip and would carry that work in, so the fold
   uses `ccwuji squash <zone> --fix <request>` (Wuji ADR 0050, SPEC-land 12; step 1 below). Kong names his fix by
   its request, since a fix folder may save more than once: `approve <change> <reviewed> --with-fix <fix request>`.
+  - **What `--with-fix` records** (Coord-land #29145). Beside the approval, it records the fix request's name, the
+    request's tip commit, and the fix's diff from the request folder's start commit to that tip. That diff is the fix
+    Kong re-read (§7 step 3). It leaves out the zone work joined since the squash, which the folder started from.
+    Step 3's `ccwuji rereview <reviewed> <new>` must show exactly that diff. A save to the fix folder after the
+    approval is not in it, so a fold that carries one voids the approval, as any other difference does.
+
   The landing script folds the fix, never Kong with a ccwuji verb (What an agent runs):
   1. The fix's request joins the zone. It joins with no G1 and no G4, since step 3 says no rebuild follows; only
      the moved tests run, and they ran before Kong approved.

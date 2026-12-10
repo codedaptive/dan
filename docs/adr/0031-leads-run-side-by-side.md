@@ -15,3 +15,8 @@
   to resolve, test and join again.
 - **What it replaces:** the role texts' old lines, "Leads run side by side only on disjoint file sets." and "A lane
   holds one request at a time unless two touch disjoint files." The spec never carried that limit.
+
+Correction, 2026-12-09 (creator #29124, Bob's go; Orc-Codeteam-jj #29131): the role templates did not change on 12-01.
+On main, `roles/orchestrator.md:14` (last changed 11-01) and `roles/zone-v55.md:22` (last changed 12-07) still held the
+old lines quoted under "What it replaces". The templates changed on 12-09, in creator's live hotfix b4783347
+(tptyunmo), which runtime carries to main. The catalog change (df03b3de) and the spec lines above stand as written.

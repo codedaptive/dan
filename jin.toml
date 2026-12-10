@@ -110,7 +110,7 @@ id     = "tests-runtime-tests-zone"
 kind   = "command"
 level  = "zone"
 env    = { CODETEAM_MANIFEST = "", CODETEAM_TEST_GROUP ="integration" }
-run    = ["bash", "tests/runtime/tests/codegraph-first.sh"]
+run    = ["bash", "-c", 'out=$(bash tests/runtime/tests/codegraph-first.sh); rc=$?; printf "%s\n" "$out"; [ $rc = 0 ] || exit $rc; printf "%s\n" "$out" | grep -Eq "^== codegraph-first: [1-9][0-9]* passed, 0 failed$" || { echo "FAIL codegraph-first.sh ran no cases (no \"== codegraph-first: N passed, 0 failed\" line)"; exit 1; }']
 covers = ["share/claude-hooks/", "tests/runtime/tests/codegraph-first.sh"]
 
 [[check]]
@@ -128,6 +128,28 @@ level  = "zone"
 env    = { CODETEAM_MANIFEST = "", CODETEAM_TEST_GROUP ="integration" }
 run    = ["bash", "-c", 'rc=0; /opt/homebrew/bin/python3 -m pytest -q -p no:cacheprovider --rootdir=. "$@" || rc=1; for f in "$1"/*.py "$1"/*.sh; do [ -f "$f" ] || continue; case "${f##*/}" in test_*.py|*_test.py|conftest.py|__init__.py|run.sh) continue ;; *.sh) bash "$f" ;; *) if ! grep -Eq "__main__|^(sys\.exit|raise SystemExit)" "$f" && grep -Eq "^(async )?def test_|^    def test_" "$f"; then /opt/homebrew/bin/python3 -m pytest -q -p no:cacheprovider --rootdir=. "$f"; else /opt/homebrew/bin/python3 "$f"; fi ;; esac || { echo "FAIL $f"; rc=1; }; done; exit $rc', "bash", "tests/runtime/tests/integration"]
 covers = ["bin/", "share/", "tests/runtime/*.*", "tests/runtime/tests/integration/"]
+
+# The runtime lane's validation tests: the real tests/run.sh runs moved out of integration (run-sh-real-selector-move,
+# runtime #29094). Collected alone, because a file there shares its basename with one in tests/runtime/integration; a
+# folder that holds no test_*.py passes with nothing run.
+[[check]]
+id     = "tests-runtime-validation"
+kind   = "command"
+level  = "validation"
+env    = { CODETEAM_MANIFEST = "", CODETEAM_TEST_GROUP ="validation" }
+run    = ["bash", "-c", 'ls "$1"/test_*.py >/dev/null 2>&1 || { echo "no validation tests"; exit 0; }; /opt/homebrew/bin/python3 -m pytest -q -p no:cacheprovider --rootdir=. "$1"', "bash", "tests/runtime/validation"]
+covers = ["bin/", "share/", "zone/zone*", "roles/", "teams/", "v2/codeteam2/", "tests/run.sh", "tests/runtime/*.*", "tests/runtime/validation/"]
+
+# The cases moved out of tests/run.sh that need no team run.sh builds: backup audit, git init, init packages
+# (run-sh-tail-split, runtime #29146). run.sh does not call run-tail.sh, so this check is the one that runs them.
+# Until run-tail.sh is on main the check passes with nothing run; orc drops that guard once it is.
+[[check]]
+id     = "tests-run-tail"
+kind   = "command"
+level  = "zone"
+env    = { CODETEAM_MANIFEST = "", CODETEAM_TEST_GROUP ="integration" }
+run    = ["bash", "-c", '[ -f tests/runtime/run-tail.sh ] || { echo "no tests/runtime/run-tail.sh yet"; exit 0; }; bash tests/runtime/run-tail.sh']
+covers = ["bin/", "share/", "zone/zone*", "roles/", "teams/", "tests/runtime/"]
 
 # The runtime lane's suite: slow, makes git worktrees in scratchpad/. Its validation-group cases (real tmutil and
 # tmux) are left to a person; this check runs the default group.
