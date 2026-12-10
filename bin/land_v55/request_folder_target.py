@@ -24,9 +24,9 @@ def request_folder_target(team: Team, rec: dict) -> list[str]:
 
 
 def _in_commit(team: Team, paths: list[str], at: str) -> list[str]:
-    # zone_folder_paths returns literal own, dep and root-file paths unchecked (its covers, the lane's jin.toml and the
-    # conftest.py files are checked against the tree), and ccwuji's need refuses a path the commit lacks. The tree lists
-    # files only, so a folder is known by a file under it.
+    # zone_folder_paths checks every path against the tree but a request's explicit own path (a literal the zone
+    # does not own), and ccwuji's need refuses a path the commit lacks. The tree lists files only, so a folder is known
+    # by a file under it.
     files = host.codeteam_jj.file_list(team.repo, at)
     present = {".", *files, *(str(d) for f in files for d in PurePosixPath(f).parents)}
     return [p for p in paths if p.rstrip("/") in present]

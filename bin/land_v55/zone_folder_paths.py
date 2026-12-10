@@ -20,8 +20,9 @@ def zone_folder_paths(team: Team, zone: str, own: list[str] | None = None, at: s
     read in team.repo with codeteam_jj.file_list, so a file the zone's commit has and the main checkout lacks is
     found: `at` as a git revision (None: zone/<zone>'s tip). A glob gives its matches among the tree's files and their
     parent folders, sorted. A literal is kept, as given, only when the tree has it (one trailing "/" stripped,
-    normalised) as a file or a parent folder of one; a dropped one is named on stderr with the commit. A literal own
-    path the zone does not own (a request's explicit path) is kept unchecked."""
+    normalised) as a file or a parent folder of one; a dropped one is named on stderr with the zone and commit, and
+    the folder dies only when no path remains. A literal own path the zone does not own (a request's explicit path)
+    is kept unchecked."""
     if zone == "orc" and (not own or "." in own):
         return ["."]
     patterns = [*(own or team.zones[zone]), *_owned_tests(team, zone, own),
@@ -33,7 +34,8 @@ def zone_folder_paths(team: Team, zone: str, own: list[str] | None = None, at: s
         # Only a lane jin.toml the tree tracks is added: ccwuji's need refuses a path the repository lacks.
         patterns += [p for p in host.lane_jin_toml(host.lane_rec(team, zone).get("path"), host.runs_ccjin(team))
                      if p in tree.files]
-    # A pattern the commit lacks is dropped: the folder's sparse set takes paths, and ccwuji refuses a missing one.
+    # A pattern the commit lacks is dropped, but for a request's explicit own path: the folder's sparse set takes
+    # paths, and ccwuji refuses a missing one.
     requested = set(own or []) - set(team.zones.get(zone, []))
     paths = [match for p in patterns for match in _pattern_paths(p, tree, zone, commit, requested)]
     if not paths:
