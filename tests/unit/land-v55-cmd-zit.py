@@ -149,7 +149,7 @@ def test_zit_folder_refresh_waits_outside_lock(monkeypatch, capsys, failure):
     assert exit_code is None
     assert out == "zit z: PASS\n"
     assert len(err.splitlines()) == 1
-    assert "waiting for ccwuji's folders lock" in err and "zit z" in err
+    assert "folders.lock" in err and "zit z" in err
     sleep.assert_called_once()
     assert events == ["enter", "widen", "exit", "sleep", "enter", "widen", "run", "exit"]
 
