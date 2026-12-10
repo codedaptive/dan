@@ -28,13 +28,20 @@ def _earlier(a, path) -> dict:
         "previous_approval": old.get("previous_approval"),
         **({"dropped": old["dropped"]} if "dropped" in old else {})}]}
 
+def _kind(what: str) -> dict:
+    """{"kind": <tag>} for the first `Kind: <tag>` in what, else {}."""
+    match = host.re.search(r"Kind:\s*([A-Za-z][A-Za-z0-9_-]*)", what)
+    return {"kind": match.group(1)} if match else {}
+
+
 def cmd_send_back(team, a):
     """Send a change's review findings back to the zone whose squash out is at its current commit (zone_at_commit;
     SPEC v5.5 §7.3): record them at the commit Kong read in sent-back/<change_id>.json, remove the zone's approval
     (drop_approval) so nothing lands until Kong approves again,
     and tell the zone's coordinator to fix them and squash again. No fix work order is opened: the zone owns the fix
     (S-10). Each finding is WHERE (path:line or path:line-line), SEVERITY (1, 2 or 3) and WHAT; all are checked before
-    any library call. The new round is the record's top level; an existing record's rounds are kept under "earlier", oldest
+    any library call. A finding whose WHAT carries `Kind: <tag>` is recorded with "kind": <tag> (the first such tag;
+    _kind), which findings-count tallies by kind. The new round is the record's top level; an existing record's rounds are kept under "earlier", oldest
     first (_earlier); anything at the record's path that is not a sent-back record is refused before any write.
     A send-back takes no landing lock (SPEC v5.5 §8 step 1); it waits at most for G8's approvals window, from G8's
     second review read until base has moved. After those checks it takes the approvals lock and under it refuses
@@ -53,7 +60,8 @@ def cmd_send_back(team, a):
             host.die(f"send-back {a.change}: it is at {current}, not {a.commit}; review it again")
         zone = host.zone_at_commit(team, current, f"send-back {a.change}")
     path = team.dir / "sent-back" / f"{change_id}.json"
-    findings = [{"where": where, "severity": int(severity), "what": what} for where, severity, what in a.finding]
+    findings = [{"where": where, "severity": int(severity), "what": what, **_kind(what)}
+                for where, severity, what in a.finding]
     with host.approvals_lock(team):
         if host.commit_on_base(team, current, f"send-back {a.change}"):
             host.die(f"send-back {a.change}: {current} is published to {team.m.get('base', 'main')}; send-back does not "
