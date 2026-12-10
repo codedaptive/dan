@@ -1,16 +1,17 @@
 # codeteam-jj (Bob, 2026-11-10): builds branch flow v5.5 with jj, in isolation. Its repo is this clone; its only remote
 # is its own private fork, github.com/codedaptive/codeteam-jj. Production ~/devlop/codeteam is locked and is never touched.
 # Not started until Bob says so.
-product = "codeteam-jj"
-repo = "/Users/bob/devlop/team-codeteam-jj/design/codeteam-jj"
+product = "dan"   # team codeteam-jj renamed dan (Bob 2026-12-10)
+orc_name = "Orc-Dan"
+repo = "/Users/bob/devlop/team-dan/design/dan"
 base = "main"
 exchange = "exchange"
 integration = "integration"
 lane_branch_prefix = "lane/"
-worktree_root = "~/devlop/team-codeteam-jj"
+worktree_root = "~/devlop/team-dan"
 # Made by hand (team/claude): the catalog's agents, the generic catalog rules, the product layer
 # (catalog products/codeteam), and only codeteam's shared hooks.
-claude_source = "/Users/bob/devlop/team-codeteam-jj/team/claude"
+claude_source = "/Users/bob/devlop/team-dan/team/claude"
 orc_agent = "repo-orchestrator"
 lane_agent = "zone-coordinator"
 lane_coder = "zone-coordinator"
@@ -26,7 +27,7 @@ backup = true
 guard = "Kong"
 guard_per = "feature"
 review = "fix-forward"   # Bob, 2026-11-30 (creator #22052): fix-forward review on every team
-charter = "/Users/bob/dev_docs/forge-design/charters/CHARTER-dan.md"   # Bob's charter, Code Chi Dan (SPEC-gortex-additions §2; creator #22271)
+charter = "/Users/bob/devlop/team-dan/team/claude/rules/charter.md"   # Bob's charter, Code Chi Dan (SPEC-gortex-additions §2; creator #22271)
 branch_allow = ["unit/*"]
 # Every push-up, squash and promote: v2's unit tests, v1 still parses, and each zone/tests/*.sh once (R-4; about 1-4 min, more under load).
 gate = "/opt/homebrew/bin/python3 -m pytest -q v2/tests && /opt/homebrew/bin/python3 -m py_compile bin/codeteam && for f in zone/tests/*.sh; do bash \"$f\" || exit 1; done"
@@ -39,7 +40,7 @@ gate = "/opt/homebrew/bin/python3 -m pytest -q v2/tests && /opt/homebrew/bin/pyt
 # The orchestrator also owns what no lane does: teams/ (the live manifests; changed only with Bob's go-ahead),
 # mcp.json, windows.toml, docs, scripts and the root files and folders (README.md, MANUAL-zones.md, .gitignore,
 # scratchpad, saved, reports).
-orchestrator_owns = ["teams", "mcp.json", "windows.toml", "tests/integration", "tests/validation", "docs", "scripts", "README.md", "MANUAL-zones.md", ".gitignore", "scratchpad", "saved", "reports"]
+orchestrator_owns = ["tao.toml", "jin.toml", "teams", "mcp.json", "windows.toml", "tests/integration", "tests/validation", "docs", "scripts", "README.md", "MANUAL-zones.md", ".gitignore", "scratchpad", "saved", "reports"]
 
 # The conversion cut (Bob #7653; plan ~/dev_docs/forge-design/24-PLAN-codeteam-jj-conversion-2026-11-20.md,
 # section 2): eight lanes by job, each with path "." and owning named paths. Each test belongs to the lane whose
@@ -571,13 +572,13 @@ tier = "integration"
 permission_mode = "bypassPermissions"
 
 [[assistants]]
-name = "Designer-CodeteamJJ"
+name = "Designer-Dan"
 role = "designer"
 agent = "repo-designer"
 model = "claude-opus-5-5"   # Bob 2026-11-10: back from Fable (the D278 trial), Opus 5.5 low
 effort = "low"
 job = "codeteam-jj designer: works with Bob on v5.5 (docs/design/SPEC-branch-flow-v5.5.md) and hands decisions to the orchestrator in writing"
-home = "/Users/bob/devlop/team-codeteam-jj/design/Designer-CodeteamJJ"
+home = "/Users/bob/devlop/team-dan/design/Designer-Dan"
 permission_mode = "bypassPermissions"
 
 [[assistants]]
@@ -608,7 +609,7 @@ status_lists = true   # M3 rollout (Bob, 2026-11-24, #16058): fixed task-list id
 CLAUDE_CODE_TASK_LIST_ID = "codeteam-jj-orc"
 
 [env]
-ZONE_CHECK_CMD = "/Users/bob/devlop/team-codeteam-jj/design/codeteam-jj/bin/py-syntax-check \"$@\" && /Users/bob/devlop/team-codeteam-jj/design/codeteam-jj/bin/codeteam-land /Users/bob/devlop/team-codeteam-jj/design/codeteam-jj/teams/codeteam-jj.toml tool-check"   # the type-check zone-tool runs before a test run (Bob, 2026-11-06), then tm on the same paths (plan 27 §4.1); zone-tool appends "$@" to the end only, so py-syntax-check names it itself
+ZONE_CHECK_CMD = "/Users/bob/devlop/team-dan/design/dan/bin/py-syntax-check \"$@\" && /Users/bob/devlop/team-dan/design/dan/bin/codeteam-land /Users/bob/devlop/team-dan/design/dan/teams/codeteam-jj.toml tool-check"   # the type-check zone-tool runs before a test run (Bob, 2026-11-06), then tm on the same paths (plan 27 §4.1); zone-tool appends "$@" to the end only, so py-syntax-check names it itself
 CLAUDE_AUTOCOMPACT_PCT_OVERRIDE = "52"   # compact at 52% of the 1M window; the window stays 1M (Bob, 2026-10-30; decision 88)
 CODETEAM_KINDS_BY_NAME = "1"   # the runner picks one kind by name; Stage 2 takes the lead's unit record, runs no ZUTs (Bob, R-40 item 8, V55-25; production D494/D495)
 
@@ -618,7 +619,7 @@ CODETEAM_KINDS_BY_NAME = "1"   # the runner picks one kind by name; Stage 2 take
 # this Mac (`validate-run`), [land.validate] below (spec v5.2).
 [land]
 enabled = true   # switched on at the v5 move-over, 2026-11-08
-check = "/Users/bob/devlop/team-codeteam-jj/design/codeteam-jj/bin/py-syntax-check"
+check = "/Users/bob/devlop/team-dan/design/dan/bin/py-syntax-check"
 # No test gate here (Bob, 2026-11-08, D249: the old v2 push gate re-ran every zone's tests, about an hour a landing).
 # One check of seconds: every teams/*.toml of the landing tree loads, so a manifest that cannot load never lands.
 # tests/run.sh left the gates for the runtime lane's own test (R-34 item 1, Bob 2026-11-13, replacing creator #357's
