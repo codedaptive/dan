@@ -1,40 +1,8 @@
 """Request branch cleanup for ccwuji folders."""
 
 import json
-from types import SimpleNamespace
 
 import pytest
-
-from conftest import branch_team
-
-
-@pytest.fixture
-def request_sweep(runtime_codeteam, tmp_path, monkeypatch):
-    t = branch_team({"land": {"enabled": True, "v55": True}}, tmp_path / "repo")
-    t.root = tmp_path
-    t.backup = True
-    t.repo_name = "repo"
-    t.lane_dir = lambda name: tmp_path / "workcrews" / name
-    path = tmp_path / "wo" / "z" / "item"
-    calls = []
-
-    def run(argv, **kwargs):
-        calls.append(argv)
-        args = argv[3:]
-        stdout = ""
-        rc = 0
-        if args == ["ls-remote", "origin", "refs/backup/*"]:
-            stdout = "abc\trefs/backup/req/z/rwt-item\n"
-        elif args == ["log", "--format=%H", "--grep=^Request: item$", "-1"]:
-            stdout = "abc\n"
-        elif args and args[0] == "rev-parse":
-            rc = 1
-        elif args[:2] == ["worktree", "remove"] and path.exists():
-            path.rmdir()
-        return SimpleNamespace(returncode=rc, stdout=stdout, stderr="")
-
-    monkeypatch.setattr(runtime_codeteam, "subprocess", SimpleNamespace(run=run))
-    return t, path, calls
 
 
 @pytest.mark.parametrize("value,expected", [

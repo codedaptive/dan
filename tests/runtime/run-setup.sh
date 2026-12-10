@@ -1,7 +1,7 @@
-# Shared setup of codeteam's bash case runners, sourced first by tests/run.sh and tests/runtime/run-tail.sh. It ends
+# Shared setup of codeteam's bash case runners, sourced first by tests/run.sh and tests/runtime/run-tail-*.sh. It ends
 # the run before any setup when CODETEAM_RIT_SELECTOR picks none of the runner's cases, makes the runner's scratch
 # folder scratchpad/tests-$$ in this repo and cds into it, sets the environment that keeps codeteam inside it, and
-# defines ok, bad, check, step, G and run_end. CT and T come from this file's place (tests/runtime/), so either runner
+# defines ok, bad, check, step, G and run_end. CT and T come from this file's place (tests/runtime/), so each runner
 # gets the same paths.
 export PATH="/opt/homebrew/bin:$HOME/.local/bin:$PATH"
 CT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)/bin/codeteam"

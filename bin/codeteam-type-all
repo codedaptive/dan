@@ -4,7 +4,8 @@
     codeteam-type-all "/mcp reconnect codegraph"            every team that is up and not HALTED
     codeteam-type-all --teams moot,tessera "/mcp reconnect codegraph"
     codeteam-type-all --wait 30 "..."                        keep trying busy sessions for up to 30 min (default 20)
-    codeteam-type-all --dry-run "..."                        say who would get it (or an Esc), send nothing
+    codeteam-type-all --dry-run "..."                        say who would get it (or an Esc), or that the identity
+                                                             check would refuse them; send nothing
 
 Made for CodeGraph installs: a running session's codegraph helper keeps the old version until it reconnects, and
 `/mcp reconnect codegraph` (checked on a scratch session: "Successfully reconnected to codegraph") does that without
@@ -21,13 +22,15 @@ stop (stop_reason "asked") it has answered, which it may have left for a person.
 
 Each line and Esc first goes through the loop's identity check and is refused, with a printed line, for a session
 whose herdr pid and birth do not equal its recorded identity, or that has none. A refused session is not tried again
-in this run and is listed among those not reached.
+in this run and is listed among those not reached. A dry run makes the same check on each session that would get the
+line and prints "would not type into" for one it would refuse.
 """
 import argparse
 import importlib.util
 import sys
 import time
 from pathlib import Path
+from types import SimpleNamespace
 
 HOME = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(HOME / "v2"))
@@ -92,6 +95,11 @@ def main():
                     left.append(f"{t.product}/{s.display} ({status})")
                     continue
                 if a.dry_run:
+                    # A read: a quiet log, so the real run's "nothing sent" line does not print.
+                    if owner := identity_refused(SimpleNamespace(herdr=rt.herdr, log=lambda _line: None), s,
+                                                 dict(rec), "type-all"):
+                        print(f"would not type into {t.product}/{s.display}: {owner}")
+                        continue
                     print(f"would type into {t.product}/{s.display}")
                     done.add(key)
                     continue
