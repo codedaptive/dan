@@ -13,7 +13,7 @@ def cmd_install_hook(team, a):
     left = git(team.repo, "config", "--local", "--get-regexp", keys, check=False).stdout.strip()
     if left:
         raise SystemExit(f"history ccwuji: codeteam-land's config hook could not be removed: {left}")
-    if not wrote and not was_set:
+    if not wrote and not was_set:       # the union logs were right and no hook key was set: nothing changed
         print("install-hook: already done")
         return
     print("history ccwuji: codeteam-land's config hook is not set; Wuji's guard holds the refs")

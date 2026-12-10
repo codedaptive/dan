@@ -1,4 +1,4 @@
-"""ensure-ccwuji: set the repository up for ccwuji once (ensure_ccwuji_repo); runtime's init calls it.
+"""ensure-ccwuji: set the repository up for ccwuji once (ensure_ccwuji_repo), an entry for runtime's init.
 
 A second run finds the marker and answers "ensure-ccwuji: already done", changing nothing.
 """

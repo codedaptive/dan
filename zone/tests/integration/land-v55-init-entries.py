@@ -1,4 +1,7 @@
-"""The init entries do their work once in an isolated team."""
+"""Each init entry (ensure-ccwuji, install-hook, alpha-install, service install) is run twice on a throwaway team.
+
+The second run prints `<step>: already done` and changes nothing: the marker, attributes file, land-check or plists
+are the same bytes with the same mtime, and for service install launchctl sees no bootout or bootstrap."""
 import importlib
 import json
 import os
