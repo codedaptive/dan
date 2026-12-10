@@ -22,12 +22,13 @@ cl = importlib.import_module("land-v55-setup").load_entry("cl_zone_folder_paths_
     (None, ["src", "new.py"], ["src/main.py"], [], ["src", "new.py"], {"app": ["src"]}, [], [], []),
     (None, None, ["lib/x.py", "app/a.py"], [], ["lib/", "./app"], {"app": ["lib/", "./app"]}, [], [], []),
     (None, None, ["a.py"], [], ["."], {"app": ["."]}, [], [], []),
-    (None, None, ["a.py"], [], ["./"], {"app": ["./"]}, [], [], []),
+    (None, None, ["a.py"], [], ["."], {"app": ["./"]}, [], [], []),
+    (None, None, ["src/main.py"], [], ["src"], {"app": ["src", ""]}, [], [], [""]),
     ("request-sha", None, [], [], None, {"app": ["gone.py"]}, [], [], ["gone.py"]),
 ], ids=["ccwuji-zone-tip-glob", "ccwuji-explicit-glob", "ccwuji-untracked-jin",
         "ccwuji-tracked-jin", "ccwuji-tracked-conftest", "missing-zone-tip", "missing-zone-own-as-own",
         "missing-owned-test", "missing-dependency", "missing-root", "new-request-path",
-        "normalised-present", "whole-repo-dot", "whole-repo-dot-slash", "all-missing"])
+        "normalised-present", "whole-repo-dot", "whole-repo-dot-slash", "empty-literal", "all-missing"])
 def test_zone_folder_paths(tmp_path, monkeypatch, capsys, at, own, tracked, disk, expected, zones, deps, roots, missing):
     for name in disk:
         path = tmp_path / name

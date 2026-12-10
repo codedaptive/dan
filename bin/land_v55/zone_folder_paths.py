@@ -53,8 +53,9 @@ def _pattern_paths(pattern: str, tree: _Tree, zone: str, commit: str, requested:
     """A glob's matches; a literal as given when requested or in the tree, else nothing and one stderr line."""
     if any(ch in pattern for ch in "*?["):
         return _glob(pattern, tree)
-    path = str(PurePosixPath(pattern))       # drops a trailing "/" and a leading "./"; "./" becomes "."
-    if pattern in requested or path in tree.known or (path == "." and tree.files):   # known never holds the root
+    if pattern in (".", "./") and pattern not in requested and tree.files:
+        return ["."]        # the whole tree; known never holds the root, and callers test for "." itself
+    if pattern in requested or str(PurePosixPath(pattern)) in tree.known:   # drops a trailing "/" and a leading "./"
         return [pattern]
     print(f"zone {zone}: {pattern} is not in commit {commit}; left out of its folder", file=sys.stderr)
     return []
