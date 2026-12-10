@@ -37,7 +37,7 @@ def plan(sessions, status, pending, st, now, cap, swap_idle_min, blocked_alert_m
     bg = lambda k: (g(k, "bg_until") or 0) > now
     # A lane whose pane shows a subagent's view, or whose input box holds unsent text, refuses /exit
     # (Runtime.stop). The swap and the over-cap pass skip it and take the next idle lane, and idle exit skips
-    # it. It keeps its slot while the view or the draft lasts (DECISIONS 104, K-14).
+    # it. It keeps its slot while the view or the draft lasts.
     # A lane in `held` (the user's hold, team/held/<key>) is passed over the same way: `pending` above drops
     # its mail, so it would look mail-free, and Runtime.stop does not check the hold. It stays counted in
     # awake/n_awake, so when every idle lane is on hold or refuses /exit, the waiting lane waits.
@@ -113,7 +113,7 @@ def plan(sessions, status, pending, st, now, cap, swap_idle_min, blocked_alert_m
 
     # Deliveries: one prompt per turn carrying everything queued (see bundle; held mail is not in pending
     # until the loop releases it, and a session with an open no-turn episode has none in pending either: see
-    # tick, DECISIONS 106; nor has one whose mail waits behind a loop refresh in progress: see tick), only to a ready
+    # tick; nor has one whose mail waits behind a loop refresh in progress: see tick), only to a ready
     # session, and not before its first turn (its startup prompt) has run: herdr can show a fresh
     # session idle for a moment before that turn starts, and a prompt typed then is lost (seen in
     # the smoke run, 2026-10-24).
@@ -138,7 +138,7 @@ def plan(sessions, status, pending, st, now, cap, swap_idle_min, blocked_alert_m
 
     # A delivered prompt that never started a turn: put it back (up to 3 tries), then hold it and open the
     # session's no-turn episode (its mail waits for a change in the session; one NOTE and one notice per
-    # episode, DECISIONS 106).
+    # episode).
     for k in kinds:
         mids = last_mids(st.get(k, {}))
         if g(k, "awaiting_turn") and mids and now - (g(k, "delivered_at") or 0) >= grace(k) \

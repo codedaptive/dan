@@ -1,4 +1,4 @@
-"""A lane starved at the lane cap (D550, Orc-Tessera #4616).
+"""A lane starved at the lane cap (Orc-Tessera #4616).
 
 At the cap the swap ends an idle lane to make room, but it leaves a lane whose /exit was cancelled or withheld for background work
 (Runtime.confirm_exit: a run, a build or its own land matters more than its slot). A stuck background command looks the

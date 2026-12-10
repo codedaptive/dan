@@ -1,5 +1,5 @@
-"""The patrol's lines for one lane, from v1's reading of its ledger (`lane_states`), the lane's open work-order trees
-(D590), the lane's herdr state, and the lead of each judged ledger row (judged_rows), judged by its own records
+"""The patrol's lines for one lane, from v1's reading of its ledger (`lane_states`), the lane's open work-order trees,
+the lane's herdr state, and the lead of each judged ledger row (judged_rows), judged by its own records
 (lead_state, SPEC-api-retry-wait-2026-12-02 §4.6)."""
 import time
 from datetime import datetime
@@ -29,7 +29,7 @@ def lane_lines(t, n, r, status, st, pending, now, idle_min, records=(), wake_mai
     FOUND when no helper of the lane's current session is named by the row's `agent-` token or names its folder in a
     prompt. Running leads, which IDLE WITH WORK and SERIAL judge, are the active rows other than wait rows whose lead is
     not found, the judged rows whose lead is blocked, in the retry wait or quiet, and the lane's open work orders whose
-    lead is at work and whose tree no judged row and no wait row names (open_work_order_leads, D590, which measures the
+    lead is at work and whose tree no judged row and no wait row names (open_work_order_leads, which measures the
     tree only when no lead is found; a row's trees are v1._lead_paths of its tree tokens); only a dead lead counts as
     dead work for IDLE WITH WORK. Those work orders are counted only for an awake lane given records, the only case
     either line can fire. The parked line counts v1's parked rows less the wait rows among them (wait_rows_parked) and
@@ -115,8 +115,9 @@ def _idle(n, awake, quiet, idle_min, running, dead, queued, mailed) -> list[str]
 
 
 def _serial(n, awake, quiet, idle_min, running, queued) -> list[str]:
-    if awake and len(queued) >= 2 and running <= 1 and quiet < idle_min:
-        return [f"{n}: SERIAL, {running} lead running and {len(queued)} queued ({', '.join(queued[:4])})"]
+    if awake and quiet < idle_min and queued and running < len(queued):
+        return [f"{n}: SERIAL, {running} lead running and {len(queued)} queued ({', '.join(queued[:4])}); start a "
+                f"lead now for each of the {len(queued)} queued"]
     return []
 
 

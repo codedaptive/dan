@@ -1,4 +1,4 @@
-"""A lane's open work orders whose lead is at work, counted by the patrol as running leads (D590): judged by the lead's
+"""A lane's open work orders whose lead is at work, counted by the patrol as running leads: judged by the lead's
 own records (lead_state, SPEC-api-retry-wait-2026-12-02 §4.4), by its tree only when no lead is found."""
 from pathlib import Path
 

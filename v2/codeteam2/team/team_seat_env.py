@@ -93,7 +93,7 @@ def _lane_env(t, key, r):
     if r.get("owns"):
         env["CODETEAM_OWNS"] = ":".join(r["owns"])
     env["CODETEAM_SWT"] = str(v1.lane_wt(t, key, r))
-    # zone-tool ledger writes here whatever the cwd: the folder the patrol, sweep and push-up read (D481).
+    # zone-tool ledger writes here whatever the cwd: the folder the patrol, sweep and push-up read.
     env["CODETEAM_LEDGER_ROOT"] = str(v1.lane_ledger_dir(t, key, r))
     if not t.lab:
         env["CODETEAM_EXCHANGE"] = str(t.ex_wt())

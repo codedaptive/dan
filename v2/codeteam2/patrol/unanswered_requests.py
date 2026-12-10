@@ -27,7 +27,7 @@ def unanswered_requests(lane, names, rows, state, state_since, has_work, now, id
     - a commit later than the REQUEST's delivery with a line exactly `Zone: <lane>` (v5.4 landing trailer) or the
       first line `land <change> (zone/<lane>)` (v5.5 publish subject).
     A broadcast (recipient "all") is not counted: it names no one lane. The text holds no counts, so the line stays
-    the same while the oldest stands and wakes the orchestrator once (D520).
+    the same while the oldest stands and wakes the orchestrator once.
 
     names: the names the lane's session sends as (key, display, agent); orc_names: the names the orchestrator sends
     as; rows: message mappings, each id once, any order, the orchestrator's among them; state: herdr state, "absent"

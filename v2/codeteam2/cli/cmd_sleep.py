@@ -31,7 +31,7 @@ def cmd_sleep(team, rt, a):
                   f"(--force ends it with its work)")
         team.save_state(st, base)
     else:
-        # Nothing is recorded: the loop ends a lane only by its swap and idle-exit rules (D373, Orc-Tessera #4027).
+        # Nothing is recorded: the loop ends a lane only by its swap and idle-exit rules (Orc-Tessera #4027).
         print(f"{s.display} is {status}: not ended, and nothing is queued; run sleep again once it is idle, "
               f"or use --force to end it now (its background agents with it)")
 

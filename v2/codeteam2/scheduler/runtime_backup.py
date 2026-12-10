@@ -8,8 +8,8 @@ import os
 # come in the environment. A branch gone since the list was made (a landing deleted it) is dropped first: one
 # missing source refspec fails the whole push (moot, 2026-11-14 06:04: docs-stamp-5218f2eb2d, and none of 98 went).
 # When the push of two or more branches fails, each is pushed on its own, so a branch the repo's pre-push hook
-# refuses holds back only itself (moot, 2026-11-16 09:05-13:05: R-154's hook refused one branch, and five hourly
-# pushes of about 99 went nowhere; D530). Each refused one is named in backup.log.
+# refuses holds back only itself (moot, 2026-11-16 09:05-13:05: the hook refused one branch, and five hourly
+# pushes of about 99 went nowhere). Each refused one is named in backup.log.
 PUSH_THEN_SWEEP = ('n=$#; while [ "$n" -gt 0 ]; do r=$1; shift; n=$((n - 1)); '
                    'if git -C "$CT_REPO" rev-parse -q --verify "${r%%:*}" >/dev/null; then set -- "$@" "$r"; fi; '
                    'done; '
@@ -29,11 +29,12 @@ def backup(self, st, now):
     fetch refspec maps refs/heads/* only, so the push writes no remote-tracking ref into the team's
     folders (S-23). Restore with `git fetch origin 'refs/backup/*:refs/heads/restored/*'`.
     After the push, the same job runs v1's `sweep-branches`, which deletes landed branches here and on GitHub.
-    The loop can reach GitHub and cron cannot, so for a v2 team cron's `sweep` leaves branches to this job
-    (D452), and the job sweeps whether or not it pushes, hourly when the push is off: forge has backup = false,
-    and cron's sweep would have skipped it while this job returned before its sweep (Orc-Codeteam-jj #4286,
-    D464). Only for a manifest in this checkout's teams/, the teams cron's sweep covered: a team whose manifest
-    is elsewhere (codeteam-jj) runs its own repo's tools, and this checkout's sweep never deletes its branches."""
+    The loop can reach GitHub and cron cannot, so for a v2 team cron's `sweep` leaves branches to this job,
+    and the job sweeps whether or not it pushes, hourly when the push is off: forge has backup = false,
+    and cron's sweep would have skipped it while this job returned before its sweep (Orc-Codeteam-jj #4286).
+    The job sweeps only when the manifest sits in the teams/ folder of the checkout running the loop
+    (CT_HOME/teams, decided by the file's location); a loop run from another checkout leaves that team's branches
+    to its own checkout's sweep."""
     every = getattr(self.team, "backup_min", 0)
     t = getattr(self.team, "t", None)
     try:

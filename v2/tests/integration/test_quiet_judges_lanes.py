@@ -42,19 +42,19 @@ def test_open_work_order_leads(tmp_path, monkeypatch, quiet_judge_transcript, st
 @pytest.mark.parametrize("state,status,source,expected", [
     ("blocked", "working", "ledger", [
         "alpha: BLOCKED LEAD on repair: waits on command build since 12:00",
-        "alpha: SERIAL, 1 lead running and 2 queued (q1, q2)"]),
+        "alpha: SERIAL, 1 lead running and 2 queued (q1, q2); start a lead now for each of the 2 queued"]),
     ("retry wait", "working", "ledger", [
         "alpha: LEAD IN RETRY WAIT on repair: helper lead42 waits out an API retry since 12:00",
-        "alpha: SERIAL, 1 lead running and 2 queued (q1, q2)"]),
+        "alpha: SERIAL, 1 lead running and 2 queued (q1, q2); start a lead now for each of the 2 queued"]),
     ("quiet", "working", "ledger", [
         "alpha: QUIET LEAD on repair: helper lead42 last wrote at 12:00 (prompt)",
-        "alpha: SERIAL, 1 lead running and 2 queued (q1, q2)"]),
+        "alpha: SERIAL, 1 lead running and 2 queued (q1, q2); start a lead now for each of the 2 queued"]),
     ("dead", "working", "ledger", [
         "alpha: DEAD LEAD on repair: helper lead42 (repair) last wrote at 12:00 (interrupt)",
-        "alpha: SERIAL, 0 lead running and 2 queued (q1, q2)"]),
+        "alpha: SERIAL, 0 lead running and 2 queued (q1, q2); start a lead now for each of the 2 queued"]),
     ("handed back", "working", "ledger", [
         "alpha: HANDED BACK LEAD on repair: helper lead42 (repair) handed back, last wrote at 12:00",
-        "alpha: SERIAL, 0 lead running and 2 queued (q1, q2)"]),
+        "alpha: SERIAL, 0 lead running and 2 queued (q1, q2); start a lead now for each of the 2 queued"]),
     ("blocked", "idle", "ledger", ["alpha: BLOCKED LEAD on repair: waits on command build since 12:00"]),
     ("retry wait", "idle", "ledger", [
         "alpha: LEAD IN RETRY WAIT on repair: helper lead42 waits out an API retry since 12:00"]),
@@ -65,22 +65,22 @@ def test_open_work_order_leads(tmp_path, monkeypatch, quiet_judge_transcript, st
     ("handed back", "idle", "ledger", [
         "alpha: IDLE WITH WORK, idle 30 min, 2 queued (q1, q2)",
         "alpha: HANDED BACK LEAD on repair: helper lead42 (repair) handed back, last wrote at 12:00"]),
-    ("retry wait", "working", "open", ["alpha: SERIAL, 1 lead running and 2 queued (q1, q2)"]),
+    ("retry wait", "working", "open", ["alpha: SERIAL, 1 lead running and 2 queued (q1, q2); start a lead now for each of the 2 queued"]),
     ("blocked", "working", "unlisted", [
         "alpha: BLOCKED LEAD on repair: waits on command build since 12:00",
-        "alpha: SERIAL, 1 lead running and 2 queued (q1, q2)"]),
+        "alpha: SERIAL, 1 lead running and 2 queued (q1, q2); start a lead now for each of the 2 queued"]),
     ("retry wait", "working", "unlisted", [
         "alpha: LEAD IN RETRY WAIT on repair: helper lead42 waits out an API retry since 12:00",
-        "alpha: SERIAL, 1 lead running and 2 queued (q1, q2)"]),
+        "alpha: SERIAL, 1 lead running and 2 queued (q1, q2); start a lead now for each of the 2 queued"]),
     ("quiet", "working", "unlisted", [
         "alpha: QUIET LEAD on repair: helper lead42 last wrote at 12:00 (prompt)",
-        "alpha: SERIAL, 1 lead running and 2 queued (q1, q2)"]),
-    ("dead", "working", "skipped", ["alpha: SERIAL, 0 lead running and 2 queued (q1, q2)"]),
-    ("blocked", "working", "wait-open-landing", ["alpha: SERIAL, 0 lead running and 2 queued (q1, q2)"]),
-    ("blocked", "working", "wait-open-nonlanding", ["alpha: SERIAL, 0 lead running and 2 queued (q1, q2)"]),
+        "alpha: SERIAL, 1 lead running and 2 queued (q1, q2); start a lead now for each of the 2 queued"]),
+    ("dead", "working", "skipped", ["alpha: SERIAL, 0 lead running and 2 queued (q1, q2); start a lead now for each of the 2 queued"]),
+    ("blocked", "working", "wait-open-landing", ["alpha: SERIAL, 0 lead running and 2 queued (q1, q2); start a lead now for each of the 2 queued"]),
+    ("blocked", "working", "wait-open-nonlanding", ["alpha: SERIAL, 0 lead running and 2 queued (q1, q2); start a lead now for each of the 2 queued"]),
     ("quiet", "working", "agent-id", [
         "alpha: QUIET LEAD on repair: helper lead42 last wrote at 12:00 (prompt)",
-        "alpha: SERIAL, 1 lead running and 2 queued (q1, q2)"]),
+        "alpha: SERIAL, 1 lead running and 2 queued (q1, q2); start a lead now for each of the 2 queued"]),
 ], ids=["blocked-serial", "retry-serial", "quiet-serial", "dead-serial", "handback-serial",
         "blocked-idle", "retry-idle", "quiet-idle", "dead-idle", "handback-idle", "open-retry-serial",
         "unlisted-blocked", "unlisted-retry", "unlisted-quiet", "landing-wait-skipped",
@@ -146,5 +146,5 @@ def test_no_transcript_reads_no_registry(tmp_path, monkeypatch):
     assert registry_calls == []
     assert actual == [
         "alpha: LEAD NOT FOUND on repair: no helper of the lane's current session is named by its agent- token or names its folder",
-        "alpha: SERIAL, 1 lead running and 2 queued (q1, q2)",
+        "alpha: SERIAL, 1 lead running and 2 queued (q1, q2); start a lead now for each of the 2 queued",
     ]

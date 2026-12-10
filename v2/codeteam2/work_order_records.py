@@ -1,4 +1,4 @@
-"""The landing tool's open work-order records (land/wo/<wo>.json), read once for the patrol's checks (D590)."""
+"""The landing tool's open work-order records (land/wo/<wo>.json), read once for the patrol's checks."""
 import json
 from pathlib import Path
 

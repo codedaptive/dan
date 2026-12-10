@@ -62,15 +62,15 @@ def tick(self):
             rec.update({"completion_seq": done_n, "completion_term": term})
         was = rec.get("status")
         # Held mail waits for something to change for its session, and a recipient's no-turn episode
-        # (rec["no_turn"], opened by redeliver: DECISIONS 106) ends on the same changes: the loop starting
+        # (rec["no_turn"], opened by redeliver) ends on the same changes: the loop starting
         # (this process's first sighting of it: held mail gets one more chance, so none is stranded by a
         # restart), its herdr status, a turn completed on the same terminal, and, for an open episode, its
         # state_change_seq moving from the recorded one (compared only when both are known), a [codeteam]
         # prompt in its transcript later than the recorded one, or a turn ending in its transcript after the
         # episode began (both read only for an open episode; a background lead keeps herdr at working, so its
-        # count of completed turns does not move: DECISIONS 351). If that
-        # prompt ends the episode, held mail its headers name is delivered; the rest goes back in the queue
-        # (DECISIONS 193). Every other ending releases all held mail, and delivery resumes.
+        # count of completed turns does not move). If that
+        # prompt ends the episode, held mail its headers name is delivered; the rest goes back in the queue.
+        # Every other ending releases all held mail, and delivery resumes.
         # A session counts as seen only once settlement and release have returned: a release that raises
         # (sqlite "database is locked"; run() logs the tick error and carries on) is retried on the next tick,
         # so held mail for a lane whose status never changes is not stranded, and the episode is cleared
@@ -106,7 +106,7 @@ def tick(self):
                 self.log(f"{k}: no-turn episode over: {why}")
         self.seen.add(k)
         if s == "working" or turned:
-            rec["worked_at"] = now          # the team's last work, for patrol's TEAM IDLE WITH WORK (D516)
+            rec["worked_at"] = now          # the team's last work, for patrol's TEAM IDLE WITH WORK
         if was != s:
             rec.update({"status": s, "state_since": now})
             if s in TURN_STATUSES:
@@ -134,7 +134,7 @@ def tick(self):
             # and permission prompt (prompt_since, prompt_first_seen, prompt_pending) records clear on every tick it
             # is absent, not only on the change, so a state file saved already absent (an earlier loop) is cleared
             # too, and a later view starts a fresh walk count. show_in_herdr runs later in this tick, so the
-            # sidebar's hold token goes too (DECISIONS 104).
+            # sidebar's hold token goes too.
             rec.update({"view": None, "view_since": None, "view_alerted": False, "view_left": False,
                         "walk_keys": 0, "walk_capped": False, "draft_since": None, "draft_alerted": False,
                         "prompt_since": None, "prompt_first_seen": None, "prompt_pending": None})
@@ -152,7 +152,7 @@ def tick(self):
             continue            # held: it waits for a change in its session (released above), not for a tick
         if st.get(m["target"], {}).get("no_turn"):
             continue            # its recipient's no-turn episode is open: nothing is prompted to it until it
-                                # ends above (still counted in waiting_n; DECISIONS 106)
+                                # ends above (still counted in waiting_n)
         if m["flags"] & FLAG_NO_WAKE and status.get(m["target"]) == "absent":
             continue            # a no-wake message (say --no-wake, a broadcast) waits for its session to run
         t = dt.datetime.fromisoformat(m["ts"]).timestamp()
@@ -168,7 +168,7 @@ def tick(self):
     # plan skips a session recorded in a subagent's view or with a draft when it picks one to stop, and
     # without queued mail it gets no delivery, so nothing else reads its screen: read it here, before plan,
     # so the record follows the screen and clears when someone goes back to its main conversation or sends
-    # or clears the text (DECISIONS 104). A session with a pending stop (its /exit not yet confirmed) is read
+    # or clears the text. A session with a pending stop (its /exit not yet confirmed) is read
     # too: herdr can show it working rather than blocked, and then plan never schedules confirm_exit, so its
     # exit dialog is answered by this read (screen_hold). A session herdr shows blocked, or recorded at a
     # permission prompt, is read too: a blocked session with no mail is never delivered to, so its permission
@@ -234,7 +234,7 @@ def tick(self):
                 if self.between_turns(k, rec, now):
                     between.add(k)
     # A ready session still awaiting its turn may have run a slash command, which starts none: its transcript
-    # says so before plan puts the prompt back (DECISIONS 493). Not gated by deliver_between_turns, which is
+    # says so before plan puts the prompt back. Not gated by deliver_between_turns, which is
     # about prompting working sessions; this only confirms a delivery already made.
     for k in sessions:
         rec = st.get(k, {})

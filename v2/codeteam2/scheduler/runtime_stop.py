@@ -19,13 +19,13 @@ def stop(self, s: Session, st, reason="asked"):
     screen_hold read. With the keyboard in the background-tasks list it sends Esc back to the input box only when
     the session's recorded herdr status is idle or done (Esc would interrupt a turn), otherwise no key; either way
     False. plan passes over a lane recorded in a subagent's view or with a draft until the tick clears the record
-    (its screen read, or the session no longer running; DECISIONS 104).
+    (its screen read, or the session no longer running).
     The loop's own unsent delivery in its input box gets Enter from a forced stop (reason "asked") and the /exit
     follows; any other reason leaves it unsent, held as "typing" (screen_hold's own_paste, SPEC-v2-idle 1.2).
     While it shows Claude's "Background work is running" question, stop sends no /exit. A forced stop
     (reason "asked": sleep --force, down, halt) on a session whose stop is not already answered records itself
     as a pending asked stop before the screen read, so screen_hold has confirm_exit answer "1. Exit and stop
-    tasks" (D578): True when that answer was given (stopping_at kept, exit_confirmed True), False when
+    tasks": True when that answer was given (stopping_at kept, exit_confirmed True), False when
     confirm_exit gave it up (stopping_at None). When confirm_exit's own read does not show the dialog that
     screen_hold's read showed, nothing is answered and no /exit stands behind the pending record: the stop
     fields go back as they were, that is logged, and it is False, the dialog left for a person. Any other

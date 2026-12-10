@@ -17,10 +17,10 @@ def stalled_work_orders(land_dir, status, st, pending, now, idle_min=20, stall_m
     has not changed for stall_min minutes, and whose zone's coordinator is asleep, or idle idle_min minutes, with no
     mail waiting that wakes (neither ride-along nor no-wake). The line carries no changing number, so it is new once.
     A work order a live land names (`landing`, from running_lands) is not stalled: Stage 2 changes nothing in its tree
-    for the whole run (Orc-Moot #4070, D387).
-    Nor is one whose zone is in `held`, the lanes the user holds (team/held/<lane>, D580): that stops the whole lane,
+    for the whole run (Orc-Moot #4070).
+    Nor is one whose zone is in `held`, the lanes the user holds (team/held/<lane>): that stops the whole lane,
     where wo-hold stops one work order. records: the open work-order records already read this round
-    (work_order_records, D590); None reads them from land_dir. Nor is one whose tree is in `staged` (staged_trees):
+    (work_order_records); None reads them from land_dir. Nor is one whose tree is in `staged` (staged_trees):
     a ledger row whose stage starts with a WAIT_STAGE word (waits, held, handed ...) stages it, and v1's lane_work skips
     such a row too."""
     out = []

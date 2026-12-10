@@ -28,7 +28,7 @@ def test_patrol_text_v54_returns_original_constant(manifest):
     ("QUIET LEAD", ("no new lead", "folder")),
     ("HANDED BACK LEAD", ("lead finished", "lane takes up its hand-back")),
     ("LEAD NOT FOUND", ("ask the lane", "lead still runs")),
-    ("SERIAL", ("tell the lane which queued requests touch different files and can run as parallel leads",)),
+    ("SERIAL", ("tell the lane to start a lead now for every queued request",)),
     ("BRANCHES", ("find whose they are; finished work's branches go (here and on GitHub)",)),
 ])
 def test_patrol_text_finding_routing_tokens(manifest, label, action):
@@ -39,6 +39,9 @@ def test_patrol_text_finding_routing_tokens(manifest, label, action):
     section = text.split(f"{label}:", 1)[1].split(". ", 1)[0]
     for token in action:
         assert token in section
+    if label == "SERIAL":
+        assert "different files" not in section
+        assert "parallel leads" not in section
     if label in ("DEAD LEAD", "BLOCKED LEAD", "LEAD IN RETRY WAIT", "QUIET LEAD", "HANDED BACK LEAD", "LEAD NOT FOUND"):
         assert any(w in label for w in patrol.WAKES) == (label == "DEAD LEAD")
 
