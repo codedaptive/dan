@@ -39,7 +39,7 @@ squash, or sends its findings back to the zone (§7.3-7.4); he cuts his fix fold
 change's current commit, holding the paths of the zone whose squash it is; would-merge merges the change's visible commit, not the commit ID
 given. An approval is kept in
 approvals/<commit_id>.json under the zone, the squash's identity across its commits (one squash out per zone, S-2):
-approval_record finds the zone's newest approval not yet published (the one no other names as its "previous", else the newest by time; a publish marks published only the zone's
+approval_record finds the zone's newest approval not yet published (the one no other names as its "previous" or "landed", else the newest by time; a publish marks published only the zone's
 approval at the squash commit that was published, mark_approval_published, whatever approval_record found), or an approval written before by change ID only at its own commit; a send-back, a
 withdraw and a G7 fail drop it (drop_approval). Each command resolves the change ID or commit it is given once;
 land-change, approve, show, send-back and fix-folder then find the zone whose squash out is at that commit
