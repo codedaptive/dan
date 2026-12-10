@@ -5,7 +5,7 @@ host: object  # bin/codeteam-land's namespace, set by land_v55.bind before this 
 
 def refused_key(team: Team, change_id: str | None, commit: str | None) -> str:
     """The 12-hex key a refused zone move is recorded under ("refused@<key>: <error>"): a sha256 of the recorded
-    positions (POSITIONS_FILE's refs, None when missing), the zone's squash change id and that change's commit (each
+    positions (POSITIONS_FILE's refs, None when missing or unreadable), the zone's squash change id and that change's commit (each
     None when there is none), so a publish that re-records the positions, a new squash or the squash at a new commit
     gives a new key."""
     state = [host.recorded_positions(team.dir / host.POSITIONS_FILE), change_id, commit]
