@@ -54,10 +54,10 @@
     "level": "validation"
   },
   "code": {
-    "after": "682762612aa756a2641b66ed975334ac83dee598991075a79898bce87e59c833",
-    "before": "682762612aa756a2641b66ed975334ac83dee598991075a79898bce87e59c833",
+    "after": "0f3fcd5763502f22b99f2599a19560bba1515d8a5afd49a5a19330919018835c",
+    "before": "0f3fcd5763502f22b99f2599a19560bba1515d8a5afd49a5a19330919018835c",
     "clean": true,
-    "commit": "409d680c69de400c5de705c2d568e2b728edc34d",
+    "commit": "171aa172d8408f3955c950c4444e1f75994029da",
     "cover": "declared",
     "files": {
       "bin/buildq/__init__.py": "485a1d749d50e010c9bcf9417b2da9eb4f8d58124ce0cb73618b1c35c6dcb9be",
@@ -2224,7 +2224,7 @@
       "v2/codeteam2/helpers/_helper_end.py": "d56522532e7822a6a32518c8533b7870cc040539755bafb8cb511199c5e3fd13",
       "v2/codeteam2/helpers/_helper_scan.py": "2c5b1b665013e42e76efc2540572c251fa478fe2a59e2e1504edfdf34d875619",
       "v2/codeteam2/helpers/_helper_waits.py": "95b1b3339b5ee7b3042f39891bde3da4fee23cede9a0564f088c46aa8948e385",
-      "v2/codeteam2/helpers/_prompts_name.py": "279c90a5b33b3fbd3355fc23eaa62d34c870f19a9878e1533788a0da539408d4",
+      "v2/codeteam2/helpers/_prompts_name.py": "97a50401079996cb598c2f0b0401ee77b426be21ac9a461cfc17cc32e20b0c4a",
       "v2/codeteam2/helpers/_record_text.py": "cee59b451d73d9ce13d51027f710f98e8398d3737b89826c0a3165a81bf8d07e",
       "v2/codeteam2/helpers/earlier_sids.py": "0fef11dac49f323f5153ae2b9fe83f87753ff565767e7fdee445ed267b999ca1",
       "v2/codeteam2/helpers/helper_meta.py": "bb7c4b9d7d6ab40f459ccf114dc9d4c4c3ba4eaffa5af8d5749868cac92fdf59",
@@ -2243,11 +2243,11 @@
       "v2/codeteam2/herdr/launchd_label.py": "9e214d679d88609c4165ceae53721496907ae3a0e45b8a2fedad1d43bb098a95",
       "v2/codeteam2/herdr/process_birth.py": "22db15bab3172b7e294967c39151e23947ba38ad61337784fb024b1e7d06d419",
       "v2/codeteam2/initial_agents.py": "421c7bbdce794f9fd2a00e0b9a8030b57e1a9ce7cc1039c5d799cfa2bd104aa9",
-      "v2/codeteam2/judged_rows.py": "3f79711323a8e99ca35b19f7eb26b956ed10ebc99e172c840ed3c2a84ae65721",
-      "v2/codeteam2/lane_lines.py": "1c100f475f04a33b23dd23db61f5986530d17db1caecc16a0dfbe72512e908f5",
+      "v2/codeteam2/judged_rows.py": "b0213aec1fe0e667d52d232b56375c06fbedd804ff0afa429e7e9210c82d9eea",
+      "v2/codeteam2/lane_lines.py": "fc280b4a60e820c6be4d668380643758f46a4d9018c1c194141641f9f80bfb99",
       "v2/codeteam2/lane_session.py": "611be93df826a479a7d3c56925643c1fb6566eb27fa76a7f6304a0dfc49625c1",
       "v2/codeteam2/launch_agent.py": "39a955621dd5b1516f7771514b654f93bf39289d7a9650810b86976118caf437",
-      "v2/codeteam2/lead_state.py": "20307c386dc43a7027818f9d85c87a9fe51aed82e67665457a977d6da42f1966",
+      "v2/codeteam2/lead_state.py": "a9a7b38988375c4032348b921f26c6e9730dd864129a7d7cffb0ada45ac6ec09",
       "v2/codeteam2/lists/__init__.py": "e36928b7f0537561a9554c0fcfd2339d33c7caf0acac0fca1030cdf80129be9c",
       "v2/codeteam2/lists/exception_lines.py": "ccc5c3e992290776507b095f38c0870a579e5a3129eedacfe94098d07687e8c3",
       "v2/codeteam2/lists/exceptions.py": "2fc10bbe642d9d84f0ab9f7e2396a40652dc97c446f3dbb1d5f280a0d0a41caf",
@@ -2345,7 +2345,7 @@
       "v2/codeteam2/scheduler/model_turn_at.py": "fece386511d2f59097a38a959d328cb89b9cf20b1b26238616b824b35feeab28",
       "v2/codeteam2/scheduler/model_turns_path.py": "fa868f28737aa472dde7e4827ade4cb3b5c9c9fe328b02871b57c4713e2f1378",
       "v2/codeteam2/scheduler/own_paste_enter.py": "4e438f4b9318e888dccd56a585c29a4cffcc4f1af0d15d13b262acdae14990e3",
-      "v2/codeteam2/scheduler/patrol_notify.py": "1f4911f1050056ac0a7154ae634650e77e44ee0174b1f4e0e65723e4b5b53329",
+      "v2/codeteam2/scheduler/patrol_notify.py": "c209911fbe132e766a9790361be67f540cfca1992f79742e6405c5b890461e0e",
       "v2/codeteam2/scheduler/patrol_wakes.py": "a8a8c90a454dbe625fb0693a65acd477faaa33565447c2b7843c003213919ac0",
       "v2/codeteam2/scheduler/pending_request.py": "5a3dd403d91532aec8ea4785a06ff4e1a5e14bc74310113e9ee212688d596c5a",
       "v2/codeteam2/scheduler/plan.py": "31d3f3bc43e97e9db37069135420d5075e507817085e961ba9f7cc4822c9ee63",
@@ -2505,7 +2505,7 @@
       "v2/codeteam2/turn_since_start.py": "0e355d747696f47069bf5c216a65c0e453e27211adedf18e2372899d48f835cc",
       "v2/codeteam2/up_start.py": "2a0b2a8958a798fa37ae553da739f1ee6a04e347e0e7385d04c0085294921c88",
       "v2/codeteam2/update_resume_turn.py": "0acf6612e9ed7e62053cae6ec8c536083592bd1a184d249085b6b47249db1b01",
-      "v2/codeteam2/wait_rows.py": "e447160b245b17eb04aa597fa1fca9b6c6db86ccf5e9624241f750fb13b0a0ae",
+      "v2/codeteam2/wait_rows.py": "78972a581ca10bc3a4a2b665dee868d3c630c72a98fc8f3df7829e9ee9821dbe",
       "v2/codeteam2/wait_rows_parked.py": "52097655bb8e46a18528fdb2b3a2141a133f44882c46eddbbb587243281b7c35",
       "v2/codeteam2/waits_resume_turn.py": "d2b872710182cc278ad8b6b92a2f9c57fba867ae263ad3ec7b90ad82045d5974",
       "v2/codeteam2/wake_run.py": "4a8ee9db9f601ef5520d79ba8ca54495085c1b3d35e49b7880abe3aea8476b51",
@@ -2948,10 +2948,10 @@
     "cpu": "measured",
     "wall": "measured"
   },
-  "id": "56850d0fc13247cc",
+  "id": "7a7124034b861089",
   "log": {
-    "chars": 1238,
-    "hash": "0204114d6efeea3ac62525f774f2a7dc9fda19a77c7614dfb4493fb42760be72"
+    "chars": 1046,
+    "hash": "921985125cb299172bfffb53d9b18e5d408388dc076788e824f38b75ec66ce3b"
   },
   "machine": "33874ca7ef37",
   "outcome": {
@@ -2961,7 +2961,7 @@
   },
   "platform": "macos-arm64",
   "selection": "all",
-  "signature": "465ff2dccbe51e09d0830078d1149fd3c15c930370e0c77f24e0d271b02c460b",
+  "signature": "124ef79d0820a501d6f3fcfac87e9c9825725ad8909bc842a958b8f78de01d09",
   "tests": {
     "earlier_list": "e3b0c44298fc1c14",
     "failures": [],
@@ -2971,10 +2971,10 @@
   },
   "time": {
     "build_seconds": null,
-    "cpu_seconds": 10.98,
+    "cpu_seconds": 9.74,
     "load": null,
-    "started_ms": 1796866864317,
-    "wall_seconds": 81.580061917
+    "started_ms": 1796870422378,
+    "wall_seconds": 64.279440584
   },
   "tools": {}
 }
