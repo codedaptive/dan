@@ -21,11 +21,13 @@ cl = importlib.import_module("land-v55-setup").load_entry("cl_zone_folder_paths_
     (None, ["src"], ["src/main.py"], [], ["src"], None, [], ["missing.toml"], ["missing.toml"]),
     (None, ["src", "new.py"], ["src/main.py"], [], ["src", "new.py"], {"app": ["src"]}, [], [], []),
     (None, None, ["lib/x.py", "app/a.py"], [], ["lib/", "./app"], {"app": ["lib/", "./app"]}, [], [], []),
+    (None, None, ["a.py"], [], ["."], {"app": ["."]}, [], [], []),
+    (None, None, ["a.py"], [], ["./"], {"app": ["./"]}, [], [], []),
     ("request-sha", None, [], [], None, {"app": ["gone.py"]}, [], [], ["gone.py"]),
 ], ids=["ccwuji-zone-tip-glob", "ccwuji-explicit-glob", "ccwuji-untracked-jin",
         "ccwuji-tracked-jin", "ccwuji-tracked-conftest", "missing-zone-tip", "missing-zone-own-as-own",
         "missing-owned-test", "missing-dependency", "missing-root", "new-request-path",
-        "normalised-present", "all-missing"])
+        "normalised-present", "whole-repo-dot", "whole-repo-dot-slash", "all-missing"])
 def test_zone_folder_paths(tmp_path, monkeypatch, capsys, at, own, tracked, disk, expected, zones, deps, roots, missing):
     for name in disk:
         path = tmp_path / name
@@ -46,7 +48,11 @@ def test_zone_folder_paths(tmp_path, monkeypatch, capsys, at, own, tracked, disk
         with pytest.raises(SystemExit):
             cl.zone_folder_paths(team, "app", own, at=at)
     else:
-        assert cl.zone_folder_paths(team, "app", own, at=at) == expected
+        try:
+            paths = cl.zone_folder_paths(team, "app", own, at=at)
+        except SystemExit:
+            paths = None
+        assert paths == expected
     stderr = capsys.readouterr().err
     for path in missing:
         assert sum(all(token in line for token in ("app", path, at or "zone-sha"))
