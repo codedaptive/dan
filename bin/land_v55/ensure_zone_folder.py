@@ -7,8 +7,8 @@ def ensure_zone_folder(team: Team, zone: str, *, wait: bool = False) -> tuple[Pa
     """The zone's bookmark and folder, made at base on first use; a folder that already exists is widened, best effort,
     to the zone's paths now (its deps', root_files, and the conftest.py files above them, which a folder made earlier
     may lack; widen_zone_folder). The manifest's [root_links] are then put beside the folder, the folder is prepared
-    (the manifest's [land] prepare, when its key changed) and seeded with an index when it has none (waiting for
-    the seed to finish); returns (folder, bookmark).
+    (the manifest's [land] prepare, when its key changed) and seeded with each index it lacks (waiting for
+    the seeds to finish); returns (folder, bookmark).
     wait=True (wo_cut_folder, and existing_zone_folder for zit): while ccwuji refuses the add or the widen because its
     folders or op-log lock is held, wait for it with no deadline (ccwuji_folder_retry) instead of failing the add or
     printing `not widened`; each try takes the folder lock and releases it before the wait, so other cuts and ZITs
@@ -70,7 +70,7 @@ def ensure_zone_folder(team: Team, zone: str, *, wait: bool = False) -> tuple[Pa
         # effort, the build output that exists now; the hourly sweep marks what builds make later.
         host.codeteam_tm.exclude(host.codeteam_tm.build_dirs(folder))
     # Outside the folder lock too, like the prepare, and the callers (wo_cut_folder, and existing_zone_folder for zit
-    # and squash) hold no lock, so the seed may wait for its copy.
+    # and squash) hold no lock, so the seeds may be waited for.
     host.seed_folder(team, folder)
     return folder, bookmark
 
