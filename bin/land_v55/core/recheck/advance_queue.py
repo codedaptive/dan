@@ -13,7 +13,7 @@ def advance_queue(team: Team) -> bool:
     positions (retry_gates_open, which only reads) retries the zones a publish put off, left conflicted, saw ccwuji
     refuse or failed to move (§9.3), so it does not wait on another process's landing: each listed zone that has a
     folder is tried onto base again (one put off, conflicted, refused or failed again stays listed), except a refused one
-    whose refused_key is unchanged, which stays listed untried, and a zone with no folder that holds a failure or a
+    whose refused_key is unchanged, which stays listed untried (so do the others while the published zone is such a one), and a zone with no folder that holds a failure or a
     conflicted or refused move stays
     listed, unmoved, until its folder returns or a publish's zones omit it (a put-off one with no folder leaves the record). Under Lock it lands
     nothing while a restart is pending or, under [land] v55, while integration or base is off its recorded position
