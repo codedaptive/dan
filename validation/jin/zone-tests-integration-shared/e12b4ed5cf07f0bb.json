@@ -55,10 +55,10 @@
     "level": "zone"
   },
   "code": {
-    "after": "4ec0bf4d3c2e2ca2a38133277c0bd91608e7c54911fb64286f3c740895d60a5e",
-    "before": "4ec0bf4d3c2e2ca2a38133277c0bd91608e7c54911fb64286f3c740895d60a5e",
+    "after": "56b0ce1600f68cbeee6a33086679a46f44159a3d0a4f791d0488036122ed81f2",
+    "before": "56b0ce1600f68cbeee6a33086679a46f44159a3d0a4f791d0488036122ed81f2",
     "clean": true,
-    "commit": "35ec646838990a3e059d634693d2ddc756dc6e1b",
+    "commit": "a595cba1f46cf86f871c8df5b22de8777e109488",
     "cover": "declared",
     "files": {
       "bin/buildq/__init__.py": "485a1d749d50e010c9bcf9417b2da9eb4f8d58124ce0cb73618b1c35c6dcb9be",
@@ -1982,7 +1982,7 @@
       "share/lane_walls_load_walls.py": "bf261f52a7b3c6606027864d0cac999070c55caa3e3885ae55b63d1e72fbd4ad",
       "share/lane_walls_norm.py": "0dfc1a562926dc2bf39c7c7b2ba61a02eb7dfefa80a5e477043619e93b906a73",
       "share/lane_walls_refused_by.py": "49fbb1e7c916cb36657148b40d85a93e88f01e87dfc676aee3a5f95d98d3835c",
-      "share/lane_walls_walls.py": "241a38831b65527604727708f39fdc3a791746d32cdede8e77f6182028619329",
+      "share/lane_walls_walls.py": "1bea8a2cd72b1faa0c67acba914d1af7c0535398b1f5b9b1146c7065b37b60e5",
       "share/lane_whole_unlocked.py": "976354785d59a080daf7dbbe85ad12547e7d15254b4f2d4c629532f620351e6c",
       "share/mcp-codegraph.json": "b5396bdf3336e0749916201a39d2235b58f8689da248522062ddd3b9b6865f4e",
       "teams/aimodel.toml": "47b8254c9330eed402aea5d2479c01add7cfe830547a771336cfb353aa25a668",
@@ -2974,10 +2974,10 @@
     "cpu": "measured",
     "wall": "measured"
   },
-  "id": "1979a4b7fe833d1b",
+  "id": "e12b4ed5cf07f0bb",
   "log": {
     "chars": 192,
-    "hash": "cd59e5a0a89feb21f2cedc09571c1243fc421ca4532edf2b623e8efa827550d4"
+    "hash": "facc76fe5222b1ce033af331431a493c6161c5088dbb42d3bf274d5cd3a05191"
   },
   "machine": "33874ca7ef37",
   "outcome": {
@@ -2987,7 +2987,7 @@
   },
   "platform": "macos-arm64",
   "selection": "all",
-  "signature": "aaefa7eaf1c7d6d20ef1529dfbfca8a22b0321bcc50f2e2ef35a02cf3d78735a",
+  "signature": "e5378a47f00dddd50a3ff4d907fc638aaeb9ee2aed07338627e4d9eceeef4502",
   "tests": {
     "earlier_list": "e3b0c44298fc1c14",
     "failures": [],
@@ -2997,10 +2997,10 @@
   },
   "time": {
     "build_seconds": null,
-    "cpu_seconds": 17.29,
+    "cpu_seconds": 16.8,
     "load": null,
-    "started_ms": 1796904866726,
-    "wall_seconds": 350.948139458
+    "started_ms": 1796905847493,
+    "wall_seconds": 328.351697208
   },
   "tools": {}
 }
