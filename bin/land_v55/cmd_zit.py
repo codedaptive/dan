@@ -8,11 +8,12 @@ def cmd_zit(team, a):
     join moves the zone meanwhile (SPEC v5.5 §6; §5 step 1, G3). A zone in a landing set exits 2 first (zone_set:
     landing sets wait for wave B). The ZIT lock is taken for each try of the folder refresh (_folder_lock), released
     while it waits for ccwuji's folders lock (SPEC v5.5 §4 step 1), and kept from the successful try through the run.
-    The folder is refreshed to the zone's paths (`ccwuji folder refresh`, through widen_folder), on a ccjin team with
-    the tracked covers of each check a zone path falls under (checks_folder, SPEC v5.5 §11 step 4). On a pass it removes
-    any of the zone's joined request folders whose removal at join failed (remove_joined). A team that runs ccjin
-    (runs_ccjin) runs ccjin instead (_run), and its receipts and G4 row are written (_carry): the tested zone tip and
-    the paths left out are read with git and the receipts are committed on the zone through commit_files
+    The folder is refreshed to its own paths (`ccwuji folder refresh`, through widen_folder) and put on the zone; on a
+    ccjin team it is then widened for this run by the tracked covers of each check a zone path falls under
+    (widen_for_run, SPEC v5.5 §11 step 4), and narrowed back after the run, pass or fail (_narrow). On a pass it
+    removes any of the zone's joined request folders whose removal at join failed (remove_joined). A team that runs
+    ccjin (runs_ccjin) runs ccjin instead (_run), and its receipts and G4 row are written (_carry): the tested zone tip
+    and the paths left out are read with git and the receipts are committed on the zone through commit_files
     (commit_receipts). Exit 0 pass, 3 fail; 1 for a library failure; 2 for a set member."""
     host.require_v55("zit", team)
     ccjin = host.runs_ccjin(team)
@@ -20,10 +21,14 @@ def cmd_zit(team, a):
     key = f"zone/{a.zone}"
     host.zone_set(team, a.zone)
     # jj_failures outside the lock's retry, so a busy refusal reaches ccwuji_folder_retry first.
-    with host.jj_failures(f"zit {a.zone}"), _folder_lock(team, folder, a.zone):
-        passed, g4 = _run(team, folder, a.zone, _tip(folder, key) if ccjin else None)
-        if g4:
-            _carry(team, folder, a.zone, g4)
+    with host.jj_failures(f"zit {a.zone}"), _folder_lock(team, folder, a.zone, ccjin):
+        try:
+            passed, g4 = _run(team, folder, a.zone, _tip(folder, key) if ccjin else None)
+            if g4:
+                _carry(team, folder, a.zone, g4)
+        finally:
+            if ccjin:
+                _narrow(folder, a.zone)
         if not passed:
             print(f"zit {a.zone}: FAIL")
             host.sys.exit(host.GATE)
@@ -31,10 +36,12 @@ def cmd_zit(team, a):
     print(f"zit {a.zone}: PASS")
 
 
-def _folder_lock(team: Team, folder: Path, zone: str) -> ExitStack:
-    """An open context holding the zone's ZIT lock, entered once the zone folder is refreshed (zone_folder_paths) and
-    put on zone/<zone>. While ccwuji refuses the refresh or the put because its folders lock is held, it waits with
-    no deadline (ccwuji_folder_retry, SPEC v5.5 §4 step 1). The ZIT lock is taken for each try only and released
+def _folder_lock(team: Team, folder: Path, zone: str, ccjin: bool) -> ExitStack:
+    """An open context holding the zone's ZIT lock, entered once the zone folder is refreshed to the zone's paths
+    (zone_folder_paths) and put on zone/<zone>, and on a ccjin team widened for the run by its checks' covers
+    (widen_for_run, after the put so ccjin reads the zone tip's jin.toml; a whole-tree folder, ".", needs none and
+    ccwuji refuses "." as a widen path). While ccwuji refuses any of these because its folders lock is held, it waits
+    with no deadline (ccwuji_folder_retry, SPEC v5.5 §4 step 1). The ZIT lock is taken for each try only and released
     before the wait, so joins of the zone do not wait behind another op's hold on ccwuji's folders lock; the
     successful try's lock stays held for the caller's run. Any other exception releases the lock and propagates."""
     key = f"zone/{zone}"
@@ -42,11 +49,23 @@ def _folder_lock(team: Team, folder: Path, zone: str) -> ExitStack:
     def attempt() -> ExitStack:
         with host.ExitStack() as stack:
             stack.enter_context(host.codeteam_jj.zit_lock(team.repo, key))
-            host.codeteam_jj.widen_folder(folder, host.zone_folder_paths(team, zone, checks_folder=folder))
+            host.codeteam_jj.widen_folder(folder, host.zone_folder_paths(team, zone))
             host.codeteam_jj.put_folder_on(folder, key)
+            if ccjin:
+                host.codeteam_jj.widen_for_run(folder, [path for path in host.zone_folder_paths(
+                    team, zone, checks_folder=folder) if path != "."])
             return stack.pop_all()
 
     return host.ccwuji_folder_retry(attempt, f"zit {zone}")
+
+
+def _narrow(folder: Path, zone: str) -> None:
+    """Take back the run's widening (narrow_folder). Best effort: a failure is reported on stderr and the run's
+    result stands, since the next zit's refresh resets the folder's paths anyway."""
+    try:
+        host.codeteam_jj.narrow_folder(folder)
+    except host.codeteam_jj.JjError as e:
+        print(f"zit {zone}: zone folder not narrowed: {e}", file=host.sys.stderr)
 
 
 def _run(team: Team, folder: Path, zone: str, commit: str | None) -> tuple[bool, dict | None]:
