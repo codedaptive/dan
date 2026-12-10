@@ -5,8 +5,9 @@ host: object  # bin/codeteam's namespace, set by bind in land_v55/session/__init
 
 def cmd_tick(t: Team, args):
     """Cron, hourly. 1 h idle: /exit; if it stays, ask; then a precise kill of the
-    one recorded PID. 3 h idle: /compact, reached only when CT_EXIT_HOURS is set
-    above CT_COMPACT_HOURS. Asleep sessions are skipped."""
+    one recorded PID. 3 h idle: /compact, reached only when CT_EXIT_HOURS is set above CT_COMPACT_HOURS. /exit, its
+    Enter and /compact go only to the pane type_checked finds owned by the recorded pid with its recorded start time;
+    a session recorded before identities were still gets /compact. Asleep sessions are skipped."""
     rt = host._rt()
     lock = host.cron_lock(t)
     team = host.load_team(t)
@@ -28,11 +29,13 @@ def cmd_tick(t: Team, args):
                 host.put_to_sleep(t, team, n, e, f"kill after idle check ({answer or 'no answer'})")
             continue
         if idle_h >= host.EXIT_AFTER_H:
+            if not host.type_checked(t, team, n, e, "/exit", stop=True):
+                continue
             host.say_line(f"{n}: idle {idle_h:.1f} h, /exit")
-            if host.type_into(t, team, n, "/exit") and not rt.wait_gone(e["pid"], 3):
+            if not rt.wait_gone(e["pid"], 3):
                 # Running background shells (the watcher) open an exit menu;
                 # its first choice, "Exit and stop tasks", is selected.
-                host.press_enter(t, team, n)
+                host.type_checked(t, team, n, e, "", stop=True)
             if rt.wait_gone(e["pid"], 15):
                 host.put_to_sleep(t, team, n, e, "/exit")
             else:
@@ -54,7 +57,7 @@ def cmd_tick(t: Team, args):
             e["compact_count_at_try"] = rt.compact_count(e) or 0
             e["compact_try"] = now
             host.say_line(f"{n}: idle {idle_h:.1f} h, /compact")
-            host.type_into(t, team, n, "/compact")
+            host.type_checked(t, team, n, e, "/compact", stop=False)
     # Merge, not overwrite: keep any entry relaunched while this tick ran.
     with host.registry_txn(t) as fresh:
         for n, e in reg.items():

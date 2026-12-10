@@ -4,7 +4,8 @@ host: object  # bin/codeteam's namespace, set by bind in this folder's __init__.
 
 
 def v55_req_finished(t):
-    """finished(ref) for branch_leftovers under [land] v55: whether the request a req/<zone>/rwt-<request> ref names
+    """finished(ref) for branch_leftovers, drop_request_branches, sweep_closed_requests and sweep_landed_branches
+    under [land] v55: whether the request a req/<zone>/rwt-<request> ref names
     is finished. zone is everything between req/ and the last /, request the last part without its rwt- prefix. A
     live record <root>/land/wo/<request>.json or the request's folder <root>/wo/<zone>/<request> -> not finished;
     otherwise finished exactly when request is one of the names in the wos of a published row of the ref's zone

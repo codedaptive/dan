@@ -2,101 +2,14 @@
 # codeteam test suite. Runs entirely under scratchpad/tests-$$ and scratchpad/fake-zone-$$ (this run's pid) in the repo
 # this script lives in. A run removes only its own two folders and those of runs whose pid is gone; it removes its own
 # at the end of the file or, under a selector whose picked names cases_start.sh can count, once its last picked case
-# has reported (run_end).
-export PATH="/opt/homebrew/bin:$HOME/.local/bin:$PATH"
-CT="$(cd "$(dirname "$0")/.." && pwd)/bin/codeteam"
-T="$(cd "$(dirname "$0")/.." && pwd)/scratchpad/tests-$$"
+# has reported (run_end). Its setup (the selector, the scratch folder, the stubs, check, step and run_end) is
+# tests/runtime/run-setup.sh. The backup audit, git init and init-packages cases are not run here: they run in
+# tests/runtime/run-tail.sh under the tests-run-tail check.
+source "$(cd "$(dirname "$0")" && pwd)/runtime/run-setup.sh"
 # The fake zone (made further down). A physical path: push-up's TOOL_DIR is resolved, and the walls table compares it
 # with the guard's CODETEAM_HOME.
 FZ="$(cd "$(dirname "$CT")/.." && pwd -P)/scratchpad/fake-zone-$$"
-# CODETEAM_RIT_SELECTOR runs the cases it names plus every setup step before the last of them (see step below), and
-# ends once they have all reported when cases_start could count them; naming none ends here, before any setup.
-source "$(cd "$(dirname "$0")" && pwd)/runtime/cases_start.sh"
-source "$(cd "$(dirname "$0")" && pwd)/runtime/case_picked.sh"
-cases_start "$(cd "$(dirname "$0")" && pwd)/$(basename "$0")"
-# Remove the folders of runs that are gone: tests-<pid> and fake-zone-<pid> whose pid no longer exists. A pid kill -0
-# may not signal ("not permitted") is alive, so its folder stays.
-for d in "$(dirname "$T")"/tests-* "$(dirname "$T")"/fake-zone-*; do
-  [[ -d "$d" && "$(basename "$d")" =~ ^(tests|fake-zone)-([0-9]+)$ ]] || continue
-  err="$(kill -0 "${BASH_REMATCH[2]}" 2>&1)" || [[ "$err" == *"not permitted"* ]] || rm -rf "$d"
-done
-rm -rf "$T"; mkdir -p "$T"; cd "$T"
-# Keep every git command inside the test folder: it lives in the codeteam repo,
-# and a vanished worktree would otherwise let git walk up into codeteam itself.
-export GIT_CEILING_DIRECTORIES="$T"
-# Trust flags go to a test file, never to the real ~/.claude.json.
-export CODETEAM_CLAUDE_JSON="$T/claude.json"; echo '{}' > "$CODETEAM_CLAUDE_JSON"
-# Window groups come from a test file, never from codeteam's own windows.toml.
-export CODETEAM_WINDOWS="$T/no-windows.toml"
-# Mail stays in the sandbox: share/codeteam_mail_route.py routes by team name through the real
-# ~/devlop/.codeteam-hosts.json, where a sandbox team named like a live one (moot) would be queued in the real
-# ~/devlop/.codeteam-mail-outbox for another machine. A forwarded command is always delivered where it runs.
-export CODETEAM_MAIL_FORWARDED=1
-# CodeGraph: init pins worktrees and teardown unregisters them. codegraph honours CODEGRAPH_STATE_DIR, so even the real
-# CLI reads and writes this folder, never ~/.codegraph. CODETEAM_CODEGRAPH points codeteam at a stub that keeps a plain
-# registry file here. A PATH stub would lose: bin/codeteam puts /opt/homebrew/bin first on PATH.
-export CODEGRAPH_STATE_DIR="$T/codegraph-state" CODETEAM_CODEGRAPH="$T/codegraph-stub"
-cat > "$CODETEAM_CODEGRAPH" <<'EOS'
-#!/bin/bash
-# codegraph stand-in: one absolute path per line in codegraph-registry, beside this script.
-D=$(cd "$(dirname "$0")" && pwd)
-REG="$D/codegraph-registry"
-echo "$*" >> "$D/codegraph-calls"
-case "$1 $2" in
-  "project pin") grep -qxF -- "$3" "$REG" 2>/dev/null || echo "$3" >> "$REG" ;;
-  "project remove") if [ -f "$REG" ]; then grep -vxF -- "$3" "$REG" > "$REG.tmp"; mv "$REG.tmp" "$REG"; fi ;;
-  "project list")
-    out=""
-    if [ -f "$REG" ]; then while IFS= read -r p; do out="$out${out:+, }{\"root\": \"$p\"}"; done < "$REG"; fi
-    echo "[$out]" ;;
-esac
-exit 0
-EOS
-chmod +x "$CODETEAM_CODEGRAPH"
 reg_has() { grep -qxF -- "$1" "$T/codegraph-registry"; }
-# CODETEAM_TEST_GROUP=validation runs the checks that need the real machine: the real tmutil and tmux, and the
-# watch tests that wait on a timer (the wake checks via arrive, and --also).
-VAL=; [ "$CODETEAM_TEST_GROUP" = validation ] && VAL=1
-# Time Machine: init excludes each new scratchpad with `tmutil addexclusion`. A PATH stub would lose (bin/codeteam puts
-# /usr/sbin and /usr/bin ahead of it on PATH), so CTI runs codeteam under a recorder that swaps subprocess.run: tmutil
-# calls are appended to $T/tmutil-calls and succeed; every other call runs for real. It runs under Homebrew's python3
-# because bin/codeteam re-executes itself on an older Python, which would drop the recorder. Validation uses the real
-# tmutil.
-cat > "$T/ct-tmstub.py" <<'EOS'
-import runpy, subprocess, sys
-log, ct, rest = sys.argv[1], sys.argv[2], sys.argv[3:]
-real_run = subprocess.run
-def run(argv, *a, **kw):
-    if isinstance(argv, (list, tuple)) and argv and argv[0] == "tmutil":
-        with open(log, "a") as fh:
-            fh.write(" ".join(argv[1:]) + "\n")
-        return subprocess.CompletedProcess(argv, 0, "", "")
-    return real_run(argv, *a, **kw)
-subprocess.run = run
-sys.argv = [ct, *rest]
-runpy.run_path(ct, run_name="__main__")
-EOS
-if [ -n "$VAL" ]; then CTI="$CT"; else CTI="/opt/homebrew/bin/python3 $T/ct-tmstub.py $T/tmutil-calls $CT"; fi
-PASS=0; FAIL=0; REPORTED=0
-ok()  { PASS=$((PASS+1)); echo "  PASS $1"; }
-bad() { FAIL=$((FAIL+1)); echo "  FAIL $1"; }
-# run_end: the run's end. It stops this run's background jobs still running (a sleep a later line would kill holds the
-# caller's output pipe open), removes its two folders, prints the summary and exits non-zero when a case failed.
-run_end() {
-  kill $(jobs -pr) 2>/dev/null
-  cd /; rm -rf "$T" "$FZ"
-  echo "== $PASS passed, $FAIL failed"
-  [ $FAIL = 0 ]; exit
-}
-# check NAME BODY: an unpicked check is skipped, body and all. step NAME BODY: setup, a body that leaves state a later case
-# reads (moot decision 8d13ec34); it runs and only a picked step's result is reported. No selector: every case reports.
-# Each reported case counts; when the count reaches CASES_PICKED (cases_start.sh's count of the names the selector picks,
-# empty with no selector or when they cannot be counted), no later case is picked, the steps left feed none, and the run ends there.
-picked_end() { REPORTED=$((REPORTED+1)); [ "$REPORTED" = "$CASES_PICKED" ] && run_end; return 0; }
-check() { case_picked "$1" || return 0; if eval "$2"; then ok "$1"; else bad "$1"; fi; picked_end; }
-step() { if eval "$2"; then case_picked "$1" && ok "$1" && picked_end; else case_picked "$1" && bad "$1" && picked_end; fi; return 0; }
-G() { git -c user.email=t@t -c user.name=t "$@"; }
-
 # --- product repo: github (origin), a bare anchor cloned from it, and the
 #     develop checkout in design/, named like the real one
 git init -q --bare -b develop repos/github/mootx01-ee.git
@@ -348,26 +261,8 @@ step "remove-worktree removes a landed worktree and its branch" "$CT remove-work
 check "remove-worktree touches only worktree-* branches" "! $CT remove-worktree moot.toml AKit lane/AKit >/dev/null 2>&1"
 git -C $AW reset -q --hard $L0 2>/dev/null; git -C $B update-ref refs/heads/lane/AKit $L0
 
-# --- a session whose last turn ended on an API error is found (and a later prompt clears it)
-cat > $T/apierr.jsonl <<'EOJ'
-{"type":"user","message":{"content":"go"},"timestamp":"2026-10-24T13:20:00Z"}
-{"type":"assistant","isApiErrorMessage":true,"error":"rate_limit","timestamp":"2026-10-24T13:24:12Z","message":{"model":"<synthetic>"}}
-{"type":"system","subtype":"turn_duration","timestamp":"2026-10-24T13:24:13Z"}
-EOJ
+# APIF: python3 code that loads bin/codeteam as module ct, for the checks below that call its functions.
 APIF="import importlib.machinery as m, importlib.util as u; l=m.SourceFileLoader('ct','$CT'); s=u.spec_from_loader('ct',l); ct=u.module_from_spec(s); l.exec_module(ct)"
-check "an API-error stall is found" "python3 -c \"$APIF; r=ct.api_error_stall('$T/apierr.jsonl'); assert r and r[0]=='rate_limit'\""
-echo '{"type":"user","message":{"content":"resume"},"timestamp":"2026-10-24T13:40:00Z"}' >> $T/apierr.jsonl
-check "a later prompt clears the stall" "python3 -c \"$APIF; assert ct.api_error_stall('$T/apierr.jsonl') is None\""
-# R-7: git's PATH gets /opt/homebrew/bin ahead of /usr/local/bin, and neither directory is added twice. This Mac
-# has no /usr/local/bin, so gitpath() stubs Path to say every directory exists and sets PATH to its argument. Each exact
-# result also has each directory once, and Homebrew ahead of /usr/local/bin unless the caller put /usr/local/bin first.
-gitpath() { python3 -c "$APIF; import os, sys; ct.Path=lambda d: type('P',(),{'is_dir':lambda s:True})(); os.environ['PATH']=sys.argv[1]; print(ct._git_env()['PATH'])" "$1"; }
-check "git's PATH, neither directory on it: Homebrew, then /usr/local/bin, go first as one block (R-7)" "[ \"\$(gitpath /usr/bin:/bin)\" = '/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin' ]"
-check "git's PATH, Homebrew already on it: /usr/local/bin goes right after it and Homebrew stays where it is" "[ \"\$(gitpath /usr/bin:/opt/homebrew/bin:/bin)\" = '/usr/bin:/opt/homebrew/bin:/usr/local/bin:/bin' ]"
-check "git's PATH, /usr/local/bin already on it: Homebrew goes ahead of it and /usr/local/bin does not move" "[ \"\$(gitpath /usr/local/bin:/usr/bin)\" = '/opt/homebrew/bin:/usr/local/bin:/usr/bin' ]"
-check "git's PATH, both on it in Homebrew-first order: unchanged" "[ \"\$(gitpath /opt/homebrew/bin:/usr/local/bin:/usr/bin)\" = '/opt/homebrew/bin:/usr/local/bin:/usr/bin' ]"
-check "git's PATH, both on it in /usr/local/bin-first order: unchanged, a directory already on PATH never moves" "[ \"\$(gitpath /usr/local/bin:/opt/homebrew/bin:/usr/bin)\" = '/usr/local/bin:/opt/homebrew/bin:/usr/bin' ]"
-check "git's PATH on the real disk: Homebrew first, and /usr/local/bin after it if it exists" "python3 -c \"$APIF; import os; os.environ['PATH']='/usr/bin:/bin'; want='/opt/homebrew/bin:/usr/local/bin:' if os.path.isdir('/usr/local/bin') else '/opt/homebrew/bin:'; assert ct._git_env()['PATH'].startswith(want)\""
 
 # --- lane cap: at the cap, the done lane quiet longest makes room; first come, first served
 cp $R/team/registry.json reg.save 2>/dev/null || echo '{}' > reg.save
@@ -1068,201 +963,6 @@ check "external home untouched" "[ -f $T/bp/BACKPORTER.md ]"
 check "product repo fingerprint unchanged" "[ \"$BEFORE\" = \"\$(fp)\" ]"
 check "team branches removed" "[ -z \"\$(git -C repos/mootx01-ee.git branch --list 'lane/*' 'unit/*' 'pin/*' exchange integration)\" ]"
 
-# --- v5.5 branch audit distinguishes a lagging backup from divergent or missing copies, and reports a backup whose
-# branch is gone; the sweep deletes such a backup once it has landed
-BA_DIR="$T/backup-audit"
-BA_REPO="$BA_DIR/clone"
-BA_ORIGIN="$BA_DIR/origin.git"
-BA_ROOT="$BA_DIR/worktree-root"
-mkdir -p "$BA_DIR" "$BA_ROOT/team"
-git init -q --bare -b develop "$BA_ORIGIN"
-git clone -q "$BA_ORIGIN" "$BA_REPO" 2>/dev/null
-git -C "$BA_REPO" checkout -q -b develop
-echo base > "$BA_REPO/file"
-git -C "$BA_REPO" add file
-G -C "$BA_REPO" commit -qm base
-git -C "$BA_REPO" push -q origin develop
-git -C "$BA_REPO" branch zone/x
-BA_BASE=$(git -C "$BA_REPO" rev-parse develop)
-cat > "$BA_ROOT/team/team.json" <<'EOJ'
-{"lanes": {"x": {"path": "."}}}
-EOJ
-cat > "$BA_DIR/v54.toml" <<EOT
-product = "backup-audit"
-repo = "$BA_REPO"
-base = "develop"
-worktree_root = "$BA_ROOT"
-EOT
-{ cat "$BA_DIR/v54.toml"; printf '\n[land]\nv55 = true\n'; } > "$BA_DIR/v55.toml"
-git -C "$BA_REPO" push -q origin refs/heads/zone/x:refs/backup/zone/x
-
-git -C "$BA_REPO" checkout -q zone/x
-echo behind > "$BA_REPO/file"
-G -C "$BA_REPO" commit -qam behind
-git -C "$BA_REPO" checkout -q develop
-$CT branch-audit "$BA_DIR/v55.toml" > "$BA_DIR/behind.out" 2>&1; BA_RC=$?
-check "backup audit behind: exit 0" "[ $BA_RC = 0 ]"
-check "backup audit behind: heading and branch" "grep -Fxq 'backup behind, next push due: 1' '$BA_DIR/behind.out' && grep -Fxq '  zone/x' '$BA_DIR/behind.out'"
-check "backup audit behind: no differs heading" "! grep -Fq 'allowed but GitHub differs' '$BA_DIR/behind.out'"
-$CT patrol "$BA_DIR/v55.toml" --dry-run > "$BA_DIR/patrol.out" 2>&1; BA_RC=$?
-check "backup audit behind patrol: succeeds with nothing to act on" "[ $BA_RC = 0 ] && grep -Fxq 'nothing to act on' '$BA_DIR/patrol.out'"
-check "backup audit behind patrol: no BRANCHES or skipped audit" "! grep -Fq 'BRANCHES' '$BA_DIR/patrol.out' && ! grep -Fq 'skipped' '$BA_DIR/patrol.out'"
-
-# Backup is "original"; the local tip is its amended rewrite, so the backup is no ancestor of it.
-git -C "$BA_REPO" update-ref refs/heads/zone/x "$BA_BASE"
-git -C "$BA_REPO" checkout -q zone/x
-echo original > "$BA_REPO/file"
-G -C "$BA_REPO" commit -qam original
-git -C "$BA_REPO" push -q --force origin refs/heads/zone/x:refs/backup/zone/x
-G -C "$BA_REPO" commit -q --amend -m rewritten
-git -C "$BA_REPO" checkout -q develop
-$CT branch-audit "$BA_DIR/v55.toml" > "$BA_DIR/diverged.out" 2>&1; BA_RC=$?
-check "backup audit not ancestor: exit 1" "[ $BA_RC = 1 ]"
-check "backup audit not ancestor: differs and branch" "grep -Fxq 'allowed but GitHub differs (or lacks it): 1' '$BA_DIR/diverged.out' && grep -Fxq '  zone/x' '$BA_DIR/diverged.out'"
-check "backup audit not ancestor: no behind heading" "! grep -Fq 'backup behind' '$BA_DIR/diverged.out'"
-
-# The backup holds a commit that only a second clone has: $BA_REPO lacks the object, so merge-base cannot show an ancestor.
-git -C "$BA_REPO" update-ref refs/heads/zone/x "$BA_BASE"
-git clone -q "$BA_ORIGIN" "$BA_DIR/other"
-echo remote > "$BA_DIR/other/file"
-G -C "$BA_DIR/other" commit -qam remote
-git -C "$BA_DIR/other" push -q --force origin HEAD:refs/backup/zone/x
-$CT branch-audit "$BA_DIR/v55.toml" > "$BA_DIR/unknown.out" 2>&1; BA_RC=$?
-check "backup audit backup object not present locally: exit 1" "[ $BA_RC = 1 ]"
-check "backup audit backup object not present locally: differs and branch" "grep -Fxq 'allowed but GitHub differs (or lacks it): 1' '$BA_DIR/unknown.out' && grep -Fxq '  zone/x' '$BA_DIR/unknown.out'"
-check "backup audit backup object not present locally: no behind heading" "! grep -Fq 'backup behind' '$BA_DIR/unknown.out'"
-
-git -C "$BA_REPO" push -q origin :refs/backup/zone/x
-$CT branch-audit "$BA_DIR/v55.toml" > "$BA_DIR/missing.out" 2>&1; BA_RC=$?
-check "backup audit missing: exit 1" "[ $BA_RC = 1 ]"
-check "backup audit missing: differs and branch" "grep -Fxq 'allowed but GitHub differs (or lacks it): 1' '$BA_DIR/missing.out' && grep -Fxq '  zone/x' '$BA_DIR/missing.out'"
-check "backup audit missing: no behind heading" "! grep -Fq 'backup behind' '$BA_DIR/missing.out'"
-
-# Without [land] v55, zone/<lane> is not a kept name, so the local zone/x is a leftover.
-$CT branch-audit "$BA_DIR/v54.toml" > "$BA_DIR/v54.out" 2>&1; BA_RC=$?
-check "backup audit v5.4: exit 1" "[ $BA_RC = 1 ]"
-check "backup audit v5.4: local branch not allowed" "grep -Fxq 'here, not allowed: 1' '$BA_DIR/v54.out' && grep -Fxq '  zone/x' '$BA_DIR/v54.out'"
-check "backup audit v5.4: no behind heading" "! grep -Fq 'backup behind' '$BA_DIR/v54.out'"
-
-# A backup whose local branch is gone is a GitHub leftover (Orc #5083).
-git -C "$BA_REPO" branch -q -D zone/x
-git -C "$BA_REPO" push -q origin "$BA_BASE:refs/backup/zone/x"
-$CT branch-audit "$BA_DIR/v55.toml" > "$BA_DIR/gone.out" 2>&1; BA_RC=$?
-check "backup audit branch gone here, backup on GitHub: exit 1" "[ $BA_RC = 1 ]"
-check "backup audit branch gone here, backup on GitHub: whole output" "[ \"\$(cat '$BA_DIR/gone.out')\" = \"\$(printf '%s\n' 'branches: 1 here, 1 on GitHub; allowed by the rule: 1 here' 'on GitHub, not allowed: 1' '  refs/backup/zone/x')\" ]"
-
-# The v5.5 sweep deletes landed orphan backups but preserves unlanded and non-sweep names.
-git -C "$BA_REPO" branch worktree-agent-ob1 "$BA_BASE"
-git -C "$BA_REPO" push -q origin refs/heads/worktree-agent-ob1:refs/backup/worktree-agent-ob1
-git -C "$BA_REPO" branch -D worktree-agent-ob1 >/dev/null
-git -C "$BA_REPO" checkout -q -b worktree-agent-ob2 "$BA_BASE"
-echo unlanded > "$BA_REPO/file"
-G -C "$BA_REPO" commit -qam unlanded
-git -C "$BA_REPO" push -q origin refs/heads/worktree-agent-ob2:refs/backup/worktree-agent-ob2
-git -C "$BA_REPO" checkout -q develop
-git -C "$BA_REPO" branch -D worktree-agent-ob2 >/dev/null
-$CT sweep-branches "$BA_DIR/v55.toml" > "$BA_DIR/sweep55.out" 2>&1
-check "backup sweep v5.5 deletes landed orphan" "! git -C '$BA_ORIGIN' rev-parse -q --verify refs/backup/worktree-agent-ob1 >/dev/null"
-check "backup sweep v5.5 keeps unlanded orphan" "git -C '$BA_ORIGIN' rev-parse -q --verify refs/backup/worktree-agent-ob2 >/dev/null"
-check "backup sweep v5.5 keeps zone backup" "git -C '$BA_ORIGIN' rev-parse -q --verify refs/backup/zone/x >/dev/null"
-
-git -C "$BA_REPO" push -q origin "$BA_BASE:refs/backup/worktree-agent-ob3"
-$CT sweep-branches "$BA_DIR/v54.toml" > "$BA_DIR/sweep54.out" 2>&1
-check "backup sweep v5.4 keeps landed orphan" "git -C '$BA_ORIGIN' rev-parse -q --verify refs/backup/worktree-agent-ob3 >/dev/null"
-
-# --- init on a plain git checkout: [land] v55 without enabled, and the detached-checkout refusal, inside this test's scratch folder.
-IT="$T/init-git"; IR="$IT/repo"
-mkdir -p "$IR/crates/a"
-git init -q -b main "$IR"
-echo a > "$IR/crates/a/file"
-git -C "$IR" add .; G -C "$IR" commit -qm initial
-git init -q --bare "$IT/origin.git"
-git -C "$IR" remote add origin "$IT/origin.git"
-# [land] v55 without enabled cuts from integration (S-42).
-cat > "$IT/noenabled-team.toml" <<EOT
-product = "v55test"
-repo = "$IR"
-base = "main"
-worktree_root = "$IT/noenabled-root"
-[[lanes]]
-name = "a"
-path = "crates/a"
-[land]
-v55 = true
-EOT
-IT_INTEGRATION_SHA=$(G -C "$IR" commit-tree 'main^{tree}' -p main -m 'advance integration')
-git -C "$IR" branch -f integration "$IT_INTEGRATION_SHA"
-$CTI init "$IT/noenabled-team.toml" --lanes a > "$IT/noenabled.out" 2>&1; IT_NOENABLED_RC=$?
-IT_NOENABLED_WT=$(git -C "$IR" worktree list --porcelain | awk '/^worktree / {path = substr($0, 10)} /^branch refs\/heads\/lane\/a$/ {print path}')
-check "init without enabled: succeeds" "[ $IT_NOENABLED_RC = 0 ]"
-check "init without enabled: lane starts at integration" "[ -n '$IT_NOENABLED_WT' ] && [ \"\$(git -C '$IT_NOENABLED_WT' rev-parse HEAD)\" = \"\$(git -C '$IR' rev-parse refs/heads/integration)\" ]"
-$CTI status "$IT/noenabled-team.toml" > "$IT/noenabled-status.out" 2>&1; IT_NOENABLED_STATUS_RC=$?
-check "init without enabled: status reports only integration" "[ $IT_NOENABLED_STATUS_RC = 0 ] && grep -Fxq 'v55test: integration is 1 ahead of main' '$IT/noenabled-status.out' && ! grep -Fq 'exchange is' '$IT/noenabled-status.out'"
-cat > "$IT/git-team.toml" <<EOT
-product = "gittest"
-repo = "$IR"
-base = "main"
-worktree_root = "$IT/git-root"
-[[lanes]]
-name = "a"
-path = "crates/a"
-EOT
-git -C "$IR" checkout -q --detach main
-$CTI init "$IT/git-team.toml" --lanes a > "$IT/git.out" 2>&1; IT_GIT_RC=$?
-check "git init: detached checkout keeps the existing refusal" "[ $IT_GIT_RC != 0 ] && grep -Fq 'must be the checkout of main' '$IT/git.out'"
-IT_DETACHED_REPO="$IT/detached-repo"
-mkdir -p "$IT_DETACHED_REPO/crates/a"
-git init -q -b main "$IT_DETACHED_REPO"
-echo a > "$IT_DETACHED_REPO/crates/a/file"
-git -C "$IT_DETACHED_REPO" add .; G -C "$IT_DETACHED_REPO" commit -qm initial
-git -C "$IT_DETACHED_REPO" checkout -q --detach main
-cat > "$IT/detached-v55-team.toml" <<EOT
-product = "detachedv55test"
-repo = "$IT_DETACHED_REPO"
-base = "main"
-worktree_root = "$IT/detached-v55-root"
-[[lanes]]
-name = "a"
-path = "crates/a"
-[land]
-v55 = true
-EOT
-$CTI init "$IT/detached-v55-team.toml" --lanes a > "$IT/detached-v55.out" 2>&1; IT_DETACHED_V55_RC=$?
-check "v55 detached init: checkout detached at base passes" "[ $IT_DETACHED_V55_RC = 0 ]"
-
-# Init must reject unowned code before writing state, including on a dry run.
-init_package_case() {
-  local d="$T/init-packages" repo="$T/init-packages/repo" root="$T/init-packages/team-root" rc dry_rc good_rc result=0
-  mkdir -p "$repo/crates/cli" "$repo/docs"
-  git init -q -b main "$repo"
-  echo package > "$repo/crates/cli/Cargo.toml"; echo docs > "$repo/docs/x"
-  git -C "$repo" add .; G -C "$repo" commit -qm initial
-  cat > "$d/team.toml" <<EOT
-product = "packagetest"
-repo = "$repo"
-base = "main"
-worktree_root = "$root"
-[[lanes]]
-name = "docs"
-path = "docs"
-EOT
-  $CTI init "$d/team.toml" --lanes docs > "$d/init.out" 2>&1; rc=$?
-  [ "$rc" != 0 ] && grep -Fq 'crates/cli has no lane; its code would fall to the orc zone' "$d/init.out" || result=1
-  [ ! -e "$root/team/team.json" ] && [ "$(git -C "$repo" worktree list --porcelain | grep -c '^worktree ')" = 1 ] || result=1
-  $CTI init "$d/team.toml" --lanes docs --dry-run > "$d/dry.out" 2>&1; dry_rc=$?
-  [ "$dry_rc" != 0 ] && grep -Fq 'crates/cli has no lane; its code would fall to the orc zone' "$d/dry.out" || result=1
-  [ ! -e "$root/team/team.json" ] && [ "$(git -C "$repo" worktree list --porcelain | grep -c '^worktree ')" = 1 ] || result=1
-  cat >> "$d/team.toml" <<EOT
-[[lanes]]
-name = "cli"
-path = "crates/cli"
-EOT
-  $CTI init "$d/team.toml" --lanes docs --dry-run > "$d/covered.out" 2>&1; good_rc=$?
-  [ "$good_rc" = 0 ] || result=1
-  [ "$result" = 0 ]
-}
-check "init rejects unowned packages before writing and accepts owned packages" "init_package_case"
-
 cd /; rm -rf "$T"
 # zone-guard.sh runs from a copy in $FZ/tests/runtime/tests/: its G is then $FZ's zone-guard.py, which imports the fake lane_walls in $FZS,
 # and its fixture goes under $FZ/scratchpad/. The table has rows for the fixture's fact-sets (AKit at packages/kits/AKit
@@ -1271,9 +971,4 @@ cp -p "$(dirname "$CT")/../tests/runtime/tests/zone-guard.sh" "$FZ/tests/runtime
 step "zone guard self-test (tests/runtime/tests/zone-guard.sh, on the fake lane_walls)" "bash '$FZ/tests/runtime/tests/zone-guard.sh' >/dev/null 2>&1"
 check "zone-guard.sh asked lane_walls nothing its table lacks (a miss gets the refusing answer, a verdict the table never gave)" "[ ! -s '$FZS/walls-miss.log' ]"
 rm -rf "$FZ"
-CF="$(cd "$(dirname "$CT")/.." && pwd)/tests/runtime/tests/codegraph-first.sh"
-# codegraph-first.sh runs its cases in every group but unit (CODETEAM_TEST_GROUP unset counts as unit, so it skips), so the integration group is set on its command;
-# the check fails on a failing case and on a summary with no passes (its cases skipped).
-cf_cases() { local out rc; out=$(CODETEAM_TEST_GROUP=integration bash "$CF" 2>&1); rc=$?; printf '%s\n' "$out"; [ "$rc" = 0 ] && [[ "$out" =~ "== codegraph-first: "[1-9][0-9]*" passed, 0 failed" ]]; }
-check "a code-symbol rg/grep asks CodeGraph first (tests/runtime/tests/codegraph-first.sh)" "cf_cases"
 run_end

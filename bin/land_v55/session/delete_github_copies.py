@@ -4,8 +4,9 @@ host: object  # bin/codeteam's namespace, set by bind in this folder's __init__.
 
 
 def delete_github_copies(repo: str, b: str, go_remote: bool, go_backup: bool) -> tuple[bool, bool]:
-    """Delete landed branch b's GitHub copies for sweep_landed_branches: its refs/heads copy when go_remote, its
-    refs/backup/<b> copy (S-23) when go_backup (b = branches/<x> deletes refs/backup/branches/<x>). Returns
+    """Delete branch b's GitHub copies for sweep_landed_branches and drop_request_branches: its refs/heads
+    copy when go_remote, its refs/backup/<b> copy (S-23) when go_backup (b = branches/<x> deletes
+    refs/backup/branches/<x>; b = req/<zone>/rwt-<name> deletes refs/backup/req/<zone>/rwt-<name>). Returns
     (go_remote, go_backup) for the copies now gone; a failed delete says why and keeps that copy."""
     if go_remote:
         gone = host.subprocess.run(["git", "-C", repo, "push", "-q", "origin", "--delete", b], capture_output=True,

@@ -2,6 +2,7 @@ import io
 import json
 import posixpath
 import re
+import sys
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock
@@ -58,7 +59,7 @@ def env(load_session_module, tmp_path):
     host = SimpleNamespace(
         land_v55=Mock(return_value=True), history_problem=Mock(return_value=None), Path=FakePath, json=json, re=re,
         git=git, cut_base=Mock(return_value=PICK), datetime=Clock,
-        plan_record_path=Mock(return_value=PLAN), plan_findings=rows, plan_walls=Mock(return_value=([], set())),
+        plan_record_path=Mock(return_value=PLAN), plan_findings=rows, plan_walls=Mock(return_value=[]),
         land_module=Mock(return_value=land),
         sys=SimpleNamespace(stdout=out, stderr=err),
     )
@@ -67,6 +68,54 @@ def env(load_session_module, tmp_path):
                            err=err, tree=tree,
                            t=SimpleNamespace(root="/team", product="demo", manifest=Path("/team/m.toml"),
                                              m={"land": {"root_files": ["jin.toml"]}}))
+
+
+@pytest.mark.parametrize(("changed", "ccjin", "accepted", "asked", "sent", "outside"), [
+    pytest.param(["cli/x", ".jin/state"], True, set(), None,
+                 ["cli/x", ".jin/state"], [".jin/state"], id="jin-store-ccjin"),
+    pytest.param(["cli/x", ".jin/state"], False, set(), None,
+                 ["cli/x", ".jin/state"], [".jin/state"], id="jin-store-plain"),
+    pytest.param(["cli/x", "validation/jin/a/0123456789abcdef.json", "validation/jin/a/tests-0123456789abcdef.txt"],
+                 True, {"validation/jin/a/0123456789abcdef.json", "validation/jin/a/tests-0123456789abcdef.txt"},
+                 ["validation/jin/a/0123456789abcdef.json", "validation/jin/a/tests-0123456789abcdef.txt"],
+                 None, [], id="accepted-receipt-and-tests"),
+    pytest.param(["cli/x", "validation/jin/a/notes.txt", "validation/jin/a/0123456789abcdef.json"],
+                 True, {"validation/jin/a/0123456789abcdef.json"},
+                 ["validation/jin/a/notes.txt", "validation/jin/a/0123456789abcdef.json"],
+                 ["cli/x", "validation/jin/a/notes.txt"], ["validation/jin/a/notes.txt"], id="handwritten-note"),
+    pytest.param(["cli/x", "validation/jin/a/fedcba9876543210.json"], True, set(),
+                 ["validation/jin/a/fedcba9876543210.json"],
+                 ["cli/x", "validation/jin/a/fedcba9876543210.json"],
+                 ["validation/jin/a/fedcba9876543210.json"], id="unaccepted-receipt"),
+    pytest.param(["cli/x", "validation/jin/a/0123456789abcdef.json"], False, set(), None,
+                 ["cli/x", "validation/jin/a/0123456789abcdef.json"],
+                 ["validation/jin/a/0123456789abcdef.json"], id="non-ccjin-receipt"),
+    pytest.param(["cli/x", "pkg/validation/jin/a/0123456789abcdef.json"], True, set(), None,
+                 ["cli/x", "pkg/validation/jin/a/0123456789abcdef.json"],
+                 ["pkg/validation/jin/a/0123456789abcdef.json"], id="nested-is-code"),
+])
+def test_plan_walls(load_session_module, changed, ccjin, accepted, asked, sent, outside):
+    receipt_path = load_session_module("receipt_path", SimpleNamespace()).receipt_path
+    runs_ccjin = load_session_module("roles/runs_ccjin", SimpleNamespace()).runs_ccjin
+    land = SimpleNamespace(Team=Mock(), g1_outside_walls=Mock(return_value=outside),
+                           jin_receipts_passing=Mock(return_value=accepted))
+    host = SimpleNamespace(runs_ccjin=runs_ccjin, land_module=Mock(return_value=land), receipt_path=receipt_path,
+                           TOOL_DIR=Path(__file__).resolve().parents[2], sys=sys)
+    t = SimpleNamespace(manifest=Path("/team/m.toml"),
+                        m={"land": {"root_files": ["jin.toml"] if ccjin else []},
+                           "lanes": [{"name": "cli", "path": "cli"}]})
+    record = {"zone": "cli", "tree": "/tree"}
+    rows = load_session_module("plan_walls", host).plan_walls(t, record, changed)
+    assert [(row["kind"], row["where"]) for row in rows] == [("outside-walls", path) for path in outside]
+    if asked is None:
+        land.jin_receipts_passing.assert_not_called()
+    else:
+        land.jin_receipts_passing.assert_called_once_with(record["tree"], asked)
+    if sent is None:
+        land.g1_outside_walls.assert_not_called()
+    else:
+        land.Team.assert_called_once_with(t.manifest, create=False)
+        land.g1_outside_walls.assert_called_once_with(land.Team.return_value, record, sent)
 
 
 def test_v54_refused_without_running_git(env):
@@ -113,7 +162,7 @@ def test_git_that_cannot_start_exits_2_without_filing(env):
 def test_missing_plan_stores_complete_refused_finding(env):
     env.host.plan_findings.return_value = [{key: value.replace("/tree", env.tree) for key, value in MISSING.items()}]
     assert env.module.plan_check(env.t, "job") == 1
-    env.host.plan_findings.assert_called_once_with(["x"], None, env.tree, ["jin.toml"], set())
+    env.host.plan_findings.assert_called_once_with(["x"], None, env.tree)
     env.host.land_module.assert_called_once_with()
     env.land.Team.assert_called_once_with(Path("/team/m.toml"), create=False)
     env.land.append_findings.assert_called_once()
@@ -144,17 +193,11 @@ def test_rerun_dedupes_but_still_reports(env):
     assert env.out.getvalue() == "unplanned-file x: x is unplanned\n"
 
 
-@pytest.mark.parametrize(("manifest", "root_files"), [
-    pytest.param({"land": {"root_files": ["Cargo.toml", "jin.toml"]}}, ["Cargo.toml", "jin.toml"], id="jin"),
-    pytest.param({"land": {"root_files": ["Cargo.toml"]}}, ["Cargo.toml"], id="no-jin"),
-    pytest.param({}, [], id="no-land"),
-])
-def test_all_planned_reports_count_without_filing(env, manifest, root_files):
-    env.t.m = manifest
+def test_all_planned_reports_count_without_filing(env):
     env.files[PLAN] = '{"files": ["x", "y"]}\n'
     env.stdout.update({"diff": "x\0", "ls-files": "y\0x\0"})
     assert env.module.plan_check(env.t, "job") == 0
-    env.host.plan_findings.assert_called_once_with(["x", "y"], {"x", "y"}, env.tree, root_files, set())
+    env.host.plan_findings.assert_called_once_with(["x", "y"], {"x", "y"}, env.tree)
     assert env.out.getvalue() == "plan-check job: every changed file is in the plan (2 files)\n"
     env.host.land_module.assert_not_called()
 
@@ -165,7 +208,7 @@ def test_plan_unions_valid_lines_skipping_bad_lines(env):
     assert env.module.plan_check(env.t, "job") == 0
     plan = env.host.plan_findings.call_args.args[1]
     assert "w" in plan
-    env.host.plan_findings.assert_called_once_with(["x"], {"w", "x", "y"}, env.tree, ["jin.toml"], set())
+    env.host.plan_findings.assert_called_once_with(["x"], {"w", "x", "y"}, env.tree)
 
 
 def test_duplicate_rows_are_filed_once(env):

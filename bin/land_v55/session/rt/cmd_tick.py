@@ -11,9 +11,11 @@ def cmd_tick(args):
     """Check awake sessions: record compact attempts or request an idle reply before a precise kill.
 
     The default exit threshold is 1 hour; compaction at 3 hours is reached only when
-    CT_EXIT_HOURS is set above CT_COMPACT_HOURS, since exit is checked first. type_line
-    is a no-op. Clean a session's worktree when it is put to sleep, not on subsequent
-    ticks while it is asleep.
+    CT_EXIT_HOURS is set above CT_COMPACT_HOURS, since exit is checked first. The tick
+    types nothing into a session: past the exit threshold it waits for the process to end
+    and otherwise mails an idle check; past the compact threshold it records the attempt
+    and confirms it from the transcript's compaction count. Clean a session's worktree
+    when it is put to sleep, not on subsequent ticks while it is asleep.
     """
     with host.registry(args) as reg:
         for name, e in sorted(reg["sessions"].items()):
@@ -34,20 +36,15 @@ def cmd_tick(args):
                     host.put_to_sleep(name, e, f"kill after idle check ({answer or 'no answer'})")
                 continue
             if idle >= host.EXIT_AFTER:
-                host.log(f"{name}: idle {idle / host.HOUR:.2f} h, typing /exit")
-                try:
-                    host.type_line(e["target"], "/exit")
-                except Exception as ex:  # noqa: BLE001
-                    host.log(f"{name}: typing failed: {ex}")
                 if host.wait_gone(e["pid"], host.EXIT_WAIT):
-                    host.put_to_sleep(name, e, "/exit")
+                    host.put_to_sleep(name, e, "idle past exit threshold")
                 else:
                     fname = f"{host.IDLE_CHECK}{int(host.now())}.md"
                     inbox = host.mail_dirs(e["mail"])[0]
                     inbox.mkdir(parents=True, exist_ok=True)
                     (inbox / fname).write_text("Are you idle? Reply `idle` or `busy` in one word.\n")
                     e["pending_exit"] = fname
-                    host.log(f"{name}: /exit did not end it; sent {fname}")
+                    host.log(f"{name}: idle past exit threshold, still running; sent {fname}")
                 continue
             if idle >= host.COMPACT_AFTER:
                 tried = e.get("compact_try")
@@ -62,11 +59,6 @@ def cmd_tick(args):
                         continue  # no transcript to check; one attempt per idle stretch
                     e["compact_fail"] = e.get("compact_fail", 0) + 1
                     host.log(f"{name}: compaction not seen; retrying")
-                host.log(f"{name}: idle {idle / host.HOUR:.2f} h, typing /compact")
                 e["compact_count_at_try"] = host.compact_count(e) or 0
                 e["compact_try"] = host.now()
-                try:
-                    host.type_line(e["target"], "/compact")
-                except Exception as ex:  # noqa: BLE001
-                    host.log(f"{name}: typing failed: {ex}")
     return 0

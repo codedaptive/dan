@@ -10,9 +10,11 @@ def swap_out(t, team, n, now):
     e = reg.get(n, {})
     if host.done_quiet_min(t, team, n, e, now) is None:
         return False
+    if not host.type_checked(t, team, n, e, "/exit", stop=True):
+        return False
     rt = host._rt()
-    if host.type_into(t, team, n, "/exit") and not rt.wait_gone(e["pid"], 3):
-        host.press_enter(t, team, n)
+    if not rt.wait_gone(e["pid"], 3):
+        host.type_checked(t, team, n, e, "", stop=True)
     if not rt.wait_gone(e["pid"], 15):
         host.say_line(f"{n}: did not exit for the lane cap; left awake")
         return False

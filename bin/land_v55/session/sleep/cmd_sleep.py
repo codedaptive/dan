@@ -31,7 +31,7 @@ def cmd_sleep(t: Team, args):
         with host.registry_txn(t) as reg:
             gone = host._rt().precise_kill(n, reg[n])
             if gone:
-                reg[n].update(state="asleep", pid=None, asleep_since=host.time.time(), slept_by="sleep")
+                reg[n].update(state="asleep", pid=None, birth=None, asleep_since=host.time.time(), slept_by="sleep")
         host.say_line(f"{n}: dark" if gone else f"{n}: STILL RUNNING (see registry)")
     elif sid and host.session_live(sid):
         host.say_line(f"{n}: running but not in the registry; stop it by hand (no pattern kill)")

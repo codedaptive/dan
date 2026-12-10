@@ -8,5 +8,5 @@ def put_to_sleep(t, team, n, e, how):
         r = host.subprocess.run(t.sleep_clean, shell=True, cwd=host.lane_wt(t, n, team["lanes"][n]),
                            capture_output=True, text=True, env=host._git_env())
         host.say_line(f"{n}: `{t.sleep_clean}` exit {r.returncode}")
-    e.update(state="asleep", pid=None, pending_exit=None, asleep_since=host.time.time(), slept_by=how)
+    e.update(state="asleep", pid=None, birth=None, pending_exit=None, asleep_since=host.time.time(), slept_by=how)
     host.say_line(f"{n}: asleep ({how})")

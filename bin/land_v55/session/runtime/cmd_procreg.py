@@ -4,7 +4,8 @@ host: object  # bin/codeteam's namespace, set by bind in land_v55/session/__init
 
 
 def cmd_procreg(t: Team, args):
-    """Run by the launch script: record the PID of its claude child."""
+    """Run by the launch script: record the PID of its claude child and that process's start time. A failed
+    start-time probe exits non-zero with "owner probe failed" and records nothing."""
     rt = host._rt()
     child = None
     for _ in range(20):
@@ -15,13 +16,17 @@ def cmd_procreg(t: Team, args):
         if child:
             break
         host.time.sleep(1)
-    if not child:
+    try:
+        birth = rt.proc_start(child) if child else None
+    except RuntimeError as ex:
+        host.sys.exit(f"{args.name}: owner probe failed: {ex}")
+    if not birth:
         host.sys.exit(f"{args.name}: no claude child of {args.parent}")
     team = host.load_team(t)
     cwd = host.launch_target(t, team, args.name)[0]
     sid = host.load_json(t.sessions_file, {}).get(args.name, {}).get("id", "")
     with host.registry_txn(t) as reg:
-        reg[args.name] = {"state": "awake", "pid": child, "cwd": host.os.path.realpath(cwd),
+        reg[args.name] = {"state": "awake", "pid": child, "birth": birth, "cwd": host.os.path.realpath(cwd),
                           "launched_at": host.time.time(), "sid": sid,
                           "transcript": str(host.transcript_of(host.os.path.realpath(cwd), sid))}
     host.say_line(f"{args.name}: pid {child}")

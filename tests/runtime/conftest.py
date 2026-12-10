@@ -1,6 +1,7 @@
 """The CODETEAM_RIT_SELECTOR hook, shared runtime module loaders, the selector run fixtures, the v5.5 sweep
 test's git team fixture, the branch audit's team helper and git fixture, the plan-check sandbox, the manifest-history
-checker run, the v5.5 zone-folder lane's real team (`v55_zone_team`), the v5.5 session-env tests' team, set_manifest, calls and launch, the no-home cwd local-bin fixture, the zone guard's `guard` team with `shell_expansion`, the `pinned_git`
+checker run, the v5.5 zone-folder lane's real team (`v55_zone_team`), process-identity children, tokens, private or absent tmux servers and typed-line wait,
+the v5.5 session-env tests' team, set_manifest, calls and launch, the no-home cwd local-bin fixture, the zone guard's `guard` team with `shell_expansion`, the `pinned_git`
 runner, the preflight CLI's `fake_codegraph` and `preflight_cli_tree`, the role render's `role_team`, the real ccjin
 role render's `jin_team`, and watch-agent's session-ended `session_team`."""
 # Over 150 lines: this is the folder's one setup file (small-files rules 3 and 4).
@@ -21,6 +22,7 @@ import sys
 import tempfile
 import time
 import tomllib
+import uuid
 from types import SimpleNamespace
 from unittest.mock import Mock, patch, sentinel
 
@@ -387,6 +389,83 @@ def v55_zone_team(runtime_codeteam, monkeypatch, tmp_path):
 
     return SimpleNamespace(team=runtime_codeteam.Team(manifest), root=root, home=home, programs=programs, zone=zone,
                            workspace=workspace)
+
+
+@pytest.fixture
+def v55_token():
+    def token(pid):
+        return subprocess.run(
+            ["ps", "-o", "lstart=", "-p", str(pid)],
+            env={**os.environ, "LC_ALL": "C", "TZ": "UTC0"},
+            text=True, capture_output=True, check=True,
+        ).stdout.strip()
+    return token
+
+
+@pytest.fixture
+def v55_typed_lines():
+    def wait(path, prefix):
+        deadline = time.monotonic() + 10
+        while True:
+            lines = path.read_text().splitlines()
+            if any(line.startswith(prefix) for line in lines) or time.monotonic() >= deadline:
+                return lines
+            time.sleep(0.05)
+    return wait
+
+
+@pytest.fixture
+def v55_owner_child(tmp_path):
+    process = subprocess.Popen(["sleep", "300"], cwd=tmp_path)
+    yield process
+    if process.poll() is None:
+        process.terminate()
+    process.wait()
+
+
+@pytest.fixture
+def v55_owner_pane(runtime_codeteam, v55_zone_team, monkeypatch, tmp_path, request):
+    monkeypatch.setattr(runtime_codeteam, "TMUX_SOCKET", "owner-gate-" + uuid.uuid4().hex)
+    monkeypatch.setattr(runtime_codeteam, "TMUX", "/opt/homebrew/bin/tmux")
+    t = v55_zone_team.team
+    t.home.mkdir(parents=True, exist_ok=True)
+    team = {"lanes": {"runtime": {"path": "runtime"}}}
+    t.team_file.write_text(json.dumps(team))
+    typed = tmp_path / "runtime.typed"
+    command = shlex.join([sys.executable, str(ROOT / "tests/runtime/claude-fake"),
+                          "runtime", str(tmp_path / "transcript")])
+    if getattr(request, "param", "direct") == "parent":
+        command += "; true"
+    socket_path = None
+    try:
+        result = runtime_codeteam.tmux("new-session", "-d", "-s", "owner", "-n", "Coord-runtime", command)
+        assert result.returncode == 0, result.stderr
+        socket = runtime_codeteam.tmux("display-message", "-p", "-t", "=owner:0", "#{socket_path}")
+        assert socket.returncode == 0 and socket.stdout.strip()
+        socket_path = Path(socket.stdout.strip())
+        pid = int(runtime_codeteam.tmux("display-message", "-p", "-t", "=owner:0", "#{pane_pid}").stdout)
+        deadline = time.monotonic() + 10
+        while not typed.exists() and time.monotonic() < deadline:
+            time.sleep(0.05)
+        assert typed.exists()
+        yield t, team, pid, typed
+    finally:
+        runtime_codeteam.tmux("kill-server")
+        if socket_path is not None:
+            socket_path.unlink(missing_ok=True)
+
+
+@pytest.fixture
+def v55_no_tmux(runtime_codeteam, v55_zone_team, monkeypatch, tmp_path):
+    runtime_codeteam._rt()
+    monkeypatch.setenv("PATH", str(tmp_path / "stubs") + os.pathsep + os.environ["PATH"])
+    monkeypatch.setattr(runtime_codeteam, "TMUX", "/opt/homebrew/bin/tmux")
+    monkeypatch.setattr(runtime_codeteam, "TMUX_SOCKET", "owner-gate-absent-" + uuid.uuid4().hex)
+    t = v55_zone_team.team
+    t.home.mkdir(parents=True, exist_ok=True)
+    team = {"lanes": {"runtime": {"path": "runtime"}}}
+    t.team_file.write_text(json.dumps(team))
+    return t, team
 
 
 @pytest.fixture

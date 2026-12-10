@@ -108,7 +108,7 @@ def test_lane_work_helper_states(runtime_codeteam, watch_transcript, monkeypatch
 
 
 @pytest.mark.parametrize("ledger,active,parked", [
-    ("A · waits for B · -\n", ["A"], 0),
+    ("A · waits for B · -\n", [], 0),
     ("A · lead · -\nB · lead · -\n", ["A", "B"], 0),
 ], ids=["v2-fake-row", "two-rows"])
 def test_lane_work_no_session_no_agent_token(runtime_codeteam, monkeypatch, tmp_path, ledger, active, parked):

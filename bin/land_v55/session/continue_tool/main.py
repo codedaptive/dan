@@ -46,6 +46,10 @@ def main():
                          f"{host.MAX_PER_HOUR} 'continue' nudges in an hour; codeteam-continue has stopped nudging it.")
                 host.log(f"{name}: {host.MAX_PER_HOUR} nudges in an hour; stopped, Bob notified")
             continue
+        if owner := host.owner_refused(h, product, name):
+            rec["unknown_owner"] = owner    # the refusal's record, beside its continue.log line; no nudge recorded
+            continue
+        rec.pop("unknown_owner", None)
         try:
             h.agent_prompt(name, "continue")
         except host.HerdrError as e:

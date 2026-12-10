@@ -35,7 +35,7 @@ def resume_api_stalled(t, team, reg, now=None, dry_run=False):
         if dry_run:
             host.say_line(f"{t.display(n)}: would resume after an API error ({err})")
             continue
-        if host.type_into(t, team, n, host.API_RESUME_LINE.format(err=err)):
+        if host.type_checked(t, team, n, reg[n], host.API_RESUME_LINE.format(err=err), stop=False):
             rec.update({"attempts": rec["attempts"] + 1, "last_try": now})
             host.say_line(f"{t.display(n)}: resumed after an API error ({err}), try {rec['attempts']}")
     if not dry_run:

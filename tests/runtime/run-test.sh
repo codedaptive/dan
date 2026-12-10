@@ -1,8 +1,8 @@
 #!/bin/bash
 # Runs the checkout's own bin/codeteam-rt against fake sessions in a private tmux socket (-L ctest), inside a
 # mktemp folder that an EXIT trap removes. CODETEAM_RT overrides the tool path (default: this checkout's tool).
-# type_line in bin/codeteam-rt is a no-op, so the scenario labels (typed /compact, /exit, compaction confirmed)
-# and the typed/cleaned lines are informational echoes that are never compared. Setup exits 2 on a missing
+# bin/codeteam-rt types nothing into a session; the scenario labels (the intended timing) and the typed/cleaned
+# lines are informational echoes that are never compared. Setup exits 2 on a missing
 # tool or tmux and 1 on a failed cd or mktemp; after that a run fails when a die() guard trips: a codeteam-rt
 # call, tmux or fixture setup, mkdir, mv, the python registry edit, a missing decoy, a decoy not alive after C2 or
 # after D, or an empty idle-check name.
@@ -48,10 +48,10 @@ if [ -n "$DECOY_PPID" ]; then
   FEEDER=$(ps -ww -eo pid,ppid,args | awk -v pp="$DECOY_PPID" '$2==pp && /sleep 100000/ && !/awk/ {print $1}' | head -1)
 fi
 echo "== E watcher"; mkdir -p W/inbox W/outbox || die "mkdir W"; (sleep 1; echo hi > W/inbox/m1.md) & "$RT" watch W/inbox --timeout 5 --interval 0.2 || die "codeteam-rt watch (1)"; echo hi > W/outbox/m1.md; "$RT" watch W/inbox --timeout 1 --interval 0.2 || die "codeteam-rt watch (2)"
-echo "== A1 tick at ~4s idle: expect /compact for A and B"; sleep 4; "$RT" tick | sed 's/^[^ ]* //' || die "codeteam-rt tick (A1)"
+echo "== A1 tick at ~4s idle: expect a compact attempt recorded for A and B"; sleep 4; "$RT" tick | sed 's/^[^ ]* //' || die "codeteam-rt tick (A1)"
 sleep 1; echo "A typed: $(tr '\n' ' ' < A/A.typed)"
-echo "== A2 tick: expect compaction confirmed"; "$RT" tick | sed 's/^[^ ]* //' || die "codeteam-rt tick (A2)"
-echo "== A3 tick at ~8s: A /exit -> asleep + clean; B stubborn -> idle check"; sleep 3; "$RT" tick | sed 's/^[^ ]* //' || die "codeteam-rt tick (A3)"
+echo "== A2 tick: nothing typed";"$RT" tick | sed 's/^[^ ]* //' || die "codeteam-rt tick (A2)"
+echo "== A3 tick at ~8s: A past exit threshold -> idle check; B stubborn -> idle check"; sleep 3; "$RT" tick | sed 's/^[^ ]* //' || die "codeteam-rt tick (A3)"
 echo "A cleaned: $(wc -l < A/swt/cleaned 2>/dev/null || echo 0)"; IC=$(ls B/mail/inbox | grep _idle | head -1); echo "B idle-check file: $IC"
 [ -n "$IC" ] || die "no idle-check file in B/mail/inbox after A3 tick"
 echo "== C1 B answers busy"; echo busy > "B/mail/outbox/$IC"; mv "B/mail/inbox/$IC" B/mail/done/ || die "mv idle-check to done"; "$RT" tick | sed 's/^[^ ]* //' || die "codeteam-rt tick (C1)"

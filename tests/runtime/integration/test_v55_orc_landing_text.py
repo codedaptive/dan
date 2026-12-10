@@ -218,8 +218,9 @@ GOLDEN = {'designer': '# codeteam designer: Designer\n'
         '## Your job\n'
         '\n'
         '- Name each piece of work as a feature and send it to one lane as a REQUEST: the goal, what done means, the '
-        'documents that apply, then "nothing else". A lane holds one request at a time unless two touch disjoint '
-        'files.\n'
+        'documents that apply, then "nothing else". A lane may hold several requests at once, even on the same '
+        'files: overlap never makes a request wait (SPEC v5.5 §4 step 1, ADR 0031). The later one to join rebases '
+        'onto the zone, and a conflict goes back to its lead.\n'
         "- A coordinator's question arrives with citations and a recommendation. Confirm or amend it from the "
         'documents and ANSWER once; nothing is recorded as a rule. Only what no document settles goes further: send it '
         "to Designer as a REQUEST on `/fixture/team/Designer`, with the coordinator's checks, your own and your "

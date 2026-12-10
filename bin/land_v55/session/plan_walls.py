@@ -4,30 +4,36 @@ host: object  # bin/codeteam's namespace, set by bind in this folder's __init__.
 
 import posixpath
 
-RECEIPTS = "validation/jin/"
 
+def plan_walls(t: Team, record: dict, changed: list[str]) -> list[dict]:
+    """plan-check's walls findings for request record (its "zone" and "tree").
 
-def plan_walls(t: Team, record: dict, changed: list[str]) -> tuple[list[dict], set[str]]:
-    """plan-check's walls findings for request record (its "zone" and "tree"), and the receipts ccjin proves.
-
-    When a changed file is outside the zone's folders, or on a ccjin team under validation/jin/, every changed file
-    goes to land's own G1 walls verdict (g1_outside_walls, SPEC v5.5 §18 step 3; the whole list, since a generated
-    file crosses only when its input, inside the walls, is in it too): one "outside-walls" row for each file it
-    refuses, in changed order. The receipts are the validation/jin/ files jin_receipts_passing proves, read in the
-    record's tree. Nothing sent: no rows, no receipts, and codeteam-land is not loaded."""
+    On a ccjin team, the top-level validation/jin/ paths among changed (in order, each once) go to land's
+    jin_receipts_passing for record's tree; the receipts and tests lists it accepts are not checked (SPEC v5.5 §18
+    step 3, "Check receipts"). Every other changed file is checked, in order and each once: a top .jin/ path is never
+    a receipt (jin_receipts_passing passes nothing under .jin/), and a validation/jin/ path on a team without ccjin is
+    never one either.
+    When a checked file is outside the zone's folders or one host.receipt_path accepts, every checked file goes to
+    land's own G1 walls verdict (g1_outside_walls; the whole list, since a generated file crosses only when its
+    input, inside the walls, is in it too): one "outside-walls" row for each file it refuses. Nothing sent: no rows.
+    codeteam-land is loaded at most once, and only when one of the two is called."""
+    files = list(dict.fromkeys(changed))
+    jin = [f for f in files if f.startswith("validation/jin/")] if host.runs_ccjin(t) else []
+    land, accepted = None, set()
+    if jin:
+        land = host.land_module()
+        accepted = land.jin_receipts_passing(record["tree"], jin)
+    checked = [f for f in files if f not in accepted]
     dirs = _zone_dirs(t, record["zone"])
-    jin_paths = [f for f in changed if f.startswith(RECEIPTS)] if host.runs_ccjin(t) else []
-    sent = [f for f in dict.fromkeys(changed) if f in jin_paths or not _inside(f, dirs)]
-    if not sent:
-        return [], set()
-    land = host.land_module()
+    if not any(not _inside(f, dirs) or host.receipt_path(f) for f in checked):
+        return []
+    land = land or host.land_module()
     zone = record["zone"]
-    rows = [{"kind": "outside-walls", "where": f,
+    return [{"kind": "outside-walls", "where": f,
              "what": f"Reason: outside-walls {f} changed but is outside zone {zone}'s walls (SPEC v5.5 §18 step 3); "
                      "fix: take it off the request (only ccjin writes under validation/jin/; a change another lane "
                      "owns goes to the orchestrator as one NOTE), then plan-check again"}
-            for f in land.g1_outside_walls(land.Team(t.manifest, create=False), record, changed)]
-    return rows, land.jin_receipts_passing(record["tree"], jin_paths) if jin_paths else set()
+            for f in land.g1_outside_walls(land.Team(t.manifest, create=False), record, checked)]
 
 
 def _zone_dirs(t: Team, zone: str) -> list[str] | None:

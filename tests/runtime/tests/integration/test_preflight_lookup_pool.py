@@ -12,7 +12,10 @@ import pytest
 ])
 def test_preflight_lookup_pool(case, tmp_path, capsys, load_session_module, fake_preflight_codegraph):
     worktree = str(tmp_path / "tree")
-    count = 60 if case in ("truncated-impact", "first-unusable") else 200
+    lookup = load_session_module("preflight_lookup", SimpleNamespace())
+    # Two full rounds of node calls and one more keep the pool at its cap with work queued behind it, and reach
+    # i = 17 for a second unindexed file; every fake call is a real process, so more files cost time and prove nothing.
+    count = 60 if case in ("truncated-impact", "first-unusable") else 2 * lookup._WORKERS + 1
     files = [f"src/file_{i:03}.py" for i in range(count)]
     answers = {}
     expected = [f"preflight-lookup: {worktree}"]
@@ -59,7 +62,6 @@ def test_preflight_lookup_pool(case, tmp_path, capsys, load_session_module, fake
         answer(["checkpoint", "--json", worktree], json.dumps({"fresh": False, "pending": 0}))
 
     state = fake_preflight_codegraph(answers)
-    lookup = load_session_module("preflight_lookup", SimpleNamespace())
     runner = load_session_module("codegraph_run", SimpleNamespace(subprocess=subprocess))
     code, text = lookup.preflight_lookup(worktree, [] if case == "no-files" else files,
                                          runner.codegraph_run, True, None)

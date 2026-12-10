@@ -10,9 +10,13 @@ It types only when all of these hold:
 - herdr shows it idle or done (its turn has ended; never into a working or blocked session);
 - the error is the last thing it printed: among the last few non-empty lines above its input box;
 - its input box is empty (nobody is typing in it);
-- it hasn't been nudged since its turn ended (herdr's completion count has moved since the last nudge).
+- it hasn't been nudged since its turn ended (herdr's completion count has moved since the last nudge);
+- herdr's pid and birth token for it equal the identity its team's state recorded for this start (identity_refused);
+  a session with no recorded identity, or none in its team, gets nothing; the refusal text is logged and kept as
+  `unknown_owner` in its state entry (a later match removes it).
 After 5 nudges in an hour for the same session it stops nudging it and sends Bob a herdr notification instead.
-Log: codeteam/scratchpad/continue.log. State: codeteam/run/continue-state.json.
+Log: codeteam/scratchpad/continue.log.
+State: codeteam/run/continue-state.json (per session: nudge record and any `unknown_owner`).
 """
 import importlib.util
 import json
@@ -25,6 +29,8 @@ HOME = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(HOME / "v2"))
 from codeteam2 import screen as screen_mod          # noqa: E402
 from codeteam2.herdr import Herdr, HerdrError       # noqa: E402
+from codeteam2.scheduler.identity_refused import identity_refused  # noqa: E402
+from codeteam2.team import Team                     # noqa: E402
 
 # The functions, one per file in land_v55/session/continue_tool/, bound here by land_v55/session/_tool_load.py.
 # Path(__file__).resolve(): the tool is run through symlinks and from PATH.
@@ -32,7 +38,7 @@ _SESSION = HOME / "bin" / "land_v55" / "session"
 _spec = importlib.util.spec_from_file_location("_tool_load", _SESSION / "_tool_load.py")
 _spec.loader.exec_module(_tool := importlib.util.module_from_spec(_spec))
 _tool._tool_load(globals(), _SESSION / "continue_tool", "continue_tool",
-                 ("log", "teams", "stopped", "last_lines_above_box", "main"))
+                 ("log", "teams", "stopped", "last_lines_above_box", "owner_refused", "main"))
 
 
 if __name__ == "__main__":
