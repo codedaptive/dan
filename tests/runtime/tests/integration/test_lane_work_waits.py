@@ -1,12 +1,11 @@
-"""lane_work: in a v5 team, a ledger row whose stage starts with blocked, waits, waiting, held, handed or accepted is
+"""lane_work: on every team, a ledger row whose stage starts with blocked, waits, waiting, held, handed or accepted is
 waiting, not work, and so is a row whose work order the landing tool holds.
 
 Orc-Moot #3978, 2026-11-12: moot-agent-skills' one row, 'plugin-docs-raw-scan · blocked-guard', waits for Bob's walls
 decision; patrol then called its untouched tree a DEAD LEAD, and so IDLE WITH WORK, every round. Leads are judged by
 their records, not by a quiet tree. In v5 nothing clears such a wait by itself (there is no push-up await); what ends
 it reaches the lane as mail and the lane stages the row again.
-A v1 team keeps the await rule (tests/run.sh): a stage word alone silences nothing there
-(except 'waits for', skipped on every team).
+A v1 team also keeps the await rule (tests/run.sh).
 
 Orc-Moot #3996, 2026-11-12: two finished work orders were DEAD LEAD every round: tooling's 'handed-back' member of a
 --with set not yet queued, and mootx01's 'set-bounced-corpuskit-conflict-orc-requeues', whose set Stage 4 sent back on a
@@ -125,12 +124,7 @@ def test_v5_an_open_work_order_is_active_without_a_dead_record(codeteam, monkeyp
     ("waits for B", ([], [], 0, [])),
     ("waits for: B", ([], [], 0, [])),
     ("lead-started", (["r"], [], 0, [])),
-    ("waiting f9", (["r"], [], 0, [])),
+    ("waiting f9", ([], [], 0, [])),
 ])
-def test_v1_waits_for_rows_are_skipped(codeteam, monkeypatch, tmp_path, stage, expected):
+def test_v1_waiting_rows_are_skipped(codeteam, monkeypatch, tmp_path, stage, expected):
     assert judge(codeteam, monkeypatch, tmp_path, [("r", stage)], v5=False) == expected
-
-
-def test_v1_ignores_the_landing_records(codeteam, monkeypatch, tmp_path):
-    records = {"agent-w.json": {**OPEN, "queued": "2026-11-12T10:00:00-06:00"}}
-    assert judge(codeteam, monkeypatch, tmp_path, [("r", "lead-started")], v5=False, records=records) == (["r"], [], 0, [])
