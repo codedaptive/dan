@@ -44,10 +44,10 @@
     "level": "unit"
   },
   "code": {
-    "after": "2f25145ca3b539d9bb5ade41e15ef49d318ea8f91a31f458f7f2c7ddc307ec7e",
-    "before": "2f25145ca3b539d9bb5ade41e15ef49d318ea8f91a31f458f7f2c7ddc307ec7e",
+    "after": "c4469ef2f8576ee4e6b820423491092d3692b0673c8b2e96e0a9e67f0d598018",
+    "before": "c4469ef2f8576ee4e6b820423491092d3692b0673c8b2e96e0a9e67f0d598018",
     "clean": true,
-    "commit": "5f192e69a01377607ea1e44a9ecf652726d0d128",
+    "commit": "3437a5fe7879d489277f0b7af2b080e22b2a8e08",
     "cover": "declared",
     "files": {
       "bin/buildq/__init__.py": "485a1d749d50e010c9bcf9417b2da9eb4f8d58124ce0cb73618b1c35c6dcb9be",
@@ -1553,7 +1553,7 @@
       "share/claude-hooks/zone_guard/find_commands.py": "0642a26d3410222cf6e2048472a7360f06cb4b9fec4057ccb63cccd2ec3ecd9c",
       "share/claude-hooks/zone_guard/foreign_folder.py": "31047c6ec2f75ea4f37449eef2e751cebe9074e1ee750333e56f60518ce9a8ef",
       "share/claude-hooks/zone_guard/function_bodies.py": "d88a43c8d0e5a590e4c9ecf78eedd48408b78f8b76e9efd922c9c508cb43b8c5",
-      "share/claude-hooks/zone_guard/generated_write.py": "2a9ed31dc66c5c3592fa101260e446028c2105ba9651b9776c1523bd53f16c27",
+      "share/claude-hooks/zone_guard/generated_write.py": "f7ff9718dca56766a3e13c6a3b9ea45c49e5273263994116c5333bb9b11b199b",
       "share/claude-hooks/zone_guard/git_changes.py": "86c27c070d4fa9ca408f08857fa011265c6fe3cae89f17796e0d5b013beae1c0",
       "share/claude-hooks/zone_guard/git_diff_names.py": "01201ef4c535a31446ac38ae16eecb101fec3a6ea923a2d33f60df14e290c9cb",
       "share/claude-hooks/zone_guard/glob_names_allow_list.py": "42f166e949c511d06d2efdac73a6f0171a58bfbe0d16c7b206c40fe9d2b6d322",
@@ -1639,10 +1639,10 @@
       "share/claude-hooks/zone_guard/shell_lines.py": "d7f8b9cbe278a737e9ac2cfd61de926b8c4f9a575f70170f7856a32e0ec3050f",
       "share/claude-hooks/zone_guard/shell_rewrites.py": "bf75375bfe4481af69418a06fe93188add7cbb7015725ec6a0efbf4a1dc8e96a",
       "share/claude-hooks/zone_guard/shell_write_undo.py": "f821833de1339bfc4544393ae8796f2f8649c2e362a7b828178ddc9234a7eee1",
-      "share/claude-hooks/zone_guard/shell_writes_check.py": "dac140e456a223413f6142eb54f4ba6d09c37d18994b1e939e1947eca478c4bc",
+      "share/claude-hooks/zone_guard/shell_writes_check.py": "6d0c01596ff6cff1f435de55448f9f779661fb09965984cb7e1313790de07602",
       "share/claude-hooks/zone_guard/shell_writes_folder.py": "e1b3f8413d4232a6f49cde10d94991f4e1b2556bfb7b366abbe96a0ea7bcd76e",
       "share/claude-hooks/zone_guard/shell_writes_outside.py": "69d4cb156d00341ad96937bfe631201a40e15c9b9bcafa120d4b21d9886fe9d1",
-      "share/claude-hooks/zone_guard/shell_writes_record.py": "8ee6ccca0cb95458dd116334601d1e35250e8e9274d9d36cd940b9f9845f6ffc",
+      "share/claude-hooks/zone_guard/shell_writes_record.py": "f392f6aeb730efbfb2e7f135606eab9ae2fbde758b8a4df95f31a810f4d261af",
       "share/claude-hooks/zone_guard/skip_wrapper_options.py": "f14e0f42f0b5024fcee5921b610b09ed9a66a9d9deb0b6ca48a35070fbf96ccd",
       "share/claude-hooks/zone_guard/split_redirects.py": "bb4dec89fbe7dd6b650a62148e828150ebf801bd0ad70ad4cb620822127c4dc8",
       "share/claude-hooks/zone_guard/staff_session.py": "abfcf22f090cc986dc902d47a1292ec9accb8afa25e3c213ea1558a7f318a52c",
@@ -2194,7 +2194,7 @@
     "cpu": "measured",
     "wall": "measured"
   },
-  "id": "44ef701250b60736",
+  "id": "26c71f3101669989",
   "log": {
     "chars": 2475,
     "hash": "6bd4e243651f1c6979f83f394f1e7d178d17ce2bc5c559d978e5cb4f6e33e3a8"
@@ -2207,7 +2207,7 @@
   },
   "platform": "macos-arm64",
   "selection": "all",
-  "signature": "82e4f711e570bf6af161c1bae7b4307838ddac8f915ae7984aa05b9a5407613c",
+  "signature": "ba1652b041c39f376c25bb8459c6b45fe6d45c6fb09455a2501894d3b88023a6",
   "tests": {
     "earlier_list": "e3b0c44298fc1c14",
     "failures": [],
@@ -2217,10 +2217,10 @@
   },
   "time": {
     "build_seconds": null,
-    "cpu_seconds": 0.84,
+    "cpu_seconds": 0.73,
     "load": null,
-    "started_ms": 1796903912001,
-    "wall_seconds": 16.243012
+    "started_ms": 1796904381943,
+    "wall_seconds": 16.232335209
   },
   "tools": {}
 }
