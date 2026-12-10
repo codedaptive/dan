@@ -21,7 +21,7 @@
       },
       "file": "jin.toml",
       "fresh": null,
-      "id": "zone-tool-tests-integration-records",
+      "id": "zone-tool-tests-integration-queue",
       "ignore": [],
       "kind": "test",
       "level": "zone",
@@ -40,22 +40,22 @@
         "--rootdir=.",
         "zone/zone_tool/tests/integration",
         "-o",
-        "python_files=test_zone_tool_no_tests_*.py test_zone_tool_record_*.py test_zone_tool_fail_*.py test_zone_tool_kind*.py test_zone_tool_own_*.py"
+        "python_files=test_zone_tool_fallback_*.py test_zone_tool_wait_*.py test_zone_tool_buildq_*.py test_zone_tool_queue_*.py test_zone_tool_print_*.py"
       ],
       "runner": "pytest",
       "starts": null,
       "tools": []
     },
-    "definition_hash": "6d5e0753beb37f0e2243dc74d729afff189da86b9b0e49eb54648cef74143062",
-    "id": "zone-tool-tests-integration-records",
+    "definition_hash": "133427ce2471127ce493236cc1805780f2def6f9b27dac3b3be5f0cf6f6e316a",
+    "id": "zone-tool-tests-integration-queue",
     "kind": "test",
     "level": "zone"
   },
   "code": {
-    "after": "eb830f066bc2d2ca6c264691378ac194c448e98a6c4cd33ba8f4e167c99a8258",
-    "before": "eb830f066bc2d2ca6c264691378ac194c448e98a6c4cd33ba8f4e167c99a8258",
+    "after": "b7906d6022573bcbd18c70e28811e218dcb6edfcecb40f0bfafa97c9e7c05f8a",
+    "before": "b7906d6022573bcbd18c70e28811e218dcb6edfcecb40f0bfafa97c9e7c05f8a",
     "clean": true,
-    "commit": "998376ab0f1598cdcf3de075e4a152fccedbb7f9",
+    "commit": "539edcdc6a622e49bcdb68a2f65e9d7340923396",
     "cover": "declared",
     "files": {
       "bin/buildq/__init__.py": "485a1d749d50e010c9bcf9417b2da9eb4f8d58124ce0cb73618b1c35c6dcb9be",
@@ -155,7 +155,7 @@
       "bin/buildq/watchdog/busy_land_clones.py": "28dd2f5454c833600061dfa316ea1d5e260c576713474bfe6a9cccdf8585210c",
       "bin/buildq/watchdog/cancel_job.py": "6e0f834b73b3c44d25ab5cddc1aa0c6bc841a17c7aa16092ad37895814fc91f1",
       "bin/buildq/watchdog/check.py": "c8ed3bded04ff91719fdf4a21c804dff18d8fe856b4acf6ba729237fc70db50d",
-      "bin/buildq/watchdog/check_teams.py": "aacea4f858ef88e3bc9b20a28df13034001d11e5635f53d2c0cbda02b40bf853",
+      "bin/buildq/watchdog/check_teams.py": "40fa31f9e9f9187e2b7cb6842ad295b851bd30c52bf7a39b24ec52a00f76e14f",
       "bin/buildq/watchdog/clear_incremental.py": "f88a2d03b43759d276ed29fec48101daf0cf2d967ea6f81bede6a9b674616204",
       "bin/buildq/watchdog/command_of.py": "32469a57ff62ca41f99431c20b00f1f23b31d6f985756cb5fff6428d1fccde79",
       "bin/buildq/watchdog/constants.py": "3282d8330c9198becc460436dddf3bef08e0a0552ddc49e7efa61a72a6e76cdc",
@@ -167,7 +167,7 @@
       "bin/buildq/watchdog/launchd_old_prefix_labels.py": "c31bc135d7e49fd84be411bd217eae963282ca8dd084c4a30195d7d2abff1a9c",
       "bin/buildq/watchdog/launchd_reinstall.py": "3288f8d222c2767c0eee8d12185243762f460ffd865a8e991604958817ef57c7",
       "bin/buildq/watchdog/launchd_retire_old_label.py": "7dc14bf864168a968baedfa13fa854d785c3ebbd04b7b32f6331d46f5024de02",
-      "bin/buildq/watchdog/manifests.py": "fed0a6afe5f7539b2b7c1d50a0e4c4312b88a96c735bce4df7082c93968287a1",
+      "bin/buildq/watchdog/manifests.py": "6fa4f358aaeb4d55a5e0c206bae825c15b5dbec2e81fbfc4dda2b020d31e5a47",
       "bin/buildq/watchdog/notify.py": "19ac7bc79ed8ad387554c08fed4017ce34514be9218e7a3b217194de76f5d5b1",
       "bin/buildq/watchdog/old_generations.py": "69aa6429f6e0ff9c9c591fca647ae33ea35719475aea740e540bc299b43118a2",
       "bin/buildq/watchdog/queued_trees.py": "6deb3a68e947ba5b89a863ac02cf71f6a90c391fa43b7195b1e60637a682a6ea",
@@ -188,9 +188,9 @@
       "bin/buildq/watchdog/tests/integration/test_sweep_disk_unknown.py": "5f0033c9d5a85b8590e0d8ae0619bc1c6c4947e6a8a8223581ced658bd538dad",
       "bin/buildq/watchdog/tests/test_clear_incremental.py": "933792ec72576a3adc2f737048c95037369c185da96ecb5e60f258b8e62f49e5",
       "bin/buildq/watchdog/tests/test_retire_old_jobs.py": "769cc70f2c5a1cbb8182346dbf64bf1fe452c17446ace1703592a92fd2d0a13c",
-      "bin/buildq/watchdog/tests/test_watchdog_check.py": "0fd84ce5455210e6343e6533e9e31cfb022c1f8dd2874ae26382dc628ea98921",
+      "bin/buildq/watchdog/tests/test_watchdog_check.py": "b66d3482769d95dedb573368874b5caebdf75f8d438f9bf3b4647a3bebaed1c0",
       "bin/buildq/watchdog/tests/test_watchdog_disk_emergency.py": "3d242c8204692e5c05e5cf9b054ec2ecfc3f272c297df71ddfaf8aa520adc4a5",
-      "bin/buildq/watchdog/tests/test_watchdog_floor.py": "9a2c18ce423de1de5ae21a744bff49e76452ac4a8f3183b506c0fc440f35e3d1",
+      "bin/buildq/watchdog/tests/test_watchdog_floor.py": "3528d6f6490d74614dc767876c1ee7c2f344baee2250287cf80868d3aeeae374",
       "bin/buildq/watchdog/tests/test_watchdog_install.py": "4bbab6e2ab9cb1d910f4488f4f5e2d6851c9e5abb86ce3fb770099c07857a7bb",
       "bin/buildq/watchdog/tests/test_watchdog_sweep_queue.py": "1b2b5addd22ef5d8956cdf8e9db52f15035f37ab4dce2d833b4c210255452be0",
       "bin/buildq/watchdog/trim_sccache.py": "50386cddc657f68eaf0ca75e84879916e7e22bd01d3627a36be9c5726999a7f8",
@@ -675,10 +675,10 @@
     "cpu": "measured",
     "wall": "measured"
   },
-  "id": "013f03206b33874e",
+  "id": "fb016e0c04f375b1",
   "log": {
-    "chars": 13339,
-    "hash": "719528527373a7a6669e953369c30a125f145ef4c4167b34b31ebd6c176c99ef"
+    "chars": 7376,
+    "hash": "20567cc2b222378b22c73025b11a9591e82e719b5ed9c6c8cc137040748571bf"
   },
   "machine": "33874ca7ef37",
   "outcome": {
@@ -688,22 +688,22 @@
   },
   "platform": "macos-arm64",
   "selection": "all",
-  "signature": "e5d07374151a249fb4f1bec96545ff1077a0176a39f4685489896f2e2f7db516",
+  "signature": "1de2dd73e8a1a5961d30465361c89ef0f67e7cb0596f23990ad6f9ed02da2b5b",
   "tests": {
-    "earlier_list": "a15f4c6cadc1e6fd",
+    "earlier_list": "8e911cf425200f49",
     "failed": 0,
     "failures": [],
-    "list": "a15f4c6cadc1e6fd",
+    "list": "8e911cf425200f49",
     "missing": [],
-    "passed": 98,
+    "passed": 53,
     "skipped": 0
   },
   "time": {
     "build_seconds": null,
-    "cpu_seconds": 13.7,
+    "cpu_seconds": 2.76,
     "load": null,
-    "started_ms": 1796850195401,
-    "wall_seconds": 56.942407667
+    "started_ms": 1796860630987,
+    "wall_seconds": 21.787835167
   },
   "tools": {
     "pytest": "9.1.1"
