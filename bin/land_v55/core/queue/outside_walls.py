@@ -6,8 +6,8 @@ def outside_walls(team: Team, rec: dict, files: list[str]) -> list[str]:
     package folder of its tree. For any other zone, a file is outside when the manifest's orchestrator_owns names it,
     before anything else; otherwise it is inside when it lies in the zone, or is the zone's reference doc in the
     guard's reference folders, a lock file or a lane_shared path. For a walled whole-repo lane, a file the guard's own
-    refused_by gives to another owner is outside first (another lane's area or reference doc). With the walls
-    unreadable, only a file in the zone is inside. Generated files and receipts cross in g1_outside_walls."""
+    refused_by gives to another owner is outside first (another lane's area or reference doc, or no lane's). With
+    the walls unreadable, only a file in the zone is inside. Generated files and receipts cross in g1_outside_walls."""
     if rec["zone"] == "orc":
         return [f for f in files if _in_code_package(rec["tree"], f)]
     walls = guard_walls(team, rec["zone"])
