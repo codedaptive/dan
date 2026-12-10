@@ -4,10 +4,10 @@ host: object  # bin/codeteam's namespace, set by bind in land_v55/session/__init
 
 
 def pin_codegraph(path: Path):
-    """Pin a standing worktree (a tier checkout or a lane's standing worktree) in CodeGraph, so the
+    """Pin a standing worktree (the base checkout, a tier checkout or a lane's standing worktree) in CodeGraph, so the
     MCP servers that open it never idle-release it or evict it from their project cache (request
-    worktrees stay unpinned). `codeteam init` calls it only for a worktree it has just
-    created: the go-live step pinned the ones that already existed. Best effort: with no codegraph
+    worktrees stay unpinned). `codeteam init` calls it for each worktree it has just created and, on every
+    run, for the base checkout (new-team.md step 5a). Best effort: with no codegraph
     CLI, a CLI that cannot be started, or a failed pin, init carries on with a warning."""
     exe = host._codegraph_exe()
     if not exe:
