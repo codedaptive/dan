@@ -31,15 +31,16 @@ def common_values(t):
         "deciders": ", ".join(host.deciders(t)),
         "questions": t.home / "questions.md",
         "question": question,
-        "open_route": (f"send it to {t.designers()[0]} as a REQUEST on `{t.assistant_channel(t.designers()[0])}`, with the "
-                       "coordinator's checks, your own and your recommendation" if t.designers() else
-                       f"enter it for the user only with `{question} ask --id <ID> --problem \"<the problem>\" "
-                       "[--option \"<a>\" --option \"<b>\" ...] [--pick \"<your recommendation>\"]`, the problem naming "
-                       "what was checked and `--pick` your recommendation. The problem is one plain sentence saying what "
-                       "the team will do if the user does not answer, or, with options (two or more, only where they "
-                       "help), a problem ending in the question; detail goes in a report named with `--detail`. The "
-                       f"status bar counts those lines, and `{t.home / 'questions.md'}` is never edited by hand"),
-        "new_need": "goes to the designer, as one line" if t.designers() else "is entered for the user as a question, as above",
+        "open_route": (f" Send the choice to {t.designers()[0]} as one line on `{t.assistant_channel(t.designers()[0])}`, "
+                       "so a lasting answer goes into the spec with an ADR." if t.designers() else ""),
+        "new_need": ("goes to the designer, as one line" if t.designers() else
+                     f"is entered for the user as a question, only with `{question} ask --id <ID> --problem "
+                     "\"<the problem>\" [--option \"<a>\" --option \"<b>\" ...] [--pick \"<your recommendation>\"]`, "
+                     "the problem naming what was checked and `--pick` your recommendation. The problem is one plain "
+                     "sentence saying what the team will do if the user does not answer, or, with options (two or "
+                     "more, only where they help), a problem ending in the question; detail goes in a report named "
+                     "with `--detail`. The status bar counts those lines, and "
+                     f"`{t.home / 'questions.md'}` is never edited by hand"),
         "questions_by": (f"the designer's, written only with `{question}` (you send a question to the designer"
                          if t.designers() else
                          f"yours, written only with `{question}` (you enter each question with its `ask`"),
