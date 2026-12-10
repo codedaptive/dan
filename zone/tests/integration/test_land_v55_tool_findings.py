@@ -71,7 +71,7 @@ def test_tool_and_reviewer_findings_are_counted_and_security_routed(tool_team, t
     )
     assert result.returncode == 0, result.stdout + result.stderr
     assert json.loads(result.stdout) == {
-        "total": 3, "findings": 3, "sent_back": 0,
+        "total": 3, "findings": 3, "sent_back": 0, "g2": 0,
         "kind": {"comment": 1, "quality": 1, "security": 1},
         "reason": {"comment-false": 1, "style2_x": 1, "secret2_x": 1},
         "by": {"Kong": 1, "cctao": 2},
