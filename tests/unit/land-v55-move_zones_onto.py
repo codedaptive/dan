@@ -56,6 +56,39 @@ def test_move_zones_onto_approval_direction(tmp_path, monkeypatch, record_commit
     assert fake.move_zones.call_args.kwargs["approved"] == expected
 
 
+@pytest.mark.parametrize("record_commit, made_after, resolves, squash, tokens", [
+    pytest.param("bbb", False, True, None,
+                 ("standing_approval", "found none for aaa", "the approval names bbb", "made before"), id="before-current"),
+    pytest.param("bbb", None, True, "pending",
+                 ("standing_approval", "found none for aaa", "the approval names bbb", "cannot be read"), id="unreadable"),
+    pytest.param("bbb", None, False, "pending", ("squash_commit", "no single commit for change"), id="no-single-commit"),
+    pytest.param(None, None, True, "pending", (), id="no-record"),
+])
+def test_move_zones_onto_unrecorded_approval(tmp_path, monkeypatch, capsys, record_commit, made_after, resolves, squash, tokens):
+    (tmp_path / "zwt/orc").mkdir(parents=True)
+    team = SimpleNamespace(root=tmp_path, dir=tmp_path, repo=tmp_path, m={},
+                           c=lambda key, default: default, notify=Mock())
+    resolve = (Mock(return_value=("change", "aaa")) if resolves
+               else Mock(side_effect=cl.codeteam_jj.JjError("change names 2 squashes")))
+    moved = SimpleNamespace(status="moved", conflicts={}, squash=squash, squash_commit="new")
+    monkeypatch.setattr(cl, "codeteam_jj", SimpleNamespace(
+        JjError=cl.codeteam_jj.JjError, resolve_revision=resolve, squash_out=Mock(return_value="change"),
+        move_zones=Mock(return_value={"zone/orc": moved}), zit_lock=lambda *args, **kwargs: nullcontext(),
+        widen_folder=Mock()))
+    monkeypatch.setattr(cl, "made_after_approval", Mock(return_value=made_after), raising=False)
+    if record_commit:
+        cl.save_approval(team, "orc", record_commit, "review", None)
+
+    cl.move_zones_onto(team, "main", ["orc"])
+
+    lines = [line for line in capsys.readouterr().out.splitlines()
+             if line.startswith("zone/orc: approval not re-recorded:")]
+    assert len(lines) == (1 if tokens else 0)
+    if tokens:
+        assert all(token in lines[0] for token in tokens)
+        assert lines[0].endswith("; the move left it pending") == (squash == "pending")
+
+
 def test_move_zones_onto_waits_to_widen(tmp_path, monkeypatch, capsys):
     (tmp_path / "zwt/orc").mkdir(parents=True)
     team = SimpleNamespace(root=tmp_path, dir=tmp_path, repo=tmp_path, m={}, c=lambda key, default: default)

@@ -18,7 +18,7 @@ def ensure_zone_folder(team: Team, zone: str, *, wait: bool = False) -> tuple[Pa
     _ensure_branch(team, zone, bookmark)
     # The walk (zone_folder_paths, which reads zone/<zone>'s commit, so after the branch) can take minutes: it runs
     # holding neither the folder lock nor the zone's ZIT lock, so other cuts and ZITs do not wait on it. A die in it
-    # (the zone's paths match nothing; die already printed why), or a JjError listing the zone's files, is
+    # (the zone's paths are not in its commit; die already printed why), or a JjError listing the zone's files, is
     # decided under the lock below: an existing folder's widen is best effort, a new folder's add needs the paths.
     died = None
     try:

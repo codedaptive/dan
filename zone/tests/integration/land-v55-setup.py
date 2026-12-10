@@ -135,7 +135,11 @@ def moved_deck_team(tmp_path, monkeypatch):
     repo = tmp_path / "repo"
     repo.mkdir()
     git_out(repo, "init", "-q", "-b", "main")
-    git_out(repo, "commit", "--allow-empty", "-qm", "base")
+    for zone in ("deck", "web"):
+        (repo / zone).mkdir()
+        (repo / zone / "file").write_text(zone + "\n")
+    git_out(repo, "add", ".")
+    git_out(repo, "commit", "-qm", "base")
     git_out(repo, "branch", "zone/deck")
     deck = tmp_path / "zwt/deck"
     deck.parent.mkdir()

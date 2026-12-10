@@ -14,8 +14,9 @@ def cmd_join(team, a):
     with `--with` for each partner the request names (request_partners, in Wuji's names: wuji_partner), under the ZIT
     lock of every zone it rewrites under (_join_under_locks). Exit 0 joined; 4 joined and recorded, but the zone
     folder sync after it failed (one stderr line names the sync error, as it does for a move or conflict whose sync
-    failed); 3 rebased onto the moved zone, so the request's tests run again first, or a partner conflicted and
-    nothing moved, or the set changed while the locks were taken and nothing was rewritten; 2 conflicted. Every
+    failed); 3 rebased, so the request's tests run again first (unless only partner commits outside the zone's reach
+    moved: join then runs once more at once, and exits 3 only if that second join is a rebase too), or a partner
+    conflicted and nothing moved, or the set changed while the locks were taken and nothing was rewritten; 2 conflicted. Every
     outcome but a changed set saves the record with zone_boundary: the zone commit read under the ZIT locks, or the
     boundary already recorded where zone_boundary.py keeps it. A join then removes the folder, its build output with
     it, and retires the record (_remove_joined_folder), before any sync failure is reported; a moved or conflicted
@@ -54,8 +55,10 @@ def _join_under_locks(team: Team, rec: dict):
     hold them all for the whole join, so two partners' joins never wait on each other in a circle. Under the locks
     read the set, partners and zones again: when any of them differs (the set named again, ended, renamed or its
     members changed), exit 3 before anything is rewritten, and the next join reads the set afresh (SPEC v5.5 §17
-    step 3). A partner that conflicts (ccwuji join's "refused" answer naming the partner) saves the record and exits
-    3, with nothing moved."""
+    step 3). When the join answers moved and the G1 pass stands (pass_stands: only partner commits that touch nothing
+    in the zone's reach moved), join once more, still under the locks, and return that answer (SPEC v5.5 §17 step 3,
+    "A pass stands"). A partner that conflicts (ccwuji join's "refused" answer naming the partner) saves the record
+    and exits 3, with nothing moved."""
     wo, bookmark = rec["wo"], rec["bookmark"]
     seen = _join_view(team, rec)
     with host.jj_failures(f"join {wo}"), host.ExitStack() as locks:
@@ -67,11 +70,16 @@ def _join_under_locks(team: Team, rec: dict):
                      host.GATE)
         # Under the locks the zone cannot move, so this is the commit the request is rebased onto or already sits on.
         rec["zone_boundary"] = host.zone_boundary(rec, host.git(rec["tree"], "rev-parse", bookmark).stdout.strip())
-        try:
+        before = _partner_status(rec["tree"]) if partners else None
+
+        def join():
             # The ZIT locks are held here and are not re-entrant, so join is told not to take its own again.
             return host.codeteam_jj.join(team.repo, rec["tree"], "@-", bookmark,
                                          lock=lambda _path: host.nullcontext(),
                                          with_=tuple(host.wuji_partner(word) for word in partners))
+        try:
+            result = join()
+            return join() if host.pass_stands(team, rec, before, result) else result
         except host.codeteam_jj.JjError as error:
             answer = error.answer
             if not (isinstance(answer, dict) and answer.get("outcome") == "refused" and "partner" in answer):
@@ -80,6 +88,17 @@ def _join_under_locks(team: Team, rec: dict):
         print(f"refused {wo}: partner {answer['partner']} conflicts in {', '.join(answer.get('files', ()))}; "
               "nothing moved; resolve with the partner, then join again")
         host.sys.exit(host.GATE)
+
+
+def _partner_status(tree: str) -> dict | None:
+    """`ccwuji status` in the request folder, whose partner tips are what G1 ran on; None when the folder is missing
+    or ccwuji refuses."""
+    if not host.Path(tree).is_dir():
+        return None
+    try:
+        return host.codeteam_jj.codeteam_ccwuji(["status"], tree, actor=None)
+    except host.codeteam_jj.JjError:
+        return None
 
 
 def _join_view(team: Team, rec: dict) -> tuple[list[str], list[str], tuple | None]:

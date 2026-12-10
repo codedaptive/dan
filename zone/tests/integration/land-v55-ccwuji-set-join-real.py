@@ -12,8 +12,15 @@ cl = importlib.import_module("land-v55-setup").load_entry("cl_ccwuji_set_join_re
 pytestmark = pytest.mark.skipif(os.environ.get("CODETEAM_TEST_GROUP") != "integration", reason="integration only")
 
 
-@pytest.mark.parametrize("conflict", [False, True], ids=["joins-own-commits", "partner-conflicts"])
-def test_cmd_join_set_member(ccwuji_sandbox, tmp_path, monkeypatch, capsys, conflict):
+@pytest.mark.parametrize("move, expected_exit", [
+    ("none", 0),
+    ("conflict", 3),
+    ("partner-outside", 0),
+    ("partner-inside", 3),
+    ("own-zone", 3),
+], ids=["joins-own-commits", "partner-conflicts", "partner-moved-outside-reach",
+        "partner-moved-inside-reach", "own-zone-moved"])
+def test_cmd_join_set_member(ccwuji_sandbox, tmp_path, monkeypatch, capsys, move, expected_exit):
     _, command, ccwuji, make_repo = ccwuji_sandbox
     monkeypatch.setattr(cl.codeteam_jj, "CCWUJI", shutil.which("ccwuji"))
     repo = make_repo("Test", ["app", "web", "shared"], ["integration", "zone/app", "zone/web"])
@@ -31,13 +38,24 @@ def test_cmd_join_set_member(ccwuji_sandbox, tmp_path, monkeypatch, capsys, conf
            "--actor", "codeteam-land")
     (tree / "app/file").write_text("own work\n")
     ccwuji(tree, "save", "own work")
-    if conflict:
+    if move in ("conflict", "own-zone"):
         app = tmp_path / "app-zone"
         command(repo, "git", "worktree", "add", str(app), "zone/app")
-        (app / "shared/file").write_text("app version\n")
-        command(app, "git", "commit", "-am", "app shared change")
-        (web / "shared/file").write_text("web version\n")
-        command(web, "git", "commit", "-am", "web shared change")
+        if move == "conflict":
+            (app / "shared/file").write_text("app version\n")
+            command(app, "git", "commit", "-am", "app shared change")
+            (web / "shared/file").write_text("web version\n")
+            command(web, "git", "commit", "-am", "web shared change")
+        else:
+            (app / "app/other").write_text("other app work\n")
+            command(app, "git", "add", "app/other")
+            command(app, "git", "commit", "-m", "other app work")
+    # own-zone also moves the partner outside the reach, so only the zone's own move keeps the pass from standing.
+    if move in ("partner-outside", "partner-inside", "own-zone"):
+        path = "app/from-web" if move == "partner-inside" else "web/file"
+        (web / path).write_text("new web work\n")
+        command(web, "git", "add", path)
+        command(web, "git", "commit", "-m", "new web work")
     before_app = command(repo, "git", "rev-parse", "zone/app")
     before_web = command(repo, "git", "rev-parse", "zone/web")
     manifest = tmp_path / "team.toml"
@@ -58,12 +76,13 @@ def test_cmd_join_set_member(ccwuji_sandbox, tmp_path, monkeypatch, capsys, conf
     except SystemExit as error:
         exit_code = error.code
     output = capsys.readouterr()
-    assert exit_code == (3 if conflict else 0)
+    assert (exit_code if exit_code is not None else 0) == expected_exit
     assert command(repo, "git", "rev-parse", "zone/web") == before_web
-    if conflict:
-        assert "web" in output.out + output.err
-        assert "shared/file" in output.out + output.err
+    if expected_exit == 3:
         assert command(repo, "git", "rev-parse", "zone/app") == before_app
+        if move == "conflict":
+            assert "web" in output.out + output.err
+            assert "shared/file" in output.out + output.err
     else:
         assert command(repo, "git", "show", "zone/app:app/file") == "own work"
         assert command(repo, "git", "show", "zone/app:web/file") == "web"

@@ -11,8 +11,10 @@ def cmd_zit(team, a):
     merge of its zone's tip with each partner zone's tip, the set's other members in members order (SPEC v5.5 §17,
     step 4 on ccwuji). The ZIT lock is taken for each try of the folder refresh (_folder_lock), released while it waits
     after a call answers busy on ccwuji's folders lock (SPEC v5.5 §4 step 1), and kept from the successful try through
-    the run. A wait inside a ccwuji call (`folder refresh` blocks until the lock frees) or in widen_for_run or
-    narrow_folder (codeteam_ccwuji polls) holds the ZIT lock.
+    the run. The run's own folder calls (refresh, widen_for_run, refresh back, narrow) pass wait False, so under
+    WUJI_FOLDERS_WAIT_SECS=0 ccwuji refuses a held folders lock at once (exit 4, busy) and the wait for it, or for a
+    held op-log lock, happens in ccwuji_folder_retry with the ZIT lock released; remove_joined's folder remove and the
+    receipts commit (_carry) still wait inside their calls (codeteam_ccwuji, wait True) with the ZIT lock held.
     After the run, pass, fail or error, still under the run's ZIT lock: a set zone's folder goes back to its zone alone
     (a plain refresh, _refresh_back); then a ccjin team's receipts and G4 row are written (_carry), the receipts
     committed only once the folder is back, since ccwuji refuses commit-files on the merge. A set run whose folder is
@@ -57,8 +59,8 @@ def _folder_lock(team: Team, folder: Path, zone: str, ccjin: bool, partners: lis
     tree's jin.toml; a whole-tree folder, ".", needs none and ccwuji refuses "." as a widen path). When a call raises
     ccwuji's busy answer for its folders lock, it waits with no deadline (ccwuji_folder_retry, SPEC v5.5 §4 step 1)
     with the ZIT lock released, so joins of the zone do not wait behind that hold; the successful try's lock stays held
-    for the caller's run. `ccwuji folder refresh` itself blocks until the folders lock frees, and widen_for_run polls
-    (codeteam_ccwuji, wait True), both with the ZIT lock held. Any other exception releases the lock and propagates."""
+    for the caller's run. The refresh and widen_for_run are called with wait False, and a busy answer from either is
+    retried with the ZIT lock released. Any other exception releases the lock and propagates."""
     key = f"zone/{zone}"
 
     def attempt() -> tuple:
@@ -71,7 +73,7 @@ def _folder_lock(team: Team, folder: Path, zone: str, ccjin: bool, partners: lis
                 host.codeteam_jj.widen_folder(folder, host.zone_folder_paths(team, zone), wait=False)
             if ccjin:
                 host.codeteam_jj.widen_for_run(folder, [path for path in host.zone_folder_paths(
-                    team, zone, checks_folder=folder) if path != "."])
+                    team, zone, checks_folder=folder) if path != "."], wait=False)
             return stack.pop_all(), merged
 
     return host.ccwuji_folder_retry(attempt, f"zit {zone}")
@@ -139,9 +141,9 @@ def _refresh_back(folder: Path) -> None:
 
 
 def _narrow_folder(folder: Path) -> None:
-    # narrow_folder has no wait argument: it polls a held lock inside the call (codeteam_ccwuji, wait True), so that
-    # wait happens here, not in ccwuji_folder_retry with the ZIT lock released.
-    host.codeteam_jj.narrow_folder(folder)
+    # wait False: a busy narrow raises, and the wait happens in ccwuji_folder_retry with the ZIT lock released
+    # (_after_lock; from _gate's _settle the refusal is kept in owed).
+    host.codeteam_jj.narrow_folder(folder, wait=False)
 
 
 _NOT_DONE = {_refresh_back: "zone folder not brought back to its zone", _narrow_folder: "zone folder not narrowed"}

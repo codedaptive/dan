@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import sys
 from pathlib import PurePosixPath
 
 host: object  # bin/codeteam-land's namespace, set by land_v55.bind before this file runs
@@ -18,21 +19,27 @@ def zone_folder_paths(team: Team, zone: str, own: list[str] | None = None, at: s
     from the root down to each path's parent folder, duplicates dropped. The files come from the tree of one commit,
     read in team.repo with codeteam_jj.file_list, so a file the zone's commit has and the main checkout lacks is
     found: `at` as a git revision (None: zone/<zone>'s tip). A glob gives its matches among the tree's files and their
-    parent folders, sorted; a literal own, dep or root-file path is not checked."""
+    parent folders, sorted. A literal is kept, as given, only when the tree has it (one trailing "/" stripped,
+    normalised) as a file or a parent folder of one; a dropped one is named on stderr with the zone and commit, and
+    the folder dies only when no path remains. A literal own path the zone does not own (a request's explicit path)
+    is kept unchecked."""
     if zone == "orc" and (not own or "." in own):
         return ["."]
     patterns = [*(own or team.zones[zone]), *_owned_tests(team, zone, own),
                 *(p for dep in host.lane_deps(team, zone) for p in team.zones.get(dep, [])), *team.c("root_files", [])]
-    files = host.codeteam_jj.file_list(team.repo, _zone_tip(team, zone) if at is None else at)
+    commit = _zone_tip(team, zone) if at is None else at
+    files = host.codeteam_jj.file_list(team.repo, commit)
     tree = _Tree(files)
     if zone != "orc" and own:
         # Only a lane jin.toml the tree tracks is added: ccwuji's need refuses a path the repository lacks.
         patterns += [p for p in host.lane_jin_toml(host.lane_rec(team, zone).get("path"), host.runs_ccjin(team))
                      if p in tree.files]
-    # A pattern that matches nothing is dropped: the folder's sparse set takes paths, not patterns.
-    paths = [match for p in patterns for match in (_glob(p, tree) if any(ch in p for ch in "*?[") else [p])]
+    # A pattern the commit lacks is dropped, but for a request's explicit own path: the folder's sparse set takes
+    # paths, and ccwuji refuses a missing one.
+    requested = set(own or []) - set(team.zones.get(zone, []))
+    paths = [match for p in patterns for match in _pattern_paths(p, tree, zone, commit, requested)]
     if not paths:
-        host.die(f"zone {zone} has no paths for its folder: its owns, deps and root_files match nothing")
+        host.die(f"zone {zone} has no paths for its folder: its owns, deps and root_files are not in commit {commit}")
     if checks_folder is not None and host.runs_ccjin(team):
         paths += _covers(host.cover_paths(checks_folder, paths), tree)
     # A test folder's conftest.py sets up its imports (tests/unit/conftest.py puts the folder's own share/ first on
@@ -40,6 +47,18 @@ def zone_folder_paths(team: Team, zone: str, own: list[str] | None = None, at: s
     conftests = [str(d / "conftest.py") for p in paths for d in reversed(PurePosixPath(p).parents)
                  if str(d / "conftest.py") in tree.files]
     return list(dict.fromkeys([*paths, *conftests]))
+
+
+def _pattern_paths(pattern: str, tree: _Tree, zone: str, commit: str, requested: set[str]) -> list[str]:
+    """A glob's matches; a literal as given when requested or in the tree, else nothing and one stderr line."""
+    if any(ch in pattern for ch in "*?["):
+        return _glob(pattern, tree)
+    if pattern in (".", "./") and pattern not in requested and tree.files:
+        return ["."]        # the whole tree; known never holds the root, and callers test for "." itself
+    if pattern in requested or str(PurePosixPath(pattern)) in tree.known:   # drops a trailing "/" and a leading "./"
+        return [pattern]
+    print(f"zone {zone}: {pattern} is not in commit {commit}; left out of its folder", file=sys.stderr)
+    return []
 
 
 def _covers(covers: list[str], tree: _Tree) -> list[str]:

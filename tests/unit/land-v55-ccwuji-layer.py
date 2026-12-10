@@ -86,7 +86,7 @@ def test_ensure_ccwuji_repo(tmp_path, monkeypatch, already_setup, root_files, di
     monkeypatch.setattr(cl, "git", events.git, raising=False)
     def file_list(repo_, rev):
         assert repo_ == repo and rev == "trunk"
-        return disk_files
+        return [*disk_files, "app/main.py", "lib/main.py", "scripts/x"]   # the zones' literal owns are in the tree
     monkeypatch.setattr(cl.codeteam_jj, "file_list", file_list)
     monkeypatch.setattr(cl.codeteam_jj, "STATE_FOLDER", {"ccwuji": ".git"})
     monkeypatch.setattr(cl.codeteam_jj, "setup_repo", setup_repo)

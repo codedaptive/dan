@@ -4,10 +4,10 @@ host: object  # bin/codeteam-land's namespace, set by land_v55.bind before this 
 
 
 def move_published_zones(team: Team, zone: str, change: str, step: str) -> None:
-    """A publish's zone moves (§9): every v55 zone moves onto base (but one a landing holds, one already at base with
-    no squash out, or one ccwuji refused under an unchanged refused_key; while `zone` is such a refused one, only the
-    zones the record marks published move), naming `zone`, the publishing change's, as the
-    published one, and each other zone the record marks published (a batch's member zones, marked by
+    """A publish's zone moves (§9): every v55 zone moves onto base (but one a landing holds, one already at base, or
+    one ccwuji refused under an unchanged refused_key; while `zone` is such a refused one, only the zones the record
+    marks published move), naming `zone`, the publishing change's, as the published one, and each other zone the
+    record marks published (a batch's member zones, marked by
     mark_published_moves) alone, as published (move_zones_onto). The publish stands when the moves raise. A JjError,
     ValueError or OSError exits 1 with `{step} {change}: moves after the publish failed: ...` (any other exception
     propagates): one snapshot of which zones move (zone_movers: a zwt folder or a zone/<zone> branch) decides both parts
