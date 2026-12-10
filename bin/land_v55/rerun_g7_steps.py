@@ -10,9 +10,9 @@ def rerun_g7_steps(team: Team, folder: Path, rec: dict, entries: list[dict]) -> 
     distinct step among entries, in the entries' order: a ccjin step (its command in rec["g7"] holds `<ccjin> run`) as
     `<ccjin> run --level integration <the entries' check ids>`, or as recorded when an entry of that step has check
     None (the whole step failed); any other step as recorded in rec["g7"]. Before they run, fresh_failed_receipts
-    runs fresh the ccjin checks whose receipts record failed or flaky, so no such receipt answers them; after,
-    rerun_flaky runs once more, fresh, the flaky checks of each failed ccjin step, which then passes when they are all
-    proven (SPEC v5.5 §8 step 3, ccjin rules 1 and 2). One line per step names its outcome. Returns the failure
+    runs fresh the ccjin checks whose receipts record failed, broken, or flaky where it does not count, so no such
+    receipt answers them; after, rerun_flaky runs once more, fresh, the flaky checks of each failed ccjin step, which
+    then passes when they are all proven (SPEC v5.5 §8 step 3, ccjin rules 1 and 2). One line per step names its outcome. Returns the failure
     entries those runs give: for each failed step, g7_test_failures on the command run."""
     recorded = {step["step"]: step["command"] for step in rec["g7"]}
     steps = [(name, _command(recorded[name], [entry["check"] for entry in entries if entry["step"] == name]))

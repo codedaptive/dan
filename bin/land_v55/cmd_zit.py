@@ -25,8 +25,9 @@ def cmd_zit(team, a):
     G4 run cannot widen between this run and the narrow and have its covers taken back (SPEC v5.5 §11 step 1). A
     refresh back or a narrow refused as busy is tried again once the lock is released, each
     try under the ZIT lock again (_after_lock, SPEC v5.5 §4 step 1). A team that runs ccjin (runs_ccjin) runs ccjin
-    instead (_run): with --fresh (a.fresh) every check runs fresh, so no receipt answers; without it, only the checks
-    whose last receipt failed (or is flaky where flaky does not count) run fresh first (SPEC v5.5 §8 step 3 rule 2).
+    instead (_run): with --fresh (a.fresh) every check whose last receipt is not proven runs fresh first (SPEC v5.5 §6
+    step 2); without it, only the checks whose last receipt failed, is broken, or is flaky where flaky does not count
+    (§8 step 3 rule 2). The run itself is plain `ccjin run`, so a proven receipt answers.
     Exit 0 pass, 3 fail (the FAIL line follows the narrow); 1 for a library failure."""
     host.require_v55("zit", team)
     ccjin = host.runs_ccjin(team)
@@ -156,8 +157,9 @@ def _run(team: Team, folder: Path, zone: str, commit: str | None, merge: str | N
     ccjin_zit's pass (exit 0, or None: no zone check and no test file, ccjin not run; 8, a test file and no zone
     check, fails) and its G4 entry: the tested commit, the exit and, after exit 0, the receipts file set since the run
     began and the paths changed outside validation/jin/ (_left_out; on a set run, against the merge). With fresh,
-    ccjin_zit runs every check fresh; without it, the checks whose last receipt failed (or is flaky where flaky does
-    not count) run fresh first (SPEC v5.5 §8 step 3 rule 2)."""
+    ccjin_zit runs every check whose last receipt is not proven fresh first (SPEC v5.5 §6 step 2); without it, the
+    checks whose last receipt failed, is broken, or is flaky where flaky does not count run fresh first (§8 step 3
+    rule 2)."""
     if commit is None:
         return host.zit_passes(team, folder, zone), None
     before = host.receipt_files(folder)

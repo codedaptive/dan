@@ -13,8 +13,8 @@ def base_run(team: Team, rec: dict, folder: Path) -> tuple[list[dict], bool]:
     example unproven, broken, flaky) or none at all, an entry with check None, and every entry when the answer
     cannot be read, is unanswered. Every entry answered: nothing is backed out or run. Otherwise reset_landing backs
     the landing out to the base (rec's "g7_placeless" owed in OWED_FILE, integration and its folder on it,
-    LANDING_FILE removed), rerun_g7_steps runs the unanswered entries there (their failed and flaky checks fresh),
-    and each fails on the base when it fails in that run (failing_entries)."""
+    LANDING_FILE removed), rerun_g7_steps runs the unanswered entries there (their failed, broken and uncounted
+    flaky checks fresh), and each fails on the base when it fails in that run (failing_entries)."""
     entries = rec["g7_failures"]
     verdicts = ({check["check"]: check["verdict"] for check in host.ccjin_proven(team, rec["base"], folder).get(
         "checks", [])} if host.runs_ccjin(team) else {})
