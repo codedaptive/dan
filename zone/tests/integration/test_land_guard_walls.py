@@ -109,6 +109,7 @@ def test_g1_outside_walls_generated_crossing(tmp_path, files, orchestrator_owns,
     zone_docs(home, {})
     t = team(root, [{"name": "tooling", "path": "src", "owns": ["src"], "role": "zone"}],
              {"tooling": ["src"]})
+    t.c = lambda key, default: default
     t.manifest.write_text(
         f"orchestrator_owns = {json.dumps(orchestrator_owns)}\n"
         f"lane_shared = {json.dumps(lane_shared)}\n"
@@ -202,6 +203,7 @@ def test_g1_outside_walls_ccjin_receipts(tmp_path, case):
     zone_docs(home, {})
     t = team(root, [{"name": "tooling", "path": "src", "owns": ["src"], "role": "zone"}],
              {"tooling": ["src"]})
+    t.c = lambda key, default: ["jin.toml"] if key == "root_files" else default
     with patch.object(cl, "HERE", home / "bin"):
         assert cl.g1_outside_walls(t, {"zone": "tooling", "tree": str(root)}, files) == expected
 
