@@ -1,5 +1,5 @@
 #!/opt/homebrew/bin/python3
-"""codeteam-check-team <team> [<team>...]: check a team's setup against docs/new-team.md, read-only.
+"""codeteam-check-team <team | manifest.toml> [...]: check a team's setup against docs/new-team.md, read-only.
 
 Prints one line per check, PASS / FIX / INFO, and exits 1 if anything needs fixing. It ends with a machine-wide
 INFO / PASS version report on each tool a team manifest names under `tools`. It changes nothing and never writes into a

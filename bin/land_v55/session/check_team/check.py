@@ -6,7 +6,12 @@ CATALOG = host.HOME / "dev_docs" / "simple-machines-docs" / "shared" / "agent_ca
 
 
 def check(team):
-    mpath = host.CT / "teams" / f"{team}.toml"
+    # A manifest path (codeteam init passes its own, wherever it lives) names the team by its stem.
+    if team.endswith(".toml"):
+        mpath = host.Path(team).expanduser().resolve()
+        team = mpath.stem
+    else:
+        mpath = host.CT / "teams" / f"{team}.toml"
     print(f"== {team}")
     if not mpath.exists():
         host.say(False, f"manifest {mpath}")

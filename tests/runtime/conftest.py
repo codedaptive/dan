@@ -376,7 +376,9 @@ def v55_zone_team(runtime_codeteam, monkeypatch, tmp_path):
     exclusion), `pgrep` finds no process (session_live), and `open` and `osascript` (open_terminal, osa) only append
     their name and argv as one line to `programs`, so no Terminal window opens and no session starts. claude_source
     has agents/. Returns team, root, home, programs, zone (root/zwt/runtime, not created) and workspace(ours), which
-    makes zone a ccwuji zone folder shape (a .git file) holding codeteam's .claude when ours."""
+    makes zone a ccwuji zone folder shape (a .git file) holding codeteam's .claude when ours.
+    Init prerequisites and tool stubs are all under tmp_path; generator, codegraph and seed logs are returned.
+    """
     home, stubs, template = tmp_path / "home", tmp_path / "stubs", tmp_path / "git-template"
     for folder in (home, stubs, template, tmp_path / "claude-source" / "agents"):
         folder.mkdir(parents=True)
@@ -403,6 +405,31 @@ def v55_zone_team(runtime_codeteam, monkeypatch, tmp_path):
     (repo / "runtime" / "README").write_text("runtime\n")
     for argv in (["init", "-q", "-b", "main"], ["add", "runtime"], ["commit", "-q", "-m", "base"]):
         subprocess.run(["git", "-C", str(repo), *argv], check=True)
+    origin = tmp_path / "origin.git"
+    subprocess.run(["git", "init", "-q", "--bare", str(origin)], check=True)
+    subprocess.run(["git", "-C", str(repo), "remote", "add", "origin", str(origin)], check=True)
+    (root / "team").mkdir(parents=True)
+    (root / "team" / "MISSION.md").write_text("A test mission.\n")
+    (home / ".claude").mkdir()
+    (home / ".claude" / "settings.json").write_text(json.dumps({
+        "permissions": {"allow": ["mcp__plugin_mootx01_memory__moot_memory_search"], "ask": []}}))
+    generator_log, codegraph_log, seed_log = (tmp_path / "generator.log", tmp_path / "codegraph.log",
+                                               tmp_path / "seed.log")
+    generator = home / "dev_docs/simple-machines-docs/shared/agent_catalog/v4/generate.py"
+    generator.parent.mkdir(parents=True)
+    generator.write_text("import json, sys\nfrom pathlib import Path\n"
+                         f"with Path({str(generator_log)!r}).open('a') as f:\n"
+                         "    f.write(json.dumps(sys.argv[1:]) + '\\n')\n")
+    for name, log in (("codegraph", codegraph_log), ("seed", seed_log)):
+        tool = stubs / name
+        tool.write_text(f'#!/bin/sh\nprintf "%s\\n" "$*" >> {shlex.quote(str(log))}\n')
+        tool.chmod(0o755)
+    gh = stubs / "gh"
+    gh.write_text("#!/bin/sh\nexit 0\n")
+    gh.chmod(0o755)
+    monkeypatch.setenv("CODETEAM_GH", str(gh))
+    monkeypatch.setenv("CODETEAM_CODEGRAPH", str(stubs / "codegraph"))
+    monkeypatch.setenv("CODETEAM_SEED_INDEX", str(stubs / "seed"))
     manifest = tmp_path / "team.toml"
     manifest.write_text(f'product = "p"\nrepo = {json.dumps(str(repo))}\nbase = "main"\n'
                         f'worktree_root = {json.dumps(str(root))}\n'
@@ -418,7 +445,8 @@ def v55_zone_team(runtime_codeteam, monkeypatch, tmp_path):
             (zone / ".claude" / ".gitignore").write_text("*\n")
 
     return SimpleNamespace(team=runtime_codeteam.Team(manifest), root=root, home=home, programs=programs, zone=zone,
-                           workspace=workspace)
+                           workspace=workspace, generator_log=generator_log, codegraph_log=codegraph_log,
+                           seed_log=seed_log)
 
 
 @pytest.fixture

@@ -34,15 +34,24 @@ def cmd_init(t: Team, args):
     print(f"  lanes ({len(chosen)}): {', '.join(chosen)}")
     print(f"  assistants: {', '.join(t.assistants) or 'none'}; links: {', '.join(t.links) or 'none'}")
     print(f"  team folder: {t.root}")
+    new = not t.sessions_file.exists()     # a new team has no sessions file yet; read before anything is written
+    stop = host.hand_step_missing(t)        # steps 1, 2 and 9 (new-team.md): done by hand, checked before any write
     if args.dry_run:
         for path, branch in host.init_worktrees(t, team, chosen, v55):
             print(f"  would create worktree {path} on {branch}")
+        for line in host.init_plan(t, new):
+            print(line)
+        if stop:
+            print(f"  would stop: {stop}")
         print("  dry run: nothing changed")
         return
+    if stop:
+        host.sys.exit(f"init stops at a hand step:\n  {stop}")
 
     for sub in ("roles", "launch"):
         (t.home / sub).mkdir(parents=True, exist_ok=True)
     t.general.touch()
+    host.install_catalog(t)     # step 8: the agents, from the catalog generator
     host.seed_claude_home(t)
     team["lanes"].update(chosen)
     team["updated"] = host.datetime.now().isoformat(timespec="seconds")
@@ -59,6 +68,7 @@ def cmd_init(t: Team, args):
             if host.ensure_worktree(t, team, t.tier_wt(tier), branch=t.tier_branch(tier)):
                 host.pin_codegraph(t.tier_wt(tier))
         host.backup(t, t.integration, t.exchange)
+    host.pin_codegraph(t.repo)      # step 5a: the base checkout is pinned and seeded too
 
     # Tiers with a checkout (init_tiers: design only for a lab, a landing team or under [land] v55); each staff
     # session gets its records folder there.
@@ -66,6 +76,7 @@ def cmd_init(t: Team, args):
         host.provision_claude(t, t.tier_wt(tier), t.tier_dir(tier) / "agent-memory")
     for n in t.staff():
         host.make_session_folders(t, n, channel=(n != "orc"))     # the orchestrator's channel is general.log
+    host.make_designer_home(t)      # step 10: a designer from day one
     for n in t.assistants:
         if not t.managed(n):
             if not t.assistant_home(n).exists():
@@ -126,4 +137,9 @@ def cmd_init(t: Team, args):
     host.write_restart_file(t)
     ok, _ = host.trust_folders(host.launch_dirs(t, team))
     host.say_line(f"trusted {ok} launch folders in ~/.claude.json")
-    print(f"done. Next: codeteam launch {t.manifest} all")
+    # step 11: the seams init cannot run yet, a new team halted, then check-team's verdict (which never stops init)
+    for line in host.still_to_run(t):
+        host.say_line(f"still to run: {line}")
+    host.halt_new_team(t, new)
+    host.run_check_team(t)
+    print(f"done. Next: codeteam2 up {t.manifest}")

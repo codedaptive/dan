@@ -81,6 +81,28 @@ class RunnerChecksTests(unittest.TestCase):
                                  [f"{LABEL_PREFIX}.codeteam-{runner}.x"
                                   for runner in ("land", "recheck", "validate")])
 
+    def test_check_manifest_path_outside_teams(self):
+        module, _, _ = load_checker()
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            manifest = root / "teams-elsewhere" / "x.toml"
+            manifest.parent.mkdir()
+            repo = root / "selected-repo"
+            repo.mkdir()
+            manifest.write_text(f'repo = {json.dumps(str(repo))}\nworktree_root = {json.dumps(str(root))}\n')
+            output = io.StringIO()
+
+            def run(args, **kwargs):
+                out = "git version 2.53.0" if args[-1] == "--version" else ""
+                return SimpleNamespace(returncode=0, stdout=out if kwargs.get("text") else out.encode(), stderr="")
+
+            with (patch.object(module, "CT", root), patch.object(module, "HOME", root),
+                  patch.object(module, "CATALOG", root), patch("subprocess.run", side_effect=run),
+                  patch("sys.dont_write_bytecode", True), contextlib.redirect_stdout(output)):
+                module.check(str(manifest))
+            self.assertIn("== x\n", output.getvalue())
+            self.assertIn(f"repo {repo} ()", output.getvalue())
+
     def test_check_landing_guard_by_history(self):
         cases = [
             ("ccwuji", False, "guard"),

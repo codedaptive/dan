@@ -2,7 +2,11 @@
 bin/codeteam's own globals.
 
 - <section>/<name>.py: every function and class of codeteam, in a folder per section of the code (git, manifest,
-  worktrees, roles, init, trust, launch (with launch_flags, launch_exports and launch_settings: a session's
+  worktrees, roles, init (cmd_init and its docs/new-team.md steps: the hand-step checks mission_missing,
+  repo_access_missing, claude_settings_missing and hand_step_missing; install_catalog, make_designer_home,
+  halt_new_team, run_check_team; the seams init prints as still to run, seam_ccwuji_setup, seam_install_hook,
+  seam_alpha_install, seam_service_install, seam_herdr_teams, gathered by still_to_run; init_plan, its --dry-run
+  lines), trust, launch (with launch_flags, launch_exports and launch_settings: a session's
   claude flags, exported variables and --settings), status, say, guides, watch,
   doors, snapshots, pins, sleep, runtime, api_resume, teardown, main; output holds say_line and warn). class Team is
   Team.py with its methods in three private bases beside it (_TeamSessions, _TeamTiers, _TeamPaths). A section's
@@ -66,7 +70,12 @@ FILES = ("output/say_line", "output/warn", "git/_git_env", "git/git", "git/out",
          "roles/lab_lands", "roles/land_role_values", "roles/approval_role_values", "roles/land_orc_bullets",
          "roles/landing_promotion",
          "roles/promotion_text", "roles/retire_todo_step", "roles/folders_section", "roles/sync_lanes",
-         "roles/runs_ccjin", "roles/ccjin_values", "roles/render_roles", "init/cmd_init", "trust/launch_dirs",
+         "roles/runs_ccjin", "roles/ccjin_values", "roles/render_roles", "init/mission_missing",
+         "init/repo_access_missing", "init/claude_settings_missing", "init/hand_step_missing",
+         "init/install_catalog", "init/make_designer_home", "init/halt_new_team", "init/run_check_team",
+         "init/seam_ccwuji_setup", "init/seam_install_hook", "init/seam_alpha_install",
+         "init/seam_service_install", "init/seam_herdr_teams", "init/still_to_run", "init/init_plan",
+         "init/cmd_init", "trust/launch_dirs",
          "trust/trust_folders", "trust/cmd_trust",
          "launch/_constants", "launch/reserve_terminal_launch_slot", "launch/transcript_exists", "launch/transcript_here",
          "launch/resume_here", "launch/session_live",
