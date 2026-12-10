@@ -81,6 +81,7 @@ def test_prepare_failure_propagates_and_keeps_record(setup):
     assert exc.value.code == 1
     assert setup.record.exists()
     assert setup.records["w"]["tree"] == "root/wo/app/w"
+    assert cl.zone_folder_paths.call_args.kwargs["checks_folder"] == setup.team.root / "zone"
     setup.record.unlink.assert_not_called()
     assert "exclude" not in setup.events
 

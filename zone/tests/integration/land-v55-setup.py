@@ -102,6 +102,32 @@ def git_out(repo, *args):
                           cwd=repo, check=True, capture_output=True, text=True).stdout.strip()
 
 
+@pytest.fixture
+def folderless_move(tmp_path, monkeypatch):
+    """A real git repository and a ccwuji process that refuses each move."""
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    git_out(repo, "init", "-q", "-b", "main")
+    git_out(repo, "commit", "--allow-empty", "-qm", "base")
+    git_out(repo, "branch", "zone/deck")
+    (tmp_path / "zwt/web").mkdir(parents=True)
+    manifest = tmp_path / "team.toml"
+    manifest.write_text('[land]\nhistory = "ccwuji"\n')
+    monkeypatch.setenv("CODETEAM_MANIFEST", str(manifest))
+    ccwuji = tmp_path / "ccwuji"
+    ccwuji.write_text('#!/bin/sh\nprintf \'%s\\n\' '
+                      '\'{"ok":false,"outcome":"refused","exit":3,'
+                      '"lines":["no squash-of"]}\'\nexit 3\n')
+    ccwuji.chmod(0o755)
+    cl = load_entry("cl_folderless_move", env={"SSH_AUTH_SOCK": "/tmp/test-agent.sock"})
+    monkeypatch.setattr(cl.codeteam_jj, "CCWUJI", str(ccwuji))
+    move = Mock(wraps=cl.codeteam_jj.move_zones)
+    monkeypatch.setattr(cl.codeteam_jj, "move_zones", move)
+    team = SimpleNamespace(root=tmp_path, dir=tmp_path, repo=repo, m={}, v55=True,
+                           c=lambda key, default: default, notify=Mock())
+    return cl, team, move
+
+
 def _partner_merge(root, repo, trees, shape):
     target = "B" if shape == "B" else "A"
     other = "A" if target == "B" else "B"

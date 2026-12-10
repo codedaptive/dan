@@ -38,13 +38,11 @@ def test_fix_folder_removal_commands(tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(cl.codeteam_jj, "fix_folder", Mock(return_value=(CHANGE, "a" * 40, folder, name)))
 
     cl.cmd_fix_folder(team, SimpleNamespace(change=CHANGE))
-    lines = capsys.readouterr().out.splitlines()
-    save = next((i for i, line in enumerate(lines) if f'cd {folder} && ccwuji save "<sentence>"' == line), None)
-    remove = next((i for i, line in enumerate(lines)
-                   if f"ccwuji folder remove {folder} --actor codeteam-land" in line), None)
-    assert save is not None
-    assert remove is not None and save < remove
-    assert not any("jj workspace remove" in line for line in lines)
+    output = capsys.readouterr().out
+    assert any("approve " in line and f"--with-fix {name}" in line for line in output.splitlines())
+    assert f"fold app --fix {name}" in output
+    assert "ccwuji folder remove" not in output
+    assert "ccwuji save" not in output
 
 
 if __name__ == "__main__":

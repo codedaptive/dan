@@ -75,7 +75,11 @@ def test_same_failure_after_put_off_pass_is_sent_again(setup, capsys):
     cl.move_zones_onto(team, "main", ["a"])
     assert json.loads(path.read_text()) == {"a": "later"}
     cl.move_zones_onto(team, "main", ["a"])
-    assert team.notify.call_args_list == [call("orc", "NOTE", "move of zone/a failed: divergent squash: two commits")] * 2
+    assert len(team.notify.call_args_list) == 3
+    assert team.notify.call_args_list[0] == call("orc", "NOTE", "move of zone/a failed: divergent squash: two commits")
+    recipient, kind, message = team.notify.call_args_list[1].args
+    assert (recipient, kind) == ("orc", "NOTE") and "zone/a" in message and "busy" in message
+    assert team.notify.call_args_list[2] == call("orc", "NOTE", "move of zone/a failed: divergent squash: two commits")
     assert capsys.readouterr().out.splitlines() == [
         "zone/a: failed: divergent squash: two commits", "zone/a: not moved: busy; it moves at a later pass",
         "zone/a: failed: divergent squash: two commits",
@@ -213,6 +217,59 @@ def test_move_zones_records_all_pending_before_first_move(setup, published, prev
     else:
         cl.move_zones_onto(team, "main", ["a", "b", "c", "d", "e"], published=published)
         assert snapshots == [expected, expected]
+
+
+folderless_move = importlib.import_module("land-v55-setup").folderless_move
+git_out = importlib.import_module("land-v55-setup").git_out
+
+
+@pytest.mark.parametrize("batch, expected", [
+    pytest.param(False, {("zone/web", frozenset({"zone/web", "zone/deck"}))}, id="single-publish"),
+    pytest.param(True, {("zone/web", frozenset({"zone/web"})),
+                        ("zone/deck", frozenset({"zone/deck"}))}, id="folderless-batch"),
+])
+def test_folderless_zone_in_after_publish_call(folderless_move, batch, expected):
+    cl, team, move = folderless_move
+    if batch:
+        cl.mark_published_moves(team, ["web", "deck"])
+
+    cl.move_zones_onto(team, "main", ["web", "deck"], published="web")
+
+    assert {(c.kwargs["published"], frozenset(c.args[2])) for c in move.call_args_list} == expected
+    assert not (team.root / "zwt/deck").exists()
+
+
+@pytest.mark.parametrize("change, calls", [
+    pytest.param("unchanged", 1, id="folderless-unchanged"),
+    pytest.param("positions", 2, id="folderless-positions"),
+    pytest.param("squash", 2, id="folderless-squash"),
+])
+def test_folderless_retry_refused_backoff(folderless_move, change, calls):
+    cl, team, move = folderless_move
+    moves = team.dir / cl.MOVES_FILE
+    positions = team.dir / cl.POSITIONS_FILE
+    moves.write_text(json.dumps({"deck": "published: failed-after-publish"}))
+    positions.write_text(json.dumps({"refs": {"refs/heads/main": "a" * 40}}))
+    (team.dir / cl.PUBLISHED_FILE).write_text(json.dumps({"zone": "deck"}) + "\n")
+    if change == "squash":
+        first = git_out(team.repo, "commit-tree", "main^{tree}", "-p", "main",
+                        "-m", "first squash\n\nWuji-Change-Id: qrstuvwx")
+        git_out(team.repo, "update-ref", "refs/wuji/squash/deck", first)
+
+    cl.retry_zone_moves(team)
+
+    value = json.loads(moves.read_text())["deck"].removeprefix("published: ")
+    assert value.startswith("refused@") and "no squash-of" in value
+    assert move.call_count == 1
+    if change == "positions":
+        positions.write_text(json.dumps({"refs": {"refs/heads/main": "b" * 40}}))
+    elif change == "squash":
+        second = git_out(team.repo, "commit-tree", "main^{tree}", "-p", "main",
+                         "-m", "second squash\n\nWuji-Change-Id: qrstuvwx")
+        git_out(team.repo, "update-ref", "refs/wuji/squash/deck", second)
+    cl.retry_zone_moves(team)
+    assert move.call_count == calls
+    assert not (team.root / "zwt/deck").exists()
 
 
 if __name__ == "__main__":

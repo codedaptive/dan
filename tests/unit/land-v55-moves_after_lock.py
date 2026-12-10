@@ -27,6 +27,7 @@ def test_moves_after_lock(tmp_path, monkeypatch, block_exit, failing, move_error
 
     monkeypatch.setattr(cl, "move_zones_onto", Mock(side_effect=move))
     monkeypatch.setattr(cl, "v55_zones", lambda team: ["app", "web"])
+    monkeypatch.setattr(cl, "zone_branch_exists", lambda team, zone: False)
     team = SimpleNamespace(dir=tmp_path, root=tmp_path, m={"base": "main"})
 
     def block():

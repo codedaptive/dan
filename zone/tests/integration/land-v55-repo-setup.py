@@ -32,8 +32,8 @@ def g7_check_folders_repo(tmp_path, zones, slot):
     return repo, manifest
 
 
-def tool_check_base_repo(tmp_path, version, old_finding, custom_rules):
-    """A request worktree with a quality rule, an old or added finding, and an isolated cctao environment."""
+def tool_check_base_repo(tmp_path, version, old_finding, custom_rules, zone_folder=False):
+    """A request or zone worktree with a quality rule, a finding, and an isolated cctao environment."""
     repo = tmp_path / "repo"
     repo.mkdir()
     tools = repo / "tools"
@@ -47,6 +47,11 @@ def tool_check_base_repo(tmp_path, version, old_finding, custom_rules):
     git_out(repo, "add", ".")
     git_out(repo, "commit", "-qm", "initial")
     git_out(repo, "branch", "integration")
+    if zone_folder:
+        git_out(repo, "checkout", "-qb", "zone-seed")
+        source.write_text("VALUE = 1\nimport os\n")
+        git_out(repo, "commit", "-qam", "joined finding")
+        git_out(repo, "branch", "-f", "integration", "HEAD")
     if old_finding and version == "v55":
         source.write_text("import os\n")
         git_out(repo, "commit", "-qam", "zone boundary")
@@ -61,6 +66,12 @@ def tool_check_base_repo(tmp_path, version, old_finding, custom_rules):
     records.mkdir(parents=True)
     if version == "v55":
         (records / "request.json").write_text(json.dumps({"wo": "request", "tree": str(tree), "zone_boundary": base}))
+    if zone_folder:
+        tree = tmp_path / "zone"
+        git_out(repo, "worktree", "add", "-qb", "zone", str(tree), base)
+        (tree / "later.txt").write_text("later clean change\n")
+        git_out(tree, "add", "later.txt")
+        git_out(tree, "commit", "-qm", "later clean change")
     manifest = tmp_path / "team.toml"
     manifest.write_text(f'repo = {json.dumps(str(repo))}\nworktree_root = {json.dumps(str(team_root))}\n'
                         f'[land]\nv55 = {str(version == "v55").lower()}\n'

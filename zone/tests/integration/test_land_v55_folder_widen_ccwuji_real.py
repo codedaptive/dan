@@ -57,6 +57,41 @@ def test_folder_widen_skips_gone_literal(ccwuji_sandbox, tmp_path, monkeypatch, 
         assert (folder / "other/file").read_text() == "other"
 
 
+def test_folder_widen_ccjin_covers(ccwuji_sandbox, tmp_path, monkeypatch):
+    if cl.find_tool("ccjin")[0] is None:
+        pytest.skip("ccjin not found")
+    _, command, ccwuji, make_repo = ccwuji_sandbox
+    monkeypatch.setattr(cl.codeteam_jj, "CCWUJI", shutil.which("ccwuji"))
+    repo = make_repo("Test", ("app",), ())
+    for name in ("tests/unit/x.py", "scripts/interface/i.sh"):
+        path = repo / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("pass\n")
+    (repo / "jin.toml").write_text('[[check]]\nid = "unit"\nkind = "command"\nlevel = "unit"\n'
+                                   'run = "true"\ncovers = ["scripts/interface", "tests/unit"]\n')
+    command(repo, "git", "add", ".")
+    command(repo, "git", "commit", "-m", "add checks and files")
+    for branch in ("integration", "zone/app"):
+        command(repo, "git", "branch", branch)
+    ccwuji(repo, "init", "--origin", "main", "--integration", "integration", "--remote", "origin",
+           "--zone", "app=tests/unit,scripts/interface", "--root-file", "jin.toml", "--require-none",
+           "--actor", "codeteam-land")
+    ccwuji(repo, "folder", "zone", "app", str(tmp_path / "zone"), "--actor", "codeteam-land")
+    folder = tmp_path / "request"
+    ccwuji(repo, "folder", "request", "app", "w", str(folder), "--paths", "tests/unit/x.py",
+           "--actor", "codeteam-land")
+    manifest = tmp_path / "team.toml"
+    manifest.write_text(f'repo = "{repo}"\nworktree_root = "{tmp_path / "team"}"\n'
+                        '[land]\nhistory = "ccwuji"\nv55 = true\nroot_files = ["jin.toml"]\n'
+                        '[[lanes]]\nname = "app"\npath = "app"\n')
+    team = cl.Team(manifest)
+    team.save_wo({"wo": "w", "zone": "app", "tree": str(folder), "workspace": "w",
+                  "cut_paths": ["tests/unit/x.py"], "paths": ["tests/unit/x.py"]})
+    cl.cmd_folder_widen(team, SimpleNamespace(wo="w", tree=str(folder), check=False))
+    assert "scripts/interface" in command(folder, "git", "sparse-checkout", "list").splitlines()
+    assert (folder / "scripts/interface/i.sh").read_text() == "pass\n"
+
+
 # cut: the paths the request was cut with (land's record holds the same); a covered path the record lacks (a root file
 # added after the cut) is still needed once, so ccwuji's save accepts an edit to it.
 @pytest.mark.parametrize("cut,check,exit_want,needed", [

@@ -16,7 +16,7 @@ pytestmark = pytest.mark.skipif(os.environ.get("CODETEAM_TEST_GROUP") != "integr
 
 @pytest.fixture
 def setup(monkeypatch):
-    team = SimpleNamespace(dir=Path("/team"), zones={}, notify=Mock(), c=lambda role, default: "orc-session")
+    team = SimpleNamespace(dir=Path("/team"), repo=Path("/team/repo"), zones={}, notify=Mock(), c=lambda role, default: "orc-session")
     team.real = {name: getattr(cl, name) for name in ("failing_members", "off_path_failure", "publish_batch", "save_record")}
     rec = {"base": "BASE", "batch": [{"change_id": "A", "commit": "cA", "zone": "app"}, {"change_id": "B", "commit": "cB", "zone": "lib"},
                                      {"change_id": "C", "commit": "cC", "zone": "web"}]}

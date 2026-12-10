@@ -62,6 +62,7 @@ def main(argv):
     p = sp.add_parser("wo-retire"); p.add_argument("wo"); p.add_argument("--force", action="store_true")
     p.add_argument("--reason", default=None)
     p = sp.add_parser("folder-remove"); p.add_argument("wo"); p.add_argument("--force", action="store_true")
+    p.add_argument("--drop", action="store_true"); p.add_argument("--reason", default=None)
     p = sp.add_parser("folder-widen"); p.add_argument("wo")
     p.add_argument("--tree", required=True, help="the work order's request folder (its record's tree), not a path to add")
     p.add_argument("--check", action="store_true", help="list the paths the folder lacks; no write to it or its record; exit 1 if any")
@@ -79,9 +80,11 @@ def main(argv):
     p = sp.add_parser("squash-withdraw"); p.add_argument("zone"); p.add_argument("--reason", required=True)
     p = sp.add_parser("show"); p.add_argument("change"); p.add_argument("--since-approval", action="store_true")
     p = sp.add_parser("fix-folder"); p.add_argument("change")
+    p = sp.add_parser("fold"); p.add_argument("zone")
+    p.add_argument("--fix", required=True, metavar="REQUEST", help="Kong's fix request, folded into the zone's squash")
     p = sp.add_parser("approve"); p.add_argument("change"); p.add_argument("commit", nargs="?")
-    p.add_argument("--with-fix", metavar="FIX", default=None,
-                   help="the fix change on top of the reviewed squash, recorded before it is folded")
+    p.add_argument("--with-fix", metavar="REQUEST", default=None,
+                   help="Kong's fix request on top of the reviewed squash, recorded before it is folded")
     p = sp.add_parser("send-back"); p.add_argument("change"); p.add_argument("commit")
     p.add_argument("--finding", action="append", nargs=3, required=True, metavar=("WHERE", "SEVERITY", "WHAT"),
                    help="one finding: WHERE as <path>:<line>[-<line>], SEVERITY 1, 2 or 3, WHAT the problem. Not "
@@ -140,7 +143,7 @@ def main(argv):
          "land-cancel": cmd_land_cancel, "wo-retire": cmd_wo_retire, "wo-hold": cmd_wo_hold, "folder-remove": cmd_folder_remove,
          "folder-widen": cmd_folder_widen, DRAIN_CHECK: cmd_drain_check,
          "set": cmd_set, "join": cmd_join, "zit": cmd_zit, "squash": cmd_squash, "squash-withdraw": cmd_squash_withdraw, "show": cmd_show, "approve": cmd_approve,
-         "fix-folder": cmd_fix_folder,
+         "fix-folder": cmd_fix_folder, "fold": cmd_fold,
          "send-back": cmd_send_back,
          "sent-back-drop": cmd_sent_back_drop,
          "would-merge": cmd_would_merge, "land-change": cmd_land_change, "land-verdict": cmd_land_verdict,

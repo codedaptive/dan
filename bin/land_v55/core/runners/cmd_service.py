@@ -11,8 +11,9 @@ def cmd_service(team: Team, a) -> None:
     Install polls after each bootout and continues after reported failures, naming them and exiting non-zero. A job
     whose reinstall is refused or whose load fails has a plist this install created removed, and one it overwrote
     given its old bytes back, so no new job is left. Status and remove also find a job still under the old label
-    prefix; status prefers the com.codeteam job when it is installed, and remove finds the old job by its plist's
-    Label as install does. All restart on exit and idle while the team is halted; Stage 7 restart requests exit
+    prefix; status takes the com.codeteam job when its plist is installed, else the old job when its plist is
+    installed, else whichever is loaded, com.codeteam first; remove finds the old job by its plist's Label as install
+    does. All restart on exit and idle while the team is halted; Stage 7 restart requests exit
     between whole stage jobs.
     """
     uid = os.getuid()
@@ -54,9 +55,7 @@ def _remove_job(label: str, path: Path, uid: int) -> None:
     print(f"removed {label}")
     old = _old_label(label)
     agents = path.parent
-    labelled = codeteam_launchd.old_prefix_labels(codeteam_runner_jobs.OLD_LABEL_PREFIX, agents)
-    if not ((agents / f"{old}.plist").exists() or any(found == old for found, _ in labelled)
-            or _launchd_print(old, uid).returncode == 0):
+    if not (_old_installed(old, agents) or _launchd_print(old, uid).returncode == 0):
         return
     if codeteam_launchd.retire_old_label(label, agents, uid):
         print(f"removed {old}")
@@ -64,14 +63,29 @@ def _remove_job(label: str, path: Path, uid: int) -> None:
         print(f"{old} not removed: still loaded", file=sys.stderr)
 
 
-def _job_status(team: Team, label: str, path: Path, uid: int) -> None:
+def _old_installed(old: str, agents: Path) -> bool:
+    """True when agents holds the old job's plist, by file name or by its Label."""
+    return (agents / f"{old}.plist").exists() or any(
+        found == old for found, _ in codeteam_launchd.old_prefix_labels(codeteam_runner_jobs.OLD_LABEL_PREFIX, agents))
+
+
+def _status_label(label: str, path: Path, uid: int) -> tuple[str, subprocess.CompletedProcess]:
+    """The label status reports and its launchctl print: the installed plist's job, com.codeteam first
+    (SPEC-launchd-labels 2.2); with neither installed, whichever is loaded, com.codeteam first, else com.codeteam."""
+    old = _old_label(label)
+    if path.exists():
+        return label, _launchd_print(label, uid)
+    if _old_installed(old, path.parent):
+        return old, _launchd_print(old, uid)
     r = _launchd_print(label, uid)
-    shown = label
-    if not path.exists() and r.returncode != 0:
-        old = _old_label(label)
-        old_r = _launchd_print(old, uid)
-        if old_r.returncode == 0:
-            r, shown = old_r, old
+    if r.returncode == 0:
+        return label, r
+    old_r = _launchd_print(old, uid)
+    return (old, old_r) if old_r.returncode == 0 else (label, r)
+
+
+def _job_status(team: Team, label: str, path: Path, uid: int) -> None:
+    shown, r = _status_label(label, path, uid)
     state = next((l.strip() for l in r.stdout.splitlines() if l.strip().startswith("state =")), "not loaded")
     print(f"{shown}: {state}{' (team halted: idle)' if halted(team) else ''}")
 

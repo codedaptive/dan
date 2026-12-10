@@ -11,8 +11,8 @@ ZoneMove = cl.codeteam_jj.ZoneMove
 
 def move_zones(repo, origin, folders, *, approved=None, run=None, try_lock=None, published=None,
                closed=None) -> dict:
-    """The signature of shared's codeteam_jj.move_zones in the history-ccwuji set (share/codeteam_jj_move_zones.py at
-    shared's 88f0917f) without its config, which land does not pass (SPEC v5.5 §11 step 7); the fake below is
+    """The signature of shared's codeteam_jj.move_zones in the history-ccwuji set (share/codeteam_jj_move_zones.py)
+    without its config, which land does not pass (SPEC v5.5 §11 step 7); the fake below is
     autospecced on it, so a call with a keyword that library does not take, or with config, fails."""
 
 
@@ -30,14 +30,14 @@ def moves(tmp_path, monkeypatch):
 
 
 @pytest.mark.parametrize("published,status,previous,record,notification,output", [
-    ("app", "later", None, {"app": "published: later"}, None, "zone/app: not moved: busy; it moves at a later pass\n"),
+    ("app", "later", None, {"app": "published: later"}, "NOTE", "zone/app: not moved: busy; it moves at a later pass\n"),
     ("app", "later", "published: later", {"app": "published: later"}, None, ""),
     ("app", "failed", None, {"app": "published: failed: boom"}, "NOTE", "zone/app: failed: boom\n"),
     ("app", "failed", "published: failed: boom", {"app": "published: failed: boom"}, None, ""),
     ("app", "conflicted", None, {"app": "published: conflicted"}, "REQUEST", "zone/app: not moved: conflicts to resolve\n"),
     ("app", "conflicted", "published: conflicted", {"app": "published: conflicted"}, None, ""),
-    ("app", "moved", "published: later", {}, None, "zone/app: moved\n"),
-    ("web", "later", None, {"app": "later"}, None, "zone/app: not moved: busy; it moves at a later pass\n"),
+    ("app", "moved", "published: later", {}, "NOTE", "zone/app: moved\n"),
+    ("web", "later", None, {"app": "later"}, "NOTE", "zone/app: not moved: busy; it moves at a later pass\n"),
     ("web", "later", "later", {"app": "later"}, None, ""),
     ("web", "failed", None, {"app": "failed: boom"}, "NOTE", "zone/app: failed: boom\n"),
     ("web", "conflicted", None, {"app": "conflicted"}, "REQUEST", "zone/app: not moved: conflicts to resolve\n"),
@@ -71,7 +71,13 @@ def test_move_zones_onto(moves, capsys, published, status, previous, record, not
         elif status == "moved-conflicts":
             assert message == "zone/app moved onto main, with conflicts in abc123: src/a.py"
         else:
-            assert "zone/app" in message and "boom" in message
+            assert "zone/app" in message
+            if status == "failed":
+                assert "boom" in message
+            if status == "later":
+                assert "busy" in message
+            if status == "moved":
+                assert "moved onto main" in message
     else:
         team.notify.assert_not_called()
     assert capsys.readouterr().out == output
@@ -120,7 +126,13 @@ def test_move_zones_onto_skips_landing_squash(moves, capsys, batch, published, v
     assert (json.loads(path.read_text()) if path.exists() else {}) == {"app": value}
     line = "zone/app: not moved: a running landing holds its squash; it moves once that landing lets it go"
     assert capsys.readouterr().out.splitlines().count(line) == (0 if repeat else 1)
-    team.notify.assert_not_called()
+    if repeat:
+        team.notify.assert_not_called()
+    else:
+        team.notify.assert_called_once()
+        recipient, kind, message = team.notify.call_args.args
+        assert (recipient, kind) == ("orc", "NOTE")
+        assert "zone/app" in message and "holds its squash" in message
 
 
 if __name__ == "__main__":

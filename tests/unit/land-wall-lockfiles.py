@@ -17,7 +17,8 @@ cl = setup.load_entry("cl_wall_lockfiles")
 
 
 class FakeWalls:
-    """Answers owns_doc, lockfile and lane_shared_path, as lane_walls.Walls does, from the paths it is given."""
+    """Answers owns_doc and lockfile, as lane_walls.Walls does, from the paths it is given; lane_shared_path always
+    answers False."""
 
     def __init__(self, locks=(), docs=()):
         self.locks, self.docs = set(locks), set(docs)

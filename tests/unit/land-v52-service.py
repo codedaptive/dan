@@ -1,9 +1,8 @@
 #!/opt/homebrew/bin/python3 -u
-"""Contracts for the landing team's launchd services. The unit tests (ZUT, rule 11): where
-codeteam-land loads share/codeteam_launchd from, that launchd_reinstall hands its arguments to it, and the
-cmd_service install, status and remove rows, run with a fake launchctl. The tests that
-run the real reinstall in share/codeteam_launchd, with launchctl and sleep faked, are in
-tests/integration/land-v52-service.py (Orc-Codeteam-jj #4332, D479)."""
+"""Landing launchd service contracts; install runs shared's real reinstall with launchctl and sleep faked.
+The integration tests join real launchd adapters and plist files with isolated OS callbacks.
+This file exceeds 150 lines because the install and status/remove tables share FakeLaunchctl.
+"""
 import importlib.machinery
 import importlib.util
 import os
@@ -120,6 +119,13 @@ def test_service_install(tmp_path, monkeypatch, capsys, case, loaded):
     pytest.param("status", {"com.bob.codeteam-land.sample": 1, "com.codeteam.codeteam-land.sample": 1},
                  "com.codeteam.codeteam-land.sample: state = running", {}, id="status-both"),
     pytest.param("status", {}, "com.codeteam.codeteam-land.sample: not loaded", {}, id="status-neither"),
+    pytest.param("status", {}, "com.bob.codeteam-land.sample: not loaded",
+                 {"com.bob.codeteam-land.sample.plist": b""}, id="status-old-installed"),
+    pytest.param("status", {"com.bob.codeteam-land.sample": 1, "com.codeteam.codeteam-land.sample": 1},
+                 "com.bob.codeteam-land.sample: state = running",
+                 {"legacy-land.plist": plistlib.dumps({"Label": "com.bob.codeteam-land.sample",
+                                                       "ProgramArguments": ["/bin/true"]})},
+                 id="status-old-installed-both-loaded"),
     pytest.param("remove", {"com.bob.codeteam-land.sample": 1}, None,
                  {"com.bob.codeteam-land.sample.plist": b""}, id="remove-old"),
     pytest.param("status", {"com.bob.codeteam-land.sample": 1},

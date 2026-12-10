@@ -6,7 +6,8 @@ host: object  # bin/codeteam-land's namespace, set by land_v55.bind before this 
 def check_landing_approval(team: Team, change: str, change_id: str, zone: str, current: str) -> None:
     """The zone's squash out needs an approval at its current commit (approval_record, with current for an old-form
     record). An approval recorded with a fix (approve --with-fix) is held with exit 3, nothing written, while the
-    squash is unchanged since the reviewed commit: the fix is not folded in yet. An approval at an earlier commit is
+    squash is unchanged since the reviewed commit: the fix is not folded in yet, and the message names the fold
+    (`fold <zone> --fix <fix_request>`), or, for a record with no fix_request, asks for the approval again. An approval at an earlier commit is
     re-recorded when kept_approval keeps it (the diff unchanged since, settled S-3, or only Kong's recorded fix since
     the commit he reviewed), and refused with exit 3 otherwise. The re-record runs under the approvals lock, after
     reading the approval again there: one a send-back or withdraw dropped since the first read (it no longer names the
@@ -18,8 +19,11 @@ def check_landing_approval(team: Team, change: str, change_id: str, zone: str, c
     approved, reviewed, fix = record.get("commit_id"), record.get("reviewed"), record.get("fix")
     if (isinstance(reviewed, str) and isinstance(fix, str) and fix
             and host.codeteam_jj.unchanged_since(team.repo, current, reviewed)):
-        host.die(f"land-change {change}: held: the fix approved with it at {reviewed} is not folded in yet; fold it "
-                 f"into {change_id}, then land it again", host.GATE)
+        request = record.get("fix_request")
+        fold = (f"fold {zone} --fix {request}" if isinstance(request, str)
+                else f"its fix request has no name recorded; approve {change} again with --with-fix")
+        host.die(f"land-change {change}: held: the fix approved with it at {reviewed} is not folded in yet; {fold}, "
+                 f"then land it again", host.GATE)
     if approved == current:
         return
     kept = host.kept_approval(team, zone, approved, current)

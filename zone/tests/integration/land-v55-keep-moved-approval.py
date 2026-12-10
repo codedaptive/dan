@@ -20,7 +20,7 @@ class JjError(Exception):
 def state(monkeypatch, tmp_path):
     team = SimpleNamespace(repo=Path("repo"), dir=tmp_path, m={}, c=lambda key, default: default, notify=Mock())
     move = SimpleNamespace(squash="changed", squash_commit="webnew", conflicts={})
-    jj = SimpleNamespace(JjError=JjError, unchanged_since=Mock(return_value=False), show=Mock(return_value="fix\n"))
+    jj = SimpleNamespace(JjError=JjError, unchanged_since=Mock(return_value=False), fix_diff=Mock(return_value="fix\n"))
     folder = tmp_path / "approvals"
     folder.mkdir()
     (folder / "webold.json").write_text(json.dumps({"commit_id": "webold", "zone": "web", "reviewed": "R", "fix": "fix\n"}))
@@ -35,7 +35,7 @@ def state(monkeypatch, tmp_path):
 def test_keep_moved_approval(state, capsys, mode):
     team, move, jj = state
     if mode == "changed-interdiff":
-        jj.show.return_value = "fix\nextra\n"
+        jj.fix_diff.return_value = "fix\nextra\n"
     elif mode == "no-fix":
         (team.dir / "approvals" / "webold.json").write_text(json.dumps({"commit_id": "webold", "zone": "web"}))
     elif mode == "unchanged":
@@ -45,9 +45,9 @@ def test_keep_moved_approval(state, capsys, mode):
     cl.keep_moved_approval(team, "zone/web", move, "main", "webchange", "webold")
     jj.unchanged_since.assert_called_once_with(team.repo, "webnew", "webold")
     if mode in ("recorded-fix", "changed-interdiff"):
-        jj.show.assert_called_once_with(team.repo, "webnew", approved="R")
+        jj.fix_diff.assert_called_once_with(team.repo, "R", "webnew")
     else:
-        jj.show.assert_not_called()
+        jj.fix_diff.assert_not_called()
     if mode == "recorded-fix":
         cl.save_approval.assert_called_once_with(team, "web", "webnew", "re-record-fix", "webold")
         team.notify.assert_not_called()

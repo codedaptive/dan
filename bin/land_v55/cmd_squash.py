@@ -7,7 +7,8 @@ def cmd_squash(team, a):
     """Squash the zone's work since base into one change on base (SPEC v5.5 §7.1), or, while its last squash is still
     out, remake that squash from the zone's tip (settled S-2); a non-empty -m then also replaces that squash's
     description. Exit 2 when ccwuji refuses the squash or rework for a conflict, naming the conflicted files (no
-    conflicted squash is made); exit 1 for any other refusal. A zone a landing set holds exits 2 through zone_set before anything is made (landing sets on ccwuji come with wave B, after the switch). The message a first
+    conflicted squash is made); exit 1 for any other ccwuji refusal. A zone a landing set holds exits 2 through
+    zone_set before anything is made (landing sets on ccwuji come with wave B, after the switch). The message a first
     squash writes carries the Doc-Level lines of the commits it replaces (origin..zone/<zone>, read once under the
     lock), one per document at its highest level (with_doc_levels), so the docs pass still sees them; a line naming a
     document the squash's net change from origin leaves untouched (squash_paths, read under the lock only when a

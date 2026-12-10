@@ -22,7 +22,7 @@ def cover_members(team: Team, folder: Path, rec: dict, checks: list[str | None])
     if None in checks or not ccjin:
         return [member["change_id"] for member in members]
     env = host.team_env(team, "integration")
-    listed = _answer(ccjin, ["checks", "--json"], folder, env)
+    listed = host.ccjin_answer(ccjin, ["checks", "--json"], folder, env)
     known = None if listed is None else {check.get("id"): check for check in listed}
     return [member["change_id"] for member in members
             if _takes_in(team, folder, ccjin, env, known, checks, member["commit"])]
@@ -39,7 +39,7 @@ def _takes_in(team: Team, folder: Path, ccjin: str, env: dict, known: dict | Non
     present = [path for path in files if path not in deleted]
     if not present:
         return False
-    status = _answer(ccjin, ["status", "--level", "integration", *present, "--json"], folder, env)
+    status = host.ccjin_answer(ccjin, ["status", "--level", "integration", *present, "--json"], folder, env)
     return status is None or any(check.get("id") in checks for check in status)
 
 
@@ -51,15 +51,3 @@ def _files(team: Team, commit: str) -> list[str] | None:
         return None
     return [path for path in diff.stdout.splitlines() if path] if diff.returncode == 0 else None
 
-
-def _answer(ccjin: str, words: list[str], folder: Path, env: dict) -> list[dict] | None:
-    """The checks list of `<ccjin> <words>` run in folder, or None when it does not start or its answer is not a JSON
-    object with a checks list, or has an "error" key. Its exit code is not read: ccjin_has_checks says why."""
-    try:
-        answer = host.json.loads(host.subprocess.run([ccjin, *words], cwd=folder, env=env, capture_output=True,
-                                                     text=True).stdout)
-    except (OSError, ValueError):
-        return None
-    if isinstance(answer, dict) and "error" not in answer and isinstance(answer.get("checks"), list):
-        return answer["checks"]
-    return None

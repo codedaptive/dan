@@ -11,7 +11,8 @@ def wo_cut_folder(team: Team, zone: str, wo: str, paths: list[str] | None) -> Pa
     (slow#31 cause 2); other causes can still rebuild crates. No index at creation (the index is seeded lazily:
     SPEC §3); the manifest's [land] prepare runs in it. A zone a landing set holds is refused (zone_set, exit 2)
     before any record is written. The record also keeps cut_paths, the paths as given (None: the whole zone), beside
-    its expanded paths (zone_folder_paths'), so a widen re-expands them; the folder is added with them. The zone
+    its expanded paths (zone_folder_paths', which on a ccjin team also hold the covers of the checks they fall under,
+    read from ccjin in the zone folder), so a widen re-expands them; the folder is added with them. The zone
     folder's add or widen and the request folder's add each wait, with no deadline, while ccwuji refuses them because its folders lock is held (ccwuji_folder_retry), so a cut
     beside another folder op waits for it instead of failing."""
     host.ensure_ccwuji_repo(team)
@@ -21,7 +22,8 @@ def wo_cut_folder(team: Team, zone: str, wo: str, paths: list[str] | None) -> Pa
     host.root_links(team, path)
     base = host.out(team.repo, "rev-parse", bookmark)
     rec = {"wo": wo, "zone": zone, "tree": str(path), "workspace": f"rwt-{wo}", "zone_folder": str(zone_folder),
-           "bookmark": bookmark, "paths": host.zone_folder_paths(team, zone, paths), "cut_paths": paths,
+           "bookmark": bookmark, "paths": host.zone_folder_paths(team, zone, paths, checks_folder=zone_folder),
+           "cut_paths": paths,
            "cut": host.now(), "base": base, "zone_boundary": base, "v55": True}
     host.zone_set(team, zone)
     # The record first, as the git cut does: a failed add that left a folder leaves a record folder-remove --force

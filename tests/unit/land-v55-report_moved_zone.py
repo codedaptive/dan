@@ -35,6 +35,9 @@ def test_report_moved_zone_changed_delegates(monkeypatch, capsys, tmp_path):
                  "zone/web not moved: conflicts in receipt files only in c1: validation/jin/a.json, .jin/b; "
                  "these are receipts, not work: the zone takes main's receipts, and Wuji 0.9.3 settles them itself; "
                  "it moves onto main at the next pass once none is left", id="refused-receipts-root"),
+    pytest.param("conflicted", {"c1": ("pkg/validation/jin/a.json",)}, None, None,
+                 "zone/web not moved: conflicts to resolve in c1: pkg/validation/jin/a.json; "
+                 "it moves onto main at the next pass once none is left", id="refused-code-nested"),
     pytest.param("conflicted", {"c1": ("validation/jin/a.json", "a.py")}, None, None,
                  "zone/web not moved: conflicts to resolve in c1: validation/jin/a.json, a.py; "
                  "it moves onto main at the next pass once none is left", id="refused-receipt-and-code"),

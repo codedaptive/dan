@@ -45,10 +45,9 @@ def report_moved_zone(team: Team, key: str, move: codeteam_jj.ZoneMove, base: st
 
 def _receipts_only(move: codeteam_jj.ZoneMove) -> bool:
     # SPEC v5.5 §11 "A conflict only on receipt files": every conflicted file (at least one) is a receipt, under
-    # validation/jin/ or .jin/ at the root or nested, the same rule as drain_items._receipts_only.
+    # validation/jin/ or .jin/ at the repo root (receipt_path), the same rule as drain_items._receipts_only.
     paths = [path for paths in move.conflicts.values() for path in paths]
-    return bool(paths) and all(p.startswith(("validation/jin/", ".jin/")) or "/validation/jin/" in p or "/.jin/" in p
-                               for p in paths)
+    return bool(paths) and all(host.receipt_path(p) for p in paths)
 
 
 def _record_sent(team: Team, key: str, commits: list[str] | None) -> bool:
