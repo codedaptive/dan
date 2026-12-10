@@ -55,3 +55,8 @@ G6 and, on ccwuji, a second G7: far dearer than a wait.
 - **Why.** That is Wuji's contract (SPEC-cli 06, after-publish: "A zone whose `join-<z>` is held is left out ...
   The other zones go on, and the command exits 3 for it"). A zone left for the next pass waits for nothing, so
   naming its holder would serve diagnosis only, and Wuji's own line already names it.
+
+Note, 2026-12-09 (creator #29225, Orc-Codeteam-jj #29241): moot is no longer named as a `--no-push` repository. Creator
+removed moot's `codeteam.publishPush=false`, because its `develop/1.1.x` on GitHub had not moved since 11-24, against
+the rule that no push of `develop` is held (Orc-Moot #29215). Moot's G8 is plain `ccwuji publish`. The key stays for a
+repository whose published branch is the gated one.
