@@ -1,4 +1,18 @@
 # codeteam-jj's rule file. standard@1 at warning: tm check shows its findings; the check slot passes them.
+# python-syntax at error: cctao check fails a Python syntax error, which py-syntax-check caught until now
+# (Bob, 2026-12-10, creator #30158: "raise tao to error and drop the extra check"). standard@1 has no syntax rule,
+# and ruff gives a syntax error no code a rule can select, so the rule is mypy's `syntax` check. Its config gives each
+# file a module name from its path (the hyphenated scripts share names across folders) and follows no imports.
 version = 1
 owner = "Orc-Codeteam-jj"
 baseline = ["standard@1"]
+
+[[rule]]
+id = "python-syntax"
+engine = "mypy"
+kind = "quality"
+severity = "error"
+check = "syntax"
+config = "tao/mypy-syntax.ini"
+paths = ["**/*.py"]
+fix = "Fix the Python syntax error the finding names."
