@@ -1,5 +1,5 @@
 #!/opt/homebrew/bin/python3 -u
-"""G1's walls readings, with the walls a fake standing in for share/claude-hooks/lane_walls.py. check_work_order lets a
+"""G1's walls readings, with the walls a fake standing in for share/lane_walls.py. check_work_order lets a
 zone's work order carry a lock file the zone guard lets every lane edit, and still refuses one the manifest's
 orchestrator_owns names (R-3; Orc-Moot #4568, D540: a Rust work order that adds a dependency edge must commit the root
 Cargo.lock its build regenerates, D431, and landing refused it as outside the zone). It also reads the walls as the zone
@@ -27,10 +27,15 @@ cl = setup.load_entry("cl_wall_lockfiles")
 class FakeWalls:
     """Answers the wall questions from the paths given, with no lane-shared paths."""
 
-    def __init__(self, locks=(), docs=(), walled=False, area=(), orchestrator=(), zone="mootx01", zone_docs=()):
+    def __init__(self, locks=(), docs=(), walled=False, area=(), orchestrator=(), zone="mootx01", zone_docs=(),
+                 claims=None, lanes=None):
         self.locks, self.docs = set(locks), set(docs)
         self.is_walled, self.area = walled, set(area)
         self.orchestrator, self.zone, self.zone_docs = set(orchestrator), zone, list(zone_docs)
+        self.claims, self.lanes, self.lane = claims or {}, lanes or {}, "mootx01"
+
+    def _doc_claim(self, f):
+        return self.claims.get(f)
 
     def orchestrator_owned(self, f):
         return f in self.orchestrator
@@ -90,6 +95,10 @@ def check(files, walls, zone_path):
                  ("refused", cl.REFUSED, ["other/x.py"]), id="whole-repo-other-lane"),
     pytest.param(["own/x.py"], FakeWalls(walled=True, area={"own/x.py"}), ".", ["own/x.py"],
                  id="whole-repo-own-area"),
+    pytest.param(["docs/reference/OTHER_SPEC.md"],
+                 FakeWalls(walled=True, area={"docs/reference/OTHER_SPEC.md"},
+                           claims={"docs/reference/OTHER_SPEC.md": ("lane", "other")}), ".",
+                 ("refused", cl.REFUSED, ["docs/reference/OTHER_SPEC.md"]), id="whole-repo-other-reference-doc"),
     pytest.param(["apps/mootx01/x"], FakeWalls(orchestrator={"apps/mootx01/x"}), "apps/mootx01",
                  ("refused", cl.REFUSED, ["apps/mootx01/x"]), id="orchestrator-owned-inside-zone"),
     pytest.param(["notes/MOOTX01_SPEC.md"], FakeWalls(zone_docs=["notes/MOOTX01_SPEC.md"]), "apps/mootx01",
@@ -117,7 +126,7 @@ def test_g1_outside_walls_receipt_removal(tmp_path, committed, expected):
     manifest.write_text("")
     team = SimpleNamespace(zones={"mootx01": ["src"]}, manifest=manifest)
     status = SimpleNamespace(stdout=json.dumps({"checks": [{"id": "check", "receipt": "0123456789abcdef"}]}))
-    with patch.object(cl, "zone_docs", return_value=[]), patch.object(cl, "guard_walls", return_value=FakeWalls()), \
+    with patch.object(cl, "guard_walls", return_value=FakeWalls()), \
             patch.object(cl, "find_tool", return_value=("ccjin", None)), \
             patch.object(cl.subprocess, "run", return_value=status), \
             patch.object(cl, "commit_holds", side_effect=lambda tree, rel: committed and rel == receipt, create=True):
