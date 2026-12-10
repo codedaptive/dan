@@ -61,7 +61,7 @@ def shell_tree(tmp_path):
 
 def hook(mode, payload, env):
     return subprocess.run([sys.executable, str(HOOK), mode], input=json.dumps(payload),
-                          cwd=payload["cwd"], env=env, text=True, capture_output=True)
+                          cwd=payload["cwd"], env=env, text=True, capture_output=True, timeout=60)
 
 
 @pytest.mark.parametrize("case", [
@@ -76,6 +76,12 @@ def hook(mode, payload, env):
     pytest.param("unwalled", id="unwalled"),
     pytest.param("no-record", id="no-record"),
     pytest.param("pairing", id="pairing"),
+    pytest.param("fifo", id="fifo"),
+    pytest.param("no-worktree", id="no-worktree"),
+    pytest.param("bad-record", id="bad-record"),
+    pytest.param("committed-outside", id="committed-outside"),
+    pytest.param("unowned", id="unowned"),
+    pytest.param("owns-inside", id="owns-inside"),
 ])
 def test_shell_writes(shell_tree, case):
     home, team, request, env = shell_tree
@@ -83,6 +89,21 @@ def test_shell_writes(shell_tree, case):
         pytest.skip("ccjin is not on PATH")
     if case == "unwalled":
         env.pop("CODETEAM_SWT")
+    if case in {"unowned", "owns-inside"}:
+        env["CODETEAM_ZONE"] = "."
+        manifest = team / "team.toml"
+        manifest.write_text(manifest.read_text().replace('path = "zone"', 'path = "."\nowns = ["zone"]'))
+        team_json = team / "team/team.json"
+        team_json.parent.mkdir()
+        team_json.write_text(json.dumps({"lanes": {"zone": {"path": ".", "owns": ["zone"]},
+                                                   "other": {"path": "other"}}}))
+    if case == "no-worktree":
+        request = team / "plain"
+        request.mkdir()
+    if case == "fifo":
+        os.mkfifo(request / "other/fifo")
+        (request / "other/tracked.txt").unlink()
+        os.mkfifo(request / "other/tracked.txt")
     if case == "receipt":
         subprocess.run(["ccjin", "init", "--no-learn", "--json"], cwd=request,
                        env=dict(env, CODETEAM_MANIFEST=""), check=True, capture_output=True)
@@ -91,8 +112,12 @@ def test_shell_writes(shell_tree, case):
     else:
         rel = {"tracked-outside": "other/tracked.txt", "inside-new": "zone/new.txt",
                "inside-tracked": "zone/schema.json", "generated": "other/Generated.swift",
-               "dirty-before": "other/tracked.txt"}.get(case, "other/new.txt")
+               "dirty-before": "other/tracked.txt", "fifo": "zone/new.txt",
+               "owns-inside": "zone/new.txt", "unowned": "unowned/new.txt",
+               "no-worktree": "new.txt"}.get(case, "other/new.txt")
         path = request / rel
+        if case == "unowned":
+            path.parent.mkdir()
         if case == "dirty-before":
             path.write_text("previous work\n")
         script = home / "write.py"
@@ -100,6 +125,10 @@ def test_shell_writes(shell_tree, case):
                           (f"Path({str(request / 'zone/schema.json')!r}).write_text('input changed\\n')\n"
                            if case == "generated" else "") +
                           f"Path({str(path)!r}).write_text('call changed\\n')\n")
+        if case == "committed-outside":   # inside the script, where the pretool check cannot read the git words
+            with script.open("a") as text:
+                text.write("import subprocess\nsubprocess.run(['git', 'add', 'other/new.txt'], check=True)\n"
+                           "subprocess.run(['git', 'commit', '-qm', 'call'], check=True)\n")
         command = f"{shlex.quote(sys.executable)} {shlex.quote(str(script))}"
     payload = {"tool_name": "Bash", "tool_input": {"command": command},
                "cwd": str(request), "tool_use_id": "call-1"}
@@ -107,6 +136,13 @@ def test_shell_writes(shell_tree, case):
         payload["agent_id"] = "agent-1"
     record = team / "workcrews/zone/ledger/shell-writes/call-1.json"
     quarantine = record.parent / "quarantine/call-1"
+    if case == "bad-record":
+        record.parent.mkdir(parents=True)
+        record.write_text("{not json")
+        result = hook("context", payload, env)
+        assert (result.returncode, result.stdout, result.stderr) == (0, "", "")
+        assert not record.exists()
+        return
     if case != "no-record":
         pre = hook("pretool", payload, env)
         assert (pre.returncode, pre.stdout, pre.stderr) == (0, "", "")
@@ -121,8 +157,11 @@ def test_shell_writes(shell_tree, case):
     result = hook("context", payload, env)
     assert result.returncode == 0
     assert result.stderr == ""
-    if case in {"inside-new", "inside-tracked", "generated", "receipt", "unwalled", "no-record"}:
+    if case in {"inside-new", "inside-tracked", "generated", "receipt", "unwalled", "no-record",
+                "fifo", "no-worktree", "owns-inside"}:
         assert result.stdout == ""
+        if case == "no-worktree":
+            assert not record.parent.exists()
         if case == "receipt":
             assert list(path.glob("*.json"))
             assert list(path.glob("tests-*.txt"))
@@ -130,7 +169,7 @@ def test_shell_writes(shell_tree, case):
             assert path.read_text() == "call changed\n"
         if case == "generated":
             assert (request / "zone/schema.json").read_text() == "input changed\n"
-        if case not in {"unwalled", "no-record"}:
+        if case not in {"unwalled", "no-record", "no-worktree"}:
             assert recorded
             assert not record.exists()
         return
@@ -140,7 +179,14 @@ def test_shell_writes(shell_tree, case):
     reason = output["reason"]
     assert str(path.relative_to(request)) in reason
     assert str(quarantine) in reason
-    if case == "tracked-outside":
+    if case == "committed-outside":
+        assert "commit" in reason.lower()
+        assert "HEAD" in reason
+        assert "removed" not in reason.lower()
+        committed = subprocess.run(["git", "show", "HEAD:other/new.txt"], cwd=request, env=env,
+                                   check=True, text=True, capture_output=True)
+        assert committed.stdout == "call changed\n"
+    elif case == "tracked-outside":
         assert "restored" in reason.lower()
         assert path.read_text() == "base\n"
         patches = [p for p in quarantine.rglob("*") if p.is_file()]

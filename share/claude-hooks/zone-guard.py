@@ -114,8 +114,10 @@ event (argv[1]):
             <request>.hotfix-notice.shown. For a walled lane and its subagents,
             after each Bash call it checks the paths the call changed in its git
             worktree (recorded by pretool) and blocks, naming each path outside
-            the walls, which it has quarantined and removed or restored, or left
-            when it was changed before the call.
+            the walls: a new file is quarantined and removed, a tracked file's
+            patch is quarantined and the file restored to the request's base; a
+            folder, a special file, a path changed before the call or one git
+            cannot restore is left.
   stop      Stop. After the handoff ("Ready. Run /compact now."), has codeteam run
             /compact and then the resume line. After a push or a closed request
             with no moot note filed, sends the session back to file it, once. A push

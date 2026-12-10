@@ -7,8 +7,9 @@ check judges what the call did instead: shell_writes_record kept, before the cal
 have cd'd) and a path is the call's when it is new in that set, or was in the recorded set with another stamp now
 (gone from the set included). Each such path G1 would refuse (shell_writes_outside) is undone by shell_write_undo:
 a copy goes first to <LANE_DIR>/ledger/shell-writes/quarantine/<tool_use_id>/, then a new untracked file is removed and
-a tracked path restored to the request's base; a path changed before the call, a folder or a nested repository is
-left and named. The answer blocks with one sentence per path.
+a tracked path restored to the request's base; a path changed before the call, a folder, a nested repository or a
+special file (a FIFO, socket or device) is left and named, and a path the call also committed is named as still in
+HEAD. The answer blocks with one sentence per path.
 
 Cost: git_changes twice per Bash call in a lane's git worktree (here and in shell_writes_record), plus hashing the
 paths the request has changed; for a path outside the walls, check_write's own reads and, on a team with a generated
@@ -16,8 +17,10 @@ table, generated_write's git_changes, and one `ccjin status` when a receipt-shap
 
 Named limits: an out-of-cone skip-worktree file in a sparse folder is not in git's answer, so a write to one is not
 seen; a write into another worktree (`cd /other`, `make -C`, an absolute path) is not seen, since only the call's own
-worktree is read; an ignored file is not seen either. G1 still catches what this misses: it judges every path the
-request lands (SPEC v5.5 §18.2-18.3).
+worktree is read; an ignored file is not seen either; a process the call starts that writes after the call returns
+is not seen; another call's writes in the same worktree during this call are counted as this call's; a call after
+which git_changes cannot answer (the call made a merge, say) is checked by nothing. G1 still catches what this misses:
+it judges every path the request lands (SPEC v5.5 §18.2-18.3).
 """
 import json
 from pathlib import Path
@@ -32,11 +35,13 @@ from zone_guard.shell_writes_outside import shell_writes_outside
 
 
 def _take_record(folder: Path, tool_use_id: str) -> dict | None:
-    """The record for the call, deleted once read; None when there is none or it cannot be read."""
+    """The record for the call, deleted once read and before it is parsed, so a record that is not a JSON object is
+    gone too; None when there is none, it cannot be read, or it is not a JSON object."""
     path = folder / f"{tool_use_id}.json"
     try:
-        record = json.loads(path.read_text())
+        text = path.read_bytes()
         path.unlink()
+        record = json.loads(text)
     except (OSError, ValueError):
         return None
     return record if isinstance(record, dict) else None
