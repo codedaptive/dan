@@ -113,31 +113,36 @@ def test_check_work_order_lockfiles(files, walls, zone_path, expected):
     assert check(files, walls, zone_path) == expected
 
 
-@pytest.mark.parametrize("zone,zone_path,files,committed,expected", [
-    pytest.param("mootx01", "src", ["validation/jin/check/fedcba9876543210.json"], False,
+@pytest.mark.parametrize("zone,zone_path,files,committed,root_files,expected", [
+    pytest.param("mootx01", "src", ["validation/jin/check/fedcba9876543210.json"], False, ["jin.toml"],
                  ["validation/jin/check/fedcba9876543210.json"], id="replacement-uncommitted"),
-    pytest.param("mootx01", "src", ["validation/jin/check/fedcba9876543210.json"], True, [],
+    pytest.param("mootx01", "src", ["validation/jin/check/fedcba9876543210.json"], True, ["jin.toml"], [],
                  id="replacement-committed"),
     pytest.param("orc", "src", [".jin/x.json", "validation/jin/check/notes.txt",
-                                 "validation/jin/check/0123456789abcdef.json"], False,
+                                 "validation/jin/check/0123456789abcdef.json"], False, ["jin.toml"],
                  [".jin/x.json", "validation/jin/check/notes.txt"], id="orc-receipts"),
     pytest.param("mootx01", ".", [".jin/x.json", "validation/jin/check/notes.txt",
-                                   "validation/jin/check/0123456789abcdef.json"], False,
+                                   "validation/jin/check/0123456789abcdef.json"], False, ["jin.toml"],
                  [".jin/x.json", "validation/jin/check/notes.txt"], id="whole-repo-receipts"),
+    pytest.param("mootx01", "src", ["validation/jin/check/0123456789abcdef.json"], False, [],
+                 ["validation/jin/check/0123456789abcdef.json"], id="non-ccjin-team"),
 ])
-def test_g1_outside_walls_receipt_removal(tmp_path, zone, zone_path, files, committed, expected):
+def test_g1_outside_walls_receipt_removal(tmp_path, zone, zone_path, files, committed, root_files, expected):
     receipt = "validation/jin/check/0123456789abcdef.json"
     (tmp_path / receipt).parent.mkdir(parents=True)
     (tmp_path / receipt).write_text("{}")
     manifest = tmp_path / "team.toml"
     manifest.write_text("")
-    team = SimpleNamespace(zones={zone: [zone_path]}, manifest=manifest)
+    team = SimpleNamespace(zones={zone: [zone_path]}, manifest=manifest,
+                           c=lambda key, default: root_files if key == "root_files" else default)
     status = SimpleNamespace(stdout=json.dumps({"checks": [{"id": "check", "receipt": "0123456789abcdef"}]}))
     with patch.object(cl, "guard_walls", return_value=FakeWalls()), \
             patch.object(cl, "find_tool", return_value=("ccjin", None)), \
-            patch.object(cl.subprocess, "run", return_value=status), \
+            patch.object(cl.subprocess, "run", return_value=status) as run, \
             patch.object(cl, "commit_holds", side_effect=lambda tree, rel: committed and rel == receipt, create=True):
         assert cl.g1_outside_walls(team, {"zone": zone, "tree": str(tmp_path)}, files) == expected
+        if not root_files:
+            run.assert_not_called()
 
 
 if __name__ == "__main__":
