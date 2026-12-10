@@ -12,7 +12,7 @@ special file (a FIFO, socket or device) is left and named, and a path the call a
 HEAD. The answer blocks with one sentence per path.
 
 Cost: git_changes twice per Bash call in a lane's git worktree (here and in shell_writes_record), plus hashing the
-paths the request has changed; for a path outside the walls, check_write's own reads and, on a team with a generated
+paths the request has changed; for a path outside the walls, the walls' own reads (lane_rule) and, on a team with a generated
 table, generated_write's git_changes, and one `ccjin status` when a receipt-shaped path is among them.
 
 Named limits: an out-of-cone skip-worktree file in a sparse folder is not in git's answer, so a write to one is not

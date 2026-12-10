@@ -2,8 +2,8 @@
 shell_writes_check to compare after the call (SPEC v5.5 §18.2-18.3).
 
 The record is <LANE_DIR>/ledger/shell-writes/<tool_use_id>.json, written whole (a temporary file, then os.replace):
-the worktree's root, its request base, and a stamp (path_stamp: a content hash, a marker for a missing path or a
-folder) of each path git_changes names. Cost: one request_base and one git_changes (which reads request_base again)
+the worktree's root, its request base, and a stamp (path_stamp: a content hash, a marker for a missing path, a
+folder or a special file) of each path git_changes names. Cost: one request_base and one git_changes (which reads request_base again)
 per Bash call in a lane's git worktree, plus hashing each path the request has changed so far. The limits are
 shell_writes_check's.
 """
