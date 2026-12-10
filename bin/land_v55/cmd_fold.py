@@ -9,7 +9,8 @@ SYNC_FAILED = 4
 def cmd_fold(team, a):
     """Fold Kong's fix request a.fix into zone a.zone's squash that is out (SPEC v5.5 §11 "Kong's fold", §7 step 3):
     the fix folder joins the zone (once more when the join answers "moved" without conflicts), codeteam_jj.fold_fix
-    remakes the squash from what it carried plus the fix, keeping its change ID, and the fix folder is removed. The
+    remakes the squash from what it carried plus the fix, keeping its change ID, and the fix folder is removed, its
+    failed reviews carried to <team.dir>/reviews/<zone>.jsonl first (review_fails, carry_review_fails). The
     squash's approval, read before the fold, is then re-recorded at the folded commit (_rerecord); the approval carried
     is the one standing at the pre-fold commit (standing_approval): a record naming it, or one it was made at or after;
     none when it was made before the approval, and then a record the zone holds is void: printed, and Kong is sent a
@@ -41,6 +42,7 @@ def cmd_fold(team, a):
             # A record that does not stand at the squash's commit is void, not absent: Kong is told after the fold.
             void = None if approved else (host.approval_record(team, zone, before) or {}).get("commit_id")
             folder = _fix_folder(team, zone, fix, what)
+            fails = host.review_fails(host.Path(folder))   # read before the join, so a bad guard file keeps it
             result = host.codeteam_jj.join(team.repo, folder, fix, key, **held)
             if result.status == "moved" and not result.conflicts:
                 result = host.codeteam_jj.join(team.repo, folder, fix, key, **held)
@@ -48,7 +50,8 @@ def cmd_fold(team, a):
                 _not_joined(what, key, result)
             # The zone's move (fold_fix's second value) is not used: the squash's change ID and commit are the answer.
             squash, _zone_move = host.codeteam_jj.fold_fix(team.repo, key, fix, **held)
-            host.codeteam_jj.remove_folder(team.repo, fix)
+            with host.carry_review_fails(team, {"zone": zone, "wo": fix}, fails):
+                host.codeteam_jj.remove_folder(team.repo, fix)
         if void:
             _void(team, key, what, void, squash, "was made from a commit before it, or of unshown order")
         else:
