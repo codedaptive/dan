@@ -7,7 +7,7 @@ def retry_zone_moves(team: Team) -> None:
     """The zones a publish's moves put off (a zone whose squash a waiting landing holds included), left conflicted, saw
     ccwuji refuse or failed to move, or every zone that moves when those moves raised: each listed zone that has a
     folder or a zone/<zone> branch is tried onto base again (one put off, conflicted, refused or failed again stays
-    listed; one already at base (zone_at_base), with no squash out, not published, marked or held, leaves the record
+    listed; one already at base (zone_at_base), not published, marked or held, leaves the record
     untried), except a refused one whose refused_key is unchanged, which stays listed untried and unreported (while the
     published zone is such a one, so do the zones it would be moved with; those the record marks published still
     move alone), and a listed zone with neither whose value is a failure, a

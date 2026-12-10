@@ -13,14 +13,14 @@ def advance_queue(team: Team) -> bool:
     positions (retry_gates_open, which only reads) retries the zones a publish put off, left conflicted, saw ccwuji
     refuse or failed to move (§9.3), so it does not wait on another process's landing: each listed zone that has a
     folder or a zone/<zone> branch is tried onto base again (one put off, conflicted, refused or failed again stays
-    listed), except a refused one whose refused_key is unchanged, which stays listed untried (while the published
-    zone is such a one, so do the zones it would be moved with; those the record marks published still move alone),
-    and a zone with neither that holds a failure or a conflicted or refused move stays listed, unmoved, until one
-    returns or a publish's zones omit it (a put-off one with neither leaves the record). Under Lock it lands
-    nothing while a restart is pending or, under [land] v55, while integration or base is off its recorded position
-    (positions_hold). A publish made under Lock moves its zones once Lock is released, in this process before
-    this call goes on or returns (moves_after_lock): another process can land meanwhile, but this process's next
-    pass starts after the moves."""
+    listed; one already at base, not published, marked or held, leaves the record untried), except a refused one
+    whose refused_key is unchanged, which stays listed untried (while the published zone is such a one, so do the
+    zones it would be moved with; those the record marks published still move alone), and a zone with neither that
+    holds a failure or a conflicted or refused move stays listed, unmoved, until one returns or a publish's zones
+    omit it (a put-off one with neither leaves the record). Under Lock it lands nothing while a restart is pending
+    or, under [land] v55, while integration or base is off its recorded position (positions_hold). A publish made
+    under Lock moves its zones once Lock is released, in this process before this call goes on or returns
+    (moves_after_lock): another process can land meanwhile, but this process's next pass starts after the moves."""
     prune_queue(team)
     if retry_gates_open(team):
         retry_zone_moves(team)
