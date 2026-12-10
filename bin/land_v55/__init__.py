@@ -27,7 +27,7 @@ FILES = (
     "wo_cut_folder", "clone_build_output", "refuse_request_folder", "in_sparse", "cmd_folder_remove", "uncommitted",
     "retire_request", "retired_folder_record", "gone_workspace", "retire_gone_workspace", "own_work_tree", "remove_request_tree",
     # seat commands
-    "require_v55", "jj_failures", "existing_zone_folder", "cmd_join", "carry_receipts", "runs_ccjin", "cmd_zit",
+    "require_v55", "jj_failures", "existing_zone_folder", "cmd_join", "pass_stands", "carry_receipts", "runs_ccjin", "cmd_zit",
     "ccjin_zit", "receipt_files", "receipt_path",
     "receipts_file_set", "replay_receipts", "owned_glob_matches", "zit_passes", "root_file_paths", "missing_root_files", "zone_zit_steps", "zit_log_lines", "zit_slow_tests", "slow_squash_request",
     "remove_joined", "zone_boundary",
