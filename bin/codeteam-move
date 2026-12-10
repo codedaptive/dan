@@ -54,7 +54,7 @@ done
 
 if [ "$here" != mac ]; then
   echo "-- codeteam-jj tool, from the Mac"
-  $RSYNC -rlptDH --delete --exclude=/run/ --exclude=/saved/ --exclude=/.jj/ --exclude=__pycache__/ \
+  $RSYNC -rlptDH --delete --exclude=/run/ --exclude=/saved/ --exclude=__pycache__/ \
     --rsync-path=$RSYNC -e "$SSH" "$mac_ssh:devlop/team-codeteam-jj/design/codeteam-jj/" \
     ~/devlop/team-codeteam-jj/design/codeteam-jj/
 fi

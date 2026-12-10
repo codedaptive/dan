@@ -1,5 +1,6 @@
 """Pin codeteam-type-all on Claude's exit dialog: Esc when it is live and the loop has no stop in hand, no Esc when it
-is only quoted or the loop's stop record (pending, or forced) owns it."""
+is only quoted or the loop's stop record (pending, or forced) owns it; and pin the identity check before every line and
+Esc it sends: nothing is sent to a session whose herdr pid and birth differ from the recorded identity, or that has none."""
 
 from unittest.mock import call
 
@@ -15,6 +16,7 @@ LIVE_DIALOG = (
 )
 EMPTY_PROMPT = "────────────────────────────────────────\n❯ \n────────────────────────────────────────\n"
 COMMAND = "/mcp reconnect codegraph"
+IDENTITY = {"pid": 4242, "birth": "1765000000.000001"}
 
 
 @pytest.mark.parametrize(
@@ -24,14 +26,16 @@ COMMAND = "/mcp reconnect codegraph"
             ["idle"],
             ["The previous screen said Background work is running.\n"
              "It offered 1. Exit and stop tasks.\n" + EMPTY_PROMPT],
-            {}, ["--wait", "0"], [call.agent_prompt("agent-1", COMMAND)], None,
+            {"session-1": {"identity": IDENTITY}}, ["--wait", "0"],
+            [call.agent_prompt("agent-1", COMMAND)], None,
         ),
         (
             ["blocked"], [LIVE_DIALOG], {}, ["--wait", "0", "--dry-run"],
             [], "would press Esc",
         ),
         (
-            ["blocked", "idle"], [LIVE_DIALOG, EMPTY_PROMPT], {}, ["--wait", "1"],
+            ["blocked", "idle"], [LIVE_DIALOG, EMPTY_PROMPT],
+            {"session-1": {"identity": IDENTITY}}, ["--wait", "1"],
             [call.agent_send_keys("agent-1", "esc"), call.agent_prompt("agent-1", COMMAND)], None,
         ),
         (
@@ -46,7 +50,7 @@ COMMAND = "/mcp reconnect codegraph"
         ),
         (
             ["blocked"], [LIVE_DIALOG],
-            {"session-1": {"stopping_at": 1, "exit_confirmed": True, "stop_reason": "sleep"}},
+            {"session-1": {"stopping_at": 1, "exit_confirmed": True, "stop_reason": "sleep", "identity": IDENTITY}},
             ["--wait", "0"], [call.agent_send_keys("agent-1", "esc")], None,
         ),
     ],
@@ -54,8 +58,38 @@ COMMAND = "/mcp reconnect codegraph"
          "loop's forced stop", "stop record left behind"],
 )
 def test_type_all_exit_dialog(type_all_run, capsys, statuses, screens, state, extra_argv, expected_calls, printed):
-    herdr = type_all_run(statuses, screens, state, extra_argv, COMMAND)
+    herdr = type_all_run(statuses, screens, state, extra_argv, COMMAND, identity=IDENTITY)
 
-    assert herdr.mock_calls == expected_calls
+    assert [c for c in herdr.mock_calls if c[0] != "agent_identity"] == expected_calls
+    if "--dry-run" in extra_argv:
+        herdr.agent_identity.assert_not_called()
     if printed is not None:
         assert printed in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("status,screen,send", [
+    pytest.param("idle", EMPTY_PROMPT, call.agent_prompt("agent-1", COMMAND), id="prompt"),
+    pytest.param("blocked", LIVE_DIALOG, call.agent_send_keys("agent-1", "esc"), id="exit-dialog"),
+])
+@pytest.mark.parametrize("record,identity,error,expected", [
+    pytest.param({"identity": IDENTITY}, IDENTITY, False, None, id="match"),
+    pytest.param({"identity": IDENTITY}, {"pid": 5151, "birth": "1765000000.000001"},
+                 False, "unknown owner: 5151", id="pid-mismatch"),
+    pytest.param({"identity": IDENTITY}, {"pid": 4242, "birth": "1765000000.000002"},
+                 False, "unknown owner: 4242", id="birth-mismatch"),
+    pytest.param({}, IDENTITY, False, "unknown owner: 4242", id="no-identity"),
+    pytest.param({"identity": IDENTITY}, None, True, "unknown owner: ?", id="herdr-error"),
+])
+def test_type_all_owner_check(type_all_run, type_all_module, capsys, status, screen, send,
+                              record, identity, error, expected):
+    herdr = type_all_run([status], [screen], {"session-1": record}, ["--wait", "0"], COMMAND,
+                         identity=identity,
+                         identity_error=type_all_module.HerdrError("identity-error", "identity unavailable") if error else None)
+    sends = [c for c in herdr.mock_calls if c[0] in ("agent_prompt", "agent_send_keys")]
+    assert sends == ([send] if expected is None else [])
+    herdr.agent_identity.assert_called_once_with("agent-1")
+    if expected is not None:
+        output = capsys.readouterr().out
+        assert any("session-1" in line and expected in line for line in output.splitlines())
+        if error:
+            assert "identity unavailable" in output

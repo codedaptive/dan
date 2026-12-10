@@ -129,9 +129,11 @@ def type_all_module(monkeypatch):
 
 @pytest.fixture
 def type_all_run(type_all_module, monkeypatch, tmp_path):
-    """run(statuses, screens, state, extra_argv, command): codeteam-type-all's main() over one team with one session,
-    the agent's statuses and screens read in turn on each pass; returns the herdr Mock once main() exits."""
-    def run(statuses, screens, state, extra_argv, command):
+    """run(statuses, screens, state, extra_argv, command, identity=None, identity_error=None): codeteam-type-all's
+    main() over one team with one session, the agent's statuses and screens read in turn on each pass; herdr's
+    agent_identity returns `identity`, or raises `identity_error`. Asserts the team's save_state is never called;
+    returns the herdr Mock once main() exits."""
+    def run(statuses, screens, state, extra_argv, command, identity=None, identity_error=None):
         (tmp_path / "teams").mkdir()
         (tmp_path / "teams" / "t1.toml").write_text("")
         team_dir = tmp_path / "team"
@@ -139,8 +141,10 @@ def type_all_run(type_all_module, monkeypatch, tmp_path):
         (team_dir / "up").touch()
         session = SimpleNamespace(key="session-1", display="session-1", agent="agent-1")
         team = SimpleNamespace(dir=team_dir, halted=lambda: False, product="t1",
-                               sessions=lambda: [session], load_state=lambda: state)
+                               sessions=lambda: [session], load_state=lambda: state, save_state=Mock())
         herdr = Mock()
+        herdr.agent_identity.return_value = identity
+        herdr.agent_identity.side_effect = identity_error
         status_iter, screen_iter = iter(statuses), iter(screens)
         runtime = SimpleNamespace(
             workspace=lambda create=False: True,
@@ -151,12 +155,62 @@ def type_all_run(type_all_module, monkeypatch, tmp_path):
         )
         monkeypatch.setattr(type_all_module, "HOME", tmp_path)
         monkeypatch.setattr(type_all_module, "Team", lambda path: team)
-        monkeypatch.setattr(type_all_module, "Runtime", lambda t, log: runtime)
+        def make_runtime(t, log):
+            runtime.log = log
+            return runtime
+        monkeypatch.setattr(type_all_module, "Runtime", make_runtime)
         monkeypatch.setattr(type_all_module.time, "sleep", lambda seconds: None)
         monkeypatch.setattr(sys, "argv", ["codeteam-type-all", "--teams", "t1", *extra_argv, command])
         with pytest.raises(SystemExit):
             type_all_module.main()
+        team.save_state.assert_not_called()
         return herdr
+    return run
+
+
+@pytest.fixture
+def continue_run(tmp_path, monkeypatch):
+    """run(record, identity, identity_error=False, has_session=True): codeteam-continue's main() once, over one team
+    "t1" whose session "lane" has state `record` (None as its session when has_session is false), and one herdr agent
+    "t1-lane", idle, with "Connection lost mid-response" last on its screen; herdr's agent_identity returns `identity`
+    or, with identity_error, raises. Returns (the herdr Mock, the continue state as read back, the log text)."""
+    monkeypatch.setattr(sys, "dont_write_bytecode", True)
+    monkeypatch.setattr(sys, "path", list(sys.path))
+    loader = importlib.machinery.SourceFileLoader(
+        "codeteam_continue", str(Path(__file__).resolve().parents[4] / "bin" / "codeteam-continue")
+    )
+    spec = importlib.util.spec_from_loader(loader.name, loader)
+    module = importlib.util.module_from_spec(spec)
+    loader.exec_module(module)
+    monkeypatch.setattr(module, "HOME", tmp_path)
+    monkeypatch.setattr(module, "STATE", tmp_path / "run" / "continue-state.json")
+    monkeypatch.setattr(module, "LOG", tmp_path / "scratchpad" / "continue.log")
+    (tmp_path / "teams").mkdir()
+    (tmp_path / "teams" / "t1.toml").write_text(
+        f'product = "t1"\nworktree_root = "{tmp_path / "root"}"\n'
+    )
+    team_dir = tmp_path / "root" / "team"
+    team_dir.mkdir(parents=True)
+    herdr = Mock()
+    herdr.agents.return_value = [{"name": "t1-lane", "agent_status": "idle", "completion_seq": 1}]
+    herdr.agent_screen.return_value = (
+        "API Error: Connection lost mid-response. The response above may be incomplete.\n"
+        "────────────────────────────────────────\n❯ \n────────────────────────────────────────\n"
+    )
+    monkeypatch.setattr(module, "Herdr", lambda session: herdr)
+
+    def run(record, identity, identity_error=False, has_session=True):
+        session = SimpleNamespace(key="lane", display="t1-lane", agent="t1-lane") if has_session else None
+        team = SimpleNamespace(product="t1", dir=team_dir, session=lambda name: session,
+                               load_state=lambda: {"lane": record})
+        monkeypatch.setattr(module, "Team", lambda manifest: team, raising=False)
+        herdr.agent_identity.return_value = identity
+        if identity_error:
+            herdr.agent_identity.side_effect = module.HerdrError("identity-error", "identity unavailable")
+        module.main()
+        state = json.loads(module.STATE.read_text()) if module.STATE.exists() else {}
+        log = module.LOG.read_text() if module.LOG.exists() else ""
+        return herdr, state, log
     return run
 
 

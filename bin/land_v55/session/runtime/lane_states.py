@@ -11,8 +11,8 @@ def lane_states(t, n, r, now, session=None):
     lead_states list, for every row _row_waits does not skip; the patrol names each lead from it.
 
     Skipped, in none of active, dead or parked: a row _row_waits names (queued, which only queued holds; an awaited
-    feature as a stage token, judged as below once push-up clears it; in a v5 team, a WAIT_STAGE stage or a work order
-    the landing tool holds).
+    feature as a stage token, judged as below once push-up clears it; on any team, a 'waits for' stage; in a v5 team,
+    a WAIT_STAGE stage or a work order the landing tool holds).
 
     The rest are judged by their leads' records, read from the helpers of session (the coordinator's transcript as it
     runs now; None reads it from the registry lazily, only once a judged row names an agent- lead), never by a quiet

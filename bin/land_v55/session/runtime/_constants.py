@@ -25,6 +25,7 @@ PATROL_DEAD_MIN = 60       # read by v2's loop (open_work_order_leads, lane_line
 # round). A row whose lead has handed back ('handed-back', 'accepted') waits on its coordinator, not on a lead
 # (Orc-Moot #3996: a --with set member waiting for the rest of its set); a coordinator idle on it is STALLED WORK
 # ORDER's to report; STALLED WORK ORDER skips a row staged this way (staged_trees), and STALLED WAIT reports an idle
-# target named by a waiter only when its tree is not staged, held or queued.
+# target named by a waiter only when its tree is not staged, held or queued. On every team, _row_waits also skips a
+# row whose stage starts 'waits for'.
 WAIT_STAGE = host.re.compile(r"(blocked|waits|waiting|held|handed|accepted)\b", host.re.I)
 SWAP_IDLE_MIN = float(host.os.environ.get("CT_SWAP_IDLE_MIN", PATROL_IDLE_MIN))

@@ -37,9 +37,10 @@ def cmd_patrol(t: Team, args):
         if awake and len(queued) >= 2 and len(active) <= 1 and not (quiet is not None and quiet >= host.PATROL_IDLE_MIN):
             flags.append(f"{n}: SERIAL, {len(active)} lead running and {len(queued)} queued ({', '.join(queued[:4])})")
         if parked:
-            # The patrol skips a waiting row by the stage words only on a landing team; elsewhere by an awaited
-            # feature the stage names (_row_waits).
-            hint = 'stage it "waits for <what>"' if host.landing(t) else 'await its feature and stage it "waiting <feature>"'
+            # The patrol skips a waiting row by any WAIT_STAGE word only on a landing team; on every team by a stage
+            # starting 'waits for', and elsewhere also by an awaited feature the stage names (_row_waits).
+            hint = ('stage it "waits for <what>"' if host.landing(t) else
+                    'stage it "waits for <what>", or await its feature and stage it "waiting <feature>"')
             flags.append(f"{n}: {parked} ledger row(s) past queued with no live lead for a day or more; close or "
                          f"requeue them (a row that waits on purpose: {hint}; a running lead's row names its tree)")
         if not awake and queued and not host.waiting_files(t, n):

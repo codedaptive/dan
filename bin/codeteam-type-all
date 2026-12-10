@@ -18,6 +18,10 @@ A session on Claude's "Background work is running" question after an /exit gets 
 later pass. Esc is sent again each pass while the question shows. type-all writes none of the loop's state, so no
 10-minute hold follows. A session whose stop the loop is still answering is left to it, and so is one whose forced
 stop (stop_reason "asked") it has answered, which it may have left for a person.
+
+Each line and Esc first goes through the loop's identity check and is refused, with a printed line, for a session
+whose herdr pid and birth do not equal its recorded identity, or that has none. A refused session is not tried again
+in this run and is listed among those not reached.
 """
 import argparse
 import importlib.util
@@ -30,6 +34,7 @@ sys.path.insert(0, str(HOME / "v2"))
 from codeteam2 import screen as screen_mod         # noqa: E402
 from codeteam2.herdr import HerdrError           # noqa: E402
 from codeteam2.scheduler import READY, Runtime    # noqa: E402
+from codeteam2.scheduler.identity_refused import identity_refused  # noqa: E402
 from codeteam2.team import Team                   # noqa: E402
 
 # The functions other than main, one per file in land_v55/session/type_all/, bound here by
@@ -54,12 +59,12 @@ def main():
     teams = team_list(names)
     if not teams:
         sys.exit("no team is up (or every one named is down or HALTED)")
-    done, todo = set(), None
+    done, refused, todo = set(), {}, None
     deadline = time.time() + a.wait * 60
     while True:
         left = []
         for t in teams:
-            rt = Runtime(t, log=lambda *_: None)
+            rt = Runtime(t, log=print)
             ws = rt.workspace(create=False)
             if not ws:
                 continue
@@ -68,7 +73,7 @@ def main():
             for s in t.sessions():
                 key = (t.product, s.key)
                 status = obs.get(s.key, ("absent",))[0]
-                if status == "absent" or key in done:
+                if status == "absent" or key in done or key in refused:
                     continue
                 rec = st.get(s.key, {})
                 ready = status in READY or (not a.idle_only and status == "working"
@@ -76,7 +81,11 @@ def main():
                 text = rt.screen(s)
                 # Before the draft test: the dialog's choice rows read as a draft.
                 if text and screen_mod.exit_dialog(text):
-                    left.append(answer_exit_dialog(rt, t, s, rec, a.dry_run))
+                    entry, final = answer_exit_dialog(rt, t, s, rec, a.dry_run)
+                    if final:
+                        refused[key] = entry
+                    else:
+                        left.append(entry)
                     continue
                 hold = text and (screen_mod.agent_view(text) or screen_mod.draft(text))   # a subagent's view, or typing
                 if not ready or hold:
@@ -85,6 +94,9 @@ def main():
                 if a.dry_run:
                     print(f"would type into {t.product}/{s.display}")
                     done.add(key)
+                    continue
+                if owner := identity_refused(rt, s, dict(rec), "type-all"):
+                    refused[key] = f"{t.product}/{s.display} (refused: {owner})"
                     continue
                 try:
                     rt.herdr.agent_prompt(s.agent, a.command)
@@ -98,6 +110,7 @@ def main():
             print(f"waiting on {len(left)} busy session(s): {', '.join(left)}")
             todo = left
         time.sleep(20)
+    left += refused.values()
     print(f"done: {len(done)} session(s)" + (f"; not reached: {', '.join(left)}" if left else ""))
     sys.exit(1 if left and not a.dry_run else 0)
 

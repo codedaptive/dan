@@ -11,9 +11,11 @@ bin/codeteam's own globals.
 - <name>.py here: the [land] v55 and landing session, seat-files (the files each seat reads, by kind),
   role-text, branch-audit, teardown, init (with its tiers,
   worktree plan and refusal of a landing branch's checkout: init_tiers, init_worktrees, refuse_landing_checkout),
-  status, preflight-lookup (with its plan record: plan_record_path, record_plan), G1's plan-check (plan_findings,
-  land_module, its load of codeteam-land for its walls verdict, receipts and filing findings, cut_base (the commit a
-  request's changes are read from), plan_walls (the zone's walls and ccjin's receipts) and plan_check),
+  status, preflight-lookup (with its plan record: plan_record_path, record_plan), G1's plan-check (receipt_path, the
+  validation/jin/ and .jin/ paths at the repository top that plan_findings gives no unplanned-file row and plan_walls
+  judges, plan_findings, land_module, its load of codeteam-land for its walls verdict and filing findings, cut_base
+  (the commit a request's changes are read from),
+  plan_walls (the zone's walls) and plan_check),
   package-ownership (R-41) and branch-sweep functions (its backup read and its GitHub-copy delete).
 - rt/, watch_agent/, check_team/, type_all/, question/, continue_tool/, own/, check_manifests/: the functions of
   bin/codeteam-rt, bin/watch-agent, bin/codeteam-check-team, bin/codeteam-type-all, bin/codeteam-question,
@@ -25,8 +27,8 @@ bin/codeteam's own globals.
 
 Host rule, as in land_v55/__init__.py: every FILES file annotates a module global `host`, and its code writes each name
 of bin/codeteam's namespace (functions, classes, constants, imported modules) as `host.<name>`, a call to a function
-of its own file included (preflight_lookup, unowned_packages, plan_record_path,
-plan_findings, retire_todo_step, runs_ccjin and ccjin_values read none; record_plan imports its own json and sys);
+of its own file included (preflight_lookup, unowned_packages, plan_record_path, receipt_path,
+retire_todo_step, runs_ccjin and ccjin_values read none; record_plan imports its own json and sys);
 annotations are never evaluated (from __future__ import annotations) and keep bare names. A
 global that a function assigns is written as `host.<name> = ...`, which writes the namespace. bind sets each file's
 `host` before the file runs, to an object that reads and writes the namespace it is handed at call time, so a patch on
@@ -86,12 +88,13 @@ FILES = ("output/say_line", "output/warn", "git/_git_env", "git/git", "git/out",
          "doors/cmd_promote", "doors/cmd_discard", "doors/cmd_approve", "doors/cmd_retire",
          "doors/_worktree_of", "doors/_in_lane", "doors/unit_provenance", "doors/cmd_accept",
          "doors/cmd_remove_worktree", "snapshots/cmd_snapshot", "snapshots/cmd_drop", "pins/cmd_repin",
-         "sleep/waiting_files", "sleep/tab_of", "sleep/live_tabs", "sleep/watcher_running", "sleep/cmd_nudge",
+         "sleep/waiting_files", "sleep/tab_of", "sleep/live_tabs", "sleep/cmd_nudge",
          "sleep/await_file", "sleep/awaited", "sleep/cmd_await", "sleep/tell_waiting_lanes",
          "sleep/waiting_for", "sleep/cmd_sleep", "runtime/_constants", "runtime/_rt", "runtime/registry_file",
          "runtime/registry_txn", "runtime/launched_claude", "runtime/settle_launching",
          "runtime/transcript_of", "runtime/cmd_procreg", "runtime/session_channel", "runtime/last_activity",
-         "runtime/typed_off", "runtime/type_into", "runtime/press_enter", "runtime/idle_reply",
+         "runtime/typed_off", "runtime/type_into", "runtime/owned_pane",
+         "runtime/type_checked", "runtime/idle_reply",
          "runtime/put_to_sleep", "runtime/_order_age_min", "runtime/_landing_holds", "watch_agent/records_of",
          "watch_agent/text_of", "watch_agent/tool_calls", "watch_agent/children_of", "watch_agent/child_state",
          "watch_agent/waits_on", "watch_agent/still_running", "watch_agent/loop_module",
@@ -110,7 +113,7 @@ FILES = ("output/say_line", "output/warn", "git/_git_env", "git/git", "git/out",
          "detached_on_base", "v55_provision", "preflight_lookup", "codegraph_run", "seed_index_enabled",
          "seed_index", "preflight_lookup_cli", "lane_start", "status_summary", "unowned_packages",
          "refuse_unowned_packages", "sweep_backups", "delete_github_copies", "plan_record_path", "record_plan",
-         "plan_findings", "land_module", "cut_base", "plan_walls", "plan_check", "init_tiers", "refuse_landing_checkout",
+         "receipt_path", "plan_findings", "land_module", "cut_base", "plan_walls", "plan_check", "init_tiers", "refuse_landing_checkout",
          "init_worktrees", "published_wos", "v55_wo_finished", "v55_req_finished",
          "api_resume/branch_leftovers", "api_resume/sweep_landed_branches",
          "api_resume/git_error_line", "api_resume/branches_swept_by_loop", "api_resume/run_elsewhere",

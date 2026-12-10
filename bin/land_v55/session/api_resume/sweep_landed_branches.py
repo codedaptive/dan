@@ -18,7 +18,10 @@ def sweep_landed_branches(t: Team, team, dry_run: bool) -> int:
     A wo/<zone>/<wo> branch is judged by the landing tool's record of <wo> (wo_landed), not by walking every kept
     branch: a moot sweep over 228 such GitHub copies took over ten minutes that way.
     Under v55 a refs/backup/branches/<b> copy goes from GitHub alone (not as a SWEEP_BRANCH_KINDS branch) when <b>
-    is not a branch here and its tip is in the base."""
+    is not a branch here and its tip is in the base, and a refs/backup/req/<zone>/rwt-<request> copy goes from GitHub
+    alone when its request is finished (v55_req_finished: named in a published row of its zone, with no live record
+    and no folder). A req/ branch is never deleted here, nor its refs/heads copy on GitHub: a squash never holds its
+    commits, so the landed test above cannot judge it."""
     import fnmatch
     repo = str(t.repo)
     def git_lines(*a):
@@ -145,9 +148,11 @@ def sweep_landed_branches(t: Team, team, dry_run: bool) -> int:
     legacy = lambda b: (b.startswith("branches/") and b in backups and b.removeprefix("branches/") not in local
                         and ok("cat-file", "-e", f"{backups[b]}^{{commit}}")
                         and ok("merge-base", "--is-ancestor", backups[b], t.base))
+    req_finished = host.v55_req_finished(t) if host.land_v55(t) else None
+    request = lambda b: req_finished is not None and b.startswith("req/") and b in backups and req_finished(b)
     n = 0
     for b in sorted(set(local) | set(remote) | set(backups)):
-        if legacy(b):
+        if legacy(b) or request(b):
             go_local, go_remote, go_backup = False, False, True
         elif not ours(b):
             continue
@@ -155,7 +160,7 @@ def sweep_landed_branches(t: Team, team, dry_run: bool) -> int:
             go_local = b in local and landed(b, local[b])
             go_remote = b in remote and landed(b, remote[b])
             go_backup = b in backups and landed(b, backups[b])
-        if b in local and not go_local:
+        if b in local and not go_local and not request(b):
             continue           # not landed here: the work stays, and so do its GitHub copies
         if not (go_local or go_remote or go_backup):
             continue

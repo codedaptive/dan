@@ -38,7 +38,7 @@ _spec = importlib.util.spec_from_file_location("_tool_load", _SESSION / "_tool_l
 _spec.loader.exec_module(_tool := importlib.util.module_from_spec(_spec))
 _tool._tool_load(globals(), _SESSION / "rt", "codeteam_rt",
       ("now", "stamp", "log", "registry_path", "registry", "mail_dirs", "unanswered", "last_activity", "cmd_watch",
-       "cmd_send", "alive", "proc_command", "proc_cwd", "wait_gone", "precise_kill", "type_line", "tmux_server",
+       "cmd_send", "alive", "proc_command", "proc_cwd", "wait_gone", "proc_start", "owner_matches", "precise_kill",
        "compact_count", "make_target", "put_to_sleep", "cmd_register", "cmd_tick", "git", "cmd_sweep", "cmd_status"))
 
 
