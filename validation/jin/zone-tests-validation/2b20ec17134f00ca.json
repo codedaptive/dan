@@ -46,10 +46,10 @@
     "level": "validation"
   },
   "code": {
-    "after": "92001379b67ec9935d5905efa19d2a9a38640f4081de89fd6a536613c03ea5d8",
-    "before": "92001379b67ec9935d5905efa19d2a9a38640f4081de89fd6a536613c03ea5d8",
+    "after": "9b1baa92c1783d5192b5f23b552f22426ba657003d9a83992e09bb9984239c62",
+    "before": "9b1baa92c1783d5192b5f23b552f22426ba657003d9a83992e09bb9984239c62",
     "clean": true,
-    "commit": "da98958e73e1b2986f675c73d8d71df5c8afa5b8",
+    "commit": "505e2d6e2ac3c910bca3edfc9f662350e836ed7b",
     "cover": "declared",
     "files": {
       "bin/buildq/__init__.py": "485a1d749d50e010c9bcf9417b2da9eb4f8d58124ce0cb73618b1c35c6dcb9be",
@@ -1936,7 +1936,7 @@
       "teams/bench.toml": "fdaf82e3c14ab3e4ca1282060bd238f94f284db7f29ac32d0517378af85aa616",
       "teams/ccvcslib.toml": "f341de7d170479c2eeb1d776eeac7a0541013637f1aab0780408a86ce47fc96b",
       "teams/codegraph.toml": "749cd6688220de072a3bac3e9aee5ffbf364e7c7da9338ef4832a8b1827d17cf",
-      "teams/codeteam-jj.toml": "6dd76a35d3f7651335efc2660303a1cb3fc70a76e76615e2398701d4841dc117",
+      "teams/codeteam-jj.toml": "0abba57f1400c7cb765aa48281ea0c5f57b624bb89dd10e1ce5620728096c8d0",
       "teams/forge.toml": "b7f3473e48fee572aa2a873cf0b8db1f29c059018967f5f535cccecc51919dc1",
       "teams/fulcrum.toml": "2e8c52ccfe294e5fd1ad5c167fd36b4b616b880068dc90b6b7ca8e64979bf80a",
       "teams/jin-team.toml": "daeaadb12b8d922051fa25603889318783e5b3a0ee497f908332b446aa9e5723",
@@ -2780,10 +2780,10 @@
     "cpu": "measured",
     "wall": "measured"
   },
-  "id": "691ee38522327888",
+  "id": "2b20ec17134f00ca",
   "log": {
     "chars": 22393,
-    "hash": "4d61f632a686a5e3adaf266528c22e1b5a62289174f1eed6a4b65ed782df5b88"
+    "hash": "28a499679ac65292b0263b88709f99d5bd07ef537df81095322ca7adee0645cd"
   },
   "machine": "33874ca7ef37",
   "outcome": {
@@ -2793,7 +2793,7 @@
   },
   "platform": "macos-arm64",
   "selection": "all",
-  "signature": "c60b58af0e4113f0f95626f336c16b6c1bd187f71a021b73a2db47aef3006b53",
+  "signature": "2ab40a4b1c1429acdf8a0cc0098e515a28f9914d216cee97df815181908077a5",
   "tests": {
     "earlier_list": "e3b0c44298fc1c14",
     "failures": [],
@@ -2803,10 +2803,10 @@
   },
   "time": {
     "build_seconds": null,
-    "cpu_seconds": 19.08,
+    "cpu_seconds": 17.84,
     "load": null,
-    "started_ms": 1796858309577,
-    "wall_seconds": 200.231353209
+    "started_ms": 1796861150597,
+    "wall_seconds": 200.281650042
   },
   "tools": {}
 }
