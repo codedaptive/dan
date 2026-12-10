@@ -46,10 +46,10 @@
     "level": "unit"
   },
   "code": {
-    "after": "104a4e33e27bce25468b96e72ff65452fb7a19e841ca046caa90f0f7cf2cc641",
-    "before": "104a4e33e27bce25468b96e72ff65452fb7a19e841ca046caa90f0f7cf2cc641",
+    "after": "00be449927bb22b53d0f858b7feb1b1333db3e67e26642a775b106196b1797eb",
+    "before": "00be449927bb22b53d0f858b7feb1b1333db3e67e26642a775b106196b1797eb",
     "clean": true,
-    "commit": "fd15d062b032f941a051f2533de7f6a79687b173",
+    "commit": "a185d560048c4a285b518d9ead703e2bef05f756",
     "cover": "declared",
     "files": {
       "bin/buildq/__init__.py": "485a1d749d50e010c9bcf9417b2da9eb4f8d58124ce0cb73618b1c35c6dcb9be",
@@ -1761,7 +1761,7 @@
       "share/codeteam_carried_order.py": "468a8df1c0a1ef8bc31cb6d400d74156f4d5f712f56426c01867a94fdd23ff60",
       "share/codeteam_carried_orders.py": "c867a23c4e933976cc221f199907aa4baa2ce6029dcc486c6a1aa2f736768762",
       "share/codeteam_carried_refusal.py": "e6597d3bfe756bef6be8a65e6ecec2f7d21a150ed7a0fe325c8368da40adec05",
-      "share/codeteam_ccwuji.py": "e8e39f661b894c4c0248ac3206e5ec7adcaeb50a03f1f3ffeeee0ce98f3c4de5",
+      "share/codeteam_ccwuji.py": "500db1bb3780720fce514d9d56cb3bfcc276ea0d13409024c449d3f5ed8c874e",
       "share/codeteam_ccwuji_lock_held.py": "37b281cb85c420038032ec8b19363db10ef05ee8baf643bf2a5dd05c76f2bf7e",
       "share/codeteam_ccwuji_require_version.py": "4766dc57850a4c45ece43398cc04ab54e16c76955f4dbf8b2c3d398738b6e27a",
       "share/codeteam_check_role_names.py": "9c1500638b06dab0b54f5089a5f47580983b0278b4d2c040ab6cda3943fbe500",
@@ -1950,6 +1950,7 @@
       "share/codeteam_slow_repeat.py": "78ef7fc2c2a4683f18b9315bfeaf58910e2a832693fd3ab02b9a9a809c0f4b6b",
       "share/codeteam_source_mtimes.py": "3b6bc1cdc716e614199e539920408d46db0b191039806d83928bedfc1df4d746",
       "share/codeteam_stale_copies.py": "465124d35fd428ecae9d813e1d8b1b0cb1d685ad970a67ffd3e0501b47060f3b",
+      "share/codeteam_stale_index_lock.py": "136f61ed60747291c6d86159ad3dbba59cbb717c05ac69cf81868fe445c73de6",
       "share/codeteam_stale_target.py": "281f693b94bfbf903b48b8d6f380814f05b544d82bcaf728b86f5adfd105c37e",
       "share/codeteam_startable.py": "64ae2a517ed9debaa671c64f439ef79746ff0e911db0baf4f5e597a68b41dffb",
       "share/codeteam_step_failed.py": "67a6f0dcb2be5cda528a3b334f9dc21b468fb1fa5206344f2292054a78322eae",
@@ -2007,7 +2008,7 @@
       "share/lane_walls_load_walls.py": "bf261f52a7b3c6606027864d0cac999070c55caa3e3885ae55b63d1e72fbd4ad",
       "share/lane_walls_norm.py": "0dfc1a562926dc2bf39c7c7b2ba61a02eb7dfefa80a5e477043619e93b906a73",
       "share/lane_walls_refused_by.py": "49fbb1e7c916cb36657148b40d85a93e88f01e87dfc676aee3a5f95d98d3835c",
-      "share/lane_walls_walls.py": "241a38831b65527604727708f39fdc3a791746d32cdede8e77f6182028619329",
+      "share/lane_walls_walls.py": "1bea8a2cd72b1faa0c67acba914d1af7c0535398b1f5b9b1146c7065b37b60e5",
       "share/lane_whole_unlocked.py": "976354785d59a080daf7dbbe85ad12547e7d15254b4f2d4c629532f620351e6c",
       "share/mcp-codegraph.json": "b5396bdf3336e0749916201a39d2235b58f8689da248522062ddd3b9b6865f4e",
       "teams/aimodel.toml": "47b8254c9330eed402aea5d2479c01add7cfe830547a771336cfb353aa25a668",
@@ -2620,10 +2621,10 @@
     "cpu": "measured",
     "wall": "measured"
   },
-  "id": "e6c072628b284382",
+  "id": "13ff255787cea52a",
   "log": {
-    "chars": 46581,
-    "hash": "fb92b0094bda20df02346a74c25710ebdb7f7960057ba6f6dfcbbaa889ef643d"
+    "chars": 46578,
+    "hash": "658c2c6bb4834b6b451d8dafb6ac6bbd79547fd5c34f25296cdc639ccbcdbeb4"
   },
   "machine": "33874ca7ef37",
   "outcome": {
@@ -2633,7 +2634,7 @@
   },
   "platform": "macos-arm64",
   "selection": "all",
-  "signature": "2b51a2e2d6f0d35040850cb1a34f2e900394a1b63feb12857206da229431b277",
+  "signature": "7cb89cc436ea2a1db84b08bd814c88dab934ade42de065d176404a357b7df1d7",
   "tests": {
     "earlier_list": "e3b0c44298fc1c14",
     "failures": [],
@@ -2643,10 +2644,10 @@
   },
   "time": {
     "build_seconds": null,
-    "cpu_seconds": 54.94,
+    "cpu_seconds": 13.1,
     "load": null,
-    "started_ms": 1796903963800,
-    "wall_seconds": 210.194816833
+    "started_ms": 1796911139828,
+    "wall_seconds": 84.588684375
   },
   "tools": {}
 }
