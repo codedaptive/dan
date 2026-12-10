@@ -141,4 +141,4 @@ manifest's repository. Then one work order end to end on a throwaway change:
 a lead in its own tree cut from integration, warm in seconds, units green (Stage 1), `codeteam-land land` (Stage 2
 integration check in the tree), the landing runner's merge (Stage 3), review after landing, Stage 6's `validate-run`
 passing on the new tip (its row in `land/validation-results.jsonl`), and Stage 7 promoting it. Then remove `team/HALTED` and
-`codeteam2 up`.
+run `v2/bin/codeteam2 up teams/<team>.toml`.
