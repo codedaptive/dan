@@ -213,6 +213,7 @@ owns = [
         "tests/runtime/integration/test_plan_split_roles_render.py",
         "tests/runtime/integration/test_preflight_lookup_cli_codegraph_dir.py",
         "tests/runtime/integration/test_promote_body.py",
+        "tests/runtime/integration/test_lane_work_helper_states.py",
         "tests/runtime/integration/test_push_up_squash_body.py",
         "tests/runtime/integration/test_run_*",
         "tests/runtime/validation/*",

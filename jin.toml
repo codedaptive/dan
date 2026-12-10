@@ -22,6 +22,21 @@
 # covers: the code the folder's tests drive, plus the folder itself. A change under covers runs the check again; a
 # folder whose covers did not change answers from its receipt in validation/jin/.
 
+# --- land's tool check: the one check that is not a test folder --------------------------------------------------
+
+# land's tool check at the zone level, so G4 runs in the zone folder the check G7's g7-check runs: the manifest's
+# ZONE_CHECK_CMD word for word with "$@" appended and ZONE_CHECK=1, over land's folder "." (py-syntax-check, then
+# codeteam-land tool-check: cctao with --base tool_check_base's commit). covers: land's files, the only lines a land
+# folder adds above the base, and tao.toml, the rules the check applies. It runs in land's G4 once the manifest's
+# jin_checks name it.
+[[check]]
+id     = "zone-tool-check-land"
+kind   = "command"
+level  = "zone"
+env    = { CODETEAM_MANIFEST = "", ZONE_CHECK = "1" }
+run    = ["sh", "-c", '/Users/bob/devlop/team-codeteam-jj/design/codeteam-jj/bin/py-syntax-check "$@" && /Users/bob/devlop/team-codeteam-jj/design/codeteam-jj/bin/codeteam-land /Users/bob/devlop/team-codeteam-jj/design/codeteam-jj/teams/codeteam-jj.toml tool-check "$@"', "zone-check", "."]
+covers = ["bin/codeteam-land", "bin/land_v55/", "tests/unit/land-*", "zone/tests/integration/", "tao.toml"]
+
 # --- tests/: the repository's unit, integration and validation folders -------------------------------------------
 
 [[check]]
