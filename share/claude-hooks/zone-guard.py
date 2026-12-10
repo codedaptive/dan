@@ -111,7 +111,11 @@ event (argv[1]):
             paths lie in one of its lane's request folders
             (<team>/wo/<lane>/<request>), shows land's
             <team>/land/wo/<request>.hotfix-notice once and renames it
-            <request>.hotfix-notice.shown.
+            <request>.hotfix-notice.shown. For a walled lane and its subagents,
+            after each Bash call it checks the paths the call changed in its git
+            worktree (recorded by pretool) and blocks, naming each path outside
+            the walls, which it has quarantined and removed or restored, or left
+            when it was changed before the call.
   stop      Stop. After the handoff ("Ready. Run /compact now."), has codeteam run
             /compact and then the resume line. After a push or a closed request
             with no moot note filed, sends the session back to file it, once. A push

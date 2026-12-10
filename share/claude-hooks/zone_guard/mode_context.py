@@ -8,6 +8,7 @@ from zone_guard.idle_mode import idle_mode
 from zone_guard.load_state import load_state
 from zone_guard.log import log
 from zone_guard.save_state import save_state
+from zone_guard.shell_writes_check import shell_writes_check
 from zone_guard.tail_lines import tail_lines
 
 _COMPACT_STEPS = ("Then end your turn. Once you are idle with nothing running, the loop types, one per turn, "
@@ -42,22 +43,18 @@ def _context_tokens(transcript):
     return None
 
 
-def mode_context(d):
-    # Spec §22 step 5: a lead gets no mail, so land's notice for its request is shown to it once at its next tool
-    # call in its request folder.
-    text = hotfix_notice(d)
-    if text:
-        print(json.dumps({"hookSpecificOutput": {"hookEventName": "PostToolUse", "additionalContext": text}}))
-        return
+def _compact_text(d):
+    """The context check's text for the session's own call once it is at PREPARE_AT of its window, once per session;
+    else None."""
     if d.get("agent_id"):
-        return   # a subagent's tool call; the session's own context is what is measured
+        return None   # a subagent's tool call; the session's own context is what is measured
     tr = d.get("transcript_path")
     if not tr:
-        return
+        return None
     used = _context_tokens(tr)
     window = int(os.environ.get("CODETEAM_CTX_WINDOW") or 200000)
     if not used:
-        return
+        return None
     old = load_state()
     s = dict(old)
     sid = d.get("session_id", "")
@@ -66,15 +63,27 @@ def mode_context(d):
     if used < window * PREPARE_AT or s.get("prompted"):
         if s != old:
             save_state(s)
-        return
+        return None
     pct = round(100 * used / window)
     s.update(prompted=time.time(), at=used)
     save_state(s)
     hhmm = time.strftime("%H:%M")
-    text = (f"Context check ({hhmm}): your context is at {pct}% of its {window // 1000}k window and "
-            "compacts on its own at 100%. Finish the step you are on and start no new one. "
-            + (_CLEAR_STEPS if idle_mode() == "clear" else _COMPACT_STEPS))
     # Not posted as an inbox message (2026-10-23): unread mail makes codeteam's wake relaunch a
     # sleeping lane, which is how team-aimodel's lanes came back after Bob had stopped them.
     log("prepare", f"{pct}% of {window}")
-    print(json.dumps({"hookSpecificOutput": {"hookEventName": "PostToolUse", "additionalContext": text}}))
+    return (f"Context check ({hhmm}): your context is at {pct}% of its {window // 1000}k window and "
+            "compacts on its own at 100%. Finish the step you are on and start no new one. "
+            + (_CLEAR_STEPS if idle_mode() == "clear" else _COMPACT_STEPS))
+
+
+def mode_context(d):
+    # The shell-write check runs first, for subagents too: their Bash calls write as the session's own do.
+    block = shell_writes_check(d)
+    # Spec §22 step 5: a lead gets no mail, so land's notice for its request is shown to it once at its next tool
+    # call in its request folder; that call's context is not measured.
+    text = hotfix_notice(d) or _compact_text(d)
+    out = {"decision": "block", "reason": block} if block else {}
+    if text:
+        out["hookSpecificOutput"] = {"hookEventName": "PostToolUse", "additionalContext": text}
+    if out:
+        print(json.dumps(out))
