@@ -13,7 +13,7 @@ def land_under_zit_lock(team: Team, change: str, change_id: str,
     its commit is read again before integration moves (moved since: refused, exit 5, with nothing moved). The
     integration folder is then put onto base when integration was behind base (integration_onto_base). Then, under the
     zone's landing-hold lock: the squash is written into LANDING_FILE as a member ({change_id, commit, zone}: alone, or
-    after the record's members as a batch record keeping its base), its commit is read again (moved since: the member
+    after the record's members as a batch record keeping every record-level field of it, split_landed), its commit is read again (moved since: the member
     leaves the record and is refused, exit 5), and that commit lands in the integration folder. Both refusals for a
     moved commit name the change ID, the approved commit and the current one. A merge that raises or conflicts takes
     the member back out of the record too; a landed one stays until its caller saves the full record. change and
@@ -44,9 +44,11 @@ def land_under_zit_lock(team: Team, change: str, change_id: str,
         previous = host.json_or_none(path)
         previous = previous if isinstance(previous, dict) else None
         member = {"change_id": change_id, "commit": current, "zone": zone}
-        host.save_record(path, member if previous is None else {
-            "batch": [*host.landing_members(previous), member],
-            **({"base": previous["base"]} if "base" in previous else {})})
+        if previous is None:
+            host.save_record(path, member)
+        else:
+            members, level = host.split_landed(previous)
+            host.save_record(path, {**level, "batch": [*members, member]})
         now = host.zone_squash_commit(team, zone)
         if now != current:
             _restore(path, previous)

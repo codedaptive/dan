@@ -63,7 +63,7 @@ def test_waiting_batch_refuses_and_lists_all_ids(setup, monkeypatch):
         cl.cmd_land_change(setup, SimpleNamespace(change=None, all=True))
     assert exc.value.args == (
         "land-change: A B are landed and wait for one verdict: land-verdict pass|fail", cl.REFUSED)
-    cl.batch_queue.assert_not_called()
+    cl.batch_queue.assert_called_once_with(setup)
 
 
 @pytest.mark.parametrize("change,verdict,recheck,failed,exit_code", [
