@@ -7,7 +7,9 @@ def land_batch(team: Team, change_ids: list[str], conflicted: list[str] | None =
                zones: dict[str, str] | None = None, landed: dict | None = None) -> tuple[Path | None, dict | None]:
     """G6 for a batch (SPEC v5.5 §8): land each approved change on integration in the order given, holding no ZIT lock
     (land_under_zit_lock, which writes the member into LANDING_FILE under its zone's landing-hold lock before the merge
-    and takes it back out when it does not land). A member refused there (its approval changed or gone, its zone with no
+    and takes it back out when it does not land, except when its merge raised and integration moved and was not
+    backed out: JjError then stops the batch with the member in the record). A member refused there (its approval
+    changed or gone, its zone with no
     squash out, its commit moved before the merge: a host.die) is skipped: it waits for the next batch, with its whole
     landing set when it is in one. A conflicted one goes back to its zone (refuse_conflicted_landing with go_on) with
     integration where it was, and its change ID is appended to `conflicted` when given. Either way the rest go on. After

@@ -5,7 +5,8 @@ host: object  # bin/codeteam-land's namespace, set by land_v55.bind before this 
 
 def positions_hold(team: Team) -> bool:
     """True when integration or base is not where this tool last put it: the queue stops and lands nothing. The
-    orchestrator is told once per stop; putting the refs back or accept-positions clears it."""
+    orchestrator is told once per stop; putting the refs back or accept-positions (which also writes the publication
+    rows of landings base reached) clears it."""
     if not team.v55:
         return False
     path, stopped = team.dir / host.POSITIONS_FILE, team.dir / host.STOPPED_FILE
