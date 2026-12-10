@@ -63,13 +63,16 @@ def _fix_folder(team: Team, zone: str, fix: str, what: str) -> str:
 
 
 def _rerecord(team: Team, zone: str, key: str, what: str, approved: str | None, squash) -> None:
-    """Re-record the approval at approved at the folded squash's commit when kept_approval keeps it (unchanged, or only
+    """Move the approval from approved to the folded squash's commit when kept_approval keeps it (unchanged, or only
     Kong's recorded fix since approved), through rerecord_if_approved, so an approval dropped meanwhile stays dropped; else
-    print that it is void and send Kong a REQUEST to review the squash again. With no approval, nothing."""
+    print that it is void and send Kong a REQUEST to review the squash again. A library failure in that check counts as
+    void, as in keep_moved_approval, since the fold already stands. With no approval, nothing."""
     if approved is None:
         return
-    with host.jj_failures(what):
+    try:
         kept = host.kept_approval(team, zone, approved, squash.commit_id)
+    except host.codeteam_jj.JjError:
+        kept = None
     if kept is not None:
         host.rerecord_if_approved(team, zone, approved, lambda: host.save_kept_approval(
             team, zone, squash.change_id, squash.commit_id, kept, approved))
