@@ -15,7 +15,7 @@ cl = setup.load_entry("cl_zit_widen_covers", run=None)
 pytestmark = pytest.mark.skipif(os.environ.get("CODETEAM_TEST_GROUP") != "integration", reason="integration only")
 
 
-@pytest.mark.parametrize("observe_lock", [False, True], ids=["covers", "no-ccwuji-call-in-run"])
+@pytest.mark.parametrize("observe_lock", [False, True], ids=["covers", "no-folder-call-in-run"])
 def test_zit_widen_covers(ccwuji_sandbox, tmp_path, monkeypatch, observe_lock):
     if cl.find_tool("ccjin")[0] is None:
         pytest.skip("ccjin not found")

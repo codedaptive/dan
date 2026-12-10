@@ -7,7 +7,9 @@ def cmd_zit(team, a):
     """Run the zone's integration tests in its folder on the zone's newest commit, holding the zone's ZIT lock so no
     join moves the zone meanwhile (SPEC v5.5 §6; §5 step 1, G3). A zone in a landing set exits 2 first (zone_set:
     landing sets wait for wave B). The ZIT lock is taken for each try of the folder refresh (_folder_lock), released
-    while it waits for ccwuji's folders lock (SPEC v5.5 §4 step 1), and kept from the successful try through the run.
+    while it waits after a call answers busy on ccwuji's folders lock (SPEC v5.5 §4 step 1), and kept from the
+    successful try through the run. A wait inside a ccwuji call (`folder refresh` blocks until the lock frees) or in
+    widen_for_run (codeteam_ccwuji polls) holds the ZIT lock.
     The refresh (`ccwuji folder refresh`, through widen_folder) sets the folder's paths and brings it to the zone's
     tip; on a ccjin team the folder is then widened for this run by the tracked covers of each check a zone path falls
     under (widen_for_run, SPEC v5.5 §11 step 4). On a pass, still under the lock, it removes any of the zone's joined
@@ -43,11 +45,11 @@ def _folder_lock(team: Team, folder: Path, zone: str, ccjin: bool) -> ExitStack:
     """An open context holding the zone's ZIT lock, entered once the zone folder is refreshed (widen_folder with wait
     False: `ccwuji folder refresh` sets the zone's paths and brings the folder to the zone's tip), and on a ccjin team
     widened for the run by its checks' covers (widen_for_run, after the refresh so ccjin reads the zone tip's
-    jin.toml; a whole-tree folder, ".", needs none and ccwuji refuses "." as a widen path). While ccwuji refuses any of
-    these because its folders lock is held, it waits with no deadline (ccwuji_folder_retry, SPEC v5.5 §4 step 1). The
-    ZIT lock is taken for each try only and released before the wait, so joins of the zone do not wait behind another
-    op's hold on ccwuji's folders lock; the successful try's lock stays held for the caller's run. Any other exception
-    releases the lock and propagates."""
+    jin.toml; a whole-tree folder, ".", needs none and ccwuji refuses "." as a widen path). When a call raises ccwuji's
+    busy answer for its folders lock, it waits with no deadline (ccwuji_folder_retry, SPEC v5.5 §4 step 1) with the
+    ZIT lock released, so joins of the zone do not wait behind that hold; the successful try's lock stays held for the
+    caller's run. `ccwuji folder refresh` itself blocks until the folders lock frees, and widen_for_run polls
+    (codeteam_ccwuji, wait True), both with the ZIT lock held. Any other exception releases the lock and propagates."""
     key = f"zone/{zone}"
 
     def attempt() -> ExitStack:
