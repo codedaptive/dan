@@ -51,7 +51,7 @@ def test_zit_ccwuji_commits_receipts(monkeypatch, capsys):
     assert "zit z: PASS" in capsys.readouterr().out
 
 
-@pytest.mark.parametrize("failure", ["widen-busy", "put-busy", "widen-other"])
+@pytest.mark.parametrize("failure", ["widen-busy", "widen-other"])
 def test_zit_folder_refresh_waits_outside_lock(monkeypatch, capsys, failure):
     team = SimpleNamespace(repo=Path("repo"), zones={"z": []}, c=lambda key, default: default)
     folder = Path("zone-folder")
@@ -63,22 +63,18 @@ def test_zit_folder_refresh_waits_outside_lock(monkeypatch, capsys, failure):
     lock = MagicMock()
     lock.__enter__.side_effect = lambda: events.append("enter")
     lock.__exit__.side_effect = lambda *args: events.append("exit")
-    first = {"widen": True, "put": True}
+    first = True
 
-    def widen(_folder, paths):
+    def widen(_folder, paths, *, wait=True):
+        nonlocal first
+        assert wait is False
         events.append("widen")
-        if first["widen"]:
-            first["widen"] = False
-            if failure.startswith("widen"):
-                raise error
+        if first:
+            first = False
+            raise error
         return ()
 
-    def put(*args, **kwargs):
-        events.append("put")
-        if first["put"]:
-            first["put"] = False
-            if failure == "put-busy":
-                raise error
+    put = Mock()
 
     sleep = Mock(side_effect=lambda *_: events.append("sleep"))
     run = Mock(side_effect=lambda *args: events.append("run") or True)
@@ -99,6 +95,7 @@ def test_zit_folder_refresh_waits_outside_lock(monkeypatch, capsys, failure):
     except SystemExit as exc:
         exit_code = exc.code
     out, err = capsys.readouterr()
+    put.assert_not_called()
     if failure == "widen-other":
         assert exit_code == 1
         assert (out, err) == ("", "zit z: list failed\n")
@@ -111,8 +108,7 @@ def test_zit_folder_refresh_waits_outside_lock(monkeypatch, capsys, failure):
     assert len(err.splitlines()) == 1
     assert "waiting for ccwuji's folders lock" in err and "zit z" in err
     sleep.assert_called_once()
-    before_wait = ["enter", "widen"] + (["put"] if failure == "put-busy" else [])
-    assert events == before_wait + ["exit", "sleep", "enter", "widen", "put", "run", "exit"]
+    assert events == ["enter", "widen", "exit", "sleep", "enter", "widen", "run", "exit"]
 
 
 if __name__ == "__main__":
