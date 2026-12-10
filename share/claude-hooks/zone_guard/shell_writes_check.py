@@ -44,7 +44,7 @@ def _take_record(folder: Path, tool_use_id: str) -> dict | None:
 
 def shell_writes_check(d) -> str | None:
     """The block reason for Bash call d of a lane session or its agents, one sentence per path it changed outside the
-    walls, after undoing them; None when the call changed nothing outside them or has no record."""
+    walls, after undoing them; None when the call changed nothing outside them, has no record, or cannot be read."""
     folder = shell_writes_folder(d.get("tool_use_id"))
     if d.get("tool_name") != "Bash" or not (SWT and LANE) or folder is None:
         return None
