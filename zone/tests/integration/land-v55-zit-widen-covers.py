@@ -15,7 +15,7 @@ cl = setup.load_entry("cl_zit_widen_covers", run=None)
 pytestmark = pytest.mark.skipif(os.environ.get("CODETEAM_TEST_GROUP") != "integration", reason="integration only")
 
 
-@pytest.mark.parametrize("mode", ["covers", "no-folder-call-in-run", "folders-busy"])
+@pytest.mark.parametrize("mode", ["covers", "no-folder-call-in-run", "folders-busy", "oplog-busy"])
 def test_zit_widen_covers(ccwuji_sandbox, tmp_path, monkeypatch, capsys, mode):
     if cl.find_tool("ccjin")[0] is None:
         pytest.skip("ccjin not found")
@@ -67,14 +67,15 @@ def test_zit_widen_covers(ccwuji_sandbox, tmp_path, monkeypatch, capsys, mode):
         monkeypatch.setattr(cl.codeteam_jj, "CCWUJI", str(wrapper))
 
     sleeps = []
-    if mode == "folders-busy":
+    if mode in ("folders-busy", "oplog-busy"):
+        lock_name = "folders.lock" if mode == "folders-busy" else "oplog.lock"
         zit_lock = cl.codeteam_jj._zone_file(repo, cl.codeteam_jj.ZIT_LOCK_PREFIX, "zone/app", ".lock")
         wrapper = tmp_path / "ccwuji-busy"
         wrapper.write_text(
             f"#!{sys.executable}\n"
             "import json, os, socket, subprocess, sys, time\n"
             f"root = {str(tmp_path)!r}\n"
-            f"lock = {str(repo / '.git/wuji/locks/folders.lock')!r}\n"
+            f"lock = {str(repo / '.git/wuji/locks' / lock_name)!r}\n"
             f"real = {shutil.which('ccwuji')!r}\n"
             "op = sys.argv[2] if sys.argv[1:2] == ['folder'] and len(sys.argv) > 2 else ''\n"
             "marker = os.path.join(root, 'busy-' + op)\n"
@@ -121,11 +122,11 @@ def test_zit_widen_covers(ccwuji_sandbox, tmp_path, monkeypatch, capsys, mode):
     output = capsys.readouterr().out
     assert "zit app: PASS" in output
     assert not (folder / "shared/s.txt").exists()
-    if mode == "folders-busy":
+    if mode in ("folders-busy", "oplog-busy"):
         entries = [json.loads(line) for line in log.read_text().splitlines()]
         assert [(entry["op"], entry["exit"], entry["answer"]["outcome"]) for entry in entries] == [
             ("widen", 4, "busy"), ("narrow", 4, "busy")]
-        assert all(any("folders.lock" in line for line in entry["answer"]["lines"]) for entry in entries)
+        assert all(any(lock_name in line for line in entry["answer"]["lines"]) for entry in entries)
         assert sleeps == [("retry", True), ("retry", True)]
     elif mode == "no-folder-call-in-run":
         assert "app-zone" in output
