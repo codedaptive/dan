@@ -1,4 +1,5 @@
-"""The ledger rows the patrol never judges or counts: those staged with a v1.WAIT_STAGE word, on every team."""
+"""The ledger rows the patrol never judges or counts: those whose stage starts with a v1.WAIT_STAGE word, on every
+team."""
 
 
 def wait_rows(rows) -> set:

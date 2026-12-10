@@ -142,7 +142,9 @@ def test_helper_state(tmp_path, case, state, since, waits, last_what):
 
 @pytest.mark.parametrize("case,expected", [("matching-lead", "lead42"), ("no-lead", None),
                                            ("resumed", "lead42"), ("later-user", "lead42"),
-                                           ("agent-id", "lead42")],
+                                           ("agent-id", "lead42"), ("longer-name", None),
+                                           ("sentence", "lead42"), ("quoted", "lead42"),
+                                           ("newline", "lead42"), ("child-path", "lead42")],
                          ids=lambda value: str(value))
 def test_lead_state(tmp_path, case, expected):
     from codeteam2.lead_state import lead_state
@@ -151,7 +153,11 @@ def test_lead_state(tmp_path, case, expected):
     folder = tmp_path / "sid-a" / "subagents"
     folder.mkdir(parents=True)
     tree = tmp_path / "wo" / "repair"
-    rows = [record("user", NOW - 600, f"Work in {tree if case == 'matching-lead' else tmp_path / 'other'}")]
+    prompts = {"longer-name": f"{tree}-two", "sentence": f"Work in {tree}.",
+               "quoted": f'Work in "{tree}"', "newline": f"{tree}\nmore text",
+               "child-path": f"{tree}/notes.md"}
+    rows = [record("user", NOW - 600, prompts.get(
+        case, f"Work in {tree if case == 'matching-lead' else tmp_path / 'other'}"))]
     if case == "resumed":
         rows.append({"type": "attachment", "attachment": {"type": "queued_command",
                      "prompt": f'<agent-message from="sender">\nWork now in {tree}'}})

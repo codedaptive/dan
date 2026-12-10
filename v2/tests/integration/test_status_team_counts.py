@@ -7,6 +7,7 @@ import sys
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools"))
+from status_counts.project_folder import project_folder
 from status_counts.team_counts import team_counts
 
 pytestmark = pytest.mark.skipif(
@@ -23,7 +24,7 @@ def test_integration_team_counts_keeps_parent_with_active_lead(tmp_path, parent_
     manifest = tmp_path / "demo.toml"
     manifest.write_text(f'product = "demo"\nrepo = "{home / "devlop" / "repo"}"\n[[assistants]]\nname = "Designer-Demo"\nrole = "designer"\n')
     (root / "workcrews" / "v2").mkdir(parents=True)
-    folder = projects / str(root / "workcrews" / "v2").replace("/", "-").replace(".", "-")
+    folder = projects / project_folder(str(root / "workcrews" / "v2"))
     sub = folder / "session-one" / "subagents"
     sub.mkdir(parents=True)
     main = folder / "session-one.jsonl"
@@ -56,7 +57,7 @@ def test_integration_team_counts_assistant_home_outside_team(outside_home_backpo
     elif path_form == "repo-tilde":
         manifest = manifest.replace(str(repo), "~/devlop/repo")
     s.manifest.write_text(manifest)
-    folder = s.projects / str(repo).replace("/", "-").replace(".", "-")
+    folder = s.projects / project_folder(str(repo))
     folder.mkdir(parents=True)
     transcript = folder / "repo-session.jsonl"
     transcript.write_text(json.dumps({"type": "assistant", "timestamp": "2026-11-18T12:00:00Z",

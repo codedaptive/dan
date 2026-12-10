@@ -19,8 +19,9 @@ def at_work(lead: dict | None, fallback: Callable[[], bool]) -> bool:
 def lead_state(rec: dict, trees, ids=()) -> dict | None:
     """The lead of the work-order folders `trees`, or of a ledger row whose tree tokens are `ids`: among the session's
     helpers, one an `agent-<id>` token in ids names, or one of the session's own (meta with no parentAgentId) whose
-    first prompt, a later prompt or a SendMessage resume names one of the trees' paths (_prompts_name); the most
-    recently written match wins. Its helper_state with `id` and `description` added; None when none is found, and
+    first prompt, a later prompt or a SendMessage resume names one of the trees' paths at a name boundary, so a
+    longer folder name that starts with a tree's path does not count (_prompts_name); the most recently written match
+    wins. Its helper_state with `id` and `description` added; None when none is found, and
     when rec has no transcript or neither trees nor ids are given. `rec` is the session's loop record (transcript,
     starting_at)."""
     transcript = rec.get("transcript")

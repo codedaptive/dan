@@ -20,10 +20,10 @@ def lane_lines(t, n, r, status, st, pending, now, idle_min, records=(), wake_mai
     loop's state per session; pending: key -> the count of its waiting mail that wakes (neither ride-along nor no-wake);
     idle_min: minutes idle before a lane with work is named; records: the team's open work-order records
     (work_order_records); wake_mail: key -> the store ts of its waiting mail that is neither ride-along nor no-wake
-    (FLAG_NO_WAKE), oldest first. The lane's wait rows (wait_rows: those staged with a v1.WAIT_STAGE word) are found
-    once and never judged or counted as running, on any team. Every judged row (judged_rows: each dead row, and each
-    non-queued ledger row with a tree or an `agent-` token that v1's skip rules do not skip; never a wait row) is
-    judged, in ledger order, by its lead's own records (lead_state on the lane's session with the row's trees and
+    (FLAG_NO_WAKE), oldest first. The lane's wait rows (wait_rows: those whose stage starts with a v1.WAIT_STAGE word)
+    are found once and never judged or counted as running, on any team. Every judged row (judged_rows: each dead row,
+    and each non-queued ledger row with a tree or an `agent-` token that v1's skip rules do not skip; never a wait row)
+    is judged, in ledger order, by its lead's own records (lead_state on the lane's session with the row's trees and
     tokens, §4.6), never by a quiet folder or the processes in it: DEAD LEAD only when they show it ended; BLOCKED LEAD,
     LEAD IN RETRY WAIT or QUIET LEAD when it is alive or not shown ended; HANDED BACK LEAD when it handed back; LEAD NOT
     FOUND when no helper of the lane's current session is named by the row's `agent-` token or names its folder in a

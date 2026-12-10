@@ -693,6 +693,9 @@ def bounced_wait_boundary(now):
 def outside_home_backporter(tmp_path):
     """A builder: build(mtime) writes a demo manifest whose Backporter's home sits outside the team root (root itself
     is not created), with one transcript (5 input, 9 output tokens) dated mtime in that home's project folder."""
+    sys.path.append(str(Path(__file__).resolve().parent.parent / "tools"))
+    from status_counts.project_folder import project_folder
+
     def build(mtime):
         home = tmp_path / "home"
         root = home / "devlop" / "team-demo"
@@ -701,7 +704,7 @@ def outside_home_backporter(tmp_path):
         manifest = tmp_path / "demo.toml"
         manifest.write_text(f'product = "demo"\nrepo = "{home / "devlop" / "repo"}"\n[[assistants]]\n'
                             f'name = "Backporter"\nrole = "backporter"\nhome = "{assistant_home}"\n')
-        folder = projects / str(assistant_home).replace("/", "-").replace(".", "-")
+        folder = projects / project_folder(str(assistant_home))
         folder.mkdir(parents=True)
         transcript = folder / "session-one.jsonl"
         records = [{"type": "agent-name", "agentName": "Backporter"},
@@ -717,6 +720,9 @@ def outside_home_backporter(tmp_path):
 def seat_transcripts(tmp_path):
     """Transcripts (mtime 200) for the demo team's own folder, its repo, a seat inside the sibling team
     team-demo-extra and a seat outside every team."""
+    sys.path.append(str(Path(__file__).resolve().parent.parent / "tools"))
+    from status_counts.project_folder import project_folder
+
     home = tmp_path / "home"
     projects = home / ".claude" / "projects"
     team = home / "devlop" / "team-demo"
@@ -728,7 +734,7 @@ def seat_transcripts(tmp_path):
     sibling.mkdir(parents=True)
     for path, session in ((team / "workcrews" / "v2", "own"), (repo, "repo"),
                           (sibling_seat, "sibling-seat"), (outside_seat, "outside-seat")):
-        folder = projects / str(path).replace("/", "-").replace(".", "-")
+        folder = projects / project_folder(str(path))
         folder.mkdir(parents=True)
         transcript = folder / f"{session}.jsonl"
         transcript.write_text('{}\n')
