@@ -6,7 +6,7 @@ host: object  # bin/codeteam's namespace, set by bind in land_v55/session/__init
 def _lead_paths(t, n, ids):
     """Worktree paths for the lead ids on a ledger row: a path as written; else lane requests/, then (branch flow v5)
     the lane's work order trees under <root>/wo/<lane>/ by the id as written or as agent-<id>, then the store. A row
-    staged with a work order's name or agent id, not its tree's full path, counts its lead (Orc-Aimodel #4472, D512:
+    staged with a work order's name or agent id, not its tree's full path, counts its lead (Orc-Aimodel #4472:
     patrol called aimodel research SERIAL, '0 lead running', while two leads were live in their work order trees; the
     rows still read 'queued · -', and a row staged with only the agent id would have found no tree either)."""
     out = []

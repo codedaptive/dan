@@ -7,7 +7,7 @@ def backup(t, *branches):
     """Push each branch to origin as a backup. The base is never pushed here:
     the base is shipped by the session that owns shipping. Under [land] v55 every branch goes to
     refs/backup/<branch> on the remote, never refs/heads: origin's fetch refspec maps refs/heads/* only, so
-    a fetch brings back no remote-tracking ref for a backup (S-23). Restore with
+    a fetch brings back no remote-tracking ref for a backup. Restore with
     `git fetch origin 'refs/backup/*:refs/heads/restored/*'`."""
     if not t.backup:
         return

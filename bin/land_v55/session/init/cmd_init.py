@@ -10,7 +10,7 @@ def cmd_init(t: Team, args):
     if host.head_branch(t.repo) != t.base and not (v55 and host.detached_on_base(t)):
         host.sys.exit(f"{t.repo} must be the checkout of {t.base}; it is on "
                  f"'{host.head_branch(t.repo) or 'no branch'}'")
-    host.refuse_unowned_packages(t)     # R-41: a code package under no lane refuses init, --dry-run too, before any write
+    host.refuse_unowned_packages(t)     # a code package under no lane refuses init, --dry-run too, before any write
     if t.repo != t.design_wt_expected():
         host.warn(f"the base checkout is {t.repo}; the layout puts it at {t.design_wt_expected()}")
     team = host.load_json(t.team_file, {"product": t.product, "lanes": {}})

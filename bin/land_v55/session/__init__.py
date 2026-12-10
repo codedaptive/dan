@@ -16,7 +16,7 @@ bin/codeteam's own globals.
   judges, plan_findings, land_module, its load of codeteam-land for its walls verdict and filing findings, cut_base
   (the commit a request's changes are read from),
   plan_walls (the zone's walls) and plan_check),
-  package-ownership (R-41) and branch-sweep functions (its backup read and its GitHub-copy delete).
+  package-ownership and branch-sweep functions (its backup read and its GitHub-copy delete).
 - rt/, watch_agent/, check_team/, type_all/, question/, continue_tool/, own/, check_manifests/: the functions of
   bin/codeteam-rt, bin/watch-agent, bin/codeteam-check-team, bin/codeteam-type-all, bin/codeteam-question,
   bin/codeteam-continue, bin/codeteam-own and bin/codeteam-check-manifests, one per file; each tool loads its own

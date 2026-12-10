@@ -34,7 +34,7 @@ def cmd_promote(t: Team, args):
          f"{t.base} {new[:10]} features {', '.join(feats)}: {args.message}. "
          f"Ready to ship. Lanes run pull-down.")
     for x, a in t.assistants.items():
-        # R-2: designers get no automatic message, external or not.
+        # Designers get no automatic message, external or not.
         if not t.managed(x) and a.get("role") != "designer":
             host.post(t, t.assistant_channel(x), t.builder or t.orc_name(), "PUSHED", x,
                  f"{t.base} moved to {new[:10]} (features {', '.join(feats)}); ready to ship")
