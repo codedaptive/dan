@@ -9,13 +9,13 @@ def cmd_zit(team, a):
     landing sets wait for wave B). The ZIT lock is taken for each try of the folder refresh (_folder_lock), released
     while it waits after a call answers busy on ccwuji's folders lock (SPEC v5.5 §4 step 1), and kept from the
     successful try through the run. A wait inside a ccwuji call (`folder refresh` blocks until the lock frees) or in
-    widen_for_run (codeteam_ccwuji polls) holds the ZIT lock.
+    widen_for_run or narrow_folder (codeteam_ccwuji polls) holds the ZIT lock.
     The refresh (`ccwuji folder refresh`, through widen_folder) sets the folder's paths and brings it to the zone's
     tip; on a ccjin team the folder is then widened for this run by the tracked covers of each check a zone path falls
     under (widen_for_run, SPEC v5.5 §11 step 4). On a pass, still under the lock, it removes any of the zone's joined
     request folders whose removal at join failed (remove_joined). On a ccjin team the folder is narrowed back after
     the run, pass, fail or error, still under the run's ZIT lock, so the next G4 run cannot widen between this run and
-    the narrow and have its covers taken back (SPEC v5.5 §11 step 1). A narrow that fails is tried again once the lock
+    the narrow and have its covers taken back (SPEC v5.5 §11 step 1). A narrow refused as busy is tried again once the lock
     is released, each try under the ZIT lock again (_narrow, SPEC v5.5 §4 step 1). A team that runs ccjin
     (runs_ccjin) runs ccjin instead (_run), and its receipts and G4 row are written (_carry): the tested zone tip and
     the paths left out are read with git and the receipts are committed on the zone through commit_files
@@ -77,7 +77,7 @@ def _folder_lock(team: Team, folder: Path, zone: str, ccjin: bool) -> ExitStack:
 
 
 def _narrow(team: Team, folder: Path, zone: str, refused: Exception | None) -> None:
-    """Narrow the folder again after the run's ZIT lock is released: refused is the narrow's answer under that lock
+    """Narrow the folder after the run's ZIT lock is released: refused is the narrow's answer under that lock
     (None when the refresh failed and no narrow was tried). ccwuji_folder_retry judges it first, so a busy refusal on
     ccwuji's folders lock waits with the ZIT lock released and each further try takes the ZIT lock for its own narrow
     (SPEC v5.5 §4 step 1, §11 step 1). Best effort: any other failure is one stderr line and the run's result stands,
@@ -97,8 +97,8 @@ def _narrow(team: Team, folder: Path, zone: str, refused: Exception | None) -> N
 
 
 def _narrow_folder(folder: Path) -> None:
-    # narrow_folder waits on a busy folders lock inside the call (codeteam_ccwuji, wait True); passing wait=False here
-    # would hand that wait to ccwuji_folder_retry, with the ZIT lock released.
+    # narrow_folder has no wait argument: it polls a held lock inside the call (codeteam_ccwuji, wait True), so that
+    # wait happens here, not in ccwuji_folder_retry with the ZIT lock released.
     host.codeteam_jj.narrow_folder(folder)
 
 
