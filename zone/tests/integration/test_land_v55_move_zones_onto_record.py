@@ -242,10 +242,10 @@ def test_already_moved_zone_not_relisted_when_published_zone_busy(moved_deck_tea
     record = json.loads((team.dir / "v55-moves.json").read_text())
     assert record["web"] == "published: later"
     assert "deck" not in record
-    deck_notes = [note for note in team.notify.call_args_list if "zone/deck" in str(note)]
+    deck_notes = [note for note in team.notify.call_args_list if "deck" in str(note)]
     if previously_deferred:
         assert "zone/deck: moved" in capsys.readouterr().out.splitlines()
-        assert deck_notes == [call("orc", "NOTE", "move of zone/deck: moved onto main")]
+        assert team.notify.call_args_list == [call("orc", "NOTE", "zone moves: moved onto main (1): deck")]
     else:
         assert deck_notes == []
 
