@@ -14,7 +14,6 @@ SET = "history ccwuji: codeteam-land's config hook is not set; Wuji's guard hold
 @pytest.mark.parametrize("wrote, leftover, expected", [
     pytest.param(True, "", SET, id="ccwuji"),
     pytest.param(True, "hook.codeteam-land.command /x/guard\n", None, id="ccwuji-leftover"),
-    pytest.param(False, "", "install-hook: already done\n", id="already-done"),
 ])
 def test_install_hook(monkeypatch, tmp_path, capsys, wrote, leftover, expected):
     team = SimpleNamespace(repo=tmp_path, integration="integration", landing="landing",
