@@ -129,6 +129,11 @@ event (argv[1]):
   start     SessionStart (startup, resume, compact). The zone brief for a lane; for the
             orchestrator and designer after a compaction, the product's charter.
   subagent  SubagentStart. The zone rule for every agent the lane starts.
+  subagent-stop
+            SubagentStop. For a lane session, starts `ccwuji snapshot` of the subagent's
+            Wuji request or attempt folder, detached, as stop does; the folder is the cwd
+            of the last record carrying one in agent_transcript_path (the hook's cwd is the
+            parent session's). Prints nothing.
 
 Which paths a lane may edit (its zone, `owns`, other lanes' areas, the manifest's
 orchestrator_owns, reference docs in docs/reference, docs/_public/reference and
