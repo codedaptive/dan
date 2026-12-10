@@ -7,7 +7,8 @@
 # no sleeps, no network.
 root="$(cd "$(dirname "$0")/../.." && pwd)"
 G="$root/share/claude-hooks/zone-guard.py"
-tmp="${TMPDIR:-/tmp}"   # no trailing slash, so the path the guard prints matches $PENDING's string
+tmp="${TMPDIR:-/tmp}"
+# ${tmp%/} drops TMPDIR's trailing slash, so $T and $PENDING have no double slash and the path the guard prints matches
 T="$(mktemp -d "${tmp%/}/zone-guard-brief-pending-moot.XXXXXX")" || exit 1
 trap 'rm -rf "$T"' EXIT
 for v in $(compgen -e); do case "$v" in CODETEAM_*|CT_*) unset "$v";; esac; done
