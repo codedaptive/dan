@@ -46,10 +46,10 @@
     "level": "integration"
   },
   "code": {
-    "after": "e4fa3e66a8fd369673f765686e249199eeacb707270e4c203022420bcd977b19",
-    "before": "e4fa3e66a8fd369673f765686e249199eeacb707270e4c203022420bcd977b19",
+    "after": "30f8d652f88ef52c63d3f35b78f588fb9b689b8c309de411ee7eb1bc8c635d61",
+    "before": "30f8d652f88ef52c63d3f35b78f588fb9b689b8c309de411ee7eb1bc8c635d61",
     "clean": true,
-    "commit": "fdd5fa48272396ad19eb71f3a8925ee1ab23f386",
+    "commit": "458f7299797f449aea19915f271300e8a1491fbe",
     "cover": "declared",
     "files": {
       "bin/buildq/__init__.py": "485a1d749d50e010c9bcf9417b2da9eb4f8d58124ce0cb73618b1c35c6dcb9be",
@@ -1964,7 +1964,7 @@
       "teams/tessera.toml": "f199b3d207b50a0b69a4969ee81813d53a6867143460e9a61f3649b2cfe4d33c",
       "teams/wuji.toml": "4194aef6604bc23db08ded47bc9ef34c7f9727745e61d53ce104bc6c4f6e7757",
       "tests/integration/cargo-folders.py": "62cb0b134d3896e958c9b03105d77994a104ae3200f789689386fb73892a3bc3",
-      "tests/integration/conftest.py": "c20d742aaf305be502af46a88d42c63580f49f780e3d7b0edea6bd9f8d228598",
+      "tests/integration/conftest.py": "0674fb7be34c5ff6a8107060efdbf4ab1d710f21e7141797d41f06c33722af73",
       "tests/integration/harness-guard.py": "6c818b9ab460a6d465fae9a786aa0f25051cb33e06faba13d8fc0f738c703b05",
       "tests/integration/land-build-restore.py": "ddcca9acff94b56488a09aa3714d4685789dd92a32db5b3a5395d142c28c8a05",
       "tests/integration/land-doc-fix.py": "6fe8918fab5a9f5edb7013c59ac5b5c3170b21d9d2df50ffac13cbbc2282cd97",
@@ -3088,10 +3088,10 @@
     "cpu": "measured",
     "wall": "measured"
   },
-  "id": "ad48f91c88688a21",
+  "id": "e621b173b272084a",
   "log": {
-    "chars": 8864,
-    "hash": "a2b1ab3113a90909e64fbab7d2d7a6dbc9c5a9e54629af01f3394996d148db75"
+    "chars": 8866,
+    "hash": "4c16c5e3156ad11838f13db00a9a9dc36c2093d6c7f1fd1d9860c58ae30ed8e8"
   },
   "machine": "33874ca7ef37",
   "outcome": {
@@ -3101,7 +3101,7 @@
   },
   "platform": "macos-arm64",
   "selection": "all",
-  "signature": "fd5f0c73ec826910028f2ec9c29f2ed7fe194ff309ab1301491c1d185abf3990",
+  "signature": "68923166d6a075e8f88c8c8f263adf4670a1e2b36bde6f07c3faa2a09e527409",
   "tests": {
     "earlier_list": "e3b0c44298fc1c14",
     "failures": [],
@@ -3111,10 +3111,10 @@
   },
   "time": {
     "build_seconds": null,
-    "cpu_seconds": 49.72,
+    "cpu_seconds": 68.14,
     "load": null,
-    "started_ms": 1796865380729,
-    "wall_seconds": 312.422839708
+    "started_ms": 1796866850882,
+    "wall_seconds": 479.934365375
   },
   "tools": {}
 }

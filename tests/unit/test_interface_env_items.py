@@ -31,6 +31,7 @@ from interface.env_items import env_items
     pytest.param('cat <<EOF\n$X\nEOF\n', {"X"}, id="heredoc-unquoted-reads"),
     pytest.param("cat <<'EOF'\n$X\nEOF\n", set(), id="heredoc-single-quoted"),
     pytest.param('cat <<"EOF"\n$X\nEOF\n', set(), id="heredoc-double-quoted"),
+    pytest.param('cat <<\\EOF\n$X\nEOF\n', set(), id="heredoc-backslash-quoted"),
     pytest.param('cat <<EOF\nY=1\nEOF\necho "$Y"\n', {"Y"}, id="heredoc-body-is-not-assign"),
     pytest.param('f() {\n  local X\n}\ng() {\n  echo "$X"\n}\n', {"X"}, id="local-is-function-scoped"),
     pytest.param('case "$1" in\n  a) F="x y" ;;\nesac\necho "$F"\n', set(), id="case-arm-assign"),

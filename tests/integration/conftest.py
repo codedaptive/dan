@@ -1874,9 +1874,7 @@ def sparse_paths(tmp_path, monkeypatch):
             monkeypatch.delenv(key)
     monkeypatch.setenv("GIT_CONFIG_GLOBAL", os.devnull)
     monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
-    # The cut reads the zone's paths as the team's history does; ccwuji reads them from git, through the config
-    # file land's jj_config names (patched below to this path), which must exist.
-    (tmp_path / "config").write_text('[user]\nname = "Test User"\nemail = "test@example.invalid"\n')
+    # The cut reads the zone's paths as the team's history does: ccwuji reads them from git.
     manifest = tmp_path / "team.toml"
     manifest.write_text('[land]\nhistory = "ccwuji"\n')
     monkeypatch.setenv("CODETEAM_MANIFEST", str(manifest))
@@ -1896,17 +1894,11 @@ def sparse_paths(tmp_path, monkeypatch):
         c=lambda key, default: {"root_files": ["shared.lock", "root-*.lock"]}.get(key, default),
         save_wo=Mock(),
     )
-    # M7's jj tail lands across zones: land renames ensure_jj_repo to ensure_ccwuji_repo and later deletes jj_config,
-    # while this file is orc's. Patch whichever names land's module has, so orc and land can land in either order.
-    # Drop the two fallbacks, and the ensure_zone_folder fake's catch-all for main's cfg argument, once land's
-    # jj-config-drop is on main.
-    if hasattr(cl, "jj_config"):
-        monkeypatch.setattr(cl, "jj_config", Mock(return_value=tmp_path / "config"))
-    monkeypatch.setattr(cl, "ensure_ccwuji_repo" if hasattr(cl, "ensure_ccwuji_repo") else "ensure_jj_repo", Mock())
+    monkeypatch.setattr(cl, "ensure_ccwuji_repo", Mock())
     monkeypatch.setattr(
         cl,
         "ensure_zone_folder",
-        Mock(side_effect=lambda team, zone, *_cfg, wait=False, **_kw: (tmp_path / "zwt" / zone, f"zone/{zone}")),
+        Mock(side_effect=lambda team, zone, wait=False: (tmp_path / "zwt" / zone, f"zone/{zone}")),
     )
     monkeypatch.setattr(cl, "root_links", Mock())
     monkeypatch.setattr(cl, "now", Mock(return_value="now"))

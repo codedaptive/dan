@@ -52,3 +52,8 @@ The freeze limit (creator #25410 (4)) holds. Rule 1 passes a check only on a who
 adds runs. Rule 3 sends a failure to the base run in place of a squash. That run publishes only when the failure
 fails on the base too, and otherwise finds the squash to send back by taking one squash out at a time. So a failure
 the batch caused still never publishes.
+
+Note, 2026-12-09 (Coord-land #29034): rule 3 now says how it meets a set. A set is blamed when any member's diff
+touches the failing check's cover, and then goes back whole, as §17 already had it for any failure G7 traces to a
+member. Rule 3's "only when" read alone would have kept a member outside the cover on integration, splitting a set
+that compiles only together.

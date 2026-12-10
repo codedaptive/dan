@@ -35,3 +35,8 @@ pass. `conflicted` and `failed` keep it as the spec already had it; the order as
 
 - **A timed backoff.** A wait of any length still asks Wuji a question whose answer cannot have changed, and it
   delays the move after a change that would let it through.
+
+Note, 2026-12-09 (Kong #29030, filed on orc oowrluzs): the bullet now says that while a refused published zone
+is backed off, the zones its call would have moved wait with it, keeping their moves-record value, or `later` when
+they have none. Wuji's refusal of a call names the published zone and marks every zone in the call, so they would get
+the same answer. Land built it that way (move_zones_onto.py `_wait`); the first text left it unsaid.
