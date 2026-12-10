@@ -377,7 +377,7 @@ verdict = state.read_text() if state.exists() else "unproven"
 failures = [{{"name": "test_bad", "place": "app/a.py:1", "message": "bad"}}] if verdict == "failed" else []
 print(json.dumps({{"checks": [{{"id": "X", "verdict": verdict, "covers": ["app"],
                                "failures": failures, "flaky": []}}]}}))
-sys.exit({{"proven": 0, "failed": 1, "flaky": 0 if {flaky_ok!r} else 7, "unproven": 6}}[verdict])
+sys.exit({{"proven": 0, "failed": 1, "broken": 5, "flaky": 0 if {flaky_ok!r} else 7, "unproven": 6}}[verdict])
 ''')
         ccjin.chmod(0o755)
         return ccjin

@@ -1,36 +1,47 @@
 """fresh_failed_receipts: run fresh the ccjin checks of ccjin steps (the G7 family's, and zit's G4 run) whose receipts
-record a failure, so no such receipt answers the steps (SPEC v5.5 §8 step 3, "On a team that tests through ccjin",
-rule 2)."""
+record a failure, broken or uncounted flaky, or under zit --fresh anything but proven, so no such receipt answers the
+steps (SPEC v5.5 §6 step 2, §8 step 3, "On a team that tests through ccjin", rule 2)."""
 from __future__ import annotations
 
 host: object  # bin/codeteam-land's namespace, set by land_v55.bind before this file runs
 
 
 def fresh_failed_receipts(team: Team, folder: Path, steps: list[tuple[str, str]],
-                          verdicts: tuple[str, ...] = ("failed", "flaky")) -> list[list[dict] | None]:
+                          verdicts: tuple[str, ...] = ("failed", "broken", "flaky"),
+                          not_proven: bool = False) -> list[list[dict] | None]:
     """For each (name, command) of steps whose command holds `<ccjin> run <words>` (the word naming the ccjin binary
     followed by "run", as g7_test_failures finds it, less the ")" g7_commands' subshell closes with), ask
-    `<ccjin> status <words> --json` in folder with the integration group's team_env; the checks whose verdict is
-    one of verdicts (by default failed or flaky) then run with `<ccjin> run --fresh <their ids>` there, so the step
-    run after it is answered by the receipts that fresh run made. A flaky check runs fresh only where flaky does not
-    count for it (rules 1 and 2 apply there only): `<ccjin> status <its id> --json`, asked for it alone, exits 7; a
-    flaky check that exits otherwise (0: flaky counts) is not run fresh. A proven receipt still answers: proven checks
-    are never run fresh. Returns, per step, the checks of the same status asked again after the fresh run (rerun_flaky
-    reads their verdicts), or None when nothing ran fresh: a step that is no ccjin step, ccjin not found, a status
-    answer that is not a JSON object with a "checks" list, or no check with one of verdicts."""
-    return [_fresh(team, folder, command, verdicts) for _, command in steps]
+    `<ccjin> status <words> --json` in folder with the integration group's team_env; the checks selected then run
+    with `<ccjin> run --fresh <their ids>` there, so the step run after it is answered by the receipts that fresh run
+    made. By default a check is selected when its verdict is one of verdicts (failed, broken or flaky); a flaky check
+    only where flaky does not count for it (rules 1 and 2 apply there only): `<ccjin> status <its id> --json`, asked
+    for it alone, exits 7; a flaky check that exits otherwise (0: flaky counts) is not run fresh. With not_proven
+    (zit --fresh, §6 step 2), every check whose verdict is not "proven" is selected, a counted flaky and a check with
+    no verdict included, and verdicts is not read. A proven receipt always answers: proven checks are never run
+    fresh. Returns, per step, the checks of the same status asked again after the fresh run (rerun_flaky reads their
+    verdicts), or None when nothing ran fresh: a step that is no ccjin step, ccjin not found, a status answer that is
+    not a JSON object with a "checks" list, or no check selected."""
+    return [_fresh(team, folder, command, verdicts, not_proven) for _, command in steps]
 
 
-def _fresh(team: Team, folder: Path, command: str, verdicts: tuple[str, ...]) -> list[dict] | None:
+def _fresh(team: Team, folder: Path, command: str, verdicts: tuple[str, ...], not_proven: bool) -> list[dict] | None:
     words = _status_words(command)
     checks = _checks(team, folder, words) if words is not None else None
-    ids = [check.get("id") for check in checks or [] if check.get("verdict") in verdicts
-           and (check.get("verdict") != "flaky" or _flaky_does_not_count(team, folder, words[0], check.get("id")))]
+    ids = [check.get("id") for check in checks or [] if _selected(team, folder, words, check, verdicts, not_proven)]
     if not ids:
         return None
     host.subprocess.run([words[0], "run", "--fresh", *ids], cwd=folder, env=host.team_env(team, "integration"),
                         capture_output=True, text=True)
     return _checks(team, folder, words)
+
+
+def _selected(team: Team, folder: Path, words: list[str], check: dict, verdicts: tuple[str, ...],
+              not_proven: bool) -> bool:
+    verdict = check.get("verdict")
+    if not_proven:
+        return verdict != "proven"
+    return verdict in verdicts and (verdict != "flaky"
+                                    or _flaky_does_not_count(team, folder, words[0], check.get("id")))
 
 
 def _flaky_does_not_count(team: Team, folder: Path, ccjin: str, check_id: str) -> bool:

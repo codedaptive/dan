@@ -9,7 +9,9 @@ from unittest.mock import patch
 
 import pytest
 
-cl = importlib.import_module("land-v55-setup").load_entry("cl_lane_jin_toml")
+setup = importlib.import_module("land-v55-setup")
+fake_ccjin = setup.fake_ccjin
+cl = setup.load_entry("cl_lane_jin_toml")
 
 pytestmark = pytest.mark.skipif(
     os.environ.get("CODETEAM_TEST_GROUP", "unit") != "integration",
@@ -51,7 +53,6 @@ def test_ccjin_zit(tmp_path, monkeypatch, capsys, present, expected):
 
 @pytest.mark.parametrize("fresh,first_exit,expected", [
     pytest.param(False, 1, 0, id="failed-receipt"),
-    pytest.param(True, 0, 1, id="flag"),
 ])
 def test_ccjin_zit_fresh_receipts(tmp_path, monkeypatch, fresh, first_exit, expected):
     folder, marker = tmp_path / "repo", tmp_path / "marker"
@@ -83,6 +84,40 @@ def test_ccjin_zit_fresh_receipts(tmp_path, monkeypatch, fresh, first_exit, expe
     else:
         marker.touch()
     assert cl.ccjin_zit(team, folder, "land", *([True] if fresh else [])) == expected
+
+
+@pytest.mark.parametrize("receipt,flaky_ok,fresh,expected_fresh", [
+    pytest.param("failed", False, False, True, id="failed"),
+    pytest.param("broken", False, False, True, id="broken"),
+    pytest.param("flaky", False, False, True, id="flaky-uncounted"),
+    pytest.param("flaky", True, False, False, id="flaky-counted"),
+    pytest.param("proven", False, False, False, id="proven"),
+    pytest.param("failed", False, True, True, id="failed-fresh"),
+    pytest.param("broken", False, True, True, id="broken-fresh"),
+    pytest.param("flaky", False, True, True, id="flaky-uncounted-fresh"),
+    pytest.param("flaky", True, True, True, id="flaky-counted-fresh"),
+    pytest.param("proven", False, True, False, id="proven-fresh"),
+])
+def test_ccjin_zit_receipt_calls(tmp_path, monkeypatch, fake_ccjin, receipt, flaky_ok, fresh, expected_fresh):
+    fake_ccjin(receipt, "proven", receipt=receipt, flaky_ok=flaky_ok)
+    monkeypatch.setenv("PATH", f"{tmp_path}{os.pathsep}{os.environ.get('PATH', os.defpath)}")
+    folder = tmp_path / "repo"
+    folder.mkdir()
+    (folder / "jin.toml").touch()
+    (folder / "verdict").write_text(receipt)
+    (tmp_path / "team.toml").write_text(
+        f'repo = {json.dumps(str(folder))}\nworktree_root = {json.dumps(str(tmp_path / "work"))}\n'
+        '[[lanes]]\nname = "land"\njin_checks = { zone = ["X"] }\n'
+        '[land]\nroot_files = ["jin.toml"]\n')
+    team = cl.Team(str(tmp_path / "team.toml"), create=True)
+
+    cl.ccjin_zit(team, folder, "land", fresh)
+
+    calls = [json.loads(line) for line in (folder / "calls.jsonl").read_text().splitlines()]
+    runs = [args for _, args in calls if args[:1] == ["run"]]
+    assert [args for args in runs if "--fresh" in args] == (
+        [["run", "--fresh", "X"]] if expected_fresh else [])
+    assert runs == ([["run", "--fresh", "X"]] if expected_fresh else []) + [["run", "X"]]
 
 
 if __name__ == "__main__":

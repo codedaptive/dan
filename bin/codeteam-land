@@ -49,7 +49,8 @@ agents that run this checkout's build queue on the queue's folder, not a fixed l
                                              or its zone is in a landing set)
   codeteam-land MANIFEST zit ZONE [--fresh]     [land] v55: the zone's integration tests under its ZIT lock; on a
                                              pass, remove its joined request folders (exit 2: a landing set holds
-                                             the zone); --fresh: every check runs fresh, no receipt answers
+                                             the zone); --fresh: every check whose last receipt is not proven
+                                             runs fresh; a proven receipt answers
   codeteam-land MANIFEST squash ZONE [--fixes ID ...] [-m MESSAGE]   [land] v55: squash the zone onto base, or
                                              remake its squash still out from the zone's tip (exit 1: ccwuji
                                              refused it; 2: conflicted, naming its files);

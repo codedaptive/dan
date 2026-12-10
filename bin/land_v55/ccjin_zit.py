@@ -24,10 +24,11 @@ def ccjin_zit(team: Team, folder: Path, zone: str, fresh: bool = False) -> int |
     the repo has (lane_jin_toml), a check file cannot be read or parsed, or ccjin is neither on PATH nor in the local
     bin dir (find_tool); one `could not start` line each. A run that exits neither 0 nor 1 (a problem, or no test
     found) also prints a `could not start` line naming the exit (SPEC-build-job-exit §3 item 4), and its exit code is
-    returned as it is. With fresh, every check runs fresh (`ccjin run --fresh <id>...`), so no receipt answers. Without
-    it, the checks whose last receipt failed, or is flaky where flaky does not count for them, run fresh first
-    (fresh_failed_receipts, SPEC v5.5 §8 step 3 rule 2), so the run is answered by the fresh receipts, never by a
-    failed one; the output printed and the exit returned are the run's."""
+    returned as it is. Before the run, the checks whose last receipt failed, is broken, or is flaky where flaky does
+    not count for them run fresh (`ccjin run --fresh <id>...`, fresh_failed_receipts, SPEC v5.5 §8 step 3 rule 2);
+    with fresh, every check whose last receipt is anything but proven runs fresh, a counted flaky included (§6 step
+    2). The run itself is always `ccjin run <id>...`, answered by the fresh receipts and by the proven ones, never by
+    a failed one; the output printed and the exit returned are the run's."""
     args, lacks = _args(team, folder, zone)
     if args == ["run"]:
         return _no_zone_check(team, folder, zone)
@@ -38,10 +39,7 @@ def ccjin_zit(team: Team, folder: Path, zone: str, fresh: bool = False) -> int |
         print(f"zit {zone}: could not start: {line}")
     if lacks:
         return _COULD_NOT_START
-    if fresh:
-        args = ["run", "--fresh", *args[1:]]
-    else:
-        host.fresh_failed_receipts(team, folder, [("G4", host.shlex.join([ccjin, *args]))])
+    host.fresh_failed_receipts(team, folder, [("G4", host.shlex.join([ccjin, *args]))], not_proven=fresh)
     run = host.subprocess.run([ccjin, *args], cwd=folder, env=host.team_env(team, "integration"),
                               stdout=host.subprocess.PIPE, stderr=host.subprocess.STDOUT, text=True)
     print(run.stdout, end="")

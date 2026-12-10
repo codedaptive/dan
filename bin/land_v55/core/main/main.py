@@ -76,7 +76,8 @@ def main(argv):
     p = sp.add_parser("join"); p.add_argument("wo")
     p = sp.add_parser("zit"); p.add_argument("zone")
     p.add_argument("--fresh", action="store_true",
-                   help="run every check fresh (`ccjin run --fresh`), so no receipt answers")
+                   help="every check whose last receipt is not proven runs fresh (`ccjin run --fresh`); "
+                        "a proven receipt answers")
     p = sp.add_parser("squash"); p.add_argument("zone")
     p.add_argument("--fixes", action="append", dest="fixes", metavar="ID", help="an open finding or slow-tests follow-up this squash fixes")
     p.add_argument("-m", "--message", dest="message", default=None,
