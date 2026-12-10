@@ -32,3 +32,15 @@
   - **Reading the approval under the hold without re-recording it.** A move re-records a kept approval only after it
     releases the hold, so a squash whose move had not got that far would be skipped. The check before the hold
     re-records the approval itself, and the squash lands.
+
+Note, 2026-12-10 (Coord-land #29454 and #29624, from creator #29449 and Orc-Aimodel #29447; designer #29455): §7 step 4
+now says the keep runs forward only. G6 read the zone's newest approval whatever commit it named, and `same_patch` has
+no direction, so a squash back at an older commit with the same patch passed G6 under Kong's newer approval, and the
+re-record moved the approval back onto it. At aimodel on 12-10 a batch landed two replaced commits; one held stale
+`jin.toml` selectors, and G7 sent back two other squashes for it. The spec already said G6 lands only a commit Kong
+approved; it did not say which way the keep runs. Land orders the commit against the approval by the commit's time and
+the approval's recorded time, and refuses, exit 3 with nothing saved, a commit whose order cannot be read. A move, a
+fold and a re-squash with an unchanged patch all make their commit after the approval, so they keep it. Not chosen:
+keeping only from a move's own record (designer #29455's fallback). The time test covers the move and the fold alike
+and reads only what is recorded. G8's publish of a commit G6 already landed under its own approval is unchanged (§8
+step 4).

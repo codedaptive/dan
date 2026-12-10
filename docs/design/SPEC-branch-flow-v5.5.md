@@ -121,7 +121,7 @@ On a team with approval by the landing tool (`[land] approval = "scripted"`), §
    - If the review also has code findings, Kong still fixes his doc, comment and misfiled-test findings in the same review, the same way, and his fix is folded in before the squash goes back with the code findings alone; the rework starts from the squash with his fix. A doc finding in a spec or rule `.md` is the exception here too: Kong does not fix it, and it stays a fix-forward for the file's owner, recorded after publish (the doc findings bullet above). Nothing is held for the re-review (Bob, 2026-11-19, catalog 92244b4: "fixed in the same round"). Under review by fix-forward nothing goes back: his fix is folded in and the squash approved, and the code findings are filed forward after publish (the review by fix-forward bullet above).
    - A small-files breach is never a FAIL and never sends the squash back (Bob, 2026-11-19, catalog 92244b4). Kong edits no code, so he files it as a fix-forward finding for the owning zone (Orc-Codeteam-jj, 2026-11-19, #6357; fact 13759131).
    - Each finding Kong fixes is still recorded where the findings count reads it: fixed by Kong, or gone when a rework removed its lines.
-4. A squash that comes back after findings is reviewed only for what changed since his last review (`ccwuji rereview`, §11). Any edit to an approved squash needs a new approval, except the two below: the change ID survives edits, the commit ID does not. The fold of Kong's own recorded fix keeps its approval (step 3). A squash moved by Stage 6 step 3 keeps its approval when `ccwuji rereview` finds its patch unchanged against the approved commit (its `same_patch`, §11, "A squash's change ID"). The fold re-records Kong's approval at once (step 3), so a squash moved after its fold is such a squash. The landing script re-records it against the new commit ID on the move, without a review.
+4. A squash that comes back after findings is reviewed only for what changed since his last review (`ccwuji rereview`, §11). Any edit to an approved squash needs a new approval, except the two below: the change ID survives edits, the commit ID does not. The fold of Kong's own recorded fix keeps its approval (step 3). A squash moved by Stage 6 step 3 keeps its approval when `ccwuji rereview` finds its patch unchanged against the approved commit (its `same_patch`, §11, "A squash's change ID"). The fold re-records Kong's approval at once (step 3), so a squash moved after its fold is such a squash. The landing script re-records it against the new commit ID on the move, without a review. The keep runs forward only (Coord-land #29454 and #29624, from creator #29449): it holds for a commit made at or after the approval, by its commit time against the approval's recorded time, and never for one made before it, even with the same patch, since that is a commit Kong's newer approval replaced. A commit whose order against the approval cannot be read, its time or the approval's unreadable, keeps nothing either: G6, `land-change` and `approve` refuse it with exit 3 and save nothing. At aimodel on 12-10, a batch landed two squashes at commits Kong had already replaced, and one held `jin.toml` selectors its replacement had fixed, so G7 failed and sent back two other squashes. A commit that G6 already landed under its own approval is §8 step 4's case, and still publishes.
 5. Approved: the approval itself tells Nagatha the change ID: `codeteam-land approve` sends her a READY (Tessera #17842, land's rider). With Kong's fix still to fold (`approve --with-fix`), the READY goes at once too, because approved with a fix is still approved. It says the squash lands once the fix is folded, and the landing holds it until then (step 3) (S-24). It waits for her next batch (Stage 5).
 6. A zone may withdraw a squash that is out and is not on integration. The squash's change ID is retired (`jj metaedit`, not abandon); its content, the zone bookmark and the work above it stay on the zone, and its approval ends. Its `--fixes` entries carry to the zone's next squash, whose publish closes them. Kong is told, and Nagatha too if it was approved. The zone's next squash is a new change. A published squash is never withdrawn (Stage 7 step 4): its withdraw is refused, exit 5, with nothing recorded. The withdraw checks that the squash's commit is not on the base and writes its withdrawn record in one hold of §9's approvals lock, and runs no jj step under it, so a withdraw that waited for G8's hold of that lock finds the squash published (§8 step 4).
    - **A withdraw that fails part way** (land #24575, Orc-Codeteam-jj #24577). Once the change ID is retired, the squash is withdrawn, even if a later jj step fails: the withdraw keeps its withdrawn record, closes the review, carries its `--fixes` and tells Kong and Nagatha as above, then exits 1. A withdraw that cannot read whether the squash is still out has withdrawn nothing: its record, the review and the approval stay, and it exits 1. G8 holds that squash back through the record (§8 step 4), and the orchestrator settles it. So "its approval ends" applies only to a withdraw that happened.
@@ -130,7 +130,7 @@ On a team with approval by the landing tool (`[land] approval = "scripted"`), §
 
 **Who:** Nagatha and the landing script. **Where:** the integration folder. One landing at a time.
 
-**A landing is a batch** (Bob, 2026-11-17; rule 13). When Nagatha is free, she takes every squash Kong has approved that is waiting, as one batch, so the batch costs one integration test pass. A squash approved while a batch is landing waits for the next one, unless the batch's G7 has not started: then the orchestrator may add every approved squash that is waiting to it (`codeteam-land land-change --all`), under rule 13 (creator #20142, on Orc-Moot #18229). A squash the orchestrator holds (`codeteam-land land-hold <change> --because <reason>`, held with its whole set, §17) is not waiting until it is released (`land-hold <change> --release`), as the queue's hold is in SPEC v5.1:352 (S-108): no batch takes it, and a `land-change` naming it is refused. With one squash waiting, the batch is that squash and nothing below changes. A set (§17) lands whole in one batch, in its own order, and goes back whole; on a team whose history is `ccwuji`, no set can be named until the rest of land's wave B publishes (§11 step 1). A hotfix (§22) is not a landing: it takes no place in a batch and waits for none.
+**A landing is a batch** (Bob, 2026-11-17; rule 13). When Nagatha is free, she takes every squash Kong has approved that is waiting, as one batch, so the batch costs one integration test pass. A squash approved while a batch is landing waits for the next one, unless the batch's G7 has not started: then the orchestrator may add every approved squash that is waiting to it (`codeteam-land land-change --all`), under rule 13 (creator #20142, on Orc-Moot #18229). A squash the orchestrator holds (`codeteam-land land-hold <change> --because <reason>`, held with its whole set, §17) is not waiting until it is released (`land-hold <change> --release`), as the queue's hold is in SPEC v5.1:352 (S-108): no batch takes it, and a `land-change` naming it is refused. With one squash waiting, the batch is that squash and nothing below changes. A set (§17) lands whole in one batch, in its own order, and goes back whole, on a team whose history is `ccwuji` as on any (§17, "On ccwuji"). A hotfix (§22) is not a landing: it takes no place in a batch and waits for none.
 
 1. **G6, landing.** The script merges the batch's squashes onto integration in order, the order Kong approved them (for each, `jj new integration <squash> --no-edit`, then `jj bookmark move integration --to <merge>`), and puts the integration folder on the result.
    - **The zone's ZIT lock never holds a landing** (Bob, 2026-11-30, creator #22176 (1), from aimodel #21669: an approved squash was skipped twice while its zone ran ZITs for later work, and the machine sat idle for over 2 h).
@@ -218,17 +218,30 @@ Wuji refused").
 - **Written before the first move.** Before any zone moves, each zone the publish will move is written into the moves
   record as owed a move. Each zone's entry takes its result as it moves. So moves that stop part way, their process
   killed included, leave the zones not yet moved for the next pass.
+- **A zone already on the base** (Orc-Codeteam-jj #29549, Coord-land #29611). A zone whose branch, and its folder's
+  checkout when it has a folder, already has the new origin as an ancestor has nothing to move. When it also has no
+  squash out and is not the published zone, a published zone the record marks as not yet moved, or held, it is in no
+  call and gets no value in the moves record. If the record listed it, it leaves it as moved onto `<base>`, a change
+  the run's NOTE reports. At codeteam-jj on 12-10, while the published zone waited on a held folder, the zones already
+  moved with it were listed again at each pass and reported busy and moved in turn: 52 NOTEs.
 - **One run of moves at a time.** A team runs one run of moves at a time: a publish's or a pass's. A pass that finds a
   run going leaves it, moving no zone and writing nothing into the moves record. A run's results never drop an entry
   another publish wrote meanwhile. Without this, a pass in another process moved zones that a publish's run was moving,
   and wrote `later` over them.
-- **One NOTE per change** (creator #28171, from moot #28091 and aimodel #26996; Orc-Codeteam-jj #29136; Coord-land
-  #29258). The move tells the orchestrator about a zone only when that zone's value in the moves record changes, never
-  once per pass. That covers a zone put off (busy or held), a failed move, a refused one, and a zone moved after
-  waiting in the record. Each NOTE reads `move of zone/<zone>: not moved: <reason>`, `refused by ccwuji: <error>` or
-  `moved onto <base>`. A zone `later` on three passes in a row gets one NOTE. A conflicted move sends the orchestrator
-  none: its coordinator gets one REQUEST per set of conflicted commits (step 3), and that is the one session that must
-  act.
+- **One NOTE per run of moves** (creator #28171, from moot #28091 and aimodel #26996; Orc-Codeteam-jj #29136; Coord-land
+  #29258; creator #29586 and Orc-Codeteam-jj #29588, from Orc-Moot #29585). The move tells the orchestrator about a
+  zone only when that zone's value in the moves record changes, never once per pass. That covers a zone put off (busy
+  or held), a failed move, a refused one, and a zone moved after waiting in the record. A zone `later` on three passes
+  in a row is one more such change. All the changes one run of moves finds, a publish's or a pass's, go to the
+  orchestrator in one NOTE, grouped by outcome: each outcome (`not moved: <reason>`, `failed: <error>`, `refused by
+  ccwuji: <error>`, `moved onto <base>`) once, with the number and names of the zones it holds, such as `zone moves:
+  not moved: busy (38): a, b, ...; moved onto <base> (1): d`. A run with no change sends nothing. In a batch, each
+  member's publish is a run: the first moves every zone the batch's calls name (step 3, "A batch"), so a later one
+  sends a NOTE only for a value that changed since (Coord-land #29615). A zone left `conflicted` in place sends the
+  orchestrator none: its coordinator gets one REQUEST per set of conflicted commits (step 3), and that is the one
+  session that must act. A zone that moved with conflicts after waiting in the record is reported as moved, like any
+  other, and its coordinator is told its conflicts as step 3 says. At moot on 12-10, one pass put 40 zones off as busy and sent 40 NOTEs, one per zone, where
+  the order had asked for one NOTE per publish (creator #28171) and rule 7 asks for one message per event.
 
 1. Tell the zones whose code, or code they call, the published squashes changed (the list from Stage 5 step 2). Lanes with a conflict are told as well.
    - **This NOTE never starts a coordinator** (creator #25036, Orc-Codeteam-jj #25037). The NOTE that a squash "changes
@@ -617,7 +630,7 @@ replaced mr, with no second name: every call is `ccwuji <verb>`, and `mr` and `[
   - **A squash marked conflicted** moves nothing: `ccwuji land` leaves integration where it was before it (Wuji
     SPEC-land 03). So a member that is not in a set needs no back-out of its own.
   - **On request, after a G6 split** (Orc-Codeteam-jj #28155, Coord-land #28157, from Nagatha #28116). Members can
-    need each other with no set to tie them, since none can be named on ccwuji until wave B (§17). G6 may land some
+    need each other with no set named to tie them, as they did on ccwuji before sets ran there (§17). G6 may land some
     of them and mark the rest conflicted. Nagatha or the orchestrator then backs the landing out:
     `codeteam-land <manifest> back-out [--hold <change> --because <reason>]...`.
     - Under the landing lock it runs `ccwuji back-out`, which leaves integration on the base. It clears the landing
@@ -683,10 +696,10 @@ codeteam (team-mortar `ledger/reports/M9-jj-to-mr-map.md`, "The switch", answere
      - for a team that runs ccjin (`jin.toml` in its root files), the carry of its receipts into the request's
        commits (`carry_receipts`). Until then, its join is refused under ccwuji.
 
-     The rest of wave B publishes after the move, as its own landing: sets under ccwuji, Kong's fold of his fix, and
-     the back-out and re-land before a set. No team has a landing set open. Until then, a ccwuji team that asks for a
-     set is refused, with words naming wave B. Each ccwuji path is built beside the jj one and changes no team: each
-     team's history is still what its manifest says.
+     The rest of wave B publishes after the move, as its own landings: Kong's fold of his fix, the back-out and
+     re-land before a set, and sets under ccwuji (land's wave-b-sets-ccwuji, creator #29627; §17, "On ccwuji"). Until
+     sets publish, a ccwuji team that asks for one is refused, with words naming wave B. Each ccwuji path is built
+     beside the jj one and changes no team: each team's history is still what its manifest says.
 2. **The drain.** Creator opens the move for every team at once. From then on, no team's orchestrator cuts a new
    request, and each team drains to its quiet point:
    - each request folder joined or withdrawn (no Wuji verb takes in a jj folder);
@@ -851,7 +864,15 @@ Bob, 2026-11-18 (creator #5328; catalog 4731620): designers were drifting into f
 
 Bob, 2026-11-22 (#8726 (c), Q-v55-cross-zone-change): "The v5.5 spec gains a way to land a set: G1 and G4 run on a squash merged with its named partners, and the set batches together." It is for a change that compiles only together with another zone's change, as when Tessera's Kit pin (root `Cargo.toml`) needed store's three lines and store's lines needed the pin. Each zone keeps its own walls: no squash carries another zone's files, except the generated files §18 lists.
 
-**Not yet on ccwuji.** The steps below are built on jj only. A team whose history is `ccwuji` names no set until the rest of land's wave B publishes: until then the set commands refuse, naming wave B (§11 step 1). Once one landing has removed jj (§11 step 7), that holds for every team (Orc-Codeteam-jj #28011, land #28007).
+**On ccwuji** (creator #29627, REQUIRED, from Orc-Aimodel #29619; Orc-Codeteam-jj #29629 and #29630; land's wave-b-sets-ccwuji). The steps below were written for jj. On a team whose history is `ccwuji`, they run under the same rules on the `--with` flag that Wuji gives `folder request`, `join`, `folder refresh` and `would-merge`, and on `folder release` (Wuji ADR 0047; ccwuji has no verb of its own for sets, Coord-land #29641). Where a step names a jj command, the call here takes its place:
+- **Step 2, the cut.** `codeteam-land <manifest> wo-cut ... --with <zone>/<request>` runs `ccwuji folder request <zone> <request> <path> --paths <p>... --with <partner>...`. The folder is made on a merge of the zone's tip with each partner's side, and Wuji records the partners. A partner named by its request is that request's saved work while it is open, else its zone's tip (Wuji SPEC-join WO-join-6): step 3's partner side. A merge that conflicts is refused, exit 3, and nothing is made.
+- **Step 3, the join.** `ccwuji join --with <partner>...`. With the zone and the partners unmoved, the zone takes only the request's own commits. When one has moved, the request is replayed onto a new merge, and G1 runs again there before the next join, as step 3 says. A partner that conflicts is refused, exit 3, with nothing moved. The join keeps step 3's lock order ("Locks"). Wuji's join moves only the request's branch and folder and the zone, never a partner's commits, so the bullets on a commit a rewrite has hidden and on other folders on the request's commits are jj's.
+- **Step 4, G4.** `ccwuji folder refresh <zone folder> --with <partner zone>...` puts the zone folder on a merge of its zone's tip with each partner zone's tip, with their paths, for the run, and a plain refresh brings it back after it. A widen made for the run is narrowed after it, as for any G4 run (§11 step 4). The zone branch never takes partner content.
+- **Step 5, the squash.** Each member makes its own squash, as before. G5's check that it would merge onto integration with its partners' squashes is `ccwuji would-merge <squash> --with <partner squash>...`, which merges each in the order given and names the first step that conflicts.
+- **Step 6** is the landing's and does not change: the set landed whole in its order, held whole, and backed out whole (§8; §11, "To before a set").
+- **Step 8, a member's open request when the set ends or drops it.** `ccwuji folder release <request folder>` saves the folder's unsaved work, then puts the request on its zone with no partners. A release that conflicts is refused, exit 3, and the request keeps its partners, so its join takes only its own commits onto the zone: step 8's "A request that cannot come off".
+- A piece that needs a Wuji verb the installed ccwuji lacks keeps refusing, naming the gap, as before.
+- **The floor.** These `--with` flags, and the `WUJI_FOLDERS_WAIT_SECS` setting the landing script uses to be refused at once on a held folders lock, need ccwuji 0.9.3. So shared raises `CCWUJI_MIN_VERSION` to 0.9.3 (shared rpmkxzqk; Kong #29666, Orc-Codeteam-jj #29667). §11 step 1's 0.9.0 stays as it is: it was the switch's condition.
 
 1. **Naming a set.** The orchestrator names a set when it cuts the orders, or when a zone finds that its change compiles only with another zone's change: the zones (its members), the order in each, and the order the squashes land in. The landing records hold it. Each member's other members are its partners.
 2. **Stage 1.** While the set is open, the RWT of any request in a member zone is made on a merge of its zone with each partner zone's newest commit (`jj workspace add <folder> -r <zone> -r <partner> …`), so the lead codes and runs G1 against the partners' changes. Each of the lead's commits holds only its own change: jj keeps a commit's own diff against its parents, never theirs. Once a join has put the folder on a new merge (step 3), that merge's partner sides are the ones step 3 reads.

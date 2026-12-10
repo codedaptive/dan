@@ -64,7 +64,6 @@ owns = [
         "zone/tests/integration/land-check-sigint.py",
         "zone/tests/integration/test_land_v55_g4_ccjin.py",
         "zone/tests/integration/test_land_v55_g9_ccjin.py",
-        "zone/tests/integration/test_land_v55_squash_moves_folders.py",
         "tests/unit/land-build-restore.py",
         "tests/unit/land-carried-orders.py",
         "tests/unit/land-changelog-mover.py",
@@ -138,16 +137,13 @@ owns = [
         "zone/tests/integration/test_land_local_check_no_machine_lock.py",
         "zone/tests/integration/test_land_stage3_security_fix_forward.py",
         "zone/tests/integration/test_land_v55_advance_queue_retry_gates.py",
-        "zone/tests/integration/test_land_v55_batch.py",
         "zone/tests/integration/test_land_v55_change_layer_changes.py",
         "zone/tests/integration/test_land_v55_cmd_findings_count.py",
         "zone/tests/integration/test_land_v55_findings_*",
-        "zone/tests/integration/test_land_v55_fix_folder_real.py",
         "zone/tests/integration/test_land_v55_folder_*",
         "zone/tests/integration/test_land_v55_function_ranges_index.py",
         "zone/tests/integration/test_land_v55_g7_*",
         "zone/tests/integration/test_land_v55_index_root_fs.py",
-        "zone/tests/integration/test_land_v55_kong_fix_real.py",
         "zone/tests/integration/test_land_v55_move_zones_onto_record.py",
         "zone/tests/integration/test_land_v55_publish_*",
         "zone/tests/integration/test_land_v55_retry_zone_moves_record.py",
@@ -157,12 +153,9 @@ owns = [
         "zone/tests/integration/test_land_v55_slow_*",
         "zone/tests/integration/test_land_v55_tool_*",
         "zone/tests/integration/test_land_v55_unowned_failure_callees.py",
-        "zone/tests/integration/test_land_v55_withdraw_divergent_real.py",
         "zone/tests/integration/test_land_v55_zit_passes_vitest.py",
-        "zone/tests/integration/test_land_v55_zone_move_retry_real.py",
         "zone/tests/integration/test_lane_cleanup_landing_real.py",
-        "zone/tests/integration/test_promote_restarts.py",
-        "zone/tests/integration/test_land_v55_join_after_squash.py"
+        "zone/tests/integration/test_promote_restarts.py"
         ]
 deps = ["shared", "buildq", "runtime", "zonetool"]
 jin_checks = { unit = ["tests-unit"], zone = ["zone-tool-check-land", "zone-tests-integration-land-gates", "zone-tests-integration-land-folders", "zone-tests-integration-land-findings", "zone-tests-integration-land-old", "zone-tests-integration-land"] }

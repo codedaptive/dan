@@ -147,8 +147,7 @@ run    = ["bash", "-c", 'rc=0; /opt/homebrew/bin/python3 -m pytest -q -p no:cach
 covers = ["bin/", "share/", "tests/runtime/*.*", "tests/runtime/tests/integration/"]
 
 # The runtime lane's validation tests: the real tests/run.sh runs moved out of integration (run-sh-real-selector-move,
-# runtime #29094). Collected alone, because a file there shares its basename with one in tests/runtime/integration; a
-# folder that holds no test_*.py passes with nothing run.
+# runtime #29094). A folder that holds no test_*.py passes with nothing run.
 [[check]]
 id     = "tests-runtime-validation"
 kind   = "command"

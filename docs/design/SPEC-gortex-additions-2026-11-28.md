@@ -62,7 +62,9 @@ We rebuild each design in our own code. Nothing is copied.
 - **Which record** (Coord-runtime #29319, from Kong on type-all-owner-check). A tool's record is where it keeps its
   state for the session: the loop's session record, and `codeteam-continue`'s entry in `continue-state.json`, beside
   the line in `continue.log`. A tool that keeps no state, such as `type-all`, prints the line, and the printed line is
-  its record. A log line alone is not the record of a tool that keeps state.
+  its record. A log line alone is not the record of a tool that keeps state. A state record says what is true now,
+  so `codeteam-continue` clears the `unknown owner` mark from an agent's entry when a later check of that agent
+  finds the recorded owner again (Coord-runtime #29650, from Kong on uynmnqpk). Its `continue.log` keeps the line.
 - **Done when:** tests show that a PID reused by another process, so that the start time differs, is not signalled;
   that a matching process is signalled; that a record with no birth token is refused, with `unknown owner` in the
   record; that a message is not typed into a pane whose process fails the check; and that a session from before

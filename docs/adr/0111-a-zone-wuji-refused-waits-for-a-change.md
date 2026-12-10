@@ -52,3 +52,30 @@ Note, 2026-12-09 (creator #28171, from moot #28091 and aimodel #26996; Orc-Codet
 value changes: put off, failed, refused, or moved after waiting. It never sends one per retry pass. A conflicted move
 sends the orchestrator nothing, since its coordinator already gets one REQUEST per set of conflicted commits. This
 widens to every status the note-once that moves-refused-backoff gave refused moves.
+
+Note, 2026-12-10 (creator #29586, from Orc-Moot #29585; Orc-Codeteam-jj #29588): "One NOTE per change" becomes
+"One NOTE per run of moves". The changes one run of moves finds, a publish's or a pass's, go to the orchestrator in
+one NOTE, grouped by outcome with the number and names of each outcome's zones, and a run with no change sends
+nothing. At moot on 12-10 one pass put 40 zones off as busy and sent 40 NOTEs, one per zone, which reached Orc-Moot as
+four prompts needing no action. The order behind the bullet had asked for one NOTE per publish (creator #28171,
+Orc-Codeteam-jj #29136), and rule 7 asks for one message per event; the first text said one NOTE per zone, and land
+built it so. Which changes are told is unchanged: the three-passes NOTE becomes one group of the run's NOTE, and a
+conflicted move still goes to its coordinator alone. Not chosen: telling nothing of a busy zone (Orc-Moot's other
+option). A zone put off is a change of its value that the order listed, so dropping it would change what the
+orchestrator is told, not only how often.
+
+Note, 2026-12-10 (Orc-Codeteam-jj #29549, Coord-land #29611, Kong): §9 "The moves record" gains "A zone already on
+the base". A zone whose branch and folder already have the new origin as an ancestor, with no squash out, and not the
+published zone, a published zone not yet moved, or held, is in no call and gets no moves-record value; one the record
+listed leaves it as moved. "Each zone the publish will move" never meant a zone with nothing to move, but the text did
+not say so, and land's move listed every zone that was not published. While the published zone waited on a held
+folder, the zones already moved with it were listed again at each pass: 52 NOTEs at codeteam-jj on 12-10. A zone with
+a squash out still goes to the call, as before.
+
+Note, 2026-12-10 (Coord-land #29615, from land's move-note-per-run): three readings of "One NOTE per run of moves",
+each as land built it. `failed: <error>` is named among the outcomes, as the prose already counted a failed move. In a
+batch, each member's publish is a run; the first moves every zone the batch's calls name, so a later one finds a change
+only when a value changed since, and in practice a batch sends one NOTE. Making the batch one run would change the
+publish's order of moves to save a NOTE that rarely comes. "A conflicted move" means a zone left `conflicted` in place,
+which its coordinator alone is told of; a zone that moved with conflicts after waiting in the record is reported as
+moved, since its value changed, and its coordinator is told its conflicts as before.
