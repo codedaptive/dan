@@ -11,9 +11,10 @@ def cmd_zit(team, a):
     merge of its zone's tip with each partner zone's tip, the set's other members in members order (SPEC v5.5 §17,
     step 4 on ccwuji). The ZIT lock is taken for each try of the folder refresh (_folder_lock), released while it waits
     after a call answers busy on ccwuji's folders lock (SPEC v5.5 §4 step 1), and kept from the successful try through
-    the run. Every folder call in a try (refresh, widen_for_run, narrow) passes wait False, so under
-    WUJI_FOLDERS_WAIT_SECS=0 ccwuji refuses a held folders lock at once (exit 4, busy) and no wait on that lock holds
-    the ZIT lock.
+    the run. The run's own folder calls (refresh, widen_for_run, refresh back, narrow) pass wait False, so under
+    WUJI_FOLDERS_WAIT_SECS=0 ccwuji refuses a held folders lock at once (exit 4, busy) and the wait for it, or for a
+    held op-log lock, happens in ccwuji_folder_retry with the ZIT lock released; remove_joined's folder remove and the
+    receipts commit (_carry) still wait inside their calls (codeteam_ccwuji, wait True) with the ZIT lock held.
     After the run, pass, fail or error, still under the run's ZIT lock: a set zone's folder goes back to its zone alone
     (a plain refresh, _refresh_back); then a ccjin team's receipts and G4 row are written (_carry), the receipts
     committed only once the folder is back, since ccwuji refuses commit-files on the merge. A set run whose folder is
