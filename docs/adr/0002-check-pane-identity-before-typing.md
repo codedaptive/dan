@@ -26,3 +26,7 @@ again, as runtime built it (`continue_tool/main.py:52`) and as wmynyyos#16's tes
 state, and a state record says what is true now; the `continue.log` line keeps the history. Not chosen: keeping the
 mark until the next start, as the loop's adoption rule does for a session with no identity. That would leave a
 matched agent reading as unowned in the one place that records its state. The loop is not changed by this.
+Kong then found the line read as if any pass cleared the mark (ryvyuzmr, Orc-Codeteam-jj #29802). `codeteam-continue`
+checks an agent's owner only when it is about to type: after the error line, the draft check and the hourly cap
+(`continue_tool/main.py`). So the bullet now says that an agent those tests stop is not checked, and keeps its mark
+until a later check is made. That is the code as built, and it checks no process it would not type into.

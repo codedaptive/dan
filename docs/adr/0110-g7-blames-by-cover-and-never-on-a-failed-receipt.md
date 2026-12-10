@@ -57,3 +57,13 @@ Note, 2026-12-09 (Coord-land #29034): rule 3 now says how it meets a set. A set 
 touches the failing check's cover, and then goes back whole, as §17 already had it for any failure G7 traces to a
 member. Rule 3's "only when" read alone would have kept a member outside the cover on integration, splitting a set
 that compiles only together.
+
+Note, 2026-12-10 (creator #29792, REQUIRED, from moot #29753, #29755, #29775 and #29783 and Orc-Jin #8183;
+Orc-Codeteam-jj #29801 and #29802; creator #26919 item B, deferred at the switch): §6 step 2 now gives G4 rule 2. A
+check whose last receipt records `failed`, or `flaky` where flaky does not count, runs again with `ccjin run --fresh`
+instead of answering G4 from that receipt. `codeteam-land zit <zone> --fresh` runs every check G4 selects fresh. At
+moot a check failed on a machine fault (a full disk, memory run out). zit then replayed it at every run ("nothing it
+covers has changed; not run again") with no way out, and a develop fix waited behind it. G4 had only G7's half of
+the rule; the reasons are the same. No check runs less: a fresh run can only fail again or pass on its own tests, and
+a `proven` receipt still answers, so the charter's "a check runs again only when the files it covers have changed"
+still holds for every check that passed.

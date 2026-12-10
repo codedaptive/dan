@@ -53,3 +53,13 @@ on ccwuji, as §11 does for every other stage since the move (Bob through creato
 
 The freeze limit (creator #25410 (4)) holds. Each set member still runs G1 on the merge with its partners, and G4 on
 the zone merged with them, as before.
+
+Note, 2026-12-10 (Coord-land #29761, with Kong, from land's sets-ccwuji-land): §17 step 6 now says who keeps an
+approval when G7 sends a set back whole. A member the failure is traced to loses its approval, as any sent-back
+squash does. A member it is not traced to keeps its approval at its commit and waits for the set, as step 7 already
+has a withdrawn member's partners do. Land's two send-back routes disagreed: `fail_batch.py` kept such a partner's
+approval, and `off_path_failure._send_back` dropped every member's. "Goes back whole" was written to keep a set from
+landing in part (§8 step 3's cover rule decides whether the set is blamed, not which members leave). It was never
+meant to void a review of a commit that has not changed. Not chosen: dropping it in both places. Kong would review
+the partner's unchanged commit again for nothing, and that review adds no check. A partner whose own squash the
+rework changes still needs a new approval, as any edit does.

@@ -65,6 +65,9 @@ We rebuild each design in our own code. Nothing is copied.
   its record. A log line alone is not the record of a tool that keeps state. A state record says what is true now,
   so `codeteam-continue` clears the `unknown owner` mark from an agent's entry when a later check of that agent
   finds the recorded owner again (Coord-runtime #29650, from Kong on uynmnqpk). Its `continue.log` keeps the line.
+  It checks an agent's owner only when it is about to type into it: after it has seen the error line, found no draft
+  and stayed under its hourly cap. An agent those earlier tests stop is not checked, and its mark stays until a
+  later check is made (Kong on ryvyuzmr, Orc-Codeteam-jj #29802).
 - **Done when:** tests show that a PID reused by another process, so that the start time differs, is not signalled;
   that a matching process is signalled; that a record with no birth token is refused, with `unknown owner` in the
   record; that a message is not typed into a pane whose process fails the check; and that a session from before
