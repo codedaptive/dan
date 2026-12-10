@@ -16,8 +16,9 @@ pytestmark = pytest.mark.usefixtures("no_seat")
 setup = importlib.import_module("land-v55-setup")
 
 cl = setup.load_entry("cl_v55_orc", env={"SSH_AUTH_SOCK": "/tmp/test-agent.sock"})
-ORC_REFUSAL = ("not by the git landing", "wo-cut orc <name>", "ccwuji save", "join <name>",
-               "zit orc", "squash orc", "approve <change> <commit>", "land-change", "land-verdict", "Builder-X")
+ORC_REFUSAL = ("[land] v55", "not by the git landing", "wo-cut orc <name>", "ccwuji save", "join <name>",
+               "zit orc", "squash orc", "approve <change> <commit>", "land-change <change>",
+               "land-verdict <change> pass|fail", "(SPEC v5.5 §2)", "Builder-X")
 
 
 def records_team(records, *, v55=True):
