@@ -253,6 +253,9 @@ publishes, publish_landing files each held finding on the change
 without a join (wo-retire, folder-remove of an unjoined folder, the cleanup's abandon of a folder with no commit of
 its own, and the v5.4 tree cleanup) has no publish to file its findings: they are raised only. A close or a withdraw
 removes no request folder.
+Every removal of a request folder, joined or not, also carries the guard file's failed reviews (review_fails: FAIL rows
+not marked security, without their security findings) to `<land dir>/reviews/<zone>.jsonl` (carry_review_fails; a
+removal that fails takes those lines back out), where findings-count counts them as G2.
 change_reviewed records a review in REVIEWED_FILE, and
 change_layer_changes lists the layer violations the change added, with the [layers] order from the team manifest at
 each commit (manifest_at; the disk copy for both when the manifest is outside the repo; a commit without the
@@ -270,7 +273,8 @@ covers_nothing lines. Before it runs, the [land] root_files the top lacks (missi
 shares) are printed, and under cctao a rule file missing at the top means the check could not run. The findings
 command's listing helpers (findings_key, filtered_findings, print_findings, finding_line) serve v5.4 and v5.5
 alike: bind runs for every team, and findings_key resolves a published change only under [land] v55. findings-count
-(cmd_findings_count, finding_counts) counts every finding and sent-back round by kind, Reason: and raiser, and on a team that runs ccjin the findings rows by receipt
+(cmd_findings_count, finding_counts) counts every finding, sent-back round and G2 FAIL row (reviews/<zone>.jsonl) by
+kind, Reason: and raiser (a G2 finding by Reason: only), and on a team that runs ccjin the findings rows by receipt
 ("id", "none" or "(not given)"), under either, and writes nothing.
 
 ## Bisect (§10.4)
