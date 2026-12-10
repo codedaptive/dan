@@ -9,14 +9,22 @@ import codeteam_jj as layer
 
 @pytest.mark.parametrize("files,zone_files,expected,contents", [
     pytest.param(
-        ("validation/jin/present", "x/validation/jin/missing"),
+        ("validation/jin/present", "validation/jin/missing"),
         {"validation/jin/present": b"zone\x00receipt\n"}, True,
-        {"validation/jin/present": b"zone\x00receipt\n", "x/validation/jin/missing": None},
+        {"validation/jin/present": b"zone\x00receipt\n", "validation/jin/missing": None},
         id="validation-jin-receipts",
     ),
     pytest.param(
-        (".jin/present", "x/.jin/missing"), {".jin/present": b"zone\xffreceipt\n"}, True,
-        {".jin/present": b"zone\xffreceipt\n", "x/.jin/missing": None}, id="dot-jin-receipts",
+        (".jin/present", ".jin/missing"), {".jin/present": b"zone\xffreceipt\n"}, True,
+        {".jin/present": b"zone\xffreceipt\n", ".jin/missing": None}, id="dot-jin-receipts",
+    ),
+    pytest.param(
+        ("pkg/validation/jin/file",), {"pkg/validation/jin/file": b"zone bytes"}, False,
+        {"pkg/validation/jin/file": b"request bytes"}, id="nested-validation-jin",
+    ),
+    pytest.param(
+        ("pkg/.jin/file",), {"pkg/.jin/file": b"zone bytes"}, False,
+        {"pkg/.jin/file": b"request bytes"}, id="nested-dot-jin",
     ),
     pytest.param(("src/code.py",), {}, False, {"src/code.py": b"request bytes"}, id="non-receipt"),
     pytest.param(

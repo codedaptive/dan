@@ -7,12 +7,14 @@ host: object  # a live view of share/codeteam_jj.py's namespace, set before this
 def _receipt(path):
     # ccjin's receipt files: written by every check run and renamed on each one, so two requests that ran the same
     # check from one base receipt always conflict on it (rename/rename), and the check runs again after a join anyway.
-    return path.startswith(("validation/jin/", ".jin/")) or "/validation/jin/" in path or "/.jin/" in path
+    # They sit at the repository top, as ccwuji init's --receipts 'validation/jin/**' '.jin/**' names them; a nested
+    # pkg/validation/jin/ is code.
+    return path.startswith(("validation/jin/", ".jin/"))
 
 
 def settle_receipts(repo, folder, onto, *, run):
     """Finish a ccwuji join or replay in folder paused only on ccjin receipt files (validation/jin/ and .jin/, at the
-    top or nested): per conflicted commit `ccwuji resolve` writes the files (files-written), each takes its version at
+    repository top): per conflicted commit `ccwuji resolve` writes the files (files-written), each takes its version at
     onto (`git show <onto>:<file>` in repo) or is removed when onto has none, and `ccwuji resolve` again applies the
     commit or stops at the next conflicted one. True when it finished; False when a conflict in any other file, or an
     answer it does not know, leaves it paused for the lane (SPEC v5.5 §11, "A conflict only on receipt files").

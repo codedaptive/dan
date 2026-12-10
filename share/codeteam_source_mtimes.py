@@ -16,7 +16,7 @@ import stat
 from pathlib import Path
 
 _SKIPPED_DIRS = frozenset(
-    {".git", ".jj", "cargo-target", "target", "DerivedData", ".build", "node_modules"}
+    {".git", "cargo-target", "target", "DerivedData", ".build", "node_modules"}
 )
 _CHUNK = 1 << 20
 

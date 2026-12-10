@@ -10,13 +10,21 @@ import codeteam_jj as layer
 
 @pytest.mark.parametrize("files,zone_files,expected", [
     pytest.param(
-        ("validation/jin/present", "x/validation/jin/missing"),
+        ("validation/jin/present", "validation/jin/missing"),
         {"validation/jin/present": b"zone\x00receipt\n"},
         layer.JoinResult("moved", {}), id="validation-jin-receipts",
     ),
     pytest.param(
-        (".jin/present", "x/.jin/missing"), {".jin/present": b"zone\xffreceipt\n"},
+        (".jin/present", ".jin/missing"), {".jin/present": b"zone\xffreceipt\n"},
         layer.JoinResult("moved", {}), id="dot-jin-receipts",
+    ),
+    pytest.param(
+        ("pkg/validation/jin/file",), {"pkg/validation/jin/file": b"zone bytes"},
+        layer.JoinResult("conflicted", {"commit-c": ("pkg/validation/jin/file",)}), id="nested-validation-jin",
+    ),
+    pytest.param(
+        ("pkg/.jin/file",), {"pkg/.jin/file": b"zone bytes"},
+        layer.JoinResult("conflicted", {"commit-c": ("pkg/.jin/file",)}), id="nested-dot-jin",
     ),
     pytest.param(
         ("src/code.py",), {}, layer.JoinResult("conflicted", {"commit-c": ("src/code.py",)}),
