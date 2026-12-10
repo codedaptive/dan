@@ -51,6 +51,11 @@ class PatrolUnitTest(unittest.TestCase):
         self.assertEqual(len(sent), 1)
         self.assertEqual(told, [])
 
+    def test_a_dead_lead_tells_bob(self):
+        line = "alpha: DEAD LEAD on r1: helper a1 (lead) last wrote at 00:00 (interrupt)"
+        _, told = run_patrol([line], fake_record=True)
+        self.assertEqual(told, [("codeteam mortar: a request lead died", line)])
+
 
 @integration_only
 class PatrolTellsBobTest(unittest.TestCase):

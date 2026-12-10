@@ -10,6 +10,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools"))
 import statuscount
+from status_counts.project_folder import project_folder
 
 pytestmark = pytest.mark.skipif(
     os.environ.get("CODETEAM_TEST_GROUP", "unit") != "integration",
@@ -37,11 +38,10 @@ def _fixture(tmp_path):
     projects = home / ".claude" / "projects"
     manifest = tmp_path / "demo.toml"
     manifest.write_text(f'product = "demo"\nrepo = "{repo}"\n[[assistants]]\nname = "Designer-Demo"\nrole = "designer"\n')
-    encode = lambda path: str(path).replace("/", "-").replace(".", "-")
     (root / "workcrews" / "v2").mkdir(parents=True)
-    folder = projects / encode(root / "workcrews" / "v2")
-    repo_folder = projects / encode(repo)
-    other = projects / (encode(home / "devlop" / "team-other") + "-v2")
+    folder = projects / project_folder(str(root / "workcrews" / "v2"))
+    repo_folder = projects / project_folder(str(repo))
+    other = projects / (project_folder(str(home / "devlop" / "team-other")) + "-v2")
     mtime = datetime(2026, 11, 18, 13, tzinfo=timezone.utc).timestamp()
     usage = {"input_tokens": 100, "output_tokens": 20, "cache_read_input_tokens": 300, "cache_creation_input_tokens": 40}
     blocks = [

@@ -12,6 +12,7 @@ pytestmark = integration_module
 @pytest.mark.parametrize(("enabled", "subject", "expected"), [
     pytest.param(True, "[M3] work", True, id="stale-task-rides"),
     pytest.param(True, "[M3] IDLE WITH WORK", True, id="wake-words-still-ride"),
+    pytest.param(True, "[M3] DEAD LEAD", True, id="dead-lead-words-still-ride"),
     pytest.param(False, "[M3] work", False, id="lists-disabled"),
 ])
 def test_integration_patrol_task_list_exceptions(patrol_case, enabled, subject, expected):

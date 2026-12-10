@@ -5,11 +5,11 @@ import re
 
 def judged_rows(t, n, rows, active, dead, waiting) -> dict:
     """The judged rows of lane n, in ledger order and once, each mapped to (trees, ids): ids are its ledger rows' tree
-    tokens and trees their paths (v1._lead_paths). Judged: every dead row (with or without a ledger row), each active
-    row with a tree or an `agent-` token, and each other non-queued row with one that v1's skip rules do not skip (a
-    stage token naming an awaited feature; on a landing team a tree the landing tool holds). A row named in waiting (the
-    lane's wait_rows) is never judged, on any team and in any list. rows, active and dead are v1.lane_states'. The skip
-    rules are read only when a row in neither v1 list has a tree or an `agent-` token."""
+    tokens and trees their paths (v1._lead_paths). Judged: every dead row that is not a wait row (with or without a
+    ledger row), each active row with a tree or an `agent-` token, and each other non-queued row with one that v1's skip
+    rules do not skip (a stage token naming an awaited feature; on a landing team a tree the landing tool holds). A row
+    named in waiting (the lane's wait_rows) is never judged, on any team and in any list. rows, active and dead are
+    v1.lane_states'. The skip rules are read only when a row in neither v1 list has a tree or an `agent-` token."""
     from .team import v1
     listed = set(active) | set(dead)
     judged, rules = {}, None
