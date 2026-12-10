@@ -657,6 +657,7 @@ def test_land_change_refuses_another_squash_at_g6_read(landing, monkeypatch, cap
 
 def blast_stand_in(monkeypatch, folder, stdout):
     (folder / ".codegraph").mkdir()
+    (folder / ".codegraph" / "codegraph.db").touch()
     monkeypatch.setattr(cl, "CG", "cg-stand-in")
     monkeypatch.setattr(cl.shutil, "which", lambda name: "/usr/local/bin/cg-stand-in" if name == "cg-stand-in" else None)
     seen = []

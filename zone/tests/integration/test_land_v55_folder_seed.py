@@ -35,6 +35,7 @@ def folders(tmp_path, monkeypatch):
     process = Mock()
     popen = Mock(return_value=process)
     monkeypatch.setattr(cl, "HERE", here)
+    monkeypatch.setattr(cl, "shutil", SimpleNamespace(which=lambda name: None))
     monkeypatch.setattr(cl, "subprocess", SimpleNamespace(
         Popen=popen, DEVNULL=subprocess.DEVNULL))
     monkeypatch.setattr(cl, "codeteam_tm", SimpleNamespace(build_dirs=Mock(return_value=[]), exclude=Mock()))
