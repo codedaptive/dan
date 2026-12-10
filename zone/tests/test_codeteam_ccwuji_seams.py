@@ -115,12 +115,26 @@ def test_release_folder(ccwuji_case, outcome):
     pytest.param("large", True, "a\nb\nc\n", ("b", "c"), id="large-batched"),
     pytest.param("refuse-second", True, "a\n", (), id="batch-refusal"),
     pytest.param("empty", True, "a\n", (), id="empty"),
+    pytest.param("wait-default", True, "a\nb\n", ("b",), id="wait_contract_default"),
+    pytest.param("wait-busy", True, "a\n", (), id="wait_contract_busy"),
+    pytest.param("wait-default-batched", True, "a\nb\nc\n", ("b", "c"), id="wait_contract_default_batched"),
+    pytest.param("wait-false-batched", True, "a\nb\nc\n", ("b", "c"), id="wait_contract_false_batched"),
 ])
-def test_widen_for_run(ccwuji_case, outcome, sparse, after, expected):
+def test_widen_for_run(ccwuji_case, monkeypatch, outcome, sparse, after, expected):
     repo, calls, answers, run = ccwuji_case
     folder = repo / "request"
     folder.mkdir()
-    if outcome in ("large", "refuse-second", "empty"):
+    original = layer.codeteam_ccwuji
+    waits = []
+
+    def spy(*args, **kwargs):
+        waits.append(kwargs.get("wait"))
+        if outcome == "wait-busy":
+            assert kwargs.get("wait") is False
+        return original(*args, **kwargs)
+
+    monkeypatch.setattr(layer, "codeteam_ccwuji", spy)
+    if outcome in ("large", "refuse-second", "empty", "wait-default-batched", "wait-false-batched"):
         paths = [] if outcome == "empty" else [f"p/{i:04d}-" + "é" * 30 for i in range(3000)]
         batches = []
         answer = {"verb": "folder", "ok": False, "outcome": "refused", "lines": ["widen blocked"]}
@@ -140,7 +154,8 @@ def test_widen_for_run(ccwuji_case, outcome, sparse, after, expected):
 
         failure = None
         try:
-            result = layer.widen_for_run(folder, paths, run=run_batched)
+            result = layer.widen_for_run(folder, paths, run=run_batched,
+                                         **({"wait": False} if outcome == "wait-false-batched" else {}))
         except layer.JjError as caught:
             failure = caught
         if outcome == "refuse-second":
@@ -154,9 +169,17 @@ def test_widen_for_run(ccwuji_case, outcome, sparse, after, expected):
             assert [p for batch in batches for p in batch] == paths
             assert len(batches) > 1 if paths else not batches
         assert all(sum(len(p.encode("utf-8")) + 1 for p in batch) <= 65536 for batch in batches)
+        if outcome == "wait-default-batched":
+            assert waits == [True, True, True, True]
+        if outcome == "wait-false-batched":
+            assert waits == [False, False, False, False]
         return
     args = ("folder", "widen", str(folder), "b", "c", "--json", "--actor", "codeteam-land")
-    answers[args] = (0, json.dumps({"verb": "folder", "ok": True, "outcome": outcome, "paths": ["a", "b", "c"]}))
+    answer = ({"verb": "folder", "ok": False, "outcome": "busy",
+               "lines": ["the lock /tmp/wuji/folders.lock is held by pid 1; nothing ran"]}
+              if outcome == "wait-busy" else
+              {"verb": "folder", "ok": True, "outcome": outcome, "paths": ["a", "b", "c"]})
+    answers[args] = (4 if outcome == "wait-busy" else 0, json.dumps(answer))
     listings = iter(("a\n", after))
 
     def run_with_sparse(argv, **kwargs):
@@ -167,21 +190,54 @@ def test_widen_for_run(ccwuji_case, outcome, sparse, after, expected):
             return SimpleNamespace(returncode=0, stdout=next(listings), stderr="")
         return run(argv, **kwargs)
 
-    assert layer.widen_for_run(folder, ("b", "c"), run=run_with_sparse) == expected
     git_config = (["/opt/homebrew/bin/git", "config", "--get", "core.sparseCheckout"], folder)
     listing = (["/opt/homebrew/bin/git", "sparse-checkout", "list"], folder)
-    assert calls == [git_config, *([listing] if sparse else []), ([layer.CCWUJI, *args], folder),
-                     git_config, *([listing] if sparse else [])]
+    if outcome == "wait-busy":
+        with pytest.raises(layer.JjError) as caught:
+            layer.widen_for_run(folder, ("b", "c"), run=run_with_sparse, wait=False)
+        assert caught.value.answer == answer
+        assert calls == [git_config, listing, ([layer.CCWUJI, *args], folder)]
+        assert waits == [False]
+    else:
+        assert layer.widen_for_run(folder, ("b", "c"), run=run_with_sparse) == expected
+        assert calls == [git_config, *([listing] if sparse else []), ([layer.CCWUJI, *args], folder),
+                         git_config, *([listing] if sparse else [])]
+        if outcome == "wait-default":
+            assert waits == [True]
 
 
-@pytest.mark.parametrize("outcome", ["narrowed", "already-narrowed"])
-def test_narrow_folder(ccwuji_case, outcome):
+@pytest.mark.parametrize("outcome", ["narrowed", "already-narrowed",
+                                    pytest.param("wait-default", id="wait_contract_default"),
+                                    pytest.param("wait-busy", id="wait_contract_busy")])
+def test_narrow_folder(ccwuji_case, monkeypatch, outcome):
     repo, calls, answers, run = ccwuji_case
     folder = repo / "request"
     folder.mkdir()
+    original = layer.codeteam_ccwuji
+    waits = []
+
+    def spy(*args, **kwargs):
+        waits.append(kwargs.get("wait"))
+        if outcome == "wait-busy":
+            assert kwargs.get("wait") is False
+        return original(*args, **kwargs)
+
+    monkeypatch.setattr(layer, "codeteam_ccwuji", spy)
     args = ("folder", "narrow", str(folder), "--json", "--actor", "codeteam-land")
-    answers[args] = (0, json.dumps({"verb": "folder", "ok": True, "outcome": outcome, "paths": ["a"]}))
-    assert layer.narrow_folder(folder, run=run) == ("a",)
+    answer = ({"verb": "folder", "ok": False, "outcome": "busy",
+               "lines": ["the lock /tmp/wuji/folders.lock is held by pid 1; nothing ran"]}
+              if outcome == "wait-busy" else
+              {"verb": "folder", "ok": True, "outcome": outcome, "paths": ["a"]})
+    answers[args] = (4 if outcome == "wait-busy" else 0, json.dumps(answer))
+    if outcome == "wait-busy":
+        with pytest.raises(layer.JjError) as caught:
+            layer.narrow_folder(folder, run=run, wait=False)
+        assert caught.value.answer == answer
+        assert waits == [False]
+    else:
+        assert layer.narrow_folder(folder, run=run) == ("a",)
+        if outcome == "wait-default":
+            assert waits == [True]
     assert calls == [([layer.CCWUJI, "folder", "narrow", str(folder), "--json", "--actor", "codeteam-land"], folder)]
 
 

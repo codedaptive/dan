@@ -3,10 +3,12 @@
 host: object  # a live view of share/codeteam_jj.py's namespace, set before this file runs by codeteam_jj_load_with_host on codeteam_jj's behalf
 
 
-def narrow_folder(folder, *, run=None) -> tuple:
+def narrow_folder(folder, *, run=None, wait=True) -> tuple:
     """Run `ccwuji folder narrow <folder>` (actor codeteam-land), setting the folder's checkout back to the paths its
     record asks for (this drops what widen_for_run added), and return the checkout after it as ccwuji answers it in
     `paths`.
 
-    A ccwuji refusal raises JjError with ccwuji's answer on `answer` (codeteam_ccwuji)."""
-    return tuple(host.codeteam_ccwuji(["folder", "narrow", str(folder)], folder, run=run)["paths"])
+    A ccwuji refusal raises JjError with ccwuji's answer on `answer` (codeteam_ccwuji). wait goes to its ccwuji call
+    (`folder narrow`): with wait True a refusal on a held Wuji lock is waited out (codeteam_ccwuji); with wait False
+    it raises after one call."""
+    return tuple(host.codeteam_ccwuji(["folder", "narrow", str(folder)], folder, run=run, wait=wait)["paths"])

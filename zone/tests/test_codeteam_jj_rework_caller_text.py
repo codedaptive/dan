@@ -16,7 +16,10 @@ import codeteam_jj as layer
      "review b\n\nWuji-Change-Id: kchange\nDoc-Level: docs/SPEC.md minor"),
     ("review b\n", "review b"),
     ("review b\n\n- r1: a\n- r2: b\n\nWuji-Change-Id: kchange\n", "review b"),
-], ids=["trailers", "doc-level", "doc-level-before-trailers", "mixed-paragraph", "one-paragraph", "two-requests"])
+    ("b: 2 requests\n\n- r1: a\n- r2: b\n\nWuji-Change-Id: kchange\nWuji-Zone: b\n", None),
+    ("Wuji-Change-Id: kchange\nWuji-Zone: b\n", None),
+], ids=["trailers", "doc-level", "doc-level-before-trailers", "mixed-paragraph", "one-paragraph", "two-requests",
+        "default-subject", "only-trailers"])
 def test_rework_caller_text(ccwuji_case, message, expected):
     repo, calls, answers, run = ccwuji_case
     answers[("for-each-ref", "--format=%(contents)", "refs/wuji/squash/b")] = (0, message)
@@ -30,5 +33,6 @@ def test_rework_caller_text(ccwuji_case, message, expected):
     layer.rework(repo, repo / "b", "main", "zone/b", run=answer_squash,
                  lock=lambda path: contextlib.nullcontext(), wait=False)
     assert [(argv, cwd) for argv, cwd in calls if argv[0] == layer.CCWUJI] == [
-        ([layer.CCWUJI, "squash", "b", f"--message={expected}", "--json", "--actor", "codeteam-land"], repo)
+        ([layer.CCWUJI, "squash", "b", *([f"--message={expected}"] if expected is not None else []),
+          "--json", "--actor", "codeteam-land"], repo)
     ]

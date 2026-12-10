@@ -17,6 +17,7 @@ pytestmark = pytest.mark.skipif(
         pytest.param("src/lib.rs", b"same", b"same", 1_600_000_000_123_456_789, id="identical-nested"),
         pytest.param("src/lib.rs", b"same", b"diff", 1_700_000_000_987_654_321, id="changed-same-size"),
         pytest.param("src/lib.rs", None, b"only", 1_700_000_000_987_654_321, id="missing-source"),
+        pytest.param("nested/.jj/x", b"same", b"same", 1_600_000_000_123_456_789, id="identical-under-jj"),
         pytest.param("nested/cargo-target/x", b"same", b"same", 1_700_000_000_987_654_321, id="skip-cargo-target"),
         pytest.param("nested/.git/x", b"same", b"same", 1_700_000_000_987_654_321, id="skip-git"),
     ],

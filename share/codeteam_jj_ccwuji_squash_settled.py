@@ -6,19 +6,27 @@ host: object  # a live view of share/codeteam_jj.py's namespace, set before this
 
 def _ccwuji_squash_settled(repo, zone_folder, origin, args, run, *, wait=True) -> dict:
     """Run `ccwuji <args>` in repo and return its answer. When it refuses with a conflict only on ccjin receipt files
-    (validation/jin/ and .jin/) and zone_folder is given, the receipts are settled on the zone (_settle_on_zone) and the
-    squash runs again; its answer, or its refusal, is the result (SPEC v5.5 §11, "A conflict only on receipt files").
-    Any other refusal, or a conflict on any other file, raises the first refusal unchanged. A failed settle step raises
-    a new JjError, from that step's error, carrying the first refusal's answer: "<first refusal>; the receipts were not
-    settled: <step> failed: <cause>; a conflict this does not settle waits for Wuji 0.9.3", and no second squash runs.
-    The caller holds the zone's ZIT lock. wait is passed to every ccwuji call made here, the settle's included
-    (codeteam_ccwuji: whether a refusal on a held Wuji lock is waited out)."""
+    (validation/jin/ and .jin/ at the repository top) and zone_folder is given, the receipts are settled on the zone
+    (_settle_on_zone) and the squash runs again; its answer, or its refusal, is the result (SPEC v5.5 §11, "A conflict
+    only on receipt files"). A conflict on any other file raises a new JjError, from the first refusal, carrying its
+    answer: "<first refusal>; conflicted files: <every conflicted file, comma-separated>". Any other refusal raises
+    unchanged. A failed settle step raises a new JjError, from that step's error, carrying the first refusal's
+    answer: "<first refusal>; the receipts were not settled: <step> failed: <cause>; a conflict this does not settle
+    waits for Wuji 0.9.3", and no second squash runs. The caller holds the zone's ZIT lock. wait is passed to every
+    ccwuji call made here, the settle's included (codeteam_ccwuji: whether a refusal on a held Wuji lock is waited
+    out)."""
     try:
         return host.codeteam_ccwuji(args, repo, run=run, wait=wait)
     except host.JjError as error:
         answer = error.answer or {}
         files = list(answer.get("files") or [])
-        if answer.get("outcome") != "conflict" or not files or not all(map(host._receipt, files)) or not zone_folder:
+        if answer.get("outcome") != "conflict" or not files:
+            raise
+        if not all(map(host._receipt, files)):
+            conflicted = host.JjError(f"{error}; conflicted files: {', '.join(files)}")
+            conflicted.answer = error.answer
+            raise conflicted from error
+        if not zone_folder:
             raise
         # ccwuji's squash leaves nothing paused, so `ccwuji resolve` has nothing to settle: the zone itself takes the
         # receipts as origin holds them, in a commit holding those files only, and the squash is made again.

@@ -19,8 +19,8 @@ def test_join(seam_repo, partner):
     assert git(repo, "git", "show", "zone/a:a/file") == "own work"
 
 
-@pytest.mark.parametrize("message", [None])
-def test_fold_fix(seam_repo, message):
+@pytest.mark.parametrize("message,rework", [(None, False), (None, True)], ids=["fold", "rework-new-request"])
+def test_fold_fix(seam_repo, message, rework):
     repo, git, ccwuji = seam_repo
     request, fix = repo.parent / "request", repo.parent / "fix"
     ccwuji(repo, "folder", "request", "a", "r1", str(request), "--paths", "a", "--actor", "test")
@@ -38,6 +38,16 @@ def test_fold_fix(seam_repo, message):
     assert git(repo, "git", "show", f"{result.commit_id}:a/file") == "fixed work"
     assert (repo / ".git/codeteam-squash-zone%2Fa").read_text() == original.change_id + "\n"
     assert (repo / ".git/codeteam-commit-zone%2Fa").read_text() == f"{original.change_id} {result.commit_id}\n"
+    if rework:
+        other = repo.parent / "more-work"
+        ccwuji(repo, "folder", "request", "a", "r2", str(other), "--paths", "a", "--actor", "test")
+        (other / "a/new-file").write_text("new work\n")
+        ccwuji(other, "save", "more work")
+        ccwuji(other, "join")
+        remade = layer.rework(repo, other, "main", "zone/a")
+        assert remade.change_id == result.change_id
+        assert remade.commit_id != result.commit_id
+        assert git(repo, "git", "log", "-1", "--format=%s", "refs/wuji/squash/a") == "a: 3 requests"
 
 
 @pytest.mark.parametrize("path", ["validation/file"])

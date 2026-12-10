@@ -1,6 +1,7 @@
 """The history facade's ccwuji protocol: the runner and version check, the manifest's history read, setup_repo, and
 add_request_folder with `--with` partners."""
 import json
+import os
 import re
 import time
 from pathlib import Path
@@ -12,17 +13,23 @@ import pytest
 from test_codeteam_jj import configured_environment, fake_lock, jj, load_jj  # noqa: F401
 
 
-@pytest.mark.parametrize("actor,key,output,code,expected,error", [
+@pytest.mark.parametrize("actor,key,output,code,expected,error,wait", [
     pytest.param("default", None, '{"ok":true,"verb":"status","outcome":"ready"}', 0,
-                 {"ok": True, "verb": "status", "outcome": "ready"}, None, id="default-actor"),
+                 {"ok": True, "verb": "status", "outcome": "ready"}, None, None, id="default-actor"),
     pytest.param(None, "replay-1", '{"ok":true,"verb":"status","outcome":"ready"}', 0,
-                 {"ok": True, "verb": "status", "outcome": "ready"}, None, id="key-no-actor"),
+                 {"ok": True, "verb": "status", "outcome": "ready"}, None, None, id="key-no-actor"),
     pytest.param("builder", "replay-1", '{"ok":false,"verb":"status","outcome":"refused","lines":["blocked"],"exit":3}', 3,
-                 None, "ccwuji status refused: blocked", id="refusal"),
-    pytest.param(None, None, 'not json', 2, None, "ccwuji status exited 2: bad output", id="non-json"),
-    pytest.param(None, None, FileNotFoundError, None, None, "ccwuji not found", id="no-ccwuji"),
+                 None, "ccwuji status refused: blocked", None, id="refusal"),
+    pytest.param(None, None, 'not json', 2, None, "ccwuji status exited 2: bad output", None, id="non-json"),
+    pytest.param(None, None, FileNotFoundError, None, None, "ccwuji not found", None, id="no-ccwuji"),
+    pytest.param("default", None, '{"ok":true,"verb":"status","outcome":"ready"}', 0,
+                 {"ok": True, "verb": "status", "outcome": "ready"}, None, False, id="environment-no-wait"),
+    pytest.param("default", None, '{"ok":true,"verb":"status","outcome":"ready"}', 0,
+                 {"ok": True, "verb": "status", "outcome": "ready"}, None, True, id="environment-wait"),
 ])
-def test_codeteam_ccwuji(tmp_path, actor, key, output, code, expected, error):
+def test_codeteam_ccwuji(tmp_path, monkeypatch, actor, key, output, code, expected, error, wait):
+    if wait is not None:
+        monkeypatch.setenv("WUJI_FOLDERS_WAIT_SECS", "17")
     jj = load_jj("ccwuji_runner_test")
     calls = []
 
@@ -33,6 +40,8 @@ def test_codeteam_ccwuji(tmp_path, actor, key, output, code, expected, error):
         return SimpleNamespace(returncode=code, stdout=output, stderr="bad output")
 
     options = {"key": key, "run": run}
+    if wait is not None:
+        options["wait"] = wait
     if actor != "default":
         options["actor"] = actor
     if error:
@@ -50,6 +59,13 @@ def test_codeteam_ccwuji(tmp_path, actor, key, output, code, expected, error):
         expected_argv += ["--key", key]
     assert len(calls) == 1
     assert calls[0][0] == expected_argv
+    if wait is False:
+        assert "env" in calls[0][1]
+        assert calls[0][1]["env"]["WUJI_FOLDERS_WAIT_SECS"] == "0"
+        assert calls[0][1]["env"]["CODETEAM_JJ_TEST_MARKER"] == "preserved"
+        assert calls[0][1]["env"] == {**os.environ, "WUJI_FOLDERS_WAIT_SECS": "0"}
+    elif wait is True:
+        assert "env" not in calls[0][1]
 
 
 @pytest.mark.parametrize("scenario,expected_calls,expected_sleeps", [

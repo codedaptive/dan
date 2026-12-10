@@ -89,6 +89,10 @@ def _receipt_conflict(ccwuji_case, monkeypatch, mixed, commit, failure=None):
                  "zone zone/a has nothing to squash", "review a", "ordinary", id="nothing-to-squash"),
     pytest.param(1, None, None, "review a", "receipts", id="receipt-conflict"),
     pytest.param(1, None, "a/file", "review a", "mixed", id="mixed-conflict"),
+    pytest.param(1, {"verb": "squash", "ok": False, "outcome": "conflict",
+                     "files": ["pkg/validation/jin/x", "pkg/.jin/y"],
+                     "lines": ["conflict", "nothing was written and no ref moved"]},
+                 "conflict", "review a", "nested", id="nested-jin-conflict"),
     pytest.param(1, None, "ccwuji folder refused: refresh blocked", "review a", "refresh", id="settle-refresh"),
     pytest.param(1, None, "ccwuji folder refused: widen blocked", "review a", "widen", id="settle-widen"),
     pytest.param(1, None, "take blocked", "review a", "take", id="settle-take"),
@@ -151,13 +155,17 @@ def test_squash(ccwuji_case, monkeypatch, code, answer, error, message, scenario
             assert len(batches) > 1
         assert all(sum(len(p.encode("utf-8")) + 1 for p in batch) <= 65536 for batch in batches)
         return
-    if scenario == "ordinary":
+    if scenario in ("ordinary", "nested"):
         answers[args] = (code, json.dumps(answer))
+        if scenario == "nested":
+            shows = []
+            monkeypatch.setattr(layer, "subprocess", SimpleNamespace(
+                run=lambda *args, **kwargs: shows.append(args), DEVNULL=subprocess.DEVNULL))
     else:
         run, refresh, widen, commit_files, narrow, shows = _receipt_conflict(
             ccwuji_case, monkeypatch, scenario == "mixed", "commit",
             None if scenario in ("receipts", "mixed") else scenario)
-    if scenario not in ("ordinary", "receipts", "mixed", "tree-partial", "tree-none"):
+    if scenario not in ("ordinary", "nested", "receipts", "mixed", "tree-partial", "tree-none"):
         try:
             layer.squash(repo, repo / "zone", "main", "zone/a", message, run=run)
         except (layer.JjError, OSError) as caught:
@@ -182,8 +190,15 @@ def test_squash(ccwuji_case, monkeypatch, code, answer, error, message, scenario
         assert layer.squash(repo, repo / "zone", "main", "zone/a", message, run=run) == \
             layer.Squash("change", "commit", False)
     else:
-        with pytest.raises(layer.JjError, match=error):
+        with pytest.raises(layer.JjError, match=error) as caught:
             layer.squash(repo, repo / "zone", "main", "zone/a", message, run=run)
+        if scenario == "nested":
+            assert "pkg/validation/jin/x" in str(caught.value)
+            assert "pkg/.jin/y" in str(caught.value)
+            assert "ccwuji squash conflict: conflict; nothing was written and no ref moved" in str(caught.value)
+            assert caught.value.answer["outcome"] == "conflict"
+            assert caught.value.answer["files"] == ["pkg/validation/jin/x", "pkg/.jin/y"]
+            assert not shows
     binary = str(Path.home() / ".local/bin/ccwuji")
     expected = [([binary, *args], repo)]
     if scenario in ("receipts", "tree-partial", "tree-none"):
