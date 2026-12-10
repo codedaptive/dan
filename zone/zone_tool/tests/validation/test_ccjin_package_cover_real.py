@@ -43,7 +43,10 @@ def test_job_submit_package_cover_unproven(tmp_path, wuji_request):
                CODETEAM_MANIFEST=str(tmp_path / "team.toml"), CODETEAM_ZONE=".", CODETEAM_TEST_GROUP="unit",
                # CODETEAM_LANDING=1 keeps job submit from running land's folder-widen on this scratch team.
                CODETEAM_LANDING="1", PYTHONDONTWRITEBYTECODE="1",
-               RUSTUP_HOME=RUSTUP_HOME, CARGO_HOME=CARGO_HOME)
+               RUSTUP_HOME=RUSTUP_HOME, CARGO_HOME=CARGO_HOME,
+               # The real CARGO_HOME's config sets rustc-wrapper to the sccache wrapper, which sets TMPDIR under HOME;
+               # a newly started server's socket path under the scratch HOME is too long. Blank wrappers use rustc.
+               RUSTC_WRAPPER="", RUSTC_WORKSPACE_WRAPPER="")
     # HOME is a scratch folder, and shared finds ccwuji at ~/.local/bin/ccwuji (codeteam_jj.CCWUJI).
     (Path(env["HOME"]) / ".local/bin").mkdir(parents=True, exist_ok=True)
     (Path(env["HOME"]) / ".local/bin/ccwuji").symlink_to(shutil.which("ccwuji"))
