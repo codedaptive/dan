@@ -181,12 +181,15 @@ def test_g1_outside_walls_ccjin_receipts(tmp_path, case):
     non_receipt = str(receipt_dir.relative_to(root) / "notes.json")
     unnamed_tests = str(receipt_dir.relative_to(root) / "tests-0123456789abcdef.txt")
     (root / unnamed_tests).write_text("hand-written\n")
+    if case == "removed-tests-list":
+        subprocess.run(["git", "-C", str(root), "add", receipt_path, tests_path], check=True)
+        subprocess.run(["git", "-C", str(root), "commit", "-qm", "replacement receipt"], check=True)
     files, expected = {
         "hand-written": ([handwritten], [handwritten]),
         "wrong-name": ([wrong_name], [wrong_name]),
         "bad-signature": ([receipt_path], [receipt_path]),
         "receipt-and-tests": ([receipt_path, tests_path], []),
-        "removed-receipt": ([removed, receipt_path], []),
+        "removed-receipt": ([removed, receipt_path], [removed]),
         "removed-without-replacement": ([receipt_path], [receipt_path]),
         "removed-tests-list": ([removed_tests, receipt_path], []),
         "removed-tests-list-without-receipt": ([removed_tests], [removed_tests]),
