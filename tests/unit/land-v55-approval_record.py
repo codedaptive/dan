@@ -54,6 +54,8 @@ def test_zone_approvals(monkeypatch, zone, commit, expected):
 @pytest.mark.parametrize("records, expected", [
     pytest.param([{"commit_id": "48cc", "zone": "app", "approved": "2026-12-09T18:40:00+00:00", "how": "review", "previous": None},
                   {"commit_id": "5c94", "zone": "app", "approved": "2026-12-09T18:40:00+00:00", "how": "re-record", "previous": "48cc"}], "5c94", id="chain-same-second"),
+    pytest.param([{"commit_id": "c1", "zone": "app", "approved": "2026-12-09T18:40:00+00:00", "how": "review", "previous": None},
+                  {"commit_id": "c3", "zone": "app", "approved": "2026-12-09T18:40:00+00:00", "how": "re-record", "previous": "c2", "landed": "c1"}], "c3", id="landed-link-same-second"),
     pytest.param([{"commit_id": "48cc", "zone": "app", "approved": "2026-12-09T18:41:00+00:00", "how": "review", "previous": None},
                   {"commit_id": "5c94", "zone": "app", "approved": "2026-12-09T18:40:00+00:00", "how": "re-record", "previous": "48cc"}], "5c94", id="chain-over-clock"),
     pytest.param([{"commit_id": "early", "zone": "app", "approved": "2026-11-23T10:00:00+00:00"},
