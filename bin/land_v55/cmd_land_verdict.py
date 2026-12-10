@@ -23,7 +23,9 @@ def cmd_land_verdict(team, a):
     before anything moves (SPEC v5.5 §11 "A fail that names no failure"), 3 publish refused (base moved, or a member
     sent back, withdrawn or reworked after it landed) or the finish of a published landing refused (above), 5
     refused: among them a pass on a record marked "g7_check_again" unless g7-run ran its steps and none failed
-    ("g7_failed" == []); it publishes nothing and leaves the record waiting (_check_rerun).
+    ("g7_failed" == []), and a pass on a record marked "added" (land-change --all added squashes to the batch) unless
+    a g7-run started at or after the add ran its steps ("g7_started" not before "added", and "g7_failed" saved); each
+    publishes nothing and leaves the record waiting (_check_rerun, _check_added).
 
     The change is optional: given, it must be a change that waits, or resolve to the commit one landed; omitted, the
     verdict is on whatever waits. On a batch (SPEC v5.5 §8) the verdict covers every member: the slow-tests flag is
@@ -48,6 +50,7 @@ def cmd_land_verdict(team, a):
             host.die(f'{what} fail: give the failures with --failure "<file:line what>"', host.CONFLICT)
         if a.verdict == "pass":
             _check_rerun(what, rec)
+            _check_added(what, rec)
         with host.jj_failures(what):
             if a.change is not None:
                 _check_waits(team, what, a.change, rec)
@@ -96,3 +99,16 @@ def _check_rerun(what: str, rec: dict) -> None:
     if rec.get("g7_check_again") and rec.get("g7_failed") != []:
         host.die(f"{what} pass: the failed compile steps wait to run once more; run g7-run, then pass, or give fail "
                  'with the failures (--failure "<file:line what>")')
+
+
+def _check_added(what: str, rec: dict) -> None:
+    """Refuse a pass on a batch that land-change --all added to ("added") until a g7-run started at or after the add
+    has run its steps over the whole batch ("g7_failed" saved): no added squash publishes on a G7 that did not test
+    it (SPEC v5.5 §8 "Adding to a landed batch")."""
+    if "added" not in rec:
+        return
+    started = rec.get("g7_started")
+    if (started and "g7_failed" in rec
+            and host.dt.datetime.fromisoformat(started) >= host.dt.datetime.fromisoformat(rec["added"])):
+        return
+    host.die(f"{what} pass: squashes were added to the batch after its G7; run g7-run over the whole batch, then pass")
