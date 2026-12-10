@@ -102,7 +102,8 @@ runs only when such a path exists), else for reach, first (g7_check_step: one g7
 (cmd_g7_check), which prints the folders its errors fall in and sends no message, a step per folder for a team with
 no ZONE_CHECK_CMD; S-54), then the integration tests; when integration's recorded position is behind base's (a
 refused publish, then origin moved again), land-change first puts integration on the visible commit of base's change
-(integration_onto_base, reset_onto). A comment-only squash
+(integration_onto_base, reset_onto). Before every landing, land-change cleans build lockfiles out of the integration
+folder and refuses (exit 5, nothing moved) when it holds any other change (clean_integration_folder). A comment-only squash
 (comment_only_squash, §8 step 5) is published by land-change at once, without G7 (only when the
 whole diff from base to integration's tip is comment-only too; the publish then records comments-only); every
 other landing waits in LANDING_FILE for land-verdict, which takes her verdict (§8.3, G7) after flagging a G7 run over
@@ -219,7 +220,8 @@ cut; orc's work lands as zone orc.
 
 Under [land] v55 the rule is that only this tool moves integration and base (S-1): each move this tool makes is
 recorded, and every landing first checks that the guarded refs are still where the record says, so a move by anything
-else is caught at the next landing and stops the queue.
+else is caught at the next landing and stops the queue. accept-positions records the current tips as the guarded ones,
+first writing the publication rows of the landings base reached and closing their --fixes (accepted_publications).
 
 ## Review after publish (§9 step 6, R-36)
 
