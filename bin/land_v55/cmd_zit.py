@@ -14,7 +14,7 @@ def cmd_zit(team, a):
     tip; on a ccjin team the folder is then widened for this run by the tracked covers of each check a zone path falls
     under (widen_for_run, SPEC v5.5 §11 step 4). On a pass, still under the lock, it removes any of the zone's joined
     request folders whose removal at join failed (remove_joined). On a ccjin team the folder is narrowed back once the
-    lock is released, pass, fail or error (_narrow, SPEC v5.5 §3). A team that runs ccjin (runs_ccjin) runs ccjin
+    lock is released, pass, fail or error (_narrow, SPEC v5.5 §11 step 1). A team that runs ccjin (runs_ccjin) runs ccjin
     instead (_run), and its receipts and G4 row are written (_carry): the tested zone tip and the paths left out are
     read with git and the receipts are committed on the zone through commit_files (commit_receipts). Exit 0 pass, 3
     fail; 1 for a library failure; 2 for a set member."""

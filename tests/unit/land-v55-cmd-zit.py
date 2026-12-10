@@ -27,7 +27,6 @@ def test_zit_ccwuji_commits_receipts(monkeypatch, capsys):
     monkeypatch.setattr(cl, "remove_joined", Mock())
     monkeypatch.setattr(cl.codeteam_jj, "zit_lock", Mock(return_value=MagicMock()))
     monkeypatch.setattr(cl.codeteam_jj, "widen_folder", Mock(return_value=()))
-    monkeypatch.setattr(cl.codeteam_jj, "put_folder_on", Mock())
     monkeypatch.setattr(cl.codeteam_jj, "widen_for_run", Mock(return_value=()))
     monkeypatch.setattr(cl.codeteam_jj, "narrow_folder", Mock(return_value=()))
     monkeypatch.setattr(cl.codeteam_jj, "_git", Mock(side_effect=lambda args, *a, **kw: SimpleNamespace(

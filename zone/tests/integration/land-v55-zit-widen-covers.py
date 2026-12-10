@@ -2,7 +2,6 @@
 import importlib
 import json
 import os
-from pathlib import Path
 import shutil
 import sys
 from types import SimpleNamespace
@@ -16,7 +15,7 @@ pytestmark = pytest.mark.skipif(os.environ.get("CODETEAM_TEST_GROUP") != "integr
 
 
 @pytest.mark.parametrize("observe_lock", [False, True], ids=["covers", "no-folder-call-in-run"])
-def test_zit_widen_covers(ccwuji_sandbox, tmp_path, monkeypatch, observe_lock):
+def test_zit_widen_covers(ccwuji_sandbox, tmp_path, monkeypatch, capsys, observe_lock):
     if cl.find_tool("ccjin")[0] is None:
         pytest.skip("ccjin not found")
     _, command, ccwuji, make_repo = ccwuji_sandbox
@@ -26,7 +25,9 @@ def test_zit_widen_covers(ccwuji_sandbox, tmp_path, monkeypatch, observe_lock):
     (repo / "shared").mkdir()
     (repo / "shared/s.txt").write_text("shared\n")
     (repo / "jin.toml").write_text('[[check]]\nid = "unit"\nkind = "command"\nlevel = "unit"\n'
-                                   'run = "true"\ncovers = ["app", "shared"]\n')
+                                   'run = "true"\ncovers = ["app", "shared"]\n'
+                                   '[[check]]\nid = "app-zone"\nkind = "command"\nlevel = "zone"\n'
+                                   'run = ["test", "-f", "shared/s.txt"]\ncovers = ["app", "shared"]\n')
     command(repo, "git", "add", "shared/s.txt", "jin.toml")
     command(repo, "git", "commit", "-m", "add check and shared file")
     command(repo, "git", "update-ref", "refs/heads/zone/app", "HEAD")
@@ -39,15 +40,12 @@ def test_zit_widen_covers(ccwuji_sandbox, tmp_path, monkeypatch, observe_lock):
     manifest = tmp_path / "team.toml"
     manifest.write_text(f'repo = "{repo}"\nworktree_root = "{root}"\n'
                         '[land]\nhistory = "ccwuji"\nv55 = true\nroot_files = ["jin.toml"]\n'
-                        '[[lanes]]\nname = "app"\npath = "app"\n')
+                        '[[lanes]]\nname = "app"\npath = "app"\njin_checks = { zone = ["app-zone"] }\n')
     monkeypatch.setenv("CODETEAM_MANIFEST", str(manifest))
     team = cl.Team(manifest)
     seen = []
     log = tmp_path / "calls.jsonl"
     if observe_lock:
-        monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[2]))
-        from zone_tool.ccjin_widen_call import ccjin_widen_call
-
         zit_lock = cl.codeteam_jj._zone_file(repo, cl.codeteam_jj.ZIT_LOCK_PREFIX, "zone/app", ".lock")
         wrapper = tmp_path / "ccwuji-wrapper"
         wrapper.write_text(
@@ -67,32 +65,24 @@ def test_zit_widen_covers(ccwuji_sandbox, tmp_path, monkeypatch, observe_lock):
         wrapper.chmod(0o755)
         monkeypatch.setattr(cl.codeteam_jj, "CCWUJI", str(wrapper))
 
-    def run_checks(team, checked_folder, zone):
-        seen.append((checked_folder / "shared/s.txt").exists())
-        if observe_lock:
-            def call(root, words):
-                if words == ["checks"]:
-                    return {"checks": [{"id": "unit", "covers": ["app", "shared"]}]}
-                return {"exit": 0}
+    if not observe_lock:
+        def run_checks(team, checked_folder, zone):
+            seen.append((checked_folder / "shared/s.txt").exists())
+            return 0
 
-            with log.open("a") as out:
-                out.write(json.dumps({"event": "run-start"}) + "\n")
-            result = ccjin_widen_call(call, checked_folder)(checked_folder, ["run", "unit"])
-            with log.open("a") as out:
-                out.write(json.dumps({"event": "run-end"}) + "\n")
-            return result["exit"]
-        return 0
-
-    monkeypatch.setattr(cl, "ccjin_zit", run_checks)
-    cl.cmd_zit(team, SimpleNamespace(zone="app"))
-
-    assert seen == [True]
+        monkeypatch.setattr(cl, "ccjin_zit", run_checks)
+    assert cl.cmd_zit(team, SimpleNamespace(zone="app")) is None
+    output = capsys.readouterr().out
+    assert "zit app: PASS" in output
     assert not (folder / "shared/s.txt").exists()
     if observe_lock:
+        assert "app-zone" in output
         entries = [json.loads(line) for line in log.read_text().splitlines()]
-        start = next(i for i, entry in enumerate(entries) if entry.get("event") == "run-start")
-        narrow = next(i for i, entry in enumerate(entries) if entry.get("args", [])[:2] == ["folder", "narrow"])
+        widen = max(i for i, entry in enumerate(entries) if entry["args"][:2] == ["folder", "widen"])
+        narrow = next(i for i, entry in enumerate(entries) if entry["args"][:2] == ["folder", "narrow"])
+        verbs = [entry["args"][:2] for entry in entries]
+        assert not [verb for verb in verbs[widen + 1:narrow] if verb[0] in ("folder", "need")], verbs
         assert entries[narrow]["free"] is True
-        assert not [entry for entry in entries[start:narrow]
-                    if entry.get("args", [])[:1] in (["folder"], ["need"])]
+    else:
+        assert seen == [True]
 
