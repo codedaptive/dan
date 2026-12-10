@@ -114,6 +114,7 @@ def landing(monkeypatch):
             for folder in (team.root / "jj-integration", team.root / "zwt" / "app", team.root / "zwt" / "web"):
                 folder.mkdir(parents=True)
             seam = Seam()
+            commit_times = {}
             monkeypatch.setattr(jj, "history", lambda: "ccwuji")
             monkeypatch.setattr(cl, "squash_wos", Mock(return_value=None))
             monkeypatch.setattr(jj, "subprocess", SimpleNamespace(
@@ -122,8 +123,11 @@ def landing(monkeypatch):
                 monkeypatch.setattr(jj, name, getattr(seam, name))
             monkeypatch.setattr(cl, "git", Mock(return_value=SimpleNamespace(stdout="", stderr="", returncode=0)))
             # A rev-parse answers the ref it names, so base and integration read apart (no Wuji publish to finish).
-            monkeypatch.setattr(cl, "out", Mock(side_effect=lambda repo, *args, **kwargs:
-                                                args[-1] if args[0] == "rev-parse" else "web/view.py\napp/a.py\n"))
+            def out(repo, *args, **kwargs):
+                if args[:3] == ("show", "-s", "--format=%H %ct"):
+                    return "\n".join(f"{commit} {commit_times.get(commit, 4102444800)}" for commit in args[3:])
+                return args[-1] if args[0] == "rev-parse" else "web/view.py\napp/a.py\n"
+            monkeypatch.setattr(cl, "out", Mock(side_effect=out))
             monkeypatch.setattr(cl, "add_evidence", Mock())
             monkeypatch.setattr(cl, "reach", Mock(return_value=["app"]))
             monkeypatch.setattr(cl, "zone_steps", Mock(return_value=[("tests app (app)", "make zone-test-one DIR=app")]))
@@ -131,7 +135,7 @@ def landing(monkeypatch):
             monkeypatch.setattr(cl, "spawn", Mock())
             monkeypatch.setattr(cl, "Team", lambda *args, **kwargs: team)
             (team.dir / "v55-positions.json").write_text(json.dumps({"refs": {"refs/heads/main": "baseold", "refs/heads/integration": "baseold"}}))
-            yield SimpleNamespace(team=team, manifest=manifest, calls=seam.calls, seam=seam)
+            yield SimpleNamespace(team=team, manifest=manifest, calls=seam.calls, seam=seam, commit_times=commit_times)
 
 
 def invoke(ctx, *args):

@@ -15,12 +15,15 @@ cl = setup.load_entry("cl_integration_approval_keep", env={"SSH_AUTH_SOCK": "/tm
 @pytest.fixture
 def state(monkeypatch, tmp_path):
     """The real approval_record reads zone app's record from a temporary approvals folder; jj is faked, and so is
-    save_approval, whose call the cases assert."""
+    save_approval, whose call the cases assert. Every commit was made after the approval (commit_times), so G6's keep
+    runs forward."""
     team = SimpleNamespace(repo=Path("repo"), dir=tmp_path, m={})
     (tmp_path / "approvals").mkdir()
-    (tmp_path / "approvals" / "A.json").write_text(json.dumps({"commit_id": "A", "zone": "app", "reviewed": "R", "fix": "fix\n"}))
+    (tmp_path / "approvals" / "A.json").write_text(json.dumps({"commit_id": "A", "zone": "app", "reviewed": "R", "fix": "fix\n",
+                                                               "approved": "2026-11-23T10:00:00+00:00"}))
     jj = SimpleNamespace(unchanged_since=Mock(return_value=False), fix_diff=Mock(return_value="fix\n"))
     monkeypatch.setattr(cl, "codeteam_jj", jj)
+    monkeypatch.setattr(cl, "commit_times", lambda team, commits: {commit: 2_000_000_000 for commit in commits})
     monkeypatch.setattr(cl, "save_approval", Mock())
     return team, jj
 

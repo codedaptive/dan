@@ -32,6 +32,26 @@ def test_move_zones_onto(tmp_path, monkeypatch, capsys):
     assert team.notify.call_args.args == ("orc", "NOTE", "move of zone/web failed: cannot read the squash")
 
 
+@pytest.mark.parametrize("record_commit, made_after, expected", [
+    pytest.param("aaa", False, {"zone/web": "aaa"}, id="same-commit"),
+    pytest.param("bbb", False, {}, id="older-than-approval"),
+    pytest.param("bbb", True, {"zone/web": "bbb"}, id="after-approval"),
+])
+def test_move_zones_onto_approval_direction(tmp_path, monkeypatch, record_commit, made_after, expected):
+    (tmp_path / "zwt/web").mkdir(parents=True)
+    team = SimpleNamespace(root=tmp_path, dir=tmp_path, repo=tmp_path, m={},
+                           c=lambda key, default: default, notify=Mock())
+    fake = SimpleNamespace(JjError=cl.codeteam_jj.JjError, resolve_revision=Mock(return_value=("change", "aaa")),
+                           squash_out=Mock(return_value="change"), move_zones=Mock(return_value={}))
+    monkeypatch.setattr(cl, "codeteam_jj", fake)
+    monkeypatch.setattr(cl, "made_after_approval", Mock(return_value=made_after), raising=False)
+    cl.save_approval(team, "web", record_commit, "review", None)
+
+    cl.move_zones_onto(team, "main", ["web"])
+
+    assert fake.move_zones.call_args.kwargs["approved"] == expected
+
+
 def test_move_zones_onto_waits_to_widen(tmp_path, monkeypatch, capsys):
     (tmp_path / "zwt/orc").mkdir(parents=True)
     team = SimpleNamespace(root=tmp_path, dir=tmp_path, repo=tmp_path, m={}, c=lambda key, default: default)

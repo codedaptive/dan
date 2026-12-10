@@ -29,6 +29,44 @@ def test_approve_then_land_by_commit(landing):
     assert json.loads((landing.team.dir / "v55-landing.json").read_text())["commit"] == "currentcommit"
 
 
+@pytest.mark.parametrize("scenario,command,expected_exit,landed", [
+    pytest.param("reapproved", ("land-change", "X"), 0, "B", id="reapproved-named"),
+    pytest.param("reapproved", ("land-change", "--all"), 0, "B", id="reapproved-all"),
+    pytest.param("backward", ("land-change", "X"), 3, None, id="backward-named"),
+    pytest.param("backward", ("land-change", "--all"), 0, None, id="backward-all"),
+    pytest.param("forward", ("land-change", "X"), 0, "C", id="forward-named"),
+])
+def test_land_change_respects_newest_approval(landing, scenario, command, expected_exit, landed):
+    approvals = landing.team.dir / "approvals"
+    squash(landing, commit="A")
+    landing.seam.revisions["X"] = ("fullchange", "A")
+    assert invoke(landing, "approve", "X", "A") == 0
+    if scenario in ("reapproved", "backward"):
+        squash(landing, commit="B")
+        landing.seam.revisions["X"] = ("fullchange", "B")
+        assert invoke(landing, "approve", "X", "B") == 0
+    if scenario == "backward":
+        squash(landing, commit="A")
+        landing.seam.revisions["X"] = ("fullchange", "A")
+        landing.commit_times["A"] = 0
+    elif scenario == "forward":
+        squash(landing, commit="C")
+        landing.seam.revisions["X"] = ("fullchange", "C")
+        landing.commit_times["C"] = 4102444800
+
+    before = json.loads((approvals / ("B.json" if scenario != "forward" else "A.json")).read_text())
+    assert invoke(landing, *command) == expected_exit
+    record = landing.team.dir / "v55-landing.json"
+    if landed is None:
+        assert not record.exists()
+        assert json.loads((approvals / "B.json").read_text()) == before
+        assert not (approvals / "A.json").exists()
+    else:
+        assert json.loads(record.read_text())["commit"] == landed
+        assert json.loads((approvals / f"{landed}.json").read_text())["commit_id"] == landed
+        assert not (approvals / "A.json").exists()
+
+
 def test_fail_then_land_all_leaves_squash_out(landing, capsys):
     squash(landing)
     assert invoke(landing, "approve", "X", "currentcommit") == 0

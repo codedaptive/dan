@@ -18,7 +18,7 @@ def setup(tmp_path, monkeypatch):
     jj = SimpleNamespace(squash_out=Mock(return_value="change"), resolve_revision=Mock(return_value=("change", "commit")),
                          JjError=cl.codeteam_jj.JjError, move_zones=Mock())
     monkeypatch.setattr(cl, "codeteam_jj", jj)
-    monkeypatch.setattr(cl, "approved_commit", Mock(return_value="approved"))
+    monkeypatch.setattr(cl, "approval_record", Mock(return_value={"commit_id": "commit"}))
     monkeypatch.setattr(cl, "widen_zone_folder", Mock())  # a moved folder's widen is not under test here
     return team, jj
 
@@ -176,7 +176,7 @@ def test_folder_vanishes_after_snapshot_move_result_decides_record(setup, monkey
     cl.move_zones_onto(team, "main", ["b"])
 
     jj.move_zones.assert_called_once_with(team.repo, "main", {"zone/b": target},
-                                          approved={"zone/b": "approved"},
+                                          approved={"zone/b": "commit"},
                                           published=None, try_lock=ANY)
     assert json.loads(path.read_text()) == {"b": "later"}
     assert len(seen) == 1
