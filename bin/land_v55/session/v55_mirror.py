@@ -5,7 +5,7 @@ host: object  # bin/codeteam's namespace, set by bind in this folder's __init__.
 
 def v55_mirror(t, remote, local, allow, lines):
     """(mirror, extra_remote, behind) for branch_leftovers under [land] v55: the base, branch_keep and allow-glob names
-    are compared on refs/heads, every other branch on its refs/backup/<branch> copy (S-23). remote and local map each
+    are compared on refs/heads, every other branch on its refs/backup/<branch> copy. remote and local map each
     refs/heads branch, on the remote and here, to its tip. extra_remote, sorted, lists the leftovers on the remote:
     each refs/heads branch outside those names, and, as refs/backup/<branch>, each backup of a branch outside them
     that has no local branch. branch_leftovers then drops from it a non-lab team's integration and landing branches and

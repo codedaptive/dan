@@ -143,7 +143,7 @@ def main():
         host.sys.exit(host.preflight_lookup_cli(a.worktree, a.files))
     t = host.Team(a.manifest)
     # A team another checkout's tools run, seen through a copy of its manifest here: no cron job of this checkout acts
-    # on it, not even a dry run, which would answer by this checkout's rules (D458). Wake runs every minute: silent.
+    # on it, not even a dry run, which would answer by this checkout's rules. Wake runs every minute: silent.
     if a.cmd in host.CRON_JOBS:
         other = host.run_elsewhere(t)
         if other:

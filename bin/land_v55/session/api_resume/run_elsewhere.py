@@ -6,9 +6,9 @@ host: object  # bin/codeteam's namespace, set by bind in land_v55/session/__init
 def run_elsewhere(t: Team, agents=None, teams=None) -> str | None:
     """The team's manifest of record, when this checkout's teams/<x>.toml is only a copy of a team another checkout's
     tools run: the team's launchd land job (the LABEL_PREFIX one when it reads, else the OLD_LABEL_PREFIX one) names
-    that checkout's bin/codeteam-land and a manifest there (the watchdog's runs_from rule, D413). None for a manifest
+    that checkout's bin/codeteam-land and a manifest there (the watchdog's runs_from rule). None for a manifest
     outside this checkout's teams/, a team with no land job, or a job that runs this checkout's tool on this manifest.
-    Cron's jobs stand aside for such a team (D458, Orc-Codeteam-jj #4273):
+    Cron's jobs stand aside for such a team (Orc-Codeteam-jj #4273):
     mortar runs codeteam-jj's loop and runners (creator #4155), production's teams/mortar.toml is a stale copy with no
     v55, and its hourly sweep would remove worktrees and branches in mortar's repository by v1 rules; its minute wake
     would start this checkout's loop on that copy if mortar's died."""

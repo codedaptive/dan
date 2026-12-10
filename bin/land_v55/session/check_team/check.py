@@ -18,7 +18,7 @@ def check(team):
     home = root / "team"
     rust, swift = host.has_file(repo, "Cargo.toml"), host.has_file(repo, "Package.swift")
     host.say(None, f"repo {repo} ({'rust ' if rust else ''}{'swift' if swift else ''}".strip() + ")")
-    # R-41's package rows, loaded by path here rather than at import: loading this script must run nothing.
+    # The package rows (SPEC v5.5 §2, ZWT row), loaded by path here rather than at import: loading this script must run nothing.
     spec = host.importlib.util.spec_from_file_location(
         "package_checks", host.Path(__file__).resolve().parents[1] / "package_checks.py")
     module = host.importlib.util.module_from_spec(spec)

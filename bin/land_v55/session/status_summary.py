@@ -15,8 +15,8 @@ class _BranchTeam(Protocol):
 
 def status_summary(t: _BranchTeam, ahead: Callable[[str, str], str]) -> str:
     """cmd_status's branch line, called only for a team that is not a lab (a lab's line is cmd_status's own).
-    ahead(lo, hi) is cmd_status's count of commits on hi not on lo. Under [land] v55 there is no exchange branch
-    (S-39/S-42), so the line gives integration against the base only; off v55 it adds exchange against integration."""
+    ahead(lo, hi) is cmd_status's count of commits on hi not on lo. Under [land] v55 there is no exchange branch,
+    so the line gives integration against the base only; off v55 it adds exchange against integration."""
     line = f"{t.product}: {t.integration} is {ahead(t.base, t.integration)} ahead of {t.base}"
     if host.land_v55(t):
         return line

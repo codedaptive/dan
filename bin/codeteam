@@ -22,7 +22,7 @@ Features (a name chosen by the orchestrator; it travels with the work)
   codeteam unit      MANIFEST LANE FEATURE              worker worktree for FEATURE, off the lane
   codeteam squash    MANIFEST LANE FEATURE -m MESSAGE   worker -> lane
   codeteam push-up   MANIFEST LANE -f FEATURE -m MESSAGE  lane -> exchange (lab: -> base); refused if it
-                             changes a path outside the lane's walls (R-3)
+                             changes a path outside the lane's walls
   codeteam pull-down MANIFEST LANE [-f FEATURE]         exchange -> lane, or lane -> worker
   codeteam ready     MANIFEST NAME STEP FEATURE...      post READY for integrate or promote
   codeteam integrate MANIFEST -m MESSAGE FEATURE...     exchange -> integration
@@ -90,7 +90,7 @@ import tempfile
 import threading
 import time
 # cron runs with a bare PATH: lsof (in /usr/sbin) and git-lfs (in /opt/homebrew/bin) must still resolve. Homebrew
-# comes first so every tool codeteam starts, the gate included, gets Homebrew's python3 (3.11+) and git (S-10, R-5).
+# comes first so every tool codeteam starts, the gate included, gets Homebrew's python3 (3.11+) and git.
 os.environ["PATH"] = "/opt/homebrew/bin:/usr/local/bin:/usr/sbin:/usr/bin:/bin:/sbin:" + os.environ.get("PATH", "")
 import uuid
 from datetime import datetime
@@ -164,7 +164,7 @@ CLAUDE_BIN = (os.environ.get("CODETEAM_CLAUDE_BIN")
 # on codeteam's own tmux server, so the user's own tmux sessions are never touched.
 TMUX = shutil.which("tmux") or "/opt/homebrew/bin/tmux"
 TMUX_SOCKET = os.environ.get("CODETEAM_TMUX_SOCKET", "codeteam-ui")
-TMUX_START_WAIT_S = 60   # how long tmux_add waits for a server Terminal starts (D505: 10 s missed at load 54.6)
+TMUX_START_WAIT_S = 60   # how long tmux_add waits for a server Terminal starts (10 s missed at load 54.6)
 CLAUDE_ENTRIES = ("agents", "skills", "rules", "hooks", "commands", "settings.json")
 MESSAGE_TYPES = ("REQUEST", "ANSWER", "NOTE", "STATUS", "BUG", "PUSHED", "DONE", "READY")
 

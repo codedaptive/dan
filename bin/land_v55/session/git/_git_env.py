@@ -16,8 +16,7 @@ def _git_env() -> dict:
     Of /opt/homebrew/bin and /usr/local/bin, those that are directories and
     are not on PATH are missing. With /opt/homebrew/bin already on PATH, the
     missing ones go right after its first occurrence; otherwise they are
-    prepended as one block in that order, so Homebrew comes first (R-7;
-    S-14's Homebrew order). A directory already on PATH never moves, and
+    prepended as one block in that order, so Homebrew comes first. A directory already on PATH never moves, and
     nothing is added twice.
     """
     env = dict(host.os.environ)

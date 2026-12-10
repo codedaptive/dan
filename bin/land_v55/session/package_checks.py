@@ -1,4 +1,4 @@
-"""codeteam-check-team's rows for R-41 item 1 (docs/RULINGS.md): every code package folder sits in a lane.
+"""codeteam-check-team's rows for SPEC v5.5 §2's ZWT row: every code package folder sits in a lane.
 
 Standalone: codeteam-check-team loads this file by path, so it reads nothing of bin/codeteam's namespace.
 """
@@ -13,7 +13,7 @@ from pathlib import Path
 
 
 def package_checks(repo: Path, lanes: Sequence[Mapping]) -> list[tuple[bool, str, str]]:
-    """One FIX row per code package folder no lane covers, or one PASS row when none (R-41), read at repo's HEAD;
+    """One FIX row per code package folder no lane covers, or one PASS row when none, read at repo's HEAD;
     one FIX row, not a raise, when repo's tracked files cannot be listed. Rows are (ok, what, hint) for check-team's
     say."""
     try:
