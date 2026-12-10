@@ -19,21 +19,22 @@ def move_zones_onto(team: Team, base: str, zones: list[str], published: str | No
     left conflicted (kept as "conflicted", the zone left in place), zones ccwuji refused (kept as "refused@<key>:
     <error>") and zones whose move failed (kept as "failed: <error>") stay in MOVES_FILE for the next queue-run pass
     that gets past its restart and position checks; _kept_value says what each result prints and sends. A zone that
-    moves, not held, is backed off (backed_off) when its previous value is a refused move under the key it has now: it
-    is in no call and keeps that value, with no print and no NOTE, until a new key puts it back in the calls. While
-    `published` is backed off there is no main call (ccwuji's refusal names the published zone, and marks every zone of
-    a call it refuses): each zone the main call would hold waits with it, keeping its previous value, or kept as "later"
-    (PUBLISHED_MARK before it when marked) and printed and sent when it has none (_wait). An unmoved published zone is kept
-    with PUBLISHED_MARK before the value it would otherwise have. A mover not `published`, marked or held, with no
-    squash out and already at base (zone_at_base) is in no call and leaves the record, printed and sent as moved when
-    it was in it. Every moved zone leaves the record, and its folder, if it has one, is widened to its zone's paths at
-    the new base (widen_zone_folder, waiting while ccwuji's folders lock is busy). A zone with neither a folder nor a
-    branch that these zones name keeps a failure, a conflicted or refused move, or the mark (folderless_failures); the
-    final save merges this call's values with other writers' (save_moves_record). Which zones move, each mover's squash out (folder or not) and its approval are read once,
-    before the moves, the approval kept only when it names the squash's commit or that commit was made at or after it
-    (_approved). Before the first move the record is saved with every zone in a call as "failed-after-publish",
-    PUBLISHED_MARK before it when `published` or marked (_save_pending), so a command that dies mid-moves leaves them
-    for retry_zone_moves; the final save counts those values as its own."""
+    moves, not held or at base, is backed off (backed_off) when its previous value is a refused move under the key it
+    has now: it is in no call and keeps that value, with no print and no NOTE, until a new key puts it back in the
+    calls. While `published` is backed off there is no main call (ccwuji's refusal names the published zone, and marks
+    every zone of a call it refuses): each zone the main call would hold waits with it, keeping its previous value, or
+    kept as "later" (PUBLISHED_MARK before it when marked) and printed and sent when it has none (_wait). An unmoved
+    published zone is kept with PUBLISHED_MARK before the value it would otherwise have. A mover not `published`,
+    marked or held, with no squash out and already at base (zone_at_base) is in no call and leaves the record, printed
+    and sent as moved when it was in it. Every moved zone leaves the record, and its folder, if it has one, is widened
+    to its zone's paths at the new base (widen_zone_folder, waiting while ccwuji's folders lock is busy). A zone with
+    neither a folder nor a branch that these zones name keeps a failure, a conflicted or refused move, or the mark
+    (folderless_failures); the final save merges this call's values with other writers' (save_moves_record). Which
+    zones move, each mover's squash out (folder or not) and its approval are read once, before the moves, the approval
+    kept only when it names the squash's commit or that commit was made at or after it (_approved). Before the first
+    move the record is saved with every zone in a call as "failed-after-publish", PUBLISHED_MARK before it when
+    `published` or marked (_save_pending), so a command that dies mid-moves leaves them for retry_zone_moves; the final
+    save counts those values as its own."""
     path = team.dir / host.MOVES_FILE
     previous = host.moves_record(path)
     folders = {z: team.root / "zwt" / z for z in zones if (team.root / "zwt" / z).is_dir()}
