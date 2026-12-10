@@ -34,6 +34,7 @@ def test_approve_then_land_by_commit(landing):
     pytest.param("reapproved", ("land-change", "--all"), 0, "B", id="reapproved-all"),
     pytest.param("backward", ("land-change", "X"), 3, None, id="backward-named"),
     pytest.param("backward", ("land-change", "--all"), 0, None, id="backward-all"),
+    pytest.param("two-zone", ("land-change", "--all"), 0, "webcommit", id="backward-app-web-lands"),
     pytest.param("forward", ("land-change", "X"), 0, "C", id="forward-named"),
 ])
 def test_land_change_respects_newest_approval(landing, scenario, command, expected_exit, landed):
@@ -41,14 +42,17 @@ def test_land_change_respects_newest_approval(landing, scenario, command, expect
     squash(landing, commit="A")
     landing.seam.revisions["X"] = ("fullchange", "A")
     assert invoke(landing, "approve", "X", "A") == 0
-    if scenario in ("reapproved", "backward"):
+    if scenario in ("reapproved", "backward", "two-zone"):
         squash(landing, commit="B")
         landing.seam.revisions["X"] = ("fullchange", "B")
         assert invoke(landing, "approve", "X", "B") == 0
-    if scenario == "backward":
+    if scenario in ("backward", "two-zone"):
         squash(landing, commit="A")
         landing.seam.revisions["X"] = ("fullchange", "A")
         landing.commit_times["A"] = 0
+        if scenario == "two-zone":
+            squash(landing, zone="web", change="webchange", commit="webcommit")
+            existing.approve_zone(landing, commit="webcommit", zone="web")
     elif scenario == "forward":
         squash(landing, commit="C")
         landing.seam.revisions["X"] = ("fullchange", "C")
@@ -62,7 +66,11 @@ def test_land_change_respects_newest_approval(landing, scenario, command, expect
         assert json.loads((approvals / "B.json").read_text()) == before
         assert not (approvals / "A.json").exists()
     else:
-        assert json.loads(record.read_text())["commit"] == landed
+        landing_record = json.loads(record.read_text())
+        assert landing_record["commit"] == landed
+        if scenario == "two-zone":
+            assert landing_record["zone"] == "web"
+            assert json.loads((approvals / "B.json").read_text()) == before
         assert json.loads((approvals / f"{landed}.json").read_text())["commit_id"] == landed
         assert not (approvals / "A.json").exists()
 

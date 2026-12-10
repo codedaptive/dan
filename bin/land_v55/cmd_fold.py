@@ -10,7 +10,8 @@ def cmd_fold(team, a):
     """Fold Kong's fix request a.fix into zone a.zone's squash that is out (SPEC v5.5 §11 "Kong's fold", §7 step 3):
     the fix folder joins the zone (once more when the join answers "moved" without conflicts), codeteam_jj.fold_fix
     remakes the squash from what it carried plus the fix, keeping its change ID, and the fix folder is removed. The
-    squash's approval, read before the fold, is then re-recorded at the folded commit (_rerecord). Prints
+    squash's approval, read before the fold, is then re-recorded at the folded commit (_rerecord); the approval carried
+    is the one standing at the pre-fold commit (standing_approval), never one made after it. Prints
     `fold <zone> <change_id> <commit_id>` last.
 
     Exit 5 for a zone this team does not know. The rest runs under the zone's ZIT lock, and the fold under its landing
@@ -33,7 +34,7 @@ def cmd_fold(team, a):
         with host.landing_hold_lock(team, zone), host.jj_failures(what):
             if zone in host.held_zones(team):
                 host.die(f"{what}: a running landing holds the zone's squash; fold once the landing ends", host.GATE)
-            approved = host.approved_commit(team, zone, host.zone_squash_commit(team, zone))
+            approved = (host.standing_approval(team, zone, host.zone_squash_commit(team, zone)) or {}).get("commit_id")
             folder = _fix_folder(team, zone, fix, what)
             result = host.codeteam_jj.join(team.repo, folder, fix, key, **held)
             if result.status == "moved" and not result.conflicts:

@@ -33,6 +33,7 @@ def queue_team(tmp_path, monkeypatch, squashes, approvals, holds=None):
     pytest.param({"B": {"zone": "z2", "by": "operator", "at": "2026-01-01T00:00:00Z", "because": "pause"}},
                  "c2", True, [("A", "z3"), ("Z", "z1")], id="held-one"),
     pytest.param({}, "newer", False, [("A", "z3"), ("Z", "z1")], id="backward-not-queued"),
+    pytest.param({}, "newer", None, [("A", "z3"), ("Z", "z1")], id="unreadable-not-queued"),
     pytest.param({}, "older", True, [("A", "z3"), ("B", "z2"), ("Z", "z1")], id="forward-queued"),
 ])
 def test_approved_squashes_sorted_by_approval_and_id_excluding_missing_squashes_and_approvals(

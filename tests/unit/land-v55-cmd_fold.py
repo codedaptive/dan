@@ -13,6 +13,7 @@ cl = setup.load_entry("cl_cmd_fold_unit")
 
 @pytest.mark.parametrize("case, statuses, exit_code, named", [
     pytest.param("joined", ["joined"], 0, None, id="joined"),
+    pytest.param("older", ["joined"], 0, None, id="older-than-standing-approval"),
     pytest.param("moved", ["moved", "joined"], 0, None, id="moved-then-joined"),
     pytest.param("unknown", [], 5, None, id="unknown-zone"),
     pytest.param("held", [], 3, None, id="landing-hold"),
@@ -64,7 +65,12 @@ def test_cmd_fold(monkeypatch, tmp_path, capsys, case, statuses, exit_code, name
     monkeypatch.setattr(cl, "held_zones", Mock(return_value={"app"} if case == "held" else set()))
     monkeypatch.setattr(cl, "landing_hold_lock", lambda *a, **kw: contextlib.nullcontext())
     monkeypatch.setattr(cl, "git", Mock(side_effect=git))
-    monkeypatch.setattr(cl, "approved_commit", Mock(return_value=None))
+    monkeypatch.setattr(cl, "approved_commit", Mock(return_value="approved-commit" if case == "older" else None))
+    monkeypatch.setattr(cl, "approval_record", Mock(return_value={"commit_id": "approved-commit"}))
+    monkeypatch.setattr(cl, "standing_approval", Mock(return_value=None), raising=False)
+    monkeypatch.setattr(cl, "kept_approval", Mock(return_value=("re-record", "reviewed")))
+    monkeypatch.setattr(cl, "rerecord_if_approved", Mock())
+    monkeypatch.setattr(cl, "save_kept_approval", Mock())
     monkeypatch.setattr(cl, "zone_squash_commit", Mock(return_value="old-commit"))
     args = SimpleNamespace(zone="unknown" if case == "unknown" else "app", fix="fix-123456789abc")
     exit_actual = None
@@ -79,7 +85,10 @@ def test_cmd_fold(monkeypatch, tmp_path, capsys, case, statuses, exit_code, name
         assert str(folder) in output.err
     if case == "open":
         assert lock_state["listings"] == [True]
-    if case in ("joined", "moved", "warning", "open"):
+    if case == "older":
+        cl.rerecord_if_approved.assert_not_called()
+        cl.save_kept_approval.assert_not_called()
+    if case in ("joined", "moved", "warning", "open", "older"):
         assert "squash-change" in output.out
         assert "new-commit" in output.out
         assert [event[0] for event in events.mock_calls] == ["join"] * len(statuses) + ["fold_fix", "remove_folder"]

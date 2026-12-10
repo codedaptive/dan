@@ -31,7 +31,7 @@ def move_zones_onto(team: Team, base: str, zones: list[str], published: str | No
     neither a folder nor a branch that these zones name keeps a failure, a conflicted or refused move, or the mark
     (folderless_failures); the final save merges this call's values with other writers' (save_moves_record). Which
     zones move, each mover's squash out (folder or not) and its approval are read once, before the moves, the approval
-    kept only when it names the squash's commit or that commit was made at or after it (_approved). Before the first
+    kept only while it stands for the squash's commit (standing_approval). Before the first
     move the record is saved with every zone in a call as "failed-after-publish", PUBLISHED_MARK before it when
     `published` or marked (_save_pending), so a command that dies mid-moves leaves them for retry_zone_moves; the final
     save counts those values as its own."""
@@ -42,7 +42,8 @@ def move_zones_onto(team: Team, base: str, zones: list[str], published: str | No
     squashes = {f"zone/{z}": change_id for z, folder in movers.items()
                 if (change_id := host.codeteam_jj.squash_out(team.repo, folder, base, f"zone/{z}"))}
     approved = {key: commit for key, change_id in squashes.items()
-                if (commit := _approved(team, key.removeprefix("zone/"), host.squash_commit(team, change_id)))}
+                if (commit := (host.standing_approval(team, key.removeprefix("zone/"),
+                                                      host.squash_commit(team, change_id)) or {}).get("commit_id"))}
     kept = host.folderless_failures(zones, set(movers), previous)
     unmoved = host.unmoved_published(previous)
     held = host.held_zones(team) & set(movers)
@@ -82,14 +83,6 @@ def move_zones_onto(team: Team, base: str, zones: list[str], published: str | No
             if move.status == "moved" and zone in folders:
                 host.widen_zone_folder(team, zone, folders[zone], wait=True)
     host.save_moves_record(path, kept, previous, ours=ours)
-
-
-def _approved(team: Team, zone: str, commit: str | None) -> str | None:
-    """The commit the zone's approval record names, when that is commit (the squash's commit before the move) or commit
-    was made at or after the approval (made_after_approval); else None, and None when commit is (a divergent squash)."""
-    record = (host.approval_record(team, zone, commit) or {}) if commit else {}
-    approved = record.get("commit_id")
-    return approved if approved and (approved == commit or host.made_after_approval(team, record, commit)) else None
 
 
 def _save_pending(path: Path, kept: dict, calls: list, marked: set, previous: dict) -> dict:

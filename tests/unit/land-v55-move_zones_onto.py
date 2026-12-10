@@ -35,6 +35,7 @@ def test_move_zones_onto(tmp_path, monkeypatch, capsys):
 @pytest.mark.parametrize("record_commit, made_after, resolves, expected", [
     pytest.param("aaa", False, True, {"zone/web": "aaa"}, id="same-commit"),
     pytest.param("bbb", False, True, {}, id="older-than-approval"),
+    pytest.param("bbb", None, True, {}, id="unreadable-approval-order"),
     pytest.param("bbb", True, True, {"zone/web": "bbb"}, id="after-approval"),
     pytest.param("bbb", True, False, {}, id="divergent-squash"),
 ])

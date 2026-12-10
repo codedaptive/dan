@@ -29,6 +29,7 @@ def state(monkeypatch):
     pytest.param("A", "C", True, False, None, id="kept"),
     pytest.param("A", "C", True, True, 3, id="dropped"),
     pytest.param("B", "A", False, False, 3, id="backward-refused"),
+    pytest.param("B", "A", None, False, 3, id="unreadable-refused"),
     pytest.param("B", "A", True, False, None, id="forward-kept"),
 ])
 def test_kept_approval_is_rechecked_under_lock(state, monkeypatch, approved, current, forward, dropped, exit_expected):
@@ -73,6 +74,12 @@ def test_kept_approval_is_rechecked_under_lock(state, monkeypatch, approved, cur
         assert reads == [False]
         cl.kept_approval.assert_not_called()
         cl.save_kept_approval.assert_not_called()
+        message = cl.die.call_args.args[0]
+        if forward is None:
+            assert "older" not in message.lower()
+            assert approved in message and current in message
+        else:
+            assert "older" in message.lower()
     else:
         assert reads == [False, True]
         cl.kept_approval.assert_called_once_with(team, "app", approved, current)
