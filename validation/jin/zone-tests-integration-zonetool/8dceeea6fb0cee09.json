@@ -50,10 +50,10 @@
     "level": "zone"
   },
   "code": {
-    "after": "292562d88bc9d521da69d6875b953ce2591f1c215b87ef5efbcb0189436fb931",
-    "before": "292562d88bc9d521da69d6875b953ce2591f1c215b87ef5efbcb0189436fb931",
+    "after": "a7ab9020ba6f5becc4faf9198992464c33774f57109106fe3b515140203ab391",
+    "before": "a7ab9020ba6f5becc4faf9198992464c33774f57109106fe3b515140203ab391",
     "clean": true,
-    "commit": "2043caba2b5cb124bfd082e8b8b704a7afe33389",
+    "commit": "539edcdc6a622e49bcdb68a2f65e9d7340923396",
     "cover": "declared",
     "files": {
       "bin/buildq/__init__.py": "485a1d749d50e010c9bcf9417b2da9eb4f8d58124ce0cb73618b1c35c6dcb9be",
@@ -153,7 +153,7 @@
       "bin/buildq/watchdog/busy_land_clones.py": "28dd2f5454c833600061dfa316ea1d5e260c576713474bfe6a9cccdf8585210c",
       "bin/buildq/watchdog/cancel_job.py": "6e0f834b73b3c44d25ab5cddc1aa0c6bc841a17c7aa16092ad37895814fc91f1",
       "bin/buildq/watchdog/check.py": "c8ed3bded04ff91719fdf4a21c804dff18d8fe856b4acf6ba729237fc70db50d",
-      "bin/buildq/watchdog/check_teams.py": "aacea4f858ef88e3bc9b20a28df13034001d11e5635f53d2c0cbda02b40bf853",
+      "bin/buildq/watchdog/check_teams.py": "40fa31f9e9f9187e2b7cb6842ad295b851bd30c52bf7a39b24ec52a00f76e14f",
       "bin/buildq/watchdog/clear_incremental.py": "f88a2d03b43759d276ed29fec48101daf0cf2d967ea6f81bede6a9b674616204",
       "bin/buildq/watchdog/command_of.py": "32469a57ff62ca41f99431c20b00f1f23b31d6f985756cb5fff6428d1fccde79",
       "bin/buildq/watchdog/constants.py": "3282d8330c9198becc460436dddf3bef08e0a0552ddc49e7efa61a72a6e76cdc",
@@ -165,7 +165,7 @@
       "bin/buildq/watchdog/launchd_old_prefix_labels.py": "c31bc135d7e49fd84be411bd217eae963282ca8dd084c4a30195d7d2abff1a9c",
       "bin/buildq/watchdog/launchd_reinstall.py": "3288f8d222c2767c0eee8d12185243762f460ffd865a8e991604958817ef57c7",
       "bin/buildq/watchdog/launchd_retire_old_label.py": "7dc14bf864168a968baedfa13fa854d785c3ebbd04b7b32f6331d46f5024de02",
-      "bin/buildq/watchdog/manifests.py": "fed0a6afe5f7539b2b7c1d50a0e4c4312b88a96c735bce4df7082c93968287a1",
+      "bin/buildq/watchdog/manifests.py": "6fa4f358aaeb4d55a5e0c206bae825c15b5dbec2e81fbfc4dda2b020d31e5a47",
       "bin/buildq/watchdog/notify.py": "19ac7bc79ed8ad387554c08fed4017ce34514be9218e7a3b217194de76f5d5b1",
       "bin/buildq/watchdog/old_generations.py": "69aa6429f6e0ff9c9c591fca647ae33ea35719475aea740e540bc299b43118a2",
       "bin/buildq/watchdog/queued_trees.py": "6deb3a68e947ba5b89a863ac02cf71f6a90c391fa43b7195b1e60637a682a6ea",
@@ -186,9 +186,9 @@
       "bin/buildq/watchdog/tests/integration/test_sweep_disk_unknown.py": "5f0033c9d5a85b8590e0d8ae0619bc1c6c4947e6a8a8223581ced658bd538dad",
       "bin/buildq/watchdog/tests/test_clear_incremental.py": "933792ec72576a3adc2f737048c95037369c185da96ecb5e60f258b8e62f49e5",
       "bin/buildq/watchdog/tests/test_retire_old_jobs.py": "769cc70f2c5a1cbb8182346dbf64bf1fe452c17446ace1703592a92fd2d0a13c",
-      "bin/buildq/watchdog/tests/test_watchdog_check.py": "0fd84ce5455210e6343e6533e9e31cfb022c1f8dd2874ae26382dc628ea98921",
+      "bin/buildq/watchdog/tests/test_watchdog_check.py": "b66d3482769d95dedb573368874b5caebdf75f8d438f9bf3b4647a3bebaed1c0",
       "bin/buildq/watchdog/tests/test_watchdog_disk_emergency.py": "3d242c8204692e5c05e5cf9b054ec2ecfc3f272c297df71ddfaf8aa520adc4a5",
-      "bin/buildq/watchdog/tests/test_watchdog_floor.py": "9a2c18ce423de1de5ae21a744bff49e76452ac4a8f3183b506c0fc440f35e3d1",
+      "bin/buildq/watchdog/tests/test_watchdog_floor.py": "3528d6f6490d74614dc767876c1ee7c2f344baee2250287cf80868d3aeeae374",
       "bin/buildq/watchdog/tests/test_watchdog_install.py": "4bbab6e2ab9cb1d910f4488f4f5e2d6851c9e5abb86ce3fb770099c07857a7bb",
       "bin/buildq/watchdog/tests/test_watchdog_sweep_queue.py": "1b2b5addd22ef5d8956cdf8e9db52f15035f37ab4dce2d833b4c210255452be0",
       "bin/buildq/watchdog/trim_sccache.py": "50386cddc657f68eaf0ca75e84879916e7e22bd01d3627a36be9c5726999a7f8",
@@ -1482,7 +1482,7 @@
       "share/claude-hooks/provenance_hook/gitdir_of.py": "b5cdf34afcb826bb1c964a77ff70649682b7f0b4548fcf08a48ee3ba26a7f10d",
       "share/claude-hooks/provenance_hook/is_commit.py": "b5584e06da963afbc94b6de3114cf1a6d39c2d0871c28a21ec1512c73b3b5959",
       "share/claude-hooks/provenance_hook/load.py": "9293e347c510e13166118a9f91f6340bf4534b6c0a8b480be3cee9f6c9f015a6",
-      "share/claude-hooks/provenance_hook/main.py": "e2c3ee3c7be25f6e4233eeb4838d07be02912c9ff68ecd30427eb4f8b19d484c",
+      "share/claude-hooks/provenance_hook/main.py": "fb6cb8b8d924d7fb8a0c7f3cc595dfbc9447def668da3258fbe24036bf5cae83",
       "share/claude-hooks/provenance_hook/running_commit.py": "719f970af7462c7c33a3ed14f8be3b427df587172cb2c8931496d3dc06a4f2c6",
       "share/claude-hooks/provenance_hook/transcript_model.py": "b7560c62d733ef8bcac395defcc9a66a52714a6195df9704da04c634e7734764",
       "share/claude-hooks/provenance_hook/who.py": "ac68806c4898dff4f01da7a36c95e1837c9bca85c22cc5fc8ff347e745f06c40",
@@ -1558,7 +1558,7 @@
       "share/claude-hooks/zone_guard/foreign_folder.py": "31047c6ec2f75ea4f37449eef2e751cebe9074e1ee750333e56f60518ce9a8ef",
       "share/claude-hooks/zone_guard/function_bodies.py": "d88a43c8d0e5a590e4c9ecf78eedd48408b78f8b76e9efd922c9c508cb43b8c5",
       "share/claude-hooks/zone_guard/generated_write.py": "2a9ed31dc66c5c3592fa101260e446028c2105ba9651b9776c1523bd53f16c27",
-      "share/claude-hooks/zone_guard/git_changes.py": "fecc301a513c55f84d91469e299918477a03705752710a8a1030528bd99e2aab",
+      "share/claude-hooks/zone_guard/git_changes.py": "0f77d33c4b8489782a81f4ab33748822ad17382508bb9bdde08b58bf2d453925",
       "share/claude-hooks/zone_guard/git_diff_names.py": "01201ef4c535a31446ac38ae16eecb101fec3a6ea923a2d33f60df14e290c9cb",
       "share/claude-hooks/zone_guard/glob_names_allow_list.py": "42f166e949c511d06d2efdac73a6f0171a58bfbe0d16c7b206c40fe9d2b6d322",
       "share/claude-hooks/zone_guard/group_redirects.py": "15cb13410cd7f296b079bb2675a7b3058d772f6715bf57c14b5b39f58b3b300d",
@@ -2743,10 +2743,10 @@
     "cpu": "measured",
     "wall": "measured"
   },
-  "id": "10cb5ef19c9d42a0",
+  "id": "8dceeea6fb0cee09",
   "log": {
     "chars": 7698,
-    "hash": "1d9a2fa5bd502d5355f720246115fb23be4493afe51fb97835bdb595284608a9"
+    "hash": "e9841c3c823222d28817c950119377404ba7fa32590f8925f564925a61a645e0"
   },
   "machine": "33874ca7ef37",
   "outcome": {
@@ -2756,7 +2756,7 @@
   },
   "platform": "macos-arm64",
   "selection": "all",
-  "signature": "09d3198b0c1b4ecd4f076fb26cae8bd9e59e858c8e897ab1fd2b161c1046ce82",
+  "signature": "3ab57b2fd81de9a189125dc5cc3f870b127c949a027d309fb006c9d11d1825db",
   "tests": {
     "earlier_list": "e3b0c44298fc1c14",
     "failures": [],
@@ -2766,10 +2766,10 @@
   },
   "time": {
     "build_seconds": null,
-    "cpu_seconds": 3.07,
+    "cpu_seconds": 3.59,
     "load": null,
-    "started_ms": 1796853794233,
-    "wall_seconds": 32.554288333
+    "started_ms": 1796860464923,
+    "wall_seconds": 40.724028459
   },
   "tools": {}
 }

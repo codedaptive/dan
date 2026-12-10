@@ -700,14 +700,14 @@ missing git gives `"/opt/homebrew/bin/git not found"`; a missing `cwd` folder gi
   (`<wo>: nothing missing: checked <n> paths`), 1 when paths are missing (`<wo>: paths missing: a, b` on stdout), 2 on the argument
   refusals above, 3 when it could not check (a `JjError`, a `ValueError` or an OS error; `folder-widen <wo>: <error>` on stderr) and 5 on
   a refusal in the target read.
-- **`widen_request_folder(team, rec, cfg) -> tuple[str, ...]`** (`bin/land_v55/widen_request_folder.py`) widens
+- **`widen_request_folder(team, rec) -> tuple[str, ...]`** (`bin/land_v55/widen_request_folder.py`) widens
   `rec["tree"]` to `request_folder_target(team, rec)` and returns the sparse paths the folder holds after the widen that it did not before, in `sparse_list`'s order. `request_folder_target` is `zone_folder_paths(team, rec["zone"], own, at=<the folder's HEAD commit>)`, where `own` is the record's `cut_paths` (the zone's owns when None) plus its `paths`, and a record without `cut_paths` (cut before it was kept) gives its `paths` alone, kept to the paths that commit has (`.`, its files and their parent folders), so neither the widen nor `--check` asks `ccwuji need` for a path gone from the repo, or lists it as missing, then `generated_targets(team, rec)`. `zone_folder_paths` gives, for an orc folder with no own paths or with "." among them, `.`, else `own` (the zone's paths when empty) and, for a non-orc zone given own paths, the zone's owned test paths (owns entries with a tests path part), its
   current deps' paths, root_files and, on a ccjin team, the lane's `jin.toml` (`<lane path>/jin.toml`; none for a lane at the root, and only when the commit tracks it), with globs expanded, then every `conftest.py` the commit tracks from the root down to each path's parent folder; it dies when nothing matches. So a request
   folder gains the zone's owned test paths, root_files and deps entries and any file matching `cut_paths` or the zone's owns that joined since its cut, the `conftest.py` files above its paths, and the generated files its changed inputs give: `generated_targets`
   (`bin/land_v55/generated_targets.py`) lists the repo files outside its paths that a changed input of the manifest's
   `[land] generated` table makes, past the zone's walls and not owned by the orchestrator (SPEC v5.5 §18 item 2). While ccwuji refuses the widen because its folders lock is held, it retries every 2 s with no deadline (`ccwuji_folder_retry`), and the paths returned are all those added across the tries. When the widened paths differ from `rec["paths"]`,
   the record takes them and is saved after the widen returns; a failed widen saves nothing.
-- **`widen_zone_folder(team, zone, folder, cfg, *, held=False, paths=None, raise_errors=False, wait=False) -> None`** (`bin/land_v55/widen_zone_folder.py`) widens
+- **`widen_zone_folder(team, zone, folder, *, held=False, paths=None, raise_errors=False, wait=False) -> None`** (`bin/land_v55/widen_zone_folder.py`) widens
   `folder` to `zone_folder_paths(team, zone)` read at `zone/<zone>`'s commit, best effort: it only adds paths, so a `JjError` prints `zone folder <zone> not widened: <error>` and a refusal
   of `zone_folder_paths` (the zone's paths match nothing) prints `zone folder <zone> not widened`, both on stderr, and
   the caller goes on. With `held=False` it only tries the zone's ZIT lock and skips the widen silently when it is held
@@ -2080,7 +2080,7 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
   - **`codeteam-land <m> fix-folder CHANGE`** cuts the folder Kong makes his fix in, before `approve --with-fix`.
     CHANGE is a change ID or a commit ID of the squash. With the team's jj config it resolves CHANGE with
     `codeteam_jj.current_commit`, then finds the zone as `land-change` and `send-back` do, with
-    `bin/land_v55/zone_at_commit.py` `zone_at_commit(team, commit, cfg, what)`: the first of `v55_zones` whose
+    `bin/land_v55/zone_at_commit.py` `zone_at_commit(team, commit, what)`: the first of `v55_zones` whose
     squash out (`zone_squash_commit`) is at the current commit; none is refused, exit 5 as in `land-change`, with `fix-folder
     <CHANGE>: no zone's squash out is at <commit>`. Then it reads the zone's `zone_folder_paths` (its paths, deps', root_files, the `conftest.py` files above them), whose refusal also exits. Only then does it make the
     parent folder: the folder holding `guard_ledger`'s ledger, with `~` expanded, else `<root>/exchange/<guard>`. A refusal
@@ -2133,7 +2133,7 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
     refusal: `land_batch` prints `skipped <id>: it waits for the next batch`, and the batch never lands it; later members still land, except the rest of its landing set, which is held (`held <id>: <skipped id> was skipped; it
     waits for the next batch`). Before the fold a zone move leaves the squash unchanged, so S-3 re-records the approval at the moved
     commit, carrying `reviewed` and `fix`, and the hold still applies.
-  - **The keep.** `bin/land_v55/kept_approval.py` `kept_approval(team, zone, approved, current, cfg)`, called
+  - **The keep.** `bin/land_v55/kept_approval.py` `kept_approval(team, zone, approved, current)`, called
     by `land-change`'s approval check, by `approve CHANGE` and by a zone move's report (below), keeps an approval in two ways: S-3, `unchanged_since`
     from the approved commit (`re-record`); or
     the record has a `reviewed` and a non-empty `fix` and what `show` gives for the change since `<reviewed>`
@@ -2146,9 +2146,9 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
     after reading the approval again: one a `send-back` or withdraw dropped since the first read is refused with exit 3
     (`land-change <change>: its approval at <approved> was dropped; Kong reviews it again`) and nothing is saved.
   - **The keep after a zone move.** `bin/land_v55/report_moved_zone.py` `report_moved_zone(team, key, move, base,
-    change_id, approved, cfg)`, called by `move_zones_onto` with its `cfg`, hands a squash a move reports `"changed"`
-    to `bin/land_v55/keep_moved_approval.py` `keep_moved_approval(team, key, move, base, change_id, approved, cfg)`,
-    which calls `kept_approval(team, zone, approved, squash_commit, cfg)` when an approved commit is recorded
+    change_id, approved)`, called by `move_zones_onto`, hands a squash a move reports `"changed"`
+    to `bin/land_v55/keep_moved_approval.py` `keep_moved_approval(team, key, move, base, change_id, approved)`,
+    which calls `kept_approval(team, zone, approved, squash_commit)` when an approved commit is recorded
     (`approved`, read before the move by `move_zones_onto` with `approved_commit`). Kept: it calls `bin/land_v55/save_kept_approval.py` `save_kept_approval(..., moved=True)`, which saves the approval
     at the moved commit (`save_approval`, how `re-record` or `re-record-fix`) and prints `re-recorded <id> <commit> (moved, no change since <approved>)` or `re-recorded <id>
     <commit> (moved, only the recorded fix since <reviewed>)`, and sends Kong no review request. Not kept, no
@@ -2179,7 +2179,7 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
     `{time, name, commit, made_by, covers}`, `commit` null when the owed squashes owed no document or the stamp changed
     nothing. A failed stamp writes a `{time, change_id, docs_stamp_error}` row
     to `land/landed.log` and never holds the publish; its rows are made again in the next landing (a failure after the commit leaves it, and its trailer covers those rows).
-  - **The moves record.** `bin/land_v55/move_zones_onto.py` `move_zones_onto(team, base, zones, cfg)` keeps
+  - **The moves record.** `bin/land_v55/move_zones_onto.py` `move_zones_onto(team, base, zones, published=None)` keeps
     `land/v55-moves.json` (`MOVES_FILE`), keyed by bare zone name: the put-off zones (`"later"`), the refused ones (`"conflicted"`) and the
     failed ones as `"failed: <error>"` stay listed, and `bin/land_v55/retry_zone_moves.py`
     `retry_zone_moves(team)` retries them at each queue-run pass that gets past its restart and position checks: each
@@ -2218,12 +2218,12 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
 - **A landing is a batch (rule 13, SPEC v5.5 §8, Bob 2026-11-17).**
   - **`codeteam-land <m> land-change [CHANGE] [--all]`.** With CHANGE it lands that one squash as before (exit 2 for a landing set's member: see Landing sets). With no
     CHANGE, or `--all`, it lands every approved squash that waits as one batch: `bin/land_v55/batch_queue.py`
-    `batch_queue(team, cfg)` lists the squash out of each v5.5 zone with a folder that has an approval (`approval_record` of the zone, at the squash's commit for an old-form record; a zone whose
+    `batch_queue(team)` lists the squash out of each v5.5 zone with a folder that has an approval (`approval_record` of the zone, at the squash's commit for an old-form record; a zone whose
     squash is divergent does not queue, nor does one whose squash's change ID is held: a held squash counts as unapproved), in the order of the approval
     record's `approved` time (ties by change ID; a landing set's members queue together, see Landing sets). None waiting prints `nothing to land: no approved squash waits`
     and exits 0; one waiting is exactly `land-change <it>`. CHANGE with `--all` exits 2 with `land-change: name a
     change or --all, not both`. A waiting landing refuses, naming every waiting change ID.
-  - **G6 for a batch.** `bin/land_v55/land_batch.py` `land_batch(team, change_ids, cfg, conflicted=None, zones=None)` lands each member in order
+  - **G6 for a batch.** `bin/land_v55/land_batch.py` `land_batch(team, change_ids, conflicted=None, zones=None)` lands each member in order
     (through `land_under_zit_lock`) holding no ZIT lock: `squash_out` is asked in `team.repo`, reads the squash change ID and resolves it to its commit, then reads the change ID again, which must still match (a withdrawn change ID is retired and never returns, SPEC v5.5 §7 step 6). Then, under the zone's landing-hold lock (`landing_hold_lock`: an flock on `team.dir/v55-hold-<zone>.lock`), it writes the member into `LANDING_FILE`, reads the squash commit again and merges; a commit that moved, a merge that raises and a conflict take the member back out of the record. A member whose change ID no longer matches or whose approval no longer holds prints `skipped <id>: it
     waits for the next batch`, and the rest go on; only a skipped member's own landing set waits with it (see Landing sets); a conflicted member is sent back to its zone (`conflicted <id>: back to zone/<zone>`,
     `refuse_conflicted_landing` with `go_on=True`) and the rest go on (a skip lets them too; a skipped or conflicted landing set member also
@@ -2238,13 +2238,13 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
     is comment-only. One landed keeps the single record's shape. `bin/land_v55/landing_members.py`
     `landing_members(rec)` returns `rec["batch"]`, or `[rec]` for a single record. `waiting_landing(team)` returns
     the list of change IDs waiting for a verdict (`[]` when none).
-  - **G7 once per batch.** `bin/land_v55/wait_for_verdict.py` `wait_for_verdict(team, change, rec, folder, cfg,
+  - **G7 once per batch.** `bin/land_v55/wait_for_verdict.py` `wait_for_verdict(team, change, rec, folder,
     step)` prints one set of G7 commands for the union, less the files only comment-only members changed (a
     comment-only member adds nothing to it); when every member is comment-only the batch publishes at once (only when the whole diff from
     the record's base to integration's tip is comment-only too; the publish then passes `comments_only=True`). It
     prints `batch: <n> squashes wait for one verdict: <id> ...`.
   - **`codeteam-land <m> land-verdict [CHANGE] pass|fail [--failure TEXT ...]`.** CHANGE is optional and may be any
-    member's ID; the verdict covers the whole batch. The G7 slow flag runs once per batch, naming every member. A pass on a landing Wuji already published (`wuji_published` finds base equal to integration) finishes it instead: `publish_batch` or `publish_landing` with `published=<commit>`, which records no evidence, takes no approvals lock and publishes nothing again, then runs every after-publish step, the live checkout moving from the record's base. It refuses, exit 3 with the record left waiting, when G7's receipts commit or origin's base (when `ls-remote` reads it) is not integration's. On pass, `bin/land_v55/publish_batch.py` `publish_batch(team, rec, folder, cfg, step, g7_passed=False, comments_only=False, no_new_failure=False)` moves the
+    member's ID; the verdict covers the whole batch. The G7 slow flag runs once per batch, naming every member. A pass on a landing Wuji already published (`wuji_published` finds base equal to integration) finishes it instead: `publish_batch` or `publish_landing` with `published=<commit>`, which records no evidence, takes no approvals lock and publishes nothing again, then runs every after-publish step, the live checkout moving from the record's base. It refuses, exit 3 with the record left waiting, when G7's receipts commit or origin's base (when `ls-remote` reads it) is not integration's. On pass, `bin/land_v55/publish_batch.py` `publish_batch(team, rec, folder, step, g7_passed=False, comments_only=False, no_new_failure=False, published=None)` moves the
     base once and, when base moved from its recorded position, moves the team's live checkout onto base when its
     working copy is clean (`move_live_checkout`: `git checkout --detach <base>`); a dirty checkout stays where it is and gets one NOTE naming its changed paths, except that an unstaged LFS file,
     smudged or holding its committed pointer, whose pointer the base keeps does not make it dirty: it moves with the
@@ -2258,7 +2258,7 @@ of one (two different published change IDs matching a prefix: refused as ambiguo
     fixes closed, NOTEs and review through `publish_landing`). A refused publish (the base moved, or a member sent back or withdrawn after it landed, `unapproved_members`) resets the batch. A member so found leaves with its set partners and its zone is told; the rest land again from G6 and publish through G8 with no second G7 (`reland_rest`). If none of the rest lands again, the publish refuses, exit 3. A single landing so found is refused with base unmoved, exit 3 (`publish_landing`). A refused move of base names `land-change --all`. Each member's record carries `review_commit`, its own squash commit, so its review request
     (`bin/land_v55/ask_review.py` `ask_review`) reads that member's change (`git diff <commit>^ <commit>`), not the
     batch target.
-  - **Fail on a batch.** `bin/land_v55/fail_batch.py` `fail_batch(team, rec, folder, failures, cfg)`:
+  - **Fail on a batch.** `bin/land_v55/fail_batch.py` `fail_batch(team, rec, folder, failures)`:
     `bin/land_v55/placed_failures.py` `placed_failures` first files each `--failure` that does not start
     `<path>:<line>` to orc through `g7_fix_forward` (before integration or any member changes, so it is filed even when
     every member goes back), and only the placed ones go to `failing_members` (none placed: no member fails).
