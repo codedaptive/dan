@@ -32,16 +32,19 @@ def test_move_zones_onto(tmp_path, monkeypatch, capsys):
     assert team.notify.call_args.args == ("orc", "NOTE", "move of zone/web failed: cannot read the squash")
 
 
-@pytest.mark.parametrize("record_commit, made_after, expected", [
-    pytest.param("aaa", False, {"zone/web": "aaa"}, id="same-commit"),
-    pytest.param("bbb", False, {}, id="older-than-approval"),
-    pytest.param("bbb", True, {"zone/web": "bbb"}, id="after-approval"),
+@pytest.mark.parametrize("record_commit, made_after, resolves, expected", [
+    pytest.param("aaa", False, True, {"zone/web": "aaa"}, id="same-commit"),
+    pytest.param("bbb", False, True, {}, id="older-than-approval"),
+    pytest.param("bbb", True, True, {"zone/web": "bbb"}, id="after-approval"),
+    pytest.param("bbb", True, False, {}, id="divergent-squash"),
 ])
-def test_move_zones_onto_approval_direction(tmp_path, monkeypatch, record_commit, made_after, expected):
+def test_move_zones_onto_approval_direction(tmp_path, monkeypatch, record_commit, made_after, resolves, expected):
     (tmp_path / "zwt/web").mkdir(parents=True)
     team = SimpleNamespace(root=tmp_path, dir=tmp_path, repo=tmp_path, m={},
                            c=lambda key, default: default, notify=Mock())
-    fake = SimpleNamespace(JjError=cl.codeteam_jj.JjError, resolve_revision=Mock(return_value=("change", "aaa")),
+    resolve = (Mock(return_value=("change", "aaa")) if resolves
+               else Mock(side_effect=cl.codeteam_jj.JjError("change names 2 squashes")))
+    fake = SimpleNamespace(JjError=cl.codeteam_jj.JjError, resolve_revision=resolve,
                            squash_out=Mock(return_value="change"), move_zones=Mock(return_value={}))
     monkeypatch.setattr(cl, "codeteam_jj", fake)
     monkeypatch.setattr(cl, "made_after_approval", Mock(return_value=made_after), raising=False)

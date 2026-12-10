@@ -79,8 +79,8 @@ def move_zones_onto(team: Team, base: str, zones: list[str], published: str | No
 
 def _approved(team: Team, zone: str, commit: str | None) -> str | None:
     """The commit the zone's approval record names, when that is commit (the squash's commit before the move) or commit
-    was made at or after the approval (made_after_approval); else None: a move never takes an approval back in time."""
-    record = host.approval_record(team, zone, commit) or {}
+    was made at or after the approval (made_after_approval); else None, and None when commit is (a divergent squash)."""
+    record = (host.approval_record(team, zone, commit) or {}) if commit else {}
     approved = record.get("commit_id")
     return approved if approved and (approved == commit or host.made_after_approval(team, record, commit)) else None
 
