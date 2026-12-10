@@ -8,10 +8,10 @@ def widen_request_folder(team: Team, rec: dict) -> tuple[str, ...]:
     finds missing (a path the record already holds and the folder already checks out is skipped), and return those
     added: the sparse paths the folder holds after the widen that it did not before, in sparse_list's order. When none
     is missing, widen_folder is not called.
-    While ccwuji refuses the widen because its folders lock is held (`ccwuji need` takes it), it waits with no deadline
-    (ccwuji_folder_retry). The sparse set is read before the first try, so a path a try added before it met the busy
-    lock is still reported. When the target differs from the record's paths, the record takes it once the widen has
-    returned (uncommitted reads rec["paths"]); a failed widen saves nothing."""
+    While ccwuji refuses the widen because its folders lock (`ccwuji need` takes it) or its op-log lock is held, it
+    waits with no deadline (ccwuji_folder_retry). The sparse set is read before the first try, so a path a try added
+    before it met the busy lock is still reported. When the target differs from the record's paths, the record takes
+    it once the widen has returned (uncommitted reads rec["paths"]); a failed widen saves nothing."""
     target = host.request_folder_target(team, rec)
     lib = host.codeteam_jj
     before = set(lib.sparse_list(rec["tree"]))
