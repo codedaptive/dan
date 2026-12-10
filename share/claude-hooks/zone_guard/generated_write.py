@@ -5,9 +5,10 @@ guard lets the write through. Which files cross is codeteam_generated_crossing's
 this module only gathers its inputs: the paths the request changed itself plus the path being written.
 The request folder is a Wuji request folder of this lane (wuji_request), read with git by git_changes: the request's
 changes since its merge-base with the zone branch. Wuji's join rebases the request onto the zone, so the zone's commits
-normally stay below the base; landing sets, and so partners, are unused until G6/G7; a merge commit between the base
-and HEAD refuses, but a partner's commits copied in by rebase or cherry-pick are non-merge commits in base..HEAD and
-count as the request's own.
+normally stay below the base. The read is the request's working tree against its base (committed and uncommitted
+tracked changes) plus its untracked files, as git_changes reads it, and reads no landing set (SPEC v5.5 §17) or
+partner; a merge commit between the base and HEAD refuses, but a partner's commits copied in by rebase or
+cherry-pick are non-merge commits in base..HEAD and count as the request's own.
 When the folder's Wuji record carries a `base`, the base is never below the request's merge-base with it; a `base`
 that names no commit refuses. Named limits of this read: the base follows the live ref refs/heads/zone/<lane>, so
 (a) for a record without `base`, a zone rewritten onto a new origin (SPEC v5.5 §9 step 3) under an open folder leaves

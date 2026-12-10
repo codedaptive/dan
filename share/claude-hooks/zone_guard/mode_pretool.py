@@ -8,6 +8,7 @@ from zone_guard.decide import decide
 from zone_guard.log import log
 from zone_guard.orc_only import orc_only
 from zone_guard.rule_text import rule_text
+from zone_guard.shell_writes_record import shell_writes_record
 from zone_guard.walls import walls
 
 
@@ -38,6 +39,7 @@ def mode_pretool(d):
     state.AGENT_ID = d.get("agent_id") or ""
     why = decide(d.get("tool_name", ""), d.get("tool_input", {}) or {}, d.get("cwd") or os.getcwd())
     if not why:
+        shell_writes_record(d)   # an allowed Bash call: what it writes is checked after it runs (mode_context)
         return
     log("block", why)
     print(_refusal_text(why), file=sys.stderr)
