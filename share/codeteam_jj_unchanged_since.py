@@ -3,7 +3,7 @@
 host: object  # a live view of share/codeteam_jj.py's namespace, set before this file runs by codeteam_jj_load_with_host on codeteam_jj's behalf
 
 
-def unchanged_since(cwd, change_id, approved, *, config=None, run=None) -> bool:
+def unchanged_since(cwd, change_id, approved, *, run=None) -> bool:
     """True if the change holds the same diff as the approved commit, so its approval stands (settled S-3).
 
     The change's commit comes from _ccwuji_commit and `ccwuji rereview <approved> <commit>` decides, by its
@@ -12,5 +12,5 @@ def unchanged_since(cwd, change_id, approved, *, config=None, run=None) -> bool:
         raise ValueError("a change ID is required")
     if not approved:
         raise ValueError("an approved commit ID is required")
-    commit = host._ccwuji_commit(cwd, change_id, config, run)[1]
-    return host.codeteam_ccwuji(["rereview", approved, commit], cwd, config=config, run=run)["same_patch"]
+    commit = host._ccwuji_commit(cwd, change_id, run=run)[1]
+    return host.codeteam_ccwuji(["rereview", approved, commit], cwd, run=run)["same_patch"]

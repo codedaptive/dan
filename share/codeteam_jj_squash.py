@@ -3,7 +3,7 @@
 host: object  # a live view of share/codeteam_jj.py's namespace, set before this file runs by codeteam_jj_load_with_host on codeteam_jj's behalf
 
 
-def squash(repo, zone_folder, origin, zone, message, *, config=None, run=None, lock=None) -> host.Squash:
+def squash(repo, zone_folder, origin, zone, message, *, run=None, lock=None) -> host.Squash:
     """Squash the zone's changes since origin into one new commit (SPEC v5.5 §7.1), under zit_lock(repo, zone, lock=lock).
 
     `ccwuji squash` makes the squash from the zone's configured origin and leaves the zone where it is; zone_folder and
@@ -21,7 +21,7 @@ def squash(repo, zone_folder, origin, zone, message, *, config=None, run=None, l
         # ccwuji names a zone without the "zone/" its branch carries. The message is one argv item, so a text starting
         # with "-" is never read as a flag.
         answer = host._ccwuji_squash_settled(repo, zone_folder, origin,
-                                             ["squash", zone.removeprefix("zone/"), f"--message={message}"], config, run)
+                                             ["squash", zone.removeprefix("zone/"), f"--message={message}"], run=run)
         if answer["outcome"] == "nothing-to-squash":
             # ccwuji squashes from the zone's configured origin, so the origin argument is not named here.
             raise host.JjError(f"zone {zone} has nothing to squash since its origin")

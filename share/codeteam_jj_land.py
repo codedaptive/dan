@@ -4,7 +4,7 @@ codeteam_jj.land."""
 host: object  # a live view of share/codeteam_jj.py's namespace, set before this file runs by codeteam_jj_load_with_host on codeteam_jj's behalf
 
 
-def land(repo, cwd, integration, squash, message, *, config=None, run=None) -> host.Landing:
+def land(repo, cwd, integration, squash, message, *, run=None) -> host.Landing:
     """Land the squash on integration and move integration only if clean (SPEC v5.5 §8.1, §14.2).
 
     `ccwuji land` lands the squash, given as a commit or as the ccwuji change ID (or a unique prefix of one) of a
@@ -18,9 +18,9 @@ def land(repo, cwd, integration, squash, message, *, config=None, run=None) -> h
     if not message:
         raise ValueError("a merge message is required")
     # ccwuji land takes only a full commit ID.
-    commit = host._ccwuji_commit(cwd, squash, config, run)[1]
+    commit = host._ccwuji_commit(cwd, squash, run=run)[1]
     try:
-        answer = host.codeteam_ccwuji(["land", commit], cwd, config=config, run=run)
+        answer = host.codeteam_ccwuji(["land", commit], cwd, run=run)
     except host.JjError as error:
         if error.answer is None or error.answer.get("outcome") != "conflict":
             raise

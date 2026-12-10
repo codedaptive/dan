@@ -18,7 +18,7 @@ import codeteam_jj as layer
     ("review b\n\n- r1: a\n- r2: b\n\nWuji-Change-Id: kchange\n", "review b"),
 ], ids=["trailers", "doc-level", "doc-level-before-trailers", "mixed-paragraph", "one-paragraph", "two-requests"])
 def test_rework_caller_text(ccwuji_case, message, expected):
-    repo, config, calls, answers, run = ccwuji_case
+    repo, calls, answers, run = ccwuji_case
     answers[("for-each-ref", "--format=%(contents)", "refs/wuji/squash/b")] = (0, message)
 
     def answer_squash(argv, **kwargs):
@@ -27,7 +27,7 @@ def test_rework_caller_text(ccwuji_case, message, expected):
                                                        "change_id": "kchange", "commit": "newcommit"}))
         return run(argv, **kwargs)
 
-    layer.rework(repo, repo / "b", "main", "zone/b", config=config, run=answer_squash,
+    layer.rework(repo, repo / "b", "main", "zone/b", run=answer_squash,
                  lock=lambda path: contextlib.nullcontext(), wait=False)
     assert [(argv, cwd) for argv, cwd in calls if argv[0] == layer.CCWUJI] == [
         ([layer.CCWUJI, "squash", "b", f"--message={expected}", "--json", "--actor", "codeteam-land"], repo)

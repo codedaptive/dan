@@ -3,7 +3,7 @@
 host: object  # a live view of share/codeteam_jj.py's namespace, set before this file runs by codeteam_jj_load_with_host on codeteam_jj's behalf
 
 
-def add_request_folder(repo, zone_folder, folder, name, zone, paths, *, config=None, run=None, lock=None,
+def add_request_folder(repo, zone_folder, folder, name, zone, paths, *, run=None, lock=None,
                        wait=True) -> None:
     """Make a request folder from the zone, holding only paths.
 
@@ -19,18 +19,18 @@ def add_request_folder(repo, zone_folder, folder, name, zone, paths, *, config=N
     before it, so a caller can tell that from a failed `folder request`. wait is passed to `folder request` and to
     every need (codeteam_ccwuji: True waits out a held Wuji lock, False raises at the first refusal).
     """
-    host.ccwuji_require_version(repo, config=config, run=run)
+    host.ccwuji_require_version(repo, run=run)
     # codeteam's zone bookmarks are zone/<z>; ccwuji names the zone <z> (its branch is refs/heads/zone/<z>).
     own, *partners = [each.removeprefix("zone/") for each in ([zone] if isinstance(zone, str) else zone)]
     withs = [word for partner in partners for word in ("--with", partner)]
     first, *rest = host._argv_batches(paths) or [[]]
     # No codeteam lock is held here (lock is unused), so waiting on a held Wuji lock never holds one of codeteam's.
     host.codeteam_ccwuji(["folder", "request", own, name, str(folder), "--paths", *first, *withs], repo,
-                         config=config, run=run, wait=wait)
+                         run=run, wait=wait)
     for path in (path for batch in rest for path in batch):
         try:
             # need is the request's own verb, so it carries no --actor.
-            host.codeteam_ccwuji(["need", path], folder, config=config, actor=None, run=run, wait=wait)
+            host.codeteam_ccwuji(["need", path], folder, actor=None, run=run, wait=wait)
         except host.JjError as error:
             raised = host.JjError(f"ccwuji need {path} failed after the folder {folder} was made; it holds the paths "
                                   f"before {path}: {error}")

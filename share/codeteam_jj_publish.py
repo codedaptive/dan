@@ -4,7 +4,7 @@ codeteam_jj.publish."""
 host: object  # a live view of share/codeteam_jj.py's namespace, set before this file runs by codeteam_jj_load_with_host on codeteam_jj's behalf
 
 
-def publish(cwd, base, integration, expected, *, config=None, run=None) -> str:
+def publish(cwd, base, integration, expected, *, run=None) -> str:
     """Move the base branch to integration only if it is still at expected (SPEC v5.5 §8.4, settled S-1, S-5), and
     return integration's commit.
 
@@ -19,25 +19,25 @@ def publish(cwd, base, integration, expected, *, config=None, run=None) -> str:
         raise ValueError("an integration revision is required")
     if not expected:
         raise ValueError("an expected base commit is required")
-    position = _commit(cwd, base, config, run)
+    position = _commit(cwd, base, run=run)
     if position != expected:
         raise host.PublishRefused(base, expected, position)
-    host.codeteam_ccwuji(["publish", *(["--no-push"] if _push_off(cwd, config, run) else [])], cwd, config=config,
+    host.codeteam_ccwuji(["publish", *(["--no-push"] if _push_off(cwd, run=run) else [])], cwd,
                          run=run)
-    target = _commit(cwd, integration, config, run)
-    position = _commit(cwd, base, config, run)
+    target = _commit(cwd, integration, run=run)
+    position = _commit(cwd, base, run=run)
     if position != target:
         raise host.PublishRefused(base, expected, position)
     return target
 
 
-def _commit(cwd, revision, config=None, run=None):
-    return host._git(["rev-parse", revision], cwd, config, run).stdout.strip()
+def _commit(cwd, revision, run=None):
+    return host._git(["rev-parse", revision], cwd, run=run).stdout.strip()
 
 
-def _push_off(cwd, config=None, run=None):
+def _push_off(cwd, run=None):
     # git config --get exits 1 for an unset key, which _git raises as JjError: unset reads as push.
     try:
-        return host._git(["config", "--get", "codeteam.publishPush"], cwd, config, run).stdout.strip() == "false"
+        return host._git(["config", "--get", "codeteam.publishPush"], cwd, run=run).stdout.strip() == "false"
     except host.JjError:
         return False

@@ -11,14 +11,14 @@ host: object  # a live view of share/codeteam_jj.py's namespace, set before this
 _LOCK_POLL = 5
 
 
-def codeteam_ccwuji(args, cwd, *, config=None, actor=host.ACTOR, key=None, run=None, wait=True) -> dict:
+def codeteam_ccwuji(args, cwd, *, actor=host.ACTOR, key=None, run=None, wait=True) -> dict:
     """Run `ccwuji <args> --json`, then `--actor <actor>` unless actor is None and `--key <key>` when key is given, in
     cwd, and return ccwuji's answer when it says ok.
 
-    config is optional and not read: ccwuji reads no jj config, and its environment is the caller's,
-    unchanged. ccwuji answers one JSON object whatever its exit code; an answer with ok false raises JjError naming its
-    verb, outcome and lines, with the answer on the error's `answer`; output that is not a JSON object raises JjError
-    with the exit code and stderr, and `answer` None, as does a missing cwd or ccwuji binary.
+    ccwuji runs with the caller's environment, unchanged. ccwuji answers one JSON object whatever its exit code; an
+    answer with ok false raises JjError naming its verb, outcome and lines, with the answer on the error's `answer`;
+    output that is not a JSON object raises JjError with the exit code and stderr, and `answer` None, as does a
+    missing cwd or ccwuji binary.
 
     A refusal because another op holds one of Wuji's locks (_lock_held) ran nothing: with wait True the call is made
     again every 5 seconds until the answer is not such a refusal, and the first such refusal prints one line to stderr

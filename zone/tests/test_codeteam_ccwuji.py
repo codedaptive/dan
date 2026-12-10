@@ -8,7 +8,7 @@ from types import SimpleNamespace
 
 import pytest
 
-# configured_environment is autouse: importing it writes the jj config and environment for every test here.
+# configured_environment is autouse: importing it sets the caller's environment marker for every test here.
 from test_codeteam_jj import configured_environment, fake_lock, jj, load_jj  # noqa: F401
 
 
@@ -32,7 +32,7 @@ def test_codeteam_ccwuji(tmp_path, actor, key, output, code, expected, error):
             raise FileNotFoundError(argv[0])
         return SimpleNamespace(returncode=code, stdout=output, stderr="bad output")
 
-    options = {"config": tmp_path / "settings.toml", "key": key, "run": run}
+    options = {"key": key, "run": run}
     if actor != "default":
         options["actor"] = actor
     if error:
@@ -88,7 +88,7 @@ def test_codeteam_ccwuji_wait(tmp_path, monkeypatch, capsys, scenario, expected_
         answer = ok if succeeds and len(calls) >= expected_calls else refusal
         return SimpleNamespace(returncode=0 if answer["ok"] else answer["exit"], stdout=json.dumps(answer), stderr="")
 
-    options = {"config": tmp_path / "settings.toml", "run": run}
+    options = {"run": run}
     if scenario == "lock-no-wait":
         options["wait"] = False
     if succeeds:
@@ -186,9 +186,9 @@ def test_ccwuji_require_version(tmp_path, output, expected, error):
 
     if expected is None:
         with pytest.raises(jj.JjError, match=error):
-            jj.ccwuji_require_version(tmp_path, config=tmp_path / "settings.toml", run=run)
+            jj.ccwuji_require_version(tmp_path, run=run)
     else:
-        assert jj.ccwuji_require_version(tmp_path, config=tmp_path / "settings.toml", run=run) == expected
+        assert jj.ccwuji_require_version(tmp_path, run=run) == expected
         assert jj.CCWUJI_MIN_VERSION == (0, 9, 0)
     assert calls == [[jj.CCWUJI, "--version", "--json"]]
 
@@ -207,8 +207,6 @@ def test_setup_repo(tmp_path, monkeypatch, history, outcome, options, expected):
     manifest = tmp_path / "team.toml"
     manifest.write_text(f'[land]\nhistory = "{history}"\n')
     monkeypatch.setenv("CODETEAM_MANIFEST", str(manifest))
-    config = tmp_path / "settings.toml"
-    config.write_text("[user]\nname = 'test'\n")
     monkeypatch.setenv("CODETEAM_JJ_TEST_MARKER", "preserved")
     calls = []
     exclude = tmp_path / "exclude"
@@ -233,17 +231,17 @@ def test_setup_repo(tmp_path, monkeypatch, history, outcome, options, expected):
     if expected is None:
         missing = "integration" if "integration" not in options else "zones"
         with pytest.raises(jj.JjError, match=re.escape(f"ccwuji init at {tmp_path} needs {missing}")):
-            jj.setup_repo(tmp_path, config=config, base="main", run=run, **options)
+            jj.setup_repo(tmp_path, base="main", run=run, **options)
     else:
         options.update(root_files=("README.md", "Makefile"), build_dirs=("build", "target"))
         if expected == "refused":
             with pytest.raises(jj.JjError) as caught:
-                jj.setup_repo(tmp_path, config=config, base="main", run=run, **options)
+                jj.setup_repo(tmp_path, base="main", run=run, **options)
             assert "pre-commit" in str(caught.value)
             assert caught.value.answer["outcome"] == "refused"
             assert exclude.read_text() == "existing\n"
         else:
-            assert jj.setup_repo(tmp_path, config=config, base="main", run=run, **options) is expected
+            assert jj.setup_repo(tmp_path, base="main", run=run, **options) is expected
             assert exclude.read_text().splitlines() == ["existing", "/.test-record*"]
         expected_calls = [[jj.CCWUJI, "--version", "--json"],
                           [jj.CCWUJI, "init", "--origin", "main", "--integration", "integration", "--remote", "origin",
@@ -282,7 +280,7 @@ def test_add_request_folder(jj, tmp_path, monkeypatch, history, zone):
         return SimpleNamespace(returncode=0, stdout=output, stderr="")
 
     jj.add_request_folder(tmp_path, zone_folder, folder, "name", zone, ["src", "lib"],
-                          config=tmp_path / "settings.toml", run=run, lock=fake_lock([]))
+                          run=run, lock=fake_lock([]))
     assert events == [([ccwuji, "--version", "--json"], str(tmp_path)),
                       ([ccwuji, "folder", "request", "a", "name", str(folder), "--paths", "src", "lib",
                         "--with", "b", "--with", "c", "--json", "--actor", "codeteam-land"], str(tmp_path))]

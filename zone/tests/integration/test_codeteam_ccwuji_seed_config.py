@@ -20,8 +20,7 @@ pytestmark = pytest.mark.skipif(
 def test_ccwuji_seed_config(tmp_path, ccwuji_sandbox, remote):
     *_, make_repo = ccwuji_sandbox
     repo = make_repo("Test", ("a",), ("integration",), remote=remote)
-    assert codeteam_jj.setup_repo(repo, config=tmp_path / "jj.toml", base="main", integration="integration",
-                                  zones={"a": ["a"]}) is True
+    assert codeteam_jj.setup_repo(repo, base="main", integration="integration", zones={"a": ["a"]}) is True
     config = json.loads((repo / ".git" / "wuji" / "config.json").read_text())
     assert config["evidence"] == {"land": ["approval"],
                                   "publish": ["ccjin-proven|comments-only|g7-no-new-failure"],

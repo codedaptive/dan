@@ -6,7 +6,7 @@ host: object  # a live view of share/codeteam_jj.py's namespace, set before this
 _TEST_RECORD = "/.test-record*"
 
 
-def setup_repo(repo, *, config=None, base, remote="origin", run=None, integration=None, zones=None, root_files=(),
+def setup_repo(repo, *, base, remote="origin", run=None, integration=None, zones=None, root_files=(),
                build_dirs=(), runs_ccjin=True) -> bool:
     """Set repo up for ccwuji and return True if ccwuji wrote its config, False if the same config was there.
 
@@ -22,7 +22,7 @@ def setup_repo(repo, *, config=None, base, remote="origin", run=None, integratio
     missing = [name for name, value in (("integration", integration), ("zones", zones)) if not value]
     if missing:
         raise host.JjError(f"ccwuji init at {repo} needs {' and '.join(missing)}")
-    host.ccwuji_require_version(repo, config=config, run=run)
+    host.ccwuji_require_version(repo, run=run)
     zone_args = [arg for zone, paths in zones.items() for arg in ("--zone", f"{zone}={','.join(paths)}")]
     # The evidence rule (SPEC v5.5 §11): ccwuji's land and publish refuse a repository whose config has none. A publish
     # needs any one of the names joined by `|`; a hotfix publishes through the hotfix rule.
@@ -32,18 +32,18 @@ def setup_repo(repo, *, config=None, base, remote="origin", run=None, integratio
                                    "--require-land", "approval",
                                    "--require-publish", f"{proof}|comments-only|g7-no-new-failure",
                                    "--require-hotfix", "hotfix-tested"],
-                                  repo, config=config, run=run)
-    chain = _guard_chain(repo, config, run)
-    host.codeteam_ccwuji(["guard", "install", *(["--chain", chain] if chain else [])], repo, config=config, run=run)
-    _exclude_test_records(repo, config, run)
+                                  repo, run=run)
+    chain = _guard_chain(repo, run=run)
+    host.codeteam_ccwuji(["guard", "install", *(["--chain", chain] if chain else [])], repo, run=run)
+    _exclude_test_records(repo, run=run)
     # ccwuji answers "written" when it wrote the config and "already-done" when the same config was there.
     return answer["outcome"] == "written"
 
 
-def _guard_chain(repo, config, run):
+def _guard_chain(repo, run):
     # git config --get exits 1 for an unset key, which _git raises as JjError: unset reads as no chain.
     try:
-        return host._git(["config", "--get", "codeteam.guardChain"], repo, config, run).stdout.strip()
+        return host._git(["config", "--get", "codeteam.guardChain"], repo, run=run).stdout.strip()
     except host.JjError:
         return ""
 
@@ -52,9 +52,9 @@ def _each(option, values):
     return [arg for value in values for arg in (option, value)]
 
 
-def _exclude_test_records(repo, config, run):
+def _exclude_test_records(repo, run):
     """Add _TEST_RECORD to the exclude file git names for repo, once, keeping its other lines."""
-    exclude = repo / host._git(["rev-parse", "--git-path", "info/exclude"], repo, config, run).stdout.strip()
+    exclude = repo / host._git(["rev-parse", "--git-path", "info/exclude"], repo, run=run).stdout.strip()
     text = exclude.read_text() if exclude.is_file() else ""
     if _TEST_RECORD in text.splitlines():
         return

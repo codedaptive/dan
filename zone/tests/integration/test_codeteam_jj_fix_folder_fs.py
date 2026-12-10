@@ -31,12 +31,12 @@ def unit(tmp_path):
                            add_request_folder=Mock(), _git=Mock(), JjError=JjError)
     module.host = host
     return SimpleNamespace(module=module, host=host, repo=tmp_path / "repo", parent=tmp_path / "guard",
-                           config=object(), run=object(), lock=object(), paths=["zone/src", "Makefile"])
+                           run=object(), lock=object(), paths=["zone/src", "Makefile"])
 
 
 def call(unit, revision="bbbbbbbb", paths=None):
     return unit.module.fix_folder(unit.repo, unit.parent, revision, unit.paths if paths is None else paths,
-                                  config=unit.config, run=unit.run, lock=unit.lock)
+                                  run=unit.run, lock=unit.lock)
 
 
 def test_existing_folder_is_refused_without_add(unit):

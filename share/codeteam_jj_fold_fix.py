@@ -3,7 +3,7 @@
 host: object  # a live view of share/codeteam_jj.py's namespace, set before this file runs by codeteam_jj_load_with_host on codeteam_jj's behalf
 
 
-def fold_fix(repo, zone, request, *, message=None, config=None, run=None, lock=None) -> tuple[host.Squash, dict | None]:
+def fold_fix(repo, zone, request, *, message=None, run=None, lock=None) -> tuple[host.Squash, dict | None]:
     """Fold the fix request's commits into the zone's squash with `ccwuji squash <zone> --fix <request>` (actor
     codeteam-land, in repo), with `--message=<message>` when a message is given, under the zone's ZIT lock, and return
     (Squash, zone_move): the squash keeps its change ID and gets a new commit, and zone_move is ccwuji's answer of how
@@ -17,7 +17,7 @@ def fold_fix(repo, zone, request, *, message=None, config=None, run=None, lock=N
         answer = host.codeteam_ccwuji(
             ["squash", zone.removeprefix("zone/"), "--fix", request,
              *((f"--message={message}",) if message is not None else ())],
-            repo, config=config, run=run)
+            repo, run=run)
         host._zone_file(repo, host.SQUASH_PREFIX, zone).write_text(answer["change_id"] + "\n")
         host._record_commit(repo, zone, answer["change_id"], answer["commit"])
     # A conflicted ccwuji join moves no ref, so a zone branch never holds a conflict and neither does its squash.

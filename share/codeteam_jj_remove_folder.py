@@ -3,7 +3,7 @@
 host: object  # a live view of share/codeteam_jj.py's namespace, set before this file runs by codeteam_jj_load_with_host on codeteam_jj's behalf
 
 
-def remove_folder(cwd, name, *, config=None, run=None) -> None:
+def remove_folder(cwd, name, *, run=None) -> None:
     """Remove the ccwuji request folder of that name: the git worktree in cwd's repository on branch
     req/<zone>/<name>, removed with `ccwuji folder remove`. With no such worktree nothing is removed (an unknown name
     is a no-op), and with more than one (two zones each holding a request of that name) JjError names their paths and
@@ -11,16 +11,16 @@ def remove_folder(cwd, name, *, config=None, run=None) -> None:
     """
     if not name:
         raise ValueError("a folder name is required")
-    path = _ccwuji_request_folder(cwd, name, config, run)
+    path = _ccwuji_request_folder(cwd, name, run=run)
     if path is not None:
-        host.codeteam_ccwuji(["folder", "remove", path], cwd, config=config, run=run)
+        host.codeteam_ccwuji(["folder", "remove", path], cwd, run=run)
 
 
-def _ccwuji_request_folder(cwd, name, config, run):
+def _ccwuji_request_folder(cwd, name, run):
     """The path of the one worktree on branch refs/heads/req/<zone>/<name> for any zone, or None; JjError naming
     the paths when more than one zone has a request folder of that name."""
     path, found = None, []
-    for line in host._git(["worktree", "list", "--porcelain"], cwd, config, run).stdout.splitlines():
+    for line in host._git(["worktree", "list", "--porcelain"], cwd, run=run).stdout.splitlines():
         if line.startswith("worktree "):
             path = line.removeprefix("worktree ")
         elif line.startswith("branch refs/heads/req/") and line.endswith(f"/{name}"):

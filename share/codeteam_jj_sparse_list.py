@@ -4,14 +4,14 @@ codeteam_jj.sparse_list."""
 host: object  # a live view of share/codeteam_jj.py's namespace, set before this file runs by codeteam_jj_load_with_host on codeteam_jj's behalf
 
 
-def sparse_list(folder, *, config=None, run=None) -> tuple[str, ...]:
+def sparse_list(folder, *, run=None) -> tuple[str, ...]:
     """Return the folder's sparse paths in listed order, each without surrounding spaces or one trailing "/".
 
     git's core.sparseCheckout decides: "true" reads the paths with `git sparse-checkout list`; unset or any other
     value means the folder is not sparse and the answer is (".",), the whole tree. A failing git raises JjError."""
     if not _git_sparse(folder, run):
         return (".",)
-    listing = host._git(["sparse-checkout", "list"], folder, config, run).stdout
+    listing = host._git(["sparse-checkout", "list"], folder, run=run).stdout
     return tuple(line.strip().removesuffix("/") for line in listing.splitlines() if line.strip())
 
 

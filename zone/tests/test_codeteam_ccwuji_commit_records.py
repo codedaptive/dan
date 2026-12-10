@@ -13,7 +13,7 @@ import codeteam_jj as layer
 
 
 def _receipt_conflict(ccwuji_case, monkeypatch, mixed, commit, failure=None):
-    repo, _, calls, answers, run = ccwuji_case
+    repo, calls, answers, run = ccwuji_case
     folder = repo / "zone"
     (folder / "validation/jin/t").mkdir(parents=True)
     (folder / ".jin").mkdir()
@@ -102,7 +102,7 @@ def _receipt_conflict(ccwuji_case, monkeypatch, mixed, commit, failure=None):
     pytest.param(1, None, None, "review a", "large-refusal", id="settle-second-widen-refused"),
 ])
 def test_squash(ccwuji_case, monkeypatch, code, answer, error, message, scenario):
-    repo, config, calls, answers, run = ccwuji_case
+    repo, calls, answers, run = ccwuji_case
     args = ("squash", "a", f"--message={message}", "--json", "--actor", "codeteam-land")
     if scenario in ("large", "large-refusal"):
         folder = repo / "zone"
@@ -134,7 +134,7 @@ def test_squash(ccwuji_case, monkeypatch, code, answer, error, message, scenario
 
         failure = None
         try:
-            result = layer.squash(repo, folder, "main", "zone/a", message, config=config, run=run_large)
+            result = layer.squash(repo, folder, "main", "zone/a", message, run=run_large)
         except layer.JjError as caught:
             failure = caught
         if scenario == "large-refusal":
@@ -159,7 +159,7 @@ def test_squash(ccwuji_case, monkeypatch, code, answer, error, message, scenario
             None if scenario in ("receipts", "mixed") else scenario)
     if scenario not in ("ordinary", "receipts", "mixed", "tree-partial", "tree-none"):
         try:
-            layer.squash(repo, repo / "zone", "main", "zone/a", message, config=config, run=run)
+            layer.squash(repo, repo / "zone", "main", "zone/a", message, run=run)
         except (layer.JjError, OSError) as caught:
             failure = caught
         else:
@@ -179,11 +179,11 @@ def test_squash(ccwuji_case, monkeypatch, code, answer, error, message, scenario
         assert not (repo / ".git" / "codeteam-commit-zone%2Fa").exists()
         return
     if error is None:
-        assert layer.squash(repo, repo / "zone", "main", "zone/a", message, config=config, run=run) == \
+        assert layer.squash(repo, repo / "zone", "main", "zone/a", message, run=run) == \
             layer.Squash("change", "commit", False)
     else:
         with pytest.raises(layer.JjError, match=error):
-            layer.squash(repo, repo / "zone", "main", "zone/a", message, config=config, run=run)
+            layer.squash(repo, repo / "zone", "main", "zone/a", message, run=run)
     binary = str(Path.home() / ".local/bin/ccwuji")
     expected = [([binary, *args], repo)]
     if scenario in ("receipts", "tree-partial", "tree-none"):
@@ -213,7 +213,7 @@ def test_squash(ccwuji_case, monkeypatch, code, answer, error, message, scenario
 @pytest.mark.parametrize("scenario", ["ordinary", "receipts", "mixed", "refresh"],
                          ids=["ordinary", "receipt-conflict", "mixed-conflict", "settle-refresh"])
 def test_rework(ccwuji_case, monkeypatch, scenario):
-    repo, config, calls, answers, run = ccwuji_case
+    repo, calls, answers, run = ccwuji_case
     record = repo / ".git" / "codeteam-squash-zone%2Fa"
     record.write_text("change\n")
     os.utime(record, ns=(1_000_000_000, 1_000_000_000))
@@ -230,7 +230,7 @@ def test_rework(ccwuji_case, monkeypatch, scenario):
             ccwuji_case, monkeypatch, scenario == "mixed", "newcommit", "refresh" if scenario == "refresh" else None)
     if scenario == "refresh":
         with pytest.raises(layer.JjError) as caught:
-            layer.rework(repo, repo / "zone", "main", "zone/a", config=config, run=run)
+            layer.rework(repo, repo / "zone", "main", "zone/a", run=run)
         assert str(caught.value) == (
             "ccwuji squash conflict: conflict: validation/jin/t/A.json, validation/jin/t/B.json, .jin/state; "
             "nothing was written and no ref moved; the receipts were not settled: refresh failed: "
@@ -243,10 +243,10 @@ def test_rework(ccwuji_case, monkeypatch, scenario):
         return
     if scenario == "mixed":
         with pytest.raises(layer.JjError, match="a/file"):
-            layer.rework(repo, repo / "zone", "main", "zone/a", config=config, run=run)
+            layer.rework(repo, repo / "zone", "main", "zone/a", run=run)
         assert not shows
     else:
-        assert layer.rework(repo, repo / "zone", "main", "zone/a", config=config, run=run) == \
+        assert layer.rework(repo, repo / "zone", "main", "zone/a", run=run) == \
             layer.Squash("change", "newcommit", False)
     if scenario != "ordinary":
         binary = str(Path.home() / ".local/bin/ccwuji")
@@ -267,7 +267,7 @@ def test_rework(ccwuji_case, monkeypatch, scenario):
 
 @pytest.mark.parametrize("exists", [True, False], ids=["withdrawn", "missing-squash"])
 def test_withdraw(ccwuji_case, exists):
-    repo, config, calls, answers, run = ccwuji_case
+    repo, calls, answers, run = ccwuji_case
     record = repo / ".git" / "codeteam-squash-zone%2Fa"
     commit_record = repo / ".git" / "codeteam-commit-zone%2Fa"
     if exists:
@@ -281,7 +281,7 @@ def test_withdraw(ccwuji_case, exists):
     def keep(commit):
         kept.append((commit, list(calls)))
     if exists:
-        assert layer.withdraw(repo, repo / "zone", "main", "zone/a", config=config, run=run, keep=keep) == \
+        assert layer.withdraw(repo, repo / "zone", "main", "zone/a", run=run, keep=keep) == \
             layer.Squash("change", "commit", False)
         assert kept and kept[0][0] == "commit"
         assert all("withdraw" not in argv for argv, _ in kept[0][1])
@@ -289,7 +289,7 @@ def test_withdraw(ccwuji_case, exists):
         assert not record.exists() and not commit_record.exists()
     else:
         with pytest.raises(layer.JjError, match="zone zone/a has no squash to withdraw"):
-            layer.withdraw(repo, repo / "zone", "main", "zone/a", config=config, run=run, keep=keep)
+            layer.withdraw(repo, repo / "zone", "main", "zone/a", run=run, keep=keep)
         assert not kept
         assert all("withdraw" not in argv for argv, _ in calls)
 

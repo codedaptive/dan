@@ -8,7 +8,7 @@ from types import SimpleNamespace
 
 import pytest
 
-# configured_environment is autouse: importing it writes the jj config and environment for every test here.
+# configured_environment is autouse: importing it sets the caller's environment marker for every test here.
 from test_codeteam_jj import configured_environment, fake_lock, jj, load_jj  # noqa: F401
 
 
@@ -58,7 +58,7 @@ def test_add_request_folder(jj, tmp_path, monkeypatch, scenario):
     error = None
     try:
         jj.add_request_folder(tmp_path, zone_folder, folder, "name", "zone/a", paths,
-                              config=tmp_path / "settings.toml", run=run, lock=fake_lock([]), **options)
+                              run=run, lock=fake_lock([]), **options)
     except (jj.JjError, TypeError) as caught:
         error = caught
 
@@ -116,11 +116,11 @@ def test_add_zone_folder_wait(jj, tmp_path, monkeypatch, refused, waits):
     kwargs = {} if waits else {"wait": False}
     if waits:
         assert jj.add_zone_folder(tmp_path, folder, "name", "zone/a", ["src"],
-                                  config=tmp_path / "settings.toml", run=run, **kwargs) is None
+                                  run=run, **kwargs) is None
     else:
         with pytest.raises(jj.JjError) as caught:
             jj.add_zone_folder(tmp_path, folder, "name", "zone/a", ["src"],
-                               config=tmp_path / "settings.toml", run=run, **kwargs)
+                               run=run, **kwargs)
         assert caught.value.answer == refusal
     assert calls == ([version, zone, zone] if waits else [version] if refused == "version" else [version, zone])
     assert sleeps == ([5] if waits else [])
@@ -159,7 +159,7 @@ def test_widen_folder(jj, tmp_path, monkeypatch, has_jj, sparse, listing, paths,
             json.dumps({"verb": "need", "ok": True, "outcome": "added"}) if argv[0] == CCWUJI else "jj 0.47.1\n")
         return SimpleNamespace(returncode=0, stdout=output, stderr="")
 
-    assert jj.widen_folder(tmp_path, paths, config=tmp_path / "settings.toml", run=run) == added
+    assert jj.widen_folder(tmp_path, paths, run=run) == added
     assert events == [([GIT, "branch", "--show-current"], str(tmp_path)),
                       ([GIT, "config", "--get", "core.sparseCheckout"], str(tmp_path)),
                       *([([GIT, "sparse-checkout", "list"], str(tmp_path))] if sparse else []),
@@ -205,11 +205,11 @@ def test_widen_folder_wait(jj, tmp_path, monkeypatch, branch, waits):
 
     kwargs = {} if waits else {"wait": False}
     if waits:
-        assert jj.widen_folder(tmp_path, ["src", "lib"], config=tmp_path / "settings.toml",
+        assert jj.widen_folder(tmp_path, ["src", "lib"],
                                run=run, **kwargs) == ("lib",)
     else:
         with pytest.raises(jj.JjError) as caught:
-            jj.widen_folder(tmp_path, ["src", "lib"], config=tmp_path / "settings.toml", run=run, **kwargs)
+            jj.widen_folder(tmp_path, ["src", "lib"], run=run, **kwargs)
         assert caught.value.answer == refusal
     assert calls == ([command, command] if waits else [command])
     assert sleeps == ([5] if waits else [])
@@ -240,10 +240,10 @@ def test_remove_folder(jj, tmp_path, monkeypatch, found):
     git = [([GIT, "worktree", "list", "--porcelain"], str(tmp_path))]
     if found == 2:
         with pytest.raises(jj.JjError) as caught:
-            jj.remove_folder(tmp_path, "name", config=tmp_path / "settings.toml", run=run)
+            jj.remove_folder(tmp_path, "name", run=run)
         assert str(folder) in str(caught.value) and str(tmp_path / "other") in str(caught.value)
         assert events == git
         return
-    jj.remove_folder(tmp_path, "name", config=tmp_path / "settings.toml", run=run)
+    jj.remove_folder(tmp_path, "name", run=run)
     assert events == git + [([CCWUJI, "folder", "remove", str(folder), "--json", "--actor", "codeteam-land"],
                              str(tmp_path))]

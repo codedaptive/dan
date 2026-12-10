@@ -1,4 +1,4 @@
-"""codeteam_jj's missing-binary error through _jj, run in a real folder: _run tells a missing program from a missing
+"""codeteam_jj's missing-binary error through _git, run in a real folder: _run tells a missing program from a missing
 cwd by asking the filesystem whether cwd is a folder."""
 
 import importlib.machinery
@@ -16,7 +16,7 @@ pytestmark = pytest.mark.skipif(
 )
 
 ROOT = Path(__file__).resolve().parents[3]
-JJ = "/opt/homebrew/bin/jj"
+GIT = "/opt/homebrew/bin/git"
 
 
 @pytest.fixture
@@ -37,5 +37,5 @@ def test_missing_binary_becomes_jj_error(jj, tmp_path):
     def missing(argv, **kwargs):
         raise FileNotFoundError("missing")
 
-    with pytest.raises(jj.JjError, match=JJ):
-        jj._jj(["--version"], tmp_path, None, missing)
+    with pytest.raises(jj.JjError, match=f"{GIT} not found"):
+        jj._git(["--version"], tmp_path, missing)

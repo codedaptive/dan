@@ -1,7 +1,8 @@
 """share/codeteam_jj.py against a fake runner and a fake lock: the argv and env of its calls, the results it reads,
-and the names it keeps for callers (config_text, _run through _git, zit_lock, squash_recorded, the result
-dataclasses), and that loading it starts no process.
-Its helpers (load_jj, FakeRunner, fake_lock, jj_event, opts) are loaded by the other codeteam_jj tests."""
+and the names it keeps for callers (_run through _git, zit_lock, squash_recorded, the result dataclasses), and that
+loading it starts no process.
+Its helpers (load_jj, fake_lock and the fixtures configured_environment and jj) are loaded by the other codeteam_jj
+tests."""
 
 from contextlib import contextmanager
 from dataclasses import FrozenInstanceError
@@ -11,7 +12,6 @@ import os
 from pathlib import Path
 import subprocess
 import sys
-import tomllib
 from types import SimpleNamespace
 
 import pytest
@@ -32,8 +32,7 @@ def load_jj(name):
 
 
 @pytest.fixture(autouse=True)
-def configured_environment(tmp_path, monkeypatch):
-    (tmp_path / "settings.toml").write_text("[user]\nname = 'test'\n")
+def configured_environment(monkeypatch):
     monkeypatch.setenv("CODETEAM_JJ_TEST_MARKER", "preserved")
 
 
@@ -43,28 +42,17 @@ def jj():
 
 
 class FakeRunner:
-    def __init__(self, version="jj 0.47.1\n", fail_command=None, events=None, responses=None):
-        self.version = version
-        self.fail_command = fail_command
+    def __init__(self, events=None, responses=None):
         self.events = events if events is not None else []
         self.responses = responses if responses is not None else {}
 
     def __call__(self, argv, **kwargs):
         self.events.append(("run", list(argv), kwargs))
-        if argv[0] == "/opt/homebrew/bin/git":
-            command = argv[1:]
-        else:
-            assert argv[:3] == ["/opt/homebrew/bin/jj", "--config", 'ui.editor="false"']
-            assert argv[3] != "config"
-            command = argv[3:]
+        assert argv[0] == "/opt/homebrew/bin/git"
         assert kwargs == call_event(argv, kwargs["cwd"])[2]
         assert kwargs["env"]["CODETEAM_JJ_TEST_MARKER"] == "preserved"
         assert kwargs["env"] is not os.environ
-        if command == self.fail_command:
-            return SimpleNamespace(returncode=7, stdout="", stderr="  operation failed \n")
-        if command == ["--version"]:
-            return SimpleNamespace(returncode=0, stdout=self.version, stderr="")
-        response = self.responses.get(tuple(command), (0, "", ""))
+        response = self.responses.get(tuple(argv[1:]), (0, "", ""))
         if isinstance(response, list):
             response = response.pop(0)
         code, stdout, stderr = response
@@ -88,76 +76,16 @@ def call_event(argv, cwd):
                           "capture_output": True, "text": True, "stdin": subprocess.DEVNULL})
 
 
-def jj_event(cwd, *args):
-    return call_event(["/opt/homebrew/bin/jj", "--config", 'ui.editor="false"', *args], cwd)
-
-
 def git_event(cwd, *args):
     return call_event(["/opt/homebrew/bin/git", *args], cwd)
 
 
-def opts(tmp_path, fake, **more):
-    return {"config": tmp_path / "settings.toml", "run": fake, **more}
-
-
-FULL_TEXT = (
-    '[user]\nname = "Alice"\nemail = "alice@example.invalid"\n\n'
-    '[snapshot]\nauto-update-stale = true\nmax-new-file-size = "16MiB"\nauto-track = "all() ~ root-glob:\\".test-record*\\""\n\n'
-    '[git]\nabandon-unreachable-commits = false\n\n'
-    '[ui]\neditor = "sh -c \'echo codeteam: jj has no editor for agents, give the message with -m >&2; exit 1\'"\n\n'
-    '[revset-aliases]\n"immutable_heads()" = "present(trunk()) | tags() | bookmarks(exact:\\"main\\") | remote_bookmarks(exact:\\"main\\")"\n\n'
-    '[merge-tools.union]\nprogram = "sh"\n'
-    'merge-args = ["-c", \'git merge-file -p --union "$0" "$1" "$2" > "$3"\', "$left", "$base", "$right", "$output"]\n'
-    'merge-tool-edits-conflict-markers = false\n'
-)
-
-
-@pytest.mark.parametrize("auto_track,expected", [
-    pytest.param((), FULL_TEXT, id="no-globs"),
-    pytest.param(["zone/**", "share/*.py"], FULL_TEXT.replace(
-        'auto-track = "all() ~ root-glob:\\".test-record*\\""',
-        'auto-track = "(glob:\\"zone/**\\" | glob:\\"share/*.py\\") ~ root-glob:\\".test-record*\\""',
-    ), id="with-globs"),
+@pytest.mark.parametrize("inherited", [
+    pytest.param(False, id="git-unset"),
+    pytest.param(True, id="git-inherited"),
 ])
-def test_config_text_full_text(jj, auto_track, expected):
-    assert jj.config_text(user_name="Alice", user_email="alice@example.invalid", base_bookmark="main",
-                          auto_track=auto_track) == expected
-
-
-@pytest.mark.parametrize("base,alias", [
-    pytest.param('a"b\\c', r'present(trunk()) | tags() | bookmarks(exact:"a\"b\\c") | remote_bookmarks(exact:"a\"b\\c")', id="quote-backslash"),
-    pytest.param("x\x00\x1f\x7fy", r'present(trunk()) | tags() | bookmarks(exact:"x\x00\x1f\x7fy") | remote_bookmarks(exact:"x\x00\x1f\x7fy")', id="controls"),
-])
-def test_config_text_base_changes_only_alias(jj, base, alias):
-    text = jj.config_text(user_name="Alice", user_email="alice@example.invalid", base_bookmark=base)
-    assert tomllib.loads(text)["revset-aliases"]["immutable_heads()"] == alias
-
-    def others(lines):
-        return [line for line in lines.splitlines() if not line.startswith('"immutable_heads()"')]
-    assert others(text) == others(FULL_TEXT)
-
-
-@pytest.mark.parametrize("base,error,match", [
-    pytest.param({"base_bookmark": ""}, ValueError, "base bookmark", id="empty"),
-    pytest.param({}, TypeError, "base_bookmark", id="missing"),
-])
-def test_config_text_invalid_base(jj, base, error, match):
-    with pytest.raises(error, match=match):
-        jj.config_text(user_name="Alice", user_email="alice@example.invalid", **base)
-
-
-@pytest.mark.parametrize("tool,missing_config,inherited", [
-    pytest.param("git", True, False, id="git-missing-unset"),
-    pytest.param("git", True, True, id="git-missing-inherited"),
-    pytest.param("git", False, False, id="git-none-unset"),
-    pytest.param("git", False, True, id="git-none-inherited"),
-    pytest.param("jj", True, False, id="jj-missing-unset"),
-    pytest.param("jj", True, True, id="jj-missing-inherited"),
-    pytest.param("jj", False, False, id="jj-none-unset"),
-    pytest.param("jj", False, True, id="jj-none-inherited"),
-])
-def test_config_home(jj, tmp_path, monkeypatch, tool, missing_config, inherited):
-    for key, value in (("JJ_CONFIG", "caller-jj.toml"), ("XDG_CONFIG_HOME", "/caller/config")):
+def test_config_home(jj, tmp_path, monkeypatch, inherited):
+    for key, value in (("GIT_CONFIG_GLOBAL", "caller-git.toml"), ("XDG_CONFIG_HOME", "/caller/config")):
         if inherited:
             monkeypatch.setenv(key, value)
         else:
@@ -169,14 +97,8 @@ def test_config_home(jj, tmp_path, monkeypatch, tool, missing_config, inherited)
         calls.append((argv, kwargs))
         return SimpleNamespace(returncode=0, stdout="", stderr="")
 
-    config = tmp_path / "missing.toml" if missing_config else None
-    try:
-        getattr(jj, f"_{tool}")(["status"], tmp_path, config, run)
-    except TypeError as error:
-        pytest.fail(f"the command must accept config={config!r}: {error}")
-    argv = (["/opt/homebrew/bin/git", "status"] if tool == "git" else
-            ["/opt/homebrew/bin/jj", "--config", 'ui.editor="false"', "status"])
-    assert calls == [(argv, {"cwd": str(tmp_path), "env": expected_env, "capture_output": True,
+    jj._git(["status"], tmp_path, run=run)
+    assert calls == [(["/opt/homebrew/bin/git", "status"], {"cwd": str(tmp_path), "env": expected_env, "capture_output": True,
                             "text": True, "stdin": subprocess.DEVNULL})]
     assert calls[0][1]["env"] is not os.environ
 
@@ -186,7 +108,7 @@ def test_missing_cwd_becomes_jj_error_naming_folder(jj, tmp_path):
         raise FileNotFoundError("missing")
 
     with pytest.raises(jj.JjError) as error:
-        jj._git(["status"], tmp_path / "missing", tmp_path / "settings.toml", missing)
+        jj._git(["status"], tmp_path / "missing", run=missing)
     assert "no folder" in str(error.value)
     assert str(tmp_path / "missing") in str(error.value)
 
@@ -194,7 +116,7 @@ def test_missing_cwd_becomes_jj_error_naming_folder(jj, tmp_path):
 def test_default_runner_is_resolved_at_call_time(jj, tmp_path, monkeypatch):
     fake = FakeRunner()
     monkeypatch.setattr(subprocess, "run", fake)
-    assert jj._git(["status"], tmp_path, tmp_path / "settings.toml", None).returncode == 0
+    assert jj._git(["status"], tmp_path, run=None).returncode == 0
     assert fake.events == [git_event(tmp_path, "status")]
 
 
@@ -204,7 +126,7 @@ def test_import_does_not_start_processes(monkeypatch):
 
     monkeypatch.setattr(subprocess, "run", fail)
     monkeypatch.setattr(subprocess, "Popen", fail)
-    assert load_jj("codeteam_jj_import_test").JJ == "/opt/homebrew/bin/jj"
+    assert load_jj("codeteam_jj_import_test").GIT == "/opt/homebrew/bin/git"
 
 
 @pytest.fixture

@@ -14,7 +14,7 @@ pytestmark = pytest.mark.skipif(
 
 
 @pytest.fixture
-def isolated_config(tmp_path, monkeypatch):
+def isolated_env(tmp_path, monkeypatch):
     for key in list(os.environ):
         monkeypatch.delenv(key)
     monkeypatch.setenv("PATH", "/usr/bin:/bin")
@@ -22,14 +22,10 @@ def isolated_config(tmp_path, monkeypatch):
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "xdg"))
     monkeypatch.setenv("GIT_CONFIG_GLOBAL", "/dev/null")
     monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
-    config = tmp_path / "jj.toml"
-    config.write_text('[user]\nname = "Test"\nemail = "test@example.invalid"\n')
-    monkeypatch.setenv("JJ_CONFIG", str(config))
-    return config
 
 
 @pytest.mark.skipif(not Path(GIT).is_file(), reason="git is not installed")
-def test_file_list_real_ccwuji_revision(tmp_path, monkeypatch, isolated_config):
+def test_file_list_real_ccwuji_revision(tmp_path, monkeypatch, isolated_env):
     manifest = tmp_path / "team.toml"
     manifest.write_text('[land]\nhistory = "ccwuji"\n')
     monkeypatch.setenv("CODETEAM_MANIFEST", str(manifest))
@@ -42,6 +38,6 @@ def test_file_list_real_ccwuji_revision(tmp_path, monkeypatch, isolated_config):
     subprocess.run([GIT, "-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "-m", "base"],
                    cwd=repo, check=True, capture_output=True, text=True)
 
-    assert jj.file_list(repo, "HEAD", config=isolated_config) == ["a b.txt", "café.txt", "z.md"]
+    assert jj.file_list(repo, "HEAD") == ["a b.txt", "café.txt", "z.md"]
     with pytest.raises(jj.JjError, match="fileset"):
-        jj.file_list(repo, "HEAD", config=isolated_config, filesets=('root-glob:\"*.txt\"',))
+        jj.file_list(repo, "HEAD", filesets=('root-glob:\"*.txt\"',))

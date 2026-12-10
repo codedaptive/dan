@@ -3,7 +3,7 @@
 host: object  # a live view of share/codeteam_jj.py's namespace, set before this file runs by codeteam_jj_load_with_host on codeteam_jj's behalf
 
 
-def join(repo, request_folder, request, zone, *, config=None, run=None, lock=None, source=None,
+def join(repo, request_folder, request, zone, *, run=None, lock=None, source=None,
          with_=()) -> host.JoinResult:
     """Bring a request's commits onto its zone (SPEC v5.5 §5.2, §5.3), under the zone's ZIT lock.
 
@@ -28,13 +28,13 @@ def join(repo, request_folder, request, zone, *, config=None, run=None, lock=Non
         try:
             # join is the request's own verb: ccwuji takes no --actor on it.
             answer = host.codeteam_ccwuji(["join", *(item for name in with_ for item in ("--with", name))],
-                                          request_folder, config=config, actor=None, run=run)
+                                          request_folder, actor=None, run=run)
         except host.JjError as error:
             if error.answer is None or error.answer.get("outcome") != "conflicted":
                 raise
             files = tuple(error.answer["files"])
             if not (files and all(host._receipt(f) for f in files)
-                    and host.settle_receipts(repo, request_folder, zone, config=config, run=run)):
+                    and host.settle_receipts(repo, request_folder, zone, run=run)):
                 return host.JoinResult("conflicted", {error.answer["commit"]: files})
             # Only ccjin receipts conflicted and each took the zone's version: the request was replayed onto the
             # zone, so its tests run again, as after a rebase (creator hotfix 2026-12-08, Orc-Wuji #27386, jin #27379).

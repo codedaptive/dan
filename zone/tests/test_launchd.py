@@ -265,3 +265,60 @@ def test_retire_old_label(tmp_path, bootout, prints, old_present, expected, even
 def test_retire_old_label_rejects_other_prefix(tmp_path):
     with pytest.raises(ValueError):
         launchd.retire_old_label("com.bob.codeteam-land.x", tmp_path, 501)
+
+
+@pytest.mark.parametrize("label, expected", [
+    pytest.param("com.codeteam.codeteam-land.x", "com.bob.codeteam-land.x", id="new-prefix"),
+    pytest.param("com.bob.codeteam-land.x", None, id="old-prefix"),
+    pytest.param("com.codeteamx.y", None, id="prefix-without-dot"),
+])
+def test_old_label(label, expected):
+    if expected is None:
+        with pytest.raises(ValueError):
+            launchd.old_label(label)
+    else:
+        assert launchd.old_label(label) == expected
+
+
+@pytest.mark.parametrize("label, files, expected", [
+    pytest.param("com.codeteam.codeteam-land.x", {"com.bob.codeteam-land.x.plist": "other"}, True,
+                 id="filename"),
+    pytest.param("com.codeteam.codeteam-land.x", {"renamed.plist": "com.bob.codeteam-land.x"}, True,
+                 id="plist-label"),
+    pytest.param("com.codeteam.codeteam-land.x", {"decoy.plist": "com.bob.codeteam-land.y",
+                 "com.codeteam.codeteam-land.x.plist": "com.codeteam.codeteam-land.x"}, False, id="absent"),
+    pytest.param("com.bob.codeteam-land.x", {}, None, id="invalid-prefix"),
+])
+def test_old_job_installed(tmp_path, label, files, expected):
+    for name, plist_label in files.items():
+        with (tmp_path / name).open("wb") as stream:
+            plistlib.dump({"Label": plist_label}, stream)
+    if expected is None:
+        with pytest.raises(ValueError):
+            launchd.old_job_installed(label, tmp_path)
+    else:
+        assert launchd.old_job_installed(label, tmp_path) is expected
+
+
+@pytest.mark.parametrize("label, files, prints, expected, events", [
+    pytest.param("com.codeteam.codeteam-land.x", {"com.bob.codeteam-land.x.plist": "other"}, [0], True, [],
+                 id="filename"),
+    pytest.param("com.codeteam.codeteam-land.x", {"renamed.plist": "com.bob.codeteam-land.x"}, [0], True, [],
+                 id="plist-label"),
+    pytest.param("com.codeteam.codeteam-land.x", {}, [0], True,
+                 [("run", ["launchctl", "print", "gui/501/com.bob.codeteam-land.x"])], id="loaded-only"),
+    pytest.param("com.codeteam.codeteam-land.x", {}, [], False,
+                 [("run", ["launchctl", "print", "gui/501/com.bob.codeteam-land.x"])], id="absent"),
+    pytest.param("com.bob.codeteam-land.x", {}, [0], None, [], id="invalid-prefix"),
+])
+def test_old_job_present(tmp_path, label, files, prints, expected, events):
+    for name, plist_label in files.items():
+        with (tmp_path / name).open("wb") as stream:
+            plistlib.dump({"Label": plist_label}, stream)
+    fake = FakeLaunchctl(prints=prints)
+    if expected is None:
+        with pytest.raises(ValueError):
+            launchd.old_job_present(label, tmp_path, 501, run=fake.run)
+    else:
+        assert launchd.old_job_present(label, tmp_path, 501, run=fake.run) is expected
+    assert fake.events == events
