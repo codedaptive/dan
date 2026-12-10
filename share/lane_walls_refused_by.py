@@ -41,8 +41,9 @@ def refused_by(rel: str, walls: host.Walls) -> str | None:
     claim = walls._doc_claim(rel)
     if walls.lockfile(rel) or walls.owns_doc(rel):
         return None
-    # A walled lane's area is "everything but the others'", so in_area alone would let it into a
-    # reference doc named for another lane (S-7); a claimed doc goes to the claim's owner.
+    # A walled lane's area is everything but the others' entries at least as long as its own longest
+    # matching entry, so in_area alone would let it into a reference doc named for another lane (S-7);
+    # a claimed doc goes to the claim's owner.
     if walls.in_area(rel) and not (claim is not None and walls.walled()):
         return None
     if claim is not None:

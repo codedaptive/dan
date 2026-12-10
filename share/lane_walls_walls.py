@@ -59,12 +59,19 @@ class Walls:
 
     def in_area(self, rel):
         """True when rel is in this lane's own area. A walled lane's area is everything but
-        the other lanes' areas, and a case-only match of one of those is refused too (folding
-        also folds glob classes like [A-Z]; harmless, it only refuses more). A whole-repo lane
-        with no other lane's area owns the whole repo. A zoned lane's area is its zone folder
-        and its `owns`, compared exactly."""
+        the other lanes' areas, except that the longest of its own `owns` entries holding rel
+        (by pattern text length) wins: another lane's entry refuses rel only when it is at
+        least as long, so a tie is refused. A case-only match of another lane's entry is
+        refused too (folding also folds glob classes like [A-Z]; harmless, it only refuses
+        more). A whole-repo lane with no other lane's area owns the whole repo. A zoned lane's
+        area is its zone folder and its `owns`, compared exactly."""
         if self.walled():
-            return not any(host._matches(rel.casefold(), pat.casefold()) for _, pat in self.others())
+            # The longest owned entry holding rel wins (as path_owner and longest_owners judge): another lane's
+            # folder entry ("tests") does not take a file this lane lists by a longer entry
+            # ("tests/test_x.py"), existing or new (creator 12-09, aimodel #29373, #28025).
+            own = max((len(p) for p in self.owns if host._matches(rel, p)), default=-1)
+            return not any(len(pat) >= own and host._matches(rel.casefold(), pat.casefold())
+                           for _, pat in self.others())
         if self.zone == ".":
             return True
         return (rel == self.zone or rel.startswith(self.zone + "/")
