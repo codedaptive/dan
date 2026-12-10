@@ -59,12 +59,10 @@ class Walls:
 
     def in_area(self, rel):
         """True when rel is in this lane's own area. A walled lane's area is everything but
-        the other lanes' areas, except that the longest of its own `owns` entries holding rel
-        (by pattern text length) wins: another lane's entry refuses rel only when it is at
-        least as long, so a tie is refused. A case-only match of another lane's entry is
-        refused too (folding also folds glob classes like [A-Z]; harmless, it only refuses
-        more). A whole-repo lane with no other lane's area owns the whole repo. A zoned lane's
-        area is its zone folder and its `owns`, compared exactly."""
+        the other lanes' areas, and a case-only match of one of those is refused too (folding
+        also folds glob classes like [A-Z]; harmless, it only refuses more). A whole-repo lane
+        with no other lane's area owns the whole repo. A zoned lane's area is its zone folder
+        and its `owns`, compared exactly."""
         if self.walled():
             # The longest owned entry holding rel wins (as path_owner and longest_owners judge): another lane's
             # folder entry ("tests") does not take a file this lane lists by a longer entry
