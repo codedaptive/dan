@@ -253,9 +253,11 @@ publishes, publish_landing files each held finding on the change
 without a join (wo-retire, folder-remove of an unjoined folder, the cleanup's abandon of a folder with no commit of
 its own, and the v5.4 tree cleanup) has no publish to file its findings: they are raised only. A close or a withdraw
 removes no request folder.
-Every removal of a request folder, joined or not, also carries the guard file's failed reviews (review_fails: FAIL rows
-not marked security, without their security findings) to `<land dir>/reviews/<zone>.jsonl` (carry_review_fails; a
-removal that fails takes those lines back out), where findings-count counts them as G2.
+Every removal of a request folder, joined or not (remove_request_tree, retire_gone_workspace, and fold's removal of
+the fix folder), also carries the guard file's failed reviews (review_fails: FAIL rows not marked security, without
+their security findings) to `<land dir>/reviews/<zone>.jsonl` (carry_review_fails; a
+removal that fails takes those lines back out), where findings-count counts them as G2. wo-retire and the v5.4 tree cleanup remove v5.4 work-order trees, not
+request folders, and carry nothing.
 change_reviewed records a review in REVIEWED_FILE, and
 change_layer_changes lists the layer violations the change added, with the [layers] order from the team manifest at
 each commit (manifest_at; the disk copy for both when the manifest is outside the repo; a commit without the
