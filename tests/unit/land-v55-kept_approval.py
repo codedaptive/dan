@@ -20,17 +20,17 @@ def state(monkeypatch):
 
 
 @pytest.mark.parametrize("diff, expected", [
-    pytest.param("fix\n", ("re-record-fix", "R"), id="fix-match"),
+    pytest.param("fix\n", ("re-record-fix", "A"), id="fix-match"),
     pytest.param("fix\nextra\n", None, id="fix-differs"),
 ])
 def test_kept_approval_fix(state, diff, expected):
     team, jj = state
     jj.fix_diff.return_value = diff
     assert cl.kept_approval(team, "app", "A", "C") == expected
-    jj.fix_diff.assert_called_once_with(team.repo, "R", "C")
+    jj.fix_diff.assert_called_once_with(team.repo, "A", "C")
 
 
-@pytest.mark.parametrize("record", [None, {"reviewed": "R"}, {"reviewed": "R", "fix": ""}, {"fix": "fix\n"}, {"reviewed": 5, "fix": "fix\n"}, {"reviewed": "R", "fix": 5}])
+@pytest.mark.parametrize("record", [None, {"reviewed": "R"}, {"reviewed": "R", "fix": ""}, {"reviewed": "R", "fix": 5}])
 def test_missing_or_invalid_fix_record_cannot_keep(state, record):
     team, jj = state
     cl.approval_record.return_value = record

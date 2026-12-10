@@ -370,7 +370,7 @@ def test_moved_squash_outcomes(landing, monkeypatch, capsys, state):
         record = json.loads(path.read_text())
         record.update({"reviewed": "webreviewed", "fix": "fix\n"})
         path.write_text(json.dumps(record))
-        landing.seam.diffs[("webreviewed", "webnew")] = "fix\n"
+        landing.seam.diffs[("webold", "webnew")] = "fix\n"
     publish_fake(monkeypatch)
     conflicts = {"badcommit": ("web/b.py",)} if state == "conflicted" else {}
     moves = Mock(return_value={"zone/web": jj.ZoneMove("moved", conflicts, "changed" if state == "kept" else state, "webnew", None)})
@@ -387,12 +387,13 @@ def test_moved_squash_outcomes(landing, monkeypatch, capsys, state):
     elif state == "changed":
         landing.team.notify.assert_called_once_with("Kong", "REQUEST", "webchange of zone/web changed in the move onto main; review it: show webchange --since-approval")
     elif state == "kept":
-        lines.append("re-recorded webchange webnew (moved, only the recorded fix since webreviewed)")
+        lines.append("re-recorded webchange webnew (moved, only the recorded fix since webold)")
+        assert moved.exists()
         record = json.loads(moved.read_text())
         assert (record["commit_id"], record["how"], record["previous"], record["reviewed"], record["fix"]) == (
             "webnew", "re-record-fix", "webold", "webreviewed", "fix\n")
         landing.team.notify.assert_not_called()
-        assert landing.seam.interdiffs == [("webold", "webnew"), ("webreviewed", "webnew")]
+        assert landing.seam.interdiffs == [("webold", "webnew"), ("webold", "webnew")]
     else:
         lines[1] = "zone/web: moved, with conflicts"
         landing.team.notify.assert_called_once_with("Coord-web", "REQUEST", "zone/web moved onto main, with conflicts in badcommit: web/b.py")

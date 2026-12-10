@@ -55,13 +55,13 @@ def test_rerecord_approval(state, capsys, mode):
         assert exit_code is None
         how = "re-record-fix" if mode == "recorded-fix" else "re-record"
         cl.save_approval.assert_called_once_with(team, "app", "C", how, "A")
-        output = ("re-recorded id C (only the recorded fix since R)\n" if mode == "recorded-fix"
+        output = ("re-recorded id C (only the recorded fix since A)\n" if mode == "recorded-fix"
                   else "re-recorded id C (no change since A)\n")
         assert capsys.readouterr().out == output
     if mode == "empty-interdiff":
         jj.fix_diff.assert_not_called()
     else:
-        jj.fix_diff.assert_called_once_with(team.repo, "R", "C")
+        jj.fix_diff.assert_called_once_with(team.repo, "A", "C")
 
 
 if __name__ == "__main__":

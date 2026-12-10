@@ -16,7 +16,7 @@ cl = setup.load_entry("cl_cmd_fold_unit")
     pytest.param("moved", ["moved", "joined"], 0, None, id="moved-then-joined"),
     pytest.param("unknown", [], 5, None, id="unknown-zone"),
     pytest.param("held", [], 3, None, id="landing-hold"),
-    pytest.param("open", [], 3, "other-work", id="other-request-open"),
+    pytest.param("open", ["joined"], 0, None, id="other-request-open"),
     pytest.param("missing", [], 5, None, id="missing-fix"),
     pytest.param("dirty", [], 5, "fix-123456789abc", id="unsaved-fix"),
     pytest.param("conflict", ["conflicted"], 2, None, id="conflicted-join"),
@@ -64,6 +64,8 @@ def test_cmd_fold(monkeypatch, tmp_path, capsys, case, statuses, exit_code, name
     monkeypatch.setattr(cl, "held_zones", Mock(return_value={"app"} if case == "held" else set()))
     monkeypatch.setattr(cl, "landing_hold_lock", lambda *a, **kw: contextlib.nullcontext())
     monkeypatch.setattr(cl, "git", Mock(side_effect=git))
+    monkeypatch.setattr(cl, "approved_commit", Mock(return_value=None))
+    monkeypatch.setattr(cl, "zone_squash_commit", Mock(return_value="old-commit"))
     args = SimpleNamespace(zone="unknown" if case == "unknown" else "app", fix="fix-123456789abc")
     exit_actual = None
     try:
@@ -77,7 +79,7 @@ def test_cmd_fold(monkeypatch, tmp_path, capsys, case, statuses, exit_code, name
         assert str(folder) in output.err
     if case == "open":
         assert lock_state["listings"] == [True]
-    if case in ("joined", "moved", "warning"):
+    if case in ("joined", "moved", "warning", "open"):
         assert "squash-change" in output.out
         assert "new-commit" in output.out
         assert [event[0] for event in events.mock_calls] == ["join"] * len(statuses) + ["fold_fix", "remove_folder"]

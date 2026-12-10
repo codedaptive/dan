@@ -68,9 +68,10 @@ agents that run this checkout's build queue on the queue's folder, not a fixed l
                                              holds CHANGE until it is; without COMMIT, re-record it when nothing
                                              changed since, or only the recorded fix (exit 3: changed)
   codeteam-land MANIFEST fold ZONE --fix REQUEST   [land] v55: join Kong's fix request to the zone, fold it into
-                                             the zone's squash (same change ID, new commit) and remove its folder
-                                             (exit 2: the join conflicted; 3: a running landing holds the zone,
-                                             another request folder of it is open, or the zone moved again; 4:
+                                             the zone's squash (same change ID, new commit), remove its folder and
+                                             re-record its approval at the new commit, or ask Kong again when the
+                                             fold carried more than the recorded fix (exit 2: the join conflicted;
+                                             3: a running landing holds the zone, or the zone moved again; 4:
                                              folded, but the zone folder sync after the join failed; 5: no such
                                              zone or fix folder, or unsaved changes in it)
   codeteam-land MANIFEST send-back CHANGE COMMIT --finding WHERE SEVERITY WHAT ...   [land] v55: send Kong's
