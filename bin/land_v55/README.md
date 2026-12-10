@@ -46,7 +46,8 @@ land-change, approve, show, send-back and fix-folder then find the zone whose sq
 (zone_at_commit). An approval holds at a later commit of the squash while
 its diff is unchanged since (settled S-3) or, for one recorded with approve --with-fix (before the fold, at the commit
 Kong reviewed, while his fix is its own change), while the interdiff from the commit the approval names (the one Kong
-reviewed, or the one a re-record moved it to) is exactly the recorded fix (kept_approval, over approval_record;
+reviewed, or the one a re-record moved it to) is the recorded fix, the two diffs compared without their index lines and
+hunk-header line numbers and the rest byte for byte (kept_approval, over approval_record;
 land-change, approve and a zone move's keep_moved_approval, which report_moved_zone calls, keep it this way);
 land-change holds the change until the fix is folded, and the fold re-records the approval at the folded commit, or
 asks Kong again when the fold carried more; the fold waits for no other request folder of the zone; anything else
