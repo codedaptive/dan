@@ -24,7 +24,7 @@ cl = importlib.import_module("land-v55-setup").load_entry(
     ("batch", [("landing", "change-a", "app"), ("landing", "change-b", "orc")]),
     ("set", [("set", "release-a", None)]),
     ("receipt-root", []),
-    ("receipt-nested", []),
+    ("code-nested", [("zone", "app", "app")]),
     ("receipt-and-code", [("zone", "app", "app")]),
     ("renamed", [("zone", "app", "app")]),
     ("not-ancestor", [("zone", "app", "app")]),
@@ -43,7 +43,7 @@ def test_drain_check(monkeypatch, tmp_path, capsys, case, expected, json_output)
     }.get((case, zone)))
     zone_cases = {
         "receipt-root": (0, 0, "validation/jin/tests-unit/abc.json\n.jin/x\n"),
-        "receipt-nested": (0, 0, "pkg/validation/jin/abc.json\npkg/.jin/x\n"),
+        "code-nested": (0, 0, "pkg/validation/jin/abc.json\npkg/.jin/x\n"),
         "receipt-and-code": (0, 0, "validation/jin/tests-unit/abc.json\nbin/x.py\n"),
         "renamed": (0, 0, "validation/jin/x.py\n"),
         "not-ancestor": (1, 0, "validation/jin/tests-unit/abc.json\n"),

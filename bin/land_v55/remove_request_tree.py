@@ -3,9 +3,11 @@ from __future__ import annotations
 host: object  # bin/codeteam-land's namespace, set by land_v55.bind before this file runs
 
 
-def remove_request_tree(team: Team, rec: dict) -> None:
+def remove_request_tree(team: Team, rec: dict, *, drop: bool = False) -> None:
     """Remove the request folder rec["tree"], the ccwuji request folder named rec["workspace"]
-    (codeteam_jj.remove_folder); a JjError from the removal propagates. The security findings in the folder's guard file are read first (security_findings); a guard file
+    (codeteam_jj.remove_folder), or with drop, through Wuji's `ccwuji folder remove <tree> --drop`, which removes a folder
+    whose branch is not contained in the zone and keeps its tip under refs/wuji/dropped/; a JjError from the removal
+    propagates. The security findings in the folder's guard file are read first (security_findings); a guard file
     that cannot be read dies with the folder kept. A joined rec's findings are then held for the zone's next publish
     (hold_security_findings), before the removal, since a joined folder's code lands with the zone's next squash; a
     removal that raises or dies takes them back out. The zone tool's test records (each regular, non-symlink
@@ -27,7 +29,10 @@ def remove_request_tree(team: Team, rec: dict) -> None:
             for record in tree.glob(".test-record*"):
                 if record.is_file() and not record.is_symlink():
                     record.unlink()
-        host.codeteam_jj.remove_folder(team.repo, rec["workspace"])
+        if drop:
+            host.codeteam_jj.codeteam_ccwuji(["folder", "remove", str(tree), "--drop"], team.repo)
+        else:
+            host.codeteam_jj.remove_folder(team.repo, rec["workspace"])
         if host.cache_shell(tree) and (team.root / "wo").resolve() in tree.resolve().parents:
             host.shutil.rmtree(tree)
         if host.os.path.lexists(tree):

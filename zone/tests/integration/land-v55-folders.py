@@ -136,7 +136,7 @@ def folder_record(team, wo="w", folder_exists=True, workspace=True):
 
 
 def remove(team, force=False):
-    cl.cmd_folder_remove(team, SimpleNamespace(wo="w", force=force))
+    cl.cmd_folder_remove(team, SimpleNamespace(wo="w", force=force, drop=False, reason=None))
 
 
 def test_v55_off_uses_git_worktree_without_jj():

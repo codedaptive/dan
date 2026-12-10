@@ -42,9 +42,14 @@ def call(unit, change=CHANGE):
 
 
 def expected_lines(folder):
-    return [f"folder: {folder}", f"workspace: {NAME}", f"commit: {COMMIT}", f"change: {CHANGE}",
-            "after the fold, save the folder, then remove it:", f'cd {folder} && ccwuji save "<sentence>"',
-            f"ccwuji folder remove {folder} --actor codeteam-land"]
+    return [f"folder: {folder}", f"workspace: {NAME}", f"commit: {COMMIT}", f"change: {CHANGE}"]
+
+
+def assert_next_steps(output):
+    assert any("approve " in line and f"--with-fix {NAME}" in line for line in output.splitlines())
+    assert f"fold app --fix {NAME}" in output
+    assert "ccwuji folder remove" not in output
+    assert "ccwuji save" not in output
 
 
 def test_requires_v55_before_other_work(unit):
@@ -67,7 +72,9 @@ def test_guard_ledger_parent_and_zone_paths_are_used(unit, capsys):
     assert cl.zone_squash_commit.call_args == mock_call(unit.team, "app")
     cl.zone_folder_paths.assert_called_once_with(unit.team, "app")
     unit.fix.assert_called_once_with(unit.team.repo, parent, CHANGE, unit.paths)
-    assert capsys.readouterr().out.splitlines() == expected_lines(parent / NAME)
+    output = capsys.readouterr().out
+    assert output.splitlines()[:4] == expected_lines(parent / NAME)
+    assert_next_steps(output)
 
 
 def test_missing_guard_ledger_uses_kong_override(unit):
@@ -125,7 +132,9 @@ def test_fix_folder_revision_output(unit, capsys, revision, old):
     lines = expected_lines(unit.parent / NAME)
     if old:
         lines.insert(4, f"bbbbbbbb is not the change's current commit; the folder is on {COMMIT}: review it again before approving")
-    assert capsys.readouterr().out.splitlines() == lines
+    output = capsys.readouterr().out
+    assert output.splitlines()[:len(lines)] == lines
+    assert_next_steps(output)
 
 
 if __name__ == "__main__":

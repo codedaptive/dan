@@ -77,10 +77,11 @@ def test_kept_approval_is_rechecked_under_lock(state, monkeypatch, dropped):
 def test_unfolded_recorded_fix_holds_without_writing(state, current):
     team, jj = state
     jj.unchanged_since.return_value = True
+    cl.approval_record.return_value["fix_request"] = "fix-one"
     with pytest.raises(SystemExit) as exc:
         cl.check_landing_approval(team, "short", "id", "app", current)
     assert exc.value.code == 3
-    cl.die.assert_called_once_with("land-change short: held: the fix approved with it at R is not folded in yet; fold it into id, then land it again", cl.GATE)
+    assert "fold app --fix fix-one" in cl.die.call_args.args[0]
     jj.unchanged_since.assert_called_once_with(team.repo, current, "R")
     cl.kept_approval.assert_not_called()
     cl.save_kept_approval.assert_not_called()

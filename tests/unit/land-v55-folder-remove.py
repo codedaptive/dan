@@ -45,7 +45,7 @@ class FolderRemoveTests(unittest.TestCase):
         error = cl.codeteam_jj.JjError("jj workspace remove exited 1: Error: Permission denied")
         with patch.object(cl.codeteam_jj, "remove_folder", side_effect=error):
             with self.assertRaises(SystemExit) as caught:
-                cl.cmd_folder_remove(self.team, SimpleNamespace(wo="wo-b", force=True))
+                cl.cmd_folder_remove(self.team, SimpleNamespace(wo="wo-b", force=True, drop=False, reason=None))
         self.assertEqual(caught.exception.code, 1)
         self.assertIn("wo-b", self.errors.getvalue())
         self.assertTrue(self.live.exists())

@@ -12,10 +12,40 @@ cl = importlib.import_module("land-v55-setup").load_entry(
     "cl_integration_rerecord_under_approvals_lock", env={"SSH_AUTH_SOCK": "/tmp/test-agent.sock"})
 
 
-@pytest.mark.parametrize("operation", ["rerecord", "drop", "send-back", "withdraw", "drop-review"])
-def test_approval_operations_under_lock(monkeypatch, tmp_path, operation):
+@pytest.mark.parametrize("operation", ["rerecord", "drop", "send-back", "withdraw", "drop-review", "approve-already-moved"])
+def test_approval_operations_under_lock(monkeypatch, tmp_path, capsys, operation):
     team = SimpleNamespace(dir=tmp_path, repo=Path("repo"), m={}, c=lambda key, default: default, notify=Mock())
     cl.save_approval(team, "web", "webold", "review", None)
+    if operation == "approve-already-moved":
+        team.v55, team.zones = True, {"web": []}
+        team.m = {"assistants": [{"agent": "integration-builder", "name": "builder"}]}
+        monkeypatch.setattr(cl.codeteam_jj, "squash_out", lambda *args: "webchange")
+        monkeypatch.setattr(cl.codeteam_jj, "resolve_revision", lambda *args: ("webchange", "webnew"))
+        monkeypatch.setattr(cl.codeteam_jj, "unchanged_since", lambda *args: True)
+        real_lock = cl.approvals_lock
+        moved = []
+
+        @contextmanager
+        def move_before_lock(team):
+            cl.save_approval(team, "web", "webnew", "re-record", "webold")
+            moved.append((team.dir / "approvals" / "webnew.json").read_bytes())
+            with real_lock(team):
+                yield
+
+        monkeypatch.setattr(cl, "approvals_lock", move_before_lock)
+        try:
+            result = cl.cmd_approve(team, SimpleNamespace(change="webchange", commit=None))
+        except SystemExit as exc:
+            result = exc.code
+        assert result in (None, 0)
+        output = capsys.readouterr()
+        assert output.out == "approved webchange webnew (unchanged)\n"
+        assert output.err == ""
+        assert len(moved) == 1
+        assert (team.dir / "approvals" / "webnew.json").read_bytes() == moved[0]
+        assert list((team.dir / "approvals").glob("*.json")) == [team.dir / "approvals" / "webnew.json"]
+        team.notify.assert_not_called()
+        return
     inside = False
     checks, saves, removals = [], [], []
     approved_commit, save_approval, unlink = cl.approved_commit, cl.save_approval, Path.unlink

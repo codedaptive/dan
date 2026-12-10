@@ -48,15 +48,15 @@ def _commit(team, branch):
 
 def _receipts_only(team, base, commit):
     # True when commit descends from base and the net diff base..commit changes only receipt files (validation/jin/
-    # and .jin/, at the root or nested): such a zone holds nothing to publish. A diff git could not read is not quiet.
+    # and .jin/ at the repo root, receipt_path's rule): such a zone holds nothing to publish. A diff git could not
+    # read is not quiet.
     if host.git(team.repo, "merge-base", "--is-ancestor", base, commit, check=False).returncode != 0:
         return False
     # --no-renames: a rename lists its source too, so code moved into a receipt folder still counts as code.
     diff = host.git(team.repo, "diff", "--name-only", "--no-renames", base, commit, check=False)
     if diff.returncode != 0:
         return False
-    return all(n.startswith(("validation/jin/", ".jin/")) or "/validation/jin/" in n or "/.jin/" in n
-               for n in diff.stdout.split())
+    return all(host.receipt_path(n) for n in diff.stdout.split())
 
 
 def _zones(team):

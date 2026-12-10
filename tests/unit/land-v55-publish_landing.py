@@ -29,6 +29,7 @@ def unit(tmp_path, monkeypatch):
     monkeypatch.setattr(cl, "zone_coordinator", lambda team, zone: "Orchestrator" if zone == "orc" else "Coord-" + zone)
     monkeypatch.setattr(cl, "v55_zones", lambda team: ["app", "orc"])
     monkeypatch.setattr(cl, "move_zones_onto", Mock())
+    monkeypatch.setattr(cl, "zone_branch_exists", lambda team, zone: False)
     monkeypatch.setattr(cl, "close_fixes", Mock(return_value=[]), raising=False)
     monkeypatch.setattr(cl, "ask_review", Mock(), raising=False)
     monkeypatch.setattr(cl, "mark_approval_published", Mock())

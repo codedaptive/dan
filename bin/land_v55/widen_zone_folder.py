@@ -21,14 +21,12 @@ def widen_zone_folder(team: Team, zone: str, folder: Path, *, held: bool = False
     walked here, under the ZIT lock.
     wait=True: while ccwuji refuses the widen because its folders lock is held, retry with no deadline
     (ccwuji_folder_retry); each try takes the ZIT lock as held says and releases it before the wait. Any other JjError
-    is best effort as above."""
+    is best effort as above, even under raise_errors."""
     if wait:
         try:
             host.ccwuji_folder_retry(lambda: host.widen_zone_folder(team, zone, folder, held=held, paths=paths,
                                                                     raise_errors=True), f"zone folder {zone}")
         except host.codeteam_jj.JjError as e:
-            if raise_errors:
-                raise
             print(f"zone folder {zone} not widened: {e}", file=host.sys.stderr)
         return
     with host.ExitStack() as stack:

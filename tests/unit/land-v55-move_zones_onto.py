@@ -113,5 +113,44 @@ def test_retry_zone_moves_refused_backoff(tmp_path, monkeypatch, capsys, change,
         team.notify.assert_called_once()
 
 
+@pytest.mark.parametrize("statuses, held, first_move, note_count, requests", [
+    pytest.param(["later"] * 3, False, False, 1, 0, id="busy-three-passes"),
+    pytest.param(["later"] * 3, True, False, 1, 0, id="held-three-passes"),
+    pytest.param(["later", "later", "moved"], False, False, 2, 0, id="later-then-moved"),
+    pytest.param(["moved"], False, True, 0, 0, id="first-move"),
+    pytest.param(["conflicted"] * 3, False, False, 0, 1, id="same-conflicts"),
+])
+def test_retry_zone_moves_notes_on_record_change(tmp_path, monkeypatch, statuses, held, first_move, note_count, requests):
+    zone = "orc" if statuses[-1] == "moved" else "web"
+    (tmp_path / "zwt" / zone).mkdir(parents=True)
+    team = SimpleNamespace(root=tmp_path, dir=tmp_path, repo=tmp_path, m={}, v55=True,
+                           c=lambda key, default: default, notify=Mock())
+    moves = [{f"zone/{zone}": SimpleNamespace(status=status, conflicts={"abc123": ("src/a.py",)}
+              if status == "conflicted" else {}, squash=None, squash_commit=None, error=None)}
+             for status in statuses]
+    monkeypatch.setattr(cl, "codeteam_jj", SimpleNamespace(
+        JjError=cl.codeteam_jj.JjError, squash_out=Mock(return_value=None), move_zones=Mock(side_effect=moves),
+        zit_lock=lambda *args, **kwargs: nullcontext(), widen_folder=Mock()))
+    monkeypatch.setattr(cl, "time", SimpleNamespace(sleep=Mock()))
+    if held:
+        (tmp_path / cl.LANDING_FILE).write_text(json.dumps({"zone": "web", "change_id": "C1", "commit": "X"}))
+    if first_move:
+        cl.move_zones_onto(team, "main", [zone])
+    else:
+        (tmp_path / cl.MOVES_FILE).write_text(json.dumps({zone: "failed-after-publish"}))
+    for _ in range(3 if not first_move else 2):
+        cl.retry_zone_moves(team)
+
+    notes = [call.args for call in team.notify.call_args_list if call.args[1] == "NOTE"]
+    assert len(notes) == note_count
+    tokens = ["holds its squash" if held else "busy", "moved onto main"][:note_count]
+    assert all(target == "orc" and f"zone/{zone}" in text and token in text
+               for (target, _, text), token in zip(notes, tokens))
+    assert team.notify.call_count == note_count + requests
+    if requests:
+        assert team.notify.call_args.args[:2] == ("Coord-web", "REQUEST")
+        assert "zone/web" in team.notify.call_args.args[2]
+
+
 if __name__ == "__main__":
     sys.exit(pytest.main([__file__, "-q"]))

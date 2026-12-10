@@ -26,7 +26,9 @@ agents that run this checkout's build queue on the queue's folder, not a fixed l
                                              ends a set named before the switch, taking its zones' held requests
                                              out of it (exit 2: members given, no such set, or a member zone has a
                                              live request)
-  codeteam-land MANIFEST folder-remove WO [--force]   [land] v55: remove a request folder and retire its record
+  codeteam-land MANIFEST folder-remove WO [--force] [--drop --reason TEXT]   [land] v55: remove a request folder
+                                             and retire its record; --drop removes a folder whose work never
+                                             joined, keeping its tip under refs/wuji/dropped
   codeteam-land MANIFEST fix-folder CHANGE   [land] v55: Kong's fix folder on the change's current commit
   codeteam-land MANIFEST folder-widen WO --tree PATH [--check]   [land] v55: add to WO's request folder at PATH
                                              the zone's owned test paths, the root_files and deps entries added
@@ -60,11 +62,17 @@ agents that run this checkout's build queue on the queue's folder, not a fixed l
                                              a blank --reason; 3: the zone's ZIT lock held)
   codeteam-land MANIFEST show CHANGE [--since-approval]   [land] v55: the change's diff, or only what changed
                                              since Kong's last review (approved or sent back)
-  codeteam-land MANIFEST approve CHANGE [COMMIT] [--with-fix FIX]   [land] v55: record the approval of CHANGE
-                                             at COMMIT; with --with-fix, FIX is the fix change on top of the reviewed
-                                             squash, recorded before it is folded, and land-change holds CHANGE until
-                                             it is; without COMMIT, re-record it when nothing changed since, or only
-                                             the recorded fix (exit 3: changed)
+  codeteam-land MANIFEST approve CHANGE [COMMIT] [--with-fix REQUEST]   [land] v55: record the approval of
+                                             CHANGE at COMMIT; with --with-fix, REQUEST is Kong's fix request on top
+                                             of the reviewed squash, recorded before it is folded, and land-change
+                                             holds CHANGE until it is; without COMMIT, re-record it when nothing
+                                             changed since, or only the recorded fix (exit 3: changed)
+  codeteam-land MANIFEST fold ZONE --fix REQUEST   [land] v55: join Kong's fix request to the zone, fold it into
+                                             the zone's squash (same change ID, new commit) and remove its folder
+                                             (exit 2: the join conflicted; 3: a running landing holds the zone,
+                                             another request folder of it is open, or the zone moved again; 4:
+                                             folded, but the zone folder sync after the join failed; 5: no such
+                                             zone or fix folder, or unsaved changes in it)
   codeteam-land MANIFEST send-back CHANGE COMMIT --finding WHERE SEVERITY WHAT ...   [land] v55: send Kong's
                                              findings on CHANGE at COMMIT back to its zone and remove its approval;
                                              not for a security finding: under rule 12 it is filed after publish

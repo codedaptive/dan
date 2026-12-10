@@ -38,7 +38,7 @@ import codeteam_jj as jj
 class Seam:
     """The team's history at share's library seam, as ccwuji answers it: revisions, the squash out of each zone, and
     the diff since an approved commit. Each call that touches the history is listed in calls as (name, path)."""
-    FAKED = ("resolve_revision", "squash_out", "unchanged_since", "show", "land", "reset_integration", "withdraw",
+    FAKED = ("resolve_revision", "squash_out", "unchanged_since", "show", "fix_diff", "land", "reset_integration", "withdraw",
              "setup_repo", "file_list", "widen_folder")
 
     def __init__(self):
@@ -63,6 +63,10 @@ class Seam:
     def show(self, cwd, change_id, *, approved=None, run=None):
         self.interdiffs.append((approved, change_id))
         return self.diffs.get((approved, change_id), "")
+
+    def fix_diff(self, cwd, reviewed, current, *, run=None):
+        self.interdiffs.append((reviewed, current))
+        return self.diffs.get((reviewed, current), "")
 
     def land(self, repo, cwd, integration, squash, message, *, run=None):
         self.calls.append(("land", str(cwd)))
@@ -351,7 +355,7 @@ def test_publish_notifies_affected_zone_and_moves_all_folders(landing, monkeypat
     assert invoke(landing, "land-verdict", "X", "pass") == 0
     assert capsys.readouterr() == ("published fullchange to main at targetcommit\nzone/app: moved\nzone/web: moved\n", "")
     landing.team.notify.assert_called_once_with("Coord-web", "NOTE", "fullchange from zone/app is on main at targetcommit: it changes your code or code you call: web/view.py, app/a.py")
-    moves.assert_called_once_with(landing.team.repo, "main", {"zone/app": landing.team.root / "zwt" / "app", "zone/web": landing.team.root / "zwt" / "web"}, approved={}, published="zone/app", try_lock=ANY)
+    moves.assert_called_once_with(landing.team.repo, "main", {"zone/app": landing.team.root / "zwt" / "app", "zone/web": landing.team.root / "zwt" / "web", "zone/orc": landing.team.root / "zwt" / "orc"}, approved={}, published="zone/app", try_lock=ANY)
 
 
 @pytest.mark.parametrize("state", ["unchanged", "changed", "conflicted", "kept"])
@@ -521,6 +525,7 @@ def test_move_raise_updates_record(landing, monkeypatch, zones, before, concurre
     publish_fake(monkeypatch)
     monkeypatch.setattr(cl, "v55_zones", lambda team: zones)
     landing.team.zones["gone"] = ["gone"]
+    cl.git.side_effect = lambda *args, **kwargs: SimpleNamespace(stdout="", stderr="", returncode=int(args[-1] == "refs/heads/zone/gone"))
     moves = landing.team.dir / cl.MOVES_FILE
     moves.write_text(json.dumps(before))
     monkeypatch.setattr(cl, "move_zones_onto", Mock(side_effect=jj.JjError("move failed")))
@@ -542,6 +547,7 @@ def test_move_raise_folder_appears_after_snapshot_keeps_failure(landing, monkeyp
     publish_fake(monkeypatch)
     monkeypatch.setattr(cl, "v55_zones", lambda team: ["app", "gone"])
     landing.team.zones["gone"] = ["gone"]
+    cl.git.side_effect = lambda *args, **kwargs: SimpleNamespace(stdout="", stderr="", returncode=int(args[-1] == "refs/heads/zone/gone"))
     moves = landing.team.dir / cl.MOVES_FILE
     moves.write_text(json.dumps({"gone": "failed: x"}))
     monkeypatch.setattr(cl, "move_zones_onto", Mock(side_effect=jj.JjError("move failed")))
@@ -572,20 +578,20 @@ def test_failed_post_publish_moves_are_recorded_and_retried(landing, monkeypatch
     monkeypatch.setattr(jj, "move_zones", moves)
     monkeypatch.setattr(cl, "prune_queue", Mock())
     assert invoke(landing, "land-verdict", "X", "pass") == 1
-    assert capsys.readouterr() == ("published fullchange to main at targetcommit\n", "land-verdict X: moves after the publish failed: move broke; every zone with a folder is retried at the next queue-run pass that gets past its checks, and a failed zone with no folder stays listed until its folder returns\n")
+    assert capsys.readouterr() == ("published fullchange to main at targetcommit\n", "land-verdict X: moves after the publish failed: move broke; every zone with a folder or a branch is retried at the next queue-run pass that gets past its checks, and a failed zone with neither stays listed until one returns\n")
     assert refs(landing)["refs/heads/main"] == "targetcommit"
     row = json.loads((landing.team.dir / "v55-published.jsonl").read_text())
     assert {k: row[k] for k in ("commit", "change_id", "zone")} == {"commit": "targetcommit", "change_id": "fullchange", "zone": "app"}
     assert not path.exists()
     moves_path = landing.team.dir / "v55-moves.json"
     recorded = json.loads(moves_path.read_text())
-    assert set(recorded) == {"app", "web"}
+    assert set(recorded) == {"app", "web", "orc"}
     assert all(isinstance(status, str) and status for status in recorded.values())
     monkeypatch.setattr(cl, "positions_hold", lambda team: False)
     monkeypatch.setattr(cl, "retry_gates_open", lambda team: True)
     cl.advance_queue(landing.team)
     assert moves.call_count == 2
-    assert moves.call_args.args[2] == {"zone/app": landing.team.root / "zwt" / "app", "zone/web": landing.team.root / "zwt" / "web"}
+    assert moves.call_args.args[2] == {"zone/app": landing.team.root / "zwt" / "app", "zone/web": landing.team.root / "zwt" / "web", "zone/orc": landing.team.root / "zwt" / "orc"}
     assert not moves_path.exists()
 
 

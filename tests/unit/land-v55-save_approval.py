@@ -32,8 +32,12 @@ def state(monkeypatch):
 
 
 @pytest.mark.parametrize("how, kwargs, prior, expected, check_read", [
-    pytest.param("review-fix", {"reviewed": "R", "fix": "fix\n"}, True,
-                 {"commit_id": "C", "zone": "app", "approved": "time", "how": "review-fix", "previous": "A", "reviewed": "R", "fix": "fix\n"}, False, id="explicit"),
+    pytest.param("review-fix", {"fix": {"reviewed": "R", "fix": "fix\n", "fix_request": "fix-one", "fix_tip": "F"}}, True,
+                 {"commit_id": "C", "zone": "app", "approved": "time", "how": "review-fix", "previous": "A", "reviewed": "R", "fix": "fix\n", "fix_request": "fix-one", "fix_tip": "F"}, False, id="explicit"),
+    pytest.param("re-record-fix", {"fix": {"reviewed": "R", "fix": "fix\n", "fix_request": "fix-one", "fix_tip": "F"}}, True,
+                 {"commit_id": "C", "zone": "app", "approved": "time", "how": "re-record-fix", "previous": "A", "reviewed": "R", "fix": "fix\n", "fix_request": "fix-one", "fix_tip": "F"}, False, id="rerecord-fix"),
+    pytest.param("re-record", {"fix": {"reviewed": "A", "fix": "fix\n", "fix_request": "fix-one", "fix_tip": "F"}}, True,
+                 {"commit_id": "C", "zone": "app", "approved": "time", "how": "re-record", "previous": "A", "reviewed": "C", "fix": "fix\n", "fix_request": "fix-one", "fix_tip": "F"}, False, id="move-reviewed"),
     pytest.param("re-record", {}, True,
                  {"commit_id": "C", "zone": "app", "approved": "time", "how": "re-record", "previous": "A", "reviewed": "old-R", "fix": "old-fix\n"}, True, id="carry-fix"),
     pytest.param("review", {}, True,

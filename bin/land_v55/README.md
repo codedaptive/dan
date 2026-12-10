@@ -132,7 +132,7 @@ hung); every step still runs, around them the fresh runs of the failed or flaky 
 saved, with their "g7_no_checks" when the landing reaches paths, under the landing lock, so a landing that waited
 across the move to ccjin runs ccjin (a record marked "g7_check_again" keeps its steps); once the steps end it saves the
 names of the failed steps as the record's "g7_failed" and what each failed step failed, by check and test, as "g7_failures". A
-publish tells the zones it reaches and moves every zone with a folder onto it (§9). It also moves the team's live
+publish tells the zones it reaches and moves every zone with a folder or a zone/<zone> branch onto it (§9). It also moves the team's live
 checkout (its manifest repo) onto base (git checkout --detach) when its working copy is clean; an unstaged
 LFS file, smudged or holding the committed pointer itself, whose pointer the base keeps does not count and keeps
 its content; then

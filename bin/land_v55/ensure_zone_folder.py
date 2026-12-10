@@ -15,7 +15,7 @@ def ensure_zone_folder(team: Team, zone: str, *, wait: bool = False) -> tuple[Pa
     wait=False: a busy add raises and a busy widen prints `zone folder <zone> not widened: <e>`, like any other JjError."""
     bookmark = f"zone/{zone}"
     folder = team.root / "zwt" / zone
-    _ensure_branch(team, bookmark)
+    _ensure_branch(team, zone, bookmark)
     # The walk (zone_folder_paths, which reads zone/<zone>'s commit, so after the branch) can take minutes: it runs
     # holding neither the folder lock nor the zone's ZIT lock, so other cuts and ZITs do not wait on it. A die in it
     # (the zone's paths match nothing; die already printed why), or a JjError listing the zone's files, is
@@ -74,15 +74,11 @@ def ensure_zone_folder(team: Team, zone: str, *, wait: bool = False) -> tuple[Pa
     return folder, bookmark
 
 
-def _ensure_branch(team: Team, bookmark: str) -> None:
+def _ensure_branch(team: Team, zone: str, bookmark: str) -> None:
     """Make the zone's git branch at base when it is missing. The create is checked again under the folder lock, so
     two cuts never both make it."""
-    if _branch_exists(team, bookmark):
+    if host.zone_branch_exists(team, zone):
         return
     with host.codeteam_jj._exclusive(host.folder_lock_path(team)):
-        if not _branch_exists(team, bookmark):
+        if not host.zone_branch_exists(team, zone):
             host.git(team.repo, "branch", bookmark, team.m.get("base", "main"))
-
-
-def _branch_exists(team: Team, bookmark: str) -> bool:
-    return not host.git(team.repo, "rev-parse", "-q", "--verify", f"refs/heads/{bookmark}", check=False).returncode

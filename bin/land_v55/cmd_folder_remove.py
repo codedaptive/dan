@@ -10,9 +10,15 @@ def cmd_folder_remove(team, a):
     (its changes cannot be checked). remove_request_tree removes the folder and dies, recording nothing, if it is
     still there afterwards; it also dies, keeping the folder, when the folder's guard file cannot be read for its
     security findings, and --force does not pass that. A folder gone_workspace names (a real directory with no .git
-    entry) goes to retire_gone_workspace instead, with or without --force: it
+    entry) goes to retire_gone_workspace instead, with or without --force or --drop: it
     retires the record and deletes the folder only when it holds nothing but generated caches and build output
-    (generated_cache)."""
+    (generated_cache).
+
+    With --drop (which needs a --reason), the folder must be a directory, even with --force: remove_request_tree
+    runs Wuji's `folder remove --drop`, which removes a folder whose work never joined and keeps its tip under
+    refs/wuji/dropped/; the reason is kept in the record as drop_reason."""
+    if a.drop and a.reason is None:
+        host.die("folder-remove --drop needs a --reason")
     if not team.v55:
         host.die("folder-remove needs [land] v55")
     rec, retired = host.retired_folder_record(team, a.wo)
@@ -23,12 +29,16 @@ def cmd_folder_remove(team, a):
         host.retire_gone_workspace(team, rec, retired)
         return
     if not tree.is_dir():
+        if a.drop:
+            host.die(f"{a.wo}: no folder at {tree}; nothing to drop")
         if not a.force:
             host.die(f"{a.wo}: no folder at {tree}; --force removes the workspace and the record")
     elif not a.force:
         _refuse_changes(a.wo, tree, rec)
+    if a.drop:
+        rec["drop_reason"] = a.reason
     try:
-        host.remove_request_tree(team, rec)
+        host.remove_request_tree(team, rec, drop=a.drop)
     except host.codeteam_jj.JjError as e:
         host.die(f"folder-remove {a.wo}: {e}", 1)
     if retired is None:

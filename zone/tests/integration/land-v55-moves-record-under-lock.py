@@ -13,7 +13,8 @@ cl = importlib.import_module("land-v55-setup").load_entry(
 @pytest.mark.parametrize("operation", ["move_zones_onto", "failure-path"])
 def test_moves_record_under_lock(monkeypatch, tmp_path, operation):
     (tmp_path / "zwt/app").mkdir(parents=True)
-    team = SimpleNamespace(root=tmp_path, dir=tmp_path, repo=tmp_path / "repo", m={}, zones=["app"])
+    team = SimpleNamespace(root=tmp_path, dir=tmp_path, repo=tmp_path / "repo", m={}, zones=["app"],
+                           notify=Mock(), c=lambda key, default: default)
     move = cl.codeteam_jj.ZoneMove("later", {}, None, None, None)
     jj = SimpleNamespace(squash_out=Mock(return_value=None), JjError=cl.codeteam_jj.JjError,
                          move_zones=Mock(return_value={"zone/app": move}))

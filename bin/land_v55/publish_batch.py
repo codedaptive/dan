@@ -15,7 +15,7 @@ def publish_batch(team: Team, rec: dict, folder: Path, step: str = "land-verdict
     after it landed (unapproved_members), base does not move; once the lock is released that member and its set
     partners leave (_without) and the rest land again from G6 (reland_rest: they wait for a second G7), or, with no rest or none of it landing again, the publish refuses
     (exit 3). Moved, the new position is recorded, each member zone is marked published in the moves record
-    (mark_published_moves), so every member with a zwt folder moves as published, the placeless failures rec carries in "g7_placeless" move to
+    (mark_published_moves), so every member zone that moves (zone_movers: a zwt folder or a zone/<zone> branch) moves as published, the placeless failures rec carries in "g7_placeless" move to
     OWED_FILE (off_path_fix_forward with owe_only, uncaught, before any member overwrites LANDING_FILE) and are filed
     to orc (file_placeless; members' records never carry them; a failed filing is one stderr line, the publish stands, and it and the
     rest stay in OWED_FILE for the next filing, a member's included),
