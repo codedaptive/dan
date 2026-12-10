@@ -1,13 +1,16 @@
-"""Joined request retirement and zit reporting when workspace removal completes or fails."""
+"""Join and zit reporting and retirement when workspace removal completes or fails; join's sync warning exit."""
 import importlib
 import io
 import json
+import sys
 import tempfile
 import unittest
 from contextlib import ExitStack, nullcontext, redirect_stderr, redirect_stdout
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock, call, patch
+
+import pytest
 
 setup = importlib.import_module("land-v55-setup")
 
@@ -44,7 +47,7 @@ class RemoveJoinedTests(unittest.TestCase):
         self.addCleanup(self.stack.close)
         self.stack.enter_context(patch.object(cl, "now", return_value="fixed-time"))
         self.output = self.stack.enter_context(redirect_stdout(io.StringIO()))
-        self.stack.enter_context(redirect_stderr(io.StringIO()))
+        self.errors = self.stack.enter_context(redirect_stderr(io.StringIO()))
 
     def assert_retired(self, name, by):
         live = self.team.wo_file(name)
@@ -70,6 +73,45 @@ class RemoveJoinedTests(unittest.TestCase):
         self.stack.enter_context(patch.object(cl.codeteam_jj, "widen_folder", return_value=(), create=True))
         self.stack.enter_context(patch.object(cl.codeteam_jj, "zit_lock", return_value=nullcontext()))
         self.stack.enter_context(patch.object(cl.codeteam_jj, "put_folder_on"))
+
+    def test_join_sync_warning(self):
+        warning = "sync failed\npermission denied"
+        line = "zone folder sync failed: sync failed; permission denied\n"
+        for name, status, sync_warning, expected_exit, expected_err in (
+            ("join-warning", "joined", warning, 4, f"join-warning: {line}"),
+            ("join-clean", "joined", None, None, ""),
+            ("move-warning", "moved", warning, 3, f"move-warning: {line}"),
+        ):
+            with self.subTest(name=name), ExitStack() as stack:
+                self.team.save_wo({"wo": name, "zone": "app", "tree": str(self.team.root / name),
+                                   "workspace": name, "bookmark": "zone/app"})
+                for stream in (self.output, self.errors):
+                    stream.seek(0)
+                    stream.truncate()
+                for collaborator, value in (
+                    ("require_v55", None), ("runs_ccjin", False), ("carry_receipts", None), ("uncommitted", ""),
+                    ("zone_set", None), ("zone_boundary", "boundary"), ("git", SimpleNamespace(stdout="boundary\n")),
+                ):
+                    stack.enter_context(patch.object(cl, collaborator, return_value=value))
+                stack.enter_context(patch.object(cl.codeteam_jj, "zit_lock", return_value=nullcontext()))
+                stack.enter_context(patch.object(cl.codeteam_jj, "join", return_value=SimpleNamespace(
+                    status=status, conflicts={}, warning=sync_warning)))
+                stack.enter_context(patch.object(cl.codeteam_jj, "remove_folder", return_value=None))
+                exit_code = None
+                try:
+                    cl.cmd_join(self.team, SimpleNamespace(wo=name))
+                except SystemExit as exc:
+                    exit_code = exc.code
+                if status == "joined":
+                    self.assert_retired(name, "join")
+                    retired = json.loads(self.team.wo_file(name).with_suffix(".retired.json").read_text())
+                    self.assertEqual(retired["joined"], "fixed-time")
+                    self.assertIn(f"joined {name}: zone/app", self.output.getvalue().splitlines())
+                else:
+                    self.assert_live(name)
+                    self.assertNotIn("joined", self.team.wo(name))
+                self.assertEqual(self.errors.getvalue(), expected_err)
+                self.assertEqual(exit_code, expected_exit)
 
     def test_zit_failure_reports_work_order(self):
         self.fake_zit_collaborators()
@@ -109,4 +151,4 @@ class RemoveJoinedTests(unittest.TestCase):
 
 
 if __name__ == "__main__":
-    unittest.main(verbosity=2)
+    sys.exit(pytest.main([__file__, "-q"]))

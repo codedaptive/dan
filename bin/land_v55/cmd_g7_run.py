@@ -19,6 +19,11 @@ def cmd_g7_run(team: Team, a: object) -> None:
     --failure needs, can sit before the last 30 lines step_lines prints. Each command is run as recorded: it already
     exports GROUP=integration in its own subshell, and its make zone-test-one submits to the build queue.
 
+    Around the steps, SPEC v5.5 §8 step 3's ccjin rules: before they run, fresh_failed_receipts runs fresh each ccjin
+    step's checks whose receipts record failed or flaky, so the steps are answered by fresh receipts, never by a
+    failed one (a proven receipt still answers); after, rerun_flaky runs once more, fresh, the flaky checks of each
+    failed ccjin step, and a step whose checks are then all proven counts as passed.
+
     On a team that runs ccjin now (runs_ccjin), the steps are worked out again before they run (g7_steps) and saved
     in the record, with its "g7_no_checks" when the landing reaches paths, so a landing that waited across the team's
     move to ccjin runs ccjin's steps, not the zone-tool ones saved when it landed, and land-verdict commits G7's
@@ -41,11 +46,13 @@ def cmd_g7_run(team: Team, a: object) -> None:
     if not steps:
         print("g7-run: no G7 steps wait")
         host.sys.exit(PASSED)
-    results = host.step_results(team.root / host.INTEGRATION_FOLDER, steps, host.team_env(team, "integration"),
-                                concurrent=not host.runs_ccjin(team), on_result=_print_result, keep_text=True)
+    folder = team.root / host.INTEGRATION_FOLDER
+    host.fresh_failed_receipts(team, folder, steps)
+    results = host.rerun_flaky(team, folder, steps, host.step_results(
+        folder, steps, host.team_env(team, "integration"), concurrent=not host.runs_ccjin(team),
+        on_result=_print_result, keep_text=True))
     failed = [(name, command) for (name, command), r in zip(steps, results) if host.step_failed(r["outcome"])]
-    failures = [entry for name, command in failed
-                for entry in host.g7_test_failures(team, team.root / host.INTEGRATION_FOLDER, name, command)]
+    failures = [entry for name, command in failed for entry in host.g7_test_failures(team, folder, name, command)]
     _record_failed(team, rec, [name for name, _ in failed], failures)
     passed = sum(r["outcome"] == "PASS" for r in results)
     print(f"g7-run: {passed} of {len(results)} steps passed", flush=True)

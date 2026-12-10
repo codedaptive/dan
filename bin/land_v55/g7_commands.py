@@ -15,7 +15,8 @@ _IN_ENV = "( export GROUP=integration CODETEAM_TEST_GROUP=integration; {}\n)"
 # place goes to land-verdict fail wherever it falls, with its message line as printed: a failure naming a missing item
 # goes back to each squash whose diff removes a line holding the name (removed_name_members); otherwise the verdict
 # sends back the squash of the zone that owns the failing code or, when that zone has no squash in the landing, each
-# squash whose changed lines lie on its path, and when none does, the base run decides (off_path_failure): a failure
+# squash whose changed lines lie on its path, each only when its own commit's files lie in the cover of the failing
+# check (a ccjin team: SPEC v5.5 §8 step 3, rule 3), and when none does, the base run decides (off_path_failure): a failure
 # that fails on the base too does not fail the landing, and a fix-forward for the owning zone is filed just before it
 # publishes (SPEC v5.5 §8 step 3, Orc #15799). Only an error's place is given, not a warning's.
 # A G7 failure that ran and names no place (a check's or a test step's) lies on no squash: it too goes to land-verdict
@@ -24,7 +25,8 @@ _IN_ENV = "( export GROUP=integration CODETEAM_TEST_GROUP=integration; {}\n)"
 # fail_batch), and the next filing files them (file_placeless): when the landing, or the landing that lands again,
 # publishes, else with the send-back, the hold or the refusal. With no member traced they go to the base run with the
 # failures no squash owns (off_path_failure): where all fail on the base too the landing lands through G8, else the
-# squash whose removal clears them goes back, or when none does the batch is held and orc told. Beside a send-back for
+# squash whose removal clears them goes back, or when none does, or the one squash lies outside the cover of the
+# checks that pass on the base, the batch is held and orc told. Beside a send-back for
 # a placed failure they get no base run. The rule covers test steps too, so it prints whenever steps run.
 _CHECK_GUIDE = ("G7: a check step that prints \"the check could not run:\" names no code: hold the verdict and tell "
                 "the orchestrator; otherwise give every error's <path>:<line> (not a warning's) to land-verdict fail "
@@ -33,7 +35,8 @@ _CHECK_GUIDE = ("G7: a check step that prints \"the check could not run:\" names
                 "reached folders the errors fall in; \"G7 check: the failure names no reached folder\" says none "
                 "does): a failure naming a missing item goes back to each squash that removed it; otherwise the "
                 "verdict sends back the squash of the zone that owns the failing code or, when that zone has no "
-                "squash in the landing, each squash whose changed lines lie on its path, and when none does, files a "
+                "squash in the landing, each squash whose changed lines lie on its path (on a ccjin team each only when "
+                "it lies in the cover of the failing check), and when none does, files a "
                 "fix-forward for the zone that owns the failing code (the orchestrator on a tie or with no owner), "
                 "and that failure does not fail the landing (the batch lands through G8; on a ccwuji team only once the "
                 "base run shows those failures on the base too)")
@@ -43,9 +46,11 @@ _PLACELESS_GUIDE = ("G7: give every failure that ran (a check's or a test step's
                     "naming a missing item goes back to each squash that removed it, placed or not; any other failure "
                     "that names no place lies on no squash and holds nothing: the tool files it to orc once, when the "
                     "landing, or the landing that lands again, publishes, else with the send-back, the hold or the "
-                    "refusal; so when no failure names a place or a removed item the base run decides: "
+                    "refusal; so when no failure names a place or a removed item, or no squash it would go back to lies in the "
+                    "cover of the failing check (a ccjin team), the base run decides: "
                     "the landing lands through G8 when they fail on the base too, else the squash whose removal clears "
-                    "them goes back, or, when none does, the batch is held and orc told. A check that could not run "
+                    "them goes back, or, when none does or the one squash lies outside their cover, the batch is held and orc "
+                    "told. A check that could not run "
                     "is not such a failure: it holds the verdict.")
 
 

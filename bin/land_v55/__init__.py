@@ -5,7 +5,7 @@ each name of bin/codeteam-land's namespace (functions, classes, constants, impor
 annotations are the exception: they are never evaluated (from __future__ import annotations) and keep bare names. bind
 sets each file's `host` before the file runs, to an object that reads the namespace it is handed at call time, so a
 patch on the script reaches these functions, and two loads of the script never share one. code_read_docs.py,
-doc_fix_crew_refusal.py, failing_entries.py, held_receipts_file.py, is_module_name.py, lane_jin_toml.py, own_check_ids.py, owned_glob_matches.py, print_tool_findings.py,
+doc_fix_crew_refusal.py, failing_entries.py, held_receipts_file.py, in_cover.py, is_module_name.py, lane_jin_toml.py, own_check_ids.py, owned_glob_matches.py, print_tool_findings.py,
 receipt_files.py, receipts_file_set.py, replay_receipts.py, runs_ccjin.py, spec_doc.py and zone_folders.py read no host; zone_folders.py is for bin/codeteam's side, loaded by path, so it is not in FILES.
 land_files.py (CONSTANTS) holds no function and reads no host: it names the [land] v55 files, the integration folder
 and the drain-check verb (DRAIN_CHECK), and bind hands its names to the script with the functions.
@@ -34,7 +34,7 @@ FILES = (
     # G6 and G8 records, the approval's READY, the finding's receipt
     "ccjin_proven", "integration_proven", "add_evidence", "record_publish_evidence", "wuji_published", "ready_to_builder", "finding_receipt",
     # ccjin levels, G7 receipts, the held receipts and the set's G4 record
-    "ccjin_run_args", "own_checks_scope", "nested_zone_folders", "zone_test_files", "zone_integration_tests", "tree_files", "own_check_ids", "ccjin_has_checks", "ccjin_g7_steps", "g7_test_failures", "failing_entries", "rerun_g7_steps", "base_run", "off_path_failure", "off_path_no_new_failure", "recommit_g7_receipts", "off_path_fix_forward", "owe_failures", "file_placeless","commit_receipts", "commit_g7_receipts", "held_receipts_file", "held_receipts", "hold_receipts", "drop_taken_receipts",
+    "ccjin_run_args", "own_checks_scope", "nested_zone_folders", "zone_test_files", "zone_integration_tests", "tree_files", "own_check_ids", "ccjin_has_checks", "ccjin_g7_steps", "in_cover", "cover_members", "fresh_failed_receipts", "rerun_flaky", "g7_test_failures", "failing_entries", "rerun_g7_steps", "base_run", "off_path_failure", "off_path_no_new_failure", "recommit_g7_receipts", "off_path_fix_forward", "owe_failures", "file_placeless","commit_receipts", "commit_g7_receipts", "held_receipts_file", "held_receipts", "hold_receipts", "drop_taken_receipts",
     # landing sets (§17)
     "zone_set", "end_set", "release_set_folders", "cmd_set",
     "cmd_squash", "with_doc_levels", "member_descriptions", "squash_paths", "cmd_squash_withdraw", "waiting_landing", "save_withdrawal", "drop_squash_review",

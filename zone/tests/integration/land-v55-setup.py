@@ -295,6 +295,95 @@ def waits_for(name, other):
 FORTY_FINDINGS = 'i=1; while [ $i -le 40 ]; do echo "src/a.py:$i finding"; i=$((i+1)); done; exit 1'
 
 
+@pytest.fixture
+def fake_ccjin(tmp_path):
+    def make(initial, fresh, receipt=None, flaky_ok=False):
+        ccjin = tmp_path / "ccjin"
+        ccjin.write_text(f'''#!{sys.executable}
+import json, os, sys
+from pathlib import Path
+args = sys.argv[1:]
+with open("calls.jsonl", "a") as log:
+    log.write(json.dumps([os.getcwd(), args]) + "\\n")
+state = Path("verdict")
+if {receipt!r} is not None and not state.exists():
+    state.write_text({receipt!r})
+if args[0] == "run" and ("--fresh" in args or not state.exists()):
+    state.write_text({fresh!r} if "--fresh" in args else {initial!r})
+verdict = state.read_text() if state.exists() else "unproven"
+failures = [{{"name": "test_bad", "place": "app/a.py:1", "message": "bad"}}] if verdict == "failed" else []
+print(json.dumps({{"checks": [{{"id": "X", "verdict": verdict, "covers": ["app"],
+                               "failures": failures, "flaky": []}}]}}))
+sys.exit({{"proven": 0, "failed": 1, "flaky": 0 if {flaky_ok!r} else 7, "unproven": 6}}[verdict])
+''')
+        ccjin.chmod(0o755)
+        return ccjin
+    return make
+
+
+@pytest.fixture
+def cover_ccjin(tmp_path, monkeypatch):
+    """ccjin selecting X for b/, but not a/, with a proven base receipt."""
+    ccjin = tmp_path / "ccjin"
+    ccjin.write_text(f'''#!{sys.executable}
+import json, sys
+args = sys.argv[1:]
+checks = [] if args[0] == "status" and any(arg.startswith("a/") for arg in args) else [
+    {{"id": "X", "verdict": "proven", "covers": ["b"], "failures": [], "flaky": []}}]
+print(json.dumps({{"checks": checks}}))
+''')
+    ccjin.chmod(0o755)
+    monkeypatch.setenv("PATH", f"{tmp_path}:{os.environ.get('PATH', os.defpath)}")
+    return ccjin
+
+
+@pytest.fixture
+def cover_landing(ccwuji_sandbox, tmp_path, monkeypatch):
+    """Land real squashes in an isolated ccwuji team, leaving G7 waiting."""
+    _, command, ccwuji, make_repo = ccwuji_sandbox
+
+    def make(zones, change=None):
+        path = os.environ.get("PATH", os.defpath)
+        cl = load_entry("cl_cover_landing", run=None, register=True)
+        monkeypatch.setenv("PATH", path)
+        repo = make_repo("Test", ("a", "b"), ("integration", "zone/a", "zone/b"), remote="remote.git")
+        command(repo, "git", "config", "user.name", "Test")
+        command(repo, "git", "config", "user.email", "test@example.invalid")
+        manifest = tmp_path / "team.toml"
+        manifest.write_text(f'repo = "{repo}"\nworktree_root = "{tmp_path / "team"}"\nbase = "main"\n'
+                            '[[lanes]]\nname = "a"\npath = "a"\nowns = ["a"]\ntest = "true"\n'
+                            '[[lanes]]\nname = "b"\npath = "b"\nowns = ["b"]\ntest = "true"\n'
+                            '[land]\nv55 = true\nhistory = "ccwuji"\nseed_index = false\n')
+        monkeypatch.setenv("CODETEAM_MANIFEST", str(manifest))
+        team = cl.Team(manifest, create=True)
+        team.notify = Mock()
+        cl.ensure_ccwuji_repo(team)
+        base = command(repo, "git", "rev-parse", "main")
+        squashes = {}
+        for zone in zones:
+            request = tmp_path / f"request-{zone}"
+            paths = ["a", "b"] if change == "rename" else [zone]
+            ccwuji(repo, "folder", "request", zone, f"r-{zone}", str(request), "--paths", *paths, "--actor", "test")
+            if change == "rename":
+                command(request, "git", "mv", "b/file", "a/moved")
+            elif change == "also":
+                (request / zone / "also").write_text("also input\n")
+            else:
+                (request / zone / "file").write_text(f"{zone} work\n")
+            ccwuji(request, "save", f"{zone} work")
+            ccwuji(request, "join")
+            squash = ccwuji(repo, "squash", zone, f"--message=change {zone}", "--actor", "test")
+            squashes[zone] = squash
+            cl.cmd_approve(team, SimpleNamespace(change=squash["change_id"], commit=squash["commit"], with_fix=None))
+        cl.record_positions(team, {"refs/heads/main": base, "refs/heads/integration": base}, "test")
+        cl.cmd_land_change(team, SimpleNamespace(change=None, all=True))
+        rec = json.loads((team.dir / cl.LANDING_FILE).read_text())
+        team.notify.reset_mock()
+        team.cfg["root_files"] = ["jin.toml"]
+        return cl, team, team.root / cl.INTEGRATION_FOLDER, rec, squashes
+    return make
+
+
 def g7_team(monkeypatch, tmp_path, steps):
     """A v55 cl.Team under tmp_path with its integration folder made and steps stored as the landing's g7: (cl, team,
     folder)."""

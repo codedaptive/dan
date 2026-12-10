@@ -330,7 +330,7 @@ def test_orc_step_verdict_pass(orc_unit, monkeypatch, capsys):
 def test_orc_step_verdict_fail(orc_unit, monkeypatch, capsys):
     team = orc_unit.team
     team.c = lambda key, default: "Orc-Codeteam-jj" if key == "orchestrator" else default
-    orc_unit.files["team/land/v55-landing.json"] = json.dumps({"change_id": "fullchange", "commit": "commit1", "zone": "orc", "base": "baseold", "changed": ["a.py"], "g7_failures": ["a.py:3 boom"]})
+    orc_unit.files["team/land/v55-landing.json"] = json.dumps({"change_id": "fullchange", "commit": "commit1", "zone": "orc", "base": "baseold", "changed": ["a.py"], "g7_failures": [{"step": "s", "check": None, "tests": []}]})
     monkeypatch.setattr(cl, "squash_hunks", Mock(return_value={"a.py": [(3, 3)]}), raising=False)
     monkeypatch.setattr(cl.os.path, "lexists", lambda path: False)
     monkeypatch.setattr(cl, "integration_folder", Mock(return_value=team.root / "jj-integration"))

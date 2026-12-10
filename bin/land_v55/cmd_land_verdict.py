@@ -4,7 +4,7 @@ host: object  # bin/codeteam-land's namespace, set by land_v55.bind before this 
 
 
 def cmd_land_verdict(team, a):
-    """G7: Nagatha's verdict on the waiting landing. fail, when the squash owns a failure (failing_members), puts
+    """G7: Nagatha's verdict on the waiting landing. fail, when the squash owns a failure inside the failing check's cover (failing_members), puts
     integration back on base, drops the squash's approval and sends the squash back to its zone, else leaves it to
     the base run (fail_landing, off_path_failure); the verdict's placeless failures are owed in OWED_FILE first and
     filed to orc once by the next filing (file_placeless): when the landing, or a batch's rest that lands again

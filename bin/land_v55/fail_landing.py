@@ -9,7 +9,7 @@ def fail_landing(team: Team, rec: dict, folder: Path, failures: list[str]) -> No
     and those it carries, are owed in OWED_FILE first (off_path_fix_forward with owe_only, uncaught), so a raise in
     anything after leaves them owed; the next filing files them to orc once each ("A failure that names no place,
     beside a send-back"). When the squash owns no failure (its zone is no failure's path's specific owner and its
-    changed lines lie on no such failure's path), or no failure names a place, the base run decides, given the
+    changed lines lie on no such failure's path, or it lies outside the cover of the failure's checks), or no failure names a place, the base run decides, given the
     failures no member matched and fresh (off_path_failure: SPEC v5.5 §11, "A G7 failure traced to no squash").
     Otherwise integration goes back on base (reset_landing), the squash's approval is dropped (drop_approval of its
     zone, at its landed commit for an old-form record) so land-change --all never lands it again unchanged, and it

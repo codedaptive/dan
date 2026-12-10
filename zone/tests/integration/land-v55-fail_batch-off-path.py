@@ -10,7 +10,25 @@ import pytest
 
 support = importlib.import_module("land-v55-placeless-setup")
 cl, setup = support.cl, support.setup
+cover_support = importlib.import_module("land-v55-setup")
+cover_landing, cover_ccjin = cover_support.cover_landing, cover_support.cover_ccjin
 pytestmark = pytest.mark.skipif(os.environ.get("CODETEAM_TEST_GROUP") != "integration", reason="integration only")
+
+
+@pytest.mark.parametrize("failures", [pytest.param(["a/file:1 bad", "b/file:1 bad"], id="mixed-check-cover")])
+def test_fail_batch_respects_check_cover(cover_landing, cover_ccjin, failures):
+    land, team, folder, rec, squashes = cover_landing(("a", "b"))
+    rec["g7"] = [{"step": "ccjin", "command": f"{cover_ccjin} run --level integration b/file"}]
+    rec["g7_failures"] = [{"step": "ccjin", "check": "X", "tests": []}]
+    (team.dir / land.LANDING_FILE).write_text(json.dumps(rec))
+
+    land.fail_batch(team, rec, folder, failures)
+
+    requests = [c.args[0] for c in team.notify.call_args_list if c.args[1] == "REQUEST"]
+    assert "Coord-a" not in requests
+    assert "Coord-b" in requests
+    assert land.approved_commit(team, "a", squashes["a"]["commit"]) == squashes["a"]["commit"]
+    assert land.approved_commit(team, "b", squashes["b"]["commit"]) is None
 
 
 @pytest.mark.parametrize("placed", [True, False], ids=["unmatched", "nothing-placed"])
@@ -80,7 +98,8 @@ def test_placeless_failure_filed_once(setup, monkeypatch, tmp_path, scenario):
         if scenario == "rest-passes":
             cl.publish_batch(team, landed, folder, g7_passed=True)
         else:
-            cl.fail_batch(team, landed, folder, [placeless])
+            cl.fail_batch(team, {**landed, "g7_failures": [{"step": "s", "check": None, "tests": []}]}, folder,
+                          [placeless])
             cl.base_run.assert_called_once()
         cl.codeteam_jj.publish.assert_called()
     else:

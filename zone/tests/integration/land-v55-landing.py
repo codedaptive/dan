@@ -303,7 +303,7 @@ def test_fail_verdict_requires_failure(landing, capsys):
 
 def test_fail_verdict_resets_and_reports_failures(landing, capsys, monkeypatch):
     path = pending(landing)
-    path.write_text(json.dumps({**json.loads(path.read_text()), "g7_failures": ["app/a.py:3 boom"]}))
+    path.write_text(json.dumps({**json.loads(path.read_text()), "g7_failures": [{"step": "s", "check": None, "tests": []}]}))
     monkeypatch.setattr(cl, "squash_hunks", Mock(return_value={"app/a.py": [(3, 3)], "web/view.py": [(8, 8)]}), raising=False)
     assert invoke(landing, "land-verdict", "X", "fail", "--failure", "app/a.py:3 boom", "--failure", "web/view.py:8 bad") == 0
     output = capsys.readouterr()

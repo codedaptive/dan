@@ -1,7 +1,5 @@
 from __future__ import annotations
 
-from fnmatch import fnmatchcase
-
 host: object  # bin/codeteam-land's namespace, set by land_v55.bind before this file runs
 
 
@@ -33,9 +31,10 @@ def ccjin_g7_steps(team: Team, folder: Path, zones: list[str],
 
 def _selectors(ccjin: str, folder: Path, env: dict, paths: list[str]) -> list[str]:
     """The batch's paths that are files in folder, in paths order, then from `ccjin checks --json` the ids of the
-    integration checks whose covers take in a path that is not a file in folder (the batch deleted it; ccjin selects
-    only paths in the git index, and at G7 the deletion is committed, so it would select no check for it), and of
-    those with covers [] (the whole repository, so every batch), in the answer's order, without duplicates.
+    integration checks whose covers take in a path that is not a file in folder (in_cover: the batch deleted it;
+    ccjin selects only paths in the git index, and at G7 the deletion is committed, so it would select no check for
+    it), and of those with covers [] (the whole repository, so every batch), in the answer's order, without
+    duplicates.
     ["."] (every integration check: none can be ruled out) with one printed line when the checks answer is not
     JSON, has an "error" key or has no checks list."""
     answer = host.subprocess.run([ccjin, "checks", "--json"], cwd=folder, env=env, capture_output=True, text=True)
@@ -48,17 +47,9 @@ def _selectors(ccjin: str, folder: Path, env: dict, paths: list[str]) -> list[st
               f"{(answer.stdout.strip() or answer.stderr.strip())[:300]}; every integration check runs")
         return ["."]
     deleted = [path for path in paths if not (folder / path).is_file()]
-    ids = [check["id"] for check in listed["checks"] if check["level"] == "integration"
-           and (not check["covers"] or any(_covers(cover, path) for cover in check["covers"] for path in deleted))]
+    ids = [check["id"] for check in listed["checks"]
+           if check["level"] == "integration" and host.in_cover(check["covers"], deleted)]
     return list(dict.fromkeys([*(path for path in paths if (folder / path).is_file()), *ids]))
-
-
-def _covers(cover: str, path: str) -> bool:
-    """ccjin's covers rule: the cover's "/"-separated parts match the path's leading parts one by one, each with a
-    case-sensitive fnmatch, and the cover has no more parts than the path (`src` covers src/deep/d.py, `*.py` covers
-    top.py but not src/a.py). One trailing "/" is stripped."""
-    parts, path_parts = cover.removesuffix("/").split("/"), path.split("/")
-    return len(parts) <= len(path_parts) and all(map(fnmatchcase, path_parts, parts))
 
 
 def _version(ccjin: str, folder: Path, env: dict) -> tuple[int, ...]:

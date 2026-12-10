@@ -2,18 +2,22 @@ from __future__ import annotations
 
 host: object  # bin/codeteam-land's namespace, set by land_v55.bind before this file runs
 
+# join's exit when the join stands but the zone folder sync after it failed; 1, 2, 3 and 5 are taken.
+SYNC_FAILED = 4
+
 
 def cmd_join(team, a):
     """Bring a request folder's last committed change, with the ccjin receipts saved since (carry_receipts says
     how), onto its zone (SPEC v5.5 §5.2-5.3, S-92); the test records the zone tool wrote are left out of the
     uncommitted check, except for a team that runs ccjin (runs_ccjin), whose receipts are work and ride the commits,
-    so a root test record is work there too (SPEC-tatertot-stage5 §4 5.1). Exit 0 joined; 3 rebased onto the moved
-    zone, so the request's tests run again first; 2 conflicted. Exit 2 also, before the zone is read, when a landing
-    set holds the request's zone (zone_set) or its record names a set ("v55_set"): landing sets on ccwuji come with
-    wave B, after the switch. Every outcome saves the record with zone_boundary: the zone commit read under the ZIT
-    lock, or the boundary already recorded where zone_boundary.py keeps it. A join then removes the folder, its
-    build output with it, and retires the record (_remove_joined_folder); a moved or conflicted request keeps its
-    folder."""
+    so a root test record is work there too (SPEC-tatertot-stage5 §4 5.1). Exit 0 joined; 4 joined and recorded, but
+    the zone folder sync after it failed (one stderr line names the sync error, as it does for a move or conflict
+    whose sync failed); 3 rebased onto the moved zone, so the request's tests run again first; 2 conflicted. Exit 2
+    also, before the zone is read, when a landing set holds the request's zone (zone_set) or its record names a set
+    ("v55_set"): landing sets on ccwuji come with wave B, after the switch. Every outcome saves the record with
+    zone_boundary: the zone commit read under the ZIT lock, or the boundary already recorded where zone_boundary.py
+    keeps it. A join then removes the folder, its build output with it, and retires the record
+    (_remove_joined_folder), before any sync failure is reported; a moved or conflicted request keeps its folder."""
     host.require_v55("join", team)
     rec = team.wo(a.wo)
     if "workspace" not in rec:
@@ -41,7 +45,10 @@ def cmd_join(team, a):
     if result.status == "joined":
         print(f"joined {a.wo}: {bookmark}")
         _remove_joined_folder(team, rec)
+        if _sync_warning(a.wo, result):
+            host.sys.exit(SYNC_FAILED)
         return
+    _sync_warning(a.wo, result)
     if result.status == "moved" and not result.conflicts:
         print(f"moved {a.wo}: rebased onto {bookmark}; run the request's tests again, then join again")
         host.sys.exit(host.GATE)
@@ -64,6 +71,17 @@ def _remove_joined_folder(team: Team, rec: dict) -> None:
         host.retire_request(team, rec, "join", quiet=True)
         return
     print(f"kept {rec['wo']}: {reason}")
+
+
+def _sync_warning(wo: str, result) -> bool:
+    """Print one stderr line when the zone folder sync after the join or rebase failed (the join result's warning,
+    the sync error's text, its lines joined by "; "); say whether it did."""
+    warning = getattr(result, "warning", None)
+    if not warning:
+        return False
+    detail = "; ".join(line.strip() for line in warning.splitlines() if line.strip())
+    print(f"{wo}: zone folder sync failed: {detail}", file=host.sys.stderr)
+    return True
 
 
 def _conflicted(heading: str, conflicts: dict) -> None:

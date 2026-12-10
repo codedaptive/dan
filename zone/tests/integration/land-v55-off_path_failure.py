@@ -10,7 +10,8 @@ from unittest.mock import Mock, call
 
 import pytest
 
-cl = importlib.import_module("land-v55-setup").load_entry("cl_off_path_failure")
+setup = importlib.import_module("land-v55-setup")
+cl = setup.load_entry("cl_off_path_failure")
 pytestmark = pytest.mark.skipif(os.environ.get("CODETEAM_TEST_GROUP") != "integration", reason="integration only")
 # The functions under test, taken before the team fixture fakes them as off_path_failure's collaborators; each reads
 # its collaborators from cl at call time, so the fakes reach them.
@@ -75,6 +76,8 @@ def test_rerun_g7_steps(team, monkeypatch, entries, outcomes, expected_steps):
                                       for (name, _), outcome in zip(expected_steps, outcomes)])
     failures = Mock(side_effect=lambda team, folder, step, command: [{"step": step, "check": None, "tests": []}])
     monkeypatch.setattr(cl, "step_results", step_results)
+    monkeypatch.setattr(cl, "fresh_failed_receipts", Mock(return_value=[None] * len(expected_steps)))
+    monkeypatch.setattr(cl, "rerun_flaky", Mock(side_effect=lambda team, folder, steps, results: results))
     monkeypatch.setattr(cl, "g7_test_failures", failures)
     failed = [step for step, outcome in zip(expected_steps, outcomes) if outcome == "FAIL"]
     assert rerun_g7_steps(team, folder, {"g7": G7}, entries) == [{"step": step, "check": None, "tests": []}
@@ -86,17 +89,17 @@ def test_rerun_g7_steps(team, monkeypatch, entries, outcomes, expected_steps):
 @pytest.mark.parametrize("ccjin_team, answer, failures, rerun, expected, asked", [
     pytest.param(True, proven(**{"cmd-pytest": ("failed", ["t/test_a.py::test_bad", "t/test_z.py::test_old"]),
                                  "cmd-lint": ("proven", [])}),
-                 [PYTEST, LINT], None, [LINT], [], id="all-answered-by-proven"),
+                 [PYTEST, LINT], [PYTEST], [LINT], [PYTEST], id="failed-receipt-rerun-proven-receipt-answers"),
     pytest.param(True, proven(**{"cmd-pytest": ("failed", ["t/test_q.py::test_other"]),
                                  "cmd-lint": ("failed", ["t/test_l.py::test_style"])}),
-                 [PYTEST, LINT], None, [PYTEST], [], id="other-test-failed-on-base"),
+                 [PYTEST, LINT], [LINT], [PYTEST], [PYTEST, LINT], id="other-test-failed-on-base"),
     pytest.param(True, proven(**{"cmd-build": ("broken", []), "cmd-lint": ("failed", ["t/test_l.py::test_style"])}),
-                 [BUILD, LINT], [], [BUILD], [BUILD], id="broken-base-check-rerun-decides"),
+                 [BUILD, LINT], [LINT], [BUILD], [BUILD, LINT], id="broken-base-check-rerun-decides"),
     pytest.param(True, proven(**{"cmd-pytest": ("failed", ["t/test_a.py::test_bad"]), "cmd-lint": ("unproven", [])}),
-                 [PYTEST, LINT], [{**LINT, "tests": ["t/test_l.py::test_style", "t/test_x.py::test_x"]}], [], [LINT],
-                 id="unproven-rerun-fails-too"),
+                 [PYTEST, LINT], [PYTEST, {**LINT, "tests": ["t/test_l.py::test_style", "t/test_x.py::test_x"]}],
+                 [], [PYTEST, LINT], id="unproven-rerun-fails-too"),
     pytest.param(True, proven(**{"cmd-pytest": ("failed", ["t/test_a.py::test_bad"])}),
-                 [PYTEST, LINT], [], [LINT], [LINT], id="missing-check-rerun-passes"),
+                 [PYTEST, LINT], [PYTEST], [LINT], [PYTEST, LINT], id="missing-check-rerun-passes"),
     pytest.param(True, "error: no receipts\n", [PYTEST, LINT], [PYTEST], [LINT], [PYTEST, LINT], id="unreadable-answer"),
     pytest.param(False, None, [PYTEST, COMPILE], [{**COMPILE, "check": None}], [PYTEST], [PYTEST, COMPILE],
                  id="no-ccjin-team"),

@@ -33,7 +33,7 @@ def test_fail_then_land_all_leaves_squash_out(landing, capsys):
     squash(landing)
     assert invoke(landing, "approve", "X", "currentcommit") == 0
     path = pending(landing)
-    path.write_text(json.dumps({**json.loads(path.read_text()), "g7_failures": ["app/a.py:1 broke"]}))
+    path.write_text(json.dumps({**json.loads(path.read_text()), "g7_failures": [{"step": "s", "check": None, "tests": []}]}))
     landing.seam.reset_position = "baseold"
     assert invoke(landing, "land-verdict", "fail", "--failure", "app/a.py:1 broke") == 0
     capsys.readouterr()
@@ -48,7 +48,7 @@ def test_fail_then_withdraw_records_no_approval(landing, monkeypatch):
     squash(landing)
     assert invoke(landing, "approve", "X", "currentcommit") == 0
     path = pending(landing)
-    path.write_text(json.dumps({**json.loads(path.read_text()), "g7_failures": ["app/a.py:1 broke"]}))
+    path.write_text(json.dumps({**json.loads(path.read_text()), "g7_failures": [{"step": "s", "check": None, "tests": []}]}))
     assert invoke(landing, "land-verdict", "fail", "--failure", "app/a.py:1 broke") == 0
 
     monkeypatch.setattr(existing.cl, "commit_on_base", lambda *args: False)  # the fixture's git answers 0 to every ancestry ask

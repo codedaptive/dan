@@ -8,7 +8,7 @@ def fail_batch(team: Team, rec: dict, folder: Path, failures: list[str]) -> None
     failing_members. The placeless ones rec does not already carry in "g7_placeless" (fresh), and those it carries,
     are owed in OWED_FILE first (off_path_fix_forward with owe_only, uncaught), so a raise in anything after leaves
     them owed; they get no base run, and the next filing files them to orc once each ("A failure that names no place,
-    beside a send-back"). When no member fails, the base run decides what happens to the batch, given the failures no
+    beside a send-back"). When no member fails (none owns a failure inside the cover of its checks), the base run decides what happens to the batch, given the failures no
     member matched and fresh (off_path_failure: SPEC v5.5 §11, "A G7 failure traced to no squash"), and nothing more
     happens here. Otherwise integration goes back on base (reset_batch), each member with failures of its own
     (failing_members) has its approval dropped (drop_approval of its zone, at its landed commit for an old-form
