@@ -45,11 +45,12 @@ You set up a throwaway team, start its loop, send its orchestrator one message a
 these steps at a team that is already running: every team's manifest in `teams/` is live.
 
 **1. Write a manifest.** Copy a small one, such as `teams/tao.toml`, to `teams/<scratch>.toml`, and give it its own
-product name, repository and folders. Make sure it has a `[v2]` table (`teams/tao.toml` has one), so the runtime can start it:
+product name, repository and folders. Its `[v2]` table (`teams/tao.toml` has one) lets the runtime start it; give it
+a herdr session of its own, so the scratch team stays apart from the teams already running in `codeteam`:
 
 ```toml
 [v2]
-herdr_session = "codeteam"
+herdr_session = "scratch"
 ```
 
 **2. See what setup would make, then make it.**
@@ -102,7 +103,7 @@ match the code, build settings, hooks, the landing runners (`bin/codeteam-land t
 | `FIX` lines from `codeteam-check-team` | Each names what is wrong, and most carry a hint. Fix them, then run the check again |
 | An agent that does not answer | `v2/bin/codeteam2 status teams/<team>.toml` shows each agent's real state and its waiting mail |
 | You want to see what the team is saying | `v2/bin/codeteam2 tail teams/<team>.toml` follows the messages live |
-| You want to watch the agents work | `herdr session attach codeteam`; `ctrl+b q` detaches |
+| You want to watch the agents work | `herdr session attach <session>`, the manifest's `herdr_session` (`codeteam` by default); `ctrl+b q` detaches |
 | The loop or herdr's server has stopped | `v2/bin/codeteam2 ensure-loop teams/<team>.toml` starts them again if the team is up |
 | The team is in a bad state | `v2/bin/codeteam2 down teams/<team>.toml`, then `up` again |
 | An agent's edit is refused by the zone guard | By design: the file belongs to another zone, and that zone's coordinator does the work |
@@ -159,13 +160,13 @@ them.
 
 | Tool | What it does |
 |---|---|
-| **Code Chi Dan** (`ccdan`) | Turns a git repository into a working team of coding agents and moves each change from a written task to tested code (this repository) |
+| **Code Chi Dan** | Turns a git repository into a working team of coding agents and moves each change from a written task to tested code (this repository). Its own command, `ccdan`, comes next; today the commands are `codeteam`, `codeteam2` and `codeteam-land` |
 | Code Chi Ting (`ccting`) | Reads a repository's source into an index and answers questions about the code from it |
 | [Code Chi Tao](https://github.com/codedaptive/tao) (`cctao`) | Checks code against the rules a repository has chosen |
 | [Code Chi Jin](https://github.com/codedaptive/jin) (`ccjin`) | Runs a repository's tests and builds and keeps a receipt of each run |
 | [Code Chi Wuji](https://github.com/codedaptive/wuji) (`ccwuji`) | Writes git history for a team of agents; the repository stays plain git |
-| Code Chi Xiu (`ccxiu`) | Changes source code by name: edits, renames, moves and deletes across files |
-| [`ccvcslib`](https://github.com/codedaptive/ccvcslib) | The Rust library through which every Code Chi tool asks version control its questions |
+| Code Chi Xiu (`ccxiu`) | Will change source code by name; its commands are not wired yet |
+| [`ccvcslib`](https://github.com/codedaptive/ccvcslib) | The Rust library the Code Chi tools read version control through |
 
 Dan leaves each of those jobs to its tool. On a team on the v5.5 landing flow, Wuji writes the git history, Tao
 checks the rules, and Jin runs the tests, which Dan's build queue schedules. Today the agents ask CodeGraph about the
