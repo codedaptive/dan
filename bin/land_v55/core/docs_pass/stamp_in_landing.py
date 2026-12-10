@@ -14,8 +14,8 @@ def stamp_in_landing(team: Team, rec: dict, folder: Path) -> str | None:
     rec's base's history names are not owed: a stamp that committed is never made again while its commit stays in
     the base's history, even when recording the position or appending its STAMPS row failed. No stamp is made when
     integration's history since rec's base already holds a commit with such a trailer: that is the landing's own
-    stamp, and an add to the landed batch (§8, "Adding to a landed batch") makes none. Returns the name when a
-    commit was made, else None; also None, running nothing, on a team not v5.5 or with docs off,
+    stamp, and an add to the landed batch (§8, "Adding to a landed batch") makes none unless that stamp failed.
+    Returns the name when a commit was made, else None; also None, running nothing, on a team not v5.5 or with docs off,
     and when nothing is owed. Any failure is never raised: the error is logged in team.log as `docs_stamp_error`
     and printed, and None is returned. A failure before the commit puts the stamp's paths back in folder, records
     nothing and leaves integration unmoved, so the next landing owes the same rows. A failure after it (recording
