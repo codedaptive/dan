@@ -45,3 +45,9 @@
   - The fix must have joined the zone first. That is also how the zone's next squash keeps it.
   - Wuji carries no evidence over, because it binds each record to one commit. Keeping the approval stays codeteam's
     call, made from the commits, as §7 step 3 has it.
+
+Note, 2026-12-09 (Coord-land #29145, for land's m7-kong-fold): §11 "Kong's fold" now says what `--with-fix` records
+beside the approval: the fix request's name, its tip commit, and the fix's diff from the request folder's start
+commit to that tip. That diff is "that fix" in §7 step 3, the fix Kong re-read, without the zone work joined since the
+squash. The fold keeps the approval only when `ccwuji rereview <reviewed> <new>` shows exactly that diff. A save to the
+fix folder after the approval is not in it, so carrying one voids the approval, as §7 step 3 already had it.

@@ -215,6 +215,7 @@ owns = [
         "tests/runtime/integration/test_promote_body.py",
         "tests/runtime/integration/test_push_up_squash_body.py",
         "tests/runtime/integration/test_run_*",
+        "tests/runtime/validation/*",
         "tests/runtime/integration/test_seed_index_enabled_manifests.py",
         "tests/runtime/integration/test_unowned_packages.py",
         "tests/runtime/integration/test_v55_*",

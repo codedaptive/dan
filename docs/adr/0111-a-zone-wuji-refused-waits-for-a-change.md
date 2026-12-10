@@ -40,3 +40,9 @@ Note, 2026-12-09 (Kong #29030, filed on orc oowrluzs): the bullet now says that 
 is backed off, the zones its call would have moved wait with it, keeping their moves-record value, or `later` when
 they have none. Wuji's refusal of a call names the published zone and marks every zone in the call, so they would get
 the same answer. Land built it that way (move_zones_onto.py `_wait`); the first text left it unsaid.
+
+Note, 2026-12-09 (Coord-land #29109, Orc-Codeteam-jj #29100): §9 step 3 now says that a zone with no zone folder is
+in the after-publish call too. Its branch moves, no folder is made, and a refusal is backed off on its positions alone,
+since it has no squash out. "One call moves every zone" already meant it, but land's move named only zones with a
+folder, and zone/deck sat a day behind main. Wuji moves every named zone's branch and only the folders that exist
+(Wuji SPEC-cli 06), so no new Wuji verb is needed.
