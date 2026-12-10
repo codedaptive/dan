@@ -51,7 +51,7 @@ from code_package_folder import PACKAGE_MARKERS, code_package_folder
 GLOB_CHARS = frozenset("*?[")
 # Folders not walked into when searching for a package below a folder: version control
 # folders and build output, which can be huge (the guard runs before every orc write).
-WALK_SKIP = frozenset({".git", ".jj", "target", "cargo-target", ".build", "node_modules", "DerivedData"})
+WALK_SKIP = frozenset({".git", "target", "cargo-target", ".build", "node_modules", "DerivedData"})
 # A tree's top by position below the team root: a work order tree, wo/<lane>/<name> (3 parts),
 # and a lane's zone folder, zwt/<lane> (2).
 TREE_DEPTH = {"wo": 3, "zwt": 2}

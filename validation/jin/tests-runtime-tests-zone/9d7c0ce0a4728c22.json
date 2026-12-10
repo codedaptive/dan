@@ -26,22 +26,23 @@
       "results": null,
       "run": [
         "bash",
-        "tests/runtime/tests/codegraph-first.sh"
+        "-c",
+        "out=$(bash tests/runtime/tests/codegraph-first.sh); rc=$?; printf \"%s\\n\" \"$out\"; [ $rc = 0 ] || exit $rc; printf \"%s\\n\" \"$out\" | grep -Eq \"^== codegraph-first: [1-9][0-9]* passed, 0 failed$\" || { echo \"FAIL codegraph-first.sh ran no cases (no \\\"== codegraph-first: N passed, 0 failed\\\" line)\"; exit 1; }"
       ],
       "runner": null,
       "starts": null,
       "tools": []
     },
-    "definition_hash": "7e608b6b08578f6ff1698ffa5cb98bfd8332752c1513fdedc3850c7ad62972fd",
+    "definition_hash": "2c7ec829565a1c18d36054021c45fd0c4b3224f8baa68e5469905f70a9dcc1e5",
     "id": "tests-runtime-tests-zone",
     "kind": "command",
     "level": "zone"
   },
   "code": {
-    "after": "9efd5f455cab5d390423d839c4ab13a49d578297703b550bf9c7bda3b56ef358",
-    "before": "9efd5f455cab5d390423d839c4ab13a49d578297703b550bf9c7bda3b56ef358",
+    "after": "f02a85c27f0ce39146e8b4b948df71f0efd8f3410a64a1e83f1839c3de0c9dc8",
+    "before": "f02a85c27f0ce39146e8b4b948df71f0efd8f3410a64a1e83f1839c3de0c9dc8",
     "clean": true,
-    "commit": "c3c89fb0508b35f425b0240dd912d32aea07fb61",
+    "commit": "895b1bbd651e911911a5c6df4275eb0c9a844fc5",
     "cover": "declared",
     "files": {
       "share/claude-hooks/agent-effort-guard.py": "2dd5c4660bfcc8e53b69314af9703e984935d7a3be38c6c240ed3b8c2c0b13e5",
@@ -133,7 +134,7 @@
       "share/claude-hooks/orc_judge_from_file.py": "968c8a7ad74c3bcd88a189b97fe355732368c92f964f868ced62bac64a6c5ec0",
       "share/claude-hooks/orc_judge_pathspec.py": "d7a79e45bf7562cf37ba134e78bdfb36ccb6761fd3815800d3e21d79f91bd29e",
       "share/claude-hooks/orc_judge_top.py": "0034f24ecfe5a161885a7882c482562fce87083358e1cad2c584b4eb97ed626c",
-      "share/claude-hooks/orc_package_refusal.py": "ceeae8f4e173dc7b7a189474d40d6f5002c70aafbe39bf18fdf024831d0dee35",
+      "share/claude-hooks/orc_package_refusal.py": "1b4e556a6fc646427358d58520fe16fe7f284b61feaef19eae4574334434a8a5",
       "share/claude-hooks/orc_pathspec.py": "48e551b19fba39808e301040c7c96f3e49ce316cecca8ced46c7d6bb0caa033d",
       "share/claude-hooks/orc_rewrites_worktree.py": "4b4695e50837a26312087711d5601421142d6c017eefccf9ab184e101016c9ff",
       "share/claude-hooks/orc_stash_words.py": "a1ef4ffa0204e7908bb920edef70aab6b32b8ae62250cda62da17ed3b4f26411",
@@ -358,7 +359,7 @@
     "cpu": "measured",
     "wall": "measured"
   },
-  "id": "f4a776c66f45bc16",
+  "id": "9d7c0ce0a4728c22",
   "log": {
     "chars": 1030,
     "hash": "b4bb59e2951d4cea7105cf770baef7ba31a34c263b13a9d98b864e09437a0c30"
@@ -371,9 +372,9 @@
   },
   "platform": "macos-arm64",
   "selection": "all",
-  "signature": "e3da4d772e19380373baabb79cbc2a511dc838aa3c4b5cb228d87d56b48e5591",
+  "signature": "3548239f6b87ff5d7b6abb04991c75ae5801d1da941dcc12eea3dd7f829d2df9",
   "tests": {
-    "earlier_list": "e3b0c44298fc1c14",
+    "earlier_list": null,
     "failures": [],
     "list": "e3b0c44298fc1c14",
     "missing": [],
@@ -381,10 +382,10 @@
   },
   "time": {
     "build_seconds": null,
-    "cpu_seconds": 0.06,
+    "cpu_seconds": 0.12,
     "load": null,
-    "started_ms": 1796855905524,
-    "wall_seconds": 2.471913125
+    "started_ms": 1796877227184,
+    "wall_seconds": 3.390593416
   },
   "tools": {}
 }
