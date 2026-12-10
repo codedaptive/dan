@@ -7,6 +7,7 @@ tests/integration/land-v52-service.py (Orc-Codeteam-jj #4332, D479)."""
 import importlib.machinery
 import importlib.util
 import os
+import plistlib
 import subprocess
 import sys
 import tempfile
@@ -113,34 +114,43 @@ def test_service_install(tmp_path, monkeypatch, capsys, case, loaded):
                 ("run", ["launchctl", "bootstrap", "gui/501", str(agents / f"{new}.plist")]))
 
 
-@pytest.mark.parametrize("action,loaded,expected", [
+@pytest.mark.parametrize("action,loaded,expected,plists", [
     pytest.param("status", {"com.bob.codeteam-land.sample": 1},
-                 "com.bob.codeteam-land.sample: state = running", id="status-old"),
+                 "com.bob.codeteam-land.sample: state = running", {}, id="status-old"),
     pytest.param("status", {"com.bob.codeteam-land.sample": 1, "com.codeteam.codeteam-land.sample": 1},
-                 "com.codeteam.codeteam-land.sample: state = running", id="status-both"),
-    pytest.param("status", {}, "com.codeteam.codeteam-land.sample: not loaded", id="status-neither"),
-    pytest.param("remove", {"com.bob.codeteam-land.sample": 1}, None, id="remove-old"),
+                 "com.codeteam.codeteam-land.sample: state = running", {}, id="status-both"),
+    pytest.param("status", {}, "com.codeteam.codeteam-land.sample: not loaded", {}, id="status-neither"),
+    pytest.param("remove", {"com.bob.codeteam-land.sample": 1}, None,
+                 {"com.bob.codeteam-land.sample.plist": b""}, id="remove-old"),
+    pytest.param("status", {"com.bob.codeteam-land.sample": 1},
+                 "com.codeteam.codeteam-land.sample: not loaded",
+                 {"com.codeteam.codeteam-land.sample.plist": b""}, id="status-new-installed"),
+    pytest.param("remove", {}, None,
+                 {"legacy-land.plist": plistlib.dumps({"Label": "com.bob.codeteam-land.sample",
+                                                       "ProgramArguments": ["/bin/true"]})},
+                 id="remove-old-by-label"),
 ])
-def test_service_status_remove(tmp_path, monkeypatch, capsys, action, loaded, expected):
+def test_service_status_remove(tmp_path, monkeypatch, capsys, action, loaded, expected, plists):
     repo = tmp_path / "repo"
     repo.mkdir()
     manifest = tmp_path / "sample.toml"
     manifest.write_text(f'repo = "{repo}"\nworktree_root = "{tmp_path / "team"}"\n[land]\n')
     agents = tmp_path / "Library/LaunchAgents"
     agents.mkdir(parents=True)
-    old_plist = agents / "com.bob.codeteam-land.sample.plist"
-    if action == "remove":
-        old_plist.write_text("")
+    for name, contents in plists.items():
+        (agents / name).write_bytes(contents)
     fake = FakeLaunchctl(loaded=loaded)
     monkeypatch.setattr(Path, "home", lambda: tmp_path)
     monkeypatch.setattr(cl.codeteam_launchd.subprocess, "run", fake.run)
+    monkeypatch.setattr(cl.codeteam_launchd.time, "sleep", fake.sleep)
     monkeypatch.setattr(cl.os, "getuid", lambda: 501)
     cl.cmd_service(cl.Team(str(manifest)), SimpleNamespace(action=action))
     if action == "status":
         assert capsys.readouterr().out.splitlines()[0] == expected
     else:
+        for name in plists:
+            assert not (agents / name).exists()
         assert ("run", ["launchctl", "bootout", "gui/501/com.bob.codeteam-land.sample"]) in fake.events
-        assert not old_plist.exists()
 
 
 def test_imports_launchd_from_own_checkout():
