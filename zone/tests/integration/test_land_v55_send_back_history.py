@@ -26,11 +26,11 @@ def test_second_send_back_preserves_first_round(unit):
     cl.cmd_send_back(unit.team, args())
     unit.resolve.return_value = ("fullchange", "secondcommit")
     cl.now.return_value = "second-time"
-    cl.cmd_send_back(unit.team, args([["c.py:7", "3", "third"]], commit="secondcommit"))
+    cl.cmd_send_back(unit.team, args([["c.py:7", "3", "Reason: code-wrong Kind: logic. third"]], commit="secondcommit"))
     path = unit.team.dir / "sent-back" / "fullchange.json"
     assert json.loads(path.read_text()) == {
         "change_id": "fullchange", "commit_id": "secondcommit", "zone": "app",
-        "findings": [{"where": "c.py:7", "severity": 3, "what": "third"}],
+        "findings": [{"where": "c.py:7", "severity": 3, "what": "Reason: code-wrong Kind: logic. third", "kind": "logic"}],
         "time": "second-time", "previous_approval": None,
         "earlier": [{"commit_id": "currentcommit", "zone": "app",
                      "findings": [{"where": "a.py:3", "severity": 2, "what": "boom"},
