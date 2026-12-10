@@ -4,6 +4,7 @@ secret-0532f19027fed8fb
 secret-078c0b1c1c43e6b2
 secret-0d28c5cfb67d388b
 secret-0e88607a546fe42d
+secret-103803cee63c02a3
 secret-12a0aff80b1d75e4
 secret-158c3901a5d6b94a
 secret-15a38635c5f5196b
@@ -17,6 +18,7 @@ secret-26f715c6620c6d0f
 secret-2cf429626caa5731
 secret-3641dfcc1775aa88
 secret-387697de723c0989
+secret-3a9d912d75630bcf
 secret-4356999cd23e666a
 secret-44770f48c5692446
 secret-451f00a1502461ab
@@ -56,6 +58,7 @@ secret-cb6b32063040a858
 secret-cc3fcf191d9267f1
 secret-cf0730f4f9aa04d7
 secret-d298b4da704bd7c1
+secret-d446a1c4040d1c4d
 secret-d6703dda51fa7319
 secret-d7550021e606e03e
 secret-d8b0fdc11fae9965
@@ -577,10 +580,10 @@ tests/runtime/test_zone_restart_refuse.py::test_restart_pending_refuses_seat_sta
 tests/runtime/test_zone_restart_refuse.py::test_restart_pending_refuses_seat_start[state-not-json]
 tests/runtime/test_zone_restart_refuse.py::test_restart_pending_refuses_seat_start[subagent-call]
 tests/runtime/test_zone_restart_refuse.py::test_restart_pending_refuses_seat_start[unmarked]
-tests/runtime/validation/test_run_sh_real_selector.py::test_real_run_sh_concurrent_selectors_both_succeed
-tests/runtime/validation/test_run_sh_real_selector.py::test_real_run_sh_shared_run_only_named_cases_are_reported
-tests/runtime/validation/test_run_sh_real_selector.py::test_real_run_sh_shared_run_removes_dead_run_folders
-tests/runtime/validation/test_run_sh_real_selector.py::test_real_run_sh_shared_run_selector_decision_and_setup
-tests/runtime/validation/test_run_sh_real_selector.py::test_real_run_sh_shared_run_unpicked_bodies_do_not_start[lab init]
-tests/runtime/validation/test_run_sh_real_selector.py::test_real_run_sh_shared_run_unpicked_bodies_do_not_start[patrol]
-tests/runtime/validation/test_run_sh_real_selector.py::test_real_run_sh_shared_run_unpicked_bodies_do_not_start[zone-guard]
+tests/runtime/validation/test_run_sh_real_selector_cases.py::test_real_run_sh_concurrent_selectors_both_succeed
+tests/runtime/validation/test_run_sh_real_selector_cases.py::test_real_run_sh_shared_run_only_named_cases_are_reported
+tests/runtime/validation/test_run_sh_real_selector_cases.py::test_real_run_sh_shared_run_removes_dead_run_folders
+tests/runtime/validation/test_run_sh_real_selector_cases.py::test_real_run_sh_shared_run_selector_decision_and_setup
+tests/runtime/validation/test_run_sh_real_selector_cases.py::test_real_run_sh_shared_run_unpicked_bodies_do_not_start[lab init]
+tests/runtime/validation/test_run_sh_real_selector_cases.py::test_real_run_sh_shared_run_unpicked_bodies_do_not_start[patrol]
+tests/runtime/validation/test_run_sh_real_selector_cases.py::test_real_run_sh_shared_run_unpicked_bodies_do_not_start[zone-guard]

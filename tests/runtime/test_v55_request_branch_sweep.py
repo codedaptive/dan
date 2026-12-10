@@ -25,9 +25,11 @@ def request_sweep(runtime_codeteam, tmp_path, monkeypatch):
         rc = 0
         if args == ["ls-remote", "origin", "refs/backup/*"]:
             stdout = "abc\trefs/backup/req/z/rwt-item\n"
+        elif args == ["log", "--format=%H", "--grep=^Request: item$", "-1"]:
+            stdout = "abc\n"
         elif args and args[0] == "rev-parse":
             rc = 1
-        elif args[:2] == ["worktree", "remove"]:
+        elif args[:2] == ["worktree", "remove"] and path.exists():
             path.rmdir()
         return SimpleNamespace(returncode=rc, stdout=stdout, stderr="")
 
@@ -72,13 +74,26 @@ def test_drop_request_branches(runtime_codeteam, request_sweep, state, deleted):
 
 @pytest.mark.parametrize("state,deleted", [
     ("finished", True),
+    ("finished-worktree-entry", True),
+    ("mixed", True),
+    ("legacy", True),
     ("live-folder", False),
     ("live-record", False),
     ("unpublished", False),
     ("published-other-zone", False),
 ])
-def test_sweep_closed_requests(runtime_codeteam, request_sweep, state, deleted):
+def test_sweep_closed_requests(runtime_codeteam, request_sweep, monkeypatch, state, deleted):
     t, path, calls = request_sweep
+    agent = t.root / "agents" / "agent-a123"
+    if state in ("finished-worktree-entry", "mixed", "legacy"):
+        worktrees = [] if state == "legacy" else [
+            {"worktree": str(path), "branch": "refs/heads/req/z/rwt-item"},
+        ]
+        if state in ("mixed", "legacy"):
+            worktrees.append({"worktree": str(agent), "branch": "refs/heads/worktree-agent-a123"})
+            monkeypatch.setattr(runtime_codeteam, "_landed", lambda repo, sha, tiers: True)
+            monkeypatch.setattr(runtime_codeteam, "_CWDS", [])
+        monkeypatch.setattr(runtime_codeteam, "_worktrees", lambda repo: worktrees)
     records = t.root / "land" / "wo"
     records.mkdir(parents=True)
     zone = "other" if state == "published-other-zone" else "z"
@@ -90,13 +105,21 @@ def test_sweep_closed_requests(runtime_codeteam, request_sweep, state, deleted):
         (records / "item.json").write_text('{}')
     ledger = t.lane_dir("z") / ".ledger-closed"
     ledger.parent.mkdir(parents=True)
-    line = f"item · {path} · 2026-12-09T12:00\n"
+    worktree_ids = "agent-a123" if state == "legacy" else str(path)
+    if state == "mixed":
+        worktree_ids += ",agent-a123"
+    line = f"item · {worktree_ids} · 2026-12-09T12:00\n"
     ledger.write_text(line)
 
     runtime_codeteam.sweep_closed_requests(t, {"lanes": {"z": {}}}, False, None, [])
     pushes = [c[3:] for c in calls if c[3:4] == ["push"]]
-    assert pushes == ([['push', '-q', 'origin', '--delete', 'refs/backup/req/z/rwt-item']] if deleted else [])
+    assert pushes == ([['push', '-q', 'origin', '--delete', 'refs/backup/req/z/rwt-item']]
+                      if deleted and state != "legacy" else [])
     assert ledger.read_text() == ("" if deleted else line)
+    removes = [c[-1] for c in calls if c[3:5] == ["worktree", "remove"]]
+    assert removes == ([str(agent)] if state in ("mixed", "legacy") else [])
+    if state == "legacy":
+        assert any(c[3:] == ["branch", "-D", "worktree-agent-a123"] for c in calls)
     assert not any(c[3:5] == ["branch", "-D"] and c[-1].startswith("req/") for c in calls)
 
 

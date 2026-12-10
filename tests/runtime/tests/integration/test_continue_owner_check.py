@@ -1,7 +1,9 @@
 """Pin codeteam-continue's identity check: "continue" is typed into the idle, errored agent only when herdr's pid and
 birth token equal the identity its team's state recorded. Otherwise (mismatch, no recorded identity, no team session
 for the agent, or a herdr error) nothing is typed, the log and the agent's continue-state.json entry name the unknown
-owner, and no nudge is recorded."""
+owner, and no nudge is recorded. A match also clears an unknown owner recorded earlier."""
+import json
+
 import pytest
 
 
@@ -32,3 +34,18 @@ def test_continue_owner_check(continue_run, record, identity, error, has_session
             assert "identity unavailable" in log
         assert entry.get("unknown_owner") == expected
         assert entry.get("nudged_at_completion") is None and not entry.get("times")
+
+
+def test_continue_owner_match_clears_unknown_owner(tmp_path, continue_run):
+    state_file = tmp_path / "run" / "continue-state.json"
+    state_file.parent.mkdir(parents=True)
+    state_file.write_text(json.dumps({"t1-lane": {
+        "nudged_at_completion": None, "times": [], "unknown_owner": "unknown owner: 5151",
+    }}))
+
+    herdr, state, _ = continue_run({"identity": IDENTITY}, IDENTITY)
+    herdr.agent_prompt.assert_called_once_with("t1-lane", "continue")
+    entry = state["t1-lane"]
+    assert "unknown_owner" not in entry
+    assert entry["nudged_at_completion"] == 1
+    assert len(entry["times"]) == 1

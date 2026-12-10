@@ -4,18 +4,20 @@ host: object  # bin/codeteam's namespace, set by bind in land_v55/session/__init
 
 
 def sweep_closed_requests(t, team, dry_run, only_lane, tiers) -> int:
-    """A closed request that is done: every worktree its ledger row recorded goes, with its branch. These are the
-    failed attempts, superseded leads and gauntlet losers, which will never be accepted. A row whose worktrees are
-    all ccwuji folders is done when v55_req_finished says each folder's req/<zone>/rwt-<name> branch is finished
-    (ccwuji commits name their request in a `Wuji-Request: rwt-<name>` trailer); any other row when its squash (trailer Request: <name>) is
-    accepted on exchange. A row that is not done stays in .ledger-closed."""
+    """A closed request that is done: the GitHub backups of its finished ccwuji branches go, and every legacy worktree
+    its ledger row recorded goes too (unless it is the lane's own or someone is inside it), with its branch. These
+    are the failed attempts, superseded leads and gauntlet losers, which will never be accepted. A ccwuji folder
+    (its branch is req/<zone>/rwt-<name>) and its worktree entry are never removed here, in any row, because only
+    the landing tool removes a request folder (SPEC v5.5 §5 step 4). A row whose worktrees are all ccwuji folders is
+    done when v55_req_finished says each folder's branch is finished (ccwuji commits name their request in a
+    `Wuji-Request: rwt-<name>` trailer); any other row is done when its squash (trailer Request: <name>) is accepted
+    on the base, or on integration where one exists. A row that is not done stays in .ledger-closed."""
     repo = str(t.repo); removed = 0
     finished = None
 
-    def done(swt, req, wts):
+    def done(swt, req, branches, wuji):
         nonlocal finished
-        branches = [host._request_branch(w) for w in wts]
-        if branches and all(b.startswith("req/") for b in branches):
+        if wuji:
             finished = finished or host.v55_req_finished(t)
             return all(finished(b) for b in branches)
         sq = host.subprocess.run(["git", "-C", str(swt), "log", "--format=%H", f"--grep=^Request: {host.re.escape(req)}$", "-1"],
@@ -39,22 +41,28 @@ def sweep_closed_requests(t, team, dry_run, only_lane, tiers) -> int:
             if len(parts) != 3:
                 continue
             req, wts = parts[0], [w for w in parts[1].split(",") if w and w != "-"]
-            if not done(swt, req, wts):
+            branches = [host._request_branch(w) for w in wts]
+            wuji = bool(branches) and all(b.startswith("req/") for b in branches)
+            if not done(swt, req, branches, wuji):
                 keep.append(line); continue
             left = False
-            for w in wts:
+            why = f"{n} request {req} {'published' if wuji else 'accepted'}"
+            for w, b in zip(wts, branches):
+                if b.startswith("req/"):
+                    continue
                 tr = by_id.get(w) or by_id.get(w if w.startswith("agent-") else f"agent-{w}")
                 if not tr:
                     continue
                 path = tr.get("worktree", "")
                 if str(host.Path(path).resolve()) == str(swt.resolve()) or host._someone_inside(host.Path(path)):
                     left = True; continue
-                removed += host._remove_wt(t, path, f"{n} request {req} accepted", dry_run, drop_branch=True,
+                removed += host._remove_wt(t, path, why, dry_run, drop_branch=True,
                                       branch=str(tr.get("branch", "")).removeprefix("refs/heads/"))
-            # Their branches go too, here and on GitHub, even where the worktree is already gone (a ccwuji req/ branch
-            # stays: only its GitHub backup copy goes)
+            # A legacy row's branches go too, here and on GitHub, even where the worktree is already gone. A ccwuji
+            # folder, its worktree entry and its req/ branch stay for the landing tool: only its GitHub backup copy
+            # goes, and only once v55_req_finished says it is finished
             # (WB1, Bob 2026-10-28: superseded leads' branches were left behind on both sides).
-            removed += host.drop_request_branches(t, wts, f"{n} request {req} accepted", dry_run)
+            removed += host.drop_request_branches(t, wts, why, dry_run)
             if left or dry_run:
                 keep.append(line)
         if not dry_run:
