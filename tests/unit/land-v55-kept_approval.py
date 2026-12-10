@@ -41,6 +41,10 @@ def state(monkeypatch):
         ),
         ("re-record-fix", "A"), id="shifted",
     ),
+    pytest.param(
+        RECORDED_FIX, RECORDED_FIX.replace("@@ -10,3 +10,4 @@ def greet(name):", "@@ -20,3 +20,4 @@ def hello(name):"),
+        None, id="section-changed",
+    ),
     pytest.param(RECORDED_FIX, RECORDED_FIX.replace("return message", "return name"), None, id="context-changed"),
     pytest.param(RECORDED_FIX, RECORDED_FIX.replace("+    print(message)", "+    print(name)"), None, id="changed-line"),
     pytest.param(
