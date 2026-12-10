@@ -19,8 +19,7 @@ def zone_folder_paths(team: Team, zone: str, own: list[str] | None = None, at: s
         return ["."]
     patterns = [*(own or team.zones[zone]), *_owned_tests(team, zone, own),
                 *(p for dep in host.lane_deps(team, zone) for p in team.zones.get(dep, [])), *team.c("root_files", [])]
-    files = host.codeteam_jj.file_list(team.repo, _zone_tip(team, zone) if at is None else at,
-                                       config=host.jj_config(team))
+    files = host.codeteam_jj.file_list(team.repo, _zone_tip(team, zone) if at is None else at)
     tree = _Tree(files)
     if zone != "orc" and own:
         # Only a lane jin.toml the tree tracks is added: ccwuji's need refuses a path the repository lacks.

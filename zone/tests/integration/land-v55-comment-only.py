@@ -28,8 +28,6 @@ def world(tmp_path, monkeypatch):
     (root / "zwt" / "app").mkdir(parents=True)
     land = root / "land"
     land.mkdir()
-    cfg = land / "jj-config.toml"
-    cfg.write_text("")
     team = SimpleNamespace(v55=True, zones={"app": []}, m={"base": "main"}, integration="integration",
                            c=lambda key, default: default, notify=Mock(), repo=tmp_path, root=root, dir=land,
                            manifest=tmp_path / "team.toml", cfg={})
@@ -41,11 +39,10 @@ def world(tmp_path, monkeypatch):
     for name in ("resolve_revision", "publish", "reset_integration", "land"):
         monkeypatch.setattr(cl.codeteam_jj, name, getattr(jj, name))
     monkeypatch.setattr(cl, "Lock", lambda team: contextlib.nullcontext())
-    monkeypatch.setattr(cl, "jj_config", lambda team: cfg)
-    monkeypatch.setattr(cl, "integration_folder", lambda team, cfg: folder)
+    monkeypatch.setattr(cl, "integration_folder", lambda team: folder)
     monkeypatch.setattr(cl, "current_positions", lambda team: {
         "refs/heads/main": jj.bookmarks["main"], "refs/heads/integration": jj.bookmarks["integration"]})
-    monkeypatch.setattr(cl, "zone_squash", lambda team, zone, cfg: "fullchange")
+    monkeypatch.setattr(cl, "zone_squash", lambda team, zone: "fullchange")
     monkeypatch.setattr(cl, "check_landing_approval", Mock())
     monkeypatch.setattr(cl, "add_evidence", Mock())
     monkeypatch.setattr(cl, "landing_list", Mock(return_value=[]))
@@ -56,7 +53,7 @@ def world(tmp_path, monkeypatch):
         if args[0] == "rev-parse" else ""))
     monkeypatch.setattr(cl, "_blob", Mock())
     (land / cl.POSITIONS_FILE).write_text(json.dumps({"refs": {"refs/heads/main": "E", "refs/heads/integration": "E"}}))
-    return SimpleNamespace(team=team, jj=jj, folder=folder, cfg=cfg)
+    return SimpleNamespace(team=team, jj=jj, folder=folder)
 
 
 def land(world):
@@ -118,7 +115,7 @@ def test_published_record_omits_absent_no_build(world):
     world.jj.bookmarks["integration"] = "M1"
     rec = {"change_id": "fullchange", "commit": "S", "zone": "app", "position": "M1", "base": "E", "changed": []}
     (world.team.dir / cl.LANDING_FILE).write_text(json.dumps(rec))
-    cl.publish_landing(world.team, "fullchange", rec, world.folder, world.cfg)
+    cl.publish_landing(world.team, "fullchange", rec, world.folder)
     assert_published_row(world, {"commit": "M1", "change_id": "fullchange", "zone": "app", "landed": "M1"})
 
 

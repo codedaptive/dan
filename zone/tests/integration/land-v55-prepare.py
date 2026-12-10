@@ -60,9 +60,8 @@ def sandbox(tmp_path, monkeypatch):
     monkeypatch.setenv('CODETEAM_MANIFEST', str(manifest))
     team = cl.Team(manifest)
     team.notify = Mock()
-    cfg = cl.jj_config(team)
-    cl.ensure_ccwuji_repo(team, cfg)
-    return SimpleNamespace(team=team, cfg=cfg, counter=counter, script=script)
+    cl.ensure_ccwuji_repo(team)
+    return SimpleNamespace(team=team, counter=counter, script=script)
 
 
 def git_dir(tree):
@@ -70,18 +69,18 @@ def git_dir(tree):
 
 
 def test_prepare_reuse_change_and_request_workspace(sandbox):
-    team, cfg = sandbox.team, sandbox.cfg
+    team = sandbox.team
     zone = team.root / 'zwt/app'
     request = team.root / 'wo/app/w'
-    cl.ensure_zone_folder(team, 'app', cfg)
+    cl.ensure_zone_folder(team, 'app')
     assert sandbox.counter.is_file()
     assert sandbox.counter.read_text().splitlines() == [str(zone)]
     assert (zone / 'prepared-marker').is_file()
     assert (git_dir(zone) / 'codeteam-prepared').is_file()
-    cl.ensure_zone_folder(team, 'app', cfg)
+    cl.ensure_zone_folder(team, 'app')
     assert sandbox.counter.read_text().splitlines() == [str(zone)]
     (zone / 'app/lock').write_text('second\n')
-    cl.ensure_zone_folder(team, 'app', cfg)
+    cl.ensure_zone_folder(team, 'app')
     assert sandbox.counter.read_text().splitlines() == [str(zone), str(zone)]
     cl.wo_cut_folder(team, 'app', 'w', None)
     assert sandbox.counter.read_text().splitlines() == [str(zone), str(zone), str(request)]
@@ -91,7 +90,7 @@ def test_prepare_reuse_change_and_request_workspace(sandbox):
 
 def test_failure_refuses_cut_with_output_tail(sandbox, capsys):
     team = sandbox.team
-    cl.ensure_zone_folder(team, 'app', sandbox.cfg)
+    cl.ensure_zone_folder(team, 'app')
     sandbox.script.write_text('#!/bin/sh\necho prepare-output-tail\nexit 1\n')
     with pytest.raises(SystemExit) as exc:
         cl.wo_cut_folder(team, 'app', 'bad', None)

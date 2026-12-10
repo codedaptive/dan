@@ -14,7 +14,6 @@ cl = importlib.import_module("land-v55-setup").load_entry(
 def test_moves_record_under_lock(monkeypatch, tmp_path, operation):
     (tmp_path / "zwt/app").mkdir(parents=True)
     team = SimpleNamespace(root=tmp_path, dir=tmp_path, repo=tmp_path / "repo", m={}, zones=["app"])
-    cfg = tmp_path / "jj.toml"
     move = cl.codeteam_jj.ZoneMove("later", {}, None, None, None)
     jj = SimpleNamespace(squash_out=Mock(return_value=None), JjError=cl.codeteam_jj.JjError,
                          move_zones=Mock(return_value={"zone/app": move}))
@@ -48,10 +47,10 @@ def test_moves_record_under_lock(monkeypatch, tmp_path, operation):
     monkeypatch.setattr(cl, "moves_record", Mock(side_effect=read))
     monkeypatch.setattr(cl, "save_record", Mock(side_effect=save))
     if operation == "move_zones_onto":
-        cl.move_zones_onto(team, "main", ["app"], cfg)
+        cl.move_zones_onto(team, "main", ["app"])
     else:
         with pytest.raises(SystemExit) as exc:
-            cl.move_published_zones(team, "app", "X", "land-verdict", cfg)
+            cl.move_published_zones(team, "app", "X", "land-verdict")
         assert exc.value.code == 1
 
     path = team.dir / "v55-moves.json"

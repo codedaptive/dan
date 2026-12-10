@@ -49,7 +49,6 @@ def unit(monkeypatch, tmp_path):
     monkeypatch.setattr(cl, "approvals_lock", lambda _team: nullcontext())
     monkeypatch.setattr(cl, "require_v55", Mock(side_effect=lambda *args: events.append(("require", *args))))
     monkeypatch.setattr(cl, "existing_zone_folder", Mock(return_value=Path("/folder")))
-    monkeypatch.setattr(cl, "jj_config", Mock(return_value=Path("/config")))
     monkeypatch.setattr(cl, "approved_commit", Mock(return_value=None))
     monkeypatch.setattr(cl, "waiting_landing", Mock(return_value=[]), raising=False)
     def save_withdrawal(team, record):
@@ -152,13 +151,11 @@ def test_success_records_archives_and_notifies_in_order(unit, capsys):
         ("notify", "Kong", "NOTE", "ID (zone app) withdrawn at COMMIT: reason. Its review is closed; the zone's next squash is a new change"),
     ]
     cl.existing_zone_folder.assert_called_once_with(unit.team, "squash-withdraw", "app")
-    cl.jj_config.assert_called_once_with(unit.team)
     unit.fake.zit_lock.assert_called_once_with(Path("/repo"), "zone/app", lock=cl.try_exclusive)
-    unit.fake.squash_out.assert_called_once_with(Path("/repo"), Path("/folder"), "main", "zone/app", config=Path("/config"))
+    unit.fake.squash_out.assert_called_once_with(Path("/repo"), Path("/folder"), "main", "zone/app")
     cl.approved_commit.assert_called_once_with(unit.team, "app", "COMMIT")
     call = unit.fake.withdraw.call_args
     assert call.args == (Path("/repo"), Path("/folder"), "main", "zone/app")
-    assert call.kwargs["config"] == Path("/config")
     assert isinstance(call.kwargs["lock"](Path("/unused")), type(nullcontext()))
 
 

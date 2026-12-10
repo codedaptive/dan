@@ -16,14 +16,13 @@ def cmd_squash_withdraw(team, a):
     if not a.reason.strip():
         host.die(f"squash-withdraw {a.zone}: --reason must give the reason", host.CONFLICT)
     folder = host.existing_zone_folder(team, "squash-withdraw", a.zone)
-    cfg = host.jj_config(team)
     origin = team.m.get("base", "main")
-    change_id, made, approved = _withdraw_under_zit_lock(team, a, folder, origin, cfg)
+    change_id, made, approved = _withdraw_under_zit_lock(team, a, folder, origin)
     _tell_withdrawn(team, a.zone, change_id, made.commit_id, a.reason, approved)
     print(f"withdrew {change_id} {made.commit_id}; kept as refs/archive/squash/{change_id}")
 
 
-def _withdraw_under_zit_lock(team, a, folder, origin, cfg):
+def _withdraw_under_zit_lock(team, a, folder, origin):
     """Under the zone's ZIT lock, taken without waiting, so squash commands on the zone stay apart. It takes no landing
     lock (SPEC v5.5 §8 step 1) and waits at most for G8's approvals window, from G8's second review read until base
     has moved. A squash already on integration is refused from a plain read of the landing record (waiting_landing,
@@ -47,7 +46,7 @@ def _withdraw_under_zit_lock(team, a, folder, origin, cfg):
         except BlockingIOError:
             host.die(f"squash-withdraw {a.zone}: {key} holds its ZIT lock (zone tests, a join or a squash running); "
                      "withdraw again later", host.GATE)
-        change_id = host.codeteam_jj.squash_out(team.repo, folder, origin, key, config=cfg)
+        change_id = host.codeteam_jj.squash_out(team.repo, folder, origin, key)
         if change_id is None:
             host.die(f"squash-withdraw {a.zone}: {key} has no squash out: none is recorded, or it is gone or published "
                      "(a published squash is never withdrawn)")
@@ -77,12 +76,12 @@ def _withdraw_under_zit_lock(team, a, folder, origin, cfg):
 
         # The ZIT lock is held here and its flock is not re-entrant, so the withdraw is told not to take it again.
         try:
-            made = host.codeteam_jj.withdraw(team.repo, folder, origin, key, config=cfg,
+            made = host.codeteam_jj.withdraw(team.repo, folder, origin, key,
                                              lock=lambda path: host.nullcontext(), keep=keep)
         except BaseException as e:
             if saved is not None:
                 _settle_failed_withdraw(team, a.zone, change_id, saved, a.reason, approved, e,
-                                        lambda: host.codeteam_jj.squash_out(team.repo, folder, origin, key, config=cfg))
+                                        lambda: host.codeteam_jj.squash_out(team.repo, folder, origin, key))
             raise
         host.drop_squash_review(team, a.zone, made.commit_id, change_id)
         # Caught here: jj_failures would turn a ValueError into exit 1, saying the withdraw that happened failed.

@@ -22,7 +22,6 @@ def setup(tmp_path, monkeypatch):
     monkeypatch.setattr(cl, "require_v55", Mock())
     monkeypatch.setattr(cl, "Lock", lambda team: nullcontext())
     monkeypatch.setattr(cl, "jj_failures", lambda step: nullcontext())
-    monkeypatch.setattr(cl, "jj_config", lambda team: Path("/cfg"))
     monkeypatch.setattr(cl, "positions_hold", lambda team: False)
     monkeypatch.setattr(cl, "landing_members", lambda rec: rec.get("batch", [rec]), raising=False)
     monkeypatch.setattr(cl, "batch_queue", Mock(return_value=[]), raising=False)
@@ -32,9 +31,9 @@ def setup(tmp_path, monkeypatch):
     monkeypatch.setattr(cl, "publish_landing", Mock())
     monkeypatch.setattr(cl, "fail_landing", Mock())
     monkeypatch.setattr(cl, "g7_slow_tests", Mock())
-    monkeypatch.setattr(cl, "integration_folder", lambda team, cfg: Path("/integration"))
+    monkeypatch.setattr(cl, "integration_folder", lambda team: Path("/integration"))
     monkeypatch.setattr(cl, "wuji_published", Mock(return_value=None))
-    monkeypatch.setattr(cl, "codeteam_jj", SimpleNamespace(resolve_revision=Mock(side_effect=lambda repo, change, config: (change, "COMMIT"))))
+    monkeypatch.setattr(cl, "codeteam_jj", SimpleNamespace(resolve_revision=Mock(side_effect=lambda repo, change: (change, "COMMIT"))))
     return team
 
 
@@ -98,10 +97,10 @@ def test_batch_verdict_dispatch_passes_whole_batch_to_slow_flag(setup, change, v
         return
     cl.g7_slow_tests.assert_called_once_with(setup, Path("/integration"), rec)
     if verdict == "pass":
-        cl.publish_batch.assert_called_once_with(setup, rec, Path("/integration"), Path("/cfg"), g7_passed=True)
+        cl.publish_batch.assert_called_once_with(setup, rec, Path("/integration"), g7_passed=True)
         cl.fail_batch.assert_not_called()
     else:
-        cl.fail_batch.assert_called_once_with(setup, rec, Path("/integration"), failures, Path("/cfg"))
+        cl.fail_batch.assert_called_once_with(setup, rec, Path("/integration"), failures)
         cl.publish_batch.assert_not_called()
 
 
@@ -113,9 +112,9 @@ def test_single_verdict_keeps_single_dispatch(setup, verdict):
     failures = ["app/a.py:3 bad"] if verdict == "fail" else []
     cl.cmd_land_verdict(setup, SimpleNamespace(change="A", verdict=verdict, failure=failures))
     if verdict == "pass":
-        cl.publish_landing.assert_called_once_with(setup, "A", rec, Path("/integration"), Path("/cfg"), g7_passed=True)
+        cl.publish_landing.assert_called_once_with(setup, "A", rec, Path("/integration"), g7_passed=True)
     else:
-        cl.fail_landing.assert_called_once_with(setup, rec, Path("/integration"), failures, Path("/cfg"))
+        cl.fail_landing.assert_called_once_with(setup, rec, Path("/integration"), failures)
 
 
 @pytest.mark.parametrize("batched", [
@@ -132,9 +131,9 @@ def test_fail_on_ccjin_record_commits_g7_receipts_under_ccwuji(setup, monkeypatc
     (setup.dir / cl.LANDING_FILE).write_text(json.dumps(rec))
     cl.cmd_land_verdict(setup, SimpleNamespace(change=None, verdict="fail", failure=["lib/b.py:9 bad"]))
     folder = Path("/integration")
-    cl.commit_g7_receipts.assert_called_once_with(setup, rec, folder, Path("/cfg"))
+    cl.commit_g7_receipts.assert_called_once_with(setup, rec, folder)
     failed = cl.fail_batch if batched else cl.fail_landing
-    failed.assert_called_once_with(setup, rec, folder, ["lib/b.py:9 bad"], Path("/cfg"))
+    failed.assert_called_once_with(setup, rec, folder, ["lib/b.py:9 bad"])
 
 
 @pytest.mark.parametrize("batched, failures", [
@@ -173,12 +172,12 @@ def test_verdict_names_a_waiting_change_by_id_or_landed_commit(setup, monkeypatc
     def die(message, code=cl.REFUSED):
         raise DieCalled(message, code)
     monkeypatch.setattr(cl, "die", die)
-    cl.codeteam_jj.resolve_revision.side_effect = lambda repo, revision, config: ("someid", resolved)
+    cl.codeteam_jj.resolve_revision.side_effect = lambda repo, revision: ("someid", resolved)
     rec = {"base": "BASE", "batch": [{"change_id": "A", "commit": "CA", "zone": "app"}, {"change_id": "B", "commit": "CB", "zone": "lib"}]}
     (setup.dir / cl.LANDING_FILE).write_text(json.dumps(rec))
     if waits:
         cl.cmd_land_verdict(setup, SimpleNamespace(change=change, verdict="pass", failure=[]))
-        cl.publish_batch.assert_called_once_with(setup, rec, Path("/integration"), Path("/cfg"), g7_passed=True)
+        cl.publish_batch.assert_called_once_with(setup, rec, Path("/integration"), g7_passed=True)
     else:
         with pytest.raises(DieCalled) as exc:
             cl.cmd_land_verdict(setup, SimpleNamespace(change=change, verdict="pass", failure=[]))

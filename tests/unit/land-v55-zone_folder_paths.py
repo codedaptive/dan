@@ -22,12 +22,11 @@ def test_zone_folder_paths(tmp_path, monkeypatch, at, own, tracked, disk, expect
         path.parent.mkdir(parents=True, exist_ok=True)
         path.touch()
     team = SimpleNamespace(repo=tmp_path, zones={"app": own}, c=lambda key, default: default)
-    def file_list(repo, rev, *, config):
-        assert (repo, rev, config) == (tmp_path, at or "zone-sha", "cfg")
+    def file_list(repo, rev):
+        assert (repo, rev) == (tmp_path, at or "zone-sha")
         return tracked
     monkeypatch.setattr(cl.codeteam_jj, "file_list", file_list)
     monkeypatch.setattr(cl, "git", Mock(return_value=SimpleNamespace(returncode=0, stdout="zone-sha\n")), raising=False)
-    monkeypatch.setattr(cl, "jj_config", Mock(return_value="cfg"))
     monkeypatch.setattr(cl, "lane_deps", Mock(return_value=[]))
     monkeypatch.setattr(cl, "lane_rec", Mock(return_value={"path": "app"}))
     monkeypatch.setattr(cl, "runs_ccjin", Mock(return_value=True))

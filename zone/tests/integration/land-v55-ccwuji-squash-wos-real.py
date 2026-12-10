@@ -20,7 +20,7 @@ def invoke(manifest, *args):
 
 @pytest.mark.parametrize("request_name,expected", [("r-a", ["r-a"])], ids=["two-saves"])
 def test_published_row_names_squash_requests(ccwuji_sandbox, tmp_path, monkeypatch, request_name, expected):
-    cfg, command, ccwuji, make_repo = ccwuji_sandbox
+    _, command, ccwuji, make_repo = ccwuji_sandbox
     repo = make_repo("Test", ("a",), ("integration", "zone/a"), remote="remote.git")
     command(repo, "git", "config", "user.name", "Test")
     command(repo, "git", "config", "user.email", "test@example.invalid")
@@ -30,7 +30,7 @@ def test_published_row_names_squash_requests(ccwuji_sandbox, tmp_path, monkeypat
                         '[land]\nv55 = true\nhistory = "ccwuji"\nseed_index = false\n')
     monkeypatch.setenv("CODETEAM_MANIFEST", str(manifest))
     team = cl.Team(manifest, create=True)
-    cl.ensure_ccwuji_repo(team, cfg)
+    cl.ensure_ccwuji_repo(team)
     base = command(repo, "git", "rev-parse", "main")
     request = tmp_path / request_name
     ccwuji(repo, "folder", "request", "a", f"rwt-{request_name}", str(request), "--paths", "a", "--actor", "test")

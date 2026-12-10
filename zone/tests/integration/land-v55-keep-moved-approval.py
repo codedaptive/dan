@@ -42,10 +42,10 @@ def test_keep_moved_approval(state, capsys, mode):
         jj.unchanged_since.return_value = True
     elif mode == "jj-error":
         jj.unchanged_since.side_effect = jj.JjError("interdiff failed")
-    cl.keep_moved_approval(team, "zone/web", move, "main", "webchange", "webold", Path("cfg"))
-    jj.unchanged_since.assert_called_once_with(team.repo, "webnew", "webold", config=Path("cfg"))
+    cl.keep_moved_approval(team, "zone/web", move, "main", "webchange", "webold")
+    jj.unchanged_since.assert_called_once_with(team.repo, "webnew", "webold")
     if mode in ("recorded-fix", "changed-interdiff"):
-        jj.show.assert_called_once_with(team.repo, "webnew", config=Path("cfg"), approved="R")
+        jj.show.assert_called_once_with(team.repo, "webnew", approved="R")
     else:
         jj.show.assert_not_called()
     if mode == "recorded-fix":

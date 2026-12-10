@@ -37,7 +37,6 @@ def _steps(monkeypatch, run):
 
 def _no_test_files(monkeypatch):
     # A zone with no step lists its tested tree's files; these SimpleNamespace teams hold no test file.
-    monkeypatch.setattr(cl, "jj_config", Mock())
     monkeypatch.setattr(cl.codeteam_jj, "file_list", Mock(return_value=[]))
     monkeypatch.setattr(cl, "zone_test_files", Mock(return_value=[]))
 

@@ -3,7 +3,7 @@ from __future__ import annotations
 host: object  # bin/codeteam-land's namespace, set by land_v55.bind before this file runs
 
 
-def commit_g7_receipts(team: Team, rec: dict, folder: Path, cfg: Path) -> None:
+def commit_g7_receipts(team: Team, rec: dict, folder: Path) -> None:
     """G7's receipts commit on integration before G8 (SPEC-tatertot-stage5 §2 G7), at land-verdict pass on a ccjin
     team, and at a fail whose record names failures, so a publish the base run allows carries them, under the landing
     lock. First the integration folder's receipts are captured (_changed): each path under validation/jin/ that the
@@ -16,10 +16,10 @@ def commit_g7_receipts(team: Team, rec: dict, folder: Path, cfg: Path) -> None:
     (drop_taken_receipts), so a refused publish keeps it. Nothing to commit: no commit_files call and rec's
     "g7_receipts" left as it is. Each left-out path is printed, and a landed.log row names the landing's changes, the
     receipts commit (None without one) and the left-out paths."""
-    receipts, left_out = _changed(folder, cfg)
+    receipts, left_out = _changed(folder)
     g7 = {path: (folder / path).read_bytes() if (folder / path).is_file() else None for path in receipts}
     held = host.held_receipts(team)
-    commit = host.commit_receipts(folder, "G7", {**held, **g7}, cfg)
+    commit = host.commit_receipts(folder, "G7", {**held, **g7})
     if commit:
         host.record_positions(team, {f"refs/heads/{team.integration}": commit}, "receipts: G7")
         rec["g7_receipts"] = {"commit": commit, "held": sorted(held)}
@@ -31,10 +31,10 @@ def commit_g7_receipts(team: Team, rec: dict, folder: Path, cfg: Path) -> None:
               "receipts": commit, "left_out": left_out})
 
 
-def _changed(folder: Path, cfg: Path) -> tuple[list[str], list[str]]:
+def _changed(folder: Path) -> tuple[list[str], list[str]]:
     """The paths the folder changed, from its root: those under validation/jin/, then those outside it, as git's
     status lists them, untracked files included and a rename by its new path."""
-    status = host.codeteam_jj._git(["status", "--porcelain", "-uall"], folder, cfg, None).stdout.splitlines()
+    status = host.codeteam_jj._git(["status", "--porcelain", "-uall"], folder).stdout.splitlines()
     paths = [line[3:].split(" -> ")[-1] for line in status]
     return ([path for path in paths if path.startswith("validation/jin/")],
             [path for path in paths if not path.startswith("validation/jin/")])

@@ -17,11 +17,11 @@ cl = importlib.import_module("land-v55-setup").load_entry("cl_squash_wos")
 def test_squash_wos(tmp_path, monkeypatch, header, messages, range_name, expected):
     answers = {("log", "-1", "--format=%P%n%B", "squash"): header,
                ("log", "--format=%B%x00", range_name): messages}
-    def git(args, folder, cfg, env):
-        assert (folder, cfg, env) == (tmp_path, tmp_path / "cfg", None)
+    def git(args, folder):
+        assert folder == tmp_path
         return SimpleNamespace(stdout=answers[tuple(args)])
     monkeypatch.setattr(cl, "codeteam_jj", SimpleNamespace(history=lambda: "ccwuji", _git=git))
-    assert cl.squash_wos(tmp_path, "squash", tmp_path / "cfg") == expected
+    assert cl.squash_wos(tmp_path, "squash") == expected
 
 
 if __name__ == "__main__":

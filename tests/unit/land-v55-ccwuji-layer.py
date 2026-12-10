@@ -84,20 +84,18 @@ def test_ensure_ccwuji_repo(tmp_path, monkeypatch, already_setup, root_files, di
     setup_repo = events.setup
     events.git.return_value = SimpleNamespace(returncode=git_rc)
     monkeypatch.setattr(cl, "git", events.git, raising=False)
-    def file_list(repo_, rev, *, config):
+    def file_list(repo_, rev):
         assert repo_ == repo and rev == "trunk"
         return disk_files
     monkeypatch.setattr(cl.codeteam_jj, "file_list", file_list)
-    monkeypatch.setattr(cl, "jj_config", Mock(return_value=tmp_path / "config.toml"))
     monkeypatch.setattr(cl.codeteam_jj, "STATE_FOLDER", {"ccwuji": ".git"})
     monkeypatch.setattr(cl.codeteam_jj, "setup_repo", setup_repo)
-    cfg = tmp_path / "config.toml"
 
-    cl.ensure_ccwuji_repo(team, cfg)
-    cl.ensure_ccwuji_repo(team, cfg)
+    cl.ensure_ccwuji_repo(team)
+    cl.ensure_ccwuji_repo(team)
 
     assert (land / "ccwuji-setup.json").is_file()
-    expected = [] if already_setup in ("ccwuji", "ccwuji-worktree") else [call.setup(repo, config=cfg, **kwargs)]
+    expected = [] if already_setup in ("ccwuji", "ccwuji-worktree") else [call.setup(repo, **kwargs)]
     if unsets:
         expected += [call.git(repo, "config", "--local", "--unset", "hook.codeteam-land.event", check=False),
                      call.git(repo, "config", "--local", "--unset", "hook.codeteam-land.command", check=False)]
@@ -133,7 +131,7 @@ def test_ensure_ccwuji_repo_unset_failure(tmp_path, monkeypatch, capsys, key):
     monkeypatch.setattr(cl, "git", Mock(side_effect=lambda *args, **kw: SimpleNamespace(
         returncode=1 if args[-1] == key else 0)), raising=False)
     with pytest.raises(SystemExit):
-        cl.ensure_ccwuji_repo(team, tmp_path / "config")
+        cl.ensure_ccwuji_repo(team)
     assert key in capsys.readouterr().err
     assert not (tmp_path / "ccwuji-setup.json").exists()
 
@@ -160,13 +158,13 @@ def test_main_manifest_environment(tmp_path, monkeypatch, previous, exits):
     manifest.write_text(f'repo = "{repo}"\nworktree_root = "{tmp_path / "team"}"\n[land]\nv55 = true\n')
     observed = []
 
-    def write_config(*args, **kwargs):
+    def drain_items(*args, **kwargs):
         observed.append(os.environ.get("CODETEAM_MANIFEST"))
         if exits:
             raise SystemExit(7)
+        return []
 
-    monkeypatch.setattr(cl.codeteam_jj, "write_config", write_config)
-    monkeypatch.setattr(cl, "drain_items", Mock(return_value=[]))
+    monkeypatch.setattr(cl, "drain_items", Mock(side_effect=drain_items))
     try:
         cl.main(["team.toml", "drain-check"])
     except SystemExit as exc:
@@ -178,7 +176,7 @@ def test_main_manifest_environment(tmp_path, monkeypatch, previous, exits):
 @pytest.mark.parametrize("outcome", [None, "refused", "busy"], ids=["ccwuji", "ccwuji-refused", "ccwuji-busy"])
 def test_land_under_zit_lock_evidence(tmp_path, monkeypatch, outcome):
     team = SimpleNamespace(repo=tmp_path / "repo", dir=tmp_path, integration="integration")
-    cfg, folder = tmp_path / "config", tmp_path / "integration"
+    folder = tmp_path / "integration"
     events = Mock()
     events.land.return_value = SimpleNamespace(landed=True)
     if outcome:
@@ -198,21 +196,21 @@ def test_land_under_zit_lock_evidence(tmp_path, monkeypatch, outcome):
 
     if outcome == "refused":
         with pytest.raises(SystemExit) as exc:
-            cl.land_under_zit_lock(team, "change", "CHANGE-ID", "app", cfg)
+            cl.land_under_zit_lock(team, "change", "CHANGE-ID", "app")
         assert exc.value.code == 3
     elif outcome == "busy":
         with pytest.raises(cl.codeteam_jj.JjError):
-            cl.land_under_zit_lock(team, "change", "CHANGE-ID", "app", cfg)
+            cl.land_under_zit_lock(team, "change", "CHANGE-ID", "app")
     else:
-        cl.land_under_zit_lock(team, "change", "CHANGE-ID", "app", cfg)
+        cl.land_under_zit_lock(team, "change", "CHANGE-ID", "app")
 
-    expected = [call.approval(team, "change", "CHANGE-ID", "app", "SQUASH-COMMIT", cfg),
-                call.evidence(["evidence", "add", "approval", "SQUASH-COMMIT"], team.repo, config=cfg)]
+    expected = [call.approval(team, "change", "CHANGE-ID", "app", "SQUASH-COMMIT"),
+                call.evidence(["evidence", "add", "approval", "SQUASH-COMMIT"], team.repo)]
     if outcome:
         events.land.assert_not_called()
     else:
         expected.append(call.land(team.repo, folder, "integration", "SQUASH-COMMIT",
-                                  "land CHANGE-ID (zone/app)", config=cfg))
+                                  "land CHANGE-ID (zone/app)"))
     assert events.mock_calls == expected
 
 

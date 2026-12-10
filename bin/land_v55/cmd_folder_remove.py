@@ -28,7 +28,7 @@ def cmd_folder_remove(team, a):
     elif not a.force:
         _refuse_changes(a.wo, tree, rec)
     try:
-        host.remove_request_tree(team, rec, host.jj_config(team))
+        host.remove_request_tree(team, rec)
     except host.codeteam_jj.JjError as e:
         host.die(f"folder-remove {a.wo}: {e}", 1)
     if retired is None:

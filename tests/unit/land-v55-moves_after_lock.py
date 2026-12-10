@@ -20,7 +20,7 @@ cl = setup.load_entry("cl_moves_after_lock", env={"SSH_AUTH_SOCK": "/tmp/test-ag
 def test_moves_after_lock(tmp_path, monkeypatch, block_exit, failing, move_error, expected):
     moved = []
 
-    def move(team, base, zones, cfg, published=None):
+    def move(team, base, zones, published=None):
         moved.append(published)
         if published in failing:
             raise move_error("boom")
@@ -31,8 +31,8 @@ def test_moves_after_lock(tmp_path, monkeypatch, block_exit, failing, move_error
 
     def block():
         with cl.moves_after_lock(team):
-            team.zone_moves_after_lock.append(("app", "A", "land-verdict", tmp_path))
-            team.zone_moves_after_lock.append(("web", "B", "land-verdict", tmp_path))
+            team.zone_moves_after_lock.append(("app", "A", "land-verdict"))
+            team.zone_moves_after_lock.append(("web", "B", "land-verdict"))
             assert moved == []
             if block_exit is not None:
                 cl.sys.exit(block_exit)

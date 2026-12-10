@@ -51,7 +51,6 @@ def test_publish_moves_live_checkout_and_restarts_only_when_loop_code_changed(tm
         new = setup.git_out(repo, "rev-parse", "HEAD")
         setup.git_out(repo, "branch", "-f", "integration", new)
         setup.git_out(repo, "checkout", "-q", "--detach", old)
-        cfg = cl.jj_config(team)
         cl.record_positions(team, {"refs/heads/main": old, "refs/heads/integration": new}, "fixture")
         (team.dir / cl.LANDING_FILE).write_text("{}")
         rec = {"change_id": "landed-change", "zone": "app", "commit": new, "position": new,
@@ -76,7 +75,7 @@ def test_publish_moves_live_checkout_and_restarts_only_when_loop_code_changed(tm
 
         setup.git_out(repo, "branch", "-f", "main", new)
 
-        cl.publish_landing(team, "landed-change", rec, repo, cfg, published=new)
+        cl.publish_landing(team, "landed-change", rec, repo, published=new)
 
         assert setup.git_out(repo, "rev-parse", "HEAD") == (old if case in ("dirty", "dirty-v2") else new)
         if case in ("dirty", "dirty-v2"):

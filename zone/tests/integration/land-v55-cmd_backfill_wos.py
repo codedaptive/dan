@@ -32,14 +32,14 @@ def test_cmd_backfill_wos(tmp_path, monkeypatch, capsys, dry_run, landing):
               "base..source2": "Wuji-Request: rwt-beta\n\x00",
               "base..source0": "Wuji-Request: rwt-too-early\n\x00",
               "base..source3": "Wuji-Request: rwt-already-had\n\x00"}
-    def git(args, folder, cfg, env):
-        assert (folder, cfg, env) == (team.repo, tmp_path / "jj-config.toml", None)
+    def git(args, folder, *rest, **kwargs):
+        assert rest == () and kwargs == {}
+        assert folder == team.repo
         if args[:3] == ["log", "-1", "--format=%P%n%B"]:
             return SimpleNamespace(stdout=headers[args[3]])
         assert args[:2] == ["log", "--format=%B%x00"]
         return SimpleNamespace(stdout=ranges[args[2]])
-    monkeypatch.setattr(cl, "codeteam_jj", SimpleNamespace(history=lambda: "ccwuji", _git=git,
-                                                           write_config=lambda path, **values: None))
+    monkeypatch.setattr(cl, "codeteam_jj", SimpleNamespace(history=lambda: "ccwuji", _git=git))
     args = SimpleNamespace(since="2026-12-08T15:32:00Z", dry_run=dry_run)
     if landing:
         with pytest.raises(SystemExit) as exc:

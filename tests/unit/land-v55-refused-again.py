@@ -42,8 +42,6 @@ def world(tmp_path, monkeypatch):
     (root / "zwt" / "app").mkdir(parents=True)
     land = root / "land"
     land.mkdir()
-    cfg = land / "jj-config.toml"
-    cfg.write_text("")
     team = SimpleNamespace(v55=True, zones={"app": []}, m={"base": "main"}, integration="integration",
                            c=lambda key, default: default, notify=Mock(), repo=tmp_path, root=root, dir=land,
                            manifest=tmp_path / "team.toml", cfg={})
@@ -64,11 +62,10 @@ def world(tmp_path, monkeypatch):
     for name in SEAM:
         monkeypatch.setattr(cl.codeteam_jj, name, jj.recorded(name))
     monkeypatch.setattr(cl, "Lock", lambda team: contextlib.nullcontext())
-    monkeypatch.setattr(cl, "jj_config", lambda team: cfg)
-    monkeypatch.setattr(cl, "integration_folder", lambda team, cfg: folder)
+    monkeypatch.setattr(cl, "integration_folder", lambda team: folder)
     monkeypatch.setattr(cl, "current_positions", lambda team: {
         "refs/heads/main": jj.bookmarks["main"], "refs/heads/integration": jj.bookmarks["integration"]})
-    monkeypatch.setattr(cl, "zone_squash", lambda team, zone, cfg: "fullchange")
+    monkeypatch.setattr(cl, "zone_squash", lambda team, zone: "fullchange")
     monkeypatch.setattr(cl, "check_landing_approval", Mock())
     monkeypatch.setattr(cl, "landing_list", lambda *args: [])
     monkeypatch.setattr(cl, "g7_commands", Mock(return_value=[]), raising=False)
@@ -78,7 +75,7 @@ def world(tmp_path, monkeypatch):
     (land / cl.POSITIONS_FILE).write_text(json.dumps({"refs": {"refs/heads/main": "E", "refs/heads/integration": "M1"}}))
     (land / cl.LANDING_FILE).write_text(json.dumps({"change_id": "fullchange", "commit": "S", "zone": "app",
                                                    "position": "M1", "base": "E", "changed": []}))
-    return SimpleNamespace(team=team, jj=jj, folder=folder, cfg=cfg)
+    return SimpleNamespace(team=team, jj=jj, folder=folder)
 
 
 def verdict(world, result):
@@ -157,7 +154,7 @@ def test_missing_position_does_not_reset_or_write(world, monkeypatch, capsys, re
     git = Mock(return_value=SimpleNamespace(returncode=0, stdout="", stderr=""))
     monkeypatch.setattr(cl, "git", git)
     world.jj.calls.clear()
-    cl.integration_onto_base(world.team, world.folder, world.cfg)
+    cl.integration_onto_base(world.team, world.folder)
     reset.assert_not_called()
     git.assert_not_called()
     assert world.jj.calls == []
@@ -172,7 +169,7 @@ def test_diverged_integration_does_not_reset_or_write(world, monkeypatch, capsys
     before = path.read_text()
     reset = Mock()
     monkeypatch.setattr(cl.codeteam_jj, "reset_integration", reset)
-    cl.integration_onto_base(world.team, world.folder, world.cfg)
+    cl.integration_onto_base(world.team, world.folder)
     reset.assert_not_called()
     assert path.read_text() == before
     assert capsys.readouterr().out == ""
@@ -184,8 +181,8 @@ def test_ancestor_integration_moves_and_records_returned_position(world, monkeyp
     path.write_text(json.dumps({"refs": {"refs/heads/main": "O2", "refs/heads/integration": "O"}}))
     reset = Mock(return_value="reset-position")
     monkeypatch.setattr(cl.codeteam_jj, "reset_integration", reset)
-    cl.integration_onto_base(world.team, world.folder, world.cfg)
-    reset.assert_called_once_with(world.folder, "integration", "O2", config=world.cfg)
+    cl.integration_onto_base(world.team, world.folder)
+    reset.assert_called_once_with(world.folder, "integration", "O2")
     record = json.loads(path.read_text())
     assert record["refs"] == {"refs/heads/main": "O2", "refs/heads/integration": "reset-position"}
     assert record["by"] == "land-change"

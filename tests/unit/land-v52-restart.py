@@ -65,8 +65,7 @@ def markers(team):
     return sorted(path.name for path in (team.dir / "restart").glob("*.json"))
 
 
-def test_restart_targets():
-    rows = [
+@pytest.mark.parametrize("row_id,paths,expected", [
         ("codeteam2", ["v2/codeteam2/x.py"], {"loops": True, "runners": False, "buildq": False}),
         ("v2_bin", ["v2/bin/codeteam2"], {"loops": True, "runners": False, "buildq": False}),
         ("v1_cli", ["bin/codeteam"], {"loops": True, "runners": False, "buildq": False}),
@@ -79,20 +78,13 @@ def test_restart_targets():
         ("hang_helper", ["share/codeteam_hang.py"], {"loops": False, "runners": False, "buildq": True}),
         ("buildq_share_module", ["share/codeteam_job_port.py"], {"loops": False, "runners": False, "buildq": True}),
         ("launchd_module", ["share/codeteam_launchd.py"], {"loops": True, "runners": True, "buildq": False}),
+        ("runner_jobs", ["share/codeteam_runner_jobs.py"], {"loops": True, "runners": True, "buildq": False}),
         ("docs", ["docs/readme.md"], {"loops": False, "runners": False, "buildq": False}),
         ("combined", ["v2/bin/codeteam2", "bin/codeteam-land", "share/codeteam_hang.py"],
          {"loops": True, "runners": True, "buildq": True}),
-    ]
-    failed = []
-    for row_id, paths, expected in rows:
-        try:
-            assert cl.restart_targets(paths) == expected
-        except Exception as exc:
-            failed.append(row_id)
-            print(f"  FAIL {row_id}: {type(exc).__name__}: {exc}")
-        else:
-            print(f"  PASS {row_id}")
-    assert not failed, f"failed rows: {', '.join(failed)}"
+], ids=lambda value: value if isinstance(value, str) else None)
+def test_restart_targets(row_id, paths, expected):
+    assert cl.restart_targets(paths) == expected
 
 
 def test_own_checkout_resolves_symlink():
@@ -494,7 +486,7 @@ def runner_marker_case(command, halted):
         # The runner's own log says it, not a NOTE to the orchestrator (Orc-Mortar #4097, D398).
         team.notify.assert_not_called()
         text = log.getvalue()
-        assert f"restarting com.bob.codeteam-{RUNNERS[command][1]}.sample" in text, text
+        assert f"restarting com.codeteam.codeteam-{RUNNERS[command][1]}.sample" in text, text
         assert "codeteam 0123456789" in text, text
 
 

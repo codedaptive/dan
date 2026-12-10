@@ -13,7 +13,7 @@ pytestmark = pytest.mark.skipif(os.environ.get("CODETEAM_TEST_GROUP") != "integr
 
 @pytest.mark.parametrize("message", [pytest.param("same patch, new message", id="real-ccwuji")])
 def test_approve_rerecords_waiting_member(ccwuji_sandbox, tmp_path, monkeypatch, message):
-    cfg, command, ccwuji, make_repo = ccwuji_sandbox
+    _, command, ccwuji, make_repo = ccwuji_sandbox
     repo = make_repo("Test", ("app",), ("integration", "zone/app"), remote="origin.git")
     command(repo, "git", "config", "user.name", "Test")
     command(repo, "git", "config", "user.email", "test@example.invalid")
@@ -23,7 +23,7 @@ def test_approve_rerecords_waiting_member(ccwuji_sandbox, tmp_path, monkeypatch,
                         '[land]\nv55 = true\nhistory = "ccwuji"\nseed_index = false\nnotify = "true"\n')
     monkeypatch.setenv("CODETEAM_MANIFEST", str(manifest))
     team = cl.Team(manifest, create=True)
-    cl.ensure_ccwuji_repo(team, cfg)
+    cl.ensure_ccwuji_repo(team)
     (team.root / "zwt").mkdir(parents=True, exist_ok=True)
     ccwuji(repo, "folder", "zone", "app", str(team.root / "zwt" / "app"), "--actor", "test")
     request = tmp_path / "request"

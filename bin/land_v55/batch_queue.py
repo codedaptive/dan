@@ -3,7 +3,7 @@ from __future__ import annotations
 host: object  # bin/codeteam-land's namespace, set by land_v55.bind before this file runs
 
 
-def batch_queue(team: Team, cfg: Path) -> dict[str, str]:
+def batch_queue(team: Team) -> dict[str, str]:
     """The approved squashes a batch lands (SPEC v5.5 §8, G6), as {change_id: its zone} in landing order: each zone's
     squash out (zone_squash) that has an approval
     (approval_record of the zone, at the squash's commit, zone_squash_commit, for an old-form record), ordered by the
@@ -14,8 +14,8 @@ def batch_queue(team: Team, cfg: Path) -> dict[str, str]:
     approved = {}
     holds = host.squash_holds(team)
     for zone in host.v55_zones(team):
-        change_id = host.zone_squash(team, zone, cfg)
-        commit = None if change_id is None or change_id in holds else host.zone_squash_commit(team, zone, cfg)
+        change_id = host.zone_squash(team, zone)
+        commit = None if change_id is None or change_id in holds else host.zone_squash_commit(team, zone)
         record = None if commit is None else host.approval_record(team, zone, commit)
         if record is not None:
             # save_approval writes the time with its UTC offset, so approvals recorded under different offsets still

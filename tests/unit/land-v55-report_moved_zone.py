@@ -17,9 +17,9 @@ def test_report_moved_zone_changed_delegates(monkeypatch, capsys, tmp_path):
     monkeypatch.setattr(cl, "keep_moved_approval", keep, raising=False)
     monkeypatch.setattr(cl, "save_approval", Mock())
 
-    cl.report_moved_zone(team, "zone/web", move, "main", "webchange", "webold", Path("cfg"))
+    cl.report_moved_zone(team, "zone/web", move, "main", "webchange", "webold")
 
-    keep.assert_called_once_with(team, "zone/web", move, "main", "webchange", "webold", Path("cfg"))
+    keep.assert_called_once_with(team, "zone/web", move, "main", "webchange", "webold")
     team.notify.assert_not_called()
     cl.save_approval.assert_not_called()
     assert capsys.readouterr() == ("", "")
@@ -47,7 +47,7 @@ def test_report_moved_zone_changed_delegates(monkeypatch, capsys, tmp_path):
 def test_report_moved_zone_conflicts(status, conflicts, squash, commit, message, tmp_path):
     team = SimpleNamespace(dir=tmp_path, repo=Path("repo"), notify=Mock(), c=lambda key, default: default)
     move = SimpleNamespace(status=status, conflicts=conflicts, squash=squash, squash_commit=commit)
-    cl.report_moved_zone(team, "zone/web", move, "main", None, None, Path("cfg"))
+    cl.report_moved_zone(team, "zone/web", move, "main", None, None)
     if message is None:
         team.notify.assert_not_called()
     else:
@@ -75,7 +75,7 @@ def test_report_moved_zone_requests_per_conflict_set(tmp_path, passes, expected)
     for status, conflicts in passes:
         team.notify.reset_mock()
         move = SimpleNamespace(status=status, conflicts=conflicts, squash=None, squash_commit=None)
-        cl.report_moved_zone(team, "zone/web", move, "main", None, None, Path("cfg"))
+        cl.report_moved_zone(team, "zone/web", move, "main", None, None)
         sent.append(bool(team.notify.call_count))
         if team.notify.call_count:
             assert team.notify.call_count == 1

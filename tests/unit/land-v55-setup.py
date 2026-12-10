@@ -72,7 +72,7 @@ def team(cfg=None, env=None):
 
 
 def tm_folders(cl):
-    """The folders fixture on cl: a one-zone v5.5 team, its Time Machine fake time_machine and cfg, with folder creation faked."""
+    """The folders fixture on cl: a one-zone v5.5 team, its Time Machine fake time_machine, with folder creation faked."""
     @pytest.fixture
     def folders(tmp_path, monkeypatch):
         repo = tmp_path / "repo"
@@ -86,7 +86,6 @@ def tm_folders(cl):
         time_machine = SimpleNamespace(build_dirs=Mock(side_effect=lambda path: [path / "DerivedData"]), exclude=Mock())
         monkeypatch.setattr(cl, "codeteam_tm", time_machine)
         monkeypatch.setattr(cl, "git", Mock(return_value=SimpleNamespace(returncode=0)))
-        monkeypatch.setattr(cl, "jj_config", Mock(return_value=tmp_path / "config"))
         monkeypatch.setattr(cl, "ensure_ccwuji_repo", Mock())
         monkeypatch.setattr(cl, "zone_folder_paths", Mock(return_value=["app"]))
         monkeypatch.setattr(cl, "root_links", Mock())
@@ -97,7 +96,7 @@ def tm_folders(cl):
                             Mock(side_effect=lambda repo, path, *args, **kwargs: path.mkdir()))
         monkeypatch.setattr(cl.codeteam_jj, "add_request_folder",
                             Mock(side_effect=lambda repo, zone, path, *args, **kwargs: path.mkdir()))
-        return SimpleNamespace(team=team, time_machine=time_machine, cfg=tmp_path / "config")
+        return SimpleNamespace(team=team, time_machine=time_machine)
     return folders
 
 

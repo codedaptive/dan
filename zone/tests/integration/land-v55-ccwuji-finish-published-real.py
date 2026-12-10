@@ -19,7 +19,7 @@ def invoke(manifest, *args):
 
 
 def test_verdict_finishes_published_batch(ccwuji_sandbox, tmp_path, monkeypatch, capsys):
-    cfg, command, ccwuji, make_repo = ccwuji_sandbox
+    _, command, ccwuji, make_repo = ccwuji_sandbox
     repo = make_repo("Test", ("a", "b"), ("integration", "zone/a", "zone/b"), remote="remote.git")
     command(repo, "git", "config", "user.name", "Test")
     command(repo, "git", "config", "user.email", "test@example.invalid")
@@ -30,7 +30,7 @@ def test_verdict_finishes_published_batch(ccwuji_sandbox, tmp_path, monkeypatch,
                         '[land]\nv55 = true\nhistory = "ccwuji"\nseed_index = false\n')
     monkeypatch.setenv("CODETEAM_MANIFEST", str(manifest))
     team = cl.Team(manifest, create=True)
-    cl.ensure_ccwuji_repo(team, cfg)
+    cl.ensure_ccwuji_repo(team)
     base = command(repo, "git", "rev-parse", "main")
     squashes = {}
     for zone in ("a", "b"):

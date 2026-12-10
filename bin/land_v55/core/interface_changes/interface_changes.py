@@ -10,7 +10,7 @@ def interface_changes(team, rec):
         return {}
     tree = rec["tree"]
     base = own_base(team, tree)
-    blast, error = interface_blast(CG, tree, base, None)
+    blast, error = interface_blast(CG, tree, base)
     if error:
         rec["interface_error"] = error
         return {}

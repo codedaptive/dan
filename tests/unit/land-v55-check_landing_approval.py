@@ -57,7 +57,7 @@ def test_kept_approval_is_rechecked_under_lock(state, monkeypatch, dropped):
 
     exit_code = None
     try:
-        cl.check_landing_approval(team, "short", "id", "app", "C", Path("cfg"))
+        cl.check_landing_approval(team, "short", "id", "app", "C")
     except SystemExit as exc:
         exit_code = exc.code
 
@@ -69,7 +69,7 @@ def test_kept_approval_is_rechecked_under_lock(state, monkeypatch, dropped):
         cl.save_kept_approval.assert_called_once_with(team, "app", "id", "C", ("re-record-fix", "R"), "A")
         cl.die.assert_not_called()
     assert reads == [False, True]
-    cl.kept_approval.assert_called_once_with(team, "app", "A", "C", Path("cfg"))
+    cl.kept_approval.assert_called_once_with(team, "app", "A", "C")
     cl.save_approval.assert_not_called()
 
 
@@ -78,10 +78,10 @@ def test_unfolded_recorded_fix_holds_without_writing(state, current):
     team, jj = state
     jj.unchanged_since.return_value = True
     with pytest.raises(SystemExit) as exc:
-        cl.check_landing_approval(team, "short", "id", "app", current, Path("cfg"))
+        cl.check_landing_approval(team, "short", "id", "app", current)
     assert exc.value.code == 3
     cl.die.assert_called_once_with("land-change short: held: the fix approved with it at R is not folded in yet; fold it into id, then land it again", cl.GATE)
-    jj.unchanged_since.assert_called_once_with(team.repo, current, "R", config=Path("cfg"))
+    jj.unchanged_since.assert_called_once_with(team.repo, current, "R")
     cl.kept_approval.assert_not_called()
     cl.save_kept_approval.assert_not_called()
     cl.save_approval.assert_not_called()
@@ -90,7 +90,7 @@ def test_unfolded_recorded_fix_holds_without_writing(state, current):
 def test_plain_current_approval_returns_without_jj(state):
     team, jj = state
     cl.approval_record.return_value = {"commit_id": "A"}
-    cl.check_landing_approval(team, "short", "id", "app", "A", Path("cfg"))
+    cl.check_landing_approval(team, "short", "id", "app", "A")
     jj.unchanged_since.assert_not_called()
     jj.show.assert_not_called()
     cl.kept_approval.assert_not_called()

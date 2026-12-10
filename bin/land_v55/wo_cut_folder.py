@@ -14,9 +14,8 @@ def wo_cut_folder(team: Team, zone: str, wo: str, paths: list[str] | None) -> Pa
     its expanded paths (zone_folder_paths'), so a widen re-expands them; the folder is added with them. The zone
     folder's add or widen and the request folder's add each wait, with no deadline, while ccwuji refuses them because its folders lock is held (ccwuji_folder_retry), so a cut
     beside another folder op waits for it instead of failing."""
-    cfg = host.jj_config(team)
-    host.ensure_ccwuji_repo(team, cfg)
-    zone_folder, bookmark = host.ensure_zone_folder(team, zone, cfg, wait=True)
+    host.ensure_ccwuji_repo(team)
+    zone_folder, bookmark = host.ensure_zone_folder(team, zone, wait=True)
     path = team.root / "wo" / zone / wo
     path.parent.mkdir(parents=True, exist_ok=True)            # the folder add makes the folder, never its parent
     host.root_links(team, path)
@@ -30,7 +29,7 @@ def wo_cut_folder(team: Team, zone: str, wo: str, paths: list[str] | None) -> Pa
     team.save_wo(rec)
     try:
         host.ccwuji_folder_retry(lambda: host.codeteam_jj.add_request_folder(
-            team.repo, zone_folder, path, rec["workspace"], bookmark, rec["paths"], config=cfg), f"wo-cut {wo}")
+            team.repo, zone_folder, path, rec["workspace"], bookmark, rec["paths"]), f"wo-cut {wo}")
     except (host.codeteam_jj.JjError, ValueError):
         if not path.exists():
             team.wo_file(wo).unlink()

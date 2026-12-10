@@ -23,7 +23,7 @@ def test_widen_zone_folder_wait(tmp_path, monkeypatch, capsys, case, calls, slee
         JjError=type(error), zit_lock=lambda *args, **kwargs: nullcontext(), widen_folder=widen))
     monkeypatch.setattr(cl, "time", SimpleNamespace(sleep=sleep))
 
-    cl.widen_zone_folder(SimpleNamespace(repo=tmp_path), "web", tmp_path / "web", tmp_path / "cfg",
+    cl.widen_zone_folder(SimpleNamespace(repo=tmp_path), "web", tmp_path / "web",
                          paths=["a"], wait=True)
 
     assert widen.call_count == calls and sleep.call_count == sleeps

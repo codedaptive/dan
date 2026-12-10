@@ -29,7 +29,7 @@ def setup(monkeypatch):
 
 def test_excludes_paths_changed_only_by_comment_member(setup, capsys):
     team, rec = setup
-    cl.wait_for_verdict(team, None, rec, Path("/integration"), Path("/cfg"), "land-change")
+    cl.wait_for_verdict(team, None, rec, Path("/integration"), "land-change")
     cl.g7_commands.assert_called_once_with(team, Path("/integration"), "BASE", ["shared.py", "b.py"])
     assert rec["batch"][0]["no_build"] == "comment-only: no build, no tests"
     assert rec["g7"] == [{"step": "integration"}]
@@ -44,7 +44,7 @@ def test_excludes_paths_changed_only_by_comment_member(setup, capsys):
 
 
 SINGLE = {"base": "BASE", "change_id": "A", "commit": "CA", "changed": ["a.py"]}
-IN = (Path("/integration"), Path("/cfg"), "land-change")
+IN = (Path("/integration"), "land-change")
 TIP_CHECK = [("TIP", "BASE")]
 
 
@@ -89,11 +89,11 @@ def test_stamp_before_verdict_or_publish(setup, batch, comments):
     calls.attach_mock(cl.stamp_in_landing, "stamp")
     destination = cl.publish_batch if batch and comments else cl.publish_landing if comments else cl.g7_commands
     calls.attach_mock(destination, "next")
-    folder, cfg = Path("/integration"), Path("/cfg")
+    folder = Path("/integration")
 
-    cl.wait_for_verdict(team, None if batch else "A", rec, folder, cfg, "land-change")
+    cl.wait_for_verdict(team, None if batch else "A", rec, folder, "land-change")
 
-    cl.stamp_in_landing.assert_called_once_with(team, rec, folder, cfg)
+    cl.stamp_in_landing.assert_called_once_with(team, rec, folder)
     assert [call[0] for call in calls.mock_calls] == ["stamp", "next"]
 
 

@@ -22,7 +22,7 @@ from types import ModuleType
 
 FILES = (
     # folders
-    "jj_config", "ensure_ccwuji_repo", "lane_deps", "zone_folder_paths", "lane_jin_toml", "folder_lock_path",
+    "ensure_ccwuji_repo", "lane_deps", "zone_folder_paths", "lane_jin_toml", "folder_lock_path",
     "ccwuji_folder_retry", "ensure_zone_folder", "widen_zone_folder",
     "wo_cut_folder", "clone_build_output", "refuse_request_folder", "in_sparse", "cmd_folder_remove", "uncommitted",
     "retire_request", "retired_folder_record", "gone_workspace", "retire_gone_workspace", "own_work_tree", "remove_request_tree",
@@ -49,7 +49,7 @@ FILES = (
     "cmd_land_verdict", "cmd_g7_run", "cmd_back_out",
     "unapproved_members", "reland_rest", "reset_batch", "fail_batch", "failing_members", "unowned_failure", "g7_fix_forward", "placed_failures", "missing_name", "removed_name_members",
     "function_ranges", "failing_test_callees", "squash_hunks", "publish_batch",
-    "reset_landing", "reset_onto", "fail_landing", "publish_landing", "close_published_fixes", "commit_header", "squash_wos", "cmd_backfill_wos", "published_row", "move_zones_onto", "move_published_zones", "moves_after_lock",
+    "reset_landing", "reset_onto", "fail_landing", "publish_landing", "close_published_fixes", "commit_header", "squash_wos", "cmd_backfill_wos", "published_row", "move_zones_onto", "refused_key", "backed_off","move_published_zones", "moves_after_lock",
     "folderless_failures", "file_lock", "landing_hold_lock", "held_zones", "hold_checked", "save_moves_record", "approvals_lock", "rerecord_if_approved", "report_moved_zone", "keep_moved_approval", "retry_gates_open", "retry_zone_moves", "moves_record", "unmoved_published", "mark_published_moves",
     "v55_zones", "zone_for_squash", "zone_coordinator", "v54_orc_refusal",
     # review after publish (§9 step 6)

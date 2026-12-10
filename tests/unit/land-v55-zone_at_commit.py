@@ -12,7 +12,6 @@ setup = importlib.import_module("land-v55-setup")
 cl = setup.load_entry("cl_zone_at_commit", env={"SSH_AUTH_SOCK": "/tmp/test-agent.sock"})
 
 TEAM = SimpleNamespace(repo=Path("/repo"), root=Path("/root"))
-CFG = Path("/cfg")
 
 
 @pytest.mark.parametrize("change, resolved, expected", [
@@ -23,15 +22,15 @@ CFG = Path("/cfg")
 def test_zone_squash_commit(monkeypatch, change, resolved, expected):
     monkeypatch.setattr(cl, "zone_squash", Mock(return_value=change))
 
-    def resolve(repo, revision, *, config):
+    def resolve(repo, revision):
         if resolved == "several":
             raise cl.codeteam_jj.JjError("change ch names 2 squashes at refs/wuji/squash/, not one")
         return resolved
 
     monkeypatch.setattr(cl.codeteam_jj, "resolve_revision", Mock(side_effect=resolve))
-    assert cl.zone_squash_commit(TEAM, "app", CFG) == expected
-    cl.zone_squash.assert_called_once_with(TEAM, "app", CFG)
-    assert cl.codeteam_jj.resolve_revision.call_args_list == ([] if change is None else [call(TEAM.repo, "ch", config=CFG)])
+    assert cl.zone_squash_commit(TEAM, "app") == expected
+    cl.zone_squash.assert_called_once_with(TEAM, "app")
+    assert cl.codeteam_jj.resolve_revision.call_args_list == ([] if change is None else [call(TEAM.repo, "ch")])
 
 
 @pytest.mark.parametrize("commit, what, expected, asked", [
@@ -43,15 +42,15 @@ def test_zone_at_commit(monkeypatch, capsys, commit, what, expected, asked):
     monkeypatch.setattr(cl, "v55_zones", Mock(return_value=["nofolder", "first", "second", "third"]))
     monkeypatch.setattr(Path, "is_dir", lambda self: self.name != "nofolder")
     commits = {"nofolder": "C2", "first": "C1", "second": "C2", "third": None}
-    monkeypatch.setattr(cl, "zone_squash_commit", Mock(side_effect=lambda team, zone, cfg: commits[zone]))
+    monkeypatch.setattr(cl, "zone_squash_commit", Mock(side_effect=lambda team, zone: commits[zone]))
     if expected is None and what is not None:
         with pytest.raises(SystemExit) as caught:
-            cl.zone_at_commit(TEAM, commit, CFG, what)
+            cl.zone_at_commit(TEAM, commit, what)
         assert caught.value.code == 5
         assert capsys.readouterr().err == "approve X: no zone's squash out is at C9\n"
     else:
-        assert cl.zone_at_commit(TEAM, commit, CFG, what) == expected
-    assert cl.zone_squash_commit.call_args_list == [call(TEAM, zone, CFG) for zone in asked]
+        assert cl.zone_at_commit(TEAM, commit, what) == expected
+    assert cl.zone_squash_commit.call_args_list == [call(TEAM, zone) for zone in asked]
 
 
 if __name__ == "__main__":

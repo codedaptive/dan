@@ -46,7 +46,7 @@ def test_integration_folder(setup, present):
         setup.seed.side_effect = None
         setup.seed.return_value = sentinel.seed_result
 
-    assert cl.integration_folder(setup.team, sentinel.cfg) is setup.folder
+    assert cl.integration_folder(setup.team) is setup.folder
     setup.seed.assert_called_once_with(setup.team, setup.folder, wait=False)
     assert cl.ensure_ccwuji_repo.call_count == 1
     if present:

@@ -48,14 +48,14 @@ def test_remove_request_tree(team, tmp_path, monkeypatch, joined, fails):
             raise SystemExit(1)
         monkeypatch.setattr(cl.codeteam_jj, "remove_folder", remove)
         with pytest.raises(SystemExit) as exc:
-            cl.remove_request_tree(team, rec, tmp_path / "config")
+            cl.remove_request_tree(team, rec)
         assert exc.value.code == 1
         assert tree.exists()
         assert not held.exists() or all(json.loads(line)["where"] != "bin/x.py:12"
                                         for line in held.read_text().splitlines())
         return
     monkeypatch.setattr(cl.codeteam_jj, "remove_folder", lambda *args, **kwargs: shutil.rmtree(tree))
-    cl.remove_request_tree(team, rec, tmp_path / "config")
+    cl.remove_request_tree(team, rec)
     assert not tree.exists()
     if joined:
         assert held.exists(), "joined security finding not held"
@@ -103,7 +103,7 @@ def test_publish_landing(team, tmp_path, monkeypatch, change):
     monkeypatch.setattr(cl, "zone_coordinator", lambda team, zone: "land-coord")
     (team.dir / cl.LANDING_FILE).write_text("{}")
     rec = {"change_id": change, "zone": "land", "commit": "S1", "position": "landed0", "base": "base0", "changed": ["bin/x.py"]}
-    cl.publish_landing(team, change, rec, tmp_path, tmp_path / "config")
+    cl.publish_landing(team, change, rec, tmp_path)
     rows = cl.load_findings(team, change)
     assert len(rows) == 1, "held security finding not filed"
     assert {key: rows[0][key] for key in ("kind", "where", "severity", "wos")} == {

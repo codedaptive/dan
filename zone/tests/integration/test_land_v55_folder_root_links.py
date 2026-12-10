@@ -18,7 +18,7 @@ folders = setup.tm_folders(cl)
 def test_zone_folder_root_links(folders, tmp_path, monkeypatch):
     monkeypatch.setattr(cl, "root_links", real_root_links)
     folders.team.m = {"base": "main", "root_links": {"moot-pin": "{root}/moot/current"}}
-    cl.ensure_zone_folder(folders.team, "app", folders.cfg)
+    cl.ensure_zone_folder(folders.team, "app")
     link = tmp_path / "zwt" / "moot-pin"
     assert link.is_symlink()
     assert os.readlink(link) == f"{tmp_path}/moot/current"

@@ -3,7 +3,7 @@ from __future__ import annotations
 host: object  # bin/codeteam-land's namespace, set by land_v55.bind before this file runs
 
 
-def record_publish_evidence(team: Team, rec: dict, cfg: Path, g7_passed: bool, comments_only: bool,
+def record_publish_evidence(team: Team, rec: dict, g7_passed: bool, comments_only: bool,
                             no_new_failure: bool = False) -> None:
     """G8's evidence on integration's tip, only with comments_only, g7_passed or no_new_failure (otherwise nothing is
     read and ccwuji is not called): "comments-only" with comments_only or when
@@ -19,4 +19,4 @@ def record_publish_evidence(team: Team, rec: dict, cfg: Path, g7_passed: bool, c
         name = "g7-no-new-failure"
     else:
         name = "ccjin-proven" if host.runs_ccjin(team) else "g7-passed"
-    host.add_evidence(team, name, host.out(team.repo, "rev-parse", f"refs/heads/{team.integration}"), cfg)
+    host.add_evidence(team, name, host.out(team.repo, "rev-parse", f"refs/heads/{team.integration}"))

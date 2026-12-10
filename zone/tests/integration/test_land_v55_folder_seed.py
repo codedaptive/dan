@@ -44,13 +44,13 @@ def folders(tmp_path, monkeypatch):
     monkeypatch.setattr(cl.codeteam_jj, "add_zone_folder",
                         Mock(side_effect=lambda repo, path, *args, **kwargs: path.mkdir()))
     monkeypatch.setattr(cl.codeteam_jj, "widen_folder", Mock())
-    return SimpleNamespace(team=team, cfg=tmp_path / "config", here=here, popen=popen, process=process)
+    return SimpleNamespace(team=team, here=here, popen=popen, process=process)
 
 
 def call_folder(folders, kind):
     if kind == "integration":
-        return cl.integration_folder(folders.team, folders.cfg)
-    return cl.ensure_zone_folder(folders.team, "app", folders.cfg)
+        return cl.integration_folder(folders.team)
+    return cl.ensure_zone_folder(folders.team, "app")
 
 
 def path_for(folders, kind):

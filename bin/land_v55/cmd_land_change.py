@@ -40,7 +40,6 @@ def cmd_land_change(team, a):
         host.die("land-change: name a change or --all, not both", host.CONFLICT)
     what = "land-change" if a.change is None else f"land-change {a.change}"
     with host.moves_after_lock(team), host.Lock(team):
-        cfg = host.jj_config(team)
         # S-1 before any library call: a ref moved by anything else stops every landing.
         if host.positions_hold(team):
             host.die(f"{what}: the v55 guard holds landings: integration or base is off its recorded position")
@@ -50,15 +49,15 @@ def cmd_land_change(team, a):
         change = a.change
         if change is None:
             with host.jj_failures(what):
-                queue = host.batch_queue(team, cfg)
+                queue = host.batch_queue(team)
             if not queue:
                 print("nothing to land: no approved squash waits")
                 return
             if len(queue) > 1:
-                _land_queue(team, queue, cfg)
+                _land_queue(team, queue)
                 return
             change = next(iter(queue))
-        _land_one(team, change, cfg)
+        _land_one(team, change)
 
 
 def _refuse_waiting(what: str, rec: dict) -> None:
@@ -69,16 +68,16 @@ def _refuse_waiting(what: str, rec: dict) -> None:
     host.die(f"{what}: {' '.join(ids)} are landed and wait for one verdict: land-verdict pass|fail")
 
 
-def _land_queue(team: Team, queue: dict[str, str], cfg: Path) -> None:
+def _land_queue(team: Team, queue: dict[str, str]) -> None:
     """Land the batch ({change_id: zone}, batch_queue's) and leave it waiting (or published, when every member is
     comment-only and so is the whole diff from base to integration's tip); exit 2 or 3 when nothing landed. land_batch takes each member's zone from the
     queue."""
     conflicted = []
     with host.jj_failures("land-change"):
-        folder, rec = host.land_batch(team, list(queue), cfg, conflicted, queue)
+        folder, rec = host.land_batch(team, list(queue), conflicted, queue)
     if rec is None:
         host.sys.exit(host.CONFLICT if conflicted else host.GATE)
-    host.wait_for_verdict(team, rec.get("change_id"), rec, folder, cfg, "land-change")
+    host.wait_for_verdict(team, rec.get("change_id"), rec, folder, "land-change")
 
 
 def _refuse_held(what: str, hold: dict | None, change_id: str) -> None:
@@ -87,17 +86,17 @@ def _refuse_held(what: str, hold: dict | None, change_id: str) -> None:
         host.die(f"{what}: {change_id} is held ({hold.get('because')}): land-hold {change_id} --release")
 
 
-def _land_one(team: Team, change: str, cfg: Path) -> None:
+def _land_one(team: Team, change: str) -> None:
     """Land one named change and leave it waiting for its verdict, or published when it is comment-only. On a team
     that runs ccjin its record carries "g6", ccjin's proven answer for the squash commit landed (ccjin_proven,
     SPEC-tatertot-stage5 §5.4)."""
     what = f"land-change {change}"
     with host.jj_failures(what):
-        change_id, commit = host.codeteam_jj.resolve_revision(team.repo, change, config=cfg)
+        change_id, commit = host.codeteam_jj.resolve_revision(team.repo, change)
         _refuse_held(what, host.squash_holds(team).get(change_id), change_id)
-        zone = host.zone_at_commit(team, commit, cfg, what)
+        zone = host.zone_at_commit(team, commit, what)
         host.zone_set(team, zone)
-        folder, current, landing = host.land_under_zit_lock(team, change, change_id, zone, cfg)
+        folder, current, landing = host.land_under_zit_lock(team, change, change_id, zone)
     if not landing.landed:
         host.refuse_conflicted_landing(team, change_id, zone, landing)
     host.record_positions(team, {f"refs/heads/{team.integration}": landing.position}, "land-change")
@@ -110,4 +109,4 @@ def _land_one(team: Team, change: str, cfg: Path) -> None:
            "changed": host.landing_list(team, folder, base, landing.position), "time": host.now()}
     if host.runs_ccjin(team):
         rec["g6"] = host.ccjin_proven(team, current, folder)
-    host.wait_for_verdict(team, change, rec, folder, cfg, "land-change")
+    host.wait_for_verdict(team, change, rec, folder, "land-change")

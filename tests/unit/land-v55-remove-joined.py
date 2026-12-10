@@ -37,7 +37,6 @@ class RemoveJoinedTests(unittest.TestCase):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
         self.team = FakeTeam(Path(self.temp.name))
-        self.cfg = self.team.dir / "config"
         for name, workspace in (("wo-a", "workspace-a"), ("wo-b", "workspace-b")):
             self.team.save_wo({"wo": name, "zone": "app", "tree": str(self.team.root / name),
                                "workspace": workspace, "joined": "earlier"})
@@ -59,14 +58,13 @@ class RemoveJoinedTests(unittest.TestCase):
         self.assertTrue(live.exists())
         self.assertFalse(live.with_suffix(".retired.json").exists())
 
-    def failing_remove(self, repo, workspace, *, config):
+    def failing_remove(self, repo, workspace):
         if workspace == "workspace-b":
             raise self.removal_error
 
     def fake_zit_collaborators(self):
         self.stack.enter_context(patch.object(cl, "require_v55"))
         self.stack.enter_context(patch.object(cl, "existing_zone_folder", return_value=self.team.root / "zwt"))
-        self.stack.enter_context(patch.object(cl, "jj_config", return_value=self.cfg))
         self.stack.enter_context(patch.object(cl, "zit_passes", return_value=True))
         self.stack.enter_context(patch.object(cl, "zone_folder_paths", return_value=["app"]))
         self.stack.enter_context(patch.object(cl.codeteam_jj, "widen_folder", return_value=(), create=True))
@@ -104,8 +102,8 @@ class RemoveJoinedTests(unittest.TestCase):
         with patch.object(cl.codeteam_jj, "remove_folder", remove):
             cl.cmd_zit(self.team, SimpleNamespace(zone="app"))
         self.assertIn("zit app: PASS", self.output.getvalue())
-        self.assertEqual(remove.call_args_list, [call(self.team.repo, "workspace-a", config=self.cfg),
-                                                 call(self.team.repo, "workspace-b", config=self.cfg)])
+        self.assertEqual(remove.call_args_list, [call(self.team.repo, "workspace-a"),
+                                                 call(self.team.repo, "workspace-b")])
         self.assert_retired("wo-a", "zit")
         self.assert_retired("wo-b", "zit")
 

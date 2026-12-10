@@ -36,7 +36,6 @@ def setup(monkeypatch):
     team = SimpleNamespace(root=root, repo=root / "repo", wo_file=Mock(return_value=record),
                            save_wo=lambda rec: records.update({rec["wo"]: rec}), c=lambda key, default: default)
     path = root / "wo" / "app" / "w"
-    monkeypatch.setattr(cl, "jj_config", Mock(return_value="cfg"))
     monkeypatch.setattr(cl, "ensure_ccwuji_repo", Mock())
     monkeypatch.setattr(cl, "zone_set", Mock(return_value=None))  # the request is in no landing set
     monkeypatch.setattr(cl, "ensure_zone_folder", Mock(return_value=(root / "zone", "zone/app")))
@@ -102,7 +101,7 @@ def test_cut_waits_for_busy_folder(setup, monkeypatch, capsys):
     assert failing.call_count == 2 and sleep.call_count == 1
     assert setup.record.exists()
     setup.record.unlink.assert_not_called()
-    cl.ensure_zone_folder.assert_called_once_with(setup.team, "app", "cfg", wait=True)
+    cl.ensure_zone_folder.assert_called_once_with(setup.team, "app", wait=True)
     lines = capsys.readouterr().err.splitlines()
     assert len(lines) == 1 and "pid 4242" in lines[0]
 

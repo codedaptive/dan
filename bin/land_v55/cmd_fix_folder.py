@@ -16,16 +16,15 @@ def cmd_fix_folder(team, a):
     reviews again before approving. The removal printed is a `ccwuji save` in the folder, then `ccwuji folder remove
     <folder> --actor codeteam-land`, as ccwuji removes no unsaved folder."""
     host.require_v55("fix-folder", team)
-    cfg = host.jj_config(team)
     what = f"fix-folder {a.change}"
     with host.jj_failures(what):
-        change, current = host.codeteam_jj.current_commit(team.repo, a.change, config=cfg)
-        paths = host.zone_folder_paths(team, host.zone_at_commit(team, current, cfg, what))
+        change, current = host.codeteam_jj.current_commit(team.repo, a.change)
+        paths = host.zone_folder_paths(team, host.zone_at_commit(team, current, what))
         ledger = host.guard_ledger(team)
         parent = (Path(host.os.path.expanduser(ledger)).parent if ledger
                   else team.root / "exchange" / team.c("kong", team.m.get("guard", "Kong")))
         parent.mkdir(parents=True, exist_ok=True)
-        change, commit, folder, name = host.codeteam_jj.fix_folder(team.repo, parent, change, paths, config=cfg)
+        change, commit, folder, name = host.codeteam_jj.fix_folder(team.repo, parent, change, paths)
     print(f"folder: {folder}")
     print(f"workspace: {name}")
     print(f"commit: {commit}")

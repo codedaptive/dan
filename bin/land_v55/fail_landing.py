@@ -3,7 +3,7 @@ from __future__ import annotations
 host: object  # bin/codeteam-land's namespace, set by land_v55.bind before this file runs
 
 
-def fail_landing(team: Team, rec: dict, folder: Path, failures: list[str], cfg: Path) -> None:
+def fail_landing(team: Team, rec: dict, folder: Path, failures: list[str]) -> None:
     """G7 fail on one squash (SPEC v5.5 §8 step 3), routed as a batch's is. placed_failures splits the failures:
     the placed ones go to failing_members. The placeless ones rec does not already carry in "g7_placeless" (fresh),
     and those it carries, are owed in OWED_FILE first (off_path_fix_forward with owe_only, uncaught), so a raise in
@@ -21,9 +21,9 @@ def fail_landing(team: Team, rec: dict, folder: Path, failures: list[str], cfg: 
     host.off_path_fix_forward(team, rec, fresh, owe_only=True)
     owned, unowned = host.failing_members(team, folder, rec, placed) if placed else ({}, [])
     if rec["change_id"] not in owned:
-        host.off_path_failure(team, rec, folder, cfg, "land-verdict", unowned, fresh)
+        host.off_path_failure(team, rec, folder, "land-verdict", unowned, fresh)
         return
-    position = host.reset_landing(team, rec, folder, cfg)
+    position = host.reset_landing(team, rec, folder)
     host.drop_approval(team, rec["zone"], rec["commit"])
     team.notify(host.zone_coordinator(team, rec["zone"]), "REQUEST",
                 f"{rec['change_id']} failed: {'; '.join(owned[rec['change_id']])}; it comes back to the zone with the "
