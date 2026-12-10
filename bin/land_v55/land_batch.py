@@ -19,7 +19,7 @@ def land_batch(team: Team, change_ids: list[str], conflicted: list[str] | None =
     whose squash out it is now (_member_zone); a member no squash out holds is skipped alone. A member whose zone is in
     a landing set (landing_set, §17) carries "v55_set": the set's name. When a set member is skipped or conflicts, the
     set goes back whole (_set_out): once any of its members had landed, integration is reset once onto the batch's
-    base, since a back-out reaches only that far (§11, To before a set), so every landed member comes off and the
+    base (without `landed`; with it, as below), since a back-out reaches only that far (§11, To before a set), so every landed member comes off and the
     waiting record is removed; the landed members not in the set then land again, in their order, before the later
     members. The set's later members do not land, and each member taken off or left out gets its line, or its
     coordinator's notice (set_left_out). After the last member the change list over base..its position is printed once
