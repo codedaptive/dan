@@ -26,6 +26,7 @@ FILES = (
     "ccwuji_folder_retry", "ensure_zone_folder", "widen_zone_folder",
     "wo_cut_folder", "clone_build_output", "refuse_request_folder", "in_sparse", "cmd_folder_remove", "uncommitted",
     "retire_request", "retired_folder_record", "gone_workspace", "retire_gone_workspace", "own_work_tree", "remove_request_tree",
+    "review_fails", "carry_review_fails",
     # seat commands
     "require_v55", "jj_failures", "existing_zone_folder", "cmd_join", "pass_stands", "carry_receipts", "runs_ccjin", "cmd_zit",
     "ccjin_zit", "receipt_files", "receipt_path",
