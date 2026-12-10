@@ -25,8 +25,9 @@ def move_zones_onto(team: Team, base: str, zones: list[str], published: str | No
     every zone of a call it refuses): each zone the main call would hold waits with it, keeping its previous value, or
     kept as "later" (PUBLISHED_MARK before it when marked) and printed and told when it has none (_wait). An unmoved
     published zone is kept with PUBLISHED_MARK before the value it would otherwise have. A mover not `published`,
-    marked or held, with no squash out and already at base (zone_at_base) is in no call and leaves the record, printed
-    and told as moved when it was in it. Every moved zone leaves the record, and its folder, if it has one, is widened
+    marked or held and already at base (zone_at_base: its branch, folder and squash out, if any, descend from base) is
+    in no call and leaves the record, printed and told as moved when it was in it. Every moved zone leaves the record,
+    and its folder, if it has one, is widened
     to its zone's paths at the new base (widen_zone_folder, waiting while ccwuji's folders lock is busy). A zone with
     neither a folder nor a branch that these zones name keeps a failure, a conflicted or refused move, or the mark
     (folderless_failures); the final save merges this call's values with other writers' (save_moves_record). Which
@@ -55,8 +56,8 @@ def move_zones_onto(team: Team, base: str, zones: list[str], published: str | No
             kept[zone] = (host.PUBLISHED_MARK if zone == published or zone in unmoved else "") + "later"
             host.note_move(notes, previous.get(zone), kept[zone], f"zone/{zone}: not moved: {_NOT_MOVED['held']}",
                            f"not moved: {_NOT_MOVED['held'].split(';')[0]}", zone)
-        at_base = {z for z in movers if z != published and z not in {*unmoved, *held} and f"zone/{z}" not in squashes
-                   and host.zone_at_base(team, z, base, folders.get(z))}
+        at_base = {z for z in movers if z != published and z not in {*unmoved, *held}
+                   and host.zone_at_base(team, z, base, folders.get(z), f"zone/{z}" in squashes)}
         for zone in (z for z in at_base if previous.get(z) is not None):
             print(f"zone/{zone}: moved")
             notes.setdefault(f"moved onto {base}", []).append(zone)
