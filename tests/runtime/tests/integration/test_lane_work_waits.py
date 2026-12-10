@@ -3,7 +3,7 @@ waiting, not work, and so is a row whose work order the landing tool holds.
 
 Orc-Moot #3978, 2026-11-12: moot-agent-skills' one row, 'plugin-docs-raw-scan · blocked-guard', waits for Bob's walls
 decision; patrol then called its untouched tree a DEAD LEAD, and so IDLE WITH WORK, every round. Leads are judged by
-their records, not by a quiet tree. In v5 nothing clears such a wait by itself (there is no push-up await); what ends
+their records, not by a quiet tree. Nothing clears such a wait by itself (it is not a push-up await); what ends
 it reaches the lane as mail and the lane stages the row again.
 A v1 team also keeps the await rule (tests/run.sh).
 
