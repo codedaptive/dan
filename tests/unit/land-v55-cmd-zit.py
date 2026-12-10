@@ -27,7 +27,8 @@ def test_zit_ccwuji_commits_receipts(monkeypatch, capsys):
     monkeypatch.setattr(cl, "remove_joined", Mock())
     monkeypatch.setattr(cl.codeteam_jj, "zit_lock", Mock(return_value=MagicMock()))
     monkeypatch.setattr(cl.codeteam_jj, "widen_folder", Mock(return_value=()))
-    monkeypatch.setattr(cl.codeteam_jj, "put_folder_on", Mock())
+    monkeypatch.setattr(cl.codeteam_jj, "widen_for_run", Mock(return_value=()))
+    monkeypatch.setattr(cl.codeteam_jj, "narrow_folder", Mock(return_value=()))
     monkeypatch.setattr(cl.codeteam_jj, "_git", Mock(side_effect=lambda args, *a, **kw: SimpleNamespace(
         stdout=" M app/file\n" if args[0] == "status" else "old-tip\n")))
     commit = Mock(return_value="new-tip")
@@ -49,9 +50,9 @@ def test_zit_ccwuji_commits_receipts(monkeypatch, capsys):
     assert "zit z: PASS" in capsys.readouterr().out
 
 
-@pytest.mark.parametrize("failure", ["widen-busy", "put-busy", "widen-other"])
+@pytest.mark.parametrize("failure", ["widen-busy", "widen-other", "narrow-busy"])
 def test_zit_folder_refresh_waits_outside_lock(monkeypatch, capsys, failure):
-    team = SimpleNamespace(repo=Path("repo"), zones={"z": []}, c=lambda key, default: default)
+    team = SimpleNamespace(repo=Path("repo"), zones={"z": []}, c=lambda key, default: default, log=Mock())
     folder = Path("zone-folder")
     events = []
     error = cl.codeteam_jj.JjError("list failed" if failure == "widen-other" else "ccwuji folder busy")
@@ -61,34 +62,45 @@ def test_zit_folder_refresh_waits_outside_lock(monkeypatch, capsys, failure):
     lock = MagicMock()
     lock.__enter__.side_effect = lambda: events.append("enter")
     lock.__exit__.side_effect = lambda *args: events.append("exit")
-    first = {"widen": True, "put": True}
+    first = True
 
-    def widen(_folder, paths):
+    def widen(_folder, paths, *, wait=True):
+        nonlocal first
+        assert wait is False
         events.append("widen")
-        if first["widen"]:
-            first["widen"] = False
-            if failure.startswith("widen"):
-                raise error
+        if first and failure != "narrow-busy":
+            first = False
+            raise error
         return ()
 
-    def put(*args, **kwargs):
-        events.append("put")
-        if first["put"]:
-            first["put"] = False
-            if failure == "put-busy":
-                raise error
+    def narrow(_folder):
+        nonlocal first
+        events.append("narrow")
+        if first:
+            first = False
+            raise error
+        return ()
+
+    put = Mock()
 
     sleep = Mock(side_effect=lambda *_: events.append("sleep"))
-    run = Mock(side_effect=lambda *args: events.append("run") or True)
+    run = Mock(side_effect=lambda *args: events.append("run") or (0 if failure == "narrow-busy" else True))
     monkeypatch.setattr(cl, "require_v55", Mock())
+    monkeypatch.setattr(cl, "runs_ccjin", Mock(return_value=failure == "narrow-busy"))
     monkeypatch.setattr(cl, "existing_zone_folder", Mock(return_value=folder))
     monkeypatch.setattr(cl, "zone_set", Mock(return_value=None))
     monkeypatch.setattr(cl, "zone_folder_paths", Mock(return_value=["app"]))
     monkeypatch.setattr(cl, "zit_passes", run)
+    monkeypatch.setattr(cl, "ccjin_zit", run)
+    monkeypatch.setattr(cl, "receipt_files", Mock(return_value={}))
     monkeypatch.setattr(cl, "remove_joined", Mock())
     monkeypatch.setattr(cl, "time", SimpleNamespace(sleep=sleep))
     monkeypatch.setattr(cl.codeteam_jj, "zit_lock", Mock(return_value=lock))
     monkeypatch.setattr(cl.codeteam_jj, "widen_folder", widen)
+    monkeypatch.setattr(cl.codeteam_jj, "widen_for_run", Mock(return_value=()))
+    monkeypatch.setattr(cl.codeteam_jj, "narrow_folder", narrow)
+    monkeypatch.setattr(cl.codeteam_jj, "_git", Mock(side_effect=lambda args, *a, **kw: SimpleNamespace(
+        stdout="" if args[0] == "status" else "old-tip\n")))
     monkeypatch.setattr(cl.codeteam_jj, "put_folder_on", put)
 
     exit_code = None
@@ -97,6 +109,13 @@ def test_zit_folder_refresh_waits_outside_lock(monkeypatch, capsys, failure):
     except SystemExit as exc:
         exit_code = exc.code
     out, err = capsys.readouterr()
+    put.assert_not_called()
+    if failure == "narrow-busy":
+        assert exit_code is None
+        assert out == "zit z: PASS\n"
+        assert events == ["enter", "widen", "run", "narrow", "exit", "sleep", "enter", "narrow", "exit"]
+        sleep.assert_called_once()
+        return
     if failure == "widen-other":
         assert exit_code == 1
         assert (out, err) == ("", "zit z: list failed\n")
@@ -109,8 +128,7 @@ def test_zit_folder_refresh_waits_outside_lock(monkeypatch, capsys, failure):
     assert len(err.splitlines()) == 1
     assert "waiting for ccwuji's folders lock" in err and "zit z" in err
     sleep.assert_called_once()
-    before_wait = ["enter", "widen"] + (["put"] if failure == "put-busy" else [])
-    assert events == before_wait + ["exit", "sleep", "enter", "widen", "put", "run", "exit"]
+    assert events == ["enter", "widen", "exit", "sleep", "enter", "widen", "run", "exit"]
 
 
 if __name__ == "__main__":

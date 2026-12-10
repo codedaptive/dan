@@ -193,6 +193,7 @@ def orc_unit(monkeypatch):
     monkeypatch.setattr(cl, "file_lock", lambda path: contextlib.nullcontext())
     monkeypatch.setattr(cl, "comment_only_squash", Mock(return_value=False))
     monkeypatch.setattr(cl, "widen_zone_folder", Mock())
+    monkeypatch.setattr(cl, "zone_at_base", Mock(return_value=False))  # repo is a MemoryPath: no git to read
     monkeypatch.setattr(cl, "squash_wos", Mock(return_value=None))
     monkeypatch.setattr(cl.codeteam_jj, "zit_lock", Mock(side_effect=lambda *args, **kwargs: contextlib.nullcontext()))
     return SimpleNamespace(team=team, files=files)
@@ -224,16 +225,15 @@ def test_orc_step_zit(orc_unit, monkeypatch, capsys):
     monkeypatch.setattr(cl, "uncommitted", Mock(return_value=""))
     retire = Mock()
     monkeypatch.setattr(cl, "retire_request", retire)
-    put = Mock()
+    refresh = Mock(return_value=())
     remove = Mock()
-    monkeypatch.setattr(cl.codeteam_jj, "widen_folder", Mock(return_value=()), raising=False)
-    monkeypatch.setattr(cl.codeteam_jj, "put_folder_on", put)
+    monkeypatch.setattr(cl.codeteam_jj, "widen_folder", refresh, raising=False)
     monkeypatch.setattr(cl.codeteam_jj, "remove_folder", remove)
     # With no step, G4 lists the tested tree for orc's test files; this orc holds none.
     monkeypatch.setattr(cl.codeteam_jj, "file_list", Mock(return_value=[]))
     cl.cmd_zit(team, SimpleNamespace(zone="orc"))
     assert capsys.readouterr() == ("zit orc: no zone integration tests\nzit orc: PASS\n", "")
-    put.assert_called_once_with(team.root / "zwt" / "orc", "zone/orc")
+    refresh.assert_called_once_with(team.root / "zwt" / "orc", ["."], wait=False)
     remove.assert_called_once_with(team.repo, "rwt-w")
     retire.assert_called_once_with(team, rec, "zit")
 

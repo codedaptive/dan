@@ -71,13 +71,9 @@ def test_move_zones_onto(moves, capsys, published, status, previous, record, not
         elif status == "moved-conflicts":
             assert message == "zone/app moved onto main, with conflicts in abc123: src/a.py"
         else:
-            assert "zone/app" in message
-            if status == "failed":
-                assert "boom" in message
-            if status == "later":
-                assert "busy" in message
-            if status == "moved":
-                assert "moved onto main" in message
+            assert message == {"failed": "zone moves: failed: boom (1): app",
+                               "later": "zone moves: not moved: busy (1): app",
+                               "moved": "zone moves: moved onto main (1): app"}[status]
     else:
         team.notify.assert_not_called()
     assert capsys.readouterr().out == output
@@ -132,7 +128,7 @@ def test_move_zones_onto_skips_landing_squash(moves, capsys, batch, published, v
         team.notify.assert_called_once()
         recipient, kind, message = team.notify.call_args.args
         assert (recipient, kind) == ("orc", "NOTE")
-        assert "zone/app" in message and "holds its squash" in message
+        assert message == "zone moves: not moved: a running landing holds its squash (1): app"
 
 
 if __name__ == "__main__":

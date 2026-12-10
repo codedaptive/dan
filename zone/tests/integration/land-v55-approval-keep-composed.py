@@ -15,12 +15,15 @@ cl = setup.load_entry("cl_integration_approval_keep", env={"SSH_AUTH_SOCK": "/tm
 @pytest.fixture
 def state(monkeypatch, tmp_path):
     """The real approval_record reads zone app's record from a temporary approvals folder; jj is faked, and so is
-    save_approval, whose call the cases assert."""
+    save_approval, whose call the cases assert. Every commit was made after the approval (commit_times), so G6's keep
+    runs forward."""
     team = SimpleNamespace(repo=Path("repo"), dir=tmp_path, m={})
     (tmp_path / "approvals").mkdir()
-    (tmp_path / "approvals" / "A.json").write_text(json.dumps({"commit_id": "A", "zone": "app", "reviewed": "R", "fix": "fix\n"}))
+    (tmp_path / "approvals" / "A.json").write_text(json.dumps({"commit_id": "A", "zone": "app", "reviewed": "R", "fix": "fix\n",
+                                                               "approved": "2026-11-23T10:00:00+00:00"}))
     jj = SimpleNamespace(unchanged_since=Mock(return_value=False), fix_diff=Mock(return_value="fix\n"))
     monkeypatch.setattr(cl, "codeteam_jj", jj)
+    monkeypatch.setattr(cl, "commit_times", lambda team, commits: {commit: 2_000_000_000 for commit in commits})
     monkeypatch.setattr(cl, "save_approval", Mock())
     return team, jj
 
@@ -55,13 +58,13 @@ def test_rerecord_approval(state, capsys, mode):
         assert exit_code is None
         how = "re-record-fix" if mode == "recorded-fix" else "re-record"
         cl.save_approval.assert_called_once_with(team, "app", "C", how, "A")
-        output = ("re-recorded id C (only the recorded fix since R)\n" if mode == "recorded-fix"
+        output = ("re-recorded id C (only the recorded fix since A)\n" if mode == "recorded-fix"
                   else "re-recorded id C (no change since A)\n")
         assert capsys.readouterr().out == output
     if mode == "empty-interdiff":
         jj.fix_diff.assert_not_called()
     else:
-        jj.fix_diff.assert_called_once_with(team.repo, "R", "C")
+        jj.fix_diff.assert_called_once_with(team.repo, "A", "C")
 
 
 if __name__ == "__main__":

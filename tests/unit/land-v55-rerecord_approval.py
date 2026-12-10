@@ -38,16 +38,25 @@ def state(monkeypatch):
     return team, jj
 
 
-@pytest.mark.parametrize("recorded_commit", ["A", "B"], ids=["kept", "dropped"])
-def test_kept_fix_approval_is_saved_by_helper(state, recorded_commit):
+@pytest.mark.parametrize("recorded_commit,forward", [
+    pytest.param("A", True, id="forward-kept"),
+    pytest.param("B", True, id="dropped"),
+    pytest.param("A", False, id="backward-refused"),
+    pytest.param("A", None, id="unreadable-refused"),
+])
+def test_kept_fix_approval_is_saved_by_helper(state, monkeypatch, recorded_commit, forward):
     team, jj = state
     kept = ("re-record-fix", "R")
     cl.kept_approval.return_value = kept
+    monkeypatch.setattr(cl, "made_after_approval", Mock(return_value=forward), raising=False)
     cl.approval_record.return_value = {"commit_id": recorded_commit, "reviewed": "R", "fix": "fix\n"}
-    if recorded_commit == "B":
-        with pytest.raises(SystemExit) as exc:
+    if recorded_commit == "B" or forward is not True:
+        exit_code = None
+        try:
             cl.rerecord_approval(team, "short", "id", "app", "C", "A")
-        assert exc.value.code == 3
+        except SystemExit as exc:
+            exit_code = exc.code
+        assert exit_code == 3
         cl.save_kept_approval.assert_not_called()
         assert team.saves_under_lock == []
     else:
@@ -55,7 +64,10 @@ def test_kept_fix_approval_is_saved_by_helper(state, recorded_commit):
         cl.save_kept_approval.assert_called_once_with(team, "app", "id", "C", kept, "A")
         assert team.saves_under_lock == [True]
         cl.die.assert_not_called()
-    cl.kept_approval.assert_called_once_with(team, "app", "A", "C")
+    if forward is True:
+        cl.kept_approval.assert_called_once_with(team, "app", "A", "C")
+    else:
+        cl.kept_approval.assert_not_called()
     cl.save_approval.assert_not_called()
 
 

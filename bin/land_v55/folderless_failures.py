@@ -9,7 +9,7 @@ def folderless_failures(zones: list[str], movers: set[str], previous: dict) -> d
     here) whose value is a failure, a string starting "failed" ("failed: <error>" or "failed-after-publish"), a move
     with conflicts to resolve (starting "conflicted"), a move ccwuji refused (starting "refused"), or marks a published
     zone not yet moved (starting PUBLISHED_MARK), kept as they are. Each was reported when it was first recorded: by
-    move_zones_onto (its print, with a NOTE for a put-off, failed or refused move or a REQUEST for a conflict) or by
+    move_zones_onto (its print, with a line in the run's one NOTE for a put-off, failed or refused move or a REQUEST for a conflict) or by
     move_published_zones's exit message; so nothing is printed or sent here. Such a zone leaves the record when a pass
     finds its folder or branch and it moves, or when a pass's zones omit it."""
     return {z: previous[z] for z in zones

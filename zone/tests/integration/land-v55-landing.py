@@ -114,16 +114,24 @@ def landing(monkeypatch):
             for folder in (team.root / "jj-integration", team.root / "zwt" / "app", team.root / "zwt" / "web"):
                 folder.mkdir(parents=True)
             seam = Seam()
+            commit_times = {}
             monkeypatch.setattr(jj, "history", lambda: "ccwuji")
             monkeypatch.setattr(cl, "squash_wos", Mock(return_value=None))
             monkeypatch.setattr(jj, "subprocess", SimpleNamespace(
                 run=Mock(side_effect=AssertionError("unexpected subprocess")), DEVNULL=subprocess.DEVNULL))
             for name in Seam.FAKED:
                 monkeypatch.setattr(jj, name, getattr(seam, name))
-            monkeypatch.setattr(cl, "git", Mock(return_value=SimpleNamespace(stdout="", stderr="", returncode=0)))
+            def git(repo, *args, **kwargs):
+                zone_read = (args[:2] == ("merge-base", "--is-ancestor")
+                             and (args[-1].startswith("refs/heads/zone/") or args[-1] == "HEAD"))
+                return SimpleNamespace(stdout="", stderr="", returncode=int(zone_read))
+            monkeypatch.setattr(cl, "git", Mock(side_effect=git))
             # A rev-parse answers the ref it names, so base and integration read apart (no Wuji publish to finish).
-            monkeypatch.setattr(cl, "out", Mock(side_effect=lambda repo, *args, **kwargs:
-                                                args[-1] if args[0] == "rev-parse" else "web/view.py\napp/a.py\n"))
+            def out(repo, *args, **kwargs):
+                if args[:3] == ("show", "-s", "--format=%H %ct"):
+                    return "\n".join(f"{commit} {commit_times.get(commit, 4102444800)}" for commit in args[3:])
+                return args[-1] if args[0] == "rev-parse" else "web/view.py\napp/a.py\n"
+            monkeypatch.setattr(cl, "out", Mock(side_effect=out))
             monkeypatch.setattr(cl, "add_evidence", Mock())
             monkeypatch.setattr(cl, "reach", Mock(return_value=["app"]))
             monkeypatch.setattr(cl, "zone_steps", Mock(return_value=[("tests app (app)", "make zone-test-one DIR=app")]))
@@ -131,7 +139,7 @@ def landing(monkeypatch):
             monkeypatch.setattr(cl, "spawn", Mock())
             monkeypatch.setattr(cl, "Team", lambda *args, **kwargs: team)
             (team.dir / "v55-positions.json").write_text(json.dumps({"refs": {"refs/heads/main": "baseold", "refs/heads/integration": "baseold"}}))
-            yield SimpleNamespace(team=team, manifest=manifest, calls=seam.calls, seam=seam)
+            yield SimpleNamespace(team=team, manifest=manifest, calls=seam.calls, seam=seam, commit_times=commit_times)
 
 
 def invoke(ctx, *args):
@@ -208,7 +216,7 @@ def test_withdraw_during_landing_removes_member_before_publish(landing, monkeypa
         return jj.Squash("fullchange", "currentcommit", False)
 
     monkeypatch.setattr(jj, "withdraw", withdraw)
-    monkeypatch.setattr(cl, "commit_on_base", lambda *args: False)  # the fixture's git answers 0 to every ancestry ask
+    monkeypatch.setattr(cl, "commit_on_base", lambda *args: False)  # the fixture's git answers 0 for base-branch ancestry
     monkeypatch.setattr(jj, "reset_integration", lambda *args, **kwargs: "baseold")
     published = Mock(return_value="publishedcommit")
     monkeypatch.setattr(jj, "publish", published)
@@ -370,7 +378,7 @@ def test_moved_squash_outcomes(landing, monkeypatch, capsys, state):
         record = json.loads(path.read_text())
         record.update({"reviewed": "webreviewed", "fix": "fix\n"})
         path.write_text(json.dumps(record))
-        landing.seam.diffs[("webreviewed", "webnew")] = "fix\n"
+        landing.seam.diffs[("webold", "webnew")] = "fix\n"
     publish_fake(monkeypatch)
     conflicts = {"badcommit": ("web/b.py",)} if state == "conflicted" else {}
     moves = Mock(return_value={"zone/web": jj.ZoneMove("moved", conflicts, "changed" if state == "kept" else state, "webnew", None)})
@@ -387,12 +395,13 @@ def test_moved_squash_outcomes(landing, monkeypatch, capsys, state):
     elif state == "changed":
         landing.team.notify.assert_called_once_with("Kong", "REQUEST", "webchange of zone/web changed in the move onto main; review it: show webchange --since-approval")
     elif state == "kept":
-        lines.append("re-recorded webchange webnew (moved, only the recorded fix since webreviewed)")
+        lines.append("re-recorded webchange webnew (moved, only the recorded fix since webold)")
+        assert moved.exists()
         record = json.loads(moved.read_text())
         assert (record["commit_id"], record["how"], record["previous"], record["reviewed"], record["fix"]) == (
             "webnew", "re-record-fix", "webold", "webreviewed", "fix\n")
         landing.team.notify.assert_not_called()
-        assert landing.seam.interdiffs == [("webold", "webnew"), ("webreviewed", "webnew")]
+        assert landing.seam.interdiffs == [("webold", "webnew"), ("webold", "webnew")]
     else:
         lines[1] = "zone/web: moved, with conflicts"
         landing.team.notify.assert_called_once_with("Coord-web", "REQUEST", "zone/web moved onto main, with conflicts in badcommit: web/b.py")
@@ -455,7 +464,7 @@ def test_failed_move_tells_orchestrator_once_and_stays_listed(landing, monkeypat
     monkeypatch.setattr(jj, "move_zones", Mock(return_value={"zone/web": jj.ZoneMove("failed", {}, None, None, "rebase exited 1: boom")}))
     assert invoke(landing, "land-verdict", "X", "pass") == 0
     assert capsys.readouterr() == ("published fullchange to main at targetcommit\nzone/web: failed: rebase exited 1: boom\n", "")
-    landing.team.notify.assert_called_once_with("orc", "NOTE", "move of zone/web failed: rebase exited 1: boom")
+    landing.team.notify.assert_called_once_with("orc", "NOTE", "zone moves: failed: rebase exited 1: boom (1): web")
     path = landing.team.dir / "v55-moves.json"
     assert path.is_file(), "failed zone must remain listed for retry"
     assert json.loads(path.read_text()) == {"web": "failed: rebase exited 1: boom"}
