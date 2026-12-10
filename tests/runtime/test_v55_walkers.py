@@ -142,7 +142,7 @@ def test_branch_leftovers_v54_keeps_heads_results_and_git_calls(runtime_codeteam
         worktrees="branch refs/heads/worktree-x\n",
     )
     result = runtime_codeteam.branch_leftovers(team({"land": {"v55": False}}, tmp_path), {"lanes": {"cli": {}}})
-    assert result == (["stray", "zone/cli"], ["ghost", "zone/cli"], [], 5, 4, 3, [])
+    assert result == (["stray", "zone/cli"], ["ghost", "zone/cli"], [], 5, 4, 3, [], [])
     assert calls == [
         ["git", "-C", str(tmp_path), "worktree", "list", "--porcelain"],
         ["git", "-C", str(tmp_path), "for-each-ref", "--format=%(objectname) %(refname:short)", "refs/heads"],

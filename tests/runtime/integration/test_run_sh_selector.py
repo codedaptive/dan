@@ -65,7 +65,7 @@ def test_shell_selector_runs_only_named_cases(shell_case):
     )
     assert result.returncode == 0, result.stderr
     assert result.stdout.splitlines() == [
-        "run.sh: CODETEAM_RIT_SELECTOR=rit_: only the cases it names run, with the setup steps",
+        "cases.sh: CODETEAM_RIT_SELECTOR=rit_: only the cases it names run, with the setup steps",
         "== 2 passed, 0 failed",
     ]
     assert log.read_text().splitlines() == ["rit_a first", "rit_b second"]
@@ -99,7 +99,7 @@ echo "== $PASS passed, $FAIL failed"
     assert result.returncode == 0, result.stderr
     assert not marker.exists()
     assert result.stdout.splitlines() == [
-        "run.sh: CODETEAM_RIT_SELECTOR=absent picks no case; nothing ran",
+        "cases.sh: CODETEAM_RIT_SELECTOR=absent picks no case; nothing ran",
         "== 0 passed, 0 failed",
     ]
 

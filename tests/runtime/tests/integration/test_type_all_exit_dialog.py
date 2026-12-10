@@ -67,12 +67,11 @@ def test_type_all_exit_dialog(type_all_run, capsys, statuses, screens, state, ex
         assert printed in capsys.readouterr().out
 
 
-@pytest.mark.parametrize("status,screen,send", [
-    pytest.param("idle", EMPTY_PROMPT, call.agent_prompt("agent-1", COMMAND), id="prompt"),
-    pytest.param("blocked", LIVE_DIALOG, call.agent_send_keys("agent-1", "esc"), id="exit-dialog"),
+@pytest.mark.parametrize("status,screen", [
+    pytest.param("idle", EMPTY_PROMPT, id="prompt"),
+    pytest.param("blocked", LIVE_DIALOG, id="exit-dialog"),
 ])
 @pytest.mark.parametrize("record,identity,error,expected", [
-    pytest.param({"identity": IDENTITY}, IDENTITY, False, None, id="match"),
     pytest.param({"identity": IDENTITY}, {"pid": 5151, "birth": "1765000000.000001"},
                  False, "unknown owner: 5151", id="pid-mismatch"),
     pytest.param({"identity": IDENTITY}, {"pid": 4242, "birth": "1765000000.000002"},
@@ -80,16 +79,45 @@ def test_type_all_exit_dialog(type_all_run, capsys, statuses, screens, state, ex
     pytest.param({}, IDENTITY, False, "unknown owner: 4242", id="no-identity"),
     pytest.param({"identity": IDENTITY}, None, True, "unknown owner: ?", id="herdr-error"),
 ])
-def test_type_all_owner_check(type_all_run, type_all_module, capsys, status, screen, send,
+def test_type_all_owner_check(type_all_run, type_all_module, capsys, status, screen,
                               record, identity, error, expected):
     herdr = type_all_run([status], [screen], {"session-1": record}, ["--wait", "0"], COMMAND,
                          identity=identity,
                          identity_error=type_all_module.HerdrError("identity-error", "identity unavailable") if error else None)
     sends = [c for c in herdr.mock_calls if c[0] in ("agent_prompt", "agent_send_keys")]
-    assert sends == ([send] if expected is None else [])
+    assert sends == []
     herdr.agent_identity.assert_called_once_with("agent-1")
-    if expected is not None:
-        output = capsys.readouterr().out
-        assert any("session-1" in line and expected in line for line in output.splitlines())
-        if error:
-            assert "identity unavailable" in output
+    output = capsys.readouterr().out
+    assert any("session-1" in line and expected in line for line in output.splitlines())
+    if error:
+        assert "identity unavailable" in output
+
+
+@pytest.mark.parametrize("record,identity,error,expected", [
+    pytest.param({"identity": IDENTITY}, IDENTITY, False,
+                 "would type into t1/session-1", id="match"),
+    pytest.param({"identity": IDENTITY}, {"pid": 5151, "birth": "1765000000.000001"}, False,
+                 "would not type into t1/session-1: unknown owner: 5151", id="pid-mismatch"),
+    pytest.param({"identity": IDENTITY}, {"pid": 4242, "birth": "1765000000.000002"}, False,
+                 "would not type into t1/session-1: unknown owner: 4242", id="birth-mismatch"),
+    pytest.param({}, IDENTITY, False,
+                 "would not type into t1/session-1: unknown owner: 4242", id="no-identity"),
+    pytest.param({"identity": IDENTITY}, {"pid": None, "birth": None}, False,
+                 "would not type into t1/session-1: unknown owner: ?", id="no-pid"),
+    pytest.param({"identity": IDENTITY}, None, True,
+                 "would not type into t1/session-1: unknown owner: ?", id="herdr-error"),
+])
+def test_type_all_dry_run_owner_check(type_all_run, type_all_module, capsys, record, identity, error, expected):
+    herdr = type_all_run(["idle"], [EMPTY_PROMPT], {"session-1": record},
+                         ["--wait", "0", "--dry-run"], COMMAND, identity=identity,
+                         identity_error=type_all_module.HerdrError("identity-error", "identity unavailable") if error else None)
+    output = capsys.readouterr().out
+    assert expected in output.splitlines()
+    assert "nothing sent" not in output
+    if expected.startswith("would not type"):
+        assert "would type into t1/session-1" not in output.splitlines()
+    else:
+        assert "would not type" not in output
+    herdr.agent_prompt.assert_not_called()
+    herdr.agent_send_keys.assert_not_called()
+    herdr.agent_identity.assert_called_once_with("agent-1")

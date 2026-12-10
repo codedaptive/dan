@@ -26,3 +26,14 @@ The lane owns those, tests/run.sh (its suite) and its tests in tests/runtime. RE
 - Every session is also refused du and df (share/claude-hooks/zone_guard/check_disk_space.py, printed as
   "Zone guard: <text>" like the package-manager rule): disk space is the tools' job, so no session checks it or
   stops work for it (Bob's disk ruling).
+
+## Branch audit: sweep due
+
+Under [land] v55, `branch-audit` and the patrol (`branch_leftovers`, bin/land_v55/session/api_resume/branch_leftovers.py) list as "sweep due" each GitHub backup `refs/backup/req/<zone>/rwt-<request>` that is finished and was first published from 0 to under 60 minutes ago.
+
+- Finished: `v55_req_finished` (the request is named in the wos of a published row of its zone, with no live record and no folder wo/<zone>/<request>).
+- First published: the earliest "time" of the rows of its zone in land/v55-published.jsonl that name the request (`published_times`).
+- The loop's hourly backup job runs `sweep-branches` after its push, and that deletes a finished request's backup from GitHub. The loop does this only for a team whose manifest is under CT_HOME/teams (v2/codeteam2/scheduler/runtime_backup.py); for a team whose manifest is elsewhere, nothing deletes the backup and it falls out of sweep due after the hour.
+- A sweep-due backup is not "on GitHub, not allowed": it makes no exit 1 in `branch-audit` and raises no BRANCHES patrol line. `branch-audit` prints it under "sweep due".
+- A backup with no publish time, a time without a UTC offset or not an ISO time, a time in the future, or one published an hour or more ago stays "on GitHub, not allowed".
+- Without v55 the list is empty.

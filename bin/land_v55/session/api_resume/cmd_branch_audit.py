@@ -17,12 +17,15 @@ def cmd_branch_audit(t: Team, args):
     or not; a req/<zone>/rwt-<request> branch is work in progress until its request is named in the wos of a published row
     of its zone and has neither a live record nor a folder wo/<zone>/<request> (v55_req_finished).
     Lists, never deletes; exits 1 when there is anything to clean up. Under [land] v55 it also lists the
-    backups that are behind their local branch (the next push catches them up); those alone do not make it exit 1."""
-    extra_local, extra_remote, unmirrored, nlocal, nremote, nallowed, backup_behind = host.branch_leftovers(t, host.load_team(t))
+    backups that are behind their local branch (the next push catches them up) and, as sweep due, the backups of
+    requests published less than an hour ago (the loop's next sweep deletes them; branch_leftovers); those alone do
+    not make it exit 1."""
+    (extra_local, extra_remote, unmirrored, nlocal, nremote, nallowed, backup_behind,
+     sweep_due) = host.branch_leftovers(t, host.load_team(t))
     print(f"branches: {nlocal} here, {nremote} on GitHub; allowed by the rule: {nallowed} here")
     for title, items in (("here, not allowed", extra_local), ("on GitHub, not allowed", extra_remote),
                          ("allowed but GitHub differs (or lacks it)", unmirrored),
-                         ("backup behind, next push due", backup_behind)):
+                         ("backup behind, next push due", backup_behind), ("sweep due", sweep_due)):
         if items:
             print(f"{title}: {len(items)}")
             for b in items[:60]:
@@ -31,6 +34,10 @@ def cmd_branch_audit(t: Team, args):
                 print(f"  ... and {len(items) - 60} more")
     if extra_local or extra_remote or unmirrored:
         return 1
-    print("clean: only the allowed branches; GitHub's backups catch up at the next push" if backup_behind
-          else "clean: only the allowed branches, and GitHub matches")
+    if backup_behind:
+        print("clean: only the allowed branches; GitHub's backups catch up at the next push")
+    elif sweep_due:
+        print("clean: only the allowed branches; the next sweep deletes GitHub's backups of published requests")
+    else:
+        print("clean: only the allowed branches, and GitHub matches")
     return 0

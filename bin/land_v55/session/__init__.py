@@ -28,7 +28,8 @@ bin/codeteam's own globals.
 Host rule, as in land_v55/__init__.py: every FILES file annotates a module global `host`, and its code writes each name
 of bin/codeteam's namespace (functions, classes, constants, imported modules) as `host.<name>`, a call to a function
 of its own file included (preflight_lookup, unowned_packages, plan_record_path, receipt_path,
-retire_todo_step, runs_ccjin and ccjin_values read none; record_plan imports its own json and sys);
+retire_todo_step, runs_ccjin, ccjin_values and swept_request_backup read none; record_plan imports its own json
+and sys);
 annotations are never evaluated (from __future__ import annotations) and keep bare names. A
 global that a function assigns is written as `host.<name> = ...`, which writes the namespace. bind sets each file's
 `host` before the file runs, to an object that reads and writes the namespace it is handed at call time, so a patch on
@@ -114,8 +115,10 @@ FILES = ("output/say_line", "output/warn", "git/_git_env", "git/git", "git/out",
          "seed_index", "preflight_lookup_cli", "lane_start", "status_summary", "unowned_packages",
          "refuse_unowned_packages", "sweep_backups", "delete_github_copies", "plan_record_path", "record_plan",
          "receipt_path", "plan_findings", "land_module", "cut_base", "plan_walls", "plan_check", "init_tiers", "refuse_landing_checkout",
-         "init_worktrees", "published_wos", "v55_wo_finished", "v55_req_finished",
-         "api_resume/branch_leftovers", "api_resume/sweep_landed_branches",
+         "init_worktrees", "read_published_rows", "published_wos", "published_times", "v55_wo_finished",
+         "v55_req_finished",
+         "api_resume/branch_leftovers", "api_resume/swept_request_backup",
+         "api_resume/sweep_landed_branches",
          "api_resume/git_error_line", "api_resume/branches_swept_by_loop", "api_resume/run_elsewhere",
          "api_resume/cmd_sweep_branches", "api_resume/cron_lock", "api_resume/newest_mtime",
          "api_resume/remove_inside", "api_resume/_lane_process", "api_resume/sweep_scratchpads",

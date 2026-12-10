@@ -1,5 +1,6 @@
 """The CODETEAM_RIT_SELECTOR hook, shared runtime module loaders, the selector run fixtures, the v5.5 sweep
-test's git team fixture, the branch audit's team helper and git fixture, the plan-check sandbox, the manifest-history
+test's git team fixture, the branch audit's team helper and git fixture, the request-branch sweep's
+`request_sweep`, the plan-check sandbox, the manifest-history
 checker run, the v5.5 zone-folder lane's real team (`v55_zone_team`), process-identity children, tokens, private or absent tmux servers and typed-line wait,
 the v5.5 session-env tests' team, set_manifest, calls and launch, the no-home cwd local-bin fixture, the zone guard's `guard` team with `shell_expansion`, the `pinned_git`
 runner, the preflight CLI's `fake_codegraph` and `preflight_cli_tree`, the role render's `role_team`, the real ccjin
@@ -101,6 +102,35 @@ def branch_git(runtime_codeteam, monkeypatch):
         return calls
 
     return install
+
+
+@pytest.fixture
+def request_sweep(runtime_codeteam, tmp_path, monkeypatch):
+    t = branch_team({"land": {"enabled": True, "v55": True}}, tmp_path / "repo")
+    t.root = tmp_path
+    t.backup = True
+    t.repo_name = "repo"
+    t.lane_dir = lambda name: tmp_path / "workcrews" / name
+    path = tmp_path / "wo" / "z" / "item"
+    calls = []
+
+    def run(argv, **kwargs):
+        calls.append(argv)
+        args = argv[3:]
+        stdout = ""
+        rc = 0
+        if args == ["ls-remote", "origin", "refs/backup/*"]:
+            stdout = "abc\trefs/backup/req/z/rwt-item\n"
+        elif args == ["log", "--format=%H", "--grep=^Request: item$", "-1"]:
+            stdout = "abc\n"
+        elif args and args[0] == "rev-parse":
+            rc = 1
+        elif args[:2] == ["worktree", "remove"] and path.exists():
+            path.rmdir()
+        return SimpleNamespace(returncode=rc, stdout=stdout, stderr="")
+
+    monkeypatch.setattr(runtime_codeteam, "subprocess", SimpleNamespace(run=run))
+    return t, path, calls
 
 
 @pytest.fixture

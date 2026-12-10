@@ -149,10 +149,9 @@ def sweep_landed_branches(t: Team, team, dry_run: bool) -> int:
                         and ok("cat-file", "-e", f"{backups[b]}^{{commit}}")
                         and ok("merge-base", "--is-ancestor", backups[b], t.base))
     req_finished = host.v55_req_finished(t) if host.land_v55(t) else None
-    request = lambda b: req_finished is not None and b.startswith("req/") and b in backups and req_finished(b)
     n = 0
     for b in sorted(set(local) | set(remote) | set(backups)):
-        if legacy(b) or request(b):
+        if legacy(b) or host.swept_request_backup(b, backups, req_finished):
             go_local, go_remote, go_backup = False, False, True
         elif not ours(b):
             continue
@@ -160,7 +159,7 @@ def sweep_landed_branches(t: Team, team, dry_run: bool) -> int:
             go_local = b in local and landed(b, local[b])
             go_remote = b in remote and landed(b, remote[b])
             go_backup = b in backups and landed(b, backups[b])
-        if b in local and not go_local and not request(b):
+        if b in local and not go_local and not host.swept_request_backup(b, backups, req_finished):
             continue           # not landed here: the work stays, and so do its GitHub copies
         if not (go_local or go_remote or go_backup):
             continue
