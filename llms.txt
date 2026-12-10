@@ -1,0 +1,23 @@
+# Code Chi Dan
+
+> Code Chi Dan turns a git repository into a working team of AI coding agents, and moves every change from a written task to tested code on the main branch.
+
+Dan sets a team up from one manifest, gives each agent one job in one zone, and takes every change through the same steps: a request, a zone squash, approval, landing on an integration branch, and publishing. Its commands still carry their working names: `bin/codeteam` (setup), `v2/bin/codeteam2` (the runtime on herdr) and `bin/codeteam-land` (landing). The `main` checkout is live for every running team.
+
+## Docs
+
+- [README](README.md): what Dan is, how to get it, a first success, what to do when it fails, and how it fits Code Chi
+- [AI start here](AI_START_HERE.md): for an AI agent arriving at the repository; the one rule, where things live, how to run the tests
+- [Starting a new team](docs/new-team.md): the full checklist for setting up a team
+- [Branch flow v5.5](docs/design/SPEC-branch-flow-v5.5.md): the spec for how work flows from request to landing
+- [Design specs](docs/design/): the other specs
+- [Interfaces](docs/interfaces/): the interfaces between the parts
+- [Runtime](v2/README.md): the runbook for codeteam2, the loop on herdr
+
+## ADRs
+
+- [ADRs](docs/adr/): the record of why and when each spec changed
+
+## Optional
+
+- [Runtime results](v2/RESULTS.md): results of live checks of the runtime
