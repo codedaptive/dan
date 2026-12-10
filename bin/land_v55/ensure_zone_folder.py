@@ -3,7 +3,7 @@ from __future__ import annotations
 host: object  # bin/codeteam-land's namespace, set by land_v55.bind before this file runs
 
 
-def ensure_zone_folder(team: Team, zone: str, cfg: Path, *, wait: bool = False) -> tuple[Path, str]:
+def ensure_zone_folder(team: Team, zone: str, *, wait: bool = False) -> tuple[Path, str]:
     """The zone's bookmark and folder, made at base on first use; a folder that already exists is widened, best effort,
     to the zone's paths now (its deps', root_files, and the conftest.py files above them, which a folder made earlier
     may lack; widen_zone_folder). The manifest's [root_links] are then put beside the folder, the folder is prepared
@@ -40,14 +40,14 @@ def ensure_zone_folder(team: Team, zone: str, cfg: Path, *, wait: bool = False) 
                     raise died
                 folder.parent.mkdir(parents=True, exist_ok=True)  # add_zone_folder makes the folder, never its parent
                 host.codeteam_jj.add_zone_folder(team.repo, folder, f"zwt-{zone}", bookmark, paths,
-                                                 config=cfg, lock=lambda path: host.nullcontext())
+                                                 lock=lambda path: host.nullcontext())
                 return True
             if died:
                 reason = "" if isinstance(died, SystemExit) else f": {died}"
                 print(f"zone folder {zone} not widened{reason}", file=host.sys.stderr)
                 return False
             widening = True
-            host.widen_zone_folder(team, zone, folder, cfg, paths=paths, raise_errors=wait)
+            host.widen_zone_folder(team, zone, folder, paths=paths, raise_errors=wait)
             return False
 
     try:

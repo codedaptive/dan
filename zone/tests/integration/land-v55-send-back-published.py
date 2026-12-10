@@ -22,8 +22,7 @@ def unit(tmp_path, monkeypatch):
     team = SimpleNamespace(v55=True, zones={"app": [], "orc": []}, root=root, dir=land,
                            repo=tmp_path / "repo", m={"base": "main"},
                            c=lambda key, default: default, notify=Mock())
-    monkeypatch.setattr(cl, "jj_config", Mock(return_value=land / "config"))
-    monkeypatch.setattr(cl, "zone_squash", Mock(side_effect=lambda team, zone, cfg: "fullchange" if zone == "app" else None))
+    monkeypatch.setattr(cl, "zone_squash", Mock(side_effect=lambda team, zone: "fullchange" if zone == "app" else None))
     monkeypatch.setattr(cl.codeteam_jj, "resolve_revision", Mock(return_value=("fullchange", "currentcommit")))
     return SimpleNamespace(team=team)
 

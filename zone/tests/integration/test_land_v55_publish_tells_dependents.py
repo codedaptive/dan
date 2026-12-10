@@ -51,7 +51,7 @@ def test_publish_tells_path_dependent_without_manifest_deps(tmp_path, monkeypatc
     rec = {"change_id": "change", "zone": "lib", "commit": "S1", "position": "landed0", "base": "base0",
            "changed": ["lib/src/outcome.rs"]}
 
-    cl.publish_landing(team, "change", rec, repo, team.dir)
+    cl.publish_landing(team, "change", rec, repo)
 
     team.notify.assert_called_once()
     recipient, kind, text = team.notify.call_args.args

@@ -37,7 +37,6 @@ cl.runner_restart = lambda *args: False
 cl.queue_idle_poll = lambda team: None
 cl.queue_maintenance = lambda *args: (0, 0)
 cl.positions_hold = lambda team: False
-cl.jj_config = lambda team: team.dir / "jj-config.toml"
 cl.codeteam_jj.squash_out = lambda *args, **kwargs: None
 cl.codeteam_jj.move_zones = lambda *args, **kwargs: {
     "zone/web": cl.codeteam_jj.ZoneMove("later", {}, None, None, None)

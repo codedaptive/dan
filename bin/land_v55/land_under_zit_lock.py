@@ -3,8 +3,8 @@ from __future__ import annotations
 host: object  # bin/codeteam-land's namespace, set by land_v55.bind before this file runs
 
 
-def land_under_zit_lock(team: Team, change: str, change_id: str, zone: str,
-                        cfg: Path) -> tuple[Path, str, codeteam_jj.Landing]:
+def land_under_zit_lock(team: Team, change: str, change_id: str,
+                        zone: str) -> tuple[Path, str, codeteam_jj.Landing]:
     """G6 for one squash, holding no ZIT lock and never waiting for the zone's squash command (SPEC v5.5 §8 step 1):
     the zone's squash change ID is read and resolved to its commit (zone_squash_commit), then the change ID is read
     again and must still be change_id (zone_squash; a withdraw and a new squash since the zone was found, or between
@@ -25,18 +25,18 @@ def land_under_zit_lock(team: Team, change: str, change_id: str, zone: str,
     # reads the change ID again. A match means the commit is change_id's: a withdrawn change ID is retired and never
     # returns (SPEC v5.5 §7 step 6). A rework beside this makes a new commit, which needs its own approval:
     # the re-reads below refuse it; a send-back or withdraw after these reads is G8's second read's.
-    current = host.zone_squash_commit(team, zone, cfg)
-    if current is None or host.zone_squash(team, zone, cfg) != change_id:
+    current = host.zone_squash_commit(team, zone)
+    if current is None or host.zone_squash(team, zone) != change_id:
         host.die(f"land-change {change}: no zone's squash record holds {change_id}")
     # The approval check takes the approvals lock only to re-read and re-record a kept approval; it runs before the
     # hold because the landing-hold lock is always the last lock taken (§9).
-    host.check_landing_approval(team, change, change_id, zone, current, cfg)
-    host.add_evidence(team, "approval", current, cfg)
-    now = host.zone_squash_commit(team, zone, cfg)
+    host.check_landing_approval(team, change, change_id, zone, current)
+    host.add_evidence(team, "approval", current)
+    now = host.zone_squash_commit(team, zone)
     if now != current:
         host.die(_moved(change, change_id, current, now))
-    folder = host.integration_folder(team, cfg)
-    host.integration_onto_base(team, folder, cfg)
+    folder = host.integration_folder(team)
+    host.integration_onto_base(team, folder)
     path = team.dir / host.LANDING_FILE
     with host.landing_hold_lock(team, zone):
         # The member is in the record before the commit is read again, so a zone's move, which re-reads the record
@@ -47,13 +47,13 @@ def land_under_zit_lock(team: Team, change: str, change_id: str, zone: str,
         host.save_record(path, member if previous is None else {
             "batch": [*host.landing_members(previous), member],
             **({"base": previous["base"]} if "base" in previous else {})})
-        now = host.zone_squash_commit(team, zone, cfg)
+        now = host.zone_squash_commit(team, zone)
         if now != current:
             _restore(path, previous)
             host.die(_moved(change, change_id, current, now))
         try:
             landing = host.codeteam_jj.land(team.repo, folder, team.integration, current,
-                                            f"land {change_id} ({key})", config=cfg)
+                                            f"land {change_id} ({key})")
         except BaseException:
             _restore(path, previous)
             raise

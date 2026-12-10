@@ -4,7 +4,7 @@ import posixpath
 import sys
 from pathlib import PurePosixPath
 from types import SimpleNamespace
-from unittest.mock import Mock, sentinel
+from unittest.mock import Mock
 
 import pytest
 
@@ -30,16 +30,13 @@ def setup(monkeypatch):
     team = SimpleNamespace(v55=True, wo_file=Mock(return_value=file), wo=Mock(return_value=rec))
     args = SimpleNamespace(wo="w", tree=str(base / "request"), check=False)
     widen = Mock(return_value=())
-    config = Mock(return_value=sentinel.cfg)
     monkeypatch.setattr(cl, "widen_request_folder", widen, raising=False)
-    monkeypatch.setattr(cl, "jj_config", config)
     monkeypatch.setattr(cl, "Path", VirtualPath)
-    return SimpleNamespace(team=team, args=args, rec=rec, file=file, widen=widen, config=config, base=base)
+    return SimpleNamespace(team=team, args=args, rec=rec, file=file, widen=widen, base=base)
 
 
 def assert_noop(setup, capsys):
     assert cl.cmd_folder_widen(setup.team, setup.args) in (None, 0)
-    setup.config.assert_not_called()
     setup.widen.assert_not_called()
     out = capsys.readouterr()
     assert out.out == ""
@@ -73,7 +70,6 @@ def test_folder_widen_refuses_other_tree(setup, capsys, case):
     assert out.err.startswith("folder-widen w: ")
     assert f"--tree {setup.args.tree}" in out.err
     assert out.err.rstrip().endswith(setup.rec["tree"])
-    setup.config.assert_not_called()
     setup.widen.assert_not_called()
 
 
@@ -86,8 +82,7 @@ def test_matching_tree_widens(setup, capsys, tree, added, output):
     setup.widen.return_value = added
     assert cl.cmd_folder_widen(setup.team, setup.args) in (None, 0)
     setup.team.wo.assert_called_once_with("w")
-    setup.config.assert_called_once_with(setup.team)
-    setup.widen.assert_called_once_with(setup.team, setup.rec, sentinel.cfg)
+    setup.widen.assert_called_once_with(setup.team, setup.rec)
     out = capsys.readouterr()
     if added:
         assert out.out == output
@@ -108,14 +103,12 @@ def test_widen_error_exits_one_with_command_context(setup, capsys):
     assert out.err == "folder-widen w: set failed\n"
 
 
-@pytest.mark.parametrize("case", ["config-value-error", "target-os-error", "sparse-jj-error"])
+@pytest.mark.parametrize("case", ["target-os-error", "sparse-jj-error"])
 def test_check_error_exits_three(setup, capsys, monkeypatch, case):
     setup.args.check = True
     target = Mock(return_value=["app"])
     sparse = Mock(return_value=["app"])
-    if case == "config-value-error":
-        setup.config.side_effect = ValueError("empty base")
-    elif case == "target-os-error":
+    if case == "target-os-error":
         target.side_effect = OSError("unreadable")
     else:
         sparse.side_effect = cl.codeteam_jj.JjError("sparse failed")

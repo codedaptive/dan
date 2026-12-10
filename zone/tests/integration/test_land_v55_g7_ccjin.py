@@ -9,7 +9,7 @@ pytestmark = pytest.mark.skipif(os.environ.get("CODETEAM_TEST_GROUP") != "integr
 
 
 def test_commit_g7_receipts_ccwuji(ccwuji_sandbox, tmp_path, monkeypatch, capsys):
-    cfg, command, _, make_repo = ccwuji_sandbox
+    _, command, _, make_repo = ccwuji_sandbox
     repo = make_repo("Test", ["app"], ["integration"])
     monkeypatch.chdir(repo)
     folder = tmp_path / "integration"
@@ -31,7 +31,7 @@ def test_commit_g7_receipts_ccwuji(ccwuji_sandbox, tmp_path, monkeypatch, capsys
         return "g7-commit"
 
     monkeypatch.setattr(cl.codeteam_jj, "commit_files", commit_files)
-    cl.commit_g7_receipts(team, {"change_id": "change"}, folder, cfg)
+    cl.commit_g7_receipts(team, {"change_id": "change"}, folder)
     assert captured == {"folder": folder, "paths": {"validation/jin/new.json", "validation/jin/held.json"},
                         "message": "receipts: G7", "contents": {"validation/jin/new.json": b"new\n",
                                                                    "validation/jin/held.json": b"held\n"}}

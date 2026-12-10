@@ -22,16 +22,14 @@ def unit(monkeypatch):
                            squash_out=Mock(return_value="existing-change"),
                            rework=Mock(return_value=made), squash=Mock(return_value=made),
                            _git=Mock(return_value=SimpleNamespace(stdout="")))
-    config = object()
     monkeypatch.setattr(cl, "codeteam_jj", fake)
     monkeypatch.setattr(cl, "require_v55", Mock())
     monkeypatch.setattr(cl, "existing_zone_folder", Mock(return_value=Path("/no/such/folder")))
-    monkeypatch.setattr(cl, "jj_config", Mock(return_value=config))
     monkeypatch.setattr(cl, "jj_failures", Mock(return_value=nullcontext()))
     monkeypatch.setattr(cl, "zone_set", Mock(return_value=None))  # the zone is in no landing set
     monkeypatch.setattr(cl, "record_fixes", Mock())  # these tests are about the message, not the fixes record
     monkeypatch.setattr(cl, "widen_zone_folder", Mock())  # nor the zone folder's widen after the squash
-    return SimpleNamespace(fake=fake, config=config,
+    return SimpleNamespace(fake=fake,
                            team=SimpleNamespace(repo=Path("/no/such/repo"), m={"base": "main"}),
                            args=SimpleNamespace(zone="app", message=None))
 
@@ -52,7 +50,7 @@ def test_rework_passes_nonempty_message(unit, capsys, message, members, descript
     args, kwargs = unit.fake.rework.call_args
     assert args == (Path("/no/such/repo"), Path("/no/such/folder"), "main", "zone/app")
     assert callable(kwargs.pop("lock"))
-    assert kwargs == {"config": unit.config, "message": expected}
+    assert kwargs == {"message": expected}
 
 
 @pytest.mark.parametrize("message", [None, ""], ids=["none", "empty"])
@@ -80,7 +78,7 @@ def test_first_squash_receives_message_positionally(unit, members, expected):
     args, kwargs = unit.fake.squash.call_args
     assert args == (Path("/no/such/repo"), Path("/no/such/folder"), "main", "zone/app", expected)
     assert callable(kwargs.pop("lock"))
-    assert kwargs == {"config": unit.config}
+    assert kwargs == {}
 
 
 if __name__ == "__main__":

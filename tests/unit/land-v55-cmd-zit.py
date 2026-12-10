@@ -13,13 +13,12 @@ cl = setup.load_entry("cl_v55_cmd_zit")
 
 
 def test_zit_ccwuji_commits_receipts(monkeypatch, capsys):
-    folder, cfg = Path("zone-folder"), Path("config")
+    folder = Path("zone-folder")
     team = SimpleNamespace(repo=Path("repo"), zones={"z": ["app"]}, c=lambda key, default: default, log=Mock())
     monkeypatch.setattr(cl, "require_v55", Mock())
     monkeypatch.setattr(cl, "runs_ccjin", Mock(return_value=True))
     monkeypatch.setattr(cl, "existing_zone_folder", Mock(return_value=folder))
     monkeypatch.setattr(cl, "zone_set", Mock(return_value=None))
-    monkeypatch.setattr(cl, "jj_config", Mock(return_value=cfg))
     monkeypatch.setattr(cl, "zone_folder_paths", Mock(return_value=["app"]))
     monkeypatch.setattr(cl, "ccjin_zit", Mock(return_value=0))
     monkeypatch.setattr(cl, "receipt_files", Mock(side_effect=[{}, {"validation/jin/new.json": b"new"}]))
@@ -53,7 +52,7 @@ def test_zit_ccwuji_commits_receipts(monkeypatch, capsys):
 @pytest.mark.parametrize("failure", ["widen-busy", "put-busy", "widen-other"])
 def test_zit_folder_refresh_waits_outside_lock(monkeypatch, capsys, failure):
     team = SimpleNamespace(repo=Path("repo"), zones={"z": []}, c=lambda key, default: default)
-    folder, cfg = Path("zone-folder"), Path("config")
+    folder = Path("zone-folder")
     events = []
     error = cl.codeteam_jj.JjError("list failed" if failure == "widen-other" else "ccwuji folder busy")
     if failure != "widen-other":
@@ -64,7 +63,7 @@ def test_zit_folder_refresh_waits_outside_lock(monkeypatch, capsys, failure):
     lock.__exit__.side_effect = lambda *args: events.append("exit")
     first = {"widen": True, "put": True}
 
-    def widen(_folder, paths, *, config):
+    def widen(_folder, paths):
         events.append("widen")
         if first["widen"]:
             first["widen"] = False
@@ -84,7 +83,6 @@ def test_zit_folder_refresh_waits_outside_lock(monkeypatch, capsys, failure):
     monkeypatch.setattr(cl, "require_v55", Mock())
     monkeypatch.setattr(cl, "existing_zone_folder", Mock(return_value=folder))
     monkeypatch.setattr(cl, "zone_set", Mock(return_value=None))
-    monkeypatch.setattr(cl, "jj_config", Mock(return_value=cfg))
     monkeypatch.setattr(cl, "zone_folder_paths", Mock(return_value=["app"]))
     monkeypatch.setattr(cl, "zit_passes", run)
     monkeypatch.setattr(cl, "remove_joined", Mock())

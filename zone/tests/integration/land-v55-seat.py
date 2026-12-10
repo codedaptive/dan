@@ -107,7 +107,6 @@ def test_switch_off_refuses_each_command(seat, capsys, name, args):
     assert captured.out == ""
     assert captured.err == f"{name.replace('_', '-')} needs [land] v55\n"
     assert seat.calls == []
-    assert not (seat.team.dir / "jj-config.toml").exists()
 
 
 def test_join_refuses_uncommitted_sparse_changes(seat, capsys):

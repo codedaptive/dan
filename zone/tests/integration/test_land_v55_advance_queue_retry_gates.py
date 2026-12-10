@@ -23,7 +23,6 @@ def setup(tmp_path, monkeypatch):
     monkeypatch.setattr(cl, "current_positions", Mock(return_value={"refs/heads/main": "current"}))
     (team.dir / cl.POSITIONS_FILE).write_text(json.dumps({"refs": {"refs/heads/main": "current"}}))
     monkeypatch.setattr(cl, "move_zones_onto", move)
-    monkeypatch.setattr(cl, "jj_config", Mock(return_value=tmp_path / "jj.toml"))
     monkeypatch.setattr(cl, "entries", Mock(return_value=[]))
     monkeypatch.setattr(cl, "lane_hold_moved_owed", Mock())
     monkeypatch.setattr(cl, "queue_priorities", Mock(return_value={}))
@@ -64,7 +63,7 @@ def test_open_gates_retry_recorded_moves(setup, monkeypatch, lock_state):
             cl.advance_queue(team)
     else:
         assert cl.advance_queue(team) is False
-    move.assert_called_once_with(team, "main", ["web"], team.dir / "jj.toml", published=None)
+    move.assert_called_once_with(team, "main", ["web"], published=None)
 
 
 if __name__ == "__main__":

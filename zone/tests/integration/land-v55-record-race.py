@@ -70,14 +70,13 @@ class RecordRaceTests(unittest.TestCase):
 
         remove = Mock()
         retire = Mock()
-        cfg = self.team.dir / "config"
         with patch.object(Path, "read_text", read), patch.object(cl, "uncommitted", return_value=False), \
              patch.object(cl.codeteam_jj, "remove_folder", remove), patch.object(cl, "retire_request", retire):
             try:
-                cl.remove_joined(self.team, "app", cfg)
+                cl.remove_joined(self.team, "app")
             except (FileNotFoundError, json.JSONDecodeError) as exc:
                 self.fail(f"bad record stopped later joined record: {exc}")
-        remove.assert_called_once_with(self.team.repo, "workspace-z", config=cfg)
+        remove.assert_called_once_with(self.team.repo, "workspace-z")
         retire.assert_called_once_with(self.team, joined, "zit")
 
     def test_vanished_record_is_skipped_and_later_record_removed(self):
@@ -89,7 +88,7 @@ class RecordRaceTests(unittest.TestCase):
     def test_permission_error_propagates(self):
         with patch.object(Path, "read_text", side_effect=PermissionError("denied")):
             with self.assertRaises(PermissionError):
-                cl.remove_joined(self.team, "app", self.team.dir / "config")
+                cl.remove_joined(self.team, "app")
 
     def _write(self, kind):
         if kind == "save":

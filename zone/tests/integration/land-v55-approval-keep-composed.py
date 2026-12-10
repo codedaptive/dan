@@ -27,8 +27,8 @@ def state(monkeypatch, tmp_path):
 
 def test_check_landing_empty_interdiff_still_rerecords_s3(state, capsys):
     team, jj = state
-    jj.unchanged_since.side_effect = lambda repo, change, approved, *, config: approved == "A"
-    cl.check_landing_approval(team, "short", "id", "app", "C", Path("cfg"))
+    jj.unchanged_since.side_effect = lambda repo, change, approved: approved == "A"
+    cl.check_landing_approval(team, "short", "id", "app", "C")
     cl.save_approval.assert_called_once_with(team, "app", "C", "re-record", "A")
     assert capsys.readouterr().out == "re-recorded id C (no change since A)\n"
     jj.show.assert_not_called()
@@ -44,12 +44,12 @@ def test_rerecord_approval(state, capsys, mode):
         jj.unchanged_since.return_value = True
     if mode == "extra-line":
         with pytest.raises(SystemExit) as exc:
-            cl.rerecord_approval(team, "short", "id", "app", "C", "A", Path("cfg"))
+            cl.rerecord_approval(team, "short", "id", "app", "C", "A")
         assert exc.value.code == 3
         assert capsys.readouterr().err == "approve short: changed since its approval at A; review show --since-approval, then approve short C\n"
         cl.save_approval.assert_not_called()
     else:
-        cl.rerecord_approval(team, "short", "id", "app", "C", "A", Path("cfg"))
+        cl.rerecord_approval(team, "short", "id", "app", "C", "A")
         how = "re-record-fix" if mode == "recorded-fix" else "re-record"
         cl.save_approval.assert_called_once_with(team, "app", "C", how, "A")
         output = ("re-recorded id C (only the recorded fix since R)\n" if mode == "recorded-fix"
@@ -58,7 +58,7 @@ def test_rerecord_approval(state, capsys, mode):
     if mode == "empty-interdiff":
         jj.show.assert_not_called()
     else:
-        jj.show.assert_called_once_with(team.repo, "C", config=Path("cfg"), approved="R")
+        jj.show.assert_called_once_with(team.repo, "C", approved="R")
 
 
 if __name__ == "__main__":

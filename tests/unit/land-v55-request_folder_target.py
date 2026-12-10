@@ -16,12 +16,11 @@ def test_request_folder_target(monkeypatch):
     }[(repo, *args)]), raising=False)
     file_list = Mock(return_value=["app/a.py", "lib/b.py"])
     monkeypatch.setattr(cl.codeteam_jj, "file_list", file_list)
-    monkeypatch.setattr(cl, "jj_config", Mock(return_value="cfg"))
     monkeypatch.setattr(cl, "zone_folder_paths", Mock(return_value=["app", "app/a.py", "gone", ".", "lib/"]))
     monkeypatch.setattr(cl, "generated_targets", Mock(return_value=["generated.py"]))
     assert cl.request_folder_target(team, rec) == ["app", "app/a.py", ".", "lib/", "generated.py"]
     cl.zone_folder_paths.assert_called_once_with(team, "app", ["app"], at="request-sha")
-    file_list.assert_called_once_with("repo", "request-sha", config="cfg")
+    file_list.assert_called_once_with("repo", "request-sha")
 
 
 if __name__ == "__main__":

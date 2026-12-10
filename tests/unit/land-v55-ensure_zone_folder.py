@@ -3,7 +3,7 @@ import importlib
 import sys
 from contextlib import contextmanager, nullcontext
 from types import SimpleNamespace
-from unittest.mock import Mock, sentinel
+from unittest.mock import Mock
 
 import pytest
 
@@ -56,8 +56,8 @@ def setup(monkeypatch):
     monkeypatch.setattr(cl, "zone_folder_paths", Mock(return_value=["app"]))
     calls = []
 
-    def widen(folder, paths, *, config):
-        calls.append((folder, list(paths), config))
+    def widen(folder, paths):
+        calls.append((folder, list(paths)))
         events.append("set")
         return ()
 
@@ -81,7 +81,7 @@ def setup(monkeypatch):
 def test_existing_zone_is_seeded_and_returns_folder_and_bookmark(setup):
     setup.folder.present = True
 
-    folder, bookmark = cl.ensure_zone_folder(setup.team, "app", sentinel.cfg)
+    folder, bookmark = cl.ensure_zone_folder(setup.team, "app")
 
     assert folder is setup.folder
     assert bookmark == "zone/app"
@@ -92,7 +92,7 @@ def test_existing_zone_is_seeded_and_returns_folder_and_bookmark(setup):
 
 
 def test_missing_zone_is_seeded_after_lock_exit(setup):
-    folder, bookmark = cl.ensure_zone_folder(setup.team, "app", sentinel.cfg)
+    folder, bookmark = cl.ensure_zone_folder(setup.team, "app")
 
     assert folder is setup.folder
     assert bookmark == "zone/app"
@@ -112,11 +112,11 @@ def test_zone_paths_are_resolved_outside_locks_and_applied(setup, monkeypatch, e
     cl.zone_folder_paths.side_effect = lambda *args: (setup.events.append("paths") or
                                                       ["app", "tao.toml", "tests/unit/conftest.py"])
 
-    assert cl.ensure_zone_folder(setup.team, "app", sentinel.cfg) == (setup.folder, "zone/app")
+    assert cl.ensure_zone_folder(setup.team, "app") == (setup.folder, "zone/app")
     cl.zone_folder_paths.assert_called_once_with(setup.team, "app")
     landing_lock.assert_not_called()
     if existing:
-        assert setup.calls == [(setup.folder, ["app", "tao.toml", "tests/unit/conftest.py"], sentinel.cfg)]
+        assert setup.calls == [(setup.folder, ["app", "tao.toml", "tests/unit/conftest.py"])]
         assert (setup.events.index("flock") < setup.events.index("zit-enter") < setup.events.index("set")
                 < setup.events.index("zit-exit") < setup.events.index("exit"))
         setup.zit.assert_called_once_with(setup.team.repo, "zone/app", lock=cl.try_exclusive)
@@ -133,7 +133,7 @@ def test_zone_paths_are_resolved_outside_locks_and_applied(setup, monkeypatch, e
 def test_busy_zit_lock_skips_widen_and_still_seeds(setup, capsys):
     setup.folder.present = True
     setup.zit.side_effect = BlockingIOError()
-    assert cl.ensure_zone_folder(setup.team, "app", sentinel.cfg) == (setup.folder, "zone/app")
+    assert cl.ensure_zone_folder(setup.team, "app") == (setup.folder, "zone/app")
     assert setup.calls == []
     setup.seed.assert_called_once_with(setup.team, setup.folder)
     setup.zit.assert_called_once_with(setup.team.repo, "zone/app", lock=cl.try_exclusive)
@@ -150,7 +150,7 @@ def test_widen_error_is_reported_and_folder_still_seeded(setup, monkeypatch, cap
         cl.zone_folder_paths.side_effect = cl.codeteam_jj.JjError("file list failed")
     else:
         cl.zone_folder_paths.side_effect = SystemExit(2)
-    assert cl.ensure_zone_folder(setup.team, "app", sentinel.cfg) == (setup.folder, "zone/app")
+    assert cl.ensure_zone_folder(setup.team, "app") == (setup.folder, "zone/app")
     lines = capsys.readouterr().err.splitlines()
     assert len(lines) == 1 and lines[0].startswith("zone folder app not widened" + reason)
     setup.seed.assert_called_once_with(setup.team, setup.folder)
@@ -177,7 +177,7 @@ def test_zone_folder_busy_wait(setup, monkeypatch, capsys, case):
     else:
         monkeypatch.setattr(cl.codeteam_jj, "widen_folder", busy_once)
     kwargs = {} if case == "existing-default" else {"wait": True}
-    assert cl.ensure_zone_folder(setup.team, "app", sentinel.cfg, **kwargs) == (setup.folder, "zone/app")
+    assert cl.ensure_zone_folder(setup.team, "app", **kwargs) == (setup.folder, "zone/app")
     err = capsys.readouterr().err
     if case in ("existing-default", "existing-wait-other"):
         assert len(err.splitlines()) == 1 and "zone folder app not widened" in err
@@ -201,7 +201,6 @@ def test_existing_zone_folder_busy_add(setup, monkeypatch, capsys, command):
     setup.add.side_effect = [error, None]
     sleep = Mock()
     monkeypatch.setattr(cl, "time", SimpleNamespace(sleep=sleep))
-    monkeypatch.setattr(cl, "jj_config", Mock(return_value=sentinel.cfg))
 
     exit_code, folder = None, None
     try:

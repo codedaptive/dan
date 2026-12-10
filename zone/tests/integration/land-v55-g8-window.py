@@ -59,7 +59,7 @@ def test_g8_approvals_window(tmp_path, monkeypatch, entry, path):
                      "reset_landing" if entry == "landing" else "reset_batch"):
             monkeypatch.setattr(cl, name, observe(name, getattr(cl, name)))
 
-        def publish(_folder, _base, _integration, _expected, *, config):
+        def publish(_folder, _base, _integration, _expected):
             if not nested:
                 events.append(("publish", holding))
                 if path == "publish-refused":
@@ -67,7 +67,7 @@ def test_g8_approvals_window(tmp_path, monkeypatch, entry, path):
             return base
 
         monkeypatch.setattr(cl.codeteam_jj, "publish", publish)
-        monkeypatch.setattr(cl.codeteam_jj, "reset_integration", lambda folder, branch, position, *, config: position)
+        monkeypatch.setattr(cl.codeteam_jj, "reset_integration", lambda folder, branch, position: position)
         if entry == "batch":
             publish_landing = cl.publish_landing
 
@@ -83,9 +83,9 @@ def test_g8_approvals_window(tmp_path, monkeypatch, entry, path):
 
         def run():
             if entry == "landing":
-                cl.publish_landing(team, "change", rec, team.repo, tmp_path)
+                cl.publish_landing(team, "change", rec, team.repo)
             else:
-                cl.publish_batch(team, rec, team.repo, tmp_path)
+                cl.publish_batch(team, rec, team.repo)
 
         if path == "published":
             run()

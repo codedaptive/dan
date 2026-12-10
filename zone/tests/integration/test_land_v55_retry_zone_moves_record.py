@@ -17,7 +17,6 @@ def test_damaged_record_retry(tmp_path, monkeypatch, capsys, contents, failed):
     path.write_bytes(contents)
     team = SimpleNamespace(dir=tmp_path, root=tmp_path, repo=tmp_path / "repo", v55=True,
                            m={"base": "main"}, notify=Mock())
-    monkeypatch.setattr(cl, "jj_config", Mock(return_value=tmp_path / "jj.toml"))
     monkeypatch.setattr(cl.codeteam_jj, "squash_out", Mock(return_value="change"))
     monkeypatch.setattr(cl, "approved_commit", Mock(return_value="approved"))
     move = Mock(side_effect=cl.codeteam_jj.JjError("jj missing") if failed else None, return_value={})
@@ -31,7 +30,7 @@ def test_damaged_record_retry(tmp_path, monkeypatch, capsys, contents, failed):
         assert path.read_bytes() == contents
         assert capsys.readouterr().err == "v55 zone moves not retried: jj missing\n"
     else:
-        retry_move.assert_called_once_with(team, "main", [], tmp_path / "jj.toml", published=None)
+        retry_move.assert_called_once_with(team, "main", [], published=None)
         assert not path.exists()
         assert capsys.readouterr().err == ""
     team.notify.assert_not_called()

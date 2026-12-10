@@ -28,14 +28,14 @@ def setup(monkeypatch):
     events = []
     monkeypatch.setattr(cl, "mark_approval_published", Mock(side_effect=lambda team, zone, commit: events.append(("published", zone, commit))))
     monkeypatch.setattr(cl, "save_record", Mock(side_effect=lambda path, rec: events.append(("save", path, rec.copy()))))
-    monkeypatch.setattr(cl, "publish_landing", Mock(side_effect=lambda team, change, rec, folder, cfg, step, recheck=True: events.append(("publish", change, rec.copy()))))
+    monkeypatch.setattr(cl, "publish_landing", Mock(side_effect=lambda team, change, rec, folder, step, recheck=True: events.append(("publish", change, rec.copy()))))
     return team, rec, jj, events
 
 
 def test_moves_base_once_then_saves_and_publishes_each_member_in_order(setup):
     team, rec, jj, events = setup
-    cl.publish_batch(team, rec, Path("/integration"), Path("/cfg"))
-    jj.publish.assert_called_once_with(Path("/integration"), "main", "integration", "BASE", config=Path("/cfg"))
+    cl.publish_batch(team, rec, Path("/integration"))
+    jj.publish.assert_called_once_with(Path("/integration"), "main", "integration", "BASE")
     cl.record_positions.assert_called_once_with(team, {"refs/heads/main": "TARGET"}, "publish")
     cl.move_live_checkout.assert_called_once_with(team, "BASE", "TARGET")
     assert [item.kwargs for item in cl.publish_landing.call_args_list] == [{"recheck": False}, {"recheck": False}]
@@ -59,24 +59,24 @@ def test_refused_publish_resets_batch_and_names_batch_retry(setup, monkeypatch):
     monkeypatch.setattr(cl, "die", die)
     jj.publish.side_effect = jj.PublishRefused("moved")
     with pytest.raises(Refused) as exc:
-        cl.publish_batch(team, rec, Path("/integration"), Path("/cfg"))
+        cl.publish_batch(team, rec, Path("/integration"))
     assert exc.value.args == (
         "publish refused: moved; integration reset to MOVED; once the orchestrator accepts the moved "
         "main (accept-positions), land the batch again from G6: land-change --all", cl.GATE,
     )
-    cl.reset_batch.assert_called_once_with(team, rec, Path("/integration"), Path("/cfg"), origin="MOVED", step="land-verdict")
+    cl.reset_batch.assert_called_once_with(team, rec, Path("/integration"), origin="MOVED", step="land-verdict")
     assert events == []
 
 
 def test_member_exit_is_saved_until_remaining_members_publish(setup):
     team, rec, jj, events = setup
-    def publish(team, change, rec, folder, cfg, step, recheck=True):
+    def publish(team, change, rec, folder, step, recheck=True):
         events.append(change)
         if change == "A":
             raise SystemExit(1)
     cl.publish_landing.side_effect = publish
     with pytest.raises(SystemExit) as exc:
-        cl.publish_batch(team, rec, Path("/integration"), Path("/cfg"))
+        cl.publish_batch(team, rec, Path("/integration"))
     assert exc.value.code == 1
     assert [event for event in events if isinstance(event, str)] == ["A", "B"]
 
@@ -108,7 +108,7 @@ def test_publish_batch_evidence(setup, monkeypatch, runs_ccjin, outcome, g7_pass
                                 no_new_failure):
     team, rec, jj, _ = setup
     team.repo = Path("/repo")
-    cfg, folder = Path("/cfg"), Path("/integration")
+    folder = Path("/integration")
     events = Mock()
     events.publish.return_value = "TARGET"
     error_type = type("JjError", (Exception,), {})
@@ -134,23 +134,23 @@ def test_publish_batch_evidence(setup, monkeypatch, runs_ccjin, outcome, g7_pass
         kwargs["no_new_failure"] = True
     if outcome == "refused":
         with pytest.raises(SystemExit) as exc:
-            cl.publish_batch(team, rec, folder, cfg, **kwargs)
+            cl.publish_batch(team, rec, folder, **kwargs)
         assert exc.value.code == 3
     elif outcome == "busy":
         with pytest.raises(cl.codeteam_jj.JjError):
-            cl.publish_batch(team, rec, folder, cfg, **kwargs)
+            cl.publish_batch(team, rec, folder, **kwargs)
     else:
-        cl.publish_batch(team, rec, folder, cfg, **kwargs)
+        cl.publish_batch(team, rec, folder, **kwargs)
 
     expected = []
     if name:
-        expected.append(call.evidence(["evidence", "add", name, "RECEIPTS-TIP"], team.repo, config=cfg))
+        expected.append(call.evidence(["evidence", "add", name, "RECEIPTS-TIP"], team.repo))
     else:
         assert call(team.repo, "rev-parse", "refs/heads/integration") not in cl.out.call_args_list
     if outcome:
         events.publish.assert_not_called()
     else:
-        expected.append(call.publish(folder, "main", "integration", "BASE", config=cfg))
+        expected.append(call.publish(folder, "main", "integration", "BASE"))
     assert events.mock_calls == expected
     if name:
         assert call(team.repo, "rev-parse", "refs/heads/integration") in cl.out.call_args_list
@@ -169,12 +169,12 @@ def test_member_sent_back_after_landing_leaves_and_rest_lands_again(setup, monke
     monkeypatch.setattr(cl, "wait_for_verdict", Mock(), raising=False)
     monkeypatch.setattr(cl, "publish_landing", Mock())
     cl.reset_batch.return_value = "BASE"
-    cl.publish_batch(team, rec, Path("/integration"), Path("/cfg"), "land-change")
+    cl.publish_batch(team, rec, Path("/integration"), "land-change")
     assert "not published A: integration back on BASE; back to zone/app" in capsys.readouterr().out
-    cl.land_batch.assert_called_once_with(team, ["B"], Path("/cfg"), zones={"B": "lib"})
+    cl.land_batch.assert_called_once_with(team, ["B"], zones={"B": "lib"})
     jj.publish.assert_not_called()
     # A second G7 on the new tip (SPEC v5.5 §8 step 4, §11): the rest waits for it under the caller's step.
-    cl.wait_for_verdict.assert_called_once_with(team, "B", single, Path("/integration"), Path("/cfg"), "land-change")
+    cl.wait_for_verdict.assert_called_once_with(team, "B", single, Path("/integration"), "land-change")
     cl.publish_landing.assert_not_called()
 
 if __name__ == "__main__":

@@ -46,16 +46,16 @@ def test_kept_fix_approval_is_saved_by_helper(state, recorded_commit):
     cl.approval_record.return_value = {"commit_id": recorded_commit, "reviewed": "R", "fix": "fix\n"}
     if recorded_commit == "B":
         with pytest.raises(SystemExit) as exc:
-            cl.rerecord_approval(team, "short", "id", "app", "C", "A", Path("cfg"))
+            cl.rerecord_approval(team, "short", "id", "app", "C", "A")
         assert exc.value.code == 3
         cl.save_kept_approval.assert_not_called()
         assert team.saves_under_lock == []
     else:
-        cl.rerecord_approval(team, "short", "id", "app", "C", "A", Path("cfg"))
+        cl.rerecord_approval(team, "short", "id", "app", "C", "A")
         cl.save_kept_approval.assert_called_once_with(team, "app", "id", "C", kept, "A")
         assert team.saves_under_lock == [True]
         cl.die.assert_not_called()
-    cl.kept_approval.assert_called_once_with(team, "app", "A", "C", Path("cfg"))
+    cl.kept_approval.assert_called_once_with(team, "app", "A", "C")
     cl.save_approval.assert_not_called()
 
 

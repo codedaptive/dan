@@ -18,7 +18,7 @@ pytestmark = [
 
 
 def _scene(tmp_path, monkeypatch, ccwuji_sandbox, mixed):
-    cfg, command, ccwuji, make_repo = ccwuji_sandbox
+    _, command, ccwuji, make_repo = ccwuji_sandbox
     monkeypatch.setattr(cl.codeteam_jj, "CCWUJI", shutil.which("ccwuji"))
     repo = make_repo("Test", ["a", "b"], ["integration", "zone/a", "zone/b"], remote="origin.git")
     command(repo, "git", "config", "user.name", "Test")
@@ -67,16 +67,16 @@ def _scene(tmp_path, monkeypatch, ccwuji_sandbox, mixed):
     cl.record_positions(team, {"refs/heads/main": before, "refs/heads/integration": before}, "test")
     b = squashes["b"]
     cl.save_approval(team, "b", b["commit"], "review", None)
-    return cfg, command, repo, team, before, b
+    return command, repo, team, before, b
 
 
 @pytest.mark.parametrize("scenario", ["settled", "lacking", "mixed"], ids=["settled", "lacking", "mixed"])
 def test_land_batch_receipt_conflicts(ccwuji_sandbox, tmp_path, monkeypatch, capsys, scenario):
-    cfg, command, repo, team, before, b = _scene(tmp_path, monkeypatch, ccwuji_sandbox, scenario == "mixed")
+    command, repo, team, before, b = _scene(tmp_path, monkeypatch, ccwuji_sandbox, scenario == "mixed")
     approval = cl.approval_record(team, "b", b["commit"])
     conflicted = []
     capsys.readouterr()
-    folder, record = cl.land_batch(team, [b["change_id"]], cfg, conflicted, {b["change_id"]: "b"})
+    folder, record = cl.land_batch(team, [b["change_id"]], conflicted, {b["change_id"]: "b"})
     output = capsys.readouterr().out
     after = command(repo, "git", "rev-parse", "integration")
     if scenario == "mixed":

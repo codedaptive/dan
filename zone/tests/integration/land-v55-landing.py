@@ -46,33 +46,33 @@ class Seam:
         self.squashes, self.diffs, self.calls, self.interdiffs = {}, {}, [], []
         self.reset_position = "resetcommit"
 
-    def resolve_revision(self, cwd, revision, *, config, run=None):
+    def resolve_revision(self, cwd, revision, *, run=None):
         self.calls.append(("resolve_revision", str(cwd)))
         if revision not in self.revisions:
             raise jj.JjError(f"git rev-parse {revision} exited 128")
         return self.revisions[revision]
 
-    def squash_out(self, repo, zone_folder, origin, zone, *, config, run=None):
+    def squash_out(self, repo, zone_folder, origin, zone, *, run=None):
         self.calls.append(("squash_out", str(zone_folder)))
         return self.squashes.get(zone)
 
-    def unchanged_since(self, cwd, change_id, approved, *, config, run=None):
+    def unchanged_since(self, cwd, change_id, approved, *, run=None):
         self.interdiffs.append((approved, change_id))
         return self.diffs.get((approved, change_id), "") == ""
 
-    def show(self, cwd, change_id, *, config, approved=None, run=None):
+    def show(self, cwd, change_id, *, approved=None, run=None):
         self.interdiffs.append((approved, change_id))
         return self.diffs.get((approved, change_id), "")
 
-    def land(self, repo, cwd, integration, squash, message, *, config, run=None):
+    def land(self, repo, cwd, integration, squash, message, *, run=None):
         self.calls.append(("land", str(cwd)))
         return jj.Landing(True, "mergecommit", (), ())
 
-    def reset_integration(self, cwd, integration, origin, *, config, run=None):
+    def reset_integration(self, cwd, integration, origin, *, run=None):
         self.calls.append(("reset_integration", origin))
         return self.reset_position
 
-    def withdraw(self, repo, zone_folder, origin, zone, *, config, run=None, lock=None, keep=None):
+    def withdraw(self, repo, zone_folder, origin, zone, *, run=None, lock=None, keep=None):
         self.calls.append(("withdraw", str(zone_folder)))
         change = self.squashes.pop(zone)
         commit = self.revisions[change][1]
@@ -84,10 +84,10 @@ class Seam:
         self.calls.append(("setup_repo", str(repo)))
         return True
 
-    def file_list(self, repo, rev, *, config, run=None, filesets=()):
+    def file_list(self, repo, rev, *, run=None, filesets=()):
         return []
 
-    def widen_folder(self, folder, paths, *, config, run=None):
+    def widen_folder(self, folder, paths, *, run=None):
         self.calls.append(("widen_folder", str(folder)))
 
 
@@ -231,7 +231,7 @@ def test_folderless_approved_squash_queues(landing):
     squash(landing)
     approve_zone(landing)
     (landing.team.root / "zwt" / "app").rmdir()
-    assert cl.batch_queue(landing.team, cl.jj_config(landing.team)) == {"fullchange": "app"}
+    assert cl.batch_queue(landing.team) == {"fullchange": "app"}
 
 
 def test_missing_approval_refuses(landing, capsys):
@@ -281,7 +281,7 @@ def test_clean_landing_records_position_and_changed_files(landing, monkeypatch, 
     assert record["time"]
     assert record["g7"] == [{"step": "tests app (app)", "command": "( export GROUP=integration CODETEAM_TEST_GROUP=integration; make zone-test-one DIR=app\n)"}]
     cl.reach.assert_called_once_with(landing.team, folder, ["web/view.py", "app/a.py"], base="baseold")
-    land.assert_called_once_with(landing.team.repo, folder, "integration", "currentcommit", "land fullchange (zone/app)", config=landing.team.dir / "jj-config.toml")
+    land.assert_called_once_with(landing.team.repo, folder, "integration", "currentcommit", "land fullchange (zone/app)")
 
 
 def test_conflicted_landing_notifies_and_does_not_record(landing, monkeypatch, capsys):
@@ -351,7 +351,7 @@ def test_publish_notifies_affected_zone_and_moves_all_folders(landing, monkeypat
     assert invoke(landing, "land-verdict", "X", "pass") == 0
     assert capsys.readouterr() == ("published fullchange to main at targetcommit\nzone/app: moved\nzone/web: moved\n", "")
     landing.team.notify.assert_called_once_with("Coord-web", "NOTE", "fullchange from zone/app is on main at targetcommit: it changes your code or code you call: web/view.py, app/a.py")
-    moves.assert_called_once_with(landing.team.repo, "main", {"zone/app": landing.team.root / "zwt" / "app", "zone/web": landing.team.root / "zwt" / "web"}, config=landing.team.dir / "jj-config.toml", approved={}, published="zone/app", try_lock=ANY)
+    moves.assert_called_once_with(landing.team.repo, "main", {"zone/app": landing.team.root / "zwt" / "app", "zone/web": landing.team.root / "zwt" / "web"}, approved={}, published="zone/app", try_lock=ANY)
 
 
 @pytest.mark.parametrize("state", ["unchanged", "changed", "conflicted", "kept"])
@@ -430,9 +430,8 @@ def test_missing_integration_folder_is_made_full_at_integration(landing, monkeyp
     folder.rmdir()
     add = Mock()
     monkeypatch.setattr(jj, "add_zone_folder", add)
-    cfg = landing.team.dir / "jj-config.toml"
-    assert cl.integration_folder(landing.team, cfg) == folder
-    add.assert_called_once_with(landing.team.repo, folder, "jj-integration", "integration", ["."], config=cfg)
+    assert cl.integration_folder(landing.team) == folder
+    add.assert_called_once_with(landing.team.repo, folder, "jj-integration", "integration", ["."])
 
 
 def test_pending_squash_move_prints_status_only(landing, monkeypatch, capsys):
@@ -596,8 +595,8 @@ def test_land_change_rereads_commit_at_g6_read(landing, monkeypatch, capsys):
     approve_zone(landing, "currentcommit")
     found = cl.zone_squash_commit
 
-    def rework(team, zone, cfg):
-        commit = found(team, zone, cfg)
+    def rework(team, zone):
+        commit = found(team, zone)
         landing.seam.revisions["fullchange"] = ("fullchange", "reworkcommit")
         return commit
 
@@ -621,16 +620,16 @@ def test_land_change_refuses_another_squash_at_g6_read(landing, monkeypatch, cap
     found = cl.zone_squash_commit
     calls = 0
 
-    def resquash(team, zone, cfg):
+    def resquash(team, zone):
         nonlocal calls
         calls += 1
         if calls == 1:
-            commit = found(team, zone, cfg)
+            commit = found(team, zone)
         if calls == swap_at:
             squash(landing, change="otherchange", commit="othercommit")
         if calls == 1:
             return commit
-        return found(team, zone, cfg)
+        return found(team, zone)
 
     monkeypatch.setattr(cl, "zone_squash_commit", resquash)
     land = Mock(return_value=jj.Landing(True, "mergecommit", (), ()))

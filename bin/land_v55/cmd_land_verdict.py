@@ -40,7 +40,6 @@ def cmd_land_verdict(team, a):
     what = "land-verdict" if a.change is None else f"land-verdict {a.change}"
     host.require_v55("land-verdict", team)
     with host.moves_after_lock(team), host.Lock(team):
-        cfg = host.jj_config(team)
         path = team.dir / host.LANDING_FILE
         if not path.is_file():
             host.die(f"{what}: no landing waits for a verdict")
@@ -51,41 +50,41 @@ def cmd_land_verdict(team, a):
             _check_rerun(what, rec)
         with host.jj_failures(what):
             if a.change is not None:
-                _check_waits(team, what, a.change, rec, cfg)
+                _check_waits(team, what, a.change, rec)
             if a.verdict == "fail" and not rec.get("g7_failures"):
                 host.die(f"{what} fail: G7's record names no failure by test; run g7-run, then give the verdict again",
                          host.CONFLICT)
-            folder = host.integration_folder(team, cfg)
+            folder = host.integration_folder(team)
             published = host.wuji_published(team, rec, what) if a.verdict == "pass" else None
             if published:
                 if "batch" in rec:
-                    host.publish_batch(team, rec, folder, cfg, published=published)
+                    host.publish_batch(team, rec, folder, published=published)
                 else:
-                    host.publish_landing(team, rec["change_id"] if a.change is None else a.change, rec, folder, cfg,
+                    host.publish_landing(team, rec["change_id"] if a.change is None else a.change, rec, folder,
                                          published=published)
                 return
             host.g7_slow_tests(team, folder, rec)
             if "g7_no_checks" in rec:
-                host.commit_g7_receipts(team, rec, folder, cfg)
+                host.commit_g7_receipts(team, rec, folder)
             if "batch" in rec:
                 if a.verdict == "fail":
-                    host.fail_batch(team, rec, folder, a.failure, cfg)
+                    host.fail_batch(team, rec, folder, a.failure)
                 else:
-                    host.publish_batch(team, rec, folder, cfg, g7_passed=True)
+                    host.publish_batch(team, rec, folder, g7_passed=True)
                 return
             if a.verdict == "fail":
-                host.fail_landing(team, rec, folder, a.failure, cfg)
+                host.fail_landing(team, rec, folder, a.failure)
             else:
-                host.publish_landing(team, rec["change_id"] if a.change is None else a.change, rec, folder, cfg,
+                host.publish_landing(team, rec["change_id"] if a.change is None else a.change, rec, folder,
                                      g7_passed=True)
 
 
-def _check_waits(team: Team, what: str, change: str, rec: dict, cfg: Path) -> None:
+def _check_waits(team: Team, what: str, change: str, rec: dict) -> None:
     """Refuse a named change that is not one of the changes waiting by its change ID, and does not resolve to the
     commit one of them landed."""
     members = host.landing_members(rec)
     ids = [member["change_id"] for member in members]
-    if change in ids or (host.codeteam_jj.resolve_revision(team.repo, change, config=cfg)[1]
+    if change in ids or (host.codeteam_jj.resolve_revision(team.repo, change)[1]
                          in {member.get("commit") for member in members}):
         return
     host.die(f"{what}: {change} is not {'the change' if len(ids) == 1 else 'a change'} waiting ({', '.join(ids)})")

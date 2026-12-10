@@ -8,7 +8,7 @@ host: object  # bin/codeteam-land's namespace, set by land_v55.bind before this 
 _TRAILING = ".,;:)"
 
 
-def squash_wos(folder: Path, commit: str, cfg: Path) -> list[str] | None:
+def squash_wos(folder: Path, commit: str) -> list[str] | None:
     """The work orders commit's squash names, each once, sorted; [] when none names one. It runs after the publish,
     so it never raises: None with one stderr line when they cannot be read.
 
@@ -16,20 +16,20 @@ def squash_wos(folder: Path, commit: str, cfg: Path) -> list[str] | None:
     its second parent; S has neither: None. Each commit of S^1..Z gives the values of its `Wuji-Request: rwt-<wo>`
     lines without the rwt- prefix, or, with none, the token after each `Request:` in it."""
     try:
-        return _ccwuji_wos(folder, commit, cfg)
+        return _ccwuji_wos(folder, commit)
     except Exception as e:
         print(f"work orders of {commit[:12]} not read: {e}", file=host.sys.stderr)
         return None
 
 
-def _ccwuji_wos(folder: Path, commit: str, cfg: Path) -> list[str]:
+def _ccwuji_wos(folder: Path, commit: str) -> list[str]:
     """The names of the commits S^1..Z of the squash commit (see squash_wos); ValueError when S has no source."""
-    parents, message = host.commit_header(folder, commit, cfg)
+    parents, message = host.commit_header(folder, commit)
     source = next((line.removeprefix("Wuji-Squash-Of:").strip() for line in message
                    if line.startswith("Wuji-Squash-Of:")), None) or (parents[1] if len(parents) > 1 else None)
     if source is None:
         raise ValueError("it has no Wuji-Squash-Of trailer and is not a merge")
-    log = host.codeteam_jj._git(["log", "--format=%B%x00", f"{parents[0]}..{source}"], folder, cfg, None).stdout
+    log = host.codeteam_jj._git(["log", "--format=%B%x00", f"{parents[0]}..{source}"], folder).stdout
     return sorted({name for body in log.split("\x00") for name in _names(body) if name})
 
 

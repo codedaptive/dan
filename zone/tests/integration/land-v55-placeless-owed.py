@@ -24,9 +24,9 @@ def test_refusal_keeps_placeless_when_filing_raises(real, monkeypatch, capsys, k
         cl.codeteam_jj.publish.side_effect = cl.codeteam_jj.PublishRefused("main", "BASE", "MOVED")
     with pytest.raises(SystemExit) as exit_:
         if kind == "batch":
-            cl.publish_batch(team, rec, team.dir, team.dir)
+            cl.publish_batch(team, rec, team.dir)
         else:
-            cl.publish_landing(team, "A", rec, team.dir, team.dir)
+            cl.publish_landing(team, "A", rec, team.dir)
     assert exit_.value.code == 3
     errors = capsys.readouterr().err.splitlines()
     assert len(errors) == 2
@@ -43,7 +43,7 @@ def test_note_raise_after_unlink_keeps_placeless_owed(real, monkeypatch):
     monkeypatch.setattr(cl, "reach", Mock(return_value=["lib"]))
     team.notify = Mock(side_effect=RuntimeError("notify down"))
     with pytest.raises(RuntimeError, match="notify down"):
-        cl.publish_landing(team, "A", rec, team.dir, team.dir)
+        cl.publish_landing(team, "A", rec, team.dir)
     assert not (team.dir / cl.LANDING_FILE).exists()
     assert owed_failures(team) == [["p1"]]
 
@@ -73,11 +73,11 @@ def test_reset_owes_carried_placeless(resets, monkeypatch, path, fresh):
     monkeypatch.setattr(cl, "failing_members", Mock(return_value=({"A": ["app/a.py:3 bad"]}, [])))
     with pytest.raises(RuntimeError, match="land down"):
         if path.startswith("fail_landing"):
-            cl.fail_landing(team, rec, team.dir, ["app/a.py:3 bad", *fresh], team.dir)
+            cl.fail_landing(team, rec, team.dir, ["app/a.py:3 bad", *fresh])
         elif path.startswith("fail_batch"):
-            cl.fail_batch(team, rec, team.dir, ["app/a.py:3 bad", *fresh], team.dir)
+            cl.fail_batch(team, rec, team.dir, ["app/a.py:3 bad", *fresh])
         else:
-            cl.publish_batch(team, rec, team.dir, team.dir)
+            cl.publish_batch(team, rec, team.dir)
     assert owed_failures(team) == [["p1", *fresh]]
 
 
@@ -89,12 +89,12 @@ def test_send_back_catches_filing_and_keeps_owed(resets, monkeypatch, capsys, pa
     owned = {"A": ["app/a.py:3 bad"], "B": ["lib/b.py:9 bad"], "C": ["web/c.py:7 bad"]}
     monkeypatch.setattr(cl, "failing_members", Mock(return_value=(owned, [])))
     if path == "fail_landing-owned":
-        cl.fail_landing(team, waiting(single, ["p1"]), team.dir, ["app/a.py:3 bad"], team.dir)
+        cl.fail_landing(team, waiting(single, ["p1"]), team.dir, ["app/a.py:3 bad"])
     elif path == "fail_batch-fresh-no-rest":
         monkeypatch.setattr(cl, "placed_failures", Mock(return_value=(["app/a.py:3 bad"], ["p1", "p2"])))
-        cl.fail_batch(team, waiting(batch, []), team.dir, ["app/a.py:3 bad", "p1", "p2"], team.dir)
+        cl.fail_batch(team, waiting(batch, []), team.dir, ["app/a.py:3 bad", "p1", "p2"])
     else:
-        cl.fail_batch(team, waiting(batch, ["p1"]), team.dir, ["app/a.py:3 bad"], team.dir)
+        cl.fail_batch(team, waiting(batch, ["p1"]), team.dir, ["app/a.py:3 bad"])
     errors = capsys.readouterr().err.splitlines()
     assert len(errors) == 1 and errors[0].startswith("placeless G7 failures not filed:")
     assert owed_failures(team) == ([["p1", "p2"]] if path == "fail_batch-fresh-no-rest" else [["p1"]])
@@ -152,7 +152,7 @@ def test_off_path_failure_routes_fresh(real, monkeypatch, capsys, route, raises)
             raise RuntimeError("filing failed")
     cl.g7_fix_forward.side_effect = file_failure
     cl.off_path_fix_forward(team, rec, ["p1"], owe_only=True)  # as fail_landing and fail_batch owe it first
-    cl.off_path_failure(team, rec, team.dir, team.dir, "land-verdict", ["lib/b.py:9 bad"], ["p1"])
+    cl.off_path_failure(team, rec, team.dir, "land-verdict", ["lib/b.py:9 bad"], ["p1"])
     errors = capsys.readouterr().err.splitlines()
     if raises:
         assert len(errors) == 1 and errors[0].startswith("placeless G7 failures not filed:")

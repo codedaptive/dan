@@ -14,7 +14,7 @@ def landing(ccwuji_sandbox, tmp_path, after_fails, catch_up=False):
     """A ccwuji team whose main holds a published squash of zone a (governed document A_SPEC.md, Doc-Level minor) no
     stamp covers, and whose integration has since landed a squash of zone b, checked out in an integration folder.
     catch_up first publishes an earlier squash of zone a that sets A_SPEC.md's version by hand (a hand row)."""
-    cfg, command, ccwuji, make_repo = ccwuji_sandbox
+    _, command, ccwuji, make_repo = ccwuji_sandbox
     repo = make_repo("Test", ("a", "b"), ("integration", "zone/a", "zone/b"), remote="remote.git")
     command(repo, "git", "config", "user.name", "Test")
     command(repo, "git", "config", "user.email", "test@example.invalid")
@@ -72,7 +72,7 @@ def landing(ccwuji_sandbox, tmp_path, after_fails, catch_up=False):
     cl.record_positions(team, {"refs/heads/main": base, "refs/heads/integration": position}, "test")
     rec = {"change_id": second["change_id"], "commit": second["commit"], "zone": "b", "position": position,
            "base": base, "changed": ["b/file"], "time": "2026-01-02T00:00:00Z"}
-    return SimpleNamespace(cfg=cfg, command=command, ccwuji=ccwuji, repo=repo, folder=folder, team=team, rec=rec,
+    return SimpleNamespace(command=command, ccwuji=ccwuji, repo=repo, folder=folder, team=team, rec=rec,
                            first=first, position=position, published=published)
 
 
@@ -80,7 +80,7 @@ def test_stamp_in_landing_catches_up_after_hand_version(ccwuji_sandbox, tmp_path
     s = landing(ccwuji_sandbox, tmp_path, False, catch_up=True)
     covers = [row["change_id"] for row in s.published]
 
-    result = cl.stamp_in_landing(s.team, s.rec, s.folder, s.cfg)
+    result = cl.stamp_in_landing(s.team, s.rec, s.folder)
 
     assert result is not None and result.startswith("docs-stamp-")
     tip = s.command(s.repo, "git", "rev-parse", "integration")
@@ -114,7 +114,7 @@ def assert_not_stamped_again(s, monkeypatch, tip):
     assert main == tip
     monkeypatch.setattr(cl.codeteam_jj, "commit_files", lambda *a, **kw: pytest.fail("stamped twice"))
     rec2 = dict(s.rec, change_id="next-landing", base=main, position=tip)
-    assert cl.stamp_in_landing(s.team, rec2, s.folder, s.cfg) is None
+    assert cl.stamp_in_landing(s.team, rec2, s.folder) is None
     assert s.command(s.repo, "git", "rev-parse", "integration") == tip
 
 
@@ -125,7 +125,7 @@ def test_stamp_in_landing(ccwuji_sandbox, tmp_path, monkeypatch, case):
     before_status = command(s.folder, "git", "status", "--porcelain")
     break_after_commit(s, monkeypatch, case)
 
-    result = cl.stamp_in_landing(s.team, s.rec, s.folder, s.cfg)
+    result = cl.stamp_in_landing(s.team, s.rec, s.folder)
 
     tip = command(s.repo, "git", "rev-parse", "integration")
     recorded = cl.recorded_positions(s.team.dir / cl.POSITIONS_FILE)

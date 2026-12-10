@@ -22,15 +22,14 @@ def unit(tmp_path, monkeypatch):
                          _git=Mock(return_value=SimpleNamespace(stdout="")))
     monkeypatch.setattr(cl, "codeteam_jj", jj)
     monkeypatch.setattr(cl, "require_v55", Mock())
-    folder, cfg = tmp_path / "zwt" / "app", tmp_path / "jj.toml"
+    folder = tmp_path / "zwt" / "app"
     monkeypatch.setattr(cl, "existing_zone_folder", Mock(return_value=folder))
-    monkeypatch.setattr(cl, "jj_config", Mock(return_value=cfg))
     monkeypatch.setattr(cl, "find_finding", Mock(return_value={"state": "open"}))
     monkeypatch.setattr(cl, "record_fixes", Mock(), raising=False)
     monkeypatch.setattr(cl, "zone_set", Mock(return_value=None))  # the zone is in no landing set
     monkeypatch.setattr(cl, "widen_zone_folder", Mock())
     monkeypatch.setattr(subprocess, "run", Mock(side_effect=AssertionError("unexpected subprocess")))
-    return SimpleNamespace(team=SimpleNamespace(repo=tmp_path, m={"base": "main"}), jj=jj, folder=folder, cfg=cfg)
+    return SimpleNamespace(team=SimpleNamespace(repo=tmp_path, m={"base": "main"}), jj=jj, folder=folder)
 
 
 @pytest.mark.parametrize("finding", [None, {"state": "closed"}])
@@ -48,7 +47,28 @@ def test_open_fixes_recorded_for_squash_and_rework(unit, rework):
     unit.jj.squash_out.return_value = "old" if rework else None
     cl.cmd_squash(unit.team, SimpleNamespace(zone="app", message=None, fixes=["f#1", "g#2"]))
     cl.record_fixes.assert_called_once_with(unit.team, "fullchange", ["f#1", "g#2"], "app")
-    cl.widen_zone_folder.assert_called_once_with(unit.team, "app", unit.folder, unit.cfg, held=True)
+    cl.widen_zone_folder.assert_called_once_with(unit.team, "app", unit.folder, held=True)
+
+
+CONFLICT = {"outcome": "conflict", "files": ["src/one.py", "src/two.py"]}
+
+
+@pytest.mark.parametrize("method,answer,code,out", [
+    ("squash", CONFLICT, 2, "squash app: conflicted\n  src/one.py\n  src/two.py\n"),
+    ("rework", CONFLICT, 2, "squash app: conflicted\n  src/one.py\n  src/two.py\n"),
+    ("squash", {"outcome": "refused"}, 1, ""),
+], ids=["squash-conflict", "rework-conflict", "other-refusal"])
+def test_squash_jj_refusals(unit, capsys, method, answer, code, out):
+    unit.jj.squash_out.return_value = "old" if method == "rework" else None
+    err = unit.jj.JjError("refused")
+    err.answer = answer
+    getattr(unit.jj, method).side_effect = err
+    with pytest.raises(SystemExit) as exc:
+        cl.cmd_squash(unit.team, SimpleNamespace(zone="app", message=None, fixes=["f#1"]))
+    cl.record_fixes.assert_not_called()
+    cl.widen_zone_folder.assert_not_called()
+    assert exc.value.code == code
+    assert capsys.readouterr().out == out
 
 
 if __name__ == "__main__":

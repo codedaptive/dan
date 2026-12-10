@@ -3,7 +3,7 @@ from __future__ import annotations
 host: object  # bin/codeteam-land's namespace, set by land_v55.bind before this file runs
 
 
-def land_batch(team: Team, change_ids: list[str], cfg: Path, conflicted: list[str] | None = None,
+def land_batch(team: Team, change_ids: list[str], conflicted: list[str] | None = None,
                zones: dict[str, str] | None = None) -> tuple[Path | None, dict | None]:
     """G6 for a batch (SPEC v5.5 §8): land each approved change on integration in the order given, holding no ZIT lock
     (land_under_zit_lock, which writes the member into LANDING_FILE under its zone's landing-hold lock before the merge
@@ -22,12 +22,12 @@ def land_batch(team: Team, change_ids: list[str], cfg: Path, conflicted: list[st
     folder and it, or (None, None) if none stays on."""
     folder, rec, members, base = None, None, [], None
     for change_id in change_ids:
-        zone = _member_zone(team, change_id, zones, cfg)
+        zone = _member_zone(team, change_id, zones)
         if zone is None:
             print(f"skipped {change_id}: it waits for the next batch")
             continue
         host.zone_set(team, zone)
-        landed = _land_member(team, change_id, zone, cfg, conflicted)
+        landed = _land_member(team, change_id, zone, conflicted)
         if landed is None:
             continue
         folder, member = landed
@@ -40,24 +40,24 @@ def land_batch(team: Team, change_ids: list[str], cfg: Path, conflicted: list[st
     return folder, _record(base, members, rec["time"], host.landing_list(team, folder, base, members[-1]["position"]))
 
 
-def _member_zone(team: Team, change_id: str, zones: dict[str, str] | None, cfg: Path) -> str | None:
+def _member_zone(team: Team, change_id: str, zones: dict[str, str] | None) -> str | None:
     """The member's zone: the one `zones` names when given, else the zone whose squash out the change is now
     (zone_for_squash), None when no zone's is."""
     if zones is not None:
         return zones[change_id]
     try:
-        return host.zone_for_squash(team, change_id, cfg, f"land-change {change_id}")
+        return host.zone_for_squash(team, change_id, f"land-change {change_id}")
     except SystemExit:
         return None
 
 
-def _land_member(team: Team, change_id: str, zone: str, cfg: Path,
+def _land_member(team: Team, change_id: str, zone: str,
                  conflicted: list[str] | None) -> tuple[Path, dict] | None:
     """Land one member and print what happened; its folder and member entry ({change_id, commit, zone, position,
     changed: its own commit's files}, and on a team that runs ccjin "g6", ccjin's proven answer for the squash commit
     landed, ccjin_proven), or None when it was skipped or conflicted."""
     try:
-        folder, current, landing = host.land_under_zit_lock(team, change_id, change_id, zone, cfg)
+        folder, current, landing = host.land_under_zit_lock(team, change_id, change_id, zone)
     except SystemExit:
         print(f"skipped {change_id}: it waits for the next batch")
         return None

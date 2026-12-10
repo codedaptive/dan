@@ -3,13 +3,12 @@ from __future__ import annotations
 host: object  # bin/codeteam-land's namespace, set by land_v55.bind before this file runs
 
 
-def drain_items(team: Team, cfg: Path) -> list[dict]:
+def drain_items(team: Team) -> list[dict]:
     """What still holds the team from its quiet point (SPEC v5.5 §11 step 2), as {"kind", "name", "zone"} dicts in
     kind order: each request folder not joined, each squash out, each landing in flight, each landing set open, and
     each zone whose branch is not at the base's commit and is either not descended from it or ahead of it by more than
-    receipt-only changes, or whose diff from the base cannot be read. Reads only; cfg is the jj config zone_squash
-    runs with."""
-    return [*_requests(team), *_squashes(team, cfg), *_landings(team), *_sets(team), *_zones(team)]
+    receipt-only changes, or whose diff from the base cannot be read. Reads only."""
+    return [*_requests(team), *_squashes(team), *_landings(team), *_sets(team), *_zones(team)]
 
 
 def _item(kind: str, name: str, zone: str | None) -> dict:
@@ -22,8 +21,8 @@ def _requests(team):
             for path, rec in host.open_records(team) if "joined" not in rec]
 
 
-def _squashes(team, cfg):
-    found = [(zone, host.zone_squash(team, zone, cfg)) for zone in host.v55_zones(team)]
+def _squashes(team):
+    found = [(zone, host.zone_squash(team, zone)) for zone in host.v55_zones(team)]
     return [_item("squash", change, zone) for zone, change in found if change]
 
 

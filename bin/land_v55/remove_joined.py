@@ -3,7 +3,7 @@ from __future__ import annotations
 host: object  # bin/codeteam-land's namespace, set by land_v55.bind before this file runs
 
 
-def remove_joined(team: Team, zone: str, cfg: Path) -> None:
+def remove_joined(team: Team, zone: str) -> None:
     """Remove the zone's joined request folders through remove_request_tree and retire their records once it
     returns. A folder with uncommitted work stays (its root test records are not work, as for join: the removal
     deletes them; for a team that runs ccjin, runs_ccjin, they are work, as for its join), and so does one git cannot
@@ -34,7 +34,7 @@ def remove_joined(team: Team, zone: str, cfg: Path) -> None:
             print(f"kept {rec['wo']}: uncommitted changes in {rec['tree']}")
             continue
         try:
-            host.remove_request_tree(team, rec, cfg)
+            host.remove_request_tree(team, rec)
         except (host.codeteam_jj.JjError, OSError) as e:      # OSError: remove_request_tree's rmtree
             print(f"kept {rec['wo']}: {e}")
             continue

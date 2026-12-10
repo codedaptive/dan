@@ -14,11 +14,10 @@ def test_jj_error_leaves_record_untouched_and_reports_one_line(tmp_path, monkeyp
     path = tmp_path / cl.MOVES_FILE
     path.write_text('{}')
     team = SimpleNamespace(dir=tmp_path, v55=True, m={"base": "main"}, notify=Mock())
-    monkeypatch.setattr(cl, "jj_config", Mock(return_value=tmp_path / "jj.toml"))
     monkeypatch.setattr(cl, "moves_record", Mock(return_value={"a": "conflicted", "b": "later"}))
     monkeypatch.setattr(cl, "move_zones_onto", Mock(side_effect=cl.codeteam_jj.JjError("move broke")))
     cl.retry_zone_moves(team)
-    cl.move_zones_onto.assert_called_once_with(team, "main", ["a", "b"], tmp_path / "jj.toml", published=None)
+    cl.move_zones_onto.assert_called_once_with(team, "main", ["a", "b"], published=None)
     assert path.read_text() == '{}'
     assert capsys.readouterr().err.splitlines() == ["v55 zone moves not retried: move broke"]
 
@@ -31,13 +30,11 @@ def test_retry_zone_moves_published(tmp_path, monkeypatch, rows, published):
     (tmp_path / cl.MOVES_FILE).write_text('{"app":"conflicted","web":"later"}')
     (tmp_path / cl.PUBLISHED_FILE).write_text(rows)
     team = SimpleNamespace(dir=tmp_path, v55=True, m={"base": "main"})
-    monkeypatch.setattr(cl, "jj_config", Mock(return_value=tmp_path / "jj.toml"))
     monkeypatch.setattr(cl, "move_zones_onto", Mock())
 
     cl.retry_zone_moves(team)
 
-    cl.move_zones_onto.assert_called_once_with(team, "main", ["app", "web"], tmp_path / "jj.toml",
-                                               published=published)
+    cl.move_zones_onto.assert_called_once_with(team, "main", ["app", "web"], published=published)
 
 
 if __name__ == "__main__":

@@ -5,7 +5,7 @@ from __future__ import annotations
 host: object  # bin/codeteam-land's namespace, set by land_v55.bind before this file runs
 
 
-def base_run(team: Team, rec: dict, folder: Path, cfg: Path) -> tuple[list[dict], bool]:
+def base_run(team: Team, rec: dict, folder: Path) -> tuple[list[dict], bool]:
     """The entries of rec["g7_failures"] that do not fail on rec["base"], and whether the landing was backed out.
     On a team that runs ccjin, `ccjin proven <base> --json` answers first (_proven): an entry whose check is proven
     there passes there; one whose check is failed there fails there when the base's failures name each of its tests
@@ -24,7 +24,7 @@ def base_run(team: Team, rec: dict, folder: Path, cfg: Path) -> tuple[list[dict]
           f"{rec['base']}")
     if not asked:
         return [entry for entry, fails in zip(entries, answers) if not fails], False
-    host.reset_landing(team, rec, folder, cfg)
+    host.reset_landing(team, rec, folder)
     again = host.failing_entries(asked, host.rerun_g7_steps(team, folder, rec, asked))
     return [entry for entry, fails in zip(entries, answers)
             if not (fails or (fails is None and entry in again))], True

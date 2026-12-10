@@ -52,7 +52,6 @@ def unit(monkeypatch):
         "require_v55": Mock(),
         "zone_set": Mock(return_value=None),  # the zone is in no landing set
         "existing_zone_folder": Mock(return_value="fake-folder"),
-        "jj_config": Mock(return_value="fake-config"),
         "jj_failures": Mock(side_effect=lambda *args: contextlib.nullcontext()),
         "record_fixes": Mock(),
         "die": die,

@@ -47,12 +47,11 @@ def cmd_send_back(team, a):
     holds nothing."""
     host.require_v55("send-back", team)
     _check_findings(a)
-    cfg = host.jj_config(team)
     with host.jj_failures(f"send-back {a.change}"):
-        change_id, current = host.codeteam_jj.resolve_revision(team.repo, a.change, config=cfg)
+        change_id, current = host.codeteam_jj.resolve_revision(team.repo, a.change)
         if a.commit != current:
             host.die(f"send-back {a.change}: it is at {current}, not {a.commit}; review it again")
-        zone = host.zone_at_commit(team, current, cfg, f"send-back {a.change}")
+        zone = host.zone_at_commit(team, current, f"send-back {a.change}")
     path = team.dir / "sent-back" / f"{change_id}.json"
     findings = [{"where": where, "severity": int(severity), "what": what} for where, severity, what in a.finding]
     with host.approvals_lock(team):

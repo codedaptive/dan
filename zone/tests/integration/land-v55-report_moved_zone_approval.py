@@ -1,4 +1,3 @@
-from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock
 
@@ -25,7 +24,7 @@ def test_report_moved_zone_approval_after_send_back(tmp_path, monkeypatch, squas
     if dropped:
         cl.drop_approval(team, "web", "webnew")
 
-    cl.report_moved_zone(team, "zone/web", move, "main", "webchange", "webold", Path("cfg"))
+    cl.report_moved_zone(team, "zone/web", move, "main", "webchange", "webold")
 
     assert (cl.approval_record(team, "web", "webnew") or {}).get("commit_id") == expected
     assert cl.approved_commit(team, "web", "webnew") == expected

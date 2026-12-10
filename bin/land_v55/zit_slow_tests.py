@@ -18,7 +18,7 @@ def zit_slow_tests(team: Team, folder: Path, zone: str, results: list[dict]) -> 
         if flag is None:
             return
         try:
-            commit = host.codeteam_jj.resolve_revision(folder, "@-", config=host.jj_config(team))[1]
+            commit = host.codeteam_jj.resolve_revision(folder, "@-")[1]
         except Exception:
             commit = "unknown"
         team.log({"time": host.now(), "zit": f"zone/{zone}", "commit": commit, "slow_tests": flag})

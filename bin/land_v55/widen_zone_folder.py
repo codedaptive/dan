@@ -3,7 +3,7 @@ from __future__ import annotations
 host: object  # bin/codeteam-land's namespace, set by land_v55.bind before this file runs
 
 
-def widen_zone_folder(team: Team, zone: str, folder: Path, cfg: Path, *, held: bool = False,
+def widen_zone_folder(team: Team, zone: str, folder: Path, *, held: bool = False,
                       paths: list[str] | None = None, raise_errors: bool = False, wait: bool = False) -> None:
     """Widen the zone's folder to its zone folder paths at zone/<zone>'s commit, best effort: a widen only adds paths
     the folder worked without until now, so a JjError prints `zone folder <zone> not widened: <e>`, a die in
@@ -24,7 +24,7 @@ def widen_zone_folder(team: Team, zone: str, folder: Path, cfg: Path, *, held: b
     is best effort as above."""
     if wait:
         try:
-            host.ccwuji_folder_retry(lambda: host.widen_zone_folder(team, zone, folder, cfg, held=held, paths=paths,
+            host.ccwuji_folder_retry(lambda: host.widen_zone_folder(team, zone, folder, held=held, paths=paths,
                                                                     raise_errors=True), f"zone folder {zone}")
         except host.codeteam_jj.JjError as e:
             if raise_errors:
@@ -35,8 +35,7 @@ def widen_zone_folder(team: Team, zone: str, folder: Path, cfg: Path, *, held: b
         try:
             if not held:
                 stack.enter_context(host.codeteam_jj.zit_lock(team.repo, f"zone/{zone}", lock=host.try_exclusive))
-            host.codeteam_jj.widen_folder(folder, host.zone_folder_paths(team, zone) if paths is None else paths,
-                                          config=cfg)
+            host.codeteam_jj.widen_folder(folder, host.zone_folder_paths(team, zone) if paths is None else paths)
         except BlockingIOError:
             return
         except host.codeteam_jj.JjError as e:

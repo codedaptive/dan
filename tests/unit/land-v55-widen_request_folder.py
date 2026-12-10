@@ -2,7 +2,7 @@
 import importlib
 import sys
 from types import SimpleNamespace
-from unittest.mock import Mock, sentinel
+from unittest.mock import Mock
 
 import pytest
 
@@ -18,12 +18,12 @@ def setup(monkeypatch):
     calls = []
     current = ["app", "README.md"]
 
-    def sparse_list(tree, *, config):
+    def sparse_list(tree):
         return list(current)
 
     # Records every call with the paths it was handed, so a call with nothing to add shows.
-    def widen_folder(tree, paths, *, config):
-        calls.append((tuple(paths), tree, config))
+    def widen_folder(tree, paths):
+        calls.append((tuple(paths), tree))
         added = tuple(path for path in paths if path not in current)
         current.extend(added)
         return added
@@ -39,10 +39,10 @@ def sparse_sets(setup):
 
 
 def test_missing_root_file_is_added_and_record_saved(setup):
-    added = cl.widen_request_folder(setup.team, setup.rec, sentinel.cfg)
+    added = cl.widen_request_folder(setup.team, setup.rec)
 
     assert added == ("tao.toml",)
-    assert sparse_sets(setup) == [(("tao.toml",), "/request/tree", sentinel.cfg)]
+    assert sparse_sets(setup) == [(("tao.toml",), "/request/tree")]
     setup.target.assert_called_once_with(setup.team, setup.rec)
     assert setup.rec["paths"] == ["app", "README.md", "tao.toml"]
     setup.team.save_wo.assert_called_once_with(setup.rec)
@@ -51,7 +51,7 @@ def test_missing_root_file_is_added_and_record_saved(setup):
 def test_unchanged_target_and_folder_neither_set_nor_save(setup):
     setup.target.return_value = ["app", "README.md"]
 
-    assert cl.widen_request_folder(setup.team, setup.rec, sentinel.cfg) == ()
+    assert cl.widen_request_folder(setup.team, setup.rec) == ()
     assert sparse_sets(setup) == []
     setup.team.save_wo.assert_not_called()
 
@@ -59,7 +59,7 @@ def test_unchanged_target_and_folder_neither_set_nor_save(setup):
 def test_stale_record_is_saved_without_setting_existing_path(setup):
     setup.current.append("tao.toml")
 
-    assert cl.widen_request_folder(setup.team, setup.rec, sentinel.cfg) == ()
+    assert cl.widen_request_folder(setup.team, setup.rec) == ()
     assert sparse_sets(setup) == []
     assert setup.rec["paths"] == ["app", "README.md", "tao.toml"]
     setup.team.save_wo.assert_called_once_with(setup.rec)
@@ -68,7 +68,7 @@ def test_stale_record_is_saved_without_setting_existing_path(setup):
 def test_sparse_set_failure_propagates_without_saving(setup, monkeypatch):
     monkeypatch.setattr(cl.codeteam_jj, "widen_folder", Mock(side_effect=cl.codeteam_jj.JjError("set failed")))
     with pytest.raises(cl.codeteam_jj.JjError, match="set failed"):
-        cl.widen_request_folder(setup.team, setup.rec, sentinel.cfg)
+        cl.widen_request_folder(setup.team, setup.rec)
     setup.team.save_wo.assert_not_called()
     assert setup.rec["paths"] == ["app", "README.md"]
 
@@ -95,7 +95,7 @@ def test_widen_request_waits_for_busy_folder(setup, monkeypatch):
     monkeypatch.setattr(cl.codeteam_jj, "widen_folder", calls)
     monkeypatch.setattr(cl, "time", SimpleNamespace(sleep=sleep))
     try:
-        result = cl.widen_request_folder(setup.team, setup.rec, sentinel.cfg)
+        result = cl.widen_request_folder(setup.team, setup.rec)
     except cl.codeteam_jj.JjError as exc:
         result = exc
     assert result == ("conftest.py", "tao.toml")

@@ -2,7 +2,7 @@
 
 _COVERS_KEY = "Docs-Stamp-Covers"     # the stamp commit's trailer: the change IDs it stamped
 
-def stamp_in_landing(team: Team, rec: dict, folder: Path, cfg: Path) -> str | None:
+def stamp_in_landing(team: Team, rec: dict, folder: Path) -> str | None:
     """The docs stamp on a v5.5 team with [land.docs] enabled (SPEC v5.5 §8 step 4): made
     in the landing, after G6 has landed rec and before G7 or a publish without G7, so G7 tests it with the batch.
     One stamp, docs-stamp-<rec's position[:10]>, covers every published squash no stamp on rec's base covers
@@ -30,7 +30,7 @@ def stamp_in_landing(team: Team, rec: dict, folder: Path, cfg: Path) -> str | No
         take = published_doc_rows(team, owed, rec["base"])
         before = _changed(folder)
         covers = [row["change_id"] for row in owed]
-        commit = _commit(team, rec, folder, cfg, name, take, before, covers) if take else None
+        commit = _commit(team, rec, folder, name, take, before, covers) if take else None
         with (team.dir / STAMPS_FILE).open("a") as log:
             log.write(json.dumps({"time": now(), "name": name, "commit": commit, "made_by": "codeteam-land",
                                   "covers": covers}) + "\n")
@@ -49,7 +49,7 @@ def _stamped_on(team: Team, base: str) -> set[str]:
                    f"--format=%(trailers:key={_COVERS_KEY},valueonly,unfold)", base).split())
 
 
-def _commit(team: Team, rec: dict, folder: Path, cfg: Path, name: str, take: list[dict],
+def _commit(team: Team, rec: dict, folder: Path, name: str, take: list[dict],
             before: set[str], covers: list[str]) -> str | None:
     """Write the stamp, staging only its own paths before the after step, and commit the paths it changed; the new
     commit, or None when it changed nothing."""
@@ -59,7 +59,7 @@ def _commit(team: Team, rec: dict, folder: Path, cfg: Path, name: str, take: lis
         return None
     commit = codeteam_jj.commit_files(folder, paths, f"docs: versions, dates and changelog entries for landing "
                                       f"{rec['position'][:10]} ({len(take)} squash{'es' if len(take) != 1 else ''})"
-                                      f"\n\n{_COVERS_KEY}: {' '.join(covers)}\n{MADE_BY}", config=cfg)
+                                      f"\n\n{_COVERS_KEY}: {' '.join(covers)}\n{MADE_BY}")
     position = out(team.repo, "rev-parse", f"refs/heads/{team.integration}")
     record_positions(team, {f"refs/heads/{team.integration}": position}, "docs-stamp")
     print(f"docs stamp {name} on {team.integration} at {position}")

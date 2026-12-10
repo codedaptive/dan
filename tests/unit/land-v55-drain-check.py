@@ -38,7 +38,6 @@ def test_drain_check(monkeypatch, tmp_path, capsys, case, expected, json_output)
         f'repo = "{tmp_path / "repo"}"\nworktree_root = "{root}"\nbase = "main"\n'
         '[land]\nv55 = true\n[[lanes]]\nname = "app"\npath = "app"\n'
     )
-    monkeypatch.setattr(cl, "jj_config", lambda team: tmp_path / "jj.toml")
     monkeypatch.setattr(cl.codeteam_jj, "squash_out", lambda repo, folder, base, zone, **kwargs: {
         ("squash", "zone/app"): "squash-a", ("orc-squash", "zone/orc"): "squash-orc",
     }.get((case, zone)))
