@@ -50,8 +50,9 @@ def test_cmd_join_set_member(ccwuji_sandbox, tmp_path, monkeypatch, capsys, move
             (app / "app/other").write_text("other app work\n")
             command(app, "git", "add", "app/other")
             command(app, "git", "commit", "-m", "other app work")
-    if move in ("partner-outside", "partner-inside"):
-        path = "web/file" if move == "partner-outside" else "app/from-web"
+    # own-zone also moves the partner outside the reach, so only the zone's own move keeps the pass from standing.
+    if move in ("partner-outside", "partner-inside", "own-zone"):
+        path = "app/from-web" if move == "partner-inside" else "web/file"
         (web / path).write_text("new web work\n")
         command(web, "git", "add", path)
         command(web, "git", "commit", "-m", "new web work")
