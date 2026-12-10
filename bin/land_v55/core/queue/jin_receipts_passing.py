@@ -4,27 +4,33 @@ def jin_receipts_passing(tree: str, files: list[str]) -> set[str]:
     """Of files, those G1's walls let cross as ccjin receipts (SPEC v5.5 §18 step 3, "Check receipts"). Only a path
     validation/jin/<folder>/<name> is considered, for a folder holding an accepted receipt (_accepted): a <stem>.json
     in the tree passes when stem is that receipt; a tests-<h>.txt in the tree passes when that receipt's file names h as
-    its tests list; a <stem>.json or tests-<stem>.txt the request removes passes when stem is 16 lowercase hex digits.
-    Any other name, a deeper path and everything under .jin/ never pass. ccjin is not called when no file has the form
-    validation/jin/<folder>/<name>; ccjin not found, or an answer without a checks list, lets nothing pass."""
+    its tests list; a <stem>.json or tests-<stem>.txt the request removes passes when stem is 16 lowercase hex digits
+    and the commit at the tree's HEAD holds that receipt (commit_holds), so a replacement only in the working tree lets
+    no removal pass. Any other name, a deeper path and everything under .jin/ never pass. ccjin is not called when no
+    file has the form validation/jin/<folder>/<name>; ccjin not found, or an answer without a checks list, lets
+    nothing pass."""
     shaped = {f: Path(f).parts[2:] for f in files
               if len(Path(f).parts) == 4 and Path(f).parts[:2] == ("validation", "jin")}
     if not shaped:
         return set()
     accepted = _accepted(tree)
     return {f for f, (folder, name) in shaped.items()
-            if folder in accepted and _passes(Path(tree) / "validation" / "jin" / folder, name, accepted[folder])}
+            if folder in accepted and _passes(tree, folder, name, accepted[folder])}
 
 
-def _passes(folder: Path, name: str, receipt: str) -> bool:
-    """Whether folder/name passes, given the stem of the check's accepted receipt in folder."""
-    if not (folder / name).exists():
-        return re.fullmatch(r"[0-9a-f]{16}\.json|tests-[0-9a-f]{16}\.txt", name) is not None
+def _passes(tree: str, folder: str, name: str, receipt: str) -> bool:
+    """Whether validation/jin/folder/name in tree passes, given the stem of the check's accepted receipt in folder. A
+    name not in the tree is a removal: it passes when it has a receipt's or tests list's shape and the commit at HEAD
+    holds the accepted receipt (SPEC v5.5 §18 step 3)."""
+    path = Path(tree) / "validation" / "jin" / folder
+    if not (path / name).exists():
+        return (re.fullmatch(r"[0-9a-f]{16}\.json|tests-[0-9a-f]{16}\.txt", name) is not None
+                and commit_holds(tree, f"validation/jin/{folder}/{receipt}.json"))
     if name.endswith(".json"):
         return name.removesuffix(".json") == receipt
     if not (name.startswith("tests-") and name.endswith(".txt")):
         return False
-    tests = json.loads((folder / f"{receipt}.json").read_text()).get("tests")
+    tests = json.loads((path / f"{receipt}.json").read_text()).get("tests")
     return isinstance(tests, dict) and tests.get("list") == name.removeprefix("tests-").removesuffix(".txt")
 
 
