@@ -76,5 +76,32 @@ def test_cmd_zit_set_ccwuji_real(ccwuji_sandbox, tmp_path, monkeypatch, capsys, 
     assert command(repo, "git", "rev-parse", "zone/web") == web_tip
 
 
+@pytest.mark.parametrize("missing", [pytest.param("missing.py", id="missing-own-widen-for-run")])
+def test_zit_widen_missing_own(ccwuji_sandbox, tmp_path, monkeypatch, capsys, missing):
+    _, command, ccwuji, make_repo = ccwuji_sandbox
+    monkeypatch.setattr(cl.codeteam_jj, "CCWUJI", shutil.which("ccwuji"))
+    repo = make_repo("Test", ["app"], ["integration", "zone/app"])
+    commit = command(repo, "git", "rev-parse", "zone/app")
+    ccwuji(repo, "init", "--origin", "main", "--integration", "integration", "--remote", "origin",
+           "--zone", "app=app", "--require-none", "--actor", "codeteam-land")
+    folder = tmp_path / "zwt/app"
+    folder.parent.mkdir()
+    ccwuji(repo, "folder", "zone", "app", str(folder), "--actor", "codeteam-land")
+    manifest = tmp_path / "team.toml"
+    manifest.write_text(f'repo = "{repo}"\nworktree_root = "{tmp_path}"\n'
+                        '[land]\nhistory = "ccwuji"\nv55 = true\n'
+                        f'[[lanes]]\nname = "app"\npath = "app"\nowns = ["app", "{missing}"]\n')
+    team = cl.Team(manifest)
+    try:
+        cl.codeteam_jj.widen_for_run(folder, cl.zone_folder_paths(team, "app"), wait=False)
+        error = None
+    except cl.codeteam_jj.JjError as exc:
+        error = str(exc)
+    assert error is None, error
+    assert (folder / "app/file").exists()
+    assert any(all(token in line for token in ("app", missing, commit))
+               for line in capsys.readouterr().err.splitlines())
+
+
 if __name__ == "__main__":
     raise SystemExit(pytest.main([__file__, "-q", "-p", "no:cacheprovider"]))
