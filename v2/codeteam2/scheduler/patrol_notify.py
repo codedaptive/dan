@@ -11,7 +11,7 @@ def patrol_notify(self, new: list[str]) -> None:
     dead = [x for x in new if not x.startswith(LISTS) and "DEAD LEAD" in x]
     if dead:
         self.herdr.notify(f"codeteam {self.team.product}: a request lead died", "; ".join(dead)[:300])
-    # The orchestrator may be the stuck session, so Bob hears of a whole team stopped too (Q-stall-alarm (a), D516).
+    # The orchestrator may be the stuck session, so Bob hears of a whole team stopped too (Q-stall-alarm (a)).
     idle = [x for x in new if x.startswith("TEAM IDLE WITH WORK")]
     if idle:
         self.herdr.notify(f"codeteam {self.team.product}: the team is idle with open work", idle[0][:300])

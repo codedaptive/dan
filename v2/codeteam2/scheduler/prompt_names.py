@@ -8,7 +8,7 @@ from .prompt_header import prompt_header
 
 def prompt_names(text: str, m: Mapping[str, object]) -> bool:
     """Match the exact message header at a line start, optionally after `[codeteam] `, in bare or pasted text.
-    Mid-line citations do not match; a body line copying the header does (DECISIONS 193)."""
+    Mid-line citations do not match; a body line copying the header does."""
     text = text.lstrip()
     pasted = PASTED_OPEN.match(text)
     if pasted:

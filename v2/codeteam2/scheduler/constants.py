@@ -10,7 +10,7 @@ TURN_GRACE_S = 50            # after a delivery, wait this long for the turn to 
                              # prompt-hook under load; 25 s here put back prompts that were running)
 COMPACT_GRACE_S = 600        # the same wait after a delivered /compact: Claude Code writes the command to the
                              # transcript only when the compaction ends (34 to 40 s on 2026-11-12, longer for a
-                             # big context), and a second /compact compacts the summary again (DECISIONS 351)
+                             # big context), and a second /compact compacts the summary again
 STOP_GRACE_S = 90           # after /exit, the lane counts as leaving for this long
 GATHER_S = 30                # a message waits this long for others to join its prompt (bounded)
 WARM_S = 240                 # a session whose turn ended this recently is prompted at once: its prompt

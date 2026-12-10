@@ -1,5 +1,5 @@
 """The patrol's SQUASH HELD check for a [land] v55 team: the v5.5 gate, then squash_held on the team's land/ and
-<repo>/.git (D5539), under the patrol's rule that one check never fails the patrol (D5540).
+<repo>/.git, under the patrol's rule that one check never fails the patrol.
 """
 import os
 from collections.abc import Mapping

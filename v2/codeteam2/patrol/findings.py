@@ -13,9 +13,9 @@ from .unanswered_requests import DAY_S
 
 def findings(team, status, st, store, now=None, log=None):
     """The patrol lines for a v2 team. status: key -> herdr state; st: the loop's state per session. A lane the user
-    holds (team/held/<lane>, read each round, D580) gets no lane line, and its work orders count neither as stalled
+    holds (team/held/<lane>, read each round) gets no lane line, and its work orders count neither as stalled
     nor as the team's open work. On a team with land/wo, its open work-order records are read once a round and given
-    to every lane's lines, to the stalled check (D590, with the trees the lanes' ledgers stage as waiting,
+    to every lane's lines, to the stalled check (with the trees the lanes' ledgers stage as waiting,
     staged_trees) and to the stalled-wait check; a failed read gives none. The stalled-wait check also gets st, whose
     records show each lane's leads, and log, the loop's log, for the line it writes when it fails. Who is inside each
     worktree (one lsof listing) is read fresh each round. The orchestrator's names and rows and the last day's base
@@ -136,7 +136,7 @@ def _orchestrator(team, store) -> tuple[frozenset, dict]:
 
 def _commits(t, now) -> tuple:
     """The last day's commits on the team's base and landing branches, as (epoch seconds, full message), read once a
-    pass with v1's git (D5539); a failed read gives none. The read touches t.repo, t.base and t.m inside the
+    pass with v1's git; a failed read gives none. The read touches t.repo, t.base and t.m inside the
     try, so a team without them gives none too."""
     from ..team import v1
     try:

@@ -69,7 +69,10 @@ class LaneLinesTests(unittest.TestCase):
 
     def test_serial_names_four_queued(self):
         self.assertEqual(self.lines(([["row", "building", "-"]], ["a1"], [], 0, ["q1", "q2", "q3", "q4", "q5"]), {"alpha": "working"}),
-                         ["alpha: SERIAL, 1 lead running and 5 queued (q1, q2, q3, q4)"])
+                         ["alpha: SERIAL, 1 lead running and 5 queued (q1, q2, q3, q4); start a lead now for each of the 5 queued"])
+
+    def test_serial_silent_when_running_equals_queued(self):
+        self.assertEqual(self.lines(([["row", "building", "-"]], ["a1", "a2"], [], 0, ["q1", "q2"]), {"alpha": "working"}), [])
 
     def test_parked_rows_elsewhere(self):
         self.assertEqual(self.lines(([["row", "building", "-"]], [], [], 1, []), {"alpha": "working"}),
@@ -79,7 +82,7 @@ class LaneLinesTests(unittest.TestCase):
 
     def test_serial_comes_before_parked_rows(self):
         self.assertEqual(self.lines(([["row", "building", "-"]], [], [], 1, ["q1", "q2"]), {"alpha": "working"}, landing=True),
-                         ["alpha: SERIAL, 0 lead running and 2 queued (q1, q2)",
+                         ["alpha: SERIAL, 0 lead running and 2 queued (q1, q2); start a lead now for each of the 2 queued",
                           'alpha: 1 ledger row(s) past queued with no live lead for a day or more; close or requeue '
                           'them (a row that waits on purpose: stage it "waits for <what>"; a running lead\'s row '
                           'names its tree)'])
@@ -93,33 +96,36 @@ class LaneLinesTests(unittest.TestCase):
 
 
 @pytest.mark.parametrize("verdict,status,expected", [
-    pytest.param("parked", "working", ["alpha: SERIAL, 0 lead running and 2 queued (q1, q2)"], id="wait-parked"),
-    pytest.param("active", "working", ["alpha: SERIAL, 0 lead running and 2 queued (q1, q2)"], id="wait-active"),
+    pytest.param("same-files", "working", ["alpha: SERIAL, 0 lead running and 2 queued (q1, q2); start a lead now for each of the 2 queued"], id="queued-same-trees"),
+    pytest.param("single-queued", "working", ["alpha: SERIAL, 0 lead running and 1 queued (q1); start a lead now for each of the 1 queued"], id="single-queued"),
+    pytest.param("parked", "working", ["alpha: SERIAL, 0 lead running and 2 queued (q1, q2); start a lead now for each of the 2 queued"], id="wait-parked"),
+    pytest.param("active", "working", ["alpha: SERIAL, 0 lead running and 2 queued (q1, q2); start a lead now for each of the 2 queued"], id="wait-active"),
     pytest.param("dead", "idle", [], id="wait-dead"),
     pytest.param("mixed", "working", [
-        "alpha: SERIAL, 0 lead running and 2 queued (q1, q2)",
+        "alpha: SERIAL, 0 lead running and 2 queued (q1, q2); start a lead now for each of the 2 queued",
         'alpha: 1 ledger row(s) past queued with no live lead for a day or more; close or requeue '
         'them (a row that waits on purpose: stage it "waits for <what>"; a running lead\'s row names its tree)',
     ], id="wait-and-other-parked"),
     pytest.param("handed-other", "working", [
-        "alpha: SERIAL, 0 lead running and 2 queued (q1, q2)",
+        "alpha: SERIAL, 0 lead running and 2 queued (q1, q2); start a lead now for each of the 2 queued",
         'alpha: 1 ledger row(s) past queued with no live lead for a day or more; close or requeue '
         'them (a row that waits on purpose: stage it "waits for <what>"; a running lead\'s row names its tree)',
     ], id="wait-handed-back-and-other-parked"),
     pytest.param("active-other", "working", [
-        "alpha: SERIAL, 0 lead running and 2 queued (q1, q2)",
+        "alpha: SERIAL, 0 lead running and 2 queued (q1, q2); start a lead now for each of the 2 queued",
         'alpha: 1 ledger row(s) past queued with no live lead for a day or more; close or requeue '
         'them (a row that waits on purpose: stage it "waits for <what>"; a running lead\'s row names its tree)',
     ], id="wait-active-and-other-parked"),
     pytest.param("dead-other", "working", [
-        "alpha: SERIAL, 0 lead running and 2 queued (q1, q2)",
+        "alpha: SERIAL, 0 lead running and 2 queued (q1, q2); start a lead now for each of the 2 queued",
         'alpha: 1 ledger row(s) past queued with no live lead for a day or more; close or requeue '
         'them (a row that waits on purpose: stage it "waits for <what>"; a running lead\'s row names its tree)',
     ], id="wait-dead-and-other-parked"),
 ])
 def test_lane_lines_skips_nonlanding_waits(monkeypatch, verdict, status, expected):
-    queued = [] if verdict == "dead" else ["q1", "q2"]
-    rows = [["w", "waits for review", "tree-id"]] + [[q, "queued", "-"] for q in queued]
+    queued = [] if verdict == "dead" else ["q1"] if verdict == "single-queued" else ["q1", "q2"]
+    rows = [["w", "waits for review", "tree-id"]] + [
+        [q, "queued", "same-tree" if verdict == "same-files" else "-"] for q in queued]
     if verdict in ("mixed", "handed-other", "active-other", "dead-other"):
         rows.append(["other", "building", "-"])
     states = {"w": [("id", "not found", "", "")] if verdict in ("active", "active-other") else
@@ -186,23 +192,24 @@ class PatrolLiveLaneLinesTests(unittest.TestCase):
             return lane_lines(T, "alpha", {"r": 1}, {"alpha": state},
                               {"alpha": {"state_since": NOW - 1800}}, {}, NOW, 20, records=records)
 
-    def test_patrollive_two_live_open_trees_suppress_serial(self):
-        self.assertEqual(self.patrol([ONE, TWO]), [])
+    def test_patrollive_two_live_leads_with_three_queued_report_serial(self):
+        self.assertEqual(self.patrol([ONE, TWO]),
+                         ["alpha: SERIAL, 2 lead running and 3 queued (q1, q2, q3); start a lead now for each of the 3 queued"])
 
     def test_patrollive_two_quiet_open_trees_still_report_serial(self):
         self.assertEqual(self.patrol([ONE, TWO], activity=NOW - 7200),
-                         ["alpha: SERIAL, 0 lead running and 3 queued (q1, q2, q3)"])
+                         ["alpha: SERIAL, 0 lead running and 3 queued (q1, q2, q3); start a lead now for each of the 3 queued"])
 
     def test_patrollive_queued_work_order_does_not_count(self):
         records = [{"wo": "wo-one", "zone": "alpha", "tree": str(ONE), "queued": True}]
         self.assertEqual(self.patrol([ONE], records=records),
-                         ["alpha: SERIAL, 0 lead running and 3 queued (q1, q2, q3)"])
+                         ["alpha: SERIAL, 0 lead running and 3 queued (q1, q2, q3); start a lead now for each of the 3 queued"])
 
     def test_patrollive_ledger_tree_and_work_order_count_once(self):
         records = [{"wo": "wo-one", "zone": "alpha", "tree": "/wo/alpha/two/../one"}]
         self.assertEqual(self.patrol([ONE], active=["ledger-lead"], records=records),
                          ["alpha: LEAD NOT FOUND on ledger-lead: no helper of the lane's current session is named by its agent- token or names its folder",
-                          "alpha: SERIAL, 1 lead running and 3 queued (q1, q2, q3)"])
+                          "alpha: SERIAL, 1 lead running and 3 queued (q1, q2, q3); start a lead now for each of the 3 queued"])
 
     def test_patrollive_idle_lane_with_open_tree_is_not_idle_with_work(self):
         self.assertEqual(self.patrol([ONE], state="idle"), [])

@@ -10,7 +10,7 @@ def prompt_ran(self, rec, p=None):
     or the resume line, or anything else typed into the pane) with a nonzero epoch at least delivered_at minus
     two seconds. tick reads it for a session herdr shows ready too: a slash command starts no turn, so herdr's
     status and state_change_seq stay as they were and the transcript is the only sign it ran (Orc-Moot #4385:
-    /mcp reconnect was typed three times into each idle session and held its mail; DECISIONS 493)."""
+    /mcp reconnect was typed three times into each idle session and held its mail)."""
     p = p or self.transcript(rec)
     if not p or not rec.get("awaiting_turn"):
         return

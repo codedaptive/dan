@@ -1,5 +1,5 @@
 """SQUASH HELD: a [land] v5.5 squash out, not approved and untouched for _HELD_H hours (Bob's Q-stall-alarm (a),
-Orc-Codeteam-jj #3437, D5539).
+Orc-Codeteam-jj #3437).
 
 A squash Kong never answers leaves nothing behind in land/, so nobody hears of it. The squash is read from the zone's
 S-2 record in the repo's git folder, <repo>/.git (written by codeteam-land's squash, removed by withdraw), and judged

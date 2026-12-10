@@ -4,7 +4,7 @@ from ..team import Session
 
 def starve(self, s: Session, mins, holders, st):
     """Tell the orchestrator, once per wait, that s waits behind lanes whose exits are cancelled or withheld for background
-    work (DECISIONS 550)."""
+    work."""
     st.setdefault(s.key, {})["starve_alerted"] = True
     names = ", ".join(self.team.session(k).display for k in holders)
     text = (f"{s.display} has waited {mins} min for one of the {self.team.cap} lane slots. The swap could not free "

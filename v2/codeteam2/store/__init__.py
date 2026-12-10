@@ -13,9 +13,9 @@ States: queued (waiting for its recipient to be ready), delivered (handed to the
 held (refused by the recipient, or prompted three times without starting a turn; it waits for a change),
 dropped (a person or codeteam gave up).
 Held mail returns to queued when the recipient's herdr status changes, it completes a turn, the loop
-starts, or its no-turn episode ends when state_change_seq moves (DECISIONS 106). If a later [codeteam]
+starts, or its no-turn episode ends when state_change_seq moves. If a later [codeteam]
 prompt in its transcript ends the episode, held messages its headers name are settled as delivered without
-another attempt; only the rest are released (DECISIONS 193). A person can drop held mail.
+another attempt; only the rest are released. A person can drop held mail.
 
 flags is a bitmap of per-message facts (bit assignments in constants.py); a bit, once assigned, keeps its meaning.
 A message with FLAG_NO_WAKE never starts its recipient: it waits while the

@@ -4,7 +4,7 @@
 # twice, 11-09 and 11-11, and stopped every lane at once). Each level is logged once on the way down; once free space
 # has stayed at or above DISK_REARM_GIB for DISK_REARM_S, the levels re-arm. 50 is the deck's red line. Time
 # Machine's hourly local snapshot (taken at :00, released when its backup ends, :23 to :39 on 11-11/12) holds every file
-# deleted while it lives, so free space falls through each window and comes back when it goes (moot #3923, D336). The
+# deleted while it lives, so free space falls through each window and comes back when it goes (moot #3923). The
 # 2 h outlasts a window, so that swing is one episode and one log line, not a line each hour.
 DISK_WARN_GIB = (50, 20)
 DISK_REARM_GIB = 80

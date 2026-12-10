@@ -3,7 +3,7 @@
 A name reaches no one when no session of this team has it, it is not another team's orchestrator that `say` forwards
 to, it is not `codeteam`, `creator` or the user, and the fallback for a name no session has (the channel's owner,
 else the orchestrator) is the sender itself, whom `say` never messages. Such a message used to be recorded "for
-codeteam; no session" and delivered to nobody, with nothing said (D496, 2026-11-15: 17 messages from Orc-Codeteam
+codeteam; no session" and delivered to nobody, with nothing said (2026-11-15: 17 messages from Orc-Codeteam
 to Orc-Codeteam-jj, a team whose manifest is not in teams/, reached no one over 11 hours)."""
 
 

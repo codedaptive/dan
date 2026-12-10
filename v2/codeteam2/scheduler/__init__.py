@@ -15,7 +15,7 @@ facts instead of guesses:
   lane the user put on hold (team/held/<key>), one whose pane shows a subagent's view or whose input
   box holds unsent text, or one whose /exit was cancelled or withheld for its background work in the last BG_HOLD_S
   (it keeps its slot; the next idle lane goes instead). A lane that has waited STARVE_ALERT_MIN while a lane holding
-  a slot keeps its exit cancelled or withheld for background work is named to the orchestrator once per wait (DECISIONS 550);
+  a slot keeps its exit cancelled or withheld for background work is named to the orchestrator once per wait;
 - an agent blocked longer than blocked_alert_min is reported to the orchestrator (and Bob gets a
   herdr notification), once per episode;
 - nothing is typed into a session whose input box holds unsent text (someone is typing), or whose
@@ -30,8 +30,8 @@ facts instead of guesses:
   when the session's herdr status changes, it completes a turn, or the loop starts. Three prompts without a
   turn also open the session's no-turn episode: the orchestrator gets one NOTE naming the messages newly held
   and Bob one notice, and nothing is prompted to that session until the episode ends (those changes, herdr's
-  state_change_seq moving, or a [codeteam] prompt later in its transcript; DECISIONS 106). When that prompt ends
-  the episode, held messages its headers name are delivered; only the rest return to the queue (DECISIONS 193);
+  state_change_seq moving, or a [codeteam] prompt later in its transcript). When that prompt ends
+  the episode, held messages its headers name are delivered; only the rest return to the queue;
 - a session started for mail gets that mail in its first prompt;
 - starts go one at a time: a planned start waits while another session's start, made less than START_STAGGER_S
   ago, has not shown its first turn (start_or_hold); up's and launch's starts wait the same way (up_start);

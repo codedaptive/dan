@@ -6,7 +6,7 @@ from .constants import PASTED_OPEN
 
 def _codeteam_prompt(text):
     """True when a user record's text is codeteam's prompt: it starts with "[codeteam]", or Claude Code wrapped it
-    as a long typed prompt, `<pasted_content id="189a"> [codeteam] ...` (2.1.307; DECISIONS 106). A task
+    as a long typed prompt, `<pasted_content id="189a"> [codeteam] ...` (2.1.307). A task
     notification, and pasted content that is not a [codeteam] prompt, are not."""
     text = text.lstrip()
     m = PASTED_OPEN.match(text)

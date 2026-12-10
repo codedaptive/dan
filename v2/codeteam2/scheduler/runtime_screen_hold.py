@@ -48,7 +48,7 @@ def screen_hold(self, s: Session, st, esc_ok=False, leave_view=False, own_paste=
     notified then. The minutes in the notice are the hold's duration.
     typing_guard = false turns off only the "typing" hold and its notice: the draft is still read, and still
     stops the walk; the view check always runs. A screen that cannot be read (None) holds nothing: the mail is
-    typed (DECISIONS 104)."""
+    typed."""
     mail = []
     def mail_waits():
         # Looked up only when a notice is due, and once per call. Queued rows only: the notice says the
