@@ -110,6 +110,7 @@ def folderless_move(tmp_path, monkeypatch):
     git_out(repo, "init", "-q", "-b", "main")
     git_out(repo, "commit", "--allow-empty", "-qm", "base")
     git_out(repo, "branch", "zone/deck")
+    git_out(repo, "commit", "--allow-empty", "-qm", "advance main")
     (tmp_path / "zwt/web").mkdir(parents=True)
     manifest = tmp_path / "team.toml"
     manifest.write_text('[land]\nhistory = "ccwuji"\n')
@@ -126,6 +127,38 @@ def folderless_move(tmp_path, monkeypatch):
     team = SimpleNamespace(root=tmp_path, dir=tmp_path, repo=repo, m={}, v55=True,
                            c=lambda key, default: default, notify=Mock())
     return cl, team, move
+
+
+@pytest.fixture
+def moved_deck_team(tmp_path, monkeypatch):
+    """A real deck worktree behind main and a ccwuji process that fast-forwards it."""
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    git_out(repo, "init", "-q", "-b", "main")
+    git_out(repo, "commit", "--allow-empty", "-qm", "base")
+    git_out(repo, "branch", "zone/deck")
+    deck = tmp_path / "zwt/deck"
+    deck.parent.mkdir()
+    git_out(repo, "worktree", "add", "-q", str(deck), "zone/deck")
+    git_out(repo, "commit", "--allow-empty", "-qm", "advance main")
+    git_out(repo, "branch", "zone/web")
+    manifest = tmp_path / "team.toml"
+    manifest.write_text(f'repo = {json.dumps(str(repo))}\nworktree_root = {json.dumps(str(tmp_path))}\n'
+                        '[land]\nhistory = "ccwuji"\nv55 = true\n'
+                        '[[lanes]]\nname = "web"\npath = "web"\n'
+                        '[[lanes]]\nname = "deck"\npath = "deck"\n')
+    monkeypatch.setenv("CODETEAM_MANIFEST", str(manifest))
+    ccwuji = tmp_path / "ccwuji"
+    ccwuji.write_text('#!/bin/sh\nset -e\nif [ "$1" = after-publish ]; then\n'
+                      f'  git -C {shlex.quote(str(deck))} merge --ff-only main >&2\n'
+                      '  printf \'%s\\n\' \'{"ok":true,"moved":["web","deck"]}\'\n'
+                      'else\n  printf \'%s\\n\' \'{"ok":true}\'\nfi\n')
+    ccwuji.chmod(0o755)
+    cl = load_entry("cl_moved_deck", run=None, env={"SSH_AUTH_SOCK": "/tmp/test-agent.sock"})
+    monkeypatch.setattr(cl.codeteam_jj, "CCWUJI", str(ccwuji))
+    team = cl.Team(manifest)
+    team.notify = Mock()
+    return cl, team
 
 
 def _partner_merge(root, repo, trees, shape):

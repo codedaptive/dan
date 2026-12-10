@@ -220,7 +220,25 @@ def test_move_zones_records_all_pending_before_first_move(setup, published, prev
 
 
 folderless_move = importlib.import_module("land-v55-setup").folderless_move
+moved_deck_team = importlib.import_module("land-v55-setup").moved_deck_team
 git_out = importlib.import_module("land-v55-setup").git_out
+
+
+def test_already_moved_zone_not_relisted_when_published_zone_busy(moved_deck_team):
+    cl, team = moved_deck_team
+    zones = ["web", "deck"]
+    cl.move_zones_onto(team, "main", zones, published="web")
+    assert git_out(team.repo, "rev-parse", "zone/deck") == git_out(team.repo, "rev-parse", "main")
+    assert git_out(team.root / "zwt/deck", "rev-parse", "HEAD") == git_out(team.repo, "rev-parse", "main")
+    team.notify.reset_mock()
+
+    with cl.codeteam_jj.zit_lock(team.repo, "zone/web"):
+        cl.move_zones_onto(team, "main", zones, published="web")
+
+    record = json.loads((team.dir / "v55-moves.json").read_text())
+    assert record["web"] == "published: later"
+    assert "deck" not in record
+    assert not any("zone/deck" in str(note) for note in team.notify.call_args_list)
 
 
 @pytest.mark.parametrize("batch, expected", [

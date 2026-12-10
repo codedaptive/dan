@@ -24,11 +24,12 @@ def move_zones_onto(team: Team, base: str, zones: list[str], published: str | No
     `published` is backed off there is no main call (ccwuji's refusal names the published zone, and marks every zone of
     a call it refuses): each zone the main call would hold waits with it, keeping its previous value, or kept as "later"
     (PUBLISHED_MARK before it when marked) and printed and sent when it has none (_wait). An unmoved published zone is kept
-    with PUBLISHED_MARK before the value it would otherwise have; every moved zone leaves the record, and its
-    folder, if it has one, is widened to its zone's paths at the new base (widen_zone_folder, waiting while ccwuji's
-    folders lock is busy). A zone with neither a folder nor a branch that these zones name keeps a failure, a conflicted
-    or refused move, or the mark (folderless_failures); the final save merges this call's values with other writers'
-    (save_moves_record). Which zones move, each mover's squash out (folder or not) and its approval are read once,
+    with PUBLISHED_MARK before the value it would otherwise have. A mover not `published`, marked or held, with no
+    squash out and already at base (zone_at_base) is in no call and leaves the record, printed and sent as moved when
+    it was in it. Every moved zone leaves the record, and its folder, if it has one, is widened to its zone's paths at
+    the new base (widen_zone_folder, waiting while ccwuji's folders lock is busy). A zone with neither a folder nor a
+    branch that these zones name keeps a failure, a conflicted or refused move, or the mark (folderless_failures); the
+    final save merges this call's values with other writers' (save_moves_record). Which zones move, each mover's squash out (folder or not) and its approval are read once,
     before the moves, the approval kept only when it names the squash's commit or that commit was made at or after it
     (_approved). Before the first move the record is saved with every zone in a call as "failed-after-publish",
     PUBLISHED_MARK before it when `published` or marked (_save_pending), so a command that dies mid-moves leaves them
@@ -48,12 +49,17 @@ def move_zones_onto(team: Team, base: str, zones: list[str], published: str | No
         kept[zone] = (host.PUBLISHED_MARK if zone == published or zone in unmoved else "") + "later"
         host.note_move(team, previous.get(zone), kept[zone], f"zone/{zone}: not moved: {_NOT_MOVED['held']}",
                        f"move of zone/{zone}: not moved: {_NOT_MOVED['held']}")
+    at_base = {z for z in movers if z != published and z not in {*unmoved, *held} and f"zone/{z}" not in squashes
+               and host.zone_at_base(team, z, base, folders.get(z))}
+    for zone in (z for z in at_base if previous.get(z) is not None):
+        print(f"zone/{zone}: moved")
+        team.notify(team.c("orchestrator", "orc"), "NOTE", f"move of zone/{zone}: moved onto {base}")
     backoff = {z for z in movers
-               if z not in held and host.backed_off(team, previous.get(z), squashes.get(f"zone/{z}"))}
+               if z not in held | at_base and host.backed_off(team, previous.get(z), squashes.get(f"zone/{z}"))}
     kept |= {z: previous[z] for z in backoff}
     marked = [z for z in unmoved if z in movers and z != published and z not in held | backoff]
     calls = [({f"zone/{z}": movers[z]}, z) for z in marked]
-    rest = {f"zone/{z}": folder for z, folder in movers.items() if z not in {*marked, *held, *backoff}}
+    rest = {f"zone/{z}": folder for z, folder in movers.items() if z not in {*marked, *held, *backoff, *at_base}}
     if published in backoff:
         _wait(team, kept, rest, previous, unmoved)
     elif rest or not held | backoff:
