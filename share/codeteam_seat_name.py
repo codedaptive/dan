@@ -1,0 +1,27 @@
+"""The name a team gives one of its seats, read from the manifest's `[seats]` table (SPEC v5.5 §24.3).
+
+Every seat name in the code is read through `seat_name`. A key the manifest leaves out takes its default; a zone's
+coordinator is `<coordinator>-<zone>`.
+"""
+
+from collections.abc import Mapping
+
+_DEFAULTS = {
+    "orchestrator": "Orchestrator",
+    "designer": "Designer",
+    "reviewer": "Reviewer",
+    "lander": "Lander",
+    "publisher": "Publisher",
+    "security_reviewer": "Security reviewer",
+    "coordinator": "Coordinator",
+}
+
+
+def seat_name(manifest: Mapping, seat: str, zone: str | None = None) -> str:
+    """Return the seat's name from `manifest["seats"]` or its default; `coordinator` with a zone gets `-<zone>`."""
+    if seat not in _DEFAULTS:
+        raise ValueError(f"unknown seat key: {seat!r}")
+    name = manifest.get("seats", {}).get(seat, _DEFAULTS[seat])
+    if seat == "coordinator" and zone is not None:
+        return f"{name}-{zone}"
+    return name

@@ -22,7 +22,7 @@ NAME_ROWS = {
         {"roles": {"designer": {"name": "Orc-Moot"}, "orchestrator": {"name": "orc-moot"}}},
         "moot", [], "(?i)orc-moot",
     ),
-    "extra-row-without-abbr-or-name": ({"roles": {"security": {"persona": "perkins"}}}, "x", [], "roles.security"),
+    "extra-row-without-abbr-or-name": ({"roles": {"security": {}}}, "x", [], "roles.security"),
 }
 
 
