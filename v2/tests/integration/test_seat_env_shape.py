@@ -43,3 +43,39 @@ def test_seat_env_shape(tmp_path, monkeypatch, key, kind, display):
     assert (["CODETEAM_ZONE", "pkg/alpha"] in exports) == (kind == "lane")
     if kind == "staff":
         assert not any(name == "CODETEAM_ZONE" for name, _ in exports)
+
+
+@integration_module
+@pytest.mark.parametrize(
+    "docs_model,key,agent,expected",
+    [
+        pytest.param('docs_model = "docs-model"\n', "docs", "docs", "docs-model", id="docs-model-set"),
+        pytest.param("", "docs", "docs", None, id="docs-model-unset"),
+        pytest.param('docs_model = "docs-model"\n', "Helper", "test-agent", "staff-model", id="other-staff"),
+    ],
+)
+def test_seat_env_model(tmp_path, monkeypatch, docs_model, key, agent, expected):
+    from codeteam2.team import v1
+
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setattr(Path, "home", classmethod(lambda cls: tmp_path))
+    manifest = tmp_path / "team.toml"
+    manifest.write_text(
+        f'product = "fixture"\nrepo = "{tmp_path}/repo"\nworktree_root = "{tmp_path}/team"\n'
+        'repo_name = "fixture"\nbase = "main"\nmodel = "test-model"\npermission_mode = "acceptEdits"\n'
+        '[[assistants]]\nname = "docs"\nagent = "docs"\ntier = "design"\n'
+        '[[assistants]]\nname = "Helper"\nagent = "test-agent"\ntier = "design"\n'
+        '[[lanes]]\nname = "alpha"\npath = "pkg/alpha"\n'
+        '[v2]\nstaff_model = "staff-model"\nmcp = false\nstatus_lists = false\n'
+        f'[land]\n{docs_model}'
+    )
+    team = Team(manifest)
+    team.t.team_file.write_text(json.dumps({"lanes": {"alpha": {"path": "pkg/alpha"}}}))
+    result = team.seat_env(Session(key, key, "staff", key, tmp_path))
+    if expected is None:
+        assert "--model" not in result["flags"]
+    else:
+        prefix = v1.launch_flags(team.t, key, agent, "acceptEdits", expected)
+        assert result["flags"][:len(prefix)] == prefix
+    swt = [value for name, value in result["exports"] if name == "CODETEAM_SWT"]
+    assert swt == ([None] if key == "docs" else [])

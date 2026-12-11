@@ -5,9 +5,16 @@ from types import SimpleNamespace
 import pytest
 
 from conftest import integration_module
-from codeteam2.team import Team
+from codeteam2.team import Team, team_approve_dirs
 
 pytestmark = integration_module
+
+INSTALL_YES = {
+    "exists": True,
+    "harness": {"claude_code": True},
+    "branches": {"develop": "develop", "candidate": "candidate", "main": "main"},
+    "mirror_remote": "origin",
+}
 
 
 @pytest.mark.parametrize(
@@ -26,6 +33,7 @@ pytestmark = integration_module
     ],
 )
 def test_approve_dirs(tmp_path, monkeypatch, initial, has_sessions, expected_count, outcome):
+    monkeypatch.setattr(team_approve_dirs, "_install_record", lambda: INSTALL_YES)
     if initial == "unreadable" and os.geteuid() == 0:
         pytest.skip("root can read a chmod 000 file")
     unreadable = initial == "unreadable"
@@ -77,6 +85,7 @@ def test_approve_dirs(tmp_path, monkeypatch, initial, has_sessions, expected_cou
 
 
 def test_approve_dirs_config_is_directory(tmp_path, monkeypatch):
+    monkeypatch.setattr(team_approve_dirs, "_install_record", lambda: INSTALL_YES)
     config = tmp_path / "claude.json"
     config.mkdir()
     monkeypatch.setenv("CODETEAM_CLAUDE_JSON", str(config))
@@ -88,3 +97,37 @@ def test_approve_dirs_config_is_directory(tmp_path, monkeypatch):
     assert not config.with_name(config.name + ".codeteam2.tmp").exists()
     assert len(lines) == 1
     assert str(config) in lines[0]
+
+
+@pytest.mark.parametrize(
+    "record, token",
+    [
+        pytest.param({**INSTALL_YES, "exists": False, "harness": {"claude_code": False}},
+                     "codeteam install", id="not-run"),
+        pytest.param({**INSTALL_YES, "exists": False}, "codeteam install", id="not-run-claude-code-true"),
+        pytest.param({**INSTALL_YES, "harness": {"claude_code": False}}, "claude_code", id="claude-code-false"),
+        pytest.param({**INSTALL_YES, "harness": {}}, "claude_code", id="key-missing"),
+        pytest.param("raise", "/tmp/home/.codeteam/install.toml", id="reader-value-error"),
+        pytest.param("missing", "codeteam_install_record.py", id="reader-file-missing"),
+    ],
+)
+def test_approve_dirs_needs_installer_yes(tmp_path, monkeypatch, record, token):
+    if record == "missing":
+        monkeypatch.setattr(team_approve_dirs, "CT_HOME", tmp_path / "empty")
+    elif record == "raise":
+        def broken_record():
+            raise ValueError("/tmp/home/.codeteam/install.toml: bad TOML")
+        monkeypatch.setattr(team_approve_dirs, "_install_record", broken_record)
+    else:
+        monkeypatch.setattr(team_approve_dirs, "_install_record", lambda: record)
+    config = tmp_path / "claude.json"
+    config.write_bytes(b'{"marker": "keep"}')
+    monkeypatch.setenv("CODETEAM_CLAUDE_JSON", str(config))
+    team = SimpleNamespace(sessions=lambda: [SimpleNamespace(cwd=tmp_path / "first"),
+                                             SimpleNamespace(cwd=tmp_path / "second")])
+    lines = []
+    assert Team.approve_dirs(team, warn=lines.append) == 0
+    assert config.read_bytes() == b'{"marker": "keep"}'
+    assert not config.with_name(config.name + ".codeteam2.tmp").exists()
+    assert len(lines) == 1
+    assert token in lines[0]

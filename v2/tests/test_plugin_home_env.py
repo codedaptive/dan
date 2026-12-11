@@ -10,6 +10,13 @@ from types import SimpleNamespace
 
 from conftest import integration_module
 
+INSTALL_YES = {
+    "exists": True,
+    "harness": {"claude_code": True},
+    "branches": {"develop": "develop", "candidate": "candidate", "main": "main"},
+    "mirror_remote": "origin",
+}
+
 
 def test_plugin_herdr_bin_expands_home(tilde_home, monkeypatch):
     from codeteam2 import plugin
@@ -32,7 +39,8 @@ def test_plugin_config_path_expands_home(tilde_home, monkeypatch):
 
 @integration_module
 def test_approve_dirs_claude_json_expands_home(tilde_home, monkeypatch):
-    from codeteam2.team import Team
+    from codeteam2.team import Team, team_approve_dirs
+    monkeypatch.setattr(team_approve_dirs, "_install_record", lambda: INSTALL_YES)
     monkeypatch.setenv("CODETEAM_CLAUDE_JSON", "~/c.json")
     (tilde_home / "c.json").write_text('{"marker": "home"}')
     Path("~").mkdir()
