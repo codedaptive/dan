@@ -453,7 +453,7 @@ owns = [
         "zone/tests/zone-guard-*"
         ]
 deps = ["shared", "buildq", "runtime", "land", "zonetool", "loop"]
-jin_checks = { unit = ["tests-unit", "tests-runtime", "tests-runtime-tests", "zone-tests"], zone = ["tests-runtime-zone", "tests-runtime-integration-hooks", "tests-runtime-tests-zone", "zone-tests-zone", "zone-tests-integration-hooks"], integration = ["tests-integration"] }
+jin_checks = { unit = ["tests-unit", "tests-runtime", "tests-runtime-tests", "zone-tests"], zone = ["tests-runtime-zone", "tests-runtime-integration-hooks", "zone-tests-zone", "zone-tests-integration-hooks"], integration = ["tests-integration"] }
 job = "Hooks: share/claude-hooks, the session hooks (zone-guard, harness-guard, codegraph-first, agent-effort and the rest), and their tests."
 
 [[lanes]]

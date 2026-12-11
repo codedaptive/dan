@@ -1,14 +1,14 @@
 # Starting a new codeteam team
 
 How to bootstrap a team so it builds fast and works on its product from day one. Written 2026-11-05 from what
-went wrong with team-tessera (and before it codegraph and codeteam): a lane layout that did not match the code's
+went wrong on earlier teams: a lane layout that did not match the code's
 dependencies, a build that recompiled the whole crate on every edit, release builds in daily work, vendored code
 rebuilt in every worktree, tests leaking temp files, agent files and MCP servers left from other teams, and an
 orchestrator doing lane work. Each step below says what to check and what it costs to skip.
 
 The team does not start until every step is done: `team/HALTED` stays in place until the last one.
 
-## 1. The mission (Bob writes; the designer refines)
+## 1. The mission (the owner writes; the designer refines)
 
 A mission says what to build and what it must match. Besides that, it answers four questions before any lane
 exists:
@@ -16,7 +16,7 @@ exists:
 1. **Layout.** The packages or crates, and which depends on which. Lanes follow this graph (step 3).
 2. **Build and test.** The commands for a quick check, one zone's tests, and the full suite; how long each should
    take; what never runs in daily work (release, benchmarks, live services).
-3. **Fixed inputs.** Vendored or pinned code that never changes here (a parser kernel, a pinned SDK, moot kits):
+3. **Fixed inputs.** Vendored or pinned code that never changes here (a parser kernel, a pinned SDK, shared kits):
    it is built once, not per worktree (step 5).
 4. **Done.** The acceptance test that says the product is finished, and who runs it.
 
@@ -24,13 +24,13 @@ exists:
 
 - Created with `gh repo create codedaptive/<name> --private`; every remote is
   `https://github.com/<owner>/<repo>.git` (gh's token; never an ssh address).
-- The base checkout at `~/devlop/<name>` (or under `.repos/`), linked as `team-<name>/design/<name>-<base>`.
+- The base checkout at `~/<repo>` (or under `.repos/`), linked as `team-<name>/design/<name>-<base>`.
 - `.gitignore` covers the build output (`cargo-target/`, `target/`, `.build/`, `node_modules/`, `.codegraph/`).
 
 ## 3. Lanes from the dependency graph
 
 - **One lane per package or crate where possible.** A lane that owns a module inside one big crate pays for every
-  other lane's edits: each edit anywhere rebuilds the whole crate (tessera: one crate, seven lanes, 39 of 69
+  other lane's edits: each edit anywhere rebuilds the whole crate (one team: one crate, seven lanes, 39 of 69
   job-hours a day spent compiling).
 - **Draw the dependency graph first** (which package uses which, in production code). Lanes at the bottom (used by
   others, using few) split cleanly; a cycle between would-be lanes is either one lane or a refactor to do first.
@@ -41,7 +41,7 @@ exists:
   Makefile) and whatever no lane owns. Any lane may also edit the paths the manifest's `lane_shared` lists
   (`Cargo.toml` on a Rust team; SPEC-branch-flow-v5.5 §20).
 
-## 4. Build setup (the manifest's [env]; moot's proven settings)
+## 4. Build setup (the manifest's [env]; proven settings)
 
 Set all of these in the new team's manifest before the first session starts, and check them with one build:
 
@@ -62,13 +62,13 @@ Then check: two request worktrees in a row, the second's first build should take
 Vendored code that never changes (a parsing kernel, generated grammars, C sources) goes in its own package, and the
 product depends on it through a fixed path: a `[[pins]]` checkout codeteam keeps at `team-<name>/<pin>/current`.
 Every worktree then sees the same path and reuses the compiled result. Built from a path inside each worktree, it
-recompiles in every worktree (tessera: five C grammars in every request).
+recompiles in every worktree (one team rebuilt five C grammars in every request).
 
 ## 5a. A CodeGraph index in every worktree
 
 `codeteam init` pins each standing worktree in CodeGraph and seeds its index from a sibling that has one
 (`codeteam-seed-index`, about a second); the worktree hook does the same for request worktrees. A worktree with no
-index sends its agents back to grep (moot, 2026-11-06: 28 of 41 lane worktrees had none). The first index in a new
+index sends its agents back to grep (one team, 2026-11-06: 28 of 41 lane worktrees had none). The first index in a new
 repo is built once, by the first query in its base checkout.
 
 ## 6. Make targets the agents use
@@ -86,16 +86,16 @@ Write the exact commands, per port, in the product notes' "Test calls" table, in
 
 ## 7. Tests
 
-- No test leaves files behind: temp folders are dropped at the end (tessera's tests left 1,714 repos).
+- No test leaves files behind: temp folders are dropped at the end (one team's tests left 1,714 repos).
 - A test over 5 seconds alone is fixed or carries `// slow: <reason>`.
 - Nothing in daily work reaches a live service, a model or the network.
-- `--release`, benchmarks and performance runs only when Bob says (a ruling in the mission).
+- `--release`, benchmarks and performance runs only when the owner says (a ruling in the mission).
 
 ## 8. Agents
 
 - Build the team's agents from the catalog: a product in `agent_catalog/v4/products/<name>/` (`product.toml`,
-  `rules/product.md`, `rules/team-layout.md`), then `generate.py <name> --install ~/devlop/team-<name>`. Never hand
-  copies: they drift and miss fixes (aimodel's graft references, tessera's missing hooks).
+  `rules/product.md`, `rules/team-layout.md`), then `generate.py <name> --install ~/team-<name>`. Never hand
+  copies: they drift and miss fixes (stale references to old servers, missing hooks).
 - `rules/product.md` says what the product is, its ports, its test calls (step 6) and its layout (step 3), and is
   checked against the repo before the team starts: a wrong command there costs every lane.
 - Every standing role gets `refocus`; the `zone-tests` skill is preloaded where anyone builds.
@@ -104,24 +104,24 @@ Write the exact commands, per port, in the product notes' "Test calls" table, in
 ## 9. MCP and permissions
 
 - `codeteam/mcp.json` gives every team codegraph; team-only servers go in the manifest's `[v2] mcp_extra`.
-- No `.mcp.json` in the repo unless the product needs one (moot's stray one shadowed codegraph and carried graft).
-- The global settings allow the moot memory tools agents use daily; nothing an agent needs every day is "ask".
+- No `.mcp.json` in the repo unless the product needs one (a stray one can shadow codegraph and carry
+  servers from another team).
+- The global settings allow the memory tools agents use daily; nothing an agent needs every day is "ask".
 
 ## 10. Staff and rules
 
 - Orchestrator routes and merges; it starts no leads for lane work. Work that crosses lanes but is one job
   (upstream PRs, a release) is its own lane, not the orchestrator's.
-- A designer from day one: it holds the discussions with Bob and the plan; the orchestrator keeps the queue.
-- The harness rule is in every role file (codeteam adds it); Bob's specs are fixed (clarify, never change).
+- A designer from day one: it holds the discussions with the owner and the plan; the orchestrator keeps the queue.
+- The harness rule is in every role file (codeteam adds it); the owner's specs are fixed (clarify, never change).
 - Models from the roster (the manifest's `orc_model`, `lane_model` and the product's `[models]`).
 
-## 10a. Branch flow v5: every team lands (Bob, 2026-11-06)
+## 10a. Branch flow v5: every team lands (2026-11-06)
 
 A new team starts on branch flow v5 (`docs/design/SPEC-branch-flow-v5.md`; as built: `SPEC-branch-flow-v5.1.md`), never on exchange and push-up:
 
 - The manifest has `[land] enabled = true` and the zones. Stage 6's validation tier defaults to a local `validate-suite`
   in `<worktree_root>/land/validate`; `[land.validate]` (`local = true`, `path`, `suite`) sets a team's own local tier.
-  Moot uses `[land.alphallm]` for a remote tier.
 - `codeteam-land <manifest> install-hook` writes the union merge attributes (the append-only logs merge by union,
   v5.1 §5) and unsets `hook.codeteam-land.event` and `.command`. Wuji's own guard
   (`.git/hooks/reference-transaction`, from `ccwuji guard install`, which the landing script's setup runs) is the one
