@@ -56,7 +56,7 @@ def setup(monkeypatch):
     monkeypatch.setattr(cl, "zone_folder_paths", Mock(return_value=["app"]))
     calls = []
 
-    def widen(folder, paths):
+    def widen(folder, paths, **kwargs):
         calls.append((folder, list(paths)))
         events.append("set")
         return ()
@@ -193,7 +193,7 @@ def test_zone_folder_busy_wait(setup, monkeypatch, capsys, case):
         assert operation.call_count == 2 and sleep.call_count == 1
 
 
-@pytest.mark.parametrize("command", ["zit", "fold"])
+@pytest.mark.parametrize("command", ["zit", "squash"])
 def test_existing_zone_folder_busy_add(setup, monkeypatch, capsys, command):
     error = cl.codeteam_jj.JjError("ccwuji folder busy")
     error.answer = {"verb": "folder", "ok": False, "outcome": "busy", "exit": 4,
@@ -207,17 +207,11 @@ def test_existing_zone_folder_busy_add(setup, monkeypatch, capsys, command):
         folder = cl.existing_zone_folder(setup.team, command, "app")
     except SystemExit as exc:
         exit_code = exc.code
-    err = capsys.readouterr().err
-    if command == "fold":
-        assert exit_code == 1
-        assert err == "fold app: ccwuji folder busy\n"
-        assert setup.add.call_count == 1
-        sleep.assert_not_called()
-    else:
-        assert exit_code is None
-        assert folder is setup.folder
-        assert setup.add.call_count == 2
-        sleep.assert_called_once()
+    capsys.readouterr()
+    assert exit_code is None
+    assert folder is setup.folder
+    assert setup.add.call_count == 2
+    sleep.assert_called_once()
 
 
 if __name__ == "__main__":

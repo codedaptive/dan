@@ -16,11 +16,13 @@ cl = importlib.import_module("land-v55-setup").load_entry("cl_widen_zone_folder_
 def test_widen_zone_folder_wait(tmp_path, monkeypatch, capsys, case, calls, sleeps):
     error = cl.codeteam_jj.JjError("folder busy" if case == "busy" else "folder refused")
     error.answer = {"outcome": case, "exit": 4 if case == "busy" else 3,
-                    "lines": ["the lock /repo/.git/wuji/locks/folders.lock is held by pid 4242"]}
+                    "lines": ["the lock /repo/.git/wuji/locks/folders.lock is held by pid 4242" if case == "busy"
+                              else "ref moved"]}
     widen = Mock(side_effect=[error, error, None] if case == "busy" else [error])
     sleep = Mock()
     monkeypatch.setattr(cl, "codeteam_jj", SimpleNamespace(
-        JjError=type(error), zit_lock=lambda *args, **kwargs: nullcontext(), widen_folder=widen))
+        JjError=type(error), zit_lock=lambda *args, **kwargs: nullcontext(), widen_folder=widen,
+        _lock_held=cl.codeteam_jj._lock_held))
     monkeypatch.setattr(cl, "time", SimpleNamespace(sleep=sleep))
 
     cl.widen_zone_folder(SimpleNamespace(repo=tmp_path), "web", tmp_path / "web",

@@ -21,6 +21,7 @@ def state(monkeypatch):
     monkeypatch.setattr(cl, "codeteam_jj", jj)
     monkeypatch.setattr(cl, "approval_record", Mock(return_value={"commit_id": "A", "reviewed": "R", "fix": "fix\n"}))
     monkeypatch.setattr(cl, "kept_approval", Mock())
+    monkeypatch.setattr(cl, "landing_when", Mock(return_value="it crosses no zone: land it now"))
     team.held, team.saves_under_lock = False, []
 
     @contextlib.contextmanager

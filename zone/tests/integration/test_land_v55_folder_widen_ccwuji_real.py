@@ -6,6 +6,9 @@ import json
 import os
 from pathlib import Path
 import shutil
+import socket
+import threading
+import time
 from types import SimpleNamespace
 
 import pytest
@@ -16,12 +19,13 @@ cl = setup.load_entry("cl_folder_widen_ccwuji_real", run=None)
 pytestmark = pytest.mark.skipif(os.environ.get("CODETEAM_TEST_GROUP") != "integration", reason="integration only")
 
 
-@pytest.mark.parametrize("gone,existing,check,exit_want,sparse", [
-    ("gone", "other", False, None, ["app", "other"]),
-    ("gone", "other", True, 1, ["app"]),
-], ids=["missing-literal", "check-lists-existing-only"])
+@pytest.mark.parametrize("gone,existing,check,exit_want,sparse,locked", [
+    ("gone", "other", False, None, ["app", "other"], False),
+    ("gone", "other", True, 1, ["app"], False),
+    ("gone", "other", False, None, ["app", "other"], True),
+], ids=["missing-literal", "check-lists-existing-only", "folders-lock"])
 def test_folder_widen_skips_gone_literal(ccwuji_sandbox, tmp_path, monkeypatch, capsys, gone, existing, check,
-                                         exit_want, sparse):
+                                         exit_want, sparse, locked):
     _, command, ccwuji, make_repo = ccwuji_sandbox
     monkeypatch.setattr(cl.codeteam_jj, "CCWUJI", shutil.which("ccwuji"))
     repo = make_repo("Test", ("app", "other"), ("integration", "zone/app"))
@@ -42,13 +46,28 @@ def test_folder_widen_skips_gone_literal(ccwuji_sandbox, tmp_path, monkeypatch, 
     assert command(folder, "git", "ls-tree", "--name-only", "HEAD", gone) == ""
     assert command(folder, "git", "ls-tree", "--name-only", "HEAD", existing) == "other"
 
+    if locked:
+        marker = tmp_path / "holder"
+        marker.write_text(f"pid={os.getpid()}\nhost={socket.gethostname()}\nkey=test\nsince={int(time.time())}\n")
+        lock = repo / ".git/wuji/locks/folders.lock"
+        os.link(marker, lock)
+        timer = threading.Timer(3, lock.unlink)
+        timer.start()
     exit_code = None
     try:
-        cl.cmd_folder_widen(team, SimpleNamespace(wo="w", tree=str(folder), check=check))
-    except SystemExit as exc:
-        exit_code = exc.code
+        try:
+            cl.cmd_folder_widen(team, SimpleNamespace(wo="w", tree=str(folder), check=check))
+        except SystemExit as exc:
+            exit_code = exc.code
+    finally:
+        if locked:
+            timer.join()
+            lock.unlink(missing_ok=True)
     output = capsys.readouterr()
     assert exit_code == exit_want, f"folder-widen exited {exit_code}: {output.out}\n{output.err}"
+    if locked:
+        lines = output.err.splitlines()
+        assert len(lines) == 1 and lines[0].startswith("folder-widen w: waiting for ccwuji's lock:") and "folders.lock" in lines[0]
     assert command(folder, "git", "sparse-checkout", "list").splitlines() == sparse
     if check:
         missing = output.out.split("paths missing: ", 1)[1].strip().split(", ")

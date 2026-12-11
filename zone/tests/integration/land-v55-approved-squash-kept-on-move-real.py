@@ -6,7 +6,9 @@ import pytest
 
 
 cl = importlib.import_module("land-v55-setup").load_entry("cl_approved_squash_kept_on_move", run=None)
-pytestmark = pytest.mark.skipif(os.environ.get("CODETEAM_TEST_GROUP") != "integration", reason="integration only")
+no_seat = importlib.import_module("land-v55-setup").no_seat
+pytestmark = [pytest.mark.usefixtures("no_seat"),
+              pytest.mark.skipif(os.environ.get("CODETEAM_TEST_GROUP") != "integration", reason="integration only")]
 
 
 def invoke(manifest, *args):

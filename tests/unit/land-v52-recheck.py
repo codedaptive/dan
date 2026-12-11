@@ -53,7 +53,7 @@ def test_units_pass_codes():
 
 def test_current_units_unknown_keys():
     with patch.object(cl, "unit_step_keys", return_value=None), patch.object(cl, "commit_record", create=True) as record:
-        assert cl.current_units(Mock(), Path("tree"), "z") is False
+        assert cl.current_units(Mock(c=lambda key, default=None: default),Path("tree"), "z") is False
         record.assert_not_called()
 
 
@@ -63,7 +63,7 @@ def test_current_units_passes_each_key_at_head():
             patch.object(cl, "out", return_value="abc123") as out, \
             patch.object(cl, "commit_record", return_value=0, create=True) as record, \
             patch.object(cl, "zone_tool", return_value=SimpleNamespace(snapshot=Mock(), code_hash=Mock(), record_current=Mock(return_value=False))):
-        assert cl.current_units(Mock(), tree, "z") is True
+        assert cl.current_units(Mock(c=lambda key, default=None: default),tree, "z") is True
         out.assert_called_once_with(tree, "rev-parse", "HEAD")
         assert record.call_args_list == [call(tree, "abc123", "one A owns="), call(tree, "abc123", "lane z")]
 
@@ -79,7 +79,7 @@ def test_current_units_rejects_failed_or_missing():
                     patch.object(cl, "out", return_value="abc123"), \
                     patch.object(cl, "commit_record", side_effect=[0, code], create=True), \
                     patch.object(cl, "zone_tool", return_value=zt):
-                assert cl.current_units(Mock(), tree, "z") is False
+                assert cl.current_units(Mock(c=lambda key, default=None: default),tree, "z") is False
 
 
 def test_commit_record_command():

@@ -7,6 +7,7 @@ ORDER = (
     "prune_queue",
     "entry_path",
     "check_work_order",
+    "stamp_cut_paths",
     "outside_walls",
     "crossing_files",
     "commit_holds",

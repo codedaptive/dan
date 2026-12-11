@@ -22,6 +22,8 @@ cl = setup.load_entry("cl_cmd_fold_unit")
     pytest.param("dirty", [], 5, "fix-123456789abc", id="unsaved-fix"),
     pytest.param("conflict", ["conflicted"], 2, None, id="conflicted-join"),
     pytest.param("warning", ["joined"], 4, None, id="joined-with-warning"),
+    pytest.param("paused-join", [], 2, None, id="paused-join"),
+    pytest.param("paused-fold", ["joined"], 2, None, id="paused-fold"),
 ])
 def test_cmd_fold(monkeypatch, tmp_path, capsys, case, statuses, exit_code, named):
     team = SimpleNamespace(repo=tmp_path / "repo", root=tmp_path, dir=tmp_path, m={}, zones=["app"], v55=True,
@@ -53,10 +55,19 @@ def test_cmd_fold(monkeypatch, tmp_path, capsys, case, statuses, exit_code, name
         join=Mock(side_effect=[SimpleNamespace(status=s, conflicts={}, warning="zone folder sync failed" if case == "warning" else None) for s in statuses]),
         fold_fix=Mock(return_value=(SimpleNamespace(change_id="squash-change", commit_id="new-commit", conflicted=False), None)),
         remove_folder=Mock(),
+        codeteam_ccwuji=Mock(return_value={"outcome": "paused", "paused": {"commit": "e95b43d1", "onto": "3a90a7ff", "files": ["shared.txt"]}}),
         zit_lock=Mock(side_effect=zit_lock),
         _git=Mock(side_effect=lambda args, *a, **kw: SimpleNamespace(stdout=(
             listing if "worktree" in args else " M changed.txt\n" if case == "dirty" else ""), returncode=0)),
     )
+    if case.startswith("paused-"):
+        err = jj.JjError("refused")
+        err.answer = {"verb": "join" if case == "paused-join" else "squash", "ok": False,
+                      "outcome": "zone-paused", "exit": 3,
+                      "lines": ["zone b is paused in /x/zwt/b: after-publish left its replay onto origin conflicted",
+                                "nothing was squashed and no ref moved"],
+                      "owner": "the zone's coordinator", "paused_folder": "/x/zwt/b"}
+        (jj.join if case == "paused-join" else jj.fold_fix).side_effect = err
     events.attach_mock(jj.join, "join")
     events.attach_mock(jj.fold_fix, "fold_fix")
     events.attach_mock(jj.remove_folder, "remove_folder")
@@ -79,6 +90,11 @@ def test_cmd_fold(monkeypatch, tmp_path, capsys, case, statuses, exit_code, name
     except SystemExit as exc:
         exit_actual = exc.code
     output = capsys.readouterr()
+    if case.startswith("paused-"):
+        assert exit_actual == 2
+        assert "/x/zwt/b" in output.out.splitlines()[0]
+        assert "  shared.txt" in output.out.splitlines()
+        return
     if named:
         assert named in output.err
     if case == "dirty":

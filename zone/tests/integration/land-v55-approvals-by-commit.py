@@ -7,6 +7,8 @@ from unittest.mock import Mock
 
 import pytest
 
+no_seat = importlib.import_module("land-v55-setup").no_seat
+pytestmark = pytest.mark.usefixtures("no_seat")
 existing = importlib.import_module("land-v55-landing")
 landing = existing.landing
 invoke = existing.invoke

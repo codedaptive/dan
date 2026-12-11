@@ -71,5 +71,18 @@ def test_compile_no_slot_uses_default_or_explicit(monkeypatch, tmp_path, check, 
     assert cl.compile_steps(make_team(tmp_path, check), tmp_path, ["app"]) == [("type check", expected), ("repo gates", "gate integration")]
 
 
+def test_compile_python_default_uses_tool_check(monkeypatch, tmp_path):
+    team = make_team(tmp_path)
+    team.manifest = tmp_path / "team.toml"
+    tree = tmp_path / "tree"
+    tree.mkdir()
+    (tree / "app.py").write_text("pass\n")
+    monkeypatch.setattr(cl, "run", Mock(return_value=SimpleNamespace(returncode=2, stderr="No rule to make target 'check'")))
+    assert cl.compile_steps(team, tree, ["app"]) == [
+        ("type check", f"{cl.HERE}/codeteam-land {team.manifest} tool-check"),
+        ("repo gates", "gate integration"),
+    ]
+
+
 if __name__ == "__main__":
     raise SystemExit(pytest.main([__file__, "-q"]))

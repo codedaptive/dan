@@ -22,7 +22,7 @@ def setup(monkeypatch):
         return list(current)
 
     # Records every call with the paths it was handed, so a call with nothing to add shows.
-    def widen_folder(tree, paths):
+    def widen_folder(tree, paths, **kwargs):
         calls.append((tuple(paths), tree))
         added = tuple(path for path in paths if path not in current)
         current.extend(added)

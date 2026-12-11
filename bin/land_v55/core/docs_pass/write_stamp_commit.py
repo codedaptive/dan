@@ -10,6 +10,8 @@ def write_stamp_commit(team: Team, wo: str, h: str, take: list[dict], base_hash:
     align_doc_targets(tree, targets, groups)
     logs = write_stamp_documents(tree, take, targets)
     write_stamp_changelogs(team, tree, logs)
+    rec["stamp_docs"] = sorted({*targets, *logs})
+    team.save_wo(rec)
     after = (team.cfg.get("docs") or {}).get("after")
     if after:
         # Stage first: an after step that works from tracked files (moot's `make public-docs`) must see the

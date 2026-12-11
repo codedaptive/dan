@@ -46,6 +46,11 @@ def test_join_carries_receipts(ccwuji_sandbox, tmp_path, monkeypatch, capsys, ro
     team.wo_file("w").write_text(json.dumps({"wo": "w", "zone": "app", "tree": str(tree),
                                             "workspace": "w", "bookmark": "zone/app",
                                             "paths": ["app", "validation/jin"]}))
+    checks = team.dir / "checks"
+    checks.mkdir()
+    (checks / "w.jsonl").write_text(json.dumps({"tree": command(tree, "git", "rev-parse", "HEAD^{tree}"),
+        "own_diff": "a" * 64, "exit": 0, "commit": command(tree, "git", "rev-parse", "HEAD"),
+        "time": "2026-01-01T00:00:00Z"}) + "\n")
     if root_record:
         with pytest.raises(SystemExit):
             cl.cmd_join(team, SimpleNamespace(wo="w"))

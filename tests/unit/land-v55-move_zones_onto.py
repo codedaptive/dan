@@ -10,13 +10,32 @@ import pytest
 cl = importlib.import_module("land-v55-setup").load_entry("cl_move_zones_onto", env={"SSH_AUTH_SOCK": "/tmp/test-agent.sock"})
 
 
-def test_move_zones_onto(tmp_path, monkeypatch, capsys):
+@pytest.mark.parametrize("status, scenario", [
+    pytest.param("failed", "not-paused", id="not-paused"),
+    pytest.param("conflicted", "non-receipt", id="conflicted-non-receipt"),
+    pytest.param("conflicted", "settled", id="conflicted-receipts-settled"),
+    pytest.param("conflicted", "blocked", id="conflicted-receipts-blocked"),
+    pytest.param("failed", "paused", id="failed-not-looked-at"),
+    pytest.param("refused", "paused", id="refused-not-looked-at"),
+])
+def test_move_zones_onto(tmp_path, monkeypatch, capsys, status, scenario):
     (tmp_path / "zwt/web").mkdir(parents=True)
     team = SimpleNamespace(root=tmp_path, dir=tmp_path, repo=tmp_path, m={}, c=lambda key, default: default, notify=Mock())
-    fake = SimpleNamespace(JjError=cl.codeteam_jj.JjError, resolve_revision=Mock(return_value=("xchange", "aaa")),
+    files = ["validation/jin/ab12.json", "shared.txt"] if scenario == "non-receipt" else ["validation/jin/ab12.json", ".jin/ef34.json"]
+    paused = {"outcome": "paused", "paused": {"commit": "e95b43d1", "onto": "3a90a7ff", "files": files}}
+    blocked = {"outcome": "paused", "paused": {"commit": "f00dcafe", "onto": "3a90a7ff", "files": ["src/a.py"]}}
+    status_answer = {"outcome": "not-paused", "paused": None} if scenario == "not-paused" else paused
+    fake = SimpleNamespace(JjError=cl.codeteam_jj.JjError, ZoneMove=cl.codeteam_jj.ZoneMove, ACTOR=cl.codeteam_jj.ACTOR,
+                           resolve_revision=Mock(return_value=("xchange", "aaa")),
                            squash_out=Mock(return_value="xchange"),
-                           move_zones=Mock(return_value={"zone/web": SimpleNamespace(status="failed",
-                                                                                     error="cannot read the squash")}))
+                           # The zone folder's `ccwuji status` per call: before settling, after it (blocked only),
+                           # and report_moved_zone's read for a conflicted move with no squash commit.
+                           codeteam_ccwuji=Mock(side_effect=[status_answer, blocked, blocked] if scenario == "blocked"
+                                                else [status_answer, status_answer]),
+                           settle_receipts=Mock(return_value=scenario == "settled"),
+                           zit_lock=lambda *args, **kwargs: nullcontext(),
+                           move_zones=Mock(return_value={"zone/web": SimpleNamespace(status=status, conflicts={},
+                               squash=None, squash_commit=None, error="cannot read the squash")}))
     monkeypatch.setattr(cl, "codeteam_jj", fake)
     cl.save_approval(team, "web", "old", "review", None)
     approval = tmp_path / "approvals" / "old.json"
@@ -27,6 +46,45 @@ def test_move_zones_onto(tmp_path, monkeypatch, capsys):
     record = json.loads((tmp_path / cl.MOVES_FILE).read_text())["web"]
     assert approval.read_bytes() == before
     assert list(approval.parent.iterdir()) == [approval]
+    if scenario == "paused":
+        fake.codeteam_ccwuji.assert_not_called()
+        fake.settle_receipts.assert_not_called()
+        if status == "failed":
+            assert record == "failed: cannot read the squash"
+            assert capsys.readouterr().out == "zone/web: failed: cannot read the squash\n"
+            team.notify.assert_called_once_with("orc", "NOTE", "zone moves: failed: cannot read the squash (1): web")
+        else:
+            prefix, error = record.split(": ", 1)
+            assert prefix.startswith("refused@") and len(prefix.removeprefix("refused@")) == 12
+            assert all(char in "0123456789abcdef" for char in prefix.removeprefix("refused@"))
+            assert error == "cannot read the squash"
+            assert capsys.readouterr().out == ("zone/web: not moved: ccwuji refused it; it is tried again after a "
+                                               "publish, a landing, or a change of its squash: cannot read the squash\n")
+            team.notify.assert_called_once_with("orc", "NOTE", "zone moves: refused by ccwuji: cannot read the squash (1): web")
+        return
+    if scenario in {"settled", "blocked"}:
+        fake.settle_receipts.assert_called_once_with(team.repo, tmp_path / "zwt/web", "3a90a7ff", run=None,
+                                                     actor="codeteam-land")
+        assert fake.codeteam_ccwuji.call_count == (1 if scenario == "settled" else 3)
+        requests = [c.args for c in team.notify.call_args_list if c.args[1] == "REQUEST"]
+        if scenario == "settled":
+            assert record == "settled"
+            assert not requests
+            assert any("zone/web" in line and "settled" in line for line in capsys.readouterr().out.splitlines())
+        else:
+            assert record == "conflicted"
+            assert len(requests) == 1 and requests[0][:2] == ("Coord-web", "REQUEST")
+            assert all(token in requests[0][2] for token in ("zone/web", "f00dcafe", "src/a.py"))
+        return
+    fake.settle_receipts.assert_not_called()
+    if scenario == "non-receipt":
+        assert record == "conflicted"
+        requests = [c.args for c in team.notify.call_args_list if c.args[1] == "REQUEST"]
+        assert len(requests) == 1 and requests[0][:2] == ("Coord-web", "REQUEST")
+        assert all(token in requests[0][2] for token in ("zone/web", "e95b43d1", "validation/jin/ab12.json", "shared.txt"))
+        assert not any(c.args[1] == "NOTE" and ("failed" in c.args[2] or "refused" in c.args[2])
+                       for c in team.notify.call_args_list)
+        return
     assert record == "failed: cannot read the squash"
     assert capsys.readouterr().out == "zone/web: failed: cannot read the squash\n"
     assert team.notify.call_args.args == ("orc", "NOTE", "zone moves: failed: cannot read the squash (1): web")
@@ -49,6 +107,7 @@ def test_move_zones_onto_approval_direction(tmp_path, monkeypatch, record_commit
                            squash_out=Mock(return_value="change"), move_zones=Mock(return_value={}))
     monkeypatch.setattr(cl, "codeteam_jj", fake)
     monkeypatch.setattr(cl, "made_after_approval", Mock(return_value=made_after), raising=False)
+    monkeypatch.setattr(cl, "kept_approval", Mock(return_value=("re-record", "aaa")))
     cl.save_approval(team, "web", record_commit, "review", None)
 
     cl.move_zones_onto(team, "main", ["web"])
@@ -89,6 +148,41 @@ def test_move_zones_onto_unrecorded_approval(tmp_path, monkeypatch, capsys, reco
         assert lines[0].endswith("; the move left it pending") == (squash == "pending")
 
 
+@pytest.mark.parametrize("squash, post_commit, stands", [
+    pytest.param(None, "ccc", False, id="none-approval-lost"),
+    pytest.param(None, "aaa", True, id="none-approval-stands"),
+    pytest.param("conflicted", "ccc", False, id="conflicted-approval-lost"),
+    pytest.param("conflicted", "aaa", True, id="conflicted-approval-stands"),
+])
+def test_move_zones_onto_approval_survives_move(tmp_path, monkeypatch, capsys, squash, post_commit, stands):
+    (tmp_path / "zwt/orc").mkdir(parents=True)
+    team = SimpleNamespace(root=tmp_path, dir=tmp_path, repo=tmp_path, m={},
+                           c=lambda key, default: default, notify=Mock())
+    moved = SimpleNamespace(status="moved", conflicts={}, squash=squash,
+                            squash_commit="aaa" if squash else None)
+    move = Mock(return_value={"zone/orc": moved})
+    monkeypatch.setattr(cl, "codeteam_jj", SimpleNamespace(
+        JjError=cl.codeteam_jj.JjError,
+        resolve_revision=Mock(side_effect=lambda *args: ("change", post_commit if move.called else "aaa")),
+        squash_out=Mock(return_value="change"), move_zones=move,
+        zit_lock=lambda *args, **kwargs: nullcontext(), widen_folder=Mock()))
+    monkeypatch.setattr(cl, "made_after_approval", Mock(return_value=False), raising=False)
+    cl.save_approval(team, "orc", "aaa", "review", None)
+
+    cl.move_zones_onto(team, "main", ["orc"])
+
+    assert move.call_args.kwargs["approved"] == {"zone/orc": "aaa"}
+    lines = [line for line in capsys.readouterr().out.splitlines()
+             if line.startswith("zone/orc: approval not re-recorded:")]
+    requests = [call.args for call in team.notify.call_args_list if call.args[:2] == ("Kong", "REQUEST")]
+    assert len(lines) == (0 if stands else 1)
+    assert len(requests) == (0 if stands else 1)
+    if not stands:
+        assert all(token in lines[0] for token in ("found none for ccc", "the approval names aaa"))
+        assert all(token in requests[0][2] for token in
+                   ("change of zone/orc changed in the move onto main", "show change --since-approval"))
+
+
 def test_move_zones_onto_waits_to_widen(tmp_path, monkeypatch, capsys):
     (tmp_path / "zwt/orc").mkdir(parents=True)
     team = SimpleNamespace(root=tmp_path, dir=tmp_path, repo=tmp_path, m={}, c=lambda key, default: default)
@@ -100,7 +194,7 @@ def test_move_zones_onto_waits_to_widen(tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(cl, "codeteam_jj", SimpleNamespace(
         JjError=type(error), squash_out=Mock(return_value=None),
         move_zones=Mock(return_value={"zone/orc": moved}),
-        zit_lock=lambda *args, **kwargs: nullcontext(), widen_folder=widen))
+        zit_lock=lambda *args, **kwargs: nullcontext(), widen_folder=widen, _lock_held=cl.codeteam_jj._lock_held))
     monkeypatch.setattr(cl, "time", SimpleNamespace(sleep=Mock()))
 
     cl.move_zones_onto(team, "main", ["orc"], published="orc")
@@ -122,7 +216,8 @@ def test_retry_zone_moves_refused_backoff(tmp_path, monkeypatch, capsys, change,
                            c=lambda key, default: default, notify=Mock())
     error = "no squash-of"
     refused = SimpleNamespace(status="refused", conflicts={}, squash=None, squash_commit=None, error=error)
-    fake = SimpleNamespace(JjError=cl.codeteam_jj.JjError, squash_out=Mock(return_value="change1"),
+    fake = SimpleNamespace(JjError=cl.codeteam_jj.JjError, ZoneMove=cl.codeteam_jj.ZoneMove,
+                           squash_out=Mock(return_value="change1"),
                            resolve_revision=Mock(return_value=("change1", "a" * 40)),
                            move_zones=Mock(return_value={"zone/web": refused}))
     monkeypatch.setattr(cl, "codeteam_jj", fake)
@@ -191,6 +286,7 @@ def test_retry_zone_moves_notes_on_record_change(tmp_path, monkeypatch, statuses
              for i, status in enumerate(statuses)]
     monkeypatch.setattr(cl, "codeteam_jj", SimpleNamespace(
         JjError=cl.codeteam_jj.JjError, squash_out=Mock(return_value=None), move_zones=Mock(side_effect=moves),
+        codeteam_ccwuji=Mock(return_value={"outcome": "not-paused", "paused": None}),
         zit_lock=lambda *args, **kwargs: nullcontext(), widen_folder=Mock()))
     monkeypatch.setattr(cl, "time", SimpleNamespace(sleep=Mock()))
     if held:

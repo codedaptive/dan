@@ -5,7 +5,8 @@ its walls with an empty zone and refused the doc).
 Zone integration (rule 11; codeteam-jj Nagatha via #4574, D543): codeteam-land's guard_walls with the real
 lane_walls, both the zone lane's files, on real temp files; and g1_outside_walls' drop of a generated file whose
 input the same change edits (SPEC v5.5 §18) unless the manifest's orchestrator_owns names it; and ccjin receipts under
-validation/jin/ crossing the walls (SPEC v5.5 §18 step 3). Stage 2 checks partner merges against member walls, and
+validation/jin/ crossing the walls (SPEC v5.5 §18 step 3); and orc's walls for a docs-stamp cut's own recorded
+documents (test_orc_walls_docs_stamp, real git). Stage 2 checks partner merges against member walls, and
 Stage 3 reviews each member's own commits in a real Git landing set. The file is over 150 lines to keep the Stage 2
 walls tests with the partner-rule rows that share partner_repo."""
 import contextlib
@@ -16,6 +17,7 @@ import json
 import os
 import shlex
 import subprocess
+import sys
 import tempfile
 from pathlib import Path
 from types import SimpleNamespace
@@ -89,6 +91,56 @@ def test_the_walls_landing_reads_allow_a_root_lock_unless_the_orchestrator_owns_
 
 
 @pytest.mark.parametrize(
+    "record, messages, files, expected",
+    [
+        pytest.param(
+            {"wo": "docs-stamp-2026-12-11-1", "zone": "orc", "made_by": "codeteam-land",
+             "stamp_docs": ["A/docs/guide.md", "A/docs/guide_CHANGELOG.md"]},
+            ["stamp\n\nMade-By: codeteam-land"],
+            ["A/docs/guide.md", "A/docs/guide_CHANGELOG.md"], [], id="stamp-passes"),
+        pytest.param(
+            {"wo": "work", "zone": "orc"}, ["work"],
+            ["A/docs/guide.md", "A/docs/guide_CHANGELOG.md"],
+            ["A/docs/guide.md", "A/docs/guide_CHANGELOG.md"], id="ordinary-request-refused"),
+        pytest.param(
+            {"wo": "docs-stamp-2026-12-11-1", "zone": "orc", "made_by": "codeteam-land",
+             "stamp_docs": ["A/docs/guide.md", "A/docs/guide_CHANGELOG.md"]},
+            ["stamp\n\nMade-By: codeteam-land"],
+            ["A/docs/guide.md", "A/docs/guide_CHANGELOG.md", "A/Sources/a.swift"],
+            ["A/Sources/a.swift"], id="stamp-other-file-refused"),
+        pytest.param(
+            {"wo": "revert-work", "zone": "orc", "made_by": "codeteam-land",
+             "stamp_docs": ["A/docs/guide.md", "A/docs/guide_CHANGELOG.md"]},
+            ["revert\n\nMade-By: codeteam-land"],
+            ["A/docs/guide.md", "A/docs/guide_CHANGELOG.md"],
+            ["A/docs/guide.md", "A/docs/guide_CHANGELOG.md"], id="revert-refused"),
+        pytest.param(
+            {"wo": "docs-stamp-2026-12-11-1", "zone": "orc", "made_by": "codeteam-land",
+             "stamp_docs": ["A/docs/guide.md", "A/docs/guide_CHANGELOG.md"]},
+            ["stamp\n\nMade-By: codeteam-land", "missing trailer"],
+            ["A/docs/guide.md", "A/docs/guide_CHANGELOG.md"],
+            ["A/docs/guide.md", "A/docs/guide_CHANGELOG.md"], id="trailer-missing-refused"),
+    ],
+)
+def test_orc_walls_docs_stamp(tmp_path, record, messages, files, expected):
+    repo = tmp_path / "repo"
+    (repo / "A/docs").mkdir(parents=True)
+    (repo / "A/Sources").mkdir()
+    for path in ("A/Package.swift", "A/docs/guide.md", "A/docs/guide_CHANGELOG.md", "A/Sources/a.swift"):
+        (repo / path).write_text("")
+    setup.git_out(repo, "init", "-q", "-b", "main")
+    setup.git_out(repo, "add", "A")
+    setup.git_out(repo, "commit", "-qm", "base")
+    setup.git_out(repo, "branch", "landing")
+    setup.git_out(repo, "branch", "integration")
+    for message in messages:
+        setup.git_out(repo, "commit", "--allow-empty", "-qm", message)
+    record["tree"] = str(repo)
+    t = SimpleNamespace(repo=repo, landing="landing", integration="integration")
+    assert cl.outside_walls(t, record, files) == expected
+
+
+@pytest.mark.parametrize(
     "files, orchestrator_owns, lane_shared, expected",
     [
         pytest.param(["src/input.toml", "dist/output.json"], [], [], [], id="input-and-generated"),
@@ -135,6 +187,7 @@ def test_g1_outside_walls_generated_crossing(tmp_path, files, orchestrator_owns,
         pytest.param("mixed-case-receipt-and-tests", id="mixed-case-receipt-and-tests"),
         pytest.param("mixed-case-stale-receipt", id="mixed-case-stale-receipt"),
         pytest.param("unnamed-tests-list", id="tests-list-no-receipt-names"),
+        pytest.param("earlier-tests-list", id="tests-list-earlier-receipt-names"),
     ],
 )
 def test_g1_outside_walls_ccjin_receipts(tmp_path, case):
@@ -148,10 +201,19 @@ def test_g1_outside_walls_ccjin_receipts(tmp_path, case):
     (root / "src").mkdir()
     (root / "src" / "x.txt").write_text("input\n")
     check_id = "A-Check" if case.startswith("mixed-case-") else "a-check"
-    (root / "jin.toml").write_text(
-        f'[[check]]\nid = "{check_id}"\nkind = "command"\nlevel = "unit"\n'
-        'covers = ["src"]\nrun = ["bash", "-c", "test -f src/x.txt"]\n'
-    )
+    if case == "earlier-tests-list":
+        (root / ".gitignore").write_text("__pycache__/\n")
+        (root / "src" / "test_x.py").write_text("def test_one(): assert True\n")
+        (root / "jin.toml").write_text(
+            f'[[check]]\nid = "{check_id}"\nlevel = "unit"\ncovers = ["src"]\n'
+            f'run = [{json.dumps(str(Path(sys.executable).with_name("python3")))}, "-m", "pytest", "-p", "no:cacheprovider", "--rootdir=.", "src"]\n'
+        )
+        subprocess.run(["git", "-C", str(root), "add", ".gitignore", "src/test_x.py"], check=True)
+    else:
+        (root / "jin.toml").write_text(
+            f'[[check]]\nid = "{check_id}"\nkind = "command"\nlevel = "unit"\n'
+            'covers = ["src"]\nrun = ["bash", "-c", "test -f src/x.txt"]\n'
+        )
     subprocess.run(["git", "-C", str(root), "add", "jin.toml", "src/x.txt"], check=True)
     subprocess.run(["git", "-C", str(root), "commit", "-qm", "test input"], check=True)
     env = {**os.environ, "CODETEAM_MANIFEST": ""}
@@ -199,12 +261,25 @@ def test_g1_outside_walls_ccjin_receipts(tmp_path, case):
         "mixed-case-receipt-and-tests": ([receipt_path, tests_path], []),
         "mixed-case-stale-receipt": ([receipt_path, tests_path], []),
         "unnamed-tests-list": ([unnamed_tests, receipt_path], [unnamed_tests]),
+        "earlier-tests-list": ([receipt_path, tests_path], []),
     }[case]
     zone_docs(home, {})
     t = team(root, [{"name": "tooling", "path": "src", "owns": ["src"], "role": "zone"}],
              {"tooling": ["src"]})
     t.c = lambda key, default: ["jin.toml"] if key == "root_files" else default
     with patch.object(cl, "HERE", home / "bin"):
+        if case == "earlier-tests-list":
+            assert cl.g1_outside_walls(t, {"zone": "tooling", "tree": str(root)}, files) == []
+            subprocess.run(["git", "-C", str(root), "add", "validation"], check=True)
+            subprocess.run(["git", "-C", str(root), "commit", "-qm", "first receipt"], check=True)
+            with (root / "src" / "test_x.py").open("a") as source:
+                source.write("def test_two(): assert True\n")
+            subprocess.run(["git", "-C", str(root), "add", "src/test_x.py"], check=True)
+            subprocess.run(["git", "-C", str(root), "commit", "-qm", "second test"], check=True)
+            subprocess.run(["ccjin", "run", check_id, "--json"], cwd=root, env=env, check=True, capture_output=True)
+            receipt = next(receipt_dir.glob("*.json"))
+            current_tests = next(p for p in receipt_dir.glob("tests-*.txt") if p != tests and p.name != Path(unnamed_tests).name)
+            files = [str(receipt.relative_to(root)), tests_path, str(current_tests.relative_to(root))]
         assert cl.g1_outside_walls(t, {"zone": "tooling", "tree": str(root)}, files) == expected
 
 

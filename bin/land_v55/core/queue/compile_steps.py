@@ -8,7 +8,7 @@ def compile_steps(team: Team, tree: str | Path, zones: Iterable[str]) -> list[tu
         if slot is not None:
             steps.extend(slot)
         else:
-            check = default_check(tree) if check is None else check
+            check = default_check(team, tree) if check is None else check
             if check:
                 steps.append(("type check", check))
     gates = team.c("gates", None)

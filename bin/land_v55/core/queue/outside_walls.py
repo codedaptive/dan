@@ -4,7 +4,9 @@ def outside_walls(team: Team, rec: dict, files: list[str]) -> list[str]:
     """Of files, those outside the work order's zone, read as the zone guard reads its walls (SPEC v5.5 §17: each zone
     keeps its own walls; §18 step 3, "Three readings of the walls"). A receipt file (receipt_path: validation/jin/
     or .jin/ at the repo root) is outside for every zone, ahead of every rule below (§18 step 3, "Check receipts").
-    For an orc work order, the files inside a code package folder of its tree. For any other zone, a file is outside
+    For an orc work order, the files inside a code package folder of its tree, except that a docs-stamp cut carrying
+    the tool's three marks may change its own recorded document paths there (stamp_cut_paths; any other file in a
+    package, an after step's included, is still outside). For any other zone, a file is outside
     when the manifest's orchestrator_owns names it, before the zone's other rules; otherwise it is inside when it lies
     in the zone, or is the zone's reference doc in the guard's reference folders, a lock file or a lane_shared path.
     For a walled whole-repo lane, a file the guard's own refused_by gives to another owner is outside first (another
@@ -12,7 +14,8 @@ def outside_walls(team: Team, rec: dict, files: list[str]) -> list[str]:
     Generated files cross in g1_outside_walls, and accepted receipts too on a team that tests through ccjin
     (runs_ccjin, jin_receipts_passing; nothing under .jin/)."""
     if rec["zone"] == "orc":
-        return [f for f in files if receipt_path(f) or _in_code_package(rec["tree"], f)]
+        own = stamp_cut_paths(team, rec)
+        return [f for f in files if receipt_path(f) or (f not in own and _in_code_package(rec["tree"], f))]
     walls = guard_walls(team, rec["zone"])
     return [f for f in files if receipt_path(f) or not _inside_walls(team, rec["zone"], walls, f)]
 

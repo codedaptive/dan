@@ -195,7 +195,7 @@ def test_zone_tests_none_roots_retains_test_folders(monkeypatch, tmp_path):
 
 
 def test_zone_tests_lane_command_wins_over_roots(monkeypatch, tmp_path):
-    team = SimpleNamespace(m={"lanes": [{"name": "land", "test": "run own tests"}]})
+    team = SimpleNamespace(m={"lanes": [{"name": "land", "test": "run own tests"}]}, c=lambda key, default=None: default)
     monkeypatch.setattr(cl, "HERE", Path("/tools"))
     monkeypatch.setattr(cl, "lane_test_key", Mock(return_value="lane-key"))
     folders = Mock(side_effect=AssertionError("test_folders must not be consulted"))
@@ -304,7 +304,7 @@ def test_no_steps_skips_missing_makefile_check_and_slow_tests(monkeypatch, tmp_p
 
 @pytest.mark.parametrize("ok", [True, False], ids=["pass", "fail"])
 def test_step_results_reach_slow_tests_in_order(monkeypatch, capsys, ok):
-    team = SimpleNamespace(zones={"cli": ["bin"]})
+    team = SimpleNamespace(zones={"cli": ["bin"]}, c=lambda key, default=None: default)
     folder = Path("/unused")
     results = [{"name": "first", "outcome": "PASS", "seconds": 12},
                {"name": "second", "outcome": "PASS", "seconds": 34}]
@@ -325,7 +325,7 @@ def test_step_results_reach_slow_tests_in_order(monkeypatch, capsys, ok):
 
 
 def test_could_not_start_does_not_report_slow_tests(monkeypatch):
-    team = SimpleNamespace(zones={"cli": ["bin"]})
+    team = SimpleNamespace(zones={"cli": ["bin"]}, c=lambda key, default=None: default)
     _steps(monkeypatch, lambda *args, **kwargs: (True, []))
     monkeypatch.setitem(cl.zit_passes.__globals__, "_could_not_start", lambda *args: ["missing Makefile"])
     assert cl.zit_passes(team, Path("/unused"), "cli") is False

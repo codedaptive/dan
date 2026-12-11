@@ -1,4 +1,5 @@
-"""The names of the [land] v55 files in the team's land/ folder and of the integration folder, and the drain-check verb."""
+"""The names of the [land] v55 files in the team's land/ folder and of the integration folder, the drain-check verb,
+and the results of a validation run that did not finish."""
 # Under [land] v55, files in the team's land/ folder: the recorded tips of integration and base, and the stop marker.
 POSITIONS_FILE = "v55-positions.json"
 STOPPED_FILE = "v55-stopped.json"
@@ -41,3 +42,5 @@ LOAD_FAILURES_FILE = "load-failures.jsonl"
 INTEGRATION_FOLDER = "jj-integration"
 # The verb that names what still holds a team from its quiet point (SPEC v5.5 §11 step 2).
 DRAIN_CHECK = "drain-check"
+# Results of a validation run that did not finish (SPEC v5.5 §10 step 4): never evidence for or against a commit.
+UNFINISHED = ("broken", "unproven")

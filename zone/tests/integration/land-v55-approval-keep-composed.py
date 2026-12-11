@@ -18,6 +18,7 @@ def state(monkeypatch, tmp_path):
     save_approval, whose call the cases assert. Every commit was made after the approval (commit_times), so G6's keep
     runs forward."""
     team = SimpleNamespace(repo=Path("repo"), dir=tmp_path, m={})
+    monkeypatch.setattr(cl, "landing_when", lambda *args: "it crosses no zone: land it now")
     (tmp_path / "approvals").mkdir()
     (tmp_path / "approvals" / "A.json").write_text(json.dumps({"commit_id": "A", "zone": "app", "reviewed": "R", "fix": "fix\n",
                                                                "approved": "2026-11-23T10:00:00+00:00"}))

@@ -8,6 +8,9 @@ from unittest.mock import Mock, patch
 
 import pytest
 
+no_seat = importlib.import_module("land-v55-setup").no_seat
+pytestmark = pytest.mark.usefixtures("no_seat")
+
 setup = importlib.import_module("land-v55-setup")
 
 existing = setup.load_entry("comment_only", Path(__file__).with_name("land-v55-comment-only.py"), run=None)

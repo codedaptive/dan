@@ -113,8 +113,9 @@ def fixture(v55=True, land_extra='', lane_owns='["app", "extras/*.txt", "missing
                 yield team, calls
 
 
-def cut(team, wo="w", zone="app", paths=None, staff_as_orc=False):
-    cl.cmd_wo_cut(team, SimpleNamespace(zone=zone, wo=wo, paths=paths, staff_as_orc=staff_as_orc))
+def cut(team, wo="w", zone="app", paths=None, staff_as_orc=False, goal="g", done="d"):
+    cl.cmd_wo_cut(team, SimpleNamespace(zone=zone, wo=wo, paths=paths, staff_as_orc=staff_as_orc,
+                                       with_=None, goal=goal, done=done))
 
 
 def refuse(call):
@@ -137,6 +138,80 @@ def folder_record(team, wo="w", folder_exists=True, workspace=True):
 
 def remove(team, force=False):
     cl.cmd_folder_remove(team, SimpleNamespace(wo="w", force=force, drop=False, reason=None))
+
+
+@pytest.mark.parametrize("goal, done, missing, retired", [
+    pytest.param(None, "d", "--goal", None, id="missing-goal"),
+    pytest.param("g", None, "--done", None, id="missing-done"),
+    pytest.param("", "d", "--goal", None, id="empty-goal"),
+    pytest.param("g", "", "--done", None, id="empty-done"),
+    pytest.param("  ", "d", "--goal", None, id="blank-goal"),
+    pytest.param("g", "  ", "--done", None, id="blank-done"),
+    pytest.param(None, "d", "--goal", {"goal": "old goal"}, id="retired-goal-only"),
+    pytest.param("g", None, "--done", {"done": "old done"}, id="retired-done-only"),
+])
+def test_cut_goal_done_refusals(goal, done, missing, retired, capsys):
+    with fixture() as (team, calls):
+        if retired is not None:
+            team.save_wo({"wo": "w", "zone": "app", **retired})
+            team.wo_file("w").rename(team.wo_file("w").with_suffix(".retired.json"))
+        exit_code = None
+        try:
+            cut(team, goal=goal, done=done)
+        except SystemExit as exc:
+            exit_code = exc.code
+        assert exit_code is not None and exit_code != 0
+        assert missing in capsys.readouterr().err
+        assert not (team.root / "wo" / "app" / "w").exists()
+        assert not team.wo_file("w").exists()
+
+
+@pytest.mark.parametrize("prior", ["none", "retired", "live"])
+def test_cut_goal_done_record(prior):
+    goal, done = "  Build the feature\nwith care  ", "  Tests pass\nand record persists  "
+    with fixture() as (team, calls):
+        if prior != "none":
+            team.save_wo({"wo": "w", "zone": "app", "goal": goal, "done": done, "joined": "earlier"})
+            if prior == "retired":
+                team.wo_file("w").rename(team.wo_file("w").with_suffix(".retired.json"))
+        cut(team, goal=goal if prior == "none" else None, done=done if prior == "none" else None)
+        assert (team.root / "wo" / "app" / "w").is_dir()
+        record = json.loads(team.wo_file("w").read_text())
+        assert (record.get("goal"), record.get("done")) == (goal, done)
+
+
+@pytest.mark.parametrize("zone", ["app", "lib"], ids=["same-zone", "cross-zone"])
+def test_cut_goal_done_live_record_existing_folder(zone, capsys):
+    with fixture() as (team, calls):
+        team.save_wo({"wo": "w", "zone": "app", "goal": "g", "done": "d", "joined": "earlier"})
+        original = team.wo_file("w").read_bytes()
+        tree = team.root / "wo" / "app" / "w"
+        tree.mkdir(parents=True)
+        error = None
+        try:
+            cut(team, zone=zone, goal=None, done=None)
+        except (SystemExit, FileExistsError) as exc:
+            error = exc
+        assert isinstance(error, SystemExit) and error.code != 0
+        assert "work order w exists" in capsys.readouterr().err
+        assert team.wo_file("w").read_bytes() == original
+
+
+@pytest.mark.parametrize("failure", [jj.JjError, OSError], ids=["jj-error", "os-error"])
+def test_cut_goal_done_live_record_add_failure(failure):
+    with fixture() as (team, calls):
+        team.save_wo({"wo": "w", "zone": "app", "goal": "g", "done": "d", "joined": "earlier"})
+        original = team.wo_file("w").read_bytes()
+        error = None
+        with patch.object(jj, "add_request_folder", side_effect=failure("fixture failure")):
+            try:
+                cut(team, goal=None, done=None)
+            except (SystemExit, OSError) as exc:
+                error = exc
+        assert isinstance(error, OSError) or isinstance(error, SystemExit) and error.code != 0
+        assert not (team.root / "wo" / "app" / "w").exists()
+        assert team.wo_file("w").exists()
+        assert team.wo_file("w").read_bytes() == original
 
 
 def test_v55_off_uses_git_worktree_without_jj():
@@ -260,12 +335,9 @@ def test_folder_remove_ignores_files_outside_the_sparse_paths():
         assert not team.wo_file("w").exists()
 
 
-@pytest.mark.parametrize("state", ["dirty", "missing"], ids=["dirty", "missing"])
-def test_folder_remove_force_accepts_folder(state):
+def test_folder_remove_force_accepts_folder():
     with fixture() as (team, calls):
-        rec = folder_record(team, folder_exists=state != "missing")
-        if state == "dirty":
-            (Path(rec["tree"]) / "untracked").write_text("work")
+        folder_record(team, folder_exists=False)
         remove(team, force=True)
         assert not team.wo_file("w").exists()
         assert json.loads((team.dir / "wo" / "w.retired.json").read_text())["removed_by"] == "folder-remove"

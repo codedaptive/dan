@@ -9,7 +9,8 @@ def move_zones_onto(team: Team, base: str, zones: list[str], published: str | No
     none is known); the main move_zones call names it as "zone/<published>" (None for None). A zone other than
     `published` that the previous record marks as published and not moved (unmoved_published: a failed publish's moves,
     or mark_published_moves for a batch's member zones) is moved first, alone, in a call that names it as the published
-    zone; the main call holds every other zone that moves, except a held or backed-off one (next). A zone whose squash a
+    zone, unless its branch already holds its newest published squash (zone_holds_published: the mark is stale and it
+    moves as any other zone); the main call holds every other zone that moves, except a held or backed-off one (next). A zone whose squash a
     running landing holds (held_zones) is in no call and not widened: it is kept as "later", with PUBLISHED_MARK when it
     is `published` or marked, and printed and told once, until the landing lets it go. Every call passes
     move_zones a try_lock (hold_checked): after a zone's ZIT lock it takes the zone's landing-hold lock and reads the
@@ -17,23 +18,35 @@ def move_zones_onto(team: Team, base: str, zones: list[str], published: str | No
     printed as a held one is. The hold lock is held until move_zones returns; the folder widen, report_moved_zone and
     the messages come after it returns. Zones the library puts off (busy, kept as "later"), zones whose move the library
     left conflicted (kept as "conflicted", the zone left in place), zones ccwuji refused (kept as "refused@<key>:
-    <error>") and zones whose move failed (kept as "failed: <error>") stay in MOVES_FILE for the next queue-run pass
-    that gets past its restart and position checks; _kept_value says what each result prints and tells. A zone that
-    moves, not held or at base, is backed off (backed_off) when its previous value is a refused move under the key it
-    has now: it is in no call and keeps that value, with no print and nothing told, until a new key puts it back in the
-    calls. While `published` is backed off there is no main call (ccwuji's refusal names the published zone, and marks
-    every zone of a call it refuses): each zone the main call would hold waits with it, keeping its previous value, or
-    kept as "later" (PUBLISHED_MARK before it when marked) and printed and told when it has none (_wait). An unmoved
-    published zone is kept with PUBLISHED_MARK before the value it would otherwise have. A mover not `published`,
+    <error>") and zones whose move failed (kept as "failed: <error>") stay in MOVES_FILE; a conflicted move of a zone
+    whose folder ccwuji reports paused (paused_replay: after-publish left its replay onto origin conflicted) goes
+    through paused_move: settled (kept as "settled") when only receipt files conflict and ccwuji resolve finishes, else
+    a conflicted move of the paused commit and its files. All of these stay for the next queue-run pass that gets past
+    its restart and position checks; _kept_value says what each result prints and tells. A zone that moves, not held
+    or at base, is backed off (backed_off) when its previous value is a refused move under the key it has now: it is
+    in no call and keeps that value, with no print and nothing told, until a new key puts it back in the calls. While
+    `published` is backed off there is no main call (ccwuji's refusal names the published zone, and marks every zone
+    of a call it refuses): each zone the main call would hold waits with it,
+    keeping its previous value, or kept as "later" (PUBLISHED_MARK before it when marked) and printed and told when it
+    has none (_wait). An unmoved published zone is kept with PUBLISHED_MARK before the value it would otherwise
+    have. A mover not `published`,
     marked or held and already at base (zone_at_base: its branch, folder and squash out, if any, descend from base) is
-    in no call and leaves the record, printed and told as moved when it was in it. Every moved zone leaves the record,
-    and its folder, if it has one, is widened to its zone's paths at the new base (widen_zone_folder, waiting while
-    a ccwuji lock is busy). A zone with neither a folder nor a branch that these zones name keeps a failure,
-    a conflicted or refused move, or the mark (folderless_failures); the final save merges this call's values with
+    in no call; when it was in the record its folder, if it has one, is refreshed first (refresh_moved_zone), and it
+    leaves the record, printed and told as moved, once that widen ran. Every moved zone leaves the record once its
+    folder, if it has one, is refreshed to its zone's paths at the new base (refresh_moved_zone: widen_zone_folder,
+    waiting while a ccwuji lock is busy); one that was in the previous record is told as "moved onto <base>" only
+    after that refresh ran (or when it has no folder). A zone whose widen was skipped on its held ZIT lock is kept
+    as "later" with nothing printed or told, and one whose widen failed as "failed: zone folder not refreshed",
+    printed and told once (PUBLISHED_MARK before either for the call's named zone), neither told as moved, so the next pass finds it at base and refreshes it
+    again. A zone with neither a folder nor
+    a branch that these zones name keeps a failure, a conflicted or refused move, or the mark (folderless_failures);
+    the final save merges this call's values with
     other writers' (save_moves_record). Which zones move, each mover's squash out (folder or not) and its approval
     are read once, before the moves, the approval kept only while it stands for the squash's commit
     (standing_approval); a moved zone with an approval record but none passed prints "zone/<zone>: approval not
-    re-recorded: <reason>" (unkept_approval), with "; the move left it pending" when its squash is pending. Before the
+    re-recorded: <reason>" (unkept_approval), with "; the move left it pending" when its squash is pending; a moved
+    zone whose approval was passed but whose move named no settled squash (None or "conflicted") has its approval
+    checked again at its squash commit after the move (recheck_moved_approval). Before the
     first move the record is saved with every zone in a call as "failed-after-publish", PUBLISHED_MARK before it when
     `published` or marked (_save_pending), so a command that dies mid-moves leaves them for retry_zone_moves; the final
     save counts those values as its own. What the call tells is gathered in one notes dict (outcome -> zone names,
@@ -51,7 +64,7 @@ def move_zones_onto(team: Team, base: str, zones: list[str], published: str | No
     unkept = {key: reason for key in squashes.keys() - approved.keys() if (reason := host.unkept_approval(
         team, key.removeprefix("zone/"), squashes[key], commits[key]))}
     kept = host.folderless_failures(zones, set(movers), previous)
-    unmoved = host.unmoved_published(previous)
+    unmoved = [z for z in host.unmoved_published(previous) if not host.zone_holds_published(team, z)]
     held = host.held_zones(team) & set(movers)
     notes = {}
     try:
@@ -62,6 +75,10 @@ def move_zones_onto(team: Team, base: str, zones: list[str], published: str | No
         at_base = {z for z in movers if z != published and z not in {*unmoved, *held}
                    and host.zone_at_base(team, z, base, folders.get(z), f"zone/{z}" in squashes)}
         for zone in (z for z in at_base if previous.get(z) is not None):
+            if zone in folders and (value := host.refresh_moved_zone(team, notes, zone, folders[zone], previous[zone],
+                                                                     "")):
+                kept[zone] = value
+                continue
             print(f"zone/{zone}: moved")
             notes.setdefault(f"moved onto {base}", []).append(zone)
         backoff = {z for z in movers
@@ -85,14 +102,22 @@ def move_zones_onto(team: Team, base: str, zones: list[str], published: str | No
                 zone = key.removeprefix("zone/")
                 mark = host.PUBLISHED_MARK if zone == named else ""
                 report = (base, squashes.get(key), approved.get(key))
+                move = host.paused_move(team, key, move, folders.get(zone))
                 value = _kept_value(team, notes, key, move, previous.get(zone), mark, report, zone in stopped)
                 if value:
                     kept[zone] = value
                 if move.status == "moved" and key in unkept:
                     print(f"{key}: approval not re-recorded: {unkept[key]}"
                           + ("; the move left it pending" if move.squash == "pending" else ""))
-                if move.status == "moved" and zone in folders:
-                    host.widen_zone_folder(team, zone, folders[zone], wait=True)
+                if move.status == "moved" and key in approved and move.squash in (None, "conflicted"):
+                    host.recheck_moved_approval(team, key, base, squashes[key])
+                if move.status != "moved":
+                    continue
+                if zone in folders and (stale := host.refresh_moved_zone(team, notes, zone, folders[zone],
+                                                                         previous.get(zone), mark)):
+                    kept[zone] = stale
+                elif previous.get(zone) is not None:
+                    notes.setdefault(f"moved onto {base}", []).append(zone)
         host.save_moves_record(path, kept, previous, ours=ours)
     finally:
         host.send_move_note(team, notes)
@@ -125,20 +150,20 @@ def _kept_value(team: Team, notes: dict, key: str, move: codeteam_jj.ZoneMove, b
                 report: tuple[str, str | None, str | None], held: bool) -> str | None:
     """The record value for key's move, mark (PUBLISHED_MARK or "") before it, or None when the zone leaves the
     record. A zone put off (busy: a held ZIT lock, and every zone while the published zone's is held; with `held`, a
-    running landing holding its squash; kept as "later"), a failure ("failed: <error>", the library's error) and a
-    move ccwuji refused ("refused@<key>: <error>", ccwuji's text, key from refused_key) are printed and added to notes
+    running landing holding its squash; kept as "later"), a paused zone whose receipt-only conflicts paused_move
+    settled (kept as "settled"), a failure ("failed: <error>", the library's error) and a move ccwuji refused
+    ("refused@<key>: <error>", ccwuji's text, key from refused_key) are printed and added to notes
     (as "not moved: <reason up to its first ';'>", "failed: <error>" or "refused by ccwuji: <error>") only when
     `before` (the previous record's value) is not that value, and touch no approval. A conflicted move is kept and
     printed under the same rule, with nothing in notes: it goes to report_moved_zone at every pass, which sends the
     coordinator's REQUEST once per set of conflicted commits (a new set keeps the same value here). A moved zone leaves
-    the record, is printed (with its conflicts noted) and goes to report_moved_zone; when it was in the previous record,
-    it is added to notes as "moved onto <base>". report_moved_zone gets `report`."""
+    the record, is printed (with its conflicts noted) and goes to report_moved_zone, with nothing in notes here:
+    move_zones_onto adds its "moved onto <base>" note after the zone's folder refresh. report_moved_zone gets
+    `report`."""
     zone = key.removeprefix("zone/")
     if move.status == "moved":
         print(f"{key}: moved, with conflicts" if move.conflicts or move.squash == "conflicted" else f"{key}: moved")
         host.report_moved_zone(team, key, move, *report)
-        if before is not None:
-            notes.setdefault(f"moved onto {report[0]}", []).append(zone)
         return None
     if move.status == "failed":
         value = f"{mark}failed: {move.error}"
@@ -162,5 +187,6 @@ def _kept_value(team: Team, notes: dict, key: str, move: codeteam_jj.ZoneMove, b
 
 _NOT_MOVED = {"later": "busy; it moves at a later pass",
               "conflicted": "conflicts to resolve",
+              "settled": "receipt-only conflicts settled; it moves at the next pass",
               "refused": "ccwuji refused it; it is tried again after a publish, a landing, or a change of its squash",
               "held": "a running landing holds its squash; it moves once that landing lets it go"}

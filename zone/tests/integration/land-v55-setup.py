@@ -40,7 +40,7 @@ _unit_loader = importlib.machinery.SourceFileLoader(
     "land_v55_unit_setup", str(Path(__file__).resolve().parents[3] / "tests" / "unit" / "land-v55-setup.py"))
 _unit = importlib.util.module_from_spec(importlib.util.spec_from_loader(_unit_loader.name, _unit_loader))
 _unit_loader.exec_module(_unit)
-LAND, load_entry, team, tm_folders = _unit.LAND, _unit.load_entry, _unit.team, _unit.tm_folders
+LAND, load_entry, team, tm_folders, no_seat = _unit.LAND, _unit.load_entry, _unit.team, _unit.tm_folders, _unit.no_seat
 COMMITTER = MappingProxyType({"GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@t",
                               "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@t"})
 
@@ -344,7 +344,7 @@ def cut_request(root: Path, seeds: dict, author: tuple, manifest_tail: str, zone
         run_ok(["git", *args], repo, env)
     manifest.write_text(f"repo = {json.dumps(str(repo))}\nworktree_root = {json.dumps(str(root / 'team'))}\n"
                         + manifest_tail)
-    folder = Path(run_ok([LAND, manifest, "wo-cut", zone, request], repo, env))
+    folder = Path(run_ok([LAND, manifest, "wo-cut", zone, request, "--goal", "goal", "--done", "done"], repo, env))
     return SimpleNamespace(env=env, manifest=manifest, folder=folder, repo=repo)
 
 
@@ -377,7 +377,7 @@ verdict = state.read_text() if state.exists() else "unproven"
 failures = [{{"name": "test_bad", "place": "app/a.py:1", "message": "bad"}}] if verdict == "failed" else []
 print(json.dumps({{"checks": [{{"id": "X", "verdict": verdict, "covers": ["app"],
                                "failures": failures, "flaky": []}}]}}))
-sys.exit({{"proven": 0, "failed": 1, "flaky": 0 if {flaky_ok!r} else 7, "unproven": 6}}[verdict])
+sys.exit({{"proven": 0, "failed": 1, "broken": 5, "flaky": 0 if {flaky_ok!r} else 7, "unproven": 6}}[verdict])
 ''')
         ccjin.chmod(0o755)
         return ccjin
@@ -439,6 +439,7 @@ def cover_landing(ccwuji_sandbox, tmp_path, monkeypatch):
             squashes[zone] = squash
             cl.cmd_approve(team, SimpleNamespace(change=squash["change_id"], commit=squash["commit"], with_fix=None))
         cl.record_positions(team, {"refs/heads/main": base, "refs/heads/integration": base}, "test")
+        monkeypatch.delenv("CODETEAM_SESSION", raising=False)
         cl.cmd_land_change(team, SimpleNamespace(change=None, all=True))
         rec = json.loads((team.dir / cl.LANDING_FILE).read_text())
         team.notify.reset_mock()
@@ -489,6 +490,7 @@ def dependent_crates_team(tmp_path):
     subprocess.run(["git", "-C", str(repo), "-c", "user.email=test@example.invalid", "-c", "user.name=Test",
                     "commit", "-qm", "initial"], check=True, env=env)
     (repo / ".codegraph").mkdir()
+    (repo / ".codegraph" / "codegraph.db").touch()
     codegraph = tmp_path / "codegraph"
     codegraph.write_text('#!/bin/sh\nprintf \'%s\\n\' \'{"affectedTests": ["crates/base/tests/test_base.rs"]}\'\n')
     codegraph.chmod(0o755)

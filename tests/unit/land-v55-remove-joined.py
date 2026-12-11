@@ -73,6 +73,9 @@ class RemoveJoinedTests(unittest.TestCase):
         self.stack.enter_context(patch.object(cl.codeteam_jj, "widen_folder", return_value=(), create=True))
         self.stack.enter_context(patch.object(cl.codeteam_jj, "zit_lock", return_value=nullcontext()))
         self.stack.enter_context(patch.object(cl.codeteam_jj, "put_folder_on"))
+        self.stack.enter_context(patch.object(cl, "standing_zit_pass", return_value=None))
+        self.team.log = Mock()
+        self.stack.enter_context(patch.object(cl.codeteam_jj, "_git", return_value=SimpleNamespace(stdout="tip\n")))
 
     def test_join_sync_warning(self):
         warning = "sync failed\npermission denied"
@@ -93,6 +96,9 @@ class RemoveJoinedTests(unittest.TestCase):
                     ("zone_set", None), ("zone_boundary", "boundary"), ("git", SimpleNamespace(stdout="boundary\n")),
                 ):
                     stack.enter_context(patch.object(cl, collaborator, return_value=value))
+                stack.enter_context(patch.object(cl, "require_tool_check", create=True,
+                                                 return_value={"tree": "tree", "own_diff": "a" * 64, "exit": 0}))
+                stack.enter_context(patch.object(cl, "carry_tool_check", return_value=None))
                 stack.enter_context(patch.object(cl, "request_partners", return_value=[]))
                 stack.enter_context(patch.object(cl.codeteam_jj, "zit_lock", return_value=nullcontext()))
                 stack.enter_context(patch.object(cl.codeteam_jj, "join", return_value=SimpleNamespace(

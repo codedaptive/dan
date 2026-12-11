@@ -28,6 +28,7 @@ def unit(monkeypatch):
     monkeypatch.setattr(cl, "jj_failures", Mock(return_value=nullcontext()))
     monkeypatch.setattr(cl, "record_fixes", Mock())  # these tests are about the message, not the fixes record
     monkeypatch.setattr(cl, "widen_zone_folder", Mock())  # nor the zone folder's widen after the squash
+    monkeypatch.setattr(cl, "approved_commit", Mock(return_value=None))
     return SimpleNamespace(fake=fake,
                            team=SimpleNamespace(repo=Path("/no/such/repo"), m={"base": "main"}),
                            args=SimpleNamespace(zone="app", message=None))

@@ -11,7 +11,7 @@ def rerecord_approval(team: Team, change: str, change_id: str, zone: str, curren
     lock, after reading the approval at previous again there: one already moved to current since the first read (a
     zone move re-recorded it) prints unchanged and saves nothing; one a send-back dropped (it names neither previous
     nor current) is refused with exit 3 and nothing is saved (SPEC v5.5 §9). A move saved tells the integration
-    builder (ready_to_builder); an approval already at current tells no one. change and change_id only name the
+    builder (ready_to_builder) when it lands (landing_when); an approval already at current tells no one. change and change_id only name the
     squash in the printed lines and the builder's READY."""
     if previous is None:
         host.die(f"approve {change}: no approval recorded; review it and approve {change} <commit>")
@@ -37,4 +37,4 @@ def rerecord_approval(team: Team, change: str, change_id: str, zone: str, curren
         if recorded != previous:
             host.die(f"approve {change}: its approval at {previous} was dropped; Kong reviews it again", host.GATE)
         host.save_kept_approval(team, zone, change_id, current, kept, previous)
-    host.ready_to_builder(team, zone, change_id, current)
+    host.ready_to_builder(team, zone, change_id, current, host.landing_when(team, zone, current))

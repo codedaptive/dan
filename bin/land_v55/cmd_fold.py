@@ -21,9 +21,11 @@ def cmd_fold(team, a):
     hold as well, taken in that order, so no folder opened before the lock is missed: exit 3 while a running landing
     holds the zone; exit 5 when there is no fix folder (a worktree on refs/heads/req/<zone>/<fix>), or, naming the
     folder, when it holds unsaved changes; exit 2 when the join conflicts, naming each conflicted commit's files;
-    exit 3 when the zone moved again on the second join. When the join stands but its zone folder sync failed, the
-    fold still folds, removes the folder and re-records, then prints the sync error on one stderr line and exits 4. A
-    library refusal exits 1 (jj_failures)."""
+    exit 3 when the zone moved again on the second join; exit 2 when ccwuji refuses the join or the fold because the
+    zone stays paused (exit_on_paused; fold_fix settles a receipt-only pause, the join none), naming its folder (and
+    files, as status reads them). When the join stands but its zone folder sync failed, the fold still folds, removes
+    the folder and re-records, then prints the sync error on one stderr line and exits 4. A library refusal exits 1
+    (jj_failures)."""
     host.require_v55("fold", team)
     zone, fix = a.zone, a.fix
     what = f"fold {zone} --fix {fix}"
@@ -43,13 +45,18 @@ def cmd_fold(team, a):
             void = None if approved else (host.approval_record(team, zone, before) or {}).get("commit_id")
             folder = _fix_folder(team, zone, fix, what)
             fails = host.review_fails(host.Path(folder))   # read before the join, so a bad guard file keeps it
-            result = host.codeteam_jj.join(team.repo, folder, fix, key, **held)
-            if result.status == "moved" and not result.conflicts:
+            try:
                 result = host.codeteam_jj.join(team.repo, folder, fix, key, **held)
-            if result.status != "joined":
-                _not_joined(what, key, result)
-            # The zone's move (fold_fix's second value) is not used: the squash's change ID and commit are the answer.
-            squash, _zone_move = host.codeteam_jj.fold_fix(team.repo, key, fix, **held)
+                if result.status == "moved" and not result.conflicts:
+                    result = host.codeteam_jj.join(team.repo, folder, fix, key, **held)
+                if result.status != "joined":
+                    _not_joined(what, key, result)
+                # The zone's move (fold_fix's second value) is not used: the squash's change ID and commit are the
+                # answer.
+                squash, _zone_move = host.codeteam_jj.fold_fix(team.repo, key, fix, **held)
+            except host.codeteam_jj.JjError as e:
+                host.exit_on_paused(what, e)
+                raise
             with host.carry_review_fails(team, {"zone": zone, "wo": fix}, fails):
                 host.codeteam_jj.remove_folder(team.repo, fix)
         if void:

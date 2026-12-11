@@ -33,6 +33,7 @@ def test_run_steps_skipped(tmp_path, monkeypatch, other, expected_ok, expected_l
     pytest.param("flaky", "flaky", None, 3, False, True, id="flaky-fresh-flaky"),
     pytest.param("flaky", "failed", None, 3, False, True, id="flaky-fresh-failed"),
     pytest.param("failed", "proven", "failed", 0, False, True, id="failed-receipt-fresh-proven"),
+    pytest.param("broken", "proven", "broken", 0, False, True, id="broken-receipt-fresh-proven"),
     pytest.param("flaky", "proven", "flaky", 0, True, False, id="flaky-counts-no-fresh"),
     pytest.param("proven", "failed", "proven", 0, False, False, id="proven-receipt-no-fresh"),
 ])
@@ -60,6 +61,7 @@ def test_g7_run_ccjin_fresh(tmp_path, monkeypatch, fake_ccjin, initial, fresh, r
 
 @pytest.mark.parametrize("verdict, check", [
     pytest.param("failed", "X", id="failed-check"),
+    pytest.param("broken", "X", id="broken-check"),
     pytest.param("flaky", "X", id="flaky-check"),
     pytest.param("failed", None, id="failed-whole-step"),
     pytest.param("flaky", None, id="flaky-whole-step"),

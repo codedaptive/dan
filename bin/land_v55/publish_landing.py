@@ -97,6 +97,7 @@ def publish_landing(team: Team, change: str, rec: dict, folder: Path, step: str 
     row = host.published_row(rec, target, folder)
     with (team.dir / host.PUBLISHED_FILE).open("a") as log:
         log.write(host.json.dumps(row) + "\n")
+    host.queue_docs_job(team, rec, target, row, folder)
     host.off_path_fix_forward(team, rec, [], owe_only=True)
     (team.dir / host.LANDING_FILE).unlink()
     print(f"published {rec['change_id']} to {base} at {target}")

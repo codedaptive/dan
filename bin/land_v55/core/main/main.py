@@ -13,6 +13,12 @@ def main(argv):
     p.add_argument("--with", dest="with_", action="extend", nargs="+", metavar="ZONE|ZONE/REQUEST",
                    help="[land] v55: cut the request on a merge of its zone's tip with each partner's side "
                         "(ccwuji folder request --with)")
+    p.add_argument("--goal", help="[land] v55: the request's goal, kept as given in its record (required unless "
+                                  "--staff-as-orc or its live record, or with none its retired one, holds both "
+                                  "goal and done)")
+    p.add_argument("--done", help="[land] v55: how to tell the request is done, kept as given in its record "
+                                  "(required unless --staff-as-orc or its live record, or with none its retired "
+                                  "one, holds both goal and done)")
     p = sp.add_parser("wo-pull"); p.add_argument("wo")
     p.add_argument("--landing", action="store_true", help="merge the landing branch instead of integration")
     p = sp.add_parser("land"); p.add_argument("wo"); p.add_argument("--with", dest="with_", action="extend", nargs="+")
@@ -76,7 +82,8 @@ def main(argv):
     p = sp.add_parser("join"); p.add_argument("wo")
     p = sp.add_parser("zit"); p.add_argument("zone")
     p.add_argument("--fresh", action="store_true",
-                   help="run every check fresh (`ccjin run --fresh`), so no receipt answers")
+                   help="every check whose last receipt is not proven runs fresh (`ccjin run --fresh`); "
+                        "a proven receipt answers")
     p = sp.add_parser("squash"); p.add_argument("zone")
     p.add_argument("--fixes", action="append", dest="fixes", metavar="ID", help="an open finding or slow-tests follow-up this squash fixes")
     p.add_argument("-m", "--message", dest="message", default=None,
@@ -111,8 +118,11 @@ def main(argv):
     p.add_argument("--release", action="store_true")
     p = sp.add_parser("revert"); p.add_argument("wo")
     sp.add_parser("install-hook")
+    sp.add_parser("ensure-ccwuji")
     sp.add_parser("accept-positions")
     p = sp.add_parser("keep-sync"); p.add_argument("branch")
+    sp.add_parser("docs-next")
+    sp.add_parser("docs-done").add_argument("id", type=int)
     sp.add_parser("alpha-install")
     p = sp.add_parser("host-reserve"); p.add_argument("host"); p.add_argument("minutes", type=float)
     p.add_argument("--reason", required=True)
@@ -129,13 +139,9 @@ def main(argv):
     p.add_argument("--known-failing", action="extend", nargs="+", help="adopt: zones Bob accepts as red at the move (each gets a work order)")
     p.add_argument("--reason", default=None)
     a = ap.parse_args(argv)
-    # The command's run reads the team from CODETEAM_MANIFEST (codeteam_jj.history() among others), so it names this
-    # manifest for the run; restored after, so an in-process caller of main sees its own value again.
     previous = os.environ.get("CODETEAM_MANIFEST")
     os.environ["CODETEAM_MANIFEST"] = os.path.abspath(os.path.expanduser(a.manifest))
     try:
-        # migrate plan, findings-count and drain-check only read, and folder-widen (which zone-tool runs before each
-        # check and test submit) exits before any write off a v5.5 team or record, so they make no land/ folders.
         team = Team(a.manifest, create=not ((a.cmd == "migrate" and a.step == "plan")
                                             or a.cmd in ("findings-count", "folder-widen", DRAIN_CHECK)))
         {"wo-cut": cmd_wo_cut, "wo-pull": cmd_wo_pull, "land": cmd_land, "queue": cmd_queue,
@@ -154,8 +160,10 @@ def main(argv):
          "sent-back-drop": cmd_sent_back_drop,
          "would-merge": cmd_would_merge, "land-change": cmd_land_change, "land-verdict": cmd_land_verdict,
          "g7-run": cmd_g7_run, "back-out": cmd_back_out,
-         "revert": cmd_revert, "install-hook": cmd_install_hook, "accept-positions": cmd_accept_positions,
+         "revert": cmd_revert, "install-hook": cmd_install_hook, "ensure-ccwuji": cmd_ensure_ccwuji,
+         "accept-positions": cmd_accept_positions,
          "keep-sync": cmd_keep_sync,
+         "docs-next": cmd_docs_next, "docs-done": cmd_docs_done,
          "alpha-install": cmd_alpha_install,
          "alpha-bisect": cmd_alpha_bisect, "host-reserve": cmd_host_reserve, "host-release": cmd_host_release,
          "validate-run": cmd_validate_run, "promote": cmd_promote, "migrate": cmd_migrate, "service": cmd_service,

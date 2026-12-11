@@ -9,7 +9,9 @@ def zone_zit_steps(team: Team, folder: Path, zone: str) -> list[tuple[str, str]]
     so zone-tool runs each owned test in the integration group, integration_module markers included. A loose file
     counts when zone-tool's integration plan lists a run for it and its folder kind (folder_kind) is not unit or
     validation: those are no ZITs, while an unnamed pytest file is left to the run's probe. Otherwise zone_tests'
-    integration steps."""
+    integration steps. On a team that runs ccjin, zone_tests' ccjin step over the lane's jin_checks.zone ids alone."""
+    if host.runs_ccjin(team):
+        return host.zone_tests(team, folder, zone, "post", group="integration")
     if not host.kinds_by_name(getattr(team, "m", {}).get("env", {})) or host.lane_rec(team, zone).get("test"):
         return host.zone_tests(team, folder, zone, "post", group="integration")
     plan = host.unit_plan("integration")

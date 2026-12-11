@@ -7,6 +7,8 @@ from types import SimpleNamespace
 import pytest
 
 setup = importlib.import_module("land-v55-setup")
+no_seat = setup.no_seat
+pytestmark = pytest.mark.usefixtures("no_seat")
 
 flow = setup.load_entry("comment_flow", Path(__file__).with_name("land-v55-comment-only.py"), run=None)
 cl = flow.cl

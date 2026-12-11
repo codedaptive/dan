@@ -80,6 +80,9 @@ def test_no_codegraph_falls_back_to_frame_files(setup, missing, dependent_only, 
     if missing == "index":
         cl.os.path.lexists.return_value = False
     elif missing == "executable":
+        (folder / ".codegraph").mkdir()
+        (folder / ".codegraph" / "codegraph.db").touch()
+        monkeypatch.setattr(cl.os.path, "lexists", lambda path: Path(path).exists())
         monkeypatch.setattr(cl.shutil, "which", lambda name: None)
     else:
         cl.function_ranges.return_value = None
@@ -88,7 +91,8 @@ def test_no_codegraph_falls_back_to_frame_files(setup, missing, dependent_only, 
         cl.squash_hunks.side_effect = lambda team, commit: {"other.py": [(1, 1)]}
         monkeypatch.setattr(cl, "g7_fix_forward", Mock(), raising=False)
     assert cl.unowned_failure(team, folder, rec, "tests/test.py:3 error app/a.py:2") == expected
-    assert f"no CodeGraph index in {folder}: matched on the failure's stack frames alone" in capsys.readouterr().out
+    reason = "codegraph not installed" if missing == "executable" else f"no CodeGraph index in {folder}"
+    assert capsys.readouterr().out == f"{reason}: matched on the failure's stack frames alone\n"
     if missing == "index":
         cl.failing_test_callees.assert_not_called()
 
@@ -191,7 +195,7 @@ def test_path_ranges_checks_selected_root_before_reading(setup):
     result = cl.unowned_failure.__globals__["_path_ranges"](team, folder, [("tests/test.py", 3)])
     assert result == {"tests/test.py": [(1, 20)]}
     cl.index_root.assert_called_once_with(team, folder)
-    cl.os.path.lexists.assert_called_once_with(selected / ".codegraph")
+    cl.os.path.lexists.assert_called_once_with(selected / ".codegraph" / "codegraph.db")
     cl.failing_test_callees.assert_called_once_with(team, folder, "tests/test.py", 3)
 
 
