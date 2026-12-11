@@ -27,6 +27,9 @@ OTHER = "validation/jin/other/1234567890abcdef.json"
         pytest.param([WRONG], set(), "normal", id="present-wrong-name"),
         pytest.param([NOTES], set(), "normal", id="hand-written-notes"),
         pytest.param([REMOVED, RECEIPT], {REMOVED, RECEIPT}, "normal", id="removed-hex-receipt"),
+        pytest.param([REMOVED], set(), "store-only", id="removed-no-accepted-receipt"),
+        pytest.param([REMOVED, RECEIPT], {RECEIPT}, "head-notes", id="removed-receipt-head-notes-only"),
+        pytest.param([REMOVED, RECEIPT], {REMOVED, RECEIPT}, "head-old", id="removed-receipt-head-holds-old"),
         pytest.param([REMOVED_NOTES, RECEIPT], {RECEIPT}, "normal", id="removed-notes-json"),
         pytest.param([REMOVED_TESTS, RECEIPT], {REMOVED_TESTS, RECEIPT}, "normal", id="removed-tests-list"),
         pytest.param([REMOVED, RECEIPT], {RECEIPT}, "head-lacks", id="removed-receipt-head-lacks"),
@@ -80,10 +83,15 @@ def test_jin_receipts_passing(tmp_path, monkeypatch, files, expected, scenario):
         calls.append((args, kwargs))
         argv = args[0]
         if argv[0] == "git":
-            assert "cat-file" in argv and "-t" in argv
-            assert "HEAD:validation/jin/a-check/1234567890abcdef.json" in argv
-            assert kwargs.get("cwd") == tree or ("-C" in argv and str(tree) in argv)
-            return SimpleNamespace(stdout={"head-lacks": "", "head-tree": "tree\n"}.get(scenario, "blob\n"))
+            assert argv == ["git", "ls-tree", "HEAD", "validation/jin/a-check/"]
+            assert kwargs == {"cwd": tree, "stdin": subprocess.DEVNULL, "capture_output": True, "text": True}
+            entry = {
+                "head-lacks": "",
+                "head-tree": f"040000 tree {'a' * 40}\t{RECEIPT}\n",
+                "head-old": f"100644 blob {'a' * 40}\t{REMOVED}\n",
+                "head-notes": f"100644 blob {'a' * 40}\t{REMOVED_NOTES}\n",
+            }.get(scenario, f"100644 blob {'a' * 40}\t{RECEIPT}\n")
+            return SimpleNamespace(stdout=entry)
         return SimpleNamespace(stdout=stdout, returncode=2)
 
     monkeypatch.setattr(mod, "find_tool", find_tool)
