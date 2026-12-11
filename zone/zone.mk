@@ -161,10 +161,12 @@ zone-test-one:
 # zone-check: the type-check zone-tool runs before every test run (the product's `make check`, or the manifest's
 # ZONE_CHECK_CMD); a test run on code that fails it is refused (Bob, 2026-11-06). Run it after each batch of edits.
 # A command-line GROUP (make zone-check GROUP=integration) reaches the check in its environment, so a product whose
-# test targets exist only for their GROUP compiles them; zone-tool keeps each group's clean result apart (D352).
+# test targets exist only for their GROUP compiles them; zone-tool keeps each group's clean result apart (D352),
+# except that ZONE_CHECK_GROUP_BLIND=1 with ZONE_CHECK_CMD set and no TARGET keeps one result for every group.
 # A plain zone-check (no GROUP or TARGET on its command line) runs `zone-tool check --all-groups`, which leaves GROUP
 # unset, so `make check` compiles every group the package has a test folder for; zone-tool keeps that clean result
-# under its own scope. An environment GROUP or CODETEAM_TEST_GROUP does not change this. The check before a test run
+# under its own scope, or, with ZONE_CHECK_GROUP_BLIND=1 and ZONE_CHECK_CMD set, under the DIR's scope that every group
+# shares. An environment GROUP or CODETEAM_TEST_GROUP does not change this. The check before a test run
 # and a direct zone-tool check (no --all-groups; the environment never stands in for it) pass GROUP: the caller's,
 # else the run's group (Orc-Moot #3982).
 # A command-line TARGET=<rustup triple>, with DIR a crate, makes it `cargo check --manifest-path <DIR>/Cargo.toml

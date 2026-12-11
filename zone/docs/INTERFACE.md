@@ -20,7 +20,7 @@ ignored (walls come only from the manifest's `owns`, Orc #14213).
 - `Walls(lane, zone, owns, lanes, zone_docs, orchestrator_owns=())`: a frozen dataclass of one lane's facts. `lanes` is team.json's
   `"lanes"` as is (an entry may lack `owns` or `path`; one that is not a dict is skipped); `zone_docs` is
   `zone/zone-docs.json` (keys starting `_` are comments); `orchestrator_owns` (a tuple, the last field, default `()`, so an existing
-  `Walls(...)` construction keeps working) is the manifest's list of paths the orchestrator owns (settled S-8); the manifest's top-level `charter` key (read by `share/claude-hooks/zone_guard/charter.py`, not a `Walls` field) is a file path whose text `mode_start.py` shows again to the orchestrator and the designer on a compact start, and unset, empty, unreadable or missing prints nothing. Methods: `others()` is `[(lane, path or glob)]` that
+  `Walls(...)` construction keeps working) is the manifest's list of paths the orchestrator owns (settled S-8); the manifest's top-level `charter` key (read by `share/claude-hooks/zone_guard/charter.py`, not a `Walls` field) is a file path whose text `mode_start.py` shows again to the orchestrator and the designer on a compact start, and unset, empty, unreadable or missing prints nothing; the top-level key `workshop_files` (also not a `Walls` field) is read by `share/claude-hooks/zone_guard/workshop_refusal.py`: every session is refused a write to a path under one of its entries, whatever `orchestrator_owns` or `lane_shared` say, except the designer's session and its subagents (`CODETEAM_SESSION` names an `[[assistants]]` entry with role `designer` and there is no `CODETEAM_SWT`); with the key unset, nothing is refused. Methods: `others()` is `[(lane, path or glob)]` that
   other lanes own (their zone folder, unless it is `""` or `"."`, and their `owns`); `walled()` is true for a
   whole-repo lane (zone `"."`) when `others()` is not empty; `orchestrator_owned(rel)` is true when `rel` matches an entry of
   `orchestrator_owns` the way `owns` matches (the folder and what is under it, an exact file, or a glob), or matches one with
@@ -127,19 +127,20 @@ second is `git add`, `git rm` and `git mv` (for `git mv`, the source and the des
 `-A`, `:`-magic pathspecs, `$`-paths, a relative path after a `cd $VAR` or under `sudo -i` or `sudo -R` (the folder is unknown unless git's `-C` names one without `$`), and folders that hold the zone or its docs (the repo root, `docs`, the reference
 folders and their parents). `git restore`, `git checkout`, `git commit`, `git push` and other subcommands are not checked
 for that lane, and the R-1 scratch-clone refusal does not apply to it. Push-up's walls check still refuses a push that
-changes such a path. Nothing else is refused for that lane but `du` and `df`, the package-manager cases, ccwuji's landing verbs, the ccjin receipt refusal (an Edit, Write, MultiEdit or NotebookEdit under `validation/jin/` of a team whose manifest's `[land] root_files` holds `jin.toml`) and the unreadable-input refusal below: no zone fence, no test-route, make or build refusal. The
-write and git refusal names the orchestrator (the manifest's `orc_name` when set, else `Orc-<Product>`) and the manifest's `orchestrator_owns`. Without the key, or with it empty, the pretool hook judges for such a lane only a Bash command's package managers, `du` and `df`, ccwuji's landing verbs, and a command whose check raises a ValueError or RecursionError (below), and the ccjin receipt refusal on the four edit tools; other tools pass.
+changes such a path. Nothing else is refused for that lane but `du` and `df`, the package-manager cases, ccwuji's landing verbs, the ccjin receipt refusal (an Edit, Write, MultiEdit or NotebookEdit under `validation/jin/` of a team whose manifest's `[land] root_files` holds `jin.toml`), the workshop-file refusal (a write, `git add`, `git rm` or `git mv` of a path under the manifest's `workshop_files`) and the unreadable-input refusal below: no zone fence, no test-route, make or build refusal. The
+write and git refusal names the orchestrator (the manifest's `orc_name` when set, else `Orc-<Product>`) and the manifest's `orchestrator_owns`. Without the key, or with it empty, the pretool hook judges for such a lane only a Bash command's package managers, `du` and `df`, ccwuji's landing verbs, and a command whose check raises a ValueError or RecursionError (below), and the ccjin receipt refusal and the workshop-file refusal on the four edit tools; other tools pass.
 The package-manager cases (`check_package_manager.py`): a global install (`-g` or `--global` with any value but false, short flags run together carrying `g`, `--location global`, yarn's `global`, `npm_config_global`, `npm_config_location=global`); a project root that cannot be known, is not found or is outside the walls (the start folder can come from `--dir`, `-C`, `--prefix` or `--cwd`; an `npm_config_prefix` in the command's environment does not move it, but the root found from it is judged as well, so it can only add a refusal); a workspace file (`pnpm-workspace.yaml`, or `package.json` with `workspaces`, or one that cannot be read, is too deeply nested to parse, or is not a JSON object) in a folder above the root that is outside the walls (`outside_workspace_file.py`); a `--workspace`, `-w`, `--filter` or `-F` target naming a folder outside the walls, or one unknown (`$`/backtick); `corepack enable` without an `--install-directory` inside the walls. Zoned and walled lanes are refused the same cases. A manager behind a wrapper the guard does not read, such as `xargs` or `su -c`, is not seen.
 In both the full check and the package-managers-only one, a ValueError or RecursionError that escapes a check (a path or command word holding a NUL byte, say, or a command nested too deep) refuses the call: the guard cannot read the input (`unreadable_input.py`). A command line the tokenizer cannot read (an unclosed quote, or a `$'...'` holding an escaped quote) is refused outside the package-managers-only check (with a hint to drop the comment when it holds a `#` that may start one), after its substitutions are judged; in the package-managers-only check its substitutions are judged and the rest of the line passes. Pretool's stdin JSON nested too deep to parse refuses the call (`the guard cannot read the input`); other hook events let it run. A line whose command substitutions (counting eval, `bash -c`, `env -C`/`-S` and `sudo -s` inner commands, each under every folder its line runs in) would be judged more than 1024 times is refused (`the guard cannot judge this many command substitutions`; `judge_substitutions.py`). The harness guard refuses the same two inputs (`harness_guard/main.py`, `inner_target.py`), with a limit of 256 judgements.
 The orchestrator's own session (`CODETEAM_SESSION` `orc`, no `CODETEAM_SWT`, `CODETEAM_MANIFEST` set) is checked
 differently: its writes, `git rm` and `git mv`, and the git forms that rewrite the worktree are refused only in or on a
 code package folder, naming the lane whose area covers it or saying it has none (D587, `orc_package_refusal.py`);
 the package-manager cases above and ccwuji's landing verbs are refused too, "inside the walls" meaning a folder under `~/devlop` or `~/dev_docs` that is in a git
-worktree; `orchestrator_owns` is not read for it, and `git add` is not judged. In pretool, a designer's or Kong's session gets the package-manager cases, `du` and `df`, ccwuji's landing verbs, and the ccjin receipt refusal alone.
+worktree; `orchestrator_owns` is not read for it, and `git add` is not judged, except that a path under `workshop_files` is refused to it by `git add` (and `git rm` and `git mv`) as by a write. In pretool, a designer's or Kong's session gets the package-manager cases, `du` and `df`, ccwuji's landing verbs, the ccjin receipt refusal and, on the four edit tools, the workshop-file refusal (the designer's session is not refused it) alone.
 
-After each Bash call of a lane and of its subagents, the zone-guard context check
-(`share/claude-hooks/zone_guard/shell_writes_check.py`; SPEC v5.5 §18.2 and §18.3) judges the paths the call changed in
-the lane's request worktree as land's G1 does. A changed path is kept when it is in the lane's zone (a `.` lane with
+After each Bash call of a lane and of its subagents in the lane's Wuji request folder (a zone or attempt folder is not checked),
+the zone-guard context check
+(`share/claude-hooks/zone_guard/shell_writes_check.py`; SPEC v5.5 §18.2 and §18.3) judges the paths the call changed there
+as land's G1 does. A changed path is kept when it is in the lane's zone (a `.` lane with
 `owns` has its `owns`; a `.` lane without, the whole repo; any other lane its zone folder and `owns`) or is a lock file,
 a `lane_shared` path or the lane's own reference doc, and `refused_by` lets the lane edit it; or when it is a generated
 file that crosses (`generated_write`) and `orchestrator_owns` does not name it. A ccjin receipt or tests list that G1's
@@ -153,7 +154,10 @@ than G1 in three cases, each a boundary against land: a path `orchestrator_owns`
 reference doc outside the reference folders; and, for a walled whole-repo lane, a path in another lane's area or a
 reference doc named for another lane, which G1 keeps because it reads that lane's zone as the whole repo. The check sees
 no write a process makes after the call returns, no other call's write in the same worktree during this one (counted as
-this call's), and nothing after a call that leaves git unable to read the request's changes (a merge, say). G1 still
+this call's), nothing after a call that leaves git unable to read the request's changes (a merge, say), and nothing
+after a call during which the request base moved, or HEAD moved to a commit that does not hold the HEAD recorded before the
+call (a reset or rebase, say): that call is logged as skipped, nothing is undone and it is not blocked. A call that only
+moves HEAD forward onto commits holding the recorded HEAD is still judged. G1 still
 judges every path the request lands.
 
 Case: paths match exactly (`V2/x` is not inside `v2`, and a glob is matched with `fnmatchcase`). Case is folded
@@ -326,7 +330,7 @@ variable is unset or empty or the key is absent; a manifest that cannot be read 
 CODETEAM_MANIFEST=<path>: <reason>")`), any other value than `"ccwuji"` (`"jj"` and `"mr"` are refused), or a `land` that
 is not a table, raises `JjError`. `codeteam_jj_history(environ)` and `codeteam_jj_manifest(path)`
 (`share/codeteam_jj_manifest.py`: reads the manifest; `JjError` naming it when it cannot be read or parsed) are loaded
-onto `codeteam_jj`. Constants for ccwuji: `CCWUJI` (`~/.local/bin/ccwuji` expanded; the bare name `ccwuji`, looked up on PATH, when HOME is not absolute or has no home), `CCWUJI_MIN_VERSION = (0, 9, 0)`,
+onto `codeteam_jj`. Constants for ccwuji: `CCWUJI` (`~/.local/bin/ccwuji` expanded; the bare name `ccwuji`, looked up on PATH, when HOME is not absolute or has no home), `CCWUJI_MIN_VERSION = (0, 9, 3)`,
 `ACTOR = "codeteam-land"`, `STATE_FOLDER = {"ccwuji": ".git"}`. ccwuji runs through
 `codeteam_ccwuji(args, cwd, *, actor=ACTOR, key=None, run=None, wait=True)`
 (`share/codeteam_ccwuji.py`): `CCWUJI <args> --json --actor codeteam-land` (no `--actor` when `actor` is
@@ -424,7 +428,7 @@ in `<repo>/.git/` (`STATE_FOLDER`), or for a git worktree (whose `.git` is a fil
   - `fold_fix(repo, zone, request, *, message=None, run=None, lock=None) -> (Squash, zone_move | None)`:
     `ccwuji squash <zone without "zone/"> --fix <request>` in `repo` (with `--message=<message>` when given), under
     `zit_lock(repo, zone)`. The squash keeps its change ID and gets a new commit; `zone_move` is ccwuji's answer of how the zone
-    moved, or None. The S-2 record and the commit record are written from ccwuji's answer, and not written when ccwuji refuses.
+    moved, or None. The S-2 record and the commit record are written from ccwuji's answer, and not written when ccwuji refuses. A `zone-paused` refusal is settled through `ccwuji status` and `ccwuji resolve --actor codeteam-land` in `paused_folder` when every paused file is a receipt, then the verb runs again. Otherwise it raises `<refusal>; conflicted files: …`. If the settle fails, it raises `<refusal>; the receipts were not settled: ccwuji resolve left the zone paused in <folder>`.
   - `save_paths(folder, paths, sentence, *, run=None) -> tuple`: `ccwuji save <sentence> --path <path>...` in `folder`, with
     no `--actor`. `paths` are plain paths, never revsets. Returns `((path, change), ...)` from ccwuji's `saved` list, `()` when
     ccwuji answers `unchanged`. A refusal's answer carries `refused_paths`.
@@ -456,7 +460,7 @@ in `<repo>/.git/` (`STATE_FOLDER`), or for a git worktree (whose `.git` is a fil
 - `join(repo, request_folder, request, zone, *, run=None, lock=None, source=None, with_=()) -> JoinResult`: G3. Raises `ValueError` for an empty `request` (`"a request revision is required"`) or `zone`, after which `request` is only checked non-empty; `source` is not used, so the
   call is the same with or without it. Under `zit_lock(repo, zone)`, `ccwuji join` in `request_folder`, with no `--actor`
   and one `--with <name>` per name in `with_`, in order. ccwuji's outcome `"rebased"` returns `"moved"`, any other ok outcome `"joined"`;
-  ccwuji's conflicted answer returns `"conflicted"` with `{<commit>: (<files>...)}`, unless only ccjin receipt files conflicted: `settle_receipts` then takes the zone's version of each (as the zone holds it, `git show <zone>:<file>`) and the join answers `"moved"` with no conflicts; any other ccwuji refusal raises `JjError`.
+  ccwuji's conflicted answer returns `"conflicted"` with `{<commit>: (<files>...)}`, unless only ccjin receipt files conflicted: `settle_receipts` then takes the zone's version of each (as the zone holds it, `git show <zone>:<file>`) and the join answers `"moved"` with no conflicts; any other ccwuji refusal raises `JjError`. `settle_receipts(repo, folder, onto, *, run, actor=None)`: `actor` is passed to `ccwuji resolve`; a zone folder's resolve requires one, and join's passes none.
   After an ok answer (not the settled-receipts `"moved"`) the zone folder is reset to its HEAD under the same lock (`git reset -q --hard HEAD`, since ccwuji moves the zone's branch without updating the folder that has it checked out); a failed sync leaves the outcome standing and puts the error's text in `JoinResult.warning`.
   `"joined"` has already moved the zone, so a caller keeping SPEC v5.5 §17 step 3 has G1 passed in the `--with` request folder before it calls `join`; `"moved"` moves nothing on the zone. Defined in share/codeteam_jj_join.py, loaded by codeteam_jj like
   `fix_diff`.
@@ -464,7 +468,7 @@ in `<repo>/.git/` (`STATE_FOLDER`), or for a git worktree (whose `.git` is a fil
   with S-2 (team/settled.md). Raises `ValueError` for an empty `origin`,
   `zone` or `message`. Under `zit_lock(repo, zone)`,
   `ccwuji squash <zone without "zone/"> --message=<message>` in `repo` (ccwuji keeps the squash at
-  `refs/wuji/squash/<zone without "zone/">`); `zone_folder` and `origin` are used only when ccwuji refuses with a conflict only on ccjin receipt files, which is settled on the zone as `origin` holds them (`_ccwuji_squash_settled`) before the squash is made again. ccwuji's
+  `refs/wuji/squash/<zone without "zone/">`); `zone_folder` and `origin` are used only when ccwuji refuses with a conflict only on ccjin receipt files, which is settled on the zone as `origin` holds them (`_ccwuji_squash_settled`) before the squash is made again. A `zone-paused` refusal is settled through `ccwuji status` and `ccwuji resolve --actor codeteam-land` in `paused_folder` when every paused file is a receipt, then the verb runs again. Otherwise it raises `<refusal>; conflicted files: …`. If the settle fails, it raises `<refusal>; the receipts were not settled: ccwuji resolve left the zone paused in <folder>`. ccwuji's
   outcome `"nothing-to-squash"` raises `JjError("zone <zone> has nothing to squash since its origin")`; any ccwuji refusal
   raises `JjError`; neither writes a record. Otherwise it writes the S-2 record (`<repo>/.git/codeteam-squash-<zone>`,
   `.git` being the state folder) and the commit record from ccwuji's `change_id` and `commit`, and returns
@@ -547,7 +551,7 @@ in `<repo>/.git/` (`STATE_FOLDER`), or for a git worktree (whose `.git` is a fil
   required")` for an empty `zone`, and `ValueError("a rework message must not be empty")` for a `message` that is empty
   or only whitespace, before any call. Under `zit_lock(repo, zone)`: a zone with no `refs/wuji/squash/<zone without "zone/">` raises `JjError("zone <zone> has no squash to rework")`; then
   `ccwuji squash <zone without "zone/"> --message=<text>` in `repo` as `squash` runs it (same change ID, new commit when the zone or the text
-  changed; `zone_folder` and `origin` are used only to settle a conflict on receipt files only, as `squash` does).
+  changed; `zone_folder` and `origin` are used only to settle a conflict on receipt files only, as `squash` does; a `zone-paused` refusal is settled as `squash` settles it).
   ccwuji's nothing-to-squash answer raises `JjError("zone <zone> has nothing to squash since its origin")` with that
   answer on its `answer` and no record written; otherwise the commit record is written from ccwuji's `change_id` and `commit`, and the S-2 record is not rewritten. Returns
   `Squash` with the same change ID, never conflicted, so a new approval is needed whenever the commit ID changed. `FoldersOpen` and `Divergent` are not raised.
@@ -589,7 +593,7 @@ in `<repo>/.git/` (`STATE_FOLDER`), or for a git worktree (whose `.git` is a fil
 - `ZoneMove(status, conflicts, squash, squash_commit, error)`: a frozen dataclass, one zone's result of
   `move_zones`. `status` is `"moved"`; `"later"` (the zone's ZIT lock is held, or ccwuji or a rereview answered busy: nothing ran for it, it moves at a later
   call); `"conflicted"` (ccwuji left the zone in place: its
-  replay conflicts); `"refused"` (ccwuji's after-publish refused with exit 3, for a reason other than a busy op-log or a held lock, and did not move the zone; `error` carries ccwuji's text); or `"failed"` (a `JjError` in
+  replay conflicts; a zone ccwuji found already paused in its folder is `"conflicted"` with `conflicts` `{}`; its files are in `ccwuji status` there); `"refused"` (ccwuji's after-publish refused with exit 3, for a reason other than a busy op-log or a held lock, and did not move the zone; `error` carries ccwuji's text); or `"failed"` (a `JjError` in
   this zone; the next zones still run). (`"requests"` is no longer answered.) `conflicts` maps the commit whose replay conflicts to its files (`"conflicted"`), or the old squash commit to the files ccwuji names (`"moved"` with `squash` `"conflicted"`); a `"failed"` zone keeps either when ccwuji stopped its folder; empty otherwise. `squash` is None (no squash out: none, or it is on origin or gone; also a zone left in place, or answered current with its squash still out and left alone, its approval standing), `"unchanged"` (S-3 holds: the caller
   re-records the approval against `squash_commit`), `"changed"` (the interdiff is not empty: Kong reviews it
   unless `kept_approval` keeps the approval, which it does when the only change since the commit he reviewed is his
@@ -601,7 +605,7 @@ in `<repo>/.git/` (`STATE_FOLDER`), or for a git worktree (whose `.git` is a fil
   onto origin after a publish (§9.2, §9.3, S-2, S-3). `folders` maps each zone name to its folder; `approved` maps a
   zone name to the commit ID Kong approved for its pending squash; `published` is required (the zone the landing published, as `zone/<z>`; a missing one raises
   `ValueError("the published zone is required")` after the two ValueErrors below) and one `ccwuji after-publish <published> --move <z>...` moves the published zone and every zone of `folders` whose ZIT lock is free, all those locks held across the call; `closed` is not used (`ccwuji after-publish` takes no folder argument). Raises `ValueError("an origin revision is required")` for an empty `origin`,
-  `ValueError("a zone name is required")` for an empty zone name. A zone answered moved or current is `"moved"`, one left in place is `"conflicted"` (its squash as it is), a
+  `ValueError("a zone name is required")` for an empty zone name. A zone answered moved or current is `"moved"`, one left in place is `"conflicted"` (its squash as it is; a zone ccwuji found already paused in its folder is `"conflicted"` with `conflicts` `{}`, its files in `ccwuji status` there), a
   zone ccwuji did not move is `"failed"` with `ccwuji after-publish did not move zone <z>` (ccwuji's refusal appended when ccwuji
   refused), or `"refused"` instead of `"failed"`, with the same text, when ccwuji's after-publish answered with a refusal (exit 3) that is neither busy nor a held lock, a zone whose folder ccwuji refused or failed is `"failed"` with ccwuji's refusal text, and while the published
   zone's ZIT lock is held every zone is `"later"` and ccwuji does not run. A zone answered moved whose squash is out
@@ -1388,6 +1392,8 @@ after `one DIR` other than `owns=`, `group=`, `test-group=`, `cmd=` or `env:` me
 `TARGET` is on make's command line, else `zone-tool check <DIR>`. It is the type-check also used by the test
 submission guard. The guard skips it for joined jobs, build-queue tickets and landings, as well as recorded answers.
 It uses the manifest's `ZONE_CHECK_CMD` if set, else the product Makefile's `check` target if present, else no check.
+`ZONE_CHECK_GROUP_BLIND=1` (default unset) in a team's manifest env declares that its `ZONE_CHECK_CMD` does not read `GROUP`;
+it is honoured only when `ZONE_CHECK_CMD` is set and no `TARGET` is given.
 `ZONE_CHECK=0` turns it off. `zone-tool check` exits 0 when the check is clean or the team has none, 1 when it fails,
 and 7 (COULD_NOT_RUN) when the check command exits 5 (it could not run); it then prints the verdict lines and
 `zone-check: could not run (<command>)`.
@@ -1403,7 +1409,10 @@ to `zone-tool check` as `ZONE_CHECK_TARGET` (empty otherwise), and `zone-tool ch
 never the environment's `TARGET`, so a `TARGET` in the environment (one land's, or any process's) changes nothing.
 The pre-test check in `job submit` never uses `TARGET`.
 `--all-groups` with no target runs the check with `GROUP` removed from its environment, so the product's `make check`
-compiles every group the package has a test folder for. Its clean result is kept under the scope ` group=all`. A
+compiles every group the package has a test folder for. Its clean result is kept under the scope ` group=all`. With `ZONE_CHECK_GROUP_BLIND=1`, `ZONE_CHECK_CMD` set and no
+`TARGET`, it is kept under the DIR's scope with no ` group=` part, which the unit and other-group checks of that DIR share,
+so the pre-test check on the unchanged tree is answered from it and the command runs once. Any other value, or no
+`ZONE_CHECK_CMD` (the `make check` fallback), keeps both scopes. A
 `GROUP` or `CODETEAM_TEST_GROUP` in the environment doesn't change this, and with a `TARGET`, `--all-groups` changes
 nothing.
 
@@ -1437,7 +1446,7 @@ stderr and rewritten on each run of the command.
 
 The latest result is stored in the worktree's git dir (`codeteam-test-guards.json`), keyed by tree hash, normalized
 `DIR` and the command run (`ZONE_CHECK_CMD` with its paths, or `make --no-print-directory check`), plus `CODETEAM_OWNS`
-at the root, plus ` group=<group>` when the run's group is not `unit` (` group=all` for `--all-groups` with no target) and ` target=<triple>` for a cross check. It also stores the checker: a digest of the check's shell text (for `make check`, what `make -n check` prints) and of every file its words name, except output-redirect targets (each file once, by its path, contents and committed git repo tree; a word with no slash names both the file in the check's directory and the PATH program; a word with `=` also names its value; a file that cannot be read gives a fixed marker; a word that names no file adds nothing). Not covered: a program reached only through a variable at run time or a path relative to a `cd`, imports from outside a file's repo, uncommitted edits to imported modules, a program a named file starts, a module run with -m, a toolchain behind a proxy (rustup's cargo) beyond the cross check's `rustc -vV`, a quoted path with a space in a text shlex cannot split, a glob or `~` word (joined to the check's directory literally, never expanded), and a heredoc body holding a quote (its quote characters are read as quotes). For a `TARGET` cross check the digest also covers the toolchain `rustc -vV` reports. A stored result without a command or without a checker is not reused. Only a clean result is reused, and only for the same tree, scope, command and checker; a check on another tree drops it, and a check of the same scope with another command or checker replaces it. As with
+at the root, plus ` group=<group>` when the run's group is not `unit` (` group=all` for `--all-groups` with no target; neither part when `ZONE_CHECK_GROUP_BLIND=1` with `ZONE_CHECK_CMD` set and no target) and ` target=<triple>` for a cross check. It also stores the checker: a digest of the check's shell text (for `make check`, what `make -n check` prints) and of every file its words name, except output-redirect targets (each file once, by its path, contents and committed git repo tree; a word with no slash names both the file in the check's directory and the PATH program; a word with `=` also names its value; a file that cannot be read gives a fixed marker; a word that names no file adds nothing). Not covered: a program reached only through a variable at run time or a path relative to a `cd`, imports from outside a file's repo, uncommitted edits to imported modules, a program a named file starts, a module run with -m, a toolchain behind a proxy (rustup's cargo) beyond the cross check's `rustc -vV`, a quoted path with a space in a text shlex cannot split, a glob or `~` word (joined to the check's directory literally, never expanded), and a heredoc body holding a quote (its quote characters are read as quotes). For a `TARGET` cross check the digest also covers the toolchain `rustc -vV` reports. A stored result without a command or without a checker is not reused. Only a clean result is reused, and only for the same tree, scope, command and checker; a check on another tree drops it, and a check of the same scope with another command or checker replaces it. As with
 every zone target, `DIR` values containing whitespace or `;` are not supported.
 
 **Environment knobs** (defaults are production): `CODETEAM_QUEUE_DIR` (land and zone-tool read a leading `~` as HOME), `CODETEAM_QUEUE_CONF`, `CODETEAM_BUILD_BUDGET`
@@ -1451,7 +1460,7 @@ every zone target, `DIR` values containing whitespace or `;` are not supported.
 default `<repo>/bin/codeteam-buildq`); `CODETEAM_JOBS_PER_SLOT` (compiler jobs per build, 4);
 `CODETEAM_SLOT_CLASS` (when not empty, the class of a `bin/codeteam-slot` job, over `slot_class`'s own choice; below);
 `CODETEAM_XCODEBUILD_SILENCE` (seconds of silence and low CPU before the watch ends a gated xcodebuild, 1200; a value that is not a number, not finite or not above 0 gives the default);
-`CODETEAM_SCCACHE_BIN` (the sccache binary `bin/sccache-wt/sccache` runs, else `/opt/homebrew/bin/sccache`; a leading `~/` is expanded against HOME; for a call that reaches sccache the wrapper also sets its own fixed `TMPDIR`, `~/Library/Caches/codeteam-sccache-tmp`, so the shared sccache server never keeps a session's scratch `TMPDIR`).
+`CODETEAM_SCCACHE_BIN` (the sccache binary `bin/sccache-wt/sccache` runs, else `/opt/homebrew/bin/sccache`; a leading `~/` is expanded against HOME; for a call that reaches sccache the wrapper also sets its own fixed `TMPDIR`, `~/Library/Caches/codeteam-sccache-tmp`, so the shared sccache server never keeps a session's scratch `TMPDIR`); `ZONE_CHECK_GROUP_BLIND` (unset; `1` in a team's manifest env declares that its `ZONE_CHECK_CMD` does not read `GROUP`; honoured only when `ZONE_CHECK_CMD` is set and no `TARGET` is given; see zone-check).
 
 **`bin/codeteam-slot`.** A gated command writes a slot job, makes sure a runner runs, waits until the job is
 `running`, sets `CODETEAM_SLOT_HELD=1` and execs `bin/buildq/slot/run_tool.py`, which runs the tool as its child (a gated xcodebuild under the silence watch), records its exit in the job file and ends the way the tool did. A call with no job file execs the tool directly (a gated xcodebuild into `xcodebuild_watch.py`, as on the held path); only an ungated xcodebuild execs xcodebuild directly. A command that is not gated, or that has `CODETEAM_SLOT_HELD` or

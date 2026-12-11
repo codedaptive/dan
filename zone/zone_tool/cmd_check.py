@@ -24,9 +24,10 @@ def cmd_check(args):
     command-line TARGET only) makes it `cargo check --manifest-path <DIR>/Cargo.toml --all-targets --target <triple>`
     through bin/cargo instead, its clean result kept apart per triple. --all-groups (make zone-check passes it when
     neither GROUP nor TARGET is on its command line) runs a check with no target with GROUP unset, so `make check`
-    compiles every group the package has a test folder for, its clean result kept apart under ` group=all`. Without
-    the flag (land's direct check) GROUP is the caller's (GROUP or CODETEAM_TEST_GROUP in its environment), else the
-    run's group; only the flag turns the all-groups check on.
+    compiles every group the package has a test folder for, its clean result kept apart under ` group=all` (one scope
+    for every group when ZONE_CHECK_GROUP_BLIND=1 and ZONE_CHECK_CMD is set). Without
+    --all-groups (land's direct check) GROUP is the caller's (GROUP or CODETEAM_TEST_GROUP in its environment), else
+    the run's group; only --all-groups turns the all-groups check on.
     The folder is first handed to widen_once, which passes it to jj_widen_request(root, environ); that shared seam's
     own rules decide whether it is widened.
     """

@@ -52,12 +52,15 @@ def test_could_not_run_values(holds):
     assert holds()
 
 
-@pytest.mark.parametrize("all_groups,group,test_group,expected_group,scope", [
-    pytest.param(False, None, "unit", "unit", "pk/A", id="default"),
-    pytest.param(True, "unit", "integration", None, "pk/A group=all", id="all-groups"),
+@pytest.mark.parametrize("all_groups,group,test_group,expected_group,scope,blind", [
+    pytest.param(False, None, "unit", "unit", "pk/A", None, id="default"),
+    pytest.param(True, "unit", "integration", None, "pk/A group=all", None, id="all-groups"),
+    pytest.param(True, "unit", "integration", None, "pk/A", "1", id="blind-all-groups"),
+    pytest.param(False, None, "integration", "integration", "pk/A", "1", id="blind-integration"),
+    pytest.param(True, "unit", "integration", None, "pk/A group=all", "yes", id="non-one-all-groups"),
 ])
 def test_run_check_invokes_only_the_check_without_timeout(tmp_path, monkeypatch, all_groups, group, test_group,
-                                                        expected_group, scope):
+                                                        expected_group, scope, blind):
     calls = []
 
     def run(argv, **kwargs):
@@ -67,6 +70,10 @@ def test_run_check_invokes_only_the_check_without_timeout(tmp_path, monkeypatch,
     (tmp_path / ".git").mkdir()
     monkeypatch.setattr(subprocess, "run", run)
     monkeypatch.setenv("ZONE_CHECK_CMD", "printf ok")
+    if blind is None:
+        monkeypatch.delenv("ZONE_CHECK_GROUP_BLIND", raising=False)
+    else:
+        monkeypatch.setenv("ZONE_CHECK_GROUP_BLIND", blind)
     monkeypatch.delenv("ZONE_CHECK", raising=False)
     monkeypatch.setenv("CODETEAM_TEST_GROUP", test_group)
     monkeypatch.delenv("GROUP", raising=False)

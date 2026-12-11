@@ -89,7 +89,8 @@ def run_check(root, d, tree_hash, g, target=None, all_groups=False):
     ZONE_CHECK_CMD receives DIR's paths as arguments; unmatched root owns is clean without
     running it. The command's environment carries DIR, and GROUP: the caller's, else this run's group. all_groups
     with no target runs the command with no GROUP, so `make check` compiles every group the package has a test folder
-    for; its scope gains ` group=all`.
+    for; its scope gains ` group=all`, and a non-unit run's ` group=<group>`, except that ZONE_CHECK_GROUP_BLIND=1
+    with ZONE_CHECK_CMD set and no target keeps one scope.
     A target (a rustup triple) replaces ZONE_CHECK_CMD and `make check` with `cargo check --manifest-path
     <DIR>/Cargo.toml --all-targets --target <target>` through bin/cargo (the build queue), with no CODETEAM_OWNS
     expansion; its scope gains ` target=<target>`. ZONE_CHECK=0 still means no gate. ok None means no gate.
