@@ -10,8 +10,8 @@ The team does not start until every step is done: `team/HALTED` stays in place u
 
 ## 1. The mission (Bob writes; the designer refines)
 
-Use the mission template (`docs/mission-template.md`). Besides what to build and what it must match, a mission
-answers four questions before any lane exists:
+A mission says what to build and what it must match. Besides that, it answers four questions before any lane
+exists:
 
 1. **Layout.** The packages or crates, and which depends on which. Lanes follow this graph (step 3).
 2. **Build and test.** The commands for a quick check, one zone's tests, and the full suite; how long each should
@@ -141,4 +141,4 @@ manifest's repository. Then one work order end to end on a throwaway change:
 a lead in its own tree cut from integration, warm in seconds, units green (Stage 1), `codeteam-land land` (Stage 2
 integration check in the tree), the landing runner's merge (Stage 3), review after landing, Stage 6's `validate-run`
 passing on the new tip (its row in `land/validation-results.jsonl`), and Stage 7 promoting it. Then remove `team/HALTED` and
-`codeteam2 up`.
+run `v2/bin/codeteam2 up teams/<team>.toml`.
