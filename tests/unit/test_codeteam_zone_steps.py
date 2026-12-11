@@ -52,9 +52,9 @@ def test_repo_integration_steps_follow_and_a_repeated_one_runs_once():
     pytest.param({"X": ["pkg"], "A": ["pkg"], "B": ["pkg"]},
                  ["zit A", "zit B"], id="three-tie"),
     pytest.param({"A": ["."], "B": ["other"]},
-                 ["zit A", "rits B (its lane's test)"], id="single-dot-owner"),
+                 ["zit A", "rits B (ccjin)"], id="single-dot-owner"),
     pytest.param({"A": ["."], "B": ["pkg"]},
-                 ["rits A (its lane's test)", "zit B"], id="longest-owner"),
+                 ["rits A (ccjin)", "zit B"], id="longest-owner"),
     pytest.param({"A": ["."], "B": ["."]},
                  ["zit A", "zit B"], id="dot-tie"),
 ])
@@ -65,6 +65,6 @@ def test_zone_steps_changed_owner_ties(zones, expected):
         in_scope=lambda path, entry: entry in (".", "") or path == entry or path.startswith(entry + "/"),
         zone_tests=lambda team, tree, zone, cls, group, files: [(f"zit {zone}", f"zit-command-{zone}")],
         test_folders=lambda *args: [], rit_roots=lambda *args: [],
-        lane_rec=lambda team, zone: {"test": "t"}, lane_test_key=lambda zone, group: zone,
+        lane_rec=lambda team, zone: {"jin_checks": {"integration": ["r"]}}, lane_test_key=lambda zone, group: zone,
         repo_integration_steps=lambda *args, **kwargs: [], zone_tool="zone-tool", test_template="")
     assert [name for name, command in result] == expected

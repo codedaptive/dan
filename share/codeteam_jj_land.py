@@ -8,11 +8,11 @@ def land(repo, cwd, integration, squash, message, *, run=None) -> host.Landing:
     """Land the squash on integration and move integration only if clean (SPEC v5.5 §8.1, §14.2).
 
     `ccwuji land` lands the squash, given as a commit or as the ccwuji change ID (or a unique prefix of one) of a
-    squash at refs/wuji/squash/* (_ccwuji_commit), on the integration branch ccwuji is configured with; repo and
-    message are not used. refs/heads/<integration> is read before the land (a failed read raises JjError and lands
-    nothing) and again when the land fails, so the JjError says whether integration moved, keeping ccwuji's answer.
-    A clean land returns the receipt files ccwuji settled (its answer's `settled`, ccwuji 0.9.3; none on 0.9.1). A
-    conflict lands nothing and returns the files ccwuji names."""
+    squash at refs/wuji/squash/* (_ccwuji_commit), on the integration branch ccwuji is configured with; repo is not
+    used; message is only checked non-empty; refs/heads/<integration> is read before the land (a failed read raises
+    JjError and lands nothing) and again when a non-conflict land fails, so the JjError says whether integration moved,
+    keeping ccwuji's answer. A clean land returns the receipt files ccwuji settled (its answer's `settled`, ccwuji
+    0.9.3; none on 0.9.1). A conflict lands nothing and returns the files ccwuji names."""
     if not integration:
         raise ValueError("an integration revision is required")
     if not squash:

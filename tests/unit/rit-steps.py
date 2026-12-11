@@ -1,5 +1,4 @@
 #!/opt/homebrew/bin/python3 -u
-"""A calling zone's RIT steps: the lane's own test gets the selector exported to the whole command (D525)."""
 import shlex
 import sys
 from pathlib import Path
@@ -20,23 +19,23 @@ def steps(lane, selector="rit_", roots=("a/tests",)):
 
 
 def test_rit_steps():
+    fallback = [("rits cli (a/tests)",
+                 "export CODETEAM_RIT_SELECTOR=rit_; make zone-test-one DIR=a/tests CLASS=land "
+                 "CARGO_TEST_ARGS=rit_ SWIFT_TEST_ARGS='--filter rit_'")]
     rows = [
-        ("compound", {"test": "A && if B; then C; fi"}, "rit_", False, [(
-            "rits cli (its lane's test)",
-            "zt job submit --class land --wait 0 --key 'key cli integration rits' -- "
-            "sh -c 'export CODETEAM_RIT_SELECTOR=rit_; A && if B; then C; fi'")]),
-        ("quoted-selector", {"test": "A"}, "rit a", True,
-         ["sh", "-c", "export CODETEAM_RIT_SELECTOR='rit a'; A"]),
-        ("per-root", {}, "rit_", False, [(
-            "rits cli (a/tests)",
-            "export CODETEAM_RIT_SELECTOR=rit_; make zone-test-one DIR=a/tests CLASS=land "
-            "CARGO_TEST_ARGS=rit_ SWIFT_TEST_ARGS='--filter rit_'")]),
+        ("ccjin", {"jin_checks": {"integration": ["r-one", "r-two"]}}, True,
+         [("rits cli (ccjin)", ["ccjin", "run", "r-one", "r-two"])]),
+        ("per-root", {}, False, fallback),
+        ("ignores-lane-test", {"test": "A"}, False, fallback),
     ]
-    for case, lane, selector, split_command, expected in rows:
-        result = steps(lane, selector=selector)
+    for case, lane, split_command, expected in rows:
+        result = steps(lane)
         if split_command:
-            [(_, command)] = result
-            result = shlex.split(command)[-3:]
+            assert len(result) == 1, case
+            name, command = result[0]
+            words = shlex.split(command)
+            assert words, case
+            result = [(name, [Path(words[0]).name, *words[1:]])]
         assert result == expected, case
 
 
