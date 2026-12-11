@@ -1156,3 +1156,95 @@ floor builds to them (charter, "How the team is divided").
    tests. Each zone's own `jin.toml` stays with its lane.
 5. **Proof.** A ZIT in which the orchestrator's edit of a workshop path is refused with that message, and the
    designer's is allowed.
+
+## 24. Dan ships its agent set, under job names
+
+Bob, 2026-12-10 (creator #30499, answering #30493): "ship the agents scrubbed and they get generic personas no kong
+no nagatha etc." Creator checked the plan and approved it as written (#30506). A stranger can set up a team and start
+it with no file of ours.
+
+1. **The bundle.** The repository holds `agents-bundle/`: the agents, rules, skills, commands and hooks a team needs
+   to start.
+   - **agents:** the roles in step 2. Each review mode a manifest can name (`review = "fix-forward"`, the default
+     for a new team, and fold) has its variant.
+   - **rules:**
+     - `global.md`, scrubbed.
+     - `crew.md`, generated from the names in step 2.
+     - A `product.md` and `team-layout.md` template that `init` fills in from the manifest. The new team's owner
+       writes the rest.
+     - Dan's own charter is not shipped.
+   - **skills:**
+     - Shipped: codeteam-shared, handoff, zone-tests, git-worktree, comments, coding-rules, review-verdicts,
+       refocus, small-files, python, rust-cargo, swift, ccjin, code-index, and moot-memory. moot-memory is
+       installed only when the MOOT plugin is present.
+     - Not shipped: moot-use (the MOOT plugin ships its own) and the skills that serve one product only.
+   - **commands:** seat-resume and start-clean.
+   - **hooks:** the effort ladders and the hook entries in `settings.json`.
+   - **models:** a Claude-only default roster.
+2. **Job names.** Every seat and agent is named for its job, never a persona. The agent file names stay; they are
+   job names already. `agents-bundle/mapping.toml` holds this table:
+
+   | Seat (session) | Shipped name | Agent |
+   |---|---|---|
+   | orchestrator | Orchestrator | repo-orchestrator |
+   | designer | Designer | repo-designer |
+   | reviewer (approves each squash) | Reviewer | spec-guard |
+   | lander (lands and publishes) | Lander | integration-builder |
+   | publisher (makes code public) | Publisher | (none in the bundle) |
+   | coordinator, one per zone | Coordinator-<zone> | zone-coordinator |
+   | security reviewer | Security reviewer | security-reviewer |
+
+   | Subagent | Shipped name |
+   |---|---|
+   | request-lead | Lead |
+   | preflight-checker | Preflight checker |
+   | test-writer | Test writer |
+   | port-coder-1..3, mechanical-coder-1..3 | Coder, Mechanical coder |
+   | test-runner | Test runner |
+   | change-reviewer | Change reviewer |
+   | comment-integrity | Comment checker |
+   | spec-guard-check | Reviewer |
+   | root-cause-investigator | Investigator |
+   | test-scout, test-mover | Test scout, Test mover |
+
+   - **Voices:** no voice skill is shipped, and no shipped file names a persona.
+   - **Not shipped:** math-expert, port-mapper, doc-reviewer-fable and bakeoff-worker.
+   - **Public docs:** Dan's own public docs use the shipped names.
+3. **Seat names in the code.** The manifest's `[seats]` table names the seats:
+
+   | Key | Default |
+   |---|---|
+   | `orchestrator` | `"Orchestrator"` |
+   | `designer` | `"Designer"` |
+   | `reviewer` | `"Reviewer"` |
+   | `lander` | `"Lander"` |
+   | `publisher` | `"Publisher"` |
+   | `security_reviewer` | `"Security reviewer"` |
+   | `coordinator` | `"Coordinator"`; a zone's coordinator is `<coordinator>-<zone>` |
+
+   - **One function.** Every seat name is read through one function. No seat name is written out anywhere else in
+     the code: a search for the persona names comes back empty outside that table's defaults.
+   - **Old keys.** `orc_name` and `guard` are replaced by `[seats]` and read no more.
+   - **Running teams.** Each of our running teams keeps its names by setting `[seats]` in its manifest. Creator sets
+     them, as team setup, before the defaults change.
+4. **The scrub.** No shipped file holds:
+   1. a private path (a home folder, `~/devlop`, `~/dev_docs` or a team folder);
+   2. a machine name;
+   3. another team's or product's name (a rule that serves one product only is left out, not reworded);
+   4. a model-proxy setting, or a roster other than Claude's;
+   5. a ruling by date or quote (the rule stays, as a plain statement; the rules on our harness and on our CodeGraph
+      build are left out);
+   6. MOOT internals (estate ids, ports, call recipes, vault paths);
+   7. a persona name.
+   The export ends by running the Publisher's private-terms list over the bundle. One hit fails the export and
+   writes nothing.
+5. **Export, not copy.**
+   - `scripts/export-agents <catalog>` builds `agents-bundle/` from the agent catalog, with the names in
+     `mapping.toml` and the scrub in step 4.
+   - It writes `agents-bundle/manifest.json`, holding the catalog commit and each file's source.
+   - It is rerun when the catalog changes. The bundle is committed; using it needs no catalog.
+6. **init installs it.** `init` on a manifest with no `claude_source` installs `agents-bundle/` into the team's
+   `team/claude` (agents, skills, rules, commands, hooks) and records what it placed, as the catalog's install does.
+   Run again, it replaces what its record names and leaves every other file alone.
+7. **Proof.** The README's first run sets up a two-agent team (Orchestrator and one Coordinator) with `init`, starts
+   it with `codeteam2 up` on a machine with none of our files, and shows the real output.
