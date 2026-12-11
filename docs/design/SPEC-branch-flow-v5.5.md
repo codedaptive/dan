@@ -11,6 +11,9 @@ Companion drawings: `repo-worktree-gates-v5.5.html` (folders and gates) and the 
 4. One landing at a time onto integration. A landing may carry several approved squashes as one batch (§8).
 5. Kong and Nagatha never work in a zone's folder. Kong reads, and his helpers fix only docs and comments and move misfiled tests, each in a folder of its own (§7 step 3); Nagatha lands through a script.
 6. jj replaces our own branch and worktree handling. We keep only what jj does not do: tests, review, landing order, and the guard on integration and origin.
+7. **A second run defends itself** (Bob, 2026-12-11, creator #31314, required): "Any re-test or re-check must defend that it prevents an unrecoverable error." A check, a test or a review runs a second time over work already checked only where this spec names the unrecoverable error that second run prevents, and only in the case where that error can happen. Every other second run is answered from the first run's record, by the landing tool itself, with no message, no model turn and no wait:
+   - **An approval** carries to a new commit of the squash whose own patch is byte-identical to the approved one (§7 step 4).
+   - **A G1, G4 or Tao-check record** carries to a new commit whose inputs did not change. On a ccjin team, a check whose cover is unchanged is answered from its `proven` receipt, as everywhere. Elsewhere, G1's and the Tao check's records carry when the request's own patch is byte-identical (§5 steps 1 and 2), and G4's when the change touches nothing in the zone's reach, its scope directories (§6 step 5).
 
 ## 2. Terms
 
@@ -64,8 +67,8 @@ Measured 2026-11-10 (moot): the full checkout is 0.88 GB, of which about 650 MB 
    - **Who:** the zone coordinator owns it from start to join. One comment-integrity run makes the edit in the RWT, and the coordinator commits it there (creator #6460); it goes up by Stage 2 and the zone's squash. No lead, preflight, test-writer, coder or change reviewer is started, and the lead's Kong check (`spec-guard-check`) does not run. G1 and G2 do not run, nor G1 again at Stage 2 step 2. The coordinator joins it to the zone as Stage 2 says, in the lead's place.
    - **Not settled this way:** a comment-integrity FAIL, a join conflict, or a G4 failure the change is traced to makes it an ordinary request: the coordinator starts a lead with the record, in the same RWT (for a G4 failure, in a new one: Stage 3 step 3), and this stage runs whole.
    - **What still runs:** Kong's approval of the zone's squash (G5) reads it like any other change (§8 step 5), and G9 tests it with the rest whenever Stage 7 starts a run (Stage 7 step 1 starts none for landings that changed neither product code nor a validation test).
-6. **Docs are written once per zone, at squash time** (Bob, 2026-11-24, STEP1-creator-2026-11-24 B.3). A request does not edit doc files; its lead puts the doc wording in its hand-back. The zone coordinator applies every hand-back's wording in one pass, then makes the zone's squash. It applies the wording in a request folder of its own (`wo-cut`, commit it there, join), never in the zone folder: the squash takes only the commits under the zone's bookmark (§7 step 1), so an edit left in the zone folder's working copy does not go up. INTERFACE.md wording owed to another lane goes in the hand-back to that lane's coordinator, who applies everything owed in its next squash. A comment-only request (step 5) is not held to this: its change is the wording itself, so it edits the comments and docs in its own folder, as step 5 says (S-109).
-7. **A lane's SPEC goes up with its code** (creator #20142, on Orc #14169 and Orc-Moot #14168). Where a lane's order names a SPEC change in a path orc owns, the orc-owned SPEC commit rides in the lane's own request as a member of the order's set, and G1 accepts the orc-owned doc path the order names. So the SPEC lands in the same squash as its code, and no second orc squash is needed.
+6. **Docs are written once per zone, at squash time** (Bob, 2026-11-24, STEP1-creator-2026-11-24 B.3). §26 replaces this step for the SPEC, INTERFACE and README files and the examples: the docs seat writes them from what landed, and a request folder may not write a `SPEC*` or `INTERFACE*` file (Bob, 2026-12-11, creator #31380). For any other doc file: a request does not edit doc files; its lead puts the doc wording in its hand-back. The zone coordinator applies every hand-back's wording in one pass, then makes the zone's squash. It applies the wording in a request folder of its own (`wo-cut`, commit it there, join), never in the zone folder: the squash takes only the commits under the zone's bookmark (§7 step 1), so an edit left in the zone folder's working copy does not go up. INTERFACE.md wording owed to another lane goes in the hand-back to that lane's coordinator, who applies everything owed in its next squash. A comment-only request (step 5) is not held to this: its change is the wording itself, so it edits the comments and docs in its own folder, as step 5 says (S-109).
+7. **Withdrawn by §26 step 6** (Bob, 2026-12-11, creator #31380): a lane's request writes no SPEC file, and the docs seat writes it after the code lands. This replaces the earlier rule that a lane's SPEC commit rode in its own request (creator #20142).
 
 ## 5. Stage 2: Join the zone
 
@@ -90,7 +93,7 @@ Measured 2026-11-10 (moot): the full checkout is 0.88 GB, of which about 650 MB 
    - **A failed receipt answers no verdict here either** (creator #29792, REQUIRED, from moot #29753, #29755, #29775 and #29783 and Orc-Jin #8183; Orc-Codeteam-jj #29801; creator #26919 item B). On a team that tests through ccjin, a check whose last receipt records `failed` or `broken` (ccjin's record of a fault of the machine), or `flaky` where flaky does not count, is not answered from it: G4 runs that check again with `ccjin run --fresh <check>`, as G7 does (§8 step 3, rule 2). A `proven` receipt still answers. `codeteam-land <manifest> zit <zone> --fresh` runs fresh each check G4 selects whose last receipt is anything but `proven`, a counted `flaky` included, for a fault of the machine rather than the code (a full disk, memory run out). A `proven` receipt answers even under `--fresh`: the charter's always-true 7 runs a check again only when the files it covers have changed or its last run failed (Bob, 2026-12-10, via creator #30157, decision 3 of the Dan gap list; Orc-Codeteam-jj #30163). At moot on 12-10, a check that failed on a machine fault was answered from its failed receipt at each zit ("nothing it covers has changed; not run again"), with no way to run it again, and moot's develop Rust fix waited behind it.
 3. Fail: the same request lead is resumed with the records, in a new RWT made at the zone's newest commit (Stage 1 step 1), which holds its joined commits; its old RWT went at its join (Stage 2 step 4; Bob, creator #14925).
 4. Pass: the zone may send its work to Kong (Stage 4).
-5. If the ZWT was moved onto a new origin since its last ZIT pass (Stage 8 step 3), G4 runs again before Stage 4.
+5. If the ZWT was moved onto a new origin since its last ZIT pass (Stage 6 step 3), G4 runs again before Stage 4, for the checks whose inputs the move changed (§1 principle 7). A move that changed nothing in the zone's reach leaves G4's record standing, and nothing runs.
 
 ## 7. Stage 4: Approval
 
@@ -124,7 +127,7 @@ On a team with approval by the landing tool (`[land] approval = "scripted"`), §
    - If the review also has code findings, Kong still fixes his doc, comment and misfiled-test findings in the same review, the same way, and his fix is folded in before the squash goes back with the code findings alone; the rework starts from the squash with his fix. A doc finding in a spec or rule `.md` is the exception here too: Kong does not fix it, and it stays a fix-forward for the file's owner, recorded after publish (the doc findings bullet above). Nothing is held for the re-review (Bob, 2026-11-19, catalog 92244b4: "fixed in the same round"). Under review by fix-forward nothing goes back: his fix is folded in and the squash approved, and the code findings are filed forward after publish (the review by fix-forward bullet above).
    - A small-files breach is never a FAIL and never sends the squash back (Bob, 2026-11-19, catalog 92244b4). Kong edits no code, so he files it as a fix-forward finding for the owning zone (Orc-Codeteam-jj, 2026-11-19, #6357; fact 13759131).
    - Each finding Kong fixes is still recorded where the findings count reads it: fixed by Kong, or gone when a rework removed its lines.
-4. A squash that comes back after findings is reviewed only for what changed since his last review (`ccwuji rereview`, §11). Any edit to an approved squash needs a new approval, except the two below: the change ID survives edits, the commit ID does not. The fold of Kong's own recorded fix keeps its approval (step 3). A squash moved by Stage 6 step 3 keeps its approval when `ccwuji rereview` finds its patch unchanged against the approved commit (its `same_patch`, §11, "A squash's change ID"). The fold re-records Kong's approval at once (step 3), so a squash moved after its fold is such a squash. The landing script re-records it against the new commit ID on the move, without a review. The keep runs forward only (Coord-land #29454 and #29624, from creator #29449): it holds for a commit made at or after the approval, by its commit time against the approval's recorded time, and never for one made before it, even with the same patch, since that is a commit Kong's newer approval replaced. A commit whose order against the approval cannot be read, its time or the approval's unreadable, keeps nothing either: G6, `land-change` and `approve` refuse it with exit 3 and save nothing. At aimodel on 12-10, a batch landed two squashes at commits Kong had already replaced, and one held `jin.toml` selectors its replacement had fixed, so G7 failed and sent back two other squashes. A commit that G6 already landed under its own approval is §8 step 4's case, and still publishes.
+4. A squash that comes back after findings is reviewed only for what changed since his last review (`ccwuji rereview`, §11). Any edit to an approved squash needs a new approval, except the two below: the change ID survives edits, the commit ID does not. The fold of Kong's own recorded fix keeps its approval (step 3). A new commit of the squash whose own patch is byte-identical to the approved commit's keeps its approval, whatever made it: a move by Stage 6 step 3, a hotfix's move (§22 step 5), or a re-squash that took in nothing new. The patch is the squash's diff against its parent, compared as Kong's fold compares (§11, "Kong's fold", step 3): without `index` lines and without the line numbers in hunk headers. The commit message is no part of it. Where `ccwuji rereview` answers this (its `same_patch`, §11, "A squash's change ID"), its answer is used. The fold re-records Kong's approval at once (step 3), so a squash moved after its fold is such a squash. The landing tool re-records the approval against the new commit ID itself (Bob, 2026-12-11, creator #31314 (2); §1 principle 7): no message goes to Kong, no model turn runs, and nothing waits for one. The keep runs forward only (Coord-land #29454 and #29624, from creator #29449): it holds for a commit made at or after the approval, by its commit time against the approval's recorded time, and never for one made before it, even with the same patch, since that is a commit Kong's newer approval replaced. A commit whose order against the approval cannot be read, its time or the approval's unreadable, keeps nothing either: G6, `land-change` and `approve` refuse it with exit 3 and save nothing. At aimodel on 12-10, a batch landed two squashes at commits Kong had already replaced, and one held `jin.toml` selectors its replacement had fixed, so G7 failed and sent back two other squashes. A commit that G6 already landed under its own approval is §8 step 4's case, and still publishes.
 5. Approved: the approval itself tells Nagatha the change ID: `codeteam-land approve` sends her a READY (Tessera #17842, land's rider). With Kong's fix still to fold (`approve --with-fix`), the READY goes at once too, because approved with a fix is still approved. It says the squash lands once the fix is folded, and the landing holds it until then (step 3) (S-24). It waits for her next batch (Stage 5).
 6. A zone may withdraw a squash that is out and is not on integration. The squash's change ID is retired (`jj metaedit`, not abandon); its content, the zone bookmark and the work above it stay on the zone, and its approval ends. Its `--fixes` entries carry to the zone's next squash, whose publish closes them. Kong is told, and Nagatha too if it was approved. The zone's next squash is a new change. A published squash is never withdrawn (Stage 7 step 4): its withdraw is refused, exit 5, with nothing recorded. The withdraw checks that the squash's commit is not on the base and writes its withdrawn record in one hold of §9's approvals lock, and runs no jj step under it, so a withdraw that waited for G8's hold of that lock finds the squash published (§8 step 4).
    - **A withdraw that fails part way** (land #24575, Orc-Codeteam-jj #24577). Once the change ID is retired, the squash is withdrawn, even if a later jj step fails: the withdraw keeps its withdrawn record, closes the review, carries its `--fixes` and tells Kong and Nagatha as above, then exits 1. A withdraw that cannot read whether the squash is still out has withdrawn nothing: its record, the review and the approval stay, and it exits 1. G8 holds that squash back through the record (§8 step 4), and the orchestrator settles it. So "its approval ends" applies only to a withdraw that happened.
@@ -134,6 +137,8 @@ On a team with approval by the landing tool (`[land] approval = "scripted"`), §
 **Who:** Nagatha and the landing script. **Where:** the integration folder. One landing at a time.
 
 **A landing is a batch** (Bob, 2026-11-17; rule 13). When Nagatha is free, she takes every squash Kong has approved that is waiting, as one batch, so the batch costs one integration test pass. A squash approved while a batch is landing waits for the next one, unless the batch's G7 has not started: then the orchestrator may add every approved squash that is waiting to it (`codeteam-land land-change --all`), under rule 13 (creator #20142, on Orc-Moot #18229). A squash the orchestrator holds (`codeteam-land land-hold <change> --because <reason>`, held with its whole set, §17) is not waiting until it is released (`land-hold <change> --release`), as the queue's hold is in SPEC v5.1:352 (S-108): no batch takes it, and a `land-change` naming it is refused. With one squash waiting, the batch is that squash and nothing below changes. A set (§17) lands whole in one batch, in its own order, and goes back whole, on a team whose history is `ccwuji` as on any (§17, "On ccwuji"). A hotfix (§22) is not a landing: it takes no place in a batch and waits for none.
+
+**A squash that crosses no zone lands at once** (Bob, 2026-12-11, creator #31314 (3): the batch rule is about the cost of integration across zones, not about one zone's work or docs). A squash that is comment-only (step 5's test, docs-only included), or whose reach names no kit outside its own zone (step 2's rule, applied to its diff), is landed as soon as it is approved. Nagatha takes it with whatever else is approved and waiting, and waits for no squash that is about to be approved. It waits only for a landing already in flight (principle 4). The tool decides this from the squash's diff, never from a flag. Only a squash whose reach crosses zones may wait for one about to be approved, so that both share one G7 run (rule 13).
 
 **Adding to a landed batch** (Coord-land #29985 and Orc-Codeteam-jj #29980, from Orc-Jin #29973). This covers the add that `land-change --all` makes before G7 starts:
 - **Order.** Each added squash goes through G6 as step 1 says. It is merged onto integration after the members already landed, and the added squashes go in approval order among themselves. A landed member is never merged again, even when an added squash was approved before it (one G6 skipped earlier). A resolution that takes the later-approved squash's side (step 1) still goes by approval time, not by place in the merge.
@@ -401,7 +406,7 @@ Wuji refused").
    - **Comment and doc findings** are never a work order each (D574; §7 step 3). Neither review has a squash to fold the fix into, the review after landing included (S-81). So Kong cuts one docs-only work order per zone, his comment-integrity subagent fixes all of that zone's comment and doc findings in it, and Kong commits and joins it; the zone's next squash carries it with `--fixes` (S-83), since zone work lands only as the zone's squash (§8 step 6). A docs-only landing runs no build (§8 step 5). (Creator #20142 confirmed S-81 and S-83, on Orc #8806 and #9282.) A doc finding in a spec or rule `.md` (`docs/design/`, `rules/`) is the exception: it stays a fix-forward for the file's owner, as §7 step 3 says.
    - **Severity 3 code findings,** from either review: one fix-forward work order per zone per day holds all of that zone's severity 3 code findings from that day. It lands with `--fixes` for each finding it closes. Once every finding in that day's order has closed, a severity 3 finding that comes later the same day opens a second such order, since the landed one can take no more (creator #20142). A severity 3 finding is never sent to a zone as a fix-forward on its own.
    - **Severity 1 and 2 code findings** stay one fix-forward work order each.
-8. **The live checkout follows the base.** On a team under §12's publisher step (codeteam-jj once it is on `develop`), it follows `main` instead: this step and step 9 run at each `release`, on the commit `main` moved to, and not at G8 (§12, "The publisher's step is code", step 4). The team's live checkout (its manifest repository) is put on the published base, once per batch right after G8's move, when its working copy is clean: `jj new <base>` in a jj checkout, `git checkout --detach <base>` in a git-only one. On a team whose history is `ccwuji` it is `git checkout --detach <base>`, whatever `.jj` remains (§11 step 4 keeps `.jj` until step 8; Coord-land #27294). When the checkout holds `v2/bin/codeteam2` and the publish changed the loops' code, the codeteam2 loops running from it restart (kill, then ensure-loop with each loop's own manifest; no session ends): the team loops whose code changed, as R-8 has it (SPEC v5.2:95), decided by `bin/land_v55/core/validation/restart_targets.py`, which counts `bin/codeteam`, `bin/land_v55/session/` and `share/codeteam_launchd*` as loop code besides `v2/`. The runners and the build queue follow too, as SPEC v5.2:95 has them (S-53). When the checkout holds `bin/codeteam-land` and the publish changed the landing tool (`bin/codeteam-land`, `bin/land_v55/` and the `share/` modules it loads, as `bin/land_v55/core/validation/restart_targets.py` decides), every landing, recheck and validation runner whose program it is gets a restart request, on every team that runs it, wherever that team's manifest lives: the publishing team's runners and every other team's alike, each through a request in its own team's restart folder. Each restarts between jobs. Such a runner whose own manifest the publish changed (its team's `teams/<team>.toml` in that checkout) gets the same request even when the landing tool did not change: a runner reads its team from its manifest when it starts and keeps it until it restarts, and a change to a team's manifest is a change to that team (Orc-Codeteam-jj #23551, from land #23549: codeteam-jj's validation runner kept its team from before the ccjin switch after d28d248a published it). When it is codeteam's own checkout and the publish changed the build queue's code, the build queue's restart is requested. A publish that cannot tell what it changed (a first publish, or a diff it cannot read) owes every restart that applies. A dirty checkout stays where it is and gets one NOTE naming its paths. An unstaged LFS file, smudged or holding its committed pointer, whose pointer the base keeps, is not a change: it does not hold the checkout back, and its content stays; a base that changes that pointer still holds it back (S-102 and its addendum). A failure becomes a NOTE, never a stop. The call is in the v5.5 publish, not in Stage 7's promote, which never runs on a v5.5 team (land #18111, `workcrews/land/ledger/reports/promote-moves-questions.md`; the call site, fact 241f1bf2; the restart condition, Orc-Codeteam-jj #18131 and #18132 on land #18130).
+8. **The live checkout follows the base.** On a team under §12's publisher step (codeteam-jj once it is on `develop`), it follows `main` instead: this step and step 9 run at each `codeteam publish`, on the commit `main` moved to, and not at G8 (§12, "The publisher's step is code", step 4). The team's live checkout (its manifest repository) is put on the published base, once per batch right after G8's move, when its working copy is clean: `jj new <base>` in a jj checkout, `git checkout --detach <base>` in a git-only one. On a team whose history is `ccwuji` it is `git checkout --detach <base>`, whatever `.jj` remains (§11 step 4 keeps `.jj` until step 8; Coord-land #27294). When the checkout holds `v2/bin/codeteam2` and the publish changed the loops' code, the codeteam2 loops running from it restart (kill, then ensure-loop with each loop's own manifest; no session ends): the team loops whose code changed, as R-8 has it (SPEC v5.2:95), decided by `bin/land_v55/core/validation/restart_targets.py`, which counts `bin/codeteam`, `bin/land_v55/session/` and `share/codeteam_launchd*` as loop code besides `v2/`. The runners and the build queue follow too, as SPEC v5.2:95 has them (S-53). When the checkout holds `bin/codeteam-land` and the publish changed the landing tool (`bin/codeteam-land`, `bin/land_v55/` and the `share/` modules it loads, as `bin/land_v55/core/validation/restart_targets.py` decides), every landing, recheck and validation runner whose program it is gets a restart request, on every team that runs it, wherever that team's manifest lives: the publishing team's runners and every other team's alike, each through a request in its own team's restart folder. Each restarts between jobs. Such a runner whose own manifest the publish changed (its team's `teams/<team>.toml` in that checkout) gets the same request even when the landing tool did not change: a runner reads its team from its manifest when it starts and keeps it until it restarts, and a change to a team's manifest is a change to that team (Orc-Codeteam-jj #23551, from land #23549: codeteam-jj's validation runner kept its team from before the ccjin switch after d28d248a published it). When it is codeteam's own checkout and the publish changed the build queue's code, the build queue's restart is requested. A publish that cannot tell what it changed (a first publish, or a diff it cannot read) owes every restart that applies. A dirty checkout stays where it is and gets one NOTE naming its paths. An unstaged LFS file, smudged or holding its committed pointer, whose pointer the base keeps, is not a change: it does not hold the checkout back, and its content stays; a base that changes that pointer still holds it back (S-102 and its addendum). A failure becomes a NOTE, never a stop. The call is in the v5.5 publish, not in Stage 7's promote, which never runs on a v5.5 team (land #18111, `workcrews/land/ledger/reports/promote-moves-questions.md`; the call site, fact 241f1bf2; the restart condition, Orc-Codeteam-jj #18131 and #18132 on land #18130).
 9. **Rapid reload** (Bob, 2026-12-01, creator #22623 (B)). Every publish, a hotfix's (§22) included, brings the live
    seats onto what it changed, right after step 8 has put the live checkout on the new base. A seat here is a session
    the loop has running, on any team that runs from that checkout. A lead or other subagent reads its files when it
@@ -833,13 +838,14 @@ codeteam (team-mortar `ledger/reports/M9-jj-to-mr-map.md`, "The switch", answere
 
 A security finding never holds a gate (G1 to G9): it is recorded and fixed forward by a fix order in the owning zone (rule 12; Bob, 2026-11-17, creator #4573). G8 publishes to origin's base branch. In a tool repo that is `develop`, which is public once the Backporter makes the repo public, as it is, with no scrubbing; a leak into it gets a GitHub delete request (Bob, 2026-11-19, creator #6024 and #6034). The Backporter's move from `candidate` to `main` refuses a change that still carries an open security finding, and it is the only step that does: G8's move of `develop`, public or not, and any push of `develop` are never held for one (Bob, 2026-11-20, Q-develop-publish-gate (a), creator #7283: "main is stable and secure; develop is fast-moving develop with no promises and no social contract"; catalog rule 12).
 
-**The publisher's step is code** (Bob, 2026-12-10, via creator #30157, decision 5 of the Dan charter gap list: "it needs a develop as do all teams; develop, main, candidate and request-worktrees"). On codeteam-jj once its base is `develop` (and on another team once creator switches it to this step), G8 publishes `develop`, G9 (`validate-run`) tests `develop`'s tip, and `main` moves only by `codeteam-land <manifest> release <commit>`, which the publisher (the team's Backporter) runs. A tool repo whose Backporter prepares a scrubbed `candidate` gets its own lines when it switches.
-1. **What it takes.** `<commit>` is a `develop` commit whose G9 run passed: the charter's "the full build and the tests between zones then run once, and the publisher moves that commit to `main`". Any other is refused, naming the run it lacks. A hotfix is the one exception (step 6).
-2. **The refusal.** It refuses, and moves nothing, while any security finding is open on a change in `main..<commit>`: a squash G8 published, a hotfix (§22) or the landing tool's own cut. It names each finding (id, severity, file:line, owning zone). A finding fixed forward is closed by the fix's publish, so a later release that carries the fix goes through.
-3. **The move.** Otherwise it moves `candidate` to `<commit>`, then `main` to `candidate`, both fast-forward only, and pushes both to the team's remote. A `<commit>` that `main` is not an ancestor of is refused. The repository's guard refuses any other move of `main` or `candidate` (creator sets it up at the switch). `release` holds no gate from G1 to G9 and waits for no landing.
-4. **The live checkout follows `main`** on such a team, not the base. §9 steps 8 and 9 (the checkout's move, the restarts and the rapid reload) run at each release, on the commit `main` moved to, and not at G8. So what every team runs has passed G9 and carries no open security finding: the charter's `main`, "the branch other people use", and its always-true 6.
-5. **When it runs.** After each G9 pass on `develop`, the landing tool sends the publisher one REQUEST naming the commit, as §22 step 7 does for a hotfix, and does not wait for the release.
-6. **A hotfix** (§22) publishes onto `develop` as on any team, and the tool sends the publisher its REQUEST (§22 step 7). The publisher runs `release <hotfix commit> --hotfix`: in place of a G9 pass it takes the hotfix's own checks (§22 step 3, its `hotfix-tested` record), and the security refusal stands. Since `main` moves only forward, the release also carries the work published before the hotfix, which G7 has tested.
+**The publisher's step is code** (Bob, 2026-12-10, via creator #30157, decision 5 of the Dan charter gap list: "it needs a develop as do all teams; develop, main, candidate and request-worktrees"). On a team with the three branches of §25 step 2 (every team `init` sets up; codeteam-jj and our other running teams once creator switches them), G8 publishes `develop` and pushes it ("Integrate pushes to develop", Bob, 2026-12-11), G9 (`validate-run`) tests `develop`'s tip, and two commands the publisher (the team's Backporter) runs move the other two: `codeteam promote` moves `candidate`, and `codeteam publish` moves `main` (`ccdan promote` and `ccdan publish` once the program is renamed; Bob, 2026-12-11, creator #31212). They replace the single `release` this section named before, which was never built. A tool repo whose Backporter scrubs what goes onto `main` does it on `candidate`, between the two commands.
+1. **`codeteam promote <manifest> <commit>`: develop to candidate.** `<commit>` is a `develop` commit whose G9 run passed: the charter's "the full build and the tests between zones then run once, and the publisher moves that commit to `main`". Any other is refused, naming the run it lacks. A hotfix is the one exception (step 6). It moves `candidate` to `<commit>`, fast-forward only, and pushes it to the team's remote. A `<commit>` that `candidate` is not an ancestor of is refused. It holds no security refusal: no move of `develop`'s work short of `main` is held for a finding (rule 12).
+2. **`codeteam publish <manifest>`: candidate to main. The refusal.** It refuses, and moves nothing, while any security finding is open on a change in `main..candidate`: a squash G8 published, a hotfix (§22) or the landing tool's own cut. It names each finding (id, severity, file:line, owning zone). A finding fixed forward is closed by the fix's publish onto `develop`, so a later promote and publish that carry the fix go through.
+3. **The move.** Otherwise `publish` moves `main` to `candidate`, fast-forward only, and pushes it to the team's remote. A `candidate` that `main` is not an ancestor of is refused. The repository's guard refuses any other move of `main` or `candidate` (creator sets it up at the switch; `init` sets it up on a new team). Neither command holds a gate from G1 to G9 or waits for a landing.
+4. **The live checkout follows `main`** on such a team, not the base. §9 steps 8 and 9 (the checkout's move, the restarts and the rapid reload) run at each `publish`, on the commit `main` moved to, and not at G8. So what every team runs has passed G9 and carries no open security finding: the charter's `main`, "the branch other people use", and its always-true 6.
+5. **When they run.** After each G9 pass on `develop`, the landing tool sends the publisher one REQUEST naming the commit, as §22 step 7 does for a hotfix, and does not wait for the promote or the publish.
+6. **A hotfix** (§22) publishes onto `develop` as on any team, and the tool sends the publisher its REQUEST (§22 step 7). The publisher runs `codeteam promote <manifest> <hotfix commit> --hotfix`: in place of a G9 pass it takes the hotfix's own checks (§22 step 3, its `hotfix-tested` record). Then `codeteam publish`, whose security refusal stands. Since `candidate` and `main` move only forward, they also carry the work published before the hotfix, which G7 has tested.
+7. **A team without the three branches** (a running team creator has not switched): `promote` and `publish` refuse, naming the branch that is missing, and G8 publishes the base as before.
 
 A hotfix (§22) goes through none of G1 to G7. Only its own compile and the tests of the files it changes run, then G8
 publishes it alone, and it is reviewed after it publishes, every finding fix-forward.
@@ -1133,7 +1139,8 @@ it without waiting for the feature.
    ahead of anything else it has waiting and without the work around it on the base; its role text says so. The tool
    does not wait for the release. How the Backporter releases is its own orders' call (`BACKPORTER.md` in its folder).
    The security gate on its move to `main` stands (rule 12, §12); where §12's publisher step is in force, that move is
-   `release <commit> --hotfix` (§12, "The publisher's step is code", step 6).
+   `codeteam promote <manifest> <commit> --hotfix`, then `codeteam publish <manifest>` (§12, "The publisher's step
+   is code", step 6).
 8. **Stage 7** tests the new base as its step 1 says: a run starts when the hotfix changed product code or a
    validation test.
 9. **On a team whose history is `ccwuji`,** the hotfix records `hotfix-tested` once step 3's checks pass, and the next
@@ -1149,7 +1156,7 @@ floor builds to them (charter, "How the team is divided").
    `orchestrator_owns`. On codeteam-jj it is `["docs/design/", "docs/adr/"]`: the specs and the ADRs. Creator sets it,
    as team setup. The rules files live outside the repository, in the team's rules folder, and are creator's to write
    with Bob's yes.
-2. **Who writes them.** Only the designer: its own session (the manifest assistant whose role is `designer`) and the
+2. **Who writes them.** The docs seat writes the spec files under `docs/design/` and the ADRs' status lines, as §26 step 2 gives it. Apart from that, only the designer writes them: its own session (the manifest assistant whose role is `designer`) and the
    subagents it starts, in the orc request folders it cuts. A subagent of the designer works on the designer's brief,
    and the designer commits and joins what it writes, so it is the workshop, not the floor. This differs from §11's
    landing check, which refuses the integrator's subagents: that check guards who runs a step, while this list
@@ -1187,10 +1194,16 @@ it with no file of ours.
      - Shipped: codeteam-shared, handoff, zone-tests, git-worktree, comments, coding-rules, review-verdicts,
        refocus, small-files, python, rust-cargo, swift, ccjin, code-index, and memory (the catalog's moot-memory,
        renamed under step 4.6). memory is installed only when the memory plugin is present.
+     - **Detecting the memory plugin.** `init` reads Claude Code's record of installed plugins,
+       `~/.claude/plugins/installed_plugins.json`. The memory plugin is present when an entry there is MOOT's plugin,
+       whatever marketplace it came from. Reading that file changes nothing in it (§25 step 4). With no entry, or no
+       file, `skills/memory` is not placed. `init` run again after the plugin is installed places it, as step 6's
+       rerun does.
      - Not shipped: moot-use (the MOOT plugin ships its own) and the skills that serve one product only.
    - **commands:** seat-resume and start-clean.
    - **hooks:** the effort ladders and the hook entries in `settings.json`.
-   - **models:** a Claude-only default roster.
+   - **models:** each agent file's front matter carries its model and effort, Claude models only. The bundle holds
+     no separate roster file, since nothing would read one.
 2. **Job names.** Every seat and agent is named for its job, never a persona. The agent file names stay; they are
    job names already. `agents-bundle/mapping.toml` holds this table:
 
@@ -1280,36 +1293,116 @@ Codex, Cursor and the rest it would change), whether to modify it; the user appr
 MOOT's installer does. Nothing in ~/.claude.json or any harness file changes without that yes. The README's
 needs-and-touches block then says what each answer does."
 
+Bob, the same day, on the designer's reading (creator #31212), with these words in the spec: "(a) replaced: the
+installer asks the user to name the team's develop, candidate and main branches; any the user leaves blank get those
+names, and the installer makes the branches. Integrate pushes to develop; a new promote command pushes develop to
+candidate; a new publish command pushes candidate to main. (b) yes. (c) yes, per team. (d) yes." And, through
+creator: "backup" is the wrong word for the hourly copy of live zone and request branches; it is specced under a
+name that says what it does, apart from the develop, candidate and main flow.
+
 1. **The installer.** Dan has an installer, `codeteam install` (`ccdan install` once the program is renamed), run
-   once per machine before the first `init`. It asks the two questions below and records the answers in a file of
-   its own outside every team folder. Run again, it asks again and replaces the record. `init` and `codeteam2 up`
-   read the record. With no record, they say that `codeteam install` has not been run. They change no harness file,
-   and the default target is `candidate`.
+   once per machine before the first `init`. It asks the questions in steps 2 to 4 and records the answers in a file
+   of its own, outside every team folder. Run again, it asks again and replaces the record. `init` and
+   `codeteam2 up` read the record. With no record, they say that `codeteam install` has not been run, change no
+   harness file, and take the blank answer to every other question.
+   - **Per team.** What belongs to a team is asked again for each team. The installer's answer is the default, and
+     `init` shows it and lets the user keep it or give another for that team. It writes the answer into the
+     manifest. A manifest that already sets a key is not asked for it. With no terminal to ask on, `init` takes the
+     installer's default and prints what it took.
    - **Our machines.** Creator runs `codeteam install` on each of our machines before this code publishes, so our
      running teams' starts keep their trust entries.
-2. **Where the backup pushes.** The manifest's `backup_target` sets it. The backup is the hourly push of the team's
-   branches to `refs/backup/<branch>` (v5.5).
-   | Value | Pushes to |
-   |---|---|
-   | `"candidate"` (the default) | The repository's remote named `candidate`, never `origin`. A repository with no `candidate` remote gets no push, and the backup log says why |
-   | `"origin"` | The repository's `origin`, as before this section |
-   | `"custom"` | The remote in the manifest's `backup_remote`, a remote name or a URL |
-   - **Asking for the custom target.** The installer asks whether the default is `candidate`, `origin` or `custom`. For
-     `custom`, it also asks for the default target. `init` on a manifest with no `backup_target` shows the
-     installer's default and lets the user keep it or give another for this team. It writes the answer into the
-     manifest as `backup_target`, plus `backup_remote` for `custom`. A manifest that already sets `backup_target`
-     is not asked. With no terminal to ask on, `init` takes the installer's default and prints which one it took.
-   - **Running teams.** Our own running teams back up to `origin` today. Each keeps that by setting
-     `backup_target = "origin"` in its manifest. Creator sets it, as team setup, before the default changes.
-   - **Still in force.** `backup = false` and `local_only = true` still push nothing, whatever the target. The branch
-     sweep deletes landed branches only on the remote the backup pushes to.
-3. **Harness by harness.** The installer lists each agent harness on the machine that Dan would change: today, Claude
-   Code, whose `~/.claude.json` trust entries `init` and `codeteam2 up` write. For each one it says what Dan would
-   write there and asks yes or no.
+2. **The team's three branches.** The installer asks the user to name the team's develop, candidate and main
+   branches. Each one left blank gets that name.
+   - **In the manifest.** `init` writes the names as `base` (develop) and `[branches] candidate` and
+     `[branches] main`. `base` keeps its key because every gate already reads it.
+   - **Making them.** `init` makes each branch the repository lacks, from the repository's current branch, and sets
+     up the guard of §12 on `candidate` and `main`.
+   - **The flow.** The flow is §12's "The publisher's step is code":
+     - integration (G8) publishes to `develop` and pushes it;
+     - `codeteam promote` pushes `develop` to `candidate`;
+     - `codeteam publish` pushes `candidate` to `main`, refusing open security findings.
+   - **Running teams.** They keep their base. Creator gives each one `[branches]` when it switches it to the flow;
+     until then `promote` and `publish` refuse on that team (§12 step 7).
+3. **The mirror.** Every `mirror_min` minutes (60), the loop copies the team's live zone and request branches to the
+   remote named by `mirror_remote`, under `refs/backup/<branch>`.
+   - **What it is not.** It is a copy for recovery, kept apart from the develop, candidate and main flow. It never
+     writes `refs/heads`, and never `develop`, `candidate` or `main`. Restore from it with `git fetch <remote>
+     'refs/backup/*:refs/heads/restored/*'`.
+   - **The remote.** `mirror_remote` is a remote name or a URL. The installer asks for its default, and a blank
+     answer gives `origin`. `init` offers the default for each team (step 1). `mirror_remote = ""` or
+     `local_only = true` turns the mirror off.
+   - **The sweep.** The same job deletes landed branches here and on the mirror's remote, as before.
+   - **Old keys.** `backup` and `backup_min` are replaced by `mirror_remote` and `mirror_min` and are read no more.
+     Creator renames them in every running team's manifest in the same batch as the code. A team with
+     `backup = false` gets `mirror_remote = ""`, and every other team gets `mirror_remote = "origin"`, so no team's
+     copying changes.
+4. **Harness by harness.** The installer lists each agent harness on the machine that Dan would change: today,
+   Claude Code, whose `~/.claude.json` trust entries `init` and `codeteam2 up` write. For each one it says what Dan
+   would write there and asks yes or no. Both writers obey the answer.
    - **With no, nothing in that harness's files changes.** `init` and `codeteam2 up` write no trust entries. Each
      agent then stops at the harness's own trust prompt the first time it starts in a folder, and `init` prints the
      folders that will prompt.
    - **The same holds for every harness.** A harness Dan learns to drive later (Codex, Cursor or another) is added to
      the installer's list. Nothing in its files changes without the user's yes to that harness.
-4. **The README.** The README's "What it needs and what it touches" block names the installer's questions and says
+5. **The README.** The README's "What it needs and what it touches" block names the installer's questions and says
    what each answer does. It replaces the table of the defaults.
+
+## 26. Docs follow what landed
+
+Bob, 2026-12-11 (creator #31380, required, highest priority): "docs chase reality and don't block progress", and "any
+re-test or re-check must defend that it prevents an unrecoverable error" (§1 principle 7). The docs are written after
+a squash lands, from what landed, by one docs seat per repository. No code waits for them unless the team asks for that
+at promote or publish (step 5).
+
+1. **The docs queue.** Each repository has one queue, `<team root>/land/docs-queue.jsonl`, one line per job. G8 adds
+   one job per squash it published, in landing order. A job names the squash's change ID, its commit, and the request orders it carries. A
+   hotfix (§22) adds a job the same way. The docs seat's own commits (step 3), and the landing tool's own cuts (§8
+   step 6), add none.
+2. **The docs seat.** One seat per repository, named by the key `docs` in the manifest's `[seats]` (§24.3), takes jobs
+   first come, first served. The loop starts the seat for each job that waits, one job at a time.
+   - **Coalescing.** Consecutive jobs whose squashes touch the same files are taken as one job.
+   - **What a job does.** It reads the squash's diff and its request orders, and makes the docs match what landed:
+     the SPEC files, the INTERFACE files, the README and the examples. It changes nothing else, and it decides
+     nothing about the product.
+   - **Its commit message.** `docs: follow squash <id> (request <name>)`, one line per squash in a coalesced job. A
+     squash that carries several requests names each, separated by commas.
+   - **Its model.** The docs agent's front matter carries the default, `claude-haiku-4-5`, until a bake-off picks one
+     (§24.1). The manifest's `[land] docs_model` overrides it for that repository, and it may name a local model.
+   - **Its walls.** Creator writes the docs agent's file, on the catalog side. Its walls are the files a job may change: `SPEC*` and `INTERFACE*` files anywhere,
+     the `README*` files, the examples, and the status lines of the ADRs under `docs/adr/` (step 4). For the
+     spec under `docs/design/`, the zone guard lets it write a workshop file (§23 step 2).
+3. **How docs commits land.** A job commits in a request folder the landing tool cuts for it from the base. The tool
+   cuts it with `--staff-as-orc`, with no goal and no done (§4 step 1). The landing tool approves the commit itself,
+   with no review, as §21 step 2 approves a squash. This holds whatever the team's `approval` setting. The commit is
+   comment-only by §8 step 5, so it skips G7, and it crosses no zone, so it lands at once (§8). An example the code
+   compiles or runs is code by §8 step 5's exceptions, so a job that changes one runs G7 like any squash. It still
+   has no review. G9 runs no full build for a docs commit (§10 step 1).
+4. **ADRs are work orders.** The designer writes an ADR with the status line `accepted, not built`, and the
+   orchestrator cuts code orders from it.
+   - **A squash that builds a pending ADR.** When a job sees that its squash builds such an ADR, it sets the status
+     line to `built in <change ID>` and writes the ADR's rules into the SPEC.
+   - **Behaviour no ADR covers.** When a squash changes behaviour that no ADR covers, the job documents what landed
+     and files one finding for the designer (`codeteam-land finding`, owner the orc zone, naming the designer).
+     Nothing waits for it.
+5. **The hold, per team: `[land] docs_hold`.** Creator sets it, as team setup.
+   - `never` (the default): nothing waits for the docs.
+   - `promote`: `codeteam promote` (§12) waits until the docs queue holds no job for a squash at or before the
+     commit it would move `candidate` to. It then moves `candidate` to the commit that holds those docs commits. They
+     change no product code, so the G9 pass it checked stands.
+   - `publish`: `codeteam publish` (§12) waits the same way before it moves `main`.
+
+   The hold only waits for the queue. It adds no review and no check.
+6. **Code squashes no longer edit the SPEC or INTERFACE files.** In a request folder, the zone guard refuses any
+   write to a `SPEC*` or `INTERFACE*` file, with an error that names the docs seat. Only the docs seat and the designer
+   may write them. This replaces the coordinator's docs pass for those files and the lane SPEC that rode with its code
+   (§4 steps 6 and 7). A lead's hand-back no longer carries doc wording for them: the job reads the request order and
+   the diff instead.
+7. **A comment finding never sends work back,** at any gate: G2's change review, Kong's review (§7 step 3) and the
+   reviews after a publish (§21 step 3). Comments are deprecated (Bob, 2026-12-11; the catalog's `comments` skill),
+   and that skill says what happens to them.
+8. **Done when:**
+   - a landed squash adds a job, and the docs seat's commit for it lands with no review and no G7;
+   - two consecutive jobs on the same files make one commit;
+   - a job that builds a pending ADR marks it built;
+   - a request folder's write to a `SPEC*` file is refused;
+   - `docs_hold = "promote"` holds `codeteam promote` until the queue reaches the commit, and `never` holds nothing.
