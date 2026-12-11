@@ -1,31 +1,11 @@
 #!/opt/homebrew/bin/python3 -u
 import shlex
-import sys
+import subprocess
 from pathlib import Path
-from types import SimpleNamespace
 
 import pytest
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "share"))
-from codeteam_rit_steps import rit_steps
-
-
-def steps(lane, selector="rit_", roots=("a/tests",),
-          template="make zone-test-one DIR={dir} CLASS={cls}", omit_lane_test_key=False,
-          forbid_zone_tests=False):
-    values = {"test": template}
-    team = SimpleNamespace(c=lambda key, default=None: values.get(key, default))
-
-    def zone_tests(*args, **kwargs):
-        if forbid_zone_tests:
-            raise AssertionError("zone_tests must not be called")
-        return [("zit", "zit")]
-
-    lane_key = {} if omit_lane_test_key else {"lane_test_key": lambda zone, group: f"key {zone} {group}"}
-    return rit_steps(team, "/tree", "cli", selector, ["x.py"], zone_tests=zone_tests,
-                     test_folders=lambda team, tree, zone, group, files: list(roots),
-                     rit_roots=lambda tree, folders, selector: folders, lane_rec=lambda team, zone: lane,
-                     zone_tool="zt", test_template="unused", **lane_key)
+from test_codeteam_test_zone_fakes import rit_steps_case as steps
 
 
 fallback = [("rits cli (a/tests)",
@@ -38,19 +18,32 @@ fallback = [("rits cli (a/tests)",
      [("rits cli (ccjin)", ["ccjin", "run", "r-one", "r-two"])]),
     ("per-root", {}, False, fallback),
     ("ignores-lane-test", {"test": "A"}, False, fallback),
-    ("unnarrowable", {}, False, [], {"template": "python3 -m pytest -q {dir}", "forbid_zone_tests": True}),
+    ("unnarrowable", {}, "name-only", ["rits cli (no integration checks)"],
+     {"template": "python3 -m pytest -q {dir}", "forbid_zone_tests": True}),
     ("optional-lane-key", {}, False, fallback, {"omit_lane_test_key": True}),
 ], ids=lambda row: row[0])
 def test_rit_steps(row):
     case, lane, split_command, expected, *options = row
     result = steps(lane, **(options[0] if options else {}))
-    if split_command:
+    if split_command == "name-only":
+        result = [name for name, _ in result]
+    elif split_command:
         assert len(result) == 1, case
         name, command = result[0]
         words = shlex.split(command)
         assert words, case
         result = [(name, [Path(words[0]).name, *words[1:]])]
     assert result == expected, case
+
+
+def test_unnarrowable_command():
+    result = steps({}, template="python3 -m pytest -q {dir}", forbid_zone_tests=True)
+    assert len(result) == 1
+    completed = subprocess.run(["sh", "-c", result[0][1]], capture_output=True, text=True)
+    assert completed.returncode != 0
+    output = completed.stdout + completed.stderr
+    assert "cli" in output
+    assert "jin_checks.integration" in output
 
 
 if __name__ == "__main__":
