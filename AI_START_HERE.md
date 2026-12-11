@@ -10,6 +10,8 @@ one job, and moves every change from a written task to tested code on the main b
 Its commands still carry their working names: `bin/codeteam` (setup), `v2/bin/codeteam2` (the runtime) and
 `bin/codeteam-land` (landing).
 
+Works with [MOOT](https://github.com/codedaptive/mootx01-ce).
+
 ## The one rule
 
 **`main` is live for every team.** Every running team's loop, hooks and scripts run from the checkout of `main`, so

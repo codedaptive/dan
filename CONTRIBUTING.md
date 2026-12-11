@@ -35,7 +35,7 @@ check the direction.
 
 ### Build and test
 
-You need macOS, git, Python 3.11 or later, and Claude Code. There is nothing to build: the scripts run from the
+You need git, Python 3.11 or later, and Claude Code. There is nothing to build: the scripts run from the
 clone.
 
 | Purpose | Command |
