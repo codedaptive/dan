@@ -1,4 +1,5 @@
-"""The zones other than the work order's own that call one changed declaration, from CodeGraph's callers."""
+"""The zones other than the work order's own that call one changed declaration, from the callers answer of the tool
+the caller passes as cg (ccting or the codegraph CLI; both answer the same JSON)."""
 
 import json
 import subprocess
@@ -18,14 +19,14 @@ def seed_zones(cg: str, tree: str, seed: dict, zone_of: Callable[[str], str | No
                run: Callable[[list[str]], str] | None = None) -> tuple[list[str], dict]:
     """(the zones, sorted and each once, of the files calling seed, own_zone left out; {} or the interface_error to
     record). An incomplete answer keeps the zones it names and says calling zones may be missing; a query that times
-    out or answers no JSON gives no zones and names the exception."""
+    out, answers no JSON or cannot run cg (a missing binary) gives no zones and names the exception."""
     name = seed["name"]
     try:
         answer = json.loads((run or _run)([cg, "callers", name, "-f", seed["path"], "-p", tree, "-j",
                                            "-l", str(CODEGRAPH_LIMIT)]))
-    except (subprocess.TimeoutExpired, ValueError) as ex:
-        return [], {"interface_error": f"codegraph callers {name}: {type(ex).__name__}"}
+    except (subprocess.TimeoutExpired, ValueError, OSError) as ex:
+        return [], {"interface_error": f"callers {name}: {type(ex).__name__}"}
     zones = sorted({z for z in map(zone_of, set(json_paths(answer))) if z and z != own_zone})
     if codegraph_complete(answer, "callers"):
         return zones, {}
-    return zones, {"interface_error": f"codegraph callers {name}: incomplete answer, calling zones may be missing"}
+    return zones, {"interface_error": f"callers {name}: incomplete answer, calling zones may be missing"}

@@ -6,114 +6,85 @@ import pytest
 from codeteam_failing_test_callees import failing_test_callees
 
 
-def complete_answer(targets=None, callees=None):
-    callees = callees or []
-    return {"symbol": "test_one", "targets": targets or [], "definitions": [
+@pytest.fixture
+def ccting(tmp_path, monkeypatch):
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    tool = bin_dir / "ccting"
+    tool.write_text("#!/bin/sh\nexit 0\n")
+    tool.chmod(0o755)
+    monkeypatch.setenv("PATH", str(bin_dir))
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
+    return tool
+
+
+def complete_answer(targets=(), callees=(), folder=None):
+    targets = [{"filePath": path} for path in targets]
+    callees = [{"filePath": path} for path in callees]
+    answer = {"symbol": "test_one", "targets": targets, "definitions": [
         {"definition": {"filePath": "tests/test_a.py"}, "callees": callees,
          "total": len(callees), "limit": 10000, "truncated": False}],
         "callees": callees, "total": len(callees), "limit": 10000, "truncated": False}
+    if folder is not None:
+        answer["indexState"] = [{"folder": str(folder), "revision": "abc", "writes": 1}]
+    return answer
 
 
-@pytest.mark.parametrize("targets, callees, frames", [
-    (["src/a.py"], ["{tree}/src/b.py", "src/a.py", "/usr/lib/external.py", "../outside.py"],
+@pytest.mark.parametrize("targets,callees,frames", [
+    (["src/a.py"], ["src/b.py", "src/a.py", "/usr/lib/external.py", "../outside.py"],
      [["src/a.py", None], ["src/b.py", None]]),
     (["src/missing.py"], [], []),
-], ids=["relative-deduplicated-in-tree", "missing-target-inside-tree-dropped"])
-def test_targets_and_callees_are_relative_deduplicated_and_in_tree(tmp_path, targets, callees, frames):
-    (tmp_path / ".codegraph").mkdir()
-    (tmp_path / "src").mkdir()
-    (tmp_path / "src/a.py").touch()
-    (tmp_path / "src/b.py").touch()
-    run = Mock(return_value=json.dumps(complete_answer(
-        [{"filePath": path} for path in targets],
-        [{"filePath": path.replace("{tree}", str(tmp_path))} for path in callees])))
-    assert failing_test_callees(tmp_path, ["tests/test_a.py::Suite.test_one()"], run) == (frames, [])
-    run.assert_called_once_with(["codegraph", "callees", "test_one", "-p", str(tmp_path), "-j", "-l", "10000"])
+], ids=["dedupe-and-filter", "missing-target"])
+def test_failing_test_callees_paths(tmp_path, ccting, finished, targets, callees, frames):
+    tree = tmp_path / "tree"
+    (tree / "src").mkdir(parents=True)
+    (tree / "src/a.py").touch()
+    (tree / "src/b.py").touch()
+    run = Mock(return_value=finished(stdout=json.dumps(complete_answer(targets, callees, tree))))
+    assert failing_test_callees(tree, ["tests/test_a.py::Suite.test_one()"], run) == (frames, [])
+    run.assert_called_once_with([str(ccting), "callees", "test_one", "-p", str(tree), "-j", "-l", "10000"])
 
 
-def test_none_and_bad_json_are_ignored_per_test(tmp_path):
-    (tmp_path / ".codegraph").mkdir()
-    (tmp_path / "ok.py").touch()
-    run = Mock(side_effect=[None, "not json", json.dumps(complete_answer(callees=[{"filePath": "ok.py"}]))])
-    assert failing_test_callees(tmp_path, ["a::test_a", "b::test_b", "c::test_c"], run) == (
-        [["ok.py", None]], ["a::test_a", "b::test_b"])
-    assert [call.args[0][2] for call in run.call_args_list] == ["test_a", "test_b", "test_c"]
-
-
-def test_repo_index_is_used_when_tree_has_no_index_and_only_existing_tree_files_count(tmp_path):
+@pytest.mark.parametrize("state,roots,frames", [
+    ("tree", ["tree", "tree"], [["src/a.py", None]]),
+    ("repo", ["tree", "repo", "repo"], [["src/a.py", None]]),
+    ("neither", ["tree", "repo"], []),
+    ("no-repo", ["tree"], []),
+    ("ancestor", ["tree", "tree"], [["src/a.py", None]]),
+])
+def test_failing_test_callees_index_roots(tmp_path, ccting, finished, state, roots, frames):
     repo = tmp_path / "repo"
     tree = repo / "worktree"
-    (repo / ".codegraph").mkdir(parents=True)
     (tree / "src").mkdir(parents=True)
     (tree / "src/a.py").touch()
     (repo / "repo-only.py").touch()
-    run = Mock(return_value=json.dumps(complete_answer(
-        [{"filePath": "worktree/src/a.py"}], [{"filePath": str(tree / "src/a.py")},
-        {"filePath": "worktree/src/missing.py"}, {"filePath": "repo-only.py"}])))
-    assert failing_test_callees(tree, ["tests/test_a.py::test_one"], run=run, repo=repo) == ([["src/a.py", None]], [])
-    run.assert_called_once_with(["codegraph", "callees", "test_one", "-p", str(repo), "-j", "-l", "10000"])
+    calls = []
+
+    def run(cmd):
+        calls.append(cmd)
+        root = cmd[4]
+        if state in ("neither", "no-repo") or (state == "repo" and root == str(tree)):
+            return finished(1, "", f"✗ CodeGraph not initialized in {root}\n")
+        folder = repo if state in ("repo", "ancestor") else tree
+        path = "worktree/src/a.py" if folder == repo else "src/a.py"
+        return finished(stdout=json.dumps(complete_answer([path], ["repo-only.py"], folder)))
+
+    tests = ["tests/x.py::test_one", "tests/x.py::test_two"]
+    assert failing_test_callees(tree, tests, run, repo=None if state == "no-repo" else repo) == (frames, [])
+    symbols = ["test_one"] if state == "no-repo" else (
+        ["test_one", "test_one", "test_two"] if state == "repo" else
+        ["test_one", "test_one"] if state == "neither" else ["test_one", "test_two"])
+    assert calls == [[str(ccting), "callees", symbol, "-p", str(tree if root == "tree" else repo), "-j", "-l", "10000"]
+                     for symbol, root in zip(symbols, roots)]
 
 
-@pytest.mark.parametrize("repo", [None, "repo"], ids=["no-repo", "repo-without-index"])
-def test_no_index_in_tree_or_repo_never_runs_codegraph(tmp_path, repo):
-    repo = repo and tmp_path / repo
-    if repo:
-        repo.mkdir()
-    run = Mock()
-    assert failing_test_callees(tmp_path, ["tests/test_a.py::test_one"], run=run, repo=repo) == ([], [])
+def test_failing_test_callees_missing_tool(tmp_path, monkeypatch):
+    (tmp_path / ".codegraph").mkdir()
+    monkeypatch.setenv("PATH", str(tmp_path / "empty-bin"))
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
+    run = Mock(return_value=None)
+    assert failing_test_callees(tmp_path, ["test_one"], run) == ([], [])
     run.assert_not_called()
-
-
-def test_tree_index_takes_precedence_over_repo_index(tmp_path):
-    tree = tmp_path / "tree"
-    repo = tmp_path / "repo"
-    (tree / ".codegraph").mkdir(parents=True)
-    (repo / ".codegraph").mkdir(parents=True)
-    (tree / "a.py").touch()
-    run = Mock(return_value=json.dumps(complete_answer([{"filePath": "a.py"}])))
-    assert failing_test_callees(tree, ["test_one"], run=run, repo=repo) == ([["a.py", None]], [])
-    run.assert_called_once_with(["codegraph", "callees", "test_one", "-p", str(tree), "-j", "-l", "10000"])
-
-
-def test_repo_relative_path_is_kept_when_tree_has_it_and_dropped_when_not(tmp_path):
-    tree = tmp_path / "tree"
-    repo = tmp_path / "repo"
-    (tree / "src").mkdir(parents=True)
-    (repo / ".codegraph").mkdir(parents=True)
-    (repo / "src").mkdir()
-    (tree / "src/a.py").touch()
-    (repo / "src/a.py").touch()
-    (repo / "src/gone.py").touch()
-    run = Mock(return_value=json.dumps(complete_answer(
-        [{"filePath": "src/a.py"}], [{"filePath": str(repo / "src/gone.py")}])) )
-    assert failing_test_callees(tree, ["test_one"], run=run, repo=repo) == ([["src/a.py", None]], [])
-    run.assert_called_once_with(["codegraph", "callees", "test_one", "-p", str(repo), "-j", "-l", "10000"])
-
-
-def test_complete_answer_without_targets_and_with_extra_callees(tmp_path):
-    (tmp_path / ".codegraph").mkdir()
-    (tmp_path / "ok.py").touch()
-    answer = complete_answer(callees=[{"filePath": "ok.py"}])
-    del answer["targets"]
-    answer["total"] = 0
-    answer["definitions"][0]["total"] = 0
-    run = Mock(return_value=json.dumps(answer))
-    assert failing_test_callees(tmp_path, ["test_one"], run) == ([["ok.py", None]], [])
-
-
-@pytest.mark.parametrize("bad", [
-    pytest.param(json.dumps({**complete_answer([{"filePath": "partial.py"}], [{"filePath": "partial.py"}]),
-                             "truncated": True}), id="codegraph-incomplete"),
-    pytest.param('ℹ Symbol "x" not found\n', id="not-found"),
-])
-def test_incomplete_answer_discards_all_its_paths_but_keeps_complete_answers(tmp_path, bad):
-    (tmp_path / ".codegraph").mkdir()
-    (tmp_path / "partial.py").touch()
-    (tmp_path / "ok.py").touch()
-    good = json.dumps(complete_answer(callees=[{"filePath": "ok.py"}]))
-    run = Mock(side_effect=[bad, good])
-    assert failing_test_callees(tmp_path, ["a::test_bad", "b::test_good", "a::test_bad"], run) == (
-        [["ok.py", None]], ["a::test_bad"])
 
 
 @pytest.mark.parametrize("names", [
@@ -127,25 +98,31 @@ def test_incomplete_answer_discards_all_its_paths_but_keeps_complete_answers(tmp
     pytest.param(["__tests__/a.test.ts > d > t", "a name with spaces", "tests/x.py::test_y[case]"], id="skip-with-case"),
     pytest.param(["tests/x.py::test_y[first]", "tests/x.py::test_y[second]"], id="shared-query"),
 ])
-def test_identifiers_and_paramnames_query(tmp_path, names):
-    (tmp_path / ".codegraph").mkdir()
+def test_failing_test_callees_symbols(tmp_path, ccting, finished, names):
     (tmp_path / "callee.py").touch()
-    run = Mock(return_value=json.dumps(complete_answer(callees=[{"filePath": "callee.py"}])))
-
+    run = Mock(return_value=finished(stdout=json.dumps(complete_answer(callees=["callee.py"], folder=tmp_path))))
     assert failing_test_callees(tmp_path, names, run) == ([["callee.py", None]], [])
-    run.assert_called_once_with(["codegraph", "callees", "test_y", "-p", str(tmp_path), "-j", "-l", "10000"])
+    run.assert_called_once_with([str(ccting), "callees", "test_y", "-p", str(tmp_path), "-j", "-l", "10000"])
 
 
-@pytest.mark.parametrize("answer", [
-    'ℹ Symbol "test_y" not found\n',
-    json.dumps({"truncated": True}),
-])
-def test_paramnames_incomplete_query_names_each_case_once_in_order(tmp_path, answer):
-    (tmp_path / ".codegraph").mkdir()
-    run = Mock(return_value=answer)
-
-    assert failing_test_callees(tmp_path, [
-        "tests/x.py::test_y[first]", "tests/x.py::test_y[second]", "tests/x.py::test_y[first]",
-    ], run) == ([], ["tests/x.py::test_y[first]", "tests/x.py::test_y[second]"])
-    run.assert_called_once_with(["codegraph", "callees", "test_y", "-p", str(tmp_path), "-j", "-l", "10000"])
-
+@pytest.mark.parametrize("bad", ["truncated", "not-found", "bad-json", "none", "nonzero"])
+def test_failing_test_callees_incomplete(tmp_path, ccting, finished, bad):
+    (tmp_path / "partial.py").touch()
+    (tmp_path / "ok.py").touch()
+    partial = complete_answer(["partial.py"], ["partial.py"], tmp_path)
+    partial["truncated"] = True
+    answers = {
+        "truncated": finished(stdout=json.dumps(partial)),
+        "not-found": finished(stdout=json.dumps({"message": 'ℹ Symbol "test_y" not found in the index',
+                                                "indexState": [{"folder": str(tmp_path)}]})),
+        "bad-json": finished(stdout="not json"),
+        "none": None,
+        "nonzero": finished(2, "", "query failed"),
+    }
+    run = Mock(side_effect=[answers[bad], finished(stdout=json.dumps(complete_answer(callees=["ok.py"], folder=tmp_path)))])
+    tests = ["tests/x.py::test_y[first]", "tests/x.py::test_y[second]", "tests/x.py::test_y[first]", "test_good"]
+    assert failing_test_callees(tmp_path, tests, run) == (
+        [["ok.py", None]], ["tests/x.py::test_y[first]", "tests/x.py::test_y[second]"])
+    assert run.call_args_list == [
+        (([str(ccting), "callees", symbol, "-p", str(tmp_path), "-j", "-l", "10000"],), {})
+        for symbol in ("test_y", "test_good")]

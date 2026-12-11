@@ -1,9 +1,9 @@
 """Whether a CodeGraph callers or callees answer is whole, and the limit every such query asks for.
 
-`codegraph callers -j` and `codegraph callees -j` answer one object holding the symbol's list under "callers" or
-"callees", a "total", a "limit" and a "truncated" flag, plus a "definitions" list whose every entry carries the same
-four fields. The answer is whole when the top level and every definition say "truncated" exactly False, have an int
-"total" (not a bool) and a list under the key at least that long.
+`callers -j` and `callees -j`, of ccting and of the codegraph CLI, answer one object holding the symbol's list under
+"callers" or "callees", a "total", a "limit" and a "truncated" flag, plus a "definitions" list whose every entry
+carries the same four fields. The answer is whole when the top level and every definition say "truncated" exactly
+False, have an int "total" (not a bool) and a list under the key at least that long.
 """
 
 # codeteam-jj's bound, far above any real symbol's callee or caller count, so an answer asked with it is not expected

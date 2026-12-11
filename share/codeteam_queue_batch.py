@@ -4,9 +4,10 @@ gives (priority, then queue order, D575; batch_tree), the compile steps, then, u
 for the batch's zones and files (integration's tip: every work order tree is cut from it, so no entry fails for landed
 code it did not write; Stage 5 tests landed work, D553). The batch is tested once; no part of it is run again (Bob,
 #4663). A run with no failed step lands each entry still ready (batch_landed); a failure is decided from the run's
-record (batch_verdict): each failing step's repo frames and its tests' CodeGraph callees, kept on the result as "frames"
-while the tree is still under the lock, and the tests whose callees answer was incomplete, as "callees_incomplete"
-when there are any. A failed checkout lands nothing and sends nothing back, one NOTE per episode (checkout_notice).
+record (batch_verdict): each failing step's repo frames and its tests' callees (asked of ccting), kept on the result as
+"frames" while the tree is still under the lock, and the tests whose callees answer was incomplete, as
+"callees_incomplete" when there are any. A failed checkout lands nothing and sends nothing back, one NOTE per episode
+(checkout_notice).
 `land`: codeteam-land's names, the team-bound parts.
 """
 
