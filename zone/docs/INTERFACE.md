@@ -24,7 +24,7 @@ ignored (walls come only from the manifest's `owns`, Orc #14213).
   other lanes own (their zone folder, unless it is `""` or `"."`, and their `owns`); `walled()` is true for a
   whole-repo lane (zone `"."`) when `others()` is not empty; `orchestrator_owned(rel)` is true when `rel` matches an entry of
   `orchestrator_owns` the way `owns` matches (the folder and what is under it, an exact file, or a glob), or matches one with
-  case folded on both sides; `in_area(rel)`; `owns_doc(rel)`; `lockfile(rel)` is true when `rel`'s file name is in `LOCKFILES`
+  case folded on both sides; `in_area(rel)`; `in_g1_zone(rel)` is true when `rel` is in the lane's zone as land's G1 builds it (`Team._zones`) and matches it (`touches_zone`): a `.` lane with `owns` has exactly its `owns`, a `.` lane without `owns` the whole repo, any other lane its zone folder and its `owns`; it does not apply `orchestrator_owns` or `refused_by`, callers ask those; `owns_doc(rel)`; `lockfile(rel)` is true when `rel`'s file name is in `LOCKFILES`
   and `orchestrator_owned(rel)` is false: a lock file every lane may edit, anywhere. `refused_by` and the landing tool's
   wall check (`check_work_order`, `bin/land_v55/core/queue/check_work_order.py`) both ask it (R-3, D540). That wall check
   also lets through a generated file outside the zone whose input the same change edits, unless `orchestrator_owns` names it,
@@ -99,6 +99,7 @@ The lane's own copies, as the guard knows them, are its standing worktree folder
 `wo/<lane>/<name>` request trees, `zwt/<lane>` (the v5.5 zone folder) and `.claude/worktrees/` trees under the team
 folder; another lane's `zwt/` or `wo/` folder, a look-alike (`zwt/<lane>X`) and a file directly in `zwt/` are outside.
 A lane session's `ccwuji` command is judged by `check_ccwuji`.
+Every codeteam session's guard refuses ccwuji's `land`, `publish` and `publish-hotfix` (`check_ccwuji_landing.py`), with a line naming `codeteam-land`, unless the session is the integrator's own (`integrator_session.py`: the manifest assistant whose agent is `integration-builder`) or the command holds a help flag (`--help`, `-h`, `--version`); the integrator's subagents are refused (SPEC v5.5 §11).
 The agent verbs are `status`, `save`, `resolve` and `absorb`, in the lane's own folders only (`resolve` and `absorb` in a
 request folder). `--actor` is refused on a verb that writes (`save`, `absorb`, `resolve`); a read (`status`, `log`,
 `stats`, `help`, and a help flag `--help`, `-h`, `--version`) takes any flag, `--actor` included; `log`, `stats`, `help`
@@ -126,15 +127,15 @@ second is `git add`, `git rm` and `git mv` (for `git mv`, the source and the des
 `-A`, `:`-magic pathspecs, `$`-paths, a relative path after a `cd $VAR` or under `sudo -i` or `sudo -R` (the folder is unknown unless git's `-C` names one without `$`), and folders that hold the zone or its docs (the repo root, `docs`, the reference
 folders and their parents). `git restore`, `git checkout`, `git commit`, `git push` and other subcommands are not checked
 for that lane, and the R-1 scratch-clone refusal does not apply to it. Push-up's walls check still refuses a push that
-changes such a path. Nothing else is refused for that lane but `du` and `df`, the package-manager cases, the ccjin receipt refusal (an Edit, Write, MultiEdit or NotebookEdit under `validation/jin/` of a team whose manifest's `[land] root_files` holds `jin.toml`) and the unreadable-input refusal below: no zone fence, no test-route, make or build refusal. The
-write and git refusal names the orchestrator (the manifest's `orc_name` when set, else `Orc-<Product>`) and the manifest's `orchestrator_owns`. Without the key, or with it empty, the pretool hook judges for such a lane only a Bash command's package managers, `du` and `df`, and a command whose check raises a ValueError or RecursionError (below), and the ccjin receipt refusal on the four edit tools; other tools pass.
+changes such a path. Nothing else is refused for that lane but `du` and `df`, the package-manager cases, ccwuji's landing verbs, the ccjin receipt refusal (an Edit, Write, MultiEdit or NotebookEdit under `validation/jin/` of a team whose manifest's `[land] root_files` holds `jin.toml`) and the unreadable-input refusal below: no zone fence, no test-route, make or build refusal. The
+write and git refusal names the orchestrator (the manifest's `orc_name` when set, else `Orc-<Product>`) and the manifest's `orchestrator_owns`. Without the key, or with it empty, the pretool hook judges for such a lane only a Bash command's package managers, `du` and `df`, ccwuji's landing verbs, and a command whose check raises a ValueError or RecursionError (below), and the ccjin receipt refusal on the four edit tools; other tools pass.
 The package-manager cases (`check_package_manager.py`): a global install (`-g` or `--global` with any value but false, short flags run together carrying `g`, `--location global`, yarn's `global`, `npm_config_global`, `npm_config_location=global`); a project root that cannot be known, is not found or is outside the walls (the start folder can come from `--dir`, `-C`, `--prefix` or `--cwd`; an `npm_config_prefix` in the command's environment does not move it, but the root found from it is judged as well, so it can only add a refusal); a workspace file (`pnpm-workspace.yaml`, or `package.json` with `workspaces`, or one that cannot be read, is too deeply nested to parse, or is not a JSON object) in a folder above the root that is outside the walls (`outside_workspace_file.py`); a `--workspace`, `-w`, `--filter` or `-F` target naming a folder outside the walls, or one unknown (`$`/backtick); `corepack enable` without an `--install-directory` inside the walls. Zoned and walled lanes are refused the same cases. A manager behind a wrapper the guard does not read, such as `xargs` or `su -c`, is not seen.
 In both the full check and the package-managers-only one, a ValueError or RecursionError that escapes a check (a path or command word holding a NUL byte, say, or a command nested too deep) refuses the call: the guard cannot read the input (`unreadable_input.py`). A command line the tokenizer cannot read (an unclosed quote, or a `$'...'` holding an escaped quote) is refused outside the package-managers-only check (with a hint to drop the comment when it holds a `#` that may start one), after its substitutions are judged; in the package-managers-only check its substitutions are judged and the rest of the line passes. Pretool's stdin JSON nested too deep to parse refuses the call (`the guard cannot read the input`); other hook events let it run. A line whose command substitutions (counting eval, `bash -c`, `env -C`/`-S` and `sudo -s` inner commands, each under every folder its line runs in) would be judged more than 1024 times is refused (`the guard cannot judge this many command substitutions`; `judge_substitutions.py`). The harness guard refuses the same two inputs (`harness_guard/main.py`, `inner_target.py`), with a limit of 256 judgements.
 The orchestrator's own session (`CODETEAM_SESSION` `orc`, no `CODETEAM_SWT`, `CODETEAM_MANIFEST` set) is checked
 differently: its writes, `git rm` and `git mv`, and the git forms that rewrite the worktree are refused only in or on a
 code package folder, naming the lane whose area covers it or saying it has none (D587, `orc_package_refusal.py`);
-the package-manager cases above are refused too, "inside the walls" meaning a folder under `~/devlop` or `~/dev_docs` that is in a git
-worktree; `orchestrator_owns` is not read for it, and `git add` is not judged. In pretool, a designer's or Kong's session gets the package-manager cases, `du` and `df`, and the ccjin receipt refusal alone.
+the package-manager cases above and ccwuji's landing verbs are refused too, "inside the walls" meaning a folder under `~/devlop` or `~/dev_docs` that is in a git
+worktree; `orchestrator_owns` is not read for it, and `git add` is not judged. In pretool, a designer's or Kong's session gets the package-manager cases, `du` and `df`, ccwuji's landing verbs, and the ccjin receipt refusal alone.
 
 After each Bash call of a lane and of its subagents, the zone-guard context check
 (`share/claude-hooks/zone_guard/shell_writes_check.py`; SPEC v5.5 §18.2 and §18.3) judges the paths the call changed in
@@ -305,6 +306,15 @@ Import by path as above. Pure stdlib. Only share/codeteam_resolve_roles.py, shar
   with neither `abbr` nor `name` or with no `persona`, and by `check_role_names` for two sessions that would share a
   name or a lane named like an `abbr`. It adds no fields; catch it as a `ValueError`.
 
+## share/codeteam_jin_receipts_passing.py: which ccjin receipts a request may carry across its walls
+
+Import by path as above (`share/` on `sys.path`). Tests: `zone/tests/test_codeteam_jin_receipts_passing.py`.
+
+- `jin_receipts_passing(tree, files) -> set[str]`: of `files`, those G1's walls let cross as ccjin receipts (SPEC v5.5 §18 step 3).
+  It considers only `validation/jin/<folder>/<name>` paths whose folder holds the accepted receipt from `ccjin status --json`.
+  A `<receipt>.json` in the tree passes. A `tests-<h>.txt` passes when that receipt names `h` as its tests list. A removed 16-hex
+  receipt or tests list passes only when HEAD holds the accepted receipt. It runs ccjin with stdin closed. `tree` may be a `str` or a `Path`.
+
 ## share/codeteam_jj.py: the team's history steps, run by ccwuji: its folders, join, squash and review, land, publish and the moves after a publish
 
 Import by path: put `<CODETEAM_HOME>/share` on `sys.path` and `import codeteam_jj`. Pure stdlib, Python 3.11;
@@ -366,12 +376,18 @@ in `<repo>/.git/` (`STATE_FOLDER`), or for a git worktree (whose `.git` is a fil
   <proof>|comments-only|g7-no-new-failure` (`<proof>` is `ccjin-proven`, or `g7-passed` when `runs_ccjin` is False) and
   `--require-hotfix hotfix-tested` in `repo`; then `ccwuji guard install`, and `/.test-record*` is added once to the exclude file git names for `repo`. Returns True when ccwuji's outcome is `"written"`, False for
   `"already-done"`.
-- `add_request_folder(repo, zone_folder, folder, name, zone, paths, *, run=None, lock=None) -> None`: with `zone` a single
+- `add_request_folder(repo, zone_folder, folder, name, zone, paths, *, run=None, lock=None, wait=True) -> None`: with `zone` a single
   revision (a str) runs `ccwuji_require_version` in `repo`, then
-  `ccwuji folder request <zone without "zone/"> <name> <folder> --paths <path>...` in `repo`; `zone_folder` and `lock` are
+  `ccwuji folder request <zone without "zone/"> <name> <folder> --paths <path>...` in `repo` (the paths that fit one argv); `zone_folder` and `lock` are
   not used. A list of
   revisions is not refused: its first is the zone, and each later one adds `--with <partner>` (its zone without `"zone/"`),
   in order, to the `ccwuji folder request` command; the folder is on ccwuji's branch `req/<zone>/<name>`.
+  Paths that do not fit one argv go in later batches, each added with its own `ccwuji need <path>` in `folder`. A need
+  whose answer says "git could not be run" is run once more. If it fails the same way, `ccwuji folder remove <folder>
+  --drop` runs in `repo` (the dropped tip is kept under `refs/wuji/dropped/`) and JjError is raised saying the folder was
+  removed. If that remove fails too, the JjError says the folder is still there. Any other need failure raises JjError
+  saying the folder was made and holds the paths before it. Each such JjError carries the failed need's `answer`. `wait`
+  goes to `folder request` and every need.
 - `fix_folder` (below, beside `fix_diff`) makes its folder through `add_request_folder`.
 - `widen_folder(folder, paths, *, run=None) -> tuple[str, ...]`: adds to `folder`'s sparse set each of
   `paths` it lacks, never removing one. Its callers:
@@ -535,22 +551,27 @@ in `<repo>/.git/` (`STATE_FOLDER`), or for a git worktree (whose `.git` is a fil
   ccwuji's nothing-to-squash answer raises `JjError("zone <zone> has nothing to squash since its origin")` with that
   answer on its `answer` and no record written; otherwise the commit record is written from ccwuji's `change_id` and `commit`, and the S-2 record is not rewritten. Returns
   `Squash` with the same change ID, never conflicted, so a new approval is needed whenever the commit ID changed. `FoldersOpen` and `Divergent` are not raised.
-- `Landing(landed, position, conflicts, resolved)`: a frozen dataclass. `landed: bool`; `position: str | None`, the
+- `Landing(landed, position, conflicts, resolved, settled=())`: a frozen dataclass. `landed: bool`; `position: str | None`, the
   integration branch's commit ID after a landing, else None; `conflicts: tuple`, the paths left conflicted;
-  `resolved: tuple`, always `()`: ccwuji's answer names no paths it resolved.
+  `resolved: tuple`, always `()`: ccwuji's answer names no paths it resolved; `settled: tuple`, the receipt files ccwuji's land settled (its answer's `settled`, ccwuji 0.9.3), `()` on a conflict or when the answer has none.
 - `land(repo, cwd, integration, squash, message, *, run=None) -> Landing`: lands the squash on integration
   (G6, §8.1, §14.2). Empty `integration`, `squash` or `message` raises `ValueError` (`"an integration revision is
   required"`, `"a squash revision is required"`, `"a merge message is required"`) before any call. `squash` is resolved to a commit by `_ccwuji_commit` (a commit, a Wuji change ID, or a unique prefix
   of one, which names its squash at `refs/wuji/squash/*`; else `JjError("change <prefix> names <n> squashes at
-  refs/wuji/squash/, not one")`). Then `ccwuji land <commit>` in `cwd`;
-  `repo`, `integration` and `message` are not used. Success returns `Landing(True, <ccwuji's integration commit>, (), ())`; ccwuji's
+  refs/wuji/squash/, not one")`). Then `git rev-parse --verify refs/heads/<integration>^{commit}` in `cwd`; a failed read raises
+  `JjError("integration <integration> could not be read, so nothing was landed: <git's error>")` and nothing lands. Then `ccwuji land <commit>` in `cwd` (only the integrator runs this step);
+  `repo` is not used and `message` is only checked non-empty. Success returns `Landing(True, <ccwuji's integration commit>, (), (), <ccwuji's settled files>)`; ccwuji's
   outcome `"conflict"` returns `Landing(False, None, <ccwuji's files>, ())` and nothing lands; any other ccwuji refusal raises
-  `JjError` (with no evidence key in the repo config, ccwuji refuses with exit 3, "no evidence rule is set").
+  `JjError`, with ccwuji's answer on `answer` and its text ending, from a second read of `refs/heads/<integration>`, in
+  `"; integration did not move (still at <before>)"`, `"; integration moved from <before> to <after>"`, or
+  `"; integration's position is unknown (was <before>): <git's error>"` (with no evidence key in the repo config, ccwuji refuses with exit 3, "no evidence rule is set").
 - `reset_integration(cwd, integration, origin, *, run=None) -> str`: puts integration back on origin after
   a failed landing (G7, §8.3). Empty `integration` or `origin` raises `ValueError` before any call. Runs
-  `ccwuji back-out` in `cwd`, then `git rev-parse <origin>` in `cwd`. Returns ccwuji's integration commit
-  when it equals origin's, else `JjError("ccwuji back-out left integration at <position>, not at <origin> (<commit>)")`;
-  `integration` is not used beyond the empty check.
+  `git rev-parse <origin>` in `cwd` first; when origin does not resolve, `JjError("origin <origin> does not resolve, so nothing was backed out: <git's error>")` and no back-out.
+  Then `ccwuji back-out` in `cwd`; when it fails, `JjError("<ccwuji's error>; integration is at <commit>")` from
+  `git rev-parse --verify refs/heads/<integration>`, or ending `"; integration's position could not be read: <git's error>"`, with ccwuji's answer on `answer`.
+  On success, returns ccwuji's integration commit when it equals origin's, else `JjError("ccwuji back-out left integration at <position>, not at <origin> (<commit>)")`.
+  `integration` is used for the empty check and the position read after a failed back-out.
 - `PublishRefused(JjError)`: the base was not where the caller expected. Attributes `base`, `expected` and
   `position`; message `"base <base> is at <position>, not <expected>; nothing moved"`.
 - `FoldersOpen(JjError)`: defined for callers outside this module (`codeteam_jj_folders_open.py`); no function on this page raises it. Attribute `folders`, a tuple of the open folders' workspace names; message
@@ -563,7 +584,7 @@ in `<repo>/.git/` (`STATE_FOLDER`), or for a git worktree (whose `.git` is a fil
 - `publish(cwd, base, integration, expected, *, run=None) -> str`: moves the base branch to integration
   (G8, §8.4, S-1). `expected` is the full commit ID the caller last recorded for the base. Empty `base`,
   `integration` or `expected` raises `ValueError` before any call. Runs `git rev-parse <base>` in `cwd` (`PublishRefused` before any write when that is
-  not `expected`); `ccwuji publish` in `cwd` (it refuses with exit 3, "no evidence rule is set", when the repo config has no evidence key), which pushes the base to origin, then moves the local base onto integration (moot fact a0747280, SPEC v5.5 §8 step 4): plain `ccwuji publish` applies today, as for a `develop` base with a Backporter; a team whose published branch is itself the gated one, such as codeteam-jj, is to get `ccwuji publish --no-push` when its turn to switch comes; then `git rev-parse <integration>` and `git rev-parse <base>` again
+  not `expected`); `ccwuji publish` in `cwd` (only the integrator runs this step; it refuses with exit 3, "no evidence rule is set", when the repo config has no evidence key), which pushes the base to origin, then moves the local base onto integration (moot fact a0747280, SPEC v5.5 §8 step 4): plain `ccwuji publish` applies today, as for a `develop` base with a Backporter; a team whose published branch is itself the gated one, such as codeteam-jj, is to get `ccwuji publish --no-push` when its turn to switch comes; then `git rev-parse <integration>` and `git rev-parse <base>` again
   (`PublishRefused` when the base is not at integration's commit). Returns integration's commit.
 - `ZoneMove(status, conflicts, squash, squash_commit, error)`: a frozen dataclass, one zone's result of
   `move_zones`. `status` is `"moved"`; `"later"` (the zone's ZIT lock is held, or ccwuji or a rereview answered busy: nothing ran for it, it moves at a later
@@ -1363,7 +1384,8 @@ and `zone-tool job submit` collapses whitespace in `--key`, so values differing 
 Either variable with a non-whitespace value makes the key a filtered run for zone-tool's whole-run guard: `_key_parts` treats any word
 after `one DIR` other than `owns=`, `group=`, `test-group=`, `cmd=` or `env:` metadata as a filter.
 
-**zone-check.** `make zone-check DIR=<path>` runs `zone-tool check <DIR>`, the type-check also used by the test
+**zone-check.** `make zone-check DIR=<path>` runs `zone-tool check --all-groups <DIR>` when neither `GROUP` nor
+`TARGET` is on make's command line, else `zone-tool check <DIR>`. It is the type-check also used by the test
 submission guard. The guard skips it for joined jobs, build-queue tickets and landings, as well as recorded answers.
 It uses the manifest's `ZONE_CHECK_CMD` if set, else the product Makefile's `check` target if present, else no check.
 `ZONE_CHECK=0` turns it off. `zone-tool check` exits 0 when the check is clean or the team has none, 1 when it fails,
@@ -1380,12 +1402,15 @@ clean result never answers a native check or another triple. Only a command-line
 to `zone-tool check` as `ZONE_CHECK_TARGET` (empty otherwise), and `zone-tool check` reads only `ZONE_CHECK_TARGET`,
 never the environment's `TARGET`, so a `TARGET` in the environment (one land's, or any process's) changes nothing.
 The pre-test check in `job submit` never uses `TARGET`.
+`--all-groups` with no target runs the check with `GROUP` removed from its environment, so the product's `make check`
+compiles every group the package has a test folder for. Its clean result is kept under the scope ` group=all`. A
+`GROUP` or `CODETEAM_TEST_GROUP` in the environment doesn't change this, and with a `TARGET`, `--all-groups` changes
+nothing.
 
 **Request folder widen.** Before the check, and before `job submit` queues its test, `widen_once` hands the request folder to `jj_widen_request`, whose own rules decide:
 `share/codeteam_jj_widen_request.py` `jj_widen_request` runs `codeteam-land <CODETEAM_MANIFEST> folder-widen <folder
-name> --tree <root>` and prints its output. It is skipped for a root with no `.git` entry, for a Wuji request folder (one with a land record) whose widen record matches the folder as it is now (`codeteam_jj.widen_needed` is False) or whose `folder-widen --check` exits 0 (no record is written then; one is written only after a widen that exits 0), without `CODETEAM_MANIFEST`, when the manifest cannot be read,
-under `CODETEAM_LANDING=1` and inside a build-queue job (`CODETEAM_BUILDQ_TICKET` set, even empty). Best effort: a failure is one stderr
-line and the check or submit goes on. An unknown `[land] history` in the manifest raises
+name> --tree <root>` and prints its stdout as is; its stderr passes straight through as it is written. It is skipped for a root with no `.git` entry, for a Wuji request folder (one with a land record) whose widen record matches the folder as it is now (`codeteam_jj.widen_needed` is False) or whose `folder-widen --check` exits 0 (no record is written then; one is written only after a widen that exits 0), without `CODETEAM_MANIFEST`, when the manifest cannot be read,
+under `CODETEAM_LANDING=1` and inside a build-queue job (`CODETEAM_BUILDQ_TICKET` set, even empty). Best effort: a failed widen then prints one stderr line `zone-tool: request folder not widened: exit N (the widen's stderr is above)` (or the OSError text when the child cannot start), and the check or submit goes on. An unknown `[land] history` in the manifest raises
 `JjError` before the widen starts, not a stderr line.
 
 With `ZONE_CHECK_CMD`, DIR's paths are separate arguments: the command runs as
@@ -1395,8 +1420,9 @@ string. A `DIR` resolving to the repo root (`.` or `./`) means the lane's owned 
 glob-expanded from the root, as for `test-one`. With no non-empty `CODETEAM_OWNS` entries the command gets no arguments;
 `bin/py-syntax-check` then checks the whole repo. When non-empty entries match nothing, the check is clean without
 running. Any other `DIR` is passed as given. The `make check` fallback gets no argument, since make would treat it as a
-target; it sees `DIR` through the environment. Either kind of check also gets `GROUP` there: the caller's, else the
-run's group (`unit` unless `CODETEAM_TEST_GROUP` or `GROUP` says otherwise). The command or Makefile determines what is
+target; it sees `DIR` through the environment. Either kind of check also gets `GROUP` there, except under `--all-groups` with no target, which gets none: the caller's, else the
+run's group (`unit` unless `CODETEAM_TEST_GROUP` or `GROUP` says otherwise). A direct `zone-tool check` (land's compile
+step) and the pre-test check in `job submit` pass that `GROUP`. The command or Makefile determines what is
 actually checked. A stock linter can be the command if it takes the path arguments (one that works per crate or package
 maps the paths itself); a finding (any non-zero exit but 5) fails the check, so the test run is refused.
 
@@ -1411,7 +1437,7 @@ stderr and rewritten on each run of the command.
 
 The latest result is stored in the worktree's git dir (`codeteam-test-guards.json`), keyed by tree hash, normalized
 `DIR` and the command run (`ZONE_CHECK_CMD` with its paths, or `make --no-print-directory check`), plus `CODETEAM_OWNS`
-at the root. It also stores the checker: a digest of the check's shell text (for `make check`, what `make -n check` prints) and of every file its words name, except output-redirect targets (each file once, by its path, contents and committed git repo tree; a word with no slash names both the file in the check's directory and the PATH program; a word with `=` also names its value; a file that cannot be read gives a fixed marker; a word that names no file adds nothing). Not covered: a program reached only through a variable at run time or a path relative to a `cd`, imports from outside a file's repo, uncommitted edits to imported modules, a program a named file starts, a module run with -m, a toolchain behind a proxy (rustup's cargo) beyond the cross check's `rustc -vV`, a quoted path with a space in a text shlex cannot split, a glob or `~` word (joined to the check's directory literally, never expanded), and a heredoc body holding a quote (its quote characters are read as quotes). For a `TARGET` cross check the digest also covers the toolchain `rustc -vV` reports. A stored result without a command or without a checker is not reused. Only a clean result is reused, and only for the same tree, scope, command and checker; a check on another tree drops it, and a check of the same scope with another command or checker replaces it. As with
+at the root, plus ` group=<group>` when the run's group is not `unit` (` group=all` for `--all-groups` with no target) and ` target=<triple>` for a cross check. It also stores the checker: a digest of the check's shell text (for `make check`, what `make -n check` prints) and of every file its words name, except output-redirect targets (each file once, by its path, contents and committed git repo tree; a word with no slash names both the file in the check's directory and the PATH program; a word with `=` also names its value; a file that cannot be read gives a fixed marker; a word that names no file adds nothing). Not covered: a program reached only through a variable at run time or a path relative to a `cd`, imports from outside a file's repo, uncommitted edits to imported modules, a program a named file starts, a module run with -m, a toolchain behind a proxy (rustup's cargo) beyond the cross check's `rustc -vV`, a quoted path with a space in a text shlex cannot split, a glob or `~` word (joined to the check's directory literally, never expanded), and a heredoc body holding a quote (its quote characters are read as quotes). For a `TARGET` cross check the digest also covers the toolchain `rustc -vV` reports. A stored result without a command or without a checker is not reused. Only a clean result is reused, and only for the same tree, scope, command and checker; a check on another tree drops it, and a check of the same scope with another command or checker replaces it. As with
 every zone target, `DIR` values containing whitespace or `;` are not supported.
 
 **Environment knobs** (defaults are production): `CODETEAM_QUEUE_DIR` (land and zone-tool read a leading `~` as HOME), `CODETEAM_QUEUE_CONF`, `CODETEAM_BUILD_BUDGET`

@@ -1,5 +1,5 @@
-"""Type-check scope and cache behavior through the zone-tool check command, and checker_identity on file contents and
-an unreadable file (called directly)."""
+"""Type-check scope, GROUP and cache behavior through the zone-tool check command and `make zone-check`, and
+checker_identity on file contents and an unreadable file (called directly)."""
 import json
 import os
 import shlex
@@ -98,6 +98,36 @@ def test_check_cache(cli_repo, tmp_path, root, steps, expected_codes, expected_r
     if ("a", "edit", None, None) in steps:
         # The check on the changed tree drops every other scope's cached result: only pk/A's is kept.
         assert set(json.loads((repo / ".git/codeteam-test-guards.json").read_text())["checks"]) == {"pk/A"}
+
+
+@pytest.mark.parametrize("extra_env,steps,expected_runs", [
+    pytest.param({}, ["make"], ["a|pk/A|unset"], id="no-group"),
+    pytest.param({"GROUP": "integration"}, ["make"], ["a|pk/A|unset"], id="environment-group"),
+    pytest.param({"CODETEAM_TEST_GROUP": "integration"}, ["make"], ["a|pk/A|unset"], id="environment-test-group"),
+    pytest.param({}, ["make-group"], ["a|pk/A|integration"], id="command-line-group"),
+    pytest.param({}, ["make", "direct", "make"], ["a|pk/A|unset", "a|pk/A|unit"], id="make-direct-make"),
+    pytest.param({}, ["direct", "make"], ["a|pk/A|unit", "a|pk/A|unset"], id="direct-make"),
+    pytest.param({"ZONE_CHECK_ALL_GROUPS": "1"}, ["direct"], ["a|pk/A|unit"],
+                 id="direct-ignores-environment-word"),
+])
+def test_make_check_group_scope(cli_repo, tmp_path, root, extra_env, steps, expected_runs):
+    repo, env, tool, _ = cli_repo
+    log = tmp_path / "checks.log"
+    script = tmp_path / "a"
+    script.write_text(f"#!/bin/sh\nprintf 'a|%s|%s\\n' \"$DIR\" \"${{GROUP-unset}}\" >> '{log}'\n")
+    script.chmod(0o755)
+    env.update(MAKEFILES=str(root / "zone/zone.mk"), ZONE_TOOL=str(root / "bin/zone-tool"),
+               ZONE_CHECK_CMD=str(script), **extra_env)
+    for step in steps:
+        if step == "direct":
+            result = tool("check", "pk/A")
+        else:
+            command = ["make", "--no-print-directory", "zone-check", "DIR=pk/A"]
+            if step == "make-group":
+                command.append("GROUP=integration")
+            result = subprocess.run(command, cwd=repo, env=env, capture_output=True, text=True)
+        assert result.returncode == 0, result.stdout + result.stderr
+    assert log.read_text().splitlines() == expected_runs
 
 
 def test_check_target_cache(target_check_repo, tmp_path, root):

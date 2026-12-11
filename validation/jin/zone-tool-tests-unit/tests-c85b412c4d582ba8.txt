@@ -257,7 +257,8 @@ zone/zone_tool/tests/unit/test_zone_tool_repo_scripts.py::test_plan[zone/integra
 zone/zone_tool/tests/unit/test_zone_tool_run_check.py::test_could_not_run_values[refusal-is-its-text]
 zone/zone_tool/tests/unit/test_zone_tool_run_check.py::test_could_not_run_values[sentinel-distinct]
 zone/zone_tool/tests/unit/test_zone_tool_run_check.py::test_could_not_run_values[sentinel-falsy]
-zone/zone_tool/tests/unit/test_zone_tool_run_check.py::test_run_check_invokes_only_the_check_without_timeout
+zone/zone_tool/tests/unit/test_zone_tool_run_check.py::test_run_check_invokes_only_the_check_without_timeout[all-groups]
+zone/zone_tool/tests/unit/test_zone_tool_run_check.py::test_run_check_invokes_only_the_check_without_timeout[default]
 zone/zone_tool/tests/unit/test_zone_tool_run_check.py::test_words[assignment-value]
 zone/zone_tool/tests/unit/test_zone_tool_run_check.py::test_words[bang]
 zone/zone_tool/tests/unit/test_zone_tool_run_check.py::test_words[case-pattern]
