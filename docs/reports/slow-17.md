@@ -19,13 +19,13 @@ excluded as R-26 says, but the two run intervals don't overlap, so the union is 
 
 ## Cause
 Both Stage 2 keys (`lane runtime ...` and `repo tests/integration ...`) take the whole tree in land/itest, so only one
-runs at a time. slow-16 (docs/reports/slow-16.md section 3) found this in the fallback path. This record shows the
+runs at a time. slow#16 (section 3; the report is not in this repository) found this in the fallback path. This record shows the
 runner itself held the second job the same way.
 
 ## What fixes it
 - shared's job-port-lane-repo (#13848): give the lane and repo keys ports that let the two Stage 2 steps share the
   tree. The runner uses the same port function (bin/buildq/runner/runner_start.py:10 imports job_port from share/codeteam_job_port.py), so one change covers the runner and the fallback; this run was on the
   runner.
-- Option 7 in slow-16 still holds: the tests are in the right group, and neither run was slow on its own.
+- Option 7 in slow#16 still holds: the tests are in the right group, and neither run was slow on its own.
 
 No rule change.
