@@ -50,9 +50,8 @@ def _last_reply(lines):
 
 def mode_stop(d):
     """The Stop hook. First, before any check that returns early, a lane session with a cwd starts Wuji's snapshot of
-    its request or attempt folder (ccwuji_snapshot: detached, so the 15 s Stop timeout never blocks the turn; only a
-    session's Stop runs it, as no SubagentStop hook is wired, v2/smoke/claude/settings.json). Then the compact hand-off
-    and the moot-note check below."""
+    its request or attempt folder (ccwuji_snapshot: detached, so the 15 s Stop timeout never blocks the turn; a
+    subagent's own end of turn is mode_subagent_stop's). Then the compact hand-off and the moot-note check below."""
     if lane_session() and d.get("cwd"):
         ccwuji_snapshot(d["cwd"])
     tr = d.get("transcript_path")

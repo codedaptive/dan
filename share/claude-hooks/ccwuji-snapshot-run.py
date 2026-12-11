@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Run `<ccwuji> snapshot --actor codeteam-zone-guard` in the working folder; log a failure to the guard's log.
 
-Started detached by zone_guard.ccwuji_snapshot from the Stop hook, so nobody reads its exit or output: a non-zero exit,
-or a binary that cannot start, is written through zone_guard.log as one `ccwuji_snapshot_failed` line in
-zone_guard.config's LOG (~/.claude/audit/hook-events.log),
+Started detached by zone_guard.ccwuji_snapshot from the Stop or SubagentStop hook, so nobody reads its exit or
+output: a non-zero exit, or a binary that cannot start, is written through zone_guard.log as one
+`ccwuji_snapshot_failed` line in zone_guard.config's LOG (~/.claude/audit/hook-events.log),
 with the last non-empty stderr line, else the last non-empty stdout line.
 Usage: ccwuji-snapshot-run.py <ccwuji binary>
 """

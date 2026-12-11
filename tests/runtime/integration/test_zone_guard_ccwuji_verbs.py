@@ -89,3 +89,70 @@ def test_pretool_ccwuji_verbs(tmp_path, history, cwd, command, expected):
     assert not log.exists() or "error_fail_open" not in log.read_text()
     assert result.returncode == expected
     assert bool(result.stderr) == (expected == 2)
+
+
+@pytest.mark.parametrize("session,command,agent_id,expected", [
+    pytest.param("orc", "ccwuji land abc", "", 2, id="orc-land"),
+    pytest.param("orc", "ccwuji publish", "", 2, id="orc-publish"),
+    pytest.param("orc", "ccwuji publish-hotfix", "", 2, id="orc-publish-hotfix"),
+    pytest.param("orc", "ccwuji land --help", "", 0, id="orc-help"),
+    pytest.param("orc", "ccwuji status", "", 0, id="orc-status"),
+    pytest.param("orc", "ccwuji log", "", 0, id="orc-log"),
+    pytest.param("Designer", "ccwuji land abc", "", 2, id="designer-land"),
+    pytest.param("Designer", "ccwuji publish", "", 2, id="designer-publish"),
+    pytest.param("Designer", "ccwuji publish-hotfix", "", 2, id="designer-publish-hotfix"),
+    pytest.param("Designer", "ccwuji land --help", "", 0, id="designer-help"),
+    pytest.param("Designer", "ccwuji status", "", 0, id="designer-status"),
+    pytest.param("Designer", "ccwuji log", "", 0, id="designer-log"),
+    pytest.param("Kong-X", "ccwuji land abc", "", 2, id="kong-land"),
+    pytest.param("Kong-X", "ccwuji publish", "", 2, id="kong-publish"),
+    pytest.param("Kong-X", "ccwuji publish-hotfix", "", 2, id="kong-publish-hotfix"),
+    pytest.param("Kong-X", "ccwuji land --help", "", 0, id="kong-help"),
+    pytest.param("Kong-X", "ccwuji status", "", 0, id="kong-status"),
+    pytest.param("Kong-X", "ccwuji log", "", 0, id="kong-log"),
+    pytest.param("Widget", "ccwuji land abc", "", 2, id="unwalled-land"),
+    pytest.param("Widget", "ccwuji publish", "", 2, id="unwalled-publish"),
+    pytest.param("Widget", "ccwuji publish-hotfix", "", 2, id="unwalled-publish-hotfix"),
+    pytest.param("Widget", "ccwuji land --help", "", 0, id="unwalled-help"),
+    pytest.param("Widget", "ccwuji status", "", 0, id="unwalled-status"),
+    pytest.param("Widget", "ccwuji log", "", 0, id="unwalled-log"),
+    pytest.param("Nagatha", "ccwuji land abc", "", 0, id="integrator-land"),
+    pytest.param("Nagatha", "ccwuji publish", "", 0, id="integrator-publish"),
+    pytest.param("Nagatha", "ccwuji publish --no-push", "", 0, id="integrator-no-push"),
+    pytest.param("Nagatha", "ccwuji land --help", "", 0, id="integrator-help"),
+    pytest.param("Nagatha", "ccwuji land abc", "a1", 2, id="integrator-subagent-land"),
+    pytest.param("Kong-X", "CODETEAM_SESSION=Nagatha ccwuji land abc", "", 2, id="kong-prefix-land"),
+    pytest.param("orc", "ccwuji --key status land abc", "", 2, id="orc-key-value-land"),
+    pytest.param("orc", "ccwuji --actor status publish", "", 2, id="orc-actor-value-publish"),
+    pytest.param("orc", "ccwuji --key=status --json publish-hotfix", "", 2, id="orc-options-hotfix"),
+    pytest.param("orc", "ccwuji -h land abc", "", 0, id="orc-short-help"),
+    pytest.param("orc", "ccwuji publish --version", "", 0, id="orc-version"),
+])
+def test_pretool_ccwuji_landing_sessions(tmp_path, session, command, agent_id, expected):
+    home = tmp_path / "home"
+    team = home / "devlop/team-example"
+    repo = team / "workcrews/Widget/repo-Widget"
+    repo.mkdir(parents=True)
+    manifest = team / "team.toml"
+    manifest.write_text(
+        'product = "codeteam"\n'
+        '[[lanes]]\nname = "Widget"\npath = "."\n'
+        '[[assistants]]\nname = "Nagatha"\nagent = "integration-builder"\n'
+        '[[assistants]]\nname = "Designer"\nrole = "designer"\nagent = "repo-designer"\n'
+    )
+    env = {key: value for key, value in os.environ.items()
+           if not key.startswith(("CODETEAM_", "CT_", "GIT_", "PYTHON", "HERDR_"))}
+    env.update({"HOME": str(home), "CODETEAM_HOME": str(home / "devlop/codeteam"),
+                "CODETEAM_MANIFEST": str(manifest), "CODETEAM_SESSION": session})
+    if session == "Widget":
+        env.update({"CODETEAM_ZONE": ".", "CODETEAM_SWT": str(repo)})
+    payload = {"tool_name": "Bash", "tool_input": {"command": command}, "cwd": str(repo)}
+    if agent_id:
+        payload["agent_id"] = agent_id
+    result = subprocess.run([sys.executable, str(HOOK), "pretool"], input=json.dumps(payload),
+                            text=True, capture_output=True, env=env, check=False)
+    log = home / ".claude/audit/hook-events.log"
+    assert not log.exists() or "error_fail_open" not in log.read_text()
+    assert result.returncode == expected
+    if expected == 2:
+        assert "codeteam-land" in result.stderr

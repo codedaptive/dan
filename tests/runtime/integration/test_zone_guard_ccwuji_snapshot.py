@@ -28,9 +28,10 @@ def _environment(tmp_path):
     return home, team, manifest, env, transcript
 
 
-def _stop(env, transcript, cwd, active=False):
-    payload = {"transcript_path": str(transcript), "cwd": str(cwd), "stop_hook_active": active}
-    return subprocess.run([sys.executable, str(HOOK), "stop"], input=json.dumps(payload),
+def _stop(env, transcript, cwd, active=False, mode="stop", payload=None):
+    if payload is None:
+        payload = {"transcript_path": str(transcript), "cwd": str(cwd), "stop_hook_active": active}
+    return subprocess.run([sys.executable, str(HOOK), mode], input=json.dumps(payload),
                           text=True, capture_output=True, env=env, timeout=5, check=False)
 
 
@@ -44,26 +45,31 @@ def _wait(predicate, seconds):
 
 
 def _folder(tmp_path, team, scenario, kind, zone):
-    folder = team / {"zone": "workcrews/zone/swt", "attempt": "attempts/try-1"}.get(
+    folder = team / {"zone": "workcrews/zone/swt", "attempt": "attempts/try-1",
+                     "other": "wo/other/request-two", "plain": "plain"}.get(
         scenario, "wo/zone/request-one")
     folder.mkdir(parents=True)
     if kind:
-        gitdir = tmp_path / "gitdir"
+        gitdir = tmp_path / f"gitdir-{scenario}"
         gitdir.mkdir()
         (folder / ".git").write_text(f"gitdir: {gitdir}\n")
         (gitdir / "wuji-folder.json").write_text(json.dumps({"kind": kind, "zone": zone}))
     return folder
 
 
-@pytest.mark.parametrize("scenario,kind,zone,active,exit_code", [
-    pytest.param("request", "request", "zone", False, 0, id="own-request"),
-    pytest.param("subfolder", "request", "zone", False, 0, id="request-subfolder"),
-    pytest.param("attempt", "attempt", "zone", False, 0, id="own-attempt"),
-    pytest.param("active", "request", "zone", True, 0, id="stop-active"),
-    pytest.param("failure", "request", "zone", False, 3, id="snapshot-fails"),
-    pytest.param("absent-history", "request", "zone", False, 0, id="absent-history"),
+@pytest.mark.parametrize("mode,scenario,kind,zone,active,exit_code", [
+    pytest.param("stop", "request", "request", "zone", False, 0, id="own-request"),
+    pytest.param("stop", "subfolder", "request", "zone", False, 0, id="request-subfolder"),
+    pytest.param("stop", "attempt", "attempt", "zone", False, 0, id="own-attempt"),
+    pytest.param("stop", "active", "request", "zone", True, 0, id="stop-active"),
+    pytest.param("stop", "failure", "request", "zone", False, 3, id="snapshot-fails"),
+    pytest.param("stop", "absent-history", "request", "zone", False, 0, id="absent-history"),
+    pytest.param("subagent-stop", "request", "request", "zone", False, 0, id="subagent-own-request"),
+    pytest.param("subagent-stop", "attempt", "attempt", "zone", False, 0, id="subagent-own-attempt"),
+    pytest.param("subagent-stop", "subfolder", "request", "zone", False, 0, id="subagent-request-subfolder"),
+    pytest.param("subagent-stop", "earlier-elsewhere", "request", "zone", False, 0, id="subagent-last-cwd"),
 ])
-def test_stop_ccwuji_snapshot(tmp_path, scenario, kind, zone, active, exit_code):
+def test_stop_ccwuji_snapshot(tmp_path, mode, scenario, kind, zone, active, exit_code):
     home, team, manifest, env, transcript = _environment(tmp_path)
     if scenario == "absent-history":
         manifest.write_text("[land]\n")
@@ -83,12 +89,25 @@ sys.exit(int(os.environ["SNAP_EXIT"]))
     fake.chmod(0o755)
     env.update({"CODETEAM_CCWUJI": str(fake), "SNAP_RECORD": str(record),
                 "SNAP_RELEASE": str(release), "SNAP_EXIT": str(exit_code)})
+    payload = None
+    if mode == "subagent-stop":
+        agent_transcript = tmp_path / "agent.jsonl"
+        (team / "workcrews/zone/swt").mkdir(parents=True)
+        records = ([{"cwd": str(team / "elsewhere")}] if scenario == "earlier-elsewhere" else [])
+        records.extend([{"cwd": str(cwd)}, {"type": "assistant"}])
+        agent_transcript.write_text("".join(json.dumps(row) + "\n" for row in records))
+        payload = {"cwd": str(team / "workcrews/zone/swt"), "agent_transcript_path": str(agent_transcript),
+                   "transcript_path": str(transcript), "stop_hook_active": False,
+                   "hook_event_name": "SubagentStop"}
     try:
-        result = _stop(env, transcript, cwd, active)
+        result = _stop(env, transcript, cwd, active, mode, payload)
     finally:
         release.touch()
     assert result.returncode == 0
-    assert not result.stdout.strip() or json.loads(result.stdout).get("decision") != "block"
+    if mode == "subagent-stop":
+        assert result.stdout == ""
+    else:
+        assert not result.stdout.strip() or json.loads(result.stdout).get("decision") != "block"
     assert _wait(lambda: record.exists() and record.stat().st_size > 0, 10)
     assert [json.loads(line) for line in record.read_text().splitlines()] == [
         {"cwd": str(folder), "argv": ["snapshot", "--actor", "codeteam-zone-guard"]}
@@ -98,17 +117,30 @@ sys.exit(int(os.environ["SNAP_EXIT"]))
         assert _wait(lambda: log.exists() and "result=ccwuji_snapshot_failed" in log.read_text(), 10)
 
 
-@pytest.mark.parametrize("scenario,kind,zone", [
-    pytest.param("zone", "zone", "zone", id="own-zone"),
-    pytest.param("other", "request", "other", id="other-lane"),
-    pytest.param("plain", None, None, id="plain-folder"),
+@pytest.mark.parametrize("mode,scenario,kind,zone", [
+    pytest.param("stop", "zone", "zone", "zone", id="own-zone"),
+    pytest.param("stop", "other", "request", "other", id="other-lane"),
+    pytest.param("stop", "plain", None, None, id="plain-folder"),
+    pytest.param("subagent-stop", "zone", "zone", "zone", id="subagent-own-zone"),
+    pytest.param("subagent-stop", "other", "request", "other", id="subagent-other-lane"),
+    pytest.param("subagent-stop", "plain", None, None, id="subagent-plain-folder"),
+    pytest.param("subagent-stop", "no-cwd", None, None, id="subagent-no-cwd"),
+    pytest.param("subagent-stop", "missing-transcript", None, None, id="subagent-missing-transcript"),
 ])
-def test_stop_ccwuji_snapshot_not_started(tmp_path, scenario, kind, zone):
+def test_stop_ccwuji_snapshot_not_started(tmp_path, mode, scenario, kind, zone):
     _, team, _, env, transcript = _environment(tmp_path)
-    folder = _folder(tmp_path, team, scenario, kind, zone)
+    folder = _folder(tmp_path, team, scenario, kind, zone) if scenario not in ("no-cwd", "missing-transcript") else None
+    payload = {"transcript_path": str(transcript), "cwd": str(folder), "stop_hook_active": False}
+    if mode == "subagent-stop":
+        request = _folder(tmp_path, team, "request", "request", "zone")
+        agent_transcript = tmp_path / "agent.jsonl"
+        if scenario != "missing-transcript":
+            agent_transcript.write_text(json.dumps({"cwd": str(folder)} if folder else {"type": "assistant"}) + "\n")
+        payload.update({"cwd": str(request), "agent_transcript_path": str(agent_transcript),
+                        "hook_event_name": "SubagentStop"})
     calls = tmp_path / "calls.json"
     driver = '''import json, pathlib, runpy, subprocess, sys
-hook, calls = sys.argv[1:]
+hook, calls, mode = sys.argv[1:]
 original_popen = subprocess.Popen
 recorded = []
 def popen(argv, *args, **kwargs):
@@ -120,17 +152,19 @@ def popen(argv, *args, **kwargs):
     return original_popen(argv, *args, **kwargs)
 subprocess.Popen = popen
 sys.path.insert(0, str(pathlib.Path(hook).parent))
-sys.argv = [hook, "stop"]
+sys.argv = [hook, mode]
 try:
     runpy.run_path(hook, run_name="__main__")
 finally:
     pathlib.Path(calls).write_text(json.dumps(recorded))
 '''
-    payload = {"transcript_path": str(transcript), "cwd": str(folder), "stop_hook_active": False}
-    result = subprocess.run([sys.executable, "-c", driver, str(HOOK), str(calls)], input=json.dumps(payload),
+    result = subprocess.run([sys.executable, "-c", driver, str(HOOK), str(calls), mode], input=json.dumps(payload),
                             text=True, capture_output=True, env=env, timeout=5, check=False)
     assert result.returncode == 0
-    assert not result.stdout.strip() or json.loads(result.stdout).get("decision") != "block"
+    if mode == "subagent-stop":
+        assert result.stdout == ""
+    else:
+        assert not result.stdout.strip() or json.loads(result.stdout).get("decision") != "block"
     assert json.loads(calls.read_text()) == []
 
 

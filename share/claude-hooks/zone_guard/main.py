@@ -11,6 +11,7 @@ from zone_guard.mode_pretool import mode_pretool
 from zone_guard.mode_start import mode_start
 from zone_guard.mode_stop import mode_stop
 from zone_guard.mode_subagent import mode_subagent
+from zone_guard.mode_subagent_stop import mode_subagent_stop
 from zone_guard.orc_only import orc_only
 from zone_guard.staff_session import staff_session
 from zone_guard.unreadable_input import unreadable_input
@@ -23,11 +24,12 @@ def main():
     # state._WALLS) for every "." lane session, so orc_only() adds no reads. ORC_ZONE (the
     # orchestrator's session) reads only the environment and gets the full pretool hook. In pretool,
     # a designer or Kong session (staff_session, not ORC_ZONE) and an unwalled "." lane session on a
-    # manifest without orchestrator_owns get the package-manager and du/df checks and the ccjin receipt refusal
-    # alone (mode_packages); a session codeteam did not start gets nothing.
+    # manifest without orchestrator_owns get the package-manager and du/df checks, the refusal of ccwuji's landing
+    # verbs to all but the integrator (check_ccwuji_landing) and the ccjin receipt refusal alone (mode_packages); a
+    # session codeteam did not start gets nothing.
     watched = (active() or (walls() and mode in ("pretool", "subagent"))
                or ((orc_only() or ORC_ZONE) and mode == "pretool")
-               or (lane_session() and mode in ("context", "stop", "start"))
+               or (lane_session() and mode in ("context", "stop", "start", "subagent-stop"))
                or (staff_session() and mode in ("context", "stop", "start")))
     packages_only = not watched and mode == "pretool" and (staff_session() or lane_session())
     if not (watched or packages_only):
@@ -46,4 +48,4 @@ def main():
         print(f"Zone guard: {why.removeprefix(PKG_ROUTE)}", file=sys.stderr)
         sys.exit(2)
     {"pretool": mode_packages if packages_only else mode_pretool, "context": mode_context, "stop": mode_stop,
-     "start": mode_start, "subagent": mode_subagent}.get(mode, lambda _: None)(d)
+     "start": mode_start, "subagent": mode_subagent, "subagent-stop": mode_subagent_stop}.get(mode, lambda _: None)(d)
