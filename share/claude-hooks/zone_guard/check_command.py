@@ -13,7 +13,7 @@ from zone_guard.check_package_manager import check_package_manager
 from zone_guard.check_test_route import check_test_route
 from zone_guard.check_tool import check_tool
 from zone_guard.check_write import check_write
-from zone_guard.config import PACKAGE_MANAGERS, SWT
+from zone_guard.config import LANE, PACKAGE_MANAGERS, SWT
 from zone_guard.deny import deny
 from zone_guard.handed_prefix import handed_prefix
 from zone_guard.judge_segments import judge_segments
@@ -21,6 +21,7 @@ from zone_guard.judge_substitutions import judge_substitutions
 from zone_guard.log import log
 from zone_guard.split_redirects import split_redirects
 from zone_guard.stdin_file import stdin_file
+from zone_guard.tests_via_jin_refusal import tests_via_jin_refusal
 from zone_guard.tokens import tokens
 from zone_guard.trailing_comment import trailing_comment
 
@@ -36,9 +37,6 @@ _depth = 0
 
 
 def _check_segment(seg, cwd, packages_only, outer, stdin=None, process=False, handed=None):
-    # what patch and git apply read, seen only in the raw segment and so passed to the command it runs (env -C,
-    # sudo -D, bash -c, eval, env -S, sudo -s): the file stdin opens, and a process substitution, whose `)` the
-    # segmenter splits at, hiding their operands (check_patch, check_git_apply)
     stdin, process = stdin_file(seg, cwd, stdin), process or any(re.fullmatch(r"[<>]\(", t) for t in seg)
     raw, redirs = split_redirects(seg)
     if not packages_only:
@@ -46,21 +44,16 @@ def _check_segment(seg, cwd, packages_only, outer, stdin=None, process=False, ha
             check_write(r, cwd, "writing")
     own, words = strip_prefix(raw)
     prefix = raw[:len(raw) - len(words)]
-    # outer: the VAR= of the segment that runs this one (bash -c, eval, env -C, env -S, sudo, xargs); it reaches only
-    # the package managers. Every other check gets this segment's own prefix over `handed`, the prefixes of the
-    # segments that run this one (handed_prefix: their VAR= and unknown wrapper option), this segment's winning.
     envs, passed = {**outer, **own}, {**(handed or {}), **handed_prefix(own)}
-    if " split" in envs:   # env -S 'cmd args' [more args], sudo/doas -s, sudo -i, sh -c, xargs: check the line it runs
+    if " split" in envs:
         here = _folder(envs.get(" cwd"), cwd, prefix)
-        for line in (envs[" split"], envs.get(" shell")):   # " shell": the raw line of sudo/doas -s, sudo -i, when it differs
+        for line in (envs[" split"], envs.get(" shell")):
             if line is not None:
                 check_command(joined_line(line, words), here, packages_only, _shell_vars(envs), stdin,
                               process, passed)
         return cwd
     if not words:
         return cwd
-    # env -C DIR cmd, sudo -D DIR cmd: cmd runs in DIR (_folder), with this segment's prefix handed to it
-    # (handed_prefix), its own prefix winning; the shell's own folder is unchanged
     if " cwd" in envs:
         _check_segment(words, _folder(envs[" cwd"], cwd, prefix), packages_only, _shell_vars(envs), stdin, process,
                        passed)
@@ -72,6 +65,8 @@ def _check_segment(seg, cwd, packages_only, outer, stdin=None, process=False, ha
         return cd_move(args, prefix, cwd)
     if cmd == "ccwuji":
         check_ccwuji_landing(args)
+    if LANE:
+        tests_via_jin_refusal(words)
     if active() and not packages_only:
         check_test_route(words)
     if cmd in PACKAGE_MANAGERS:
@@ -95,7 +90,7 @@ def _folder(d, cwd, prefix):
 def check_command(cmd, cwd, packages_only=False, envs=None, stdin=None, process=False, handed=None):
     """Raises Denied for the first part of the shell command `cmd`, run from `cwd`, that the guard refuses. With
     packages_only (a session pretool otherwise leaves alone: mode_packages) only the package managers, du and df, and
-    ccwuji's landing verbs (check_ccwuji_landing, judged in both modes) are judged, still followed through cd, pushd,
+    ccwuji's landing verbs (check_ccwuji_landing) and a direct test runner (tests_via_jin_refusal), both judged in both modes, are judged, still followed through cd, pushd,
     bash/sh/zsh -c, env -C and -S, sudo/doas -s, sudo -i and -D, eval and the VAR= and wrapper prefix; without it every
     other command is judged by check_tool. envs is the VAR=value environment `cmd` inherits from the segment that runs
     it: it reaches the package-manager check, under each segment's own prefix (which wins). handed is the prefix that

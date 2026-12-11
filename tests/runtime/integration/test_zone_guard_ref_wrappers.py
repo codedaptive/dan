@@ -163,7 +163,7 @@ def guard(scratch):
     pytest.param("more +'!git branch -D zone/x' f", True, "zone/x", id="zrb3-u1-more"),
     pytest.param("rg 'git branch -D zone/x' docs", False, None, id="zrb3-u1-rg-prose"),
     pytest.param("rg --pre='git branch -D zone/x' foo .", True, "zone/x", id="zrb3-u1-rg-pre-equals"),
-    pytest.param("pytest $(git ls-files tests) -q", False, None, id="zrb3-u1-pytest-substitution"),
+    pytest.param("wc -l $(git ls-files tests)", False, None, id="zrb3-u1-wc-substitution"),
     pytest.param("unknownrunner $G status", False, None, id="zrb3-u1-runner-status"),
     pytest.param("nice -z git status", True, "-z", id="zrb3-u2-nice-unknown"),
     pytest.param("stdbuf --bogus git status", True, "--bogus", id="zrb3-u2-stdbuf-unknown"),

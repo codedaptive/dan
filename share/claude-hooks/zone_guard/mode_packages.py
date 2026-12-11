@@ -35,8 +35,8 @@ def _why(name, inp, cwd):
 
 def mode_packages(d):
     """pretool for a codeteam session the full check leaves alone (a designer, Kong, an unwalled whole-repo lane
-    without orchestrator_owns): a Bash command's package managers, du and df, and ccwuji's landing verbs are judged
-    (check_package_manager, check_disk_space, check_ccwuji_landing, which reads state.AGENT_ID, set here from the
+    without orchestrator_owns): a Bash command's package managers, du and df, ccwuji's landing verbs and a direct test runner are judged
+    (check_package_manager, check_disk_space, tests_via_jin_refusal, check_ccwuji_landing, which reads state.AGENT_ID, set here from the
     input as mode_pretool sets it), and an Edit, Write, MultiEdit or NotebookEdit under a ccjin team's
     validation/jin/ is refused (jin_write), and one to a workshop file (the manifest's workshop_files) in every
     session but the designer's and the docs seat's (workshop_refusal), and one to a SPEC or INTERFACE file in a request
