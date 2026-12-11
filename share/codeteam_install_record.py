@@ -1,0 +1,60 @@
+"""Read the installer's record, ~/.codeteam/install.toml (SPEC v5.5 section 25).
+
+runtime's init and loop's `codeteam2 up` read the record through install_record() to learn
+which harnesses the user approved, the develop/candidate/main branch names, and the mirror remote.
+A missing file gives the defaults; a broken one raises ValueError naming the path.
+"""
+
+import os
+import tomllib
+from pathlib import Path
+
+# Unexpanded so HOME is read at call time, not at import.
+DEFAULT_PATH = "~/.codeteam/install.toml"
+KNOWN_HARNESSES = ("claude_code",)
+DEFAULT_BRANCHES = {"develop": "develop", "candidate": "candidate", "main": "main"}
+DEFAULT_REMOTE = "origin"
+
+
+def install_record(path: str | Path | None = None) -> dict:
+    """Return the record at `path` (default DEFAULT_PATH) with defaults filled in."""
+    file = Path(os.path.expanduser(path if path is not None else DEFAULT_PATH))
+    if not file.exists():
+        return _record(file, False, {})
+    try:
+        data = tomllib.loads(file.read_text())
+    except tomllib.TOMLDecodeError as error:
+        raise ValueError(f"{file}: not valid TOML: {error}") from error
+    return _record(file, True, data)
+
+
+def _record(file: Path, exists: bool, data: dict) -> dict:
+    harness = _table(file, data, "harness")
+    branches = _table(file, data, "branches")
+    mirror = _table(file, data, "mirror")
+    for name, value in harness.items():
+        if not isinstance(value, bool):
+            raise ValueError(f"{file}: [harness] {name} must be true or false")
+    return {
+        "exists": exists,
+        "harness": {name: False for name in KNOWN_HARNESSES} | harness,
+        "branches": {
+            key: _name(file, branches, "branches", key, default)
+            for key, default in DEFAULT_BRANCHES.items()
+        },
+        "mirror_remote": _name(file, mirror, "mirror", "remote", DEFAULT_REMOTE),
+    }
+
+
+def _table(file: Path, data: dict, section: str) -> dict:
+    table = data.get(section, {})
+    if not isinstance(table, dict):
+        raise ValueError(f"{file}: [{section}] must be a table")
+    return table
+
+
+def _name(file: Path, table: dict, section: str, key: str, default: str) -> str:
+    value = table.get(key, "")
+    if not isinstance(value, str):
+        raise ValueError(f"{file}: [{section}] {key} must be a string")
+    return value if value.strip() else default
