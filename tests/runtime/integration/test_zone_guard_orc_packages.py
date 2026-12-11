@@ -60,7 +60,7 @@ def team(built):
     ("Bash", "make zone-test-one DIR=crates/cli", "orc", True, False, 0, None),
     ("Bash", "cargo build", "orc", True, False, 0, None),
     ("Bash", "swift build", "orc", True, False, 0, None),
-    ("Bash", "xcodebuild test", "orc", True, False, 0, None),
+    ("Bash", "xcodebuild test", "orc", True, False, 2, None),
     ("Bash", "python script.py", "orc", True, False, 0, None),
     ("Bash", "git checkout -b feature", "orc", True, False, 0, None),
     ("Bash", "git restore --staged crates/cli/src/main.rs", "orc", True, False, 0, None),
@@ -92,10 +92,13 @@ def test_pretool_orc_packages(team, tool, value, session, manifest, subdir, exit
                "cwd": str(repo / "docs" if subdir else repo)}
     result = run_hook(HOOK, ["pretool"], input=json.dumps(payload), env=env)
     assert result.returncode == exit_code
-    if exit_code:
+    if target:
         assert f"`{repo / target}`" in result.stderr
         assert "`crates/cli` is a code package folder" in result.stderr
         assert "lane cli's" in result.stderr
+    elif exit_code:
+        assert len(result.stderr.splitlines()) == 1
+        assert "ccjin" in result.stderr
     else:
         assert result.stderr == ""
     log = Path(env["HOME"]) / ".claude/audit/hook-events.log"

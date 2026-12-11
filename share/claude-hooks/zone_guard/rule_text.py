@@ -28,7 +28,7 @@ def rule_text():
     dirs = " or ".join(f"DIR={x}[/...]" for x in [ZONE, *lane_rule().owns])
     return (f"You work for the {LANE} lane, in zone {own}, and nowhere else. "
             f"Edit only files under {own}" + _DOC_EXCEPTION + ". Build and test only through your zone's targets "
-            f"(make zone-test, make zone-test-one {dirs}, make test-one {dirs}). "
+            f"(make zone-test, make zone-test-one {dirs}; any other test run through ccjin run). "
             "Other zones' code compiles as your dependencies; you never edit it, test it, run its "
             "tests or build it on its own. When other code needs a change or a re-test, say so in "
             f"your report (the lane sends {ORC} a NOTE naming the file and what it needs): its own "

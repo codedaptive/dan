@@ -26,8 +26,6 @@ expect() { got=$(run "$2" "$3"); if [ "$got" = "$1" ]; then PASS=$((PASS+1)); ec
 expect 2 Bash '{"command":"make test-one DIR=packages/kits/BKit/rust"}' "another zone's tests are refused"
 expect 2 Bash '{"command":"make test-one DIR=packages/kits/AKit/rust CARGO_TEST_ARGS=\"--test x\""}' "make test-one on the zone is refused: zone-test-one is the one route (2026-11-01)"
 expect 0 Bash '{"command":"make zone-test-one DIR=packages/kits/AKit/rust"}' "make zone-test-one on the zone runs"
-expect 2 Bash '{"command":"cargo test --manifest-path packages/kits/AKit/rust/Cargo.toml"}' "cargo test on the zone is refused"
-expect 2 Bash '{"command":"cd packages/kits/AKit && swift test --filter x"}' "swift test on the zone is refused"
 expect 2 Bash '{"command":"xcodebuild test -scheme AKit"}' "xcodebuild test is refused"
 expect 2 Bash '{"command":"make test-repeat DIR=packages/kits/AKit"}' "make test-repeat is refused"
 expect 2 Bash '{"command":"caffeinate -i make test-one DIR=packages/kits/AKit"}' "a wrapped make test-one is refused"
@@ -64,12 +62,13 @@ expect 0 Bash '{"command":"(make warm > /tmp/w.log 2>&1 &) ; echo started"}' "a 
 expect 0 Edit '{"file_path":"/tmp/scratch.txt"}' "files outside the repos are not guarded"
 expect 0 Bash "{\"command\":\"echo note > $W/status.md\"}" "an untracked note at the worktree top is the lane's own"
 CODETEAM_ZONE=. expect 0 Bash '{"command":"make build"}' "the tooling lane (zone .) is not guarded"
-# A whole-repo lane beside zone lanes (bench's benchmarking beside harness): it runs anything,
+# A whole-repo lane beside zone lanes (bench's benchmarking beside harness): it builds anything and runs its tests through ccjin only,
 # and edits anything but another lane's folders.
 mkdir -p "$W/tools" "$W/docs"; touch "$W/README" "$W/docs/AKIT_GUIDE.md" "$W/tools/a.sh" "$W/tools/b.sh"
 git -C "$W" add -A >/dev/null 2>&1 && git -C "$W" -c user.email=t@t -c user.name=t commit -qm more >/dev/null 2>&1
 CODETEAM_ZONE=. CODETEAM_SESSION=bench expect 0 Edit "{\"file_path\":\"$W/README\"}" "a whole-repo lane edits what no lane owns"
-CODETEAM_ZONE=. CODETEAM_SESSION=bench expect 0 Bash '{"command":"make test-one DIR=packages/kits/BKit/rust"}' "a whole-repo lane runs and builds anything"
+CODETEAM_ZONE=. CODETEAM_SESSION=bench expect 0 Bash '{"command":"cargo build --manifest-path packages/kits/BKit/rust/Cargo.toml"}' "a whole-repo lane builds anything"
+CODETEAM_ZONE=. CODETEAM_SESSION=bench expect 2 Bash '{"command":"make test-one DIR=packages/kits/BKit/rust"}' "a whole-repo lane must route tests through ccjin"
 CODETEAM_ZONE=. CODETEAM_SESSION=bench expect 2 Bash '{"command":"echo x > packages/kits/BKit/notes.md"}' "a whole-repo lane's shell write into a zone is refused"
 # A zone lane's extra owned paths (the manifest's owns; globs allowed).
 CODETEAM_OWNS="docs/AKIT_*.md:tools/a.sh" expect 0 Edit "{\"file_path\":\"$W/docs/AKIT_GUIDE.md\"}" "a zone lane edits a file its owns names"

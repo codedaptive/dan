@@ -21,7 +21,7 @@ limits (`cd $VAR`, the words xargs reads from stdin, find's `{}` and similar for
 merge, git add, a branch switch by git switch or checkout <branch>) are listed in orc_package_refusal.py. Sessions codeteam did not start pass straight through. Orchestrator, designer and guard sessions
 get the context, stop and start hooks (staff_session; start shows the orchestrator and designer the
 product's charter after a compaction); the designer and guard sessions get, in pretool, the
-package-manager and du/df checks and the landing-verb, ccjin receipt, workshop-file and request-folder SPEC/INTERFACE
+package-manager and du/df checks and the landing-verb, test-runner, ccjin receipt, workshop-file and request-folder SPEC/INTERFACE
 refusals alone (mode_packages.py). A lane on a zone (not ".") gets
 everything below. A whole-repo lane (zone ".") with other lanes' folders to respect
 (a walled lane) may run and build anything; its edits and shell writes are walled, it
@@ -39,7 +39,7 @@ git add, rm and mv on them; its git commands that move a zone ref are refused (z
 patch targets are judged as writes (check_git_apply.py), no other git check (git restore, commit and the rest are
 not checked), no make, test or build check, no subagent
 rule. A whole-repo lane with no walls on a manifest with no orchestrator_owns gets, in pretool, the package-manager
-and du/df checks and the landing-verb, ccjin receipt, workshop-file and request-folder SPEC/INTERFACE refusals alone:
+and du/df checks and the landing-verb, test-runner, ccjin receipt, workshop-file and request-folder SPEC/INTERFACE refusals alone:
 no git refusal. One script, one mode per hook
 event (argv[1]):
 
@@ -73,13 +73,13 @@ event (argv[1]):
             the manifest assistant named by CODETEAM_SESSION whose agent is "docs" (docs_seat.py). In the
             package-manager-only sessions below only the edit tools are judged.
             A walled lane is not
-            refused the make, test or build; for an unwalled whole-repo lane a
+            refused the make or build, nor a test through make zone-test-one or ccjin (every lane session is refused a direct test runner: tests_via_jin_refusal.py); for an unwalled whole-repo lane a
             write to an orchestrator_owns path is refused (an edit, a shell write, git
             add, rm or mv; an edit or shell write of a generated file as above is let through), and a package manager as below; its other git commands
             are refused when they move a zone ref (zone_ref_move.py), and git apply's
             patch targets are judged as writes (check_git_apply.py); an unwalled lane without
             orchestrator_owns gets the package-manager and du/df checks, the refusal of ccwuji's
-            landing verbs (below) and the ccjin receipt, workshop-file and request-folder SPEC/INTERFACE
+            landing verbs (below) and the test-runner, ccjin receipt, workshop-file and request-folder SPEC/INTERFACE
             refusals alone. Every lane
             session that reaches these checks is refused a command word the shell
             rewrites (check_command_word.py).

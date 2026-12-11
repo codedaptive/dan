@@ -116,4 +116,4 @@ def _check_make_targets(targets: list[str], vars_: dict[str, str]) -> None:
             continue
         if tgt not in _LANE_TARGETS:
             deny(f"make target `{tgt}` (a whole-product target; lanes run make zone-test, "
-                 "zone-test-one, zone-test-status, zone-check DIR=<zone>, warm, test-one DIR=<zone>)")
+                 "zone-test-one, zone-test-status, zone-check DIR=<zone>, warm)")

@@ -7,14 +7,14 @@
 # git add, git rm and git mv of an owned path (teams/x.toml, teams, bin/foo to teams/y.toml, teams/x.toml to bin/z).
 # The refusal's stderr names Orc-X and the orchestrator and not "outside zone". Allowed: an Edit to bin/foo and to
 # docs/x.md; a shell write to bin/foo (echo > bin/foo); git add bin/foo, git restore and git checkout of an owned
-# path, and git commit; and make test-one, cargo test and make build, which a zoned lane is refused. For this lane
-# the guard checks writes to orchestrator_owns paths only: of git it checks the three staging subcommands (add, rm,
+# path, and git commit; and make build, which a zoned lane is refused. For this lane
+# the guard checks writes to orchestrator_owns paths and direct test runners only: of git it checks the three staging subcommands (add, rm,
 # mv), and no other subcommand. With a manifest without the key, the Edit to teams/x.toml and git rm teams/x.toml
 # are allowed. A commit and an add from the lane's scratch clone (under its scratchpad) are allowed too: R-1 (no
 # commit or push from such a clone) is not applied to this lane; the same commit from a walled lane is refused (the
-# last check, which rewrites team/team.json to name a second lane). Twenty-eight checks: twenty-five python3 runs of
+# last check, which rewrites team/team.json to name a second lane). Twenty-nine checks: twenty-six python3 runs of
 # the worktree's zone-guard.py in pretool mode, each with its own JSON on stdin (the three stderr checks, 2, 8 and
-# 28, read the stderr of the run before them, so they are not runs of their own). Nothing is executed: every command
+# 29, read the stderr of the run before them, so they are not runs of their own). Nothing is executed: every command
 # is only the JSON the guard reads. The throwaway folders are under scratchpad/ and removed on exit. HOME is a scratch
 # folder too (the guard logs to $HOME/.claude/audit), and the lane's team folder sits under HOME/devlop, as a lane
 # does under the real HOME, so the guard classifies the lane's paths as in production: a tracked file by its rule,
@@ -119,24 +119,24 @@ CODETEAM_MANIFEST="$T/orc.toml" expect 0 Bash '{"command":"git restore teams/x.t
 CODETEAM_MANIFEST="$T/orc.toml" expect 0 Bash '{"command":"git checkout -- teams/x.toml"}' "unwalled control: git checkout -- teams/x.toml is allowed (exit 0)"
 # 19. Control: git commit is not checked for this lane.
 CODETEAM_MANIFEST="$T/orc.toml" expect 0 Bash '{"command":"git commit -m x"}' "unwalled control: git commit -m x is allowed (exit 0)"
-# 20-22. Controls: the make and build commands a zoned lane is refused are allowed for an unwalled lane.
-CODETEAM_MANIFEST="$T/orc.toml" expect 0 Bash '{"command":"make test-one DIR=bin"}' "unwalled control: make test-one DIR=bin is allowed (exit 0)"
-CODETEAM_MANIFEST="$T/orc.toml" expect 0 Bash '{"command":"cargo test"}' "unwalled control: cargo test is allowed (exit 0)"
+CODETEAM_MANIFEST="$T/orc.toml" expect 0 Bash '{"command":"cargo build --manifest-path bin/Cargo.toml"}' "unwalled control: cargo build with manifest is allowed (exit 0)"
+CODETEAM_MANIFEST="$T/orc.toml" expect 0 Bash '{"command":"cargo build"}' "unwalled control: cargo build is allowed (exit 0)"
+CODETEAM_MANIFEST="$T/orc.toml" expect 2 Bash '{"command":"cargo test"}' "unwalled: cargo test is refused (exit 2)"
 CODETEAM_MANIFEST="$T/orc.toml" expect 0 Bash '{"command":"make build"}' "unwalled control: make build is allowed (exit 0)"
-# 23. Control: the same Edit to teams/x.toml is allowed with a manifest that has no orchestrator_owns.
+# 24. Control: the same Edit to teams/x.toml is allowed with a manifest that has no orchestrator_owns.
 CODETEAM_MANIFEST="$T/no-key.toml" expect 0 Edit "{\"file_path\":\"$W/teams/x.toml\"}" "unwalled control: the edit to teams/x.toml is allowed with a manifest that has no orchestrator_owns (exit 0)"
-# 24. Control: the same git rm of teams/x.toml is allowed with a manifest that has no orchestrator_owns.
+# 25. Control: the same git rm of teams/x.toml is allowed with a manifest that has no orchestrator_owns.
 CODETEAM_MANIFEST="$T/no-key.toml" expect 0 Bash '{"command":"git rm teams/x.toml"}' "unwalled control: git rm teams/x.toml is allowed with a manifest that has no orchestrator_owns (exit 0)"
-# 25. Control: a commit from the lane's scratch clone is allowed. R-1 (no commit or push from a repository in the
+# 26. Control: a commit from the lane's scratch clone is allowed. R-1 (no commit or push from a repository in the
 # lane's scratchpad or ledger) is not applied to an unwalled lane, so the guard does not refuse it.
 CODETEAM_MANIFEST="$T/orc.toml" expect 0 Bash "{\"command\":\"git -C $L/scratchpad/clone commit -m x\"}" "unwalled control: git -C <scratch clone> commit -m x is allowed (exit 0): R-1 is off for this lane"
-# 26. Control: an add of a tracked file in the scratch clone is allowed (the scratch clone classifies as the lane's own).
+# 27. Control: an add of a tracked file in the scratch clone is allowed (the scratch clone classifies as the lane's own).
 CODETEAM_MANIFEST="$T/orc.toml" expect 0 Bash "{\"command\":\"git -C $L/scratchpad/clone add teams/x.toml\"}" "unwalled control: git -C <scratch clone> add teams/x.toml is allowed (exit 0)"
-# 27. Contrast: the same commit from a scratch clone is refused for a walled lane (R-1). Rewritten here, last: the
+# 28. Contrast: the same commit from a scratch clone is refused for a walled lane (R-1). Rewritten here, last: the
 # team.json names a second lane, so Widget is walled; no row after this one reads the unwalled team.json.
 echo '{"lanes": {"Widget": {"path": "."}, "Other": {"path": "other"}}}' > "$TX/team/team.json"
 CODETEAM_MANIFEST="$T/orc.toml" expect 2 Bash "{\"command\":\"git -C $L/scratchpad/clone commit -m x\"}" "walled contrast: the same git -C <scratch clone> commit -m x is refused (exit 2) for a walled lane"
-# 28. The walled refusal (check 27's run, its stderr) is R-1's: it names ruling R-1.
+# 29. The walled refusal (check 28's run, its stderr) is R-1's: it names ruling R-1.
 if grep -q "ruling R-1" "$ERR"; then
   PASS=$((PASS+1)); echo "  PASS walled contrast: the refusal names ruling R-1"
 else

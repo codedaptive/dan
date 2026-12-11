@@ -25,7 +25,7 @@ def main():
     # orchestrator's session) reads only the environment and gets the full pretool hook. In pretool,
     # a designer or Kong session (staff_session, not ORC_ZONE) and an unwalled "." lane session on a
     # manifest without orchestrator_owns get the package-manager and du/df checks, the refusal of ccwuji's landing
-    # verbs to all but the integrator (check_ccwuji_landing), the ccjin receipt refusal and the refusal of a tool write
+    # verbs to all but the integrator (check_ccwuji_landing), the refusal of a direct test runner (tests_via_jin_refusal), the ccjin receipt refusal and the refusal of a tool write
     # to a workshop file (the manifest's workshop_files) to all but the designer alone (mode_packages); a session
     # codeteam did not start gets nothing.
     watched = (active() or (walls() and mode in ("pretool", "subagent"))

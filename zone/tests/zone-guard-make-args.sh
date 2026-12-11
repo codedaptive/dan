@@ -35,8 +35,7 @@ expect_msg() {
     FAIL=$((FAIL+1)); echo "  FAIL $5 (exit $got, wanted $1; missing: $4 ${6:+or $6})"
   fi
 }
-# The commands a lane may run instead of a whole-product target.
-HINT='lanes run make zone-test, zone-test-one, zone-test-status, zone-check DIR=<zone>, warm, test-one DIR=<zone>)'
+HINT='lanes run make zone-test, zone-test-one, zone-test-status, zone-check DIR=<zone>, warm)'
 expect 0 'make -C packages/kits/AKit build' '' '-C separate own Makefile'
 expect 0 'make -Cpackages/kits/AKit build' '' '-C attached own Makefile'
 expect 0 'make --directory packages/kits/AKit build' '' '--directory separate own Makefile'
