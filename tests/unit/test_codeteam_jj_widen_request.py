@@ -63,7 +63,7 @@ def test_invokes_land_with_exact_arguments_and_copied_environment(capsys, finish
         ([LAND, str(manifest), "folder-widen", "request-42", "--tree", str(root), "--check"],
          {"capture_output": True, "text": True, "env": environ}),
         ([LAND, str(manifest), "folder-widen", "request-42", "--tree", str(root)],
-         {"capture_output": True, "text": True, "env": environ}),
+         {"stdout": subprocess.PIPE, "text": True, "env": environ}),
     ]
     assert all(call[1]["env"] is not environ for call in calls)
     assert capsys.readouterr() == (stdout, "")
@@ -94,7 +94,7 @@ def test_check_outcomes(capsys, monkeypatch, finished, ccwuji_request, outcome, 
     check = ([LAND, str(manifest), "folder-widen", "request-42", "--tree", str(root), "--check"],
              {"capture_output": True, "text": True, "env": environ})
     widen_call = ([LAND, str(manifest), "folder-widen", "request-42", "--tree", str(root)],
-                  {"capture_output": True, "text": True, "env": environ})
+                  {"stdout": subprocess.PIPE, "text": True, "env": environ})
     assert calls == ([check, widen_call] if should_widen else [check])
     assert all(call[1]["env"] is not environ for call in calls)
     assert capsys.readouterr() == ("folder widened\n" if should_widen else "", "")
@@ -117,7 +117,7 @@ def test_default_runner_is_subprocess_run(monkeypatch, finished, ccwuji_request)
         ([LAND, str(manifest), "folder-widen", "request-42", "--tree", str(root), "--check"],
          {"capture_output": True, "text": True, "env": environ}),
         ([LAND, str(manifest), "folder-widen", "request-42", "--tree", str(root)],
-         {"capture_output": True, "text": True, "env": environ}),
+         {"stdout": subprocess.PIPE, "text": True, "env": environ}),
     ]
 
 
@@ -137,7 +137,7 @@ def test_git_request_folder_history(tmp_path, monkeypatch, finished, widen_neede
 
     widen.jj_widen_request(root, environ, run=run)
     assert calls == [([LAND, str(manifest), "folder-widen", "request-42", "--tree", str(root)],
-                      {"capture_output": True, "text": True, "env": environ})]
+                      {"stdout": subprocess.PIPE, "text": True, "env": environ})]
     widen_needed.assert_not_called()
 
 
@@ -233,10 +233,10 @@ def test_ccwuji_widen_record(initial, boundary, check_exit, merge_parents, expec
 
 @pytest.mark.parametrize("outcome, tail", [
     pytest.param(OSError("cannot start child"), "cannot start child", id="os-error"),
-    pytest.param(SimpleNamespace(returncode=7, stdout="", stderr="first line\nlast failure\n  \n"),
-                 "exit 7: last failure", id="last-nonblank"),
-    pytest.param(SimpleNamespace(returncode=3, stdout="", stderr=""), "exit 3", id="empty"),
-    pytest.param(SimpleNamespace(returncode=3, stdout="", stderr="  \n\n"), "exit 3", id="blank-lines"),
+    pytest.param(SimpleNamespace(returncode=7, stdout="", stderr=None),
+                 "exit 7 (the widen's stderr is above)", id="exit-7"),
+    pytest.param(SimpleNamespace(returncode=3, stdout="", stderr=None),
+                 "exit 3 (the widen's stderr is above)", id="exit-3"),
 ])
 def test_failure_prints_one_stderr_line_without_raising(capsys, finished, ccwuji_request, outcome, tail):
     calls = []
@@ -256,10 +256,8 @@ def test_failure_prints_one_stderr_line_without_raising(capsys, finished, ccwuji
         ([LAND, str(manifest), "folder-widen", "request-42", "--tree", str(root), "--check"],
          {"capture_output": True, "text": True, "env": environ}),
         ([LAND, str(manifest), "folder-widen", "request-42", "--tree", str(root)],
-         {"capture_output": True, "text": True, "env": environ}),
+         {"stdout": subprocess.PIPE, "text": True, "env": environ}),
     ]
     captured = capsys.readouterr()
     assert captured.out == ""
-    [line] = captured.err.splitlines()
-    assert line.startswith("zone-tool: request folder not widened")
-    assert line.endswith(tail)
+    assert captured.err == f"zone-tool: request folder not widened: {tail}\n"

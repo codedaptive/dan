@@ -20,6 +20,9 @@ CCWUJI = str(Path.home() / ".local/bin/ccwuji")
     pytest.param("under-budget", id="under-budget"),
     pytest.param("over-budget", id="over-budget"),
     pytest.param("refused-need", id="refused-need"),
+    pytest.param("git-retry-ok", id="git-retry-ok"),
+    pytest.param("git-twice-removed", id="git-twice-removed"),
+    pytest.param("git-twice-remove-fails", id="git-twice-remove-fails"),
     pytest.param("no-wait", id="no-wait"),
     pytest.param("default-waits", id="default-waits"),
 ])
@@ -38,13 +41,25 @@ def test_add_request_folder(jj, tmp_path, monkeypatch, scenario):
     busy = {"verb": "need", "ok": False, "outcome": "busy", "exit": 4,
             "lines": [f"the lock {tmp_path}/.git/wuji/locks/folders.lock is held by pid 123"]}
     refused = {"verb": "need", "ok": False, "outcome": "refused", "exit": 3, "lines": ["blocked"]}
+    git_failed = {"verb": "need", "ok": False, "outcome": "failed", "exit": 5,
+                  "lines": ["git: no exit code: git could not be run"]}
+    git_refused = {"verb": "need", "ok": False, "outcome": "refused", "exit": 3,
+                   "lines": ["git: no exit code: git could not be run"]}
 
     def run(argv, **kw):
         events.append((list(argv), str(kw["cwd"])))
         if "--version" in argv:
             answer = {"verb": "version", "ok": True, "version": "0.9.3"}
+        elif argv[1:3] == ["folder", "remove"]:
+            answer = ({"verb": "folder", "ok": False, "outcome": "refused", "exit": 3,
+                       "lines": ["remove blocked"]} if scenario == "git-twice-remove-fails" else
+                      {"verb": "folder", "ok": True, "outcome": "removed"})
         elif argv[1] == "folder":
             answer = {"verb": "folder", "ok": True, "outcome": "made"}
+        elif scenario.startswith("git-") and argv[2] == remaining[0] and (
+                attempt := events.count((list(argv), str(kw["cwd"])))) <= 2:
+            answer = git_failed if attempt == 1 else (
+                {"verb": "need", "ok": True, "outcome": "added"} if scenario == "git-retry-ok" else git_refused)
         elif scenario == "refused-need" and argv[2] == remaining[1]:
             answer = refused
         elif scenario in ("no-wait", "default-waits") and argv[2] == remaining[0] and events.count(
@@ -66,16 +81,30 @@ def test_add_request_folder(jj, tmp_path, monkeypatch, scenario):
                 ([CCWUJI, "folder", "request", "a", "name", str(folder), "--paths", *first,
                   "--json", "--actor", "codeteam-land"], str(tmp_path))]
     needed = remaining[:2] if scenario == "refused-need" else remaining[:1] if scenario == "no-wait" else remaining
-    if scenario == "default-waits":
+    if scenario in ("default-waits", "git-retry-ok"):
         needed = remaining[:1] + remaining
+    elif scenario in ("git-twice-removed", "git-twice-remove-fails"):
+        needed = remaining[:1] * 2
     expected += [([CCWUJI, "need", path, "--json"], str(folder)) for path in needed]
+    if scenario in ("git-twice-removed", "git-twice-remove-fails"):
+        expected.append(([CCWUJI, "folder", "remove", str(folder), "--drop", "--json", "--actor", "codeteam-land"],
+                         str(tmp_path)))
     assert events == expected
     assert sleeps == ([5] if scenario == "default-waits" else [])
-    if scenario in ("refused-need", "no-wait"):
+    if scenario in ("refused-need", "no-wait", "git-twice-removed", "git-twice-remove-fails"):
         assert isinstance(error, jj.JjError)
         if scenario == "refused-need":
             assert remaining[1] in str(error)
             assert str(folder) in str(error)
+        elif scenario.startswith("git-"):
+            assert remaining[0] in str(error)
+            assert "git could not be run" in str(error)
+            assert error.answer == git_refused
+            if scenario == "git-twice-removed":
+                assert "was removed" in str(error)
+            if scenario == "git-twice-remove-fails":
+                assert "remove blocked" in str(error)
+                assert str(folder) in str(error)
     else:
         assert error is None
 

@@ -9,6 +9,8 @@ from collections.abc import Mapping
 import json
 from pathlib import Path
 import subprocess
+# Bound at import: zone-tool's integration test replaces this module's subprocess with a fake that has only run.
+from subprocess import PIPE
 import sys
 
 
@@ -37,10 +39,9 @@ def _skipped(root, environ: Mapping[str, str]) -> bool:
 
 
 def _report_failure(result) -> None:
-    """Print one stderr line for a failed widen: its exit code and, when there is one, the child's last non-blank
-    stderr line."""
-    last = next((line for line in reversed(result.stderr.splitlines()) if line.strip()), "")
-    print(f"zone-tool: request folder not widened: exit {result.returncode}" + (f": {last}" if last else ""),
+    """Print one stderr line for a failed widen naming its exit code; the child's own stderr has already passed
+    through."""
+    print(f"zone-tool: request folder not widened: exit {result.returncode} (the widen's stderr is above)",
           file=sys.stderr)
 
 
@@ -52,12 +53,12 @@ def jj_widen_request(root, environ: Mapping[str, str], run=None) -> None:
     under the landing gate (CODETEAM_LANDING=1) or inside a running build job (CODETEAM_BUILDQ_TICKET). For a ccwuji
     request folder, _paths_missing runs `folder-widen --check` first, and when it says nothing is missing there is no
     widen and no record is written; any other git folder goes straight to the widen. The widen child's stdout is
-    printed as is. A failed widen prints one stderr line and does not raise: the widen only adds root_files, deps
-    entries, conftest.py files, the repo-local files its tests load and generated files, so a check that would have
-    worked without it must still run. An unknown `[land] history` in the manifest is refused with JjError, not
-    guessed. codeteam_jj.widen_state is taken after the check and just before the widen child runs, and after a widen
-    that exits 0 _record_widen writes it. The manifest argument is codeteam_jj.codeteam_manifest_path's value
-    (CODETEAM_MANIFEST with ~ expanded): a child process never expands it."""
+    printed as is and its stderr passes straight through as it comes. A failed widen prints one stderr line naming its
+    exit code and does not raise: the widen only adds root_files, deps entries, conftest.py files, the repo-local files
+    its tests load and generated files, so a check that would have worked without it must still run. An unknown `[land]
+    history` in the manifest is refused with JjError, not guessed. codeteam_jj.widen_state is taken after the check and
+    just before the widen child runs, and after a widen that exits 0 _record_widen writes it. The manifest argument is
+    codeteam_jj.codeteam_manifest_path's value (CODETEAM_MANIFEST with ~ expanded): a child process never expands it."""
     if _skipped(root, environ):
         return
     # Before the try: an OSError resolving this file is not a widen failure, so the except below must not catch it.
@@ -73,7 +74,7 @@ def jj_widen_request(root, environ: Mapping[str, str], run=None) -> None:
     state = codeteam_jj.widen_state(root)
     try:
         result = (run or subprocess.run)([str(land), manifest, "folder-widen", Path(root).name, "--tree", str(root)],
-                                         capture_output=True, text=True, env=dict(environ))
+                                         stdout=PIPE, text=True, env=dict(environ))
     except OSError as error:
         print(f"zone-tool: request folder not widened: {error}", file=sys.stderr)
         return
