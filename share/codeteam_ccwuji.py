@@ -1,11 +1,18 @@
 """codeteam_ccwuji: run one ccwuji verb and read its --json answer, for codeteam_jj.codeteam_ccwuji."""
 
+import importlib.util
 import json
 import os
+from pathlib import Path
 import sys
 import time
 
 host: object  # a live view of share/codeteam_jj.py's namespace, set before this file runs by codeteam_jj_load_with_host on codeteam_jj's behalf
+
+_stale_spec = importlib.util.spec_from_file_location(
+    "codeteam_stale_index_lock", Path(__file__).resolve().with_name("codeteam_stale_index_lock.py"))
+_stale = importlib.util.module_from_spec(_stale_spec)
+_stale_spec.loader.exec_module(_stale)
 
 # While another op holds one of Wuji's locks, the call is made again every _LOCK_POLL seconds until the lock frees,
 # with one stderr line naming the holder; ccwuji itself waits about 10 s on its op-log lock before refusing.
@@ -25,9 +32,13 @@ def codeteam_ccwuji(args, cwd, *, actor=host.ACTOR, key=None, run=None, wait=Tru
     A refusal because another op holds one of Wuji's locks (_lock_held) ran nothing: with wait True the call is made
     again every 5 seconds until the answer is not such a refusal, and the first such refusal prints one line to stderr
     naming the verb and the lock's holder; ccwuji itself waits about 10 s on its op-log lock before refusing. With wait
-    False it raises after that one call. Any other refusal raises at once."""
+    False it raises after that one call. Any other refusal raises at once.
+
+    Before the call, a stale index.lock in a request folder's own worktree gitdir (0 bytes, and lsof finds no
+    holder) is removed and named on stderr, so a git call killed part-way there does not refuse every later one."""
     argv = [host.CCWUJI, *args, "--json", *(("--actor", actor) if actor is not None else ()),
             *(("--key", key) if key is not None else ())]
+    _stale.remove_stale_index_lock(cwd, host.subprocess.run)
     answer = _ccwuji_once(argv, args, cwd, run, wait)
     if wait and (held := host._lock_held(answer)):
         print(f"ccwuji {answer.get('verb', args[0])}: waiting for a held lock: {held}", file=sys.stderr)
