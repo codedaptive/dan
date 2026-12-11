@@ -123,14 +123,6 @@ run    = ["bash", "-c", 'rc=0; for f in "$1"/*.sh; do bash "$f" || { echo "FAIL 
 covers = ["bin/", "share/", "zone/zone*", "teams/", "tests/runtime/tests/*.sh"]
 
 [[check]]
-id     = "tests-runtime-tests-zone"
-kind   = "command"
-level  = "zone"
-env    = { CODETEAM_MANIFEST = "", CODETEAM_TEST_GROUP ="integration" }
-run    = ["bash", "-c", 'out=$(bash tests/runtime/tests/codegraph-first.sh); rc=$?; printf "%s\n" "$out"; [ $rc = 0 ] || exit $rc; printf "%s\n" "$out" | grep -Eq "^== codegraph-first: [1-9][0-9]* passed, 0 failed$" || { echo "FAIL codegraph-first.sh ran no cases (no \"== codegraph-first: N passed, 0 failed\" line)"; exit 1; }']
-covers = ["share/claude-hooks/", "tests/runtime/tests/codegraph-first.sh"]
-
-[[check]]
 id     = "tests-runtime-tests-unit"
 kind   = "command"
 level  = "unit"

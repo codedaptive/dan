@@ -81,7 +81,7 @@ We rebuild each design in our own code. Nothing is copied.
 2. **When identity is recorded.** Starting a session marks its record `identity_owed`.
    - The first loop tick that sees the session running records its PID and start time, but only when that process
      started at or after the record's `starting_at`.
-   - A process born before the start is never recorded.
+   - A process born before the start is never recorded at that tick. Only the recovery in point 8 can adopt it.
    - A session not yet seen stays owed for up to `START_GRACE_S` (120 s).
 3. **When it is checked.** Every stop, for every reason, checks identity before it sends any key, Esc included.
    - That covers a halt's mid-turn `/exit` and the Enter that answers its "Exit and stop tasks" prompt.
@@ -100,7 +100,7 @@ We rebuild each design in our own code. Nothing is copied.
 7. **Sessions started before this change.** A record from before it has `starting_at` and no identity. It is adopted
    at a tick when its process started within `START_GRACE_S` after `starting_at`: the token is recorded, and the
    adoption is logged once. A record outside the grace, or with no `starting_at`, stays `unknown owner` and is never
-   stopped.
+   stopped, unless the recovery in point 8 adopts its process.
    - Its mail still goes through (Bob, 2026-11-30, Q-unrecorded-mail (b)). Every message, `/compact` included, is
      typed into its pane with a log line each time saying the session has no recorded identity.
    - The keys the loop sends only so that mail can be typed go with the mail: the Esc that takes the keyboard out of
@@ -112,10 +112,29 @@ We rebuild each design in our own code. Nothing is copied.
    - Publishing this change restarts no session.
    - The exception covers only these records from before the change. A session started after it whose identity
      was not recorded (point 2) gets no mail.
-8. **Tests.** `v2/tests/test_scheduler_kill_by_identity.py` and `v2/tests/test_herdr_process_birth.py`, with the
+8. **Recovering an unknown owner** (creator #30513, required, Bob-approved; Orc-Dan #30577). A seat's identity can
+   refuse every delivery and stop for hours while its live process is the seat's own Claude Code. On 2026-12-10 two
+   seats' records held identities from a start whose processes never took the panes; the live sessions were born
+   earlier, and the loop refused them for 11 hours without telling anyone. So:
+   - **When.** Once a seat herdr shows running has been `unknown owner` for `UNKNOWN_OWNER_RECOVER_S` (600 s), the
+     loop reads its pane's foreground process once for that episode.
+   - **Adopt.** It adopts the process, recording its PID and start time, when its command line shows it is this
+     seat's Claude Code. The program must be `claude`, with a known PID and start time, run with `--session-id` or
+     `--resume` naming the seat's current or an earlier session id, or with `--name` naming the seat. The process's
+     birth may be before the seat's recorded start: that is the case this recovery exists for. The adoption clears
+     the unknown owner and is logged once, naming the flag that matched.
+   - **Otherwise, tell.** A process that does not match is left alone. The orchestrator gets one NOTE and the creator
+     one, saying how long the owner has been unknown and how to look at the pane. Neither goes to the orchestrator
+     about itself.
+   - **Why this is safe.** The check in "When the check fails" exists because a PID alone may belong to another
+     process. Here the loop does not act on a stored PID: it reads the process now in the seat's own pane and ties
+     it to the seat by its command line. No signal or key goes to a process that does not match.
+   - **Status** shows `unknown owner`, not `idle`, while the episode lasts, and a refused stop is retried with a back
+     off, not every tick.
+9. **Tests.** `v2/tests/test_scheduler_kill_by_identity.py` and `v2/tests/test_herdr_process_birth.py`, with the
    integration marker. Loop owns only the files listed by name under `v2/tests/integration/`, so these sit in
    `v2/tests/`.
-9. **Not chosen for reading identity:** `ps -o lstart`, `sysctl kinfo_proc`, the process name, the pane's
+10. **Not chosen for reading identity:** `ps -o lstart`, `sysctl kinfo_proc`, the process name, the pane's
    `shell_pid`, and psutil.
 
 ## 4. Tokens saved: agent sessions only
