@@ -2,7 +2,7 @@
 
 > Code Chi Dan turns a git repository into a working team of AI coding agents, and moves every change from a written task to tested code on the main branch.
 
-Dan sets a team up from one manifest, gives each agent one job in one zone, and takes every change through the same steps: a request, a zone squash, approval, landing on an integration branch, and publishing. Tested on macOS only. The agents cannot start from this repository yet: the agent and rule files they load are not in it. Its commands still carry their working names: `bin/codeteam` (setup), `v2/bin/codeteam2` (the runtime on herdr) and `bin/codeteam-land` (landing). The `main` checkout is live for every running team.
+Dan sets a team up from one manifest, gives each agent one job in one zone, and takes every change through the same steps: a request, a zone squash, approval, landing on an integration branch, and publishing. The agents cannot start from this repository yet: the agent and rule files they load are not in it. Its commands still carry their working names: `bin/codeteam` (setup), `v2/bin/codeteam2` (the runtime on herdr) and `bin/codeteam-land` (landing). The `main` checkout is live for every running team.
 
 ## Docs
 
@@ -23,4 +23,4 @@ Dan is part of [Code Chi](https://code-chi.ai), a family of small command-line t
 - [Code Chi Xiu](https://github.com/codedaptive/xiu): edits code across files, checked before it writes; needs Ting
 - **Code Chi Dan** (`codeteam2`; `ccdan` is coming): runs a standing team of agents; needs Wuji
 - [ccvcslib](https://github.com/codedaptive/ccvcslib): the git library
-- [MOOT](https://github.com/codedaptive/mootx01-ce): the memory layer for coding agents
+- Works with [MOOT](https://github.com/codedaptive/mootx01-ce)

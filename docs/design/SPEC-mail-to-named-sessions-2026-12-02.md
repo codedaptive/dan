@@ -15,7 +15,8 @@ There are two `say` commands:
 - **`codeteam say`** (`bin/land_v55/session/say/`) posts the line to the channel's log and drops a copy in the inbox
   of each session the message concerns. This file is about that command.
 - **`codeteam2 say`** (`v2/codeteam2/cli/cmd_say.py`) already reaches the session named in TO on any channel, and it
-  matches a session's display name without regard to case. Nothing here changes it.
+  matches a session's display name without regard to case. Nothing here changes it, except a link channel (§1.3),
+  which both commands deliver the same way.
 
 ## 1. Who a message reaches
 1. **The sessions named in TO.** On each of the team's own channels (general, a lane's channel and an assistant's
@@ -24,7 +25,22 @@ There are two `say` commands:
    - **general:** the orchestrator. For TO `all`, it reaches every staff session and every assistant.
    - **a lane's channel:** that lane's coordinator and the orchestrator.
    - **an assistant's channel:** that assistant and the orchestrator.
-3. **A link channel** is unchanged. A message there reaches the other side only.
+3. **A link channel goes to the other team's mail, and to nothing on this side** (2026-12-11, ADR 0129; creator
+   #30452). This holds for both `say` commands. `codeteam say link:<name>` hands the message to `codeteam2 say`'s
+   link path.
+   - **The other team.** The other team is found from its manifest: first the manifests beside the sender's, then
+     the checkout's `teams/` folder, never the sender's own.
+   - **Delivery.**
+     - `link:<team>` reaches that team's orchestrator, as `codeteam2 say <its manifest> general <from> <TYPE> orc
+       <text>` would.
+     - `link:<assistant>` reaches that session in its own team the same way. This covers an assistant's own links.
+     - Both go through the mail route when the other team runs on another machine.
+   - **Nothing on this side.** The message reaches no session of the sender's team, and the sender's general log
+     does not mirror it.
+   - **Refusal.** When no manifest names the other side, the command sends nothing. It refuses, and names the
+     `codeteam2 say` command that would reach that team.
+   - **The record.** After a successful forward, the link's own log (`team-links/<a>--<b>.log`) gets the line, with
+     TO as written. A failed forward writes no line and exits non-zero.
 4. **Never the sender.** A message never reaches the session that sent it, even when TO names it.
 5. **The record.** The channel's log keeps the line as today, with TO as written.
 
@@ -45,7 +61,8 @@ The say package's tests show:
 - that a name in another case (`kong`, `coord-<lane>`, the orchestrator's name in lower case) reaches its session, on
   general and on a lane's channel;
 - that TO `all` on general still reaches every staff session and assistant;
-- that a message on a link channel still reaches the other side only;
+- that a message on a link channel reaches the other team's mail, and no session or general log on the sender's side
+  (§1.3);
 - that a TO naming the sender does not reach the sender.
 
 ## 4. Not chosen

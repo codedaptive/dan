@@ -51,4 +51,9 @@ those questions as a code index; it is not wired into Dan yet.
 | `bin/codeteam` still parses | `python3 -m py_compile bin/codeteam` |
 | `bin/codeteam`'s shell tests (slow; makes git worktrees in a scratch folder) | `tests/run.sh` |
 
+## Code Chi
+
+Dan is part of [Code Chi](https://code-chi.ai), a family of small command-line tools for people and AI coding agents
+who work in one repository. Works with [MOOT](https://github.com/codedaptive/mootx01-ce).
+
 [`README.md`](README.md) is the same ground for a person; [`llms.txt`](llms.txt) is the index.

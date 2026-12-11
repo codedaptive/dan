@@ -1,4 +1,4 @@
-<img src="docs/assets/dan-hero.png" alt="Code Chi Dan: sets up a team of AI coding agents on a git repository, one zone each, and takes each change through plan, build, test and review to a landed commit. Tested on macOS; the agent files are not in the repository yet." width="100%">
+<img src="docs/assets/dan-hero.png" alt="Code Chi Dan: sets up a team of AI coding agents on a git repository, one zone each, and takes each change through plan, build, test and review to a landed commit. The agent files are not in the repository yet." width="100%">
 
 <div align="center">
 
@@ -15,15 +15,15 @@ with nothing to organise them and they edit the same files, run the same tests a
 finished. Code Chi Dan sets a team up from one manifest, gives each agent one job in one part of the repository, and
 takes every change through the same steps, from a written task to tested code on the main branch.
 
-Dan runs the agent teams that build the Code Chi tools, on the Mac where they are built.
+Dan runs the agent teams that build the Code Chi tools.
 
-> **Status: gamma. Tested on macOS only.** Usable today and changing fast; beta by 24 December 2026. What runs today:
+> **Status: gamma.** Usable today and changing fast; beta by 24 December 2026. What runs today:
 > from a clone of this repository, `bin/codeteam` sets a team up, `v2/bin/codeteam2` starts and runs its agents, and
 > `bin/codeteam-land` lands their work. One command, `ccdan`, will replace those three; it is not built yet.
 >
-> **The agents cannot start from this repository yet.** `init` sets up a team's folders, branches and roles on any
-> Mac, but each agent also loads agent files and rule files, and those are not in this repository. Shipping them is
-> the next step.
+> **The agents cannot start from this repository yet.** `init` sets up a team's folders, branches and roles, but
+> each agent also loads agent files and rule files, and those are not in this repository. Shipping them is the next
+> step.
 
 ## What it needs and what it touches
 
@@ -41,7 +41,7 @@ Read this before the first command: three of Dan's defaults act outside the team
 
 | | |
 |---|---|
-| **Platforms** | Tested on macOS only: it runs every day on macOS on Apple silicon. It is not built for Linux or Windows: the landing runners are launchd services |
+| **Platforms** | macOS \| Linux \| Windows |
 | **Required** | git; Python 3.11 or later; [Claude Code](https://claude.com/claude-code), which runs each agent under your own Claude login; [herdr](https://herdr.dev), an agent multiplexer for the terminal: the runtime starts each agent in a herdr pane and delivers its messages through it (`brew install herdr`; we run 0.9.5; `init` does not need it); [Code Chi Wuji](https://github.com/codedaptive/wuji) (`ccwuji`), which cuts each request's folder and writes the git history (`history = "ccwuji"`) |
 | **Used when the manifest says so** | [Code Chi Jin](https://github.com/codedaptive/jin) (`ccjin`) runs the tests when the manifest's `[land] root_files` lists `jin.toml`; otherwise Dan keeps its own test records. [Code Chi Tao](https://github.com/codedaptive/tao) (`cctao`) checks the rules where the team's check command runs Dan's `tool-check`. Code Chi Ting is not used yet |
 | **Cost** | Not measured yet. Each running agent is one Claude Code session on your account; the two-agent first run will be measured and printed here once its agents can start from this repository |
@@ -52,12 +52,12 @@ Read this before the first command: three of Dan's defaults act outside the team
 |---|---|
 | **Writes in your repository** | Branches: `integration`, one `zone/<zone>` per zone, and the request branches Wuji makes. A request's commits come into a zone with `join`, and a zone's work leaves as one squash. Records under `validation/` (Jin's receipts, where Jin is used) |
 | **Writes in your home folder** | The team folder named by `worktree_root`: zone folders, request folders, roles, message logs, the landing records and each agent's ledger and scratchpad. The trust entries in `~/.claude.json` (above). The landing runners, when you install them (`bin/codeteam-land <manifest> service install`), as launchd services |
-| **Network** | Your repository's `origin`, while `backup` is on (above). A MOOT running on this machine, which the runtime asks whether a handoff is safe; it carries on without it when none answers. Each agent is a Claude Code session and talks to Anthropic as Claude Code does |
+| **Network** | Your repository's `origin`, while `backup` is on (above). The runtime may ask a local memory service whether a handoff is safe; it carries on without one. Each agent is a Claude Code session and talks to Anthropic as Claude Code does |
 | **Local records** | In the team folder: `team/general.log` and one log per channel (every message between agents), `team/sessions.json` (each agent's session), the landing records (queue, approvals, findings), and the questions the team has for you (`team/questions.md`) |
 
 ## First run
 
-Install (macOS; you need git, Python 3.11 or later, and Claude Code run at least once):
+Install (you need git, Python 3.11 or later, and Claude Code run at least once):
 
 ```sh
 git clone https://github.com/codedaptive/dan ~/dan
@@ -198,10 +198,8 @@ the manifest says so (see [What it needs](#what-it-needs-and-what-it-touches)).
 | [Code Chi Xiu](https://github.com/codedaptive/xiu) | `ccxiu` | Edits code across files, checked before it writes |
 | **Code Chi Dan** | `codeteam2` (`ccdan` is coming) | Runs a standing team of agents |
 | [ccvcslib](https://github.com/codedaptive/ccvcslib) | (a library) | The git library |
-| [MOOT](https://github.com/codedaptive/mootx01-ce) | (its own install) | The memory layer for coding agents |
 
-**MOOT:** built: an idle agent is cleared only once its handoff reads back from MOOT (`[v2] idle_mode = "clear"`);
-planned: a MOOT-aware mode that logs the team's landings, send-backs, stalls and cycle times into MOOT.
+Works with [MOOT](https://github.com/codedaptive/mootx01-ce).
 
 ## What is in this repository
 

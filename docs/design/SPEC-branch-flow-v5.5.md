@@ -1269,3 +1269,47 @@ it with no file of ours.
    Run again, it replaces what its record names and leaves every other file alone.
 7. **Proof.** The README's first run sets up a two-agent team (Orchestrator and one Coordinator) with `init`, starts
    it with `codeteam2 up` on a machine with none of our files, and shows the real output.
+
+## 25. What Dan changes outside the team, and who says yes
+
+Bob, 2026-12-11, through creator #31188, marked required, replacing "state the defaults": "(1) Backup's push target
+is a setting: 'candidate' (the default: a candidate remote/branch set, never origin), 'origin', or 'custom'. With
+custom, the installer asks the user for the default target, and ccdan init (codeteam init today) shows that default
+and lets the user keep it or override it for that team. (2) The installer asks, harness by harness (Claude Code,
+Codex, Cursor and the rest it would change), whether to modify it; the user approves or declines each, the way
+MOOT's installer does. Nothing in ~/.claude.json or any harness file changes without that yes. The README's
+needs-and-touches block then says what each answer does."
+
+1. **The installer.** Dan has an installer, `codeteam install` (`ccdan install` once the program is renamed), run
+   once per machine before the first `init`. It asks the two questions below and records the answers in a file of
+   its own outside every team folder. Run again, it asks again and replaces the record. `init` and `codeteam2 up`
+   read the record. With no record, they say that `codeteam install` has not been run. They change no harness file,
+   and the default target is `candidate`.
+   - **Our machines.** Creator runs `codeteam install` on each of our machines before this code publishes, so our
+     running teams' starts keep their trust entries.
+2. **Where the backup pushes.** The manifest's `backup_target` sets it. The backup is the hourly push of the team's
+   branches to `refs/backup/<branch>` (v5.5).
+   | Value | Pushes to |
+   |---|---|
+   | `"candidate"` (the default) | The repository's remote named `candidate`, never `origin`. A repository with no `candidate` remote gets no push, and the backup log says why |
+   | `"origin"` | The repository's `origin`, as before this section |
+   | `"custom"` | The remote in the manifest's `backup_remote`, a remote name or a URL |
+   - **Asking for the custom target.** The installer asks whether the default is `candidate`, `origin` or `custom`. For
+     `custom`, it also asks for the default target. `init` on a manifest with no `backup_target` shows the
+     installer's default and lets the user keep it or give another for this team. It writes the answer into the
+     manifest as `backup_target`, plus `backup_remote` for `custom`. A manifest that already sets `backup_target`
+     is not asked. With no terminal to ask on, `init` takes the installer's default and prints which one it took.
+   - **Running teams.** Our own running teams back up to `origin` today. Each keeps that by setting
+     `backup_target = "origin"` in its manifest. Creator sets it, as team setup, before the default changes.
+   - **Still in force.** `backup = false` and `local_only = true` still push nothing, whatever the target. The branch
+     sweep deletes landed branches only on the remote the backup pushes to.
+3. **Harness by harness.** The installer lists each agent harness on the machine that Dan would change: today, Claude
+   Code, whose `~/.claude.json` trust entries `init` and `codeteam2 up` write. For each one it says what Dan would
+   write there and asks yes or no.
+   - **With no, nothing in that harness's files changes.** `init` and `codeteam2 up` write no trust entries. Each
+     agent then stops at the harness's own trust prompt the first time it starts in a folder, and `init` prints the
+     folders that will prompt.
+   - **The same holds for every harness.** A harness Dan learns to drive later (Codex, Cursor or another) is added to
+     the installer's list. Nothing in its files changes without the user's yes to that harness.
+4. **The README.** The README's "What it needs and what it touches" block names the installer's questions and says
+   what each answer does. It replaces the table of the defaults.

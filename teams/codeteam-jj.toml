@@ -445,7 +445,6 @@ owns = [
         "tests/runtime/test_orc_pathspec.py",
         "tests/runtime/test_provenance_backporter.py",
         "tests/runtime/test_zone_*",
-        "tests/runtime/tests/codegraph-first.sh",
         "tests/runtime/tests/zone-guard.sh",
         "zone/tests/test_zone_guard_*",
         "zone/tests/integration/test_agent_effort_guard_hook.py",
@@ -454,7 +453,7 @@ owns = [
         ]
 deps = ["shared", "buildq", "runtime", "land", "zonetool", "loop"]
 jin_checks = { unit = ["tests-unit", "tests-runtime", "tests-runtime-tests", "zone-tests"], zone = ["tests-runtime-zone", "tests-runtime-integration-hooks", "zone-tests-zone", "zone-tests-integration-hooks"], integration = ["tests-integration"] }
-job = "Hooks: share/claude-hooks, the session hooks (zone-guard, harness-guard, codegraph-first, agent-effort and the rest), and their tests."
+job = "Hooks: share/claude-hooks, the session hooks (zone-guard, harness-guard, agent-effort and the rest), and their tests."
 
 [[lanes]]
 name = "shared"
@@ -623,7 +622,7 @@ CODETEAM_KINDS_BY_NAME = "1"   # the runner picks one kind by name; Stage 2 take
 # this Mac (`validate-run`), [land.validate] below (spec v5.2).
 [land]
 enabled = true   # switched on at the v5 move-over, 2026-11-08
-check = "/Users/bob/devlop/team-dan/design/dan/bin/py-syntax-check"
+check = "/Users/bob/devlop/team-dan/design/dan/bin/codeteam-land /Users/bob/devlop/team-dan/design/dan/teams/codeteam-jj.toml tool-check"   # Python syntax is a Tao rule now (orc cbf7717f); was bin/py-syntax-check
 # No test gate here (Bob, 2026-11-08, D249: the old v2 push gate re-ran every zone's tests, about an hour a landing).
 # One check of seconds: every teams/*.toml of the landing tree loads, so a manifest that cannot load never lands.
 # tests/run.sh left the gates for the runtime lane's own test (R-34 item 1, Bob 2026-11-13, replacing creator #357's

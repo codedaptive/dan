@@ -25,8 +25,8 @@
 # --- land's tool check: the one check that is not a test folder --------------------------------------------------
 
 # land's tool check at the zone level, so G4 runs in the zone folder the check G7's g7-check runs: the manifest's
-# ZONE_CHECK_CMD word for word with "$@" appended and ZONE_CHECK=1, over land's folder "." (py-syntax-check, then
-# codeteam-land tool-check: cctao with --base tool_check_base's commit). covers: the folders that hold land's files,
+# ZONE_CHECK_CMD word for word with "$@" appended and ZONE_CHECK=1, over land's folder "." (codeteam-land
+# tool-check: cctao with --base tool_check_base's commit; Tao's python-syntax rule checks syntax). covers: the folders that hold land's files,
 # the only lines a land folder adds above the base (bin/land_v55/ also holds runtime's session/, and
 # zone/tests/integration/ other zones' tests too, so a change there reruns the check), and tao.toml, the rules the
 # check applies. It runs in land's G4 once the manifest's
@@ -36,8 +36,8 @@ id     = "zone-tool-check-land"
 kind   = "command"
 level  = "zone"
 env    = { CODETEAM_MANIFEST = "", ZONE_CHECK = "1" }
-run    = ["sh", "-c", '/Users/bob/devlop/team-codeteam-jj/design/codeteam-jj/bin/py-syntax-check "$@" && /Users/bob/devlop/team-codeteam-jj/design/codeteam-jj/bin/codeteam-land /Users/bob/devlop/team-codeteam-jj/design/codeteam-jj/teams/codeteam-jj.toml tool-check "$@"', "zone-check", "."]
-covers = ["bin/codeteam-land", "bin/land_v55/", "tests/unit/land-*", "zone/tests/integration/", "tao.toml"]
+run    = ["sh", "-c", '/Users/bob/devlop/team-dan/design/dan/bin/codeteam-land /Users/bob/devlop/team-dan/design/dan/teams/codeteam-jj.toml tool-check "$@"', "zone-check", "."]
+covers = ["bin/codeteam-land", "bin/land_v55/", "tests/unit/land-*", "zone/tests/integration/", "tao.toml", "tao/"]
 
 # --- tests/: the repository's unit, integration and validation folders -------------------------------------------
 
