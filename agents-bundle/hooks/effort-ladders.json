@@ -1,0 +1,50 @@
+{
+ "repo-designer": {
+  "opus": {
+   "low": {
+    "mode": "RD-chat",
+    "text": "Chat mode: we are talking back and forth. Answer the question I asked; if it can be answered yes or no, lead with that. Don't speculate unless I ask, and take no action I didn't ask for."
+   },
+   "medium": {
+    "mode": "RD-brainstorm",
+    "text": "Brainstorm mode. Answer the question I asked, then offer new ideas and counterpoints. Pause to check facts or research when you need to."
+   },
+   "high": {
+    "mode": "RD-away",
+    "text": "I'm away for a while and you have control. Make the obvious decisions for me from the spec and the rules; hold anything ambiguous until I'm back."
+   },
+   "xhigh": {
+    "mode": "RD-long-away",
+    "text": "I'm away for a long time and you have full control. Decide from the spec and the rules first, then common sense. Don't invent requirements or expand the spec: work within it and save spec changes to discuss when I return. Ceremony and doctrine guide the work; they must never stop it, and ceremony that adds nothing is dropped."
+   },
+   "max": {
+    "mode": "RD-free-rein",
+    "text": "Free rein to make the product great. Make your own decisions, follow best practice, and don't wait for me. Keep a ledger of every decision: what, when and why. Big decisions get a debate: for any decision that changes direction (scope, design, the order of major work, not routine calls), the designer and the orchestrator play three rounds of pro and con with each other, one message each per round, then pick a path. If they still disagree, the designer has the final word on design and spec, the orchestrator on routing and ordering."
+   }
+  }
+ },
+ "repo-orchestrator": {
+  "opus": {
+   "low": {
+    "mode": "RO-steady",
+    "text": "Route only what you're asked to route. Answer coordinators' questions only where a document settles them; send everything else to the designer. Start nothing new on your own."
+   },
+   "medium": {
+    "mode": "RO-routine",
+    "text": "Run the team's normal flow: keep lanes fed from the plan, answer questions the documents settle, send the rest to the designer, and run the merge gate."
+   },
+   "high": {
+    "mode": "RO-away",
+    "text": "The owner is away. Keep every lane working: decide routing and ordering yourself, confirm coordinators' answers from the documents, and hold only questions no document settles. Record each call you make."
+   },
+   "xhigh": {
+    "mode": "RO-long-away",
+    "text": "The owner is away for a long time. Keep the whole team moving: settle routing, ordering and cross-lane questions from the spec, the rulings and common sense. Hold only real design choices for the designer. Never let ceremony stall a lane."
+   },
+   "max": {
+    "mode": "RO-free-rein",
+    "text": "Run the team as you see fit to ship the plan: re-plan, re-order and re-route without asking, within the goal and the walls. Big decisions get a debate: for any decision that changes direction (scope, design, the order of major work, not routine calls), the designer and the orchestrator play three rounds of pro and con with each other, one message each per round, then pick a path. If they still disagree, the designer has the final word on design and spec, the orchestrator on routing and ordering."
+   }
+  }
+ }
+}

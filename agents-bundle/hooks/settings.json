@@ -1,0 +1,88 @@
+{
+  "env": {
+    "CLAUDE_CODE_ENABLE_TODO_TOOLS": "1",
+    "CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS": "200"
+  },
+  "hooks": [
+    {
+      "event": "SessionStart",
+      "matcher": null,
+      "script": "effort-mode.py",
+      "timeout": 10
+    },
+    {
+      "event": "UserPromptSubmit",
+      "matcher": null,
+      "script": "effort-mode.py",
+      "timeout": 10
+    },
+    {
+      "event": "Stop",
+      "matcher": null,
+      "script": "effort-mode.py",
+      "timeout": 10
+    },
+    {
+      "event": "PreToolUse",
+      "matcher": "Bash",
+      "script": "provenance.py",
+      "timeout": 10
+    },
+    {
+      "event": "PostToolUse",
+      "matcher": "Edit|Write|MultiEdit|NotebookEdit|Bash",
+      "script": "provenance.py",
+      "timeout": 10
+    },
+    {
+      "event": "PreToolUse",
+      "matcher": "Bash",
+      "script": "shell-loop-guard.py",
+      "timeout": 10
+    },
+    {
+      "event": "PostToolUse",
+      "matcher": "Agent|Task",
+      "script": "review-record.py",
+      "timeout": 10
+    }
+  ],
+  "guard_hooks": [
+    {
+      "event": "SessionStart",
+      "matcher": null,
+      "script": "zone-guard.py start",
+      "timeout": 10
+    },
+    {
+      "event": "Stop",
+      "matcher": null,
+      "script": "zone-guard.py stop",
+      "timeout": 15
+    },
+    {
+      "event": "PostToolUse",
+      "matcher": null,
+      "script": "zone-guard.py context",
+      "timeout": 10
+    },
+    {
+      "event": "SubagentStart",
+      "matcher": null,
+      "script": "zone-guard.py subagent",
+      "timeout": 10
+    },
+    {
+      "event": "PreToolUse",
+      "matcher": "Edit|Write|MultiEdit|NotebookEdit|Bash",
+      "script": "zone-guard.py pretool",
+      "timeout": 10
+    },
+    {
+      "event": "PreToolUse",
+      "matcher": "Agent|Task",
+      "script": "agent-effort-guard.py",
+      "timeout": 10
+    }
+  ]
+}

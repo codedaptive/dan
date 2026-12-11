@@ -1,0 +1,45 @@
+# Job names for the shipped agent set (SPEC-branch-flow-v5.5 §24 step 2). Hand-written; scripts/export-agents reads
+# it and keeps it as written.
+
+# Sessions: seat key -> shipped name and the agent file it runs. The publisher ships no agent file.
+[seats]
+orchestrator = { name = "Orchestrator", agent = "repo-orchestrator" }
+designer = { name = "Designer", agent = "repo-designer" }
+reviewer = { name = "Reviewer", agent = "spec-guard" }
+lander = { name = "Lander", agent = "integration-builder" }
+publisher = { name = "Publisher", agent = "" }
+coordinator = { name = "Coordinator-<zone>", agent = "zone-coordinator" }
+security_reviewer = { name = "Security reviewer", agent = "security-reviewer" }
+
+# Subagents: agent -> shipped name.
+[subagents]
+request-lead = "Lead"
+preflight-checker = "Preflight checker"
+test-writer = "Test writer"
+port-coder = "Coder"
+mechanical-coder = "Mechanical coder"
+test-runner = "Test runner"
+change-reviewer = "Change reviewer"
+comment-integrity = "Comment checker"
+spec-guard-check = "Reviewer"
+root-cause-investigator = "Investigator"
+test-scout = "Test scout"
+test-mover = "Test mover"
+
+# Review modes: the default agent set uses a role's -fixforward text where one exists; fold has its own variant.
+[variants]
+default = "fix-forward"
+fold = ["request-lead-fold", "zone-coordinator-fold", "preflight-checker-fold"]
+
+[skills]
+ship = ["codeteam-shared", "handoff", "zone-tests", "git-worktree", "comments", "coding-rules", "review-verdicts",
+        "refocus", "small-files", "python", "rust-cargo", "swift", "ccjin", "code-index"]
+
+# seat-resume and start-clean (spec §24 step 1) are held: both read or file the handoff in the team memory, the
+# scrub removes that step, and what is left does not work. They ship with the memory skill.
+[commands]
+ship = []
+
+# Models for roles the Claude roster lacks: "<family>-<effort>".
+[models]
+spec-guard-check = "haiku-high"

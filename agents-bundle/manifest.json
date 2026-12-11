@@ -1,0 +1,270 @@
+{
+ "catalog_commit": "8f200b1f3da09a6db219ab45b0d2a96b5dfc1a7e",
+ "files": {
+  "agents/change-reviewer.md": [
+   "roles/change-reviewer.md",
+   "skills/review-verdicts/SKILL.md",
+   "skills/coding-rules/SKILL.md",
+   "skills/comments/SKILL.md",
+   "skills/small-files/SKILL.md",
+   "skills/python/SKILL.md"
+  ],
+  "agents/comment-integrity.md": [
+   "roles/comment-integrity.md",
+   "skills/comments/SKILL.md",
+   "skills/code-index/SKILL.md"
+  ],
+  "agents/integration-builder.md": [
+   "roles/integration-builder.md",
+   "skills/codeteam-shared/SKILL.md",
+   "skills/code-index/SKILL.md",
+   "skills/handoff/SKILL.md",
+   "skills/zone-tests/SKILL.md",
+   "skills/git-worktree/SKILL.md",
+   "skills/refocus/SKILL.md"
+  ],
+  "agents/mechanical-coder-1.md": [
+   "roles/mechanical-coder.md",
+   "skills/code-index/SKILL.md",
+   "skills/zone-tests/SKILL.md",
+   "skills/comments/SKILL.md",
+   "skills/coding-rules/SKILL.md",
+   "skills/small-files/SKILL.md",
+   "skills/python/SKILL.md"
+  ],
+  "agents/mechanical-coder-2.md": [
+   "roles/mechanical-coder.md",
+   "skills/code-index/SKILL.md",
+   "skills/zone-tests/SKILL.md",
+   "skills/comments/SKILL.md",
+   "skills/coding-rules/SKILL.md",
+   "skills/small-files/SKILL.md",
+   "skills/python/SKILL.md"
+  ],
+  "agents/mechanical-coder-3.md": [
+   "roles/mechanical-coder.md",
+   "skills/code-index/SKILL.md",
+   "skills/zone-tests/SKILL.md",
+   "skills/comments/SKILL.md",
+   "skills/coding-rules/SKILL.md",
+   "skills/small-files/SKILL.md",
+   "skills/python/SKILL.md"
+  ],
+  "agents/port-coder-1.md": [
+   "roles/port-coder.md",
+   "skills/code-index/SKILL.md",
+   "skills/zone-tests/SKILL.md",
+   "skills/comments/SKILL.md",
+   "skills/coding-rules/SKILL.md",
+   "skills/small-files/SKILL.md",
+   "skills/python/SKILL.md"
+  ],
+  "agents/port-coder-2.md": [
+   "roles/port-coder.md",
+   "skills/code-index/SKILL.md",
+   "skills/zone-tests/SKILL.md",
+   "skills/comments/SKILL.md",
+   "skills/coding-rules/SKILL.md",
+   "skills/small-files/SKILL.md",
+   "skills/python/SKILL.md"
+  ],
+  "agents/port-coder-3.md": [
+   "roles/port-coder.md",
+   "skills/code-index/SKILL.md",
+   "skills/zone-tests/SKILL.md",
+   "skills/comments/SKILL.md",
+   "skills/coding-rules/SKILL.md",
+   "skills/small-files/SKILL.md",
+   "skills/python/SKILL.md"
+  ],
+  "agents/preflight-checker.md": [
+   "roles/preflight-checker.md",
+   "skills/code-index/SKILL.md"
+  ],
+  "agents/repo-designer.md": [
+   "roles/repo-designer.md",
+   "skills/codeteam-shared/SKILL.md",
+   "skills/code-index/SKILL.md",
+   "skills/handoff/SKILL.md",
+   "skills/refocus/SKILL.md"
+  ],
+  "agents/repo-orchestrator.md": [
+   "roles/repo-orchestrator.md",
+   "skills/codeteam-shared/SKILL.md",
+   "skills/code-index/SKILL.md",
+   "skills/handoff/SKILL.md",
+   "skills/zone-tests/SKILL.md",
+   "skills/git-worktree/SKILL.md",
+   "skills/small-files/SKILL.md",
+   "skills/refocus/SKILL.md"
+  ],
+  "agents/request-lead.md": [
+   "roles/request-lead-fixforward.md",
+   "skills/codeteam-shared/SKILL.md",
+   "skills/code-index/SKILL.md",
+   "skills/zone-tests/SKILL.md",
+   "skills/git-worktree/SKILL.md",
+   "skills/comments/SKILL.md",
+   "skills/handoff/SKILL.md",
+   "skills/small-files/SKILL.md"
+  ],
+  "agents/root-cause-investigator.md": [
+   "roles/root-cause-investigator.md",
+   "skills/code-index/SKILL.md",
+   "skills/zone-tests/SKILL.md"
+  ],
+  "agents/security-reviewer.md": [
+   "roles/security-reviewer.md",
+   "skills/refocus/SKILL.md"
+  ],
+  "agents/spec-guard-check.md": [
+   "roles/spec-guard-check.md",
+   "skills/review-verdicts/SKILL.md",
+   "skills/coding-rules/SKILL.md",
+   "skills/small-files/SKILL.md",
+   "skills/comments/SKILL.md"
+  ],
+  "agents/spec-guard.md": [
+   "roles/spec-guard.md",
+   "skills/codeteam-shared/SKILL.md",
+   "skills/review-verdicts/SKILL.md",
+   "skills/handoff/SKILL.md",
+   "skills/small-files/SKILL.md",
+   "skills/refocus/SKILL.md"
+  ],
+  "agents/test-mover.md": [
+   "roles/test-mover.md",
+   "skills/code-index/SKILL.md",
+   "skills/zone-tests/SKILL.md",
+   "skills/coding-rules/SKILL.md",
+   "skills/small-files/SKILL.md",
+   "skills/python/SKILL.md"
+  ],
+  "agents/test-runner.md": [
+   "roles/test-runner.md",
+   "skills/zone-tests/SKILL.md"
+  ],
+  "agents/test-scout.md": [
+   "roles/test-scout.md"
+  ],
+  "agents/test-writer.md": [
+   "roles/test-writer.md",
+   "skills/code-index/SKILL.md",
+   "skills/zone-tests/SKILL.md",
+   "skills/coding-rules/SKILL.md",
+   "skills/small-files/SKILL.md",
+   "skills/python/SKILL.md"
+  ],
+  "agents/zone-coordinator.md": [
+   "roles/zone-coordinator-fixforward.md",
+   "skills/codeteam-shared/SKILL.md",
+   "skills/code-index/SKILL.md",
+   "skills/handoff/SKILL.md",
+   "skills/zone-tests/SKILL.md",
+   "skills/git-worktree/SKILL.md",
+   "skills/refocus/SKILL.md"
+  ],
+  "hooks/effort-ladders.json": [
+   "effort/ladders.csv"
+  ],
+  "hooks/settings.json": [
+   "generate.py"
+  ],
+  "models.json": [
+   "rosters/claude.csv",
+   "generate.py"
+  ],
+  "rules/crew.md": [
+   "roles/repo-orchestrator.md",
+   "roles/repo-designer.md",
+   "roles/spec-guard.md",
+   "roles/integration-builder.md",
+   "roles/zone-coordinator-fixforward.md",
+   "roles/security-reviewer.md",
+   "roles/request-lead-fixforward.md",
+   "roles/preflight-checker.md",
+   "roles/test-writer.md",
+   "roles/port-coder.md",
+   "roles/mechanical-coder.md",
+   "roles/test-runner.md",
+   "roles/change-reviewer.md",
+   "roles/comment-integrity.md",
+   "roles/spec-guard-check.md",
+   "roles/root-cause-investigator.md",
+   "roles/test-scout.md",
+   "roles/test-mover.md"
+  ],
+  "rules/global.md": [
+   "rules/global.md"
+  ],
+  "rules/product.md": [],
+  "rules/team-layout.md": [],
+  "skills/ccjin/SKILL.md": [
+   "skills/ccjin/SKILL.md"
+  ],
+  "skills/code-index/SKILL.md": [
+   "skills/code-index/SKILL.md"
+  ],
+  "skills/codeteam-shared/SKILL.md": [
+   "skills/codeteam-shared/SKILL.md"
+  ],
+  "skills/coding-rules/SKILL.md": [
+   "skills/coding-rules/SKILL.md"
+  ],
+  "skills/comments/SKILL.md": [
+   "skills/comments/SKILL.md"
+  ],
+  "skills/git-worktree/SKILL.md": [
+   "skills/git-worktree/SKILL.md"
+  ],
+  "skills/handoff/SKILL.md": [
+   "skills/handoff/SKILL.md"
+  ],
+  "skills/python/SKILL.md": [
+   "skills/python/SKILL.md"
+  ],
+  "skills/refocus/SKILL.md": [
+   "skills/refocus/SKILL.md"
+  ],
+  "skills/review-verdicts/SKILL.md": [
+   "skills/review-verdicts/SKILL.md"
+  ],
+  "skills/rust-cargo/SKILL.md": [
+   "skills/rust-cargo/SKILL.md"
+  ],
+  "skills/small-files/SKILL.md": [
+   "skills/small-files/SKILL.md"
+  ],
+  "skills/swift/SKILL.md": [
+   "skills/swift/SKILL.md"
+  ],
+  "skills/zone-tests/SKILL.md": [
+   "skills/zone-tests/SKILL.md"
+  ],
+  "variants/fold/agents/preflight-checker-fold.md": [
+   "roles/preflight-checker-fold.md",
+   "skills/code-index/SKILL.md",
+   "skills/zone-tests/SKILL.md",
+   "skills/comments/SKILL.md"
+  ],
+  "variants/fold/agents/request-lead-fold.md": [
+   "roles/request-lead-fold.md",
+   "skills/codeteam-shared/SKILL.md",
+   "skills/code-index/SKILL.md",
+   "skills/zone-tests/SKILL.md",
+   "skills/git-worktree/SKILL.md",
+   "skills/comments/SKILL.md",
+   "skills/handoff/SKILL.md",
+   "skills/small-files/SKILL.md"
+  ],
+  "variants/fold/agents/zone-coordinator-fold.md": [
+   "roles/zone-coordinator-fold.md",
+   "skills/codeteam-shared/SKILL.md",
+   "skills/code-index/SKILL.md",
+   "skills/handoff/SKILL.md",
+   "skills/zone-tests/SKILL.md",
+   "skills/git-worktree/SKILL.md",
+   "skills/refocus/SKILL.md"
+  ]
+ }
+}
