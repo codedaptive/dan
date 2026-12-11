@@ -4,7 +4,7 @@ import re
 
 def agent_tools(role: dict, skills: list[str], ctx: dict) -> str:
     """Agent(...) keeps only names in ctx["agents"] (and goes when none is left); the product's [tools] extras for the
-    role are added; code-index, preloaded or named on demand, gives the code-index server; memory tool names fold into
+    role are added; code-index, preloaded or named on demand, adds `mcp__ccting`; memory tool names fold into
     the memory server's name (ctx["server"]), which is added with ToolSearch."""
     def keep(m: re.Match) -> str:
         kept = [x.strip() for x in m.group(1).split(",") if x.strip() in ctx["agents"]]
