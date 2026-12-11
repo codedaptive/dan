@@ -14,10 +14,6 @@ Dan sets a team up from one manifest, gives each agent one job in one zone, and 
 - [Interfaces](docs/interfaces/): the interfaces between the parts
 - [Runtime](v2/README.md): the runbook for codeteam2, the loop on herdr
 
-## ADRs
-
-- [ADRs](docs/adr/): the record of why and when each spec changed
-
 ## Optional
 
 - [Runtime results](v2/RESULTS.md): results of live checks of the runtime

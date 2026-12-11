@@ -24,7 +24,6 @@ each change that reaches it reaches every team at once.
 | What | Where |
 |---|---|
 | The spec: how work flows | [`docs/design/SPEC-branch-flow-v5.5.md`](docs/design/SPEC-branch-flow-v5.5.md), and the other specs in [`docs/design/`](docs/design/) |
-| ADRs | [`docs/adr/`](docs/adr/): the record of why and when the spec changed. Build from the spec, not from an ADR |
 | Interfaces between the parts | [`docs/interfaces/`](docs/interfaces/) |
 | Setting up a new team | [`docs/new-team.md`](docs/new-team.md) |
 | The runtime's runbook | [`v2/README.md`](v2/README.md) |
