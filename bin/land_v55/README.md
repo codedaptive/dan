@@ -102,7 +102,8 @@ runs only when such a path exists), else for reach, first (g7_check_step: one g7
 (cmd_g7_check), which prints the folders its errors fall in and sends no message, a step per folder for a team with
 no ZONE_CHECK_CMD; S-54), then the integration tests; when integration's recorded position is behind base's (a
 refused publish, then origin moved again), land-change first puts integration on the visible commit of base's change
-(integration_onto_base, reset_onto). A comment-only squash
+(integration_onto_base, reset_onto). Before every landing, land-change cleans build lockfiles out of the integration
+folder and refuses (exit 5, nothing moved) when it holds any other change (clean_integration_folder). A comment-only squash
 (comment_only_squash, §8 step 5) is published by land-change at once, without G7 (only when the
 whole diff from base to integration's tip is comment-only too; the publish then records comments-only); every
 other landing waits in LANDING_FILE for land-verdict, which takes her verdict (§8.3, G7) after flagging a G7 run over
@@ -219,7 +220,8 @@ cut; orc's work lands as zone orc.
 
 Under [land] v55 the rule is that only this tool moves integration and base (S-1): each move this tool makes is
 recorded, and every landing first checks that the guarded refs are still where the record says, so a move by anything
-else is caught at the next landing and stops the queue.
+else is caught at the next landing and stops the queue. accept-positions records the current tips as the guarded ones,
+first writing the publication rows of the landings base reached and closing their --fixes (accepted_publications).
 
 ## Review after publish (§9 step 6, R-36)
 
@@ -253,6 +255,11 @@ publishes, publish_landing files each held finding on the change
 without a join (wo-retire, folder-remove of an unjoined folder, the cleanup's abandon of a folder with no commit of
 its own, and the v5.4 tree cleanup) has no publish to file its findings: they are raised only. A close or a withdraw
 removes no request folder.
+Every removal of a request folder, joined or not (remove_request_tree, retire_gone_workspace, and fold's removal of
+the fix folder), also carries the guard file's failed reviews (review_fails: FAIL rows not marked security, without
+their security findings) to `<land dir>/reviews/<zone>.jsonl` (carry_review_fails; a
+removal that fails takes those lines back out), where findings-count counts them as G2. wo-retire and the v5.4 tree cleanup remove v5.4 work-order trees, not
+request folders, and carry nothing.
 change_reviewed records a review in REVIEWED_FILE, and
 change_layer_changes lists the layer violations the change added, with the [layers] order from the team manifest at
 each commit (manifest_at; the disk copy for both when the manifest is outside the repo; a commit without the
@@ -270,7 +277,8 @@ covers_nothing lines. Before it runs, the [land] root_files the top lacks (missi
 shares) are printed, and under cctao a rule file missing at the top means the check could not run. The findings
 command's listing helpers (findings_key, filtered_findings, print_findings, finding_line) serve v5.4 and v5.5
 alike: bind runs for every team, and findings_key resolves a published change only under [land] v55. findings-count
-(cmd_findings_count, finding_counts) counts every finding and sent-back round by kind, Reason: and raiser, and on a team that runs ccjin the findings rows by receipt
+(cmd_findings_count, finding_counts) counts every finding, sent-back round and finding of a G2 FAIL row (reviews/<zone>.jsonl) by
+kind, Reason: and raiser (a G2 finding by Reason: only), and on a team that runs ccjin the findings rows by receipt
 ("id", "none" or "(not given)"), under either, and writes nothing.
 
 ## Bisect (§10.4)

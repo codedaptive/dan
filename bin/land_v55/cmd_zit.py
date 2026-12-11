@@ -10,11 +10,12 @@ def cmd_zit(team, a):
     join moves the zone meanwhile (SPEC v5.5 §6; §5 step 1, G3). A zone in a landing set (zone_set) runs them on a
     merge of its zone's tip with each partner zone's tip, the set's other members in members order (SPEC v5.5 §17,
     step 4 on ccwuji). The ZIT lock is taken for each try of the folder refresh (_folder_lock), released while it waits
-    after a call answers busy on ccwuji's folders lock (SPEC v5.5 §4 step 1), and kept from the successful try through
-    the run. The run's own folder calls (refresh, widen_for_run, refresh back, narrow) pass wait False, so under
-    WUJI_FOLDERS_WAIT_SECS=0 ccwuji refuses a held folders lock at once (exit 4, busy) and the wait for it, or for a
-    held op-log lock, happens in ccwuji_folder_retry with the ZIT lock released; remove_joined's folder remove and the
-    receipts commit (_carry) still wait inside their calls (codeteam_ccwuji, wait True) with the ZIT lock held.
+    after a call answers busy on ccwuji's folders or op-log lock (SPEC v5.5 §4 step 1), and kept from the successful
+    try through the run. The run's own folder calls (refresh, widen_for_run, refresh back, narrow) pass wait False,
+    so under WUJI_FOLDERS_WAIT_SECS=0 ccwuji refuses a held folders lock at once (exit 4, busy) and the wait for it,
+    or for a held op-log lock, happens in ccwuji_folder_retry with the ZIT lock released; remove_joined's folder
+    remove and the receipts commit (_carry) still wait inside their calls (codeteam_ccwuji, wait True) with the ZIT
+    lock held.
     After the run, pass, fail or error, still under the run's ZIT lock: a set zone's folder goes back to its zone alone
     (a plain refresh, _refresh_back); then a ccjin team's receipts and G4 row are written (_carry), the receipts
     committed only once the folder is back, since ccwuji refuses commit-files on the merge. A set run whose folder is
@@ -57,10 +58,10 @@ def _folder_lock(team: Team, folder: Path, zone: str, ccjin: bool, partners: lis
     merge of the zone's tip with each partner zone's tip, with their paths) and its answer. On a ccjin team the folder
     is then widened for the run by its checks' covers (widen_for_run, after the refresh so ccjin reads the tested
     tree's jin.toml; a whole-tree folder, ".", needs none and ccwuji refuses "." as a widen path). When a call raises
-    ccwuji's busy answer for its folders lock, it waits with no deadline (ccwuji_folder_retry, SPEC v5.5 §4 step 1)
-    with the ZIT lock released, so joins of the zone do not wait behind that hold; the successful try's lock stays held
-    for the caller's run. The refresh and widen_for_run are called with wait False, and a busy answer from either is
-    retried with the ZIT lock released. Any other exception releases the lock and propagates."""
+    ccwuji's busy answer for its folders or op-log lock, it waits with no deadline (ccwuji_folder_retry, SPEC v5.5 §4
+    step 1) with the ZIT lock released, so joins of the zone do not wait behind that hold; the successful try's lock
+    stays held for the caller's run. The refresh and widen_for_run are called with wait False, and a busy answer from
+    either is retried with the ZIT lock released. Any other exception releases the lock and propagates."""
     key = f"zone/{zone}"
 
     def attempt() -> tuple:
@@ -119,9 +120,9 @@ def _settle(owed: dict, step: Callable[[Path], object], folder: Path) -> None:
 def _after_lock(team: Team, folder: Path, zone: str, step: Callable[[Path], object], refused: Exception | None) -> None:
     """Do step on the folder after the run's ZIT lock is released: refused is its answer under that lock (None when
     the refresh failed and it was not tried). ccwuji_folder_retry judges it first, so a busy refusal on ccwuji's
-    folders lock waits with the ZIT lock released and each further try takes the ZIT lock for its own step (SPEC v5.5
-    §4 step 1, §11 step 1). Best effort: any other failure is one stderr line and the run's result stands, since the
-    next zit's refresh resets the folder's paths and tree anyway."""
+    folders or op-log lock waits with the ZIT lock released and each further try takes the ZIT lock for its own step
+    (SPEC v5.5 §4 step 1, §11 step 1). Best effort: any other failure is one stderr line and the run's result stands,
+    since the next zit's refresh resets the folder's paths and tree anyway."""
     pending = [refused] if refused else []
 
     def attempt() -> None:

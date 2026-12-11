@@ -98,7 +98,8 @@ def main(argv):
     p = sp.add_parser("sent-back-drop"); p.add_argument("change"); p.add_argument("--reason", required=True, type=lambda s: s if s.strip() else ap.error("argument --reason: a reason is required, not a blank one"))
     p = sp.add_parser("would-merge"); p.add_argument("change")
     p = sp.add_parser("land-change"); p.add_argument("change", nargs="?")
-    p.add_argument("--all", action="store_true", help="land every approved squash as one batch")
+    p.add_argument("--all", action="store_true", help="land every approved squash as one batch, or add them to "
+                   "the landing that waits, before its G7")
     p = sp.add_parser("land-verdict"); p.add_argument("change", nargs="?")
     p.add_argument("verdict", choices=("pass", "fail"))
     p.add_argument("--failure", action="append", help="fail: one failure, as <file:line what>, or a "
