@@ -21,8 +21,8 @@ def cmd_g7_run(team: Team, a: object) -> None:
 
     Around the steps, SPEC v5.5 §8 step 3's ccjin rules: before they run, fresh_failed_receipts runs fresh each ccjin
     step's checks whose receipts record failed, broken, or flaky where it does not count, so the steps are answered
-    by fresh receipts, never by a failed one (a proven receipt still answers); after, rerun_flaky runs once more, fresh, the flaky checks of each
-    failed ccjin step, and a step whose checks are then all proven counts as passed.
+    by fresh receipts, never by a failed one (a proven receipt still answers); after, rerun_flaky runs once more,
+    fresh, the flaky checks of each failed ccjin step, and a step whose checks are then all proven counts as passed.
 
     On a team that runs ccjin now (runs_ccjin), the steps are worked out again before they run (g7_steps) and saved
     in the record, with its "g7_no_checks" when the landing reaches paths, so a landing that waited across the team's
