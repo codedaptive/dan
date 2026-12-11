@@ -22,7 +22,6 @@ import subprocess
 import sys
 import tempfile
 import time
-import tomllib
 import uuid
 from types import SimpleNamespace
 from unittest.mock import Mock, patch, sentinel
@@ -160,17 +159,11 @@ def no_home_cwd_local_bin(tmp_path, monkeypatch):
 
 
 @pytest.fixture
-def seed_index_enabled_module(load_session_module):
-    return load_session_module("seed_index_enabled", SimpleNamespace(tomllib=tomllib, Path=Path))
-
-
-@pytest.fixture
 def preflight_lookup_cli_module(load_session_module, monkeypatch, tmp_path):
     monkeypatch.chdir(tmp_path)
     return load_session_module("preflight_lookup_cli", SimpleNamespace(
         Path=Path, preflight_lookup=Mock(return_value=(0, "")), record_plan=Mock(),
-        codegraph_run=sentinel.codegraph_run, seed_index=sentinel.seed_index,
-        seed_index_enabled=Mock(return_value=True), os=SimpleNamespace(environ={}),
+        codegraph_run=sentinel.codegraph_run,
     ))
 
 
@@ -376,13 +369,21 @@ def v55_zone_team(runtime_codeteam, monkeypatch, tmp_path):
     exclusion), `pgrep` finds no process (session_live), and `open` and `osascript` (open_terminal, osa) only append
     their name and argv as one line to `programs`, so no Terminal window opens and no session starts. claude_source
     has agents/. Returns team, root, home, programs, zone (root/zwt/runtime, not created) and workspace(ours), which
-    makes zone a ccwuji zone folder shape (a .git file) holding codeteam's .claude when ours."""
+    makes zone a ccwuji zone folder shape (a .git file) holding codeteam's .claude when ours.
+    Init prerequisites and tool stubs are under tmp_path; generator, codegraph and land logs are returned.
+    """
     home, stubs, template = tmp_path / "home", tmp_path / "stubs", tmp_path / "git-template"
     for folder in (home, stubs, template, tmp_path / "claude-source" / "agents"):
         folder.mkdir(parents=True)
     for key in list(os.environ):
         if key.startswith(("CODETEAM_", "HERDR_", "GIT_", "JJ_")) or key == "SSH_AUTH_SOCK":
             monkeypatch.delenv(key)
+    land_log = tmp_path / "land.log"
+    land = stubs / "land"
+    land.write_text(f'#!/bin/sh\nprintf "%s\\n" "$*" >> {shlex.quote(str(land_log))}\n')
+    land.chmod(0o755)
+    monkeypatch.setenv("CODETEAM_LAND", str(land))
+    monkeypatch.setenv("HERDR_PLUGIN_CONFIG_DIR", str(tmp_path / "herdr-config"))
     programs = tmp_path / "programs.log"
     logged = f'#!/bin/sh\necho "$(basename "$0") $*" >> {shlex.quote(str(programs))}\nexit 0\n'
     for name, body in {"tmutil": "#!/bin/sh\nexit 0\n", "pgrep": "#!/bin/sh\nexit 1\n",
@@ -403,9 +404,31 @@ def v55_zone_team(runtime_codeteam, monkeypatch, tmp_path):
     (repo / "runtime" / "README").write_text("runtime\n")
     for argv in (["init", "-q", "-b", "main"], ["add", "runtime"], ["commit", "-q", "-m", "base"]):
         subprocess.run(["git", "-C", str(repo), *argv], check=True)
+    origin = tmp_path / "origin.git"
+    subprocess.run(["git", "init", "-q", "--bare", str(origin)], check=True)
+    subprocess.run(["git", "-C", str(repo), "remote", "add", "origin", str(origin)], check=True)
+    (tmp_path / "MISSION.md").write_text("A test mission.\n")
+    (home / ".claude").mkdir()
+    (home / ".claude" / "settings.json").write_text(json.dumps({
+        "permissions": {"allow": ["mcp__plugin_mootx01_memory__moot_memory_search"], "ask": []}}))
+    generator_log, codegraph_log = tmp_path / "generator.log", tmp_path / "codegraph.log"
+    generator = home / "dev_docs/simple-machines-docs/shared/agent_catalog/v4/generate.py"
+    generator.parent.mkdir(parents=True)
+    generator.write_text("import json, sys\nfrom pathlib import Path\n"
+                         f"with Path({str(generator_log)!r}).open('a') as f:\n"
+                         "    f.write(json.dumps(sys.argv[1:]) + '\\n')\n")
+    codegraph = stubs / "codegraph"
+    codegraph.write_text(f'#!/bin/sh\nprintf "%s\\n" "$*" >> {shlex.quote(str(codegraph_log))}\n')
+    codegraph.chmod(0o755)
+    gh = stubs / "gh"
+    gh.write_text("#!/bin/sh\nexit 0\n")
+    gh.chmod(0o755)
+    monkeypatch.setenv("CODETEAM_GH", str(gh))
+    monkeypatch.setenv("CODETEAM_CODEGRAPH", str(stubs / "codegraph"))
     manifest = tmp_path / "team.toml"
     manifest.write_text(f'product = "p"\nrepo = {json.dumps(str(repo))}\nbase = "main"\n'
                         f'worktree_root = {json.dumps(str(root))}\n'
+                        f'mission = {json.dumps(str(tmp_path / "MISSION.md"))}\n'
                         f'claude_source = {json.dumps(str(tmp_path / "claude-source"))}\n'
                         '[[lanes]]\nname = "runtime"\npath = "runtime"\n[land]\nenabled = true\nv55 = true\n')
     zone = root / "zwt" / "runtime"
@@ -418,7 +441,8 @@ def v55_zone_team(runtime_codeteam, monkeypatch, tmp_path):
             (zone / ".claude" / ".gitignore").write_text("*\n")
 
     return SimpleNamespace(team=runtime_codeteam.Team(manifest), root=root, home=home, programs=programs, zone=zone,
-                           workspace=workspace)
+                           workspace=workspace, generator_log=generator_log, codegraph_log=codegraph_log,
+                           land_log=land_log)
 
 
 @pytest.fixture

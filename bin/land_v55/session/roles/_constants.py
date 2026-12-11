@@ -95,7 +95,7 @@ LAND_ORC_FINDINGS_V55 = {
                     "FIX-FORWARD request in its zone; only a merge conflict or failing landing tests stop a squash."),
 }
 
-# A landing lab's orchestrator bullets: work lands on the base itself and nothing is promoted or announced (D466).
+# A landing lab's orchestrator bullets: work lands on the base itself and nothing is promoted or announced.
 LAB_LAND_ORC_BULLETS = (
     "- Work lands one work order at a time through `{land} queue-run` (v5.4): before it lands, the tool checks it "
     "(Stage 2: at `{land} land`, in its own tree, the whole-repo type check, the unit tests and the repo's "

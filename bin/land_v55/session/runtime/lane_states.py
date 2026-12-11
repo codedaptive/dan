@@ -11,8 +11,8 @@ def lane_states(t, n, r, now, session=None):
     lead_states list, for every row _row_waits does not skip; the patrol names each lead from it.
 
     Skipped, in none of active, dead or parked: a row _row_waits names (queued, which only queued holds; an awaited
-    feature as a stage token, judged as below once push-up clears it; on any team, a 'waits for' stage; in a v5 team,
-    a WAIT_STAGE stage or a work order the landing tool holds).
+    feature as a stage token, judged as below once push-up clears it; a 'waits for' stage or any other WAIT_STAGE
+    stage; a work order the landing tool holds), on every team.
 
     The rest are judged by their leads' records, read from the helpers of session (the coordinator's transcript as it
     runs now; None reads it from the registry lazily, only once a judged row names an agent- lead), never by a quiet
@@ -32,9 +32,9 @@ def lane_states(t, n, r, now, session=None):
             if len(parts) == 3:
                 rows.append(parts)
     active, dead, parked, states = [], [], 0, {}
-    waits, v5 = host.awaited(t, n), host.landing(t)
+    waits = host.awaited(t, n)
     for name, stage, wts in rows:
-        if host._row_waits(t, n, (name, stage, wts), waits, v5):
+        if host._row_waits(t, n, (name, stage, wts), waits):
             continue
         if unread and any(x.strip().startswith("agent-") for x in wts.split(",")):
             session, unread = host.load_json(host.registry_file(t), {}).get(n, {}).get("transcript"), False
@@ -67,7 +67,7 @@ def _judge(t, n, name, wts, leads, now):
     if tree:
         return "active"                # a tree and no lead to read
     # A lead just started is open work: active keeps done_quiet_min at None (so swap_out will not /exit the lane for
-    # its slot), keeps the patrol's IDLE WITH WORK quiet, and counts toward SERIAL's running leads. The order's mtime
+    # its slot), keeps the patrol's IDLE WITH WORK quiet, and shows in SERIAL's "N lead running". The order's mtime
     # says when it was written, not that the lead is alive, so the row stays active only until its order is a day
     # old. No order (missing, or named differently from the row): parked, as for an old row nobody closed.
     age = host._order_age_min(t, n, name, now)

@@ -5,7 +5,7 @@ host: object  # bin/codeteam's namespace, set by bind in land_v55/session/__init
 
 def drop_request_branches(t, ids, why, dry_run) -> int:
     """Delete the branches of a request's recorded worktrees, here and on GitHub: superseded leads and
-    failed attempts of a request that has landed, or of a feature that is approved (R-193; WB1, Bob
+    failed attempts of a request that has landed, or of a feature that is approved (WB1, Bob
     2026-10-28). A branch still checked out in a worktree is left for that worktree's own sweep. A GitHub
     copy goes only when this repo holds its commit: unseen work is never deleted.
     A ccwuji req/<zone>/rwt-<name> branch is never deleted here (ccwuji's folder remove owns it, with its snapshot

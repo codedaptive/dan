@@ -55,10 +55,15 @@ def setup_init(codeteam, monkeypatch):
     team = {"lanes": {}}
     mocks = {}
     for name in ("git", "refuse_unowned_packages", "save_json", "seed_claude_home", "ensure_branch",
-                 "ensure_worktree", "pin_codegraph", "backup", "provision_claude", "make_session_folders",
+                 "ensure_worktree", "backup", "provision_claude", "make_session_folders",
                  "link", "render_roles", "write_restart_file", "say_line", "warn"):
         mocks[name] = Mock()
         monkeypatch.setattr(m, name, mocks[name])
+    for name, value in (("hand_step_missing", None), ("install_catalog", None), ("make_designer_home", None),
+                        ("halt_new_team", None), ("run_check_team", 0), ("run_land_entries", []),
+                        ("add_herdr_team", []), ("init_plan", [])):
+        mocks[name] = Mock(return_value=value)
+        monkeypatch.setattr(m, name, mocks[name], raising=False)
     monkeypatch.setattr(m, "head_branch", lambda repo: "main")
     monkeypatch.setattr(m, "load_json", lambda path, default: team if path == t.team_file else {})
     monkeypatch.setattr(m, "discover_lanes", lambda t, base: {"app": {}} if getattr(t, "discover", False) else {})
@@ -75,18 +80,25 @@ def setup_init(codeteam, monkeypatch):
     mocks["touch"] = Mock()
     monkeypatch.setattr(Path, "mkdir", lambda self, **kwargs: mocks["mkdir"](self, **kwargs))
     monkeypatch.setattr(Path, "touch", lambda self, **kwargs: mocks["touch"](self, **kwargs))
-    monkeypatch.setattr(Path, "exists", lambda self: False)
+    monkeypatch.setattr(Path, "exists", lambda self: self == t.sessions_file)
     return m, t, mocks, paths
 
 
 def args(dry=False, lanes=""):
-    return SimpleNamespace(all_lanes=False, lanes=lanes, dry_run=dry)
+    return SimpleNamespace(all_lanes=False, lanes=lanes, dry_run=dry, manifest="/fake/manifest")
 
 
-@pytest.mark.parametrize("mode", ["v54_landing", "nonlanding_factory", "v55", "v55_without_landing"],
-                         ids=["v54_landing", "nonlanding_factory", "v55", "v55_without_landing"])
-def test_cmd_init_tiers(setup_init, monkeypatch, mode):
+@pytest.mark.parametrize("mode", ["v54_landing", "nonlanding_factory", "v55", "v55_without_landing", "v55_new", "hand_missing"])
+def test_cmd_init_tiers(setup_init, monkeypatch, capsys, mode):
     m, t, calls, paths = setup_init
+    if mode == "hand_missing":
+        calls["hand_step_missing"].return_value = "X"
+        with pytest.raises(SystemExit) as error:
+            m.cmd_init(t, args())
+        assert str(error.value) == "init stops at a hand step:\n  X"
+        for name in ("save_json", "mkdir", "touch"):
+            calls[name].assert_not_called()
+        return
     if mode == "nonlanding_factory":
         t.m = {}
     if mode == "v55_without_landing":
@@ -94,7 +106,17 @@ def test_cmd_init_tiers(setup_init, monkeypatch, mode):
     if mode.startswith("v55"):
         plan = SimpleNamespace(branch_line=Mock(), standing_worktree=lambda r: True)
         monkeypatch.setattr(m, "v55_provision", lambda t: plan)
+    if mode == "v55_new":
+        monkeypatch.setattr(Path, "exists", lambda self: False)
+    calls["say_line"].side_effect = print
     m.cmd_init(t, args())
+    output = capsys.readouterr().out.splitlines()
+    assert ("(v5.5)" if mode.startswith("v55") else "(factory)") in output[0]
+    expected = (f"done. Next: {m.TOOL_DIR}/v2/bin/codeteam2 up /fake/manifest" if mode.startswith("v55")
+                else "done. Next: codeteam launch /fake/manifest all")
+    assert output[-1] == expected
+    if mode == "v55_new":
+        assert output[-2] == f"Next: after one throwaway work order passes (docs/new-team.md step 11), remove {t.home}/HALTED"
     if mode == "v54_landing":
         assert calls["ensure_worktree"].call_count == 0
         assert [(c.args[2], c.args[3]) for c in calls["ensure_branch"].call_args_list] == [
@@ -121,9 +143,12 @@ def test_cmd_init_tiers(setup_init, monkeypatch, mode):
                    for c in calls["ensure_worktree"].call_args_list)
 
 
-@pytest.mark.parametrize("landing", [False, True], ids=["factory", "landing"])
-def test_dry_run_lists_only_worktrees_that_would_be_created(setup_init, capsys, landing):
+@pytest.mark.parametrize("landing,missing", [(False, None), (True, None), (True, "X")],
+                         ids=["factory", "landing", "hand-missing"])
+def test_dry_run_lists_only_worktrees_that_would_be_created(setup_init, capsys, landing, missing):
     m, t, calls, _ = setup_init
+    calls["init_plan"].return_value = ["  would first", "  would second"]
+    calls["hand_step_missing"].return_value = missing
     t.m = {"land": {"enabled": landing}}
     t.discover = True
     m.cmd_init(t, args(dry=True, lanes="app"))
@@ -135,7 +160,11 @@ def test_dry_run_lists_only_worktrees_that_would_be_created(setup_init, capsys, 
     ]
     expected.append("  would create worktree /fake/lanes/app on lane/app")
     assert worktrees == expected
-    assert lines.index(worktrees[-1]) < lines.index("  dry run: nothing changed")
+    tail = ["  would first", "  would second"]
+    if missing:
+        tail.append("  would stop: X")
+    tail.append("  dry run: nothing changed")
+    assert lines[lines.index(worktrees[-1]) + 1:] == tail
     calls["ensure_branch"].assert_not_called()
     calls["ensure_worktree"].assert_not_called()
     calls["save_json"].assert_not_called()

@@ -28,7 +28,7 @@ def landing_note(t) -> str:
                 + " A publish is the last step; `validate-run` tests the tip of "
                 f"`{t.base}` and failures are fixed forward. Only the landing script moves `{t.base}` and "
                 f"`{t.integration}`; nobody commits on them.")
-    # A lab lands on its base itself: no integration or landing branch (Designer-Aimodel #6794 via creator #4277; D461).
+    # A lab lands on its base itself: no integration or landing branch (Designer-Aimodel #6794 via creator #4277).
     if getattr(t, "lab", False):
         return ("\n\nA lab lands with codeteam-land on its one branch (branch flow v5.4, "
                 "`docs/design/SPEC-branch-flow-v5.4.md`, for a lab): every work order tree is cut from "

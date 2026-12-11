@@ -1,0 +1,27 @@
+import json
+
+import pytest
+
+from conftest import branch_team
+
+
+@pytest.mark.parametrize("extra,expected", [
+    pytest.param({"removed_by": "abandoned"}, False, id="abandoned-unjoined"),
+    pytest.param({"removed_by": "folder-remove"}, False, id="folder-remove-unjoined"),
+    pytest.param({"removed_by": "folder-remove", "joined": "2026-01-01T00:00:00-06:00"}, True,
+                 id="folder-remove-joined"),
+    pytest.param({"removed_by": "abandoned", "joined": "2026-01-01T00:00:00-06:00"}, True,
+                 id="abandoned-joined"),
+    pytest.param({"removed_by": "join", "joined": "2026-01-01T00:00:00-06:00"}, True, id="join-joined"),
+    pytest.param({}, True, id="plain-retired"),
+])
+def test_v55_wo_finished(runtime_codeteam, tmp_path, extra, expected):
+    t = branch_team({"land": {"v55": True}}, tmp_path)
+    t.root = tmp_path
+    wo_dir = tmp_path / "land" / "wo"
+    wo_dir.mkdir(parents=True)
+    record = {"wo": "item", "zone": "z", "tree": "/fixture/item", "branch": "wo/z/item", "tip": "a",
+              "retired": "2026-01-01T00:00:00-06:00", **extra}
+    (wo_dir / "item.retired.json").write_text(json.dumps(record))
+
+    assert runtime_codeteam.v55_wo_finished(t)("wo/z/item") is expected

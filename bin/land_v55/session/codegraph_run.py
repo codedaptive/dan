@@ -4,9 +4,9 @@ host: object  # bin/codeteam's namespace, set by bind in this folder's __init__.
 
 
 def codegraph_run(argv: list[str]) -> tuple[int, str, str]:
-    """Run one of the lookup's commands (codegraph, its one git check, or the seed tool bin/codeteam-seed-index by
-    absolute path); return (exit code, stdout, stderr). The lookup's pool calls it from up to 16 threads at once
-    (preflight_lookup's _WORKERS); each call is its own process and shares no state, and runs to its end.
+    """Run one of the lookup's commands (codegraph, or its one git check); return (exit code, stdout, stderr).
+    The lookup's pool calls it from up to 16 threads at once (preflight_lookup's _WORKERS); each call is its own
+    process and shares no state, and runs to its end.
     A missing program answers 127: "<program> not found" when argv[0] is a path (it has a "/"), else
     "<program> not found on PATH". A program without execute permission answers 126, "<program> is not executable".
     Any other OSError from the run (a file with the exec bit and no shebang raises "Exec format error") answers 126,

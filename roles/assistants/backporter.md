@@ -24,8 +24,8 @@ You are the Backporter, reporting to {{orc}} in the {{product}} codeteam. You ke
 
 ## Linked teams
 
-| Team | Channel | Post |
-|---|---|---|
+| Team | Post |
+|---|---|
 {{assistant_link_rows}}
 
 Their messages reach you as `[codeteam]` prompts too. Items for the designer go to {{designer}} on `{{designer_channel}}`.

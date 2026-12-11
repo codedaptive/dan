@@ -29,7 +29,7 @@ export CODETEAM_WINDOWS="$T/no-windows.toml"
 # ~/devlop/.codeteam-hosts.json, where a sandbox team named like a live one (moot) would be queued in the real
 # ~/devlop/.codeteam-mail-outbox for another machine. A forwarded command is always delivered where it runs.
 export CODETEAM_MAIL_FORWARDED=1
-# CodeGraph: init pins worktrees and teardown unregisters them. codegraph honours CODEGRAPH_STATE_DIR, so even the real
+# CodeGraph: teardown unregisters team worktrees. codegraph honours CODEGRAPH_STATE_DIR, so even the real
 # CLI reads and writes this folder, never ~/.codegraph. CODETEAM_CODEGRAPH points codeteam at a stub that keeps a plain
 # registry file here. A PATH stub would lose: bin/codeteam puts /opt/homebrew/bin first on PATH.
 export CODEGRAPH_STATE_DIR="$T/codegraph-state" CODETEAM_CODEGRAPH="$T/codegraph-stub"
@@ -40,7 +40,6 @@ D=$(cd "$(dirname "$0")" && pwd)
 REG="$D/codegraph-registry"
 echo "$*" >> "$D/codegraph-calls"
 case "$1 $2" in
-  "project pin") grep -qxF -- "$3" "$REG" 2>/dev/null || echo "$3" >> "$REG" ;;
   "project remove") if [ -f "$REG" ]; then grep -vxF -- "$3" "$REG" > "$REG.tmp"; mv "$REG.tmp" "$REG"; fi ;;
   "project list")
     out=""
@@ -50,6 +49,15 @@ esac
 exit 0
 EOS
 chmod +x "$CODETEAM_CODEGRAPH"
+# Init's hand steps and its herdr step read the person's machine. CTI runs codeteam with HOME=$T/home, which holds
+# settings that pass step 9 (moot memory allowed, none asked) and a catalog generate.py that installs nothing (step 8);
+# CODETEAM_GH is a gh that is signed in (step 2); HERDR_PLUGIN_CONFIG_DIR keeps the herdr plugin's teams.toml here, never
+# in the real ~/.config.
+mkdir -p "$T/home/.claude" "$T/home/dev_docs/simple-machines-docs/shared/agent_catalog/v4" "$T/herdr-config"
+echo '{"permissions": {"allow": ["mcp__plugin_mootx01_memory__moot_memory_search"], "ask": []}}' > "$T/home/.claude/settings.json"
+echo '# generate.py stand-in: installs nothing and exits 0.' > "$T/home/dev_docs/simple-machines-docs/shared/agent_catalog/v4/generate.py"
+export CODETEAM_GH="$T/gh-stub" HERDR_PLUGIN_CONFIG_DIR="$T/herdr-config"
+printf '#!/bin/bash\nexit 0\n' > "$CODETEAM_GH"; chmod +x "$CODETEAM_GH"
 # CODETEAM_TEST_GROUP=validation runs the checks that need the real machine: the real tmutil and tmux, and the
 # watch tests that wait on a timer (the wake checks via arrive, and --also).
 VAL=; [ "$CODETEAM_TEST_GROUP" = validation ] && VAL=1
@@ -72,7 +80,8 @@ subprocess.run = run
 sys.argv = [ct, *rest]
 runpy.run_path(ct, run_name="__main__")
 EOS
-if [ -n "$VAL" ]; then CTI="$CT"; else CTI="/opt/homebrew/bin/python3 $T/ct-tmstub.py $T/tmutil-calls $CT"; fi
+if [ -n "$VAL" ]; then CTI="env HOME=$T/home $CT"
+else CTI="env HOME=$T/home /opt/homebrew/bin/python3 $T/ct-tmstub.py $T/tmutil-calls $CT"; fi
 PASS=0; FAIL=0; REPORTED=0
 ok()  { PASS=$((PASS+1)); echo "  PASS $1"; }
 bad() { FAIL=$((FAIL+1)); echo "  FAIL $1"; }

@@ -5,6 +5,16 @@ host: object  # bin/codeteam's namespace, set by bind in land_v55/session/__init
 
 def seed_claude_home(t):
     dst = t.home / "claude"
+    bundle = host.TOOL_DIR / "agents-bundle"
+    # Without a claude_source the bundle is the claude home's source; a home without catalog.json is not one the bundle
+    # installed, so it is kept as it is.
+    if not t.claude_source and bundle.is_dir():
+        if dst.exists() and not (dst / "catalog.json").is_file():
+            host.say_line("claude home: kept")
+            return
+        dst.mkdir(parents=True, exist_ok=True)
+        host.install_bundle(t, bundle, dst)
+        return
     if dst.exists():
         host.say_line("claude home: kept")
         return

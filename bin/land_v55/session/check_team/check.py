@@ -6,7 +6,12 @@ CATALOG = host.HOME / "dev_docs" / "simple-machines-docs" / "shared" / "agent_ca
 
 
 def check(team):
-    mpath = host.CT / "teams" / f"{team}.toml"
+    # A manifest path (codeteam init passes its own, wherever it lives) names the team by its stem.
+    if team.endswith(".toml"):
+        mpath = host.Path(team).expanduser().resolve()
+        team = mpath.stem
+    else:
+        mpath = host.CT / "teams" / f"{team}.toml"
     print(f"== {team}")
     if not mpath.exists():
         host.say(False, f"manifest {mpath}")
@@ -14,11 +19,12 @@ def check(team):
     m = host.tomllib.loads(mpath.read_text())
     env = m.get("env", {})
     repo = host.Path(m["repo"]).expanduser()
-    root = host.Path(host.os.path.expanduser(m.get("worktree_root") or f"~/devlop/team-{team}"))
+    # The same default as manifest/Team.py's root, so check-team looks where init built the team.
+    root = host.Path(host.os.path.expanduser(m.get("worktree_root") or f"~/devlop/{m['product']}-team"))
     home = root / "team"
     rust, swift = host.has_file(repo, "Cargo.toml"), host.has_file(repo, "Package.swift")
     host.say(None, f"repo {repo} ({'rust ' if rust else ''}{'swift' if swift else ''}".strip() + ")")
-    # R-41's package rows, loaded by path here rather than at import: loading this script must run nothing.
+    # The package rows (SPEC v5.5 §2, ZWT row), loaded by path here rather than at import: loading this script must run nothing.
     spec = host.importlib.util.spec_from_file_location(
         "package_checks", host.Path(__file__).resolve().parents[1] / "package_checks.py")
     module = host.importlib.util.module_from_spec(spec)
@@ -92,14 +98,6 @@ def check(team):
         same = (home / "claude" / "skills" / "codegraph" / "SKILL.md").read_bytes() == \
                (host.CATALOG / "skills" / "codegraph" / "SKILL.md").read_bytes()
         host.say(same, "codegraph skill matches the catalog", f"generate.py {team} --install")
-
-    # CodeGraph index in every standing worktree (2026-11-06: 28 of moot's 41 had none)
-    import re as _re
-    std = _re.compile(rf"^{_re.escape(str(root))}/(workcrews/[^/]+/[^/]+-exchange-[^/]+|exchange/[^/]+|integration/[^/]+)$")
-    missing = [p for p in [host.Path(l.split()[0]) for l in host.git(repo, "worktree", "list").splitlines() if l.split()]
-               if std.match(str(p)) and not (p / ".codegraph" / "codegraph.db").exists()]
-    host.say(not missing, f"every standing worktree has a CodeGraph index",
-        f"{len(missing)} without: codeteam-seed-index " + " ".join(str(p) for p in missing[:3]))
 
     # MCP
     mcp = repo / ".mcp.json"

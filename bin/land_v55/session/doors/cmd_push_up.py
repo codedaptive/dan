@@ -5,7 +5,7 @@ host: object  # bin/codeteam's namespace, set by bind in land_v55/session/__init
 
 def cmd_push_up(t: Team, args):
     """Squash the lane's work for one feature into one commit on exchange (lab: base).
-    First the walls check (ruling R-3): a lane that changes a path outside its walls is refused
+    First the walls check: a lane that changes a path outside its walls is refused
     whole, --untested or not, with each path and its owner, before anything is written or posted."""
     host.refuse_if_landing(t, "push-up")
     team = host.load_team(t, write=True)
@@ -44,7 +44,7 @@ def cmd_push_up(t: Team, args):
     if args.lane not in rec["lanes"]:
         rec["lanes"].append(args.lane)
     rec["exchange"].append(new)
-    # R-5: the python3 and git the gate ran with are part of the record, so a Homebrew upgrade shows up as a
+    # The python3 and git the gate ran with are part of the record, so a Homebrew upgrade shows up as a
     # change in the record, not as a failure.
     rec.setdefault("tool_versions", []).append({"commit": new, "python3": host.tool_version("python3"),
                                                 "git": host.tool_version("git")})

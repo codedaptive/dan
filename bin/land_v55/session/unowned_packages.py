@@ -1,4 +1,4 @@
-"""The code package folders no lane covers (R-41 item 1, docs/RULINGS.md; SPEC v5.5 §2's ZWT row): the orc zone holds
+"""The code package folders no lane covers (SPEC v5.5 §2's ZWT row): the orc zone holds
 only root files, docs, manifests and scripts, so a package folder under no lane's path would fall to it. check-team
 and init refuse such a manifest with these lines.
 

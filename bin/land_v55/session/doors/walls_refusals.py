@@ -4,10 +4,10 @@ host: object  # bin/codeteam's namespace, set by bind in land_v55/session/__init
 
 
 def walls_refusals(team_file, lanes, lane, paths, manifest=None) -> list[tuple[str, str]]:
-    """The (path, owner) pairs among `paths` that `lane` may not change (ruling R-3), in order.
+    """The (path, owner) pairs among `paths` that `lane` may not change, in order.
     The rule is lane_walls.py in share/, the one zone-guard.py uses; this keeps no list of owned paths.
     The lane's facts are the ones the launch script gives the guard: its zone path, its owns and
-    team/team.json, plus the team manifest's top-level orchestrator_owns (S-8), which refused_by gives
+    team/team.json, plus the team manifest's top-level orchestrator_owns (SPEC v5.5 §20), which refused_by gives
     the orchestrator for every lane. Fails closed when lane_walls cannot be imported."""
     share = str(host.TOOL_DIR / "share")
     if share not in host.sys.path:

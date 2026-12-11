@@ -13,7 +13,7 @@ def cmd_teardown(t: Team, args):
     print(f"codeteam teardown {t.product}")
     print(f"  sessions: {len(sessions)}; worktrees: {len(worktrees)}; "
           f"branches: {', '.join(b['name'] for b in branches)}")
-    # CodeGraph roots to unregister: the team's created worktrees (init pinned the standing ones) and anything under
+    # CodeGraph roots to unregister: the team's created worktrees and anything under
     # workcrews/, where CodeGraph registered request worktrees on its own. Teardown deletes both, and a registered
     # root whose folder is gone would linger in CodeGraph's project list.
     codegraph_scopes = [*(w["path"] for w in worktrees), t.root / "workcrews"]

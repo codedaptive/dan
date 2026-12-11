@@ -83,6 +83,22 @@ def test_rendered_role_tokens(runtime_codeteam, role_team, role, manifest, lab, 
     assert "}}" not in text
 
 
+@pytest.mark.parametrize("role", ["Designer", "orc"], ids=["designer-v55", "orc-v55"])
+def test_v55_role_wo_cut_flags(runtime_codeteam, role_team, role):
+    role_team.m = {"land": {"enabled": True, "v55": True}}
+    role_team.lab = False
+    runtime_codeteam.render_roles(role_team, {"lanes": {}})
+    text = (role_team.home / "roles" / f"{role}.md").read_text()
+    cut_lines = [line for line in text.splitlines() if "wo-cut " in line]
+    assert cut_lines
+    for line in cut_lines:
+        assert "--goal" in line
+        assert "--done" in line
+        assert line.index("--goal") < line.index("--done")
+        if "--paths" in line:
+            assert line.index("--paths") < line.index("--goal")
+
+
 # Pinned render of this tree, with fixture paths normalized; the designer's Start and the orc's found-work
 # bullet follow SPEC v5.5 §16.
 GOLDEN = {'designer': '# codeteam designer: Designer\n'
@@ -226,13 +242,14 @@ GOLDEN = {'designer': '# codeteam designer: Designer\n'
         'files: overlap never makes a request wait (Bob, 2026-11-30). The later one to join rebases '
         'onto the zone, and a conflict goes back to its lead.\n'
         "- A coordinator's question arrives with citations and a recommendation. Confirm or amend it from the "
-        'documents and ANSWER once; nothing is recorded as a rule. Only what no document settles goes further: send it '
-        "to Designer as a REQUEST on `/fixture/team/Designer`, with the coordinator's checks, your own and your "
-        'recommendation.\n'
+        'documents and ANSWER once; nothing is recorded as a rule. What no document settles you decide: ANSWER with '
+        'what you chose, the lead writes it in its commit as a `Chose: <what and why>` line, and the work carries on; '
+        'nobody waits on it. Send the choice to Designer as one line on `/fixture/team/Designer`, so a lasting answer '
+        'goes into the spec with an ADR.\n'
         '- You own found work: findings, fix-forwards, test moves, cleanups and small bugs. You handle them from the '
         'record, in lanes the milestone is not using, with milestone work orders always first. Only a truly new need '
-        'goes to the designer, as one line; one that does not block the milestone waits on the `next review example` '
-        'list.\n'
+        '(a change to the product or the plan, not a gap in the documents) goes to the designer, as one line; one '
+        'that does not block the milestone waits on the `next review example` list.\n'
         "- A severity-3 finding, or a doc line owed, never becomes an order of its own: it rides with the lane's next "
         'order.\n'
         '- Keep `/fixture/home/status.md` current: one line per lane and feature. The user reads the file, not '
@@ -301,11 +318,11 @@ GOLDEN = {'designer': '# codeteam designer: Designer\n'
         '\n'
         '## Linked teams\n'
         '\n'
-        '| Team | Channel |\n'
-        '|---|---|\n'
-        '| - | - |\n'
+        '| Team |\n'
+        '|---|\n'
+        '| - |\n'
         '\n'
-        'Post to a linked team: `codeteam say link:<team> Orc-Example <TYPE> <TO> <text>`.\n'
+        'Post to a linked team: `/fixture/tools/v2/bin/codeteam2 say /fixture/team.toml link:<team> Orc-Example <TYPE> <TO> <text>`.\n'
         '\n'
         '## Commands and channels\n'
         '\n'

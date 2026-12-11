@@ -1,7 +1,6 @@
 from collections import Counter
 import json
 from types import SimpleNamespace
-from unittest.mock import Mock
 
 import pytest
 
@@ -70,10 +69,7 @@ class FakeRunner:
 
 
 def indexed_lookup(module, files, runner):
-    def unexpected_seed(worktree, run):
-        pytest.fail("seed must not be called for an indexed tree")
-
-    return module.preflight_lookup(W, files, runner, True, unexpected_seed)
+    return module.preflight_lookup(W, files, runner, True)
 
 
 @pytest.fixture
@@ -448,91 +444,28 @@ def test_unusable_checkpoint_git_gives_no_answer(module, git_result, reason):
 
 
 @pytest.mark.parametrize("indexed", [True, False])
-def test_no_files_never_runs_or_seeds_for_either_index_state(module, indexed):
+def test_no_files_never_runs(module, indexed):
     runner = FakeRunner({})
-    seed = Mock()
-    assert module.preflight_lookup(W, [], runner, indexed, seed) == (2, "preflight-lookup: no files given\n")
+    assert module.preflight_lookup(W, [], runner, indexed) == (2, "preflight-lookup: no files given\n")
     assert runner.calls == []
-    seed.assert_not_called()
 
 
-@pytest.mark.parametrize(("git_result", "seed_enabled", "prefix"), [
-    pytest.param((0, "false\n", ""), True, "no index: /work/tree is outside git (R-46); ", id="false-seed"),
-    pytest.param((0, "false\n", ""), False, "no index: /work/tree is outside git (R-46); ", id="false-no-seed"),
-    pytest.param((128, "", "fatal: not a git repository (or any of the parent directories): .git\n"), True,
-                 "no index: /work/tree is outside git (R-46); ", id="not-git-seed"),
-    pytest.param((128, "", "fatal: not a git repository (or any of the parent directories): .git\n"), False,
-                 "no index: /work/tree is outside git (R-46); ", id="not-git-no-seed"),
-    pytest.param((128, "", "fatal: detected dubious ownership in repository at '/work/tree'\nmore\n"), True,
+@pytest.mark.parametrize(("git_result", "prefix"), [
+    pytest.param((0, "false\n", ""), "no index: /work/tree is outside git (R-46); ", id="false"),
+    pytest.param((128, "", "fatal: not a git repository (or any of the parent directories): .git\n"),
+                 "no index: /work/tree is outside git (R-46); ", id="not-git"),
+    pytest.param((128, "", "fatal: detected dubious ownership in repository at '/work/tree'\nmore\n"),
                  "index unusable at /work/tree: git rev-parse exited 128: fatal: detected dubious ownership in repository at '/work/tree'\n", id="dubious"),
-    pytest.param((0, "maybe\n", ""), True,
-                 "index unusable at /work/tree: git rev-parse gave no answer\n", id="no-answer"),
+    pytest.param((0, "maybe\n", ""), "index unusable at /work/tree: git rev-parse gave no answer\n", id="no-answer"),
+    pytest.param((0, "true\n", ""), "index unusable at /work/tree: no index\n", id="inside-git"),
 ])
-def test_missing_index_git_never_seeds(module, git_result, seed_enabled, prefix):
+def test_missing_index_git(module, git_result, prefix):
     runner = FakeRunner({GIT_ARGV: git_result})
-    seed = Mock() if seed_enabled else None
-    assert module.preflight_lookup(W, ["src/a.py"], runner, False, seed) == (3, (
+    assert module.preflight_lookup(W, ["src/a.py"], runner, False) == (3, (
         f"preflight-lookup: {prefix}"
         "fallback: rg -nw <symbol> in /work/tree for each symbol the planned files define; no codegraph result is shown\n"
     ))
     assert runner.calls == [list(GIT_ARGV)]
-    if seed is not None:
-        seed.assert_not_called()
-
-
-def test_missing_index_seed_switch_off(module):
-    runner = FakeRunner({GIT_ARGV: (0, "true\n", "")})
-    assert module.preflight_lookup(W, ["src/a.py"], runner, False, None) == (3, (
-        "preflight-lookup: index unusable at /work/tree: no index, and the team's [land] seed_index switch is off\n"
-        "fallback: rg -nw <symbol> in /work/tree for each symbol the planned files define; no codegraph result is shown\n"
-    ))
-    assert runner.calls == [list(GIT_ARGV)]
-
-
-@pytest.mark.parametrize("reason", ["seed failed: boom", ""])
-def test_missing_index_seed_failure_including_empty_reason(module, reason):
-    runner = FakeRunner({GIT_ARGV: (0, "true\n", "")})
-    seed = Mock(return_value=reason)
-    assert module.preflight_lookup(W, ["src/a.py"], runner, False, seed) == (3, (
-        f"preflight-lookup: index unusable at /work/tree: codeteam-seed-index: {reason}\n"
-        "fallback: rg -nw <symbol> in /work/tree for each symbol the planned files define; no codegraph result is shown\n"
-    ))
-    assert runner.calls == [list(GIT_ARGV)]
-    seed.assert_called_once_with(W, runner)
-
-
-def test_missing_index_successful_seed_precedes_fresh_lookup(module):
-    answers = responses()
-    answers[GIT_ARGV] = (0, "true\n", "")
-    runner = FakeRunner(answers)
-
-    def seed_before_checkpoint(worktree, run):
-        assert runner.calls == [list(GIT_ARGV)]
-        return None
-
-    seed = Mock(side_effect=seed_before_checkpoint)
-    assert module.preflight_lookup(W, ["src/a.py"], runner, False, seed) == (0, (
-        "preflight-lookup: /work/tree\n== src/a.py\n  symbol alpha function :4\n"
-        "    (no callers)\n    (no impact)\n== tests\n  (no tests found by codegraph affected)\n"
-    ))
-    assert runner.calls[:3] == [list(GIT_ARGV), list(CHECKPOINT_ARGV), list(STATUS_ARGV)]
-    assert Counter(map(tuple, runner.calls[3:-1])) == Counter((NODE_A, CALL_ALPHA, IMPACT_ALPHA))
-    assert runner.calls[-1] == list(AFFECT_A)
-    seed.assert_called_once_with(W, runner)
-
-
-def test_missing_index_seeded_stale_checkpoint_is_refused(module):
-    runner = FakeRunner({
-        GIT_ARGV: (0, "true\n", ""),
-        CHECKPOINT_ARGV: (3, json.dumps({**CHECKPOINT, "fresh": False, "pending": 2}), ""),
-    })
-    seed = Mock(return_value=None)
-    assert module.preflight_lookup(W, ["src/a.py"], runner, False, seed) == (3, (
-        "preflight-lookup: index unusable at /work/tree: not fresh: 2 files pending\n"
-        "fallback: rg -nw <symbol> in /work/tree for each symbol the planned files define; no codegraph result is shown\n"
-    ))
-    assert runner.calls == [list(GIT_ARGV), list(CHECKPOINT_ARGV)]
-    seed.assert_called_once_with(W, runner)
 
 
 @pytest.mark.parametrize(("checkpoint_result", "reason"), [

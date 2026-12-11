@@ -8,8 +8,7 @@ import pytest
 def pure_module(load_session_module):
     return load_session_module("preflight_lookup_cli", SimpleNamespace(
         Path=Mock(), preflight_lookup=Mock(return_value=(0, "")), record_plan=Mock(),
-        codegraph_run=sentinel.codegraph_run, seed_index=sentinel.seed_index,
-        seed_index_enabled=Mock(return_value=True), os=SimpleNamespace(environ={}),
+        codegraph_run=sentinel.codegraph_run,
     ))
 
 
@@ -34,7 +33,7 @@ def test_preflight_lookup_cli(pure_module, capsys, files, recorded, rc, output, 
 
     expected = [call.record_plan("/resolved/tree", files)] if files else []
     expected.append(call.preflight_lookup(
-        "/resolved/tree", files, sentinel.codegraph_run, False, sentinel.seed_index,
+        "/resolved/tree", files, sentinel.codegraph_run, False,
     ))
     assert manager.mock_calls == expected
     assert result == expected_exit

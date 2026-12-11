@@ -12,9 +12,10 @@ def cmd_branch_audit(t: Team, args):
     progress here means a branch that a worktree has checked out, or a name matching the
     manifest's `branch_allow` globs; under [land] v55 a non-lab team's integration and landing
     branches are allowed too, and a wo/* branch is work in progress until its work order is finished by its
-    retired record (<wo>.retired.json) or by its name in a published row's wos (land/v55-published.jsonl), unless a
-    live record, a held mark or an unreadable landed or retired record says otherwise (v55_wo_finished), checked out
-    or not; a req/<zone>/rwt-<request> branch is work in progress until its request is named in the wos of a published row
+    retired record (<wo>.retired.json; not one given up: no "joined" key, removed_by abandoned or folder-remove) or
+    by its name in a published row's wos (land/v55-published.jsonl), unless a live record, a held mark or an
+    unreadable landed or retired record says otherwise (v55_wo_finished), checked out or not; a
+    req/<zone>/rwt-<request> branch is work in progress until its request is named in the wos of a published row
     of its zone and has neither a live record nor a folder wo/<zone>/<request> (v55_req_finished).
     Lists, never deletes; exits 1 when there is anything to clean up. Under [land] v55 it also lists the
     backups that are behind their local branch (the next push catches them up) and, as sweep due, the backups of

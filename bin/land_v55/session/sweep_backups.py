@@ -4,7 +4,7 @@ host: object  # bin/codeteam's namespace, set by bind in this folder's __init__.
 
 
 def sweep_backups(t, repo) -> dict:
-    """{branch: sha} of origin's refs/backup/<branch> copies (S-23; a refs/backup/branches/<b> copy has the key
+    """{branch: sha} of origin's refs/backup/<branch> copies (a refs/backup/branches/<b> copy has the key
     branches/<b>, a refs/backup/req/<zone>/rwt-<name> copy the key req/<zone>/rwt-<name>), for
     sweep_landed_branches and drop_request_branches under [land] v55; {} with no git call without v55. A failed read warns and
     returns {}, so the sweep deletes no backup it could not see."""

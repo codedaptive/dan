@@ -24,7 +24,6 @@ def host(runtime_codeteam, monkeypatch):
         ("backup", None),
         ("_zone_folder_lane", "zone_folder"),
         ("ensure_worktree", None),
-        ("pin_codegraph", None),
     ):
         monkeypatch.setattr(runtime_codeteam, name, fake(name, result))
     return state
@@ -46,10 +45,9 @@ def test_non_lab_branch_line_creates_and_backs_up_integration(runtime_codeteam, 
     host.calls.clear()
 
     def unexpected(*args, **kwargs):
-        pytest.fail("branch_line must not create or pin a worktree")
+        pytest.fail("branch_line must not create a worktree")
 
     monkeypatch.setattr(runtime_codeteam, "ensure_worktree", unexpected)
-    monkeypatch.setattr(runtime_codeteam, "pin_codegraph", unexpected)
     team = object()
     plan.branch_line(team)
     assert host.calls == [

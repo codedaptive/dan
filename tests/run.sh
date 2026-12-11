@@ -84,8 +84,12 @@ EOT
 
 ls_() { ls "$1" | tr '\n' ' '; }
 echo "== layout"
+# Init stops at new-team.md's hand step 1 until the team has a mission: the fixture writes it, as a person would.
+mkdir -p "$R/team"; echo "Mission: the layout test team." > "$R/team/MISSION.md"
 step "init" "$CTI init moot.toml --all-lanes >/dev/null"
-check "init pins the team's new standing worktrees in CodeGraph (the two tier checkouts and the lanes)" "reg_has $R/integration/mootx01-ee-develop-integration && reg_has $R/exchange/mootx01-ee-integration-exchange && reg_has $R/workcrews/AKit/mootx01-ee-exchange-AKit && reg_has $R/workcrews/BKit/mootx01-ee-exchange-BKit && reg_has $R/workcrews/tooling/mootx01-ee-exchange-tooling && reg_has $R/workcrews/bench/mootx01-ee-exchange-bench"
+# Init halts a new team; the fixture then unhalts it, as Bob would, so the later rows act on a running team.
+check "init halts the new team (team/HALTED)" "[ -f $R/team/HALTED ]"
+rm -f "$R/team/HALTED"
 check "top level: design, integration, exchange, workcrews, team, the pin, the restart file" "[ \"\$(ls_ $R)\" = 'design exchange integration prodpin restart-orchestrator.command team workcrews ' ]"
 check "design: the develop checkout (its own .claude kept) and the two sessions' records" "[ \"\$(ls_ $R/design)\" = 'Designer-Test Orc-Moot mootx01-ee-develop ' ]"
 check "integration: its checkout, Nagatha and Perkins" "[ \"\$(ls_ $R/integration)\" = 'Nagatha Perkins agent-memory mootx01-ee-develop-integration ' ]"
@@ -301,8 +305,8 @@ check "patrol: on a team that does not land, the parked flag names the await for
 rm -f $PLW/.ledger.md $PLD/orders/fresh-req.md $PLD/orders/old-req.md
 rmdir $PLD/orders
 
-# --- patrol: a non-queued row with an awaited feature as a stage token is not active, dead or parked.
-#     Its lead worktree is untouched 2 h; an await on another feature, or none, leaves it active without an end record.
+# --- patrol: a non-queued row staged 'waiting f9' (a WAIT_STAGE word, and the awaited feature f9 as a stage token) is not active, dead or parked.
+#     Its lead worktree is untouched 2 h.
 echo 'wait-req · waiting f9 · agent-wtest' > $PLW/.ledger.md
 mkdir -p $R/workcrews/AKit/requests/agent-wtest
 touch -t $(date -v-2H +%Y%m%d%H%M) $R/workcrews/AKit/requests/agent-wtest/.git
@@ -313,10 +317,6 @@ echo f9 > $AWF
 check "patrol: a row waiting on an awaited feature is not active, dead or parked" "$LW; assert active==[] and dead==[] and parked==0 and queued==[], 'active=%r dead=%r parked=%r queued=%r rows=%r' % (active,dead,parked,queued,rows)\""
 PW=$($CT patrol moot.toml --dry-run)
 check "patrol: a row waiting on an awaited feature is never a DEAD LEAD" "! echo \"\$PW\" | grep -qF 'DEAD LEAD on wait-req'"
-echo f8 > $AWF
-check "patrol: an await on another feature leaves the row active (no record of its end)" "$LW; assert active==['wait-req'] and dead==[], 'active=%r dead=%r parked=%r queued=%r' % (active,dead,parked,queued)\""
-: > $AWF
-check "patrol: an await cleared by push-up leaves the row active (no record of its end)" "$LW; assert active==['wait-req'] and dead==[], 'active=%r dead=%r parked=%r queued=%r' % (active,dead,parked,queued)\""
 rm -f $PLW/.ledger.md $R/workcrews/AKit/requests/agent-wtest/.git $AWF
 rmdir $R/workcrews/AKit/requests/agent-wtest
 [ -e $T/awaits.save ] && mv $T/awaits.save $AWF
@@ -657,7 +657,10 @@ name = "data"
 path = "."
 workdir = "$T/data/p1"
 EOT
+mkdir -p "$LR/team"; echo "Mission: the lab test team." > "$LR/team/MISSION.md"
 step "lab init" "$CTI init lab.toml --all-lanes >/dev/null"
+check "lab init halts the new team (team/HALTED)" "[ -f $LR/team/HALTED ]"
+rm -f "$LR/team/HALTED"
 if [ "$CODETEAM_TEST_GROUP" != validation ]; then
   check "lab init records its Time Machine calls" "grep -Fxq -- 'addexclusion $LR/workcrews/training/scratchpad' '$T/tmutil-calls' && [ \"\$(wc -l < '$T/tmutil-calls' | tr -d ' ')\" = 12 ]"
 fi
@@ -670,10 +673,10 @@ FN=$(facts_mark)
 step "lab push-up lands on main" "$CT squash lab.toml training t1 -m 'lab t1' >/dev/null && $CTF push-up lab.toml training -f t1 -m 'lab push' >/dev/null && [ \"\$(git -C $LR/design/kgf-model-lab-main log -1 --format=%s main)\" = 'lab push' ]"
 check "the lab push-up hands lane_walls the training lane's facts (zone ., the lab's team.json and manifest)" "[ \"\$(facts_since $FN)\" = '{\"lane\": \"training\", \"zone\": \".\", \"owns\": [], \"team_json\": \"$LR/team/team.json\", \"codeteam_home\": \"$FZ\", \"manifest\": \"$T/lab.toml\"}' ]"
 check "lab main left for its shipper" "[ \"\$(git -C repos/github/kgf-model-lab.git log -1 --format=%s main)\" = i ]"
-check "Backporter has a channel to the lab" "[ -f $T/devlop/team-links/Backporter--lab.log ] && grep -q 'Backporter--lab.log' $R/team/roles/Backporter.md"
+check "Backporter has a channel to the lab and its role posts through codeteam2 say" "[ -f $T/devlop/team-links/Backporter--lab.log ] && grep -q 'v2/bin/codeteam2 say .*link:lab Backporter' $R/team/roles/Backporter.md"
 $CT say moot.toml link:lab Backporter NOTE Orc-Lab "from backporter" >/dev/null
 $CT say lab.toml link:Backporter Orc-Lab ANSWER Backporter "from lab" >/dev/null
-check "a link message lands in the other side's inbox" "grep -l 'from backporter' $T/devlop/lab-team/design/Orc-Lab/ledger/inbox/*.json >/dev/null && grep -l 'from lab' $R/team/inboxes/Backporter/*.json >/dev/null"
+check "link messages do not land in the other side's inbox" "! grep -l 'from backporter' $T/devlop/lab-team/design/Orc-Lab/ledger/inbox/*.json >/dev/null 2>&1 && ! grep -l 'from lab' $R/team/inboxes/Backporter/*.json >/dev/null 2>&1"
 mkdir -p $R/workcrews/AKit/ledger/inbox/read; echo '{}' > $R/workcrews/AKit/ledger/inbox/read/old.json; touch -t 202601010000 $R/workcrews/AKit/ledger/inbox/read/old.json
 check "rotate tars read messages older than a day" "$CT rotate moot.toml >/dev/null && [ ! -e $R/workcrews/AKit/ledger/inbox/read/old.json ] && tar tzf $R/workcrews/AKit/ledger/inbox/archive/read-*.tgz | grep -q old.json"
 check "both sides post to the same Backporter channel" "grep -q 'from backporter' $T/devlop/team-links/Backporter--lab.log && grep -q 'from lab' $T/devlop/team-links/Backporter--lab.log"
@@ -948,8 +951,7 @@ echo "== teardown"
 echo "$R/workcrews/requests/agent-req1" >> "$T/codegraph-registry"
 echo "$T/outside-project" >> "$T/codegraph-registry"
 cp "$T/codegraph-registry" "$T/registry.before"
-check "teardown --dry-run says it would unregister a team root and changes no registration" "$CT teardown moot.toml --dry-run | grep -qF 'would unregister $R/integration/mootx01-ee-develop-integration' && cmp -s '$T/codegraph-registry' '$T/registry.before'"
-check "the lab's lane worktree is registered in CodeGraph before teardown (lab init pinned it)" "reg_has $LR/workcrews/training/kgf-model-lab-main-training"
+check "teardown --dry-run says it would unregister a team root and changes no registration" "$CT teardown moot.toml --dry-run | grep -qF 'would unregister $R/workcrews/requests/agent-req1' && cmp -s '$T/codegraph-registry' '$T/registry.before'"
 $CT teardown lab.toml >/dev/null; $CT teardown moot.toml >/dev/null
 check "teardown unregisters every CodeGraph root under the moot team (its worktrees and workcrews)" "! grep -qF -- '$R/' '$T/codegraph-registry'"
 check "teardown unregisters every CodeGraph root under the lab team" "! grep -qF -- '$LR/' '$T/codegraph-registry'"

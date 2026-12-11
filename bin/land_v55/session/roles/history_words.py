@@ -13,7 +13,8 @@ _WORDS = {
     "vcs_rule": (
         "- In a folder of your own you run `ccwuji save \"<sentence>\"`, `ccwuji absorb` and "
         "`ccwuji resolve`, and the reads `ccwuji status`, `ccwuji log`, `git diff` and `git log`; every other ccwuji "
-        "verb moves a branch, a folder or a record and is the landing script's."),
+        "verb moves a branch, a folder or a record and is the landing script's. A question no document answers you "
+        "decide and carry on; your save sentence then ends with `Chose: <what and why>` on the same line."),
     "kong_fold": (
         "Then the landing script folds your fix, and only it, into the squash that is out, keeping its "
         "`Wuji-Change-Id`; work joined to the zone since the squash stays out. You run the fold through the landing "
@@ -30,7 +31,10 @@ _WORDS = {
         "an agent runs `ccwuji save \"<sentence>\"`, `ccwuji absorb` and `ccwuji resolve`, and the reads "
         "`ccwuji status`, `ccwuji log`, `git diff` and `git log`. Every other ccwuji verb moves a branch, a folder "
         "or a record and is the landing script's (`ccwuji snapshot` is the end-of-turn hook's): you run no "
-        "`ccwuji join`, `ccwuji need`, `ccwuji folder` or landing verb; the commands below do those steps."),
+        "`ccwuji join`, `ccwuji need`, `ccwuji folder` or landing verb; the commands below do those steps. A question "
+        "no document answers, the agent decides and carries on; its save sentence then ends with "
+        "`Chose: <what and why>` on the same line, since save takes one line: "
+        "`ccwuji save \"<sentence> Chose: <what and why>\"`."),
     "verb_absorb": "`ccwuji absorb`",
     "join_fold": "",
     "squash_fold": "",

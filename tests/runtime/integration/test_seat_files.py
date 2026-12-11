@@ -43,7 +43,7 @@ def test_seat_files(runtime_codeteam, v55_zone_team, tmp_path, load_session_modu
 
     before = listing()
     assert before["team"] == "p"
-    assert set(before["seats"]) == {"orc", "Helper", "runtime"}
+    assert set(before["seats"]) == {"orc", "Helper", "runtime", "Docs"}
     seats = before["seats"]
     if case.startswith("v2-") or case == "non-seat":
         (team.home / "v2").mkdir(exist_ok=True)

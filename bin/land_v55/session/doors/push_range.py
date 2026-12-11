@@ -6,7 +6,7 @@ host: object  # bin/codeteam's namespace, set by bind in land_v55/session/__init
 def push_range(wt, tgt, lane):
     """The lane commits a push-up squashes: those since the lane's last push-up, not every lane commit
     exchange lacks. A push-up's squash leaves no ancestry back to the lane, so `tgt..HEAD` reached the
-    lane's whole history (R-303 follow-up, Kong pk-ledger-absent-s195: 37 old Request/Worktree trailers
+    lane's whole history (Kong pk-ledger-absent-s195: 37 old Request/Worktree trailers
     and a Squashes list going back to the lane's start). The last push point is the lane's merge of its
     own latest squash on tgt (push-up merges tgt into the lane right after)."""
     last = ""

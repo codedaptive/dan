@@ -5,7 +5,7 @@ host: object  # bin/codeteam's namespace, set by bind in this folder's __init__.
 
 def remote_backup_warning(t, repo, name):
     """Warn, for cmd_teardown, when origin still holds a copy of branch name. v5.5 copies a branch to
-    refs/backup/<name> (S-23), and a refs/heads copy may still be there, so both are looked for."""
+    refs/backup/<name>, and a refs/heads copy may still be there, so both are looked for."""
     if not host.land_v55(t):
         if host.git(repo, "ls-remote", "--exit-code", "--heads", "origin", name, check=False).returncode == 0:
             host.warn(f"origin has a backup of {name}; delete it on GitHub when you no longer want it")
@@ -22,7 +22,7 @@ def remote_backup_warning(t, repo, name):
 
 
 def _delete_hint(name, found):
-    # GitHub lists refs/heads copies as branches but not refs/backup ones (S-23), so a backup copy gets the push command.
+    # GitHub lists refs/heads copies as branches but not refs/backup ones, so a backup copy gets the push command.
     push = f"git push origin --delete refs/backup/{name}"
     if found == [f"refs/heads/{name}"]:
         return "delete it on GitHub when you no longer want it"

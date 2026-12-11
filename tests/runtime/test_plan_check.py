@@ -2,7 +2,6 @@ import io
 import json
 import posixpath
 import re
-import sys
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock
@@ -78,7 +77,12 @@ def env(load_session_module, tmp_path):
     pytest.param(["cli/x", "validation/jin/a/0123456789abcdef.json", "validation/jin/a/tests-0123456789abcdef.txt"],
                  True, {"validation/jin/a/0123456789abcdef.json", "validation/jin/a/tests-0123456789abcdef.txt"},
                  ["validation/jin/a/0123456789abcdef.json", "validation/jin/a/tests-0123456789abcdef.txt"],
-                 None, [], id="accepted-receipt-and-tests"),
+                 ["cli/x"], [], id="accepted-receipt-and-tests"),
+    pytest.param(["cli/x"], False, set(), None, ["cli/x"], ["cli/x"], id="in-zone-sent"),
+    pytest.param(["validation/jin/a/0123456789abcdef.json", "validation/jin/a/tests-0123456789abcdef.txt"],
+                 True, {"validation/jin/a/0123456789abcdef.json", "validation/jin/a/tests-0123456789abcdef.txt"},
+                 ["validation/jin/a/0123456789abcdef.json", "validation/jin/a/tests-0123456789abcdef.txt"],
+                 None, [], id="all-accepted"),
     pytest.param(["cli/x", "validation/jin/a/notes.txt", "validation/jin/a/0123456789abcdef.json"],
                  True, {"validation/jin/a/0123456789abcdef.json"},
                  ["validation/jin/a/notes.txt", "validation/jin/a/0123456789abcdef.json"],
@@ -95,15 +99,11 @@ def env(load_session_module, tmp_path):
                  ["pkg/validation/jin/a/0123456789abcdef.json"], id="nested-is-code"),
 ])
 def test_plan_walls(load_session_module, changed, ccjin, accepted, asked, sent, outside):
-    receipt_path = load_session_module("receipt_path", SimpleNamespace()).receipt_path
     runs_ccjin = load_session_module("roles/runs_ccjin", SimpleNamespace()).runs_ccjin
     land = SimpleNamespace(Team=Mock(), g1_outside_walls=Mock(return_value=outside),
                            jin_receipts_passing=Mock(return_value=accepted))
-    host = SimpleNamespace(runs_ccjin=runs_ccjin, land_module=Mock(return_value=land), receipt_path=receipt_path,
-                           TOOL_DIR=Path(__file__).resolve().parents[2], sys=sys)
-    t = SimpleNamespace(manifest=Path("/team/m.toml"),
-                        m={"land": {"root_files": ["jin.toml"] if ccjin else []},
-                           "lanes": [{"name": "cli", "path": "cli"}]})
+    host = SimpleNamespace(runs_ccjin=runs_ccjin, land_module=Mock(return_value=land))
+    t = SimpleNamespace(manifest=Path("/team/m.toml"), m={"land": {"root_files": ["jin.toml"] if ccjin else []}})
     record = {"zone": "cli", "tree": "/tree"}
     rows = load_session_module("plan_walls", host).plan_walls(t, record, changed)
     assert [(row["kind"], row["where"]) for row in rows] == [("outside-walls", path) for path in outside]

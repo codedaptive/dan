@@ -10,14 +10,15 @@ _SWEEP_DUE_MIN = 60
 
 def branch_leftovers(t, team):
     """(here not allowed, GitHub not allowed, allowed but not mirrored, the three counts, backup behind, sweep due) for
-    branch-audit and patrol. Under [land] v55 the remote mirrors codeteam's own branches as refs/backup/<branch>
-    (S-23), so their refs/heads copies are leftovers, and so is a backup whose branch is gone here (listed as
+    branch-audit and patrol. Under [land] v55 the remote mirrors codeteam's own branches as refs/backup/<branch>,
+    so their refs/heads copies are leftovers, and so is a backup whose branch is gone here (listed as
     refs/backup/<branch>); the base, branch_keep and allow-glob names stay on refs/heads and are compared there, and
     their backups are never leftovers. Also under v55 a non-lab team's integration and landing branches are allowed,
     here and on GitHub (refs/heads and refs/backup alike), and a wo/* ref here, on GitHub's refs/heads or as a backup is
-    allowed until its work order is finished by its retired record (<wo>.retired.json) or by its name in a published
-    row's wos (land/v55-published.jsonl), unless a live record, a held mark or an unreadable landed or retired record
-    says otherwise (v55_wo_finished), whatever git says of its ancestry and whether a worktree has it checked out.
+    allowed until its work order is finished by its retired record (<wo>.retired.json; not one given up: no "joined"
+    key, removed_by abandoned or folder-remove) or by its name in a published row's wos (land/v55-published.jsonl),
+    unless a live record, a held mark or an unreadable landed or retired record says otherwise (v55_wo_finished),
+    whatever git says of its ancestry and whether a worktree has it checked out.
     Likewise a req/<zone>/rwt-<request> ref (a request worktree's branch, here or on GitHub, where v55's push writes
     it only as a backup) is allowed until its request is named in the wos of a published row of its zone while it has no live record
     and no folder wo/<zone>/<request> (v55_req_finished); a retired record alone never finishes it.
@@ -37,7 +38,7 @@ def branch_leftovers(t, team):
     checked_out, local, remote = host.branch_refs(lines)
     if getattr(t, "root", None):
         # An open work order's tree that the landing tool has detached for a set's check is still its work in progress
-        # (Orc-Tessera #4346, D482).
+        # (Orc-Tessera #4346).
         if str(host.TOOL_DIR / "share") not in host.sys.path:     # once: the loop calls this on every patrol
             host.sys.path.insert(0, str(host.TOOL_DIR / "share"))
         from codeteam_detached_wo_branches import detached_wo_branches
@@ -56,7 +57,7 @@ def branch_leftovers(t, team):
         return (b in keep or b in checked_out or b in team_branches
                 or any(host.fnmatch.fnmatch(b, g) for g in allow))
     extra_local = host.local_leftovers(t, local, ok)
-    # The mirror rule follows the manifest's flag alone; v5.5's backup copies branches to refs/backup/<branch> (S-23).
+    # The mirror rule follows the manifest's flag alone; v5.5's backup copies branches to refs/backup/<branch>.
     sweep_due = []
     if v55:
         mirror, extra_remote, behind = host.v55_mirror(t, remote, local, allow, lines)

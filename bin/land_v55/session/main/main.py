@@ -10,15 +10,18 @@ def main():
                                  formatter_class=host.argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
 
-    def p(name, *extra):
-        sp = sub.add_parser(name)
-        sp.add_argument("manifest")
+    def p(name, *extra, manifest_help=None, **kw):
+        sp = sub.add_parser(name, **kw)
+        sp.add_argument("manifest", help=manifest_help)
         return sp
 
-    sp = p("init")
-    sp.add_argument("--lanes", default="")
-    sp.add_argument("--all-lanes", action="store_true")
-    sp.add_argument("--dry-run", action="store_true")
+    sp = p("init", manifest_help="the team's manifest file", description=(
+        "Set a team up from its manifest: the chosen lanes' worktrees, the branch line, session folders, "
+        "roles and trusted launch folders. Choose the lanes with --lanes A,B or --all-lanes."))
+    sp.add_argument("--lanes", default="", help="lanes to set up, as A,B, instead of --all-lanes; with neither, "
+                    "the manifest's pilot list (init exits asking for lanes if it has none and the repo has some)")
+    sp.add_argument("--all-lanes", action="store_true", help="set up every lane found in the repo")
+    sp.add_argument("--dry-run", action="store_true", help="print what init would do, and change nothing")
     sp = p("launch")
     sp.add_argument("targets", nargs="*")
     sp.add_argument("--dry-run", action="store_true")
@@ -143,7 +146,7 @@ def main():
         host.sys.exit(host.preflight_lookup_cli(a.worktree, a.files))
     t = host.Team(a.manifest)
     # A team another checkout's tools run, seen through a copy of its manifest here: no cron job of this checkout acts
-    # on it, not even a dry run, which would answer by this checkout's rules (D458). Wake runs every minute: silent.
+    # on it, not even a dry run, which would answer by this checkout's rules. Wake runs every minute: silent.
     if a.cmd in host.CRON_JOBS:
         other = host.run_elsewhere(t)
         if other:

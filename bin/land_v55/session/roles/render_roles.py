@@ -54,7 +54,7 @@ def render_roles(t, team):
     arows = "\n".join(
         f"| `{n}` | {a.get('job', '')} | `{t.assistant_cwd(n)}` | `{t.assistant_channel(n)}` |"
         for n, a in t.assistants.items()) or "| - | - | - | - |"
-    lrows = "\n".join(f"| `{o}` | `{t.link_channel(o)}` |" for o in t.links) or "| - | - |"
+    lrows = "\n".join(f"| `{o}` |" for o in t.links) or "| - |"
     orc = host.render((host.ROLES_DIR / "orchestrator.md").read_text(), {
         **common, "lane_rows": rows, "assistant_rows": arows, "link_rows": lrows,
         "promotion": host.promotion_text(t), "cwd": t.repo,
@@ -75,17 +75,21 @@ def render_roles(t, team):
     (outd / "orc.md").write_text(orc)
     for n, a in t.assistants.items():
         stem = a.get('role', n).lower()
-        tpl = host.land_template(t, host.ROLES_DIR / "assistants", stem) or host.ROLES_DIR / "assistants" / f"{stem}.md"
-        if not tpl.exists():
-            tpl = host.ROLES_DIR / "assistant.md"
+        if a.get("agent") == "docs":
+            tpl = host.ROLES_DIR / "docs.md"
+        else:
+            tpl = (host.land_template(t, host.ROLES_DIR / "assistants", stem)
+                   or host.ROLES_DIR / "assistants" / f"{stem}.md")
+            if not tpl.exists():
+                tpl = host.ROLES_DIR / "assistant.md"
         tier = t.tier_of(n)
         extra = host.designer_landing(t) if host.landing(t) and a.get("role") == "designer" else ""
         (outd / f"{n}.md").write_text(host.render(tpl.read_text(), {
             **common, "name": n, "job": a.get("job", ""),
             "cwd": t.assistant_cwd(n), "channel": t.assistant_channel(n),
             "assistant_link_rows": "\n".join(
-                f"| `{o}` | `{t.assistant_link_channel(n, o)}` | `{t.cmd('say')} link:{o} {n} <TYPE> <TO> <text>` |"
-                for o in t.assistant_links(n)) or "| - | - | - |",
+                f"| `{o}` | `{common['link_say']} link:{o} {n} <TYPE> <TO> <text>` |"
+                for o in t.assistant_links(n)) or "| - | - |",
             "branch": t.tier_branch(tier) if tier else "its own"}) + extra)
     for n, r in lanes.items():
         pinned = bool(r.get("ref"))

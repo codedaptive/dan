@@ -64,7 +64,7 @@ def test_preflight_lookup_pool(case, tmp_path, capsys, load_session_module, fake
     state = fake_preflight_codegraph(answers)
     runner = load_session_module("codegraph_run", SimpleNamespace(subprocess=subprocess))
     code, text = lookup.preflight_lookup(worktree, [] if case == "no-files" else files,
-                                         runner.codegraph_run, True, None)
+                                         runner.codegraph_run, True)
     captured = capsys.readouterr()
     assert captured.out == ""
 

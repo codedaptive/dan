@@ -13,7 +13,7 @@ def sweep_landed_branches(t: Team, team, dry_run: bool) -> int:
     squash with the trailer `Worktree: <id>` is in a lane or exchange (last 60 days), or, for
     unit/<lane>/<f>, its lane or the team's target holds the branch's version of every file it
     changed (a squash). Its GitHub copy goes too when
-    that copy has landed as well, and under [land] v55 so does its refs/backup/<branch> copy (S-23), by the same test,
+    that copy has landed as well, and under [land] v55 so does its refs/backup/<branch> copy, by the same test,
     also when the branch is gone here. A branch whose work has not landed here stays, and so do its GitHub copies.
     A wo/<zone>/<wo> branch is judged by the landing tool's record of <wo> (wo_landed), not by walking every kept
     branch: a moot sweep over 228 such GitHub copies took over ten minutes that way.
@@ -30,7 +30,7 @@ def sweep_landed_branches(t: Team, team, dry_run: bool) -> int:
     local = {l.split()[1]: l.split()[0] for l in git_lines("for-each-ref", "--format=%(objectname) %(refname:short)", "refs/heads")}
     keep = [b for b in sorted(host.kept_branches(t, team)) if b in local]
     # A copy of landing kept before a history rewrite is landed work too, as codeteam-land's landed_refs says: a
-    # branch made before moot's 11-11 trailer rewrite holds the old hashes, which only the archive keeps (#3996, D357).
+    # branch made before moot's 11-11 trailer rewrite holds the old hashes, which only the archive keeps (#3996).
     archives = git_lines("for-each-ref", "--format=%(refname)", "refs/archive/landing*")
     checked_out = {l.split(" ", 1)[1].replace("refs/heads/", "") for l in git_lines("worktree", "list", "--porcelain")
                    if l.startswith("branch ")}
@@ -41,7 +41,7 @@ def sweep_landed_branches(t: Team, team, dry_run: bool) -> int:
         listed = host.subprocess.run(["git", "-C", repo, "ls-remote", "--heads", "origin"], capture_output=True, text=True)
         if listed.returncode:
             # A GitHub that cannot be read looked like one with nothing to delete: from 2026-11-13 14:23 the hourly
-            # sweep left every team's landed branches there and said nothing (Orc-Moot #4248, D446).
+            # sweep left every team's landed branches there and said nothing (Orc-Moot #4248).
             host.warn(f"GitHub branches not read ({host.git_error_line(listed)}); none deleted there")
         for l in listed.stdout.splitlines() if listed.returncode == 0 else []:
             sha, ref = l.split()
@@ -103,7 +103,7 @@ def sweep_landed_branches(t: Team, team, dry_run: bool) -> int:
                 return True
             # Integration merged in after it landed: every commit outside the recorded tip, landing and the archived
             # landings is a merge whose tree is git's own merge of its parents, so it holds nothing of its own. Landing
-            # squashes a work order, so `git cherry landing` never matches its commits one by one (moot #3996, D359).
+            # squashes a work order, so `git cherry landing` never matches its commits one by one (moot #3996).
             own = git_lines("rev-list", sha, "--not", rec["tip"], landing_ref, *archives)
             if own and len(own) <= 50 and all(clean_merge(c) for c in own):
                 return True

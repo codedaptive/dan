@@ -32,6 +32,14 @@ def test_zone_role_renders_plan_check_and_docs_route():
     values = namespace["common_values"](t)
     assert values.get("plan_check") == "CT plan-check M"
     rendered = namespace["render"](role, values)
+    cut_lines = [line for line in rendered.splitlines() if "wo-cut " in line]
+    assert cut_lines
+    for line in cut_lines:
+        assert "--goal" in line
+        assert "--done" in line
+        assert line.index("--goal") < line.index("--done")
+        if "--paths" in line:
+            assert line.index("--paths") < line.index("--goal")
     assert "{{plan_check}}" not in rendered
     assert "CT plan-check M" in rendered
     docs_line = next(line for line in rendered.splitlines() if line.startswith("    - **Docs are written once per zone"))

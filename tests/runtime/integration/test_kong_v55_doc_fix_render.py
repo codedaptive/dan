@@ -84,7 +84,7 @@ def test_rendered_role_tokens(runtime_codeteam, role_team, monkeypatch, role, v5
     if role == "kong" and not v55:
         assert "Stage 3: review before landing" in text
         assert "comment-integrity subagent" not in text
-        assert "Except a spec or rule finding (below), a comment, doc or test-group finding is not recorded" in text
+        assert "Comments and docs are never findings" in text
         assert (
             "a test moved into the unit group, a role text under `roles/`, which the code reads); record that as a code "
             "finding (D574, D576): it goes back." in text

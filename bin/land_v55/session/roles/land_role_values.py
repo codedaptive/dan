@@ -7,7 +7,7 @@ def land_role_values(t) -> dict[str, str]:
     """The Kong and Nagatha landing roles' branch, promotion and move-over review text, and the Kong and zone
     coordinator review text of review_mode (_review_values), then the Nagatha and zone coordinator text of who
     approves a squash (approval_role_values, merged after _review_values so it can replace `zone_kong_review`). A landing lab has one
-    branch and no promotion, so its text names only the base (D466)."""
+    branch and no promotion, so its text names only the base."""
     B, L = t.base, host.land_cmd(t)
     if host.lab_lands(t):
         return {

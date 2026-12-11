@@ -4,7 +4,7 @@ host: object  # bin/codeteam's namespace, set by bind in land_v55/session/__init
 
 
 def drop_approved_request_branches(t, team, dry_run, only_lane="") -> int:
-    """R-193 for request leads: once a feature is approved, every request worktree branch its lanes'
+    """For request leads: once a feature is approved, every request worktree branch its lanes'
     ledgers recorded for it goes, here and on GitHub, superseded attempts included. Once per feature."""
     n = 0; done = []
     for f, rec in team.get("features", {}).items():

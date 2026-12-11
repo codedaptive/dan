@@ -10,7 +10,7 @@ def cmd_init(t: Team, args):
     if host.head_branch(t.repo) != t.base and not (v55 and host.detached_on_base(t)):
         host.sys.exit(f"{t.repo} must be the checkout of {t.base}; it is on "
                  f"'{host.head_branch(t.repo) or 'no branch'}'")
-    host.refuse_unowned_packages(t)     # R-41: a code package under no lane refuses init, --dry-run too, before any write
+    host.refuse_unowned_packages(t)     # a code package under no lane refuses init, --dry-run too, before any write
     if t.repo != t.design_wt_expected():
         host.warn(f"the base checkout is {t.repo}; the layout puts it at {t.design_wt_expected()}")
     team = host.load_json(t.team_file, {"product": t.product, "lanes": {}})
@@ -30,19 +30,29 @@ def cmd_init(t: Team, args):
             host.sys.exit(f"unknown lanes: {', '.join(unknown)}\nknown: {', '.join(found)}")
         chosen = {n: found[n] for n in names}
 
-    print(f"codeteam init {t.product} ({t.mode}): repo {t.repo_name}, base {base_ref}")
+    print(f"codeteam init {t.product} ({'v5.5' if v55 else t.mode}): repo {t.repo_name}, base {base_ref}")
     print(f"  lanes ({len(chosen)}): {', '.join(chosen)}")
     print(f"  assistants: {', '.join(t.assistants) or 'none'}; links: {', '.join(t.links) or 'none'}")
     print(f"  team folder: {t.root}")
+    new = not t.sessions_file.exists()     # a new team has no sessions file yet; read before anything is written
+    stop = host.hand_step_missing(t)        # steps 1, 2 and 9 (new-team.md): done by hand, checked before any write
     if args.dry_run:
         for path, branch in host.init_worktrees(t, team, chosen, v55):
             print(f"  would create worktree {path} on {branch}")
+        for line in host.init_plan(t, new):
+            print(line)
+        if stop:
+            print(f"  would stop: {stop}")
         print("  dry run: nothing changed")
         return
+    if stop:
+        host.sys.exit(f"init stops at a hand step:\n  {stop}")
+    host.add_docs_seat(t, new)
 
     for sub in ("roles", "launch"):
         (t.home / sub).mkdir(parents=True, exist_ok=True)
     t.general.touch()
+    host.install_catalog(t)     # step 8: the agents, from the generator or the bundle
     host.seed_claude_home(t)
     team["lanes"].update(chosen)
     team["updated"] = host.datetime.now().isoformat(timespec="seconds")
@@ -56,8 +66,7 @@ def cmd_init(t: Team, args):
         host.ensure_branch(t, team, t.integration, t.base)
         host.ensure_branch(t, team, t.exchange, t.integration)
         for tier in host.init_tiers(t, v55)[1:]:
-            if host.ensure_worktree(t, team, t.tier_wt(tier), branch=t.tier_branch(tier)):
-                host.pin_codegraph(t.tier_wt(tier))
+            host.ensure_worktree(t, team, t.tier_wt(tier), branch=t.tier_branch(tier))
         host.backup(t, t.integration, t.exchange)
 
     # Tiers with a checkout (init_tiers: design only for a lab, a landing team or under [land] v55); each staff
@@ -66,6 +75,7 @@ def cmd_init(t: Team, args):
         host.provision_claude(t, t.tier_wt(tier), t.tier_dir(tier) / "agent-memory")
     for n in t.staff():
         host.make_session_folders(t, n, channel=(n != "orc"))     # the orchestrator's channel is general.log
+    host.make_designer_home(t)      # step 10: a designer from day one
     for n in t.assistants:
         if not t.managed(n):
             if not t.assistant_home(n).exists():
@@ -76,9 +86,9 @@ def cmd_init(t: Team, args):
     # workcrews/
     for n, r in team["lanes"].items():
         wt = host.lane_wt(t, n, r)
-        if (not v55 or v55.standing_worktree(r)) and host.ensure_worktree(t, team, wt, branch=host.lane_branch(t, n, r),
-                           start=host.lane_start(t, r), repo=host.lane_repo(t, r)):
-            host.pin_codegraph(wt)
+        if not v55 or v55.standing_worktree(r):
+            host.ensure_worktree(t, team, wt, branch=host.lane_branch(t, n, r),
+                                 start=host.lane_start(t, r), repo=host.lane_repo(t, r))
         cwd = host.lane_cwd(t, n, r)
         if r.get("workdir") and not cwd.exists():
             host.sys.exit(f"lane '{n}': workdir {cwd} does not exist")
@@ -124,6 +134,14 @@ def cmd_init(t: Team, args):
     host.save_json(t.team_file, team)
     host.render_roles(t, team)
     host.write_restart_file(t)
-    ok, _ = host.trust_folders(host.launch_dirs(t, team))
-    host.say_line(f"trusted {ok} launch folders in ~/.claude.json")
-    print(f"done. Next: codeteam launch {t.manifest} all")
+    host.trust_step(t, team)
+    # HALTED (step 11) before land (10a), so a failing land verb leaves a new team halted; then herdr (manifest as
+    # given: check-team reads it; in-process callers may omit it) and check-team (11)
+    host.halt_new_team(t, new)
+    for line in host.run_land_entries(t) + host.add_herdr_team(getattr(args, "manifest", None) or t.manifest):
+        host.say_line(f"still to run: {line}")
+    host.run_check_team(t)
+    if new:
+        print(f"Next: after one throwaway work order passes (docs/new-team.md step 11), remove {t.home / 'HALTED'}")
+    print(f"done. Next: {host.TOOL_DIR / 'v2' / 'bin' / 'codeteam2'} up {t.manifest}" if v55
+          else f"done. Next: codeteam launch {t.manifest} all")

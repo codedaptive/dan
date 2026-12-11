@@ -22,11 +22,16 @@ def cmd_say(t: Team, args):
     elif c in t.assistants:
         ch = t.assistant_channel(c)
     elif c.startswith("link:") and c[5:] in t.assistant_links(args.sender):
-        # An assistant with its own link posts there, not on the orchestrators' link.
+        # An assistant with its own link logs there, not on the orchestrators' link.
         ch = t.assistant_link_channel(args.sender, c[5:])
     elif c.startswith("link:") and c[5:] in t.links:
         ch = t.link_channel(c[5:])
     else:
         host.sys.exit(f"channel must be 'general', an assistant ({', '.join(t.assistants)}), "
                  f"a lane, or link:<team> ({', '.join(t.links) or 'no links'})")
+    if c.startswith("link:"):
+        # An orchestrators' link goes to codeteam2's say, which forwards it to the peer team; an assistant's own link
+        # is forwarded by forward_link.
+        host.forward_link(t, args, kind, " ".join(args.text).replace("\n", " "), ch)
+        return
     print(host.post(t, ch, args.sender, kind, args.to, " ".join(args.text).replace("\n", " ")), end="")

@@ -18,7 +18,7 @@ def cmd_integrate(t: Team, args):
             host.sys.exit(f"feature '{x}' is already on {recs[x]['state']}")
     host.require_ready(t, "integrate", feats, host.out(t.repo, "rev-parse", t.exchange))
     order = host.out(t.repo, "rev-list", "--reverse", f"{t.integration}..{t.exchange}").split()
-    # A feature's commits not yet taken: an earlier --picks integrate may have taken some (R-291).
+    # A feature's commits not yet taken: an earlier --picks integrate may have taken some.
     left = {x: [c for c in recs[x]["exchange"] if c not in set(recs[x].get("integrated", []))] for x in feats}
     wanted = {c for x in feats for c in left[x]}
     if args.picks:
