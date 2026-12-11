@@ -6,179 +6,214 @@
 
 ### Turn a git repository into a working team of AI coding agents.
 
+[code-chi.ai/dan](https://code-chi.ai/dan) · [First run](#first-run) · [What it needs and what it touches](#what-it-needs-and-what-it-touches) · [How a team works](#how-a-team-works) · [When it fails](#when-it-fails) · [How it fits Code Chi](#how-it-fits-code-chi) · [Contributing](#contributing)
+
 </div>
 
-One agent cannot build a large product. Its conversation fills up, and it does one thing at a time. Twenty agents
-put into one repository with nothing to organise them overwrite each other's work, read the same files, run the
-same tests, and cannot tell what is finished. And one person cannot direct twenty agents by hand.
+An AI coding agent's conversation fills up, and it does one thing at a time. Put several agents in one repository
+with nothing to organise them and they edit the same files, run the same tests again, and cannot tell what is
+finished. Code Chi Dan sets a team up from one manifest, gives each agent one job in one part of the repository, and
+takes every change through the same steps, from a written task to tested code on the main branch.
 
-Code Chi Dan turns a git repository into a working team of AI coding agents. It sets the team up from one manifest,
-gives each agent one job, and moves every change from a written task to tested code on the main branch. One person
-can then have a team of agents build a product in parallel, with a record showing that the published code works.
+Dan runs the agent teams that build the Code Chi tools, on the Mac where they are built.
 
-> **Status:** Dan is in gamma: usable today and moving fast, with a full beta before Christmas. Its commands still
-> carry their working names, `codeteam`, `codeteam2` and `codeteam-land`, until one program, `ccdan`, replaces
-> them. This page uses the names that work today.
+> **Status: gamma.** Usable today and changing fast; beta by 24 December 2026. What runs today: from a clone of this
+> repository, `bin/codeteam` sets a team up, `v2/bin/codeteam2` starts and runs its agents, and `bin/codeteam-land`
+> lands their work. One command, `ccdan`, will replace those three; it is not built yet. Today `init` sets up a
+> team's folders, branches and roles on any Mac, but starting its agents also needs the agent files and rule files
+> each role loads, and those are not in this repository yet. That is the next step.
 
-## Get it
+## First run
 
-Dan has no installer, package or release yet. You clone the repository and run its scripts from the checkout:
-`bin/` holds the setup and landing tools, and `v2/bin/` the runtime. The repository is private today:
+Install (macOS; you need git, Python 3.11 or later, and Claude Code run at least once):
 
+```sh
+git clone https://github.com/codedaptive/dan ~/dan
 ```
-git clone https://github.com/codedaptive/codeteam
-cd codeteam
+
+There is no release or package yet: you run the scripts from the clone.
+
+Set up a two-zone team on a throwaway repository and see what Dan makes. First the repository, at the place Dan's
+layout expects it:
+
+```sh
+mkdir -p ~/team-hello/design && cd ~/team-hello/design
+git init -q -b main hello-main && cd hello-main
+mkdir src docs && echo "print('hi')" > src/app.py && echo "# notes" > docs/notes.md
+git add -A && git commit -qm start && cd ~
 ```
 
-You need:
-
-- **macOS.** The landing runners are launchd services.
-- **git** and **Python 3.11 or later** (Homebrew's `/opt/homebrew/bin/python3`).
-- **Claude Code**, which runs each agent.
-- **herdr**, the terminal workspace the runtime starts the agents in.
-- **Code Chi Wuji, Tao and Jin** (`ccwuji`, `cctao`, `ccjin`). The team's check reports each tool a manifest
-  lists under `tools` against its newest release.
-
-## First success
-
-You set up a throwaway team, start its loop, send its orchestrator one message and stop it again. Never point
-these steps at a team that is already running: every team's manifest in `teams/` is live.
-
-**1. Write a manifest.** Copy a small one, such as `teams/tao.toml`, to `teams/<scratch>.toml`, and give it its own
-product name, repository and folders. Its `[v2]` table (`teams/tao.toml` has one) lets the runtime start it; give it
-a herdr session of its own, so the scratch team stays apart from the teams already running in `codeteam`:
+Then the manifest, `~/hello.toml`. Each `[[lanes]]` entry is a zone: a folder of the repository that one agent owns.
 
 ```toml
-[v2]
-herdr_session = "scratch"
+product = "hello"
+repo = "~/team-hello/design/hello-main"
+base = "main"
+worktree_root = "~/team-hello"
+local_only = true   # push nothing to origin
+
+[[lanes]]
+name = "app"
+path = "src"
+job = "app: the program in src/."
+
+[[lanes]]
+name = "docs"
+path = "docs"
+job = "docs: the documentation in docs/."
+
+[land]
+enabled = true
+v55 = true
+history = "ccwuji"
 ```
 
-**2. See what setup would make, then make it.**
+Ask what setup would do, then do it. This is what it printed, with the home folder written as `~`:
 
-```
-bin/codeteam init teams/<scratch>.toml --all-lanes --dry-run
-bin/codeteam init teams/<scratch>.toml --all-lanes
-```
-
-`--dry-run` lists each worktree it would create and writes nothing. Without it, `init` makes the zone folders, the
-runtime home, the message channels, the `.claude` links and each agent's role. It is safe to run again. `--lanes A,B`
-sets up only the zones you name.
-
-**3. Check the setup.**
-
-```
-bin/codeteam-check-team <scratch>
-```
-
-It prints one `PASS`, `FIX` or `INFO` line per check, a `FIX` with a hint when it has one, and exits 1 while anything needs
-fixing.
-
-**4. Start the loop, and talk to the team.**
-
-```
-v2/bin/codeteam2 up teams/<scratch>.toml --loop-only
-v2/bin/codeteam2 status teams/<scratch>.toml
-v2/bin/codeteam2 say teams/<scratch>.toml general you REQUEST Orc-<Scratch> "Say hello in one line."
+```console
+$ ~/dan/bin/codeteam init hello.toml --all-lanes --dry-run
+codeteam init hello (factory): repo hello, base main
+  lanes (2): app, docs
+  assistants: none; links: none
+  team folder: ~/team-hello
+  dry run: nothing changed
+$ ~/dan/bin/codeteam init hello.toml --all-lanes
+codeteam init hello (factory): repo hello, base main
+  lanes (2): app, docs
+  assistants: none; links: none
+  team folder: ~/team-hello
+  WARN: no claude_source; claude home starts empty
+  branch integration: created from main
+  roles: rendered for orc, 0 assistants, 2 lanes
+  trusted 3 launch folders in ~/.claude.json
+done. Next: codeteam launch ~/hello.toml all
 ```
 
-`--loop-only` starts only the loop. The orchestrator starts when the message reaches it, and `status` shows each
-agent's state and its mail. `up` always renders the roles; without `--loop-only` it also starts the standing
-agents, one at a time.
+`init` made the team folder `~/team-hello`: one folder per zone under `workcrews/` (`app`, `docs`), the
+orchestrator's folder under `design/`, the message log `team/general.log`, and one role for each agent in
+`team/roles/` (`orc.md`, `app.md`, `docs.md`), which says what that agent does and which commands it uses. It added an
+`integration` branch to the repository and marked the three folders the agents start in as trusted in
+`~/.claude.json`. It is safe to run again. The `WARN` line is the gap named under Status: no agent files are given
+(`claude_source`), so the agents would start without them. The last line still names `codeteam launch`; on a v5.5
+team the runtime is `v2/bin/codeteam2 up`.
 
-**5. Stop it.**
+To remove everything the first run left:
 
+```sh
+rm -r ~/team-hello ~/hello.toml ~/dan
 ```
-v2/bin/codeteam2 down teams/<scratch>.toml
-```
 
-That asks every agent to exit (one with unsent text or a permission prompt is left running) and stops the loop
-starting or delivering anything. [`docs/new-team.md`](docs/new-team.md) is the full checklist for a real team: zones that
-match the code, build settings, hooks, the landing runners (`bin/codeteam-land teams/<team>.toml install-hook`, and
-`service install` for the runners) and the first work order end to end.
+and delete the three `~/team-hello/...` entries under `projects` in `~/.claude.json`.
+
+## What it needs and what it touches
+
+| | |
+|---|---|
+| **Platforms** | macOS only. It runs every day on macOS on Apple silicon; nothing else is tested. The landing runners are launchd services |
+| **Required** | git; Python 3.11 or later; [Claude Code](https://claude.com/claude-code), which runs each agent under your own Claude login; herdr, the terminal workspace the runtime starts the agents in; [Code Chi Wuji](https://github.com/codedaptive/wuji) (`ccwuji`), which cuts each request's folder and writes the git history (`history = "ccwuji"`) |
+| **Used when the manifest says so** | [Code Chi Jin](https://github.com/codedaptive/jin) (`ccjin`) runs the tests when the manifest's `[land] root_files` lists `jin.toml`; otherwise Dan keeps its own test records. [Code Chi Tao](https://github.com/codedaptive/tao) (`cctao`) checks the rules where the team's check command runs Dan's `tool-check`. Code Chi Ting is not used yet |
+| **Writes in your repository** | Branches: `integration`, one `zone/<zone>` per zone, and the request branches Wuji makes. A request's commits come into a zone with `join`, and a zone's work leaves as one squash. Records under `validation/` (Jin's receipts, where Jin is used) |
+| **Writes in your home folder** | The team folder named by `worktree_root`: zone folders, request folders, roles, message logs, the landing records and each agent's ledger and scratchpad. Trust entries for the agents' folders in `~/.claude.json`. The landing runners, when you install them (`bin/codeteam-land <manifest> service install`), as launchd services |
+| **Network** | Dan calls one service: the runtime asks a MOOT on this machine (`http://127.0.0.1:4242`) whether a handoff is safe, and carries on without it when none answers. With `backup` on (the default), it pushes every branch it moves, never the base, to your repository's `origin`; `local_only = true` stops that. Each agent is a Claude Code session and talks to Anthropic as Claude Code does |
+| **Local records** | In the team folder: `team/general.log` and one log per channel (every message between agents), `team/sessions.json` (each agent's session), the landing records (queue, approvals, findings), and the questions the team has for you (`team/questions.md`) |
+| **Cost** | Each running agent is one Claude Code session on your account. We have not yet measured what a small run costs |
+
+## How a team works
+
+The team has two parts.
+
+- **The floor builds the product.** The orchestrator splits each change into one request per zone. A coordinator per
+  zone writes the work orders, starts a lead for each request, runs the zone's tests and makes the zone's work into
+  one squash. An approving agent reviews the squash, and the integrator lands approved squashes on the integration
+  branch, tests them there once per batch, and only then publishes them to the base branch.
+- **The workshop is you, with the designer.** You set the milestones, decide the spec and the rules, and answer the
+  questions the team enters for you in `team/questions.md`. No step waits for your approval by default; you approve
+  by answering those questions and by deciding what the team builds.
+
+**Each request has its own folder.** Requests in one zone run side by side, each in a folder Wuji cuts for it, even
+when two change the same file. No agent works in another's folder. The later request to join is moved onto the
+zone's newest work; a conflict goes back to that request's lead.
+
+**Checks.** On a team that uses Jin, Dan asks Jin for every test run, and Jin decides whether the check runs again,
+by its own rules: [what makes a check run again](https://github.com/codedaptive/jin#what-makes-a-check-run-again).
+
+**Agents stay in their zone.** A hook refuses an agent's edit outside the folders its zone owns.
+
+**Start, stop and pause.** The runtime commands take the manifest:
+
+| Command | What it does |
+|---|---|
+| `v2/bin/codeteam2 up <manifest>` | Renders the roles, starts the loop and the standing agents. `--loop-only` starts only the loop; an agent starts when mail arrives for it |
+| `v2/bin/codeteam2 status <manifest>` | Each agent's state and its waiting mail |
+| `v2/bin/codeteam2 say <manifest> general you REQUEST <agent> "<text>"` | Sends an agent a message |
+| `v2/bin/codeteam2 tail <manifest>` | Follows the messages live |
+| `v2/bin/codeteam2 down <manifest>` | Asks every agent to exit and stops the loop |
+| `v2/bin/codeteam2 halt <manifest>` | Stops the team and keeps it stopped (`team/HALTED`) until `unhalt` |
+
+[`docs/new-team.md`](docs/new-team.md) is the checklist we use to set up a real team: zones that match the code's
+dependency graph, build settings, hooks, the landing runners, and one work order end to end.
 
 ## When it fails
 
 | You see | Do this |
 |---|---|
-| `FIX` lines from `codeteam-check-team` | Each names what is wrong, and most carry a hint. Fix them, then run the check again |
-| An agent that does not answer | `v2/bin/codeteam2 status teams/<team>.toml` shows each agent's real state and its waiting mail |
-| You want to see what the team is saying | `v2/bin/codeteam2 tail teams/<team>.toml` follows the messages live |
-| You want to watch the agents work | `herdr session attach <session>`, the manifest's `herdr_session` (`codeteam` by default); `ctrl+b q` detaches |
-| The loop or herdr's server has stopped | `v2/bin/codeteam2 ensure-loop teams/<team>.toml` starts them again if the team is up |
-| The team is in a bad state | `v2/bin/codeteam2 down teams/<team>.toml`, then `up` again |
+| `FileNotFoundError: ... .claude.json` from `init` | Run Claude Code once, so `~/.claude.json` exists |
+| `FIX` lines from `bin/codeteam-check-team <team>` | Each names what is wrong, and most carry a hint. Fix them and run the check again |
+| An agent that does not answer | `v2/bin/codeteam2 status <manifest>` shows each agent's state and its waiting mail |
+| The loop has stopped | `v2/bin/codeteam2 ensure-loop <manifest>` starts it again if the team is up |
+| The team is in a bad state | `v2/bin/codeteam2 down <manifest>`, then `up` again |
 | An agent's edit is refused by the zone guard | By design: the file belongs to another zone, and that zone's coordinator does the work |
-
-## Why try it
-
-Each piece below is in the code today, and each removes a pain you meet when many agents share one repository.
-
-- **Agents stop overwriting each other.** The repository is cut into zones, each owned by one coordinator. A guard
-  hook makes an edit outside an agent's zone fail, so two agents never fight over a file.
-- **Each task gets its own folder.** Code Chi Wuji gives every request a folder of its own, holding the paths it
-  needs, so half-done work never sits in someone else's tree.
-- **Nothing reaches the main branch untested or unapproved.** Every change goes the same way: a request, joined into
-  its zone, squashed into one change, approved, landed on an integration branch and tested there, and only then
-  published.
-- **The machine does not drown in test runs.** Builds and tests go through one queue, so twenty agents' runs take
-  turns instead of starting at once.
-- **Agents are not interrupted mid-thought.** The runtime delivers a message only when its agent is idle, and starts
-  an agent when mail arrives for it.
 
 ## MOOT compatible
 
-Dan works with [MOOT](https://mootx01.ai), long-term memory for AI agents. Today:
+Dan works with [MOOT](https://github.com/codedaptive/mootx01-ce), the memory layer for coding agents. Today:
 
 - **An idle agent is cleared only after its handoff is safe.** With `[v2] idle_mode = "clear"` (the default is to
   compact), when MOOT answers, an idle agent is first asked to file its handoff in MOOT. The loop clears the agent
-  (ends it, for a zone coordinator) only once that handoff reads back from MOOT, and its next start resumes from it.
-  If MOOT does not answer, or the handoff does not read back, the loop compacts the agent instead.
+  only once that handoff reads back from MOOT, and its next start resumes from it. If MOOT does not answer, or the
+  handoff does not read back, the loop compacts the agent instead.
 - **Zone coordinators file what they did.** A coordinator that pushes or closes a request is asked, once, to file a
   MOOT memory of what changed, why and what is left.
 
-Coming: a MOOT-aware mode that logs the team's trends and states into MOOT (landings, send-backs by kind, stalls,
-cycle times), and a deep mode in which the team keeps its decisions, findings and lessons in MOOT across sessions.
+Coming: a MOOT-aware mode that logs the team's landings, send-backs by kind, stalls and cycle times into MOOT, and a
+deep mode in which the team keeps its decisions, findings and lessons in MOOT across sessions.
+
+## How it fits Code Chi
+
+[Code Chi](https://code-chi.ai) is a family of small command-line tools for people and AI coding agents who work in
+one repository. Each is its own program and does one job. Ting, Tao, Jin, Wuji and Xiu each work alone; Dan is the
+one that connects them, and it needs Wuji (see [What it needs](#what-it-needs-and-what-it-touches)).
+
+| Tool | What it does |
+|---|---|
+| [Code Chi Ting](https://github.com/codedaptive/ting) | Reads the code and graphs it |
+| [Code Chi Tao](https://github.com/codedaptive/tao) | Checks the code for lint against standards |
+| [Code Chi Jin](https://github.com/codedaptive/jin) | Proves the code via tests and receipts |
+| [Code Chi Wuji](https://github.com/codedaptive/wuji) | Keeps agents apart and lands their work in plain git |
+| [Code Chi Xiu](https://github.com/codedaptive/xiu) | Changes code by name |
+| **Code Chi Dan** | Runs a standing team of agents |
+| [ccvcslib](https://github.com/codedaptive/ccvcslib) | The git library |
+| [MOOT](https://github.com/codedaptive/mootx01-ce) | The memory layer for coding agents |
 
 ## What is in this repository
 
 | Path | What |
 |---|---|
-| `bin/codeteam` | Setup: `init`, roles, status and the first runtime |
+| `bin/codeteam` | Setup: `init`, roles, status |
 | `v2/` | The runtime on herdr: `v2/bin/codeteam2` starts the agents and delivers their mail |
 | `bin/codeteam-land`, `bin/land_v55/` | Landing: work orders, zone squashes, approval, landing and publishing |
 | `bin/codeteam-check-team` | Checks a team's setup |
-| `zone/`, `share/` | Zone build and test targets, the build queue's helpers, and the hooks agents run under |
-| `teams/` | Every team's manifest |
+| `zone/`, `share/` | Zone build and test targets, the build queue, and the hooks agents run under |
+| `roles/` | The role templates `init` renders for each agent |
 | `docs/design/` | The specs; [`SPEC-branch-flow-v5.5.md`](docs/design/SPEC-branch-flow-v5.5.md) is how work flows |
 | `docs/adr/` | Why and when each spec changed |
-| `docs/interfaces/` | The interfaces between the parts |
 | `tests/`, `v2/tests/` | The tests |
-
-## How it fits Code Chi
-
-Code Chi is a family of tools for teams of coding agents. Each tool does one job; Dan is the one that connects
-them.
-
-| Tool | What it does |
-|---|---|
-| **Code Chi Dan** | Turns a git repository into a working team of coding agents and moves each change from a written task to tested code (this repository). Its own command, `ccdan`, comes next; today the commands are `codeteam`, `codeteam2` and `codeteam-land` |
-| Code Chi Ting (`ccting`) | Reads a repository's source into an index and answers questions about the code from it |
-| [Code Chi Tao](https://github.com/codedaptive/tao) (`cctao`) | Checks code against the rules a repository has chosen |
-| [Code Chi Jin](https://github.com/codedaptive/jin) (`ccjin`) | Runs a repository's tests and builds and keeps a receipt of each run |
-| [Code Chi Wuji](https://github.com/codedaptive/wuji) (`ccwuji`) | Writes git history for a team of agents; the repository stays plain git |
-| Code Chi Xiu (`ccxiu`) | Will change source code by name; its commands are not wired yet |
-| [`ccvcslib`](https://github.com/codedaptive/ccvcslib) | The Rust library the Code Chi tools read version control through |
-
-Dan leaves each of those jobs to its tool. On a team on the v5.5 landing flow, Wuji writes the git history, Tao
-checks the rules, and Jin runs the tests, which Dan's build queue schedules. Today the agents ask CodeGraph about the
-code; Ting is what comes next.
 
 ## Contributing
 
-The repository is private, and it is built by its own team of agents. Each change is a work order in one zone,
-landed through `codeteam-land`. An agent starting here reads [`AI_START_HERE.md`](AI_START_HERE.md) first;
-[`llms.txt`](llms.txt) is the index.
-
-Run the tests from the checkout:
+Dan is built by its own team of agents, and each change lands through `codeteam-land`. Issues and pull requests are
+welcome. An agent starting here reads [`AI_START_HERE.md`](AI_START_HERE.md) first; [`llms.txt`](llms.txt) is the
+index.
 
 | Purpose | Command |
 |---|---|
