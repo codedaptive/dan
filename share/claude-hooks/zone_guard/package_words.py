@@ -1,12 +1,9 @@
 import os
 
-# The flags of npm, pnpm, yarn, bun and corepack that take a value, as the next word or after `=`: the word after one
-# is its value, never the subcommand (`yarn --registry URL global add` runs `yarn global`). npm's and npx's -w
-# (--workspace) takes one too; pnpm's -w is --workspace-root, which takes none.
 _VALUE_FLAGS = frozenset((
     "--dir", "-C", "--prefix", "--cwd", "--workspace", "--filter", "-F", "--install-directory", "--location",
     "--registry", "--cache", "--cache-folder", "--modules-folder", "--global-folder", "--userconfig", "--loglevel",
-    "--network-timeout", "--mutex", "--otp", "--tag",
+    "--network-timeout", "--mutex", "--otp", "--tag", "--omit", "--include", "--script-shell", "--before",
 ))
 _NPM_VALUE_FLAGS = _VALUE_FLAGS | {"-w"}
 # Flags known to take no value: the word after one is not a value, so it may be the subcommand. Any other flag

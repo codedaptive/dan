@@ -66,7 +66,7 @@ def _check_segment(seg, cwd, packages_only, outer, stdin=None, process=False, ha
     if cmd == "ccwuji":
         check_ccwuji_landing(args)
     if LANE:
-        tests_via_jin_refusal(words)
+        tests_via_jin_refusal(words, cwd, _shell_vars(envs), packages_only)
     if active() and not packages_only:
         check_test_route(words)
     if cmd in PACKAGE_MANAGERS:
