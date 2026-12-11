@@ -96,21 +96,20 @@ def check_command(cmd, cwd, packages_only=False, envs=None, stdin=None, process=
     """Raises Denied for the first part of the shell command `cmd`, run from `cwd`, that the guard refuses. With
     packages_only (a session pretool otherwise leaves alone: mode_packages) only the package managers, du and df, and
     ccwuji's landing verbs (check_ccwuji_landing, judged in both modes) are judged, still followed through cd, pushd,
-    bash/sh/zsh -c, env -C and -S, sudo/doas -s, sudo -i and -D, eval and the VAR= and wrapper prefix;
-    without it every other command is judged by check_tool. envs is the VAR=value environment `cmd` inherits from
-    the segment that runs it: it reaches the package-manager check, under each segment's own prefix (which wins).
-    handed is the prefix that segment hands `cmd`'s commands (handed_prefix: the
-    VAR= and unknown wrapper option of an env -C or sudo -D, a line it runs through env -S, sudo/doas -s, sudo -i, a
-    shell's -c or a runner, or an eval): every other check sees it under each segment's own prefix (which wins).
-    stdin and process are what patch and git apply read from the segment that runs `cmd` (_check_segment);
-    judge_segments gives each segment the stdins it may have and its other readings. The inner command of each
-    command substitution (substitutions: backticks and `$( )`, double-quoted ones included) is judged as a line of its
-    own under every folder and stdin a segment of `cmd` was judged under, and under `cwd` and `stdin`; that
-    over-judges a substitution against the other segments' folders and stdins. After a folder the guard cannot know
-    (cwd None, as after `cd $VAR`) a relative path is judged as check_write judges it: refused for a lane, left
-    alone for the orchestrator's zone. How a substitution the guard cannot read, and a line with too many to judge,
-    are handled: judge_substitutions; its budget counts the whole top-level call, so the outermost check_command
-    starts it at 0 and every inner command it judges, at any depth, adds to it.
+    bash/sh/zsh -c, env -C and -S, sudo/doas -s, sudo -i and -D, eval and the VAR= and wrapper prefix; without it every
+    other command is judged by check_tool. envs is the VAR=value environment `cmd` inherits from the segment that runs
+    it: it reaches the package-manager check, under each segment's own prefix (which wins). handed is the prefix that
+    segment hands `cmd`'s commands (handed_prefix: the VAR= and unknown wrapper option of an env -C or sudo -D, a line
+    it runs through env -S, sudo/doas -s, sudo -i, a shell's -c or a runner, or an eval): every other check sees it
+    under each segment's own prefix (which wins). stdin and process are what patch and git apply read from the segment
+    that runs `cmd` (_check_segment); judge_segments gives each segment the stdins it may have and its other readings.
+    The inner command of each command substitution (substitutions: backticks and `$( )`, double-quoted ones included) is
+    judged as a line of its own under every folder and stdin a segment of `cmd` was judged under, and under `cwd` and
+    `stdin`; that over-judges a substitution against the other segments' folders and stdins. After a folder the guard
+    cannot know (cwd None, as after `cd $VAR`) a relative path is judged as check_write judges it: refused for a lane,
+    left alone for the orchestrator's zone. How a substitution the guard cannot read, and a line with too many to judge,
+    are handled: judge_substitutions; its budget counts the whole top-level call, so the outermost check_command starts
+    it at 0 and every inner command it judges, at any depth, adds to it.
 
     A line tokens() cannot read (an unclosed quote, or a `$'...'` holding an escaped quote) is refused outside
     packages_only: with a hint to drop the comment when it holds a `#` that may start one (trailing_comment), else

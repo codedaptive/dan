@@ -5,7 +5,9 @@ from zone_guard import state
 from zone_guard.check_command import check_command
 from zone_guard.config import CCWUJI_ROUTE, PKG_ROUTE
 from zone_guard.denied import Denied
+from zone_guard.docs_files_refusal import docs_files_refusal
 from zone_guard.jin_write import jin_write
+from zone_guard.lead_beat import lead_beat
 from zone_guard.log import log
 from zone_guard.resolve import resolve
 from zone_guard.unreadable_input import unreadable_input
@@ -19,7 +21,8 @@ def _why(name, inp, cwd):
         jin = jin_write(path, cwd, how)
         if jin or not path:
             return jin
-        why = workshop_refusal(resolve(path, cwd))
+        p = resolve(path, cwd)
+        why = workshop_refusal(p) or docs_files_refusal(p)
         return f"{how} {why}" if why else None
     if name != "Bash":
         return None
@@ -36,8 +39,12 @@ def mode_packages(d):
     (check_package_manager, check_disk_space, check_ccwuji_landing, which reads state.AGENT_ID, set here from the
     input as mode_pretool sets it), and an Edit, Write, MultiEdit or NotebookEdit under a ccjin team's
     validation/jin/ is refused (jin_write), and one to a workshop file (the manifest's workshop_files) in every
-    session but the designer's (workshop_refusal). A refusal, or an input the checks cannot read (unreadable_input), is
-    printed and exits 2 as mode_pretool prints one, with its PKG_ROUTE or CCWUJI_ROUTE stripped. Other tools pass."""
+    session but the designer's and the docs seat's (workshop_refusal), and one to a SPEC or INTERFACE file in a request
+    folder in every session but the docs seat's and the designer's (docs_files_refusal). A refusal, or an input the
+    checks cannot read (unreadable_input), is printed and exits 2 as mode_pretool prints one, with its PKG_ROUTE or
+    CCWUJI_ROUTE stripped. Other tools pass. Every call first beats the lead record of the request folder it works in,
+    refused or not (lead_beat; it needs a team root)."""
+    lead_beat(d)
     state.AGENT_ID = d.get("agent_id") or ""
     try:
         why = _why(d.get("tool_name"), d.get("tool_input") or {}, d.get("cwd") or os.getcwd())

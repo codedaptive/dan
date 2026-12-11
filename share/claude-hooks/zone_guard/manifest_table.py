@@ -1,7 +1,7 @@
 """The team manifest as a table: the file manifest() names, parsed with tomllib.
 
-idle_mode, charter, designer_seat, workshop_refusal and integrator_session read their keys from it. A manifest that
-cannot be read or parsed reads as an empty table, so each caller answers as if its key were unset.
+idle_mode, charter, designer_seat, docs_seat, workshop_refusal and integrator_session read their keys from it. A
+manifest that cannot be read or parsed reads as an empty table, so each caller answers as if its key were unset.
 
 jin_team and generated_write read the manifest themselves, not through this table. jin_team lets the RecursionError of
 a manifest nested too deep reach the unreadable_input refusal in decide and mode_packages, where this table's {} would

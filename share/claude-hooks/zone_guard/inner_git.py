@@ -29,6 +29,10 @@ _NOT_RUNNERS = frozenset("""
 echo printf grep egrep fgrep ggrep cat head tail wc which type whatis apropos ls jq diff cmp column
 cut tr sort uniq nl fold test [ cp mv rm install ln ditto link stat mkdir rmdir touch truncate unlink chmod chown
 """.split())
+# Commands that take message text (`codeteam-land ... -m`, `ccwuji save "notes"`) and never run their arguments as
+# shell lines: codeteam-land's shell lines come from the manifest and team config, ccwuji's verbs are closed tables
+# (ccwuji_verbs). Their arguments are not judged, so a message naming a ccwuji verb after a `;` is not refused.
+_MESSAGE_TAKERS = frozenset(("codeteam-land", "ccwuji"))
 # The awks: awk_program reads their words as awk, whose braces, `;`, `|` and `>` are data a shell line would not be.
 _AWKS = frozenset(("awk", "gawk", "mawk", "nawk"))
 
@@ -84,7 +88,7 @@ def _refeed(line, raw, cwd):
 
 def inner_git(cmd, words, cwd, envs):
     """In a lane session, judges the git commands that the command `words` (its basename `cmd`, neither git nor one
-    of _NOT_RUNNERS) may run with its arguments (runner_arguments: rg's --pre value only), for a
+    of _NOT_RUNNERS or _MESSAGE_TAKERS) may run with its arguments (runner_arguments: rg's --pre value only), for a
     runner nobody listed (`parallel git branch -D ::: zone/x`). An awk (_AWKS) is judged by awk_program, which reads
     its program as awk, and none of its arguments is judged as below. Each argument is split the way the shell
     splits it, its quotes removed for that reading (argument_commands: quotes and backslashes removed, a
@@ -112,16 +116,16 @@ def inner_git(cmd, words, cwd, envs):
     a prose argument of another command that reads as such a line (a `--body` text whose later command writes a
     file outside the zone), and another command's two words the shell rewrites (`python3 x.py $A $B`: `$B` read as
     git's subcommand). Limits (Orc ruling #16236, fact 2035241d): code in another language is not judged (python -c,
-    perl -e, node -e, osascript, vi -c, gdb -ex), nor is ccwuji nested in another runner's arguments (check_ccwuji
-    judges only a command that starts with it), nor are the contents of script files (sh do.sh, source x, . x,
-    make -f, awk's -f, --file, -E, --exec, -W file= and -W exec=). awk's literal system(),
+    perl -e, node -e, osascript, vi -c, gdb -ex), nor are the arguments of codeteam-land and ccwuji
+    (_MESSAGE_TAKERS; check_ccwuji judges ccwuji's verb and flags), nor are the contents of script files (sh do.sh,
+    source x, . x, make -f, awk's -f, --file, -E, --exec, -W file= and -W exec=). awk's literal system(),
     `| getline`, and print and printf `>`, `>>`, `|` and `|&` targets are judged; one awk builds at run time, an
     option that loads code (-i, -l) and an `@` load or call are refused (awk_program). Inside an unlisted runner's
     argument, _FILLED makes a brace program INPUT before awk_program reads it (`parallel "awk '{system(...)}' f"`),
     so that program is judged as INPUT, not as awk."""
     if state.REFEED and words[0] == INPUT:
         placeholder_program(words[1:], INPUT)
-    if cmd == "git" or cmd in _NOT_RUNNERS or not lane_session():
+    if cmd == "git" or cmd in _NOT_RUNNERS or cmd in _MESSAGE_TAKERS or not lane_session():
         return
     if cmd in _AWKS:
         awk_program(words, cwd)

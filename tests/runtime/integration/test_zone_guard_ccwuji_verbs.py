@@ -66,6 +66,26 @@ HOOK = Path(__file__).resolve().parents[3] / "share/claude-hooks/zone-guard.py"
     ("ccwuji", "other", "ccwuji status --actor me", 2),
     ("ccwuji", "own", "/usr/local/bin/ccwuji join", 2),
     pytest.param("absent", "own", "ccwuji join", 2, id="absent-history-join"),
+    pytest.param(
+        "ccwuji", "own",
+        'codeteam-land M squash hooks -m "hooks: snapshot (a, -docs); ccwuji land/publish/publish-hotfix refused in every session but the integrator\'s own.\n\nFIX-FORWARD: a.py:1 sev 2 \'two checks\' (three now)."',
+        0, id="quoted-message-multiline",
+    ),
+    pytest.param("ccwuji", "own", 'codeteam-land M squash hooks -m "notes; ccwuji land is refused"',
+                 0, id="quoted-message-semicolon-land"),
+    pytest.param("ccwuji", "own", 'ccwuji save "notes; ccwuji publish is refused"',
+                 0, id="save-message-semicolon-publish"),
+    pytest.param("ccwuji", "own", 'codeteam-land M squash hooks -m "$(printf %s \'notes: ccwuji land is refused\')"',
+                 0, id="quoted-printf-substitution"),
+    pytest.param("ccwuji", "own", 'codeteam-land M squash hooks -m "notes: ccwuji land/publish/publish-hotfix refused"',
+                 0, id="quoted-message-verbs"),
+    pytest.param("ccwuji", "own", "true && ccwuji land abc", 2, id="and-land"),
+    pytest.param("ccwuji", "own", "echo $(ccwuji land abc)", 2, id="substitution-land"),
+    pytest.param("ccwuji", "own", 'echo "$(ccwuji land abc)"', 2, id="quoted-substitution-land"),
+    pytest.param("ccwuji", "own", "true\nccwuji land abc", 2, id="newline-land"),
+    pytest.param("ccwuji", "own", 'codeteam-land M squash hooks -m "$(ccwuji land abc)"',
+                 2, id="message-substitution-land"),
+    pytest.param("ccwuji", "own", 'parallel "ccwuji land abc" ::: x', 2, id="runner-argument-land"),
 ])
 def test_pretool_ccwuji_verbs(tmp_path, history, cwd, command, expected):
     home = tmp_path / "home"

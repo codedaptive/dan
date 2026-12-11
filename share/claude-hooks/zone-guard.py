@@ -21,7 +21,8 @@ limits (`cd $VAR`, the words xargs reads from stdin, find's `{}` and similar for
 merge, git add, a branch switch by git switch or checkout <branch>) are listed in orc_package_refusal.py. Sessions codeteam did not start pass straight through. Orchestrator, designer and guard sessions
 get the context, stop and start hooks (staff_session; start shows the orchestrator and designer the
 product's charter after a compaction); the designer and guard sessions get, in pretool, the
-package-manager and du/df checks and the ccjin receipt and workshop-file refusals alone (mode_packages.py). A lane on a zone (not ".") gets
+package-manager and du/df checks and the landing-verb, ccjin receipt, workshop-file and request-folder SPEC/INTERFACE
+refusals alone (mode_packages.py). A lane on a zone (not ".") gets
 everything below. A whole-repo lane (zone ".") with other lanes' folders to respect
 (a walled lane) may run and build anything; its edits and shell writes are walled, it
 gets the git checks (the R-1 scratch-clone refusal, the paths of git add, rm and mv, the refusal of a
@@ -38,7 +39,8 @@ git add, rm and mv on them; its git commands that move a zone ref are refused (z
 patch targets are judged as writes (check_git_apply.py), no other git check (git restore, commit and the rest are
 not checked), no make, test or build check, no subagent
 rule. A whole-repo lane with no walls on a manifest with no orchestrator_owns gets, in pretool, the package-manager
-and du/df checks and the ccjin receipt and workshop-file refusals alone: no git refusal. One script, one mode per hook
+and du/df checks and the landing-verb, ccjin receipt, workshop-file and request-folder SPEC/INTERFACE refusals alone:
+no git refusal. One script, one mode per hook
 event (argv[1]):
 
   pretool   PreToolUse on Edit|Write|MultiEdit|NotebookEdit|Bash. Refuses an edit,
@@ -46,6 +48,12 @@ event (argv[1]):
             (exit 2; the reason goes back to the agent); an edit or shell write (including shell rm, unlink
             and mv) of a generated file whose input the v5.5 request already changes is let through
             (generated_write.py, SPEC v5.5 §18); git add, rm and mv of it stay refused.
+            Every call it judges (the package-manager-only sessions below too), refused or not, first writes
+            <team root>/land/wo/<request>.lead for the request folder the call works in, when the session has a team
+            root (CODETEAM_SWT set), a lane (CODETEAM_SESSION set) and land/wo exists: the record is for
+            land's finish_ended_folders to tell a live lead's folder from an idle one (lead_beat.py).
+            This matcher leaves Read and Grep out, so a stretch of those alone does not beat; widening it is
+            a settings change, creator's.
             A lane's walls, for writes (not git add, rm or mv) and for runs (make, test, build,
             package-manager roots), also take in the paths <team root>/team/guard-allow.toml lists for
             that lane or "*" (never that file or a folder above it), read on each call (guard_allow.py); a write or run
@@ -58,9 +66,12 @@ event (argv[1]):
             session the pretool hook judges, the package-manager-only sessions below included: only ccjin
             writes there (jin_write.py, mode_packages.py); a Bash ccjin run is not refused.
             An edit, a shell write, or git add, rm or mv on a path under the manifest's top-level workshop_files
-            is refused to every session but the designer's, the orchestrator's zone included, whatever
-            orchestrator_owns or lane_shared say (workshop_refusal.py, SPEC v5.5 §23); in the package-manager-only
-            sessions below only the edit tools are judged.
+            is refused to every session but the designer's and the docs seat's, the orchestrator's zone included,
+            whatever orchestrator_owns or lane_shared say (workshop_refusal.py, SPEC v5.5 §23); so is one on a
+            file whose name starts with SPEC or INTERFACE in a request folder (its Wuji record's kind "request", any
+            zone), with an error that names the docs seat (docs_files_refusal.py, SPEC v5.5 §26). The docs seat is
+            the manifest assistant named by CODETEAM_SESSION whose agent is "docs" (docs_seat.py). In the
+            package-manager-only sessions below only the edit tools are judged.
             A walled lane is not
             refused the make, test or build; for an unwalled whole-repo lane a
             write to an orchestrator_owns path is refused (an edit, a shell write, git
@@ -68,7 +79,8 @@ event (argv[1]):
             are refused when they move a zone ref (zone_ref_move.py), and git apply's
             patch targets are judged as writes (check_git_apply.py); an unwalled lane without
             orchestrator_owns gets the package-manager and du/df checks, the refusal of ccwuji's
-            landing verbs (below) and the ccjin receipt and workshop-file refusals alone. Every lane
+            landing verbs (below) and the ccjin receipt, workshop-file and request-folder SPEC/INTERFACE
+            refusals alone. Every lane
             session that reaches these checks is refused a command word the shell
             rewrites (check_command_word.py).
             A lane session's `ccwuji` command is refused with --actor on a verb
@@ -99,8 +111,10 @@ event (argv[1]):
             xcrun and sandbox-exec run; a full path; eval) (check_disk_space.py).
             The designer and guard
             sessions and an unwalled whole-repo lane without orchestrator_owns get
-            these two checks alone, on Bash commands, and the ccjin receipt and workshop-file refusals above, on the edit tools (mode_packages.py).
-            For the orchestrator, besides that and the workshop-file refusal, only an edit, a shell write or a git command that
+            these two checks and the landing-verb refusal alone, on Bash commands, and the ccjin receipt, workshop-file
+            and request-folder SPEC/INTERFACE refusals above, on the edit tools (mode_packages.py).
+            For the orchestrator, besides that and the workshop-file and request-folder SPEC/INTERFACE refusals, only
+            an edit, a shell write or a git command that
             writes the worktree in a code package folder, or on a folder holding
             one, is refused (D587, orc_git_refusal.py). git rm, mv, restore, checkout and stash push
             judge each pathspec by the path it names (orc_pathspec.py: `.`, `:/`,
@@ -110,7 +124,7 @@ event (argv[1]):
             they run in, so a bare `git stash` in a tree holding a package is
             refused. rm, mv, restore (not --staged alone), checkout and stash push
             with --pathspec-from-file also judge that top. git merge and add (but for a
-            workshop file) are not judged (S-43).
+            workshop file or a request-folder SPEC or INTERFACE file) are not judged (S-43).
   context   PostToolUse. At 70% of the context window, tells the session to finish
             its step and end its turn; once it is idle the loop then types /refocus,
             /prepare-for-compact, /compact and /recover-from-compact, or, when the

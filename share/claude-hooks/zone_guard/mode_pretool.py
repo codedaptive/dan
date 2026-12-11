@@ -5,6 +5,7 @@ from zone_guard import state
 from zone_guard.ask_orc import ask_orc
 from zone_guard.config import CCWUJI_ROUTE, GIT_ROUTE, LANE, ORC, ORC_ZONE, PKG_ROUTE, TEST_ROUTE, ZONE
 from zone_guard.decide import decide
+from zone_guard.lead_beat import lead_beat
 from zone_guard.log import log
 from zone_guard.orc_only import orc_only
 from zone_guard.rule_text import rule_text
@@ -36,6 +37,7 @@ def _refusal_text(why):
 
 
 def mode_pretool(d):
+    lead_beat(d)   # first, so a refused call beats too
     state.AGENT_ID = d.get("agent_id") or ""
     why = decide(d.get("tool_name", ""), d.get("tool_input", {}) or {}, d.get("cwd") or os.getcwd())
     if not why:
