@@ -15,8 +15,8 @@ from zone_tool.lane_jin_checks import lane_jin_checks
 
 
 def ccjin_test(root: Path, target: str, group: str, call: Callable[[Path, list[str]], dict],
-               environ: Mapping[str, str]) -> tuple[int, bool]:
-    """(rc, made) for target's checks at the level group's run resolves to, asking ccjin through call(root, words)
+               environ: Mapping[str, str]) -> int:
+    """The rc for target's checks at the level group's run resolves to, asking ccjin through call(root, words)
     (ccjin_run_log, which calls ccjin_json).
 
     A target that is an existing file runs alone (ccjin_file_run): one `ccjin run -- <command>`, with no status and
@@ -40,31 +40,31 @@ def ccjin_test(root: Path, target: str, group: str, call: Callable[[Path, list[s
       that check's failure, with no whole run; any other exit sends it to the whole call;
     - the rest in one call: exit 1 is a failure, any exit but 0 and 1 leaves a check with no verdict.
     rc (SPEC-build-job-exit section 3 item 4): 1 when any check failed, else NO_VERDICT when one has no verdict, else
-    0. made: the whole call (the last) ran a check (`"answered": false`). The type-check call and the --failed calls
-    never count, so one test counts at most one whole run against the budget."""
+    0."""
     if Path(root, target).is_file():
         return ccjin_file_run(root, target, group, call, environ)
     resolved = ccjin_level(environ, root, target, group, call)
     if isinstance(resolved, int):
-        return resolved, False
+        return resolved
     level, words, status = resolved
     if (stop := ccjin_stop(status)) is not None:
-        return stop, False
+        return stop
     if not status["checks"]:
         print(f"test-one: {target}: no {level} checks", flush=True)
-        return NO_CHECKS, False
+        return NO_CHECKS
     unit = status if level == "unit" else _unit_status(root, target, words, environ, call)
     if (stop := ccjin_stop(unit)) is not None:
-        return stop, False
+        return stop
     typed = [c["id"] for c in unit["checks"] if c["kind"] == "command" and c.get("level") == "unit"]
     if typed and (typed_exit := ccjin_run_printed(root, typed, call)["exit"]) != 0:
-        return (1 if typed_exit == 1 else NO_VERDICT), False
+        return 1 if typed_exit == 1 else NO_VERDICT
     return _checks_rc(root, [c for c in status["checks"] if c["id"] not in typed], call)
 
 
-def _checks_rc(root: Path, checks: list[dict], call) -> tuple[int, bool]:
-    """(rc, made) for the checks after the type check: the --failed runs, then the whole call."""
-    failed, no_verdict, made, whole = False, False, False, []
+def _checks_rc(root: Path, checks: list[dict], call) -> int:
+    """The rc for the checks after the type check: the --failed runs, then the whole call. A failure is a fact, so
+    it wins over a check with no verdict (SPEC-build-job-exit section 3 item 4)."""
+    failed, no_verdict, whole = False, False, []
     for check in checks:
         if _failed_pytest(root, check, call) and ccjin_run_printed(root, [check["id"], "--failed"], call)["exit"] == 1:
             failed = True
@@ -72,11 +72,9 @@ def _checks_rc(root: Path, checks: list[dict], call) -> tuple[int, bool]:
         whole.append(check["id"])
     if whole:
         answer = ccjin_run_printed(root, whole, call)
-        made = any(not c.get("answered") for c in answer.get("checks", []))
         failed = failed or answer["exit"] == 1
         no_verdict = answer["exit"] not in (0, 1)
-    # SPEC-build-job-exit section 3 item 4's choice: a failure is a fact, so it wins over a check with no verdict.
-    return (1 if failed else NO_VERDICT if no_verdict else 0), made
+    return 1 if failed else NO_VERDICT if no_verdict else 0
 
 
 def _unit_status(root: Path, target: str, words: list[str], environ: Mapping[str, str], call) -> dict:

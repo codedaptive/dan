@@ -68,8 +68,8 @@ def cmd_job_submit(args):
     and the ticket are printed and the job stays queued.
     A record that answers --cached or --single is printed as `zone-tool test` prints it, with no job. On a ccjin team
     (jin_team) no record answers: when ccjin proves every check the run selects (ccjin_all_proven), `zone-tool test`
-    runs here, answered from receipts, with no job and no guard; otherwise the guards (guard_run) and the queue go on
-    as below.
+    runs here, answered from receipts, with no job and no guard; otherwise the queue goes on as below, and no guard
+    (guard_run: type check, whole-rerun lock or budget of whole runs) refuses the run.
     Inside a running job (CODETEAM_BUILDQ_TICKET, also set for a fallback run's test) the test just runs here.
     Otherwise a request folder's non-unit-group run of a folder or the lane's whole set (whole_set_refused, on --scope
     DIR, else the lane's zone) prints its REFUSED line and exits 5 first: nothing is widened, no record answers and

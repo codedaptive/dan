@@ -281,6 +281,20 @@ Import by path as above (`share/` on `sys.path`). Tests: `zone/tests/test_codete
   A `<receipt>.json` in the tree passes. A `tests-<h>.txt` passes when that receipt names `h` as its tests list. A removed 16-hex
   receipt or tests list passes only when HEAD holds the accepted receipt. It runs ccjin with stdin closed. `tree` may be a `str` or a `Path`.
 
+## share/codeteam_install_record.py: the record that codeteam install writes
+
+Import by path as above: `from codeteam_install_record import install_record`. Pure stdlib (`tomllib`, `pathlib`, `os`).
+
+- `install_record(path=None) -> dict`: reads the record that `codeteam install` writes (SPEC v5.5 §25). With no `path` it reads
+  `DEFAULT_PATH = "~/.codeteam/install.toml"`, and `~` is expanded each time it is called; `path` may be a `str` or a `Path`.
+  The file is TOML with three tables: `[harness]` holds one boolean per harness (`claude_code = true|false`), `[branches]`
+  holds the strings `develop`, `candidate` and `main`, and `[mirror]` holds the string `remote`, the default mirror remote.
+- It returns `{"exists": bool, "harness": {name: bool}, "branches": {"develop": str, "candidate": str, "main": str},
+  "mirror_remote": str}`. `exists` is False when there is no file, so a caller can print "codeteam install has not been run".
+- `harness` always holds `claude_code`, False when missing; other boolean keys pass through. A missing or blank branch reads as
+  its own name; a missing or blank mirror remote reads `origin`.
+- A file that does not parse, a section that is not a table, or a value of the wrong type raises `ValueError` naming the file path.
+
 ## share/codeteam_jj.py: the team's history steps, run by ccwuji: its folders, join, squash and review, land, publish and the moves after a publish
 
 Import by path: put `<CODETEAM_HOME>/share` on `sys.path` and `import codeteam_jj`. Pure stdlib, Python 3.11;

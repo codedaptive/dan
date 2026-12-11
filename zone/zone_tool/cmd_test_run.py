@@ -128,7 +128,7 @@ def cmd_test(args):
     if whole_set_refused(root, scope_arg or _zone_dir()):
         return REFUSED
     if jin_team(os.environ):
-        return ccjin_zone_test(root, key, scope_arg, cmd)
+        return ccjin_zone_test(root, scope_arg, cmd)
     lock = None
     if single:
         lock = open(git_dir(root) / (f"zone-test-{record_path(root, key).stem[13:]}.lock" if key else "zone-test.lock"), "a")

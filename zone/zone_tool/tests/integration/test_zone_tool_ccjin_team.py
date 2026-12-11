@@ -1,7 +1,6 @@
 import json
 import os
 from pathlib import Path
-import re
 
 import pytest
 
@@ -31,29 +30,6 @@ def test_ccjin_team_test(jin_team, variables, selected, via_path):
     assert not (repo / "ran").exists()
     assert not list(repo.rglob(".test-record*"))
     assert not (repo / ".git/zone-test-commits.jsonl").exists()
-
-
-@pytest.mark.parametrize("key", [
-    pytest.param("one pkg", id="bare"),
-    pytest.param("one pkg pytest=-q", id="filter-words"),
-])
-def test_ccjin_team_budget(jin_team, key):
-    repo, env, tool, _, _ = jin_team
-    args = ("test", "--key", key, "--scope", "pkg", "--", "false")
-    first = tool(*args)
-    assert first.returncode == 0, first.stdout + first.stderr
-    guard = repo / ".git/codeteam-test-guards.json"
-    assert json.loads(guard.read_text())["whole"].get(key, 0) == 1
-    second = tool(*args)
-    assert second.returncode == 0, second.stdout + second.stderr
-    assert json.loads(guard.read_text())["whole"].get(key, 0) == 1
-    assert "answered" in second.stdout
-    env["ZONE_WHOLE_BUDGET"] = "1"
-    env.pop("CODETEAM_BUILDQ_TICKET", None)
-    (repo / "pkg/mod.py").write_text("value = 1\n# edited\n")
-    third = tool("job", "submit", "--class", "dev", "--key", key, "--scope", "pkg", "--", "true")
-    assert third.returncode == 5, third.stdout + third.stderr
-    assert "zone-test: REFUSED: this request worktree has used its 1 whole runs of pkg" in third.stdout
 
 
 @pytest.mark.parametrize("fixed", [pytest.param(False, id="still-failing"), pytest.param(True, id="fixed")])
@@ -215,22 +191,3 @@ def test_ccjin_team_test_one(jin_team):
     assert any(line.startswith("ccjin run ") and "pkg-test" in line.split() for line in result.stdout.splitlines())
     assert not list(repo.rglob(".test-record*"))
 
-
-@pytest.mark.parametrize("proven", [pytest.param(True, id="answered-here"), pytest.param(False, id="budget-refused")])
-def test_ccjin_team_job_submit(jin_team, proven):
-    repo, env, tool, _, _ = jin_team
-    first = tool("test", "--key", "one pkg", "--scope", "pkg", "--", "true")
-    assert first.returncode == 0, first.stdout + first.stderr
-    if not proven:
-        env["ZONE_WHOLE_BUDGET"] = "1"
-        (repo / "pkg/mod.py").write_text("value = 1\n# edited\n")
-    result = tool("job", "submit", "--class", "dev", "--key", "one pkg", "--scope", "pkg", "--", "true")
-    assert result.returncode == (0 if proven else 5), result.stdout + result.stderr
-    assert not list(Path(env["CODETEAM_QUEUE_DIR"]).glob("*.json"))
-    assert not re.search(r"^\d{8}-\d{6}-[0-9a-f]+$", result.stdout, re.MULTILINE)
-    if proven:
-        assert "pkg-test  test  proven  answered from receipt " in result.stdout
-    else:
-        assert "zone-test: REFUSED: this request worktree has used its 1 whole runs of pkg" in result.stdout
-        assert "ccjin run " not in result.stdout
-        assert json.loads((repo / ".git/codeteam-test-guards.json").read_text())["whole"]["one pkg"] == 1

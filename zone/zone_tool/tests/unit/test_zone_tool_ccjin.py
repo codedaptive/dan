@@ -22,36 +22,36 @@ def test_ccjin_stop(answer, expected, capsys):
     assert capsys.readouterr().out == expected + "\n"
 
 
-@pytest.mark.parametrize("case,verdict,answered,expected_rc,expected_made", [
-    pytest.param("order", "unproven", False, 0, True, id="type-first"),
-    pytest.param("type-fails", "unproven", False, 1, False, id="type-failure-stops"),
-    pytest.param("command-failed", "failed", False, 0, True, id="failed-command-whole"),
-    pytest.param("answered", "proven", True, 0, False, id="receipt-free"),
-    pytest.param("empty", "unproven", True, 8, False, id="no-checks"),
-    pytest.param("other-level", "unproven", True, 8, False, id="checks-at-other-levels"),
-    pytest.param("whole-failed", "unproven", False, 1, None, id="whole-failed"),
-    pytest.param("whole-mixed", "unproven", False, 1, None, id="whole-failed-and-broken"),
-    pytest.param("partial-mixed", "unproven", False, 1, None, id="failed-partial-and-no-tests"),
-    pytest.param("whole-4", "unproven", False, 2, None, id="whole-no-tests"),
-    pytest.param("whole-5", "unproven", False, 2, None, id="whole-broken"),
-    pytest.param("whole-3", "unproven", False, 2, None, id="whole-unavailable"),
-    pytest.param("whole-6", "unproven", False, 2, None, id="whole-unproven"),
-    pytest.param("type-2", "unproven", False, 2, None, id="type-problem"),
-    pytest.param("type-3", "unproven", False, 2, None, id="type-unavailable"),
-    pytest.param("type-4", "unproven", False, 2, None, id="type-no-tests"),
-    pytest.param("type-5", "unproven", False, 2, None, id="type-broken"),
-    pytest.param("type-6", "unproven", False, 2, None, id="type-unproven"),
-    pytest.param("status-error", "unproven", False, 2, None, id="status-error"),
-    pytest.param("status-problems", "unproven", False, 2, None, id="status-problems"),
-    pytest.param("status-no-checks-key", "unproven", False, 2, None, id="status-no-checks-key"),
-    pytest.param("run-error", "unproven", False, 2, None, id="run-error"),
+@pytest.mark.parametrize("case,verdict,expected_rc", [
+    pytest.param("order", "unproven", 0, id="type-first"),
+    pytest.param("type-fails", "unproven", 1, id="type-failure-stops"),
+    pytest.param("command-failed", "failed", 0, id="failed-command-whole"),
+    pytest.param("answered", "proven", 0, id="proven-command-still-asked"),
+    pytest.param("empty", "unproven", 8, id="no-checks"),
+    pytest.param("other-level", "unproven", 8, id="checks-at-other-levels"),
+    pytest.param("whole-failed", "unproven", 1, id="whole-failed"),
+    pytest.param("whole-mixed", "unproven", 1, id="whole-failed-and-broken"),
+    pytest.param("partial-mixed", "unproven", 1, id="failed-partial-and-no-tests"),
+    pytest.param("whole-4", "unproven", 2, id="whole-no-tests"),
+    pytest.param("whole-5", "unproven", 2, id="whole-broken"),
+    pytest.param("whole-3", "unproven", 2, id="whole-unavailable"),
+    pytest.param("whole-6", "unproven", 2, id="whole-unproven"),
+    pytest.param("type-2", "unproven", 2, id="type-problem"),
+    pytest.param("type-3", "unproven", 2, id="type-unavailable"),
+    pytest.param("type-4", "unproven", 2, id="type-no-tests"),
+    pytest.param("type-5", "unproven", 2, id="type-broken"),
+    pytest.param("type-6", "unproven", 2, id="type-unproven"),
+    pytest.param("status-error", "unproven", 2, id="status-error"),
+    pytest.param("status-problems", "unproven", 2, id="status-problems"),
+    pytest.param("status-no-checks-key", "unproven", 2, id="status-no-checks-key"),
+    pytest.param("run-error", "unproven", 2, id="run-error"),
 ])
-def test_ccjin_test(case, verdict, answered, expected_rc, expected_made, capsys):
+def test_ccjin_test(case, verdict, expected_rc):
     checks = [
         {"id": "pkg-test", "kind": "test", "level": "unit", "covers": ["pkg/"],
          "verdict": "unproven", "answered": False},
         {"id": "pkg-type", "kind": "command", "level": "unit", "covers": ["pkg/"],
-         "verdict": verdict, "answered": answered},
+         "verdict": verdict, "answered": False},
     ] if case != "empty" else []
     if case in ("whole-mixed", "partial-mixed"):
         checks.append(dict(checks[0], id="pkg-other"))
@@ -80,7 +80,7 @@ def test_ccjin_test(case, verdict, answered, expected_rc, expected_made, capsys)
             if case == "partial-mixed":
                 exit_code = 1 if "--failed" in words else 4
         run_verdict = {1: "failed", 3: "unproven", 4: "no tests", 5: "broken", 6: "unproven"}.get(exit_code, "proven")
-        result = [dict(c, verdict=run_verdict, answered=answered) for c in selected]
+        result = [dict(c, verdict=run_verdict, answered=False) for c in selected]
         if case == "whole-mixed" and verb == "run" and not is_type:
             result = [dict(c, verdict="failed" if c["id"] == "pkg-test" else "broken", answered=False) for c in selected]
         shown = [] if case == "other-level" and "--level" in words else checks
@@ -88,10 +88,7 @@ def test_ccjin_test(case, verdict, answered, expected_rc, expected_made, capsys)
                 "problems": ["broken"] if case == "status-problems" and verb == "status" else [],
                 "partial": "--failed" in words, "exit": exit_code, "next": ""}
 
-    rc, made = ccjin_test("/team", "pkg", "unit", call, {})
-    assert rc == expected_rc
-    if expected_made is not None:
-        assert made == expected_made
+    assert ccjin_test("/team", "pkg", "unit", call, {}) == expected_rc
     runs = [words for words in calls if words[0] == "run"]
     if case in ("empty", "other-level"):
         assert not runs
@@ -148,10 +145,10 @@ def test_ccjin_test_folder_lane_root(target, expected, nameless, lane_path, tmp_
     result = ccjin_test(tmp_path, target, "unit", call, environ)
     if expected is None:
         assert calls == []
-        assert result == (2, False)
+        assert result == 2
     elif expected == []:
         assert calls == []
-        assert result == (8, False)
+        assert result == 8
     else:
         assert calls[0] == expected
 
@@ -192,8 +189,7 @@ def test_ccjin_test_integration_level(target, lane, zone_ids, integration_ids, r
         return {"verb": words[0], "checks": selected, "problems": [],
                 "exit": run_exit if words[0] == "run" else (0 if selected else 4), "next": ""}
 
-    rc, _ = ccjin_test(tmp_path, target, "integration", call, environ)
-    assert rc == expected_rc
+    assert ccjin_test(tmp_path, target, "integration", call, environ) == expected_rc
     assert [word for words in calls if words[0] == "run" for word in words[1:]] == expected_runs
     if lane and not zone_ids and not integration_ids:
         assert calls == []
@@ -224,22 +220,21 @@ def test_ccjin_all_proven_integration_level(zone_exit, integration_exit, expecte
         assert any(words[1:3] == ["--level", "integration"] for words in calls)
 
 
-@pytest.mark.parametrize("scope,narrow,expected_words,exit_code,answered,status_checks,expected_rc", [
-    pytest.param("pkg/tests", {}, [], 0, False, True, 0, id="subfolder-pass"),
-    pytest.param("pkg/tests", {}, [], 1, False, True, 1, id="subfolder-fail"),
-    pytest.param("pkg/tests", {}, [], 5, False, True, 2, id="subfolder-broken"),
-    pytest.param("pkg/tests", {}, [], 0, False, False, 0, id="subfolder-no-status-checks"),
-    pytest.param("pkg/tests", {}, [], 0, True, True, 0, id="subfolder-answered"),
-    pytest.param("pkg", {"SWIFT_TEST_ARGS": "-filter Foo"}, ["SWIFT_TEST_ARGS=-filter Foo"], 0, False, True, 0, id="swift-filter"),
-    pytest.param("pkg", {"CARGO_TEST_ARGS": "-filter Foo"}, ["CARGO_TEST_ARGS=-filter Foo"], 0, False, True, 0, id="cargo-filter"),
-    pytest.param("pkg", {"PYTEST_ARGS": "-filter Foo"}, ["PYTEST_ARGS=-filter Foo"], 0, False, True, 0, id="pytest-filter"),
+@pytest.mark.parametrize("scope,narrow,expected_words,exit_code,status_checks,expected_rc", [
+    pytest.param("pkg/tests", {}, [], 0, True, 0, id="subfolder-pass"),
+    pytest.param("pkg/tests", {}, [], 1, True, 1, id="subfolder-fail"),
+    pytest.param("pkg/tests", {}, [], 5, True, 2, id="subfolder-broken"),
+    pytest.param("pkg/tests", {}, [], 0, False, 0, id="subfolder-no-status-checks"),
+    pytest.param("pkg", {"SWIFT_TEST_ARGS": "-filter Foo"}, ["SWIFT_TEST_ARGS=-filter Foo"], 0, True, 0, id="swift-filter"),
+    pytest.param("pkg", {"CARGO_TEST_ARGS": "-filter Foo"}, ["CARGO_TEST_ARGS=-filter Foo"], 0, True, 0, id="cargo-filter"),
+    pytest.param("pkg", {"PYTEST_ARGS": "-filter Foo"}, ["PYTEST_ARGS=-filter Foo"], 0, True, 0, id="pytest-filter"),
     pytest.param("pkg", {"CARGO_TEST_ARGS": "  cargo  ", "SWIFT_TEST_ARGS": " swift ", "PYTEST_ARGS": " pytest "},
-                 ["PYTEST_ARGS=pytest", "SWIFT_TEST_ARGS=swift", "CARGO_TEST_ARGS=cargo"], 0, False, True, 0, id="all-filters-trimmed-in-order"),
+                 ["PYTEST_ARGS=pytest", "SWIFT_TEST_ARGS=swift", "CARGO_TEST_ARGS=cargo"], 0, True, 0, id="all-filters-trimmed-in-order"),
     pytest.param("pkg/tests", {"PYTEST_ARGS": "  ", "CARGO_TEST_ARGS": " cargo "},
-                 ["CARGO_TEST_ARGS=cargo"], 0, False, True, 0, id="blank-filter-omitted"),
-    pytest.param("pkg", {}, [], 0, False, True, 0, id="zone-declared-checks"),
+                 ["CARGO_TEST_ARGS=cargo"], 0, True, 0, id="blank-filter-omitted"),
+    pytest.param("pkg", {}, [], 0, True, 0, id="zone-declared-checks"),
 ])
-def test_ccjin_zone_test_command(scope, narrow, expected_words, exit_code, answered, status_checks, expected_rc,
+def test_ccjin_zone_test_command(scope, narrow, expected_words, exit_code, status_checks, expected_rc,
                                  tmp_path, monkeypatch):
     from zone_tool.ccjin_zone_run import ccjin_zone_test
 
@@ -256,9 +251,8 @@ def test_ccjin_zone_test_command(scope, narrow, expected_words, exit_code, answe
         monkeypatch.delenv(name, raising=False)
     for name, value in narrow.items():
         monkeypatch.setenv(name, value)
-    calls, counts = [], []
-    check = {"id": "pkg-test", "kind": "test", "level": "unit", "verdict": "proven",
-             "answered": answered, "covers": ["pkg/"]}
+    calls = []
+    check = {"id": "pkg-test", "kind": "test", "level": "unit", "verdict": "proven", "covers": ["pkg/"]}
 
     def call(root, words):
         calls.append((root, list(words)))
@@ -266,37 +260,33 @@ def test_ccjin_zone_test_command(scope, narrow, expected_words, exit_code, answe
         return {"verb": words[0], "checks": checks, "problems": [], "exit": exit_code, "next": ""}
 
     monkeypatch.setattr("zone_tool.ccjin_zone_run.ccjin_run_log", call)
-    monkeypatch.setattr("zone_tool.ccjin_zone_run.count_ccjin_run", lambda root, key: counts.append((root, key)))
     cmd = ["sh", "-c", f"make --no-print-directory test-one DIR={scope}"]
-    result = ccjin_zone_test(tmp_path, "one pkg", scope, cmd)
+    result = ccjin_zone_test(tmp_path, scope, cmd)
     if scope == "pkg" and not narrow:
         assert calls[0] == (tmp_path, ["status", "--level", "unit", "pkg-test"])
     else:
         assert calls == [(tmp_path, ["run", "--", "env", "CODETEAM_CCJIN_INNER=1",
                                       "PYTHONDONTWRITEBYTECODE=1", *expected_words, *cmd])]
     assert result == expected_rc
-    assert counts == ([] if answered else [(tmp_path, "one pkg")])
 
 
-@pytest.mark.parametrize("target,group,python,exit_code,answered,command,expected", [
-    pytest.param("pkg/test_thing.py", "unit", "/custom/python", 0, False,
+@pytest.mark.parametrize("target,group,python,exit_code,command,expected", [
+    pytest.param("pkg/test_thing.py", "unit", "/custom/python", 0,
                  ["/custom/python", "-m", "pytest", "-q", "-p", "no:cacheprovider", "--rootdir=.",
-                  "pkg/test_thing.py"], (0, True), id="pytest-prefix-covered"),
-    pytest.param("pkg/thing_test.py", "integration", None, 0, False,
+                  "pkg/test_thing.py"], 0, id="pytest-prefix-covered"),
+    pytest.param("pkg/thing_test.py", "integration", None, 0,
                  ["/opt/homebrew/bin/python3", "-m", "pytest", "-q", "-p", "no:cacheprovider", "--rootdir=.",
-                  "pkg/thing_test.py"], (0, True), id="pytest-suffix-default-python"),
-    pytest.param("pkg/script.py", "unit", "/custom/python", 0, False,
-                 ["/custom/python", "pkg/script.py"], (0, True), id="plain-python"),
-    pytest.param("pkg/check.sh", "unit", None, 0, False,
-                 ["bash", "pkg/check.sh"], (0, True), id="shell"),
-    pytest.param("pkg/check.sh", "unit", None, 1, False,
-                 ["bash", "pkg/check.sh"], (1, True), id="exit-one"),
-    pytest.param("pkg/check.sh", "unit", None, 5, False,
-                 ["bash", "pkg/check.sh"], (2, True), id="exit-five"),
-    pytest.param("pkg/check.sh", "unit", None, 0, True,
-                 ["bash", "pkg/check.sh"], (0, False), id="answered-from-receipt"),
+                  "pkg/thing_test.py"], 0, id="pytest-suffix-default-python"),
+    pytest.param("pkg/script.py", "unit", "/custom/python", 0,
+                 ["/custom/python", "pkg/script.py"], 0, id="plain-python"),
+    pytest.param("pkg/check.sh", "unit", None, 0,
+                 ["bash", "pkg/check.sh"], 0, id="shell"),
+    pytest.param("pkg/check.sh", "unit", None, 1,
+                 ["bash", "pkg/check.sh"], 1, id="exit-one"),
+    pytest.param("pkg/check.sh", "unit", None, 5,
+                 ["bash", "pkg/check.sh"], 2, id="exit-five"),
 ])
-def test_ccjin_test_existing_file(target, group, python, exit_code, answered, command, expected, tmp_path,
+def test_ccjin_test_existing_file(target, group, python, exit_code, command, expected, tmp_path,
                                   monkeypatch):
     (tmp_path / "pkg").mkdir()
     (tmp_path / target).touch()
@@ -308,10 +298,8 @@ def test_ccjin_test_existing_file(target, group, python, exit_code, answered, co
     calls = []
 
     def call(root, words):
-        # The command starts with its interpreter, so ccjin sees pytest; the group reaches it through the environment.
         calls.append((root, words, os.environ.get("CODETEAM_TEST_GROUP"), os.environ.get("PYTHONDONTWRITEBYTECODE")))
-        check = {"id": "covering-whole", "kind": "test", "level": "unit", "verdict": "proven",
-                 "answered": answered}
+        check = {"id": "covering-whole", "kind": "test", "level": "unit", "verdict": "proven"}
         return {"verb": words[0], "checks": [check], "problems": [], "exit": exit_code, "next": ""}
 
     environ = {"ZONE_PYTHON": python} if python else {}
@@ -361,7 +349,7 @@ def test_ccjin_test_folder_own_checks(target, level, expected_ids, tmp_path, cap
         assert calls[0] == ["status", "--level", level, *expected_ids]
     else:
         assert calls == []
-        assert result == (8, False)
+        assert result == 8
         assert f"test-one: {target}: no {level} checks" in capsys.readouterr().out
 
 

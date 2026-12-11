@@ -134,8 +134,8 @@ def cmd_test_one(args):
     if jin_team(os.environ) and os.environ.get("CODETEAM_CCJIN_INNER") != "1":
         call = ccjin_widen_call(ccjin_run_log, root)
         if (root / target).is_dir() and not is_zone_target(os.environ, root, target):
-            return ccjin_command_run(root, [zone_python(os.environ), str(_ZONE_TOOL), "test-one", target], call)[0]
-        return ccjin_test(root, target, test_group(), call, os.environ)[0]
+            return ccjin_command_run(root, [zone_python(os.environ), str(_ZONE_TOOL), "test-one", target], call)
+        return ccjin_test(root, target, test_group(), call, os.environ)
     paths = dir_paths(target, root, os.environ)
     if paths is None:
         return 2
