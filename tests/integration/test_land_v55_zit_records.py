@@ -68,7 +68,9 @@ def test_orc_zit_runs_unowned_root_and_prints_real_zone_tool_record(
     zit_box: TeamSandbox,
 ) -> None:
     box = zit_box
-    box.land("wo-cut", "orc", "orc-roots")
+    box.land("wo-cut", "orc", "orc-roots",
+             "--goal", "Exercise the unowned root through the orc zone.",
+             "--done", "Only the unowned integration probe runs and its record passes.")
     folder = box.team / "zwt/orc"
     assert (folder / "app/tests/test_probe.py").is_file()
     assert (folder / "lib/tests/test_probe.py").is_file()

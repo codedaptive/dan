@@ -52,8 +52,6 @@ edition = "2021"
         "lib/src/lib.rs": "pub fn answer() -> u32 { 42 }\n",
         "Makefile": '.PHONY: build\nbuild:\n\tsh scripts/build.sh "$(CARGO)"\n',
         "scripts/build.sh": 'set -eu\n"$1" build --frozen --package cut_app --target-dir cargo-target\n',
-        # Build output is ignored, as in a live repo: git worktree remove, under ccwuji's folder remove, refuses a
-        # folder holding untracked files.
         ".gitignore": "/cargo-target/\n",
     }
     for name, contents in files.items():
@@ -71,24 +69,20 @@ edition = "2021"
 
     paths = ("--paths", "app/Cargo.toml", "app/src") if explicit_paths else ()
     tree = box.cut("locked-build", *paths)
-    # Neither the dependency nor any root build input was in the explicit paths.
     assert (tree / "Cargo.lock").read_text() == files["Cargo.lock"]
     assert (tree / "lib/src/lib.rs").read_text() == "pub fn answer() -> u32 { 42 }\n"
     zone_paths = ["app/Cargo.toml", "app/src"] if explicit_paths else ["app"]
     assert box.record("locked-build")["paths"] == [
         *zone_paths, "lib", "Cargo.toml", "Cargo.lock", "Makefile", "scripts",
     ]
-    # A ccwuji folder is a git cone sparse checkout: its cones are folders, so explicit file paths bring in their
-    # folder (app), and every file at the top (README.md) is checked out. Folders outside the cones stay out.
     assert box.git("sparse-checkout", "list", cwd=tree).stdout.split() == ["app", "lib", "scripts"]
     assert (tree / "app/a.txt").read_text() == "app seed\n"
     assert (tree / "README.md").read_text() == "root build input\n"
     assert not (tree / "other").exists()
 
-    # Use the installed toolchain, not codeteam's cargo wrapper inside this fixture.
     rustup = shutil.which("rustup")
     assert rustup is not None, "the real Cargo build integration requires rustup"
-    cargo = Path(rustup).with_name("cargo")
+    cargo = Path(rustup).resolve().with_name("cargo")
     box.env.pop("MAKEFILES", None)
     box.env.update(
         CARGO_HOME=str(box.root / "cargo-home"), RUSTC_WRAPPER="", RUSTC_WORKSPACE_WRAPPER="",

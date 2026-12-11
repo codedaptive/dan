@@ -41,7 +41,6 @@ def refusal_boundary(tmp_path, monkeypatch):
     zone = importlib.util.module_from_spec(spec)
     monkeypatch.setitem(sys.modules, loader.name, zone)
     with patch.dict(os.environ, env, clear=True):
-        # Import's launchctl probe is not part of the interface; the refusal paths below use real Git.
         with patch.object(subprocess, "run", return_value=subprocess.CompletedProcess([], 0, "", "")):
             loader.exec_module(zone)
 
@@ -56,11 +55,10 @@ def refusal_boundary(tmp_path, monkeypatch):
         tip = git("rev-parse", "HEAD")
         git("branch", "landing")
         git("branch", "integration")
-        team = SimpleNamespace(repo=repo, dir=land, lab=False, v55=True,
+        team = SimpleNamespace(repo=repo, dir=land, m={}, lab=False, v55=True,
                                landing="landing", integration="integration")
         team.wo_file = lambda wo: land / "wo" / f"{wo}.json"
         team.wo = lambda wo: json.loads(team.wo_file(wo).read_text())
-        # A set-aside entry leaves a landed.log row with its reason, as Team.log writes it.
         team.log = lambda row: (land / "landed.log").open("a").write(json.dumps(row) + "\n")
         yield zone, queue_refusals, team, tip, git
 

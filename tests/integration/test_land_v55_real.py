@@ -174,7 +174,12 @@ bob_notify = "true"
 ''')
 
     def cut(self, wo, *args):
-        result = self.land("wo-cut", "app", wo, *args)
+        result = self.land(
+            "wo-cut", "app", wo,
+            "--goal", f"Exercise the {wo} sandbox scenario.",
+            "--done", "The sandbox scenario's assertions pass.",
+            *args,
+        )
         path = self.team / "wo" / "app" / wo
         assert result.stdout == f"{path}\n"
         return path

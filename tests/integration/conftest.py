@@ -1866,8 +1866,6 @@ def sent_back_findings(tmp_path, monkeypatch):
 def sparse_paths(tmp_path, monkeypatch):
     cl = _land_module("cl_v55_cut_paths", "bin/codeteam-land", tmp_path, monkeypatch)
     repo = tmp_path / "repo"
-    # Every literal path the zones and root_files name is in the commit: a literal the zone's commit lacks is left out
-    # of the folder's paths (land's widen-skip-missing), and this test is about expansion and order, not that drop.
     for folder in ("feature", "default/app", "deps/lib", "deps/tools"):
         (repo / folder).mkdir(parents=True)
     for name in ("feature/z.py", "feature/a.py", "root-z.lock", "root-a.lock", "shared.lock", "default/app/main.py",
@@ -1878,7 +1876,6 @@ def sparse_paths(tmp_path, monkeypatch):
             monkeypatch.delenv(key)
     monkeypatch.setenv("GIT_CONFIG_GLOBAL", os.devnull)
     monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
-    # The cut reads the zone's paths as the team's history does: ccwuji reads them from git.
     manifest = tmp_path / "team.toml"
     manifest.write_text('[land]\nhistory = "ccwuji"\n')
     monkeypatch.setenv("CODETEAM_MANIFEST", str(manifest))
@@ -1896,6 +1893,7 @@ def sparse_paths(tmp_path, monkeypatch):
         m={"lanes": [{"name": "app", "deps": ["lib", "tools"]}]},
         zones={"app": ["default/app"], "lib": ["deps/lib"], "tools": ["deps/tools"]},
         c=lambda key, default: {"root_files": ["shared.lock", "root-*.lock"]}.get(key, default),
+        wo_file=lambda wo: tmp_path / "land" / "wo" / f"{wo}.json",
         save_wo=Mock(),
     )
     monkeypatch.setattr(cl, "ensure_ccwuji_repo", Mock())
