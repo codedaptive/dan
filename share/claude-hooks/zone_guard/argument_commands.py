@@ -1,0 +1,29 @@
+import re
+
+from strip_prefix import strip_prefix
+from zone_guard.substitution_spans import substitution_spans
+from zone_guard.zone_ref_shell import QUOTING, SEPARATORS
+
+# What may stand before a command at the start of a line a program hands to the shell: less's start-up command (`+`)
+# and the shell escape of less, vi and others, or the shell's own negation (`!`).
+ESCAPE = re.compile(r"^\s*\+?\s*!?")
+
+
+def argument_commands(word):
+    """The commands the argument `word` runs if a program hands it to the shell, read as the shell would: its quotes
+    and backslashes removed first (zone_ref_shell's QUOTING), each command substitution span made one word the shell
+    rewrites (substitution_spans: `$(which git) branch` is two words), then split at the shell's separators (`;`,
+    `&&`, `||`, `|`, newlines, a brace group's braces), a leading `+` or `!` dropped. Two lists of (segment, envs,
+    words), one per command: its text, and strip_prefix's VAR= and wrapper reading of its words (`env git ...` gives
+    git's words). The first holds the commands of `word` itself, the second those inside its substitution spans,
+    read the same way, nested spans included."""
+    text, inners = substitution_spans(QUOTING.sub("", word))
+    found, inside = [], []
+    for segment in SEPARATORS.split(text):
+        segment = ESCAPE.sub("", segment)
+        if segment.strip():
+            found.append((segment, *strip_prefix(segment.split())))
+    for inner in inners:
+        outer, nested = argument_commands(inner)
+        inside += outer + nested
+    return found, inside

@@ -1,0 +1,127 @@
+#!/opt/homebrew/bin/python3
+"""codeteam-type-all: type one command into every running codeteam session (Bob, 2026-11-04).
+
+    codeteam-type-all "/mcp reconnect codegraph"            every team that is up and not HALTED
+    codeteam-type-all --teams moot,tessera "/mcp reconnect codegraph"
+    codeteam-type-all --wait 30 "..."                        keep trying busy sessions for up to 30 min (default 20)
+    codeteam-type-all --dry-run "..."                        say who would get it (or an Esc), or that the identity
+                                                             check would refuse them; send nothing
+
+Made for CodeGraph installs: a running session's codegraph helper keeps the old version until it reconnects, and
+`/mcp reconnect codegraph` (checked on a scratch session: "Successfully reconnected to codegraph") does that without
+restarting the session. Subagents share their session's MCP connection, so the standing sessions are all of them.
+
+A session gets the command only when its own turn has ended (herdr idle or done, or working only because of a
+background agent: v2's between-turns test), its input box is empty, and it isn't on a dialog. A busy session is
+tried again every 20 s until --wait runs out; whoever is left is listed. Each session gets it once.
+
+A session on Claude's "Background work is running" question after an /exit gets Esc (Stay) and the command on a
+later pass. Esc is sent again each pass while the question shows. type-all writes none of the loop's state, so no
+10-minute hold follows. A session whose stop the loop is still answering is left to it, and so is one whose forced
+stop (stop_reason "asked") it has answered, which it may have left for a person.
+
+Each line and Esc first goes through the loop's identity check and is refused, with a printed line, for a session
+whose herdr pid and birth do not equal its recorded identity, or that has none. A refused session is not tried again
+in this run and is listed among those not reached. A dry run makes the same check on each session that would get the
+line and prints "would not type into" for one it would refuse.
+"""
+import argparse
+import importlib.util
+import sys
+import time
+from pathlib import Path
+from types import SimpleNamespace
+
+HOME = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(HOME / "v2"))
+from codeteam2 import screen as screen_mod         # noqa: E402
+from codeteam2.herdr import HerdrError           # noqa: E402
+from codeteam2.scheduler import READY, Runtime    # noqa: E402
+from codeteam2.scheduler.identity_refused import identity_refused  # noqa: E402
+from codeteam2.team import Team                   # noqa: E402
+
+# The functions other than main, one per file in land_v55/session/type_all/, bound here by
+# land_v55/session/_tool_load.py (not named in the docstring: it is --help's text). Path(__file__).resolve(): the
+# tool is run through symlinks and from PATH.
+_SESSION = Path(__file__).resolve().parent / "land_v55" / "session"
+_spec = importlib.util.spec_from_file_location("_tool_load", _SESSION / "_tool_load.py")
+_spec.loader.exec_module(_tool := importlib.util.module_from_spec(_spec))
+_tool._tool_load(globals(), _SESSION / "type_all", "type_all", ("team_list", "answer_exit_dialog"))
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("command")
+    ap.add_argument("--teams", default="")
+    ap.add_argument("--wait", type=float, default=20, help="minutes to keep trying busy sessions")
+    ap.add_argument("--dry-run", action="store_true")
+    ap.add_argument("--idle-only", action="store_true",
+                    help="skip sessions with background agents running (for commands that relaunch, like /tui)")
+    a = ap.parse_args()
+    names = {x.strip() for x in a.teams.split(",") if x.strip()}
+    teams = team_list(names)
+    if not teams:
+        sys.exit("no team is up (or every one named is down or HALTED)")
+    done, refused, todo = set(), {}, None
+    deadline = time.time() + a.wait * 60
+    while True:
+        left = []
+        for t in teams:
+            rt = Runtime(t, log=print)
+            ws = rt.workspace(create=False)
+            if not ws:
+                continue
+            obs = rt.observe(ws)
+            st = t.load_state()
+            for s in t.sessions():
+                key = (t.product, s.key)
+                status = obs.get(s.key, ("absent",))[0]
+                if status == "absent" or key in done or key in refused:
+                    continue
+                rec = st.get(s.key, {})
+                ready = status in READY or (not a.idle_only and status == "working"
+                                            and rt.between_turns(s.key, dict(rec), time.time()))
+                text = rt.screen(s)
+                # Before the draft test: the dialog's choice rows read as a draft.
+                if text and screen_mod.exit_dialog(text):
+                    entry, final = answer_exit_dialog(rt, t, s, rec, a.dry_run)
+                    if final:
+                        refused[key] = entry
+                    else:
+                        left.append(entry)
+                    continue
+                hold = text and (screen_mod.agent_view(text) or screen_mod.draft(text))   # a subagent's view, or typing
+                if not ready or hold:
+                    left.append(f"{t.product}/{s.display} ({status})")
+                    continue
+                if a.dry_run:
+                    # A read: a quiet log, so the real run's "nothing sent" line does not print.
+                    if owner := identity_refused(SimpleNamespace(herdr=rt.herdr, log=lambda _line: None), s,
+                                                 dict(rec), "type-all"):
+                        print(f"would not type into {t.product}/{s.display}: {owner}")
+                        continue
+                    print(f"would type into {t.product}/{s.display}")
+                    done.add(key)
+                    continue
+                if owner := identity_refused(rt, s, dict(rec), "type-all"):
+                    refused[key] = f"{t.product}/{s.display} (refused: {owner})"
+                    continue
+                try:
+                    rt.herdr.agent_prompt(s.agent, a.command)
+                    done.add(key)
+                    print(f"typed into {t.product}/{s.display}")
+                except HerdrError as e:
+                    left.append(f"{t.product}/{s.display} (refused: {e})")
+        if a.dry_run or not left or time.time() >= deadline:
+            break
+        if left != todo:
+            print(f"waiting on {len(left)} busy session(s): {', '.join(left)}")
+            todo = left
+        time.sleep(20)
+    left += refused.values()
+    print(f"done: {len(done)} session(s)" + (f"; not reached: {', '.join(left)}" if left else ""))
+    sys.exit(1 if left and not a.dry_run else 0)
+
+
+if __name__ == "__main__":
+    main()

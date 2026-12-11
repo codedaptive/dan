@@ -1,0 +1,147 @@
+#!/opt/homebrew/bin/python3 -u
+"""The full Stage 6 drive in a second local clone: reviewed targets validate once, a failing suite gives one
+fix-forward finding and a fix closes it, and the toolchain check refuses a mismatched run. Nothing outside a temp
+folder is touched."""
+import json
+import os
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parents[2]
+LAND = str(HERE / "bin" / "codeteam-land")
+W = Path(tempfile.mkdtemp(prefix="land-alpha-"))
+REPO, ALPHA = W / "repo", W / "alpha"
+LAND_DIR = W / "team" / "land"
+fails = 0
+
+
+def sh(cmd, cwd=REPO, check=True):
+    r = subprocess.run(cmd, shell=True, cwd=cwd, capture_output=True, text=True)
+    if check and r.returncode:
+        raise SystemExit(f"setup failed: {cmd}\n{r.stdout}{r.stderr}")
+    return r
+
+
+def t(label, cond, detail=""):
+    global fails
+    print(("  PASS " if cond else "  FAIL ") + label + ("" if cond else f"  [{detail}]"))
+    fails += not cond
+
+
+def land(*args, env=None):
+    e = {k: v for k, v in os.environ.items() if k != "CODETEAM_SESSION"}
+    # land-check writes its log under HOME, including when the tier is local.
+    e["HOME"] = str(W / "home")
+    # That HOME has no .gitconfig, and git refuses even a conflicting merge without a committer identity.
+    for k, v in (("GIT_AUTHOR_NAME", "t"), ("GIT_AUTHOR_EMAIL", "t@t"), ("GIT_COMMITTER_NAME", "t"),
+                 ("GIT_COMMITTER_EMAIL", "t@t")):
+        e.setdefault(k, v)
+    e.update(env or {})
+    return subprocess.run([LAND, str(W / "team.toml"), *args], capture_output=True, text=True, env=e)
+
+
+def wo(zone, name, path, text, *flags):
+    tree = Path(land("wo-cut", zone, name).stdout.strip())
+    (tree / path).write_text(text + "\n")
+    sh(f"git add -A && git -c user.email=t@t -c user.name=l commit -qm {name}", cwd=tree)
+    r = land("land", name, *flags)
+    assert r.returncode == 0, r.stdout + r.stderr
+    r = land("reviewed", name, env={"CODETEAM_SESSION": "Kong"})
+    assert r.returncode == 0, r.stdout + r.stderr
+    r = land("queue-run", "--once")
+    assert r.returncode == 0, r.stdout + r.stderr
+    r = land("recheck-run", "--once")
+    assert r.returncode == 0, r.stdout + r.stderr
+
+
+def results():
+    p = LAND_DIR / "validation-results.jsonl"
+    return [json.loads(l) for l in p.read_text().splitlines() if l.strip()] if p.exists() else []
+
+
+def integ(path):
+    return sh(f"git show landing:{path}").stdout.strip()
+
+
+REPO.mkdir()
+(REPO / "A").mkdir()
+(REPO / "A" / "Cargo.toml").write_text('[package]\nname = "a"\n')
+(REPO / "A" / "value").write_text("1\n")
+(REPO / "A" / "limit").write_text("50\n")
+sh("git init -q -b main && git add -A && git -c user.email=t@t -c user.name=t commit -qm init && git branch integration && git branch landing")
+sh(f"git clone -q {REPO} {ALPHA}", cwd=W)
+MANIFEST = f'''repo = "{REPO}"
+integration = "integration"
+worktree_root = "{W / 'team'}"
+[[lanes]]
+name = "A"
+path = "A"
+[land]
+check = ""
+test = "true"
+gates = ""
+seed_index = false
+interface = false
+notify = "echo {{kind}} {{to}} {{text}} >> {W / 'notify.log'}"
+bob_notify = "echo BOB {{title}} {{body}} >> {W / 'notify.log'}"
+[land.alphallm]
+local = true
+host = "local"
+path = "{ALPHA}"
+suite = "test $(cat A/value) -lt $(cat A/limit)"
+toolchain = ["echo tc-$LAND_TC"]
+'''
+(W / "team.toml").write_text(MANIFEST)
+os.environ["LAND_TC"] = "same"
+land("install-hook")
+land("alpha-install")
+
+print("== reviewed commits validate once")
+wo("A", "g1", "A/value", "2")
+r = land("validate-run", "--once")
+t("Stage 6 runs the suite in the clone", r.returncode == 0 and len(results()) == 1 and
+  results()[0]["result"] == "pass" and results()[0]["tests"][0]["name"] == "suite", r.stdout + r.stderr)
+land("validate-run", "--once")
+
+print("== red: nothing is undone; one fix-forward finding")
+wo("A", "r1", "A/value", "4")
+land("validate-run", "--once")
+wo("A", "bad", "A/value", "60")
+land("validate-run", "--once")
+t("a failing validation suite records a per-test failure", len(results()) == 3 and
+  results()[-1]["result"] == "fail" and results()[-1]["tests"][0]["result"] == "fail", results())
+t("nothing is reverted: the failing landing stays on landing", integ("A/value") == "60" and
+  "revert-bad" not in land("queue").stdout)
+wo("A", "still", "A/extra", "continued work")
+land("validate-run", "--once")
+
+wo("A", "fix", "A/limit", "100", "--fixes", "validation#1")
+(REPO / "notes.txt").write_text("a designer's uncommitted note\n")
+r = land("validate-run", "--once")
+t("a fix validates without touching unrelated base edits", r.returncode == 0 and results()[-1]["result"] == "pass"
+  and (REPO / "notes.txt").read_text() == "a designer's uncommitted note\n", r.stdout + r.stderr)
+items = json.loads((LAND_DIR / "findings" / "validation.json").read_text())
+t("landing with --fixes closes the validation finding", items[0]["state"] == "closed" and items[0]["fixed_by"] == "fix", items)
+
+print("== toolchain")
+wo("A", "tc", "A/value", "5")
+(W / "team.toml").write_text(MANIFEST.replace("[land.alphallm]\n", '[land.alphallm]\nremote_env = { LAND_TC = "other" }\n'))
+land("validate-run", "--once")
+last = results()[-1]
+t("a toolchain mismatch refuses the run and says why", last.get("result") == "toolchain" and
+  "toolchain differs" in last.get("detail", ""), last)
+(W / "team.toml").write_text(MANIFEST)
+
+print("== a missing local clone is made by Stage 6 (D389)")
+FRESH = W / "alpha-fresh"
+(W / "team.toml").write_text(MANIFEST.replace(f'path = "{ALPHA}"', f'path = "{FRESH}"'))
+wo("A", "fresh", "A/fresh", "a new clone")
+r = land("validate-run", "--once")
+t("Stage 6 makes the clone it pushes to and runs the suite in it", results()[-1]["result"] == "pass" and
+  (FRESH / ".git" / "land-check").exists(), (results()[-1:], r.stdout + r.stderr))
+(W / "team.toml").write_text(MANIFEST)
+
+print(f"\n{'all passed' if not fails else f'{fails} failed'}  ({W})")
+sys.exit(1 if fails else 0)

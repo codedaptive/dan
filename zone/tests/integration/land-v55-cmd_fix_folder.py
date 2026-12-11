@@ -1,0 +1,141 @@
+"""Command contracts for Kong's fix folder, over real exchange and guard folders in a scratch team."""
+from types import SimpleNamespace
+from unittest.mock import Mock, call as mock_call
+
+import importlib
+import pytest
+
+setup = importlib.import_module("land-v55-setup")
+
+
+cl = setup.load_entry("cl_fix_folder_integration")
+
+CHANGE = "ytqvnlltkqmxrxyzwyknqvltkmxryzqw"
+COMMIT = "a" * 40
+NAME = "fix-ytqvnlltkqmx"
+
+
+@pytest.fixture
+def unit(tmp_path, monkeypatch):
+    team = SimpleNamespace(root=tmp_path / "team", repo=tmp_path / "repo", m={"guard": "Kong"}, v55=True,
+                           c=Mock(return_value="GuardOverride"))
+    (team.root / "zwt/app").mkdir(parents=True)
+    parent = team.root / "exchange/GuardOverride"
+    paths = ["app/src", "Makefile"]
+    fix = Mock(return_value=(CHANGE, COMMIT, parent / NAME, NAME))
+    resolve = Mock(return_value=(CHANGE, COMMIT))
+    monkeypatch.setattr(cl, "require_v55", Mock())
+    monkeypatch.setattr(cl, "guard_ledger", Mock(return_value=None))
+    monkeypatch.setattr(cl, "v55_zones", Mock(return_value=["missing", "app"]))
+    # Only app has a squash out; the folderless zone is asked too and holds none.
+    squashes = {"missing": None, "app": COMMIT}
+    monkeypatch.setattr(cl, "zone_squash_commit", Mock(side_effect=lambda team, zone: squashes[zone]))
+    monkeypatch.setattr(cl, "zone_folder_paths", Mock(return_value=paths))
+    monkeypatch.setattr(cl.codeteam_jj, "current_commit", resolve, raising=False)
+    monkeypatch.setattr(cl.codeteam_jj, "fix_folder", fix)
+    return SimpleNamespace(team=team, fix=fix, resolve=resolve, parent=parent, paths=paths,
+                           squashes=squashes)
+
+
+def call(unit, change=CHANGE):
+    cl.cmd_fix_folder(unit.team, SimpleNamespace(change=change))
+
+
+def expected_lines(folder):
+    return [f"folder: {folder}", f"workspace: {NAME}", f"commit: {COMMIT}", f"change: {CHANGE}"]
+
+
+def assert_next_steps(output):
+    assert any("approve " in line and f"--with-fix {NAME}" in line for line in output.splitlines())
+    assert f"fold app --fix {NAME}" in output
+    assert "ccwuji folder remove" not in output
+    assert "ccwuji save" not in output
+
+
+def test_requires_v55_before_other_work(unit):
+    cl.require_v55.side_effect = SystemExit(5)
+    with pytest.raises(SystemExit) as caught:
+        call(unit)
+    assert caught.value.code == 5
+    cl.require_v55.assert_called_once_with("fix-folder", unit.team)
+    unit.resolve.assert_not_called()
+    assert not (unit.team.root / "exchange").exists()
+
+
+def test_guard_ledger_parent_and_zone_paths_are_used(unit, capsys):
+    parent = unit.team.root / "design/Reviewer"
+    cl.guard_ledger.return_value = parent / "ledger"
+    unit.fix.return_value = (CHANGE, COMMIT, parent / NAME, NAME)
+    call(unit, "ytqvnllt")
+    assert parent.is_dir()
+    unit.resolve.assert_called_once_with(unit.team.repo, "ytqvnllt")
+    assert cl.zone_squash_commit.call_args == mock_call(unit.team, "app")
+    cl.zone_folder_paths.assert_called_once_with(unit.team, "app")
+    unit.fix.assert_called_once_with(unit.team.repo, parent, CHANGE, unit.paths)
+    output = capsys.readouterr().out
+    assert output.splitlines()[:4] == expected_lines(parent / NAME)
+    assert_next_steps(output)
+
+
+def test_missing_guard_ledger_uses_kong_override(unit):
+    call(unit)
+    unit.team.c.assert_called_once_with("kong", "Kong")
+    assert unit.parent.is_dir()
+    unit.fix.assert_called_once_with(unit.team.repo, unit.parent, CHANGE, unit.paths)
+
+
+def test_zone_paths_refusal_does_not_create_exchange(unit):
+    cl.zone_folder_paths.side_effect = SystemExit(5)
+    with pytest.raises(SystemExit) as caught:
+        call(unit)
+    assert caught.value.code == 5
+    assert not (unit.team.root / "exchange").exists()
+    unit.fix.assert_not_called()
+
+
+def test_guard_ledger_expands_home_before_making_parent(unit, tmp_path, monkeypatch):
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.chdir(tmp_path)
+    cl.guard_ledger.return_value = "~/x/Kong/ledger"
+    parent = tmp_path / "x/Kong"
+    unit.fix.return_value = (CHANGE, COMMIT, parent / NAME, NAME)
+    call(unit)
+    unit.fix.assert_called_once_with(unit.team.repo, parent, CHANGE, unit.paths)
+    assert parent.is_dir()
+
+
+def test_unowned_change_dies_without_creating_exchange(unit, capsys):
+    unit.squashes["app"] = "c" * 40
+    with pytest.raises(SystemExit) as caught:
+        call(unit)
+    assert caught.value.code == 5
+    assert f"fix-folder {CHANGE}: no zone's squash out is at {COMMIT}" in capsys.readouterr().err
+    assert not (unit.team.root / "exchange").exists()
+    unit.fix.assert_not_called()
+
+
+@pytest.mark.parametrize("error", [ValueError("invalid revision"), cl.codeteam_jj.JjError("no visible commit")])
+def test_resolution_errors_are_contextual_without_creating_exchange(unit, capsys, error):
+    unit.resolve.side_effect = error
+    with pytest.raises(SystemExit) as caught:
+        call(unit)
+    assert caught.value.code == 1
+    assert f"fix-folder {CHANGE}: {error}" in capsys.readouterr().err
+    assert not (unit.team.root / "exchange").exists()
+    unit.fix.assert_not_called()
+
+
+@pytest.mark.parametrize("revision, old", [("bbbbbbbb", True), ("ytqvnllt", False), ("aaaaaaaa", False)],
+                         ids=["old-commit", "current-change", "current-commit"])
+def test_fix_folder_revision_output(unit, capsys, revision, old):
+    call(unit, revision)
+    lines = expected_lines(unit.parent / NAME)
+    if old:
+        lines.insert(4, f"bbbbbbbb is not the change's current commit; the folder is on {COMMIT}: review it again before approving")
+    output = capsys.readouterr().out
+    assert output.splitlines()[:len(lines)] == lines
+    assert_next_steps(output)
+
+
+if __name__ == "__main__":
+    raise SystemExit(pytest.main([__file__, "-q"]))

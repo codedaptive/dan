@@ -1,0 +1,45 @@
+#!/opt/homebrew/bin/python3
+"""codeteam-check-team <team> [<team>...]: check a team's setup against docs/new-team.md, read-only.
+
+Prints one line per check, PASS / FIX / INFO, and exits 1 if anything needs fixing. It ends with a machine-wide
+INFO / PASS version report on each tool a team manifest names under `tools`. It changes nothing and never writes into a
+product repo. Written 2026-11-05 after tessera's setup missed the build settings, a clean target, the whole-zone test
+rows and more; run it before unhalting a new team, and after any change to the harness.
+"""
+import importlib.util
+import json
+import os
+import re
+import subprocess
+import sys
+import tomllib
+from collections.abc import Callable
+from pathlib import Path
+
+HOME = Path.home()
+# The checkout this tool runs from (<CT>/bin/codeteam-check-team); check() reads its teams/ and zone/zone.mk.
+CT = Path(__file__).resolve().parents[1]
+bad = 0
+
+
+# The checks, one per file, bound here by land_v55/session/_tool_load.py. Path(__file__).resolve(): the tool is
+# run through symlinks and from PATH.
+_SESSION = Path(__file__).resolve().parent / "land_v55" / "session"
+_spec = importlib.util.spec_from_file_location("_tool_load", _SESSION / "_tool_load.py")
+_spec.loader.exec_module(_tool := importlib.util.module_from_spec(_spec))
+_tool._tool_load(globals(), _SESSION / "check_team", "check_team",
+      ("say", "git", "has_file", "runner_checks", "check", "tool_versions"))
+
+
+if __name__ == "__main__":
+    for t in sys.argv[1:] or [p.stem for p in sorted((CT / "teams").glob("*.toml"))]:
+        try:
+            check(t)
+        except Exception as e:
+            say(False, f"check failed: {type(e).__name__}: {e}")
+    # Once per run, after the teams: the tools are machine-wide, and it only reports, so it never sets the exit code.
+    try:
+        tool_versions()
+    except Exception as e:
+        say(None, f"tool versions not checked: {type(e).__name__}: {e}")
+    sys.exit(1 if bad else 0)

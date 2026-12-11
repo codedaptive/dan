@@ -1,0 +1,80 @@
+"""Stage 3 security findings hold nothing while other findings still hold. Production's D552 raises a security
+finding when it is filed (cmd_finding, notify_finding); those cases, and one work order's security and spec findings
+together, are zone/tests/integration/test_land_stage3_security_fix_forward.py's. The hold rules' own cases are
+tests/unit/land-security-findings.py."""
+import importlib
+import sys
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import Mock
+
+import pytest
+
+cl = importlib.import_module("land-v55-setup").load_entry("cl_stage3_security")
+
+
+def finding(fid, kind, wo="W1"):
+    return {"id": fid, "kind": kind, "wos": [wo], "zone": "app", "where": "a.py:3", "severity": 2,
+            "what": "broken", "by": "Kong", "also": [], "state": "open", "time": "2026-01-02"}
+
+
+@pytest.fixture
+def setup(monkeypatch, tmp_path):
+    team = SimpleNamespace(manifest="team.toml", repo=tmp_path, landing="landing", m={},
+                           c=lambda key, default: "Skippy" if key == "orchestrator" else default, notify=Mock())
+    row = {"wo": "W1", "zone": "app", "feature": "feat", "tip": "tip", "seen": {},
+           "reviewers": {"Kong": "pending"}, "requested": "2026-01-01", "state": "pending"}
+    mocks = SimpleNamespace(**{name: Mock() for name in ("send_review_back", "partner_review_back",
+                              "save_record", "release_reviewed_entry", "review_entry_notice", "update_finding")})
+    mocks.review_entry_notice.return_value = "queued"
+    for name, mock in vars(mocks).items():
+        monkeypatch.setattr(cl, name, mock, raising=False)
+    return team, row, mocks
+
+
+@pytest.mark.parametrize("case", ["set-security", "partner-mixed", "partner-security"])
+def test_stage3_verdict(setup, monkeypatch, case):
+    team, row, mocks = setup
+    if case == "set-security":
+        row["with"] = [{"wo": "W2", "zone": "app", "tip": "tip2"}]
+        security = finding("feat#1", "security")
+        security["wos"] = ["W1", "W2"]
+        findings = [security]
+    else:
+        row["with"] = [{"wo": "W2"}]
+        findings = [finding("feat#1", "security", "W2")]
+        if case == "partner-mixed":
+            spec = finding("feat#2", "spec", "W2")
+            findings.append(spec)
+    monkeypatch.setattr(cl, "all_findings", lambda team: findings)
+    cl.stage3_verdict(team, Path("review.json"), row, "Kong")
+    if case == "set-security":
+        assert (row["reviewers"]["Kong"], row["state"]) == ("pass", "land")
+        mocks.partner_review_back.assert_not_called()
+        mocks.send_review_back.assert_not_called()
+    elif case == "partner-mixed":
+        mocks.partner_review_back.assert_called_once_with(team, "W2", [spec], "Kong", "W1")
+    else:
+        mocks.partner_review_back.assert_not_called()
+        mocks.release_reviewed_entry.assert_called_once_with(team, "W1")
+
+
+def test_accept_closes_only_nonsecurity(setup, monkeypatch):
+    team, row, mocks = setup
+    row["seen"] = {"Kong": ["tip"]}
+    monkeypatch.setattr(cl, "all_findings", lambda team: [finding("feat#1", "security"), finding("feat#2", "spec")])
+    monkeypatch.setattr(cl, "now", lambda: "now")
+    cl.accept_stage3(team, row)
+    assert row["state"] == "land"
+    mocks.update_finding.assert_called_once_with(team, "feat#2", state="closed", reason="fixed before landing", closed="now")
+
+
+def test_notify_nonsecurity_still_routes_as_before(setup):
+    team, _, mocks = setup
+    args = SimpleNamespace(wo=["W1"], zone="app", where="a.py:3", severity=2, kind="spec", what="broken", belongs=None)
+    cl.notify_finding(team, args, "feat#1", "Kong")
+    team.notify.assert_called_once_with("Coord-app", "REQUEST", "FIX-FORWARD feat#1 | zone app | work orders W1 | sev 2 spec | a.py:3: broken | from Kong. Route as a work order; it lands with codeteam-land team.toml land <wo> --fixes feat#1. Not real: codeteam-land team.toml finding-drop feat#1 --reason <why>.")
+
+
+if __name__ == "__main__":
+    sys.exit(pytest.main([__file__, "-q"]))

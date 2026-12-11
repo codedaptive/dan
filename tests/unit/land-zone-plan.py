@@ -1,0 +1,71 @@
+#!/opt/homebrew/bin/python3 -u
+"""Check landing zone test planning. The landing environment's default group is
+tests/unit/land-removal-units-unit.py's test_team_environment_flags."""
+import importlib
+import sys
+import tempfile
+from pathlib import Path
+
+setup = importlib.import_module("land-v55-setup")
+
+cl = setup.load_entry("cl_zone_plan")
+
+
+class TeamStub:
+    def __init__(self, root, lanes, zones, cfg, env=None):
+        self.m = {"lanes": lanes, "env": env or {}}
+        self.zones = zones
+        self.cfg = cfg
+        self.root = root
+        self.dir = root / "land"
+        self.manifest = root / "team.toml"
+
+    def c(self, key, default):
+        return self.cfg.get(key, default)
+
+
+def test_whole_repo_lane_has_no_test_step():
+    with tempfile.TemporaryDirectory() as tmp:
+        REPO = Path(tmp)
+        # The repo root holds a tests folder, so only the whole-repo rule keeps "." from being a test root.
+        (REPO / "tests").mkdir()
+        team = TeamStub(REPO, [{"name": "whole", "path": "."},
+                               {"name": "aria-mcp-server", "path": "A"}],
+                        {"whole": ["."], "aria-mcp-server": ["A"]}, {"check": "", "gates": ""})
+        assert cl.zone_tests(team, str(REPO), "whole", "full") == []
+
+
+def test_skipped_owned_folder_is_not_a_landing_step():
+    with tempfile.TemporaryDirectory() as tmp:
+        REPO = Path(tmp)
+        (REPO / "A" / "tests" / "live").mkdir(parents=True)
+        team = TeamStub(REPO, [{"name": "A", "path": "A", "owns": ["A/tests/live"]}],
+                        {"A": ["A", "A/tests/live"]}, {"skip_tests": ["A/tests/*"], "test": "true"})
+        steps = cl.zone_tests(team, str(REPO), "A", "land")
+        assert [n for n, _ in steps] == ["tests A (A)"]
+
+
+def test_an_owned_folder_with_no_package_is_a_wall_not_a_test_root():
+    with tempfile.TemporaryDirectory() as tmp:
+        tree = Path(tmp)
+        (tree / "apps" / "moot-mgr").mkdir(parents=True)
+        (tree / "docs" / "specs" / "moot-mgr").mkdir(parents=True)
+        (tree / "libs" / "SQLCipher").mkdir(parents=True)
+        (tree / "libs" / "SQLCipher" / "Package.swift").write_text("")
+        team = TeamStub(tree, [{"name": "moot-mgr", "path": "apps/moot-mgr",
+                                "owns": ["docs/specs/moot-mgr", "libs/SQLCipher"]}],
+                        {"moot-mgr": ["apps/moot-mgr", "docs/specs/moot-mgr", "libs/SQLCipher"]}, {})
+        assert cl.test_folders(team, tree, "moot-mgr", "unit") == ["apps/moot-mgr", "libs/SQLCipher"]
+
+
+if __name__ == "__main__":
+    failed = 0
+    for test in [v for k, v in list(globals().items()) if k.startswith("test_") and callable(v)]:
+        try:
+            test()
+            print(f"  PASS {test.__name__}")
+        except (Exception, SystemExit) as exc:
+            failed += 1
+            print(f"  FAIL {test.__name__}: {type(exc).__name__}: {exc}")
+    print(f"{failed} failed" if failed else "all passed")
+    sys.exit(1 if failed else 0)

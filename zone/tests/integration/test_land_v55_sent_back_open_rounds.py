@@ -1,0 +1,129 @@
+"""Exercise sent_back_open's rounds, approvals and skipping of damaged records through the real sent-back record readers."""
+import importlib
+import json
+import os
+import subprocess
+import sys
+from types import SimpleNamespace
+from unittest.mock import Mock
+
+import pytest
+
+setup = importlib.import_module("land-v55-setup")
+
+pytestmark = pytest.mark.skipif(
+    os.environ.get("CODETEAM_TEST_GROUP", "unit") != "integration",
+    reason="zone integration group only",
+)
+cl = setup.load_entry("cl_v55_open_zit")
+
+
+@pytest.fixture
+def team(tmp_path, monkeypatch):
+    monkeypatch.setattr(subprocess, "run", Mock(side_effect=AssertionError("unexpected subprocess")))
+    monkeypatch.setattr(cl, "run", Mock(side_effect=AssertionError("unexpected command")))
+    return SimpleNamespace(v55=True, dir=tmp_path)
+
+
+def record(team, change="alpha", zone="app", time="2026-11-14T10:00:00-06:00"):
+    path = team.dir / "sent-back" / f"{change}.json"
+    path.parent.mkdir(exist_ok=True)
+    data = {"change_id": change, "commit_id": "commit123456789", "zone": zone,
+            "findings": [{"where": "a.py:1", "severity": 2, "what": "broken"}],
+            "previous_approval": None}
+    if time is not None:
+        data["time"] = time
+    path.write_text(json.dumps(data))
+    return path
+
+
+def approval(team, change="alpha", approved="2026-11-14T11:00:00-06:00"):
+    path = team.dir / "approvals" / f"{change}.json"
+    path.parent.mkdir(exist_ok=True)
+    data = {"change_id": change, "commit_id": "newcommit", "how": "review", "previous": None}
+    if approved is not None:
+        data["approved"] = approved
+    path.write_text(json.dumps(data))
+    return path
+
+
+def round_record(team, previous_approval=None):
+    path = record(team)
+    path.write_text(json.dumps({
+        "change_id": "alpha", "commit_id": "c2", "zone": "app",
+        "time": "2026-11-14T10:00:00-06:00", "previous_approval": previous_approval,
+        "findings": [{"where": "b:2", "severity": 1, "what": "second"}],
+        "earlier": [{"commit_id": "c1", "zone": "cli", "time": "2026-11-14T09:00:00-06:00",
+                     "previous_approval": None,
+                     "findings": [{"where": "a:1", "severity": 2, "what": "first"}]}],
+    }))
+
+
+EARLIER = {"change_id": "alpha", "commit_id": "c1", "zone": "cli", "where": "a:1", "severity": 2,
+           "what": "first", "time": "2026-11-14T09:00:00-06:00"}
+LATER = {"change_id": "alpha", "commit_id": "c2", "zone": "app", "where": "b:2", "severity": 1,
+         "what": "second", "time": "2026-11-14T10:00:00-06:00"}
+
+
+@pytest.mark.parametrize("previous, expected, cli", [
+    (None, [EARLIER, LATER], [EARLIER]),
+    ("approved-commit", [LATER], []),
+], ids=["unapproved", "earlier-approved"])
+def test_round_findings_follow_previous_approval(team, previous, expected, cli):
+    round_record(team, previous_approval=previous)
+    assert cl.sent_back_open(team, None) == expected
+    assert cl.sent_back_open(team, "cli") == cli
+
+
+def test_intermediate_approval_closes_only_preceding_rounds(team):
+    round_record(team, previous_approval="approved-commit")
+    path = team.dir / "sent-back" / "alpha.json"
+    data = json.loads(path.read_text())
+    data["earlier"].append({"commit_id": "c2", "zone": "app", "time": "2026-11-14T10:00:00-06:00",
+                            "previous_approval": "approved-commit",
+                            "findings": [{"where": "b:2", "severity": 1, "what": "second"}]})
+    data.update({"commit_id": "c3", "time": "2026-11-14T11:00:00-06:00", "previous_approval": None,
+                 "findings": [{"where": "c:3", "severity": 3, "what": "third"}]})
+    path.write_text(json.dumps(data))
+    assert cl.sent_back_open(team, None) == [
+        {"change_id": "alpha", "commit_id": "c2", "zone": "app", "where": "b:2", "severity": 1, "what": "second", "time": "2026-11-14T10:00:00-06:00"},
+        {"change_id": "alpha", "commit_id": "c3", "zone": "app", "where": "c:3", "severity": 3, "what": "third", "time": "2026-11-14T11:00:00-06:00"},
+    ]
+
+
+def test_current_approval_closes_both_rounds(team):
+    round_record(team)
+    approval(team, approved="2026-11-14T11:00:00-06:00")
+    assert cl.sent_back_open(team, None) == []
+
+
+def open_without_shape_error(team, zone=None):
+    try:
+        return cl.sent_back_open(team, zone)
+    except (KeyError, TypeError, AttributeError, OSError) as exc:
+        pytest.fail(f"sent_back_open raised {type(exc).__name__}: {exc}")
+
+
+def assert_good_record_only(team, zone=None):
+    assert open_without_shape_error(team, zone) == [
+        {"change_id": "alpha", "commit_id": "commit123456789", "zone": "app", "where": "a.py:1", "severity": 2, "what": "broken", "time": "2026-11-14T10:00:00-06:00"}]
+
+
+def test_bad_record_skipped_with_zone_filter(team):
+    record(team)
+    path = record(team, "zeta")
+    data = json.loads(path.read_text())
+    del data["findings"][0]["what"]
+    path.write_text(json.dumps(data))
+    assert_good_record_only(team, "app")
+
+
+def test_bad_record_alone_is_empty(team):
+    path = record(team, "zeta")
+    data = json.loads(path.read_text())
+    del data["findings"][0]["severity"]
+    path.write_text(json.dumps(data))
+    assert open_without_shape_error(team) == []
+
+if __name__ == "__main__":
+    sys.exit(pytest.main([__file__, "-q"]))

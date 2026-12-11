@@ -1,0 +1,44 @@
+#!/usr/bin/env python3
+"""swift-test-xcode <package dir> [swift test arguments]
+
+codeteam's copy (2026-10-24, Bob: one copy in codeteam for every team but moot, whose own copy
+is scripts/moot-test-xcode.py in its repo, exchange 5094776393). Runs one Swift package's tests
+through xcodebuild with Xcode's compilation cache, in place of `swift test`, so a library
+compiled in any worktree, for any package, is reused by all, and nothing builds into the
+package's .build. A team's zone tests call it (make zone-test, through ZONE_TEST).
+
+Arguments, translated from swift test's:
+  --filter X / --filter=X   regex over test identifiers; matches run with -only-testing
+  --skip X / --skip=X       the same, run with -skip-testing
+  --traits a,b              non-default traits: the names they define, per target, from the
+                            manifest; a trait that links targets or passes traits on: exit 87
+  --no-parallel / --parallel
+  --build-only              compile the package and its tests, run nothing (make warm)
+  --list                    compile, then print every test identifier
+  --sanitize=address        AddressSanitizer, in its own build folder
+Anything else exits 87 with a loud message: it never falls back to swift test.
+
+Build output: <worktree>/DerivedData/swift-test (git-ignored by the repo's DerivedData/ rule).
+The compile cache is shared with moot's: ~/Library/Developer/moot-compilation-cache (40G cap).
+Tests see the caller's environment (passed as TEST_RUNNER_ variables). Exit status:
+xcodebuild's (0 pass); 1 when a filter matches no test.
+"""
+import sys
+from pathlib import Path
+
+# bin/, where the buildq package lives: `python3 bin/swift-test-xcode` puts it first on sys.path, a load by path does not.
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from buildq.xcode.constants import CAS, CAS_LIMIT, FALLBACK, LIB_TYPES, REF, SCHEME_XML, SKIP_ENV
+from buildq.xcode.main import main
+from buildq.xcode.moot_scheme import moot_scheme
+from buildq.xcode.parse import parse
+from buildq.xcode.say import say
+from buildq.xcode.trait_defines import trait_defines
+
+# swift-test-xcode's names, for callers that load this file by path and read them here.
+__all__ = ["CAS", "CAS_LIMIT", "FALLBACK", "LIB_TYPES", "REF", "SCHEME_XML", "SKIP_ENV", "main", "moot_scheme", "parse",
+           "say", "trait_defines"]
+
+
+if __name__ == "__main__":
+    sys.exit(main())

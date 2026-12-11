@@ -1,0 +1,1 @@
+"""The zone guard's code: one public function per module, named after it, private helpers beside it; config.py holds the settings read at import and state.py the names rebound at run time. share/claude-hooks/zone-guard.py is its entry."""

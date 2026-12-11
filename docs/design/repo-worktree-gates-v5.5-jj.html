@@ -1,0 +1,313 @@
+<!doctype html><html><head><meta charset="utf-8"><title>v5.5 repo and folder mechanics with jj</title><style>body{margin:0;background:#fff} svg{width:100%;height:auto;display:block}</style></head><body><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1085 2225" font-family="-apple-system, Helvetica, Arial, sans-serif"><defs><marker id="m137333" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#137333"/></marker><marker id="mb06000" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#b06000"/></marker><marker id="m5e35b1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#5e35b1"/></marker><marker id="m4b5563" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#4b5563"/></marker><marker id="mc5221f" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#c5221f"/></marker><marker id="m1a56db" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#1a56db"/></marker><marker id="m6b7280" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#6b7280"/></marker></defs><rect width="1085" height="2225" fill="#fff"/><text x="40" y="30" font-size="19" font-weight="700" fill="#111">Repo and folder mechanics, with the gates: v5.5 with Jujutsu (jj) (spec draft, Bob 2026-11-10)</text>
+<rect x="40" y="48" width="16" height="16" rx="3" fill="#e6f4ea" stroke="#137333" stroke-width="1"/>
+<text x="62" y="61" font-size="12" font-weight="400" fill="#333">origin: proven code</text>
+<rect x="203.8" y="48" width="16" height="16" rx="3" fill="#fff4e5" stroke="#b06000" stroke-width="1"/>
+<text x="225.8" y="61" font-size="12" font-weight="400" fill="#333">integration: one landing at a time</text>
+<rect x="460.6" y="48" width="16" height="16" rx="3" fill="#ede7f6" stroke="#5e35b1" stroke-width="1"/>
+<text x="482.6" y="61" font-size="12" font-weight="400" fill="#333">zone level (ZWT)</text>
+<rect x="605.8" y="48" width="16" height="16" rx="3" fill="#f3f4f6" stroke="#4b5563" stroke-width="1"/>
+<text x="627.8" y="61" font-size="12" font-weight="400" fill="#333">request level (RWT)</text>
+<rect x="769.5999999999999" y="48" width="16" height="16" rx="3" fill="#e8f0fe" stroke="#1a56db" stroke-width="1"/>
+<text x="791.5999999999999" y="61" font-size="12" font-weight="400" fill="#333">alphaLLM</text>
+<rect x="865.1999999999999" y="48" width="16" height="16" rx="3" fill="#fce8e6" stroke="#c5221f" stroke-width="1"/>
+<text x="887.1999999999999" y="61" font-size="12" font-weight="400" fill="#333">goes back to its owner</text>
+<text x="40" y="86" font-size="12" font-weight="400" fill="#333">Every gate blocks: work moves up only when it passes. Kong reads; Nagatha lands through a script. Neither works in a zone&#x27;s folder.</text>
+<text x="40" y="104" font-size="12" font-weight="400" fill="#333">With jj, one shared repository on this Mac holds every commit. Integration, each ZWT and each RWT are folders on it,</text>
+<text x="40" y="122" font-size="12" font-weight="400" fill="#333">so nothing is pushed or pulled between them. alphaLLM keeps its own plain git clone.</text>
+<rect x="40" y="132" width="57" height="17" rx="9" fill="#b06000"/>
+<text x="68.5" y="143" font-size="10.5" font-weight="600" fill="#fff" text-anchor="middle">CHANGED</text>
+<text x="104" y="144.5" font-size="12" font-weight="400" fill="#333">this step works differently with jj.  No mark: the same as the plain git drawing.</text>
+<text x="40" y="176" font-size="14" font-weight="600" fill="#111">1. Folders and branches</text>
+<rect x="40" y="187" width="225" height="46" rx="8" fill="#e6f4ea" stroke="#137333" stroke-width="1.5"/>
+<text x="52" y="206" font-size="13" font-weight="600" fill="#111">origin</text>
+<text x="52" y="223" font-size="11.5" font-weight="400" fill="#111">proven; every folder starts here</text>
+<line x1="265" y1="210" x2="900" y2="210" stroke="#137333" stroke-width="2"/>
+<rect x="40" y="267" width="225" height="46" rx="8" fill="#fff4e5" stroke="#b06000" stroke-width="1.5"/>
+<text x="52" y="286" font-size="13" font-weight="600" fill="#111">integration</text>
+<text x="52" y="303" font-size="11.5" font-weight="400" fill="#111">full folder, full CodeGraph index</text>
+<line x1="265" y1="290" x2="1045" y2="290" stroke="#b06000" stroke-width="2"/>
+<rect x="40" y="347" width="225" height="46" rx="8" fill="#ede7f6" stroke="#5e35b1" stroke-width="1.5"/>
+<text x="52" y="366" font-size="13" font-weight="600" fill="#111">ZWT, the zone&#x27;s folder</text>
+<text x="52" y="383" font-size="11.5" font-weight="400" fill="#111">the zone only (sparse), zone index</text>
+<line x1="265" y1="370" x2="1045" y2="370" stroke="#5e35b1" stroke-width="2"/>
+<rect x="40" y="427" width="225" height="46" rx="8" fill="#f3f4f6" stroke="#4b5563" stroke-width="1.5"/>
+<text x="52" y="446" font-size="13" font-weight="600" fill="#111">RWT, a request folder</text>
+<text x="52" y="463" font-size="11.5" font-weight="400" fill="#111">sparse; its own seeded index</text>
+<line x1="265" y1="450" x2="1045" y2="450" stroke="#4b5563" stroke-width="2"/>
+<rect x="918" y="188" width="127" height="46" rx="8" fill="#e8f0fe" stroke="#1a56db" stroke-width="1.5"/>
+<text x="928" y="207" font-size="13" font-weight="600" fill="#111">alphaLLM</text>
+<text x="928" y="224" font-size="11.5" font-weight="400" fill="#111">full build + test</text>
+<circle cx="290" cy="210" r="5" fill="#137333"/>
+<circle cx="880" cy="210" r="5" fill="#137333"/>
+<circle cx="720" cy="290" r="5" fill="#b06000"/>
+<circle cx="880" cy="290" r="5" fill="#b06000"/>
+<circle cx="300" cy="370" r="5" fill="#5e35b1"/>
+<circle cx="380" cy="370" r="5" fill="#5e35b1"/>
+<circle cx="500" cy="370" r="5" fill="#5e35b1"/>
+<circle cx="1025" cy="370" r="5" fill="#5e35b1"/>
+<circle cx="380" cy="450" r="5" fill="#4b5563"/>
+<circle cx="440" cy="450" r="5" fill="#4b5563"/>
+<circle cx="500" cy="450" r="5" fill="#4b5563"/>
+<line x1="296" y1="216" x2="300" y2="362" stroke="#5e35b1" stroke-width="1.6" marker-end="url(#m5e35b1)"/>
+<circle cx="286" cy="330" r="10" fill="#fff" stroke="#5e35b1"/>
+<text x="286" y="334" font-size="11" font-weight="700" fill="#5e35b1" text-anchor="middle">1</text>
+<line x1="380" y1="375" x2="380" y2="442" stroke="#4b5563" stroke-width="1.6" marker-end="url(#m4b5563)"/>
+<circle cx="366" cy="410" r="10" fill="#fff" stroke="#4b5563"/>
+<text x="366" y="414" font-size="11" font-weight="700" fill="#4b5563" text-anchor="middle">2</text>
+<rect x="398" y="439" width="74" height="20" rx="9" fill="#4b5563"/>
+<text x="435.0" y="453" font-size="10.5" font-weight="600" fill="#fff" text-anchor="middle">3  ZUTs</text>
+<line x1="500" y1="445" x2="500" y2="378" stroke="#4b5563" stroke-width="1.6" marker-end="url(#m4b5563)"/>
+<circle cx="514" cy="410" r="10" fill="#fff" stroke="#4b5563"/>
+<text x="514" y="414" font-size="11" font-weight="700" fill="#4b5563" text-anchor="middle">4</text>
+<rect x="522" y="359" width="64" height="20" rx="9" fill="#5e35b1"/>
+<text x="554.0" y="373" font-size="10.5" font-weight="600" fill="#fff" text-anchor="middle">5  ZITs</text>
+<rect x="594" y="359" width="112" height="20" rx="9" fill="#5e35b1"/>
+<text x="650.0" y="373" font-size="10.5" font-weight="600" fill="#fff" text-anchor="middle">6  squash to Kong</text>
+<line x1="720" y1="365" x2="720" y2="298" stroke="#b06000" stroke-width="1.6" marker-end="url(#mb06000)"/>
+<circle cx="734" cy="330" r="10" fill="#fff" stroke="#b06000"/>
+<text x="734" y="334" font-size="11" font-weight="700" fill="#b06000" text-anchor="middle">7</text>
+<rect x="742" y="279" width="124" height="20" rx="9" fill="#b06000"/>
+<text x="804.0" y="293" font-size="10.5" font-weight="600" fill="#fff" text-anchor="middle">8  integration tests</text>
+<text x="744" y="319" font-size="11" font-weight="600" fill="#c5221f">fail: only the owning squash goes back;</text>
+<text x="744" y="333" font-size="11" font-weight="600" fill="#c5221f">the rest of the batch lands through G8</text>
+<line x1="880" y1="285" x2="880" y2="218" stroke="#137333" stroke-width="1.8" marker-end="url(#m137333)"/>
+<circle cx="894" cy="250" r="10" fill="#fff" stroke="#137333"/>
+<text x="894" y="254" font-size="11" font-weight="700" fill="#137333" text-anchor="middle">9</text>
+<line x1="885" y1="210" x2="916" y2="210" stroke="#1a56db" stroke-width="1.6" marker-end="url(#m1a56db)"/>
+<circle cx="900" cy="188" r="10" fill="#fff" stroke="#1a56db"/>
+<text x="900" y="192" font-size="11" font-weight="700" fill="#1a56db" text-anchor="middle">10</text>
+<path d="M 884 218 C 960 268, 1020 298, 1025 362" fill="none" stroke="#5e35b1" stroke-width="1.6" stroke-dasharray="5,4" marker-end="url(#m5e35b1)"/>
+<circle cx="1000" cy="310" r="10" fill="#fff" stroke="#5e35b1"/>
+<text x="1000" y="314" font-size="11" font-weight="700" fill="#5e35b1" text-anchor="middle">11</text>
+<rect x="40" y="493.5" width="57" height="17" rx="9" fill="#b06000"/>
+<text x="68.5" y="504.5" font-size="10.5" font-weight="600" fill="#fff" text-anchor="middle">CHANGED</text>
+<text x="106" y="506" font-size="12.5" fill="#111"><tspan font-weight="700">1</tspan>  The ZWT is a sparse jj folder holding just the zone, with its own CodeGraph index. It starts at origin; step 11 keeps it current.</text>
+<rect x="40" y="512.5" width="57" height="17" rx="9" fill="#b06000"/>
+<text x="68.5" y="523.5" font-size="10.5" font-weight="600" fill="#fff" text-anchor="middle">CHANGED</text>
+<text x="106" y="525" font-size="12.5" fill="#111"><tspan font-weight="700">2</tspan>  An RWT is another sparse jj folder, started at the zone&#x27;s newest commit. It keeps its own seeded index, never the ZWT&#x27;s.</text>
+<text x="106" y="544" font-size="12.5" fill="#111"><tspan font-weight="700">3</tspan>  The request lead runs the zone unit tests (ZUTs) on the RWT.</text>
+<rect x="40" y="550.5" width="57" height="17" rx="9" fill="#b06000"/>
+<text x="68.5" y="561.5" font-size="10.5" font-weight="600" fill="#fff" text-anchor="middle">CHANGED</text>
+<text x="106" y="563" font-size="12.5" fill="#111"><tspan font-weight="700">4</tspan>  No push: the lead moves its commits onto the zone&#x27;s newest commit (conflicts are recorded), reruns the ZUTs, then moves the zone forward.</text>
+<text x="106" y="582" font-size="12.5" fill="#111"><tspan font-weight="700">5</tspan>  ZC runs the zone integration tests (ZITs) on the ZWT, and again whenever the ZWT has been moved onto a new origin.</text>
+<rect x="40" y="588.5" width="57" height="17" rx="9" fill="#b06000"/>
+<text x="68.5" y="599.5" font-size="10.5" font-weight="600" fill="#fff" text-anchor="middle">CHANGED</text>
+<text x="106" y="601" font-size="12.5" fill="#111"><tspan font-weight="700">6</tspan>  jj squash moves the zone&#x27;s changes (never its files) onto the current origin, with a permanent change ID. Kong reads it read-only.</text>
+<rect x="40" y="607.5" width="57" height="17" rx="9" fill="#b06000"/>
+<text x="68.5" y="618.5" font-size="10.5" font-weight="600" fill="#fff" text-anchor="middle">CHANGED</text>
+<text x="106" y="620" font-size="12.5" fill="#111"><tspan font-weight="700">7</tspan>  When Nagatha is free, she takes every approved change ID waiting as one batch. Her script merges them in order; CodeGraph lists the reach.</text>
+<text x="106" y="639" font-size="12.5" fill="#111"><tspan font-weight="700">8</tspan>  Nagatha runs the integration tests once for the batch, no slow tests. A failure sends back only the squash that owns it.</text>
+<rect x="40" y="645.5" width="57" height="17" rx="9" fill="#b06000"/>
+<text x="68.5" y="656.5" font-size="10.5" font-weight="600" fill="#fff" text-anchor="middle">CHANGED</text>
+<text x="106" y="658" font-size="12.5" fill="#111"><tspan font-weight="700">9</tspan>  Pass: jj git push to origin. The push is refused if origin is not where the script last saw it.</text>
+<rect x="40" y="664.5" width="57" height="17" rx="9" fill="#b06000"/>
+<text x="68.5" y="675.5" font-size="10.5" font-weight="600" fill="#fff" text-anchor="middle">CHANGED</text>
+<text x="106" y="677" font-size="12.5" fill="#111"><tspan font-weight="700">10</tspan>  Each new origin commit goes to alphaLLM. With 3 waiting, the 2 older are dropped. Fail: fix forward; jj bisect run names the squash.</text>
+<rect x="40" y="683.5" width="57" height="17" rx="9" fill="#b06000"/>
+<text x="68.5" y="694.5" font-size="10.5" font-weight="600" fill="#fff" text-anchor="middle">CHANGED</text>
+<text x="106" y="696" font-size="12.5" fill="#111"><tspan font-weight="700">11</tspan>  The script moves every ZWT not running ZITs onto origin and tells the zones the change reaches. RWTs move only at G3.</text>
+<text x="40" y="745" font-size="14" font-weight="600" fill="#111">2. The gates, in order</text>
+<rect x="40" y="761" width="520" height="58" rx="8" fill="#f3f4f6" stroke="#4b5563" stroke-width="1.5"/>
+<text x="52" y="781" font-size="13" font-weight="600" fill="#111">G1. Zone unit tests (ZUTs)</text>
+<text x="52" y="798" font-size="11.5" font-weight="400" fill="#111">each changed file&#x27;s sibling tests, plus the tests CodeGraph names</text>
+<rect x="514.8" y="767" width="37.2" height="20" rx="9" fill="#4b5563"/>
+<text x="533.4" y="781" font-size="10.5" font-weight="600" fill="#fff" text-anchor="middle">RWT</text>
+<rect x="600" y="766" width="250" height="48" rx="8" fill="#ffffff" stroke="#137333" stroke-width="1.5"/>
+<text x="612" y="786" font-size="12.5" font-weight="600" fill="#111">the request lead</text>
+<text x="612" y="803" font-size="11" font-weight="400" fill="#111">in the RWT</text>
+<line x1="560" y1="790" x2="598" y2="790" stroke="#137333" stroke-width="1.6" marker-end="url(#m137333)"/>
+<rect x="870" y="763" width="185" height="54" rx="8" fill="#fce8e6" stroke="#c5221f" stroke-width="1"/>
+<text x="880" y="783" font-size="12" font-weight="600" fill="#c5221f">Not green:</text>
+<text x="880" y="800" font-size="11.5" font-weight="400" fill="#c5221f">root cause, fix or return</text>
+<line x1="850" y1="790" x2="868" y2="790" stroke="#c5221f" stroke-width="1.6" marker-end="url(#mc5221f)"/>
+<line x1="300" y1="819" x2="300" y2="843" stroke="#6b7280" stroke-width="1.6" marker-end="url(#m6b7280)"/>
+<rect x="40" y="845" width="520" height="58" rx="8" fill="#f3f4f6" stroke="#4b5563" stroke-width="1.5"/>
+<text x="52" y="865" font-size="13" font-weight="600" fill="#111">G2. Change review</text>
+<text x="52" y="882" font-size="11.5" font-weight="400" fill="#111">fixes go into the commits that last touched those lines (jj absorb)</text>
+<rect x="514.8" y="851" width="37.2" height="20" rx="9" fill="#4b5563"/>
+<text x="533.4" y="865" font-size="10.5" font-weight="600" fill="#fff" text-anchor="middle">RWT</text>
+<rect x="451.79999999999995" y="852.5" width="57" height="17" rx="9" fill="#b06000"/>
+<text x="480.29999999999995" y="863.5" font-size="10.5" font-weight="600" fill="#fff" text-anchor="middle">CHANGED</text>
+<rect x="600" y="850" width="250" height="48" rx="8" fill="#ffffff" stroke="#137333" stroke-width="1.5"/>
+<text x="612" y="870" font-size="12.5" font-weight="600" fill="#111">change reviewer</text>
+<text x="612" y="887" font-size="11" font-weight="400" fill="#111">in the RWT</text>
+<line x1="560" y1="874" x2="598" y2="874" stroke="#137333" stroke-width="1.6" marker-end="url(#m137333)"/>
+<rect x="870" y="847" width="185" height="54" rx="8" fill="#fce8e6" stroke="#c5221f" stroke-width="1"/>
+<text x="880" y="867" font-size="12" font-weight="600" fill="#c5221f">FAIL:</text>
+<text x="880" y="884" font-size="11.5" font-weight="400" fill="#c5221f">the lead reworks, 3 tries</text>
+<line x1="850" y1="874" x2="868" y2="874" stroke="#c5221f" stroke-width="1.6" marker-end="url(#mc5221f)"/>
+<line x1="300" y1="903" x2="300" y2="927" stroke="#6b7280" stroke-width="1.6" marker-end="url(#m6b7280)"/>
+<rect x="40" y="929" width="520" height="58" rx="8" fill="#f3f4f6" stroke="#4b5563" stroke-width="1.5"/>
+<text x="52" y="949" font-size="13" font-weight="600" fill="#111">G3. Join the zone</text>
+<text x="52" y="966" font-size="11.5" font-weight="400" fill="#111">ZITs running: wait. Zone moved: rebase onto it, run G1 again</text>
+<rect x="476.4" y="935" width="75.6" height="20" rx="9" fill="#4b5563"/>
+<text x="514.1999999999999" y="949" font-size="10.5" font-weight="600" fill="#fff" text-anchor="middle">RWT → ZWT</text>
+<rect x="413.4" y="936.5" width="57" height="17" rx="9" fill="#b06000"/>
+<text x="441.9" y="947.5" font-size="10.5" font-weight="600" fill="#fff" text-anchor="middle">CHANGED</text>
+<rect x="600" y="934" width="250" height="48" rx="8" fill="#ffffff" stroke="#137333" stroke-width="1.5"/>
+<text x="612" y="954" font-size="12.5" font-weight="600" fill="#111">the request lead</text>
+<text x="612" y="971" font-size="11" font-weight="400" fill="#111">no push; the zone only moves forward</text>
+<line x1="560" y1="958" x2="598" y2="958" stroke="#137333" stroke-width="1.6" marker-end="url(#m137333)"/>
+<rect x="870" y="931" width="185" height="54" rx="8" fill="#fce8e6" stroke="#c5221f" stroke-width="1"/>
+<text x="880" y="951" font-size="12" font-weight="600" fill="#c5221f">Conflict, or tests fail:</text>
+<text x="880" y="968" font-size="11.5" font-weight="400" fill="#c5221f">back to the coders</text>
+<line x1="850" y1="958" x2="868" y2="958" stroke="#c5221f" stroke-width="1.6" marker-end="url(#mc5221f)"/>
+<line x1="300" y1="987" x2="300" y2="1011" stroke="#6b7280" stroke-width="1.6" marker-end="url(#m6b7280)"/>
+<rect x="40" y="1013" width="520" height="58" rx="8" fill="#ede7f6" stroke="#5e35b1" stroke-width="1.5"/>
+<text x="52" y="1033" font-size="13" font-weight="600" fill="#111">G4. Zone integration tests (ZITs)</text>
+<text x="52" y="1050" font-size="11.5" font-weight="400" fill="#111">inside the zone only; again after the ZWT is moved onto new origin</text>
+<rect x="514.8" y="1019" width="37.2" height="20" rx="9" fill="#5e35b1"/>
+<text x="533.4" y="1033" font-size="10.5" font-weight="600" fill="#fff" text-anchor="middle">ZWT</text>
+<rect x="600" y="1018" width="250" height="48" rx="8" fill="#ffffff" stroke="#137333" stroke-width="1.5"/>
+<text x="612" y="1038" font-size="12.5" font-weight="600" fill="#111">the zone coordinator</text>
+<text x="612" y="1055" font-size="11" font-weight="400" fill="#111">in the ZWT</text>
+<line x1="560" y1="1042" x2="598" y2="1042" stroke="#137333" stroke-width="1.6" marker-end="url(#m137333)"/>
+<rect x="870" y="1015" width="185" height="54" rx="8" fill="#fce8e6" stroke="#c5221f" stroke-width="1"/>
+<text x="880" y="1035" font-size="12" font-weight="600" fill="#c5221f">Fail:</text>
+<text x="880" y="1052" font-size="11.5" font-weight="400" fill="#c5221f">the same lead is resumed</text>
+<line x1="850" y1="1042" x2="868" y2="1042" stroke="#c5221f" stroke-width="1.6" marker-end="url(#mc5221f)"/>
+<line x1="300" y1="1071" x2="300" y2="1095" stroke="#6b7280" stroke-width="1.6" marker-end="url(#m6b7280)"/>
+<rect x="40" y="1097" width="520" height="58" rx="8" fill="#ede7f6" stroke="#5e35b1" stroke-width="1.5"/>
+<text x="52" y="1117" font-size="13" font-weight="600" fill="#111">G5. Approval</text>
+<text x="52" y="1134" font-size="11.5" font-weight="400" fill="#111">Kong reads by change ID; re-review shows only what changed (interdiff)</text>
+<rect x="495.6" y="1103" width="56.400000000000006" height="20" rx="9" fill="#5e35b1"/>
+<text x="523.8000000000001" y="1117" font-size="10.5" font-weight="600" fill="#fff" text-anchor="middle">squash</text>
+<rect x="432.6" y="1104.5" width="57" height="17" rx="9" fill="#b06000"/>
+<text x="461.1" y="1115.5" font-size="10.5" font-weight="600" fill="#fff" text-anchor="middle">CHANGED</text>
+<rect x="600" y="1102" width="250" height="48" rx="8" fill="#ffffff" stroke="#137333" stroke-width="1.5"/>
+<text x="612" y="1122" font-size="12.5" font-weight="600" fill="#111">Kong</text>
+<text x="612" y="1139" font-size="11" font-weight="400" fill="#111">jj reports whether it would merge</text>
+<line x1="560" y1="1126" x2="598" y2="1126" stroke="#137333" stroke-width="1.6" marker-end="url(#m137333)"/>
+<rect x="870" y="1099" width="185" height="54" rx="8" fill="#fce8e6" stroke="#c5221f" stroke-width="1"/>
+<text x="880" y="1119" font-size="12" font-weight="600" fill="#c5221f">Code findings:</text>
+<text x="880" y="1136" font-size="11.5" font-weight="400" fill="#c5221f">to zone. Docs, test moves: Kong</text>
+<line x1="850" y1="1126" x2="868" y2="1126" stroke="#c5221f" stroke-width="1.6" marker-end="url(#mc5221f)"/>
+<line x1="300" y1="1155" x2="300" y2="1179" stroke="#6b7280" stroke-width="1.6" marker-end="url(#m6b7280)"/>
+<rect x="40" y="1181" width="520" height="58" rx="8" fill="#fff4e5" stroke="#b06000" stroke-width="1.5"/>
+<text x="52" y="1201" font-size="13" font-weight="600" fill="#111">G6. Landing</text>
+<text x="52" y="1218" font-size="11.5" font-weight="400" fill="#111">merges every approved squash waiting, in order; CodeGraph lists the reach</text>
+<rect x="463.6" y="1187" width="88.4" height="20" rx="9" fill="#b06000"/>
+<text x="507.8" y="1201" font-size="10.5" font-weight="600" fill="#fff" text-anchor="middle">integration</text>
+<rect x="400.6" y="1188.5" width="57" height="17" rx="9" fill="#b06000"/>
+<text x="429.1" y="1199.5" font-size="10.5" font-weight="600" fill="#fff" text-anchor="middle">CHANGED</text>
+<rect x="600" y="1186" width="250" height="48" rx="8" fill="#ffffff" stroke="#137333" stroke-width="1.5"/>
+<text x="612" y="1206" font-size="12.5" font-weight="600" fill="#111">Nagatha&#x27;s landing script</text>
+<text x="612" y="1223" font-size="11" font-weight="400" fill="#111">integration folder, one batch at a time</text>
+<line x1="560" y1="1210" x2="598" y2="1210" stroke="#137333" stroke-width="1.6" marker-end="url(#m137333)"/>
+<rect x="870" y="1183" width="185" height="54" rx="8" fill="#fce8e6" stroke="#c5221f" stroke-width="1"/>
+<text x="880" y="1203" font-size="12" font-weight="600" fill="#c5221f">Conflicted: that squash</text>
+<text x="880" y="1220" font-size="11.5" font-weight="400" fill="#c5221f">goes back; the rest go on</text>
+<line x1="850" y1="1210" x2="868" y2="1210" stroke="#c5221f" stroke-width="1.6" marker-end="url(#mc5221f)"/>
+<line x1="300" y1="1239" x2="300" y2="1263" stroke="#6b7280" stroke-width="1.6" marker-end="url(#m6b7280)"/>
+<rect x="40" y="1265" width="520" height="58" rx="8" fill="#fff4e5" stroke="#b06000" stroke-width="1.5"/>
+<text x="52" y="1285" font-size="13" font-weight="600" fill="#111">G7. Integration tests</text>
+<text x="52" y="1302" font-size="11.5" font-weight="400" fill="#111">once per batch, the union of its changed functions, no slow tests</text>
+<rect x="463.6" y="1271" width="88.4" height="20" rx="9" fill="#b06000"/>
+<text x="507.8" y="1285" font-size="10.5" font-weight="600" fill="#fff" text-anchor="middle">integration</text>
+<rect x="600" y="1270" width="250" height="48" rx="8" fill="#ffffff" stroke="#137333" stroke-width="1.5"/>
+<text x="612" y="1290" font-size="12.5" font-weight="600" fill="#111">Nagatha</text>
+<text x="612" y="1307" font-size="11" font-weight="400" fill="#111">integration folder</text>
+<line x1="560" y1="1294" x2="598" y2="1294" stroke="#137333" stroke-width="1.6" marker-end="url(#m137333)"/>
+<rect x="870" y="1267" width="185" height="54" rx="8" fill="#fce8e6" stroke="#c5221f" stroke-width="1"/>
+<text x="880" y="1287" font-size="12" font-weight="600" fill="#c5221f">Fail: the owning squash</text>
+<text x="880" y="1304" font-size="11.5" font-weight="400" fill="#c5221f">goes back; the rest land</text>
+<line x1="850" y1="1294" x2="868" y2="1294" stroke="#c5221f" stroke-width="1.6" marker-end="url(#mc5221f)"/>
+<line x1="300" y1="1323" x2="300" y2="1347" stroke="#6b7280" stroke-width="1.6" marker-end="url(#m6b7280)"/>
+<rect x="40" y="1349" width="520" height="58" rx="8" fill="#e6f4ea" stroke="#137333" stroke-width="1.5"/>
+<text x="52" y="1369" font-size="13" font-weight="600" fill="#111">G8. Publish</text>
+<text x="52" y="1386" font-size="11.5" font-weight="400" fill="#111">push integration to origin; tell the zones it reaches</text>
+<rect x="495.6" y="1355" width="56.400000000000006" height="20" rx="9" fill="#137333"/>
+<text x="523.8000000000001" y="1369" font-size="10.5" font-weight="600" fill="#fff" text-anchor="middle">origin</text>
+<rect x="600" y="1354" width="250" height="48" rx="8" fill="#ffffff" stroke="#137333" stroke-width="1.5"/>
+<text x="612" y="1374" font-size="12.5" font-weight="600" fill="#111">the landing script</text>
+<text x="612" y="1391" font-size="11" font-weight="400" fill="#111">origin</text>
+<line x1="560" y1="1378" x2="598" y2="1378" stroke="#137333" stroke-width="1.6" marker-end="url(#m137333)"/>
+<rect x="870" y="1351" width="185" height="54" rx="8" fill="#fce8e6" stroke="#c5221f" stroke-width="1"/>
+<text x="880" y="1371" font-size="12" font-weight="600" fill="#c5221f">Push refused:</text>
+<text x="880" y="1388" font-size="11.5" font-weight="400" fill="#c5221f">back to origin, land again</text>
+<line x1="850" y1="1378" x2="868" y2="1378" stroke="#c5221f" stroke-width="1.6" marker-end="url(#mc5221f)"/>
+<line x1="300" y1="1407" x2="300" y2="1431" stroke="#6b7280" stroke-width="1.6" marker-end="url(#m6b7280)"/>
+<rect x="40" y="1433" width="520" height="58" rx="8" fill="#e8f0fe" stroke="#1a56db" stroke-width="1.5"/>
+<text x="52" y="1453" font-size="13" font-weight="600" fill="#111">G9. Full build and test</text>
+<text x="52" y="1470" font-size="11.5" font-weight="400" fill="#111">every new origin commit; 3 waiting: drop the 2 older, test the newest</text>
+<rect x="482.8" y="1439" width="69.2" height="20" rx="9" fill="#1a56db"/>
+<text x="517.4" y="1453" font-size="10.5" font-weight="600" fill="#fff" text-anchor="middle">alphaLLM</text>
+<rect x="600" y="1438" width="250" height="48" rx="8" fill="#ffffff" stroke="#137333" stroke-width="1.5"/>
+<text x="612" y="1458" font-size="12.5" font-weight="600" fill="#111">alphaLLM</text>
+<text x="612" y="1475" font-size="11" font-weight="400" fill="#111">its own clone, plain git</text>
+<line x1="560" y1="1462" x2="598" y2="1462" stroke="#137333" stroke-width="1.6" marker-end="url(#m137333)"/>
+<rect x="870" y="1435" width="185" height="54" rx="8" fill="#fce8e6" stroke="#c5221f" stroke-width="1"/>
+<text x="880" y="1455" font-size="12" font-weight="600" fill="#c5221f">Fail: fix forward;</text>
+<text x="880" y="1472" font-size="11.5" font-weight="400" fill="#c5221f">bisect names the squash</text>
+<line x1="850" y1="1462" x2="868" y2="1462" stroke="#c5221f" stroke-width="1.6" marker-end="url(#mc5221f)"/>
+<path d="M 40 1378 C 6 1378, 6 958, 38 958" fill="none" stroke="#5e35b1" stroke-width="1.6" stroke-dasharray="5,4" marker-end="url(#m5e35b1)"/>
+<text x="48" y="1525" font-size="11.5" font-weight="400" fill="#5e35b1">after a publish: zones it reaches are told; a moved ZWT runs G4 again; an RWT takes the new origin at G3</text>
+<text x="48" y="1543" font-size="11.5" font-weight="400" fill="#5e35b1">then Nagatha reviews each published squash: her findings become fix work for its zone, and nothing waits (R-36)</text>
+<text x="40" y="1565" font-size="14" font-weight="600" fill="#111">Rules that hold at every level</text>
+<text x="40" y="1587" font-size="12.5" font-weight="400" fill="#111">Every folder starts from origin&#x27;s code: the ZWT from origin, an RWT from its ZWT.</text>
+<text x="40" y="1606" font-size="12.5" font-weight="400" fill="#111">Each kind of test runs at one level: ZUTs on the RWT, ZITs on the ZWT, integration tests on integration, everything on alphaLLM.</text>
+<text x="40" y="1625" font-size="12.5" font-weight="400" fill="#111">One landing at a time. A failure goes back to its owner. Integration goes back to origin; origin is never rolled back.</text>
+<text x="40" y="1644" font-size="12.5" font-weight="400" fill="#111">Kong reads a squash; Nagatha lands it through a script. Neither works in a zone&#x27;s folder.</text>
+<text x="40" y="1663" font-size="12.5" font-weight="400" fill="#111">One full CodeGraph index (integration), one small index per zone, one seeded per request.</text>
+<rect x="40" y="1669.5" width="57" height="17" rx="9" fill="#b06000"/>
+<text x="68.5" y="1680.5" font-size="10.5" font-weight="600" fill="#fff" text-anchor="middle">CHANGED</text>
+<text x="106" y="1682" font-size="12.5" font-weight="400" fill="#111">A folder&#x27;s files change only when a jj command runs in that folder, never by themselves.</text>
+<rect x="40" y="1688.5" width="57" height="17" rx="9" fill="#b06000"/>
+<text x="68.5" y="1699.5" font-size="10.5" font-weight="600" fill="#fff" text-anchor="middle">CHANGED</text>
+<text x="106" y="1701" font-size="12.5" font-weight="400" fill="#111">Only the landing script moves integration and origin. jj runs no git hooks, so the script enforces this itself.</text>
+<text x="40" y="1742" font-size="14" font-weight="600" fill="#111">3. The jj command behind each changed step</text>
+<text x="372" y="1742" font-size="12" font-weight="400" fill="#555">(from the jj 0.47.1 command reference; none has been run)</text>
+<text x="40" y="1766" font-size="12.5" font-weight="700" fill="#111">1, 2</text>
+<text x="84" y="1766" font-size="12.5" font-weight="400" fill="#111">make a folder, one at a time</text>
+<text x="372" y="1766" font-size="11.5" font-weight="400" fill="#111" font-family="'SF Mono', Menlo, Consolas, monospace">jj workspace add &lt;folder&gt; -r &lt;start&gt; --sparse-patterns empty</text>
+<text x="40" y="1786" font-size="12.5" font-weight="700" fill="#111">1, 2</text>
+<text x="84" y="1786" font-size="12.5" font-weight="400" fill="#111">choose its paths</text>
+<text x="372" y="1786" font-size="11.5" font-weight="400" fill="#111" font-family="'SF Mono', Menlo, Consolas, monospace">jj sparse set --add &lt;path&gt; ...</text>
+<text x="40" y="1806" font-size="12.5" font-weight="700" fill="#111">4</text>
+<text x="84" y="1806" font-size="12.5" font-weight="400" fill="#111">join the zone</text>
+<text x="372" y="1806" font-size="11.5" font-weight="400" fill="#111" font-family="'SF Mono', Menlo, Consolas, monospace">jj rebase -b &lt;request&gt; -o &lt;zone&gt;;  jj bookmark move &lt;zone&gt; --to &lt;tip&gt;</text>
+<text x="40" y="1826" font-size="12.5" font-weight="700" fill="#111">5</text>
+<text x="84" y="1826" font-size="12.5" font-weight="400" fill="#111">put the ZWT on the zone&#x27;s newest commit</text>
+<text x="372" y="1826" font-size="11.5" font-weight="400" fill="#111" font-family="'SF Mono', Menlo, Consolas, monospace">jj new &lt;zone&gt;      (run in the ZWT)</text>
+<text x="40" y="1846" font-size="12.5" font-weight="700" fill="#111">6</text>
+<text x="84" y="1846" font-size="12.5" font-weight="400" fill="#111">make the squash from changes, not files</text>
+<text x="372" y="1846" font-size="11.5" font-weight="400" fill="#111" font-family="'SF Mono', Menlo, Consolas, monospace">jj new &lt;origin&gt; --no-edit;  jj squash --from &#x27;&lt;origin&gt;..&lt;zone&gt;&#x27; --into &lt;squash&gt;</text>
+<text x="40" y="1866" font-size="12.5" font-weight="700" fill="#111">G2</text>
+<text x="84" y="1866" font-size="12.5" font-weight="400" fill="#111">fixes into the right commits</text>
+<text x="372" y="1866" font-size="11.5" font-weight="400" fill="#111" font-family="'SF Mono', Menlo, Consolas, monospace">jj absorb</text>
+<text x="40" y="1886" font-size="12.5" font-weight="700" fill="#111">G5</text>
+<text x="84" y="1886" font-size="12.5" font-weight="400" fill="#111">re-review only what changed</text>
+<text x="372" y="1886" font-size="11.5" font-weight="400" fill="#111" font-family="'SF Mono', Menlo, Consolas, monospace">jj interdiff --from &lt;reviewed&gt; --to &lt;squash&gt;</text>
+<text x="40" y="1906" font-size="12.5" font-weight="700" fill="#111">7</text>
+<text x="84" y="1906" font-size="12.5" font-weight="400" fill="#111">land</text>
+<text x="372" y="1906" font-size="11.5" font-weight="400" fill="#111" font-family="'SF Mono', Menlo, Consolas, monospace">jj new integration &lt;squash&gt; --no-edit;  jj bookmark move integration --to &lt;merge&gt;</text>
+<text x="40" y="1926" font-size="12.5" font-weight="700" fill="#111">8</text>
+<text x="84" y="1926" font-size="12.5" font-weight="400" fill="#111">fail: integration back to origin</text>
+<text x="372" y="1926" font-size="11.5" font-weight="400" fill="#111" font-family="'SF Mono', Menlo, Consolas, monospace">jj bookmark set integration -r &lt;origin&gt; --allow-backwards</text>
+<text x="40" y="1946" font-size="12.5" font-weight="700" fill="#111">9</text>
+<text x="84" y="1946" font-size="12.5" font-weight="400" fill="#111">publish</text>
+<text x="372" y="1946" font-size="11.5" font-weight="400" fill="#111" font-family="'SF Mono', Menlo, Consolas, monospace">jj git push</text>
+<text x="40" y="1966" font-size="12.5" font-weight="700" fill="#111">10</text>
+<text x="84" y="1966" font-size="12.5" font-weight="400" fill="#111">name the squash that broke it</text>
+<text x="372" y="1966" font-size="11.5" font-weight="400" fill="#111" font-family="'SF Mono', Menlo, Consolas, monospace">jj bisect run --range &lt;last pass&gt;..&lt;failed&gt; -- &lt;test&gt;</text>
+<text x="40" y="1986" font-size="12.5" font-weight="700" fill="#111">11</text>
+<text x="84" y="1986" font-size="12.5" font-weight="400" fill="#111">move a ZWT onto the new origin</text>
+<text x="372" y="1986" font-size="11.5" font-weight="400" fill="#111" font-family="'SF Mono', Menlo, Consolas, monospace">jj rebase -s &lt;first zone commit&gt; -o &lt;origin&gt;</text>
+<text x="40" y="2006" font-size="12.5" font-weight="700" fill="#111">11</text>
+<text x="84" y="2006" font-size="12.5" font-weight="400" fill="#111">folders pick the move up</text>
+<text x="372" y="2006" font-size="11.5" font-weight="400" fill="#111" font-family="'SF Mono', Menlo, Consolas, monospace">setting: snapshot.auto-update-stale = true</text>
+<text x="40" y="2026" font-size="12.5" font-weight="700" fill="#111">end</text>
+<text x="84" y="2026" font-size="12.5" font-weight="400" fill="#111">remove a finished RWT</text>
+<text x="372" y="2026" font-size="11.5" font-weight="400" fill="#111" font-family="'SF Mono', Menlo, Consolas, monospace">jj workspace remove &lt;RWT&gt;</text>
+<text x="40" y="2066" font-size="14" font-weight="600" fill="#111">4. To settle before this is built</text>
+<text x="40" y="2088" font-size="12.5" font-weight="700" fill="#111">1</text>
+<text x="60" y="2088" font-size="12.5" font-weight="400" fill="#111">The guard on integration and origin is a git hook today. jj runs no git hooks.</text>
+<text x="40" y="2107" font-size="12.5" font-weight="700" fill="#111">2</text>
+<text x="60" y="2107" font-size="12.5" font-weight="400" fill="#111">jj ignores .gitattributes: codeteam&#x27;s DECISIONS.md and RULINGS.md and moot&#x27;s changelogs merge by union there; moot uses LFS and eol=lf.</text>
+<text x="40" y="2126" font-size="12.5" font-weight="700" fill="#111">3</text>
+<text x="60" y="2126" font-size="12.5" font-weight="400" fill="#111">CodeGraph server spec rules 3, 7 and 11: sparse zone indexes; an RWT queries its own index, copied from a sibling.</text>
+<text x="40" y="2145" font-size="12.5" font-weight="700" fill="#111">4</text>
+<text x="60" y="2145" font-size="12.5" font-weight="400" fill="#111">Not tested: making several folders at once (bug closed 16 October); moving a ZWT with unsaved edits; Watchman at moot&#x27;s size.</text>
+<text x="40" y="2164" font-size="12.5" font-weight="700" fill="#111">5</text>
+<text x="60" y="2164" font-size="12.5" font-weight="400" fill="#111">jj is not installed on the Mac. Nothing in this drawing has been run.</text>
+<text x="40" y="2201" font-size="11" font-weight="400" fill="#555">Sources: SPEC-branch-flow-v5.5 (draft, 2026-11-10); Bob&#x27;s request lead loop drawing; jj 0.47.1 documentation. Working draft, not built.</text></svg></body></html>

@@ -1,0 +1,65 @@
+"""Layer changes compare the published commit with its parent."""
+import importlib
+import sys
+from types import SimpleNamespace
+from unittest.mock import Mock
+
+import pytest
+
+setup = importlib.import_module("land-v55-setup")
+
+cl = setup.load_entry("cl_change_layers", env={"SSH_AUTH_SOCK": "/tmp/agent.sock"})
+
+
+@pytest.mark.parametrize("change, current, parent, expected", [
+    pytest.param(
+        {"change_id": "fullchange", "commit": "commit123456"},
+        (["a", "b", "c"], [{"from": "a", "to": "b", "manifest": "a/Cargo.toml:9"},
+                           {"from": "a", "to": "c", "manifest": "a/Cargo.toml:3"}]),
+        (["c", "b", "a"], [{"from": "a", "to": "b", "manifest": "a/Cargo.toml:2"}]),
+        (["a", "b", "c"], "commit123456", "commit123456 (new since commit1234^, change fullchange)",
+         [{"from": "a", "to": "c", "manifest": "a/Cargo.toml:3"}]), id="only-new"),
+    pytest.param(
+        {"change_id": "ch", "commit": "c1"},
+        (["libs", "apps"], [{"from": "libs/a", "to": "apps/b", "manifest": "libs/a/Cargo.toml:2"},
+                            {"from": "libs/c", "to": "apps/d", "manifest": "libs/c/Cargo.toml:4"}]),
+        ([], []),
+        (["libs", "apps"], "c1", "c1 (new since c1^, change ch)",
+         [{"from": "libs/a", "to": "apps/b", "manifest": "libs/a/Cargo.toml:2"},
+          {"from": "libs/c", "to": "apps/d", "manifest": "libs/c/Cargo.toml:4"}]), id="no-parent"),
+])
+def test_report_new_violations(monkeypatch, change, current, parent, expected):
+    team = SimpleNamespace()
+    monkeypatch.setattr(cl, "published_change", Mock(return_value=change), raising=False)
+    monkeypatch.setattr(cl, "manifest_at", Mock(return_value={}), raising=False)
+    layers = Mock(side_effect=[current, parent])
+    monkeypatch.setattr(cl, "layer_violations", layers)
+    assert cl.change_layer_changes(team, "full") == expected
+    assert [c.args[1] for c in layers.call_args_list] == [change["commit"], change["commit"] + "^"]
+
+
+def test_unpublished_change_dies_before_reading_manifests(monkeypatch):
+    class DieCalled(Exception):
+        pass
+
+    team = SimpleNamespace()
+    published = Mock(return_value=None)
+    die = Mock(side_effect=DieCalled)
+    manifests = Mock()
+    layers = Mock()
+    monkeypatch.setattr(cl, "published_change", published)
+    monkeypatch.setattr(cl, "die", die)
+    monkeypatch.setattr(cl, "manifest_at", manifests)
+    monkeypatch.setattr(cl, "layer_violations", layers)
+
+    with pytest.raises(DieCalled):
+        cl.change_layer_changes(team, "full")
+
+    published.assert_called_once_with(team, "full")
+    die.assert_called_once_with("full: not a published change")
+    manifests.assert_not_called()
+    layers.assert_not_called()
+
+
+if __name__ == "__main__":
+    sys.exit(pytest.main([__file__, "-q"]))

@@ -1,0 +1,22 @@
+# zone_tests: runs in bin/codeteam-land's namespace, loaded by land_v55/core.
+
+def zone_tests(team, tree, zone, cls, group="unit", files=(), roots=None):
+    """A zone's test steps: its lane's own `test` command when the manifest gives one (forge), run through the build
+    queue; otherwise one zone-test-one per test root: roots when the caller gives them (zit_passes' roots of a zone
+    the manifest does not name), else each test root of the zone that files, what the landing changed, reach
+    (test_folders: a package, a crate, a tests folder or the zone's own path, every crate of a two-port kit, and the
+    packages below a plain owned folder that hold a changed file; with no files, every owned root and its kit's crates;
+    no step when no root applies).
+    Owned files and plain folders (Makefile, scripts/, Hooks/) are walls, not tests: the type check covers them. (2026-11-08: forge's
+    tooling lane owns ten such paths, and each was run as a test.)"""
+    lane = lane_rec(team, zone)
+    if lane.get("test"):
+        cmd = (f"{HERE / 'zone-tool'} job submit --class {cls} --wait 0 --key {shlex.quote(lane_test_key(zone, group))} -- "
+               f"sh -c {shlex.quote(lane['test'])}")
+        return [(f"tests {zone} (its lane's test)", cmd)]
+    tmpl = team.c("test", TEST_TEMPLATE)
+    steps = []
+    for d in test_folders(team, tree, zone, group, files) if roots is None else roots:
+        cmd = tmpl.replace("{dir}", shlex.quote(d)).replace("{zone}", shlex.quote(zone)).replace("{cls}", cls)
+        steps.append((f"tests {zone} ({d})", cmd))          # plain replace: templates hold shell braces (tessera)
+    return steps

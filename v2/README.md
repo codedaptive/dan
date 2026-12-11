@@ -1,0 +1,175 @@
+# codeteam v2: codeteam's runtime on herdr
+
+Proof built 2026-10-24 overnight; finished 2026-10-25/26 (plugin, delivery rules, recovery, the
+production list). Every choice made without you, with what was not chosen: `DECISIONS.md`. What ran
+and what it showed: `RESULTS.md`.
+
+## What it is
+
+codeteam v1 does two jobs: the **process** (manifest, worktrees, roles, the zone guard, the git flow,
+test records, the branch rule) and the **runtime** (windows, launching sessions, delivering messages,
+guessing who is working or stuck, the lane cap, driving compaction). v2 keeps the process (it loads v1
+as a library) and replaces the runtime with herdr:
+
+| Runtime job | v1 | v2 |
+|---|---|---|
+| Windows | tmux groups, Terminal tabs | one herdr session `codeteam`: a workspace per team, a `staff` tab, a tab per lane |
+| Starting a session | launch script + PID registry | the same launch script, run in the session's pane; herdr detects Claude and v2 names it `<team>-<session>` |
+| Who is working or stuck | transcript age, PIDs, guesses | herdr's state per pane: working, blocked, done, idle |
+| Delivering a message | channel files + a watcher the session runs and re-arms every turn | a message store (QueueKit-shaped; moot push later); delivered with herdr `agent prompt` (the loop keeps the text it typed; if that paste is still unsent at a later delivery or tick, it presses Enter; a stop that is not forced leaves it alone) only when the recipient is idle or done, never into a dialog, never while it stands at a permission prompt, never while someone has unsent text in its input box, and nothing is typed while its pane shows a subagent's view (when the recipient is idle or done, or its own turn has ended, the loop walks the pane back to main through its agent list, one key a tick, while its input box holds no unsent text, and the mail follows once main shows; a walk that has sent 8 keys in one view episode sends no more and is raised once, a NOTE to the orchestrator or a herdr notification to Bob when the session is the orchestrator, and its mail waits); queued mail goes in one prompt; after three prompts with no turn the orchestrator gets one NOTE and Bob one notification (none again for mail already named), and all the recipient's mail waits until its state changes (status, a completed turn, herdr's state seq, a `[codeteam]` prompt in its transcript, or a loop restart); a session started for mail gets it in its first prompt; nothing is typed into a pane whose process is not the one its start recorded (its mail is held as `unknown owner: <pid>`), except a session with a start record from before identities were recorded and not adopted, whose mail goes through with a log line each time until its next start (SPEC-gortex-additions-2026-11-28, section 3, point 7) |
+| Lane cap and swap | cron `wake` on guessed idleness | the loop, on real state: wake for mail within the cap; at the cap, /exit a lane idle for `swap_idle_min` with nothing waiting (mail waiting behind a no-turn episode does not count; DECISIONS 106), passing over a lane Bob put on hold (`team/held/<key>`) or one whose pane shows a subagent's view, a permission prompt or unsent text in its input box (it keeps its slot; the next idle lane goes) |
+| Idle sessions | tick: /compact at 3 h, /exit at 6 h | /exit after `idle_exit_h` (1) with nothing waiting (mail waiting behind a no-turn episode does not count), never the orchestrator or a designer, nor a session Bob put on hold (`team/held/<key>`) or one whose pane shows a subagent's view, a permission prompt or unsent text in its input box, nor one with background work running (no /exit is sent; its hold is BG_HOLD_S, 10 min); a session idle 50-58 min with at least 150k tokens of context and nothing waiting gets /refocus, /prepare-for-compact, /compact and /recover-from-compact while its cache is warm (DECISIONS 274), sent only when each has a command file the session can see (`.claude/commands/<name>.md` or `.claude/skills/<name>/SKILL.md` under its cwd or `~/.claude`; /compact is built in), otherwise none is sent and the missing names are logged; below that, Claude Code's own idle compaction at 55 min; a lane ended for idleness gets `make zone-clean` in its zone folder (under branch flow v5.5 `zwt/<lane>`, else its standing worktree) once it has exited, skipped when the folder is not its own work tree or a process is working in it; with `idle_mode = "clear"` the refresh is replaced: a session idle `refresh_idle_min` (for one in `keep_awake`, since its last line not from codeteam), or idle at all once its context reaches the hook's 70% point (`CT_CTX_PREPARE` of `CODETEAM_CTX_WINDOW`), with at least 50k tokens and no background work gets /refocus and `/start-clean seat/<product>/<key>/handoff`, then, once moot reads the handoff back, /clear and `/seat-resume <key>` (staff) or an idle /exit, its next start beginning with `/seat-resume <key>` (lanes); moot not answering before, or the handoff not read back after, compacts it instead, logged only; a command the clear types (/refocus, /start-clean, /seat-resume) with no file the session can see starts no clear: staff gets the refresh instead (queued only when its own commands have files), a lane is left to the idle exit, logged once (DECISIONS 5551-5554) |
+| Permission prompt | not handled | a session at that question for 2 min (from when the loop first saw it) gets its No row's digit (never Yes, and Enter only when the ❯ stands on that row); its mail waits meanwhile; the session gets a line naming the rule, and the orchestrator a NOTE naming the session and the command, on each No confirmed in that same tick (the read right after the digit shows the question gone, or the ❯ on that row and Enter sent), and a question still shown 2 min after a confirmed No gets the No again; any other outcome (the ❯ on another row, a failed send, read or Enter) mails nothing and is tried again after another 2 min while the question stands, and a later read with no question after such a No logs that how it was answered is unknown and mails nothing; the digit and the Enter each pass the identity check first, with no exception for sessions from before identities were recorded, and a refused digit sends no key and no mail and is checked again after another 2 min (SPEC-permission-prompt-2026-11-30, point 6); `codeteam2 status` shows how long since the loop first saw the question, through any No |
+| Stuck agents | patrol, after the fact | blocked longer than `blocked_alert_min`: a NOTE to the orchestrator and a herdr notification, once. A turn whose pane shows an API error and whose transcript's last answer is Claude Code's API-error record is reported once (log, herdr notice, a NOTE to the orchestrator unless it is the orchestrator); once a seat of the same model family has finished a turn since, the session gets the resume line once, with no Esc; if the resumed turn ends on an error again, the orchestrator gets one NOTE that the resume did not take (none if it is the orchestrator). A helper agent that has waited on an API request for over 15 minutes, with a same-family turn finished since, is named in one NOTE to its session, with the session's own helper it runs under. A helper is sorted from its own records into handed back, retry wait, blocked, dead or quiet; only a record of its end makes it dead (Claude Code's interrupt entry, its session's TaskStop, `finished: true` without a hand-back, or its session ended or replaced), and a dead helper is named in one NOTE to its session within 5 minutes; none goes for one the session stopped itself or named in its first prompt after a restart (SPEC-api-retry-wait-2026-12-02) |
+| Patrol (idle/asleep lanes with work, absent lanes with mail waiting, requests not taken up, dead leads, SERIAL (a lane with queued requests and fewer running leads than queued is told to start a lead for each, even on the same files), branches, stalled waits) | cron every 30 min, a REQUEST that wakes the orchestrator | v1's same checks from the loop every `patrol_min`, plus v2's own STALLED WAIT (a work order others wait for, with no lead at work and no commit for 4 h; a lead is at work when its own records, read from the lane session's helpers, show it blocked, in the retry wait or quiet, whoever is inside its tree, and only when no lead is found is it someone inside the tree) and ABSENT WITH MAIL (an absent lane whose oldest waiting mail, not ride-along or no-wake (a broadcast, or `say --no-wake`), has waited over the idle threshold) and NOT TAKEN UP (a REQUEST delivered over the idle threshold and under a day ago to an idle or absent lane with no ledger row, no work-order tree, no later message from the lane, no later orchestrator message naming it, and no landing (`Zone: <lane>`) or publish (`land <change> (zone/<lane>)`) commit since); findings ride along with the orchestrator's next prompt and show on the board; only the kinds in `patrol.WAKES` (stalled work orders and waits, idle or asleep lanes with work, absent lanes with mail waiting, requests not taken up, dead leads, a team idle with work, held squashes, refused landings) wake it; a reviewer with reviews waiting gets a REQUEST the first time and as the oldest passes 4, 8, 16 and 32 h. The lead check judges the lead of every ledger row past queued with a tree or an `agent-<id>` token by its own records (the coordinator's helper that token names, or whose first prompt, a later prompt or a SendMessage resume names the work-order folder at a name boundary (a longer folder name that starts with it does not count); the most recently written wins), never by a quiet folder or the processes in it; a row whose stage starts with a wait word (blocked, waits, waiting, held, handed, accepted) is skipped on every team: never judged, never a running lead (its work order neither), never parked; v1 also skips a row naming an awaited feature and, on a landing team, a landing hold: `DEAD LEAD` only when they show it ended (interrupt entry, TaskStop, closed without a hand-back, its session ended or replaced); otherwise `BLOCKED LEAD` (what it waits on, since when), `LEAD IN RETRY WAIT` (since when), `QUIET LEAD` (its last entry and when), `HANDED BACK LEAD`, or `LEAD NOT FOUND` when no helper of the lane's current session is named by its `agent-` token or names its folder; only DEAD LEAD wakes the orchestrator, the others ride along. A blocked, retry-wait or quiet lead counts as a running lead for IDLE WITH WORK and SERIAL and not as parked, as does an open work order whose lead is at work (by its own records; by its tree only when no lead is found); a dead or handed-back lead never does. |
+| Rate limits | typed resume lines after a backoff | Claude Code's own unattended retry mode (`CLAUDE_CODE_RETRY_WATCHDOG`) stays on. A session whose pane shows its `retrying in … · attempt n/m` line just above the input box is in an episode: `codeteam2 status` shows `API ERROR: <line>` and the deck its api error flag. Once the line has stood 5 min and a seat of the same model family, on any team on the machine, has finished a turn since the episode began, the loop sends Esc after the identity check, and a second Esc only when the box showed `-- INSERT --` before the first and the line still stands. It types the resume line on the first read after the Esc that shows the line gone and herdr no longer showing the session working; a read with the line gone while the session still shows working keeps the episode open and types nothing; while the line still stands, the Esc is tried again after another 5 min. The orchestrator gets one NOTE per episode, none about itself. The machine-wide record of finished turns is `~/.local/state/codeteam2/model-turns.json` (model family to the epoch of the last finished turn by any seat; every team's loop merges into it under an flock on `model-turns.json.lock`, writing a temp file then replacing; `CODETEAM_MODEL_TURNS` overrides the path) (SPEC-api-retry-wait-2026-12-02) |
+| Crash and reboot | cron, PID registry | v1's cron `wake` runs `codeteam2 ensure-loop` every minute for an up team: it starts herdr's server and the loop if they are down; the plugin's startup hook tries to bring back configured autostart teams that were up |
+| Compaction | `codeteam compact-now` typing /compact | the hook queues `/compact` and the resume line; the loop types each when idle |
+
+## Running a team on v2 (runbook)
+
+```bash
+V2=~/devlop/team-codeteam-jj/design/codeteam-jj/v2
+# 1. Give the manifest a [v2] table (herdr_session = "codeteam" is enough), then:
+$V2/bin/codeteam2 up teams/<team>.toml --loop-only   # the loop only; sessions start when mail comes
+#    or: $V2/bin/codeteam2 up teams/<team>.toml       # and start the staff now, one at a time
+# 2. From then on v1's cron leaves the team's runtime alone (wake, tick, patrol skip it while
+#    team/v2/up exists) and its wake keeps herdr's server and the loop running once Bob is logged in
+#    (launchd's gui/<uid> domain). sweep and rotate still run.
+# 3. To come back after Bob logs in following a reboot with its staff resumed, list it in the plugin's
+#    teams.toml with autostart = true (see "The herdr plugin" below).
+# 4. Back to v1:
+$V2/bin/codeteam2 down teams/<team>.toml             # ends the sessions; v1's cron takes over again
+```
+
+What is safe and what is not, with herdr itself: see "Use" below and `herdr session attach codeteam`.
+Never `herdr server stop` the `codeteam` session by hand unless you mean to stop every team in it (cron
+brings it back within a minute for teams that are up).
+
+## Use
+
+```bash
+V2=~/devlop/team-codeteam-jj/design/codeteam-jj/v2
+$V2/bin/codeteam2 up <manifest>          # workspace, roles, staff sessions, and the loop in its own pane;
+                                         # each staff start waits until the one before shows its first turn,
+                                         # 30 s (START_STAGGER_S) at most
+$V2/bin/codeteam2 status <manifest>      # every session's real state and its mail
+$V2/bin/codeteam2 lists <manifest> [--milestones]   # the task lists' exception lines (nothing when none);
+                                         # --milestones adds one summary line per milestone
+$V2/bin/codeteam2 say <manifest> general Bob REQUEST Orc-<Team> "..."   # talk to the team
+                                         # (in a session FROM must be that session, or codeteam;
+                                         #  else an unknown CODETEAM_SESSION is refused; Bob's shell has none)
+$V2/bin/codeteam2 say <manifest> [--no-wake] general Bob NOTE <name> "..."
+                                         # --no-wake: never starts the target; a running session gets it as a prompt,
+                                         # a sleeping one gets it when it next runs (the orchestrator's `all` works the
+                                         # same way); passed on to another team's say, refused for link: and external
+                                         # assistants' channels
+$V2/bin/codeteam2 tail <manifest>        # follow the team's messages live
+$V2/bin/codeteam2 deck [teams...] [--json|--pane|--web [--port N]] [--no-motion]   # read-only live dashboard of every team
+herdr session attach codeteam            # watch it all live (ctrl+b q detaches; everything keeps running);
+                                         # the sidebar names each pane (Coord-alpha) with its waiting mail
+$V2/bin/codeteam2 drop <manifest> <id...>   # take queued, held, or prompted-but-no-turn-yet messages out of
+                                            # the queue (kept on record); one line per id, exit 1 if any was not dropped
+$V2/bin/codeteam2 down <manifest> [--close]
+```
+
+A team needs a `[v2]` table in its manifest; every key is optional:
+
+| Key | Default | What it does |
+|---|---|---|
+| `herdr_session` | `codeteam` | the herdr session the team runs in |
+| `cap` | 16 | lanes awake at once |
+| `swap_idle_min` | 20 | at the cap, a lane idle this long with nothing waiting makes room |
+| `idle_exit_h` | 1 | a session idle this long with nothing waiting is ended (0: never); never the orchestrator or a designer, nor a session Bob put on hold (`team/held/<key>`) or one whose pane shows a subagent's view, a permission prompt or unsent text in its input box; a lane ended this way gets `make zone-clean` in its zone folder once it has exited |
+| `keep_awake` | [] | more sessions never ended for being idle |
+| `idle_mode` | compact | `"clear"`: an idle session files a handoff to moot and is cleared (staff) or ended (lanes) instead of compacted (the Idle sessions row); any other value is compact |
+| `refresh_idle_min` | 50 | an idle session's refresh starts this long after its last transcript record (0: off) |
+| `refresh_cold_min` | 58 | and not this long after it: past it the 1-hour cache may be cold |
+| `refresh_min_tokens` | 150000 | the least context (its last turn's input + cache tokens) worth a refresh |
+| `refresh_skip` | [] | sessions never refreshed |
+| `refresh_commands` | /refocus, /prepare-for-compact, /compact <keep the handoff>, /recover-from-compact | what a refresh types, one per turn |
+| `blocked_alert_min` | 2 | a blocked session is reported after this long |
+| `gather_s` | 30 | a cold session's mail waits up to this long for more to join its prompt |
+| `warm_s` | 3300 on the 1-hour cache, 240 on 5 minutes | a session whose turn ended this recently gets its mail at once |
+| `typing_guard` | true | hold a session's mail while its input box holds unsent text. The loop's own delivery left unsent is sent with Enter instead: by a delivery, the tick or `sleep --force`, never by an idle, swap or agent-check stop |
+| `draft_alert_min` | 10 | tell Bob, once, when a person's unsent text (the loop's own paste is not held) or a pane showing a subagent's view has held a session this long while real mail (not ride-along) is queued for it |
+| `patrol_min` | 30 | v1's patrol checks (0: off) |
+| `mail_in_first_prompt` | true | a session started for mail gets it in its first prompt |
+| `retry_watchdog` | true | Claude Code's unattended retry mode for 429/529 and usage limits |
+| `status_lists` | false | only the boolean true turns it on; sessions share Claude Code task lists: CLAUDE_CODE_TASK_LIST_ID=<product>-orc for the orchestrator, <product>-milestones for the designers, <product>-<lane> for each lane's coordinator, none for other staff; the deck shows the <product>-milestones list (from ~/.claude/tasks) in its milestones panel, a block per status_lists team whose list has tasks, list lines (exception or summary lines) or "lists ?" (its lists could not be read), whether the team is up, down or HALTED; the loop then gives the orchestrator the lists' exception lines (each when it first appears, and again only after it clears and returns) and the designers the milestone summary (when it changes) with their next prompt (`codeteam2 lists`) |
+| `lists_stale_h` | 4 | hours a task in progress may go unchanged before `codeteam2 lists` and the patrol report it; also when a milestone summary counts it stalled |
+| `lists_milestone_h` | 4 | hours a current milestone may go with no task changed |
+| `poll_s` | 2 | seconds the loop normally pauses between iterations; after deferring a planned action, it pauses for the shorter of 1 s and `poll_s`, at most 10 times in a row before one `poll_s` pause |
+| `resume` | false | sessions the loop starts resume their last conversation (only when its transcript is under the launch cwd) instead of starting fresh; After a start's first turn, the agents its transcript lists are checked against those its role allows. A start missing some is resumed (held back while background work is running in it). A seat whose role allows request-lead and whose list lacks it is resumed again after each resume that leaves it lacking request-lead, up to three resumes for one start, each taking its turn in the machine-wide resume record; any other missing type gets one resume. A seat whose list already has request-lead is never resumed: the missing types are logged and the seat is left as it is. After a resume the list is the last one shown, changed by the delta lines since, and logged. A seat still lacking types after its last resume, or whose resume was cancelled because background work runs, or that is left unresumed because it has request-lead, gets one NOTE to the orchestrator per start, naming the types (none when it is the orchestrator), and a herdr notification (SPEC-agent-check-2026-12-02) |
+| `lane_model`, `staff_model`, `agent`, `mcp` | manifest's | overrides for v2 sessions (`agent = ""`: no --agent) |
+
+Process commands stay v1's: `codeteam unit|squash|push-up|integrate|promote|approve|sweep ... <manifest>`.
+
+## Files
+
+- `codeteam2/herdr/`: herdr CLI client.
+- `codeteam2/store/`: the message store (SQLite now, moot later; one interface).
+- `codeteam2/team/`: the team (v1 loaded as a library, `load_v1.py`), sessions, launch scripts, role rendering
+  with the runtime verbs pointed at codeteam2.
+- `codeteam2/scheduler/`: layout in herdr, and the loop (`plan.py` holds its rules as a pure function; Runtime's
+  methods are in `runtime_<method>.py`, bound in `runtime.py`).
+- `codeteam2/screen/`: reading a session's screen: unsent text in its input box, a permission question, an API error, Claude Code's API retry line, vim's `-- INSERT --`.
+- `codeteam2/patrol/`: v1's patrol checks, run by the loop.
+- `codeteam2/stalled_waits.py`: the STALLED WAIT rule (pure); `codeteam2/patrol_stalled_waits.py` reads the team for it.
+- `codeteam2/cli/`: the commands. `codeteam2/plugin/` and `plugin/`: the herdr plugin.
+- `tests/`: the unit tests, grouped by part. `test_scheduler_*.py`, `test_tick_stagger.py` and `test_up_start.py`: the
+  loop's rules and the loop against a fake herdr; `test_herdr.py`, `test_herdr_client.py`: herdr; `test_plugin_layer.py`,
+  `test_wake_run.py`: the plugin; `test_store_store.py`: `real_mail`; `integration/test_store_sqlite.py`: the store on a real sqlite file; `test_team_launch.py`: launch parity with v1;
+  `test_team_roles.py`: the role rewrites; `test_cmd_entry_point.py`: the entry point; `test_v2.py`: screen, patrol and
+  task-list focus. `tests/integration/` holds the ones that cross parts (`test_loop.py` runs the loop).
+- `teams/smoke.toml`, `smoke/claude/`: the smoke team (sandbox only).
+- `smoke/run.py` (steps in `smoke/smoke_run/`): a repeatable smoke run (fresh project and team, one task, checked end to end;
+  `--herdr-session` runs it away from real teams).
+- `smoke/restart_test.py` (steps in `smoke/smoke_restart/`): typing guard, loop death, server restart and rollback on a kept smoke team.
+- `codeteam2/transport/`: how a message reaches a session (herdr prompt now; moot push planned).
+- `codeteam2/task_list_env.py`: the task list variable a session's launch script exports.
+- `codeteam2/task_list_unset.py`: the launch script line that unsets an inherited task list when the session gets none.
+
+## The herdr plugin (optional)
+
+The plugin is a thin layer over the commands above: `codeteam2 plugin <command>`, run by herdr.
+
+```bash
+herdr plugin link ~/devlop/team-codeteam-jj/design/codeteam-jj/v2/plugin               # once; global to your user, inert until teams are listed
+$EDITOR "$(herdr plugin config-dir codeteam.v2)/teams.toml"  # the teams it manages
+```
+
+```toml
+[[team]]
+manifest = "~/devlop/team-codeteam-jj/design/codeteam-jj/teams/forge.toml"
+autostart = true      # on herdr server start, try to bring the team back if it was up
+```
+
+Startup runs each autostart team's `up` in turn for the current herdr session and waits for each to finish; it continues after failures and exits 1 if any team failed.
+Results are printed to herdr's plugin log (`herdr plugin log list --plugin codeteam.v2`) and appended to `$HERDR_PLUGIN_STATE_DIR/startup.log` when writable. If that environment variable is unset, the file defaults to `~/.local/state/codeteam2/plugin-startup.log`.
+
+| Action | What it does |
+|---|---|
+| `codeteam.v2.board` | every team's sessions, state and mail, refreshed (q closes) |
+| `codeteam.v2.say` | message the team from you: who to, what kind, what |
+| `codeteam.v2.tail` | follow the team's messages |
+| `codeteam.v2.questions` | the team's open questions (`team/questions.md`) |
+| `codeteam.v2.wake` / `.sleep` | start or end the session in the focused pane (a lane still waits for the lane cap; wake returns at once and launch's outcome follows as a notice; sleep leaves a session whose background work runs) |
+
+To put them on keys, add to `~/.config/herdr/config.toml`:
+
+```toml
+[[keys.command]]
+key = "prefix+B"
+type = "plugin_action"
+command = "codeteam.v2.board"
+description = "codeteam board"
+
+[[keys.command]]
+key = "prefix+M"
+type = "plugin_action"
+command = "codeteam.v2.say"
+description = "message the team"
+```
+
+The plugin acts only in herdr sessions that its teams use (a team's `[v2] herdr_session`, default `codeteam`).

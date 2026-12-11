@@ -1,0 +1,115 @@
+#!/usr/bin/env python3
+"""Block until a dispatched helper agent hands back, or its records show it dead.
+
+The point is arithmetic. A coordinator that polls -- one shell command per
+turn, "still running, waiting" -- pays a full context re-read every turn. On
+a 1M-window model that is about 450k cache tokens per poll; one measured
+wait cost 5.8M across 13 turns of doing nothing.
+
+This blocks INSIDE one tool call. One call for the whole wait, one context
+re-read instead of thirteen.
+
+    watch-agent <agent-id> [--max SECONDS] [--interval SECONDS]   (--max default: the Bash limit less a minute)
+
+Exit codes, so the caller can branch without parsing:
+
+    0   DONE     the helper handed back: its SubagentHandback call, or a last
+                 answer that ends its turn while nothing it started still runs
+    3   DEAD     a record of its end: the interrupt entry, its session's
+                 TaskStop, closed by Claude Code without a hand-back, its
+                 session started again after its last entry, or its session
+                 ended (its seat's pane closed or absent from herdr, on
+                 answered herdr reads at least 60 s apart)
+    4   TIMEOUT  --max reached with the helper still waiting: in the retry
+                 wait, blocked on a command or a helper of its own, or quiet.
+                 The line names the state, what it waits on and since when;
+                 call again. Also UNKNOWN: no transcript yet.
+
+TIMEOUT exists because the Bash tool has its own ceiling. Set --max just
+under it. A 45-minute gate becomes a handful of calls rather than ninety
+polls, and each TIMEOUT is a turn that says "still waiting" for the price
+of one re-read.
+
+A helper is never called dead for being quiet or for a missing process. It
+runs inside its session's claude process, so it has no process of its own;
+a lead waiting on a build-queue job writes nothing while the job runs; and
+Claude Code's API retry can hold a helper quiet for hours before it goes on.
+The expensive error is a false death: a coordinator that believes a live
+helper died dispatches a second one onto the same files.
+"""
+
+import argparse
+from datetime import datetime
+import importlib.util
+import json
+import re
+import os
+import sys
+import time
+from pathlib import Path
+
+# A true final return that still names unfinished work. Advisory only:
+# over 388 real finals this fired 3 times and all three were legitimate
+# stops ("Still open, needs your ruling"), so it annotates DONE rather than
+# failing it. After-completion offers ("let me know if...") are fine and
+# deliberately not matched.
+INCOMPLETE = re.compile(
+    r"(\bnext,? i('| wi)ll\b|\bi('| wi)ll now\b|\bshall i\b|"
+    r"\bnot yet (done|finished|complete)|\bstill (need|to do|open)\b)",
+    re.I)
+
+
+# The functions, one per file, bound here by land_v55/session/_tool_load.py. Path(__file__).resolve(): the tool is
+# run through symlinks and from PATH.
+_SESSION = Path(__file__).resolve().parent / "land_v55" / "session"
+_spec = importlib.util.spec_from_file_location("_tool_load", _SESSION / "_tool_load.py")
+_spec.loader.exec_module(_tool := importlib.util.module_from_spec(_spec))
+_tool._tool_load(globals(), _SESSION / "watch_agent", "watch_agent",
+      ("find_transcript", "default_max", "records_of", "text_of", "tool_calls", "children_of", "child_state",
+       "waits_on", "still_running", "loop_module", "seat_of", "herdr_of", "session_ended", "dead_record",
+       "helper_state"))
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("agent_id")
+    ap.add_argument("--max", type=int, default=default_max(),
+                    help="seconds to block before returning TIMEOUT (default: the Bash "
+                         "limit less a minute, else 540)")
+    ap.add_argument("--interval", type=int, default=20)
+    a = ap.parse_args()
+
+    t = find_transcript(a.agent_id)
+    if not t:
+        print(f"UNKNOWN: no transcript for {a.agent_id}. It may not have "
+              f"started yet — do not treat this as dead.")
+        sys.exit(4)
+
+    started = time.time()
+    while True:
+        kind, what, since = helper_state(t)
+        # One line each: a multi-line command in `what` would split the line the caller reads.
+        what = " ".join(what.split())
+        if kind == "handed back":
+            mins = (time.time() - started) / 60
+            note = ""
+            if INCOMPLETE.search(what[-600:]):
+                note = ("\nNOTE: its final message names open work. Read it "
+                        "before merging -- it may be a ruling request, or a unit "
+                        "that returned before finishing.")
+            print(f"DONE: {t.name} handed back at {since} (waited {mins:.1f} min). "
+                  f"Read its return and continue.{note}")
+            sys.exit(0)
+        if kind == "dead":
+            print(f"DEAD: {t.name}: {what} (since {since}).\n"
+                  f"Its records show it gone. Check what its folder holds (it may have committed) "
+                  f"before a new helper takes up the work there.")
+            sys.exit(3)
+        if time.time() - started >= a.max:
+            print(f"TIMEOUT: {t.name} {kind} since {since}: {what}. Not dead; call again to keep waiting.")
+            sys.exit(4)
+        time.sleep(a.interval)
+
+
+if __name__ == "__main__":   # importable, so tests/runtime/test_watch_agent_default_max.py can read default_max()
+    main()

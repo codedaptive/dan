@@ -1,0 +1,70 @@
+#!/opt/homebrew/bin/python3
+"""codeteam-watchdog: outside every loop, so a dead or stuck loop is seen (problem 15: on 11-04 a loop hung 4 h at an
+ssh prompt and the patrol, which runs inside the loop, saw nothing). Run by launchd every 5 minutes
+(`codeteam-watchdog install`, which first retires, through shared's retire_old_label, the old-prefix job of the same
+label whatever it runs and every other old-prefix job whose plist runs this checkout's codeteam-watchdog, whatever its
+suffix, leaving another checkout's suffixed job alone; while any stays loaded it refuses with a non-zero exit before
+any plist is written; then it writes and loads its plist through shared's reinstall, and
+removes that plist and exits non-zero when the reinstall gives a reason: the bootstrap fails, or the old job is found
+loaded again).
+For each team that is up (team/v2/up, no team/v2/down, no team/HALTED): a loop heartbeat
+older than 10 minutes, or a landing queue, recheck or validation runner that launchd shows as not running, is told
+to Bob once per episode (a herdr notice); a runner that is down is also told to the team's orchestrator (a NOTE with
+launchd's state and last exit code, at most once per runner in 6 hours, D497); and a missing loop is started again
+(codeteam2 ensure-loop)."""
+import sys
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+# Prefer this checkout's shared module over one in the working directory.
+sys.path.insert(0, str(HERE.parent / "share"))
+# bin/, where the buildq package lives, ahead of any other folder named buildq.
+sys.path.insert(0, str(HERE))
+import codeteam_launchd
+from codeteam_order_trees import order_trees
+from codeteam_prune_reused import prune_reused_trees
+from codeteam_runner_down import runner_down_note
+from codeteam_stale_target import sweep_stale_targets
+
+from buildq.watchdog.busy_land_clones import busy_land_clones
+from buildq.watchdog.check import check
+from buildq.watchdog.check_teams import check_teams
+from buildq.watchdog.command_of import command_of
+from buildq.watchdog.constants import (BUILD_DIRS, COMPILE_CACHE, DEVLOP, DISK_IDLE_S, DISK_MIN_GB, EMERGENCY_GB,
+                                       GENERATION, LABEL, LAND_DISK_MIN_GB, LAND_STAGES, LAUNCH_AGENTS, RUNNER_JOBS,
+                                       SCCACHE_CONFIG, SCCACHE_DIR, SNAPSHOT_DATE, STALE_S, STATE, TEAMS, TELL_ORC_S)
+from buildq.watchdog.disk_emergency import disk_emergency
+from buildq.watchdog.free_gb import free_gb
+from buildq.watchdog.install import install
+from buildq.watchdog.land_clones import land_clones
+from buildq.watchdog.last_active import last_active
+from buildq.watchdog.launchd_reinstall import launchd_reinstall
+from buildq.watchdog.manifests import manifests
+from buildq.watchdog.notify import notify
+from buildq.watchdog.old_generations import old_generations
+from buildq.watchdog.queued_trees import queued_trees
+from buildq.watchdog.runner_problems import runner_problems
+from buildq.watchdog.runs import runs
+from buildq.watchdog.runs_from import runs_from
+from buildq.watchdog.sccache_cap import sccache_cap
+from buildq.watchdog.size_bytes import size_bytes
+from buildq.watchdog.snapshot_dates import snapshot_dates
+from buildq.watchdog.sweep_disk import sweep_disk
+from buildq.watchdog.sweep_queue import sweep_queue
+from buildq.watchdog.tell_orchestrator import tell_orchestrator
+from buildq.watchdog.trim_sccache import trim_sccache
+from buildq.watchdog.warm_held import warm_held
+
+# The watchdog's names, for callers that load this file by path and read them here.
+__all__ = ["BUILD_DIRS", "COMPILE_CACHE", "DEVLOP", "DISK_IDLE_S", "DISK_MIN_GB", "EMERGENCY_GB", "GENERATION", "HERE",
+           "LABEL", "LAND_DISK_MIN_GB", "LAND_STAGES", "LAUNCH_AGENTS", "RUNNER_JOBS", "SCCACHE_CONFIG", "SCCACHE_DIR",
+           "SNAPSHOT_DATE", "STALE_S", "STATE", "TEAMS", "TELL_ORC_S", "busy_land_clones", "check",
+           "check_teams", "codeteam_launchd", "command_of", "disk_emergency", "free_gb", "install", "land_clones",
+           "last_active", "launchd_reinstall", "manifests", "notify", "old_generations", "order_trees",
+           "prune_reused_trees", "queued_trees", "runner_down_note", "runner_problems", "runs", "runs_from",
+           "sccache_cap", "size_bytes", "snapshot_dates", "sweep_disk", "sweep_queue", "sweep_stale_targets",
+           "tell_orchestrator", "trim_sccache", "warm_held"]
+
+
+if __name__ == "__main__":
+    install() if sys.argv[1:] == ["install"] else check()

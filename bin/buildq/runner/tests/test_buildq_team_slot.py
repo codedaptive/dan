@@ -1,0 +1,154 @@
+import json
+import os
+from types import SimpleNamespace
+
+import pytest
+
+from buildq.runner import runner_start
+
+
+@pytest.fixture
+def setup_runner(buildq, tmp_path, monkeypatch):
+    q = tmp_path / "queue"
+    q.mkdir()
+    runner = buildq.Runner(q, tmp_path / "queue.toml")
+    starts = []
+    monkeypatch.setattr(runner_start, "warm_held", lambda path: path == "held")
+
+    def spawn(self, job):
+        starts.append(json.loads((q / (job["ticket"] + ".json")).read_text()))
+        return SimpleNamespace(pid=12345)
+
+    monkeypatch.setattr(buildq.Runner, "spawn", spawn)
+    cfg = buildq.Config(budget=8, shares=buildq.SHARES, swap_max=0.9, retention_hours=24, slot_cost=1)
+
+    def setup(jobs, swap=0.0):
+        for j in jobs:
+            (q / (j["ticket"] + ".json")).write_text(json.dumps(j))
+        runner.jobs = {j["ticket"]: j for j in jobs}
+        return runner, cfg, buildq.Guard(swap=swap, swap_max=0.9), starts
+
+    return setup
+
+
+def job(ticket, team="team-moot", state="queued", submitted=1, **fields):
+    return {"ticket": ticket, "team": team, "state": state, "kind": "run", "class": "dev",
+            "key": "k-" + ticket, "command": [], "submitted": submitted, "cost": 1,
+            "tool": "unused", "record": None, "env": {}, "worktree": f"/tmp/wt-{ticket}", **fields}
+
+
+def teamless(ticket, worktree, **fields):
+    """A job with no team field, whose team is read from its worktree path."""
+    found = job(ticket, worktree=worktree, **fields)
+    del found["team"]
+    return found
+
+
+def full_moot(n=8):
+    return [job("m" + str(i), state="running") for i in range(n)]
+
+
+SAME_PORT = {"worktree": "/tmp/test-worktree", "key": "one pkg/rust/x"}
+POST = {"class": "post"}
+# Each row: jobs, swap fraction, and starts as (ticket, guarantee). Run starts are in spawn order;
+# slot starts are marked without spawning. Budget 8, each job costs 1.
+START_ROWS = {
+    "idle-team-starts-over-full-budget": (full_moot() + [job("mq"), job("t", "team-tessera")], 0.0, [("t", "team")]),
+    "guarantee-in-first-running-write": ([job("t", "team-tessera")], 0.0, [("t", "team")]),
+    "running-team-gets-no-second-guaranteed-start": (
+        full_moot(7) + [job("tr", "team-tessera", state="running"), job("tq", "team-tessera")], 0.0, []),
+    "idle-team-reserves-nothing-from-shared-pool": (
+        [job("m" + str(i), submitted=i) for i in range(10)], 0.0,
+        [("m0", "team")] + [("m" + str(i), None) for i in range(1, 8)]),
+    "warm-held-team-job-waits": ([job("t", "team-tessera", warm_lock="held")], 0.0, []),
+    "unpriced-team-job-waits": ([job("t", "team-tessera", cost=None)], 0.0, []),
+    "port-busy-team-job-waits": ([job("m", state="running", **SAME_PORT), job("t", "team-tessera", **SAME_PORT)],
+                                 0.0, []),
+    "whole-tree-job-waits-in-a-busy-worktree": (
+        [job("m", state="running", worktree="/tmp/shared-worktree"),
+         job("t", "team-tessera", worktree="/tmp/shared-worktree")], 0.0, []),
+    "swap-held-team-job-waits": ([job("t", "team-tessera")], 0.95, []),
+    "worktree-fallback-starts-over-budget": (
+        full_moot() + [teamless("t", "/tmp/x/team-tessera/wo/a")], 0.0, [("t", "team")]),
+    "worktree-fallback-with-running-team-waits": (
+        full_moot(7) + [teamless("tr", "/tmp/x/team-tessera/wo/a", state="running"),
+                        teamless("tq", "/tmp/x/team-tessera/wo/b")], 0.0, []),
+    "two-teams-start-in-submission-order": (
+        full_moot() + [job("late", "team-b", submitted=9), job("early", "team-a", submitted=2)], 0.0,
+        [("early", "team"), ("late", "team")]),
+    "team-guarantee-precedes-class-guarantee": (
+        full_moot() + [job("land", None, **{"class": "land"}), job("team", "team-a", submitted=9)], 0.0,
+        [("team", "team"), ("land", None)]),
+    "team-guarantee-ignores-class-ceiling": (
+        [job("p1", state="running", **POST), job("p2", state="running", **POST), job("t", "team-tessera", **POST)],
+        0.0, [("t", "team")]),
+    "class-loop-start-has-no-guarantee": ([job("m", state="running"), job("next")], 0.0, [("next", None)]),
+    "quick-lane-cargo-slot-over-budget": (
+        full_moot() + [job("q", kind="slot", tool="cargo")], 0.0, [("q", "quick")]),
+    "quick-lane-run-three-history": (full_moot() + [job("q")], 0.0, [("q", "quick")]),
+    "quick-lane-run-two-history": (full_moot() + [job("q")], 0.0, []),
+    "quick-lane-run-median-sixty": (full_moot() + [job("q")], 0.0, []),
+    "quick-lane-four-running": (
+        full_moot() + [job("quick" + str(i), state="running", guarantee="quick") for i in range(4)]
+        + [job("q", kind="slot", tool="cargo")], 0.0, []),
+    "quick-lane-pool-excludes-quick": (
+        [job("quick" + str(i), state="running", guarantee="quick") for i in range(8)] + [job("q")],
+        0.0, [("q", None)]),
+    "quick-lane-oldest-first": (
+        full_moot() + [job("quick" + str(i), state="running", guarantee="quick") for i in range(3)]
+        + [job("a-late", submitted=9, kind="slot", tool="cargo"),
+           job("z-early", submitted=2, kind="slot", tool="cargo")], 0.0, [("z-early", "quick")]),
+}
+
+HISTORY = {
+    "quick-lane-run-three-history": [20, 30, 90],
+    "quick-lane-run-two-history": [20, 30],
+    "quick-lane-run-median-sixty": [20, 60, 90],
+}
+
+
+# The cost of every running job after the decision, for rows that check the budget's accounting: eight moot jobs of
+# cost 1 hold the whole budget of 8, and the idle team's start over it adds its own 1.
+RUNNING_COST = {"idle-team-starts-over-full-budget": 9}
+
+
+@pytest.mark.parametrize("row", START_ROWS)
+def test_start_jobs(setup_runner, row):
+    jobs, swap, expected = START_ROWS[row]
+    queued = [j["ticket"] for j in jobs if j["state"] == "queued"]
+    runner, cfg, guard, starts = setup_runner(jobs, swap)
+    if row in HISTORY:
+        rows = [{"hkey": "k-q", "class": "dev", "cpu_seconds": wall, "wall_seconds": wall, "finished": i}
+                for i, wall in enumerate(HISTORY[row])]
+        (runner.q.parent / "queue-history.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows))
+    runner.start_jobs(cfg, guard)
+    # A start with no guarantee writes no `guarantee` key at all (absent, not null), in the start and in the file.
+    absent = object()
+    want = [(ticket, absent if guarantee is None else guarantee) for ticket, guarantee in expected]
+    run_want = [(ticket, guarantee) for ticket, guarantee in want if runner.jobs[ticket]["kind"] != "slot"]
+    assert [(s["ticket"], s.get("guarantee", absent)) for s in starts] == run_want
+    assert all(s["state"] == "running" for s in starts)
+    started = dict(want)
+    for ticket in queued:
+        assert runner.jobs[ticket]["state"] == ("running" if ticket in started else "queued"), ticket
+    for ticket, guarantee in started.items():
+        assert runner.jobs[ticket].get("guarantee", absent) == guarantee, ticket
+        assert json.loads((runner.q / f"{ticket}.json").read_text()).get("guarantee", absent) == guarantee, ticket
+    if row in RUNNING_COST:
+        assert sum(j["cost"] for j in runner.jobs.values() if j["state"] == "running") == RUNNING_COST[row]
+
+
+def test_heartbeat_contains_literal_team_counts_and_existing_fields(setup_runner):
+    jobs = [job("m", state="running"), job("mw", warm_lock="held"),
+            job("t", None, worktree="/tmp/x/team-tessera/wo"),
+            job("unknown", None, worktree="/tmp/x/other"), job("done", "team-old", "done")]
+    runner, cfg, guard, _ = setup_runner(jobs)
+    runner.write_heartbeat(cfg, guard, list(runner.jobs.values()))
+    beat = json.loads((runner.q.parent / "queue-runner.json").read_text())
+    assert beat.get("teams") == {"moot": {"running": 1, "waiting": 1},
+                                 "tessera": {"running": 0, "waiting": 1},
+                                 "-": {"running": 0, "waiting": 1}}
+    assert beat["pid"] == os.getpid()
+    assert isinstance(beat["beat"], (int, float))
+    assert {k: beat[k] for k in ("budget", "used", "swap", "swap_max", "swap_hold")} == {
+        "budget": 8, "used": 1, "swap": 0.0, "swap_max": 0.9, "swap_hold": False}

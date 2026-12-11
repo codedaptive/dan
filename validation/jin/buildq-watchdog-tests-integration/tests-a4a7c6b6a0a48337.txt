@@ -1,0 +1,6 @@
+bin/buildq/watchdog/tests/integration/test_check_disk_pass.py::test_check[free-read-raises]
+bin/buildq/watchdog/tests/integration/test_check_disk_pass.py::test_check[low-disk]
+bin/buildq/watchdog/tests/integration/test_check_disk_pass.py::test_check[unknown-disk]
+bin/buildq/watchdog/tests/integration/test_check_disk_pass.py::test_sweep_queue_expands_home[home]
+bin/buildq/watchdog/tests/integration/test_disk_emergency_unknown.py::test_disk_emergency[free-space-unknown]
+bin/buildq/watchdog/tests/integration/test_sweep_disk_unknown.py::test_sweep_disk[unknown]

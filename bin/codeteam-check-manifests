@@ -1,0 +1,29 @@
+#!/opt/homebrew/bin/python3
+"""codeteam-check-manifests [DIR]: every teams/*.toml of this checkout loads.
+
+Each manifest is read the four ways the tools read it: as TOML, for its `[land] history` (by codeteam's
+history_problem, through shared's reader share/codeteam_jj_history.py; a value either does not know, and jj, is
+refused), by codeteam's Team (bin/codeteam: modes, tiers,
+assistants, lanes) and by codeteam-land's Team. Nothing is created or changed. Exit 1 naming each manifest that does not load, so
+it cannot land (2026-11-09: a Nagatha entry with a tier a lab team cannot have landed, aimodel's and
+bench's manifests stopped loading, and aimodel's loop stayed down)."""
+import importlib.machinery
+import importlib.util
+import sys
+import tomllib
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+
+
+# The functions, one per file in land_v55/session/check_manifests/, bound here by land_v55/session/_tool_load.py;
+# main stays a global here, which the tests load this file to call. Path(__file__).resolve(): the tool is run through symlinks and
+# from PATH.
+_SESSION = HERE / "land_v55" / "session"
+_spec = importlib.util.spec_from_file_location("_tool_load", _SESSION / "_tool_load.py")
+_spec.loader.exec_module(_tool := importlib.util.module_from_spec(_spec))
+_tool._tool_load(globals(), _SESSION / "check_manifests", "check_manifests", ("load", "main"))
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

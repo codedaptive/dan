@@ -1,0 +1,147 @@
+"""The missing-agent check (docs/design/SPEC-agent-check-2026-12-02.md): after a start's first turn, the agents
+the session has are compared with its agent file's Agent(...) allow-list. The list is replayed from the transcript's
+agent listings on top of the list saved for the seat (agents_listed), which is kept and logged whenever it is known.
+A resumed start whose transcript lists nothing since the resume keeps the list it last showed: the saved list, or
+else the one replayed from the whole transcript. Missing ones get a resume, up to three for one start while
+request-lead is missing and one otherwise (agent_check_action), one seat at a time across the machine: each stop
+waits for the turn (agent_check_resume), never the start, a seat waiting its turn is not checked again until the turn
+is open to it (waits_resume_turn), and each resume's turn is freed once its start has had its check. A first start
+whose list has request-lead is never resumed: its lack is logged, reported once (as below) and the start settled.
+The resume is withheld, with no /exit, while the session's background work runs or its hold (bg_until) lasts. Still
+missing after the last resume, or a resume cancelled by confirm_exit because background work runs in the session
+(that ends the start's resumes): the orchestrator gets one NOTE naming the missing types (none when it is the session
+missing agents), and Bob one notice, and the session is left as it is."""
+import json
+from pathlib import Path
+
+from .agent_check_action import agent_check_action
+from .agent_check_alert import agent_check_alert
+from .agent_check_resume import agent_check_resume
+from .allowed_agents import allowed_agents
+from .clear_wake import clear_wake
+from .end_resume_turn import end_resume_turn
+from .initial_agents import initial_agents
+from .resume_cancelled import resume_cancelled
+from .session_agent_file import session_agent_file
+from .waits_resume_turn import waits_resume_turn
+
+_RESUMES = {1: "One resume", 2: "Two resumes", 3: "Three resumes"}
+
+
+def _read_text(path: Path) -> str:
+    return Path(path).read_text()
+
+
+def _exists(path: Path) -> bool:
+    return Path(path).exists()
+
+
+def _read_records(path) -> list[dict]:
+    """The transcript's JSON lines; a line that is not a JSON object is skipped."""
+    records = []
+    with open(path, encoding="utf-8", errors="replace") as f:
+        for line in f:
+            try:
+                r = json.loads(line)
+            except ValueError:
+                continue
+            if isinstance(r, dict):
+                records.append(r)
+    return records
+
+
+def _expected(rt, s) -> list[str]:
+    """The allowed agents that have an agent file beside the session's own; [] when it has no readable agent file."""
+    path = session_agent_file(rt.team, s)
+    if path is None:
+        return []
+    try:
+        text = _read_text(path)
+    except OSError:
+        return []
+    return [n for n in allowed_agents(text) if _exists(path.parent / f"{n}.md")]
+
+
+def _settle(rec: dict) -> None:
+    rec.update({"agents_checked": rec["starting_at"], "agents_resumed": None, "agents_resume": False,
+                "agents_missing": None, "agents_resumes": None})
+
+
+def _listed(rt, s, rec: dict, now: float, grace_s: float) -> set[str] | None:
+    """The agents the seat has, saved as agents_listed and logged; None while not known. Past the grace with no
+    listing since the start, a resumed start keeps the list it last showed (the saved list, else the whole
+    transcript's); a start with no list at all is settled unchecked."""
+    p = rt.transcript(rec)
+    records = _read_records(p) if p else []
+    saved = rec.get("agents_listed")
+    listed = initial_agents(records, rec["starting_at"], saved)
+    if listed is None and now - rec["starting_at"] >= grace_s:
+        if rec.get("agents_resumed"):
+            listed = set(saved) if saved is not None else initial_agents(records, float("-inf"))
+        if listed is None:
+            # Giving up settles like any outcome: a resume left pending would make every later start a --resume.
+            _settle(rec)
+            rt.log(f"agent check {s.display}: its transcript listed no agents {int(grace_s)}s after its start; "
+                   "not checked")
+    if listed is not None:
+        rec["agents_listed"] = sorted(listed)
+        rt.log(f"agent check {s.display}: has {', '.join(rec['agents_listed'])}")
+    return listed
+
+
+def _check(rt, s, st: dict, now: float, grace_s: float) -> None:
+    rec = st[s.key]
+    expected = _expected(rt, s)
+    if not expected:
+        _settle(rec)
+        return
+    listed = _listed(rt, s, rec, now, grace_s)
+    if listed is None:
+        return
+    missing = [n for n in expected if n not in listed]
+    action = agent_check_action(rec, missing)
+    if action == "ok":
+        _settle(rec)
+    elif action == "resume" and "request-lead" in listed:
+        # A resume can lose request-lead itself (SPEC-agent-check §2.2), so the seat is reported, not resumed.
+        rt.log(f"agent check {s.display}: missing {', '.join(missing)}; not resumed, it has request-lead")
+        agent_check_alert(rt, s, missing, "It was not resumed because it has request-lead")
+        _settle(rec)
+    elif action == "alert":
+        agent_check_alert(rt, s, missing, f"{_RESUMES[rec.get('agents_resumes') or 1]} did not bring them back")
+        _settle(rec)
+    elif action == "resume" and not rt._waits():
+        agent_check_resume(rt, s, st, missing, now)
+
+
+def _due(rec: dict, status: str | None, ready: tuple, held: bool, now: float) -> bool:
+    """A ready, unheld session whose start's first turn has shown, that is not yet checked and whose background
+    hold (bg_until) has passed."""
+    return bool(rec.get("starting_at") and rec.get("first_turn_seen") and status in ready and not held
+                and rec.get("agents_checked") != rec["starting_at"] and (rec.get("bg_until") or 0) <= now)
+
+
+def check_agents(rt, sessions: dict, status: dict, st: dict, now: float, held: set) -> None:
+    """Report each running session whose resume confirm_exit cancelled, and check each session that is due. An
+    error in one session is logged and the next is checked."""
+    # Read at call time: scheduler imports this module, so a module-level import would be circular.
+    from .scheduler import READY, START_GRACE_S
+    for k, s in sessions.items():
+        rec = st.get(k) or {}
+        try:
+            if status.get(k) != "absent" and resume_cancelled(rec, now):
+                agent_check_alert(rt, s, rec.get("agents_missing") or [],
+                                  "The resume was not made because background work is running in its session")
+                upto = rec.get("wake_requested")
+                rec.update({"agents_resumed": None, "agents_resume": False, "wake_requested": None,
+                            "agents_missing": None, "agents_resumes": None})
+                # The disk copy too: save_state's merge would copy the wake on disk back into st.
+                if upto:
+                    clear_wake(rt.team, k, upto)
+            elif _due(rec, status.get(k), READY, k in held, now) and not waits_resume_turn(rt.team, k, rec, now):
+                resumed = rec.get("agents_resumed")      # read first: settling clears it
+                _check(rt, s, st, now, START_GRACE_S)
+                if resumed and resumed != rec["starting_at"] and rec.get("agents_checked") == rec["starting_at"]:
+                    end_resume_turn(rt.team, k, resumed)   # the check after the resume frees the turn
+        except Exception as e:          # one session's check never stops the others or the loop
+            rt.log(f"agent check {s.display}: {type(e).__name__}: {e}")

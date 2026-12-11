@@ -1,0 +1,91 @@
+#!/usr/bin/env python3
+"""codeteam-buildq: the build queue's runner (settled S-16, SPEC-build-queue).
+
+One runner per queue folder (Q, default <checkout>/run/queue). It decides which queued job file starts, starts
+`zone-tool test` for run jobs as detached children, marks slot jobs (codeteam-slot's builds) running so their
+waiting process execs run_tool.py, which runs its tool, and settles every job from the files alone, so it can die and
+come back at any time. Every read-modify-write of a job file holds flock(Q/.lock) and replaces the file atomically;
+the deck and the clients read only Q/*.json, so everything else in Q is a dot-file. A run job carries the submitter's
+environment (`env`) while it is queued or running, and the runner hands it to the child it starts; the env is emptied
+when the job settles, and the runner empties settled records' env when it starts (D560). The runner's heartbeat is
+Q/../queue-runner.json: budget, use, swap, and each team's running and waiting jobs. A decision lists and reads Q
+once.
+
+  codeteam-buildq [--once | --standby]
+    --once     one decision, then exit.
+    --standby  wait for the runner lock instead of exiting when another runner holds it (launchd's copy).
+  codeteam-buildq install
+    write this checkout's launchd job to ~/Library/LaunchAgents from this Mac's home and load it. First it retires,
+    through shared's retire_old_label, the old-prefix job of the same label whatever it runs, and every other
+    old-prefix job whose plist runs this checkout's codeteam-buildq, whatever its suffix; another checkout's suffixed
+    job is left alone. While any stays loaded it exits 1 before any plist is written (buildq/runner/install.py). It
+    takes no runner lock.
+"""
+import os
+import sys
+from pathlib import Path
+
+if sys.version_info < (3, 11):
+    # tomllib needs Python 3.11+, and the system python3 is 3.9. Re-run under the first 3.11+
+    # found, before the runner lock is taken (the lock belongs to the process that keeps running).
+    import shutil as _sh
+    import subprocess
+    for _cand in ("/opt/homebrew/bin/python3", "python3.14", "python3.13", "python3.12", "python3.11",
+                  "/usr/local/bin/python3"):
+        _exe = _sh.which(_cand) or (_cand if Path(_cand).is_file() else None)
+        if _exe and os.path.realpath(_exe) != os.path.realpath(sys.executable):
+            _ok = subprocess.run([_exe, "-c", "import sys; sys.exit(sys.version_info < (3, 11))"]).returncode == 0
+            if _ok:
+                os.execv(_exe, [_exe, __file__, *sys.argv[1:]])
+    sys.exit("codeteam-buildq needs Python 3.11+, and none was found")
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "share"))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+# The runner's code imports these share/ modules itself; they stay named here because
+# share/codeteam_program_modules.py reads this file's import lines to know which share/ modules a promote must restart
+# the runner for.
+import codeteam_class_pick
+import codeteam_clean_settled_env
+import codeteam_hang
+import codeteam_job_port
+import codeteam_pid_alive
+import codeteam_settled_env
+import codeteam_startable
+import codeteam_team_counts
+import codeteam_team_slot
+
+# Every name the runner's callers read from this file when they load it as a module.
+from buildq.kill_tree import kill_tree
+from buildq.runner.atomic_write import atomic_write
+from buildq.runner.config import Config
+from buildq.runner.constants import (
+    ANSWERED, CLASS_NICE, CLASSES, DEFAULT_BUDGET, KILL_AFTER, LINE_BYTES, REQUIRED, SHARES, SINGLE_WAIT, UNITS)
+from buildq.runner.guard import Guard
+from buildq.runner.history import History
+from buildq.runner.install import install
+from buildq.runner.hkey import hkey
+from buildq.runner.load_config import load_config
+from buildq.runner.main import main
+from buildq.runner.median import median
+from buildq.runner.num import num
+from buildq.runner.output import output
+from buildq.runner.ps_command import ps_command
+from buildq.runner.queue import Queue
+from buildq.runner.read_json import read_json
+from buildq.runner.read_swap import read_swap
+from buildq.runner.record_mtime import record_mtime
+from buildq.runner.release_when_idle import release_when_idle
+from buildq.runner.round_robin import round_robin
+from buildq.runner.runner import Runner
+from buildq.runner.serve import serve
+from buildq.runner.swap_fraction import swap_fraction
+from buildq.runner.take_runner_lock import take_runner_lock
+from buildq.runner.warm_held import warm_held
+from buildq.runner.well_formed import well_formed
+
+
+if __name__ == "__main__":
+    if sys.argv[1:] == ["install"]:
+        install()
+    else:
+        sys.exit(main(sys.argv[1:]))

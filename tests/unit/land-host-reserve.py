@@ -1,0 +1,89 @@
+#!/opt/homebrew/bin/python3 -u
+"""Stage 6's reservation decisions with a fake store and a fixed UTC clock (D510, Orc-Aimodel #4461)."""
+import contextlib
+import importlib
+import io
+import sys
+import time
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import patch
+
+setup = importlib.import_module("land-v55-setup")
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "share"))
+cl = setup.load_entry("cl_host_reserve")
+
+REMOTE = {"host": "alphaLLM", "path": "~/devlop/landing/x", "suite": "make test"}
+LOCAL = {"host": "local", "local": True, "path": "/tmp/v", "suite": "make test"}
+C = "c0ffee1234567890"
+NOW = 1794744000.0                      # 2026-11-15 12:00:00 UTC
+HERE = Path("/x/codeteam/bin")
+CLOCK = SimpleNamespace(time=lambda: NOW, strftime=time.strftime, localtime=time.gmtime)
+HELD = {"host": "alphaLLM", "by": "aimodel", "reason": "S-208 timed run", "since": NOW, "until": NOW + 1800}
+
+
+class FakeStore:
+    """Stands in for the HostReservation class: calling it gives itself, and each method call is recorded."""
+
+    def __init__(self, held=None):
+        self.row = held
+        self.calls = []
+
+    def __call__(self, run_dir):
+        self.calls.append(("open", run_dir))
+        return self
+
+    def held(self, host, now):
+        self.calls.append(("held", host, now))
+        return self.row
+
+def team(stem="moot"):
+    return SimpleNamespace(manifest=Path(f"/x/teams/{stem}.toml"), c=lambda key, default=None: default, v55=False)
+
+
+def due(tier, store, said, commit=C):
+    with patch.object(cl, "HERE", HERE), patch.object(cl, "time", CLOCK), patch.object(cl, "HostReservation", store), \
+            patch.object(cl, "_RESERVATION_SAID", said), patch.object(cl, "halted", return_value=False), \
+            patch.object(cl, "runner_unmoved", return_value=False), \
+            patch.object(cl, "stage6_target", return_value=commit), \
+            patch.object(cl, "alpha_cfg", return_value=tier), patch.object(cl, "validation_rows", return_value=[]), \
+            patch.object(cl, "move_tip", return_value=None), patch.object(cl, "stage_rows", return_value=[]), \
+            patch.object(cl, "validate_due", return_value=True), contextlib.redirect_stdout(io.StringIO()) as out:
+        return cl.due_validation(team()), out.getvalue()
+
+
+def test_unreserved_host_is_due():
+    store = FakeStore()
+    assert due(REMOTE, store, set()) == ((REMOTE, C), "")
+    assert store.calls == [("open", Path("/x/codeteam/run")), ("held", "alphaLLM", NOW)]
+
+
+def test_reserved_host_starts_no_run_and_says_why_once_per_commit():
+    store, said = FakeStore(held=HELD), set()
+    line = "Stage 6 at c0ffee1234 waits: alphaLLM is reserved by aimodel until 12:30 (S-208 timed run)\n"
+    assert due(REMOTE, store, said) == (None, line)
+    assert due(REMOTE, store, said) == (None, "")
+    assert due(REMOTE, store, said, commit="beef5678901234") == (
+        None, "Stage 6 at beef567890 waits: alphaLLM is reserved by aimodel until 12:30 (S-208 timed run)\n")
+
+
+def test_local_tier_never_asks_about_a_reservation():
+    store = FakeStore(held=HELD)
+    assert due(LOCAL, store, set()) == ((LOCAL, C), "")
+    assert store.calls == []
+
+
+if __name__ == "__main__":
+    failed = 0
+    for name, test in list(globals().items()):
+        if name.startswith("test_") and callable(test):
+            try:
+                test()
+                print(f"PASS {name}")
+            except Exception as exc:
+                failed += 1
+                print(f"FAIL {name}: {type(exc).__name__}: {exc!r}")
+    print(f"{failed} failed" if failed else "all passed")
+    sys.exit(bool(failed))

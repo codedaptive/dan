@@ -1,0 +1,39 @@
+# runtime lane
+
+Runtime: bin/codeteam (v1: init, tiers, unit, squash, push-up, accept, promote, the sweeps and patrol) with its bin/land_v55/session package, the role templates in roles/, and the session tools (codeteam-rt, codeteam-statusline, watch-agent, codeteam-question, codeteam-continue, codeteam-check-team, codeteam-own, codeteam-type-all, codeteam-check-manifests, codeteam-seed-index).
+The lane owns those, tests/run.sh (its suite) and its tests in tests/runtime. README.md, MANUAL-zones.md and docs/ are the orchestrator's. Its path is "." (the whole repo), as every lane's is; each lane owns named paths.
+
+## Push-up walls (R-3)
+
+`codeteam push-up` checks every path the push changes before it writes anything, and passes the team's manifest to lane_walls for `orchestrator_owns`. The paths run from the merge base of the lane branch and the target (exchange; base for a lab team) to the commit pushed. A rename counts by both names, and a deletion counts. Each path goes through `refused_by` in share/lane_walls.py, the same rule zone-guard.py uses. See docs/RULINGS.md (R-3) and zone/docs/INTERFACE.md.
+
+- Paths compare exactly as git records them. `V2/x` is not inside `v2`.
+- A case-only match of another lane's area is refused.
+- The runtime lane has path "." like every lane, so lane_walls treats it as walled. It may change any path outside the other lanes' areas, not only its owns list. The other areas are the owns of the seven other lanes (land, zonetool, buildq, loop, deck, hooks and shared). A change there is refused, and so is a reference doc in docs/reference, docs/internal/reference or docs/_public/reference named for another lane (by its zone name, or by a stem in zone/zone-docs.json): it is that lane's, or the orchestrator's when no lane has the zone (S-7). A path the manifest's `orchestrator_owns` lists is refused for every lane, the runtime lane included, naming the orchestrator (S-8).
+- One refused path stops the whole push. Nothing moves. The refusal lists each path with its owner: a lane, or the orchestrator.
+- There is no override flag. `--untested` does not skip the check.
+- The remedy is one NOTE to the orchestrator that names the files (global rule 3). The owning lane or the orchestrator makes the change.
+
+## The orc zone's guard (R-41)
+
+- The orc zone is the orchestrator's session (CODETEAM_SESSION `orc`, a manifest, no CODETEAM_SWT: `ORC_ZONE` in share/claude-hooks/zone-guard.py), and agents it starts inherit that environment, so they are refused too: a write inside a code package folder of any lane, or on a folder holding one (edits; shell writes such as redirects, tee, sed -i, cp, mv, rm and touch; git rm, mv, restore and checkout; git clean other than a dry run, reset --hard/--merge/--keep and stash pop/apply in a tree holding one) is refused with the lane that should own it (share/claude-hooks/orc_package_refusal.py), paths resolving from the cwd or `-C`, while root files, docs, manifests and scripts stay the orc's; accepted limits (S-43, S-44): interpreter writes (python -c, perl -e), a folder from a variable (`cd $VAR`, `-C "$VAR"`), xargs and find -exec, git aliases, exclude pathspecs, and git merge and add (S-43), and git's --git-dir/--work-tree and GIT_DIR/GIT_WORK_TREE are not read for the pathspecs of git rm, mv, restore and checkout (clean, reset and stash read them when set on the command), while an `export`ed GIT_DIR is never seen.
+- Every session codeteam starts (the orc, designers, Kong and every lane) is held to the package-manager rule in
+  share/claude-hooks/zone_guard/check_package_manager.py: pnpm, pnpx, npm, npx, yarn, yarnpkg, bun, bunx and corepack
+  are refused for a global install, for a project root (the nearest package.json or pnpm-workspace.yaml) that is not
+  found or is outside the session's walls, or a workspace outside them, and `corepack enable` is refused unless its
+  --install-directory is inside them; the walls are a lane's zone, or for a session with no lane worktree (the orc, a
+  designer, Kong) a git worktree under ~/devlop or ~/dev_docs (share/claude-hooks/zone_guard/inside_walls.py).
+- Every session is also refused du and df (share/claude-hooks/zone_guard/check_disk_space.py, printed as
+  "Zone guard: <text>" like the package-manager rule): disk space is the tools' job, so no session checks it or
+  stops work for it (Bob's disk ruling).
+
+## Branch audit: sweep due
+
+Under [land] v55, `branch-audit` and the patrol (`branch_leftovers`, bin/land_v55/session/api_resume/branch_leftovers.py) list as "sweep due" each GitHub backup `refs/backup/req/<zone>/rwt-<request>` that is finished and was first published from 0 to under 60 minutes ago.
+
+- Finished: `v55_req_finished` (the request is named in the wos of a published row of its zone, with no live record and no folder wo/<zone>/<request>).
+- First published: the earliest "time" of the rows of its zone in land/v55-published.jsonl that name the request (`published_times`).
+- The loop's hourly backup job runs `sweep-branches` after its push, and that deletes a finished request's backup from GitHub. The loop does this only for a team whose manifest is under CT_HOME/teams (v2/codeteam2/scheduler/runtime_backup.py); for a team whose manifest is elsewhere, nothing deletes the backup and it falls out of sweep due after the hour.
+- A sweep-due backup is not "on GitHub, not allowed": it makes no exit 1 in `branch-audit` and raises no BRANCHES patrol line. `branch-audit` prints it under "sweep due".
+- A backup with no publish time, a time without a UTC offset or not an ISO time, a time in the future, or one published an hour or more ago stays "on GitHub, not allowed".
+- Without v55 the list is empty.

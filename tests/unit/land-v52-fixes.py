@@ -1,0 +1,318 @@
+#!/opt/homebrew/bin/python3 -u
+"""Unit contracts for checkout failures, land-check freshness and nested verdicts (ZUT, rule 11). The recheck
+runner and its tick, which take the real stage-admission lock, are tested in tests/integration/land-v52-fixes.py
+(Orc-Codeteam-jj #4332, D479)."""
+import contextlib
+import hashlib
+import importlib
+import os
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import Mock, call, patch
+
+setup = importlib.import_module("land-v55-setup")
+
+# Restart markers and stage admissions live beside the queue; keep them out of the checkout.
+os.environ["CODETEAM_QUEUE_DIR"] = str(Path(tempfile.mkdtemp(prefix="land-queue-")) / "queue")
+
+cl = setup.load_entry("cl_fixes")
+
+# These isolated stage fixtures represent teams that have already moved over.
+cl.v54_unmoved = Mock(return_value=False)
+
+
+def make_team(root):
+    repo = root / "repo"
+    repo.mkdir()
+    manifest = root / "sample.toml"
+    manifest.write_text(f'repo = "{repo}"\nworktree_root = "{root / "team"}"\n'
+                        '[land]\norchestrator = "Skippy"\n')
+    team = cl.Team(str(manifest))
+    team.notify = Mock()
+    return team
+
+
+HUNG = "zone-test: HUNG: no output for 1 s; stopped the run and every process under it"
+PASS = "zone-test: PASS (exit 0); record /r.json"
+FAIL = "zone-test: FAIL (exit 1); record /r.json"
+SKIPPED = "zone-test: SKIPPED (no check at this level)"
+
+
+def test_step_outcome():
+    cases = [
+        ("nested_hung_pass", 0, HUNG + "\n" + PASS, False, "PASS"),
+        ("nested_hung_fail", 1, HUNG + "\n" + FAIL, False, "FAIL"),
+        ("nested_hung_broken", 1, HUNG + "\nzone-test: BROKEN (exit 1); record /r.json", False, "FAIL"),
+        ("brokenish", 1, HUNG + "\nzone-test: BROKENISH", False, "HUNG"),
+        ("pass_then_hung", 1, PASS + "\n" + HUNG, False, "HUNG"),
+        ("skip_no_marker", 8, "no check to run", False, "SKIPPED"),
+        ("skip_pass_record", 8, PASS, True, "SKIPPED"),
+        ("exit_124_no_marker", 124, "no marker", False, "HUNG"),
+        ("exit_124_later_pass", 124, HUNG + "\n" + PASS, True, "HUNG"),
+        ("parenthesized_hung", 0, "zone-test: HUNG (exit 124); record /r.json", False, "HUNG"),
+        ("password", 0, HUNG + "\nzone-test: PASSWORD", False, "HUNG"),
+        ("fail_line_exit_2", 2, FAIL, False, "FAIL"),
+        ("skipped_line_exit_2", 2, SKIPPED, False, "SKIPPED"),
+        ("skipped_line_exit_0", 0, SKIPPED, False, "PASS"),
+        ("skipped_line_exit_124", 124, SKIPPED, False, "HUNG"),
+        ("skipped_line_then_fail", 2, SKIPPED + "\n" + FAIL, False, "FAIL"),
+        ("skipped_line_then_pass", 2, SKIPPED + "\n" + PASS, True, "PASS"),
+        ("fail_then_skipped_line", 2, FAIL + "\n" + SKIPPED, False, "SKIPPED"),
+    ]
+    failed = []
+    for row_id, code, output, records_pass, expected in cases:
+        try:
+            if row_id.startswith("skip_"):
+                assert cl.step_outcome(code, output) == expected
+            else:
+                with patch.object(cl, "records_pass", return_value=records_pass):
+                    assert cl.step_outcome(code, output) == expected
+        except (Exception, SystemExit) as exc:
+            failed.append(row_id)
+            print(f"  FAIL {row_id}: {type(exc).__name__}: {exc}")
+        else:
+            print(f"  PASS {row_id}")
+    assert not failed, f"failed rows: {', '.join(failed)}"
+
+
+def test_checkout_retries_forced_without_clean():
+    for row_id, forced, error in [("forced_retry_succeeds", SimpleNamespace(returncode=0, stderr=""), None),
+                                  ("both_fail", SimpleNamespace(returncode=1, stderr=" second error \n"), "second error")]:
+        with tempfile.TemporaryDirectory() as tmp:
+            team = make_team(Path(tmp))
+            tree = team.dir / "itest"
+            tree.mkdir()
+            with patch.object(cl, "git", side_effect=[SimpleNamespace(returncode=1, stderr="first"), forced]) as git:
+                try:
+                    result = cl.itest_checkout(team, "merge1")
+                except cl.CheckoutFailed as exc:
+                    result = (exc.M, exc.error)
+            assert result == (tree if error is None else ("merge1", error)), row_id
+            assert git.call_args_list == [call(tree, "checkout", "-q", "--detach", "merge1", check=False),
+                                          call(tree, "checkout", "-q", "-f", "--detach", "merge1", check=False)], row_id
+            assert all("clean" not in c.args for c in git.call_args_list), row_id
+
+
+def test_missing_checkout_failure_reports_git_error():
+    with tempfile.TemporaryDirectory() as tmp:
+        team = make_team(Path(tmp))
+        with patch.object(cl, "git", return_value=SimpleNamespace(returncode=1, stderr=" add failed \n")) as git:
+            try:
+                cl.itest_checkout(team, "merge3")
+            except Exception as exc:
+                assert isinstance(exc, cl.CheckoutFailed)
+                assert (exc.M, exc.error) == ("merge3", "add failed")
+            else:
+                raise AssertionError("worktree add did not fail")
+        git.assert_called_once_with(team.repo, "worktree", "add", "--detach", str(team.dir / "itest"), "merge3", check=False)
+
+
+def test_a_missing_but_registered_itest_tree_is_added_again_with_force():
+    # codeteam-jj #4022: land/itest was deleted while git still listed it, so every `worktree add` failed.
+    with tempfile.TemporaryDirectory() as tmp:
+        team = make_team(Path(tmp))
+        tree = team.dir / "itest"
+        stale = SimpleNamespace(returncode=128, stderr=f"fatal: '{tree}' is a missing but already registered worktree;\n"
+                                                       "use 'add -f' to override, or 'prune' or 'remove' to clear\n")
+        with patch.object(cl, "git", side_effect=[stale, SimpleNamespace(returncode=0, stderr="")]) as git, \
+                patch.object(cl.codeteam_tm, "exclude") as exclude:
+            assert cl.itest_checkout(team, "merge4") == tree
+        assert git.call_args_list == [call(team.repo, "worktree", "add", "--detach", str(tree), "merge4", check=False),
+                                      call(team.repo, "worktree", "add", "-f", "--detach", str(tree), "merge4", check=False)]
+        exclude.assert_called_once_with([tree])
+
+
+def test_installed_local_digest_and_missing():
+    with tempfile.TemporaryDirectory() as tmp:
+        a = {"local": True, "path": tmp}
+        assert cl.installed_land_check_digest(a) == ""
+        (Path(tmp) / ".git").mkdir()
+        (Path(tmp) / ".git" / "land-check").write_bytes(b"old")
+        assert cl.installed_land_check_digest(a) == "cba06b5736faf67e54b07b561eae94395e774c517a7d910a54369e1263ccfbd4"
+
+
+def test_stale_local_script_is_reinstalled():
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        team = make_team(root)
+        clone = root / "clone"
+        (clone / ".git").mkdir(parents=True)
+        script = clone / ".git" / "land-check"
+        script.write_text('#!/bin/sh\nh=$1; suite=$2; timeout=$3; fp=$4; want=$5\n')
+        with patch.object(cl, "git") as git:
+            assert cl.ensure_land_check(team, {"local": True, "path": str(clone)}) is None
+        assert script.read_text() == cl.REMOTE_CHECK
+        git.assert_not_called()
+
+
+def test_current_local_script_does_not_install():
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        team = make_team(root)
+        clone = root / "clone"
+        (clone / ".git").mkdir(parents=True)
+        (clone / ".git" / "land-check").write_text(cl.REMOTE_CHECK)
+        with patch.object(cl, "install_land_check", create=True) as install:
+            assert cl.ensure_land_check(team, {"local": True, "path": str(clone)}) is None
+        install.assert_not_called()
+
+
+def test_digest_read_error_triggers_install():
+    team, a = Mock(), {"local": True, "path": "clone"}
+    with patch.object(cl, "installed_land_check_digest", side_effect=OSError("read failed"), create=True), \
+            patch.object(cl, "install_land_check", return_value=None, create=True) as install:
+        assert cl.ensure_land_check(team, a) is None
+    install.assert_called_once_with(team, a)
+
+
+def test_stale_install_error_explains_recovery():
+    team, a = Mock(), {"local": True, "path": "clone"}
+    with patch.object(cl, "installed_land_check_digest", return_value="", create=True), \
+            patch.object(cl, "install_land_check", return_value="write denied", create=True):
+        detail = cl.ensure_land_check(team, a)
+    assert all(s in detail for s in ("stale", "write denied", "alpha-install"))
+
+
+def test_missing_local_clone_is_made_before_the_push():
+    # D389 (Orc-Codeteam-jj #4075): only install_land_check makes a local tier's clone, so pushing to a missing one
+    # failed every validate-run and the clone was never made.
+    with tempfile.TemporaryDirectory() as tmp:
+        team = make_team(Path(tmp))
+        a = {"local": True, "host": "local", "path": str(Path(tmp) / "clone"), "suite": "tests"}
+        order = Mock()
+        order.ensure.return_value = None
+        order.git.return_value = SimpleNamespace(returncode=0, stderr="")
+        order.run.return_value = {"hash": "hash", "result": "pass"}
+        with patch.object(cl, "ensure_land_check", order.ensure), patch.object(cl, "git", order.git), \
+                patch.object(cl, "_drop_origin_refs", Mock()), patch.object(cl, "run_land_check", order.run), \
+                patch.object(cl, "now", return_value="now"):
+            result = cl.check_at(team, a, "hash", "validation")
+        assert result == {"hash": "hash", "result": "pass", "time": "now"}
+        names = [c[0] for c in order.mock_calls if c[0] in ("ensure", "git", "run")]
+        assert names[:2] == ["ensure", "git"] and names[-1] == "run", names
+        assert "push" in order.git.call_args.args
+
+
+def test_missing_local_clone_install_failure_is_toolchain_without_a_push():
+    with tempfile.TemporaryDirectory() as tmp:
+        team = make_team(Path(tmp))
+        a = {"local": True, "host": "local", "path": str(Path(tmp) / "clone"), "suite": "tests"}
+        with patch.object(cl, "ensure_land_check", return_value="stale: clone failed; alpha-install"), \
+                patch.object(cl, "git") as git, patch.object(cl, "run_land_check") as run, \
+                patch.object(cl, "now", return_value="now"):
+            result = cl.check_at(team, a, "hash", "validation")
+        assert result == {"hash": "hash", "result": "toolchain", "detail": "stale: clone failed; alpha-install",
+                          "time": "now"}
+        git.assert_not_called()
+        run.assert_not_called()
+
+
+def test_existing_local_clone_is_pushed_before_the_freshness_check():
+    with tempfile.TemporaryDirectory() as tmp:
+        team = make_team(Path(tmp))
+        clone = Path(tmp) / "clone"
+        (clone / ".git").mkdir(parents=True)
+        a = {"local": True, "host": "local", "path": str(clone), "suite": "tests"}
+        order = Mock()
+        order.ensure.return_value = None
+        order.git.return_value = SimpleNamespace(returncode=0, stderr="")
+        order.run.return_value = {"hash": "hash", "result": "pass"}
+        with patch.object(cl, "ensure_land_check", order.ensure), patch.object(cl, "git", order.git), \
+                patch.object(cl, "_drop_origin_refs", Mock()), patch.object(cl, "run_land_check", order.run), \
+                patch.object(cl, "now", return_value="now"):
+            cl.check_at(team, a, "hash", "validation")
+        assert [c[0] for c in order.mock_calls if c[0] in ("ensure", "git", "run")] == ["git", "ensure", "run"]
+
+
+def test_current_remote_digest_before_run_does_not_install():
+    with tempfile.TemporaryDirectory() as tmp:
+        team = make_team(Path(tmp))
+        a = {"host": "alpha", "path": "clone", "suite": "tests", "toolchain": ["echo toolchain"]}
+        digest = hashlib.sha256(cl.REMOTE_CHECK.encode()).hexdigest()
+        replies = [SimpleNamespace(stdout=digest + "\n", returncode=0, stderr=""),
+                   SimpleNamespace(stdout='{"hash":"hash","result":"pass"}', returncode=0, stderr="")]
+        with patch.object(cl, "git", return_value=SimpleNamespace(returncode=0)), \
+                patch.object(cl, "toolchain_fp", return_value="fp"), \
+                patch.object(cl, "install_land_check", create=True) as install, \
+                patch.object(cl, "ssh", side_effect=replies) as ssh:
+            result = cl.check_at(team, a, "hash", "validation")
+        assert result["result"] == "pass"
+        install.assert_not_called()
+        assert ssh.call_args_list[0] == call(a, "shasum -a 256 ~/bin/land-check 2>/dev/null | cut -c1-64", timeout=60)
+        assert len(ssh.call_args_list) == 2
+        assert "land-check hash" in ssh.call_args_list[1].args[1]
+
+
+def test_remote_stale_install_success_runs_current_script():
+    with tempfile.TemporaryDirectory() as tmp:
+        team = make_team(Path(tmp))
+        a = {"host": "alpha", "path": "clone", "suite": "tests", "toolchain": ["echo toolchain"]}
+        replies = [SimpleNamespace(stdout="old\n", returncode=0, stderr=""),
+                   SimpleNamespace(stdout=".git\n", returncode=0, stderr=""),
+                   SimpleNamespace(stdout="", returncode=0, stderr=""),
+                   SimpleNamespace(stdout='{"hash":"hash","result":"pass"}', returncode=0, stderr="")]
+        with patch.object(cl, "git", return_value=SimpleNamespace(returncode=0)), \
+                patch.object(cl, "toolchain_fp", return_value="fp"), \
+                patch.object(cl, "ssh", side_effect=replies) as ssh:
+            result = cl.check_at(team, a, "hash", "validation")
+        assert result["result"] == "pass"
+        assert len(ssh.call_args_list) == 4
+        assert "cat > ~/bin/land-check.new" in ssh.call_args_list[1].args[1]
+        assert ssh.call_args_list[1].kwargs == {"timeout": 60, "input": cl.REMOTE_CHECK}
+        assert "~/bin/land-check hash" in ssh.call_args_list[-1].args[1]
+
+
+def test_remote_stale_install_failure_records_toolchain_without_running():
+    with tempfile.TemporaryDirectory() as tmp:
+        team = make_team(Path(tmp))
+        a = {"host": "alpha", "path": "clone", "suite": "tests", "toolchain": ["echo toolchain"]}
+        replies = [SimpleNamespace(stdout="old\n", returncode=0, stderr=""),
+                   SimpleNamespace(stdout="", returncode=255, stderr="ssh: connect to host alpha port 22: No route to host")]
+        with patch.object(cl, "git", return_value=SimpleNamespace(returncode=0)), \
+                patch.object(cl, "ssh", side_effect=replies) as ssh, patch.object(cl, "now", return_value="now"):
+            result = cl.check_at(team, a, "hash", "validation")
+        assert result["hash"] == "hash" and result["result"] == "toolchain" and result["time"] == "now"
+        assert all(s in result["detail"] for s in ("stale", "No route to host", "alpha-install"))
+        assert not (team.dir / "results.jsonl").exists()
+        assert all("land-check hash" not in c.args[1] for c in ssh.call_args_list)
+
+
+def test_install_timeout_returns_error():
+    a = {"host": "alpha", "path": "clone"}
+    with patch.object(cl, "ssh", side_effect=subprocess.TimeoutExpired("ssh", 60)):
+        error = cl.install_land_check(Mock(), a)
+    assert isinstance(error, str) and error and ("60" in error or "timeout" in error.lower() or "timed out" in error.lower())
+
+
+def test_alpha_install_reports_install_error():
+    team = Mock()
+    a = {"host": "alpha", "path": "clone", "suite": "tests"}
+    # The validate lock is a real file lock, proven in zone/tests/integration/land-v55-validate-lock.py.
+    with patch.object(cl, "validate_lock", lambda team: contextlib.nullcontext()), \
+            patch.object(cl, "alpha_cfg", return_value=a), \
+            patch.object(cl, "install_land_check", return_value="install broke", create=True), \
+            patch.object(cl, "die", side_effect=SystemExit(5)) as die:
+        try:
+            cl.cmd_alpha_install(team, SimpleNamespace())
+        except SystemExit:
+            pass
+        else:
+            raise AssertionError("failed install did not terminate")
+    assert die.call_args.args[0].startswith("alpha-install failed: ")
+    assert "install broke" in die.call_args.args[0]
+
+
+failed = 0
+for test in [v for k, v in list(globals().items()) if k.startswith("test_") and callable(v)
+             and (len(sys.argv) == 1 or k in sys.argv[1:])]:
+    try:
+        test()
+        print(f"  PASS {test.__name__}")
+    except (Exception, SystemExit) as exc:
+        failed += 1
+        print(f"  FAIL {test.__name__}: {type(exc).__name__}: {exc}")
+print(f"{failed} failed" if failed else "all passed")
+sys.exit(1 if failed else 0)

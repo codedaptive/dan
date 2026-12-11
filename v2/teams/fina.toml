@@ -1,0 +1,41 @@
+# codeteam v2 smoke run (written by v2/smoke/run.py): sandbox only.
+product = "fina"
+mode = "lab"
+repo = "~/devlop/sandbox/fina-project"
+base = "main"
+lane_branch_prefix = "lane/"
+worktree_root = "~/devlop/sandbox/team-fina"
+claude_source = "~/devlop/team-codeteam-jj/design/codeteam-jj/v2/smoke/claude"
+orc_agent = ""
+lane_agent = ""
+lane_coder = ""
+model = "claude-sonnet-5-5"
+lane_model = "claude-haiku-5-5"
+effort = "medium"
+lane_effort = "low"
+lane_permission_mode = "bypassPermissions"
+orc_permission_mode = "bypassPermissions"
+compact_window = 200000
+orc_compact_window = 200000
+
+[env]
+ZONE_TEST = "make --no-print-directory test-one DIR=$(ZONE)"
+ZONE_TEST_FLAGS = "--single --timeout 600"
+
+[v2]
+herdr_session = "codeteam-test"
+cap = 1
+swap_idle_min = 1
+blocked_alert_min = 1
+agent = ""
+mcp = false
+
+[[lanes]]
+name = "alpha"
+path = "zones/alpha"
+role = "zone"
+
+[[lanes]]
+name = "beta"
+path = "zones/beta"
+role = "zone"

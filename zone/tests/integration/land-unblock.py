@@ -1,0 +1,144 @@
+#!/opt/homebrew/bin/python3 -u
+"""codeteam-land's Git guard and queue storage interfaces.
+Planner outcomes are covered by tests/unit/land-zone-plan.py, the default group by
+tests/unit/land-removal-units-unit.py.
+"""
+import contextlib
+import importlib
+import io
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+from functools import partial
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import patch
+
+import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "tests" / "integration"))
+from quiet_seed import quiet_seed
+
+setup = importlib.import_module("land-v55-setup")
+
+HOME = Path(__file__).resolve().parents[3]
+LAND = str(HOME / "bin" / "codeteam-land")
+SEED = tempfile.TemporaryDirectory(prefix="land-unblock-seed-", dir=HOME)
+SEED_REPO = Path(SEED.name) / "repo"
+
+
+environment = partial(setup.environment, **setup.COMMITTER, CODETEAM_SESSION="orc")
+git = setup.git
+
+
+def build_seed(repo: Path) -> None:
+    (repo / "A" / "tests").mkdir(parents=True)
+    (repo / "A" / "x").write_text("1\n")
+    (repo / "A" / "tests" / "t").write_text("1\n")
+    with patch.dict(os.environ, environment(Path(SEED.name) / "seed-home"), clear=True):
+        git(repo, "init", "-q", "-b", "main")
+        quiet_seed(repo)
+        git(repo, "add", "-A")
+        git(repo, "commit", "-qm", "initial")
+        git(repo, "checkout", "-q", "-b", "integration")
+        (repo / "A" / "x").write_text("2\n")
+        git(repo, "commit", "-qam", "adopted, no trailer")
+        git(repo, "branch", "landing")
+        git(repo, "checkout", "-q", "main")
+
+
+# An adopted integration commit predates the hook; copies have no installed hook or worktree.
+build_seed(SEED_REPO)
+cl = setup.load_entry("cl_unblock", run=None, env=environment(Path(SEED.name) / "load-home"), clear=True, register=True)
+
+
+@contextlib.contextmanager
+def fixture():
+    with tempfile.TemporaryDirectory(prefix="case-", dir=SEED.name) as tmp:
+        root = Path(tmp)
+        repo = root / "repo"
+        shutil.copytree(SEED_REPO, repo)
+        home = root / "home"
+        home.mkdir()
+        team_root = root / "team"
+        manifest = root / "team.toml"
+        manifest.write_text(f'''repo = "{repo}"
+integration = "integration"
+worktree_root = "{team_root}"
+[[lanes]]
+name = "A"
+path = "A"
+owns = ["A/tests/live"]
+[land]
+check = ""
+gates = ""
+test = "true"
+skip_tests = ["A/tests/*"]
+notify = "echo {{kind}} {{to}} {{text}} >> {root / 'notify.log'}"
+bob_notify = "true"
+''')
+        notices = []
+        real_spawn = cl.spawn
+
+        def start_notice(*args, **kwargs):
+            child = subprocess.Popen(*args, **kwargs)
+            notices.append(child)
+            return child
+
+        def spawn_notice(cmd, env=None):
+            # Run the real spawn and real shell; retain children so assertions can join, not sleep.
+            with patch.object(cl, "subprocess", SimpleNamespace(Popen=start_notice, DEVNULL=subprocess.DEVNULL)):
+                real_spawn(cmd, env=env)
+
+        with patch.dict(os.environ, environment(home), clear=True), patch.object(cl, "spawn", spawn_notice):
+            case = SimpleNamespace(root=root, repo=repo, team_root=team_root, manifest=manifest, notices=notices)
+            try:
+                installed = land(case, "install-hook")
+                assert installed.returncode == 0, installed.stdout + installed.stderr
+                yield case
+            finally:
+                for child in notices:
+                    child.wait()
+
+
+def land(case: SimpleNamespace, *args: str, session: str = "orc") -> subprocess.CompletedProcess:
+    stdout, stderr = io.StringIO(), io.StringIO()
+    code = 0
+    with patch.dict(os.environ, {"CODETEAM_SESSION": session}), \
+            contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
+        try:
+            cl.main([str(case.manifest), *args])
+        except SystemExit as exc:
+            assert exc.code is None or isinstance(exc.code, int)
+            code = exc.code or 0
+        finally:
+            for child in case.notices:
+                assert child.wait() == 0
+            case.notices.clear()
+    return subprocess.CompletedProcess([LAND, str(case.manifest), *args], code, stdout.getvalue(), stderr.getvalue())
+
+
+def test_queue_storage_prunes_landed_entry_sets_unknown_aside_and_notifies():
+    with fixture() as case:
+        state = case.team_root / "land"
+        queue = state / "queue"
+        (state / "wo" / "gone.landed.json").write_text(
+            json.dumps({"wo": "gone", "zone": "A", "tree": str(case.root / "x")}))
+        (queue / "0-1-gone.json").write_text(
+            json.dumps({"wos": ["gone"], "queued": "2026-11-09T18:50:00-06:00", "state": "waiting"}))
+        (queue / "0-2-ghost.json").write_text(
+            json.dumps({"wos": ["ghost"], "queued": "2026-11-09T18:50:00-06:00", "state": "waiting"}))
+        result = land(case, "queue-run", "--once")
+        assert result.returncode == 0, result.stdout + result.stderr
+        assert not (queue / "0-1-gone.json").exists()
+        assert (state / "queue-stale" / "0-2-ghost.json").exists()
+        assert "no record (ghost)" in (case.root / "notify.log").read_text()
+        refused = land(case, "land-next", "gone")
+        assert refused.returncode != 0 and "has landed" in refused.stderr, refused.stderr
+
+
+if __name__ == "__main__":
+    sys.exit(pytest.main([__file__, "-q"]))

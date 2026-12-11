@@ -1,0 +1,16 @@
+from __future__ import annotations
+
+host: object  # bin/codeteam-land's namespace, set by land_v55.bind before this file runs
+
+
+def fix_forward_owner(team: Team, path: str) -> str:
+    """The zone that fixes forward what is found at path: the zone whose longest owned entry holds it (owning_zone,
+    in_scope; "." and "" count 0), or "orc" when no entry holds it or two or more zones tie at that length: a tied
+    path has no fix-forward owner.
+
+    owning_zone keeps the first zone at the longest length, so asking it over the zones in reverse order too finds a
+    tie: the answers differ exactly when distinct zones tie."""
+    first = host.owning_zone(team.zones, path, host.in_scope)
+    if first == host.owning_zone(dict(reversed(team.zones.items())), path, host.in_scope):
+        return first or "orc"
+    return "orc"

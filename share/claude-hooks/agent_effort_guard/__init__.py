@@ -1,0 +1,1 @@
+"""agent_effort_guard: the agent-effort-guard.py hook, one public symbol per file named after it; config.py holds the settings read at import, and bakeoff_rules.py is the guarded effort_guard_bakeoff import with its fallback."""

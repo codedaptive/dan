@@ -1,0 +1,65 @@
+#!/usr/bin/env python3
+"""codeteam-rt: session runtime. Mail watcher, session registry, hourly idle
+tick, worktree sweep, and the process helpers bin/codeteam loads. Spends no
+tokens: cron and the sessions' own background watchers run it.
+
+Mail: each session has <mail>/inbox, <mail>/outbox, <mail>/done. A message is
+<name>.md in inbox; its reply is outbox/<name>.md; handled messages move to done/.
+
+Registry: JSON at --registry or $CODETEAM_REGISTRY, one entry per session.
+
+Its functions live in land_v55/session/rt/, one per file, loaded by path and bound here as globals."""
+import argparse
+import datetime as dt
+import fcntl
+import importlib.util
+import json
+import os
+import platform
+import signal
+import subprocess
+import sys
+import time
+from contextlib import contextmanager
+from pathlib import Path
+
+# cron runs with a short PATH and lsof lives in /usr/sbin. Homebrew comes first
+# so every tool this starts gets one python3 and one git (R-5's order, ruling R-7).
+os.environ["PATH"] = "/opt/homebrew/bin:/usr/local/bin:/usr/sbin:/usr/bin:/bin:/sbin:" + os.environ.get("PATH", "")
+
+HOUR = 3600
+IDLE_CHECK = "_idle-check-"
+
+
+# The functions, one per file, bound here by land_v55/session/_tool_load.py. Path(__file__).resolve(): the tool is
+# run through symlinks and from PATH.
+_SESSION = Path(__file__).resolve().parent / "land_v55" / "session"
+_spec = importlib.util.spec_from_file_location("_tool_load", _SESSION / "_tool_load.py")
+_spec.loader.exec_module(_tool := importlib.util.module_from_spec(_spec))
+_tool._tool_load(globals(), _SESSION / "rt", "codeteam_rt",
+      ("now", "stamp", "log", "registry_path", "registry", "mail_dirs", "unanswered", "last_activity", "cmd_watch",
+       "cmd_send", "alive", "proc_command", "proc_cwd", "wait_gone", "proc_start", "owner_matches", "precise_kill",
+       "compact_count", "make_target", "put_to_sleep", "cmd_register", "cmd_tick", "git", "cmd_sweep", "cmd_status"))
+
+
+def main():
+    ap = argparse.ArgumentParser(prog="codeteam-rt")
+    ap.add_argument("--registry")
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    w = sub.add_parser("watch"); w.add_argument("inbox"); w.add_argument("--timeout", type=float, default=1800); w.add_argument("--interval", type=float, default=20)
+    s = sub.add_parser("send"); s.add_argument("mail"); s.add_argument("name"); s.add_argument("text")
+    r = sub.add_parser("register"); r.add_argument("name")
+    for k in ("--cwd", "--mail", "--target", "--launch"):
+        r.add_argument(k, required=True)
+    r.add_argument("--pid", type=int, required=True)
+    for k in ("--swt", "--transcript", "--match"):
+        r.add_argument(k)
+    sub.add_parser("tick"); sub.add_parser("status")
+    sw = sub.add_parser("sweep"); sw.add_argument("swt"); sw.add_argument("--mail")
+    args = ap.parse_args()
+    return {"watch": cmd_watch, "send": cmd_send, "register": cmd_register, "tick": cmd_tick,
+            "sweep": cmd_sweep, "status": cmd_status}[args.cmd](args)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

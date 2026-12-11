@@ -1,0 +1,100 @@
+"""Folder creation and reuse seed their indexes without holding the folder lock."""
+import fcntl
+import importlib
+import os
+import subprocess
+from types import SimpleNamespace
+from unittest.mock import Mock
+
+import pytest
+
+setup = importlib.import_module("land-v55-setup")
+
+pytestmark = pytest.mark.skipif(
+    os.environ.get("CODETEAM_TEST_GROUP", "unit") != "integration",
+    reason="zone integration group only",
+)
+cl = setup.load_entry("cl_v55_folder_seed_zit")
+
+
+@pytest.fixture
+def folders(tmp_path, monkeypatch):
+    root = tmp_path / "team"
+    root.mkdir()
+    repo = tmp_path / "repo"
+    (repo / ".git").mkdir(parents=True)
+    here = tmp_path / "bin"
+    here.mkdir()
+    script = here / "codeteam-seed-index"
+    script.write_text("#!/bin/sh\nexit 0\n")
+    script.chmod(0o755)
+    config = {}
+    team = SimpleNamespace(repo=repo, root=root, dir=root / "land", m={"base": "main"},
+                           integration="integration", zones={"app": ["app"]},
+                           c=lambda key, default: config.get(key, default))
+    process = Mock()
+    popen = Mock(return_value=process)
+    monkeypatch.setattr(cl, "HERE", here)
+    monkeypatch.setattr(cl, "subprocess", SimpleNamespace(
+        Popen=popen, DEVNULL=subprocess.DEVNULL))
+    monkeypatch.setattr(cl, "codeteam_tm", SimpleNamespace(build_dirs=Mock(return_value=[]), exclude=Mock()))
+    monkeypatch.setattr(cl, "git", Mock(return_value=SimpleNamespace(returncode=0)))
+    monkeypatch.setattr(cl, "ensure_ccwuji_repo", Mock())
+    monkeypatch.setattr(cl, "zone_folder_paths", Mock(return_value=["app"]))
+    monkeypatch.setattr(cl.codeteam_jj, "add_zone_folder",
+                        Mock(side_effect=lambda repo, path, *args, **kwargs: path.mkdir()))
+    monkeypatch.setattr(cl.codeteam_jj, "widen_folder", Mock())
+    return SimpleNamespace(team=team, here=here, popen=popen, process=process)
+
+
+def call_folder(folders, kind):
+    if kind == "integration":
+        return cl.integration_folder(folders.team)
+    return cl.ensure_zone_folder(folders.team, "app")
+
+
+def path_for(folders, kind):
+    if kind == "integration":
+        return folders.team.root / "jj-integration"
+    return folders.team.root / "zwt" / "app"
+
+
+def expected(folders, kind):
+    """What call_folder returns: the integration folder, or the zone folder and its bookmark."""
+    return path_for(folders, kind) if kind == "integration" else (path_for(folders, kind), "zone/app")
+
+
+def assert_seed_command(folders, kind):
+    folders.popen.assert_called_once_with(
+        [str(folders.here / "codeteam-seed-index"), str(path_for(folders, kind))],
+        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+        start_new_session=True, close_fds=True)
+
+
+@pytest.mark.parametrize("kind", ["integration", "zone"])
+def test_missing_index_is_seeded_on_creation_and_reuse(folders, kind):
+    assert call_folder(folders, kind) == expected(folders, kind)
+    assert path_for(folders, kind).is_dir()
+    assert_seed_command(folders, kind)
+    if kind == "integration":
+        folders.process.wait.assert_not_called()
+    else:
+        folders.process.wait.assert_called_once_with()
+    folders.popen.reset_mock()
+    assert call_folder(folders, kind) == expected(folders, kind)
+    assert_seed_command(folders, kind)
+
+
+def test_zone_seed_starts_after_folder_lock_is_released(folders):
+    def check_lock(*args, **kwargs):
+        with open(folders.team.repo / ".git" / cl.codeteam_jj.LOCK_NAME, "a") as lock:
+            try:
+                fcntl.flock(lock.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError:
+                pytest.fail("seed started while the folder lock was held")
+            fcntl.flock(lock.fileno(), fcntl.LOCK_UN)
+        return folders.process
+
+    folders.popen.side_effect = check_lock
+    assert call_folder(folders, "zone") == (folders.team.root / "zwt" / "app", "zone/app")
+    assert_seed_command(folders, "zone")

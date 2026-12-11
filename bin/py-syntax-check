@@ -1,0 +1,17 @@
+#!/opt/homebrew/bin/python3
+"""py-syntax-check [paths...]: compile every .py file (or those under the paths) without writing anything:
+tracked files, and untracked ones git's standard ignore rules (--exclude-standard: .gitignore, .git/info/exclude, the
+global excludes file) leave in, so a new file not yet added is checked too. A tracked file missing from disk (deleted,
+not yet committed) is skipped. Exit 1 with each error. codeteam's type-check for Python teams (ZONE_CHECK_CMD; Bob,
+2026-11-06)."""
+import os, subprocess, sys
+files = subprocess.run(["git", "ls-files", "-z", "-co", "--exclude-standard", "--", *(sys.argv[1:] or ["."])],
+                       capture_output=True, text=True).stdout.split("\0")
+bad = 0
+for f in (f for f in files if f.endswith(".py") and os.path.exists(f)):
+    try:
+        compile(open(f, encoding="utf-8", errors="replace").read(), f, "exec")
+    except SyntaxError as e:
+        bad += 1
+        print(f"{f}:{e.lineno}:{e.offset}: {e.msg}")
+sys.exit(1 if bad else 0)

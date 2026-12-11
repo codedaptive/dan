@@ -1,0 +1,70 @@
+#!/bin/bash
+# codeteam-move <team>: pull a stopped team onto this machine from the machine it lives on (Bob, 2026-12-07).
+#
+# Run it on the machine the team moves to, after `codeteam-stop <team>` on the machine it lives on. It copies the
+# team's folders from there into this machine only (rsync --delete makes this machine's copy match; the source copy is
+# never changed and stays dormant), brings this machine's codeteam-jj tool level with the Mac's, and records in
+# ~/devlop/.codeteam-hosts.json, on both machines, that the team now lives here. Then: `codeteam-start <team>` here.
+set -euo pipefail
+team=${1:?usage: codeteam-move <team>}
+HOSTS=~/devlop/.codeteam-hosts.json
+RSYNC=/opt/homebrew/bin/rsync
+PY=/usr/bin/python3
+
+case "$team" in
+  moot)    FOLDERS="team-moot .repos/mootx01-ee.git .repos/mootx01-ce.git mootx01-ee-ce-backporter"
+           ONCE="prebuilt/openssl-3.6.3" ;;
+  aimodel) FOLDERS="team-aimodel"; ONCE="" ;;
+  *) echo "codeteam-move: no folder list for team '$team' (moot, aimodel)" >&2; exit 2 ;;
+esac
+
+read -r here src_machine src_ssh mac_ssh other_ssh < <($PY - "$HOSTS" "$team" <<'EOF'
+import json, platform, sys
+h = json.load(open(sys.argv[1])); t = sys.argv[2]
+node = platform.node().split(".")[0].lower()
+here = next((n for n, m in h["machines"].items() if m["local_name"].lower() == node), None)
+src = h.get("teams", {}).get(t, "mac")
+other = next(n for n in h["machines"] if n != here)
+print(here, src, h["machines"][src]["ssh"], h["machines"]["mac"]["ssh"], h["machines"][other]["ssh"])
+EOF
+)
+[ "$here" != "None" ] || { echo "codeteam-move: this machine is not in $HOSTS" >&2; exit 2; }
+[ "$src_machine" != "$here" ] || { echo "codeteam-move: $team already lives here ($here)" >&2; exit 2; }
+SSH="ssh -o BatchMode=yes -o ConnectTimeout=10"
+
+echo "== $team: $src_machine ($src_ssh) -> $here"
+busy=$($SSH "$src_ssh" "pgrep -fl 'devlop/team-$team/' | grep -v 'pgrep' || true")
+if [ -n "$busy" ]; then
+  echo "codeteam-move: $team still has processes on $src_machine; run codeteam-stop $team there first:" >&2
+  echo "$busy" | cut -c1-160 >&2; exit 3
+fi
+
+EXCLUDES=(--exclude=cargo-target/ --exclude=target/ --exclude=.build/ --exclude=DerivedData/ --exclude=node_modules/)
+for f in $FOLDERS; do
+  echo "-- $f"
+  mkdir -p ~/devlop/"$f"
+  $RSYNC -rlptDH --delete "${EXCLUDES[@]}" --rsync-path=$RSYNC -e "$SSH" "$src_ssh:devlop/$f/" ~/devlop/"$f"/
+done
+for f in $ONCE; do
+  [ -e ~/devlop/"$f" ] && continue
+  echo "-- $f (first time)"
+  mkdir -p ~/devlop/"$f"
+  $RSYNC -rlptDH --rsync-path=$RSYNC -e "$SSH" "$src_ssh:devlop/$f/" ~/devlop/"$f"/
+done
+
+if [ "$here" != mac ]; then
+  echo "-- codeteam-jj tool, from the Mac"
+  $RSYNC -rlptDH --delete --exclude=/run/ --exclude=/saved/ --exclude=__pycache__/ \
+    --rsync-path=$RSYNC -e "$SSH" "$mac_ssh:devlop/team-codeteam-jj/design/codeteam-jj/" \
+    ~/devlop/team-codeteam-jj/design/codeteam-jj/
+fi
+
+$PY - "$HOSTS" "$team" "$here" <<'EOF'
+import json, os, sys
+p, t, here = sys.argv[1:]
+h = json.load(open(p)); h.setdefault("teams", {})[t] = here
+tmp = p + ".tmp"; json.dump(h, open(tmp, "w"), indent=1); os.replace(tmp, p)
+EOF
+scp -q -o BatchMode=yes "$HOSTS" "$other_ssh:devlop/.codeteam-hosts.json.tmp"
+$SSH "$other_ssh" "mv ~/devlop/.codeteam-hosts.json.tmp ~/devlop/.codeteam-hosts.json"
+echo "== $team now lives on $here (hosts file updated on both machines). Start it here with: codeteam-start $team"

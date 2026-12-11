@@ -1,0 +1,97 @@
+#!/usr/bin/python3
+"""Delivers this machine's queued team mail to the machine the team lives on (Bob, 2026-12-07).
+
+launchd com.codeteam.mail-forward runs it every 10 s on each machine, with Apple's /usr/bin/python3: macOS refuses
+the local network to a launchd job whose process is Homebrew's Python. Entries in ~/devlop/.codeteam-mail-outbox/
+(written by codeteam_mail_route.py) go oldest first. Each runs the sender's own command on the other machine over
+ssh with CODETEAM_MAIL_FORWARDED=1, so it is delivered there. An entry is removed only after the command succeeded.
+A failure keeps it, and the later entries for that machine wait, so the order holds. The log is
+~/.local/state/codeteam-mail-forward/forward.log.
+"""
+import datetime
+import fcntl
+import json
+import os
+import shlex
+import subprocess
+import sys
+
+HOME = os.path.expanduser("~")
+BOX = os.path.join(HOME, "devlop/.codeteam-mail-outbox")
+HOSTS = os.path.join(HOME, "devlop/.codeteam-hosts.json")
+STATE = os.path.join(HOME, ".local/state/codeteam-mail-forward")
+
+
+def log(text):
+    os.makedirs(STATE, exist_ok=True)
+    with open(os.path.join(STATE, "forward.log"), "a") as fh:
+        fh.write(f"{datetime.datetime.now():%Y-%m-%d %H:%M:%S} {text}\n")
+
+
+def remote_command(entry):
+    def word(a):
+        if isinstance(a, dict):
+            return '"$HOME"/' + shlex.quote(a["home"])
+        return shlex.quote(a)
+    prog = '"$HOME"/' + shlex.quote(entry["program"])
+    return ("cd ~ && CODETEAM_MAIL_FORWARDED=1 PATH=/opt/homebrew/bin:$HOME/.local/bin:/usr/bin:/bin:$PATH "
+            + prog + " " + " ".join(word(a) for a in entry["args"]))
+
+
+def main():
+    if not os.path.isdir(BOX):
+        return
+    os.makedirs(STATE, exist_ok=True)
+    lock = open(os.path.join(STATE, "lock"), "w")
+    try:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        return
+    try:
+        hosts = json.load(open(HOSTS))
+    except (OSError, ValueError):
+        return
+    blocked = set()
+    for name in sorted(n for n in os.listdir(BOX) if n.endswith(".json") and not n.startswith(".")):
+        path = os.path.join(BOX, name)
+        try:
+            entry = json.load(open(path))
+        except (OSError, ValueError):
+            log(f"unreadable {name}, left in place")
+            continue
+        machine = entry.get("to")
+        if machine in blocked:
+            continue
+        ssh = hosts.get("machines", {}).get(machine, {}).get("ssh")
+        if not ssh or not entry.get("program"):
+            log(f"no machine or program for {name} ({machine}), left in place")
+            blocked.add(machine)
+            continue
+        try:
+            r = subprocess.run(["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=10", ssh, remote_command(entry)],
+                               capture_output=True, text=True, timeout=180)
+            code, out = r.returncode, (r.stdout + r.stderr).strip().replace("\n", " / ")[:300]
+        except subprocess.TimeoutExpired:
+            code, out = 255, "timed out"
+        if code == 0:
+            os.unlink(path)
+            log(f"delivered {name} to {machine}: {out}")
+        elif code == 255:      # ssh could not reach the machine: keep it, and keep the order
+            log(f"NOT REACHED {machine} for {name} (kept; later mail for {machine} waits): {out}")
+            blocked.add(machine)
+        else:                  # it reached the machine and the say there refused it: set it aside, keep going
+            os.makedirs(os.path.join(BOX, "refused"), exist_ok=True)
+            os.replace(path, os.path.join(BOX, "refused", name))
+            log(f"REFUSED on {machine} {name} (moved to refused/): {out}")
+            # The sender was told 'queued'; a refusal there (a name that reaches no one) comes back as a NOTE to
+            # creator on this machine (Kong, carry-mail-route-shared item 2).
+            words = [a if isinstance(a, str) else "~/" + a["home"] for a in entry["args"]]
+            subprocess.run([os.path.join(HOME, entry["program"]), "say",
+                            os.path.join(HOME, "devlop/team-codeteam-jj/design/codeteam-jj/teams/codeteam-jj.toml"),
+                            "general", "codeteam", "NOTE", "creator",
+                            f"Mail refused on {machine}, not delivered: {' '.join(words[1:6])}: {out[:300]}"],
+                           capture_output=True, text=True, timeout=60, env=dict(os.environ, CODETEAM_MAIL_FORWARDED="1"))
+
+
+if __name__ == "__main__":
+    sys.exit(main())

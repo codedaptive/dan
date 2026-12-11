@@ -1,0 +1,188 @@
+#!/usr/bin/env python3
+# Over 150 lines: the usage text below (codeteam --help prints it) and the environment set before any code is loaded.
+"""codeteam: run any git repo as a team of standing sessions.
+
+Setup
+  codeteam init      MANIFEST (--lanes A,B | --all-lanes) [--dry-run]
+  codeteam launch    MANIFEST [orc | staff | all | NAME ...] [--dry-run]
+  codeteam status    MANIFEST
+  codeteam trust     MANIFEST                  mark every launch folder trusted in ~/.claude.json
+  codeteam roles     MANIFEST                  re-render every role file
+  codeteam repin     MANIFEST PIN [--ref REF]  move a pin branch to REF's tip
+  codeteam sleep     MANIFEST NAME             clean, then stop one session (it goes dark)
+  codeteam teardown  MANIFEST [--dry-run]
+
+Talking
+  codeteam say       MANIFEST CHANNEL FROM TYPE TO TEXT...
+  codeteam watch     MANIFEST NAME             wait for new lines for NAME, print them, exit
+  codeteam link-guides MANIFEST                make CLAUDE.md -> AGENTS.md in each finished lane
+                     CHANNEL: general | a lane | an assistant | link:<team>
+
+Features (a name chosen by the orchestrator; it travels with the work)
+  codeteam unit      MANIFEST LANE FEATURE              worker worktree for FEATURE, off the lane
+  codeteam squash    MANIFEST LANE FEATURE -m MESSAGE   worker -> lane
+  codeteam push-up   MANIFEST LANE -f FEATURE -m MESSAGE  lane -> exchange (lab: -> base); refused if it
+                             changes a path outside the lane's walls (R-3)
+  codeteam pull-down MANIFEST LANE [-f FEATURE]         exchange -> lane, or lane -> worker
+  codeteam ready     MANIFEST NAME STEP FEATURE...      post READY for integrate or promote
+  codeteam integrate MANIFEST -m MESSAGE FEATURE...     exchange -> integration
+  codeteam promote   MANIFEST -m MESSAGE                integration -> base
+  codeteam discard   MANIFEST                           undo the last integrate
+  codeteam approve   MANIFEST FEATURE                   tell the lanes FEATURE's worktrees can go
+  codeteam retire    MANIFEST LANE FEATURE              remove an approved worker worktree
+  codeteam backup    MANIFEST LANE [-f FEATURE]         push a lane or worker branch to origin
+
+Verifier run copies
+  codeteam snapshot  MANIFEST LANE REF [--name NAME]  run copy at REF, on branch snap/<lane>/<name>
+  codeteam drop      MANIFEST LANE NAME
+
+Planning
+  codeteam preflight-lookup FILE... [-p WORKTREE]  symbols, callers, impact and covering tests of a planned
+                             file set, from the codegraph CLI; a git tree with no index is seeded first
+                             when [land] seed_index is on; records the plan; when the index is missing, stale
+                             or unusable, or its answer is cut short, prints the rg fallback and a NOTE line
+                             and exits 0; exits non-zero only when no plan is recorded
+  codeteam plan-check MANIFEST WO                  compare the files v5.5 request folder WO changed with
+                             preflight-lookup's recorded plan for it and with the zone's walls, and file a
+                             finding per gap (no recorded plan, an unplanned file, or a file outside the
+                             walls); exit 1 when there are any
+  codeteam seat-files MANIFEST [SEAT ...]          the files each seat reads, by kind, as JSON (re-read:
+                             role, rules, skills, commands; restart: agents, settings, mcp, and env,
+                             which holds values: its launch flags, exports and --settings; hooks: none)
+
+Branches: one line. Every tier is cut from the tier above it.
+  factory  base -> integration -> exchange -> lane/<lane> -> unit/<lane>/<feature>
+  lab      base -> lane/<lane> -> unit/<lane>/<feature>
+Work moves up one tier at a time, squashed and naming its feature. Updates
+come down the same line by merge. Every branch except base is backed up to
+origin when codeteam moves it; the base is pushed by whoever ships it.
+Every worktree is on a branch: codeteam makes no detached checkouts.
+
+Layout (everything under ~/devlop; no dot folders of codeteam's own):
+  <worktree_root>/
+    design/        <repo>-<base>/ (the base checkout, `repo`), <Session>/ledger, scratchpad
+    integration/   <repo>-<base>-integration/, <Session>/ledger, scratchpad   (factory)
+    exchange/      <repo>-integration-exchange/, <Session>/ledger, scratchpad (factory)
+    workcrews/<Lane>/  <repo>-<parent>-<Lane>/, <repo>-<Lane>-<feature>/, ledger/, scratchpad/
+    <pin>/         <repo>-<ref>-pin/ on branch pin/<team>, and a `current` link
+    team/          general.log, sessions.json, roles/, launch/, claude/
+  ~/devlop/team-links/   channels between team orchestrators
+The orchestrator and the designer work in the base checkout and may work in
+every tree below it. Worktree folders are named <REPO>-<PARENT>-<WORKTREE>.
+Every scratchpad/ is excluded from Time Machine when it is created.
+
+Functions marked LIFTED come from ddfactory's wormhole. Their comments
+record bugs that were already paid for; keep them.
+"""
+import argparse
+import collections
+import contextlib
+import fnmatch
+import importlib.util
+import json
+import os
+import re
+import shutil
+import shlex
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+# cron runs with a bare PATH: lsof (in /usr/sbin) and git-lfs (in /opt/homebrew/bin) must still resolve. Homebrew
+# comes first so every tool codeteam starts, the gate included, gets Homebrew's python3 (3.11+) and git (S-10, R-5).
+os.environ["PATH"] = "/opt/homebrew/bin:/usr/local/bin:/usr/sbin:/usr/bin:/bin:/sbin:" + os.environ.get("PATH", "")
+import uuid
+from datetime import datetime
+from pathlib import Path
+
+# Git over SSH never hangs a loop: a connection that does not open in 20 s, or goes silent for a minute, fails
+# (2026-10-29: after a reboot, an ls-remote opened before the network was up hung the codegraph and aimodel loops
+# for five minutes). Only set when nobody chose their own.
+# A hard cap as well (2026-11-03): after Bob moved to a remote location, five loops' `ls-remote` sat in ssh for
+# 2 h 14 min, keepalives notwithstanding (stuck before the session was up), and every team went deaf. No git ssh
+# call from codeteam lives past 5 minutes; the v2 loop's backups retry hourly (backup_min).
+# Forced, not setdefault (2026-11-04): the herdr server's environment still carried the old value from before the
+# cap, every pane inherited it, and five loops hung again at a passphrase prompt. Anyone's own value without
+# BatchMode is replaced too: a loop must never wait at a prompt.
+_ssh = os.environ.get("GIT_SSH_COMMAND", "")
+if "BatchMode=yes" not in _ssh or "timeout" not in _ssh:
+    os.environ["GIT_SSH_COMMAND"] = ("/usr/bin/timeout 300 ssh -o ConnectTimeout=20 -o ServerAliveInterval=15 "
+                                     "-o ServerAliveCountMax=4 -o BatchMode=yes")
+# The ssh agent: a herdr pane's SSH_AUTH_SOCK is herdr's forward of the attached terminal's agent, which goes dead
+# ("herdr.sock.unavailable") when no terminal is attached, and ssh then falls back to the locked key file. Use the
+# Mac's own agent (launchd's, which holds the key through the keychain) whenever the herdr one is in place.
+if "herdr" in os.environ.get("SSH_AUTH_SOCK", ""):
+    try:
+        _sock = subprocess.run(["launchctl", "getenv", "SSH_AUTH_SOCK"], capture_output=True,
+                               text=True, errors="replace").stdout.strip()
+        if _sock:
+            os.environ["SSH_AUTH_SOCK"] = _sock
+    except OSError:
+        pass
+
+if sys.version_info < (3, 11):
+    # Sessions often get the system Python 3.9 first on PATH. Re-run under the
+    # first Python 3.11+ found, so `codeteam ...` works from any shell.
+    import shutil as _sh
+    for _cand in ("/opt/homebrew/bin/python3", "python3.14", "python3.13", "python3.12", "python3.11",
+                  "/usr/local/bin/python3"):
+        _exe = _sh.which(_cand) or (_cand if Path(_cand).is_file() else None)
+        if _exe and os.path.realpath(_exe) != os.path.realpath(sys.executable):
+            _ok = subprocess.run([_exe, "-c", "import sys; sys.exit(sys.version_info < (3, 11))"]).returncode == 0
+            if _ok:
+                os.execv(_exe, [_exe, __file__, *sys.argv[1:]])
+    sys.exit("codeteam needs Python 3.11+ (tomllib), and none was found")
+import tomllib
+
+TOOL_DIR = Path(__file__).resolve().parent.parent
+TOOL = TOOL_DIR / "bin" / "codeteam"
+ROLES_DIR = TOOL_DIR / "roles"
+MCP_FILE = TOOL_DIR / "mcp.json"     # MCP servers every session gets
+# Environment every team's sessions get unless the manifest's [env] says otherwise (Bob, 2026-10-29: "an ALL
+# team repair"); under [land] v55 a manifest's JJ_CONFIG is never handed to a session
+# (bin/land_v55/session/session_env.py).
+# CLAUDE_CODE_FORK_SUBAGENT=0: a subagent's own Agent calls run in the foreground, so a lead is never stranded
+# waiting on a background child (moot, 10-28; codegraph's leads got 160 async children without it).
+SESSION_ENV_DEFAULTS = {"CLAUDE_CODE_FORK_SUBAGENT": "0",
+                        # Bob, 2026-11-02: a build or test waiting its turn in the build queue must not be killed by the
+                        # Bash tool's 10-minute default; 30 minutes covers the queue plus the run.
+                        "BASH_DEFAULT_TIMEOUT_MS": "1800000", "BASH_MAX_TIMEOUT_MS": "3600000",
+                        # 2026-11-04: render fullscreen whatever happened before. Claude Code turns fullscreen off
+                        # machine-wide after two sessions crash before their first 10 s (the overload of 11-03/04
+                        # did that), and every later session came up in the classic renderer; this is honoured
+                        # regardless and isn't counted.
+                        "CLAUDE_CODE_NO_FLICKER": "1"}
+WINDOWS_FILE = Path(os.environ.get("CODETEAM_WINDOWS", TOOL_DIR / "windows.toml"))
+# claude-home routes Claude and Codex models through the local MiniLLM proxy;
+# sessions use it when it is installed.
+_HOME_LAUNCHER = Path.home() / ".local/bin/claude-home"
+CLAUDE_BIN = (os.environ.get("CODETEAM_CLAUDE_BIN")
+              or (str(_HOME_LAUNCHER) if _HOME_LAUNCHER.exists() else None)
+              or shutil.which("claude") or str(Path.home() / ".local/bin/claude"))
+# tmux: sessions run as tabs inside one tmux session per window group (windows.toml),
+# on codeteam's own tmux server, so the user's own tmux sessions are never touched.
+TMUX = shutil.which("tmux") or "/opt/homebrew/bin/tmux"
+TMUX_SOCKET = os.environ.get("CODETEAM_TMUX_SOCKET", "codeteam-ui")
+TMUX_START_WAIT_S = 60   # how long tmux_add waits for a server Terminal starts (D505: 10 s missed at load 54.6)
+CLAUDE_ENTRIES = ("agents", "skills", "rules", "hooks", "commands", "settings.json")
+MESSAGE_TYPES = ("REQUEST", "ANSWER", "NOTE", "STATUS", "BUG", "PUSHED", "DONE", "READY")
+
+# LIFTED (micro-wormhole.py): Terminal app for launching sessions.
+# Was Ghostty, switched to Terminal.app due to surface-allocator OOM
+# bug in Ghostty 1.3.1 (Discussion #10712) causing repeated launch
+# failures. Terminal.app has no such issue.
+TERMINAL_APP = "Terminal"
+
+# Every function, class and later module-level value of codeteam lives in bin/land_v55/session/, one per file: its
+# sections in <section>/ folders and the [land] v55 session functions beside them (Bob, 2026-11-11, creator #382).
+# bind runs them in its FILES order and writes each name into these globals, so a patch on this module reaches every
+# function.
+_session_spec = importlib.util.spec_from_file_location("land_v55_session", TOOL_DIR / "bin" / "land_v55" / "session" / "__init__.py")
+_session = importlib.util.module_from_spec(_session_spec)
+_session_spec.loader.exec_module(_session)
+globals().update(_session.bind(globals()))
+
+
+if __name__ == "__main__":
+    main()

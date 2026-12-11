@@ -1,0 +1,23 @@
+"""The words of one part of a shell command from the program it runs on; harness_guard/part_target.py and
+folder_step.py use it."""
+import os
+import sys
+
+sys.dont_write_bytecode = True          # no __pycache__ beside the hooks in production's checkout
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from strip_prefix import strip_prefix
+
+
+def command_words(words):
+    """One part's words from the program it runs on, as (envs, words, cwd, lines), its VAR=value prefixes and wrappers
+    (env, nohup, timeout 60, nice -n 5, sudo -u bob...) dropped by strip_prefix, the one wrapper list:
+    `envs` the variables assigned in front of the program (env's included); `cwd` the folder an `env -C D` or
+    `sudo -D D` runs it in, relative to the part's folder, as written (its variables unexpanded; sudo -i's login
+    folder is `$HOME`, sudo -R's chroot `$CHROOT`), or None when there is none; `lines` the command lines an
+    `env -S LINE` splits into a command, `sudo -s`/`-i` or a shell's -c (bash, su...) hands to a shell, or a runner
+    (xargs, find -exec...) runs (strip_prefix's " split" line, and its
+    " shell" line, the words read raw, when that differs)."""
+    found, rest = strip_prefix(words)
+    envs = {key: value for key, value in found.items() if not key.startswith(" ")}
+    lines = [found[key] for key in (" split", " shell") if key in found]
+    return envs, rest, found.get(" cwd"), lines

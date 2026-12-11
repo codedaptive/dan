@@ -1,0 +1,6 @@
+__pycache__/
+scratchpad/
+run/
+.test-record*
+.DS_Store
+.codegraph/

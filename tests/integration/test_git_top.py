@@ -1,0 +1,42 @@
+"""The repository top (.git) for git commands. Integration: the cases read and write real folders on disk.
+Skipped unless CODETEAM_TEST_GROUP=integration."""
+import os
+import sys
+from pathlib import Path
+
+import pytest
+
+pytestmark = pytest.mark.skipif(os.environ.get("CODETEAM_TEST_GROUP", "unit") != "integration",
+                                reason="integration group only; run with CODETEAM_TEST_GROUP=integration")
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "share/claude-hooks"))
+from git_top import git_top
+
+
+def test_marker_at_cwd_is_top(tmp_path):
+    (tmp_path / "repo/.git").mkdir(parents=True)
+    assert git_top(str(tmp_path / "repo")) == str(tmp_path / "repo")
+
+
+def test_ancestor_marker_is_top(tmp_path):
+    (tmp_path / "repo/.git").mkdir(parents=True)
+    (tmp_path / "repo/docs/nested").mkdir(parents=True)
+    assert git_top(str(tmp_path / "repo/docs/nested")) == str(tmp_path / "repo")
+
+
+def test_nearest_marker_wins(tmp_path):
+    (tmp_path / "repo/.git").mkdir(parents=True)
+    (tmp_path / "repo/nested/.git").mkdir(parents=True)
+    (tmp_path / "repo/nested/docs").mkdir()
+    assert git_top(str(tmp_path / "repo/nested/docs")) == str(tmp_path / "repo/nested")
+
+
+def test_git_marker_file_is_accepted(tmp_path):
+    (tmp_path / "repo/docs").mkdir(parents=True)
+    (tmp_path / "repo/.git").write_text("gitdir: elsewhere\n")
+    assert git_top(str(tmp_path / "repo/docs")) == str(tmp_path / "repo")
+
+
+def test_no_marker_returns_cwd(tmp_path):
+    (tmp_path / "untracked/docs").mkdir(parents=True)
+    assert git_top(str(tmp_path / "untracked/docs")) == str(tmp_path / "untracked/docs")

@@ -1,0 +1,20 @@
+#!/bin/bash
+# codeteam-stop <team>: stop a team on this machine so it can move (Bob, 2026-12-07). It halts the team (its sessions
+# write their handoffs and exit), stops its loop, and switches off its landing runners: their launchd jobs are
+# unloaded and disabled, and their files stay. Nothing is deleted. Then, on the other machine: codeteam-move <team>.
+set -uo pipefail
+team=${1:?usage: codeteam-stop <team>}
+M=~/devlop/team-$team/team/manifest/$team.toml
+[ -f "$M" ] || { echo "codeteam-stop: no manifest $M" >&2; exit 2; }
+export PATH=~/.local/bin:/opt/homebrew/bin:$PATH
+codeteam2 halt --wait 120 --grace 60 --reason "codeteam-stop: moving machines" "$M"
+U=$(id -u)
+for l in $(launchctl list | awk '{print $3}' | grep -E "^com\.(bob|codeteam)\.codeteam-[a-z]+\.$team$"); do
+  launchctl disable "gui/$U/$l"; launchctl bootout "gui/$U/$l" 2>/dev/null; echo "runner off: $l"
+done
+pkill -TERM -f "codeteam2 run $HOME/devlop/team-$team/" 2>/dev/null
+pkill -TERM -f "codeteam2 run /Users/bob/devlop/team-$team/" 2>/dev/null
+sleep 3
+left=$(pgrep -fl "devlop/team-$team/" | grep -v pgrep || true)
+if [ -n "$left" ]; then echo "still running for $team:"; echo "$left" | cut -c1-160; exit 1; fi
+echo "$team is stopped on this machine. Move it with: codeteam-move $team (on the other machine)"

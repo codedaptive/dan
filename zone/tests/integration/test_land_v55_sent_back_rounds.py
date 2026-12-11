@@ -1,0 +1,78 @@
+"""Exercise sent-back round records through the real findings commands."""
+import json
+import os
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+from types import SimpleNamespace
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[3]
+pytestmark = pytest.mark.skipif(
+    os.environ.get("CODETEAM_TEST_GROUP", "unit") != "integration",
+    reason="zone integration group only",
+)
+
+
+@pytest.fixture
+def team():
+    with tempfile.TemporaryDirectory(prefix="sent-back-rounds-zit-", dir=ROOT) as folder:
+        root = Path(folder)
+        home = root / "home"
+        home.mkdir()
+        repo = root / "repo"
+        repo.mkdir()
+        land = root / "team" / "land"
+        records = land / "sent-back"
+        records.mkdir(parents=True)
+        manifest = root / "fixture.toml"
+        manifest.write_text(
+            f'repo = {json.dumps(str(repo))}\n'
+            f'worktree_root = {json.dumps(str(root / "team"))}\n'
+            '[[lanes]]\nname = "app"\npath = "app"\n'
+            '[land]\nv55 = true\nnotify = "true"\n'
+        )
+        yield SimpleNamespace(root=root, land=land, records=records, manifest=manifest, env={
+            "PATH": os.environ.get("PATH", os.defpath), "HOME": str(home),
+            "TMPDIR": str(root), "LC_ALL": "C", "XDG_CONFIG_HOME": str(home / ".config"),
+            "GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": os.devnull,
+            "PYTHONDONTWRITEBYTECODE": "1",
+        })
+
+
+def cli(team, *args):
+    result = subprocess.run(
+        [sys.executable, str(ROOT / "bin" / "codeteam-land"), str(team.manifest), *args],
+        cwd=team.root, env=team.env, stdin=subprocess.DEVNULL, capture_output=True, text=True,
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert result.stderr == ""
+    return json.loads(result.stdout)
+
+
+def write_rounds(team):
+    (team.records / "alpha.json").write_text(json.dumps({
+        "change_id": "alpha", "commit_id": "second", "zone": "app",
+        "time": "2026-11-16T10:00:00-06:00", "previous_approval": None,
+        "findings": [{"where": "c.py:3", "severity": 3, "what": "third"}],
+        "earlier": [{"commit_id": "first", "zone": "cli",
+                     "time": "2026-11-16T09:00:00-06:00", "previous_approval": None,
+                     "findings": [{"where": "a.py:1", "severity": 1, "what": "first"},
+                                  {"where": "b.py:2", "severity": 2, "what": "second"}]}],
+    }))
+
+
+@pytest.mark.parametrize("options, count, check_total", [
+    ([], 3, True),
+    (["--zone", "cli"], 2, False),
+    (["--until", "2026-11-16T09:30:00-06:00"], 2, False),
+    (["--zone", "cli", "--until", "2026-11-16T09:30:00-06:00"], 2, True),
+], ids=["all", "zone", "until", "zone-and-until"])
+def test_findings_count_rounds(team, options, count, check_total):
+    write_rounds(team)
+    result = cli(team, "findings-count", "--json", *options)
+    assert result["sent_back"] == count
+    if check_total:
+        assert result["total"] == count

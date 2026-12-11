@@ -1,0 +1,135 @@
+import importlib.machinery
+import importlib.util
+from contextlib import ExitStack
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import ANY, Mock, call, patch
+
+import pytest
+
+
+ROOT = Path(__file__).resolve().parents[2]
+loader = importlib.machinery.SourceFileLoader("cl_repo_tests", str(ROOT / "bin" / "codeteam-land"))
+spec = importlib.util.spec_from_loader("cl_repo_tests", loader)
+cl = importlib.util.module_from_spec(spec)
+with patch("subprocess.run", return_value=SimpleNamespace(stdout="")):
+    loader.exec_module(cl)
+
+
+def make_team(config=None):
+    team = Mock()
+    team.cfg = config or {}
+    team.c.side_effect = lambda key, default: team.cfg.get(key, default)
+    team.zones = {"A": ["a"], "B": ["b"]}
+    return team
+
+
+@pytest.mark.parametrize("folder_name,files,cls,tool,expected", [
+    pytest.param("missing", None, "land", "/zt", [], id="missing"),
+    pytest.param("suite", ["conftest.py", "__init__.py", "notes.txt", "sub/test_nested.py"], "land", "/zt", [], id="nothing-runnable"),
+    pytest.param("suite", ["z.sh", "a.py", "conftest.py", "__init__.py"], "full", "/zt", [
+        ("unit tests (suite)", "/zt job submit --class full --wait 0 --key 'repo suite test-group=unit' -- sh -c 'rc=0; python3 suite/a.py || rc=1; sh suite/z.sh || rc=1; exit $rc'")
+    ], id="scripts"),
+    pytest.param("suite", ["test_one.py", "other_test.py", "conftest.py", "__init__.py"], "land", "/zt", [
+        ("unit tests (suite)", "/zt job submit --class land --wait 0 --key 'repo suite test-group=unit' -- sh -c 'rc=0; python3 -m pytest -q suite || rc=1; exit $rc'")
+    ], id="pytest"),
+    pytest.param("suite", ["test_one.py", "run.sh", "a.py", "conftest.py", "sub/x.py"], "land", "/zt", [
+        ("unit tests (suite)", "/zt job submit --class land --wait 0 --key 'repo suite test-group=unit' -- sh -c 'rc=0; python3 -m pytest -q suite || rc=1; python3 suite/a.py || rc=1; sh suite/run.sh || rc=1; exit $rc'")
+    ], id="mixed"),
+    pytest.param("my suite", ["test_one.py", "run me.sh"], "full", "/zone tool", [
+        ("unit tests (my suite)", """'/zone tool' job submit --class full --wait 0 --key 'repo my suite test-group=unit' -- sh -c 'rc=0; python3 -m pytest -q '"'"'my suite'"'"' || rc=1; sh '"'"'my suite/run me.sh'"'"' || rc=1; exit $rc'""")
+    ], id="shell-quoted"),
+])
+def test_repo_test_steps(tmp_path, folder_name, files, cls, tool, expected):
+    if files is not None:
+        folder = tmp_path / folder_name
+        folder.mkdir()
+        for name in files:
+            path = folder / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.touch()
+    assert cl.repo_test_steps(tmp_path, folder_name, "unit", cls, tool) == expected
+
+
+def test_b_integration_name_and_key(tmp_path):
+    folder = tmp_path / "suite"
+    folder.mkdir()
+    (folder / "run.sh").touch()
+    assert cl.repo_integration_steps(tmp_path, "suite", "land", "/zt") == [
+        ("integration tests (suite)", "/zt job submit --class land --wait 0 --key 'repo suite test-group=integration' -- sh -c 'rc=0; sh suite/run.sh || rc=1; exit $rc'")
+    ]
+
+
+@pytest.fixture
+def stage2():
+    team = make_team({"unit_tests": "custom/unit"})
+    rec = {"tree": "tree", "files": ["a/file.py"]}
+    with ExitStack() as stack:
+        stack.enter_context(patch.object(cl, "reach", return_value=["A", "B"]))
+        stack.enter_context(patch.object(cl, "compile_steps", return_value=[("compile", "check")]))
+        stack.enter_context(patch.object(cl, "zone_tests", side_effect=[[('zone A', 'run A')], [('zone B', 'run B')]]))
+        repo_unit = stack.enter_context(patch.object(cl, "repo_test_steps", return_value=[("repo unit", "run unit")], create=True))
+        repo_integration = stack.enter_context(patch.object(cl, "repo_integration_steps", return_value=[("repo integration", "run integration")]))
+        stack.enter_context(patch.object(cl, "team_env", side_effect=lambda t, group: {"group": group}))
+        run = stack.enter_context(patch.object(cl, "run_steps", return_value=(True, [])))
+        yield team, rec, repo_unit, repo_integration, run
+
+
+def test_c_d_stage2_uses_configured_unit_folder_and_batches_in_order(stage2):
+    team, rec, repo_unit, repo_integration, run = stage2
+    assert cl.check_integration(team, rec, False) == ["A", "B"]
+    repo_unit.assert_called_once_with("tree", "custom/unit", "unit", "land", str(ROOT / "bin" / "zone-tool"))
+    repo_integration.assert_not_called()
+    assert run.call_args_list == [
+        call("tree", [("compile", "check")], {"group": "integration"}, concurrent=False, on_result=ANY),
+        call("tree", [("repo unit", "run unit")], {"group": "unit"}, concurrent=True, on_result=ANY),
+    ]
+
+
+def test_c_stage2_defaults_to_tests_unit(stage2):
+    team, rec, repo_unit, _, _ = stage2
+    team.cfg.clear()
+    cl.check_integration(team, rec, False)
+    repo_unit.assert_called_once_with("tree", "tests/unit", "unit", "land", str(ROOT / "bin" / "zone-tool"))
+
+
+def test_d_unit_failure_exits_gate_before_integration(stage2):
+    team, rec, _, repo_integration, run = stage2
+    run.side_effect = [(True, []), (False, ["FAIL unit"]), (True, [])]
+    with pytest.raises(SystemExit) as exc:
+        cl.check_integration(team, rec, False)
+    assert exc.value.code == 3
+    assert run.call_args_list == [
+        call("tree", [("compile", "check")], {"group": "integration"}, concurrent=False, on_result=ANY),
+        call("tree", [("repo unit", "run unit")], {"group": "unit"}, concurrent=True, on_result=ANY),
+    ]
+    repo_integration.assert_not_called()
+
+
+def test_d_empty_unit_steps_skip_unit_batch(stage2):
+    team, rec, repo_unit, _, run = stage2
+    repo_unit.return_value = []
+    assert cl.check_integration(team, rec, False) == ["A", "B"]
+    repo_unit.assert_called_once_with("tree", "custom/unit", "unit", "land", str(ROOT / "bin" / "zone-tool"))
+    assert run.call_args_list == [
+        call("tree", [("compile", "check")], {"group": "integration"}, concurrent=False, on_result=ANY),
+    ]
+
+
+def test_d_docs_only_runs_no_batches(stage2):
+    team, rec, repo_unit, repo_integration, run = stage2
+    assert cl.check_integration(team, rec, True) == []
+    repo_unit.assert_not_called()
+    repo_integration.assert_not_called()
+    run.assert_not_called()
+
+
+def test_f_recheck_never_requests_repo_unit_group():
+    team = make_team()
+    tree = Path("/fake-tree")
+    with patch.object(cl, "compile_steps", return_value=[("compile", "check"), ("repo gates", "gate")]), \
+            patch.object(cl, "zone_tests", return_value=[("zone integration", "run zone")]), \
+            patch.object(cl, "repo_test_steps", return_value=[("repo integration", "run repo")], create=True) as repo:
+        result = cl.recheck_steps(team, tree, ["A"])
+    assert result == ([("compile", "check")], [("zone integration", "run zone"), ("repo integration", "run repo")])
+    repo.assert_called_once_with(tree, "tests/integration", "integration", "land", str(ROOT / "bin" / "zone-tool"))

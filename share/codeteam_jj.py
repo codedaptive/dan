@@ -1,0 +1,109 @@
+"""The team's history steps for branch flow v5.5, run by ccwuji, the one history codeteam knows (history()): the team's
+repository, its zone and request folders, joins, squashes and their review, reworks, landing on integration,
+publishing the base and the moves of every zone after a publish.
+
+A git command runs through `_run` with a copy of the caller's environment."""
+
+from contextlib import contextmanager
+from dataclasses import dataclass
+import fcntl
+import importlib.util
+import os
+from pathlib import Path
+import re
+import subprocess
+import tempfile
+from urllib.parse import quote
+
+# git is called for what ccwuji has no verb to read: the refs, commits, diffs, branches, worktrees, sparse list and
+# its core.sparseCheckout setting, and file lists.
+GIT = "/opt/homebrew/bin/git"
+# The installed ccwuji; its --json answers are what codeteam_ccwuji reads. With no absolute home (HOME relative, or no
+# home found for the user) the bare name is looked up on PATH: a relative path would run whatever sits under the current folder.
+CCWUJI = _ccwuji if os.path.isabs(_ccwuji := os.path.expanduser("~/.local/bin/ccwuji")) else "ccwuji"
+# ccwuji 0.9.3 is the floor: it has the --with verbs that landing sets use (folder request --with, join --with,
+# folder refresh --with), honours WUJI_FOLDERS_WAIT_SECS (codeteam_ccwuji sets it to 0 for wait=False) and passes over
+# a zone whose join lock is held on after-publish (SPEC v5.5 §9 step 3). It keeps 0.9.0's whole-tree folder '.' and
+# zone of root files only (§11 step 1).
+CCWUJI_MIN_VERSION = (0, 9, 3)
+# ccwuji's --actor on the verbs codeteam runs for the team; a request's own verbs (need, join, save, status) carry none.
+ACTOR = "codeteam-land"
+# The folder that holds the ZIT locks, squash records and commit records, keyed by history(): ccwuji keeps no .jj, so
+# they live in .git, or for a git worktree (whose .git is a file) in the main repository's common git folder.
+STATE_FOLDER = {"ccwuji": ".git"}
+LOCK_NAME = "codeteam-folder-add.lock"
+# Per-zone files in the STATE_FOLDER: the ZIT lock, the change ID of the zone's last squash (the S-2 record), and that
+# squash's change ID and current commit ID (the commit record).
+ZIT_LOCK_PREFIX = "codeteam-zit-"
+SQUASH_PREFIX = "codeteam-squash-"
+# Must not start with SQUASH_PREFIX: the loop's v2/codeteam2/squash_held.py reads every file with that prefix in the
+# state folder as a change-ID record.
+SQUASH_COMMIT_PREFIX = "codeteam-commit-"
+
+# jj and Wuji write change IDs in the letters k-z and commit IDs in hex, so the two never overlap.
+_CHANGE_ID = re.compile(r"[k-z]+")
+
+
+class JjError(Exception):
+    # ccwuji's parsed answer when the error is a ccwuji refusal (codeteam_ccwuji) or rework's nothing-to-squash, so a
+    # caller can read its outcome; else None.
+    answer = None
+
+
+# Loaded by path: tests load this module by path, with share/ not on sys.path.
+_load_spec = importlib.util.spec_from_file_location("codeteam_jj_load_with_host",
+                                                    Path(__file__).resolve().with_name("codeteam_jj_load_with_host.py"))
+_load_module = importlib.util.module_from_spec(_load_spec)
+_load_spec.loader.exec_module(_load_module)
+
+
+def _take(path, names):
+    """Load the file at path with `host` a live view of this module's namespace, and copy its listed names here."""
+    piece = _load_module.codeteam_jj_load_with_host(path, globals())
+    globals().update({name: getattr(piece, name) for name in names.split()})
+
+
+# Every other name lives in a sibling codeteam_jj_<stem>.py, or in codeteam_ccwuji.py and its pieces, loaded by path the
+# same way; each sibling reads this module's names through `host`, so a name replaced on this module (_run, _git,
+# subprocess ...) reaches the moved code.
+# Listed in load order: a class, and a function annotated with one, loads after the names it uses as it is made.
+for _stem, _names in (
+        ("manifest_path", "codeteam_manifest_path"), ("manifest", "codeteam_jj_manifest"),
+        ("history", "codeteam_jj_history"),
+        ("sparse_list", "sparse_list"), ("file_list", "file_list"),
+        ("fix_diff", "fix_diff"), ("description", "description"), ("messages", "messages"),
+        ("current_commit", "current_commit"), ("fix_folder", "fix_folder"), ("run", "_run"),
+        ("git", "_git"), ("ccwuji_commit", "_squash_by_change _ccwuji_commit"), ("setup_repo", "setup_repo"),
+        ("exclusive", "_exclusive"), ("try_exclusive", "_try_exclusive"),
+        ("add_zone_folder", "add_zone_folder"), ("add_request_folder", "add_request_folder"),
+        ("argv_batches", "_argv_batches"), ("uncovered_paths", "uncovered_paths"),
+        ("widen_folder", "widen_folder"), ("widen_state", "widen_state"), ("widen_needed", "widen_needed"),
+        ("remove_folder", "remove_folder"), ("join_result", "JoinResult"),
+        ("squash_class", "Squash"), ("merge_check", "MergeCheck"), ("zone_file", "_zone_file"),
+        ("zit_lock", "zit_lock"), ("zit_try_lock", "zit_try_lock"),
+        ("write_record", "_write_record"), ("record_commit", "_record_commit"),
+        ("settle_receipts", "_receipt _take_onto settle_receipts"),
+        ("ccwuji_squash_settled", "_ccwuji_squash_settled"),
+        ("join", "join"), ("recorded", "_recorded"), ("squash_out", "squash_out"),
+        ("squash_recorded", "squash_recorded"),
+        ("squash", "squash"),
+        ("withdraw", "withdraw"), ("rework", "rework"), ("show", "show"), ("unchanged_since", "unchanged_since"),
+        ("resolve_revision", "resolve_revision"), ("put_folder_on", "put_folder_on"), ("would_merge", "would_merge"),
+        ("landing", "Landing"), ("land", "land"),
+        ("reset_integration", "reset_integration"), ("publish_refused", "PublishRefused"), ("publish", "publish"),
+        ("zone_move", "ZoneMove"),
+        ("move_zones", "move_zones"),
+        ("ccwuji_move_zones", "_ccwuji_move_zones"), ("commit_files", "commit_files"),
+        ("refresh_with", "refresh_with"), ("release_folder", "release_folder"), ("widen_for_run", "widen_for_run"),
+        ("narrow_folder", "narrow_folder"), ("fold_fix", "fold_fix"), ("save_paths", "save_paths")):
+    _take(Path(__file__).resolve().parent / f"codeteam_jj_{_stem}.py", _names)
+_take(Path(__file__).resolve().with_name("codeteam_ccwuji_lock_held.py"), "_lock_held")
+_take(Path(__file__).resolve().with_name("codeteam_ccwuji.py"), "codeteam_ccwuji")
+_take(Path(__file__).resolve().with_name("codeteam_ccwuji_require_version.py"), "ccwuji_require_version")
+del _stem, _names, _take
+
+
+def history() -> str:
+    """The team's history, which is "ccwuji": CODETEAM_MANIFEST's manifest is read on each call, and a manifest naming
+    any other history is refused (codeteam_jj_history)."""
+    return codeteam_jj_history(os.environ)

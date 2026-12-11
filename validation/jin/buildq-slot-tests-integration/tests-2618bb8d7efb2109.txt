@@ -1,0 +1,10 @@
+bin/buildq/slot/tests/integration/test_record_exit_waits.py::test_record_exit_waits_for_queue_lock
+bin/buildq/slot/tests/integration/test_slot_incremental.py::test_slot_cargo_incremental[jj-integration-0-0]
+bin/buildq/slot/tests/integration/test_slot_incremental.py::test_slot_cargo_incremental[jj-integration-1-1]
+bin/buildq/slot/tests/integration/test_slot_incremental.py::test_slot_cargo_incremental[wo/buildq/order-1-1-0]
+bin/buildq/slot/tests/integration/test_slot_incremental.py::test_slot_cargo_incremental[wo/buildq/order-1-None-0]
+bin/buildq/slot/tests/integration/test_slot_incremental.py::test_slot_cargo_incremental[zwt/buildq-0-0]
+bin/buildq/slot/tests/integration/test_slot_incremental.py::test_slot_cargo_incremental[zwt/buildq-1-1]
+bin/buildq/slot/tests/integration/test_slot_slow_git.py::test_slot_slow_git[build_worktree-worktree-worktree]
+bin/buildq/slot/tests/integration/test_slot_slow_git.py::test_slot_slow_git[warm_lock-gitdir-gitdir/codeteam-warm.lock]
+bin/buildq/slot/tests/integration/test_xcodebuild_silence.py::test_slot_xcodebuild_silence[FakeScheme-Compiling FakeTarget]

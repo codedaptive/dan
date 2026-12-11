@@ -1,0 +1,14 @@
+#!/bin/sh
+# Stand in for launchctl kickstart by starting the configured runner in the background for tests.
+d=$(cd "$(dirname "$0")" && pwd)
+runner="${CODETEAM_BUILDQ:-$d/../../bin/codeteam-buildq}"
+if [ ! -x "$runner" ]; then
+  prefix=$(/opt/homebrew/bin/python3 -c 'import runpy, sys; print(runpy.run_path(sys.argv[1])["LABEL_PREFIX"])' "$d/../../share/codeteam_runner_jobs.py")
+  echo "Could not find service \"$prefix.codeteam-buildq\" in domain for user gui: $(id -u)" >&2
+  exit 113
+fi
+# The runner's output goes beside its queue, as launchd's buildq.log does for the live one.
+log=/dev/null
+[ -n "$CODETEAM_QUEUE_DIR" ] && log="$(dirname "$CODETEAM_QUEUE_DIR")/buildq.log"
+"$runner" </dev/null >>"$log" 2>&1 &
+exit 0

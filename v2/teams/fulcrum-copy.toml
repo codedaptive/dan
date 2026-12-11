@@ -1,0 +1,54 @@
+# codeteam v2 on a COPY of fulcrum (2026-10-24): ~/devlop/sandbox/fulcrum-copy, cloned from ~/devlop/fulcrum
+# at bbac6eed4, its origin a local bare repo (~/devlop/sandbox/fulcrum-copy-origin.git), so nothing can
+# reach GitHub. Never the real fulcrum. Three package lanes, lab mode, to keep the demo small.
+product = "fulcrumcopy"
+mode = "lab"
+repo = "~/devlop/sandbox/fulcrum-copy"
+base = "develop"
+lane_branch_prefix = "lane/"
+worktree_root = "~/devlop/sandbox/team-fulcrumcopy"
+claude_source = "~/devlop/team-fulcrum/team/claude"
+orc_agent = ""
+lane_agent = ""
+lane_coder = ""
+model = "claude-sonnet-5-5"
+lane_model = "claude-haiku-5-5"
+effort = "medium"
+lane_effort = "low"
+lane_permission_mode = "bypassPermissions"
+orc_permission_mode = "bypassPermissions"
+compact_window = 300000
+orc_compact_window = 300000
+
+# The packages reach MOOT's kits at ../../moot-pin: the real team's read-only pin, shared.
+[root_links]
+moot-pin = "~/devlop/team-fulcrum/moot/current"
+
+[env]
+MOOT_SWIFT_XCODE = "1"
+ZONE_TEST = "python3 ~/devlop/team-codeteam-jj/design/codeteam-jj/bin/swift-test-xcode $(ZONE)"
+ZONE_TEST_FLAGS = "--single --timeout 3600"
+ZONE_KEY_DIRS = "../moot-pin"
+
+[v2]
+herdr_session = "codeteam"
+cap = 2
+swap_idle_min = 3
+blocked_alert_min = 2
+agent = ""
+mcp = false
+
+[[lanes]]
+name = "MindKit"
+path = "MindKit"
+role = "zone"
+
+[[lanes]]
+name = "SpineKit"
+path = "SpineKit"
+role = "zone"
+
+[[lanes]]
+name = "FulcrumAI"
+path = "FulcrumAI"
+role = "zone"

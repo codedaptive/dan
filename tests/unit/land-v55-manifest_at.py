@@ -1,0 +1,63 @@
+"""Manifest lookup at a git ref."""
+import importlib
+import sys
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import Mock
+
+import pytest
+
+setup = importlib.import_module("land-v55-setup")
+
+cl = setup.load_entry("cl_manifest_at", env={"SSH_AUTH_SOCK": "/tmp/agent.sock"})
+
+
+@pytest.fixture
+def team():
+    return SimpleNamespace(repo=Path("/r"), manifest=Path("/r/teams/t.toml"),
+                           m={"layers": {"order": ["disk"]}})
+
+
+@pytest.mark.parametrize("stdout,code,expected", [
+    pytest.param('[layers]\norder = ["libs/", "apps"]\n', 0, {"layers": {"order": ["libs/", "apps"]}}, id="parsed"),
+    pytest.param("", 1, {}, id="missing"),
+])
+def test_manifest_at_ref(team, monkeypatch, stdout, code, expected):
+    git = Mock(return_value=SimpleNamespace(stdout=stdout, returncode=code))
+    monkeypatch.setattr(cl, "git", git)
+
+    manifest = cl.manifest_at(team, "c1")
+    assert manifest == expected
+    assert manifest is not team.m
+    git.assert_called_once_with(Path("/r"), "show", "c1:teams/t.toml", check=False)
+
+
+def test_manifest_outside_repo_returns_disk_manifest_without_git(team, monkeypatch):
+    team.manifest = Path("/elsewhere/t.toml")
+    git = Mock()
+    monkeypatch.setattr(cl, "git", git)
+
+    assert cl.manifest_at(team, "c1") is team.m
+    git.assert_not_called()
+
+
+def test_invalid_toml_stops_with_ref_and_path(team, monkeypatch):
+    class StopManifest(Exception):
+        pass
+
+    git = Mock(return_value=SimpleNamespace(stdout="[layers\n", returncode=0))
+    die = Mock(side_effect=StopManifest)
+    monkeypatch.setattr(cl, "git", git)
+    monkeypatch.setattr(cl, "die", die)
+
+    with pytest.raises(StopManifest):
+        cl.manifest_at(team, "c1")
+    die.assert_called_once_with(
+        "c1:teams/t.toml: not valid TOML: "
+        "Expected ']' at the end of a table declaration (at line 1, column 8)"
+    )
+    git.assert_called_once_with(Path("/r"), "show", "c1:teams/t.toml", check=False)
+
+
+if __name__ == "__main__":
+    sys.exit(pytest.main([__file__, "-q"]))
