@@ -15,7 +15,7 @@ def widen_folder(folder, paths, *, run=None, wait=True) -> tuple[str, ...]:
     the zone's tip; paths are not used and the return is the sparse paths the folder holds after that it did not
     before, in sparse_list's order. On req/<z>/<name> each of uncovered_paths(folder, paths, sparse paths, the paths
     the request's record holds) is added with its own `ccwuji need`, in order, so the widen lasts, and those are
-    returned: a path the record already holds and the cone already checks out needs nothing. On zone/ a folder whose
+    returned: a path the record already holds (itself or a folder over it) and the cone already checks out needs nothing. On zone/ a folder whose
     sparse set held ".", the whole tree, returns (), and on req/ such a folder runs no `ccwuji need` and returns ().
     On any other branch, or none, JjError names the folder and nothing runs after the branch read. wait goes to each
     ccwuji call (`folder refresh`, each `need`): with wait True a refusal on a held Wuji lock is waited out

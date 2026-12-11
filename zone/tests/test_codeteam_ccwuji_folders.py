@@ -48,6 +48,8 @@ def test_add_request_folder(jj, tmp_path, monkeypatch, scenario):
 
     def run(argv, **kw):
         events.append((list(argv), str(kw["cwd"])))
+        if argv[1] == "ls-tree":
+            return SimpleNamespace(returncode=0, stdout="\0".join(paths) + "\0", stderr="")
         if "--version" in argv:
             answer = {"verb": "version", "ok": True, "version": "0.9.3"}
         elif argv[1:3] == ["folder", "remove"]:
@@ -78,6 +80,7 @@ def test_add_request_folder(jj, tmp_path, monkeypatch, scenario):
         error = caught
 
     expected = [([CCWUJI, "--version", "--json"], str(tmp_path)),
+                ([GIT, "ls-tree", "-r", "--name-only", "-z", "zone/a"], str(tmp_path)),
                 ([CCWUJI, "folder", "request", "a", "name", str(folder), "--paths", *first,
                   "--json", "--actor", "codeteam-land"], str(tmp_path))]
     needed = remaining[:2] if scenario == "refused-need" else remaining[:1] if scenario == "no-wait" else remaining
@@ -107,6 +110,49 @@ def test_add_request_folder(jj, tmp_path, monkeypatch, scenario):
                 assert str(folder) in str(error)
     else:
         assert error is None
+
+
+@pytest.mark.parametrize("tree,paths,first,needed,failed", [
+    pytest.param(["a/1", "a/2"], ["a/1", "a/2"], ["a"], [], False, id="full-folder"),
+    pytest.param(["a/1", "a/2", "a/3"], ["a/1", "a/2"], ["a/1", "a/2"], [], False, id="partial"),
+    pytest.param(["a/1", "a/2"], ["a/1", "a", "a/2", "a"], ["a"], [], False, id="listed-parent"),
+    pytest.param(["a/1", "a/2", "b/1", "b/2"], ["b/1", "outside", "a/1", "b/2", "a/2"],
+                 ["b", "outside", "a"], [], False, id="stable-order"),
+    pytest.param(["a/b/1", "a/b/2", "a/c/1"], ["a/b/1", "a/c/1", "a/b/2"],
+                 ["a"], [], False, id="nested"),
+    pytest.param(["one", "two"], ["one", "two"], ["one", "two"], [], False, id="root-files"),
+    pytest.param(["a/1", "a/2"], ["a/1", "a/2", "a/3"], ["a", "a/3"], [], False, id="not-in-tree"),
+    pytest.param(["a/1", "a/2"], ["a/1", "a/2"], ["a/1", "a/2"], [], True, id="read-failed"),
+    pytest.param(None, None, None, None, False, id="hooks-sized"),
+])
+def test_add_request_folder_collapse(jj, tmp_path, monkeypatch, tree, paths, first, needed, failed):
+    manifest = tmp_path / "team.toml"
+    manifest.write_text('[land]\nhistory = "ccwuji"\n')
+    monkeypatch.setenv("CODETEAM_MANIFEST", str(manifest))
+    folder = tmp_path / "folder"
+    if tree is None:
+        # x stays files (the tree has x/extra) and fills the first argv batch; c's 925 files collapse to "c".
+        x = [f"x/{i:04d}-" + "x" * 53 for i in range(1075)]
+        c = [f"c/{i:04d}-" + "x" * 53 for i in range(925)]
+        tree, paths, first, needed = [*x, "x/extra", *c], [*x, *c], x[:1074], [x[1074], "c"]
+    events = []
+
+    def run(argv, **kw):
+        events.append((list(argv), str(kw["cwd"])))
+        if argv[1] == "ls-tree":
+            return SimpleNamespace(returncode=int(failed), stdout="\0".join(tree) + "\0", stderr="failed" if failed else "")
+        answer = ({"verb": "version", "ok": True, "version": "0.9.3"} if "--version" in argv else
+                  {"verb": argv[1], "ok": True, "outcome": "made"})
+        return SimpleNamespace(returncode=0, stdout=json.dumps(answer), stderr="")
+
+    jj.add_request_folder(tmp_path, tmp_path / "zone", folder, "name", "zone/a", paths, run=run, lock=fake_lock([]))
+    request = ([CCWUJI, "folder", "request", "a", "name", str(folder), "--paths", *first,
+                "--json", "--actor", "codeteam-land"], str(tmp_path))
+    needs = [([CCWUJI, "need", path, "--json"], str(folder)) for path in needed]
+    assert [event for event in events if event[0][1:3] == ["folder", "request"]] == [request]
+    assert [event for event in events if event[0][1] == "need"] == needs
+    assert events == [([CCWUJI, "--version", "--json"], str(tmp_path)),
+                      ([GIT, "ls-tree", "-r", "--name-only", "-z", "zone/a"], str(tmp_path)), request, *needs]
 
 
 @pytest.mark.parametrize("refused,waits", [

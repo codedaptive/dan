@@ -35,6 +35,37 @@ def test_ccwuji_folder_verbs(tmp_path, monkeypatch, ccwuji_sandbox, verb):
             assert str(folder) not in command(repo, "git", "worktree", "list", "--porcelain")
 
 
+def test_ccwuji_request_collapses_need(tmp_path, monkeypatch, ccwuji_sandbox):
+    _, command, ccwuji, make_repo = ccwuji_sandbox
+    repo = make_repo("test", ("a",), ("integration", "zone/a"))
+    for directory in ("x", "c"):
+        (repo / directory).mkdir()
+    # x stays files (x/extra is not listed) and its 1,075 paths overflow the first argv batch by one; c collapses.
+    x = [f"x/{i:04d}-" + "x" * 53 for i in range(1075)] + ["x/extra"]
+    c = [f"c/{i:04d}-" + "x" * 53 for i in range(3)]
+    for path in [*x, *c]:
+        (repo / path).write_text(path)
+    command(repo, "git", "add", ".")
+    command(repo, "git", "commit", "-m", "add files")
+    command(repo, "git", "branch", "-f", "zone/a", "HEAD")
+    ccwuji(repo, "init", "--origin", "main", "--integration", "integration", "--remote", "origin",
+           "--zone", "a=a", "--require-none", "--actor", "codeteam-land")
+    layer = load_jj("codeteam_ccwuji_collapse_real")
+    monkeypatch.setattr(layer, "CCWUJI", CCWUJI, raising=False)
+    calls = []
+
+    def run(argv, **kwargs):
+        calls.append(list(argv))
+        return subprocess.run(argv, **kwargs)
+
+    folder = tmp_path / "request"
+    layer.add_request_folder(repo, tmp_path / "zone", folder, "name", "zone/a",
+                             [*x[:1075], *c], run=run)
+    assert [argv for argv in calls if argv[1] == "need"] == [[CCWUJI, "need", x[1074], "--json"],
+                                                             [CCWUJI, "need", "c", "--json"]]
+    assert [(folder / path).read_text() for path in c] == c
+
+
 @pytest.fixture
 def ccwuji_folders(monkeypatch, ccwuji_sandbox):
     _, command, ccwuji, make_repo = ccwuji_sandbox

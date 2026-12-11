@@ -6,7 +6,7 @@ host: object  # a live view of share/codeteam_jj.py's namespace, set before this
 
 
 def fix_folder(repo, parent, revision, paths, *, run=None, lock=None) -> tuple[str, str, Path, str]:
-    """Add the folder fix-<change[:12]> under parent, holding only paths, for the change revision names
+    """Add the folder fix-<change[:12]> under parent, holding paths (collapsed as add_request_folder does), for the change revision names
     (current_commit), and return (change, commit, folder, name), commit being the folder's starting commit.
     current_commit's refusals pass through; a folder that exists raises JjError; neither adds anything.
 
