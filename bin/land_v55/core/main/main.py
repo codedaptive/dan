@@ -113,6 +113,8 @@ def main(argv):
     sp.add_parser("install-hook")
     sp.add_parser("accept-positions")
     p = sp.add_parser("keep-sync"); p.add_argument("branch")
+    p = sp.add_parser("release"); p.add_argument("commit")
+    p.add_argument("--hotfix", action="store_true", help="take the commit's hotfix-tested record in place of a G9 pass")
     sp.add_parser("alpha-install")
     p = sp.add_parser("host-reserve"); p.add_argument("host"); p.add_argument("minutes", type=float)
     p.add_argument("--reason", required=True)
@@ -155,7 +157,7 @@ def main(argv):
          "would-merge": cmd_would_merge, "land-change": cmd_land_change, "land-verdict": cmd_land_verdict,
          "g7-run": cmd_g7_run, "back-out": cmd_back_out,
          "revert": cmd_revert, "install-hook": cmd_install_hook, "accept-positions": cmd_accept_positions,
-         "keep-sync": cmd_keep_sync,
+         "keep-sync": cmd_keep_sync, "release": cmd_release,
          "alpha-install": cmd_alpha_install,
          "alpha-bisect": cmd_alpha_bisect, "host-reserve": cmd_host_reserve, "host-release": cmd_host_release,
          "validate-run": cmd_validate_run, "promote": cmd_promote, "migrate": cmd_migrate, "service": cmd_service,

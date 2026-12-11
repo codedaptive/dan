@@ -22,7 +22,8 @@ def publish_batch(team: Team, rec: dict, folder: Path, step: str = "land-verdict
     records never carry them; a failed filing is one stderr line, the publish stands, and it and the rest stay in
     OWED_FILE for the next filing, a member's included), the held G9 set is dropped if
     the batch's G7 receipts commit took it (drop_taken_receipts; members' records do not carry that commit), and, when
-    base moved from its recorded position, the team's live checkout moves onto base and, once it has moved, its loops
+    base moved from its recorded position, off a release team (release_team: its live checkout follows main at release,
+    SPEC v5.5 §12 step 4), the team's live checkout moves onto base and, once it has moved, its loops
     restart, its landing runners are asked to restart and, in codeteam's own checkout, the build queue's restart is
     requested (move_live_checkout) if the diff from the recorded base touches their code (or there is no recorded base,
     or the diff or a program file cannot be read); each member's own approval (this squash's approval) is marked
@@ -74,7 +75,7 @@ def publish_batch(team: Team, rec: dict, folder: Path, step: str = "land-verdict
     host.off_path_fix_forward(team, rec, [], owe_only=True)
     host.file_placeless(team, rec)
     host.drop_taken_receipts(team, rec)
-    if target != expected:
+    if target != expected and not host.release_team(team):
         host.move_live_checkout(team, expected, target)
     # Every member zone with a zwt folder is marked published in the moves record (above), so the first member's moves
     # move each of them as published, each member zone but its own alone; each later member's moves re-read every zone

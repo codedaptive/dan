@@ -1,7 +1,8 @@
 # move_live_checkout: runs in bin/codeteam-land's namespace, loaded by land_v55/core.
 def move_live_checkout(team: Team, old: str | None, tip: str) -> None:
     """At a publish, put team.repo's live checkout on the published base, so it shows the published code: `git checkout
-    --detach <base>` (SPEC v5.5 §9 step 8). Once it has moved, the restarts the publish's diff
+    --detach <base>` (SPEC v5.5 §9 step 8); on a release team (release_team) the branch is main, and this runs at each
+    release, not at G8 (§12 step 4). Once it has moved, the restarts the publish's diff
     from old to tip owes (_owed_restarts) follow: a checkout with a v2/bin/codeteam2 has the codeteam2 loops running from it restarted on
     that code (restart_repo_loops) when the diff touches loop code; a checkout holding bin/codeteam-land has every
     landing, recheck and validation runner whose program it is asked to restart (request_runner_restarts; each restarts
@@ -16,7 +17,7 @@ def move_live_checkout(team: Team, old: str | None, tip: str) -> None:
     whose reason die has written to stderr) or a failed move, or a kept file's
     content not written back (OSError), is a NOTE and restarts nothing, and a restart or restart request that fails with
     OSError is a NOTE; none is raised past the publish."""
-    base = team.m.get("base", "main")
+    base = "main" if release_team(team) else team.m.get("base", "main")
     try:
         dirty = uncommitted({"tree": str(team.repo), "paths": ["."]}, except_records=True)
     except (SystemExit, OSError, subprocess.CalledProcessError) as ex:

@@ -24,7 +24,8 @@ def publish_landing(team: Team, change: str, rec: dict, folder: Path, step: str 
     after the move failed: `land-verdict <change> pass` retries the publish (when base had moved, it takes the refused
     path above) and `land-verdict <change> fail` puts integration back on the record's base. Published, the held G9 set
     goes if G7's commit took it (drop_taken_receipts), and when this publish moved base from its recorded position (a
-    batch member's does not) the live checkout moves onto base and, once it has moved, its loops restart, its landing
+    batch member's does not), off a release team (release_team: its live checkout follows main at release, SPEC v5.5
+    §12 step 4), the live checkout moves onto base and, once it has moved, its loops restart, its landing
     runners are asked to restart and, in codeteam's own checkout, the build queue's restart is requested
     (move_live_checkout) if the diff from the recorded
     base touches their code (or there is no recorded base, or the diff or a program file cannot be read); then this
@@ -91,7 +92,7 @@ def publish_landing(team: Team, change: str, rec: dict, folder: Path, step: str 
                  host.GATE)
     host.record_positions(team, {base_ref: target}, "publish")
     host.drop_taken_receipts(team, rec)
-    if target != expected:
+    if target != expected and not host.release_team(team):
         host.move_live_checkout(team, expected, target)
     host.mark_approval_published(team, rec["zone"], rec["commit"])
     row = host.published_row(rec, target, folder)

@@ -1,8 +1,11 @@
 """The validation clone stays on one commit until its run finishes."""
 import fcntl
 import importlib
+import json
 import multiprocessing
+import shlex
 import threading
+import time
 from types import SimpleNamespace
 from unittest.mock import Mock
 
@@ -124,3 +127,34 @@ def test_validate_run_check_at_does_not_reacquire_lock(team, monkeypatch):
     assert completed, "check_at blocked under the runner's lock"
     assert process.exitcode == 0
     assert result.get(timeout=5) == (COMMIT, "pass")
+
+
+@pytest.mark.parametrize("case", ["pass", "repeat", "fail", "no-release"])
+def test_validation_requests_release(tmp_path, monkeypatch, case):
+    land = setup.land_module(monkeypatch, tmp_path, "cl_validate_release")
+    notices = tmp_path / "notices"
+    notify = f"printf '%s\\t%s\\t%s\\n' {{to}} {{kind}} {{text}} >> {shlex.quote(str(notices))}"
+    extra = f'release = {str(case != "no-release").lower()}\nnotify = {json.dumps(notify)}\n'
+    with setup.v55_team(tmp_path, land, land_extra=extra) as team:
+        team.manifest.write_text('base = "develop"\n' + team.manifest.read_text()
+                                 + '\n[[assistants]]\nname = "Backporter"\n')
+        team = land.Team(team.manifest)
+        commit = setup.git_out(team.repo, "rev-parse", "HEAD")
+        setup.git_out(team.repo, "branch", "develop", commit)
+        tier = {"local": True, "host": "local", "path": str(tmp_path / "validate"),
+                "suite": "false" if case == "fail" else "true", "toolchain": ["true"]}
+        row, _ = land.run_validation_tick(team, tier, commit)
+        assert row["result"] == ("fail" if case == "fail" else "pass"), row
+        if case == "repeat":
+            row, _ = land.run_validation_tick(team, tier, commit)
+            assert row["result"] == "pass", row
+        deadline = time.monotonic() + 2
+        while case in ("pass", "repeat") and not notices.exists() and time.monotonic() < deadline:
+            time.sleep(0.01)
+        lines = notices.read_text().splitlines() if notices.exists() else []
+        requests = [line.split("\t", 2) for line in lines if line.startswith("Backporter\tREQUEST\t")]
+        if case in ("pass", "repeat"):
+            assert len(requests) == 1
+            assert commit in requests[0][2] and "release" in requests[0][2]
+        else:
+            assert requests == []

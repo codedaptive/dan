@@ -6,7 +6,7 @@ annotations are the exception: they are never evaluated (from __future__ import 
 sets each file's `host` before the file runs, to an object that reads the namespace it is handed at call time, so a
 patch on the script reaches these functions, and two loads of the script never share one. code_read_docs.py,
 doc_fix_crew_refusal.py, failing_entries.py, held_receipts_file.py, in_cover.py, is_module_name.py, lane_jin_toml.py, note_move.py, own_check_ids.py, owned_glob_matches.py, print_tool_findings.py,
-receipt_files.py, receipt_path.py, receipts_file_set.py, replay_receipts.py, runs_ccjin.py, send_move_note.py, spec_doc.py, split_landed.py and zone_folders.py read no host; zone_folders.py is for bin/codeteam's side, loaded by path, so it is not in FILES.
+receipt_files.py, receipt_path.py, receipts_file_set.py, release_team.py, backporter_seats.py, replay_receipts.py, runs_ccjin.py, send_move_note.py, spec_doc.py, split_landed.py and zone_folders.py read no host; zone_folders.py is for bin/codeteam's side, loaded by path, so it is not in FILES.
 land_files.py (CONSTANTS) holds no function and reads no host: it names the [land] v55 files, the integration folder
 and the drain-check verb (DRAIN_CHECK), and bind hands its names to the script with the functions.
 
@@ -94,6 +94,8 @@ FILES = (
     # validation load failures (SPEC v5.5 Stage 7 steps 1, 4, 5)
     "load_history", "changed_since", "touches_test", "rerun_alone", "load_average", "load_log_rows", "append_load_log",
     "load_fix_request", "sort_failures", "unchanged_since_pass", "skip_validation",
+    # the publisher's release (SPEC v5.5 §12, "The publisher's step is code")
+    "release_team", "backporter_seats", "hotfix_tested", "release_findings", "cmd_release",
 )
 # The file of names, not functions: the [land] v55 files in the team's land/ folder and the integration folder.
 CONSTANTS = "land_files"
