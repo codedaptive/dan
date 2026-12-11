@@ -17,7 +17,7 @@ each change that reaches it reaches every team at once.
 
 - Never edit a live checkout. Work in your own folder.
 - Never test against a live team. Use a throwaway team or a scratch session, and remove it after.
-- `teams/*.toml` are the live manifests: a change to one is a change to that team.
+- A running team's manifest is live: a change to it is a change to that team.
 
 ## Where things live
 
@@ -38,7 +38,6 @@ each change that reaches it reaches every team at once.
 | `v2/` | `codeteam2`, the loop on herdr that starts agents and delivers their mail |
 | `bin/codeteam-land`, `bin/land_v55/` | Landing: work orders, zone squashes, approval, landing, publishing |
 | `zone/`, `share/` | Zone build and test targets, hooks, compile slots |
-| `teams/` | Every team's manifest |
 
 To find code, its callers and what a change reaches, search with `rg` and read the files. Code Chi Ting will answer
 those questions as a code index; it is not wired into Dan yet.
