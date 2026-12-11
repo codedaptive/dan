@@ -14,7 +14,9 @@ def rit_steps(team, tree, zone: str, selector: str, files: list[str], *, zone_te
         return [(f"rits {zone} (ccjin)", " ".join(shlex.quote(w) for w in (ccjin or "ccjin", "run", *ids)))]
     template = rit_command(team.c("test", test_template), selector, team.c("rit_test", None))
     if template is None:
-        return []
+        message = f"zone {zone} has no jin_checks.integration registered; its RITs cannot run"
+        return [(f"rits {zone} (no integration checks)",
+                 " ".join(shlex.quote(w) for w in ("sh", "-c", f"echo {shlex.quote(message)} >&2; exit 1")))]
     return [(f"rits {zone} ({d})", template.replace("{dir}", shlex.quote(d)).replace("{zone}", shlex.quote(zone))
              .replace("{cls}", "land"))
             for d in rit_roots(tree, test_folders(team, tree, zone, "integration", files), selector)]

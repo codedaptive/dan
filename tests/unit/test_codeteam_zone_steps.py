@@ -6,29 +6,11 @@ from types import SimpleNamespace
 import pytest
 
 import codeteam_zone_steps as module
-
-# Moot, Orc-Moot #4590: PersistenceKit owns packages/libs/SQLCipher (D269), and the packages/libs/* glob makes that
-# folder the SQLCipher zone too, so both zones' steps name the same command.
-FOLDERS = {"PersistenceKit": ["packages/kits/PersistenceKit", "packages/libs/SQLCipher"],
-           "SQLCipher": ["packages/libs/SQLCipher"], "VaultKit": ["packages/kits/VaultKit"]}
-
-
-def zone_tests(team, tree, zone, cls, group, files):
-    return [(f"tests {zone} ({folder})", f"make zone-test-one DIR={folder} CLASS={cls}") for folder in FOLDERS[zone]]
-
-
-def steps(zones, repo_steps=()):
-    team = SimpleNamespace(c=lambda key, default: default, zones=FOLDERS)
-    unused = lambda *args, **kwargs: []
-    return module.zone_steps(team, "/tree", zones, ["packages/libs/SQLCipher/x.c"], in_scope=unused,
-                             zone_tests=zone_tests, test_folders=unused, rit_roots=unused, lane_rec=unused,
-                             lane_test_key=unused, repo_integration_steps=lambda *args, **kwargs: list(repo_steps),
-                             zone_tool="zone-tool", test_template="")
+from test_codeteam_test_zone_fakes import unused, zone_steps_case as steps, zone_team, zone_tests
 
 
 def test_zone_steps_without_lane_test_key():
-    team = SimpleNamespace(c=lambda key, default: default, zones=FOLDERS)
-    unused = lambda *args, **kwargs: []
+    team = zone_team()
     assert module.zone_steps(
         team, "/tree", ["VaultKit"], ["packages/libs/SQLCipher/x.c"], in_scope=unused,
         zone_tests=zone_tests, test_folders=unused, rit_roots=unused, lane_rec=unused,

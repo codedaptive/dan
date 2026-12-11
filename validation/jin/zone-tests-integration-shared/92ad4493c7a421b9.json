@@ -21,7 +21,7 @@
       },
       "file": "jin.toml",
       "fresh": null,
-      "id": "zone-tests-integration-shared-jj",
+      "id": "zone-tests-integration-shared",
       "ignore": [],
       "kind": "command",
       "level": "zone",
@@ -38,22 +38,27 @@
         "bash",
         "zone/tests/integration",
         "pick",
+        "test_codeteam_*",
+        "test_jj_*",
+        "test_lane_branch_head.py",
+        "test_lane_hold_moved.py",
+        "not",
         "test_codeteam_jj_*"
       ],
       "runner": null,
       "starts": null,
       "tools": []
     },
-    "definition_hash": "b4e8b2141d29ac4e829975bd6877151343fff6ea88bf60385fc32f8d6ece4b1c",
-    "id": "zone-tests-integration-shared-jj",
+    "definition_hash": "1c683da506a707b4f440e1fc9fb7d57b17166f1fbe71ba5aa1bd3ec8d6d07a47",
+    "id": "zone-tests-integration-shared",
     "kind": "command",
     "level": "zone"
   },
   "code": {
-    "after": "9f9c425d48802ff0c5ae445943a2bb765c6cab2ead38cb69845721819156edc3",
-    "before": "9f9c425d48802ff0c5ae445943a2bb765c6cab2ead38cb69845721819156edc3",
+    "after": "068b666a1403b21535140cc2a2d041ce6201713bfe94e52964af2b9a4c5033de",
+    "before": "068b666a1403b21535140cc2a2d041ce6201713bfe94e52964af2b9a4c5033de",
     "clean": true,
-    "commit": "30d81481f5369333d75918d0ccaa214c965ad120",
+    "commit": "3b361a29dcc0a39acefccc5dc3be5b44a57323cf",
     "cover": "declared",
     "files": {
       "bin/buildq/__init__.py": "485a1d749d50e010c9bcf9417b2da9eb4f8d58124ce0cb73618b1c35c6dcb9be",
@@ -1920,7 +1925,7 @@
       "share/codeteam_refusal_cause.py": "048fd032dc71757f0c5f1964d43b02732bd24958ceb443aed1deec829ef89ed9",
       "share/codeteam_rit_command.py": "effa4fabf669f773fdb51e5c7d55ea9d2a6e915a960d7e641490f153163491a2",
       "share/codeteam_rit_roots.py": "17594e69a6d91eaa59ffd2d142e8b9bcdf83d1c0e32acd5eed39c1ea4a8e69d6",
-      "share/codeteam_rit_steps.py": "8c3027f171bda823293977e477cb117d580edcb59b70aacf02208344020674dc",
+      "share/codeteam_rit_steps.py": "a4a50695d7dc83656948d2e3007f4eabdb8886b551303831e732ac4deffc261b",
       "share/codeteam_run_planned.py": "0ca7eaad491df5d1038a3517e95913867a0745490017227ac58a45eaafdf11e6",
       "share/codeteam_run_union.py": "918e922a095c4c15553a0530d939b42a16d21f7dec7a78d7c9bfb1214a96f4c6",
       "share/codeteam_runner_down.py": "dd96c6fa7bd52adb79ebce2e33c5e5d0fb259e8e8dfbe547b414f2ac1e640ca7",
@@ -3004,10 +3009,10 @@
     "cpu": "measured",
     "wall": "measured"
   },
-  "id": "289dad594f0979df",
+  "id": "92ad4493c7a421b9",
   "log": {
-    "chars": 98,
-    "hash": "8fe764887238baf7e2dee2d192eead16e10013c1af607f4640bacbbef9d240be"
+    "chars": 272,
+    "hash": "395543fbc2bf31c0b5aeb029f12bd7143c7e453857a0dc163367a2dd5fb37a7d"
   },
   "machine": "33874ca7ef37",
   "outcome": {
@@ -3017,7 +3022,7 @@
   },
   "platform": "macos-arm64",
   "selection": "all",
-  "signature": "3c4f51f2d53c8a0c72bc7f230498c7b26dfecfeefb5a9cb97d8ddedb322b43ec",
+  "signature": "6231efd32b7fd11028fc953186645019635b27f33349417e9dd2f105baf1bc4b",
   "tests": {
     "earlier_list": "e3b0c44298fc1c14",
     "failures": [],
@@ -3027,10 +3032,10 @@
   },
   "time": {
     "build_seconds": null,
-    "cpu_seconds": 1.15,
+    "cpu_seconds": 21.86,
     "load": null,
-    "started_ms": 1797020569739,
-    "wall_seconds": 5.434980083
+    "started_ms": 1797023283803,
+    "wall_seconds": 379.928239375
   },
   "tools": {}
 }
