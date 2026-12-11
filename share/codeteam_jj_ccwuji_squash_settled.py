@@ -1,43 +1,75 @@
 """_ccwuji_squash_settled: run a `ccwuji squash` and settle a conflict only on receipt files, for codeteam_jj's
-squash and rework."""
+squash, rework and fold_fix."""
 
 host: object  # a live view of share/codeteam_jj.py's namespace, set before this file runs by codeteam_jj_load_with_host on codeteam_jj's behalf
 
 
 def _ccwuji_squash_settled(repo, zone_folder, origin, args, run, *, wait=True) -> dict:
-    """Run `ccwuji <args>` in repo and return its answer. When it refuses with a conflict only on ccjin receipt files
-    (validation/jin/ and .jin/ at the repository top) and zone_folder is given, the receipts are settled on the zone
-    (_settle_on_zone) and the squash runs again; its answer, or its refusal, is the result (SPEC v5.5 §11, "A conflict
-    only on receipt files"). A conflict on any other file raises a new JjError, from the first refusal, carrying its
-    answer: "<first refusal>; conflicted files: <every conflicted file, comma-separated>". Any other refusal raises
-    unchanged. A failed settle step raises a new JjError, from that step's error, carrying the first refusal's
-    answer: "<first refusal>; the receipts were not settled: <step> failed: <cause>; a conflict this does not settle
-    waits for Wuji 0.9.3", and no second squash runs. The caller holds the zone's ZIT lock. wait is passed to every
-    ccwuji call made here, the settle's included (codeteam_ccwuji: whether a refusal on a held Wuji lock is waited
-    out)."""
+    """Run `ccwuji <args>` in repo and return its answer, settling a conflict only on ccjin receipt files
+    (validation/jin/ and .jin/ at the repository top) and running the squash again (SPEC v5.5 §11, "A conflict only on
+    receipt files"); the second squash's answer, or its refusal, is the result.
+
+    A refusal "zone-paused" (the zone's after-publish replay paused in its paused_folder) is settled by _settle_paused
+    through `ccwuji resolve`; it needs neither zone_folder nor origin. A refusal "conflict" (no pause: the zone was left
+    in place) is settled on the zone (_settle_on_zone) when zone_folder is given, and raises unchanged when it is not.
+    A conflict on any other file raises a new JjError, from the first refusal, carrying its answer: "<first refusal>;
+    conflicted files: <every conflicted file, comma-separated>". Any other refusal raises unchanged. A settle that
+    fails raises a new JjError carrying the first refusal's answer, and no second squash runs: "<first refusal>; the
+    receipts were not settled: <step> failed: <cause>" for the zone, "<first refusal>; the receipts were not settled:
+    ccwuji resolve left the zone paused in <folder>" for a pause. The caller holds the zone's ZIT lock. wait is passed
+    to every ccwuji call made here, the settle's included (codeteam_ccwuji: whether a refusal on a held Wuji lock is
+    waited out), except `ccwuji resolve` (settle_receipts)."""
     try:
         return host.codeteam_ccwuji(args, repo, run=run, wait=wait)
     except host.JjError as error:
         answer = error.answer or {}
+        if answer.get("outcome") == "zone-paused" and answer.get("paused_folder"):
+            _settle_paused(repo, error, answer["paused_folder"], run=run, wait=wait)
+            return host.codeteam_ccwuji(args, repo, run=run, wait=wait)
         files = list(answer.get("files") or [])
         if answer.get("outcome") != "conflict" or not files:
             raise
-        if not all(map(host._receipt, files)):
-            conflicted = host.JjError(f"{error}; conflicted files: {', '.join(files)}")
-            conflicted.answer = error.answer
-            raise conflicted from error
+        _raise_unless_receipts(error, files)
         if not zone_folder:
             raise
-        # ccwuji's squash leaves nothing paused, so `ccwuji resolve` has nothing to settle: the zone itself takes the
-        # receipts as origin holds them, in a commit holding those files only, and the squash is made again.
+        # The squash refused with the zone left in place and nothing paused, so `ccwuji resolve` has nothing to
+        # settle: the zone itself takes the receipts as origin holds them, in a commit holding those files only, and
+        # the squash is made again.
         failed = _settle_on_zone(repo, zone_folder, origin, files, run=run, wait=wait)
         if failed:
             step, cause = failed
-            unsettled = host.JjError(f"{error}; the receipts were not settled: {step} failed: {cause}; "
-                                     "a conflict this does not settle waits for Wuji 0.9.3")
+            unsettled = host.JjError(f"{error}; the receipts were not settled: {step} failed: {cause}")
             unsettled.answer = error.answer
             raise unsettled from cause
     return host.codeteam_ccwuji(args, repo, run=run, wait=wait)
+
+
+def _settle_paused(repo, error, folder, run, wait):
+    """Settle the zone paused in folder: `ccwuji status` there names the paused replay; with none left (it was
+    resolved meanwhile) return so the squash runs again. Raise from error unless every paused file is a receipt, then
+    settle them through `ccwuji resolve` (settle_receipts, as ACTOR) on the paused replay's onto, raising when the zone
+    stays paused. Only ccwuji 0.9.4 and later pause a zone; a pause whose status names no files or no onto is raised
+    from error, never settled."""
+    paused = host.codeteam_ccwuji(["status"], folder, actor=None, run=run, wait=wait).get("paused")
+    if not paused:
+        return
+    if not paused.get("files") or not paused.get("onto"):
+        missing = host.JjError(f"{error}; ccwuji status in {folder} named no paused files")
+        missing.answer = error.answer
+        raise missing from error
+    _raise_unless_receipts(error, list(paused["files"]))
+    if not host.settle_receipts(repo, folder, paused["onto"], run=run, actor=host.ACTOR):
+        unsettled = host.JjError(f"{error}; the receipts were not settled: ccwuji resolve left the zone paused in "
+                                 f"{folder}")
+        unsettled.answer = error.answer
+        raise unsettled from error
+
+
+def _raise_unless_receipts(error, files):
+    if not all(map(host._receipt, files)):
+        conflicted = host.JjError(f"{error}; conflicted files: {', '.join(files)}")
+        conflicted.answer = error.answer
+        raise conflicted from error
 
 
 def _settle_on_zone(repo, zone_folder, origin, files, run, wait):

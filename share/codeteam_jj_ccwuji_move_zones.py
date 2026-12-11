@@ -4,7 +4,8 @@ codeteam_jj.move_zones.
 A zone's squash out is the commit at refs/wuji/squash/<z> when origin does not hold it, read before the ccwuji call.
 after-publish leaves it on the old origin, so a zone answered moved with a squash out is re-squashed; a zone answered
 current is re-squashed only when its squash's parent is not origin's commit, so a squash made on origin's commit keeps
-its approval; a conflicted zone never is. Every ccwuji call here is made with wait False, so codeteam never waits on a
+its approval; a conflicted zone never is, nor a zone ccwuji found already paused in its folder, which it left out of
+the move. Every ccwuji call here is made with wait False, so codeteam never waits on a
 lock under the ZIT locks (ccwuji itself waits about 10 s on its op-log lock before refusing): a busy or held-lock
 refused after-publish leaves every zone "later", a zone it left out because another op holds its join lock (`held`)
 is "later" too, and such a rereview leaves its zone "later", for the next pass to answer. Any other after-publish
@@ -18,8 +19,12 @@ import re
 
 host: object  # a live view of share/codeteam_jj.py's namespace, set before this file runs by codeteam_jj_load_with_host on codeteam_jj's behalf
 
-# ccwuji's line for a zone it left in place; one line per conflicted file follows, up to the next line starting _ENDS.
-_CONFLICTED = re.compile(r"^zone (?P<zone>\S+) left in place at \S+: replaying (?P<commit>\S+) onto origin conflicts in:$")
+# ccwuji's lines for a zone it left in place, paused in its zone folder at the tip or (no folder, or one not at the
+# tip) not; one line per conflicted file follows either, up to the next line starting _ENDS.
+_CONFLICTED = (
+    re.compile(r"^zone (?P<zone>\S+) left in place at \S+: replaying (?P<commit>\S+) onto origin conflicts in:$"),
+    re.compile(r"^zone (?P<zone>\S+) left in place: its replay onto origin conflicted at (?P<commit>\S+); paused in "),
+)
 _ENDS = ("zone ", "the zone folder ", "brought the zone folder ", "request ", "left ")
 
 
@@ -123,7 +128,7 @@ def _conflicts(lines):
     # bare zone -> {commit: conflicted files}, from ccwuji's after-publish lines.
     found, files = {}, None
     for line in lines:
-        head = _CONFLICTED.match(line)
+        head = next(filter(None, (form.match(line) for form in _CONFLICTED)), None)
         if head:
             files = []
             found[head["zone"]] = (head["commit"], files)
@@ -136,11 +141,12 @@ def _conflicts(lines):
 
 def _zone_move(repo, origin, key, folder, answer, error, conflicts, out, approved, run):
     bare = _bare(key)
-    if bare in answer.get("conflicted", ()):
-        # ccwuji leaves a conflicted zone where it was, so its squash stays as it is. A zone conflicted only on receipt
-        # files stays so too: after-publish replays the zone's own commits and pauses nothing, so neither `ccwuji
-        # resolve` nor a receipt commit on the zone's tip settles it (until Wuji 0.9.3); its squash settles them
-        # (SPEC v5.5 §11, "A conflict only on receipt files").
+    if bare in answer.get("conflicted", ()) or bare in (item["zone"] for item in answer.get("paused", ())):
+        # ccwuji leaves a conflicted zone where it was, so its squash stays as it is. When the zone's folder is at the
+        # tip ccwuji pauses the zone there; its squash, rework or fold settles a pause only on receipt files through
+        # `ccwuji resolve` (codeteam_jj_ccwuji_squash_settled). With no pause, the squash settles receipts on the zone.
+        # A zone ccwuji found already paused is not in "conflicted" and has no file lines: its files are in its
+        # folder's `ccwuji status`, and it is left out of the move until resolved.
         return host.ZoneMove("conflicted", conflicts.get(bare, {}), None, None, None)
     if bare in answer.get("held", ()):
         # ccwuji left the zone out because another op holds its join lock: it moves at the next pass.

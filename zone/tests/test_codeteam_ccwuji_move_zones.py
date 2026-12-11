@@ -15,7 +15,8 @@ import codeteam_jj as layer
 # zone/tests/integration/test_codeteam_ccwuji_landing_real.py::test_move_zones.
 @pytest.mark.parametrize("scenario", ["missing-published", "published-locked", "other-locked", "folder-refused", "argv",
                                       "nothing-to-squash", "squash-of-refused", "zone-held", "folder-failed",
-                                      "conflict", "conflict-folder-refused", "conflict-partner-merge", "git-failed"])
+                                      "conflict", "conflict-folder-refused", "conflict-partner-merge", "git-failed",
+                                      "conflict-paused", "already-paused"])
 def test_move_zones(ccwuji_case, scenario):
     repo, calls, answers, run = ccwuji_case
     folders = {"zone/a": repo / "a", "zone/b": repo / "b"}
@@ -37,6 +38,7 @@ def test_move_zones(ccwuji_case, scenario):
         "zone-held": (3, "zone-held"), "folder-failed": (5, "folder-failed"),
         "conflict-folder-refused": (3, "folder-not-moved"), "git-failed": (5, "failed"),
         "conflict": (0, "after-published"), "conflict-partner-merge": (0, "after-published"),
+        "conflict-paused": (0, "after-published"), "already-paused": (0, "after-published"),
     }.get(scenario, (0, "moved"))
     answer = {"verb": "after-publish", "ok": exit_code == 0, "outcome": outcome, "exit": exit_code,
               "next": None, "lines": [], "owner": None}
@@ -49,9 +51,9 @@ def test_move_zones(ccwuji_case, scenario):
         answer["lines"] = ["git failed while reading or replaying a zone",
                            "any zone named before it was already moved; no zone folder was brought to its tip"]
     else:
-        conflict = scenario in ("conflict", "conflict-folder-refused", "conflict-partner-merge")
+        conflict = scenario in ("conflict", "conflict-folder-refused", "conflict-partner-merge", "conflict-paused")
         answer.update({
-            "moved": ["a"] if not moves or scenario in ("zone-held", "folder-failed") or conflict else ["a", "b"],
+            "moved": ["a"] if not moves or scenario in ("zone-held", "folder-failed", "already-paused") or conflict else ["a", "b"],
             "current": [], "conflicted": ["b"] if conflict else [], "rebase": [], "folders_moved": [],
             "folders_refused": ([str(folders["zone/b"])] if scenario == "folder-refused" else
                                 [str(folders["zone/a"])] if scenario == "conflict-folder-refused" else []),
@@ -74,9 +76,18 @@ def test_move_zones(ccwuji_case, scenario):
                 answer["lines"].append(f"left {folders['zone/b']}: on a partner merge for a run; ccwuji folder refresh brings it to the tip")
             else:
                 answer["lines"].extend(["file2", "zone b has no zone folder"])
+        if scenario in ("conflict-paused", "already-paused"):
+            answer["paused"] = [{"zone": "b", "folder": str(folders["zone/b"]), "commit": "c1"}]
+            answer["owner"] = "the zone's coordinator"
+            answer["lines"] = ["zone a moved from old to new", "zone a has no zone folder"]
+            if scenario == "conflict-paused":
+                answer["lines"].extend([f"zone b left in place: its replay onto origin conflicted at c1; paused in {folders['zone/b']}",
+                                        "file1", "file2", f"the zone folder {folders['zone/b']} is already at tip"])
+            else:
+                answer["lines"].append(f"zone b is paused in {folders['zone/b']}: ccwuji resolve there first")
     answers[args] = (exit_code, json.dumps(answer))
     squash = ("squash", "b", "--message=review b", "--json", "--actor", "codeteam-land")
-    if resquashed:
+    if resquashed or scenario in ("conflict-paused", "already-paused"):
         # b has a squash out: its ref's commit is not in main.
         answers[("rev-parse", "--verify", "--quiet", "refs/wuji/squash/b^{commit}")] = (0, "c0ffee\n")
         answers[("rev-list", "-n", "1", "main..c0ffee")] = (0, "c0ffee\n")
@@ -94,7 +105,13 @@ def test_move_zones(ccwuji_case, scenario):
         return run(argv, **kwargs)
 
     result = layer.move_zones(repo, "main", folders, run=run_with_absent_refs,
-                              try_lock=try_lock, published="zone/a")
+                              try_lock=try_lock, published="zone/a",
+                              approved={"zone/b": "old"} if scenario in ("conflict-paused", "already-paused") else None)
+    if scenario in ("conflict-paused", "already-paused"):
+        assert result["zone/b"] == {
+            "conflict-paused": layer.ZoneMove("conflicted", {"c1": ("file1", "file2")}, None, None, None),
+            "already-paused": layer.ZoneMove("conflicted", {}, None, None, None),
+        }[scenario]
     if scenario == "published-locked":
         assert [result[key].status for key in folders] == ["later", "later"]
         assert calls == []
@@ -105,6 +122,7 @@ def test_move_zones(ccwuji_case, scenario):
         "folder-failed": ["failed", "failed"], "git-failed": ["failed", "failed"],
         "conflict": ["moved", "conflicted"], "conflict-folder-refused": ["failed", "conflicted"],
         "conflict-partner-merge": ["moved", "conflicted"],
+        "conflict-paused": ["moved", "conflicted"], "already-paused": ["moved", "conflicted"],
     }.get(scenario, ["moved", "moved"])
     error_text = {"folder-refused": "folder-not-moved",
                   "squash-of-refused": "zone a's published squash was made from c0ffee"}.get(scenario)

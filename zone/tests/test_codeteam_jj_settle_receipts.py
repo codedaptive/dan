@@ -1,4 +1,5 @@
 """Receipt settlement through the history facade."""
+import json
 import subprocess
 from types import SimpleNamespace
 
@@ -27,22 +28,28 @@ import codeteam_jj as layer
         {"pkg/.jin/file": b"request bytes"}, id="nested-dot-jin",
     ),
     pytest.param(("src/code.py",), {}, False, {"src/code.py": b"request bytes"}, id="non-receipt"),
+    pytest.param(("validation/jin/actor",), {"validation/jin/actor": b"zone bytes"}, True,
+                 {"validation/jin/actor": b"zone bytes"}, id="resolve-with-actor"),
     pytest.param(
         ("validation/jin/receipt", "src/code.py"), {"validation/jin/receipt": b"zone bytes"}, False,
         {"validation/jin/receipt": b"request bytes", "src/code.py": b"request bytes"}, id="mixed",
     ),
 ])
 def test_settle_receipts(ccwuji_case, monkeypatch, files, zone_files, expected, contents):
-    repo, _, _, run = ccwuji_case
+    repo, calls, answers, run = ccwuji_case
     folder = repo / "request"
     for name in files:
         path = folder / name
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(b"request bytes")
 
-    answers = iter([{"outcome": "files-written", "files": list(files)},
-                    {"ok": True, "outcome": "resolved"}])
-    monkeypatch.setattr(layer, "codeteam_ccwuji", lambda *args, **kwargs: next(answers))
+    actor = "codeteam-land" if files == ("validation/jin/actor",) else None
+    args = ("resolve", "--json", *( ("--actor", actor) if actor else ()))
+    responses = iter([(1, json.dumps({"verb": "resolve", "ok": False, "outcome": "files-written", "files": list(files)})),
+                      (0, json.dumps({"verb": "resolve", "ok": True, "outcome": "moved"}))])
+    def sequenced(argv, **kwargs):
+        answers[tuple(argv[1:])] = next(responses)
+        return run(argv, **kwargs)
 
     def show(argv, **kwargs):
         assert argv[:4] == ["git", "-C", str(repo), "show"]
@@ -52,7 +59,14 @@ def test_settle_receipts(ccwuji_case, monkeypatch, files, zone_files, expected, 
 
     monkeypatch.setattr(layer, "subprocess", SimpleNamespace(
         run=show, DEVNULL=subprocess.DEVNULL, PIPE=subprocess.PIPE))
-    assert layer.settle_receipts(repo, folder, "base-ref", run=run) is expected
+    result = failure = None
+    try:
+        result = layer.settle_receipts(repo, folder, "base-ref", run=sequenced, **({"actor": actor} if actor else {}))
+    except TypeError as caught:
+        failure = caught
+    assert failure is None, str(failure)
+    assert result is expected
+    assert calls == [([layer.CCWUJI, *args], folder)] * (2 if expected else 1)
     for name, value in contents.items():
         path = folder / name
         assert (path.read_bytes() if path.exists() else None) == value
