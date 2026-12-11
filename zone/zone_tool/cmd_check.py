@@ -1,4 +1,4 @@
-"""zone-tool check [DIR]: run the guard's scope-cached check and print its result."""
+"""zone-tool check [--all-groups] [DIR]: run the guard's scope-cached check and print its result."""
 import os
 
 from zone_tool._guards_load_strict import _guards_load_strict
@@ -14,7 +14,7 @@ from zone_tool.widen_once import widen_once
 
 
 def cmd_check(args):
-    """zone-tool check [DIR]: run the guard's scope-cached check and print its result. With no DIR, the lane's
+    """zone-tool check [--all-groups] [DIR]: run the guard's scope-cached check and print its result. With no DIR, the lane's
     zone (CODETEAM_ZONE; . when it names none). Exits 0 clean or no type-check, 1 FAILS, 7 (COULD_NOT_RUN) when the check command
     exited 5 (it could not run).
 
@@ -22,16 +22,22 @@ def cmd_check(args):
     gets DIR in its environment. For ZONE_CHECK_CMD, empty root owns passes no paths and
     unmatched owns skips the command. A ZONE_CHECK_TARGET (a rustup triple; make zone-check sets it from a
     command-line TARGET only) makes it `cargo check --manifest-path <DIR>/Cargo.toml --all-targets --target <triple>`
-    through bin/cargo instead, its clean result kept apart per triple. The folder is first handed to widen_once,
-    which passes it to jj_widen_request(root, environ); that shared seam's own rules decide whether it is widened.
+    through bin/cargo instead, its clean result kept apart per triple. --all-groups (make zone-check passes it when
+    neither GROUP nor TARGET is on its command line) runs a check with no target with GROUP unset, so `make check`
+    compiles every group the package has a test folder for, its clean result kept apart under ` group=all`. Without
+    the flag (land's direct check) GROUP is the caller's (GROUP or CODETEAM_TEST_GROUP in its environment), else the
+    run's group; only the flag turns the all-groups check on.
+    The folder is first handed to widen_once, which passes it to jj_widen_request(root, environ); that shared seam's
+    own rules decide whether it is widened.
     """
     root = top()
     # The folder goes to jj_widen_request (through widen_once) before ZONE_CHECK_CMD runs, so the check reads
     # the widened tree; jj_widen_request's own rules decide whether anything changes.
     widen_once(root, os.environ)
     g = _guards_load_strict(root)
-    ok, tail, shown = run_check(root, args[0] if args and args[0] else _zone_dir(), code_hash(root, None, snapshot(root)), g,
-                                os.environ.get("ZONE_CHECK_TARGET") or None)
+    rest = [a for a in args if a != "--all-groups"]
+    ok, tail, shown = run_check(root, rest[0] if rest and rest[0] else _zone_dir(), code_hash(root, None, snapshot(root)), g,
+                                os.environ.get("ZONE_CHECK_TARGET") or None, all_groups="--all-groups" in args)
     guards_write_back(root, g)
     if ok is None:
         print("zone-check: this team has no type-check (no `make check` and no ZONE_CHECK_CMD)")

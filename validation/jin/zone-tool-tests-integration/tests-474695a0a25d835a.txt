@@ -70,6 +70,13 @@ zone/zone_tool/tests/integration/test_zone_tool_check_cmd.py::test_check_exit_fi
 zone/zone_tool/tests/integration/test_zone_tool_check_cmd.py::test_check_shows_quoted_path
 zone/zone_tool/tests/integration/test_zone_tool_check_cmd.py::test_check_target_cache
 zone/zone_tool/tests/integration/test_zone_tool_check_cmd.py::test_checker_identity_unreadable_file
+zone/zone_tool/tests/integration/test_zone_tool_check_cmd.py::test_make_check_group_scope[command-line-group]
+zone/zone_tool/tests/integration/test_zone_tool_check_cmd.py::test_make_check_group_scope[direct-ignores-environment-word]
+zone/zone_tool/tests/integration/test_zone_tool_check_cmd.py::test_make_check_group_scope[direct-make]
+zone/zone_tool/tests/integration/test_zone_tool_check_cmd.py::test_make_check_group_scope[environment-group]
+zone/zone_tool/tests/integration/test_zone_tool_check_cmd.py::test_make_check_group_scope[environment-test-group]
+zone/zone_tool/tests/integration/test_zone_tool_check_cmd.py::test_make_check_group_scope[make-direct-make]
+zone/zone_tool/tests/integration/test_zone_tool_check_cmd.py::test_make_check_group_scope[no-group]
 zone/zone_tool/tests/integration/test_zone_tool_guard_paths.py::test_check_dir[check-empty-argument]
 zone/zone_tool/tests/integration/test_zone_tool_guard_paths.py::test_check_dir[check-empty-zone]
 zone/zone_tool/tests/integration/test_zone_tool_guard_paths.py::test_check_dir[check-explicit-dir]

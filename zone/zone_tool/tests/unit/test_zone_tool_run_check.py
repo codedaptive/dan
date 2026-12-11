@@ -1,4 +1,5 @@
-"""The process invocation used by a scoped check, could-not-run values, and checker identity's candidate words."""
+"""The process invocation, GROUP environment and scope of a scoped check, could-not-run values, and checker
+identity's candidate words."""
 import subprocess
 
 import pytest
@@ -51,7 +52,12 @@ def test_could_not_run_values(holds):
     assert holds()
 
 
-def test_run_check_invokes_only_the_check_without_timeout(tmp_path, monkeypatch):
+@pytest.mark.parametrize("all_groups,group,test_group,expected_group,scope", [
+    pytest.param(False, None, "unit", "unit", "pk/A", id="default"),
+    pytest.param(True, "unit", "integration", None, "pk/A group=all", id="all-groups"),
+])
+def test_run_check_invokes_only_the_check_without_timeout(tmp_path, monkeypatch, all_groups, group, test_group,
+                                                        expected_group, scope):
     calls = []
 
     def run(argv, **kwargs):
@@ -62,10 +68,18 @@ def test_run_check_invokes_only_the_check_without_timeout(tmp_path, monkeypatch)
     monkeypatch.setattr(subprocess, "run", run)
     monkeypatch.setenv("ZONE_CHECK_CMD", "printf ok")
     monkeypatch.delenv("ZONE_CHECK", raising=False)
-    monkeypatch.setenv("CODETEAM_TEST_GROUP", "unit")
-    run_check(tmp_path, "pk/A", "tree", {})
+    monkeypatch.setenv("CODETEAM_TEST_GROUP", test_group)
+    monkeypatch.delenv("GROUP", raising=False)
+    if group is not None:
+        monkeypatch.setenv("GROUP", group)
+    guards = {}
+    kwargs = {"all_groups": True} if all_groups else {}
+    run_check(tmp_path, "pk/A", "tree", guards, **kwargs)
     assert [argv for argv, _ in calls if argv[0] != "git"] == [
         ["sh", "-c", 'printf ok "$@"', "zone-check", "pk/A"]
     ]
+    check_env = next(kwargs["env"] for argv, kwargs in calls if argv[0] == "sh")
+    assert check_env.get("GROUP") == expected_group
+    assert set(guards["checks"]) == {scope}
     assert all("clean" not in str(arg) for argv, _ in calls for arg in argv)
     assert all("timeout" not in kwargs for _, kwargs in calls)

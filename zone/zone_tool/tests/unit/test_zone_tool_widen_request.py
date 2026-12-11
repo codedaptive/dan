@@ -24,7 +24,7 @@ def calls(zt, patch_zt, monkeypatch, tmp_path):
 def test_check_widens_before_snapshot_and_hash(zt, calls, patch_zt, tmp_path):
     patch_zt("_guards_load_strict", lambda root: {})
     patch_zt("guards_write_back", lambda root, guards: None)
-    patch_zt("run_check", lambda *args: (True, [], "test"))
+    patch_zt("run_check", lambda *args, **kwargs: (True, [], "test"))
     assert zt.cmd_check(["zone"]) == 0
     assert calls == [("widen", tmp_path, zt.os.environ), ("snapshot", tmp_path), ("hash", tmp_path)]
     assert calls[0][2] is zt.os.environ
