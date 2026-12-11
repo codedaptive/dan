@@ -114,7 +114,6 @@ def test_shell_writes(shell_tree, case):
             subprocess.run(["ccjin", "run", "a-check", "--json"], cwd=request,
                            env=env, check=True, capture_output=True)
             path, = path.glob("*.json")
-            receipt_content = path.read_bytes()
             subprocess.run(["git", "add", "-f", "validation/jin"], cwd=request, env=env, check=True)
             subprocess.run(["git", "commit", "-qm", "receipt base"], cwd=request, env=env, check=True)
             base = subprocess.run(["git", "rev-parse", "HEAD"], cwd=request, env=env, check=True,
@@ -186,7 +185,7 @@ def test_shell_writes(shell_tree, case):
     result = hook("context", payload, env)
     assert result.returncode == 0
     assert result.stderr == ""
-    if case in {"inside-new", "inside-tracked", "generated", "receipt", "unwalled", "no-record",
+    if case in {"inside-new", "inside-tracked", "generated", "receipt", "receipt-removed", "unwalled", "no-record",
                 "fifo", "no-worktree", "owns-inside"}:
         assert result.stdout == ""
         if case == "no-worktree":
@@ -194,6 +193,9 @@ def test_shell_writes(shell_tree, case):
         if case == "receipt":
             assert list(path.glob("*.json"))
             assert list(path.glob("tests-*.txt"))
+        elif case == "receipt-removed":
+            assert not path.exists()
+            assert replacement.is_file()
         else:
             assert path.read_text() == "call changed\n"
         if case == "generated":
@@ -215,9 +217,6 @@ def test_shell_writes(shell_tree, case):
         committed = subprocess.run(["git", "show", "HEAD:other/new.txt"], cwd=request, env=env,
                                    check=True, text=True, capture_output=True)
         assert committed.stdout == "call changed\n"
-    elif case == "receipt-removed":
-        assert "restored" in reason.lower()
-        assert path.read_bytes() == receipt_content
     elif case == "tracked-outside":
         assert "restored" in reason.lower()
         assert path.read_text() == "base\n"
