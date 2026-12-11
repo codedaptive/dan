@@ -13,7 +13,12 @@ Companion drawings: `repo-worktree-gates-v5.5.html` (folders and gates) and the 
 6. jj replaces our own branch and worktree handling. We keep only what jj does not do: tests, review, landing order, and the guard on integration and origin.
 7. **A second run defends itself** (Bob, 2026-12-11, creator #31314, required): "Any re-test or re-check must defend that it prevents an unrecoverable error." A check, a test or a review runs a second time over work already checked only where this spec names the unrecoverable error that second run prevents, and only in the case where that error can happen. Every other second run is answered from the first run's record, by the landing tool itself, with no message, no model turn and no wait:
    - **An approval** carries to a new commit of the squash whose own patch is byte-identical to the approved one (§7 step 4).
-   - **A G1, G4 or Tao-check record** carries to a new commit whose inputs did not change. On a ccjin team, a check whose cover is unchanged is answered from its `proven` receipt, as everywhere. Elsewhere, G1's and the Tao check's records carry when the request's own patch is byte-identical (§5 steps 1 and 2), and G4's when the change touches nothing in the zone's reach, its scope directories (§6 step 5).
+   - **A test result** carries to a new commit whose covered inputs did not change. ccjin answers it from its `proven` receipt (principle 8).
+   - **A Tao-check record** carries when the request's own patch is byte-identical (§5 step 1).
+8. **Jin decides which tests run** (Bob, 2026-12-11, creator #31538, required): "a test can only run if it can be proved to be required; Jin will not run a test that is not needed; we have to use it correctly."
+   - **Through ccjin only.** Every test the pipeline runs goes through `ccjin run`: G1, G4, G7 and the landing's other test runs, G9's validation run, zone-check's test part and `make accept`. No step calls a test runner directly (`cargo test`, `pytest`, `swift test`, `go test`, `xcodebuild test`, a make test target).
+   - **ccjin's verdict stands.** Every gate accepts ccjin's verdict as it stands. No gate keys a test result on a commit or a whole tree: ccjin keys it on the check's covered inputs, and runs a check again only when those changed or its last receipt is not `proven`.
+   - **A slow unit group is misfiled.** A unit group that takes integration time holds tests that belong in the integration group (rule 11; Bob, 2026-12-03: a slow "unit" test is a bad test). They move there.
 
 ## 2. Terms
 
@@ -76,8 +81,8 @@ Measured 2026-11-10 (moot): the full checkout is 0.88 GB, of which about 650 MB 
 
 1. **G3.** If the ZWT is running ZITs, wait.
    - **The Tao check comes first** (Bob, 2026-12-10, via creator #30157, on the Dan charter's "what it does" 3: in the request's folder the change is checked with `cctao check`). The join refuses, before anything moves, a request whose last commit has no passing record of `codeteam-land <manifest> tool-check` (the team's `cctao check`, or its `[land] check_command`) run in the request folder on that commit's tree. Passing is tool-check's exit 0: clean, security findings only, or rules that cover nothing; a security finding never refuses (rule 12). So tool-check records each run's result with the tree it checked, a clean run too; before this it recorded findings only. The refusal names the command to run. A move onto a moved zone (step 2) keeps the record when the rebase is clean and the request's own diff is byte-identical to the one checked, as G1's records stand. It holds for every join: a comment-only request's (§4 step 5), whose coordinator runs the check before joining, and the tool's own join of a folder whose lead ended (step 5), which runs the check first and leaves a folder that fails it for the coordinator.
-2. If the zone has moved since the RWT was made, move the request's own commits onto the zone's newest commit and run G1 again. Originals that any of the zone's squashes since the folder was cut already carries are dropped, never replayed, whether that squash is out, published or withdrawn (a withdrawn squash's content stays on the zone, §7 step 6); the tool records which originals each squash carries, at the squash and at each rework, and no publish or withdraw clears that record (a withdraw's `jj metaedit --update-change-id` keeps the squash's evolog link, so the walk below still finds its originals; the record is what the join reads besides the walk). A request commit whose exact version the zone already holds rewritten is dropped the same way: one that is a predecessor, in the evolog, of a commit in `::<zone> ~ ::<request>` (a squash copy, a land merge or an earlier join's rebase copy). A pure rebase of such a version, with no change of content or message (evolog steps with an empty inter-diff and the same description, as an earlier conflicted join leaves), counts as that version. An amend made in the folder after that, a new commit of the same change with any change of content or message, is the request's own and is rebased. Only the request's own commits are rebased (`jj rebase -s <first own commit> -o <zone>`), and the dropped originals are abandoned. With no squash past the folder this is the plain move (`jj rebase -b <request> -o <zone>`). A folder left behind by an earlier conflicted join is moved first (exit 3), then joined.
-   - G1's records stand, with no rerun, when the rebase is clean and the request's own diff is byte-identical to the one G1 passed: test results go by content, and the request's interactions with the zone's newer work are G4's (creator #20142, on zonetool #18252).
+2. If the zone has moved since the RWT was made, move the request's own commits onto the zone's newest commit, and G1 answers through ccjin on the rebased code (the first bullet below). Originals that any of the zone's squashes since the folder was cut already carries are dropped, never replayed, whether that squash is out, published or withdrawn (a withdrawn squash's content stays on the zone, §7 step 6); the tool records which originals each squash carries, at the squash and at each rework, and no publish or withdraw clears that record (a withdraw's `jj metaedit --update-change-id` keeps the squash's evolog link, so the walk below still finds its originals; the record is what the join reads besides the walk). A request commit whose exact version the zone already holds rewritten is dropped the same way: one that is a predecessor, in the evolog, of a commit in `::<zone> ~ ::<request>` (a squash copy, a land merge or an earlier join's rebase copy). A pure rebase of such a version, with no change of content or message (evolog steps with an empty inter-diff and the same description, as an earlier conflicted join leaves), counts as that version. An amend made in the folder after that, a new commit of the same change with any change of content or message, is the request's own and is rebased. Only the request's own commits are rebased (`jj rebase -s <first own commit> -o <zone>`), and the dropped originals are abandoned. With no squash past the folder this is the plain move (`jj rebase -b <request> -o <zone>`). A folder left behind by an earlier conflicted join is moved first (exit 3), then joined.
+   - **G1 after the rebase is ccjin's answer** (Bob, 2026-12-11, creator #31538; §1 principle 8). The request's checks stand when `ccjin status` says `proven` for them on the rebased code. `ccjin run` runs again only a check whose covered inputs the rebase changed, and answers every other one from its receipt. No rule asks for G1 to be fresh on the exact commit, and no G1 result is keyed on a commit or a whole tree. This replaces the earlier rule that G1's records stood only when the request's own diff was byte-identical (creator #20142).
    - A conflict is recorded in the commit and listed, and the join goes back to the request's lead. The lead resolves it, then runs G1 again. A resolution made on top leaves the older commits that hold the conflict marked conflicted, and the join refuses them. So when the folder's last commit is clean, the lead folds them with `codeteam-land <manifest> fold <zone> --wo <request>` (§9 step 3, "Conflicts a later commit already resolves"), then joins again. The fold leaves the folder's tree as it is, so G1's records stand.
    - Tests fail: back to the coders.
 3. Move the zone forward to the request's last commit (`jj bookmark move <zone> --to <request tip>`). No push: the zone only moves forward.
@@ -341,6 +346,18 @@ Wuji refused").
          still tried again at each pass. At moot on 12-09, `after-publish` refused every zone whose newest squash on
          origin was a jj-era one with no `Wuji-` trailers, and the move service asked again every 18 s (moot
          #56366-#56379).
+       - **A zone Wuji paused** (Wuji 0.9.4; shared's wuji-094-pause and ccwuji-floor-094, #31233; land's
+         paused-replay-files, Orc #31044). When a zone's replay conflicts, `after-publish` pauses the zone in its
+         folder, part way through the replay. Shared gives a paused zone to the landing script as conflicted, never as
+         failed or refused. The landing script then:
+         - **tells the coordinator** in one REQUEST, as for any conflicted move. The REQUEST names the paused
+           replay (its commit and the commit it is being replayed onto), the files in conflict, and the zone folder
+           it waits in. A pause that holds receipts only says to settle each receipt there with `ccwuji resolve`,
+           taking the base's version (§11, "A conflict only on receipt files").
+         - **refuses the zone's squash, rework, fold and join** with exit 2 while it is paused. Each refusal
+           names the paused folder and its files.
+         - **does not try the zone again** at each pass. The zone moves on once its coordinator has resolved the
+           pause in the zone folder.
    - **Why.** The landing's merge on integration has the approved commit as its parent. A move made meanwhile rewrites
      that squash onto the new origin, so jj holds two copies of one change. Abandoning the old copy, as jj's hint says,
      empties the landing. At 09:23 on 12-03 the move after the 51b98386 publish rewrote runtime's squash `nmkpuozn`
@@ -683,11 +700,10 @@ replaced mr, with no second name: every call is `ccwuji <verb>`, and `mr` and `[
   ccwuji refuses with nothing paused, on a zone still on the old base, is settled by taking origin's version of the
   receipt files into the zone (a commit of receipt files only, under the zone's ZIT lock) and squashing again; the
   step's records are written from that run's answer (Coord-shared #27527, pinned on ccwuji 0.9.1). The move after a
-  publish is not settled before Wuji 0.9.3: it replays the zone commit by commit, so a receipts commit at the zone's
-  tip does not reach the commits that conflict. That zone stays where it was, as any conflicted move does, and its
-  coordinator is told that the conflicts are receipts only and that Wuji 0.9.3 settles them. Its squash still goes
-  on, by the settle above (Coord-land #27635).
-  This holds until Wuji stops treating receipts as renames (Wuji 0.9.3).
+  publish replays the zone commit by commit, so a receipts commit at the zone's tip does not reach the commits that
+  conflict. On Wuji 0.9.4, a move whose conflicts are receipts only pauses the zone (§9 step 3, "A zone Wuji
+  paused"). Its coordinator is told to settle each receipt in the zone folder with `ccwuji resolve`, taking the
+  base's version (land 246170ff2, Orc #30679).
 - **The switch from mr** (PLAN-finish-wuji step 5) moves no team's history.
 
 **Moving every team from jj to ccwuji** (milestone 7, fact 2bc1afbf; Bob through creator #25933, 2026-12-07: the move
@@ -912,7 +928,7 @@ Bob, 2026-11-22 (#8726 (c), Q-v55-cross-zone-change): "The v5.5 spec gains a way
 - **Step 6** is the landing's and does not change: the set landed whole in its order, held whole, and backed out whole (§8; §11, "To before a set").
 - **Step 8, a member's open request when the set ends or drops it.** `ccwuji folder release <request folder>` saves the folder's unsaved work, then puts the request on its zone with no partners. A release that conflicts is refused, exit 3, and the request keeps its partners, so its join takes only its own commits onto the zone: step 8's "A request that cannot come off".
 - A piece that needs a Wuji verb the installed ccwuji lacks keeps refusing, naming the gap, as before.
-- **The floor.** These `--with` flags, and the `WUJI_FOLDERS_WAIT_SECS` setting the landing script uses to be refused at once on a held folders lock, need ccwuji 0.9.3. So shared raises `CCWUJI_MIN_VERSION` to 0.9.3 (shared rpmkxzqk; Kong #29666, Orc-Codeteam-jj #29667). §11 step 1's 0.9.0 stays as it is: it was the switch's condition.
+- **The floor.** These `--with` flags, and the `WUJI_FOLDERS_WAIT_SECS` setting the landing script uses to be refused at once on a held folders lock, need ccwuji 0.9.3. So shared raised `CCWUJI_MIN_VERSION` to 0.9.3 (shared rpmkxzqk; Kong #29666, Orc-Codeteam-jj #29667). The floor is now 0.9.4: the paused zone (§9 step 3, "A zone Wuji paused") needs 0.9.4's zone pause, and `ccwuji resolve --actor` in a zone folder. 0.9.3 is refused (shared's ccwuji-floor-094, #31233; Kong via shared #31485). §11 step 1's 0.9.0 stays as it is: it was the switch's condition.
 
 1. **Naming a set.** The orchestrator names a set when it cuts the orders, or when a zone finds that its change compiles only with another zone's change: the zones (its members), the order in each, and the order the squashes land in. The landing records hold it. Each member's other members are its partners.
 2. **Stage 1.** While the set is open, the RWT of any request in a member zone is made on a merge of its zone with each partner zone's newest commit (`jj workspace add <folder> -r <zone> -r <partner> …`), so the lead codes and runs G1 against the partners' changes. Each of the lead's commits holds only its own change: jj keeps a commit's own diff against its parents, never theirs. Once a join has put the folder on a new merge (step 3), that merge's partner sides are the ones step 3 reads.
@@ -1302,7 +1318,13 @@ name that says what it does, apart from the develop, candidate and main flow.
 
 1. **The installer.** Dan has an installer, `codeteam install` (`ccdan install` once the program is renamed), run
    once per machine before the first `init`. It asks the questions in steps 2 to 4 and records the answers in a file
-   of its own, outside every team folder. Run again, it asks again and replaces the record. `init` and
+   of its own, outside every team folder: `~/.codeteam/install.toml` (shared's choice, cab7be0b; Kong via Orc-Dan
+   #31465). The file has three tables:
+   - `[harness]`: one key per harness, holding that harness's answer. Today the one key is `claude_code`.
+   - `[branches]`: `develop`, `candidate` and `main` (step 2).
+   - `[mirror]`: `remote` (step 3).
+
+   Run again, it asks again and replaces the record. `init` and
    `codeteam2 up` read the record. With no record, they say that `codeteam install` has not been run, change no
    harness file, and take the blank answer to every other question.
    - **Per team.** What belongs to a team is asked again for each team. The installer's answer is the default, and
