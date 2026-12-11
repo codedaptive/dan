@@ -26,10 +26,13 @@ def move_zones_onto(team: Team, base: str, zones: list[str], published: str | No
     kept as "later" (PUBLISHED_MARK before it when marked) and printed and told when it has none (_wait). An unmoved
     published zone is kept with PUBLISHED_MARK before the value it would otherwise have. A mover not `published`,
     marked or held and already at base (zone_at_base: its branch, folder and squash out, if any, descend from base) is
-    in no call and leaves the record, printed and told as moved when it was in it. Every moved zone leaves the record,
-    and its folder, if it has one, is widened to its zone's paths at the new base (widen_zone_folder, waiting while
-    a ccwuji lock is busy). A zone with neither a folder nor a branch that these zones name keeps a failure,
-    a conflicted or refused move, or the mark (folderless_failures); the final save merges this call's values with
+    in no call; when it was in the record its folder, if it has one, is refreshed first (_refresh), and it leaves the
+    record, printed and told as moved, once that widen ran. Every moved zone leaves the record, its folder, if it has
+    one, refreshed to its zone's paths at the new base (_refresh: widen_zone_folder, waiting while a ccwuji lock is
+    busy); a zone whose widen did not run is kept as "failed: zone folder not refreshed" (PUBLISHED_MARK before it for
+    the call's named zone), so the next pass finds it at base and refreshes it again. A zone with neither a folder nor
+    a branch that these zones name keeps a failure, a conflicted or refused move, or the mark (folderless_failures);
+    the final save merges this call's values with
     other writers' (save_moves_record). Which zones move, each mover's squash out (folder or not) and its approval
     are read once, before the moves, the approval kept only while it stands for the squash's commit
     (standing_approval); a moved zone with an approval record but none passed prints "zone/<zone>: approval not
@@ -62,6 +65,9 @@ def move_zones_onto(team: Team, base: str, zones: list[str], published: str | No
         at_base = {z for z in movers if z != published and z not in {*unmoved, *held}
                    and host.zone_at_base(team, z, base, folders.get(z), f"zone/{z}" in squashes)}
         for zone in (z for z in at_base if previous.get(z) is not None):
+            if zone in folders and (value := _refresh(team, notes, zone, folders[zone], previous[zone], "")):
+                kept[zone] = value
+                continue
             print(f"zone/{zone}: moved")
             notes.setdefault(f"moved onto {base}", []).append(zone)
         backoff = {z for z in movers
@@ -91,11 +97,24 @@ def move_zones_onto(team: Team, base: str, zones: list[str], published: str | No
                 if move.status == "moved" and key in unkept:
                     print(f"{key}: approval not re-recorded: {unkept[key]}"
                           + ("; the move left it pending" if move.squash == "pending" else ""))
-                if move.status == "moved" and zone in folders:
-                    host.widen_zone_folder(team, zone, folders[zone], wait=True)
+                if move.status == "moved" and zone in folders and (
+                        stale := _refresh(team, notes, zone, folders[zone], previous.get(zone), mark)):
+                    kept[zone] = stale
         host.save_moves_record(path, kept, previous, ours=ours)
     finally:
         host.send_move_note(team, notes)
+
+
+def _refresh(team: Team, notes: dict, zone: str, folder: Path, before: object, mark: str) -> str | None:
+    """Widen zone's folder to its paths at the zone's commit, waiting out a busy ccwuji lock: None when the widen
+    ran, else the record value that keeps the zone for the next pass, mark before it, printed and added to notes when
+    `before` is not that value."""
+    if host.widen_zone_folder(team, zone, folder, wait=True):
+        return None
+    value = f"{mark}failed: zone folder not refreshed"
+    host.note_move(notes, before, value, f"zone/{zone}: failed: zone folder not refreshed",
+                   "failed: zone folder not refreshed", zone)
+    return value
 
 
 def _save_pending(path: Path, kept: dict, calls: list, marked: set, previous: dict) -> dict:
