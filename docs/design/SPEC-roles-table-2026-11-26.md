@@ -1,38 +1,39 @@
-# Roles, names and personas: the manifest's [roles] table
+# Roles and names: the manifest's [roles] table
 
 Status: approved design from creator #18487 (2026-11-26), which replaces creator #18432 (the `orc_name` order).
 Written by Designer-CodeteamJJ on Orc-Codeteam-jj #18488. Sections 1 to 3 restate #18487; section 4 settles the
 three points it leaves open (S-100).
 
+Amended 2026-12-11 (ADR 0128): a row no longer has a persona, and the table picks no voice. SPEC v5.5 §24 (12-10,
+ADR 0123) ships no voice skill and names every seat for its job. On what each seat is called, §24.3's `[seats]` table
+is the newer decision: where this document and §24.3 differ, §24.3 governs.
+
 ## 1. What the table decides
 
-- Each team's manifest gets a `[roles]` table. Each row gives one role's abbreviation and its persona.
-- **The table is the only thing that decides session names.** A session is named `<team>-<abbr>`. The one exception
-  is a lane coordinator, named `<team>-<lane>`.
+- Each team's manifest gets a `[roles]` table. Each row gives one role's abbreviation and, where the session's name
+  does not fit, that name.
+- **Session names.** A session is named `<team>-<abbr>`. The one exception is a lane coordinator, named
+  `<team>-<lane>`. SPEC v5.5 §24.3 reads every seat's name through one function from the `[seats]` table; where the
+  two differ, §24.3 governs.
 - **The role picks the agent's instructions**: the same agent file for every team.
-- **The persona picks only the voice**: the `voice-<persona>` skill. Changing a persona changes only the voice, from
-  the session's next start.
+- **No persona.** A row names no persona and the table picks no voice: Dan ships no voice skill (SPEC v5.5 §24.2).
 - **Renames.** A team is renamed only when Bob asks, by editing its table while the team is cleanly shut down.
 
 ## 2. The defaults
 
 A manifest with no `[roles]` table gets these rows:
 
-| Role | Abbreviation | Persona |
-|---|---|---|
-| designer | `dsr` | skippy |
-| orchestrator | `orc` | sarc |
-| integrator | `int` | nagatha |
-| guard | `grd` | kong |
-| publisher | `pub` | bilby |
-| lane (each lane's coordinator) | the lane's name | simms |
+| Role | Abbreviation |
+|---|---|
+| designer | `dsr` |
+| orchestrator | `orc` |
+| integrator | `int` |
+| guard | `grd` |
+| publisher | `pub` |
+| lane (each lane's coordinator) | the lane's name |
 
 The first user is team ccvcslib, a new team with no table, so its sessions are `ccvcslib-orc`, `ccvcslib-dsr`,
 `ccvcslib-int` and so on. Its `orc_name` line is dropped once this lands.
-
-`voice-sarc` is a new skill: skippy in the landing seat, built from
-`~/dev_docs/simple-machines-docs/shared/agents_source/_archive/sarc1.md` together with skippy's voice. It is catalog
-content, so team codeteam builds it.
 
 ## 3. Existing teams
 
@@ -44,16 +45,13 @@ about it changes: one orc order writes every existing team's table in the same b
 ```toml
 [roles.orchestrator]
 abbr = "orc"
-persona = "sarc"
 name = "Orc-Moot"            # only for a name that is not <team>-<abbr>
 
 [roles.integrator]
 abbr = "int"
-persona = "nagatha"
 name = "Nagatha"
 
 [roles.lane]
-persona = "simms"
 name = "Coord-{lane}"        # only for lane names that are not <team>-<lane>
 ```
 
@@ -74,14 +72,14 @@ name = "Coord-{lane}"        # only for lane names that are not <team>-<lane>
    replaced). A `name` field is used exactly as written, so `Orc-Moot` stays `Orc-Moot`. Names are matched exactly
    wherever a message is addressed.
 4. **Roles beyond the defaults.** A team that runs a session in another role gives it a row of its own, with its
-   abbreviation and persona (moot's security reviewer: `[roles.security]`, `abbr = "sec"`, `persona = "perkins"`,
-   `name = "Perkins"`). In a table, a default role the table leaves out takes its default row.
+   abbreviation (moot's security reviewer: `[roles.security]`, `abbr = "sec"`, `name = "Perkins"`). In a table, a
+   default role the table leaves out takes its default row.
 5. **One session per role row,** except `lane`, which gives one coordinator per lane. A lane's name may not equal an
    abbreviation in the same table, so no two sessions share a name; the manifest check refuses a table that would
    give two sessions one name.
 
 ## 5. Who builds it
 
-Orc-Codeteam-jj's plan (#18488): shared builds one name-and-persona resolver in `share/` that runtime, hooks and the
-loop all read; runtime, hooks and the loop switch to it; one orc order writes every existing team's table and the
-missing `role` lines, in the same batch, so nothing renames.
+Orc-Codeteam-jj's plan (#18488): shared builds one name resolver in `share/` that runtime, hooks and the loop all
+read; runtime, hooks and the loop switch to it; one orc order writes every existing team's table and the missing
+`role` lines, in the same batch, so nothing renames.
