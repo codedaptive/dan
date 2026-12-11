@@ -152,7 +152,10 @@ agents that run this checkout's build queue on the queue's folder, not a fixed l
                                              git top, its findings recorded under WO (default: the work order whose
                                              tree it is; in the integration folder, the first squash waiting for a
                                              verdict; else the folder's name) (exit 0: clean or security findings
-                                             only; 1: a quality error; 2: the check could not run)
+                                             only; 1: a quality error; 2: the check could not run). Run with no PATH
+                                             in a request folder with nothing uncommitted, it records its exit and
+                                             the folder's tree in checks/WO.jsonl; join needs a passing record on
+                                             the request's last commit's tree (else exit 3)
   codeteam-land MANIFEST g7-check ZONE=FOLDER ...   G7's check over the reached folders: one ZONE_CHECK_CMD run, or make
                                              check when it is empty (exit: the check's)
   codeteam-land MANIFEST reviewed CHANGE         [land] v55: a reviewer after publish has read the published change
