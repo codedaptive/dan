@@ -29,28 +29,51 @@ def test_would_merge(ccwuji_case, scenario):
     assert calls == [([str(Path.home() / ".local/bin/ccwuji"), *args], repo)]
 
 
-@pytest.mark.parametrize("code,answer,expected", [
+@pytest.mark.parametrize("code,answer,expected,after", [
     pytest.param(0, {"verb": "land", "ok": True, "outcome": "landed",
                      "integration": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
                      "settled": [".jin/state.json", "validation/jin/x/r.json"]},
                  (True, "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", (), (),
-                  (".jin/state.json", "validation/jin/x/r.json")), id="clean-settled"),
+                  (".jin/state.json", "validation/jin/x/r.json")), None, id="clean-settled"),
     pytest.param(0, {"verb": "land", "ok": True, "outcome": "landed",
                      "integration": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"},
-                 (True, "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", (), (), ()), id="clean-no-key"),
+                 (True, "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", (), (), ()), None, id="clean-no-key"),
     pytest.param(1, {"verb": "land", "ok": False, "outcome": "conflict", "files": ["a.txt"],
                      "settled": ["validation/jin/x/r.json"]},
-                 (False, None, ("a.txt",), (), ()), id="conflict"),
+                 (False, None, ("a.txt",), (), ()), None, id="conflict"),
+    pytest.param(3, {"verb": "land", "ok": False, "outcome": "folder-not-moved", "lines": ["y"]},
+                 "; integration moved from before to after", (0, "after\n"), id="refusal-moved"),
+    pytest.param(3, {"verb": "land", "ok": False, "outcome": "folder-not-moved", "lines": ["y"]},
+                 "; integration did not move (still at before)", (0, "before\n"), id="refusal-unmoved"),
+    pytest.param(3, {"verb": "land", "ok": False, "outcome": "folder-not-moved", "lines": ["y"]},
+                 "; integration's position is unknown (was before): git rev-parse --verify exited 1:",
+                 (1, ""), id="refusal-unknown"),
 ])
-def test_land(ccwuji_case, code, answer, expected):
+def test_land(ccwuji_case, code, answer, expected, after):
     repo, calls, answers, run = ccwuji_case
     commit = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
     answers[("rev-parse", "--verify", f"{commit}^{{commit}}")] = (0, commit)
     answers[("log", "-1", "--format=%(trailers:key=Wuji-Change-Id,valueonly,separator=)", commit)] = (0, "")
     answers[("land", commit, "--json", "--actor", "codeteam-land")] = (code, json.dumps(answer))
-    result = layer.land(repo, repo, "integration", commit, "land", run=run)
-    assert (result.landed, result.position, result.conflicts, result.resolved, getattr(result, "settled", None)) == expected
-    assert result == layer.Landing(*expected)
+    reads = []
+
+    def queued_run(argv, **kwargs):
+        if argv[0] == layer.GIT and tuple(argv[1:]) == ("rev-parse", "--verify", "refs/heads/integration^{commit}"):
+            reads.append(1)
+            calls.append((list(argv), Path(kwargs["cwd"])))
+            code, output = (0, "before\n") if len(reads) == 1 else after
+            return SimpleNamespace(returncode=code, stdout=output, stderr="")
+        return run(argv, **kwargs)
+
+    if after is not None:
+        with pytest.raises(layer.JjError) as error:
+            layer.land(repo, repo, "integration", commit, "land", run=queued_run)
+        assert str(error.value).startswith("ccwuji land folder-not-moved: y")
+        assert str(error.value).rstrip().endswith(expected)
+    else:
+        result = layer.land(repo, repo, "integration", commit, "land", run=queued_run)
+        assert (result.landed, result.position, result.conflicts, result.resolved, getattr(result, "settled", None)) == expected
+        assert result == layer.Landing(*expected)
 
 
 @pytest.mark.parametrize("outcome,expected", [
@@ -108,13 +131,26 @@ def test_publish(ccwuji_case, scenario):
             assert ([layer.CCWUJI, *plain], repo) in calls
 
 
-def test_reset_integration(ccwuji_case):
+@pytest.mark.parametrize("scenario", ["origin-unresolved", "back-out-refused", "mismatch"])
+def test_reset_integration(ccwuji_case, scenario):
     repo, calls, answers, run = ccwuji_case
     args = ("back-out", "--json", "--actor", "codeteam-land")
     answers[args] = (0, json.dumps({"verb": "back-out", "ok": True, "outcome": "backed-out",
                                     "lines": [], "integration": "base"}))
-    answers[("rev-parse", "main")] = (0, "other\n")
-    with pytest.raises(layer.JjError):
+    answers[("rev-parse", "main")] = (1, "") if scenario == "origin-unresolved" else (0, "other\n")
+    answers[("rev-parse", "--verify", "refs/heads/integration")] = (0, "position\n")
+    if scenario == "back-out-refused":
+        answers[args] = (3, json.dumps({"verb": "back-out", "ok": False,
+                                        "outcome": "folder-not-moved", "lines": ["x"]}))
+    with pytest.raises(layer.JjError) as error:
         layer.reset_integration(repo, "integration", "main", run=run)
-    assert ([str(Path.home() / ".local/bin/ccwuji"), *args], repo) in calls
-    assert all("jj" not in Path(argv[0]).name for argv, _ in calls)
+    if scenario == "origin-unresolved":
+        assert all(argv[0] != layer.CCWUJI for argv, _ in calls)
+        assert calls[0] == ([layer.GIT, "rev-parse", "main"], repo)
+        assert "origin main does not resolve, so nothing was backed out" in str(error.value)
+    elif scenario == "back-out-refused":
+        assert str(error.value) == "ccwuji back-out folder-not-moved: x; integration is at position"
+    else:
+        assert str(error.value) == "ccwuji back-out left integration at base, not at main (other)"
+        assert ([str(Path.home() / ".local/bin/ccwuji"), *args], repo) in calls
+        assert all("jj" not in Path(argv[0]).name for argv, _ in calls)
