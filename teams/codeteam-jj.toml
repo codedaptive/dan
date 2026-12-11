@@ -30,7 +30,7 @@ review = "fix-forward"   # Bob, 2026-11-30 (creator #22052): fix-forward review 
 charter = "/Users/bob/devlop/team-dan/team/claude/rules/charter.md"   # Bob's charter, Code Chi Dan (SPEC-gortex-additions §2; creator #22271)
 branch_allow = ["unit/*"]
 # Every push-up, squash and promote: v2's unit tests, v1 still parses, and each zone/tests/*.sh once (R-4; about 1-4 min, more under load).
-gate = "/opt/homebrew/bin/python3 -m pytest -q v2/tests && /opt/homebrew/bin/python3 -m py_compile bin/codeteam && for f in zone/tests/*.sh; do bash \"$f\" || exit 1; done"
+# gate removed (Bob 12-11: tests run only through Jin; the v4 push-up gate is not read under v5.5 landing)
 # Paths the guard and push-up refuse to every lane; the orchestrator and the assistants may change them (Bob, Q-6, 2026-11-02; S-8).
 # Bob, 2026-11-12 (V55-13, creator #887): tests/integration is Nagatha's (integration tests are hers) and
 # tests/validation the orchestrator's (validation is the repo orchestrator's). The guard walls only lanes, so this
@@ -271,7 +271,7 @@ deps = ["shared", "land", "zonetool", "hooks", "loop", "buildq"]
 jin_checks = { unit = ["tests-unit", "tests-runtime", "tests-runtime-tests-unit", "zone-tests"], zone = ["tests-runtime-integration-runtime-v55", "tests-runtime-integration-runtime-run-sh", "tests-runtime-integration-runtime", "tests-runtime-tests-integration", "tests-run-sh"] }
 # The line reaches make (zone.mk, $ expands) and plain sh (Stage 2): printenv in backticks reads the same in both (Coord-runtime #7829).
 # The group is CODETEAM_TEST_GROUP, else GROUP, else unit, an empty or blank value counting as unset, as zone-tool's test_group() (zone/zone_tool/run_group.py) reads it; a unit run skips tests/run.sh (slow#18).
-test = '"`printenv CODETEAM_HOME`/bin/zone-tool" test-one tests/runtime && if [ "`(printenv CODETEAM_TEST_GROUP; printenv GROUP; echo unit) | tr -d " \t" | grep -m 1 .`" != unit ]; then bash tests/run.sh; fi'
+test = 'if [ "`(printenv CODETEAM_TEST_GROUP; printenv GROUP; echo unit) | tr -d " \t" | grep -m 1 .`" = unit ]; then ccjin run tests-runtime tests-runtime-tests-unit; else ccjin run tests-runtime tests-runtime-tests-unit tests-runtime-integration-runtime-run-sh; fi'   # through ccjin only (Bob 12-11, rule 16; Orc-Dan #31571)
 job = "Runtime: bin/codeteam (launch, tiers, role rendering, push-up, sweeps) with its land_v55/session package, the role templates in roles/, and the session tools (codeteam-rt, codeteam-statusline, watch-agent, codeteam-question, codeteam-continue, codeteam-check-team, codeteam-own, codeteam-type-all, codeteam-check-manifests, codeteam-seed-index, codeteam-mail-forward, codeteam-stop, codeteam-move, codeteam-start), and their tests: tests/run.sh is this lane's suite (R-34)."
 
 [[lanes]]
@@ -568,6 +568,14 @@ job = "Shared: the share/ modules outside the hooks (the walls rule lane_walls, 
 
 # Assistants.
 [[assistants]]
+name = "docs"
+agent = "docs"
+model = "claude-haiku-5-5"   # the docs seat (SPEC v5.5 §26; Bob 12-11: cheap model, docs chase reality)
+effort = "low"
+job = "Docs seat: after each landed squash, brings SPEC, INTERFACE, README and examples in line with what landed; first come first served; never blocks a release"
+tier = "integration"   # works on landed code
+
+[[assistants]]
 name = "Nagatha"
 agent = "integration-builder"   # Bob, 2026-11-09 (decision 281): every team has a Nagatha; she writes the integration tests
 model = "gpt-6.1-sol(high)"   # integration-builder sol-6.1-high, fallback opus-5.5-medium (Bob, 2026-11-11: integration-test audition)
@@ -624,6 +632,7 @@ CODETEAM_KINDS_BY_NAME = "1"   # the runner picks one kind by name; Stage 2 take
 # the team from push-up to codeteam-land, after `codeteam-land ... migrate`. Stage 6 validation runs in a clone on
 # this Mac (`validate-run`), [land.validate] below (spec v5.2).
 [land]
+docs_model = "claude-haiku-5-5"   # SPEC v5.5 §26 (Bob 12-11)
 enabled = true   # switched on at the v5 move-over, 2026-11-08
 check = "/Users/bob/devlop/team-dan/design/dan/bin/codeteam-land /Users/bob/devlop/team-dan/design/dan/teams/codeteam-jj.toml tool-check"   # Python syntax is a Tao rule now (orc cbf7717f); was bin/py-syntax-check
 # No test gate here (Bob, 2026-11-08, D249: the old v2 push gate re-ran every zone's tests, about an hour a landing).
@@ -657,3 +666,6 @@ toolchain = ["python3 --version", "ccjin --version"]
 # Contract files (spec v5 §4; v5.1 §5): a change to one also runs its consumer zones' tests. From Designer-Codeteam #1952; D257.
 [land.contracts]
 "bin/codeteam" = ["land", "loop", "deck"]
+
+[seats]
+docs = "docs"   # Orc-Dan #31675

@@ -10,7 +10,9 @@
     - the docs seat: first come, first served, coalescing consecutive jobs on the same files, and updating the
       SPEC, INTERFACE and README files and the examples from the diff and the request orders;
     - the commit message `docs: follow squash <id> (request <name>)`;
-    - the model: `claude-haiku-4-5` by default, `[land] docs_model` per repository;
+    - the model: `claude-haiku-5-5` by default, `[land] docs_model` per repository. The default was first
+      written as `claude-haiku-4-5`. It changed before the build because Haiku 5.5 is the fleet's Haiku (creator
+      #31690, Orc-Dan #31693, 2026-12-11);
     - docs commits that land with the tool's approval and no review;
     - ADRs written `accepted, not built`, which the docs job marks built and writes into the SPEC;
     - one finding for the designer on behaviour no ADR covers;
