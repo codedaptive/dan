@@ -40,16 +40,17 @@ def test_carry_receipts_ccwuji(tmp_path, monkeypatch, root_files, status, paths)
     "zone,members,partners,changed,expected_exit,expected_locks,expected_with",
     [
         ("app", None, [], None, None, ["zone/app"], ()),
+        ("app", None, [], "paused", 2, ["zone/app"], ()),
         ("web", ["web", "app", "db"], ["app/wo2", "db"], None, None,
          ["zone/app", "zone/db", "zone/web"], ("app/rwt-wo2", "db")),
         ("web", ["web", "app"], [], "members", 3, ["zone/app", "zone/web"], None),
         ("app", ["app", "web"], ["web"], "ended", 3, ["zone/app", "zone/web"], None),
         ("app", ["app", "web"], ["web"], "renamed", 3, ["zone/app", "zone/web"], None),
     ],
-    ids=["no-set-no-partners", "member-and-partner-order", "set-changed-mid-join",
+    ids=["no-set-no-partners", "paused-join", "member-and-partner-order", "set-changed-mid-join",
          "set-ended-mid-join", "set-renamed-mid-join"],
 )
-def test_join_lock_order(tmp_path, monkeypatch, zone, members, partners, changed,
+def test_join_lock_order(tmp_path, monkeypatch, capsys, zone, members, partners, changed,
                          expected_exit, expected_locks, expected_with):
     team = importlib.import_module("land-v55-setup").FakeTeam(cl, tmp_path)
     team.save_wo({"wo": "wo1", "zone": zone, "tree": str(tmp_path / "tree"),
@@ -91,6 +92,15 @@ def test_join_lock_order(tmp_path, monkeypatch, zone, members, partners, changed
         return SimpleNamespace(status="joined", conflicts={}, warning=None)
 
     join_mock = Mock(side_effect=join)
+    if changed == "paused":
+        error = cl.codeteam_jj.JjError("refused")
+        error.answer = {"verb": "join", "ok": False, "outcome": "zone-paused", "exit": 3,
+                        "lines": ["zone b is paused in /x/zwt/b: after-publish left its replay onto origin conflicted",
+                                  "nothing was squashed and no ref moved"],
+                        "owner": "the zone's coordinator", "paused_folder": "/x/zwt/b"}
+        join_mock.side_effect = error
+    monkeypatch.setattr(cl.codeteam_jj, "codeteam_ccwuji", Mock(return_value={"outcome": "paused", "paused": {
+        "commit": "e95b43d1", "onto": "3a90a7ff", "files": ["shared.txt"]}}))
     for name, value in (
         ("require_v55", None), ("runs_ccjin", False), ("carry_receipts", None),
         ("uncommitted", ""), ("zone_boundary", "boundary"),
@@ -98,6 +108,8 @@ def test_join_lock_order(tmp_path, monkeypatch, zone, members, partners, changed
         ("remove_request_tree", None), ("retire_request", None),
     ):
         monkeypatch.setattr(cl, name, Mock(return_value=value))
+    monkeypatch.setattr(cl, "require_tool_check", Mock(return_value={"tree": "tree", "own_diff": "a" * 64,
+                                                                    "exit": 0}), raising=False)
     monkeypatch.setattr(cl.codeteam_jj, "zit_lock", zit_lock)
     monkeypatch.setattr(cl.codeteam_jj, "join", join_mock)
 
@@ -107,6 +119,11 @@ def test_join_lock_order(tmp_path, monkeypatch, zone, members, partners, changed
     except SystemExit as exc:
         exit_code = exc.code
     assert exit_code == expected_exit
+    if changed == "paused":
+        output = capsys.readouterr().out.splitlines()
+        assert "/x/zwt/b" in output[0]
+        assert "  shared.txt" in output
+        return
     assert [key for event, key in events if event == "enter"] == expected_locks
     if expected_with is None:
         join_mock.assert_not_called()

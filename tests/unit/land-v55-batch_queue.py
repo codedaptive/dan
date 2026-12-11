@@ -25,6 +25,7 @@ def queue_team(tmp_path, monkeypatch, squashes, approvals, holds=None):
     monkeypatch.setattr(cl, "approval_record", Mock(side_effect=lambda team, zone, commit: (
         {"commit_id": approvals[zone][0], "approved": approvals[zone][1]} if zone in approvals else None)))
     monkeypatch.setattr(cl, "made_after_approval", Mock(return_value=True), raising=False)
+    monkeypatch.setattr(cl, "kept_approval", Mock(return_value=("re-record", "older")))
     return team
 
 

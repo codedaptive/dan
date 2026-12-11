@@ -5,7 +5,7 @@ host: object  # bin/codeteam-land's namespace, set by land_v55.bind before this 
 
 
 def tool_check_key(team: Team, top: Path, wo: str | None) -> str:
-    """The findings key for a check run at top: wo when it is a non-empty str; else the "wo" of the first work order
+    """The findings key for a check run at top, and the work order its result is recorded under (record_tool_check): wo when it is a non-empty str; else the "wo" of the first work order
     record (land/wo/*.json, in sorted name order) whose "tree" resolves to top, a record that does not parse or lacks
     either key skipped; else, when top is the team's integration folder and the waiting landing record is a JSON
     object, the change ID of its first member (landing_members' approval order), so a check in G7 files under a squash

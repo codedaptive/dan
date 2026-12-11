@@ -17,6 +17,8 @@ from unittest.mock import ANY, Mock, patch
 import pytest
 
 setup = importlib.import_module("land-v55-setup")
+no_seat = setup.no_seat
+pytestmark = pytest.mark.usefixtures("no_seat")
 
 ROOT = Path(__file__).resolve().parents[3]
 SEED = tempfile.TemporaryDirectory(prefix="land-v55-landing-seed-", dir=ROOT)
@@ -91,7 +93,7 @@ class Seam:
     def file_list(self, repo, rev, *, run=None, filesets=()):
         return ["app/a.py", "web/view.py", "gone/g.py"]   # files under the lanes' owns, and the move tests' zone gone
 
-    def widen_folder(self, folder, paths, *, run=None):
+    def widen_folder(self, folder, paths, *, run=None, wait=True):
         self.calls.append(("widen_folder", str(folder)))
 
 
@@ -286,7 +288,7 @@ def test_clean_landing_records_position_and_changed_files(landing, monkeypatch, 
     monkeypatch.setattr(jj, "land", land)
     assert invoke(landing, "land-change", "X") == 0
     folder = landing.team.root / "jj-integration"
-    assert capsys.readouterr() == (f"landed fullchange on integration at mergecommit\n{union_line}no CodeGraph index in {folder}: changed files listed instead\n  web/view.py\n  app/a.py\nG7: run these commands in {folder}, and only these:\n--- G7 step 1 of 1: tests app (app) ---\n( export GROUP=integration CODETEAM_TEST_GROUP=integration; make zone-test-one DIR=app\n)\n--- end of G7 step 1 ---\n{PLACELESS}\n", "")
+    assert capsys.readouterr() == (f"landed fullchange on integration at mergecommit\n{union_line}no ccting or CodeGraph index in {folder}: changed files listed instead\n  web/view.py\n  app/a.py\nG7: run these commands in {folder}, and only these:\n--- G7 step 1 of 1: tests app (app) ---\n( export GROUP=integration CODETEAM_TEST_GROUP=integration; make zone-test-one DIR=app\n)\n--- end of G7 step 1 ---\n{PLACELESS}\n", "")
     assert refs(landing) == {"refs/heads/main": "baseold", "refs/heads/integration": "mergecommit"}
     record = json.loads((landing.team.dir / "v55-landing.json").read_text())
     assert {k: record[k] for k in ("change_id", "commit", "zone", "position", "base", "changed")} == {"change_id": "fullchange", "commit": "currentcommit", "zone": "app", "position": "mergecommit", "base": "baseold", "changed": ["web/view.py", "app/a.py"]}
@@ -387,7 +389,7 @@ def test_moved_squash_outcomes(landing, monkeypatch, capsys, state):
     output = capsys.readouterr()
     lines = ["published fullchange to main at targetcommit", "zone/web: moved"]
     if state == "unchanged":
-        lines.append("re-recorded webchange webnew (moved, unchanged)")
+        lines.append("re-recorded webchange webnew (moved, no change since webold)")
         record = json.loads(moved.read_text())
         assert (record["commit_id"], record["zone"], record["how"], record["previous"]) == ("webnew", "web", "re-record", "webold")
         assert not path.exists()
@@ -418,6 +420,9 @@ def test_deferred_move_is_retried_for_that_zone_only(landing, monkeypatch, capsy
     publish_fake(monkeypatch)
     moves = Mock(side_effect=[{"zone/web": jj.ZoneMove(status, conflicts, None, None, None)}, {"zone/web": jj.ZoneMove("moved", {}, None, None, None)}])
     monkeypatch.setattr(jj, "move_zones", moves)
+    ccwuji = jj.codeteam_ccwuji
+    monkeypatch.setattr(jj, "codeteam_ccwuji", lambda args, *rest, **kw: (
+        {"outcome": "not-paused", "paused": None} if args == ["status"] else ccwuji(args, *rest, **kw)))
     monkeypatch.setattr(cl, "prune_queue", Mock())
     assert invoke(landing, "land-verdict", "X", "pass") == 0
     assert capsys.readouterr() == (f"published fullchange to main at targetcommit\n{output}\n", "")
@@ -657,6 +662,7 @@ def test_land_change_refuses_another_squash_at_g6_read(landing, monkeypatch, cap
 
 def blast_stand_in(monkeypatch, folder, stdout):
     (folder / ".codegraph").mkdir()
+    (folder / ".codegraph" / "codegraph.db").touch()
     monkeypatch.setattr(cl, "CG", "cg-stand-in")
     monkeypatch.setattr(cl.shutil, "which", lambda name: "/usr/local/bin/cg-stand-in" if name == "cg-stand-in" else None)
     seen = []
@@ -706,7 +712,7 @@ def test_unreadable_blast_falls_back_to_changed_files(landing, monkeypatch, caps
     folder = landing.team.root / "jj-integration"
     blast_stand_in(monkeypatch, folder, stdout)
     assert invoke(landing, "land-change", "X") == 0
-    assert capsys.readouterr() == (f"landed fullchange on integration at mergecommit\nno CodeGraph index in {folder}: changed files listed instead\n  web/view.py\n  app/a.py\nG7: run these commands in {folder}, and only these:\n--- G7 step 1 of 1: tests app (app) ---\n( export GROUP=integration CODETEAM_TEST_GROUP=integration; make zone-test-one DIR=app\n)\n--- end of G7 step 1 ---\n{PLACELESS}\n", "")
+    assert capsys.readouterr() == (f"landed fullchange on integration at mergecommit\ncodegraph blast gave no usable answer in {folder}: changed files listed instead\n  web/view.py\n  app/a.py\nG7: run these commands in {folder}, and only these:\n--- G7 step 1 of 1: tests app (app) ---\n( export GROUP=integration CODETEAM_TEST_GROUP=integration; make zone-test-one DIR=app\n)\n--- end of G7 step 1 ---\n{PLACELESS}\n", "")
     record = json.loads((landing.team.dir / "v55-landing.json").read_text())
     assert record["changed"] == ["web/view.py", "app/a.py"]
 

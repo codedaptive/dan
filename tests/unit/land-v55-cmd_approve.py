@@ -34,6 +34,7 @@ def state(monkeypatch):
     monkeypatch.setattr(cl, "approved_commit", Mock(return_value="A"))
     monkeypatch.setattr(cl, "save_approval", Mock(side_effect=lambda *args, **kwargs: team.saves_under_lock.append(team.held)))
     monkeypatch.setattr(cl, "rerecord_approval", Mock())
+    monkeypatch.setattr(cl, "crosses_zones", Mock(return_value=False))
     return team, jj
 
 

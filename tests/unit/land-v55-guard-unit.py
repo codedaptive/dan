@@ -1,6 +1,6 @@
 #!/opt/homebrew/bin/python3 -u
-"""The v5.5 switch of the guarded-position contract: only boolean true turns it on, and with it off the guard
-reads no git and records nothing."""
+"""The v5.5 switch of the guarded-position contract: a v55 key turns it on only as boolean true (with no key,
+`[land] enabled = true` turns it on), and with it off the guard reads no git and records nothing."""
 import contextlib
 import importlib
 import os
@@ -8,6 +8,8 @@ import sys
 import tempfile
 from pathlib import Path
 from unittest.mock import Mock, patch
+
+import pytest
 
 setup = importlib.import_module("land-v55-setup")
 
@@ -50,16 +52,24 @@ def test_switch_requires_boolean_true_not_string_or_integer():
     assert not failures, failures
 
 
+@pytest.mark.parametrize(
+    ("land", "expected"),
+    [('[land]\nenabled = true\n', True),
+     ('[land]\nenabled = true\nv55 = false\n', False),
+     ('', False)],
+    ids=["absent-key", "explicit-false", "no-land"],
+)
+def test_team_v55_reads_the_manifest(land, expected):
+    with tempfile.TemporaryDirectory(prefix="land-v55-manifest-") as tmp:
+        root = Path(tmp)
+        manifest = root / "sample.toml"
+        manifest.write_text(f'repo = "{root / "repo"}"\nworktree_root = "{root / "team"}"\n{land}')
+        with patch.dict(os.environ, {"CODETEAM_QUEUE_DIR": str(root / "build-queue")}):
+            assert cl.Team(manifest).v55 is expected
+
+
 if __name__ == "__main__":
-    failed = 0
-    for test in [v for k, v in list(globals().items()) if k.startswith("test_") and callable(v)]:
-        if len(sys.argv) > 1 and test.__name__ not in sys.argv[1:]:
-            continue
-        try:
-            test()
-            print(f"  PASS {test.__name__}")
-        except Exception as exc:
-            print(f"  FAIL {test.__name__}: {type(exc).__name__}: {exc}")
-            failed += 1
-    print(f"{failed} failed" if failed else "all passed")
-    sys.exit(1 if failed else 0)
+    args = [__file__, "-q"]
+    if len(sys.argv) > 1:
+        args.extend(["-k", " or ".join(sys.argv[1:])])
+    sys.exit(pytest.main(args))

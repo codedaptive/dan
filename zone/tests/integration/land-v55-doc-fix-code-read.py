@@ -66,10 +66,10 @@ def test_crew_docs_follow_detected_code_after_test_moves(monkeypatch):
 
 @pytest.mark.parametrize(
     ("attributes", "expected"),
-    [({"v55": True}, True), ({}, False), ({"v55": False}, False), ({"v55": 1}, False)],
+    [({"v55": True}, True), ({}, True), ({"v55": False}, False), ({"v55": 1}, False)],
     ids=["v55", "missing", "false", "truthy-non-bool"],
 )
-def test_doc_fix_facts_reports_v55_only_for_true(monkeypatch, attributes, expected):
+def test_doc_fix_facts_reports_v55_unless_false_or_non_bool(monkeypatch, attributes, expected):
     facts_for(monkeypatch, [], {})
     team = SimpleNamespace(c=lambda key, default=None: default, **attributes)
     facts = cl.doc_fix_facts(team, dict(REC), {})[1]

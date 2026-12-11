@@ -44,13 +44,18 @@ def cmd_land_change(team, a):
     for the zone's squash command. Under the zone's landing-hold lock (land_under_zit_lock) the squash is written into
     LANDING_FILE before its merge and its commit read again: moved since the check, it leaves the record, exit 5. A
     comment-only publish's zone moves run after the
-    landing lock is released, before the command returns (moves_after_lock)."""
+    landing lock is released, before the command returns (moves_after_lock).
+
+    Under the landing lock, before anything else, require_seat lets only the integrator's session, a run with no
+    session, and the orchestrator's batch form while a landing waits whose G7 has not started run it; any other is
+    refused, exit 5."""
     host.require_v55("land-change", team)
     every = getattr(a, "all", False)
     if a.change is not None and every:
         host.die("land-change: name a change or --all, not both", host.CONFLICT)
     what = "land-change" if a.change is None else f"land-change {a.change}"
     with host.moves_after_lock(team), host.Lock(team):
+        host.require_seat(team, "land-change", batch=a.change is None)
         # S-1 before any library call: a ref moved by anything else stops every landing.
         if host.positions_hold(team):
             host.die(f"{what}: the v55 guard holds landings: integration or base is off its recorded position")

@@ -14,7 +14,8 @@ ZoneMove = cl.codeteam_jj.ZoneMove
 @pytest.fixture
 def setup(tmp_path, monkeypatch):
     (tmp_path / "zwt/a").mkdir(parents=True)
-    team = SimpleNamespace(root=tmp_path, dir=tmp_path, repo=tmp_path / "repo", notify=Mock(), c=lambda key, default: default)
+    team = SimpleNamespace(root=tmp_path, dir=tmp_path, repo=tmp_path / "repo", notify=Mock(), c=lambda key, default: default,
+                           m={})
     jj = SimpleNamespace(squash_out=Mock(return_value="change"), resolve_revision=Mock(return_value=("change", "commit")),
                          JjError=cl.codeteam_jj.JjError, move_zones=Mock())
     monkeypatch.setattr(cl, "codeteam_jj", jj)

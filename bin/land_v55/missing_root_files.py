@@ -1,5 +1,5 @@
 """missing_root_files: the [land] root_files the repo has and a folder lacks, for the checks that run in that folder
-(zit_passes, ccjin_zit, cmd_tool_check)."""
+(zit_passes, ccjin_zit, tool_check)."""
 from __future__ import annotations
 
 host: object  # bin/codeteam-land's namespace, set by land_v55.bind before this file runs

@@ -4,7 +4,10 @@ import json
 import os
 import shlex
 import shutil
+import socket
 import subprocess
+import threading
+import time
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock
@@ -86,6 +89,27 @@ def test_prepare_reuse_change_and_request_workspace(sandbox):
     assert sandbox.counter.read_text().splitlines() == [str(zone), str(zone), str(request)]
     assert (request / 'prepared-marker').is_file()
     assert (git_dir(request) / 'codeteam-prepared').is_file()
+
+
+def test_wo_cut_waits_for_folders_lock(sandbox, tmp_path, capsys):
+    team = sandbox.team
+    cl.ensure_zone_folder(team, 'app')
+    capsys.readouterr()
+    marker = tmp_path / 'holder'
+    marker.write_text(f'pid={os.getpid()}\nhost={socket.gethostname()}\nkey=test\nsince={int(time.time())}\n')
+    lock = team.repo / '.git/wuji/locks/folders.lock'
+    os.link(marker, lock)
+    timer = threading.Timer(3, lock.unlink)
+    timer.start()
+    try:
+        folder = cl.wo_cut_folder(team, 'app', 'w', None)
+    finally:
+        timer.join()
+        lock.unlink(missing_ok=True)
+    lines = [line for line in capsys.readouterr().err.splitlines() if 'waiting for ccwuji\'s lock:' in line]
+    assert len(lines) == 1 and lines[0].startswith(('wo-cut w:', 'zone folder app:')) and 'folders.lock' in lines[0]
+    assert folder == team.root / 'wo/app/w'
+    assert (folder / 'app/lock').read_text() == 'first\n'
 
 
 def test_failure_refuses_cut_with_output_tail(sandbox, capsys):

@@ -6,13 +6,19 @@ host: object  # bin/codeteam-land's namespace, set by land_v55.bind before this 
 def cmd_folder_remove(team, a):
     """Remove a request folder (remove_request_tree) and keep its record as <wo>.retired.json. With no live record, it also
     removes the folder of a retired record not yet removed, and records that in the retired record. Refused while
-    queued, and unless --force for a missing folder, one with changes, or one git cannot read as its own work tree
-    (its changes cannot be checked). remove_request_tree removes the folder and dies, recording nothing, if it is
+    queued, and unless --force for a missing folder, one with changes whose HEAD is in zone/<zone> (below), or one
+    git cannot read as its own work tree (its changes cannot be checked). remove_request_tree removes the folder and dies, recording nothing, if it is
     still there afterwards; it also dies, keeping the folder, when the folder's guard file cannot be read for its
     security findings, and --force does not pass that. A folder gone_workspace names (a real directory with no .git
     entry) goes to retire_gone_workspace instead, with or without --force or --drop: it
     retires the record and deletes the folder only when it holds nothing but generated caches and build output
     (generated_cache).
+
+    With --force and no --drop, a folder git reads as its own work tree that holds unsaved work (uncommitted, with
+    except_records) is refused, with nothing saved or discarded, when its HEAD is not contained in its zone's branch
+    zone/<zone> (its work never joined, so the removal would refuse it anyway). Otherwise that work is saved first,
+    to the diff save_unsaved_diff writes under <land dir>/discarded/, whose path is printed; only then is the work
+    inside its sparse paths discarded (git restore, then git clean), so the removal that follows finds nothing unsaved.
 
     With --drop (which needs a --reason), the folder must be a directory, even with --force: remove_request_tree
     runs Wuji's `folder remove --drop`, which removes a folder whose work never joined and keeps its tip under
@@ -35,6 +41,8 @@ def cmd_folder_remove(team, a):
             host.die(f"{a.wo}: no folder at {tree}; --force removes the workspace and the record")
     elif not a.force:
         _refuse_changes(a.wo, tree, rec)
+    elif not a.drop:
+        _save_and_discard(team, a.wo, tree, rec)
     if a.drop:
         rec["drop_reason"] = a.reason
     try:
@@ -59,4 +67,24 @@ def _refuse_changes(wo, tree, rec):
         host.die(f"{wo}: cannot check for changes in {tree}; --force removes it")
     dirty = host.uncommitted(rec)
     if dirty:
-        host.die(f"{wo}: uncommitted changes in {tree}; --force drops them:\n{dirty[:800]}")
+        host.die(f"{wo}: uncommitted changes in {tree}; --force saves them to a diff under discarded/ and "
+                 f"discards them when its HEAD is in zone/<zone>, else --drop --reason drops them:\n{dirty[:800]}")
+
+
+def _save_and_discard(team, wo, tree, rec):
+    """Save the folder's unsaved work to a diff (save_unsaved_diff), then discard it inside the sparse paths. The diff
+    is written before anything is discarded, so a failed write discards nothing. A folder git does not read as its
+    own work tree, or one with no unsaved work, is left as it is. A folder with unsaved work whose HEAD is not
+    contained in refs/heads/zone/<zone> (git merge-base --is-ancestor fails, as when the zone branch is missing) dies
+    with code 1, as the removal's own refusal does, before anything is saved or discarded: Wuji's `folder remove`
+    refuses a folder whose work never joined, and only --drop removes it."""
+    if not host.own_work_tree(tree) or not host.uncommitted(rec, except_records=True):
+        return
+    zone = rec["zone"]
+    if host.git(tree, "merge-base", "--is-ancestor", "HEAD", f"refs/heads/zone/{zone}", check=False).returncode:
+        host.die(f"{wo}: its branch is not contained in zone/{zone}: its work never joined; nothing saved or "
+                 f"discarded; --drop --reason removes it, keeping its tip and unsaved work under refs/wuji/dropped/", 1)
+    print(f"{wo}: unsaved work saved to {host.save_unsaved_diff(team, rec)}")
+    paths = rec.get("paths") or ["."]
+    host.git(tree, "restore", "--source=HEAD", "--staged", "--worktree", "--", *paths)
+    host.git(tree, "clean", "-fd", "--", *paths)

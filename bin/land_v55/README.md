@@ -267,10 +267,14 @@ manifest, in the repo, has no order).
 record_tool_findings records the check slot's cctao findings (by cctao) in the findings files, each for its path's
 fix_forward_owner, a security finding open and raised through security_fix_forward, any other error finding refused, a rule that covers nothing open as a
 rule-file row, so findings-count counts them with the reviewers'. The
-tool-check command (cmd_tool_check), the command a team's ZONE_CHECK_CMD can call for the check slot, runs cctao at the
-git top (cctao_check_run), or, when [land] check_command is set, that argv with {base} replaced by tool_check_base's
-commit and a leading ~ in each part expanded, at the top with no paths (check_command_run), and hands a report of exit
-1, 4 or 6 to record_tool_findings under tool_check_key's key. The rule file is [land] check_rules (default tao.toml;
+tool-check command (cmd_tool_check), the command a team's ZONE_CHECK_CMD can call for the check slot, runs tool_check at
+the git top: cctao there (cctao_check_run), or, when [land] check_command is set, that argv with {base} replaced by
+tool_check_base's commit and a leading ~ in each part expanded, at the top with no paths (check_command_run), and hands
+a report of exit 1, 4 or 6 to record_tool_findings under tool_check_key's key. Run with no paths in a request folder
+with nothing uncommitted, it appends its exit to checks/<wo>.jsonl in the land folder (record_tool_check: the folder's
+tree, own_diff_hash and commit), the row join requires on the request's last commit's tree (require_tool_check) and
+carries across a rebase that leaves the own diff byte-identical (carry_tool_check); finish_ended_folders runs tool_check
+before an ended lead's join. The rule file is [land] check_rules (default tao.toml;
 a leading ~ is expanded, else it is relative to the top), and cctao's --base is
 tool_check_base's commit; with check_command, check_rules is only the rule file named in the record and on
 covers_nothing lines. Before it runs, the [land] root_files the top lacks (missing_root_files, which zit_passes

@@ -110,7 +110,7 @@ bob_notify = "true"
     def cut(self, wo, *args):
         """wo-cut of request wo in app; its folder."""
         path = self.team / "wo" / "app" / wo
-        assert self.land("wo-cut", "app", wo, *args).stdout == f"{path}\n"
+        assert self.land("wo-cut", "app", wo, "--goal", "goal", "--done", "done", *args).stdout == f"{path}\n"
         return path
 
 

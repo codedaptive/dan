@@ -77,6 +77,7 @@ def test_approval_operations_under_lock(monkeypatch, tmp_path, capsys, operation
 
     monkeypatch.setattr(cl, "approvals_lock", recording_lock)
     if operation == "rerecord":
+        monkeypatch.setattr(cl.codeteam_jj, "unchanged_since", lambda *args: True)
         monkeypatch.setattr(cl, "approved_commit", Mock(side_effect=check))
         monkeypatch.setattr(cl, "save_approval", Mock(side_effect=save))
         cl.report_moved_zone(team, "zone/web", SimpleNamespace(status="moved", squash="unchanged", squash_commit="webnew",

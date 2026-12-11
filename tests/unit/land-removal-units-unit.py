@@ -128,14 +128,14 @@ def test_revert_mainline_is_used_only_for_two_parents() -> None:
 
 def lane_record_key(group: str) -> str:
     """The key zone_tests submits for a lane zone with its own `test` command, run in `group`."""
-    team = SimpleNamespace(m={"lanes": [{"name": "orc", "test": "tests/run.sh"}]})
+    team = SimpleNamespace(m={"lanes": [{"name": "orc", "test": "tests/run.sh"}]}, c=lambda key, default=None: default)
     [(_, cmd)] = cl.zone_tests(team, "tree", "orc", "dev", group=group)
     words = cl.shlex.split(cmd)
     return words[words.index("--key") + 1]
 
 
 def test_unit_key_query_uses_make_expansion_for_each_unit_folder() -> None:
-    team = SimpleNamespace(m={})
+    team = SimpleNamespace(m={}, c=lambda key, default=None: default)
     with patch.object(cl, "test_folders", return_value=["A", "B"]) as folders, \
             patch.object(cl, "team_env", return_value={"GROUP": "unit"}), \
             patch.object(cl.subprocess, "run", side_effect=[
@@ -213,7 +213,7 @@ def test_landing_consumes_entry_before_failed_cleanup_and_finishes() -> None:
 
 
 def test_lane_record_keys() -> None:
-    team = SimpleNamespace(m={"lanes": [{"name": "orc", "test": "tests/run.sh"}]})
+    team = SimpleNamespace(m={"lanes": [{"name": "orc", "test": "tests/run.sh"}]}, c=lambda key, default=None: default)
     assert lane_record_key("unit") == "lane orc"
     assert lane_record_key("integration") == "lane orc test-group=integration"
     assert cl.unit_step_keys(team, Path("tree"), "orc") == ["lane orc"]

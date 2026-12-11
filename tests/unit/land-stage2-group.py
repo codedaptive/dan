@@ -116,7 +116,7 @@ def test_integration_result(results, expected):
 
 
 def test_recheck_one_records_compile_then_integration_groups():
-    team = SimpleNamespace(dir=Path("fake"))
+    team = SimpleNamespace(dir=Path("fake"), c=lambda key, default=None: default)
     row = {"time": "then", "M": "M", "wo": "w", "overlapping": [], "zones": ["A"]}
     batches = [[{"name": "compile", "outcome": "PASS", "seconds": 1}],
                [{"name": "tests A", "outcome": "PASS", "seconds": 2}]]

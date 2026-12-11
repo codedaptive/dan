@@ -11,11 +11,7 @@ cl = importlib.import_module("land-v55-setup").load_entry("cl_ccwuji_folder_remo
 pytestmark = pytest.mark.skipif(os.environ.get("CODETEAM_TEST_GROUP") != "integration", reason="integration only")
 
 
-@pytest.mark.parametrize("drop, reason, expected_exit", [
-    (False, None, 1),
-    (True, "work is no longer needed", 0),
-], ids=["refused-without-drop", "removed-with-drop"])
-def test_folder_remove_unjoined(ccwuji_sandbox, tmp_path, monkeypatch, capsys, drop, reason, expected_exit):
+def request_folder(ccwuji_sandbox, tmp_path, monkeypatch):
     _, command, ccwuji, make_repo = ccwuji_sandbox
     repo = make_repo("Test", ("a",), ("integration", "zone/a"))
     command(repo, "git", "config", "user.name", "Test")
@@ -29,16 +25,29 @@ def test_folder_remove_unjoined(ccwuji_sandbox, tmp_path, monkeypatch, capsys, d
     cl.ensure_ccwuji_repo(team)
     request = tmp_path / "request"
     ccwuji(repo, "folder", "request", "a", "rwt-w", str(request), "--paths", "a", "--actor", "test")
+    return team, repo, request
+
+
+@pytest.mark.parametrize("force, drop, reason, expected_exit", [
+    (False, False, None, 1),
+    (True, False, None, 1),
+    (False, True, "work is no longer needed", 0),
+], ids=["refused-without-drop", "force-unsaved-refused-without-drop", "removed-with-drop"])
+def test_folder_remove_unjoined(ccwuji_sandbox, tmp_path, monkeypatch, capsys, force, drop, reason, expected_exit):
+    _, command, ccwuji, _ = ccwuji_sandbox
+    team, repo, request = request_folder(ccwuji_sandbox, tmp_path, monkeypatch)
     (request / "a/file").write_text("unjoined work\n")
     ccwuji(request, "save", "unjoined work")
     tip = command(repo, "git", "rev-parse", "refs/heads/req/a/rwt-w")
     assert subprocess.run(["git", "merge-base", "--is-ancestor", tip, "zone/a"], cwd=repo).returncode == 1
+    if force:
+        (request / "a/file").write_text("unsaved edit\n")
     team.save_wo({"wo": "w", "zone": "a", "tree": str(request), "v55": True, "workspace": "rwt-w"})
     live = team.wo_file("w")
     retired = live.with_suffix(".retired.json")
 
     try:
-        cl.cmd_folder_remove(team, SimpleNamespace(wo="w", force=False, drop=drop, reason=reason))
+        cl.cmd_folder_remove(team, SimpleNamespace(wo="w", force=force, drop=drop, reason=reason))
         exit_code = 0
     except SystemExit as exc:
         exit_code = exc.code
@@ -50,6 +59,10 @@ def test_folder_remove_unjoined(ccwuji_sandbox, tmp_path, monkeypatch, capsys, d
         assert request.is_dir()
         assert live.exists()
         assert not retired.exists()
+        if force:
+            assert (request / "a/file").read_text() == "unsaved edit\n"
+            assert not list((team.dir / "discarded").glob("*.diff"))
+            assert "--drop" in error
         return
 
     assert not request.exists()
@@ -59,3 +72,28 @@ def test_folder_remove_unjoined(ccwuji_sandbox, tmp_path, monkeypatch, capsys, d
     record = json.loads(retired.read_text())
     assert record["removed_by"] == "folder-remove"
     assert record["drop_reason"] == "work is no longer needed"
+
+
+def test_folder_remove_force_preserves_unsaved_diff(ccwuji_sandbox, tmp_path, monkeypatch, capsys):
+    team, _, request = request_folder(ccwuji_sandbox, tmp_path, monkeypatch)
+    (request / "a/file").write_text("unsaved edit\n")
+    (request / "a/new-file").write_text("unsaved new content\n")
+    team.save_wo({"wo": "w", "zone": "a", "tree": str(request), "v55": True, "workspace": "rwt-w"})
+    live = team.wo_file("w")
+    retired = live.with_suffix(".retired.json")
+
+    try:
+        cl.cmd_folder_remove(team, SimpleNamespace(wo="w", force=True, drop=False, reason=None))
+        exit_code = 0
+    except SystemExit as exc:
+        exit_code = exc.code
+    assert exit_code == 0
+    assert not request.exists()
+    assert not live.exists()
+    assert json.loads(retired.read_text())["removed_by"] == "folder-remove"
+    diffs = list((team.dir / "discarded").glob("w-*.diff"))
+    assert len(diffs) == 1
+    diff = diffs[0].read_text()
+    assert "+unsaved edit" in diff
+    assert "+unsaved new content" in diff
+    assert str(diffs[0]) in capsys.readouterr().out

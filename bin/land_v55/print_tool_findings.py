@@ -1,4 +1,4 @@
-"""print_tool_findings: the tool check's lines for a recorded report (cmd_tool_check's _record)."""
+"""print_tool_findings: the tool check's lines for a recorded report (tool_check's _record)."""
 from __future__ import annotations
 
 

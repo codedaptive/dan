@@ -6,7 +6,8 @@ fast-forward under the team's lock; anything that is not one is refused and leav
 branch that is a symbolic ref is refused before the fetch. Install-hook runs just before
 the move: it writes no guard and unsets codeteam's config hook, so the move goes ahead without it; if a
 hook.codeteam-land key is still set after the unsets, install-hook stops with SystemExit and the move does not run. It
-also installs the union logs.
+also installs the union logs. When it has nothing to change it prints "install-hook: already done" and the move
+still runs.
 """
 from __future__ import annotations
 

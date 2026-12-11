@@ -16,8 +16,7 @@ def keep_moved_approval(team: Team, key: str, move: codeteam_jj.ZoneMove, base: 
     except host.codeteam_jj.JjError:
         kept = None
     if kept is None:
-        team.notify(team.c("kong", team.m.get("guard", "Kong")), "REQUEST",
-                    f"{change_id} of {key} changed in the move onto {base}; review it: show {change_id} --since-approval")
+        host.ask_moved_review(team, key, change_id, base)
         return
     host.rerecord_if_approved(team, zone, approved, lambda: host.save_kept_approval(
         team, zone, change_id, move.squash_commit, kept, approved, moved=True))

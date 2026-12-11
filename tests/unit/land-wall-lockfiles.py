@@ -5,7 +5,8 @@ orchestrator_owns names (R-3; Orc-Moot #4568, D540: a Rust work order that adds 
 Cargo.lock its build regenerates, D431, and landing refused it as outside the zone). It also reads the walls as the zone
 guard does (SPEC v5.5 §18 step 3, "Three readings of the walls"): orchestrator_owns first, whole-repo lanes by area,
 reference docs, and a code package folder refused to orc. g1_outside_walls lets a receipt removal cross only when the
-request's commit holds the receipt. Git is never run: commit_holds is patched."""
+request's commit holds the receipt, and an accepted receipt's earlier tests list crosses. Git is never run:
+commit_holds is patched."""
 import contextlib
 import importlib
 import io
@@ -126,11 +127,16 @@ def test_check_work_order_lockfiles(files, walls, zone_path, expected):
                  [".jin/x.json", "validation/jin/check/notes.txt"], id="whole-repo-receipts"),
     pytest.param("mootx01", "src", ["validation/jin/check/0123456789abcdef.json"], False, [],
                  ["validation/jin/check/0123456789abcdef.json"], id="non-ccjin-team"),
+    pytest.param("mootx01", "src", ["validation/jin/check/tests-aaaaaaaaaaaaaaaa.txt"], False, ["jin.toml"], [],
+                 id="accepted-receipt-earlier-list"),
 ])
 def test_g1_outside_walls_receipt_removal(tmp_path, zone, zone_path, files, committed, root_files, expected):
     receipt = "validation/jin/check/0123456789abcdef.json"
     (tmp_path / receipt).parent.mkdir(parents=True)
     (tmp_path / receipt).write_text("{}")
+    if files == ["validation/jin/check/tests-aaaaaaaaaaaaaaaa.txt"]:
+        (tmp_path / receipt).write_text(json.dumps({"tests": {"list": "bbbbbbbbbbbbbbbb", "earlier_list": "aaaaaaaaaaaaaaaa"}}))
+        (tmp_path / files[0]).write_text("test_one\n")
     manifest = tmp_path / "team.toml"
     manifest.write_text("")
     team = SimpleNamespace(zones={zone: [zone_path]}, manifest=manifest,

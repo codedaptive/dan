@@ -64,19 +64,20 @@ def validation(monkeypatch):
             # answers "unknown", so every failure is real and is filed, and validation itself makes no git call.
             monkeypatch.setattr(cl, "changed_since", lambda team, P, C: None)
             monkeypatch.setattr(cl, "ssh", lambda *args, **kwargs: SimpleNamespace(returncode=1, stdout="", stderr=""))
-            commits, results = [], {}
+            commits, logs, results = [], [], {}
 
-            def check(team, tier, commit, stage, disk):
+            def check(team, tier, commit, stage, disk, log=None):
                 assert tier == TIER
                 assert stage == "validation"
                 assert disk is cl.disk_check
                 commits.append(commit)
+                logs.append(log)
                 result, names = results[commit].pop(0)
                 return {"hash": commit, "result": result, "tail": f"FAILED ZONES: {names}",
                         "seconds": 1, "time": "t"}
 
             monkeypatch.setattr(cl, "check_at", check)
-            yield SimpleNamespace(team=team, manifest=manifest, commits=commits, results=results,
+            yield SimpleNamespace(team=team, manifest=manifest, commits=commits, logs=logs, results=results,
                                   jj_calls=jj_calls, git=git)
 
 
@@ -379,6 +380,80 @@ def test_validate_one_shared_legacy_batch(validation, rows, failed, results, run
     cl.validate_one(validation.team, TIER, failed)
     assert validation.commits == runs
     finding(validation, "web", what, c10, bisect)
+
+
+@pytest.mark.parametrize("base_row, base_result, c1_result, runs, what_suffix, bisect", [
+    (
+        {"time": "earlier", "commit": P, "result": "pass", "seconds": 0,
+         "tests": [], "skipped": True, "last_pass": "o" * 40},
+        ("fail", "web"), [("fail", "web"), ("fail", "web")], [C3, P],
+        "; fails at the bisect's base pppppppppp too, so no squash after it is blamed: sent to the zone that owns the failing code",
+        {"from": P, "to": C3, "breaking": None, "reason": "fails at the base pppppppppp"},
+    ),
+    (
+        {"time": "earlier", "commit": P, "result": "pass", "seconds": 1,
+         "tests": [{"name": "web", "result": "load"}]},
+        ("fail", "web"), [("fail", "web"), ("fail", "web")], [C3, P],
+        "; fails at the bisect's base pppppppppp too, so no squash after it is blamed: sent to the zone that owns the failing code",
+        {"from": P, "to": C3, "breaking": None, "reason": "fails at the base pppppppppp"},
+    ),
+    (
+        {"time": "earlier", "commit": P, "result": "pass", "seconds": 0,
+         "tests": [], "skipped": True, "last_pass": "o" * 40},
+        ("pass", ""), [("pass", "")], [C3, P, C1, C2, C2],
+        "; bisect pppppppppp..3333333333 names 2222222222, squash change-two from zone/web",
+        {"from": P, "to": C3, "breaking": C2, "reason": None},
+    ),
+], ids=["skip-base-fails", "load-base-fails", "skip-base-passes"])
+def test_non_clean_bisect_base(validation, base_row, base_result, c1_result, runs, what_suffix, bisect):
+    published(validation, [(P, "change-p", "app"), (C1, "change-one", "app"),
+                           (C2, "change-two", "web"), (C3, "change-three", "app")])
+    (validation.team.dir / "validation-results.jsonl").write_text(json.dumps(base_row) + "\n")
+    validation.results.update({C3: [("fail", "web")], P: [base_result], C1: c1_result,
+                               C2: [("fail", "web"), ("fail", "web")]})
+    cl.validate_one(validation.team, TIER, C3)
+    assert validation.commits == runs
+    items = cl.load_findings(validation.team, "validation")
+    assert len(items) == 1
+    item = items[0]
+    assert (item["id"], item["test"], item["zone"], item["what"], item["bisect"]) == (
+        "validation#1", "web", "web", fails("web", C3) + what_suffix, bisect)
+    assert validation.team.notify.call_count == 1
+    assert validation.team.notify.call_args.args[:2] == ("Coord-web", "REQUEST")
+
+
+@pytest.mark.parametrize("probe, runs, zone, what_suffix, bisect", [
+    ([("broken", ""), ("broken", "")], [C3, C1, C1], "app", "", None),
+    ([("unproven", ""), ("unproven", "")], [C3, C1, C1], "app", "", None),
+    ([("broken", ""), ("pass", "")], [C3, C1, C1, C2, C2], "web",
+     "; bisect pppppppppp..3333333333 names 2222222222, squash change-two from zone/web",
+     {"from": P, "to": C3, "breaking": C2, "reason": None}),
+], ids=["broken-twice", "unproven-twice", "broken-then-pass"])
+def test_unfinished_bisect_probe(validation, probe, runs, zone, what_suffix, bisect):
+    setup_skipped(validation)
+    validation.results[C1] = probe
+    cl.validate_one(validation.team, TIER, C3)
+    assert validation.commits == runs
+    assert validation.logs[:3] == [None, None, C1 + "-rerun"]
+    items = cl.load_findings(validation.team, "validation")
+    assert len(items) == 1
+    item = items[0]
+    assert (item["id"], item["test"], item["zone"], item["what"]) == (
+        "validation#1", "web", zone, fails("web", C3) + what_suffix)
+    if bisect is None:
+        assert "bisect" not in item
+    else:
+        assert item["bisect"] == bisect
+    notes = [c for c in validation.team.notify.call_args_list if c.args[:2] == ("creator", "NOTE")]
+    requests = [c for c in validation.team.notify.call_args_list if c.args[:2] == (f"Coord-{zone}", "REQUEST")]
+    assert len(requests) == 1
+    assert len(notes) == (1 if bisect is None else 0)
+    assert validation.team.notify.call_count == len(requests) + len(notes)
+    if notes:
+        msg = notes[0].args[2]
+        assert "1111111111" in msg
+        assert "h:~/land-check-logs/" + C1 + ".log" in msg
+        assert "h:~/land-check-logs/" + C1 + "-rerun.log" in msg
 
 
 if __name__ == "__main__":

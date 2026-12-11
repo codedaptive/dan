@@ -14,7 +14,8 @@ def move_published_zones(team: Team, zone: str, change: str, step: str) -> None:
     of MOVES_FILE, the failures, conflicted and refused moves and published marks it held for zones with neither
     (folderless_failures, reading the record through moves_record, so one that is missing or not a JSON object counts as
     empty) and "failed-after-publish" for every zone that moves, carrying PUBLISHED_MARK for `zone` and for each zone
-    the record already marked (unmoved_published), for the next queue-run pass, saved through save_moves_record, which
+    the record already marked (unmoved_published) whose branch does not yet hold its newest published squash
+    (zone_holds_published), for the next queue-run pass, saved through save_moves_record, which
     keeps a value another writer recorded since that read where this call keeps none or the value carries PUBLISHED_MARK
     and this call's does not. move_zones_onto itself first saves every zone it is about to move as
     "failed-after-publish" (PUBLISHED_MARK for the published and marked ones), so a command that dies mid-moves, which
@@ -29,7 +30,7 @@ def move_published_zones(team: Team, zone: str, change: str, step: str) -> None:
         movers = set(host.zone_movers(team, zones, folders))
         path = team.dir / host.MOVES_FILE
         previous = host.moves_record(path)
-        marked = {zone, *host.unmoved_published(previous)}
+        marked = {zone, *(z for z in host.unmoved_published(previous) if not host.zone_holds_published(team, z))}
         kept = host.folderless_failures(zones, movers, previous)
         kept |= {z: (host.PUBLISHED_MARK if z in marked else "") + "failed-after-publish" for z in movers}
         host.save_moves_record(path, kept, previous)

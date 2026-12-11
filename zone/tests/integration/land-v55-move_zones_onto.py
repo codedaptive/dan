@@ -1,7 +1,7 @@
 import importlib
 import json
 from types import SimpleNamespace
-from unittest.mock import Mock, create_autospec
+from unittest.mock import MagicMock, Mock, create_autospec
 
 import pytest
 
@@ -23,7 +23,9 @@ def moves(tmp_path, monkeypatch):
     (tmp_path / "wo").mkdir()
     team = SimpleNamespace(root=tmp_path, dir=tmp_path, repo=tmp_path / "repo", notify=Mock(),
                            c=lambda key, default: default)
-    jj = SimpleNamespace(squash_out=Mock(return_value=None), move_zones=create_autospec(move_zones))
+    jj = SimpleNamespace(squash_out=Mock(return_value=None), move_zones=create_autospec(move_zones),
+                         codeteam_ccwuji=Mock(return_value={"outcome": "not-paused", "paused": None}),
+                         JjError=cl.codeteam_jj.JjError, real_widen=cl.widen_zone_folder)
     monkeypatch.setattr(cl, "codeteam_jj", jj)
     monkeypatch.setattr(cl, "widen_zone_folder", Mock())
     return team, jj
@@ -37,6 +39,8 @@ def moves(tmp_path, monkeypatch):
     ("app", "conflicted", None, {"app": "published: conflicted"}, "REQUEST", "zone/app: not moved: conflicts to resolve\n"),
     ("app", "conflicted", "published: conflicted", {"app": "published: conflicted"}, None, ""),
     ("app", "moved", "published: later", {}, "NOTE", "zone/app: moved\n"),
+    ("app", "moved-held-lock", None, {"app": "published: later"}, None, "zone/app: moved\n"),
+    ("app", "moved-held-lock", "published: later", {"app": "published: later"}, None, "zone/app: moved\n"),
     ("web", "later", None, {"app": "later"}, "NOTE", "zone/app: not moved: busy; it moves at a later pass\n"),
     ("web", "later", "later", {"app": "later"}, None, ""),
     ("web", "failed", None, {"app": "failed: boom"}, "NOTE", "zone/app: failed: boom\n"),
@@ -44,17 +48,23 @@ def moves(tmp_path, monkeypatch):
     ("web", "conflicted", "conflicted", {"app": "conflicted"}, None, ""),
     ("web", "moved-conflicts", None, {}, "REQUEST", "zone/app: moved, with conflicts\n"),
 ], ids=["published-later", "published-later-repeat", "published-failed", "published-failed-repeat",
-        "published-conflict", "published-conflict-repeat", "published-moved", "other-later", "other-later-repeat",
+        "published-conflict", "published-conflict-repeat", "published-moved", "published-moved-held-lock",
+        "published-moved-held-lock-repeat", "other-later", "other-later-repeat",
         "other-failed", "other-conflict", "other-conflict-repeat", "moved-conflicts"])
-def test_move_zones_onto(moves, capsys, published, status, previous, record, notification, output):
+def test_move_zones_onto(moves, capsys, monkeypatch, published, status, previous, record, notification, output):
     team, jj = moves
+    if status == "moved-held-lock":
+        lock = MagicMock()
+        lock.__enter__.side_effect = BlockingIOError()
+        jj.zit_lock = Mock(return_value=lock)
+        monkeypatch.setattr(cl, "widen_zone_folder", jj.real_widen)
     path = team.dir / "v55-moves.json"
     if previous:
         path.write_text(json.dumps({"app": previous}))
     if previous and status == "conflicted":  # a repeat pass: this set of conflicted commits was already sent
         (team.dir / "v55-fold-sent.json").write_text(json.dumps({"app": ["abc123"]}))
     conflicts = {"abc123": ("src/a.py", "src/b.py")} if status == "conflicted" else {"abc123": ("src/a.py",)} if status == "moved-conflicts" else {}
-    jj.move_zones.return_value = {"zone/app": ZoneMove("moved" if status == "moved-conflicts" else status, conflicts, None, None, "boom" if status == "failed" else None)}
+    jj.move_zones.return_value = {"zone/app": ZoneMove("moved" if status in {"moved-conflicts", "moved-held-lock"} else status, conflicts, None, None, "boom" if status == "failed" else None)}
 
     cl.move_zones_onto(team, "main", ["app"], published=published)
 

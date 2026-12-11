@@ -25,10 +25,7 @@ def squash_wos(folder: Path, commit: str) -> list[str] | None:
 def _ccwuji_wos(folder: Path, commit: str) -> list[str]:
     """The names of the commits S^1..Z of the squash commit (see squash_wos); ValueError when S has no source."""
     parents, message = host.commit_header(folder, commit)
-    source = next((line.removeprefix("Wuji-Squash-Of:").strip() for line in message
-                   if line.startswith("Wuji-Squash-Of:")), None) or (parents[1] if len(parents) > 1 else None)
-    if source is None:
-        raise ValueError("it has no Wuji-Squash-Of trailer and is not a merge")
+    source = host.squash_source(parents, message)
     log = host.codeteam_jj._git(["log", "--format=%B%x00", f"{parents[0]}..{source}"], folder).stdout
     return sorted({name for body in log.split("\x00") for name in _names(body) if name})
 

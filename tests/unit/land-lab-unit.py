@@ -20,7 +20,7 @@ def t(label, cond, detail=""):
     fails += not cond
 
 
-(W / "bare.toml").write_text(f'repo = "{REPO}"\nworktree_root = "{W / "t2"}"\n[[lanes]]\nname = "A"\npath = "A"\n[land]\nenabled = true\n')
+(W / "bare.toml").write_text(f'repo = "{REPO}"\nworktree_root = "{W / "t2"}"\n[[lanes]]\nname = "A"\npath = "A"\n[land]\nenabled = true\nv55 = false\n')
 a = cl.alpha_cfg(cl.Team(str(W / "bare.toml"), create=False))
 t("enabled with no tier: a local clone running validate-suite at class full", a and a.get("local")
   and "validate-suite" in a["suite"] and a.get("steps") is True, a)

@@ -6,7 +6,7 @@ def doc_fix_facts(team: Team, rec: dict, env: dict) -> tuple[str, dict]:
     integration or validation (diff_test_moves), then the code-read documents (code_read_docs), as "code"; the
     documents that take the request crew (doc_fix_crew_docs) as "crew"; every test move as "moves", the paths of the
     moves into unit as "unit_moves" (D576), the zone's walls, and whether the team runs branch flow v5.5 as "v55"
-    (a team without the attribute is v5.4)."""
+    (a stand-in team without the attribute is v5.5, the default for a landing team)."""
     tree, branch = rec["tree"], rec["branch"]
     git(tree, "add", "-A", env=env)
     written = git(tree, "write-tree", env=env).stdout.strip()
@@ -22,4 +22,4 @@ def doc_fix_facts(team: Team, rec: dict, env: dict) -> tuple[str, dict]:
                      "code": found[1] + code_read_docs(team, delta[0]), "crew": doc_fix_crew_docs(team, delta[0]),
                      "moves": found[0],
                      "unit_moves": [move["path"] for move in found[0] if move["group"] == "unit"],
-                     "v55": getattr(team, "v55", False) is True}
+                     "v55": getattr(team, "v55", True) is True}

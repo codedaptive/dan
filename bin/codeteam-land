@@ -19,6 +19,9 @@ agents that run this checkout's build queue on the queue's folder, not a fixed l
                                              `tests` path part), the zone's deps' paths, [land] root_files, the
                                              conftest.py files above them (default: the zone folder's paths; orc:
                                              the whole tree)
+               [--goal G] [--done D]         under [land] v55: kept as given in the request's record (both needed
+                                             unless --staff-as-orc or its live record, or with none its retired
+                                             one, holds both; the git form ignores them)
                [--with ZONE|ZONE/REQUEST ...]  under [land] v55: on a merge of the zone's tip with each partner's
                                              side; exit 3, making nothing, when a partner conflicts
   codeteam-land MANIFEST set NAME ZONE:WO ZONE:WO ... | set NAME --end   [land] v55: name a landing set (at least
@@ -30,7 +33,11 @@ agents that run this checkout's build queue on the queue's folder, not a fixed l
                                              ends)
   codeteam-land MANIFEST folder-remove WO [--force] [--drop --reason TEXT]   [land] v55: remove a request folder
                                              and retire its record; --drop removes a folder whose work never
-                                             joined, keeping its tip under refs/wuji/dropped
+                                             joined, keeping its tip under refs/wuji/dropped; --force without
+                                             --drop first saves unsaved work to <land dir>/discarded/<WO>-<time>.diff
+                                             and prints its path, then discards it and removes the folder; a folder
+                                             with unsaved work whose HEAD is not in zone/<zone> is refused first
+                                             (exit 1, nothing saved or discarded): --drop --reason removes it
   codeteam-land MANIFEST fix-folder CHANGE   [land] v55: Kong's fix folder on the change's current commit
   codeteam-land MANIFEST folder-widen WO --tree PATH [--check]   [land] v55: add to WO's request folder at PATH
                                              the zone's owned test paths, the root_files and deps entries added
@@ -45,14 +52,16 @@ agents that run this checkout's build queue on the queue's folder, not a fixed l
                                              `folder-widen <WO>: <error>`), 5 a refusal while reading the target
   codeteam-land MANIFEST drain-check [--json]   [land] v55: name what still holds the team from its quiet point (SPEC v5.5 §11 step 2); read only; exit 0 nothing open, 3 something open
   codeteam-land MANIFEST join WO                 [land] v55: put the request folder's last commit on its zone
-                                             (exit 3: rebased onto the moved zone; 2: conflicted, or the request
-                                             or its zone is in a landing set)
+                                             (exit 3: rebased onto the moved zone; 2: conflicted, or its zone
+                                             paused, or the request or its zone is in a landing set)
   codeteam-land MANIFEST zit ZONE [--fresh]     [land] v55: the zone's integration tests under its ZIT lock; on a
                                              pass, remove its joined request folders (exit 2: a landing set holds
-                                             the zone); --fresh: every check runs fresh, no receipt answers
+                                             the zone); --fresh: every check whose last receipt is not proven
+                                             runs fresh; a proven receipt answers
   codeteam-land MANIFEST squash ZONE [--fixes ID ...] [-m MESSAGE]   [land] v55: squash the zone onto base, or
                                              remake its squash still out from the zone's tip (exit 1: ccwuji
-                                             refused it; 2: conflicted, naming its files);
+                                             refused it; 2: conflicted, naming its files, or its zone paused,
+                                             naming the paused folder and its files);
                                              -m names the first squash, or on a rework replaces its
                                              description; the squash's message carries its members' Doc-Level lines
                                              for the documents it changes, one per document at its highest level (a
@@ -72,10 +81,10 @@ agents that run this checkout's build queue on the queue's folder, not a fixed l
   codeteam-land MANIFEST fold ZONE --fix REQUEST   [land] v55: join Kong's fix request to the zone, fold it into
                                              the zone's squash (same change ID, new commit), remove its folder and
                                              re-record its approval at the new commit, or ask Kong again when the
-                                             fold carried more than the recorded fix (exit 2: the join conflicted;
-                                             3: a running landing holds the zone, or the zone moved again; 4:
-                                             folded, but the zone folder sync after the join failed; 5: no such
-                                             zone or fix folder, or unsaved changes in it)
+                                             fold carried more than the recorded fix (exit 2: the join conflicted,
+                                             or its zone paused; 3: a running landing holds the zone, or the zone
+                                             moved again; 4: folded, but the zone folder sync after the join
+                                             failed; 5: no such zone or fix folder, or unsaved changes in it)
   codeteam-land MANIFEST send-back CHANGE COMMIT --finding WHERE SEVERITY WHAT ...   [land] v55: send Kong's
                                              findings on CHANGE at COMMIT back to its zone and remove its approval;
                                              not for a security finding: under rule 12 it is filed after publish
@@ -138,10 +147,14 @@ agents that run this checkout's build queue on the queue's folder, not a fixed l
   codeteam-land MANIFEST revert WO               revert a landed work order, as a landing of its own
   codeteam-land MANIFEST doc-fix WO -m MESSAGE   the Stage 3 reviewer commits its comment and doc fixes and its moves
                                                  of misfiled tests into integration or validation (D574, D576)
-  codeteam-land MANIFEST install-hook            the reference-transaction hook guarding landing, integration and base
+  codeteam-land MANIFEST install-hook            install the union logs and unset codeteam's config hook (Wuji's guard holds the refs)
+  codeteam-land MANIFEST ensure-ccwuji           [land] v55: set the repository up for ccwuji once (an entry for runtime's init)
   codeteam-land MANIFEST accept-positions        [land] v55: record integration's and base's current tips as the guarded ones,
                                              first writing the publication rows of the landings base reached and closing their --fixes
   codeteam-land MANIFEST keep-sync BRANCH        [land] v55: fast-forward a branch_keep branch (not the base) to origin's copy
+  codeteam-land MANIFEST docs-next              the docs queue's next job as JSON (consecutive jobs on the same files as
+                                             one), null when none is pending
+  codeteam-land MANIFEST docs-done ID            mark the docs queue done through job ID (exit 5: no job ID)
   codeteam-land MANIFEST finding CHANGE --zone Z --where W --severity 1|2|3 --kind K --what TEXT [--belongs B]
                                              [land] v55: a finding on a published change (its ID or a unique prefix),
                                              sent to the zone's coordinator to fix in its next squash; or
@@ -152,7 +165,10 @@ agents that run this checkout's build queue on the queue's folder, not a fixed l
                                              git top, its findings recorded under WO (default: the work order whose
                                              tree it is; in the integration folder, the first squash waiting for a
                                              verdict; else the folder's name) (exit 0: clean or security findings
-                                             only; 1: a quality error; 2: the check could not run)
+                                             only; 1: a quality error; 2: the check could not run). Run with no PATH
+                                             in a request folder with nothing uncommitted, it records its exit and
+                                             the folder's tree in checks/WO.jsonl; join needs a passing record on
+                                             the request's last commit's tree (else exit 3)
   codeteam-land MANIFEST g7-check ZONE=FOLDER ...   G7's check over the reached folders: one ZONE_CHECK_CMD run, or make
                                              check when it is empty (exit: the check's)
   codeteam-land MANIFEST reviewed CHANGE         [land] v55: a reviewer after publish has read the published change

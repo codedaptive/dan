@@ -93,6 +93,7 @@ def test_zit_folder_refresh_waits_outside_lock(monkeypatch, capsys, failure):
         return ()
 
     put = Mock()
+    monkeypatch.setattr(cl, "standing_zit_pass", Mock(return_value=None))
 
     sleep = Mock(side_effect=lambda *_: events.append("sleep"))
     ccjin = failure in ("widen_for_run-busy", "narrow-busy")

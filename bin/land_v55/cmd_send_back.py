@@ -34,26 +34,36 @@ def _kind(what: str) -> dict:
     return {"kind": match.group(1)} if match else {}
 
 
+def _sendable(a) -> list:
+    """The findings left once comment findings (`Kind: comment`; SPEC v5.5 §26 step 7) are left out, each printed by
+    its WHERE as left out; refuses (host.die, exit 5) when none is left."""
+    kept = []
+    for where, severity, what in a.finding:
+        if _kind(what).get("kind") == "comment":
+            print(f"left out {where}: a comment finding: it never sends work back; filed after publish with "
+                  "`finding --kind comment`")
+        else:
+            kept.append((where, severity, what))
+    if not kept:
+        host.die(f"send-back {a.change}: every finding is a comment finding, which never sends work back; file each "
+                 "after publish with `finding --kind comment`")
+    return kept
+
+
 def cmd_send_back(team, a):
     """Send a change's review findings back to the zone whose squash out is at its current commit (zone_at_commit;
     SPEC v5.5 §7.3): record them at the commit Kong read in sent-back/<change_id>.json, remove the zone's approval
-    (drop_approval) so nothing lands until Kong approves again,
-    and tell the zone's coordinator to fix them and squash again. No fix work order is opened: the zone owns the fix
-    (S-10). Each finding is WHERE (path:line or path:line-line), SEVERITY (1, 2 or 3) and WHAT; all are checked before
-    any library call. A finding whose WHAT carries `Kind: <tag>` is recorded with "kind": <tag> (the first such tag;
-    _kind), which findings-count tallies by kind. The new round is the record's top level; an existing record's rounds are kept under "earlier", oldest
-    first (_earlier); anything at the record's path that is not a sent-back record is refused before any write.
-    A send-back takes no landing lock (SPEC v5.5 §8 step 1); it waits at most for G8's approvals window, from G8's
-    second review read until base has moved. After those checks it takes the approvals lock and under it refuses
-    (host.die, exit 5) a change whose commit is already on base (commit_on_base, which refuses with exit 1 a git read
-    that cannot answer): nothing is recorded, the approval stays and nobody is told. Otherwise it reads the earlier rounds and writes the record under that lock, releases
-    it, and then drops the approval (drop_approval takes the lock itself; the flock is not re-entrant). The record
-    write is the commit point: G8's second read (unapproved_members) holds the change at that commit until Kong
-    approves it again, so a send-back before that read takes the change out of its batch.
-    A security finding is not sent back: under rule 12 it is filed after publish with finding --kind security and
-    holds nothing."""
+    (drop_approval) so nothing lands until Kong approves again, and tell the zone's coordinator to fix them and squash
+    again. Each finding is WHERE (path:line or path:line-line), SEVERITY (1, 2 or 3) and WHAT; all are checked before
+    any library call. A finding whose WHAT carries `Kind: <tag>` is recorded with "kind": <tag> (_kind). Comment
+    findings are left out (_sendable; SPEC v5.5 §26 step 7); with none left it refuses (exit 5) before any library call
+    or write. The new round is the record's top level; an existing record's rounds are kept under "earlier" (_earlier).
+    Under the approvals lock it refuses (exit 5) a change whose commit is already on base: nothing is recorded, the
+    approval stays and nobody is told. The approval is dropped after the lock is released. A security finding is not
+    sent back: it is filed after publish with finding --kind security."""
     host.require_v55("send-back", team)
     _check_findings(a)
+    kept = _sendable(a)
     with host.jj_failures(f"send-back {a.change}"):
         change_id, current = host.codeteam_jj.resolve_revision(team.repo, a.change)
         if a.commit != current:
@@ -61,7 +71,7 @@ def cmd_send_back(team, a):
         zone = host.zone_at_commit(team, current, f"send-back {a.change}")
     path = team.dir / "sent-back" / f"{change_id}.json"
     findings = [{"where": where, "severity": int(severity), "what": what, **_kind(what)}
-                for where, severity, what in a.finding]
+                for where, severity, what in kept]
     with host.approvals_lock(team):
         if host.commit_on_base(team, current, f"send-back {a.change}"):
             host.die(f"send-back {a.change}: {current} is published to {team.m.get('base', 'main')}; send-back does not "

@@ -11,7 +11,7 @@ def cmd_approve(team, a):
     name, tip and diff from its start commit (_approve_with_fix). Without a commit, re-record the approval at the current commit when rerecord_approval keeps
     it; exit 3 when it changed, or when the current commit was made before the approval or their order cannot be shown.
     Each save runs under the approvals lock (SPEC v5.5 §9); each approval saved tells the
-    integration builder (ready_to_builder)."""
+    integration builder (ready_to_builder), with when it lands (landing_when, SPEC v5.5 §8)."""
     host.require_v55("approve", team)
     with host.jj_failures(f"approve {a.change}"):
         change_id, current = host.codeteam_jj.resolve_revision(team.repo, a.change)
@@ -28,7 +28,7 @@ def cmd_approve(team, a):
         with host.approvals_lock(team):
             host.save_approval(team, zone, current, "review", previous)
         print(f"approved {change_id} {current}")
-        host.ready_to_builder(team, zone, change_id, current)
+        host.ready_to_builder(team, zone, change_id, current, host.landing_when(team, zone, current))
 
 
 def _approve_with_fix(team, a, change_id, zone, current, previous):

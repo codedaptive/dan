@@ -64,6 +64,8 @@ def unit(monkeypatch):
         "save_record": Mock(),
         "now": Mock(return_value="the-time"),
         "widen_zone_folder": Mock(),
+        "approved_commit": Mock(return_value=None),
+        "squash_member_subjects": Mock(return_value=[]),
     }.items():
         monkeypatch.setattr(cl, name, value)
     monkeypatch.setattr(subprocess, "run", Mock(side_effect=AssertionError("unexpected subprocess")))

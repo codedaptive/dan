@@ -18,8 +18,7 @@ cl = setup.load_entry("cl_report_moved_zone_approval", env={"SSH_AUTH_SOCK": "/t
 def test_report_moved_zone_approval_after_send_back(tmp_path, monkeypatch, squash, dropped, expected):
     team = SimpleNamespace(dir=tmp_path, repo=tmp_path, m={}, c=lambda key, default: default, notify=Mock())
     move = SimpleNamespace(status="moved", squash=squash, squash_commit="webnew", conflicts={})
-    if squash == "changed":
-        monkeypatch.setattr(cl.codeteam_jj, "unchanged_since", lambda *args, **kwargs: True)
+    monkeypatch.setattr(cl.codeteam_jj, "unchanged_since", lambda *args, **kwargs: True)
     cl.save_approval(team, "web", "webold", "review", None)
     if dropped:
         cl.drop_approval(team, "web", "webnew")
