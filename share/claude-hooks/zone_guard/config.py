@@ -45,7 +45,8 @@ GIT_ROUTE = "GIT:"   # a git zone-ref refusal printed as its own text, not as "o
 # strips it as well) starts with this: printed as its own text, not as "in another lane's folder".
 CCWUJI_ROUTE = "CCWUJI:"
 # A package-manager, disk-space (du, df), unreadable-input (decide, mode_packages), ccjin receipt (jin_write) or
-# workshop-file (check_write, check_git, through workshop_refusal) refusal starts with this: printed as its own text.
+# workshop-file or request-folder SPEC/INTERFACE (check_write, check_git, through workshop_refusal and
+# docs_files_refusal) refusal starts with this: printed as its own text.
 PKG_ROUTE = "PKG:"
 
 # The JavaScript package managers and their runners: each walks up to the nearest project root and to any workspace

@@ -3,6 +3,7 @@ import os
 from orc_package_refusal import orc_package_refusal              # its writes: code package folders (D587)
 from zone_guard.config import CT_HOME, ORC_ZONE, PKG_ROUTE
 from zone_guard.deny import deny
+from zone_guard.docs_files_refusal import docs_files_refusal
 from zone_guard.generated_write import generated_write
 from zone_guard.guard_allow import guard_allowed
 from zone_guard.is_allow_file import is_allow_file
@@ -25,8 +26,10 @@ def check_write(path, cwd, how, literal=False):
     may name any file (Orc #15525); the orchestrator's zone leaves it alone unless it holds a NUL byte. A NUL byte in a
     path the orchestrator's zone would leave unjudged raises ValueError, here and in write_target, as resolve raises
     it for a path it reads; decide refuses it (unreadable_input). A known path that is a workshop file (the
-    manifest's workshop_files) is refused first, to every session but the designer's, the orchestrator's zone included,
-    whatever else would let it through (workshop_refusal, SPEC v5.5 §23). A lane (the orchestrator's zone,
+    manifest's workshop_files) is refused first, to every session but the designer's and the docs seat's, the
+    orchestrator's zone included, whatever else would let it through (workshop_refusal, SPEC v5.5 §23); so is a SPEC or
+    INTERFACE file in a request folder, to every session but the docs seat's and the designer's (docs_files_refusal,
+    SPEC v5.5 §26). A lane (the orchestrator's zone,
     ORC_ZONE, aside) is refused the team's allow list file wherever a path the guard reads lies, a hard link in a free path or its own zone included (is_allow_file, Orc #14673).
     Otherwise a path refuses_write refuses, except a generated file its v5.5 request may carry (generated_write, SPEC
     v5.5 §18) and a path the team's allow list lists for its writes (guard_allow)."""
@@ -48,8 +51,8 @@ def _check_one(path, cwd, how):
         deny(f"{how} `{path}`: a relative path in a folder the guard cannot know (after a cd it cannot read, or under "
              f"sudo -i or sudo -R); write the path out, or make the change with the Edit tool")
     p = resolve(path, cwd)
-    why = workshop_refusal(p)
-    if why:   # PKG_ROUTE: printed as its own text, not as another lane's folder or the orchestrator's
+    why = workshop_refusal(p) or docs_files_refusal(p)
+    if why:
         deny(f"{PKG_ROUTE}{how} {why}")
     if ORC_ZONE:   # D587: refused only in or on a code package folder, with the lane that should own it
         why = orc_package_refusal(p, manifest(), str(CT_HOME))

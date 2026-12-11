@@ -71,6 +71,7 @@ def hook(mode, payload, env):
     pytest.param("inside-tracked", id="inside-tracked"),
     pytest.param("generated", id="generated"),
     pytest.param("receipt", id="ccjin-receipt"),
+    pytest.param("receipt-removed", id="receipt-removed"),
     pytest.param("dirty-before", id="dirty-before"),
     pytest.param("subagent", id="subagent"),
     pytest.param("unwalled", id="unwalled"),
@@ -85,7 +86,7 @@ def hook(mode, payload, env):
 ])
 def test_shell_writes(shell_tree, case):
     home, team, request, env = shell_tree
-    if case == "receipt" and not shutil.which("ccjin"):
+    if case in {"receipt", "receipt-removed"} and not shutil.which("ccjin"):
         pytest.skip("ccjin is not on PATH")
     if case == "unwalled":
         env.pop("CODETEAM_SWT")
@@ -104,11 +105,32 @@ def test_shell_writes(shell_tree, case):
         os.mkfifo(request / "other/fifo")
         (request / "other/tracked.txt").unlink()
         os.mkfifo(request / "other/tracked.txt")
-    if case == "receipt":
+    if case in {"receipt", "receipt-removed"}:
         subprocess.run(["ccjin", "init", "--no-learn", "--json"], cwd=request,
                        env=dict(env, CODETEAM_MANIFEST=""), check=True, capture_output=True)
         command = "ccjin run a-check --json"
         path = request / "validation/jin/a-check"
+        if case == "receipt-removed":
+            subprocess.run(["ccjin", "run", "a-check", "--json"], cwd=request,
+                           env=env, check=True, capture_output=True)
+            path, = path.glob("*.json")
+            receipt_content = path.read_bytes()
+            subprocess.run(["git", "add", "-f", "validation/jin"], cwd=request, env=env, check=True)
+            subprocess.run(["git", "commit", "-qm", "receipt base"], cwd=request, env=env, check=True)
+            base = subprocess.run(["git", "rev-parse", "HEAD"], cwd=request, env=env, check=True,
+                                  capture_output=True, text=True).stdout.strip()
+            subprocess.run(["git", "update-ref", "refs/heads/zone/zone", base], cwd=team / "repo",
+                           env=env, check=True)
+            git_dir = subprocess.run(["git", "rev-parse", "--absolute-git-dir"], cwd=request, env=env,
+                                     check=True, capture_output=True, text=True).stdout.strip()
+            folder_record = Path(git_dir) / "wuji-folder.json"
+            folder_data = json.loads(folder_record.read_text())
+            folder_data["base"] = base
+            folder_record.write_text(json.dumps(folder_data))
+            script = home / "replace_receipt.py"
+            script.write_text(f"from pathlib import Path\nPath({str(path)!r}).unlink()\n"
+                              f"Path({str(request / 'zone/schema.json')!r}).write_text('changed\\n')\n")
+            command = f"{shlex.quote(sys.executable)} {shlex.quote(str(script))} && {command}"
     else:
         rel = {"tracked-outside": "other/tracked.txt", "inside-new": "zone/new.txt",
                "inside-tracked": "zone/schema.json", "generated": "other/Generated.swift",
@@ -149,6 +171,13 @@ def test_shell_writes(shell_tree, case):
     recorded = record.is_file()
     run = subprocess.run(command, cwd=request, env=env, shell=True, text=True, capture_output=True)
     assert run.returncode == 0, run.stderr
+    if case == "receipt-removed":
+        assert not path.exists()
+        replacement, = path.parent.glob("*.json")
+        assert replacement != path
+        status = subprocess.run(["ccjin", "status", "--json"], cwd=request, env=env,
+                                check=True, capture_output=True, text=True)
+        assert next(row for row in json.loads(status.stdout)["checks"] if row["id"] == "a-check")["receipt"] == replacement.stem
     if case == "pairing":
         other = hook("context", dict(payload, tool_use_id="call-2"), env)
         assert (other.returncode, other.stdout, other.stderr) == (0, "", "")
@@ -186,6 +215,9 @@ def test_shell_writes(shell_tree, case):
         committed = subprocess.run(["git", "show", "HEAD:other/new.txt"], cwd=request, env=env,
                                    check=True, text=True, capture_output=True)
         assert committed.stdout == "call changed\n"
+    elif case == "receipt-removed":
+        assert "restored" in reason.lower()
+        assert path.read_bytes() == receipt_content
     elif case == "tracked-outside":
         assert "restored" in reason.lower()
         assert path.read_text() == "base\n"

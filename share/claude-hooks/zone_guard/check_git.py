@@ -3,6 +3,7 @@ import os
 from orc_git_refusal import orc_git_refusal                      # the orchestrator's git rm, mv and worktree writes
 from zone_guard.config import CT_HOME, ORC_ZONE, PKG_ROUTE, SWT
 from zone_guard.deny import deny
+from zone_guard.docs_files_refusal import docs_files_refusal
 from zone_guard.holds_zone import holds_zone
 from zone_guard.in_lane_scratch import in_lane_scratch
 from zone_guard.lane_session import lane_session
@@ -119,10 +120,12 @@ def _paths(rest, gcwd):
 
 
 def _workshop_paths(sub, rest, gcwd):
-    """Refuse an add, rm or mv that names a workshop file (workshop_refusal), in every session but the designer's."""
+    """Refuse an add, rm or mv that names a workshop file (workshop_refusal), in every session but the designer's and
+    the docs seat's, or a SPEC or INTERFACE file in a request folder (docs_files_refusal), in every session but the
+    docs seat's and the designer's."""
     if sub not in ("add", "rm", "mv"):
         return
     for _, p in _paths(rest, gcwd):
-        why = workshop_refusal(p)
-        if why:   # PKG_ROUTE: printed as its own text, not as another lane's folder or the orchestrator's
+        why = workshop_refusal(p) or docs_files_refusal(p)
+        if why:
             deny(f"{PKG_ROUTE}git {sub} on {why}")

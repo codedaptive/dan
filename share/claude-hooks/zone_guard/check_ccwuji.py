@@ -16,9 +16,8 @@ def check_ccwuji(args, cwd, folders):
     skipped (the verb and --actor checks still apply). A help flag, a read verb, or no verb at all (usage) passes
     anywhere, with any flags, --actor included. The landing verbs (land, publish, publish-hotfix) are refused before
     this check, in every session but the integrator's (check_ccwuji_landing).
-    Not judged: ccwuji nested in another runner's arguments (the inner_git limit: only a command that starts with ccwuji
-    is judged), and git's hooks, which run `ccwuji guard-hook` from git, not as an agent command, so it never reaches
-    this check."""
+    Not judged: ccwuji run from a script file (the inner_git limit: a file's contents are not judged), and git's
+    hooks, which run `ccwuji guard-hook` from git, not as an agent command, so it never reaches this check."""
     if not lane_session():
         return
     if any(a in HELP_FLAGS for a in args):
