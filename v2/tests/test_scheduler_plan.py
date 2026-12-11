@@ -1,6 +1,8 @@
 """codeteam v2 unit tests: the loop's rules (scheduler plan and bundle)."""
 import unittest
 
+import pytest
+
 from conftest import NOW, P, S, delivered  # noqa: E402
 from codeteam2.scheduler import BUNDLE_MAX, bundle  # noqa: E402
 from codeteam2.store import RUNTIME  # noqa: E402
@@ -66,46 +68,6 @@ class PlanTests(unittest.TestCase):
                     self.assertFalse(actual)
                 else:
                     self.assertEqual(actual, expected)
-
-    def test_plan_table_redeliver(self):
-        from codeteam2 import scheduler
-        cases = (
-            ("bundle", "idle", {"awaiting_turn": True, "delivered_at": NOW - 60, "last_mids": [7, 8]},
-             ("redeliver", "a", (7, 8))),
-            ("within grace", "idle", {"awaiting_turn": True, "delivered_at": NOW - 5, "last_mids": [7, 8]},
-             None),
-            ("legacy message", "idle", {"awaiting_turn": True, "delivered_at": NOW - 60, "last_mid": 7},
-             ("redeliver", "a", (7,))),
-            ("between turns", "working", {"awaiting_turn": True, "delivered_at": NOW - 60, "last_mids": [4]},
-             ("redeliver", "a", [4])),
-            ("hook timeout", "working", {"awaiting_turn": True, "delivered_at": NOW - 31, "last_mids": [4]},
-             None),
-            ("compact normal grace", "working", {"awaiting_turn": True,
-                "delivered_at": NOW - scheduler.TURN_GRACE_S, "last_mids": [4], "compacting": True}, False),
-            ("compact extended grace", "working", {"awaiting_turn": True,
-                "delivered_at": NOW - scheduler.COMPACT_GRACE_S, "last_mids": [4], "compacting": True}, True),
-            ("normal prompt", "working", {"awaiting_turn": True,
-                "delivered_at": NOW - scheduler.TURN_GRACE_S, "last_mids": [4], "compacting": False}, True),
-        )
-        for name, status, record, expected in cases:
-            with self.subTest(name=name):
-                if name == "hook timeout":
-                    self.assertGreater(scheduler.TURN_GRACE_S, 30)
-                if name == "compact normal grace":
-                    self.assertGreater(scheduler.COMPACT_GRACE_S, scheduler.TURN_GRACE_S)
-                kwargs = {"status": {"a": status}, "st": {"a": record}}
-                if status == "working":
-                    kwargs.update(pending={}, between_turns={"a"})
-                acts = P(**kwargs)
-                redeliveries = [x for x in acts if x[0] == "redeliver"]
-                if expected is None:
-                    self.assertFalse(redeliveries)
-                elif isinstance(expected, bool):
-                    self.assertEqual(bool(redeliveries), expected, (record["compacting"], NOW - record["delivered_at"]))
-                elif name == "between turns":
-                    self.assertIn(expected, [(x[0], x[1], list(x[2])) for x in redeliveries])
-                else:
-                    self.assertIn(expected, acts)
 
     def test_plan_table_start_and_hold(self):
         cases = (
@@ -231,6 +193,48 @@ class PlanTests(unittest.TestCase):
                     self.assertFalse([x for x in acts if x[0] == "alert"])
                 else:
                     self.assertIn(expected, acts)
+
+
+@pytest.mark.parametrize("status, record, expected", [
+    ("idle", {"awaiting_turn": True, "delivered_at": NOW - 60, "last_mids": [7, 8]},
+     [("redeliver", "a", (7, 8))]),
+    ("idle", {"awaiting_turn": True, "delivered_at": NOW - 5, "last_mids": [7, 8]}, []),
+    ("idle", {"awaiting_turn": True, "delivered_at": NOW - 60, "last_mid": 7},
+     [("redeliver", "a", (7,))]),
+    ("working", {"awaiting_turn": True, "delivered_at": NOW - 60, "last_mids": [4]}, []),
+    ("working", {"awaiting_turn": True, "delivered_at": NOW - 31, "last_mids": [4]}, []),
+    ("working", {"awaiting_turn": True, "delivered_at": NOW - 50, "last_mids": [4], "compacting": True}, []),
+    ("working", {"awaiting_turn": True, "delivered_at": NOW - 600, "last_mids": [4], "compacting": True}, []),
+    ("working", {"awaiting_turn": True, "delivered_at": NOW - 50, "last_mids": [4], "compacting": False}, []),
+    ("working", {"awaiting_turn": True, "delivered_at": NOW - 51, "last_mids": [4]}, []),
+    ("working", {"awaiting_turn": True, "delivered_at": NOW - 3600, "last_mids": [4]}, []),
+    ("working", {"awaiting_turn": True, "delivered_at": NOW - 3600, "last_mids": [4], "compacting": True}, []),
+])
+def test_plan_table_redeliver(status, record, expected):
+    acts = P(status={"a": status}, st={"a": record}, pending={"a": [(9, NOW - 5)]}, between_turns={"a"})
+    assert [a for a in acts if a[0] in ("deliver", "redeliver") and a[1] == "a"] == expected
+
+
+@pytest.mark.parametrize("kind, retry_at, expected", [
+    ("idle", NOW + 1, []),
+    ("idle", NOW, [("stop", "a", "idle")]),
+    ("idle", NOW - 1, [("stop", "a", "idle")]),
+    ("swap", NOW + 1, [("stop", "b", "swap")]),
+    ("swap", NOW, [("stop", "a", "swap")]),
+    ("over-cap", NOW + 1, [("stop", "b", "swap")]),
+    ("over-cap", NOW, [("stop", "a", "swap")]),
+])
+def test_plan_stop_retry(kind, retry_at, expected):
+    st = {"a": {"state_since": NOW - 7 * 3600, "stop_retry_at": retry_at},
+          "b": {"state_since": NOW - 25 * 60}}
+    if kind == "idle":
+        acts = P(status={"a": "idle"}, st=st, idle_exit_min=360)
+    elif kind == "swap":
+        acts = P(sessions=S + [("c", "lane")], status={"a": "idle", "b": "idle", "c": "absent"},
+                 pending={"c": [(3, NOW - 10)]}, st=st, cap=2)
+    else:
+        acts = P(status={"a": "idle", "b": "idle"}, st=st, cap=1, swap_idle_min=1)
+    assert [a for a in acts if a[0] == "stop"] == expected
 
 
 class BundleRideAlongTests(unittest.TestCase):

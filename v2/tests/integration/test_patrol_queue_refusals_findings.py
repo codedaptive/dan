@@ -136,7 +136,7 @@ def test_findings_work_lines_with_non_waking_mail(patrol_case, monkeypatch, toke
 
     build, _, store, _ = patrol_case
     team = build(False)
-    team.t.m["land"] = {"enabled": True}
+    team.t.m["land"] = {"enabled": True, "v55": False}
     lane = team.t.lane_dir("core")
     lane.mkdir(parents=True)
     (lane / ".ledger.md").write_text("repair · queued · -\n")

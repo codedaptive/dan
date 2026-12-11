@@ -133,6 +133,47 @@ def test_stop_identity(exit_dialog_setup, monkeypatch, reason, case, current_pid
         assert any(owner in line for line in setup.logs)
 
 
+@pytest.mark.parametrize("case, prior, reason, delay", [
+    ("refuse", 0, "idle", 30), ("refuse", 1, "idle", 60),
+    ("refuse", 2, "idle", 120), ("refuse", 3, "idle", 240),
+    ("refuse", 4, "idle", 480), ("refuse", 5, "idle", 600),
+    ("refuse", 6, "idle", 600),
+    ("wait", 1, "idle", 0), ("wait", 1, "swap", 0),
+    ("wait", 1, "sleep", 0), ("wait", 1, "agents", 0),
+    ("asked", 1, "asked", 0), ("match", 1, "asked", 0),
+])
+def test_stop_retry_episode(exit_dialog_setup, monkeypatch, case, prior, reason, delay):
+    setup = exit_dialog_setup
+    monkeypatch.setattr(scheduler, "ts", lambda: 1000.0)
+    monkeypatch.setattr("time.time", lambda: 1000.0)
+    setup.herdr.screen = SCREEN_EMPTY
+    setup.herdr.births["extract"] = 1000.0 if case == "match" else 1001.0
+    rec = {"status": "idle", "identity": {"pid": 4100, "birth": 1000.0}}
+    if prior:
+        rec.update(unknown_owner="unknown owner: 4100", unknown_owner_since=900.0,
+                   stop_refusals=prior, stop_retry_at=1001.0 if case in ("wait", "asked", "match") else 1000.0)
+    st = {"extract": rec}
+    calls = []
+    identity = setup.herdr.agent_identity
+    def counted(agent):
+        calls.append(agent)
+        return identity(agent)
+    monkeypatch.setattr(setup.herdr, "agent_identity", counted)
+    result = setup.rt.stop(setup.session, st, reason)
+    if case == "wait":
+        assert result is False and calls == [] and setup.logs == []
+    elif case == "match":
+        assert result is True and setup.herdr.prompts == [("extract", "/exit")]
+        assert not rec.get("unknown_owner") and not rec.get("unknown_owner_since")
+        assert not rec.get("stop_retry_at") and not rec.get("stop_refusals")
+    else:
+        assert result is False and calls == ["extract"]
+        if case == "refuse":
+            assert rec.get("stop_retry_at") == 1000.0 + delay
+            assert rec.get("stop_refusals") == prior + 1
+            assert rec.get("unknown_owner_since") == (900.0 if prior else 1000.0)
+
+
 @pytest.mark.parametrize(
     ("case", "birth", "identity"),
     [

@@ -29,7 +29,7 @@ def test_patrol_stalled_waits_uses_lead_state(tmp_path, monkeypatch, state, fini
     ledger = root / "workcrews" / "alpha"
     ledger.mkdir(parents=True)
     (ledger / ".ledger.md").write_text("waiter · waits for target · -\n")
-    team = SimpleNamespace(root=root, m={"land": {"enabled": True}},
+    team = SimpleNamespace(root=root, m={"land": {"enabled": True, "v55": False}},
                            lane_dir=lambda lane: root / "workcrews" / lane)
     transcript = tmp_path / "session.jsonl"
     folder = tmp_path / "session" / "subagents"

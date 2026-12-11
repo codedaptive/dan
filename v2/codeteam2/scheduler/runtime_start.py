@@ -74,8 +74,9 @@ def start(self, s: Session, st, resume=False) -> bool:
                # This start owns no earlier process: the tick records the one it puts in the pane
                # (capture_identity), and until then a stop, and mail or a key typed into the pane, is refused
                # (identity_refused, typing_refused); the mail exception for a session from before identities
-               # were recorded ends here.
+               # were recorded ends here, and so does any unknown-owner episode and its stop backoff.
                "identity": None, "identity_owed": True, "unknown_owner": None, "unrecorded_before_change": None,
+               "unknown_owner_since": None, "stop_retry_at": None, "stop_refusals": 0,
                "startup_mids": [m["id"] for m in mail],
                # Completed turns are counted per terminal; a larger count proves the first turn ran.
                "start_completion": st.get(s.key, {}).get("completion_seq") or 0,

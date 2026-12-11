@@ -20,8 +20,9 @@ def plan(sessions, status, pending, st, now, cap, swap_idle_min, blocked_alert_m
     codeteam2 status shows);
     held: sessions the user put on hold (never started or prompted; their mail waits); idle_exit_min: a session idle this long with
     nothing waiting is ended (0: never), except those in keep_awake; between_turns: sessions herdr shows
-    working whose own turn has ended (a background lead keeps herdr's status at working): they take mail like a
-    ready session, and nothing else (no idle exit, no swap). Returns actions:
+    working whose own turn has ended (a background lead keeps herdr's status at working): they take a
+    delivery, when no earlier prompt waits for its turn, like a ready session, and nothing else (no idle exit, no
+    swap, no redelivery: a prompt already typed waits for their next turn). Returns actions:
     ("start", key), ("deliver", key, (mid, ...)), ("redeliver", key, (mid, ...)),
     ("stop", key, "swap" | "idle"), ("confirm_exit", key), ("alert", key, minutes),
     ("starve", key, minutes, holders)."""
@@ -35,6 +36,9 @@ def plan(sessions, status, pending, st, now, cap, swap_idle_min, blocked_alert_m
     # a long build) is left alone until bg_until (aimodel, 2026-10-28: an idle exit stopped a lane's
     # background work).
     bg = lambda k: (g(k, "bg_until") or 0) > now
+    # A session whose stop the identity check refused waits for stop_retry_at (Runtime.stop backs off); the swap,
+    # the over-cap pass and idle exit pass it over until then, as they pass over bg.
+    retrying = lambda k: (g(k, "stop_retry_at") or 0) > now
     # A lane whose pane shows a subagent's view, or whose input box holds unsent text, refuses /exit
     # (Runtime.stop). The swap and the over-cap pass skip it and take the next idle lane, and idle exit skips
     # it. It keeps its slot while the view or the draft lasts.
@@ -82,7 +86,8 @@ def plan(sessions, status, pending, st, now, cap, swap_idle_min, blocked_alert_m
         elif not stopped:
             victims = sorted((g(v, "state_since", now), v) for v in awake
                              if v not in held and status.get(v) in READY and not pending.get(v) and not bg(v)
-                             and not viewed(v) and not drafted(v) and now - g(v, "state_since", now) >= swap_idle_min * 60)
+                             and not retrying(v) and not viewed(v) and not drafted(v)
+                             and now - g(v, "state_since", now) >= swap_idle_min * 60)
             if victims:
                 acts.append(("stop", victims[0][1], "swap"))
                 stopped = True
@@ -95,7 +100,8 @@ def plan(sessions, status, pending, st, now, cap, swap_idle_min, blocked_alert_m
     if excess > 0 and not stopped:
         idle = sorted((g(v, "state_since", now), v) for v in running
                       if v not in held and status.get(v) in READY and not pending.get(v) and not bg(v)
-                      and not viewed(v) and not drafted(v) and now - g(v, "state_since", now) >= swap_idle_min * 60)
+                      and not retrying(v) and not viewed(v) and not drafted(v)
+                      and now - g(v, "state_since", now) >= swap_idle_min * 60)
         for _, v in idle[:excess]:
             acts.append(("stop", v, "swap"))
 
@@ -105,7 +111,7 @@ def plan(sessions, status, pending, st, now, cap, swap_idle_min, blocked_alert_m
         stopping = {a[1] for a in acts if a[0] == "stop"}
         for k in kinds:
             if k in stopping or k in leaving or k in starting or k in keep_awake or k in held or bg(k) \
-                    or viewed(k) or drafted(k) or g(k, "idle_clear"):
+                    or retrying(k) or viewed(k) or drafted(k) or g(k, "idle_clear"):
                 continue
             if status.get(k) in READY and not pending.get(k) and not g(k, "awaiting_turn") \
                     and now - g(k, "state_since", now) >= idle_exit_min * 60:
@@ -127,7 +133,7 @@ def plan(sessions, status, pending, st, now, cap, swap_idle_min, blocked_alert_m
                 if not (now - g(k, "state_since", now) >= READY_STABLE_S and now - g(k, "starting_at") >= 2 * READY_STABLE_S):
                     continue
             if g(k, "awaiting_turn") and (now - (g(k, "delivered_at") or 0) < grace(k) or last_mids(st.get(k, {}))):
-                continue        # still waiting for the turn, or the last prompt is being put back first
+                continue        # still waiting for the turn, or the last prompt waits for it or is put back first
             # Gather only for a session idle long enough that its cache has gone cold (a costly wake,
             # worth sharing); one that just ended its turn is prompted at once (factory smoke run,
             # 2026-10-25: gathering on every hop made the run 55% slower).
@@ -138,11 +144,13 @@ def plan(sessions, status, pending, st, now, cap, swap_idle_min, blocked_alert_m
 
     # A delivered prompt that never started a turn: put it back (up to 3 tries), then hold it and open the
     # session's no-turn episode (its mail waits for a change in the session; one NOTE and one notice per
-    # episode).
+    # episode). Only a session herdr shows ready: one herdr shows working, between turns or not, is never typed
+    # into again, however long its turn runs; tick counts the prompt taken at the first herdr state_change_seq
+    # move, status change or completed turn after the delivery.
     for k in kinds:
         mids = last_mids(st.get(k, {}))
         if g(k, "awaiting_turn") and mids and now - (g(k, "delivered_at") or 0) >= grace(k) \
-                and (status.get(k) in READY or k in between_turns):
+                and status.get(k) in READY:
             acts.append(("redeliver", k, mids))
 
     # Blocked too long: say so once.

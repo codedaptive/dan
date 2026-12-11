@@ -7,6 +7,9 @@
                                             in a session (CODETEAM_SESSION) <sender> must be that
                                             session, or codeteam (tools); else an unknown CODETEAM_SESSION is refused;
                                             --no-wake starts no one: a sleeping session holds it until it runs
+                                            (passed on to another team's say, link:<team> and a link to another
+                                            team's assistant included; refused for this team's external assistants'
+                                            channels and an assistant's own links)
     codeteam2 watch <manifest> <name> [--now]   messages for a session that are not delivered yet
     codeteam2 await <manifest> <lane> <feature>   record that the lane waits for a feature (v1's wait record);
                                             push-up of that feature sends the lane a NOTE

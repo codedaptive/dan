@@ -7,8 +7,10 @@ from ..sender_refusal import sender_refusal
 from ..store import FLAG_NO_WAKE, RUNTIME
 from ..team import v1
 from . import constants
+from .append_link_line import append_link_line
 from .for_creator import for_creator
 from .forward import forward
+from .link_target import link_target
 from .other_team import other_team
 
 
@@ -25,24 +27,9 @@ def cmd_say(team, rt, a):
     why = sender_refusal(team, a, kind, text, os.environ)
     if why:
         sys.exit(why)
-    # Another team (link:<team>) or an external assistant: v1's own post, which logs the channel and
-    # drops the message in the recipient's inbox; a team on v2 takes it from there into its store
-    # (2026-10-27: v2 had sent these to the sender's own orchestrator).
     ext = a.channel in t.assistants and not t.managed(a.channel)
     if a.channel.startswith("link:") or ext:
-        if no_wake:
-            sys.exit(f"codeteam2 say: --no-wake cannot reach {a.channel}: v1's post carries no hold; "
-                     f"nothing was sent. Send it without --no-wake.")
-        other = a.channel[5:]
-        if ext:
-            ch = t.assistant_channel(a.channel)
-        elif other in t.assistant_links(a.sender):
-            ch = t.assistant_link_channel(a.sender, other)
-        elif other in t.links:
-            ch = t.link_channel(other)
-        else:
-            sys.exit(f"{a.channel}: no such link for {a.sender} (links: {', '.join(t.links) or 'none'})")
-        print(v1.post(t, ch, a.sender, kind, a.to, " ".join(text.split())), end="")
+        _say_link(team, rt, a, kind, text, ext, no_wake)
         return
     if team.is_user(a.to):
         # For Bob: kept in the store and the log, shown by status, and a herdr notification.
@@ -123,3 +110,34 @@ def cmd_say(team, rt, a):
     team.mirror_to_channel_log(a.channel, a.sender, kind, a.to, text)   # exactly v1's line: v1 parses it (READY)
     print(f"{dt.datetime.now().strftime('%Y-%m-%d %H:%M')} | #{','.join(map(str, ids))} | {a.sender} | {kind} {a.to} -> "
           f"{', '.join(t.display for t in targets)} | {text}")
+
+
+def _say_link(team, rt, a, kind, text, ext, no_wake):
+    """A `link:<name>` or external assistant channel. A linked team, or a linked assistant session of another team,
+    gets the message through that team's own say (forward), and after a successful forward the link's log gets v1
+    post's line for it; this team's external assistant channels and a sender's assistant links go through v1's post,
+    which logs the channel and drops it in the recipient's inbox."""
+    t = team.t
+    other = a.channel[5:]
+    say = f'codeteam2 say <its manifest> general {a.sender} {kind} Orc-{other} "{text}"'
+    if ext:
+        ch = t.assistant_channel(a.channel)
+    elif other in t.assistant_links(a.sender):
+        ch = t.assistant_link_channel(a.sender, other)
+    elif other in t.links:
+        target = link_target(team, other)
+        if not target:
+            sys.exit(f"{a.channel}: no manifest beside {team.manifest} or in the checkout's teams/ folder holds "
+                     f"team or assistant {other}; nothing was sent. Send it to that team with: {say}")
+        # forward resolves the manifest itself, so the other team is named from the real manifest's stem.
+        if not forward(team, rt, a, kind, a.to, target[0], text, to=target[1]):
+            sys.exit(1)         # forward printed the FAILED line and recorded the failure
+        append_link_line(t.link_channel(other), a.sender, kind, a.to, text)
+        return
+    else:
+        sys.exit(f"{a.channel}: no such link for {a.sender} (links: {', '.join(t.links) or 'none'}). "
+                 f"For another team, send it with: {say}")
+    if no_wake:
+        sys.exit(f"codeteam2 say: --no-wake cannot reach {a.channel}: v1's post carries no hold; "
+                 f"nothing was sent. Send it without --no-wake.")
+    print(v1.post(t, ch, a.sender, kind, a.to, " ".join(text.split())), end="")

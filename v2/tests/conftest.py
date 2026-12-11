@@ -660,7 +660,7 @@ def bounced_wait_boundary(now):
     than its last commit. Yields the team stand-in t."""
     from codeteam2.team import v1
 
-    t = SimpleNamespace(root=Path("/team"), lab=False, m={"land": {"enabled": True}},
+    t = SimpleNamespace(root=Path("/team"), lab=False, m={"land": {"enabled": True, "v55": False}},
                         lane_dir=lambda name: Path("/ledger"))
     bounce = Path("/team/land/wo/B.bounce.txt")
     ledger = Path("/ledger/.ledger.md")
@@ -809,7 +809,7 @@ def stalled_staged_case(tmp_path, request):
     (lane_dir / ".ledger.md").write_text(f"repair · {stage} · {ids}\n")
     land_dir = root / "land"
     land_dir.mkdir()
-    team = SimpleNamespace(root=root, m={"land": {"enabled": True}},
+    team = SimpleNamespace(root=root, m={"land": {"enabled": True, "v55": False}},
                            lane_dir=lambda name: root / "workcrews" / name, repo=tmp_path / "repo")
     now = 1_800_000_000
     date = f"@{now - 120 * 60}"
@@ -838,7 +838,7 @@ def staged_wait_case(tmp_path, request, monkeypatch):
         directory = root / "workcrews" / lane
         directory.mkdir(parents=True)
         (directory / ".ledger.md").write_text(text)
-    team = SimpleNamespace(root=root, m={"land": {"enabled": True}},
+    team = SimpleNamespace(root=root, m={"land": {"enabled": True, "v55": False}},
                            lane_dir=lambda name: root / "workcrews" / name, repo=tmp_path / "repo")
     now = 1_800_000_000
     old = now - 12 * 3600

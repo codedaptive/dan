@@ -1,9 +1,10 @@
 """Herdr: one herdr session's client. run is in herdr_run.py, server_running in herdr_server_running.py,
-ensure_server in herdr_ensure_server.py and agent_identity in herdr_agent_identity.py, bound here so Herdr.run and patch.object(Herdr, ...) behave as on
+ensure_server in herdr_ensure_server.py, agent_identity in herdr_agent_identity.py and agent_process in
+herdr_agent_process.py, bound here so Herdr.run and patch.object(Herdr, ...) behave as on
 any method."""
 import os
 
-from . import herdr_agent_identity, herdr_ensure_server, herdr_run, herdr_server_running
+from . import herdr_agent_identity, herdr_agent_process, herdr_ensure_server, herdr_run, herdr_server_running
 from .herdr_error import HerdrError
 
 
@@ -80,6 +81,7 @@ class Herdr:
         return self.run("agent", "get", target).get("agent", {})
 
     agent_identity = herdr_agent_identity.agent_identity
+    agent_process = herdr_agent_process.agent_process
 
     def agent_rename(self, target, name):
         return self.run("agent", "rename", target, name)

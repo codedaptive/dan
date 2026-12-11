@@ -7,6 +7,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from codeteam2 import cli  # noqa: E402
+from test_say import no_live_teams  # noqa: E402,F401 (autouse fixture: no test reads the live teams/)
 
 
 @pytest.fixture
@@ -36,8 +37,11 @@ def teams(tmp_path):
     pytest.param("codeteam", "Orc-Tessera", "ANSWER", "tessera.toml", id="answer-tessera-orc"),
     pytest.param("codeteam-jj", "Orc-Jin", "ANSWER", "ccjin.toml", id="answer-jin-orc"),
     pytest.param("codeteam-jj", "Orc-Codeteam-jj", "ANSWER", None, id="own-codeteam-jj-orc"),
+    pytest.param("tessera", "Orc-Ting", "NOTE", "teams/ting-team.toml", id="checkout-peer"),
 ])
-def test_other_team(teams, tmp_path, source, recipient, kind, expected):
+def test_other_team(teams, tmp_path, no_live_teams, source, recipient, kind, expected):
+    no_live_teams.mkdir()
+    (no_live_teams / "ting-team.toml").write_text('product = "ting"\n')
     actual = cli.other_team(teams[source], recipient, kind)
     if expected is None:
         assert actual is None

@@ -100,7 +100,7 @@ class PatrolTests(unittest.TestCase):
         from codeteam2.team import v1
         with tempfile.TemporaryDirectory() as d:
             def parked(land):
-                t = SimpleNamespace(root=Path(d), m={"land": {"enabled": True}} if land else {})
+                t = SimpleNamespace(root=Path(d), m={"land": {"enabled": True, "v55": False}} if land else {})
                 team = SimpleNamespace(t=t, team_json=lambda: {"lanes": {"alpha": {}}}, manifest="/m.toml",
                                        held=lambda k: False)
                 store = SimpleNamespace(pending=lambda held: [])

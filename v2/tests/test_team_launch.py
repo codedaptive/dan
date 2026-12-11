@@ -122,7 +122,7 @@ class LaunchParityTests(unittest.TestCase):
         t = self.stub(d)
         t.env = {} if env is None else env
         t.lab, t.isolate, t.repo_name, t.target = False, False, "repo", "main"
-        t.m = {"land": {"enabled": True}} if land else {}
+        t.m = {"land": {"enabled": True, "v55": False}} if land else {}
         team = object.__new__(Team)
         team.t, team.cfg, team.product, team.retry_watchdog = t, {"mcp": False}, "smoke", False
         team.dir = Path(d) / "v2"

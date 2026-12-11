@@ -5,7 +5,7 @@ from .. import scheduler as _pkg
 from ..herdr import HerdrError
 from ..team import Session
 from .background_tasks import background_tasks
-from .constants import READY
+from .constants import READY, STOP_RETRY_MAX_S, STOP_RETRY_S
 from .identity_refused import identity_refused
 from .runtime_confirm_exit import BG_HOLD_S
 
@@ -40,8 +40,16 @@ def stop(self, s: Session, st, reason="asked"):
     An /exit sent to a lane for "idle" marks it clean_on_exit: once herdr shows it gone, the tick runs zone-clean
     in its zone folder (clean_idle_lane).
     Before all of that, for every reason: a session whose process is not the one this start recorded (its pid
-    and birth token, identity_refused) gets no key at all, Esc included, its unknown owner recorded; False."""
-    if identity_refused(self, s, st.setdefault(s.key, {})):
+    and birth token, identity_refused) gets no key at all, Esc included, its unknown owner recorded; False.
+    Each such refusal backs the next try off (stop_retry_at, STOP_RETRY_S doubling per refusal up to
+    STOP_RETRY_MAX_S); until then "sleep", "idle", "swap" and "agents" return False at once, with no herdr call
+    and no log line. A forced stop ("asked") always runs the check."""
+    rec = st.setdefault(s.key, {})
+    if reason in ("sleep", "idle", "swap", "agents") and (rec.get("stop_retry_at") or 0) > _pkg.ts():
+        return False
+    if identity_refused(self, s, rec):
+        rec["stop_refusals"] = (rec.get("stop_refusals") or 0) + 1
+        rec["stop_retry_at"] = _pkg.ts() + min(STOP_RETRY_S * 2 ** (rec["stop_refusals"] - 1), STOP_RETRY_MAX_S)
         return False
     if reason in ("sleep", "idle", "swap", "agents") and _background_held(self, s, st):
         return False

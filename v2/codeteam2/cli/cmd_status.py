@@ -35,6 +35,11 @@ def cmd_status(team, rt, a):
             notes.append(f"TYPING {int((now - rec['draft_since']) / 60)}m (mail held)")
         if status != "absent" and rec.get("view_since"):
             notes.append(f"SHOWS {rec.get('view')}'s VIEW {int((now - rec['view_since']) / 60)}m (mail held)")
+        # A running seat whose process the identity check refused: the loop sends it nothing, so its herdr status
+        # would mislead (identity_refused).
+        if status != "absent" and rec.get("unknown_owner"):
+            notes.append(rec["unknown_owner"])
+            status = "unknown"
         if rec.get("restart_pending"):
             notes.append("restart pending")
         if rec.get("api_error"):

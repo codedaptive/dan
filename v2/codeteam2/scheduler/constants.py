@@ -12,6 +12,9 @@ COMPACT_GRACE_S = 600        # the same wait after a delivered /compact: Claude 
                              # transcript only when the compaction ends (34 to 40 s on 2026-11-12, longer for a
                              # big context), and a second /compact compacts the summary again
 STOP_GRACE_S = 90           # after /exit, the lane counts as leaving for this long
+STOP_RETRY_S = 30            # a stop the identity check refused waits this long before its next try, doubling
+STOP_RETRY_MAX_S = 600       # per refusal up to this cap. The wait grows because a refused stop retried every 2 s
+                             # poll ran 8,233 times in 11 h on 2026-12-10; the cap bounds it to 10 minutes
 GATHER_S = 30                # a message waits this long for others to join its prompt (bounded)
 WARM_S = 240                 # a session whose turn ended this recently is prompted at once: its prompt
                              # cache is still warm, so a wake is cheap and waiting only adds delay

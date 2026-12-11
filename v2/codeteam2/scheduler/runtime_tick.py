@@ -1,6 +1,6 @@
 """Runtime.tick: one observation of the team and the actions it calls for.
 
-Over 150 lines: tick is one function of 271 lines, and cutting it would move logic, so it
+Over 150 lines: tick is one function of 278 lines, and cutting it would move logic, so it
 stays whole in this file."""
 import copy
 import datetime as dt
@@ -21,6 +21,7 @@ from .last_turn_end import last_turn_end
 from .pending_request import pending_request
 from .plan import plan
 from .prompt_names import prompt_names
+from .recover_unknown_owner import recover_unknown_owner
 from .refresh_in_progress import refresh_in_progress
 from .restart_marked import restart_marked
 from .transcript_scan import _transcript_scan
@@ -44,7 +45,8 @@ def tick(self):
         rec = st.setdefault(k, {})
         seq = obs[k][2]
         # A turn shorter than one poll is missed by state alone: herdr's state_change_seq moving
-        # since the delivery proves the turn happened (found on the fulcrum copy, 2026-10-24).
+        # since the delivery proves the turn happened (found on the fulcrum copy, 2026-10-24); any turn
+        # completed on the same terminal since the last tick (`turned`, below) is counted as its turn too.
         if rec.get("awaiting_turn") and seq is not None and rec.get("delivered_seq") is not None \
                 and seq > rec["delivered_seq"] + 0:
             rec["awaiting_turn"] = False
@@ -76,6 +78,11 @@ def tick(self):
         # so held mail for a lane whose status never changes is not stranded, and the episode is cleared
         # only after the release.
         turned = done_n is not None and done_before is not None and done_n > done_before
+        # herdr stays at working through a background lead's turns, so a completed turn, not a status change,
+        # is what counts a seat awaiting its turn as having taken the prompt: any completion since the last tick.
+        if turned and rec.get("awaiting_turn"):
+            rec["awaiting_turn"] = False
+            rec["first_turn_seen"] = True
         first = k not in self.seen
         episode = rec.get("no_turn")
         why = "loop started" if first else \
@@ -160,6 +167,7 @@ def tick(self):
     sessions = {s.key: s for s in self.team.sessions()}
     held = {k for k in sessions if getattr(self.team, "held", lambda _k: False)(k)}
     capture_identity(self, sessions, status, st, now)
+    recover_unknown_owner(self, sessions, status, st, now)
     # A lane ended for idleness (Runtime.stop's mark) gets its zone folder cleaned once herdr shows it gone, once.
     for k in exited_idle_lanes(status, st):
         if k in sessions:

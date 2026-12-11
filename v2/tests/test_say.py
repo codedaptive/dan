@@ -1,6 +1,7 @@
 """`say` refuses a FROM that is not the sending session (CODETEAM_SESSION) and records each message once
 (2026-11-12: a message for the creator was recorded twice, once as the creator's mail and again as mail for no session,
 so general.log showed it twice). The store, herdr and the team are fakes."""
+import importlib
 import os
 import sys
 import tempfile
@@ -16,6 +17,17 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from codeteam2 import cli  # noqa: E402
 from codeteam2.store import FLAG_NO_WAKE  # noqa: E402
 from codeteam2.team import CODETEAM2, v1  # noqa: E402
+
+team_manifest_module = importlib.import_module("codeteam2.cli.team_manifest")
+
+
+@pytest.fixture(autouse=True)
+def no_live_teams(tmp_path, monkeypatch):
+    """No test reads the live teams/ folder: the checkout's teams/ is an empty tmp folder unless a test fills it."""
+    teams = tmp_path / "teams"
+    monkeypatch.setattr(team_manifest_module, "TEAMS", teams)
+    return teams
+
 
 ORC = SimpleNamespace(key="orc", display="Orc-Codeteam")
 KONG = SimpleNamespace(key="kong", display="Kong")
@@ -120,20 +132,25 @@ def test_say_no_wake_flags(to, no_wake, expected):
     assert all(not flags & FLAG_NO_WAKE for _, _, _, flags in store.marks)
 
 
-@pytest.mark.parametrize("channel,to,no_wake,refused", [
-    pytest.param("link:other", "Kong", True, True, id="link-refused"),
-    pytest.param("external", "Kong", True, True, id="external-refused"),
-    pytest.param("general", "Orc-Other", True, False, id="forward-no-wake"),
-    pytest.param("general", "Orc-Other", False, False, id="forward-plain"),
+@pytest.mark.parametrize("channel,to,no_wake,refused,symlink", [
+    pytest.param("external", "Kong", True, True, False, id="external-refused"),
+    pytest.param("general", "Orc-Other", True, False, False, id="forward-no-wake"),
+    pytest.param("general", "Orc-Other", False, False, False, id="forward-plain"),
+    pytest.param("general", "Orc-Jin", False, False, True, id="forward-symlink-resolved"),
 ])
-def test_say_no_wake_routing(tmp_path, channel, to, no_wake, refused):
+def test_say_no_wake_routing(tmp_path, channel, to, no_wake, refused, symlink):
     team, store = FakeTeam(), FakeStore()
     team.manifest = str(tmp_path / "codeteam.toml")
     manifest = tmp_path / "other.toml"
     manifest.write_text('product = "other"\n')
+    if symlink:
+        manifest = tmp_path / "team-jin" / "jin.toml"
+        manifest.parent.mkdir()
+        manifest.write_text('product = "jin"\n')
+        (tmp_path / "jin-team.toml").symlink_to(manifest)
     team.t.assistants = {"external": object()}
-    team.t.links = {"other": object()}
-    team.t.assistant_links = lambda sender: {}
+    team.t.links = ["other"]
+    team.t.assistant_links = lambda sender: []
     team.t.assistant_channel = lambda name: name
     team.t.link_channel = lambda name: name
     rt = SimpleNamespace(store=store, herdr=SimpleNamespace(notify=lambda *a: None))
@@ -147,10 +164,18 @@ def test_say_no_wake_routing(tmp_path, channel, to, no_wake, refused):
             assert "--no-wake" in str(exc.value)
             post.assert_not_called()
         else:
-            cli.cmd_say(team, rt, args)
+            error = None
+            try:
+                cli.cmd_say(team, rt, args)
+            except SystemExit as exc:
+                error = exc
+            assert error is None
             argv = run.call_args.args[0]
             assert argv[:2] == [str(CODETEAM2), "say"]
             assert ("--no-wake" in argv) == no_wake
+            if symlink:
+                assert str(manifest.resolve()) in argv
+                assert store.marks[-1][2] == "forwarded to jin"
             if no_wake:
                 assert argv.index("--no-wake") < argv.index(str(manifest))
 

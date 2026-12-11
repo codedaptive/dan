@@ -5,7 +5,9 @@ import unittest
 from pathlib import Path
 from types import SimpleNamespace
 
-from conftest import FakeHerdr, FakeTeam, _halt_team, integration_only  # noqa: E402
+import pytest
+
+from conftest import FakeHerdr, FakeTeam, _halt_team, integration_module, integration_only  # noqa: E402
 from codeteam2.scheduler import Runtime  # noqa: E402
 from codeteam2.store import Store  # noqa: E402
 
@@ -109,3 +111,27 @@ class CliStatusTests(unittest.TestCase):
         self.assertNotIn("permission prompt", lines["a"])
         self.assertNotIn("TYPING", lines["a"])
         self.assertNotIn("TYPING", lines["b"])
+
+
+@integration_module      # a real sqlite Store: not a unit test (rule 11)
+@pytest.mark.parametrize("herdr_status, owner, expected_status, expected_note", [
+    ("idle", "unknown owner: 84557", "unknown", "unknown owner: 84557"),
+    ("absent", "unknown owner: 84557", "absent", ""),
+    ("idle", None, "idle", ""),
+])
+def test_cmd_status_unknown_owner(tmp_path, monkeypatch, capsys, herdr_status, owner, expected_status, expected_note):
+    from codeteam2.cli import cmd_status
+
+    monkeypatch.setattr(time, "time", lambda: 1000.0)
+    team = FakeTeam(tmp_path, ["a"])
+    team.halted = lambda: False
+    team.state = {"a": {"unknown_owner": owner}}
+    store = Store(tmp_path / "m.db")
+    try:
+        rt = Runtime(team, log=lambda *_: None, herdr=FakeHerdr({"a": herdr_status}), store=store)
+        cmd_status(team, rt, SimpleNamespace())
+        line = next(line for line in capsys.readouterr().out.splitlines() if "Coord-a " in line)
+        assert line[25:34].strip() == expected_status
+        assert ("unknown owner: 84557" in line) == bool(expected_note)
+    finally:
+        store.db.close()
