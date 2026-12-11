@@ -41,7 +41,9 @@ ORC_ZONE = LANE == "orc" and not SWT and bool(os.environ.get("CODETEAM_MANIFEST"
 # A test-route refusal starts with this, so mode_pretool prints it as the test guard's text.
 TEST_ROUTE = "TEST:"
 GIT_ROUTE = "GIT:"   # a git zone-ref refusal printed as its own text, not as "outside zone"
-CCWUJI_ROUTE = "CCWUJI:"   # a ccwuji refusal (check_ccwuji) printed as its own text, not as "in another lane's folder"
+# A ccwuji refusal (check_ccwuji, and check_ccwuji_landing, which reaches packages_only sessions too: mode_packages
+# strips it as well) starts with this: printed as its own text, not as "in another lane's folder".
+CCWUJI_ROUTE = "CCWUJI:"
 # A package-manager, disk-space (du, df), unreadable-input (decide, mode_packages) or ccjin receipt (jin_write) refusal
 # starts with this: printed as its own text.
 PKG_ROUTE = "PKG:"

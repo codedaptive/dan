@@ -1,25 +1,10 @@
+from zone_guard.ccwuji_verb import ccwuji_verb
 from zone_guard.ccwuji_verbs import AGENT_VERBS, HELP_FLAGS, READ_VERBS, WRITE_VERBS
 from zone_guard.config import CCWUJI_ROUTE
 from zone_guard.denied import Denied
 from zone_guard.foreign_folder import foreign_folder
 from zone_guard.lane_session import lane_session
 from zone_guard.resolve import resolve
-
-# ccwuji's global options that take a value (also as --opt=value); --json takes none.
-_VALUE_OPTIONS = ("--key", "--actor")
-
-
-def _verb(args):
-    """The first word that is neither an option nor the value of --key or --actor; "" when there is none."""
-    i = 0
-    while i < len(args):
-        if args[i] in _VALUE_OPTIONS:
-            i += 2
-            continue
-        if not args[i].startswith("-"):
-            return args[i]
-        i += 1
-    return ""
 
 
 def check_ccwuji(args, cwd, folders):
@@ -29,7 +14,8 @@ def check_ccwuji(args, cwd, folders):
     when `folders` (zoned and walled lanes), an agent verb in a folder that is not one of the lane's own. ccwuji takes
     no folder argument and acts on the worktree holding cwd, so the folder is cwd; with no cwd the folder rule is
     skipped (the verb and --actor checks still apply). A help flag, a read verb, or no verb at all (usage) passes
-    anywhere, with any flags, --actor included.
+    anywhere, with any flags, --actor included. The landing verbs (land, publish, publish-hotfix) are refused before
+    this check, in every session but the integrator's (check_ccwuji_landing).
     Not judged: ccwuji nested in another runner's arguments (the inner_git limit: only a command that starts with ccwuji
     is judged), and git's hooks, which run `ccwuji guard-hook` from git, not as an agent command, so it never reaches
     this check."""
@@ -37,7 +23,7 @@ def check_ccwuji(args, cwd, folders):
         return
     if any(a in HELP_FLAGS for a in args):
         return
-    verb = _verb(args)
+    verb = ccwuji_verb(args)
     if not verb or verb in READ_VERBS:
         return
     if verb not in AGENT_VERBS:
