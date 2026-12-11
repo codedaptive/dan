@@ -51,10 +51,7 @@ def test_ccjin_zit(tmp_path, monkeypatch, capsys, present, expected):
         assert "could not start" in output and str(folder) in output and "pkg/jin.toml" in output
 
 
-@pytest.mark.parametrize("fresh,first_exit,expected", [
-    pytest.param(False, 1, 0, id="failed-receipt"),
-])
-def test_ccjin_zit_fresh_receipts(tmp_path, monkeypatch, fresh, first_exit, expected):
+def test_ccjin_zit_fresh_receipts(tmp_path, monkeypatch):
     folder, marker = tmp_path / "repo", tmp_path / "marker"
     folder.mkdir()
     (folder / "input.txt").write_text("input\n")
@@ -74,16 +71,11 @@ def test_ccjin_zit_fresh_receipts(tmp_path, monkeypatch, fresh, first_exit, expe
                   "-c", "core.hooksPath=/dev/null", "commit", "-qm", "base"]):
         subprocess.run(["git", *args], cwd=folder, check=True, capture_output=True)
     team = cl.Team(str(tmp_path / "team.toml"), create=True)
-    if fresh:
-        marker.touch()
     first = subprocess.run([cl.find_tool("ccjin")[0], "run", "pkg-zone"], cwd=folder,
                            env=cl.team_env(team, "integration"), capture_output=True, text=True)
-    assert first.returncode == first_exit, first.stdout + first.stderr
-    if fresh:
-        marker.unlink()
-    else:
-        marker.touch()
-    assert cl.ccjin_zit(team, folder, "land", *([True] if fresh else [])) == expected
+    assert first.returncode == 1, first.stdout + first.stderr
+    marker.touch()
+    assert cl.ccjin_zit(team, folder, "land") == 0
 
 
 @pytest.mark.parametrize("receipt,flaky_ok,fresh,expected_fresh", [
