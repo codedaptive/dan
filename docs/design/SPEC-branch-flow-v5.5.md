@@ -1208,6 +1208,8 @@ it with no file of ours.
    | test-scout, test-mover | Test scout, Test mover |
 
    - **Voices:** no voice skill is shipped, and no shipped file names a persona.
+   - **The owner:** where a role sends setup or process requests to our setup seat, creator, the shipped text names
+     the team's owner.
    - **Not shipped:** math-expert, port-mapper, doc-reviewer-fable and bakeoff-worker.
    - **Public docs:** Dan's own public docs use the shipped names.
 3. **Seat names in the code.** The manifest's `[seats]` table names the seats:
@@ -1234,7 +1236,8 @@ it with no file of ours.
    4. a model-proxy setting, or a roster other than Claude's;
    5. a ruling by date or quote (the rule stays, as a plain statement; the rules on our harness and on our CodeGraph
       build are left out);
-   6. MOOT internals (estate ids, ports, call recipes, vault paths);
+   6. MOOT internals (estate ids, ports, call recipes, vault paths). MOOT itself is public, and the shipped files name
+      it and its tools: the private-terms run over the bundle allows the word `moot`;
    7. a persona name.
    The export ends by running the Publisher's private-terms list over the bundle. One hit fails the export and
    writes nothing.
