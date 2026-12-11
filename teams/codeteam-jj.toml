@@ -53,6 +53,8 @@ orchestrator_owns = ["tao.toml", "jin.toml", "teams", "mcp.json", "windows.toml"
 # zone that holds tests but names no zone check fails G4.
 orchestrator_jin_checks = { zone = ["tests-integration"] }
 
+workshop_files = ["docs/design/", "docs/adr/"]   # SPEC v5.5 §23.1: the workshop-files guard (hooks 83b95029; creator 12-11)
+
 [[lanes]]
 name = "land"
 path = "."
@@ -613,6 +615,7 @@ CLAUDE_CODE_TASK_LIST_ID = "codeteam-jj-orc"
 
 [env]
 ZONE_CHECK_CMD = "/Users/bob/devlop/team-dan/design/dan/bin/codeteam-land /Users/bob/devlop/team-dan/design/dan/teams/codeteam-jj.toml tool-check"   # the tool check zone-tool runs before a test run (Bob, 2026-11-06); Python syntax is now a Tao rule (tao.toml python-syntax, decision 9, orc cbf7717f), so py-syntax-check is gone; zone-tool appends "$@"
+ZONE_CHECK_GROUP_BLIND = "1"   # tool-check reads no GROUP: type-check a tree once, not again before a test run (zonetool #31404; rule 10)
 CLAUDE_AUTOCOMPACT_PCT_OVERRIDE = "52"   # compact at 52% of the 1M window; the window stays 1M (Bob, 2026-10-30; decision 88)
 CODETEAM_KINDS_BY_NAME = "1"   # the runner picks one kind by name; Stage 2 takes the lead's unit record, runs no ZUTs (Bob, R-40 item 8, V55-25; production D494/D495)
 

@@ -22,4 +22,11 @@ def team_manifests(teams_dir=None, *, home=None, devlop=None):
         places = [own / "team" / "manifest" / f"{name}.toml", teams / f"{name}.toml",
                   *sorted(own.glob(f"design/*/teams/{name}.toml"))]
         found += [p for p in places if p.is_file()][:1]
-    return found
+    # One row per manifest file: a renamed team keeps a compatibility link (teams/dan.toml -> codeteam-jj.toml,
+    # team-tessera -> team-ting, teams/jin-team.toml -> team-jin's), which named it twice (creator 12-11).
+    seen, out = set(), []
+    for p in found:
+        key = p.resolve()
+        if key not in seen:
+            seen.add(key); out.append(p)
+    return out

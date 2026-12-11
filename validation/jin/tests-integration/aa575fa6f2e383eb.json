@@ -1,5 +1,5 @@
 {
-  "build": "12d6572d30a1070f03a43509e77d7ee1145d8ea1",
+  "build": "b4fd2cbbf22961f313de1ee2af472948ffb2f903",
   "check": {
     "definition": {
       "also": [],
@@ -46,10 +46,10 @@
     "level": "integration"
   },
   "code": {
-    "after": "c3af4751f7c469c1c1a4fe6a440618f87b850e04ffbda7296b498f62d6712760",
-    "before": "c3af4751f7c469c1c1a4fe6a440618f87b850e04ffbda7296b498f62d6712760",
+    "after": "b3c7e46a2218119cb03a8f108e85579f8c4fc11276427795c2320cde81dbcf70",
+    "before": "b3c7e46a2218119cb03a8f108e85579f8c4fc11276427795c2320cde81dbcf70",
     "clean": true,
-    "commit": "6c24fcc8876c0cbf6b00c947039b62f8b873010f",
+    "commit": "8c32c453e66e0d2c416ecc83e37eaf8408239583",
     "cover": "declared",
     "files": {
       "bin/buildq/__init__.py": "485a1d749d50e010c9bcf9417b2da9eb4f8d58124ce0cb73618b1c35c6dcb9be",
@@ -1398,9 +1398,9 @@
       "roles/assistant.md": "a1d3d1b96f42d36856cd0fb6b35adfda2ecd292bd41ccc2ce3808d30eccfc038",
       "roles/assistants/backporter.md": "3b99ff7df2b38f6effd4845065db9b263e5bd6d023b8bf5a6a07b22991784044",
       "roles/assistants/designer.md": "e3bf32544ae58bc80c2eb9a678202f92f3f592d482126b0d85f48a37ec9570f4",
-      "roles/assistants/kong-land.md": "362bdfcc530ea397594db9bc5f1af805f178cfb262e498d147c15eae6f5839cd",
+      "roles/assistants/kong-land.md": "ffa34a9a9f77025ba71570a6ca14bb46ab13ebefb3322f788048fdf4591dc719",
       "roles/assistants/kong-v55-scripted.md": "b61ddf02e9cd1a739a18433789887f3f7081bc8851c2fd82d69abfa4edad058c",
-      "roles/assistants/kong-v55.md": "0e93402b0704f5a0cb34289b3f414580f2655e2ecec3f9fc0eefd7c6f15b4302",
+      "roles/assistants/kong-v55.md": "889feb1827bf81bc8cc45aaef139d2a8c791bf078c79b0b48f0088c285675a71",
       "roles/assistants/kong.md": "a018a903ee536102299d7cdffdf286757072245baa050f641f4ed1979b24461c",
       "roles/assistants/model-coordinator.md": "368b3a706abe8c1e50d4cb4bbab7cf2bf3b9ba43271b1faac92e461437236680",
       "roles/assistants/nagatha-land.md": "bc7b1176edcfc252cf725690e6c64d3a81b1cc35c52688ba8d8bdff7f623fa27",
@@ -1991,9 +1991,9 @@
       "teams/aimodel.toml": "47b8254c9330eed402aea5d2479c01add7cfe830547a771336cfb353aa25a668",
       "teams/bench.toml": "fdaf82e3c14ab3e4ca1282060bd238f94f284db7f29ac32d0517378af85aa616",
       "teams/ccvcslib.toml": "f341de7d170479c2eeb1d776eeac7a0541013637f1aab0780408a86ce47fc96b",
-      "teams/codeteam-jj.toml": "7fb4963a2cf4c3d63f2448ad86516bd34127be845c41e29ab1a8fe49e99d10b0",
+      "teams/codeteam-jj.toml": "de471ceca34a20b289583ce1d5789371c85bdebfb7244f5a1018726f634a1ca6",
       "teams/dan.toml": "64721e4acdeb3b657628a1a024658b6f45f5bf056b446ad469b38bd18d6eb113",
-      "teams/forge.toml": "b7f3473e48fee572aa2a873cf0b8db1f29c059018967f5f535cccecc51919dc1",
+      "teams/forge.toml": "508754a89f59d98481e51d884bc5a1adde7dcd563b36dce669cb8b4e1ea9d19f",
       "teams/fulcrum.toml": "2e8c52ccfe294e5fd1ad5c167fd36b4b616b880068dc90b6b7ca8e64979bf80a",
       "teams/jin-team.toml": "daeaadb12b8d922051fa25603889318783e5b3a0ee497f908332b446aa9e5723",
       "teams/moot.toml": "87f964ff25bc9b3ab270428f59ff8fa96f4541973e54e7b64fc544b4a82e8fb3",
@@ -2183,7 +2183,7 @@
       "v2/codeteam2/deck/collect/recent_trace.py": "bb6f366f954b66b1fc2b874c11025ec70b711e75dd4106037740345260fcd799",
       "v2/codeteam2/deck/collect/seat_cost_today.py": "fdfb64e8070e5e7d0b40118c3faba632f2b83125e95d953e50982f1f56bd9221",
       "v2/codeteam2/deck/collect/team_flags.py": "d3ad8ec20901b0d61217b9a00f70aa60863a43909214c93232fd1815bccddd3f",
-      "v2/codeteam2/deck/collect/team_manifests.py": "742a0872598f38418ebe115b0170d07ce40723d95fd50bb50f6954b4e84c1caa",
+      "v2/codeteam2/deck/collect/team_manifests.py": "02c9af0ee171fcc1880229016824dbf06ef042d5306b6dd314abd215746e66fe",
       "v2/codeteam2/deck/collect/transcript_path.py": "3aa44eeefc68c8bbd76945a22016d182c9a5c394ab4d196860653fce46044446",
       "v2/codeteam2/deck/collect/turn_stats.py": "8133b0e212f0529cd1d645e109d4c0152b7e12ccc87a2c7c5f1c6cdb4c28f824",
       "v2/codeteam2/deck/collect/turns_left.py": "516ef10415ead4a3c7d371f838c5496e43e9a9223d7f6dd147c438aad7352825",
@@ -3145,10 +3145,10 @@
     "cpu": "measured",
     "wall": "measured"
   },
-  "id": "3e1218ac20ad2e00",
+  "id": "aa575fa6f2e383eb",
   "log": {
-    "chars": 8865,
-    "hash": "f0951e9c803fdb5490e643a3a17953b23c281dfccb1f3a3390aadd80dbba0408"
+    "chars": 8880,
+    "hash": "456ee4695ecd6ef324c93c217ed42b17a11eae4508ab5e5520a3c8846bc79461"
   },
   "machine": "33874ca7ef37",
   "outcome": {
@@ -3158,7 +3158,7 @@
   },
   "platform": "macos-arm64",
   "selection": "all",
-  "signature": "7fc0a6506083fb1ba4265cdb8a2cbe65d2d2ce0a391310a058d77db757319300",
+  "signature": "7923e469805ead8ee4b9275d8bf57972a2ee7e502678fd49b3a511f5cbe06305",
   "tests": {
     "earlier_list": "e3b0c44298fc1c14",
     "failures": [],
@@ -3168,10 +3168,10 @@
   },
   "time": {
     "build_seconds": null,
-    "cpu_seconds": 78.87,
+    "cpu_seconds": 86.04,
     "load": null,
-    "started_ms": 1797008017156,
-    "wall_seconds": 432.434475375
+    "started_ms": 1797012684593,
+    "wall_seconds": 623.614232333
   },
   "tools": {}
 }
