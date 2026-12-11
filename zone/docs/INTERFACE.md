@@ -255,60 +255,22 @@ Import by path as above: `from codeteam_source_mtimes import source_mtimes`. Pur
   below `dest_tree`. Commit times are never used. An OSError on one file skips that file; a `source_tree` that is
   not a folder changes nothing.
 
-## share/codeteam_resolve_roles.py: the sessions a manifest's `[roles]` table gives
+## share/codeteam_seat_name.py: the name a team gives one of its seats (SPEC v5.5 §24.3)
 
-Import by path as above: `from codeteam_resolve_roles import resolve_roles`. Pure stdlib. Only share/codeteam_check_role_names.py and zone/tests/test_codeteam_resolve_roles.py import it yet; no runtime, hook or loop code does.
+Import by path as above: `from codeteam_seat_name import seat_name`. Pure stdlib (`collections.abc`). Only zone/tests/test_codeteam_seat_name.py imports it yet; no runtime, hook or loop code does.
 
-- `resolve_roles(manifest: Mapping, team_id: str, lanes: Sequence[str]) -> list[dict[str, str]]`
-  (`share/codeteam_resolve_roles.py:14`): one `{"role", "name", "persona"}` per session, the lane sessions with a
-  `"lane"` key as well. The order is the default roles designer, orchestrator, integrator, guard, publisher (the order
-  of `_DEFAULTS` in `share/codeteam_role_rows.py:11`), then the table's extra roles in table order, then one `lane`
-  session per lane, in the order `lanes` gives them (`:20-35`).
-- A non-lane session's `name` is the row's `name` as written, else `<team_id>-<abbr>` (`:29`). A lane session's `name`
-  is the `lane` row's `name` with every `{lane}` replaced by the lane (a plain `str.replace`, so the pattern's other
-  braces stay as written), else `<team_id>-<lane>` (`:34`). The `lane` row's `abbr` is never read.
-- Raises `RolesTableError` (`:26`, `:28`) for a row with neither `abbr` nor `name` (`roles.<role>: no abbr and no name`)
-  and for a row with no `persona` (`roles.<role>: no persona`). A table row can only add or change fields, so each default
-  role keeps its default `abbr` and `persona` and only an extra role raises.
-- It compares no names: two sessions given one name are not refused here; `check_role_names` does that.
-
-## share/codeteam_check_role_names.py: refuse a `[roles]` table that gives two sessions one name
-
-Import by path as above. Pure stdlib. Only its tests import it yet.
-
-- `check_role_names(manifest: Mapping, team_id: str, lanes: Sequence[str]) -> None`
-  (`share/codeteam_check_role_names.py:16`): returns None when every session can have a name of its own. It first calls
-  `resolve_roles` (`:18`), so that call's `RolesTableError` passes through unchanged. Then it raises `RolesTableError` with
-  these texts:
-  - `lane <lane> equals the abbr of roles.<role>` (`:22`): a lane equal to the `abbr` of any row but the `lane`
-    row, a default's or the table's, compared exactly (`:19-21`).
-  - `two sessions named <name>: <a> and <b>` (`:28`): two sessions whose names are equal ignoring case (`:26`), since
-    readers lowercase names. `<name>` is the later session's name as written; `<a>` and `<b>` are `roles.<role>` or
-    `lane <lane>`, the earlier session first.
-- The other two texts a caller may see, `roles.<role>: no abbr and no name` and `roles.<role>: no persona`, are
-  `resolve_roles`'s and reach the caller through this function.
-
-## share/codeteam_role_rows.py: every role's row, the defaults filled in
-
-Import by path as above. Pure stdlib. Only share/codeteam_resolve_roles.py and share/codeteam_check_role_names.py import it yet (no test imports it directly); no runtime, hook or loop code does.
-
-- `role_rows(manifest: Mapping) -> dict[str, dict[str, str]]` (`share/codeteam_role_rows.py:21`): `{role: row}`, the
-  default roles in `_DEFAULTS` order (designer, orchestrator, integrator, guard, publisher, lane), then the table's
-  extra roles in table order (`:25`). A row is the role's default row with the fields the table gives it laid over it,
-  field by field (`:26`), so a table row that sets only `persona` keeps the default `abbr`; an extra role has only the
-  fields the table gives it. A manifest with no `roles` table, or an empty one, gets the default rows (`:24`).
-- The defaults (`_DEFAULTS`, private, `:11-18`): designer `dsr`/`skippy`, orchestrator `orc`/`sarc`, integrator
-  `int`/`nagatha`, guard `grd`/`kong`, publisher `pub`/`bilby` (abbr/persona); the `lane` row has persona `simms` and
-  no abbr.
-- It checks nothing: a row with an unknown field or a non-string value comes back as given.
-
-## share/codeteam_roles_table_error.py: the error for a bad `[roles]` table
-
-Import by path as above. Pure stdlib. Only share/codeteam_resolve_roles.py, share/codeteam_check_role_names.py and zone/tests/test_codeteam_check_role_names.py import it yet; no runtime, hook or loop code does.
-
-- `class RolesTableError(ValueError)` (`share/codeteam_roles_table_error.py:9`): raised by `resolve_roles` for a row
-  with neither `abbr` nor `name` or with no `persona`, and by `check_role_names` for two sessions that would share a
-  name or a lane named like an `abbr`. It adds no fields; catch it as a `ValueError`.
+- `seat_name(manifest: Mapping, seat: str, zone: str | None = None) -> str` (`share/codeteam_seat_name.py:20`): the
+  name `manifest["seats"][seat]` gives the seat, else the seat's default. A manifest with no `seats` table, or one
+  that leaves the key out, gets the default. The name is returned as the table has it; nothing is checked or changed.
+- The seven keys and their defaults (`_DEFAULTS`, private, `:9-17`): `orchestrator` `Orchestrator`, `designer`
+  `Designer`, `reviewer` `Reviewer`, `lander` `Lander`, `publisher` `Publisher`, `security_reviewer`
+  `Security reviewer`, `coordinator` `Coordinator`.
+- The coordinator form: for `seat="coordinator"` with a `zone` that is not None, the result is `<name>-<zone>`
+  (`Coordinator-shared`, or `Coord-shared` when the table sets `coordinator = "Coord"`). With no `zone` the bare name is
+  returned. For every other seat `zone` is ignored.
+- Raises `ValueError` with `unknown seat key: <seat!r>` (`:23`) when `seat` is not one of the seven keys.
+- It reads only `manifest["seats"]`: neither `orc_name` nor `guard` is read, so a manifest that sets only those gets the
+  defaults.
 
 ## share/codeteam_jin_receipts_passing.py: which ccjin receipts a request may carry across its walls
 
@@ -382,10 +344,11 @@ in `<repo>/.git/` (`STATE_FOLDER`), or for a git worktree (whose `.git` is a fil
   `"already-done"`.
 - `add_request_folder(repo, zone_folder, folder, name, zone, paths, *, run=None, lock=None, wait=True) -> None`: with `zone` a single
   revision (a str) runs `ccwuji_require_version` in `repo`, then
-  `ccwuji folder request <zone without "zone/"> <name> <folder> --paths <path>...` in `repo` (the paths that fit one argv); `zone_folder` and `lock` are
+  `ccwuji folder request <zone without "zone/"> <name> <folder> --paths <path>...` in `repo` (the paths that fit one argv, after collapse); `zone_folder` and `lock` are
   not used. A list of
   revisions is not refused: its first is the zone, and each later one adds `--with <partner>` (its zone without `"zone/"`),
   in order, to the `ccwuji folder request` command; the folder is on ccwuji's branch `req/<zone>/<name>`.
+  With a single zone (a str, or a list of one), paths are first collapsed against the zone's tree, read with one `git ls-tree -r --name-only -z <zone>` as given: a folder stands for its files when paths hold every file the tree has under it (the topmost such folder wins). A path under a folder paths list is dropped. A path the tree does not hold keeps its place. Root files never collapse, and order is stable. When that read fails, the paths go as given. With partners there is no read.
   Paths that do not fit one argv go in later batches, each added with its own `ccwuji need <path>` in `folder`. A need
   whose answer says "git could not be run" is run once more. If it fails the same way, `ccwuji folder remove <folder>
   --drop` runs in `repo` (the dropped tip is kept under `refs/wuji/dropped/`) and JjError is raised saying the folder was
@@ -399,9 +362,16 @@ in `<repo>/.git/` (`STATE_FOLDER`), or for a git worktree (whose `.git` is a fil
   `widen_zone_folder` is called by `ensure_zone_folder`, `move_zones_onto` and `cmd_squash`). With no
   `require_version`, `git branch --show-current` in `folder` decides: on `zone/<z>`, `ccwuji folder refresh
   <folder>` in `folder` (`paths` is not used), returning the sparse paths (as `sparse_list` lists them) the folder holds
-  after it that it did not before; on `req/...`, the missing paths (compared stripped of surrounding whitespace and a trailing `/`) are found through `sparse_list` and each gets one
+  after it that it did not before; on `req/...`, the paths still uncovered are found by `uncovered_paths` (below) from `sparse_list` and the request's record; each gets one
   `ccwuji need <path>` in `folder`, in order, with no `--actor`, and are returned; a folder whose sparse set holds `.` returns `()` on either branch and runs no `ccwuji need`; on any other branch, or none,
   `JjError("widen_folder: <folder> is on <branch or "no branch">, neither a zone nor a request folder")` before any ccwuji call.
+- `uncovered_paths(tree, paths, have, recorded) -> list[str]` (`share/codeteam_jj_uncovered_paths.py`, reached as
+  `codeteam_jj.uncovered_paths`): of `paths`, each stripped of surrounding whitespace and a trailing `/`, kept once each in
+  first-seen order, those a widen must still hand `ccwuji need` for the folder at `tree`, whose sparse paths are `have`
+  and whose request record holds `recorded`. A path is skipped when `have` holds `.` or the path itself. A path
+  `recorded` holds, or that lies under a folder `recorded` holds, is skipped too when the folder already checks it out:
+  a parent folder of it is in `have`, or it has no `/` and is a file in `tree` (the cone always checks out top-level
+  files). A path `recorded` lacks is still handed on, since `ccwuji need` records it on the request.
 - `widen_state(folder) -> tuple[Path, dict | None] | None` (`share/codeteam_jj_widen_state.py`): None when `folder` has no
   `.git` file reading `gitdir: <git dir>` (a relative git dir is taken from `folder`), is too shallow to have a team root at `folder.parents[2]`, or has no land record
   `<team root>/land/wo/<name>.json`. Else the folder's widen record path, `<git dir>/codeteam-widen.json` (a Wuji request folder's record)
