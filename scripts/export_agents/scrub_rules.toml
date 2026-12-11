@@ -1,0 +1,79 @@
+# The scrub's word lists and patterns (scrub_text.py applies them). Regexes are Python syntax.
+# `words` match whole words in any case; a word joined to an identifier by `_` is not a word.
+# `patterns` match as written (a scoped `(?i:...)` group makes one case-insensitive).
+
+# Rule 5: the owner's name becomes "the owner".
+owner = "Bob"
+
+# Rule 5: whole numbered items dropped from one source (the harness rule and the CodeGraph build rule).
+[drop_items]
+"rules/global.md" = [9, 10]
+
+# Rule 5: rulings removed in place, with the space before them.
+[rulings]
+# A parenthesised group (one level of nesting allowed) holding a date or a decision id.
+paren = '\((?:[^()]|\([^()]*\))*?(?:\d{4}-\d{2}-\d{2}|\b[RSK]-\d+\b|\bD-?\d+\b|#\d+)(?:[^()]|\([^()]*\))*\)'
+# A quoted ruling: <Name>: "..." or <Name>, <date>: "...".
+quoted = '\b[A-Z][\w-]*(?:, \d{4}-\d{2}-\d{2})?: "[^"]*"'
+
+# Rule 5's plain statement: jargon reworded. `with` may use \1; a capitalised word keeps its capital.
+[[jargon]]
+pattern = '\bZUT(s?)\b'
+with = 'unit test\1'
+
+[[jargon]]
+pattern = '\bZIT(s?)\b'
+with = 'zone test\1'
+
+[[jargon]]
+pattern = '\bRIT(s?)\b'
+with = 'cross-zone test\1'
+
+[[jargon]]
+pattern = '(?i:\bsettled\b)'
+with = 'decided'
+
+[[jargon]]
+pattern = '(?i:\bmission(s?)\b)'
+with = 'goal\1'
+
+# Rule 7: name prefixes reworded.
+[[prefixes]]
+pattern = '\bOrc-[\w-]+'
+with = 'Orchestrator'
+
+[[prefixes]]
+pattern = '\bDesigner-[\w-]+'
+with = 'Designer'
+
+[[prefixes]]
+pattern = '\bCoord-([\w-]+)'
+with = 'Coordinator-\1'
+
+# Drops, checked in this order; the first rule that holds a hit names the drop.
+[[drop]]
+rule = 7
+patterns = ['(?<![\w-])voice-[\w-]+']
+
+[[drop]]
+rule = 1
+patterns = ['/Users/', '~/devlop', 'devlop/', '~/dev_docs', 'dev_docs', '\bteam-[a-z][a-z-]*/']
+
+[[drop]]
+rule = 2
+words = ["minillm", "omega", "alphaLLM", "gammaAI"]
+
+[[drop]]
+rule = 3
+words = ["moot", "mootx01", "tessera", "mortar", "aimodel", "fulcrum", "codame", "coreai", "temperare",
+         "tatertot", "ai-model-lab", "codedaptive"]
+patterns = ['(?i:(?<![\w])codegraph)', '\bHANDOFF-[A-Za-z0-9]', '\bWO-[A-Za-z0-9]', 'RULINGS\.md']
+
+[[drop]]
+rule = 4
+patterns = ['ANTHROPIC_BASE_URL', '(?i:\bmodel[-_ ]?proxy\b)', '(?i:\bgpt-\d[\w.-]*)']
+
+[[drop]]
+rule = 6
+patterns = ['(?i:\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b)', '127\.0\.0\.1:\d+',
+            '(?i:\blocalhost:\d+)', '(?i:(?<![\w])vaults?/)', '(?<!\w)moot_\w+']
