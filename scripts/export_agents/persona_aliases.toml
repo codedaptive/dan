@@ -1,0 +1,3 @@
+# Words the catalog holds only as role names (a roster row with no persona), mapped to the mapping.toml [seats] key
+# whose shipped name replaces them. An alias whose seat is not in the mapping is skipped.
+backporter = "publisher"

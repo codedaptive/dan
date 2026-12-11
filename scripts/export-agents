@@ -1,0 +1,18 @@
+#!/usr/bin/env python3
+"""export-agents <catalog-path> [--private-terms PATH] [--out DIR]: builds agents-bundle/ from the agent catalog
+(SPEC-branch-flow-v5.5 §24 step 5). Exit 0 written, 1 build failed or a private term found (nothing written), 2 usage."""
+import argparse
+import sys
+from pathlib import Path
+
+SCRIPTS = Path(__file__).resolve().parent
+sys.path.insert(0, str(SCRIPTS))
+
+from export_agents.export_bundle import export_bundle  # noqa: E402
+
+parser = argparse.ArgumentParser(prog="export-agents")
+parser.add_argument("catalog", type=Path)
+parser.add_argument("--private-terms", type=Path, help="the private-terms list; default $EXPORT_PRIVATE_TERMS")
+parser.add_argument("--out", type=Path, default=SCRIPTS.parent / "agents-bundle")
+args = parser.parse_args()
+sys.exit(export_bundle(args.catalog, args.out, args.private_terms))
