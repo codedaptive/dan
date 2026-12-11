@@ -10,8 +10,8 @@ The team does not start until every step is done: `team/HALTED` stays in place u
 
 ## 1. The mission (Bob writes; the designer refines)
 
-Use the mission template (`docs/mission-template.md`). Besides what to build and what it must match, a mission
-answers four questions before any lane exists:
+A mission says what to build and what it must match. Besides that, it answers four questions before any lane
+exists:
 
 1. **Layout.** The packages or crates, and which depends on which. Lanes follow this graph (step 3).
 2. **Build and test.** The commands for a quick check, one zone's tests, and the full suite; how long each should
