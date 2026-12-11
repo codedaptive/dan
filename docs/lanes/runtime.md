@@ -1,11 +1,11 @@
 # runtime lane
 
 Runtime: bin/codeteam (v1: init, tiers, unit, squash, push-up, accept, promote, the sweeps and patrol) with its bin/land_v55/session package, the role templates in roles/, and the session tools (codeteam-rt, codeteam-statusline, watch-agent, codeteam-question, codeteam-continue, codeteam-check-team, codeteam-own, codeteam-type-all, codeteam-check-manifests, codeteam-seed-index).
-The lane owns those, tests/run.sh (its suite) and its tests in tests/runtime. README.md, MANUAL-zones.md and docs/ are the orchestrator's. Its path is "." (the whole repo), as every lane's is; each lane owns named paths.
+The lane owns those, tests/run.sh (its suite) and its tests in tests/runtime. README.md and docs/ are the orchestrator's. Its path is "." (the whole repo), as every lane's is; each lane owns named paths.
 
 ## Push-up walls (R-3)
 
-`codeteam push-up` checks every path the push changes before it writes anything, and passes the team's manifest to lane_walls for `orchestrator_owns`. The paths run from the merge base of the lane branch and the target (exchange; base for a lab team) to the commit pushed. A rename counts by both names, and a deletion counts. Each path goes through `refused_by` in share/lane_walls.py, the same rule zone-guard.py uses. See docs/RULINGS.md (R-3) and zone/docs/INTERFACE.md.
+`codeteam push-up` checks every path the push changes before it writes anything, and passes the team's manifest to lane_walls for `orchestrator_owns`. The paths run from the merge base of the lane branch and the target (exchange; base for a lab team) to the commit pushed. A rename counts by both names, and a deletion counts. Each path goes through `refused_by` in share/lane_walls.py, the same rule zone-guard.py uses. See zone/docs/INTERFACE.md.
 
 - Paths compare exactly as git records them. `V2/x` is not inside `v2`.
 - A case-only match of another lane's area is refused.

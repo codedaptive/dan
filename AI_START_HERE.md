@@ -23,8 +23,8 @@ each change that reaches it reaches every team at once.
 
 | What | Where |
 |---|---|
-| The spec: how work flows | [`docs/design/SPEC-branch-flow-v5.5.md`](docs/design/SPEC-branch-flow-v5.5.md), and the other specs in [`docs/design/`](docs/design/) |
-| ADRs | [`docs/adr/`](docs/adr/): the record of why and when the spec changed. Build from the spec, not from an ADR |
+| The spec: how work flows | `docs/design/SPEC-branch-flow-v5.5.md`, and the other specs in `docs/design/`. They are in the team's development repository and are not published |
+| ADRs | `docs/adr/`: the record of why and when the spec changed. Build from the spec, not from an ADR. Not published either |
 | Interfaces between the parts | [`docs/interfaces/`](docs/interfaces/) |
 | Setting up a new team | [`docs/new-team.md`](docs/new-team.md) |
 | The runtime's runbook | [`v2/README.md`](v2/README.md) |
@@ -40,8 +40,8 @@ each change that reaches it reaches every team at once.
 | `zone/`, `share/` | Zone build and test targets, hooks, compile slots |
 | `teams/` | Every team's manifest |
 
-If the repository has a `.codegraph/` index, use CodeGraph to find code, its callers and what a change reaches,
-before you search or open files.
+To find code, its callers and what a change reaches, search with `rg` and read the files. Code Chi Ting will answer
+those questions as a code index; it is not wired into Dan yet.
 
 ## Run the tests
 

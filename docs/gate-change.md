@@ -23,7 +23,7 @@ Never try it on a live team (rules/product.md). Every command below uses a scrat
 Run these in one shell, in order. The variables carry from one step to the next.
 
 **0. The codeteam under test.** Use the bin/codeteam of the worktree that holds the change, never
-`~/devlop/codeteam`:
+the live checkout of main:
 
     CT=/path/to/your/worktree/bin/codeteam
 
@@ -139,7 +139,7 @@ tests/run.sh's push-up gate check (R-5) is this procedure run as a test. Its thr
 
 ## Where the rules are
 
-- R-6 (`docs/RULINGS.md`): a gate change is proven by a real push-up through it on a throwaway team.
-- R-5 (`docs/RULINGS.md`): bin/codeteam puts Homebrew first on the PATH it gives every tool; the gate proof runs
+- R-6 (the rules register, not in this repository): a gate change is proven by a real push-up through it on a throwaway team.
+- R-5 (the rules register, not in this repository): bin/codeteam puts Homebrew first on the PATH it gives every tool; the gate proof runs
   under cron's bare PATH.
-- S-10 (`team/settled.md`): what a gate change covers, and the rule's reasons.
+- S-10 (the settled list, not in this repository): what a gate change covers, and the rule's reasons.

@@ -1,0 +1,23 @@
+# A minimal two-zone team manifest: zones app (src/) and docs (docs/).
+# It pairs with the README's First run, which makes the throwaway repository it names.
+
+product = "hello"
+repo = "~/team-hello/design/hello-main"
+base = "main"
+worktree_root = "~/team-hello"
+local_only = true   # push nothing to origin
+
+[[lanes]]
+name = "app"
+path = "src"
+job = "app: the program in src/."
+
+[[lanes]]
+name = "docs"
+path = "docs"
+job = "docs: the documentation in docs/."
+
+[land]
+enabled = true
+v55 = true
+history = "ccwuji"

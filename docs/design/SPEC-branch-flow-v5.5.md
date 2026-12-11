@@ -165,6 +165,13 @@ On a team with approval by the landing tool (`[land] approval = "scripted"`), §
      - Nor does the zone's squash command, and neither waits for the other. A squash command never changes a commit: a rework, a fold or a withdraw makes a new one. Kong's approval names one commit ID, so G6 lands only a commit he approved (§7 steps 3 and 4). A send-back or a withdraw takes no landing lock. It drops the approval under §9's approvals lock, so it waits at most for G8's hold of that lock (the review read and the move, step 4), never for the rest of a landing. One made before G6's read keeps the squash out of the batch. One made after it and before G8's second read is caught by that read (step 4), and that member leaves the batch. One made while G8 holds the lock waits until origin has moved, and then finds the squash published (§7 step 3). Nothing falls between the read and the move. A withdraw also refuses once the squash is on integration (§7 step 6).
      - G8 still reads each member's review again before the move (step 4).
      - The ZIT run was for later work. Once the publish moves the ZWT onto the new origin (Stage 6 step 3), G4 runs again on the new zone tip before the zone's next squash (Stage 3 step 5).
+   - **The record follows the ref** (Orc-Dan #30605, from shared #30597; Kong's pick). On a team whose history is
+     `ccwuji`, `ccwuji land` can move integration and then refuse (folder-not-moved). Its error says whether the ref
+     moved, did not move, or is unknown. The landing record follows the integration ref:
+     - **Moved:** the squash is on integration and stays a member of the batch. G7 runs only once the integration
+       folder is on that ref, so it tests the tree that publishes.
+     - **Did not move:** the squash leaves the record, as a skipped squash does, and waits for the next batch.
+     - **Unknown:** the script reads the integration ref and goes by what it finds.
    - Marked conflicted: that squash goes back to its zone and integration stays where it was before it; the rest of the batch goes on.
    - Conflicted only in `Cargo.toml`, `Cargo.lock` and shared list files (§20 step 4): never sent back to a zone, whatever the conflict, the same entry included (Bob, 2026-11-30, creator #22110 (2), #22158 and #22176 (2); see §20). Kong resolves it at landing, and the batch goes on with the resolved merge. If he cannot finish it, he approves the squash and passes it to Nagatha with the resolution, and she makes it at landing. On a team with approval by the landing tool, Nagatha makes it (§21 step 2). A squash that also conflicts in any other file goes back for that file, as above.
      - `Cargo.lock`: cargo regenerates it (`cargo metadata` or `cargo check`), never by hand.
@@ -1156,3 +1163,106 @@ floor builds to them (charter, "How the team is divided").
    tests. Each zone's own `jin.toml` stays with its lane.
 5. **Proof.** A ZIT in which the orchestrator's edit of a workshop path is refused with that message, and the
    designer's is allowed.
+
+## 24. Dan ships its agent set, under job names
+
+Bob, 2026-12-10 (creator #30499, answering #30493): "ship the agents scrubbed and they get generic personas no kong
+no nagatha etc." Creator checked the plan and approved it as written (#30506). A stranger can set up a team and start
+it with no file of ours.
+
+1. **The bundle.** The repository holds `agents-bundle/`: the agents, rules, skills, commands and hooks a team needs
+   to start.
+   - **agents:** the roles in step 2. Each review mode a manifest can name (`review = "fix-forward"`, the default
+     for a new team, and fold) has its variant.
+   - **rules:**
+     - `global.md`, scrubbed.
+     - `crew.md`, generated from the names in step 2.
+     - A `product.md` and `team-layout.md` template that `init` fills in from the manifest. The new team's owner
+       writes the rest.
+     - Dan's own charter is not shipped.
+   - **skills:**
+     - Shipped: codeteam-shared, handoff, zone-tests, git-worktree, comments, coding-rules, review-verdicts,
+       refocus, small-files, python, rust-cargo, swift, ccjin, code-index, and memory (the catalog's moot-memory,
+       renamed under step 4.6). memory is installed only when the memory plugin is present.
+     - Not shipped: moot-use (the MOOT plugin ships its own) and the skills that serve one product only.
+   - **commands:** seat-resume and start-clean.
+   - **hooks:** the effort ladders and the hook entries in `settings.json`.
+   - **models:** a Claude-only default roster.
+2. **Job names.** Every seat and agent is named for its job, never a persona. The agent file names stay; they are
+   job names already. `agents-bundle/mapping.toml` holds this table:
+
+   | Seat (session) | Shipped name | Agent |
+   |---|---|---|
+   | orchestrator | Orchestrator | repo-orchestrator |
+   | designer | Designer | repo-designer |
+   | reviewer (approves each squash) | Reviewer | spec-guard |
+   | lander (lands and publishes) | Lander | integration-builder |
+   | publisher (makes code public) | Publisher | (none in the bundle) |
+   | coordinator, one per zone | Coordinator-<zone> | zone-coordinator |
+   | security reviewer | Security reviewer | security-reviewer |
+
+   | Subagent | Shipped name |
+   |---|---|
+   | request-lead | Lead |
+   | preflight-checker | Preflight checker |
+   | test-writer | Test writer |
+   | port-coder-1..3, mechanical-coder-1..3 | Coder, Mechanical coder |
+   | test-runner | Test runner |
+   | change-reviewer | Change reviewer |
+   | comment-integrity | Comment checker |
+   | spec-guard-check | Reviewer |
+   | root-cause-investigator | Investigator |
+   | test-scout, test-mover | Test scout, Test mover |
+
+   - **Voices:** no voice skill is shipped, and no shipped file names a persona.
+   - **The owner:** where a role sends setup or process requests to our setup seat, creator, the shipped text names
+     the team's owner.
+   - **Not shipped:** math-expert, port-mapper, doc-reviewer-fable and bakeoff-worker.
+   - **Public docs:** Dan's own public docs use the shipped names.
+3. **Seat names in the code.** The manifest's `[seats]` table names the seats:
+
+   | Key | Default |
+   |---|---|
+   | `orchestrator` | `"Orchestrator"` |
+   | `designer` | `"Designer"` |
+   | `reviewer` | `"Reviewer"` |
+   | `lander` | `"Lander"` |
+   | `publisher` | `"Publisher"` |
+   | `security_reviewer` | `"Security reviewer"` |
+   | `coordinator` | `"Coordinator"`; a zone's coordinator is `<coordinator>-<zone>` |
+
+   - **One function.** Every seat name is read through one function. No seat name is written out anywhere else in
+     the code: a search for the persona names comes back empty outside that table's defaults.
+   - **Old keys.** `orc_name` and `guard` are replaced by `[seats]` and read no more.
+   - **Running teams.** Each of our running teams keeps its names by setting `[seats]` in its manifest. Creator sets
+     them, as team setup, before the defaults change.
+4. **The scrub.** No shipped file holds:
+   1. a private path (a home folder, `~/devlop`, `~/dev_docs` or a team folder);
+   2. a machine name, our nicknames for machines included: "the quiet machine" ships as "the validation machine",
+      the one the manifest's validation tier runs on;
+   3. another team's or product's name (a rule that serves one product only is left out, not reworded). The public
+      Code Chi tools (Ting, Tao, Jin, Wuji, Xiu) and MOOT are products a team uses, not other teams, and may be
+      named;
+   4. a model-proxy setting, or a roster other than Claude's;
+   5. a ruling by date or quote (the rule stays, as a plain statement; the rules on our harness and on our CodeGraph
+      build are left out);
+   6. MOOT internals: the private MOOT editions and repositories, estate ids, ports, vault paths, and how MOOT is
+      built inside. How a seat uses MOOT's public tools is not an internal: which tool it calls, with what tags,
+      locations and link kinds, ships. The shipped files call MOOT "the memory plugin" and name its tools by their
+      full names (`mcp__plugin_mootx01_memory__…`). The catalog's moot-memory skill ships as `memory`;
+   7. a persona name;
+   8. a citation a stranger cannot follow: a section of our spec, an ADR, a message number or a work order. The
+      export drops the citation and keeps the sentence it supports.
+   The export ends by running the Publisher's private-terms list over the bundle. One hit fails the export and
+   writes nothing.
+5. **Export, not copy.**
+   - `scripts/export-agents <catalog>` builds `agents-bundle/` from the agent catalog, with the names in
+     `mapping.toml` and the scrub in step 4.
+   - It writes `agents-bundle/manifest.json`, holding the catalog commit and each file's source: the path in the
+     catalog it was built from (`skills/moot-memory/SKILL.md` for the shipped `skills/memory/SKILL.md`).
+   - It is rerun when the catalog changes. The bundle is committed; using it needs no catalog.
+6. **init installs it.** `init` on a manifest with no `claude_source` installs `agents-bundle/` into the team's
+   `team/claude` (agents, skills, rules, commands, hooks) and records what it placed, as the catalog's install does.
+   Run again, it replaces what its record names and leaves every other file alone.
+7. **Proof.** The README's first run sets up a two-agent team (Orchestrator and one Coordinator) with `init`, starts
+   it with `codeteam2 up` on a machine with none of our files, and shows the real output.
