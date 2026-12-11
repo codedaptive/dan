@@ -204,6 +204,81 @@ def test_shell_writes(shell_tree, case):
     assert not record.exists()
 
 
+@pytest.mark.parametrize("case", [
+    pytest.param("zone-moved-soft", id="zone-moved-soft"),
+    pytest.param("reset-hard-published", id="reset-hard-published"),
+    pytest.param("zone-folder-write", id="zone-folder-write"),
+    pytest.param("zone-folder-moved", id="zone-folder-moved"),
+    pytest.param("zone-folder-other-process", id="zone-folder-other-process"),
+])
+def test_shell_writes_when_folder_moves(shell_tree, case):
+    home, team, request, env = shell_tree
+    repo = team / "repo"
+
+    def git(folder, *args):
+        return subprocess.run(["git", *args], cwd=folder, env=env, check=True,
+                              capture_output=True, text=True).stdout.strip()
+
+    base = git(request, "rev-parse", "HEAD")
+    if case in {"zone-moved-soft", "reset-hard-published", "zone-folder-moved"}:
+        (repo / "other/tracked.txt").write_text("published\n")
+        git(repo, "add", "other/tracked.txt")
+        tree = git(repo, "write-tree")
+        published = git(repo, "commit-tree", tree, "-p", base, "-m", "published")
+        git(repo, "restore", "--staged", "--worktree", "other/tracked.txt")
+    if case == "reset-hard-published":
+        (request / "zone/work.txt").write_text("request work\n")
+        git(request, "add", "zone/work.txt")
+        git(request, "commit", "-m", "request work")
+    if case.startswith("zone-folder"):
+        folder = team / "zwt/zone"
+        folder.parent.mkdir(parents=True)
+        git(repo, "worktree", "add", "--detach", str(folder), base)
+        git_dir = Path(git(folder, "rev-parse", "--absolute-git-dir"))
+        (git_dir / "wuji-folder.json").write_text(json.dumps({"kind": "zone", "zone": "zone", "base": base}))
+    else:
+        folder = request
+    if case == "zone-folder-other-process":
+        (folder / "other/tracked.txt").write_text("other process\n")
+
+    commands = {
+        "zone-moved-soft": f"git update-ref refs/heads/zone/zone {published}\ngit reset --soft {published}\n"
+            if case == "zone-moved-soft" else "",
+        "reset-hard-published": f"git reset --hard {published}\n" if case == "reset-hard-published" else "",
+        "zone-folder-write": "printf 'call wrote\\n' > other/new.txt\n",
+        "zone-folder-moved": f"git reset --hard {published}\n" if case == "zone-folder-moved" else "",
+        "zone-folder-other-process": "printf 'call wrote\\n' > other/docs.md\n",
+    }
+    script = home / "move.sh"
+    script.write_text("set -e\n" + commands[case])
+    command = f"bash {shlex.quote(str(script))}"
+    record_dir = team / "workcrews/zone/ledger/shell-writes"
+    for call_id in (["call-1", "call-2"] if case == "zone-folder-moved" else ["call-1"]):
+        if call_id == "call-2":
+            script.write_text(":\n")
+        payload = {"tool_name": "Bash", "tool_input": {"command": command},
+                   "cwd": str(folder), "tool_use_id": call_id}
+        pre = hook("pretool", payload, env)
+        assert (pre.returncode, pre.stdout, pre.stderr) == (0, "", "")
+        run = subprocess.run(command, cwd=folder, env=env, shell=True, text=True, capture_output=True)
+        assert run.returncode == 0, run.stderr
+        result = hook("context", payload, env)
+        assert (result.returncode, result.stdout, result.stderr) == (0, "", "")
+        assert not (record_dir / f"{call_id}.json").exists()
+        assert not (record_dir / "quarantine" / call_id).exists()
+    if case == "zone-moved-soft":
+        assert (folder / "other/tracked.txt").read_text() == "base\n"
+    elif case in {"reset-hard-published", "zone-folder-moved"}:
+        assert (folder / "other/tracked.txt").read_text() == "published\n"
+    elif case == "zone-folder-write":
+        assert (folder / "other/new.txt").read_text() == "call wrote\n"
+    else:
+        assert (folder / "other/tracked.txt").read_text() == "other process\n"
+        assert (folder / "other/docs.md").read_text() == "call wrote\n"
+    if case == "zone-folder-moved":
+        assert git(folder, "status", "--porcelain") == ""
+
+
 def test_shell_writes_with_hotfix_notice(shell_tree):
     home, team, request, env = shell_tree
     notice = team / "land/wo/request-one.hotfix-notice"

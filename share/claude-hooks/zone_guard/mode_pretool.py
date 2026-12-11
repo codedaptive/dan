@@ -39,7 +39,7 @@ def mode_pretool(d):
     state.AGENT_ID = d.get("agent_id") or ""
     why = decide(d.get("tool_name", ""), d.get("tool_input", {}) or {}, d.get("cwd") or os.getcwd())
     if not why:
-        shell_writes_record(d)   # an allowed Bash call: what it writes is checked after it runs (mode_context)
+        shell_writes_record(d)   # a Bash call in a request folder: its writes are checked after it runs (mode_context)
         return
     log("block", why)
     print(_refusal_text(why), file=sys.stderr)

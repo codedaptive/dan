@@ -101,18 +101,19 @@ def strip_prefix(words):
     starting with `-` from being read as an option when the words are read again. A wrapper's options are skipped
     as skip_wrapper_options reads them; an option its table does not name goes under " unknown option" (check_tool
     refuses it in a lane session), and the words after the options are still returned as the command, so every
-    check and the hooks that read them (the harness guard, runs_push, codegraph-first) still see it. The runners
+    check and the hooks that read them (the harness guard, runs_push) still see it. The runners
     runner_line reads (xargs, find -exec and the rest of a find, arch, flock, watch, ionice, taskset, dash and the
     other shells, su, setsid, script, xcrun, ...) put the line they run under " split" and return no words, so a `cd` in it moves nothing outside that line; one that runs no
     command puts an empty line there. Not after an env -S line, whose words after it are that line's arguments.
     Limits (Orc ruling #16236, fact 2035241d): code in another language is not judged (python -c, perl -e,
     node -e, osascript, vi -c, gdb -ex), nor are the contents of script files (sh do.sh, source x, . x, make -f,
     awk -f, --file, -E, --exec, -W file=, -W exec=); awk's words are read by awk_program,
-    which refuses its code loads (-i, -l, @load). What such a call writes in its git worktree is checked after it
-    runs (zone_guard.shell_writes_check, run by zone-guard.py context for a walled lane and its subagents): a changed
-    path outside the walls is undone, its copy kept first in the lane's ledger quarantine (a new file itself, then
-    removed; a tracked file's patch, then restored to the request's base); a folder, a special file, a path changed
-    before the call or one git cannot restore is left and named."""
+    which refuses its code loads (-i, -l, @load). What such a call writes in the lane's Wuji request folder is checked
+    after it runs (zone_guard.shell_writes_check, run by zone-guard.py context for a walled lane and its subagents): a
+    changed path outside the walls is undone, its copy kept first in the lane's ledger quarantine (a new file itself,
+    then removed; a tracked file's patch, then restored to the request's base); a folder, a special file, a path
+    changed before the call or one git cannot restore is left and named. A call that changed the request base or
+    moved HEAD to a commit not holding the recorded HEAD is skipped: logged, nothing undone, not blocked."""
     envs, i = {}, 0
     while i < len(words):
         w = words[i]
