@@ -7,13 +7,20 @@ from zone_guard.config import CCWUJI_ROUTE, PKG_ROUTE
 from zone_guard.denied import Denied
 from zone_guard.jin_write import jin_write
 from zone_guard.log import log
+from zone_guard.resolve import resolve
 from zone_guard.unreadable_input import unreadable_input
+from zone_guard.workshop_refusal import workshop_refusal
 
 
 def _why(name, inp, cwd):
     """The refusal for this tool call, or None."""
     if name in ("Edit", "Write", "MultiEdit", "NotebookEdit"):
-        return jin_write(inp.get("file_path") or inp.get("notebook_path") or inp.get("path") or "", cwd, f"{name} of")
+        path, how = inp.get("file_path") or inp.get("notebook_path") or inp.get("path") or "", f"{name} of"
+        jin = jin_write(path, cwd, how)
+        if jin or not path:
+            return jin
+        why = workshop_refusal(resolve(path, cwd))
+        return f"{how} {why}" if why else None
     if name != "Bash":
         return None
     try:
@@ -28,7 +35,8 @@ def mode_packages(d):
     without orchestrator_owns): a Bash command's package managers, du and df, and ccwuji's landing verbs are judged
     (check_package_manager, check_disk_space, check_ccwuji_landing, which reads state.AGENT_ID, set here from the
     input as mode_pretool sets it), and an Edit, Write, MultiEdit or NotebookEdit under a ccjin team's
-    validation/jin/ is refused (jin_write). A refusal, or an input the checks cannot read (unreadable_input), is
+    validation/jin/ is refused (jin_write), and one to a workshop file (the manifest's workshop_files) in every
+    session but the designer's (workshop_refusal). A refusal, or an input the checks cannot read (unreadable_input), is
     printed and exits 2 as mode_pretool prints one, with its PKG_ROUTE or CCWUJI_ROUTE stripped. Other tools pass."""
     state.AGENT_ID = d.get("agent_id") or ""
     try:

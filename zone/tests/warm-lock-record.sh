@@ -50,9 +50,6 @@ export GIT_COMMITTER_NAME=frey GIT_COMMITTER_EMAIL=frey@example.invalid
 fail=0
 failed_checks=()
 id="wlr$$"
-# Delay the seed-index call after warm launch to reproduce a late hook return; 0 disables the delay.
-WARM_LOCK_HOOK_DELAY="${WARM_LOCK_HOOK_DELAY:-0}"
-export WARM_LOCK_HOOK_DELAY
 
 # field FILE KEY: the record's value for KEY as JSON; <missing> or <unreadable> when there is none.
 field() {
@@ -185,23 +182,8 @@ live_snapshot before
 # Rule 11: checks 1-3 start a detached warm and wait on its events, so they belong to the validation group (reasons in the header).
 # Run: CODETEAM_TEST_GROUP=validation make zone-test-one DIR=zone/tests/warm-lock-record.sh
 if [ "$group" = validation ]; then
-  mkdir -p "$tmp/delay"
-  cat > "$tmp/delay/sitecustomize.py" <<'PY'
-import os
-import subprocess
-import time
-
-original_run = subprocess.run
-
-def delayed_run(args, *pos, **kwargs):
-    if isinstance(args, (list, tuple)) and args and os.fspath(args[0]).endswith("codeteam-seed-index"):
-        time.sleep(float(os.environ["WARM_LOCK_HOOK_DELAY"]))
-    return original_run(args, *pos, **kwargs)
-
-subprocess.run = delayed_run
-PY
   t0="$(date +%s)"
-  call_hook "$id-w1" 1 PYTHONPATH="$tmp/delay" CODETEAM_WARM=1 CODETEAM_SESSION=s1; rc1=$?
+  call_hook "$id-w1" 1 CODETEAM_WARM=1 CODETEAM_SESSION=s1; rc1=$?
   t1="$(date +%s)"
   dest1="$(cat "$tmp/out1")"
   lock1="$(gitdir_of "$dest1")/codeteam-warm.lock"

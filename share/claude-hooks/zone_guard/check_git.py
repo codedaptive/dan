@@ -1,7 +1,7 @@
 import os
 
 from orc_git_refusal import orc_git_refusal                      # the orchestrator's git rm, mv and worktree writes
-from zone_guard.config import CT_HOME, ORC_ZONE, SWT
+from zone_guard.config import CT_HOME, ORC_ZONE, PKG_ROUTE, SWT
 from zone_guard.deny import deny
 from zone_guard.holds_zone import holds_zone
 from zone_guard.in_lane_scratch import in_lane_scratch
@@ -16,6 +16,7 @@ from zone_guard.refuses_write import refuses_write
 from zone_guard.resolve import resolve
 from zone_guard.scratch_folders import scratch_folders
 from zone_guard.shell_rewrites import shell_rewrites
+from zone_guard.workshop_refusal import workshop_refusal
 from zone_guard.zone_ref_move import zone_ref_move
 
 
@@ -71,6 +72,7 @@ def check_git(args, cwd, envs=None):
     # the orc_* helpers take gcwd None as an unknown folder and pass, never resolving it.
     where = [gcwd or SWT] + [resolve(o, gcwd or SWT) for o in others if "$" not in o]
     if ORC_ZONE:   # D587: rm, mv and the worktree writes, in or on a code package folder
+        _workshop_paths(args[i], args[i + 1:], gcwd)
         why = orc_git_refusal(args[i], args[i + 1:], gcwd, where, manifest(), str(CT_HOME))
         if why:
             deny(why)
@@ -89,17 +91,11 @@ def check_git(args, cwd, envs=None):
     if args[i] not in ("add", "rm", "mv"):
         return
     sub, rest = args[i], args[i + 1:]
-    after_dd = rest[rest.index("--") + 1:] if "--" in rest else None
-    cands = after_dd if after_dd is not None else path_args(rest)
-    for a in cands:
-        if a in (".", ":/", "-A") or a.startswith(":") or a.startswith("$"):
-            continue
-        if gcwd is None and not os.path.isabs(a):
-            continue
-        p = resolve(a, gcwd)
+    _workshop_paths(sub, rest, gcwd)
+    for a, p in _paths(rest, gcwd):
         # Only add, rm and mv reach this loop (the return above), so the two checks below
         # never fire today; they matter only if restore or checkout is added to that list.
-        if sub == "checkout" and after_dd is None and not os.path.exists(p):
+        if sub == "checkout" and "--" not in rest and not os.path.exists(p):
             continue   # a branch, not a path
         if sub in ("restore", "checkout"):
             continue   # undoing a change to a committed state is always fine
@@ -107,3 +103,26 @@ def check_git(args, cwd, envs=None):
             continue
         if refuses_write(p):
             deny(f"git {sub} on `{a}`")
+
+
+def _paths(rest, gcwd):
+    """The paths an add, rm or mv names, each as (the word, the path resolved against gcwd): the words after `--`,
+    else path_args' words, less ".", ":/", "-A", a pathspec magic (":"), a variable ("$"), and a relative word when
+    gcwd is unknown."""
+    after_dd = rest[rest.index("--") + 1:] if "--" in rest else None
+    for a in after_dd if after_dd is not None else path_args(rest):
+        if a in (".", ":/", "-A") or a.startswith(":") or a.startswith("$"):
+            continue
+        if gcwd is None and not os.path.isabs(a):
+            continue
+        yield a, resolve(a, gcwd)
+
+
+def _workshop_paths(sub, rest, gcwd):
+    """Refuse an add, rm or mv that names a workshop file (workshop_refusal), in every session but the designer's."""
+    if sub not in ("add", "rm", "mv"):
+        return
+    for _, p in _paths(rest, gcwd):
+        why = workshop_refusal(p)
+        if why:   # PKG_ROUTE: printed as its own text, not as another lane's folder or the orchestrator's
+            deny(f"{PKG_ROUTE}git {sub} on {why}")
