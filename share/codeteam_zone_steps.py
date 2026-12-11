@@ -15,7 +15,7 @@ from codeteam_rit_steps import rit_steps
 
 
 def zone_steps(team, tree, zones: Iterable[str], files: Iterable[str], *, in_scope: Callable, zone_tests: Callable,
-               test_folders: Callable, rit_roots: Callable, lane_rec: Callable, lane_test_key: Callable,
+               test_folders: Callable, rit_roots: Callable, lane_rec: Callable, lane_test_key: Callable | None = None,
                repo_integration_steps: Callable, zone_tool: str, test_template: str) -> list[tuple[str, str]]:
     """The reached zones' steps (mode (a) or (b) above), then the repo integration folder's scripts that reach a
     changed file; with no files, all of them. Each distinct command runs once, under the first step's name: two

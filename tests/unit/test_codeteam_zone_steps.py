@@ -26,6 +26,17 @@ def steps(zones, repo_steps=()):
                              zone_tool="zone-tool", test_template="")
 
 
+def test_zone_steps_without_lane_test_key():
+    team = SimpleNamespace(c=lambda key, default: default, zones=FOLDERS)
+    unused = lambda *args, **kwargs: []
+    assert module.zone_steps(
+        team, "/tree", ["VaultKit"], ["packages/libs/SQLCipher/x.c"], in_scope=unused,
+        zone_tests=zone_tests, test_folders=unused, rit_roots=unused, lane_rec=unused,
+        repo_integration_steps=unused, zone_tool="zone-tool", test_template=""
+    ) == [("tests VaultKit (packages/kits/VaultKit)",
+           "make zone-test-one DIR=packages/kits/VaultKit CLASS=land")]
+
+
 def test_a_folder_two_reached_zones_own_runs_once_under_the_first_zone_s_name():
     assert steps(["PersistenceKit", "SQLCipher", "VaultKit"]) == [
         ("tests PersistenceKit (packages/kits/PersistenceKit)", "make zone-test-one DIR=packages/kits/PersistenceKit CLASS=land"),
