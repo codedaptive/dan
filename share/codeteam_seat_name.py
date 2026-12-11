@@ -14,6 +14,7 @@ _DEFAULTS = {
     "publisher": "Publisher",
     "security_reviewer": "Security reviewer",
     "coordinator": "Coordinator",
+    "docs": "Docs",
 }
 
 
