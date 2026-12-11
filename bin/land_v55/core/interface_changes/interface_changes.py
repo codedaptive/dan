@@ -2,7 +2,7 @@
 
 def interface_changes(team, rec):
     """{symbol: [zones outside rec's zone that call it]} for symbols whose declaration changed. The tool is ccting when
-    the tree has a .codegraph/CCTING_DB and ccting is installed, else CodeGraph. Best effort: without the tool it is
+    the tree has ccting's index file (.codegraph/CCTING_DB, tessera.db) and ccting is installed, else CodeGraph. Best effort: without the tool it is
     empty and the gate alone decides. An incomplete callers answer keeps the
     zones it names and says so in rec["interface_error"]."""
     rec.pop("interface_error", None)

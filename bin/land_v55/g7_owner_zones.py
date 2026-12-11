@@ -13,7 +13,7 @@ def g7_owner_zones(team: Team, folder: Path, paths: list[str]) -> list[str] | No
     under two or more zones ("orc"), every one of those zones, since a tie runs every tied zone (Orc #9730). No path
     that is code or a test: no CodeGraph call, and the contract consumers alone. None, so that every doubt runs more:
     test_owners unset or empty; a path is a code-read document (code_read_docs), whose reach g7_commands joins;
-    the root index_root picks has no CodeGraph database (.codegraph/codegraph.db), or no CLI; reading team.repo's
+    the root index_root picks has no CodeGraph database (.codegraph/codegraph.db), or no CLI (each printing one line that says so); reading team.repo's
     index, a code path team.repo lacks; affected fails or answers in a shape other than an object with an
     "affectedTests" list of strings; or a test no zone of the team's lists."""
     if not team.c("test_owners", None) or host.code_read_docs(team, paths):

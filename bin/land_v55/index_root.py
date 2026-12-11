@@ -5,7 +5,7 @@ host: object  # bin/codeteam-land's namespace, set by land_v55.bind before this 
 
 def index_root(team: Team, folder: Path) -> Path:
     """The folder whose CodeGraph index a range read and G7's affected call use: team.repo when folder/.codegraph
-    holds only a ccting index (CCTING_DB, no codegraph.db); otherwise folder when folder/.codegraph is present, else
+    holds only ccting's index file (CCTING_DB, tessera.db; no codegraph.db); otherwise folder when folder/.codegraph is present, else
     team.repo. A symlink counts as present even when broken, and so does a bare directory, so a folder index that is
     not ccting-only and present but unusable never falls through to the repo's: function_ranges refuses it instead.
 

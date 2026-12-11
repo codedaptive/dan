@@ -6,10 +6,10 @@ host: object  # bin/codeteam-land's namespace, set by land_v55.bind before this 
 def landing_blast(team: Team, folder: Path, base: str) -> tuple[str, tuple[list[str], list[str]] | None]:
     """blast's lines for G7 and its dependents' files, for the folder against base, with the label of the tool that
     answered: ("ccting", (lines, dependents)) or ("codegraph", (lines, dependents)). ccting answers when the folder
-    has a .codegraph/<CCTING_DB> and the ccting CLI is installed, else codegraph when it has a .codegraph/codegraph.db
+    has ccting's index file (.codegraph/CCTING_DB, tessera.db) and the ccting CLI is installed, else codegraph when it has a .codegraph/codegraph.db
     and the codegraph CLI. Without an answer it is (why, None), why being what landing_list prints before
     ": changed files listed instead": no index, the index's CLI not installed, or "<label> blast gave no usable
-    answer" when blast fails, ccting's completeness.indexState says "partial", or the answer is in a shape read here
+    answer" when blast fails, the answer's completeness.indexState says "partial", or the answer is in a shape read here
     as none. Integration has already moved and its position is recorded when this runs, so a bad answer falls back
     to the changed files rather than raising."""
     tool, label, why = _pick(folder)

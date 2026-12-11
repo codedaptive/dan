@@ -4,7 +4,7 @@
 # ---------------------------------------------------------------- interface changes (A1)
 
 CG = os.environ.get("CODETEAM_CODEGRAPH") or "codegraph"   # the CodeGraph CLI (a test sets a stand-in)
-CCTING = os.environ.get("CODETEAM_CCTING") or "ccting"     # the ccting CLI, read for a .codegraph/CCTING_DB index
-CCTING_DB = "tessera.db"                                    # ccting's index file under .codegraph
+CCTING = os.environ.get("CODETEAM_CCTING") or "ccting"     # the ccting CLI (reads the CCTING_DB index)
+CCTING_DB = "tessera.db"                                    # ccting's index file name under .codegraph/
 DECL_KINDS = {"function", "method", "struct", "class", "protocol", "trait", "enum", "interface", "type_alias",
               "typealias", "constant", "constructor", "property", "field", "extension", "impl"}
