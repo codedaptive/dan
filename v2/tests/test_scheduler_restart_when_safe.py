@@ -42,7 +42,7 @@ def test_restart_tick(tmp_path, monkeypatch, case, key, status, exit_sent):
         f'product = "fake"\nrepo = "{tmp_path / "repo"}"\nrepo_name = "fake"\nbase = "main"\n'
         f'worktree_root = "{tmp_path / "root"}"\n'
         '[[lanes]]\nname = "alpha"\npath = "."\n'
-        '[v2]\nidle_exit_h = 0\npatrol_min = 0\nbackup_min = 0\ngather_s = 10000000000\nwarm_s = 0\n'
+        '[v2]\nidle_exit_h = 0\npatrol_min = 0\nmirror_min = 0\ngather_s = 10000000000\nwarm_s = 0\n'
     )
     team = Team(manifest)
     team.disk_check_s = 0

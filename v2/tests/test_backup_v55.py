@@ -76,8 +76,8 @@ def test_backup_v55_selection(manifest, options, expected, calls_mode):
 def push_args(tmp_path, monkeypatch, manifest):
     rt = object.__new__(scheduler.Runtime)
     # A manifest outside CT_HOME/teams: the job pushes and runs no sweep (D454), so only the refspecs differ.
-    rt.team = SimpleNamespace(backup_min=60, dir=tmp_path, manifest=tmp_path / "teams" / "t.toml",
-                              t=SimpleNamespace(repo=Path("/repo"), backup=True, m=manifest))
+    rt.team = SimpleNamespace(mirror_min=60, dir=tmp_path, manifest=tmp_path / "teams" / "t.toml",
+                              t=SimpleNamespace(repo=Path("/repo"), m=manifest))
     rt.log = lambda *args: None
     rt.backup_branches = lambda: ["lane/v2", "zone/v2", "integration", "landing"]
     calls = []

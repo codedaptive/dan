@@ -59,7 +59,7 @@ class FakeTeam:
     def render_roles(self):
         pass
 
-    def approve_dirs(self):
+    def approve_dirs(self, warn=None):
         return 0
 
     def halted(self):

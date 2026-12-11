@@ -1,7 +1,7 @@
 import tomllib
 from pathlib import Path
 
-from .team_manifest import _peers, team_manifest
+from .team_manifest import peers, team_manifest
 
 
 def link_target(team, name: str) -> tuple[Path, str] | None:
@@ -14,7 +14,7 @@ def link_target(team, name: str) -> tuple[Path, str] | None:
         m = team_manifest(team, name)
         if m:
             return m, "orc"
-    found = [(p, s) for _, peers in _peers(team) for p in peers for s in _assistants(p)
+    found = [(p, s) for _, manifests in peers(team) for p in manifests for s in _assistants(p)
              if str(s.get("name", "")).lower() == low]
     # Assistant names repeat across teams (Kong, Backporter): the one linked to this team is the one meant.
     prod = str(team.product).lower()

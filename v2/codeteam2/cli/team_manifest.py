@@ -13,17 +13,17 @@ def team_manifest(team, product: str) -> Path | None:
     is it. The sender's own manifest is never returned. The path is as found, not resolved. None when neither folder
     names it."""
     prod = product.lower()
-    for folder, peers in _peers(team):
-        if folder / f"{prod}.toml" in peers:
+    for folder, manifests in peers(team):
+        if folder / f"{prod}.toml" in manifests:
             return folder / f"{prod}.toml"
         # A team's manifest is not always named after its product (jin-team.toml holds product "jin").
-        found = next((p for p in peers if _product(p) == prod), None)
+        found = next((p for p in manifests if _product(p) == prod), None)
         if found:
             return found
     return None
 
 
-def _peers(team):
+def peers(team):
     """Each folder searched for other teams' manifests, in order (beside the sender's manifest, then TEAMS), with its
     manifests by name. A manifest that resolves to the sender's own is left out: teams/<team>.toml is often a symlink
     to it. A missing folder has none."""

@@ -60,12 +60,10 @@ def _adopt(rt, s: Session, rec: dict, proc: dict, how: str) -> None:
 
 
 def _tell(rt, s: Session, rec: dict, mins: int) -> None:
-    # cli imports the scheduler package, so importing it at module level here would be circular.
-    from ..cli.for_creator import for_creator
     text = (f"{s.display}: {rec['unknown_owner']} for {mins} min; its process is not this seat's Claude Code, "
             f"so the loop leaves it alone. Look at it with: herdr agent read {s.agent} "
             f"(HERDR_SESSION={rt.team.herdr_session}).")
     if s.key != "orc":
         rt.store.add("general", "codeteam", "NOTE", rt.team.t.orc_name(), "orc", text)
-    for_creator(SimpleNamespace(sender="codeteam"), "NOTE", "creator", text)
+    rt.creator_sender(SimpleNamespace(sender="codeteam"), "NOTE", "creator", text)
     rt.log(f"unknown owner: {text}")

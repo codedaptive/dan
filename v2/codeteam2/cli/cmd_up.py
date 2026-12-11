@@ -18,7 +18,7 @@ def cmd_up(team, rt, a):
     started = rt.herdr.ensure_server(str(team.dir / "herdr-server.log"))
     log(f"herdr session {team.herdr_session}: {'started' if started else 'running'}")
     team.render_roles()
-    log(f"session folders approved: {team.approve_dirs()}")
+    log(f"session folders approved: {team.approve_dirs(warn=log)}")
     ws = rt.workspace()
     log(f"workspace {team.product}: {ws}")
     st = team.load_state()

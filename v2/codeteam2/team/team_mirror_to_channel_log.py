@@ -1,5 +1,5 @@
 """Team.mirror_to_channel_log, bound in the class body in team/team.py."""
-import datetime as dt
+from .append_channel_line import append_channel_line
 
 
 def mirror_to_channel_log(self, channel, sender, kind, to, text):
@@ -13,6 +13,4 @@ def mirror_to_channel_log(self, channel, sender, kind, to, text):
         path = t.assistant_channel(channel)
     else:
         path = t.general
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with path.open("a") as f:
-        f.write(f"{dt.datetime.now():%Y-%m-%d %H:%M} | {sender} | {kind} {to} | {' '.join(text.split())}\n")
+    append_channel_line(path, sender, kind, to, text)
