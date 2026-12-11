@@ -699,7 +699,9 @@ replaced mr, with no second name: every call is `ccwuji <verb>`, and `mr` and `[
   Where ccwuji pauses the step, the script settles through `ccwuji resolve`. A squash, a rework or a fold that
   ccwuji refuses with nothing paused, on a zone still on the old base, is settled by taking origin's version of the
   receipt files into the zone (a commit of receipt files only, under the zone's ZIT lock) and squashing again; the
-  step's records are written from that run's answer (Coord-shared #27527, pinned on ccwuji 0.9.1). The move after a
+  step's records are written from that run's answer (Coord-shared #27527, pinned on ccwuji 0.9.1). A zone folder that
+  holds uncommitted edits to receipt files is not settled. The folder's refresh refuses, and the step stops there, so
+  no edit in the folder is overwritten or lost (shared's dirty-zone-folder-094; Kong via shared #31914). The move after a
   publish replays the zone commit by commit, so a receipts commit at the zone's tip does not reach the commits that
   conflict. On Wuji 0.9.4, a move whose conflicts are receipts only pauses the zone (§9 step 3, "A zone Wuji
   paused"). Its coordinator is told to settle each receipt in the zone folder with `ccwuji resolve`, taking the
@@ -862,6 +864,34 @@ A security finding never holds a gate (G1 to G9): it is recorded and fixed forwa
 5. **When they run.** After each G9 pass on `develop`, the landing tool sends the publisher one REQUEST naming the commit, as §22 step 7 does for a hotfix, and does not wait for the promote or the publish.
 6. **A hotfix** (§22) publishes onto `develop` as on any team, and the tool sends the publisher its REQUEST (§22 step 7). The publisher runs `codeteam promote <manifest> <hotfix commit> --hotfix`: in place of a G9 pass it takes the hotfix's own checks (§22 step 3, its `hotfix-tested` record). Then `codeteam publish`, whose security refusal stands. Since `candidate` and `main` move only forward, they also carry the work published before the hotfix, which G7 has tested.
 7. **A team without the three branches** (a running team creator has not switched): `promote` and `publish` refuse, naming the branch that is missing, and G8 publishes the base as before.
+8. **The release** (Bob, 2026-12-11, creator #31921: "If we want a manual gate in the future that would be on main
+   and the Backporter could ask us if the release is approved. Candidate would just auto build the tools and that's
+   the one we install and test; if it works, approved just makes main repeat what candidate already did."). This
+   step is for a repository that ships builds, such as a tool repository.
+   - **No manual gate in any GitHub environment, ever.** No environment that Dan, creator or a workflow sets up has a
+     required reviewer or a wait timer. The release workflows run with no person in them.
+   - **The candidate builds the release.** Each push of `candidate` (step 1) runs the repository's release workflow
+     on the candidate commit. It builds the full signed release:
+     - every platform the tool ships;
+     - checksums;
+     - minisign signatures;
+     - build provenance.
+
+     It publishes these as a GitHub pre-release, tagged with the version on the candidate commit. That pre-release is
+     what our machines install and test.
+   - **The gate, when a team wants one: `[land] release_gate`.** Creator sets it, as team setup.
+     - `"none"` is the default. The publisher runs `codeteam publish` once the candidate's pre-release has built and
+       tested clean, and asks no one.
+     - With `"ask"`, the Backporter first asks Bob in chat: `release <tool> <version> approved?`. `publish` runs only
+       on his yes.
+
+     There is no other manual gate.
+   - **Publish repeats what candidate did.** `codeteam publish` (steps 2 and 3) also refuses while the candidate
+     commit's release build has not passed, and names the run. Otherwise it moves `main` to the candidate commit and
+     makes that same pre-release the release, by clearing its pre-release mark. The binaries, checksums and
+     signatures are the same ones, and nothing is built a second time.
+   - **In pull-request mode** (ADR 0136), the pull request's merge is the publish, and the same pre-release becomes
+     the release when it merges.
 
 A hotfix (§22) goes through none of G1 to G7. Only its own compile and the tests of the files it changes run, then G8
 publishes it alone, and it is reviewed after it publishes, every finding fix-forward.
@@ -966,7 +996,7 @@ Bob, 2026-11-22 (creator #9478 (1)), from moot's hooks-contract case: tooling ch
    moot's first entry: `apps/mootx01/Sources/MootInstallerCore/Generated/EmbeddedArtifactsV2.swift` and `apps/mootx01/rust/src/embedded/install-bundle-v2.json`, from `tools/moot-packager/Data/canonical/**` (every file there, the hooks and `capability.json` among them) and `packages/kits/AriaMcpKit/Registry/aria-v2-selected-release.json` (the catalog identity behind the server's capability digest), as moot's `tools/moot-packager/regen.sh` makes them; the plugin artifacts it writes into `distribution/plugin/` are its output too, not inputs, while the hand-maintained `distribution/plugin/tests/` and its fixtures are neither. Until this is built, moot runs on a one-off owns entry for tooling in its manifest (creator, `team-moot/team/manifest/moot.toml`).
 2. **What crosses.** A request that changes a file matching an input glob may also change the files matching that input's generated glob, wherever they lie, and nothing else outside its walls. The walls let the request write them, so its lead regenerates them in the same request. They go up by Stage 2 and the zone's squash like the rest of its change; no set (§17) is named and no question is asked.
 3. **G1 checks it.** Every file the request changes outside its walls must match a generated glob whose inputs match a file the request also changes. Any other file outside the walls fails G1.
-   - **Check receipts** (Orc-Codeteam-jj #27678 item 2, land #27829). On a team that tests through ccjin, a request's runs write receipts under `validation/jin/`, outside every lane's walls, and no generated glob matches them. A file the request adds or changes there passes G1 when ccjin itself accepts it as a receipt it made (its signature holds and its file name is its id) for a check the team's `jin.toml` files declare, or when it is a tests list such a receipt names. A receipt ccjin gives no answer for has not been accepted, so it fails G1 even where ccjin made it. A receipt or a tests list the request removes there passes on its name's shape: 16 lowercase hex digits and `.json` for a receipt, `tests-`, 16 lowercase hex digits and `.txt` for a tests list. It also needs the request's commit to hold, under the same name, the receipt ccjin accepts for the same check in the request's folder. ccjin renames a receipt on every run, and a tests list whenever the check's tests change (land #27944). For a removal the walls check no signature, neither the removed file's nor the commit's copy: G1's tests are where ccjin proves a receipt (Kong, shared #31632). The walls ask only who wrote the file: whether a receipt proves its check at the request's commit is for G1's tests to answer, and ccjin answers no check from a receipt whose code has changed. Any other file under `validation/jin/` or `.jin/` fails G1 like any file outside the walls, so a file a script writes there by hand is caught (Orc-Wuji #27713). No file under `.jin/` is one ccjin made for a commit: `.jin/` is ccjin's local store, git ignores it, and ccjin writes receipts that go forward only under `validation/jin/` (SPEC-jin §7). So any `.jin/` path a request changes fails G1, and plan-check sends it to the same check rather than leave it for landing (Coord-runtime #29270, from Kong's severity 1 on plan-check-receipts-out). This bullet is for a team that tests through ccjin. On any other team no receipt passes, so a file under either path is a file outside the walls like any other.
+   - **Check receipts** (Orc-Codeteam-jj #27678 item 2, land #27829). On a team that tests through ccjin, a request's runs write receipts under `validation/jin/`, outside every lane's walls, and no generated glob matches them. A file the request adds or changes there passes G1 when ccjin itself accepts it as a receipt it made (its signature holds and its file name is its id) for a check the team's `jin.toml` files declare, or when it is a tests list such a receipt names. A receipt ccjin gives no answer for has not been accepted, so it fails G1 even where ccjin made it. A receipt or a tests list the request removes there passes on its name's shape: 16 lowercase hex digits and `.json` for a receipt, `tests-`, 16 lowercase hex digits and `.txt` for a tests list. It also needs two more things. The check must have a receipt ccjin accepts in the request's folder. The request's commit must hold a receipt of the same check: a file with a receipt's name in that check's folder, under any name. A re-run gives the receipt a new name, and a tests list changes name whenever the check's tests change (land #27944; shared's receipts-same-check, Kong #31809). For a removal the walls check no signature, neither the removed file's nor the commit's copy: G1's tests are where ccjin proves a receipt (Kong, shared #31632). The walls ask only who wrote the file: whether a receipt proves its check at the request's commit is for G1's tests to answer, and ccjin answers no check from a receipt whose code has changed. Any other file under `validation/jin/` or `.jin/` fails G1 like any file outside the walls, so a file a script writes there by hand is caught (Orc-Wuji #27713). No file under `.jin/` is one ccjin made for a commit: `.jin/` is ccjin's local store, git ignores it, and ccjin writes receipts that go forward only under `validation/jin/` (SPEC-jin §7). So any `.jin/` path a request changes fails G1, and plan-check sends it to the same check rather than leave it for landing (Coord-runtime #29270, from Kong's severity 1 on plan-check-receipts-out). This bullet is for a team that tests through ccjin. On any other team no receipt passes, so a file under either path is a file outside the walls like any other.
    - **Three readings of the walls** (Coord-land #29972 and Orc-Codeteam-jj #29966, from Kong's boundary findings on hooks' after-call write check, 7c5d562c). In these three cases G1 reads a zone's walls as the zone guard does, so the guard and G1 give a path to the same zone (SPEC v5.1 §5: "so landing and the guard give a doc to the same zone"):
      - **`orchestrator_owns` comes first.** A path the manifest's `orchestrator_owns` lists is the orc zone's. So it is outside every other zone's walls, even inside the zone's folder, its `owns` or its reference docs, just as it outranks `lane_shared` (§20 step 1).
      - **Where a zone's reference docs live.** A zone's reference docs are the `<ZONE>_*.md` files named for it in `docs/reference`, `docs/_public/reference` or `docs/internal/reference`. A `<ZONE>_SPEC.md` or `<ZONE>_INTERFACE.md` anywhere else is inside its walls only when it lies in its folder or its `owns`. This does not change which file the docs stamp treats as a zone's SPEC or INTERFACE (SPEC v5.1 §5, "At landing").
@@ -1341,8 +1371,10 @@ name that says what it does, apart from the develop, candidate and main flow.
      up the guard of §12 on `candidate` and `main`.
    - **The flow.** The flow is §12's "The publisher's step is code":
      - integration (G8) publishes to `develop` and pushes it;
-     - `codeteam promote` pushes `develop` to `candidate`;
-     - `codeteam publish` pushes `candidate` to `main`, refusing open security findings.
+     - `codeteam promote` pushes `develop` to `candidate`, and in a repository that ships builds, the push builds the
+       signed pre-release that we install and test (§12 step 8);
+     - `codeteam publish` pushes `candidate` to `main`, refusing open security findings, and makes that same
+       pre-release the release.
    - **Running teams.** They keep their base. Creator gives each one `[branches]` when it switches it to the flow;
      until then `promote` and `publish` refuse on that team (§12 step 7).
 3. **The mirror.** Every `mirror_min` minutes (60), the loop copies the team's live zone and request branches to the
@@ -1388,8 +1420,13 @@ at promote or publish (step 5).
      nothing about the product.
    - **Its commit message.** `docs: follow squash <id> (request <name>)`, one line per squash in a coalesced job. A
      squash that carries several requests names each, separated by commas.
-   - **Its model.** The docs agent's front matter carries the default, `claude-haiku-5-5`, the fleet's Haiku (creator
-     #31690), until a bake-off picks one (§24.1). The manifest's `[land] docs_model` overrides it for that repository, and it may name a local model.
+   - **Its model.** The docs agent's front matter carries the default, until a bake-off picks one (§24.1). The
+     manifest's `[land] docs_model` overrides it for that repository, and it may name a local model.
+     - In the shipped bundle, the default is `claude-haiku-5-5`, the fleet's Haiku (creator #31690), because §24
+       step 1 ships Claude models only.
+     - On our teams, the docs seat runs on `gpt-6.1-terra` at medium effort, and the review in step 8 checks it (Bob,
+       2026-12-11, creator #31867). A `gpt-*` model runs as any `gpt-*` seat does, under the manifest's
+       `gpt_context_tokens`.
    - **Its walls.** Creator writes the docs agent's file, on the catalog side. Its walls are the files a job may change: `SPEC*` and `INTERFACE*` files anywhere,
      the `README*` files, the examples, and the status lines of the ADRs under `docs/adr/` (step 4). For the
      spec under `docs/design/`, the zone guard lets it write a workshop file (§23 step 2).
@@ -1399,6 +1436,14 @@ at promote or publish (step 5).
    comment-only by §8 step 5, so it skips G7, and it crosses no zone, so it lands at once (§8). An example the code
    compiles or runs is code by §8 step 5's exceptions, so a job that changes one runs G7 like any squash. It still
    has no review. G9 runs no full build for a docs commit (§10 step 1).
+   - **Until ccwuji can squash one request alone.** The tool's own approval needs a squash of the docs commit by
+     itself, and that needs Wuji's `squash --only`, which land asked for in #31841. Until it ships, the docs seat
+     works as follows (runtime's `roles/docs.md` step 7; Kong #31940):
+     1. It saves in its folder.
+     2. It joins the folder into the orc zone and marks the job done. It never squashes.
+     3. Its docs commits go up in the orchestrator's next orc squash, under Kong's approval, as any orc work does.
+
+     When the verb ships, the tool's own approval above (land's `docs-land`) replaces this.
 4. **ADRs are work orders.** The designer writes an ADR with the status line `accepted, not built`, and the
    orchestrator cuts code orders from it.
    - **A squash that builds a pending ADR.** When a job sees that its squash builds such an ADR, it sets the status
@@ -1422,9 +1467,27 @@ at promote or publish (step 5).
 7. **A comment finding never sends work back,** at any gate: G2's change review, Kong's review (§7 step 3) and the
    reviews after a publish (§21 step 3). Comments are deprecated (Bob, 2026-12-11; the catalog's `comments` skill),
    and that skill says what happens to them.
-8. **Done when:**
+8. **The docs review, a trial of the docs model: `[land] docs_review`.** Bob, 2026-12-11 (creator #31867): "the
+   docs seat runs on GPT-6.1 Terra, reviewed by GPT-6.1 Sol until we are sure Terra does good work". It exists only as
+   Bob's trial of the model, and it goes when he says Terra is proven. It is the one review a docs commit gets (step
+   3), so it is no second check under principle 7. It holds nothing, so no work waits on it.
+   - **The setting.** `[land] docs_review` is `true` or `false`, and `false` is the default. Creator turns it on for
+     every team while the trial runs.
+   - **What runs.** After each docs commit lands, the loop starts the docs-review agent on it, one review at a time.
+     The agent's model is in its front matter: `gpt-6.1-sol` at medium effort. It reads the docs commit's diff, and
+     the squashes and request orders the commit follows. Its report's last line is `GOOD` or `FIX`.
+   - **A FIX report.** The report becomes the docs seat's next job, ahead of the queue. The job names the docs commit
+     and the report. The commit that job makes is not reviewed again: the trial measures each docs commit once.
+   - **It never holds anything.** No landing, promote or publish waits for a review. `docs_hold` (step 5) does not
+     wait for a FIX job.
+   - **The count.** Each review adds one row to `<team root>/land/docs-review.jsonl`: the docs commit, the verdict
+     (its last line) and the report's path. The landing tool prints each team's `GOOD` and `FIX` totals from that file,
+     so creator can show Bob Terra's record.
+9. **Done when:**
    - a landed squash adds a job, and the docs seat's commit for it lands with no review and no G7;
    - two consecutive jobs on the same files make one commit;
    - a job that builds a pending ADR marks it built;
    - a request folder's write to a `SPEC*` file is refused;
-   - `docs_hold = "promote"` holds `codeteam promote` until the queue reaches the commit, and `never` holds nothing.
+   - `docs_hold = "promote"` holds `codeteam promote` until the queue reaches the commit, and `never` holds nothing;
+   - with `docs_review = true`, a landed docs commit gets one review and one row in `docs-review.jsonl`, a FIX report
+     becomes the docs seat's next job, and the count prints each team's `GOOD` and `FIX` totals.
