@@ -43,9 +43,12 @@
   - **Change reviewer** keeps its qualifier, because Reviewer is the seat that approves squashes.
   - **A `coordinator` key** sits beside creator's six `[seats]` keys. Coordinators are named `<coordinator>-<zone>`,
     so our teams keep `Coord-<zone>` and a new team gets `Coordinator-<zone>`.
-  - **MOOT is named; its internals are not.** Bob barred MOOT internals, not MOOT. MOOT is public, the README
-    links it, and the charter's "what it does" 7 makes Dan work with it. So moot-memory, seat-resume and start-clean
-    ship, and the private-terms run over the bundle allows the word `moot` (Orc-Dan #30538).
+  - **MOOT is named; its internals are not.** Bob barred MOOT internals, not MOOT. MOOT is public, and the charter's
+    "what it does" 7 makes Dan work with it. So the memory skill, seat-resume and start-clean ship (Orc-Dan #30538).
+    They name the plugin MOOTx01 and its tools by their full names, never the bare word `moot`. The skill ships as
+    `memory`. The private-terms list is not loosened: a first answer to allow `moot` in the bundle was withdrawn,
+    because the list has no per-path scope and the edit would have loosened the gate for the whole tree
+    (Backporter #30547).
   - **Creator becomes the team's owner** in shipped text. Creator is our setup seat, and a stranger's team has none
     (Orc-Dan #30538).
   - **`orc_name` and `guard` are read no more,** rather than kept beside `[seats]`. Creator sets `[seats]` on every

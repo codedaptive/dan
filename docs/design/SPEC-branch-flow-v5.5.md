@@ -1175,8 +1175,8 @@ it with no file of ours.
      - Dan's own charter is not shipped.
    - **skills:**
      - Shipped: codeteam-shared, handoff, zone-tests, git-worktree, comments, coding-rules, review-verdicts,
-       refocus, small-files, python, rust-cargo, swift, ccjin, code-index, and moot-memory. moot-memory is
-       installed only when the MOOT plugin is present.
+       refocus, small-files, python, rust-cargo, swift, ccjin, code-index, and memory (the catalog's moot-memory,
+       renamed under step 4.6). memory is installed only when the MOOTx01 plugin is present.
      - Not shipped: moot-use (the MOOT plugin ships its own) and the skills that serve one product only.
    - **commands:** seat-resume and start-clean.
    - **hooks:** the effort ladders and the hook entries in `settings.json`.
@@ -1236,8 +1236,9 @@ it with no file of ours.
    4. a model-proxy setting, or a roster other than Claude's;
    5. a ruling by date or quote (the rule stays, as a plain statement; the rules on our harness and on our CodeGraph
       build are left out);
-   6. MOOT internals (estate ids, ports, call recipes, vault paths). MOOT itself is public, and the shipped files name
-      it and its tools: the private-terms run over the bundle allows the word `moot`;
+   6. MOOT internals (estate ids, ports, call recipes, vault paths). The shipped files may name MOOT's plugin,
+      MOOTx01, and its tools by their full names (`mcp__plugin_mootx01_memory__…`), but never the bare word `moot`, so
+      the private-terms list passes unchanged. The catalog's moot-memory skill ships as `memory`;
    7. a persona name.
    The export ends by running the Publisher's private-terms list over the bundle. One hit fails the export and
    writes nothing.
