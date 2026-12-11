@@ -12,18 +12,19 @@ def _receipt(path):
     return path.startswith(("validation/jin/", ".jin/"))
 
 
-def settle_receipts(repo, folder, onto, *, run):
+def settle_receipts(repo, folder, onto, *, run, actor=None):
     """Finish a ccwuji join or replay in folder paused only on ccjin receipt files (validation/jin/ and .jin/, at the
     repository top): per conflicted commit `ccwuji resolve` writes the files (files-written), each takes its version at
     onto (`git show <onto>:<file>` in repo) or is removed when onto has none, and `ccwuji resolve` again applies the
     commit or stops at the next conflicted one. True when it finished; False when a conflict in any other file, or an
     answer it does not know, leaves it paused for the lane (SPEC v5.5 §11, "A conflict only on receipt files").
-    ccwuji only: it calls codeteam_ccwuji. No zone is assumed: join passes the zone's ref; other callers may pass the
-    base."""
+    ccwuji only: it calls codeteam_ccwuji, passing actor to `ccwuji resolve`: a zone folder's resolve requires one
+    (_ccwuji_squash_settled passes ACTOR), and join's, in a request folder, passes none. No zone is assumed: join
+    passes the zone's ref; other callers may pass the base."""
     import os
     for _ in range(60):
         try:
-            answer = host.codeteam_ccwuji(["resolve"], folder, actor=None, run=run)
+            answer = host.codeteam_ccwuji(["resolve"], folder, actor=actor, run=run)
         except host.JjError as error:
             answer = error.answer or {}
         outcome, files = answer.get("outcome"), list(answer.get("files") or [])

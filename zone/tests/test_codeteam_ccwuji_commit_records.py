@@ -80,6 +80,45 @@ def _receipt_conflict(ccwuji_case, monkeypatch, mixed, commit, failure=None):
     return sequenced, refresh, widen, commit_files, narrow, shows
 
 
+def _paused_case(ccwuji_case, monkeypatch, args, scenario, commit):
+    repo, calls, answers, run = ccwuji_case
+    folder = repo / "paused-zone"
+    folder.mkdir()
+    files = ["validation/jin/t/A.json", ".jin/state"]
+    if scenario == "paused-mixed":
+        files.append("a/file")
+    refusal = {"verb": "squash", "ok": False, "outcome": "zone-paused", "paused_folder": str(folder),
+               "lines": [f"zone a is paused in {folder}: after-publish left its replay onto origin conflicted",
+                         "nothing was squashed"]}
+    answers[args] = (3, json.dumps(refusal))
+    answers[("status", "--json")] = (0, json.dumps({"verb": "status", "ok": True, "outcome": "paused",
+                                                      "paused": {"commit": "pending", "onto": "origin-oid", "files": files}}))
+    resolve = ("resolve", "--json", "--actor", "codeteam-land")
+    shows = []
+
+    def show(argv, **kwargs):
+        shows.append(argv)
+        return SimpleNamespace(returncode=0, stdout=b"origin receipt\n", stderr=b"")
+
+    monkeypatch.setattr(layer, "subprocess", SimpleNamespace(run=show, DEVNULL=subprocess.DEVNULL))
+    count = 0
+    def sequenced(argv, **kwargs):
+        nonlocal count
+        if tuple(argv[1:]) == resolve:
+            count += 1
+            if scenario == "paused-failed":
+                answers[resolve] = (1, json.dumps({"verb": "resolve", "ok": False, "outcome": "conflicted", "files": ["a/file"]}))
+            elif count == 1:
+                answers[resolve] = (1, json.dumps({"verb": "resolve", "ok": False, "outcome": "files-written", "files": files}))
+            else:
+                assert all((folder / path).read_bytes() == b"origin receipt\n" for path in files)
+                answers[resolve] = (0, json.dumps({"verb": "resolve", "ok": True, "outcome": "moved"}))
+                answers[args] = (0, json.dumps({"verb": "squash", "ok": True, "outcome": "squashed",
+                                                "change_id": "change", "commit": commit}))
+        return run(argv, **kwargs)
+    return sequenced, refusal, folder, files, shows
+
+
 @pytest.mark.parametrize("code,answer,error,message,scenario", [
     pytest.param(0, {"verb": "squash", "ok": True, "outcome": "squashed", "lines": [], "change_id": "change",
                      "commit": "commit"}, None, "review a", "ordinary", id="squashed"),
@@ -88,6 +127,10 @@ def _receipt_conflict(ccwuji_case, monkeypatch, mixed, commit, failure=None):
     pytest.param(0, {"verb": "squash", "ok": True, "outcome": "nothing-to-squash", "zone": "a", "source": "zone/a"},
                  "zone zone/a has nothing to squash", "review a", "ordinary", id="nothing-to-squash"),
     pytest.param(1, None, None, "review a", "receipts", id="receipt-conflict"),
+    pytest.param(3, None, None, "review a", "paused", id="paused-receipts"),
+    pytest.param(3, None, None, "review a", "paused-mixed", id="paused-mixed"),
+    pytest.param(3, None, None, "review a", "paused-failed", id="paused-settle-failed"),
+    pytest.param(3, None, None, "review a", "paused-fields-missing", id="paused-fields-missing"),
     pytest.param(1, None, "a/file", "review a", "mixed", id="mixed-conflict"),
     pytest.param(1, {"verb": "squash", "ok": False, "outcome": "conflict",
                      "files": ["pkg/validation/jin/x", "pkg/.jin/y"],
@@ -108,6 +151,41 @@ def _receipt_conflict(ccwuji_case, monkeypatch, mixed, commit, failure=None):
 def test_squash(ccwuji_case, monkeypatch, code, answer, error, message, scenario):
     repo, calls, answers, run = ccwuji_case
     args = ("squash", "a", f"--message={message}", "--json", "--actor", "codeteam-land")
+    if scenario.startswith("paused"):
+        run, refusal, folder, files, shows = _paused_case(ccwuji_case, monkeypatch, args, scenario, "commit")
+        if scenario == "paused-fields-missing":
+            answers[("status", "--json")] = (0, json.dumps({"verb": "status", "ok": True, "outcome": "paused",
+                                                           "paused": {"commit": "c1"}}))
+        result = failure = None
+        try:
+            result = layer.squash(repo, repo / "zone", "main", "zone/a", message, run=run)
+        except (layer.JjError, KeyError) as caught:
+            failure = caught
+        prefix = f"ccwuji squash zone-paused: {refusal['lines'][0]}; nothing was squashed"
+        if scenario == "paused":
+            assert failure is None, str(failure)
+            assert result == layer.Squash("change", "commit", False)
+            assert (repo / ".git/codeteam-squash-zone%2Fa").read_text() == "change\n"
+            assert (repo / ".git/codeteam-commit-zone%2Fa").read_text() == "change commit\n"
+            assert shows == [["git", "-C", str(repo), "show", f"origin-oid:{path}"] for path in files]
+        else:
+            assert isinstance(failure, layer.JjError)
+            suffix = ("conflicted files: validation/jin/t/A.json, .jin/state, a/file" if scenario == "paused-mixed"
+                      else f"ccwuji status in {folder} named no paused files" if scenario == "paused-fields-missing"
+                      else f"the receipts were not settled: ccwuji resolve left the zone paused in {folder}")
+            assert str(failure) == f"{prefix}; {suffix}"
+            assert failure.answer == refusal
+            assert not (repo / ".git/codeteam-squash-zone%2Fa").exists()
+            assert not (repo / ".git/codeteam-commit-zone%2Fa").exists()
+        binary = layer.CCWUJI
+        expected = [([binary, *args], repo), ([binary, "status", "--json"], folder)]
+        resolve = ([binary, "resolve", "--json", "--actor", "codeteam-land"], folder)
+        if scenario == "paused":
+            expected += [resolve, resolve, ([binary, *args], repo)]
+        elif scenario == "paused-failed":
+            expected += [resolve]
+        assert calls == expected
+        return
     if scenario in ("large", "large-refusal"):
         folder = repo / "zone"
         folder.mkdir()
@@ -176,8 +254,7 @@ def test_squash(ccwuji_case, monkeypatch, code, answer, error, message, scenario
         assert str(failure) == (
             "ccwuji squash conflict: conflict: validation/jin/t/A.json, validation/jin/t/B.json, .jin/state; "
             "nothing was written and no ref moved; the receipts were not settled: "
-            f"{'widen' if scenario == 'tree-error' else scenario.split('+')[0]} failed: {error}; "
-            "a conflict this does not settle waits for Wuji 0.9.3")
+            f"{'widen' if scenario == 'tree-error' else scenario.split('+')[0]} failed: {error}")
         assert failure.answer["outcome"] == "conflict"
         assert failure.answer["files"] == ["validation/jin/t/A.json", "validation/jin/t/B.json", ".jin/state"]
         assert sum(argv[1:2] == ["squash"] for argv, _ in calls) == 1
@@ -225,8 +302,8 @@ def test_squash(ccwuji_case, monkeypatch, code, answer, error, message, scenario
         assert not commit_record.exists()
 
 
-@pytest.mark.parametrize("scenario", ["ordinary", "receipts", "mixed", "refresh"],
-                         ids=["ordinary", "receipt-conflict", "mixed-conflict", "settle-refresh"])
+@pytest.mark.parametrize("scenario", ["ordinary", "receipts", "mixed", "refresh", "paused"],
+                         ids=["ordinary", "receipt-conflict", "mixed-conflict", "settle-refresh", "paused-receipts"])
 def test_rework(ccwuji_case, monkeypatch, scenario):
     repo, calls, answers, run = ccwuji_case
     record = repo / ".git" / "codeteam-squash-zone%2Fa"
@@ -237,6 +314,23 @@ def test_rework(ccwuji_case, monkeypatch, scenario):
     ref = ("for-each-ref", "--format=%(contents)", "refs/wuji/squash/a")
     answers[ref] = (0, "review a\n\nWuji-Change-Id: change\n")
     args = ("squash", "a", "--message=review a", "--json", "--actor", "codeteam-land")
+    if scenario == "paused":
+        run, _, folder, files, shows = _paused_case(ccwuji_case, monkeypatch, args, scenario, "newcommit")
+        failure = result = None
+        try:
+            result = layer.rework(repo, repo / "zone", "main", "zone/a", run=run)
+        except layer.JjError as caught:
+            failure = caught
+        assert failure is None, str(failure)
+        assert result == layer.Squash("change", "newcommit", False)
+        assert calls == [([layer.GIT, *ref], repo), ([layer.CCWUJI, *args], repo),
+                         ([layer.CCWUJI, "status", "--json"], folder),
+                         *[([layer.CCWUJI, "resolve", "--json", "--actor", "codeteam-land"], folder)] * 2,
+                         ([layer.CCWUJI, *args], repo)]
+        assert shows == [["git", "-C", str(repo), "show", f"origin-oid:{path}"] for path in files]
+        assert record.read_text() == "change\n" and record.stat().st_mtime_ns == 1_000_000_000
+        assert commit_record.read_text() == "change newcommit\n"
+        return
     if scenario == "ordinary":
         answers[args] = (0, json.dumps({"verb": "squash", "ok": True, "outcome": "squashed", "lines": [],
                                       "change_id": "change", "commit": "newcommit"}))
@@ -249,7 +343,7 @@ def test_rework(ccwuji_case, monkeypatch, scenario):
         assert str(caught.value) == (
             "ccwuji squash conflict: conflict: validation/jin/t/A.json, validation/jin/t/B.json, .jin/state; "
             "nothing was written and no ref moved; the receipts were not settled: refresh failed: "
-            "ccwuji folder refused: refresh blocked; a conflict this does not settle waits for Wuji 0.9.3")
+            "ccwuji folder refused: refresh blocked")
         assert caught.value.answer["outcome"] == "conflict"
         assert caught.value.answer["files"] == ["validation/jin/t/A.json", "validation/jin/t/B.json", ".jin/state"]
         assert sum(argv[1:2] == ["squash"] for argv, _ in calls) == 1

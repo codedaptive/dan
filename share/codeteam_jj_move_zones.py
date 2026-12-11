@@ -10,7 +10,8 @@ def move_zones(repo, origin, folders, *, approved=None, run=None, try_lock=None,
     published (the zone the landing just published, as "zone/<z>") is required, and one
     `ccwuji after-publish <published> --move <z>...` moves it and every zone of folders whose ZIT lock is free, all
     locks held across the call; while published's lock is held every zone is "later" and ccwuji does not run. A zone
-    ccwuji left in place is "conflicted" with the commit whose replay conflicts and its files; a zone whose folder
+    ccwuji left in place is "conflicted" with the commit whose replay conflicts and its files, and a zone ccwuji found
+    already paused in its folder is "conflicted" with no files; a zone whose folder
     ccwuji refused or failed is "failed"; a zone ccwuji's after-publish refused (exit 3, not busy, held-lock or a zone
     held by another op's join lock) and did not move is "refused", with ccwuji's text in its error; a zone ccwuji left
     out because another op holds its join lock is "later"; a zone answered moved with a squash out (the commit at

@@ -12,6 +12,8 @@ import codeteam_jj as layer
 def test_receipt_conflicts(ccwuji_sandbox, tmp_path, scenario):
     _, git, ccwuji, make_repo = ccwuji_sandbox
     repo = make_repo("Test", ("a", "b"), ("integration", "zone/a", "zone/b"), remote="remote.git")
+    version = tuple(map(int, ccwuji(repo, "--version")["version"].split(".")))
+    paused = version >= (0, 9, 4)
     receipt = "validation/jin/t/{}.json"
     bodies = {name: json.dumps({"check": "t", "run": name, "lines": [f"line {i}" for i in range(30)]},
                                indent=1) + "\n" for name in ("X", "A", "B")}
@@ -57,26 +59,38 @@ def test_receipt_conflicts(ccwuji_sandbox, tmp_path, scenario):
         assert git(repo, "git", "rev-parse", "zone/b") == before
         assert git(repo, "git", "rev-parse", "refs/wuji/squash/b") == squash_before
         return
+    try:
+        if scenario == "rework":
+            result = layer.rework(repo, folders["zone/b"], "main", "zone/b",
+                                  lock=lambda path: contextlib.nullcontext())
+        else:
+            result = layer.squash(repo, folders["zone/b"], "main", "zone/b", "review b")
+    except layer.JjError as error:
+        result = error
+    assert isinstance(result, layer.Squash), str(result)
     if scenario == "rework":
-        result = layer.rework(repo, folders["zone/b"], "main", "zone/b",
-                              lock=lambda path: contextlib.nullcontext())
         assert result.change_id == old_squash["change_id"]
-    else:
-        result = layer.squash(repo, folders["zone/b"], "main", "zone/b", "review b")
     assert result.conflicted is False
     assert git(repo, "git", "show", f"{result.commit_id}:validation/jin/t/A.json") == bodies["A"].strip()
     assert git(repo, "git", "ls-tree", "--name-only", result.commit_id, "validation/jin/t/B.json") == ""
     assert git(repo, "git", "show", f"{result.commit_id}:b/file") == "b work"
     after = git(repo, "git", "rev-parse", "zone/b")
     assert after != before
-    changed = git(repo, "git", "diff-tree", "--no-commit-id", "--name-only", "-r", f"{after}^", after).splitlines()
-    assert changed and all(path.startswith("validation/jin/") for path in changed)
+    if paused:
+        assert git(repo, "git", "merge-base", "--is-ancestor", "main", "zone/b") == ""
+    else:
+        changed = git(repo, "git", "diff-tree", "--no-commit-id", "--name-only", "-r", f"{after}^", after).splitlines()
+        assert changed and all(path.startswith("validation/jin/") for path in changed)
 
 
 @pytest.mark.parametrize("scenario", ["origin-only-dir", "dirty-zone-folder"])
 def test_rework_receipt_settle_after_publish(ccwuji_sandbox, tmp_path, scenario):
     _, git, ccwuji, make_repo = ccwuji_sandbox
     repo = make_repo("Test", ("a", "b"), ("integration", "zone/a", "zone/b"), remote="remote.git")
+    version = tuple(map(int, ccwuji(repo, "--version")["version"].split(".")))
+    paused = version >= (0, 9, 4)
+    if paused and scenario == "dirty-zone-folder":
+        pytest.skip("ccwuji 0.9.4 pauses zone b in its folder, so the later join into zone b refuses before any refresh")
     root = "validation/jin/"
     unit = root + "tests-unit/"
     def body(name):
@@ -160,5 +174,8 @@ def test_rework_receipt_settle_after_publish(ccwuji_sandbox, tmp_path, scenario)
     assert git(repo, "git", "show", f"{result.commit_id}:b/file") == "b work"
     after = git(repo, "git", "rev-parse", "zone/b")
     assert after != zone_before
-    changed = git(repo, "git", "diff-tree", "--no-commit-id", "--name-only", "-r", f"{after}^", after).splitlines()
-    assert changed and all(path.startswith("validation/jin/") for path in changed)
+    if paused:
+        assert git(repo, "git", "merge-base", "--is-ancestor", "main", "zone/b") == ""
+    else:
+        changed = git(repo, "git", "diff-tree", "--no-commit-id", "--name-only", "-r", f"{after}^", after).splitlines()
+        assert changed and all(path.startswith("validation/jin/") for path in changed)

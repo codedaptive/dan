@@ -241,11 +241,54 @@ def test_narrow_folder(ccwuji_case, monkeypatch, outcome):
     assert calls == [([layer.CCWUJI, "folder", "narrow", str(folder), "--json", "--actor", "codeteam-land"], folder)]
 
 
-@pytest.mark.parametrize("scenario,message", [("fixed", None), ("fixed", "review fix"), ("refused", None)])
-def test_fold_fix(ccwuji_case, scenario, message):
+@pytest.mark.parametrize("scenario,message", [("fixed", None), ("fixed", "review fix"), ("refused", None),
+                                               pytest.param("paused", None, id="paused-receipts")])
+def test_fold_fix(ccwuji_case, monkeypatch, scenario, message):
     repo, calls, answers, run = ccwuji_case
     args = (("squash", "a", "--fix", "r1", "--message=review fix", "--json", "--actor", "codeteam-land")
             if message else ("squash", "a", "--fix", "r1", "--json", "--actor", "codeteam-land"))
+    if scenario == "paused":
+        folder = repo / "paused-zone"
+        folder.mkdir()
+        refusal = {"verb": "squash", "ok": False, "outcome": "zone-paused", "paused_folder": str(folder),
+                   "lines": [f"zone a is paused in {folder}: after-publish left its replay onto origin conflicted",
+                             "nothing was squashed"]}
+        answers[args] = (3, json.dumps(refusal))
+        answers[("status", "--json")] = (0, json.dumps({"verb": "status", "ok": True, "outcome": "paused",
+            "paused": {"commit": "pending", "onto": "origin-oid", "files": [".jin/state"]}}))
+        shows = []
+        def show(argv, **kwargs):
+            shows.append(argv)
+            return SimpleNamespace(returncode=0, stdout=b"origin state\n", stderr=b"")
+        monkeypatch.setattr(layer, "subprocess", SimpleNamespace(run=show, DEVNULL=subprocess.DEVNULL))
+        count = 0
+        def sequenced(argv, **kwargs):
+            nonlocal count
+            if argv[1:] == ["resolve", "--json", "--actor", "codeteam-land"]:
+                count += 1
+                if count == 1:
+                    answers[tuple(argv[1:])] = (1, json.dumps({"verb": "resolve", "ok": False,
+                        "outcome": "files-written", "files": [".jin/state"]}))
+                else:
+                    assert (folder / ".jin/state").read_bytes() == b"origin state\n"
+                    answers[tuple(argv[1:])] = (0, json.dumps({"verb": "resolve", "ok": True, "outcome": "moved"}))
+                    answers[args] = (0, json.dumps({"verb": "squash", "ok": True, "outcome": "squashed",
+                        "change_id": "change", "commit": "commit", "zone_move": {"from": "old", "to": "new"}}))
+            return run(argv, **kwargs)
+        result = failure = None
+        try:
+            result = layer.fold_fix(repo, "zone/a", "r1", run=sequenced, lock=lambda _: contextlib.nullcontext())
+        except layer.JjError as caught:
+            failure = caught
+        assert failure is None, str(failure)
+        assert result == (layer.Squash("change", "commit", False), {"from": "old", "to": "new"})
+        assert shows == [["git", "-C", str(repo), "show", "origin-oid:.jin/state"]]
+        assert calls == [([layer.CCWUJI, *args], repo), ([layer.CCWUJI, "status", "--json"], folder),
+                         *[([layer.CCWUJI, "resolve", "--json", "--actor", "codeteam-land"], folder)] * 2,
+                         ([layer.CCWUJI, *args], repo)]
+        assert (repo / ".git/codeteam-squash-zone%2Fa").read_text() == "change\n"
+        assert (repo / ".git/codeteam-commit-zone%2Fa").read_text() == "change commit\n"
+        return
     answer = {"verb": "squash", "ok": scenario == "fixed", "outcome": "squashed" if scenario == "fixed" else "refused",
               "change_id": "change", "commit": "commit", "zone_move": {"from": "old", "to": "new"}}
     answers[args] = (0 if scenario == "fixed" else 3, json.dumps(answer))

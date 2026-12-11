@@ -16,10 +16,11 @@ def rework(repo, zone_folder, origin, zone, *, run=None, lock=None, message=None
     caller's text that is empty or only ccwuji's default subject "<z>: <n> requests", no --message is passed, so ccwuji
     writes its own subject and request lines from the tip. zone_folder and origin are used only when it refuses with a
     conflict only on receipt files, which is settled on the zone as origin holds them and the squash made again
-    (codeteam_jj_ccwuji_squash_settled); a zone with no squash out raises JjError, ccwuji's answer that the zone has
-    nothing to squash raises JjError with that answer on its `answer`, and ccwuji's refusal (with a failed settle step
-    named after it) raises JjError. wait is passed to every ccwuji call
-    (codeteam_ccwuji: whether a refusal on a held Wuji lock is waited out).
+    (codeteam_jj_ccwuji_squash_settled), as is a zone paused only on receipt files, through `ccwuji resolve`; a zone
+    with no squash out raises JjError, ccwuji's answer that the zone has nothing to squash raises JjError with that
+    answer on its `answer`, and ccwuji's refusal (with a failed settle step named after it) raises JjError. wait is
+    passed to every ccwuji call but `ccwuji resolve` (codeteam_ccwuji: whether a refusal on a held Wuji lock is waited
+    out).
 
     The returned squash is written to the zone's commit record, under the lock; the S-2 record is never rewritten,
     because the loop reads its mtime as the time the squash was last touched."""
