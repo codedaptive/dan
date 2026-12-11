@@ -371,7 +371,7 @@ in the tool".
 | Rule | How it reads ccjin's answers |
 |---|---|
 | Type-check first | The lead runs the `command` check at level `unit` before the others |
-| The budget of whole runs, and the coordinator's grant | Counted from each `ccjin run` whose `--json` says `"answered": false` for a whole run (map row 19). An answer from a receipt is free, as now. Receipts in commits under-count, because a replaced receipt leaves the working copy before any commit |
+| The budget of whole runs, and the coordinator's grant | None on a team that tests through ccjin: ccjin decides which runs are needed, and an answer from a receipt is free (SPEC v5.5 §1 principle 8; ADR 0141). zone-tool's `job submit` and `test` neither count those runs against `ZONE_WHOLE_BUDGET` nor refuse them. A team without ccjin keeps the budget as zone-tool counts it |
 | The failing tests alone before the whole zone | `ccjin run <check> --failed`, then the whole check, for a `pytest` check. A `command` check runs again whole |
 | An answer from a receipt before a job is queued (`job submit --cached`) | `job submit` asks `ccjin status` whether the run's checks are proven, and when they are, prints the answer and writes no job. The lookup never keeps a job off the queue: when `ccjin status` has not answered within `CODETEAM_CCJIN_STATUS_WAIT` seconds (default 10), submit reads the checks as not proven and queues the job, which answers for itself. Only this lookup is bounded, and the bound ends only the waiting (SPEC-time-limits §3 item 2): the lookup is not stopped, and runs to its end. On moot, the lookup took 45 and then 20 minutes in CorpusKit's folder, with the job off the queue meanwhile (creator #24439 (2), zonetool #24521) |
 
@@ -542,8 +542,10 @@ Designer-CodeteamJJ, 2026-11-22. Each decision fills a gap the objective and Ten
    receipts that still answer (section 3).
    - Not chosen: carrying through today's `ccjin run`. It would run the checks, and that is a second G7.
    - Not chosen: a second G7. Bob's words rule it out.
-6. **The whole-run budget counts ccjin's `"answered": false`, not receipts in commits** (map row 19).
-   - Why: a replaced receipt leaves the working copy before any commit, so a count of committed receipts falls short.
+6. **No whole-run budget on a team that tests through ccjin** (2026-12-11, ADR 0141; zonetool #31659).
+   - Why: ccjin decides which runs are needed, and an answer from a receipt is free, so a count adds nothing (SPEC
+     v5.5 §1 principle 8). A team without ccjin keeps zone-tool's budget.
+   - Not chosen: counting ccjin's `"answered": false`, as first written (map row 19). Principle 8 replaced it.
 7. **G7's run is not sealed, for now.**
    - Why: `--sealed` costs a copy and a cold build at every landing, which is heavy for the compiled teams.
    - The limit this leaves: an edit made in the integration folder and undone during the run is not seen by ccjin's

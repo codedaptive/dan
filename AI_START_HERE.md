@@ -46,10 +46,10 @@ those questions as a code index; it is not wired into Dan yet.
 
 | Purpose | Command |
 |---|---|
-| v2's unit tests | `python3 -m pytest -q v2/tests` |
-| One v2 test | `python3 -m pytest -q v2/tests/test_v2.py -k <name>` |
+| v2's unit tests | `ccjin run v2-tests` |
+| One v2 test | `ccjin run -- python3 -m pytest -q v2/tests/test_v2.py -k <name>` |
 | `bin/codeteam` still parses | `python3 -m py_compile bin/codeteam` |
-| `bin/codeteam`'s shell tests (slow; makes git worktrees in a scratch folder) | `tests/run.sh` |
+| `bin/codeteam`'s shell tests (slow; makes git worktrees in a scratch folder) | `ccjin run tests-run-sh` |
 
 ## Code Chi
 

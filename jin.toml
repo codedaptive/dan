@@ -1,5 +1,6 @@
 # codeteam-jj's checks for ccjin: one check per test folder, run with pytest or bash directly (never through
-# zone-tool or make, which would hand the run back to ccjin). Every check runs from the repository's top.
+# zone-tool or make, which would hand the run back to ccjin). Every check runs from the repository's top. A test
+# folder no check here declares runs as an ad hoc ccjin command check (zone-tool, SPEC v5.5 §1 principle 8).
 #
 # Levels (rule 11): a unit folder is "unit"; a zone's own integration folder (<...>/integration beside its unit
 # tests) is "zone"; tests/integration is "integration"; tests/validation is "validation". CODETEAM_TEST_GROUP is set

@@ -1,6 +1,8 @@
 # 0138: the installer's record is ~/.codeteam/install.toml
 
-- **Status:** built (shared, cab7be0b, `Chose:` line; runtime writes to it)
+- **Status:** accepted, not built. Shared chose the layout in cab7be0b (`Chose:` line); no writer of
+  `install.toml` has landed, and runtime's `codeteam install` is still owed. The docs seat marks this built when it
+  lands (SPEC v5.5 §26 step 4).
 - **Date:** 2026-12-11
 - **Who decided:** Shared chose it, where §25 named no layout. Kong found the gap in his review of ppnpnkrk (Orc-Dan
   #31465). The designer wrote it into the spec.

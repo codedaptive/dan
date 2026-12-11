@@ -1,7 +1,8 @@
 # 0137: the ccwuji floor is 0.9.4, and a zone Wuji pauses after a publish
 
-- **Status:** built (shared's ccwuji-floor-094, 93a6a3d46 and d9959eaf0; shared's wuji-094-pause; land's
-  paused-replay-files)
+- **Status:** accepted, not built. The code is shared's ccwuji-floor-094 (93a6a3d46 and d9959eaf0) and wuji-094-pause,
+  and land's paused-replay-files. None is on main yet; the docs seat marks this built when it lands (SPEC v5.5 §26
+  step 4).
 - **Date:** 2026-12-11
 - **Who decided:** Shared raised the floor (#31233). Kong found the spec still naming 0.9.3 (via shared #31485 and
   Orc-Dan #31488). The designer wrote what was built into the spec.
