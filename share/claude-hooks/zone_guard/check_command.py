@@ -95,10 +95,11 @@ def _folder(d, cwd, prefix):
 def check_command(cmd, cwd, packages_only=False, envs=None, stdin=None, process=False, handed=None):
     """Raises Denied for the first part of the shell command `cmd`, run from `cwd`, that the guard refuses. With
     packages_only (a session pretool otherwise leaves alone: mode_packages) only the package managers, du and df, and
-    ccwuji's landing verbs (check_ccwuji_landing, judged in both modes) are judged, still followed through cd, pushd, bash/sh/zsh -c, env -C and -S, sudo/doas -s, sudo -i and -D, eval and
-    the VAR= and wrapper prefix; without it every other command is judged by check_tool. envs is the VAR=value
-    environment `cmd` inherits from the segment that runs it: it reaches the package-manager check, under each
-    segment's own prefix (which wins). handed is the prefix that segment hands `cmd`'s commands (handed_prefix: the
+    ccwuji's landing verbs (check_ccwuji_landing, judged in both modes) are judged, still followed through cd, pushd,
+    bash/sh/zsh -c, env -C and -S, sudo/doas -s, sudo -i and -D, eval and the VAR= and wrapper prefix;
+    without it every other command is judged by check_tool. envs is the VAR=value environment `cmd` inherits from
+    the segment that runs it: it reaches the package-manager check, under each segment's own prefix (which wins).
+    handed is the prefix that segment hands `cmd`'s commands (handed_prefix: the
     VAR= and unknown wrapper option of an env -C or sudo -D, a line it runs through env -S, sudo/doas -s, sudo -i, a
     shell's -c or a runner, or an eval): every other check sees it under each segment's own prefix (which wins).
     stdin and process are what patch and git apply read from the segment that runs `cmd` (_check_segment);

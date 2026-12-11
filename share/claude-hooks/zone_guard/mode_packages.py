@@ -27,9 +27,9 @@ def mode_packages(d):
     """pretool for a codeteam session the full check leaves alone (a designer, Kong, an unwalled whole-repo lane
     without orchestrator_owns): a Bash command's package managers, du and df, and ccwuji's landing verbs are judged
     (check_package_manager, check_disk_space, check_ccwuji_landing, which reads state.AGENT_ID, set here from the
-    input as mode_pretool sets it), and an Edit, Write, MultiEdit or NotebookEdit under a ccjin team's validation/jin/ is refused
-    (jin_write). A refusal, or an input the checks cannot read (unreadable_input), is printed and exits 2 as
-    mode_pretool prints one, with its PKG_ROUTE or CCWUJI_ROUTE stripped. Other tools pass."""
+    input as mode_pretool sets it), and an Edit, Write, MultiEdit or NotebookEdit under a ccjin team's
+    validation/jin/ is refused (jin_write). A refusal, or an input the checks cannot read (unreadable_input), is
+    printed and exits 2 as mode_pretool prints one, with its PKG_ROUTE or CCWUJI_ROUTE stripped. Other tools pass."""
     state.AGENT_ID = d.get("agent_id") or ""
     try:
         why = _why(d.get("tool_name"), d.get("tool_input") or {}, d.get("cwd") or os.getcwd())

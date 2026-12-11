@@ -63,13 +63,17 @@ event (argv[1]):
             add, rm or mv; an edit or shell write of a generated file as above is let through), and a package manager as below; its other git commands
             are refused when they move a zone ref (zone_ref_move.py), and git apply's
             patch targets are judged as writes (check_git_apply.py); an unwalled lane without
-            orchestrator_owns gets the package-manager and du/df checks and the ccjin receipt refusal alone. Every lane
+            orchestrator_owns gets the package-manager and du/df checks, the refusal of ccwuji's
+            landing verbs (below) and the ccjin receipt refusal alone. Every lane
             session that reaches these checks is refused a command word the shell
             rewrites (check_command_word.py).
             A lane session's `ccwuji` command is refused with --actor on a verb
             that writes (save, absorb, resolve), and when its verb is neither an agent verb
             (status, save, resolve, absorb) nor a read verb (log, stats, help); for zoned and walled lanes an agent verb is also refused in a folder that is
             not one of the lane's own (check_ccwuji.py).
+            `ccwuji land`, `publish` and `publish-hotfix` (without a help flag) are refused in every codeteam
+            session but the integrator's own (the manifest assistant whose agent is integration-builder), its
+            subagents too (check_ccwuji_landing.py).
             Every session codeteam starts is refused a package manager (pnpm, npm,
             yarn, npx, bun, corepack and their runners) whose project root (the
             nearest package.json or pnpm-workspace.yaml walking up from the working
