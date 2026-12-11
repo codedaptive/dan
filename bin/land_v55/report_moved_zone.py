@@ -9,7 +9,8 @@ _SENT_FILE = "v55-fold-sent.json"
 def report_moved_zone(team: Team, key: str, move: codeteam_jj.ZoneMove, base: str, change_id: str | None,
                       approved: str | None) -> None:
     """A zone's conflicts go to its coordinator as a REQUEST, each commit with its files ("<commit>: <file>, <file>",
-    commits joined by "; "). A conflicted move (status "conflicted", the zone left in place) names the conflicts to
+    commits joined by "; "): the move's, or for a conflicted move that names none, the paused replay `ccwuji status`
+    reports in the zone folder. A conflicted move (status "conflicted", the zone left in place) names the conflicts to
     resolve before it moves onto base at the next pass (when every conflicted file is a receipt, it says these are
     receipts, not work, that the zone takes base's receipts and Wuji 0.9.3 settles them itself: SPEC v5.5 §11's step
     this does not settle, which waits for Wuji 0.9.3); it is sent once per set of conflicted commits, not at every pass (SPEC v5.5 §9 step 3, the message), against the set last sent for the zone
@@ -21,13 +22,14 @@ def report_moved_zone(team: Team, key: str, move: codeteam_jj.ZoneMove, base: st
     an approval dropped during the move (a send-back or withdrawal) stays dropped. A changed squash goes to
     keep_moved_approval. A pending squash (not approved yet) needs nothing here; move_zones_onto prints why a
     record it did not pass was not kept (unkept_approval)."""
-    where = "; ".join(f"{commit}: {', '.join(paths)}" for commit, paths in move.conflicts.items()) or move.squash_commit
+    conflicts = move.conflicts or (_paused_conflicts(team, key) if move.status == "conflicted" else {})
+    where = "; ".join(f"{commit}: {', '.join(paths)}" for commit, paths in conflicts.items()) or move.squash_commit
     where = f" in {where}" if where else ", none listed"
     coordinator = host.zone_coordinator(team, key.removeprefix("zone/"))
     if move.status == "conflicted":
-        if _record_sent(team, key, sorted(move.conflicts)):
+        if _record_sent(team, key, sorted(conflicts)):
             what = (f"conflicts in receipt files only{where}; these are receipts, not work: the zone takes {base}'s "
-                    "receipts, and Wuji 0.9.3 settles them itself" if _receipts_only(move)
+                    "receipts, and Wuji 0.9.3 settles them itself" if _receipts_only(conflicts)
                     else f"conflicts to resolve{where}")
             team.notify(coordinator, "REQUEST", f"{key} not moved: {what}; it moves onto {base} "
                                                 "at the next pass once none is left")
@@ -44,10 +46,23 @@ def report_moved_zone(team: Team, key: str, move: codeteam_jj.ZoneMove, base: st
         host.keep_moved_approval(team, key, move, base, change_id, approved)
 
 
-def _receipts_only(move: codeteam_jj.ZoneMove) -> bool:
+def _paused_conflicts(team: Team, key: str) -> dict[str, tuple[str, ...]]:
+    # Wuji 0.9.4 pauses a conflicted replay in the zone folder, and the after-publish line naming it is not parsed
+    # into the move's conflicts; `ccwuji status` names the paused commit and its files.
+    folder = team.root / "zwt" / key.removeprefix("zone/")
+    if not folder.is_dir():
+        return {}
+    try:
+        paused = host.codeteam_jj.codeteam_ccwuji(["status"], folder, actor=None).get("paused")
+    except host.codeteam_jj.JjError:
+        return {}
+    return {paused["commit"]: tuple(paused["files"])} if paused and paused["files"] else {}
+
+
+def _receipts_only(conflicts: dict[str, tuple[str, ...]]) -> bool:
     # SPEC v5.5 §11 "A conflict only on receipt files": every conflicted file (at least one) is a receipt, under
     # validation/jin/ or .jin/ at the repo root (receipt_path), the same rule as drain_items._receipts_only.
-    paths = [path for paths in move.conflicts.values() for path in paths]
+    paths = [path for paths in conflicts.values() for path in paths]
     return bool(paths) and all(host.receipt_path(p) for p in paths)
 
 
