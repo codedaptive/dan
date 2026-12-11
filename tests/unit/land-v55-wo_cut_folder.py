@@ -1,4 +1,5 @@
 """Request folder preparation happens only after its add succeeds."""
+from contextlib import contextmanager, nullcontext
 from types import SimpleNamespace
 from unittest.mock import Mock
 
@@ -42,6 +43,7 @@ def setup(monkeypatch):
     monkeypatch.setattr(cl, "zone_folder_paths", Mock(return_value=["app"]))
     widen = Mock(side_effect=lambda *args, **kw: events.append("widen"))
     monkeypatch.setattr(cl.codeteam_jj, "widen_folder", widen)
+    monkeypatch.setattr(cl.codeteam_jj, "zit_lock", lambda *args, **kwargs: nullcontext())
     monkeypatch.setattr(cl, "now", Mock(return_value="now"))
     monkeypatch.setattr(cl, "out", Mock(return_value="base"))
     add = Mock(side_effect=lambda *args, **kw: events.append("add"))
@@ -63,6 +65,28 @@ def test_prepare_once_after_add_before_exclude(setup):
     assert setup.events == ["add", "clone_build_output", "prepare", "exclude"]
     setup.clone_build_output.assert_called_once_with(setup.team.root / "zone", setup.path)
     setup.widen.assert_not_called()
+
+
+def test_cut_holds_zone_lock_through_add(setup, monkeypatch):
+    @contextmanager
+    def locked(*args, **kwargs):
+        setup.events.append("lock")
+        try:
+            yield
+        finally:
+            setup.events.append("unlock")
+
+    lock = Mock(side_effect=locked)
+    monkeypatch.setattr(cl.codeteam_jj, "zit_lock", lock)
+    cl.ensure_zone_folder.side_effect = lambda *args, **kwargs: (
+        setup.events.append("ensure"), (setup.team.root / "zone", "zone/app")
+    )[1]
+
+    cl.wo_cut_folder(setup.team, "app", "w", None)
+
+    assert setup.events == ["lock", "ensure", "add", "unlock", "clone_build_output", "prepare", "exclude"]
+    lock.assert_called_once_with(setup.team.repo, "zone/app")
+    cl.ensure_zone_folder.assert_called_once_with(setup.team, "app", wait=True, held=True)
 
 
 def test_add_failure_does_not_prepare(setup):
@@ -101,7 +125,7 @@ def test_cut_waits_for_busy_folder(setup, monkeypatch, capsys):
     assert failing.call_count == 2 and sleep.call_count == 1
     assert setup.record.exists()
     setup.record.unlink.assert_not_called()
-    cl.ensure_zone_folder.assert_called_once_with(setup.team, "app", wait=True)
+    cl.ensure_zone_folder.assert_called_once_with(setup.team, "app", wait=True, held=True)
     lines = capsys.readouterr().err.splitlines()
     assert len(lines) == 1 and "pid 4242" in lines[0]
 
