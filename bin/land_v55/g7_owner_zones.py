@@ -53,11 +53,15 @@ class _OneZone:
 
 def _affected(team: Team, folder: Path, code: list[str]) -> list[str] | None:
     """The test files `codegraph affected` names for code, read from index_root's index (folder's, else team.repo's);
-    None without a CodeGraph database (.codegraph/codegraph.db) there or a CLI, when it fails or answers in another
-    shape, or when team.repo's index is read and a code path is missing from team.repo, since that index cannot name
-    the tests of a file it lacks."""
+    None without a CodeGraph database (.codegraph/codegraph.db) there or a CLI, each printing one line that says so
+    and that path reach decides, when it fails or answers in another shape, or when team.repo's index is read and a
+    code path is missing from team.repo, since that index cannot name the tests of a file it lacks."""
     root = host.index_root(team, folder)
-    if not (root / ".codegraph" / "codegraph.db").exists() or not host.shutil.which(host.CG):
+    if not (root / ".codegraph" / "codegraph.db").exists():
+        print(f"G7 test owners: no CodeGraph index in {root}, zones by path reach")
+        return None
+    if not host.shutil.which(host.CG):
+        print("G7 test owners: codegraph not installed, zones by path reach")
         return None
     if root != folder and not all((root / path).exists() for path in code):
         return None

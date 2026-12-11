@@ -14,15 +14,20 @@ def _decl_pattern(kind, name):
 
 
 def api_delta(team, rec):
-    """{"removed": [...], "changed": [...], "added": [...]} of public declarations in the work order's own zone."""
+    """{"removed": [...], "changed": [...], "added": [...]} of public declarations in the work order's own zone. With
+    the codegraph setting on and the CLI not installed, one line says so and grep alone matches declarations."""
     tree = rec["tree"]
     base = own_base(team, tree)
     zone_dirs = team.zones.get(rec["zone"], ["."])
     in_zone = lambda f: any(d in (".", "") or f.startswith(d + "/") for d in zone_dirs)
+    use_cg = team.c("codegraph", True)
+    if use_cg and not shutil.which(CG):
+        print("API delta: codegraph not installed, declarations matched by grep")
+        use_cg = False
 
     def exists_in_zone(kind, name):
         """CodeGraph first (the tree's index, with the lead's edits); grep as the fallback when it cannot answer."""
-        if team.c("codegraph", True) and shutil.which(CG):
+        if use_cg:
             try:
                 r = subprocess.run([CG, "query", name, "-p", tree, "-j", "-l", "50"], capture_output=True,
                                    text=True)

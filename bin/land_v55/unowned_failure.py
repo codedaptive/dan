@@ -29,7 +29,7 @@ def unowned_failure(team: Team, folder: Path, rec: dict, failure: str) -> list[s
     members = host.landing_members(rec)
     ranges = _path_ranges(team, folder, frames)
     if ranges is None:
-        print(f"no CodeGraph index in {folder}: matched on the failure's stack frames alone")
+        print(f"{_why_frames(team, folder)}: matched on the failure's stack frames alone")
         files = {path for path, _ in frames}
         on_path = [m["change_id"] for m in members if files.intersection(host.squash_hunks(team, m["commit"]))]
     else:
@@ -55,6 +55,15 @@ def _path_ranges(team: Team, folder: Path, frames: list[tuple[str, int]]) -> dic
             return None
         ranges.setdefault(path, []).extend((first, last) for _, first, last in innermost)
     return ranges
+
+
+def _why_frames(team: Team, folder: Path) -> str:
+    """Why _path_ranges gave no ranges, for the fallback's line: the CLI is missing when the root index_root picks
+    has a .codegraph/codegraph.db (a broken symlink counts as one), else no usable index."""
+    index = host.index_root(team, folder) / ".codegraph" / "codegraph.db"
+    if host.os.path.lexists(index) and not host.shutil.which(host.CG):
+        return "codegraph not installed"
+    return f"no CodeGraph index in {folder}"
 
 
 def _overlaps(hunks: dict[str, list[tuple[int, int]]], ranges: dict[str, list[tuple[int, int]]]) -> bool:

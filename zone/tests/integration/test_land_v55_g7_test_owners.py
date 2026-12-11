@@ -106,3 +106,27 @@ test = 'echo LANE Model-Finder'
         team = cl.Team(manifest, create=True)
         steps = cl.g7_commands(team, folder, "HEAD", paths)
     assert {step["step"] for step in steps if step["step"].endswith("(its lane's test)")} == expected
+
+
+@pytest.mark.parametrize("owners, index, message", [
+    pytest.param(True, False, "G7 test owners: no CodeGraph index in {root}, zones by path reach", id="no-index"),
+    pytest.param(True, True, "G7 test owners: codegraph not installed, zones by path reach", id="no-cli"),
+    pytest.param(False, False, "", id="owners-unset"),
+])
+def test_g7_owner_zones_fail_soft(tmp_path, monkeypatch, capsys, owners, index, message):
+    cl = setup.land_module(monkeypatch, tmp_path, "cl_g7_owner_fail_soft")
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    folder = tmp_path / "integration"
+    folder.mkdir()
+    (repo / "source.py").write_text("value = 1\n")
+    if index:
+        (repo / ".codegraph").mkdir()
+        (repo / ".codegraph" / "codegraph.db").touch()
+    monkeypatch.setattr(cl, "CG", "missing-codegraph-for-test")
+    manifest = tmp_path / "team.toml"
+    manifest.write_text(f'repo = "{repo}"\nworktree_root = "{tmp_path / "team"}"\n'
+                        f'[land]\nseed_index = false\n' + ('test_owners = "owners.json"\n' if owners else ''))
+    team = cl.Team(manifest)
+    assert cl.g7_owner_zones(team, folder, ["source.py"]) is None
+    assert capsys.readouterr().out == (message.format(root=repo) + "\n" if message else "")

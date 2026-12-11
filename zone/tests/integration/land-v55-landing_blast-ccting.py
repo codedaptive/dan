@@ -41,5 +41,5 @@ exit 1
 
     cl.seed_folder(team, folder, wait=True)
     assert (folder / ".codegraph" / "tessera.db").is_file()
-    assert cl.landing_blast(team, folder, "base") == (
-        ["  view (web/view.py:L3-L9)", "    called by render (app/a.py:12)"], ["app/a.py"])
+    assert cl.landing_blast(team, folder, "base") == ("ccting", (
+        ["  view (web/view.py:L3-L9)", "    called by render (app/a.py:12)"], ["app/a.py"]))
