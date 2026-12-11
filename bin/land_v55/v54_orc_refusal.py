@@ -15,7 +15,8 @@ def v54_orc_refusal(team: Team, wos: list[str]) -> str | None:
         rec = team.wo(wo)
         if ("workspace" not in rec and rec.get("zone") == "orc" and rec.get("made_by") != "codeteam-land"
                 and "migrated" not in rec):
-            return (f"{wo}: under [land] v55 orc's work lands as zone orc, not by the git landing: wo-cut orc <name>, "
+            return (f"{wo}: under [land] v55 orc's work lands as zone orc, not by the git landing: wo-cut orc <name> "
+                    "--goal \"<goal>\" --done \"<done>\", "
                     "ccwuji save, join <name>, zit orc, squash orc, approve <change> <commit>, land-change <change>, "
                     "land-verdict <change> pass|fail (SPEC v5.5 §2)")
     return None

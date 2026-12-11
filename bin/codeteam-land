@@ -13,7 +13,8 @@ run its changed programs, wherever their manifests live. A pending build-queue r
 runner tick that sees it, since the build queue's runner adopts running jobs (D584); it restarts the installed launchd
 agents that run this checkout's build queue on the queue's folder, not a fixed label.
 
-  codeteam-land MANIFEST wo-cut ZONE WO          a work order tree from integration's tip (git; warm build clone)
+  codeteam-land MANIFEST wo-cut ZONE WO --goal G --done D
+                                             a work order tree from integration's tip (git; warm build clone)
                [--paths P ...]               under [land] v55: a request folder from the zone's folder instead,
                                              holding P plus the zone's owned test paths (its owns entries with a
                                              `tests` path part), the zone's deps' paths, [land] root_files, the

@@ -344,7 +344,7 @@ def cut_request(root: Path, seeds: dict, author: tuple, manifest_tail: str, zone
         run_ok(["git", *args], repo, env)
     manifest.write_text(f"repo = {json.dumps(str(repo))}\nworktree_root = {json.dumps(str(root / 'team'))}\n"
                         + manifest_tail)
-    folder = Path(run_ok([LAND, manifest, "wo-cut", zone, request], repo, env))
+    folder = Path(run_ok([LAND, manifest, "wo-cut", zone, request, "--goal", "goal", "--done", "done"], repo, env))
     return SimpleNamespace(env=env, manifest=manifest, folder=folder, repo=repo)
 
 

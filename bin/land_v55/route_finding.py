@@ -26,7 +26,8 @@ def route_finding(team: Team, finding: dict, me: str) -> None:
     if a.kind == "security":
         host.security_fix_forward(team, finding, about, f"{m} squash {a.zone} --fixes {fid}")
     elif a.kind == "comment" and not host.spec_doc(a.where):
-        host.docs_fix_forward(team, a, fid, me, about, f"cuts a request folder for it with {m} wo-cut {a.zone} <wo>, "
+        host.docs_fix_forward(team, a, fid, me, about, f"cuts a request folder for it with {m} wo-cut {a.zone} <wo> "
+                              "--goal \"<goal>\" --done \"<done>\", "
                               "fixes its findings there with comment-integrity, commits them (ccwuji save) and runs "
                               f"{m} join <wo>; the zone coordinator's next squash carries it up: {m} squash {a.zone} "
                               f"--fixes {fid}, one --fixes for each id in that record")

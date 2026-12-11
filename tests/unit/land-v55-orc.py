@@ -14,8 +14,9 @@ setup = importlib.import_module("land-v55-setup")
 
 cl = setup.load_entry("cl_v55_orc", env={"SSH_AUTH_SOCK": "/tmp/test-agent.sock"})
 # The git landing's refusal of orc work order w under v5.5, as stderr shows it.
-ORC_REFUSAL = ("w: under [land] v55 orc's work lands as zone orc, not by the git landing: wo-cut orc <name>, ccwuji save, "
-               "join <name>, zit orc, squash orc, approve <change> <commit>, land-change <change>, "
+ORC_REFUSAL = ("w: under [land] v55 orc's work lands as zone orc, not by the git landing: wo-cut orc <name> "
+               "--goal \"<goal>\" --done \"<done>\", ccwuji save, join <name>, zit orc, squash orc, "
+               "approve <change> <commit>, land-change <change>, "
                "land-verdict <change> pass|fail (SPEC v5.5 §2)\n")
 
 
@@ -51,8 +52,8 @@ def test_zone_coordinator_orc(settings, zone, expected):
 def test_v54_orc_refusal_tokens(records, members, offender):
     text = cl.v54_orc_refusal(records_team(records), members)
     assert text.startswith(f"{offender}:")
-    for token in ("[land]", "v55", "wo-cut orc <name>", "ccwuji save", "join <name>", "zit orc",
-                  "squash orc", "approve <change> <commit>", "land-change <change>",
+    for token in ("[land]", "v55", 'wo-cut orc <name> --goal "<goal>" --done "<done>"', "ccwuji save",
+                  "join <name>", "zit orc", "squash orc", "approve <change> <commit>", "land-change <change>",
                   "land-verdict <change> pass|fail", "SPEC v5.5 §2"):
         assert token in text
     if offender == "first":
@@ -246,7 +247,7 @@ def test_orc_step_wo_cut(orc_unit, monkeypatch, capsys):
     monkeypatch.setattr(cl, "out", Mock(return_value="base"))
     add = Mock()
     monkeypatch.setattr(cl.codeteam_jj, "add_request_folder", add)
-    cl.cmd_wo_cut(team, SimpleNamespace(zone="orc", wo="w", staff_as_orc=False, paths=None))
+    cl.cmd_wo_cut(team, SimpleNamespace(zone="orc", wo="w", staff_as_orc=False, paths=None, goal="g", done="d"))
     assert capsys.readouterr() == ("team/wo/orc/w\n", "")
     add.assert_called_once_with(team.repo, team.root / "zwt" / "orc", team.root / "wo" / "orc" / "w",
                                 "rwt-w", "zone/orc", ["."])
