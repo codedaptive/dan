@@ -13,6 +13,10 @@ def main(argv):
     p.add_argument("--with", dest="with_", action="extend", nargs="+", metavar="ZONE|ZONE/REQUEST",
                    help="[land] v55: cut the request on a merge of its zone's tip with each partner's side "
                         "(ccwuji folder request --with)")
+    p.add_argument("--goal", help="[land] v55: the request's goal, kept as given in its record (required unless "
+                                  "--staff-as-orc or its record already holds one)")
+    p.add_argument("--done", help="[land] v55: how to tell the request is done, kept as given in its record "
+                                  "(required unless --staff-as-orc or its record already holds one)")
     p = sp.add_parser("wo-pull"); p.add_argument("wo")
     p.add_argument("--landing", action="store_true", help="merge the landing branch instead of integration")
     p = sp.add_parser("land"); p.add_argument("wo"); p.add_argument("--with", dest="with_", action="extend", nargs="+")

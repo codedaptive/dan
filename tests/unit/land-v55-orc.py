@@ -199,6 +199,43 @@ def orc_unit(monkeypatch):
     return SimpleNamespace(team=team, files=files)
 
 
+@pytest.mark.parametrize("goal, done, missing", [
+    pytest.param(None, "d", "--goal", id="missing-goal"),
+    pytest.param("g", None, "--done", id="missing-done"),
+    pytest.param("", "d", "--goal", id="empty-goal"),
+    pytest.param("g", "", "--done", id="empty-done"),
+    pytest.param("  ", "d", "--goal", id="blank-goal"),
+    pytest.param("g", "  ", "--done", id="blank-done"),
+])
+def test_cut_goal_done_refusals(goal, done, missing, tmp_path, capsys):
+    class Team:
+        v55 = True
+        zones = {"app": ["app"]}
+        m = {}
+        root = tmp_path
+        dir = tmp_path / "land"
+
+        def c(self, key, default):
+            return default
+
+        def wo_file(self, wo):
+            return self.dir / "wo" / f"{wo}.json"
+
+        @property
+        def repo(self):
+            pytest.fail("cut accessed repository before refusing missing metadata")
+
+    team = Team()
+    args = SimpleNamespace(zone="app", wo="w", paths=None, staff_as_orc=False,
+                           with_=None, goal=goal, done=done)
+    with pytest.raises(SystemExit) as exc:
+        cl.cmd_wo_cut(team, args)
+    assert exc.value.code != 0
+    assert missing in capsys.readouterr().err
+    assert not (team.root / "wo" / "app" / "w").exists()
+    assert not team.wo_file("w").exists()
+
+
 def test_orc_step_wo_cut(orc_unit, monkeypatch, capsys):
     team = orc_unit.team
     monkeypatch.setattr(cl, "codeteam_tm", SimpleNamespace(build_dirs=Mock(return_value=[]), exclude=Mock()))

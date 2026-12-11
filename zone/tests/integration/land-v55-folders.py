@@ -113,8 +113,9 @@ def fixture(v55=True, land_extra='', lane_owns='["app", "extras/*.txt", "missing
                 yield team, calls
 
 
-def cut(team, wo="w", zone="app", paths=None, staff_as_orc=False):
-    cl.cmd_wo_cut(team, SimpleNamespace(zone=zone, wo=wo, paths=paths, staff_as_orc=staff_as_orc))
+def cut(team, wo="w", zone="app", paths=None, staff_as_orc=False, goal="g", done="d"):
+    cl.cmd_wo_cut(team, SimpleNamespace(zone=zone, wo=wo, paths=paths, staff_as_orc=staff_as_orc,
+                                       with_=None, goal=goal, done=done))
 
 
 def refuse(call):
@@ -137,6 +138,38 @@ def folder_record(team, wo="w", folder_exists=True, workspace=True):
 
 def remove(team, force=False):
     cl.cmd_folder_remove(team, SimpleNamespace(wo="w", force=force, drop=False, reason=None))
+
+
+@pytest.mark.parametrize("goal, done, missing", [
+    pytest.param(None, "d", "--goal", id="missing-goal"),
+    pytest.param("g", None, "--done", id="missing-done"),
+    pytest.param("", "d", "--goal", id="empty-goal"),
+    pytest.param("g", "", "--done", id="empty-done"),
+    pytest.param("  ", "d", "--goal", id="blank-goal"),
+    pytest.param("g", "  ", "--done", id="blank-done"),
+])
+def test_cut_goal_done_refusals(goal, done, missing, capsys):
+    with fixture() as (team, calls):
+        with pytest.raises(SystemExit) as exc:
+            cut(team, goal=goal, done=done)
+        assert exc.value.code != 0
+        assert missing in capsys.readouterr().err
+        assert not (team.root / "wo" / "app" / "w").exists()
+        assert not team.wo_file("w").exists()
+
+
+@pytest.mark.parametrize("prior", ["none", "retired", "live"])
+def test_cut_goal_done_record(prior):
+    goal, done = "  Build the feature\nwith care  ", "  Tests pass\nand record persists  "
+    with fixture() as (team, calls):
+        if prior != "none":
+            team.save_wo({"wo": "w", "zone": "app", "goal": goal, "done": done, "joined": "earlier"})
+            if prior == "retired":
+                team.wo_file("w").rename(team.wo_file("w").with_suffix(".retired.json"))
+        cut(team, goal=goal if prior == "none" else None, done=done if prior == "none" else None)
+        assert (team.root / "wo" / "app" / "w").is_dir()
+        record = json.loads(team.wo_file("w").read_text())
+        assert (record.get("goal"), record.get("done")) == (goal, done)
 
 
 def test_v55_off_uses_git_worktree_without_jj():

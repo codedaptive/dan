@@ -4,7 +4,7 @@ host: object  # bin/codeteam-land's namespace, set by land_v55.bind before this 
 
 
 def wo_cut_folder(team: Team, zone: str, wo: str, paths: list[str] | None,
-                  partners: list[str] | None = None) -> Path:
+                  partners: list[str] | None = None, goal: str | None = None, done: str | None = None) -> Path:
     """A request folder from the zone's folder, and its record. It starts with an APFS clone (clonefile) of whichever
     of the zone folder's DerivedData and cargo-target exist, so that build output takes no new space until written;
     where the volume cannot clone, it starts without them. After a clone, the files unchanged from the zone folder take
@@ -15,7 +15,8 @@ def wo_cut_folder(team: Team, zone: str, wo: str, paths: list[str] | None,
     checks they fall under, read from ccjin in the zone folder), so a widen re-expands them; the folder is added with
     them. With partners
     (ZONE or ZONE/REQUEST words, SPEC v5.5 §17 step 2) the folder sits on a merge of the zone's tip with each
-    partner's side, and the record keeps the words as given under "partners"; a partner ccwuji refuses for a conflict
+    partner's side, and the record keeps the words as given under "partners". A goal and a done given are kept, as
+    given, under "goal" and "done" (SPEC v5.5 §4 step 1); a partner ccwuji refuses for a conflict
     raises JjError and makes no folder, so no record is left. A ZONE/REQUEST word reaches ccwuji as
     ZONE/rwt-REQUEST (wuji_partner). The zone folder's add or widen and the request folder's add each wait, with no
     deadline, while ccwuji refuses them because its folders or op-log lock is held (ccwuji_folder_retry), so a cut
@@ -32,6 +33,7 @@ def wo_cut_folder(team: Team, zone: str, wo: str, paths: list[str] | None,
            "cut": host.now(), "base": base, "zone_boundary": base, "v55": True}
     if partners:
         rec["partners"] = partners
+    rec.update({key: value for key, value in (("goal", goal), ("done", done)) if value is not None})
     # The record first, as the git cut does: a failed add that left a folder leaves a record folder-remove --force
     # can retire; one that made nothing leaves no record.
     team.save_wo(rec)
