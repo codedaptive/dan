@@ -15,9 +15,9 @@ def wo_cut_folder(team: Team, zone: str, wo: str, paths: list[str] | None,
     checks they fall under, read from ccjin in the zone folder), so a widen re-expands them; the folder is added with
     them. With partners
     (ZONE or ZONE/REQUEST words, SPEC v5.5 §17 step 2) the folder sits on a merge of the zone's tip with each
-    partner's side, and the record keeps the words as given under "partners". A goal and a done given are kept, as
-    given, under "goal" and "done" (SPEC v5.5 §4 step 1); a partner ccwuji refuses for a conflict
-    raises JjError and makes no folder, so no record is left. A ZONE/REQUEST word reaches ccwuji as
+    partner's side, and the record keeps the words as given under "partners"; a partner ccwuji refuses for a conflict
+    raises JjError and makes no folder, so no record is left. A goal and a done given are kept, as given, under "goal"
+    and "done" (SPEC v5.5 §4 step 1). A ZONE/REQUEST word reaches ccwuji as
     ZONE/rwt-REQUEST (wuji_partner). The zone folder's add or widen and the request folder's add each wait, with no
     deadline, while ccwuji refuses them because its folders or op-log lock is held (ccwuji_folder_retry), so a cut
     beside another folder op waits for it instead of failing."""

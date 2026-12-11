@@ -16,6 +16,8 @@ agents that run this checkout's build queue on the queue's folder, not a fixed l
   codeteam-land MANIFEST wo-cut ZONE WO --goal G --done D
                                              a work order tree from integration's tip (git; warm build clone)
                [--paths P ...]               under [land] v55: a request folder from the zone's folder instead,
+                                             with --goal and --done kept in its record (both needed unless
+                                             --staff-as-orc or its live or retired record holds both),
                                              holding P plus the zone's owned test paths (its owns entries with a
                                              `tests` path part), the zone's deps' paths, [land] root_files, the
                                              conftest.py files above them (default: the zone folder's paths; orc:
