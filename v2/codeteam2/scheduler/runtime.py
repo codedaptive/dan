@@ -2,7 +2,7 @@
 runtime_<method>.py file (a private helper shares its method's file) and is bound here, so Runtime.<method>, patch.object(Runtime, ...) and subclasses see one class."""
 from . import (runtime_alert, runtime_api_retry, runtime_api_stall, runtime_backup, runtime_backup_branches,
                runtime_between_turns, runtime_check_api_error,
-               runtime_close_exited_pane, runtime_confirm_exit, runtime_deliver, runtime_disk_watch,
+               runtime_close_exited_pane, runtime_confirm_exit, runtime_deliver, runtime_disk_watch, runtime_docs,
                runtime_ensure_daemon_pane, runtime_ensure_lane_rendered, runtime_ensure_pane, runtime_hung_helpers,
                runtime_idle_clear, runtime_ingest_v1_inboxes,
                runtime_init, runtime_leave_view, runtime_loop_alive, runtime_manifest_mtime, runtime_message_text,
@@ -65,6 +65,7 @@ class Runtime:
     _mirrorable = staticmethod(runtime_backup_branches._mirrorable)
     PUSH_THEN_SWEEP = runtime_backup.PUSH_THEN_SWEEP
     backup = runtime_backup.backup
+    docs = runtime_docs.docs
     patrol = runtime_patrol.patrol
     disk_watch = runtime_disk_watch.disk_watch
     show_in_herdr = runtime_show_in_herdr.show_in_herdr

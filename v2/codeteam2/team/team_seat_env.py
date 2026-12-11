@@ -2,6 +2,7 @@
 import json
 import os
 
+from .docs_seat_name import docs_seat_name
 from ..launch_agent import launch_agent
 from ..task_list_env import task_list_env
 from ..task_list_unset import task_list_unset
@@ -21,10 +22,7 @@ def seat_env(self, s: Session) -> dict:
     own additions go on top."""
     t, team = self.t, self.team_json()
     _, display, agent, _, mode, model = v1.launch_target(t, team, s.key)
-    if s.kind == "lane" and self.cfg.get("lane_model"):
-        model = self.cfg["lane_model"]
-    if s.kind == "staff" and self.cfg.get("staff_model"):
-        model = self.cfg["staff_model"]
+    model = _model(self, s, model)
     agent = launch_agent(self.cfg, s.kind, s.key, agent)
     settings = v1.launch_settings(t, s.key, display)
     flags = v1.launch_flags(t, s.key, agent, mode, model) + ["--settings", json.dumps(settings)]
@@ -36,6 +34,20 @@ def seat_env(self, s: Session) -> dict:
         for x in ([extra] if isinstance(extra, str) else extra):
             flags += ["--mcp-config", os.path.expanduser(str(x))]
     return {"flags": flags, "exports": _exports(self, s, display, model, team), "settings": settings}
+
+
+def _is_docs(self, s: Session) -> bool:
+    return s.kind == "staff" and docs_seat_name(self.t.m) in (s.key, s.display, s.agent)
+
+
+def _model(self, s: Session, model: str) -> str | None:
+    if _is_docs(self, s):
+        return (self.t.m.get("land") or {}).get("docs_model") or None
+    if s.kind == "lane" and self.cfg.get("lane_model"):
+        return self.cfg["lane_model"]
+    if s.kind == "staff" and self.cfg.get("staff_model"):
+        return self.cfg["staff_model"]
+    return model
 
 
 def _exports(self, s, display, model, team):
@@ -73,6 +85,8 @@ def _exports(self, s, display, model, team):
     # tree of the repo, the work order trees of the orchestrator and staff included (Orc-Tessera #3953,
     # 2026-11-12: an orc lead's tree had no zone targets). It turns no guard on: CODETEAM_SWT does that.
     env["MAKEFILES"] = str(CT_HOME / "zone" / "zone.mk")
+    if _is_docs(self, s):
+        env["CODETEAM_SWT"] = None
     exports = [[k, v] for k, v in env.items()]
     exports.append(["GIT_SSH_COMMAND", GIT_SSH_COMMAND])
     # v1's head first: session_path_head's folders, codeteam's bin among them, whose swift, cargo and xcodebuild
