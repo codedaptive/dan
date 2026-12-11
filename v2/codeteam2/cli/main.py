@@ -23,6 +23,7 @@ from .cmd_tail import cmd_tail
 from .cmd_unhalt import cmd_unhalt
 from .cmd_up import cmd_up
 from .cmd_watch import cmd_watch
+from .for_creator import for_creator
 from .logger import logger
 from .resolve_and_route_away import resolve_and_route_away
 
@@ -98,6 +99,7 @@ def main(argv=None):
     # patches codeteam2.cli.Team.
     team = _pkg.Team(a.manifest)
     rt = _pkg.Runtime(team, log=logger(team))
+    rt.creator_sender = for_creator
     if a.cmd == "nudge":     # v1's nudge: a NOTE that is delivered like any message
         a.channel, a.sender, a.type, a.to, a.text = "general", "codeteam", "NOTE", a.name, a.text or ["Carry on."]
         return cmd_say(team, rt, a)

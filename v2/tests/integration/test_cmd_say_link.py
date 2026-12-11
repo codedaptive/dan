@@ -1,3 +1,4 @@
+import re
 from types import SimpleNamespace
 from unittest.mock import patch
 
@@ -11,41 +12,51 @@ from conftest import integration_module
 pytestmark = integration_module
 
 
-@pytest.mark.parametrize("name,links,filename,contents,recipient,no_wake,returncode,outcome", [
-    pytest.param("other", ["other"], "other.toml", 'product = "other"\n', "orc", False, 0, "sent",
+@pytest.mark.parametrize("name,links,filename,contents,recipient,no_wake,returncode,outcome,sender,assistant", [
+    pytest.param("other", ["other"], "other.toml", 'product = "other"\n', "orc", False, 0, "sent", "Orc-Codeteam", False,
                  id="team-by-filename"),
-    pytest.param("jin", ["jin"], "ccjin.toml", 'product = "JIN"\n', "orc", False, 0, "sent",
+    pytest.param("jin", ["jin"], "ccjin.toml", 'product = "JIN"\n', "orc", False, 0, "sent", "Orc-Codeteam", False,
                  id="team-by-product"),
-    pytest.param("jin", ["jin"], "jin-team.toml", 'product = "jin"\n', "orc", False, 0, "sent",
+    pytest.param("jin", ["jin"], "jin-team.toml", 'product = "jin"\n', "orc", False, 0, "sent", "Orc-Codeteam", False,
                  id="team-symlink-resolved"),
     pytest.param("backporter", ["backporter"], "moot.toml",
-                 'product = "moot"\n[[assistants]]\nname = "Backporter"\n', "Backporter", False, 0, "sent",
+                 'product = "moot"\n[[assistants]]\nname = "Backporter"\n', "Backporter", False, 0, "sent", "Orc-Codeteam", False,
                  id="assistant-of-other-team"),
-    pytest.param("missing", ["missing"], None, None, None, False, 0, "refused", id="no-manifest-refused"),
-    pytest.param("other", [], "other.toml", 'product = "other"\n', None, False, 0, "refused",
+    pytest.param("missing", ["missing"], None, None, None, False, 0, "refused", "Orc-Codeteam", False, id="no-manifest-refused"),
+    pytest.param("other", [], "other.toml", 'product = "other"\n', None, False, 0, "refused", "Orc-Codeteam", False,
                  id="not-a-link-refused"),
-    pytest.param("other", ["other"], "other.toml", 'product = "other"\n', "orc", False, 1, "failed",
+    pytest.param("other", ["other"], "other.toml", 'product = "other"\n', "orc", False, 1, "failed", "Orc-Codeteam", False,
                  id="forward-failed"),
-    pytest.param("other", ["other"], "other.toml", 'product = "other"\n', "orc", True, 0, "sent",
+    pytest.param("other", ["other"], "other.toml", 'product = "other"\n', "orc", True, 0, "sent", "Orc-Codeteam", False,
                  id="team-no-wake"),
-    pytest.param("jin", ["jin"], "teams/jin-team.toml", 'product = "jin"\n', "orc", False, 0, "sent",
+    pytest.param("jin", ["jin"], "teams/jin-team.toml", 'product = "jin"\n', "orc", False, 0, "sent", "Orc-Codeteam", False,
                  id="checkout-team"),
     pytest.param("backporter", ["backporter"], "teams/moot.toml",
-                 'product = "moot"\n[[assistants]]\nname = "Backporter"\n', "Backporter", False, 0, "sent",
+                 'product = "moot"\n[[assistants]]\nname = "Backporter"\n', "Backporter", False, 0, "sent", "Orc-Codeteam", False,
                  id="checkout-assistant"),
     pytest.param("backporter", ["backporter"], "z-linked.toml",
                  'product = "moot"\n[[assistants]]\nname = "Backporter"\nlinks = ["CoDeTeAm"]\n',
-                 "Backporter", False, 0, "sent", id="assistant-linked-preferred"),
+                 "Backporter", False, 0, "sent", "Orc-Codeteam", False, id="assistant-linked-preferred"),
     pytest.param("backporter", ["backporter"], "a-unlinked.toml",
                  'product = "moot"\n[[assistants]]\nname = "Backporter"\n',
-                 "Backporter", False, 0, "sent", id="assistant-sorted-first"),
+                 "Backporter", False, 0, "sent", "Orc-Codeteam", False, id="assistant-sorted-first"),
+    pytest.param("other", [], "other.toml", 'product = "other"\n', "orc", False, 0, "sent", "Kong", True,
+                 id="assistant-link"),
+    pytest.param("other", [], "other.toml", 'product = "other"\n', "orc", False, 0, "sent", "kong", True,
+                 id="assistant-link-lowercase-sender"),
+    pytest.param("other", [], "other.toml", 'product = "other"\n', "orc", True, 0, "sent", "Kong", True,
+                 id="assistant-link-no-wake"),
+    pytest.param("other", [], None, None, None, False, 0, "refused", "Kong", True,
+                 id="assistant-link-no-manifest-refused"),
 ])
-def test_cmd_say_link(tmp_path, no_live_teams, name, links, filename, contents, recipient, no_wake, returncode, outcome):
+def test_cmd_say_link(tmp_path, no_live_teams, name, links, filename, contents, recipient, no_wake, returncode, outcome,
+                      sender, assistant):
     team, store = FakeTeam(), FakeStore()
     team.manifest = str(tmp_path / "codeteam.toml")
     team.t.links = links
-    team.t.assistant_links = lambda sender: []
+    team.t.assistant_links = lambda name: ["other"] if assistant and name == "Kong" else []
     team.t.assistant_channel = lambda channel: channel
+    team.t.assistant_link_channel = lambda display, link: tmp_path / "links" / f"{display}--{link}.log"
     team.t.link_channel = lambda link: tmp_path / "links" / f"{link}.log"
     if filename == "jin-team.toml":
         target = tmp_path / "team-jin" / "jin.toml"
@@ -67,7 +78,7 @@ def test_cmd_say_link(tmp_path, no_live_teams, name, links, filename, contents, 
             'product = "other"\n[[assistants]]\nname = "Backporter"\n')
     rt = SimpleNamespace(store=store, herdr=SimpleNamespace(notify=lambda *args: None))
     args = SimpleNamespace(type="NOTE", text=["hello"], channel=f"link:{name}",
-                           sender="Orc-Codeteam", to="Kong", no_wake=no_wake)
+                           sender=sender, to="Kong", no_wake=no_wake)
     result = SimpleNamespace(returncode=returncode, stdout="", stderr="boom" if returncode else "")
     with say_env(), patch.object(v1, "post", return_value="") as post, \
             patch("subprocess.run", return_value=result) as run:
@@ -79,17 +90,19 @@ def test_cmd_say_link(tmp_path, no_live_teams, name, links, filename, contents, 
 
     if outcome == "refused":
         assert error is not None and error.code not in (None, 0)
-        assert f'codeteam2 say <its manifest> general Orc-Codeteam NOTE Orc-{name} "hello"' in str(error.code)
+        assert f'codeteam2 say <its manifest> general {sender} NOTE Orc-{name} "hello"' in str(error.code)
         assert store.rows == []
         assert store.marks == []
         run.assert_not_called()
+        if assistant:
+            assert not (tmp_path / "links" / "Kong--other.log").exists()
     else:
         assert (error is None) == (outcome == "sent")
         if error is not None:
             assert error.code not in (None, 0)
-        argv = [str(CODETEAM2), "say"] + (["--no-wake"] if no_wake else [])
-        argv += [str((tmp_path / filename).resolve()), "general", "Orc-Codeteam", "NOTE", recipient,
-                 "[from team codeteam] hello"]
+        argv = [str(CODETEAM2), "say", str((tmp_path / filename).resolve())]
+        argv += ["--no-wake"] if no_wake else []
+        argv += ["general", sender, "NOTE", recipient, "[from team codeteam] hello"]
         assert run.call_count == 1
         assert run.call_args.args[0] == argv
         assert store.rows == [("Kong", "codeteam", "hello")]
@@ -100,12 +113,16 @@ def test_cmd_say_link(tmp_path, no_live_teams, name, links, filename, contents, 
             assert note.startswith(f"forward to {(tmp_path / filename).resolve().stem} failed")
         else:
             assert note == f"forwarded to {(tmp_path / filename).resolve().stem}"
+            if assistant:
+                log = tmp_path / "links" / "Kong--other.log"
+                content = log.read_text() if log.exists() else ""
+                assert re.fullmatch(r"\d{4}-\d\d-\d\d \d\d:\d\d \| " + re.escape(sender)
+                                    + r" \| NOTE Kong \| hello\n", content)
     post.assert_not_called()
 
 
 @pytest.mark.parametrize("channel,assistant_links", [
     pytest.param("external", [], id="external-channel"),
-    pytest.param("link:helper", ["helper"], id="assistant-link"),
 ])
 def test_cmd_say_link_v1_post(tmp_path, channel, assistant_links):
     team, store = FakeTeam(), FakeStore()

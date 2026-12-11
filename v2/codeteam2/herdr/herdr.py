@@ -1,7 +1,8 @@
 """Herdr: one herdr session's client. run is in herdr_run.py, server_running in herdr_server_running.py,
 ensure_server in herdr_ensure_server.py, agent_identity in herdr_agent_identity.py and agent_process in
 herdr_agent_process.py, bound here so Herdr.run and patch.object(Herdr, ...) behave as on
-any method."""
+any method. foreground_leader in herdr_foreground_leader.py is the pane lookup both agent_* share; it is not bound on
+Herdr."""
 import os
 
 from . import herdr_agent_identity, herdr_agent_process, herdr_ensure_server, herdr_run, herdr_server_running

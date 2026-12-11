@@ -45,3 +45,5 @@ def test_cmd_say_link_delivers_and_logs(tmp_path, monkeypatch):
     log = tmp_path / "team-links" / "alpha--beta.log"
     content = log.read_text() if log.exists() else ""
     assert re.fullmatch(r"\d{4}-\d\d-\d\d \d\d:\d\d \| Orc-Alpha \| NOTE Kong \| hello beta\n", content)
+    general = Team(teams / "alpha.toml").t.general
+    assert "hello beta" not in (general.read_text() if general.exists() else "")

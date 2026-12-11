@@ -6,6 +6,7 @@ import pytest
 from conftest import SCREEN_EMPTY, integration_module
 from codeteam2 import scheduler
 from codeteam2.cli import constants
+from codeteam2.cli.for_creator import for_creator
 
 pytestmark = integration_module
 
@@ -43,6 +44,7 @@ def test_tick_unknown_owner(exit_dialog_setup, monkeypatch, tmp_path, case, argv
     inbox = tmp_path / "creator-inbox"
     inbox.write_text("")
     monkeypatch.setattr(constants, "CREATOR_INBOX", inbox)
+    setup.rt.creator_sender = for_creator
     original = {"pid": 4100, "birth": 1000.0}
     setup.team.save_state({seat.key: {"status": "working", "identity": original, "sid": "sid-current",
                                      "earlier_sids": [{"sid": "sid-old"}],

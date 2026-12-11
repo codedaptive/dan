@@ -1,8 +1,8 @@
-"""Runtime.backup_branches: the team's branches to mirror on GitHub."""
+"""Runtime.backup_branches: the team's branches to mirror."""
 
 
 def backup_branches(self):
-    """Branches to mirror on GitHub: lane branches, exchange, integration, the landing branch for
+    """Branches to mirror: lane branches, exchange, integration, the landing branch for
     non-lab teams that land, and branches checked out in the team's worktrees (work in progress).
     Under branch flow v5.4, a landed work order's tree is deleted, so until promotion its commits
     exist only on landing. Under [land] v55 every zone/* branch is listed too, since the worktree
@@ -34,8 +34,8 @@ def _mirrorable(repo: str, heads: list[str], base: str) -> list[str]:
         if b.startswith("land/"):
             continue        # codeteam-land's landing tree: reset to integration for every landing
         if b.startswith("worktree-"):
-            continue        # a request lead's branch: its work reaches GitHub through the lane once accepted,
-                            # and Time Machine holds it meanwhile (WB1, Bob 2026-10-28: these piled up on GitHub)
+            continue        # a request lead's branch: its work reaches the remote through the lane once accepted,
+                            # and Time Machine holds it meanwhile (WB1, Bob 2026-10-28: these piled up on the remote)
         if b and b != base and b not in out and v1.git(repo, "rev-parse", "--verify", "-q",
                                                           f"refs/heads/{b}", check=False).returncode == 0:
             out.append(b)

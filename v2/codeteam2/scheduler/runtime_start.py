@@ -15,10 +15,7 @@ def start(self, s: Session, st, resume=False) -> bool:
     # process's entry, leaving a new session at the trust dialog.
     approve = getattr(self.team, "approve_dirs", None)
     if approve:
-        try:
-            approve()
-        except (OSError, ValueError) as e:
-            self.log(f"trust: {e}")
+        approve(warn=self.log)
     with self.team.state_lock():
         fresh = self.team._read_state()
         prev = fresh.get(s.key, {}).get("starting_at") or 0

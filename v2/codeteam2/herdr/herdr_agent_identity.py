@@ -1,4 +1,5 @@
 """Herdr.agent_identity: the agent process behind a herdr agent, bound in Herdr's class body (herdr/herdr.py)."""
+from .herdr_foreground_leader import foreground_leader
 from .process_birth import process_birth
 
 
@@ -8,9 +9,7 @@ def agent_identity(self, target: str) -> dict:
 
     The launch script execs claude, so the pane's foreground process group leader is the agent, and exec keeps
     its pid and start time. A foreground group equal to the shell's pid means no agent is running there."""
-    pane = self.agent_get(target)["pane_id"]
-    info = self.run("pane", "process-info", "--pane", pane)["process_info"]
-    pid = info.get("foreground_process_group_id")
-    if pid is None or pid == info.get("shell_pid"):
+    pid, _ = foreground_leader(self, target)
+    if pid is None:
         return {"pid": None, "birth": None}
     return {"pid": pid, "birth": process_birth(pid)}

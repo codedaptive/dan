@@ -11,6 +11,11 @@ from conftest import KilledStartSetup, integration_only, owned  # noqa: E402
 @integration_only
 class KilledStartTests(KilledStartSetup, unittest.TestCase):
 
+    def test_start_logs_approve_dirs_warning(self):
+        self.team.approve_dirs = lambda warn=None: (warn and warn("trust: X"), 0)[1]
+        self.rt.start(self.team.session("a"), self.team.load_state())
+        self.assertIn("trust: X", self.logs)
+
     def test_killed_start_reader_sees_complete_record(self):
         import threading
         mid = self.store.add("general", "Orc", "REQUEST", "Coord-a", "a", "first prompt")

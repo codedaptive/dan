@@ -48,8 +48,8 @@ def __init__(self, manifest):
     self.draft_alert_min = float(self.cfg.get("draft_alert_min", 10))
     # v1's patrol checks, every patrol_min (0: off); findings ride along; only kinds in WAKES wake.
     self.patrol_min = float(self.cfg.get("patrol_min", 30))
-    # Push the team's branches to GitHub this often (v1's backup rules; 0: off).
-    self.backup_min = float(self.cfg.get("backup_min", 60))
+    # Mirror the team's branches to the mirror's remote this often (0: off).
+    self.mirror_min = float(self.cfg.get("mirror_min", 60))
     # Mail waiting when a session starts goes in its first prompt.
     self.mail_in_first_prompt = bool(self.cfg.get("mail_in_first_prompt", True))
     # Claude Code's unattended retry mode: waits out 429/529 and usage limits by itself.

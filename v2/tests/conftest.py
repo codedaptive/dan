@@ -611,7 +611,7 @@ class KilledStartSetup:
         self.addCleanup(self.d.cleanup)
         self.team = DiskTeam(self.d.name, ["a", "b"])
         self.team.render_roles = lambda: None
-        self.team.approve_dirs = lambda: 0
+        self.team.approve_dirs = lambda warn=None: 0
         self.team.halted = lambda: False
         for s in self.team.sessions():
             s.kind = "staff"

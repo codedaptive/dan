@@ -6,8 +6,8 @@ from ..say_unknown import unknown_names
 from ..sender_refusal import sender_refusal
 from ..store import FLAG_NO_WAKE, RUNTIME
 from ..team import v1
+from ..team.append_channel_line import append_channel_line
 from . import constants
-from .append_link_line import append_link_line
 from .for_creator import for_creator
 from .forward import forward
 from .link_target import link_target
@@ -113,31 +113,35 @@ def cmd_say(team, rt, a):
 
 
 def _say_link(team, rt, a, kind, text, ext, no_wake):
-    """A `link:<name>` or external assistant channel. A linked team, or a linked assistant session of another team,
-    gets the message through that team's own say (forward), and after a successful forward the link's log gets v1
-    post's line for it; this team's external assistant channels and a sender's assistant links go through v1's post,
-    which logs the channel and drops it in the recipient's inbox."""
+    """A `link:<name>` or external assistant channel. A linked team, a linked assistant session of another team, and
+    a sender's own assistant link get the message through the other team's own say (forward), and after a successful
+    forward that link's log gets v1 post's line for it. Only this team's external assistant channels go through v1's
+    post, which logs the channel and drops it in the recipient's inbox."""
     t = team.t
+    if ext:
+        if no_wake:
+            sys.exit(f"codeteam2 say: --no-wake cannot reach {a.channel}: v1's post carries no hold; "
+                     f"nothing was sent. Send it without --no-wake.")
+        print(v1.post(t, t.assistant_channel(a.channel), a.sender, kind, a.to, " ".join(text.split())), end="")
+        return
     other = a.channel[5:]
     say = f'codeteam2 say <its manifest> general {a.sender} {kind} Orc-{other} "{text}"'
-    if ext:
-        ch = t.assistant_channel(a.channel)
-    elif other in t.assistant_links(a.sender):
-        ch = t.assistant_link_channel(a.sender, other)
+    # assistant_links is keyed by the manifest's name, so `kong` is looked up as `Kong`.
+    s = team.session(a.sender)
+    name = s.display if s else a.sender
+    if other in t.assistant_links(name):
+        log = t.assistant_link_channel(name, other)
     elif other in t.links:
-        target = link_target(team, other)
-        if not target:
-            sys.exit(f"{a.channel}: no manifest beside {team.manifest} or in the checkout's teams/ folder holds "
-                     f"team or assistant {other}; nothing was sent. Send it to that team with: {say}")
-        # forward resolves the manifest itself, so the other team is named from the real manifest's stem.
-        if not forward(team, rt, a, kind, a.to, target[0], text, to=target[1]):
-            sys.exit(1)         # forward printed the FAILED line and recorded the failure
-        append_link_line(t.link_channel(other), a.sender, kind, a.to, text)
-        return
+        log = t.link_channel(other)
     else:
         sys.exit(f"{a.channel}: no such link for {a.sender} (links: {', '.join(t.links) or 'none'}). "
                  f"For another team, send it with: {say}")
-    if no_wake:
-        sys.exit(f"codeteam2 say: --no-wake cannot reach {a.channel}: v1's post carries no hold; "
-                 f"nothing was sent. Send it without --no-wake.")
-    print(v1.post(t, ch, a.sender, kind, a.to, " ".join(text.split())), end="")
+    target = link_target(team, other)
+    if not target:
+        sys.exit(f"{a.channel}: no manifest beside {team.manifest} or in the checkout's teams/ folder holds "
+                 f"team or assistant {other}; nothing was sent. Send it to that team with: {say}")
+    # forward resolves the manifest itself, so the other team is named from the real manifest's stem.
+    if not forward(team, rt, a, kind, a.to, target[0], text, to=target[1]):
+        sys.exit(1)             # forward printed the FAILED line and recorded the failure
+    # The link's log gets the line only, not v1's post: the other team's own say already delivered it.
+    append_channel_line(log, a.sender, kind, a.to, text)

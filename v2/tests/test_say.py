@@ -170,14 +170,15 @@ def test_say_no_wake_routing(tmp_path, channel, to, no_wake, refused, symlink):
             except SystemExit as exc:
                 error = exc
             assert error is None
+            assert team.logged == [("NOTE", to, "hello")]
             argv = run.call_args.args[0]
             assert argv[:2] == [str(CODETEAM2), "say"]
+            assert argv[2] == str(manifest.resolve())
             assert ("--no-wake" in argv) == no_wake
             if symlink:
-                assert str(manifest.resolve()) in argv
                 assert store.marks[-1][2] == "forwarded to jin"
             if no_wake:
-                assert argv.index("--no-wake") < argv.index(str(manifest))
+                assert argv.index("--no-wake") > 2
 
 
 @pytest.mark.parametrize("kind", ["RULING", "ruling"])
