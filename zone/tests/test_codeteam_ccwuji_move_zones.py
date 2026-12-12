@@ -11,9 +11,7 @@ import pytest
 import codeteam_jj as layer
 
 
-# The current-stale and current-at-origin re-squashes are proven on real Wuji in
-# zone/tests/integration/test_codeteam_ccwuji_landing_real.py::test_move_zones.
-@pytest.mark.parametrize("scenario", ["missing-published", "published-locked", "other-locked", "folder-refused", "argv",
+@pytest.mark.parametrize("scenario", ["no-published", "empty-published", "no-published-none-free", "published-locked", "other-locked", "folder-refused", "argv",
                                       "nothing-to-squash", "squash-of-refused", "zone-held", "folder-failed",
                                       "conflict", "conflict-folder-refused", "conflict-partner-merge", "git-failed",
                                       "conflict-paused", "already-paused"])
@@ -21,17 +19,15 @@ def test_move_zones(ccwuji_case, scenario):
     repo, calls, answers, run = ccwuji_case
     folders = {"zone/a": repo / "a", "zone/b": repo / "b"}
     locked = {"published-locked": "zone%2Fa", "other-locked": "zone%2Fb"}.get(scenario)
+    lock_paths = []
     def try_lock(path):
-        return contextlib.nullcontext(locked is None or locked not in str(path))
+        lock_paths.append(path)
+        return contextlib.nullcontext(scenario != "no-published-none-free" and (locked is None or locked not in str(path)))
 
-    if scenario == "missing-published":
-        with pytest.raises(ValueError):
-            layer.move_zones(repo, "main", folders, run=run, try_lock=try_lock)
-        assert calls == []
-        return
-
-    moves = [] if scenario == "other-locked" else ["--move", "b"]
-    args = ("after-publish", "a", *moves, "--json", "--actor", "codeteam-land")
+    no_published = scenario in ("no-published", "empty-published", "no-published-none-free")
+    moves = (["--move", "a", "--move", "b"] if no_published else
+             [] if scenario == "other-locked" else ["--move", "b"])
+    args = ("after-publish", *([] if no_published else ["a"]), *moves, "--json", "--actor", "codeteam-land")
     resquashed = scenario == "nothing-to-squash"
     exit_code, outcome = {
         "folder-refused": (3, "folder-not-moved"), "squash-of-refused": (3, "refused"),
@@ -105,8 +101,15 @@ def test_move_zones(ccwuji_case, scenario):
         return run(argv, **kwargs)
 
     result = layer.move_zones(repo, "main", folders, run=run_with_absent_refs,
-                              try_lock=try_lock, published="zone/a",
+                              try_lock=try_lock, published="" if scenario == "empty-published" else None if no_published else "zone/a",
                               approved={"zone/b": "old"} if scenario in ("conflict-paused", "already-paused") else None)
+    if no_published:
+        assert lock_paths == [repo / ".git" / "codeteam-zit-zone%2Fa.lock",
+                              repo / ".git" / "codeteam-zit-zone%2Fb.lock"]
+    if scenario == "no-published-none-free":
+        assert [result[key].status for key in folders] == ["later", "later"]
+        assert not [argv for argv, _ in calls if argv[0] == layer.CCWUJI]
+        return
     if scenario in ("conflict-paused", "already-paused"):
         assert result["zone/b"] == {
             "conflict-paused": layer.ZoneMove("conflicted", {"c1": ("file1", "file2")}, None, None, None),

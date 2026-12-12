@@ -7,9 +7,9 @@ def move_zones(repo, origin, folders, *, approved=None, run=None, try_lock=None,
                closed=None) -> dict:
     """Move every zone's work and folder onto the published origin (SPEC v5.5 §9.2, §9.3); return each zone's ZoneMove.
 
-    published (the zone the landing just published, as "zone/<z>") is required, and one
-    `ccwuji after-publish <published> --move <z>...` moves it and every zone of folders whose ZIT lock is free, all
-    locks held across the call; while published's lock is held every zone is "later" and ccwuji does not run. A zone
+    `ccwuji after-publish` takes the optional published zone ("zone/<z>") and --move for each other free zone.
+    With published None or "", every free zone is a --move. If the published zone is locked, or published is None
+    or "" and no zone is free, every zone is "later" and ccwuji does not run. A zone
     ccwuji left in place is "conflicted" with the commit whose replay conflicts and its files, and a zone ccwuji found
     already paused in its folder is "conflicted" with no files; a zone whose folder
     ccwuji refused or failed is "failed"; a zone ccwuji's after-publish refused (exit 3, not busy, held-lock or a zone

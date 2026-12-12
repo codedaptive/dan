@@ -12,9 +12,9 @@ def current_commit(repo, revision, *, run=None, retry="fix-folder") -> tuple[str
     """Return (change, commit) for revision, a change ID (or a prefix of one) or a commit ID. Refuses with ValueError
     a revision that is neither ID, before any call.
 
-    git and ccwuji's squash refs answer it (_ccwuji_commit): a change ID names the squash at refs/wuji/squash/*
-    carrying it, a commit ID that commit, whose Wuji-Change-Id (or its own ID when it carries none) is the change;
-    JjError when nothing matches. retry is not used."""
+    A change ID selects a unique squash at refs/wuji/squash/* or refs/wuji/request-squash/*/*.
+    A commit ID selects that commit and its Wuji-Change-Id, falling back to its own ID.
+    A failed lookup raises JjError. retry is unused."""
     if not host._CHANGE_ID.fullmatch(revision) and not _COMMIT_ID.fullmatch(revision):
         raise ValueError(f"{revision!r} is neither a change ID nor a commit ID")
     return host._ccwuji_commit(repo, revision, run=run)

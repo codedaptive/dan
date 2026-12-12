@@ -6,15 +6,11 @@ host: object  # a live view of share/codeteam_jj.py's namespace, set before this
 
 
 def fix_folder(repo, parent, revision, paths, *, run=None, lock=None) -> tuple[str, str, Path, str]:
-    """Add the folder fix-<change[:12]> under parent, holding paths (collapsed as add_request_folder does), for the change revision names
-    (current_commit), and return (change, commit, folder, name), commit being the folder's starting commit.
-    current_commit's refusals pass through; a folder that exists raises JjError; neither adds anything.
+    """Create fix-<change[:12]> under parent and return (change, commit, folder, name).
 
-    The folder is a ccwuji request folder of the zone whose squash carries the change (_squash_by_change, which
-    refuses unless exactly one does; add_request_folder), so it sits on the zone's tip: the change's squash while the
-    zone has not moved past it. commit is the folder's HEAD, and lock is not used. Removing it is remove_folder's
-    (`ccwuji folder remove` of branch req/<zone>/<name>), and folding the fix back is the rework that unchanged_since
-    sees: neither needs code here."""
+    The unique squash at refs/wuji/squash/* or refs/wuji/request-squash/*/* identifies
+    the zone. The folder starts at that zone's tip, and commit is the folder's HEAD.
+    An existing folder raises JjError. lock is unused."""
     change, _ = host.current_commit(repo, revision, run=run)
     name = "fix-" + change[:12]
     folder = Path(parent) / name

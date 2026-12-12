@@ -5,7 +5,7 @@ host: object  # a live view of share/codeteam_jj.py's namespace, set before this
 
 @host.contextmanager
 def _exclusive(path):
-    # Closing the file releases the flock, on error too.
     with open(path, "a") as handle:
         host.fcntl.flock(handle.fileno(), host.fcntl.LOCK_EX)
-        yield
+        with host.codeteam_jj_lock_holder(handle.fileno()):
+            yield

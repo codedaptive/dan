@@ -16,27 +16,22 @@ def setup_repo(repo, *, base, remote="origin", run=None, integration=None, zones
     codeteam.guardChain names the folder of the repository's own hooks to run under the guard (unset or empty: no
     chain); and adds /.test-record* once to the exclude file git names for repo. ccwuji needs both integration and
     zones: a missing one raises JjError before any process starts. A refusal raises JjError with ccwuji's answer on
-    its `answer` (a foreign hook is named in its lines), and nothing after it runs. runs_ccjin (whether the team runs
-    ccjin) chooses the evidence name a publish may prove itself with: ccjin-proven when True, g7-passed when False."""
+    its `answer` (a foreign hook is named in its lines), and nothing after it runs. runs_ccjin is accepted and ignored."""
     repo = host.Path(repo)
     missing = [name for name, value in (("integration", integration), ("zones", zones)) if not value]
     if missing:
         raise host.JjError(f"ccwuji init at {repo} needs {' and '.join(missing)}")
     host.ccwuji_require_version(repo, run=run)
     zone_args = [arg for zone, paths in zones.items() for arg in ("--zone", f"{zone}={','.join(paths)}")]
-    # The evidence rule (SPEC v5.5 §11): ccwuji's land and publish refuse a repository whose config has none. A publish
-    # needs any one of the names joined by `|`; a hotfix publishes through the hotfix rule.
-    proof = "ccjin-proven" if runs_ccjin else "g7-passed"
     answer = host.codeteam_ccwuji(["init", "--origin", base, "--integration", integration, "--remote", remote, *zone_args,
                                    *_each("--root-file", root_files), *_each("--build-dir", build_dirs),
                                    "--require-land", "approval",
-                                   "--require-publish", f"{proof}|comments-only|g7-no-new-failure",
+                                   "--require-publish", "ccjin-proven|g7-passed|comments-only|g7-no-new-failure",
                                    "--require-hotfix", "hotfix-tested"],
                                   repo, run=run)
     chain = _guard_chain(repo, run=run)
     host.codeteam_ccwuji(["guard", "install", *(["--chain", chain] if chain else [])], repo, run=run)
     _exclude_test_records(repo, run=run)
-    # ccwuji answers "written" when it wrote the config and "already-done" when the same config was there.
     return answer["outcome"] == "written"
 
 

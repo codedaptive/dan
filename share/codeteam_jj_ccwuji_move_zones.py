@@ -1,5 +1,4 @@
-"""_ccwuji_move_zones: move_zones's body, one `ccwuji after-publish` for the published zone and every free zone, for
-codeteam_jj.move_zones.
+"""Move free zones and the published zone, if any, in one `ccwuji after-publish` call.
 
 A zone's squash out is the commit at refs/wuji/squash/<z> when origin does not hold it, read before the ccwuji call.
 after-publish leaves it on the old origin, so a zone answered moved with a squash out is re-squashed; a zone answered
@@ -29,25 +28,22 @@ _ENDS = ("zone ", "the zone folder ", "brought the zone folder ", "request ", "l
 
 
 def _ccwuji_move_zones(repo, origin, folders, published, approved, *, run, try_lock) -> dict:
-    if not published:
-        raise ValueError("the published zone is required")
     moves = dict.fromkeys(folders, host.ZoneMove("later", {}, None, None, None))
-    # Every lock taken is held across the one ccwuji call and the re-squashes after it.
     with contextlib.ExitStack() as stack:
         def free(zone):
             return stack.enter_context((try_lock or host._try_exclusive)(
                 host._zone_file(repo, host.ZIT_LOCK_PREFIX, zone, ".lock")))
-        # ccwuji has no after-publish without the published zone, so while it is held no zone moves.
-        if not free(published):
+
+        if published and not free(published):
             return moves
-        # The published zone is never a --move: replayed as a plain zone, its published commits would be replayed again.
         outs = {key: _squash_out(repo, origin, key, run=run) for key in folders if key != published and free(key)}
+        if not published and not outs:
+            return moves
         called = [key for key in folders if key == published or key in outs]
         try:
             answer, error = _after_publish(repo, published, outs, run=run)
         except host.JjError as failure:
             return {**moves, **dict.fromkeys(called, host.ZoneMove("failed", {}, None, None, str(failure)))}
-        # Nothing ran, so every zone stays for the next pass; the ExitStack releases the locks.
         if error is not None and _ccwuji_busy(error):
             return moves
         stopped = {host.Path(path).resolve()
@@ -97,9 +93,11 @@ def _stale(repo, origin, commit, run):
 
 
 def _after_publish(repo, published, movers, run):
-    # Returns (answer, error); error is ccwuji's refusal whenever ccwuji answered with one (a folder refused or failed,
-    # a refused move, busy, or a vanished folder on the second call), its answer still read.
-    args = ["after-publish", _bare(published), *(part for key in movers for part in ("--move", _bare(key)))]
+    args = ["after-publish"]
+    if published:
+        args.append(_bare(published))
+    for key in movers:
+        args.extend(("--move", _bare(key)))
     for last in (False, True):
         try:
             return host.codeteam_ccwuji(args, repo, run=run, wait=False), None

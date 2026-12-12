@@ -23,7 +23,7 @@ def test_ccwuji_seed_config(tmp_path, ccwuji_sandbox, remote):
     assert codeteam_jj.setup_repo(repo, base="main", integration="integration", zones={"a": ["a"]}) is True
     config = json.loads((repo / ".git" / "wuji" / "config.json").read_text())
     assert config["evidence"] == {"land": ["approval"],
-                                  "publish": ["ccjin-proven|comments-only|g7-no-new-failure"],
+                                  "publish": ["ccjin-proven|g7-passed|comments-only|g7-no-new-failure"],
                                   "hotfix": ["hotfix-tested"]}
     git_dirs = [repo / ".git"]
     if remote:

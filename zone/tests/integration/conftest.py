@@ -136,20 +136,20 @@ def _ccwuji_version(root):
     return _CCWUJI_VERSION[0]
 
 
-def ccwuji_team(root, patch, seeds):
-    """Set up the team that ccwuji_sandbox describes under root, its env set on patch, and return (root, command,
-    ccwuji, make_repo). Skips the test when no ccwuji is on PATH, when its version (read once per session, cwd root) is below
-    codeteam_jj.CCWUJI_MIN_VERSION, or when that version cannot be read; it never fails on the version."""
+def ccwuji_team(root, patch, seeds, minimum=None):
+    """Set up the team and skip when ccwuji is absent, unreadable, or below the requested minimum version."""
     import codeteam_jj
 
     if CCWUJI is None:
         pytest.skip("ccwuji is not on PATH")
     found = _ccwuji_version(root)
-    floor = ".".join(map(str, codeteam_jj.CCWUJI_MIN_VERSION))
+    floor_name = "CCWUJI_MIN_VERSION" if minimum is None else "test minimum"
+    minimum = codeteam_jj.CCWUJI_MIN_VERSION if minimum is None else minimum
+    floor = ".".join(map(str, minimum))
     if isinstance(found, str):
-        pytest.skip(f"cannot read the version of ccwuji on PATH ({found}); the floor is {floor} (CCWUJI_MIN_VERSION)")
-    if found < codeteam_jj.CCWUJI_MIN_VERSION:
-        pytest.skip(f"ccwuji {'.'.join(map(str, found))} on PATH is below the floor {floor} (CCWUJI_MIN_VERSION)")
+        pytest.skip(f"cannot read the version of ccwuji on PATH ({found}); the floor is {floor} ({floor_name})")
+    if found < minimum:
+        pytest.skip(f"ccwuji {'.'.join(map(str, found))} on PATH is below the floor {floor} ({floor_name})")
     patch.setattr(codeteam_jj, "CCWUJI", CCWUJI, raising=False)
     for name in ("CONFIG", "STATE", "CACHE"):
         patch.setenv(f"XDG_{name}_HOME", str(root / name.lower()))
@@ -176,7 +176,7 @@ def ccwuji_team(root, patch, seeds):
 
 
 @pytest.fixture
-def ccwuji_sandbox(tmp_path, monkeypatch, ccwuji_seeds):
+def ccwuji_sandbox(tmp_path, monkeypatch, ccwuji_seeds, request):
     """Return (root, command, ccwuji, make_repo) for a team under history "ccwuji" whose XDG homes stay under tmp_path and
     whose git config is off (no system file, global file os.devnull). root is the team's folder, tmp_path.
     command(cwd, *args) runs a program and returns its stripped stdout; ccwuji(cwd, *args) runs `ccwuji ... --json` (the one on PATH) and returns its parsed answer. On a non-zero
@@ -185,7 +185,7 @@ def ccwuji_sandbox(tmp_path, monkeypatch, ccwuji_seeds):
     tmp_path/repo: main with one commit holding <zone>/file for each zone (its text `content`, or the zone's name when
     None), pushed to a bare tmp_path/<remote> that origin's url names when remote is given, and the branches cut from
     it; it returns the repo's path."""
-    return ccwuji_team(tmp_path, monkeypatch, ccwuji_seeds)
+    return ccwuji_team(tmp_path, monkeypatch, ccwuji_seeds, minimum=getattr(request, "param", None))
 
 
 @pytest.fixture(scope="module")

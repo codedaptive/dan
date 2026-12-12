@@ -77,6 +77,7 @@ for _stem, _names in (
         ("fix_diff", "fix_diff"), ("description", "description"), ("messages", "messages"),
         ("current_commit", "current_commit"), ("fix_folder", "fix_folder"), ("run", "_run"),
         ("git", "_git"), ("ccwuji_commit", "_squash_by_change _ccwuji_commit"), ("setup_repo", "setup_repo"),
+        ("lock_holder", "codeteam_jj_lock_holder"),
         ("exclusive", "_exclusive"), ("try_exclusive", "_try_exclusive"),
         ("add_zone_folder", "add_zone_folder"), ("add_request_folder", "add_request_folder"),
         ("argv_batches", "_argv_batches"), ("uncovered_paths", "uncovered_paths"),

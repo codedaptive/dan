@@ -215,6 +215,7 @@ def test_ccwuji_require_version(tmp_path, output, expected, error):
     pytest.param("ccwuji", "written", {"integration": "integration", "zones": {"a": ["a"], "b": ["b", "c"]}}, True, id="ccwuji-written"),
     pytest.param("ccwuji", "written", {"integration": "integration", "zones": {"a": ["a"], "b": ["b", "c"]}, "guard_chain": ".githooks"}, True, id="chain-set"),
     pytest.param("ccwuji", "written", {"integration": "integration", "zones": {"a": ["a"], "b": ["b", "c"]}, "runs_ccjin": False}, True, id="ccwuji-written-no-ccjin"),
+    pytest.param("ccwuji", "written", {"integration": "integration", "zones": {"a": ["a"], "b": ["b", "c"]}, "runs_ccjin": True}, True, id="ccwuji-written-ccjin"),
     pytest.param("ccwuji", "already-done", {"integration": "integration", "zones": {"a": ["a"], "b": ["b", "c"]}}, False, id="ccwuji-already-done"),
     pytest.param("ccwuji", "guard-refused", {"integration": "integration", "zones": {"a": ["a"], "b": ["b", "c"]}}, "refused", id="ccwuji-foreign-hook"),
     pytest.param("ccwuji", None, {"zones": {"a": ["a"]}}, None, id="ccwuji-no-integration"),
@@ -265,9 +266,7 @@ def test_setup_repo(tmp_path, monkeypatch, history, outcome, options, expected):
                           [jj.CCWUJI, "init", "--origin", "main", "--integration", "integration", "--remote", "origin",
                            "--zone", "a=a", "--zone", "b=b,c", "--root-file", "README.md", "--root-file", "Makefile",
                            "--build-dir", "build", "--build-dir", "target", "--require-land", "approval",
-                           "--require-publish", ("ccjin-proven|comments-only|g7-no-new-failure"
-                                                 if options.get("runs_ccjin", True)
-                                                 else "g7-passed|comments-only|g7-no-new-failure"),
+                           "--require-publish", "ccjin-proven|g7-passed|comments-only|g7-no-new-failure",
                            "--require-hotfix", "hotfix-tested", "--json", "--actor", "codeteam-land"],
                           [jj.GIT, "config", "--get", "codeteam.guardChain"],
                           [jj.CCWUJI, "guard", "install", *(["--chain", chain] if chain else []),

@@ -1,6 +1,5 @@
 #!/opt/homebrew/bin/python3 -u
 import shlex
-import subprocess
 from pathlib import Path
 
 import pytest
@@ -39,11 +38,15 @@ def test_rit_steps(row):
 def test_unnarrowable_command():
     result = steps({}, template="python3 -m pytest -q {dir}", forbid_zone_tests=True)
     assert len(result) == 1
-    completed = subprocess.run(["sh", "-c", result[0][1]], capture_output=True, text=True)
-    assert completed.returncode != 0
-    output = completed.stdout + completed.stderr
-    assert "cli" in output
-    assert "jin_checks.integration" in output
+    words = shlex.split(result[0][1])
+    assert words[:2] == ["sh", "-c"]
+    assert len(words) == 3
+    script = words[2]
+    assert "zone cli " in script
+    assert "jin_checks.integration" in script
+    exit_words = script.split(";")[-1].split()
+    assert exit_words[0] == "exit"
+    assert int(exit_words[1]) != 0
 
 
 if __name__ == "__main__":

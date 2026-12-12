@@ -1,7 +1,5 @@
 """jin_receipts_passing: G1's rule for which ccjin receipts a request may carry across its walls (SPEC v5.5 §18 step 3,
-"Check receipts"). The hooks' zone guard (zone_guard/jin_receipts_kept.py) and land's G1
-(bin/land_v55/core/queue/jin_receipts_passing.py) each still carry their own copy of this rule; this is the one
-shared copy they are to import, so the two give one answer. share/ is on sys.path for both."""
+"Check receipts")."""
 import glob
 import json
 import re
@@ -15,10 +13,10 @@ def jin_receipts_passing(tree: str | Path, files: list[str]) -> set[str]:
     """Of files (repo-relative), those G1's walls let cross as ccjin receipts. Only a path
     validation/jin/<folder>/<name> is considered, for a folder holding an accepted receipt (_accepted): a <stem>.json
     in the tree passes when stem is that receipt; a tests-<h>.txt in the tree passes when that receipt's file names h as
-    its tests list; a <stem>.json or tests-<stem>.txt the request removes passes when stem is 16 lowercase hex digits
-    and the commit at the tree's HEAD holds any receipt of that check in folder. Any other name, a deeper path and
-    everything under .jin/ never pass. ccjin is not called when no file has the form validation/jin/<folder>/<name>;
-    ccjin not found, or an answer without a checks list, lets nothing pass."""
+    its tests list or its earlier tests list; a <stem>.json or tests-<stem>.txt the request removes passes when stem
+    is 16 lowercase hex digits and the commit at the tree's HEAD holds any receipt of that check in folder. Any other
+    name, a deeper path and everything under .jin/ never pass. ccjin is not called when no file has the form
+    validation/jin/<folder>/<name>; ccjin not found, or an answer without a checks list, lets nothing pass."""
     shaped = {f: PurePosixPath(f).parts[2:] for f in files
               if len(PurePosixPath(f).parts) == 4 and PurePosixPath(f).parts[:2] == ("validation", "jin")}
     if not shaped:
@@ -39,7 +37,8 @@ def _passes(tree: str | Path, folder: str, name: str, receipt: str) -> bool:
     if not (name.startswith("tests-") and name.endswith(".txt")):
         return False
     tests = json.loads((path / f"{receipt}.json").read_text()).get("tests")
-    return isinstance(tests, dict) and tests.get("list") == name.removeprefix("tests-").removesuffix(".txt")
+    return (isinstance(tests, dict)
+            and name.removeprefix("tests-").removesuffix(".txt") in (tests.get("list"), tests.get("earlier_list")))
 
 
 def _head_holds_receipt(tree: str | Path, folder: str) -> bool:
