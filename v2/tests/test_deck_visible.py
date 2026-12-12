@@ -41,7 +41,7 @@ class RenderHaltedTests(RenderCase):
 
     def test_all_agents_lists_none_of_a_halted_teams_agents(self):
         screen = self.screen(self.halted_with_sessions(), all_agents=True)
-        self.assertRegex(screen, r"(?<![0-9A-Za-z])2 total")      # not "12 total" (D532, #4564)
+        self.assertRegex(screen, r"(?<![0-9A-Za-z])2 total")      # not "12 total" (#4564)
 
     def test_a_down_team_with_sessions_keeps_its_box_and_visible_sessions(self):
         snap = self.halted_with_sessions()

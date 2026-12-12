@@ -11,8 +11,8 @@ from unittest.mock import patch
 import pytest
 
 from deck_support import (NOW, QUEUE_TOML, RUNNER_KEYS, CollectEndToEndCase, CollectReaderCase, QueueReadCase,
-                          ReadOnlyHerdr, assert_same, job, put_file, put_job, queue_class, quiet_disk_free,
-                          silent_lane_fixture, tickets, write_manifest, write_runner)
+                          ReadOnlyHerdr, assert_same, job, lane_agent, put_file, put_job, queue_class, quiet_disk_free,
+                          silent_lane_snapshot, tickets, write_manifest, write_runner)
 
 # A ps listing in which the build queue's runner (pid 111) is alive.
 PS_RUNNER = "  111 00:10 codeteam-buildq\n"
@@ -243,17 +243,6 @@ class IntegrationTests(CollectEndToEndCase):
         for name, got, want in rows:
             with self.subTest(name):
                 assert_same(self, got, want)
-
-
-def silent_lane_snapshot(collect, root, wt, ps_text=""):
-    herdr = ReadOnlyHerdr(agents=[{"pane_id": "p-a", "name": "tessa-a", "agent_status": "working"}],
-                          panes=[{"pane_id": "p-a", "label": "tessa-a"}])
-    return collect.collect(now=NOW, herdr=herdr, ps_text=ps_text,
-                           **silent_lane_fixture(root, wt))
-
-
-def lane_agent(snap):
-    return snap["teams"][0]["sessions"][0]["agents"][0]
 
 
 class SilentAgentTests(CollectReaderCase):

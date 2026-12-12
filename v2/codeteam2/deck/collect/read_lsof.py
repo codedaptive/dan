@@ -1,0 +1,25 @@
+import re
+from pathlib import Path
+from urllib.parse import unquote
+
+
+def read_lsof(text: str) -> dict[int, dict[str, str | None]]:
+    """Read each process's cwd and open zit lock zone from lsof -Fpfn fields."""
+    out = {}
+    entry = None
+    cwd = False
+    for line in text.splitlines():
+        field, value = line[:1], line[1:]
+        if field == "p":
+            cwd = False
+            entry = None
+            if value.isdecimal():
+                entry = out[int(value)] = {"cwd": None, "zit": None}
+        elif field == "f":
+            cwd = value == "cwd"
+        elif field == "n" and entry is not None:
+            if cwd:
+                entry["cwd"] = value
+            elif lock := re.fullmatch(r"codeteam-zit-(.+)\.lock", Path(value).name):
+                entry["zit"] = unquote(lock[1])
+    return out

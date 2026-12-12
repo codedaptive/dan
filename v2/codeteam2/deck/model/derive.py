@@ -13,11 +13,12 @@ def derive(snap, now, thresholds=None):
     """Set every session's and subagent's flags and the snapshot's alerts, in place; returns the snapshot.
     thresholds override THRESHOLDS key by key."""
     th = {**THRESHOLDS, **(thresholds or {})}
-    procs = (snap.get("builds") or {}).get("procs", {})
+    builds = snap.get("builds") or {}
     for team in snap.get("teams", []):
         for sess in team.get("sessions", []):
             sess["flags"] = session_flags(sess, now, th)
             for agent in sess.get("agents") or []:
-                agent["flags"] = agent_flags(agent, sess["agents"], sess, procs, now, th)
+                agent["flags"] = agent_flags(agent, sess["agents"], sess, builds.get("procs", {}), now, th,
+                                             zit_waits=builds.get("zit_waits"))
     snap["alerts"] = alerts(snap, now, th)
     return snap

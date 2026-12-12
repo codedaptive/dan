@@ -26,7 +26,6 @@ function shows(a, now) {
   return !a.finished || last === null || now - last <= FINISHED_S;
 }
 
-// An agent's badges as [text, colour words], in row order.
 function badges(a, now) {
   const f = a.flags || {};
   const last = fmt.num(a.last_write);
@@ -34,6 +33,7 @@ function badges(a, now) {
     f.stalled && [`stalled ${last === null ? "?" : fmt.dur(now - last)}`, "salmon chipped"],
     f.waiting_on_finished_child && ["waits on finished child", "salmon chipped"],
     f.orphan && ["orphan", "amber chipped"],
+    f.waiting_on_lock && ["waiting on " + f.waiting_on_lock, "amber chipped"],
   ].filter(Boolean);
 }
 

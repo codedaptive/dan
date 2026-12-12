@@ -1,8 +1,9 @@
 """The deck's sources read into one snapshot dict: collect() and the Cache its callers keep.
 
 The deck only reads: nothing here writes a file. Nothing here takes, tests or releases a flock (the build queue runner's lock
-included) or runs lsof or any git command (it runs `ps`, herdr's list commands, and shared's disk_free_gib
-(osascript) once per pass for the free space of the volume holding the home folder). Each build queue is read from
+included) or runs any git command. It runs one targeted `lsof` per `ps` run for the tool pids, if any,
+plus herdr's list commands and shared's disk_free_gib
+(osascript) once per pass for the free space of the volume holding the home folder. Each build queue is read from
 its job files, queue.toml, queue-runner.json and restart/stages records; each team's landing from land's record
 files. Every reader returns None, an empty value or "?" when its source fails, so one broken source never stops a
 refresh. The snapshot is plain JSON
@@ -28,8 +29,10 @@ from ._load_team import _load_team
 from ._start_herdr import _start_herdr
 from ._team_row import _team_row
 from .add_landing import add_landing
+from .build_procs import TOOL
 from .cache import Cache
 from .queue_dirs import queue_dirs
+from .read_lsof import read_lsof
 from .read_ps import read_ps
 from .team_manifests import team_manifests
 
@@ -38,18 +41,31 @@ from .team_manifests import team_manifests
 DEFAULT_HERDR_SESSION = "codeteam"
 
 
-def _read_ps(text):
+def _read_ps(text, lsof_text=None):
     """(read_ps of text, or of a `ps` run when text is None; the error when ps fails, else None)."""
-    if text is None:
+    live = text is None
+    if live:
         try:
             text = subprocess.run(["ps", "-axo", "pid,etime,args"], capture_output=True, text=True,
                                   check=True).stdout
         except (OSError, subprocess.SubprocessError) as e:
             return None, f"ps: {e}"
-    return read_ps(text), None
+    ps = read_ps(text)
+    if live:
+        pids = [str(pid) for pid, p in ps.items() if TOOL.search(p["args"])]
+        if pids:
+            try:
+                lsof_text = subprocess.run(["lsof", "-Fpfn", "-p", ",".join(pids)], capture_output=True,
+                                           text=True, errors="replace", timeout=5).stdout
+            except (OSError, subprocess.SubprocessError):
+                return ps, None
+    for pid, details in read_lsof(lsof_text or "").items():
+        if pid in ps:
+            ps[pid].update(details)
+    return ps, None
 
 
-def collect(names=(), *, teams_dir=None, now=None, herdr=None, ps_text=None, queue_dir=None,
+def collect(names=(), *, teams_dir=None, now=None, herdr=None, ps_text=None, lsof_text=None, queue_dir=None,
             queue_conf=None, metrics_dir=None, projects_dir=None, cache=None, thresholds=None,
             tasks_dir=None, state_dir=None):
     """One snapshot of the named teams (all of team_manifests(teams_dir) when none are named) with model.derive's flags and
@@ -82,8 +98,7 @@ def collect(names=(), *, teams_dir=None, now=None, herdr=None, ps_text=None, que
                          / "ddfactory" / "control" / "gauntlet" / "statusline").expanduser(),
             queue_dirs=partial(queue_dirs, queue_dir, manifests, home=CT_HOME),
             queue_conf=queue_conf or os.environ.get("CODETEAM_QUEUE_CONF"))
-        # ps every 5 s, the spec's cadence; a ps_text the caller gives is always the one parsed.
-        ps_job = pool.submit(_read_ps, ps_text) if ps_text is not None else \
+        ps_job = pool.submit(_read_ps, ps_text, lsof_text) if ps_text is not None else \
             ctx.cache.every("ps", now, 5, lambda: pool.submit(_read_ps, None))
         _start_herdr(ctx, DEFAULT_HERDR_SESSION)
         teams = [_team_row(ctx, p) for p in manifests if not names or p.stem in names]

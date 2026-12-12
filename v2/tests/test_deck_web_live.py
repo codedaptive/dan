@@ -125,7 +125,7 @@ class LiveFileLookupTests(unittest.TestCase):
 @integration_only
 class PortZeroTests(unittest.TestCase):
     def test_port_zero_prints_the_port_the_server_bound(self):
-        # codeteam-jj S-12: --port 0 printed http://127.0.0.1:0/ while the server listened on a free port (D441)
+        # codeteam-jj S-12: --port 0 printed http://127.0.0.1:0/ while the server listened on a free port
         from http.server import ThreadingHTTPServer
 
         from codeteam2.deck.server import serve as serve_module

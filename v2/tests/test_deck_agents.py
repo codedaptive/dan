@@ -41,13 +41,14 @@ class RenderAgentsTests(RenderCase):
         self.assertWord(colour_of(rows[running], "·", LEFT_120 + 1), "faint", "track")
 
     def test_a_stalled_agent_and_the_other_badges(self):
-        # The badge's token: the flag's word, or "child" for waiting_on_finished_child.
-        cases = (("stalled", "stalled", "salmon"), ("waiting_on_finished_child", "child", "salmon"),
-                 ("orphan", "orphan", "amber"))
-        for flag, badge, colour in cases:
+        cases = (("stalled", True, "stalled", "salmon"),
+                 ("waiting_on_finished_child", True, "child", "salmon"),
+                 ("orphan", True, "orphan", "amber"),
+                 ("waiting_on_lock", "zone/deck", "waiting on zone/deck", "amber"))
+        for flag, value, badge, colour in cases:
             with self.subTest(flag):
                 snap = copy.deepcopy(self.snap)
-                a_session(snap, "Coord-a")["agents"][0]["flags"][flag] = True
+                a_session(snap, "Coord-a")["agents"][0]["flags"][flag] = value
                 rows, right = self.right(snap=snap, cursor=1)
                 n = self.one(right, "2: port")
                 self.assertIn(badge, right[n])

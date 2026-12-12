@@ -63,14 +63,14 @@ class Cache:
         self.runs = _Kept(self)              # source key -> (time of its last run, its value)
         self.transcript_paths = _Kept(self)  # session id -> its transcript path
         self.worktree_roots = _Kept(self)    # session folder -> its worktree root
-        self.procs = None           # (the ps dict matched, the watched worktrees, worktree -> build pids)
-        self.proc_matches = {}      # (pid, args) -> None (names no build tool) or {worktree: build_procs matches}
+        self.procs: tuple[dict, list[str], dict] | None = None
+        self.proc_matches: dict[tuple[int, str, str | None], dict[str, bool]] = {}
 
     def prune(self, now):
         """Drop every _Kept entry unused for RECENT_END_S: a session that ended within the hour is still listed,
         so its entries are used each refresh until then, and one older than that is read afresh if it is listed
         again. Every source's interval is far shorter than an hour, so a dropped run is one that would run again
-        anyway. proc_matches is rebuilt from each ps run, so it holds only live processes."""
+        anyway. proc_matches keeps worktree matches by (pid, args, cwd) for the latest tool processes."""
         for kept in vars(self).values():
             if isinstance(kept, _Kept):
                 kept.prune(now - RECENT_END_S)

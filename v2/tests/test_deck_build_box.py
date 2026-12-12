@@ -16,7 +16,7 @@ from codeteam2.deck.render._build_rows import _build_rows
 
 
 class NoLoadRunner(dict):
-    """A runner whose load fields must never be read (R-16)."""
+    """A runner whose load fields must never be read."""
 
     def __getitem__(self, key):
         if key in ("load", "load_max", "load_hold"):

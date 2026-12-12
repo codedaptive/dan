@@ -7,7 +7,8 @@
       "<root>/wt-a": []
     },
     "queues": [],
-    "warms": []
+    "warms": [],
+    "zit_waits": {}
   },
   "errors": [],
   "teams": [
@@ -102,7 +103,8 @@
               "flags": {
                 "orphan": false,
                 "stalled": false,
-                "waiting_on_finished_child": false
+                "waiting_on_finished_child": false,
+                "waiting_on_lock": null
               },
               "id": "s1",
               "last_state": "in-turn",

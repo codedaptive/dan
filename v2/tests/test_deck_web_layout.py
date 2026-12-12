@@ -1,6 +1,6 @@
-"""The web deck's agent rows and wide panels, rendered through Node: one tags cell per agent row (D477), the
-focus and BUILDS splits (D487). Layout itself (scrolling columns, track widths) is not tested here: a check of the
-stylesheet's declarations is not a test (zone-tests; D498), and D477's and D487's browser runs are in v2/RESULTS.md."""
+"""The web deck's agent rows and wide panels, rendered through Node: one tags cell per agent row, the
+focus and BUILDS splits. Layout itself (scrolling columns, track widths) is not tested here: a check of the
+stylesheet's declarations is not a test (zone-tests), and the browser runs for both are in v2/RESULTS.md."""
 import pytest
 
 from conftest import integration_only
@@ -55,17 +55,24 @@ def test_each_agent_has_one_tags_cell_after_elapsed_including_empty():
 
 @integration_only
 @needs_node
-@pytest.mark.parametrize(("sessions", "has_tags"), [
-    ([{"name": "first", "agents": [{"description": "clean"}, {"description": "flagged", "flags": {flag: True}}]}],
-     True) for flag in ("stalled", "waiting_on_finished_child", "orphan")
+@pytest.mark.parametrize(("sessions", "has_tags", "badge", "colour"), [
+    ([{"name": "first", "agents": [{"description": "clean"}, {"description": "flagged", "flags": {flag: value}}]}],
+     True, badge, colour) for flag, value, badge, colour in (
+        ("stalled", True, "stalled ?", "salmon"),
+        ("waiting_on_finished_child", True, "waits on finished child", "salmon"),
+        ("orphan", True, "orphan", "amber"),
+        ("waiting_on_lock", "zone/deck", "waiting on zone/deck", "amber"),
+    )
 ] + [
     ([{"name": "shown", "agents": [{"description": "clean"}]},
-      {"name": "hidden", "agents": [{"description": "flagged", "flags": {"orphan": True}}]}], False),
-], ids=["stalled", "waiting_on_finished_child", "orphan", "flag on an unshown session"])
-def test_agents_section_has_tags_when_a_shown_agent_has_a_flag(sessions, has_tags):
+      {"name": "hidden", "agents": [{"description": "flagged", "flags": {"orphan": True}}]}], False, None, None),
+], ids=["stalled", "waiting_on_finished_child", "orphan", "waiting_on_lock", "flag on an unshown session"])
+def test_agents_section_has_tags_when_a_shown_agent_has_a_flag(sessions, has_tags, badge, colour):
     elements = render_agents(sessions)
     section = next(el for el in elements if el["tag"] == "section" and "agents" in classes(el))
     assert ("has-tags" in classes(section)) is has_tags
+    if badge is not None:
+        assert any(el["text"] == badge and f"c-{colour}" in classes(el) for el in elements)
 
 
 @integration_only

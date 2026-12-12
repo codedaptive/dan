@@ -22,7 +22,7 @@ class HandleKeyTests(unittest.TestCase):
             ("Enter", {"cursor": 1}, {"expanded": ["alpha/a"]}),
             ("Enter", {"cursor": 1, "expanded": ["alpha/a"]}, {"expanded": []}),
             ("a", {}, {"allAgents": True}), ("a", {"allAgents": True}, {"allAgents": False}),
-            # Bob, Q-deck-t (b), 2026-11-16: t shows the team's agents; shift-T (D528's key) does nothing now.
+            # Bob, Q-deck-t (b), 2026-11-16: t shows the team's agents; shift-T does nothing now.
             ("t", {}, {"teamAgents": True}), ("t", {"teamAgents": True}, {"teamAgents": False}),
             ("T", {}, {"teamAgents": False}),
             ("t", {"allAgents": True}, {"teamAgents": True, "allAgents": False}),

@@ -33,6 +33,8 @@ def _agent_badges(a, now):
         row += _c(" waits on finished child ", "salmon")
     if flags.get("orphan"):
         row += _c(" orphan ", "amber")
+    if zone := flags.get("waiting_on_lock"):
+        row += _c(f" waiting on {zone} ", "amber")
     return row
 
 

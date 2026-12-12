@@ -904,6 +904,17 @@ def silent_lane_fixture(root, wt):
     return folders
 
 
+def silent_lane_snapshot(collect, root, wt, ps_text="", **kwargs):
+    herdr = ReadOnlyHerdr(agents=[{"pane_id": "p-a", "name": "tessa-a", "agent_status": "working"}],
+                          panes=[{"pane_id": "p-a", "label": "tessa-a"}])
+    return collect.collect(now=NOW, herdr=herdr, ps_text=ps_text,
+                           **silent_lane_fixture(root, wt), **kwargs)
+
+
+def lane_agent(snap):
+    return snap["teams"][0]["sessions"][0]["agents"][0]
+
+
 def quiet_disk_free(test):
     """Patches collect._free_gb's disk_free_gib to 100.0 GiB for the test's span: the real one runs osascript, a real
     process a unit test must not start."""

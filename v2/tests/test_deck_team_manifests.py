@@ -7,7 +7,7 @@ from codeteam2.deck.collect.team_manifests import team_manifests
 
 
 class TeamManifestsTest(unittest.TestCase):
-    """The deck shows a team whose manifest lives in its own repo (codeteam-jj, D380), beside production's teams/."""
+    """The deck shows a team whose manifest lives in its own repo (codeteam-jj), beside production's teams/."""
 
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
