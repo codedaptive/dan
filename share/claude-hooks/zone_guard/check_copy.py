@@ -57,12 +57,12 @@ def _one_path_ln(words, pa):
     return words + [dest], pa + [dest]
 
 
-def _literal_sources(words, cwd, how):
+def _literal_sources(words, cwd, how, destructive=False):
     """Judges, with check_write, each word of `words` with expanding braces read with its braces kept
     (literal_paths), as a written source: the guard cannot tell a quoted `'{a,b}'` from an unquoted one."""
     for word in words:
         for p in literal_paths(word, cwd):
-            check_write(p, cwd, how, literal=True)
+            check_write(p, cwd, how, literal=True, destructive=destructive)
 
 
 def check_copy(cmd, args, cwd):
@@ -93,5 +93,5 @@ def check_copy(cmd, args, cwd):
             check_write(target, cwd, f"{cmd} into", literal=True)
     if cmd == "mv" or hard_link(cmd, args):
         for a in pa[:-1]:
-            check_write(a, cwd, f"{cmd} from")
-        _literal_sources(words[:-1], cwd, f"{cmd} from")
+            check_write(a, cwd, f"{cmd} from", destructive=cmd == "mv")
+        _literal_sources(words[:-1], cwd, f"{cmd} from", destructive=cmd == "mv")

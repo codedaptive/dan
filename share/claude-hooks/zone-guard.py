@@ -65,13 +65,15 @@ event (argv[1]):
             NotebookEdit under a worktree's validation/jin/ (matched case-folded) is refused to every
             session the pretool hook judges, the package-manager-only sessions below included: only ccjin
             writes there (jin_write.py, mode_packages.py); a Bash ccjin run is not refused.
-            An edit, a shell write, or git add, rm or mv on a path under the manifest's top-level workshop_files
-            is refused to every session but the designer's and the docs seat's, the orchestrator's zone included,
-            whatever orchestrator_owns or lane_shared say (workshop_refusal.py, SPEC v5.5 §23); so is one on a
+            An edit, a shell write, or git add, rm, mv, restore or checkout on a path under the manifest's
+            top-level workshop_files, or a removal, move source, git rm, mv, restore or checkout of a folder above
+            one, is refused to every session but the designer's and the docs seat's, the orchestrator's zone
+            included, whatever orchestrator_owns or lane_shared say (workshop_refusal.py, SPEC v5.5 §23); so is one on a
             file whose name starts with SPEC or INTERFACE in a request folder (its Wuji record's kind "request", any
             zone), with an error that names the docs seat (docs_files_refusal.py, SPEC v5.5 §26). The docs seat is
             the manifest assistant named by CODETEAM_SESSION whose agent is "docs" (docs_seat.py). In the
-            package-manager-only sessions below only the edit tools are judged.
+            package-manager-only sessions below the edit tools are judged, and of a Bash call only its removals,
+            move sources and git add, rm, mv, restore and checkout, for workshop files.
             A walled lane is not
             refused the make or build, nor a test through make zone-test-one or ccjin (every lane session is refused a direct test runner: tests_via_jin_refusal.py); for an unwalled whole-repo lane a
             write to an orchestrator_owns path is refused (an edit, a shell write, git

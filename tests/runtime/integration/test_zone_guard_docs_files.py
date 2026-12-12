@@ -16,6 +16,17 @@ HOOK = Path(__file__).resolve().parents[3] / "share/claude-hooks/zone-guard.py"
     pytest.param("Widget", "Write", "zone/docs/INTERFACE.md", "", "request", "", 2, False, id="lane-write-interface"),
     pytest.param("Widget", "Bash", "zone/docs/INTERFACE.md", "tee", "request", "", 2, False, id="lane-tee-interface"),
     pytest.param("Widget", "Bash", "docs/reference/SPEC.md", "git-add", "request", "", 2, False, id="lane-git-add-spec"),
+    pytest.param("Widget", "Bash", "docs/reference/SPEC.md", "git checkout HEAD -- docs/reference/SPEC.md", "request", "", 2, False, id="lane-checkout-spec"),
+    pytest.param("Widget", "Bash", "zone/docs/INTERFACE.md", "git restore --source HEAD~1 zone/docs/INTERFACE.md", "request", "", 2, False, id="lane-restore-interface"),
+    pytest.param("Widget", "Bash", "SPEC.md", "git restore --source HEAD~1 -- SPEC.md", "request", "", 2, False, id="lane-restore-root-spec"),
+    pytest.param("Widget", "Bash", "zone/docs", "rm -r zone/docs", "request", "", 2, False, id="lane-rm-docs-dir"),
+    pytest.param("Widget", "Bash", "docs/reference", "rm -r docs/reference", "request", "", 2, False, id="lane-rm-spec-folder"),
+    pytest.param("Docs", "Bash", "docs/reference", "rm -r docs/reference", "request", "Docs", 0, False, id="docs-rm-spec-folder"),
+    pytest.param("Docs", "Bash", "zone/docs/INTERFACE.md", "git restore --source HEAD~1 zone/docs/INTERFACE.md", "request", "Docs", 0, False, id="docs-restore-interface"),
+    pytest.param("Docs", "Bash", "zone/docs", "rm -r zone/docs", "request", "Docs", 0, False, id="docs-rm-docs-dir"),
+    pytest.param("Designer-Dan", "Bash", "zone/docs/INTERFACE.md", "git restore --source HEAD~1 zone/docs/INTERFACE.md", "request", "", 0, False, id="designer-restore-interface"),
+    pytest.param("Designer-Dan", "Bash", "zone/docs", "rm -r zone/docs", "request", "", 0, False, id="designer-rm-docs-dir"),
+    pytest.param("Widget", "Bash", "zone/docs/x.py", "git restore zone/docs/x.py", "request", "", 0, False, id="lane-restore-code"),
     pytest.param("Widget", "Edit", "README.md", "", "request", "", 0, False, id="lane-readme"),
     pytest.param("Widget", "Edit", "docs/reference/SPEC.md", "", "zone", "", 0, False, id="zone-folder-spec"),
     pytest.param("Designer-Dan", "Edit", "docs/reference/SPEC.md", "", "request", "", 0, False, id="designer-spec"),
@@ -64,7 +75,8 @@ def test_pretool_docs_files(tmp_path, session, tool, path, command, kind, docs, 
                               capture_output=True, text=True).stdout.strip()
 
     git(repo, "init", "-q")
-    for name in ("docs/reference/SPEC.md", "zone/docs/INTERFACE.md", "README.md", "docs/design/SPEC-x.md"):
+    for name in ("docs/reference/SPEC.md", "zone/docs/INTERFACE.md", "README.md", "docs/design/SPEC-x.md",
+                 "SPEC.md", "zone/docs/x.py"):
         target = repo / name
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text("base\n")
@@ -80,6 +92,8 @@ def test_pretool_docs_files(tmp_path, session, tool, path, command, kind, docs, 
         tool_input = {"command": f"git add {shlex.quote(path)}"}
     elif command == "tee":
         tool_input = {"command": f"tee {shlex.quote(str(target))}"}
+    elif tool == "Bash":
+        tool_input = {"command": command}
     else:
         tool_input = {"file_path": str(target)}
     payload = {"tool_name": tool, "tool_input": tool_input, "cwd": str(folder)}
@@ -91,7 +105,8 @@ def test_pretool_docs_files(tmp_path, session, tool, path, command, kind, docs, 
     if expected == 0:
         assert result.stderr == ""
     else:
-        assert (path if command == "git-add" else str(target)) in result.stderr
+        if tool != "Bash" or command in ("git-add", "tee"):
+            assert (path if command == "git-add" else str(target)) in result.stderr
         if not workshop:
             assert "docs seat" in result.stderr.lower()
             assert len(result.stderr.splitlines()) == 1
