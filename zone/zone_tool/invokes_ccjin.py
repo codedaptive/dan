@@ -5,11 +5,15 @@ from collections.abc import Iterator, Mapping
 from pathlib import Path
 
 _ASSIGNMENT = re.compile(r"[A-Za-z_][A-Za-z0-9_]*=")
+_COMMAND_BREAKS = re.compile(
+    r'''\\.|'[^']*'|"(?:[^"\\]|\\.)*"|&&|[<>|]&|&>|(?P<end>#[^\n]*|\n|&)''', re.DOTALL
+)
 _SEPARATORS = {";", "&&", "||", "|", "("}
 _PREFIXES = {"{", "!", "if", "then", "else", "elif", "do", "while", "until"}
 
 
 def _script_commands(script: str) -> Iterator[str]:
+    script = _COMMAND_BREAKS.sub(lambda m: " ; " if m["end"] else m[0], script)
     lexer = shlex.shlex(script, posix=True, punctuation_chars=True)
     lexer.whitespace_split = True
     try:

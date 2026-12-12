@@ -135,7 +135,7 @@ def test_ccjin_team_owns_test_one(fake_owns_team, checks, group, folder, target,
 
 @pytest.mark.parametrize("args,expected,empty", [
     pytest.param(("covered",), ["status", "--level", "unit", "typecheck", "zonetool-unit", "--json"], False, id="covered"),
-    pytest.param(("commit-record", "HEAD"), ["proven"], False, id="commit-record"),
+    pytest.param(("commit-record", "HEAD"), ["status", "typecheck", "zonetool-unit", "--json"], False, id="commit-record"),
     pytest.param(("test-status",), ["status", "typecheck", "zonetool-unit", "zonetool-zone", "zonetool-integration",
                                     "zonetool-validation"], False, id="test-status-default"),
     pytest.param(("test-status", "zonetool-zone"), ["status", "zonetool-zone"], False, id="test-status-args"),
@@ -148,7 +148,7 @@ def test_ccjin_team_owns_readings(fake_owns_team, tmp_path, args, expected, empt
     checks = {} if empty else {"unit": ["typecheck", "zonetool-unit"], "zone": ["zonetool-zone"],
                                "integration": ["zonetool-unit", "zonetool-integration"],
                                "validation": ["zonetool-validation"]}
-    tool, log = fake_owns_team(checks, group="integration" if job else "unit", proven=job, landing=job)
+    tool, log = fake_owns_team(checks, group="integration" if job else "unit", proven=job or args[0] == "commit-record", landing=job)
     result = tool(*args)
     calls = [json.loads(line) for line in log.read_text().splitlines()] if log.exists() else []
     if empty:
@@ -162,7 +162,7 @@ def test_ccjin_team_owns_readings(fake_owns_team, tmp_path, args, expected, empt
     elif args[0] == "commit-record":
         assert result.returncode == 0, result.stdout + result.stderr
         assert "proven" in result.stdout.split()
-        assert len(calls) == 1 and calls[0][0] == "proven" and len(calls[0][1]) == 40 and calls[0][2] == "--json"
+        assert calls == [expected]
     else:
         assert calls == [expected]
 

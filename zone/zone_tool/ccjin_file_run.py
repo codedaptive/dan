@@ -30,8 +30,8 @@ def ccjin_file_run(root: Path, target: str, group: str, call: Callable[[Path, li
     CODETEAM_TEST_GROUP (group) and PYTHONDONTWRITEBYTECODE=1 reach the command through this process's environment,
     set for the call only and restored after (unset again when they were unset): the command starts with its
     interpreter, since ccjin files a command that starts with `env` as kind command with no tests.
-    ccjin_run_printed prints and makes the one `ccjin run -- <command>` call. rc: exit 0 is 0, 1 is 1, any other
-    exit NO_VERDICT."""
+    Return ccjin exit 0 or 1 unchanged, except that a cargo success with zero passes and zero failures gives
+    NO_VERDICT, as does any other exit code."""
     command = _file_command(root, target, zone_python(environ))
     if command is None:
         print(f"test-one: {target}: a by-file run takes a .py or .sh file", flush=True)
@@ -47,4 +47,7 @@ def ccjin_file_run(root: Path, target: str, group: str, call: Callable[[Path, li
                 os.environ.pop(key, None)
             else:
                 os.environ[key] = value
+    match answer:
+        case {"exit": 0, "checks": [{"tests": {"passed": 0, "failed": 0}}]} if target.endswith(".rs"):
+            return NO_VERDICT
     return {0: 0, 1: 1}.get(answer.get("exit"), NO_VERDICT)

@@ -18,7 +18,7 @@ set -u
 # A session exports MAKEFILES (the live zone.mk), which make would read before the include below. A caller's CLASS
 # (a runner's own class) would pick the class rows 15 to 17 read. A RIT step exports CODETEAM_RIT_SELECTOR to the
 # tests it runs (D525); it would add a word to every key below. The rows set the rest themselves.
-unset MAKEFILES CLASS CODETEAM_KINDS_BY_NAME CODETEAM_RIT_SELECTOR MOOT_X CODETEAM_SWT CODETEAM_EXCHANGE EXCHANGE WARM_FROM
+unset MAKEFILES CODETEAM_MANIFEST CLASS CODETEAM_KINDS_BY_NAME CODETEAM_RIT_SELECTOR MOOT_X CODETEAM_SWT CODETEAM_EXCHANGE EXCHANGE WARM_FROM
 # Stage 2 (v5.2) sets GROUP and CODETEAM_TEST_GROUP: children must not inherit them or their record keys change.
 # export -n keeps the outer values available to this script without exporting them.
 export -n GROUP CODETEAM_TEST_GROUP

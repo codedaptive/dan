@@ -35,3 +35,16 @@ def test_narrowed_command_receipt_does_not_answer_full_run(jin_team):
     second_log = jin("show", second_line.split("receipt ", 1)[1], "--log")
     assert second_log.returncode == 0, second_log.stdout + second_log.stderr
     assert "2 passed" in second_log.stdout
+
+
+def test_narrowed_empty_folder_is_not_proven(jin_team):
+    repo, env, tool, _, _ = jin_team
+    (repo / "pkg/empty").mkdir()
+    (repo / "pkg/empty/mod.py").write_text("value = 1\n")
+    env.update(ZONE_PYTHON=sys.executable, SWIFT_TEST_ARGS="--filter X")
+    env.pop("PYTEST_ARGS", None)
+    env.pop("CARGO_TEST_ARGS", None)
+    result = tool("test", "--key", "empty pkg", "--scope", "pkg", "--",
+                  sys.executable, str(ROOT / "bin/zone-tool"), "test-one", "pkg/empty")
+    assert result.returncode != 0, result.stdout + result.stderr
+    assert not any("  command  proven  " in line for line in result.stdout.splitlines())
