@@ -1,26 +1,32 @@
-"""A given command run as one ccjin command check (ccjin_command_run)."""
+"""Run a command through ccjin without nesting ccjin runs."""
 import os
+import subprocess
+import sys
 from pathlib import Path
 from typing import Callable
 
 from zone_tool.ccjin_exit import NO_VERDICT
 from zone_tool.ccjin_run_printed import ccjin_run_printed
+from zone_tool.invokes_ccjin import invokes_ccjin
 
-# make zone-test-one's narrowing variables, in the order their words go into a command check's argv.
 NARROWING = ("PYTEST_ARGS", "SWIFT_TEST_ARGS", "CARGO_TEST_ARGS")
 
 
 def ccjin_command_run(root: Path, cmd: list[str], call: Callable[[Path, list[str]], dict]) -> int:
-    """The rc for cmd run as one command check: `ccjin run -- env CODETEAM_CCJIN_INNER=1
-    PYTHONDONTWRITEBYTECODE=1 [<NAME>=<value> ...] <cmd>` (ccjin_run_printed), with no status call. The flag rides in
-    argv, so the test-one inside takes its own run (cmd_test_one) whatever environment ccjin passes on, and never
-    starts ccjin again. Each narrowing variable (NARROWING) with a non-blank value rides in argv too, stripped: ccjin
-    keys a command check's receipt on its argv, so a narrowed run and the full run of the same command get receipts
-    of their own, and a full run is never answered from a narrowed one. rc: exit 0 is 0, 1 is 1, any other exit
-    NO_VERDICT."""
-    return {0: 0, 1: 1}.get(ccjin_run_printed(
-        root, ["--", "env", "CODETEAM_CCJIN_INNER=1", "PYTHONDONTWRITEBYTECODE=1", *narrowing_words(), *cmd], call
-    ).get("exit"), NO_VERDICT)
+    """Run ccjin itself directly unless narrowed. Wrap other commands as one ccjin check
+    with narrowing in the receipt key. Return 0 or 1 for those exits, else NO_VERDICT."""
+    narrowing = narrowing_words()
+    if invokes_ccjin(cmd, os.environ):
+        if narrowing:
+            print("Cannot key a narrowed run of a command that is itself ccjin; "
+                  "run it unnarrowed or run ccjin with the ids directly.", file=sys.stderr)
+            return NO_VERDICT
+        rc = subprocess.run(cmd, cwd=root).returncode
+    else:
+        rc = ccjin_run_printed(
+            root, ["--", "env", "CODETEAM_CCJIN_INNER=1", "PYTHONDONTWRITEBYTECODE=1", *narrowing, *cmd], call
+        ).get("exit")
+    return rc if rc in (0, 1) else NO_VERDICT
 
 
 def narrowing_words() -> list[str]:
