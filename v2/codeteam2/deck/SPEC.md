@@ -13,7 +13,7 @@ Import it by path: put `<CODETEAM_HOME>/v2` on `sys.path` and `from codeteam2.de
 `collect.collect(...)`. The result is plain JSON data (str paths, epoch floats, ints, bools, None).
 `codeteam2 deck --json` prints one snapshot.
 
-`collect(names=(), *, teams_dir=None, now=None, herdr=None, ps_text=None, queue_dir=None, queue_conf=None,
+`collect(names=(), *, teams_dir=None, now=None, herdr=None, ps_text=None, lsof_text=None, queue_dir=None, queue_conf=None,
 metrics_dir=None, projects_dir=None, cache=None, thresholds=None, tasks_dir=None, state_dir=None)`
 
 Every keyword is optional. A falsy value (`None`, `""`) takes the default for every keyword except `teams_dir` and `ps_text`, which take it only when `None`; `now` is defaulted only when `None`. Every folder defaults to the live one; a test
@@ -32,6 +32,7 @@ and `worktree_root`. No default names a fixed user's folder: each home default i
   session; a team whose manifest names another session fetches its own.
 - `ps_text`: the text of `ps -axo pid,etime,args`. Default: the deck runs `ps` itself. A `ps_text` the caller gives is
   parsed on every call.
+- `lsof_text`: `lsof -Fpfn` field output to associate cwd and open zit lock files with the supplied `ps_text`. It is used when `ps_text` is supplied; otherwise the live `lsof` result is used.
 - `queue_dir`: a build queue folder, or a list or tuple of them, read in that order and only those. Default:
   `$CODETEAM_QUEUE_DIR` (one folder, or several joined by `os.pathsep`), else `run/queue` under the codeteam checkout
   and then `<repo>/run/queue` for each manifest's top-level `repo` (of the manifests `teams_dir` gives) naming a
@@ -62,8 +63,7 @@ It also reads land's record files in each team's land folder (see `landing` unde
 running now, each counted for the team its `team` key names (the stem of that manifest path); a record with no `team` key
 counts for every team, as land's `running_batch_wos` and `stage_holders` do, and one whose `team` is not a string for no team (a record whose pid is not in `ps` is left out). It runs none of land's commands or code.
 
-It takes or tests no flock (the queue runner's included) and runs no `lsof` and no git command. The commands it runs
-are `ps`, herdr's two list commands and, through shared's `disk_free_gib`, `osascript` once per pass. It builds a team's codeteam2 `Team` only once `<team home>/v2/launch` exists, so
+It takes or tests no flock (the queue runner's included) and runs no git command. Alongside `ps`, herdr's two list commands and, through shared's `disk_free_gib`, `osascript` once per pass, it runs at most one `lsof -Fpfn` for the tool pids on each live `ps` run, with a five-second timeout. If `lsof` fails, the `ps` data is still used without its details. It builds a team's codeteam2 `Team` only once `<team home>/v2/launch` exists, so
 it makes no v2 folder. `collect` itself writes no file. The one file the live deck writes is its error log (`$CODETEAM_DECK_LOG`, else
 `~/Library/Logs/codeteam-deck.log`). A source that fails gives
 None, an empty value or `"?"`, so one broken source never stops a refresh.
@@ -90,7 +90,7 @@ Per `Cache`, a source is read again only when its interval has passed:
 - `volume`: `{"free_gb"}`, the free GiB of the volume holding the home folder, as macOS counts it
   (purgeable space included), rounded to 2 places and read once per pass, else None.
 - `teams`: team rows, in manifest order (below).
-- `builds`: `{"queues", "warms", "procs"}` (below).
+- `builds`: `{"queues", "warms", "procs", "zit_waits"}` (below).
 - `alerts`: from `model.derive` (below).
 - `savings`: only when a line the deck reads falls in the last seven days (below).
 
@@ -159,7 +159,7 @@ In `sessions`, one for each session herdr shows, or that ended within the last h
   agent).
 - `flags` (added by `model.derive`): `{between_turns, blocked, blocked_for_s, held, permission_prompt,
   permission_prompt_for_s, typing, api_error, waiting_on_finished_child}`. Each agent has `flags` too: `{stalled,
-  waiting_on_finished_child, orphan}`. `permission_prompt` is true when the row's `prompt_first_seen` or `prompt_since` is set;
+  waiting_on_finished_child, orphan, waiting_on_lock}`. For a live agent silent for `stall_s`, `waiting_on_lock` is the zone name when a matching join has the zone's zit lock file open, else None; it suppresses `stalled` and is shown as an amber `waiting on <zone>` badge. An open lock file does not distinguish the holder from a waiter. `permission_prompt` is true when the row's `prompt_first_seen` or `prompt_since` is set;
   `permission_prompt_for_s` is now − `prompt_first_seen`, else now − `prompt_since` (a record from before the loop wrote `prompt_first_seen`), else None. A session at a permission question shows the prompt
   ahead of blocked, since herdr reports a permission dialog as `blocked`. The team-box row badge is the first that
   applies of: child done, ` prompt <dur>` (amber), blocked, held, typing, api error, mail, exit. The focus box lists,
@@ -182,7 +182,8 @@ In `sessions`, one for each session herdr shows, or that ended within the last h
 - `warms`: the warms in progress, each `{state: "held", pid, team, session, worktree, tool, since, elapsed_s}`, or
   `{state: "?", worktree}` for a lock found while `ps` did not answer, so its holder cannot be checked (an unreadable holder
   while `ps` answers gives no warm).
-- `procs`: worktree path -> pids of its build processes; None when `ps` did not answer, so no agent is called stalled.
+- `procs`: worktree path -> pids of matching tool processes; None when `ps` did not answer, so no agent is called stalled. A process matches when its cwd is the worktree or a descendant, or its arguments name the whole worktree path, and its arguments contain a whole tool name: `swift-frontend`, `swift-build`, `swiftc`, `cargo`, `rustc`, `make`, `xctest`, `swift-test`, `xcodebuild`, `ccjin`, `ccwuji`, `ccting`, `cctao`, `codeteam-land`, `git` or `pytest`.
+- `zit_waits`: worktree path -> zone name for a matching `codeteam-land join` process with a `codeteam-zit-<zone>.lock` file open, with the zone URL-decoded; None when `ps` did not answer. This reports the open file, not verified lock ownership or contention.
 
 #### alerts (added by `model.derive`)
 

@@ -41,3 +41,11 @@
     already on remotes keep working.
   - **Running teams.** Creator renames `backup` and `backup_min` in every running manifest in the same batch as the
     code. Creator also adds `[branches]` when it switches a team to the flow.
+- **Added 2026-12-12** (Orc-Dan #32599, runtime #32597). §25's preamble still quoted Bob's #31188 item (1), with
+  `candidate` as the default backup target, and so it read as contradicting step 3's `origin`. A note after the
+  quotations now says three things:
+  - item (1) is the "(a)" Bob replaced;
+  - the hourly copy is step 3's mirror, where a blank answer gives `origin`;
+  - where the preamble and the steps differ, the steps hold.
+
+  No decision changed.

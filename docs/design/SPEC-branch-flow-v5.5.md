@@ -310,10 +310,15 @@ Wuji refused").
        - **A batch** (Coord-land #28524). A call names one published zone (Wuji SPEC-land 05). So a batch that
          published several zones makes one call for each of them, naming it as the published zone, and the zones
          that were not published go in one of those calls. A published zone is never among a call's `--move` zones,
-         since Wuji would then replay its published commits again. The order of the calls does not matter.
+         since Wuji would then replay its published commits again. The order of the calls does not matter. When a
+         docs-only or request-only publish has no published zone, the call instead names each free zone with `--move`
+         and no published-zone argument; if no zone is free, no call is made.
        - Zone by zone, before the call, the move takes the zone's ZIT lock without waiting, then its landing-hold
          lock, and reads the landing record again. A zone whose squash a running landing now holds stays out of the
          call and in the moves record.
+       - Shared's blocking and nonblocking ZIT lock takers write a JSON holder record while the lock is held: `pid`,
+         `command` (the shell-quoted process arguments), and `since` (Unix seconds). They truncate the file before
+         releasing the lock; an unsuccessful nonblocking attempt leaves the existing record untouched.
        - It holds every lock it took across the call and the re-squashes after it. `after-publish` leaves a squash
          that is out on the old origin, and the re-squash remakes it on the moved zone with the same change ID, so G6
          must not take that squash meanwhile.
@@ -541,7 +546,9 @@ replaced mr, with no second name: every call is `ccwuji <verb>`, and `mr` and `[
   next squash after a withdraw or a publish gets a new one (Wuji SPEC-land 01, "Change ID"), just as jj keeps a change
   ID through edits. The commit ID changes on each remake, so an approval is still recorded against both. Where §7
   step 4 and Stage 6 step 3 compare a squash with the commit Kong approved (`jj interdiff`), the landing script uses
-  `ccwuji rereview <approved> <new>`.
+  `ccwuji rereview <approved> <new>`. A Wuji change ID or unique prefix resolves against both zone squash refs
+  (`refs/wuji/squash/<zone>`) and request squash refs (`refs/wuji/request-squash/<zone>/<request>`); it must name one
+  unique squash.
 - **Kong's fold** (§7 step 3). Kong's fix folder is a request folder on the squash's zone. The fold puts that fix,
   and only it, into the squash that is out, keeping its `Wuji-Change-Id`. Work joined to the zone since the squash
   stays out, as with `jj squash --from <fix> --into <squash>`: Kong has not seen it, and it may not have passed G4.
@@ -1052,7 +1059,7 @@ Bob, 2026-11-22 (creator #9478 (1)), from moot's hooks-contract case: tooling ch
    - **Check receipts** (Orc-Codeteam-jj #27678 item 2, land #27829). On a team that tests through ccjin, a request's runs write receipts under `validation/jin/`, outside every lane's walls, and no generated glob matches them. A file the request adds or changes there passes G1 when ccjin itself accepts it as a receipt it made (its signature holds and its file name is its id) for a check the team's `jin.toml` files declare, or when it is a tests list such a receipt names. A receipt ccjin gives no answer for has not been accepted, so it fails G1 even where ccjin made it. A receipt or a tests list the request removes there passes on its name's shape: 16 lowercase hex digits and `.json` for a receipt, `tests-`, 16 lowercase hex digits and `.txt` for a tests list. It also needs two more things. The check must have a receipt ccjin accepts in the request's folder. The request's commit must hold a receipt of the same check: a file with a receipt's name in that check's folder, under any name. A re-run gives the receipt a new name, and a tests list changes name whenever the check's tests change (land #27944; shared's receipts-same-check, Kong #31809). For a removal the walls check no signature, neither the removed file's nor the commit's copy: G1's tests are where ccjin proves a receipt (Kong, shared #31632). The walls ask only who wrote the file: whether a receipt proves its check at the request's commit is for G1's tests to answer, and ccjin answers no check from a receipt whose code has changed. Any other file under `validation/jin/` or `.jin/` fails G1 like any file outside the walls, so a file a script writes there by hand is caught (Orc-Wuji #27713). No file under `.jin/` is one ccjin made for a commit: `.jin/` is ccjin's local store, git ignores it, and ccjin writes receipts that go forward only under `validation/jin/` (SPEC-jin §7). So any `.jin/` path a request changes fails G1. Land's G1 walls check (`g1_outside_walls`) and the zone guard apply this rule. **Plan-check** judges only the request's saved commits, from the cut point to `HEAD`; it does not check unsaved or untracked files (runtime's plan-check-saved-only, fb5237d9a; Orc-Dan #32141). It calls no file under `validation/jin/` or `.jin/` outside the walls: those are ccjin's, and this rule is applied by G1 and the guard, not by plan-check (creator #32438, required on every team: a `ccjin run` in a request folder replaces receipts, so plan-check failed every request that ran Jin first; runtime's plan-check-jin-receipts, Orc-Dan #32463). This replaces plan-check's earlier sending of `.jin/` paths to the receipt check (Coord-runtime #29270, from Kong's severity 1 on plan-check-receipts-out). This bullet is for a team that tests through ccjin. On any other team no receipt passes, so a file under either path is a file outside the walls like any other.
    - **Three readings of the walls** (Coord-land #29972 and Orc-Codeteam-jj #29966, from Kong's boundary findings on hooks' after-call write check, 7c5d562c). In these three cases G1 reads a zone's walls as the zone guard does, so the guard and G1 give a path to the same zone (SPEC v5.1 §5: "so landing and the guard give a doc to the same zone"):
      - **`orchestrator_owns` comes first.** A path the manifest's `orchestrator_owns` lists is the orc zone's. So it is outside every other zone's walls, even inside the zone's folder, its `owns` or its reference docs, just as it outranks `lane_shared` (§20 step 1).
-     - **Where a zone's reference docs live.** A zone's reference docs are the `<ZONE>_*.md` files named for it in `docs/reference`, `docs/_public/reference` or `docs/internal/reference`. A `<ZONE>_SPEC.md` or `<ZONE>_INTERFACE.md` anywhere else is inside its walls only when it lies in its folder or its `owns`. This does not change which file the docs stamp treats as a zone's SPEC or INTERFACE (SPEC v5.1 §5, "At landing").
+     - **Where a zone's reference docs live.** A zone's reference docs are the `<ZONE>_*.md` files named for it in `docs/reference`, `docs/_public/reference` or `docs/internal/reference`. A `<ZONE>_SPEC.md` or `<ZONE>_INTERFACE.md` anywhere else is inside its walls only when it lies in its folder or its `owns`. This does not change which file the docs stamp treats as a zone's SPEC (SPEC v5.1 §5, "At landing"). Since ADR 0144 a zone's interface promises are sections of that SPEC, so there is no INTERFACE file for the stamp to cover (land #32796).
      - **`orc`'s G1 has walls,** §2's ZWT row: never a code package. A file the request changes inside a code package folder (one holding a `Cargo.toml`, `Package.swift` or `pyproject.toml`) fails orc's G1, just as the guard refuses the orchestrator that write. The failure names the lane whose area covers the file, or says that no lane does. Generated files and receipts cross as they do for any zone.
 4. **Ownership does not move.** A generated file stays in the zone that owns it for routing findings and failures (§8 step 3, §9). Two zones' squashes that change the same generated file meet at G6 like any other shared file.
 
@@ -1255,7 +1262,7 @@ floor builds to them (charter, "How the team is divided").
    `orchestrator_owns`. On codeteam-jj it is `["docs/design/", "docs/adr/"]`: the specs and the ADRs. Creator sets it,
    as team setup. The rules files live outside the repository, in the team's rules folder, and are creator's to write
    with Bob's yes.
-2. **Who writes them.** The docs seat writes the spec files under `docs/design/` and the ADRs' status lines, as §26 step 2 gives it. Apart from that, only the designer writes them: its own session (the manifest assistant whose role is `designer`) and the
+2. **Who writes them.** The docs seat writes the spec files under `docs/design/` and the ADRs' status lines, as §26 step 2 gives it. Apart from that, only the designer writes them: its own session (the manifest assistant whose role is `designer`; the `[seats]` designer name only addresses it, §24.3) and the
    subagents it starts, in the orc request folders it cuts. A subagent of the designer works on the designer's brief,
    and the designer commits and joins what it writes, so it is the workshop, not the floor. This differs from §11's
    landing check, which refuses the integrator's subagents: that check guards who runs a step, while this list
@@ -1281,8 +1288,9 @@ it with no file of ours.
 
 1. **The bundle.** The repository holds `agents-bundle/`: the agents, rules, skills, commands and hooks a team needs
    to start.
-   - **agents:** the roles in step 2. Each review mode a manifest can name (`review = "fix-forward"`, the default
-     for a new team, and fold) has its variant.
+   - **agents:** the roles in step 2. Each value the `review` setting takes (§7 step 3) has its variant: unset,
+     which sends back, and `"fix-forward"`, the default for a new team. `review` has no other value; any other is
+     read as unset.
    - **rules:**
      - `global.md`, scrubbed.
      - `crew.md`, generated from the names in step 2.
@@ -1345,10 +1353,16 @@ it with no file of ours.
    | `publisher` | `"Publisher"` |
    | `security_reviewer` | `"Security reviewer"` |
    | `coordinator` | `"Coordinator"`; a zone's coordinator is `<coordinator>-<zone>` |
+   | `docs` | `"Docs"`; the docs seat (§26 step 2) |
 
    - **One function.** Every seat name is read through one function. No seat name is written out anywhere else in
      the code: a search for the persona names comes back empty outside that table's defaults.
    - **Old keys.** `orc_name` and `guard` are replaced by `[seats]` and read no more.
+   - **A name is not a permission** (Orc-Dan #33047, land #33046). A `[seats]` name says where mail goes and what a
+     seat is called. Who may run a step is set where the step is. The `lander` key names the integrator's seat; who
+     may land and publish is §8's test, the assistant whose agent is `integration-builder`. Where the two differ, §8
+     holds. The Backporter is the `publisher` seat (§12). Creator is not a seat of the team: mail to it is
+     codeteam2's route to the setup team, so `[seats]` has no key for it.
    - **Running teams.** Each of our running teams keeps its names by setting `[seats]` in its manifest. Creator sets
      them, as team setup, before the defaults change.
 4. **The scrub.** No shipped file holds:
@@ -1398,6 +1412,11 @@ names, and the installer makes the branches. Integrate pushes to develop; a new 
 candidate; a new publish command pushes candidate to main. (b) yes. (c) yes, per team. (d) yes." And, through
 creator: "backup" is the wrong word for the hourly copy of live zone and request branches; it is specced under a
 name that says what it does, apart from the develop, candidate and main flow.
+
+So item (1) of the first quotation no longer holds. Its backup target, with `candidate` as the default, is the "(a)"
+that Bob replaced with the three branches of step 2. The hourly copy is now the mirror of step 3, where a blank answer
+gives `origin`, so no running team's copy changes (ADR 0131). Where this preamble and the steps below differ, the
+steps hold (Orc-Dan #32599, runtime #32597).
 
 1. **The installer.** Dan has an installer, `codeteam install` (`ccdan install` once the program is renamed), run
    once per machine before the first `init`. It asks the questions in steps 2 to 4 and records the answers in a file
@@ -1486,8 +1505,10 @@ at promote or publish (step 5).
      hand-written INTERFACE files. The public surface, the names and signatures, is generated from the code: by Ting's
      `ccting interface` once it ships (step 9), and until then by `scripts/interface_extract.py` into
      `docs/interfaces/<lane>.md`, which nobody edits by hand.
-   - **Its commit message.** `docs: follow squash <id> (request <name>)`, one line per squash in a coalesced job. A
-     squash that carries several requests names each, separated by commas.
+   - **Its commit message.** It is one line, since `ccwuji save` takes one sentence and refuses a line break:
+     `docs: follow squash <id> (request <name>)`. A coalesced job names each squash in that form on the same line,
+     separated by semicolons. A squash that carries several requests names each, separated by commas (Orc-Dan
+     #32779, runtime #32778).
    - **Its model.** The docs agent's front matter carries the default, until a bake-off picks one (§24.1). The
      manifest's `[land] docs_model` overrides it for that repository, and it may name a local model.
      - In the shipped bundle, the default is `claude-haiku-5-5`, the fleet's Haiku (creator #31690), because §24
@@ -1530,7 +1551,8 @@ at promote or publish (step 5).
    The hold only waits for the queue. It adds no review and no check.
 6. **Code squashes no longer edit the SPEC files.** In a request folder, the zone guard refuses any write to a
    `SPEC*` or `INTERFACE*` file, with an error that names the docs seat. Only the docs seat and the designer may write
-   a SPEC file. The guard keeps `INTERFACE*` in its refusal, so no hand-written INTERFACE file comes back (step 2).
+   a SPEC file. For the guard, the docs seat is the manifest assistant whose agent is `docs`; its `[seats]` name only
+   addresses it (§24.3). The guard keeps `INTERFACE*` in its refusal, so no hand-written INTERFACE file comes back (step 2).
    This replaces the coordinator's docs pass for those files and the lane SPEC that rode with its code
    (§4 steps 6 and 7). A lead's hand-back no longer carries doc wording for them: the job reads the request order and
    the diff instead.

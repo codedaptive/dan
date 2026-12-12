@@ -1,6 +1,4 @@
 #!/opt/homebrew/bin/python3 -u
-"""codeteam-land: the API delta (h), the docs pass after landing (a), file references (e) and docs-only landings
-(Bob, 2026-11-07). A throwaway repo with one zone, A, holding Swift and Rust sources and a SPEC and INTERFACE."""
 import contextlib
 import importlib.machinery
 import importlib.util
@@ -111,7 +109,7 @@ RUST = "pub fn read() {}\npub struct Row;\n"
 REPO.mkdir()
 for path, text in {"A/Sources/a.swift": SWIFT, "A/Sources/b.swift": "public func other() {}\n",
                    "A/rust/src/lib.rs": RUST, "A/Package.swift": "// swift package\n",
-                   "docs/reference/A_SPEC.md": doc("1.2.0"), "docs/reference/A_INTERFACE.md": doc("1.3.0"),
+                   "docs/reference/A_SPEC.md": doc("1.2.0"),
                    "A/docs/guide.md": doc("2.0.0"), "A/docs/third.md": doc("1.0.0"), "A/notes.md": "# Notes, ungoverned\n",
                    "B/Package.swift": '.package(path: "../A")\n'}.items():
     (REPO / path).parent.mkdir(parents=True, exist_ok=True)
@@ -162,12 +160,12 @@ print("== after a landing: levels are recorded, the documents are not touched (2
 pending = lambda: [json.loads(l) for l in (ROOT / "land" / "docs-pending.jsonl").read_text().splitlines()] \
     if (ROOT / "land" / "docs-pending.jsonl").exists() else []
 level = lambda wo_, f: next((r["docs"].get(f) for r in pending() if r["wo"] == wo_), None)
-SPEC, IFACE, GUIDE, OTHER = "docs/reference/A_SPEC.md", "docs/reference/A_INTERFACE.md", "A/docs/guide.md", "A/docs/other.md"
+SPEC, GUIDE, OTHER = "docs/reference/A_SPEC.md", "A/docs/guide.md", "A/docs/other.md"
 run_queue()
 spec, spec_text = front(SPEC)
-t("a removal records MAJOR for the zone's SPEC and INTERFACE", level("rm", SPEC) == "major" == level("rm", IFACE), pending())
-t("the documents keep their versions, and no docs work order lands", spec.get("version") == "1.2.0"
-  and front(IFACE)[0].get("version") == "1.3.0" and "docs-" not in sh("git log --format=%s integration").stdout, spec)
+t("a removal records MAJOR for the zone's SPEC", level("rm", SPEC) == "major", pending())
+t("the SPEC keeps its version, and no docs work order lands", spec.get("version") == "1.2.0"
+  and "docs-" not in sh("git log --format=%s integration").stdout, spec)
 wo("guide", {GUIDE: doc("2.0.0", "Changed text, version left alone.")})
 run_queue()
 t("a governed doc changed without its bump records PATCH", level("guide", GUIDE) == "patch", pending())
@@ -179,12 +177,11 @@ run_queue()
 t("an ungoverned doc records nothing", not any(r["wo"] == "plain" for r in pending()))
 land("land-hold", "add", "--release")
 run_queue()
-t("an addition records MINOR for the zone's docs", level("add", IFACE) == "minor", pending())
-_, iface_text = front(IFACE)
-wo("ifaceonly", {IFACE: iface_text.replace("# Doc", "# Doc\n\nOne more line.", 1)}, msg="Interface: say what open returns")
+t("an addition records MINOR for the zone's SPEC", level("add", SPEC) == "minor", pending())
+_, spec_text = front(SPEC)
+wo("speconly", {SPEC: spec_text.replace("# Doc", "# Doc\n\nOne more line.", 1)}, msg="SPEC: say what open returns")
 run_queue()
-t("an INTERFACE changed alone records the same level for SPEC and INTERFACE",
-  level("ifaceonly", IFACE) == "patch" == level("ifaceonly", SPEC), pending())
+t("a SPEC changed alone records PATCH", level("speconly", SPEC) == "patch", pending())
 wo("newdoc", {OTHER: doc("1.0.0")})
 run_queue()
 wo("stated", {GUIDE: doc("3.0.0", "Behaviour changed, declarations the same.")},
@@ -206,8 +203,6 @@ pf.write_text("".join(l + "\n" for l in pf.read_text().splitlines() if '"wo": "l
 print("== at promote: one stamp")
 (W / "ledger" / "changelog").mkdir(parents=True)
 (W / "ledger" / "changelog" / "add.md").write_text("- 2026-11-10 — add: write() joins the public API.\n")
-# A stamp is submitted from proven integration, lands separately, and reaches base at the next promote.
-# The stamp takes the day it runs; a run that crosses midnight may stamp either day (validation#21).
 day_before = dt.date.today().isoformat()
 for _ in range(2):
     with (ROOT / "land" / "validation-results.jsonl").open("a") as f:
@@ -220,16 +215,16 @@ DAYS = {day_before, dt.date.today().isoformat()}
 t("promote stamps and promotes", r.returncode == 0 and "promoted" in r.stdout, r.stdout + r.stderr)
 main = lambda f: sh(f"git show main:{f}").stdout
 ver = lambda f: main(f).split("version: ", 1)[1].splitlines()[0]
-t("SPEC and INTERFACE go to one MAJOR from the versions at the last promotion, once (1.2.0 and 1.3.0 -> 2.0.0)",
-  ver(SPEC) == "2.0.0" == ver(IFACE), (ver(SPEC), ver(IFACE)))
-t("their date is today", any(f"date: {d}" in main(SPEC) for d in DAYS), DAYS)
+t("the SPEC goes to one MAJOR from its version at the last promotion, once (1.2.0 -> 2.0.0)",
+  ver(SPEC) == "2.0.0", ver(SPEC))
+t("the SPEC's date is today", any(f"date: {d}" in main(SPEC) for d in DAYS), DAYS)
 t("a stated MAJOR is applied to the version at the preceding promotion (3.0.0 -> 4.0.0)", ver(GUIDE) == "4.0.0", ver(GUIDE))
 t("a level stated by a work order with no recorded row (landed before the tool) is honoured (1.0.0 -> 2.0.0)",
   ver("A/docs/third.md") == "2.0.0", ver("A/docs/third.md"))
 t("a document that is new since the last promotion keeps the version it came with", ver("A/docs/new-at-promote.md") == "1.0.0", ver("A/docs/new-at-promote.md"))
 log = main("docs/reference/A_CHANGELOG.md")
 t("the zone's changelog file has one heading for the promotion with each work order's entry",
-  sum(log.count(f"## 2.0.0 -- {d}") for d in DAYS) == 1 and "- ifaceonly: Interface: say what open returns" in log and "- rm: " in log, log[-600:])
+  sum(log.count(f"## 2.0.0 -- {d}") for d in DAYS) == 1 and "- speconly: SPEC: say what open returns" in log and "- rm: " in log, log[-600:])
 t("the after step sees the changelog file the stamp creates (moot #3857: make public-docs copies tracked files only)",
   "docs/reference/A_CHANGELOG.md" in main("docs/tracked.txt"), main("docs/tracked.txt"))
 t("the changelog header names no tool: it ships with the product (moot #3869)",
@@ -254,8 +249,8 @@ for _ in range(2):
     run_queue()
 t("the next promotion bumps from the version at the last one (4.0.0 -> 4.0.1)", ver(GUIDE) == "4.0.1", ver(GUIDE))
 dep = ROOT / "workcrews" / "B" / "ledger" / "reports" / "dependency-changes.md"
-t("a zone that depends on the changed SPEC or INTERFACE and has no open work order gets a line in its ledger",
-  dep.exists() and "A changed docs/reference/A_INTERFACE.md" in dep.read_text() and "ifaceonly" in dep.read_text(),
+t("a zone that depends on the changed SPEC and has no open work order gets a line in its ledger",
+  dep.exists() and "A changed docs/reference/A_SPEC.md" in dep.read_text() and "speconly" in dep.read_text(),
   dep.read_text() if dep.exists() else "no file")
 
 print("== file references (e)")

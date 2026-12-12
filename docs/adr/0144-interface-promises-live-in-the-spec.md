@@ -45,3 +45,6 @@ nothing to find, so they are skipped.
 - **The code that still names INTERFACE files** is the zones' to change, on work orders the orchestrator cuts: for
   example `zone/zone_tool/cmd_init_docs.py:5`, which makes an `INTERFACE.md` for a new zone, and the docs pass in
   `bin/land_v55/core/docs_pass/`.
+- **Added 2026-12-12** (land #32796, Orc-Dan #32800). One leftover: §18's note on where a zone's reference docs live
+  still said the docs stamp treats a file as a zone's "SPEC or INTERFACE". It now names the SPEC only, since there is
+  no INTERFACE file for the stamp to cover.

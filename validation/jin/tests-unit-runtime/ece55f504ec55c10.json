@@ -1,0 +1,112 @@
+{
+  "build": "009091143db90d9e999e44d589e2db0d01ddcbb0",
+  "check": {
+    "definition": {
+      "also": [],
+      "broken_when": [],
+      "cover": [
+        "tests/unit/conftest.py",
+        "tests/unit/land-check-team.py",
+        "bin/codeteam-check-team",
+        "bin/land_v55/session/_tool_load.py",
+        "bin/land_v55/session/check_team",
+        "share/codeteam_runner_jobs.py"
+      ],
+      "env": {
+        "CODETEAM_MANIFEST": "",
+        "CODETEAM_TEST_GROUP": "unit"
+      },
+      "file": "jin.toml",
+      "fresh": null,
+      "id": "tests-unit-runtime",
+      "ignore": [],
+      "kind": "command",
+      "level": "unit",
+      "limit_secs": null,
+      "numbers": [],
+      "outside": [],
+      "parallel": false,
+      "platforms": [],
+      "results": null,
+      "run": [
+        "bash",
+        "-c",
+        "rc=0; d=$1; shift 2; inc=(); exc=(); cur=inc; for a in \"$@\"; do if [ \"$a\" = not ]; then cur=exc; elif [ $cur = inc ]; then inc+=(\"$a\"); else exc+=(\"$a\"); fi; done; tests=0; skip=(); scripts=(); for f in \"$d\"/*.py \"$d\"/*.sh; do [ -f \"$f\" ] || continue; b=${f##*/}; hit=0; for g in \"${inc[@]}\"; do case \"$b\" in $g) hit=1; break ;; esac; done; for g in \"${exc[@]}\"; do case \"$b\" in $g) hit=0; break ;; esac; done; case \"$b\" in conftest.py|__init__.py|run.sh) ;; test_*.py|*_test.py) if [ $hit = 1 ]; then tests=$((tests+1)); else skip+=(\"--ignore=$f\"); fi ;; *) if [ $hit = 1 ]; then scripts+=(\"$f\"); fi ;; esac; done; if [ \"$tests\" -gt 0 ]; then /opt/homebrew/bin/python3 -m pytest -q -p no:cacheprovider --rootdir=. \"$d\" \"${skip[@]}\" || rc=1; fi; for f in \"${scripts[@]}\"; do case \"$f\" in *.sh) bash \"$f\" ;; *) if ! grep -Eq \"__main__|^(sys\\.exit|raise SystemExit)\" \"$f\" && grep -Eq \"^(async )?def test_|^    def test_\" \"$f\"; then /opt/homebrew/bin/python3 -m pytest -q -p no:cacheprovider --rootdir=. \"$f\"; else /opt/homebrew/bin/python3 \"$f\"; fi ;; esac || { echo \"FAIL $f\"; rc=1; }; done; exit $rc",
+        "bash",
+        "tests/unit",
+        "pick",
+        "land-check-team.py"
+      ],
+      "runner": null,
+      "starts": null,
+      "tools": []
+    },
+    "definition_hash": "465e8dc7b122792bb9c9adb645f60da5feefef02fad3ccdbcf179d2f9cca7720",
+    "id": "tests-unit-runtime",
+    "kind": "command",
+    "level": "unit"
+  },
+  "code": {
+    "after": "1e1b0706371fdfacc0714db071a1edc99db7174f65d34ea1a820da77971dfbea",
+    "before": "1e1b0706371fdfacc0714db071a1edc99db7174f65d34ea1a820da77971dfbea",
+    "clean": true,
+    "commit": "edad9d2bd22afd7cf7328125729c9cf9a283fb53",
+    "cover": "declared",
+    "files": {
+      "bin/codeteam-check-team": "60fc974fdb1c26eb791388ce5ecd620f4d6eada6d7fed6c8936e4680acb95ad0",
+      "bin/land_v55/session/_tool_load.py": "ec809095ea880f916b2701fe1e15ebbb4f08a43001c97053ad6808abb5fffafd",
+      "bin/land_v55/session/check_team/check.py": "baef7a36d718ed017a8458168f4f41b5b0e9814a024dd708861d99aafea5aac1",
+      "bin/land_v55/session/check_team/git.py": "51419ebdeb7fdba5fc04770149f466f518c48f135e5fd5edc1fdad0317877021",
+      "bin/land_v55/session/check_team/has_file.py": "f902149804ac3e48d8f510fc21658d940fcdf98cc72256f6e91970c18a9c45a7",
+      "bin/land_v55/session/check_team/runner_checks.py": "d9ac48327fd9365002fff79972ab233c6d57d8fdc5ecf5af75cbfdf72e1a01be",
+      "bin/land_v55/session/check_team/say.py": "09848772e84d61730f7eeaab2d0fc0fb2b7470e4a2b2544cc15d0a548b2d4f61",
+      "bin/land_v55/session/check_team/tool_versions.py": "5a9578034145af535af5406b2f9cc8266802ca306ba379d7bac62267b8d86334",
+      "share/codeteam_runner_jobs.py": "8d0b9228e938315be68e2200e141d1b00ca65bf8a89105b1f23e1ea322731f7d",
+      "tests/unit/conftest.py": "0182056690c908217b54f5e74763602c7d4beb6bac0d8cf99b5f3daefe20fbf6",
+      "tests/unit/land-check-team.py": "2c02385532d20bf516da3682f9b1698e350da296004b69dd0e490d38ffe5f368"
+    },
+    "paths": [
+      "tests/unit/conftest.py",
+      "tests/unit/land-check-team.py",
+      "bin/codeteam-check-team",
+      "bin/land_v55/session/_tool_load.py",
+      "bin/land_v55/session/check_team",
+      "share/codeteam_runner_jobs.py"
+    ],
+    "sealed": false
+  },
+  "durations": {
+    "build": "not_observed",
+    "cpu": "measured",
+    "wall": "measured"
+  },
+  "id": "ece55f504ec55c10",
+  "log": {
+    "chars": 104,
+    "hash": "8fd3191b247a0d81484dbc529b54b13dadb010fd4f6134a1dca8cae5787e9d8a"
+  },
+  "machine": "33874ca7ef37",
+  "outcome": {
+    "exit_code": 0,
+    "reason": "",
+    "verdict": "proven"
+  },
+  "platform": "macos-arm64",
+  "selection": "all",
+  "signature": "a43dadd717ef2110486d80f207bfed02db7d98d5eef3d9296c1a4a5c4597f2e3",
+  "tests": {
+    "earlier_list": "e3b0c44298fc1c14",
+    "failures": [],
+    "list": "e3b0c44298fc1c14",
+    "missing": [],
+    "not_counted": true
+  },
+  "time": {
+    "build_seconds": null,
+    "cpu_seconds": 0.01,
+    "load": null,
+    "started_ms": 1797088249101,
+    "wall_seconds": 1.98712625
+  },
+  "tools": {}
+}

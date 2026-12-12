@@ -61,3 +61,25 @@
     (Orc-Dan #30538).
   - **`orc_name` and `guard` are read no more,** rather than kept beside `[seats]`. Creator sets `[seats]` on every
     running team before the defaults change, so no fallback is needed.
+- **Corrected 2026-12-12** (Orc-Dan #32691, runtime #32689).
+  - §24 step 1 had named "fold" as a third review mode. `review` has two values, as §7 step 3 and the catalog's
+    `review_mode` say: unset, which sends back, and `"fix-forward"`.
+  - The catalog's `-fold` roles (`request-lead-fold`, `preflight-checker-fold`, `zone-coordinator-fold`) are a lane
+    trial in which the leads map the change themselves. No `review` value picks them, and no live manifest sets
+    `review = "fold"`.
+  - So §24 step 1 now names the two values, and says any other value is read as unset. That matches §7 step 3,
+    where unset sends back.
+  - Runtime's bundle-fixes had mapped "fold" to fix-forward, which is now a value the spec does not have.
+- **Clarified 2026-12-12** (Orc-Dan #33047, land #33046). No decision changed.
+  - Kong read §24.3's `lander` key as the integrator test and called land's use of §8 a severity-1 boundary break.
+  - §8 already sets who may land and publish: the assistant whose agent is `integration-builder`. §24.2 maps the
+    lander seat to that agent, so the two name one seat.
+  - §24.3 now says a `[seats]` name is for mail and naming only, and §8 holds where they differ. It also says the
+    Backporter is the `publisher` seat, and that creator, being outside the team, has no key.
+- **Clarified 2026-12-12** (Coord-hooks #33076). No decision changed.
+  - §24.3's table gains the `docs` key, default `"Docs"`, which §26 step 2 already named and the shared
+    `seat_name` already had.
+  - §23.2 says the `[seats]` designer name only addresses the designer. The zone guard's test stays the assistant
+    whose role is `designer`, as with §8's integrator.
+  - §26 step 6 says the same of the docs seat (Coord-hooks #33079): the guard's test is the assistant whose agent is
+    `docs`, and the `[seats]` docs name only addresses it.

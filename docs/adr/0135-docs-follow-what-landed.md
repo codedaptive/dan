@@ -32,3 +32,6 @@
   - The comments rule.
   - The product rule that an ADR is never built from ("The spec, and ADRs" in `rules/product.md`). It now
     contradicts §26 step 4, where a pending ADR is a work order.
+- **Added 2026-12-12** (Orc-Dan #32779, runtime #32778). §26 step 2 gave a coalesced job's commit message "one line
+  per squash", but `ccwuji save` takes one sentence and refuses a line break, so the docs seat's save was refused
+  twice (#32479, #32649). The message is now one line, naming each squash in the same form, separated by semicolons.

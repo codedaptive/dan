@@ -29,7 +29,9 @@ There are two `say` commands:
    #30452). This holds for both `say` commands. `codeteam say link:<name>` hands the message to `codeteam2 say`'s
    link path.
    - **The other team.** The other team is found from its manifest: first the manifests beside the sender's, then
-     the checkout's `teams/` folder, never the sender's own.
+     the checkout's `teams/` folder, never the sender's own. For a named recipient, `codeteam2 say` also matches
+     a peer's orchestrator seat name case-insensitively when it differs from the default or is explicitly set in
+     the peer's manifest, including an explicit `Orchestrator`. An implicit default alone is not a match.
    - **Delivery.**
      - `link:<team>` reaches that team's orchestrator, as `codeteam2 say <its manifest> general <from> <TYPE> orc
        <text>` would.
