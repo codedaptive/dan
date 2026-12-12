@@ -10,10 +10,10 @@ from zone_guard.docs_seat import docs_seat
 from zone_guard.expand_target import expand_target
 from zone_guard.manifest_table import manifest_table
 from zone_guard.resolve import resolve
+from zone_guard.session_value import session_value
 
 
-def _read(word, cwd, git):
-    known = expand_target(word)
+def _read(known, cwd, git):
     if not known or "`" in known or (cwd is None and not os.path.isabs(known)):
         return None
     if git and known.startswith(":"):
@@ -27,14 +27,16 @@ def _read(word, cwd, git):
     return [resolve(path, cwd) for path in matches]
 
 
-def workshop_word_paths(word: str, cwd: str | None, *, git: bool, destructive: bool) -> list[str]:
+def workshop_word_paths(word: str, cwd: str | None, *, git: bool, destructive: bool,
+                        line: str | None = None) -> list[str]:
     parts = brace_words(word)
     if parts is None:
         _refuse_unresolved(word)
         return []
     paths = []
     for part in parts:
-        result = _read(part, cwd, git)
+        known = expand_target(part) if line is None else session_value(part, line)
+        result = _read(known, cwd, git)
         if isinstance(result, list):
             paths.extend(result)
         elif destructive or isinstance(result, str):

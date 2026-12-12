@@ -17,14 +17,12 @@ _COMPACT_STEPS = ("Then end your turn. Once you are idle with nothing running, t
                   "the handoff), then /compact (it keeps the Refocus report and the handoff), then "
                   "/recover-from-compact (read and follow .claude/commands/recover-from-compact.md); follow each "
                   "as it comes and do not run them yourself before then.")
-# The loop types both commands itself: it passes /start-clean the seat's handoff key and reads that key back,
-# so a bare /start-clean run early would file its handoff under the session's own key, which the loop does not read.
 _CLEAR_STEPS = ("Once you are idle with nothing running, the loop types /refocus (read and follow "
                 ".claude/skills/refocus/SKILL.md: the four-part report as your whole message), then /start-clean "
                 "with your seat's handoff key (read and follow .claude/commands/start-clean.md: the cold-start "
-                "handoff, filed to moot); follow each as it comes and do not run them yourself before then. Then "
+                "handoff, filed to the team's memory); follow each as it comes and do not run them yourself before then. Then "
                 "the loop clears this session and resumes it from that handoff if you are staff, or ends it if you "
-                "are a lane; if moot cannot confirm the handoff, it compacts the session instead.")
+                "are a lane; if the handoff cannot be confirmed, it compacts the session instead.")
 
 
 def _context_tokens(transcript):

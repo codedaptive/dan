@@ -3,6 +3,7 @@ import os
 from zone_guard import state
 from zone_guard.config import TEST_ROUTE
 from zone_guard.denied import Denied
+from zone_guard.jin_team import jin_team
 
 _TEST_HELPERS = ("moot-test-xcode.py", "swift-test-xcode", "moot-test")
 
@@ -13,7 +14,7 @@ def check_test_route(words):
     sub = next((w for w in args if not w.startswith("-") and not w.startswith("+")), "")
     why = ""
     if cmd == "cargo" and sub == "bench":
-        why = "`cargo bench`"
+        why = "cargo bench"
     elif cmd in ("make", "gmake"):
         if any(a in ("-n", "--dry-run", "--just-print", "--recon", "-q", "--question") for a in args):
             return
@@ -23,8 +24,20 @@ def check_test_route(words):
                          "runs only the tests its brief names, with `make zone-test-one`")
     elif cmd in _TEST_HELPERS or words[0].endswith("/moot-test") or (
             cmd.startswith("python") and any(os.path.basename(a) in _TEST_HELPERS for a in args)):
-        why = f"`{next((os.path.basename(w) for w in words if os.path.basename(w) in _TEST_HELPERS), cmd)}`"
+        why = next((os.path.basename(w) for w in words if os.path.basename(w) in _TEST_HELPERS), cmd)
     if why:
-        raise Denied(TEST_ROUTE + f"{why} runs tests with no record and no cache; run them with "
-                     "`make zone-test-one DIR=<package> [SWIFT_TEST_ARGS=...|CARGO_TEST_ARGS=...]`, which answers "
-                     "from the record when nothing the tests touch has changed")
+        raise Denied(TEST_ROUTE + f"`{why}` runs tests with no record and no cache; " + _advice(why))
+
+
+def _advice(command: str) -> str:
+    if not jin_team():
+        return ("run them with `make zone-test-one DIR=<package> [SWIFT_TEST_ARGS=...|CARGO_TEST_ARGS=...]`, "
+                "which answers from the record when nothing the tests touch has changed")
+    match command:
+        case "cargo bench":
+            route = "ccjin run -- cargo test --manifest-path <package>/Cargo.toml"
+        case "swift-test-xcode" | "moot-test-xcode.py":
+            route = "ccjin run -- swift test --package-path <package>"
+        case _:
+            route = "make zone-test-one DIR=<package>"
+    return f"run the package's tests through Jin, unfiltered: `{route}`"

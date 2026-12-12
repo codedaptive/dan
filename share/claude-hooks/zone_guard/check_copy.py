@@ -2,12 +2,13 @@ import os
 
 from brace_words import brace_words
 from zone_guard.check_write import check_write
+from zone_guard.copy_destination import copy_destination
 from zone_guard.expand_target import expand_target
 from glob_matches import glob_matches
 from zone_guard.hard_link import hard_link
 from zone_guard.holds_zone import holds_zone
 from zone_guard.literal_paths import literal_paths
-from zone_guard.path_args import path_args
+from zone_guard.copy_operands import copy_operands
 from zone_guard.reaches_allow_file import reaches_allow_file
 from zone_guard.resolve import resolve
 
@@ -53,7 +54,7 @@ def _targets(cmd, pa, cwd):
 def _one_path_ln(words, pa):
     """(words, pa) with the destination a one-path ln (`ln SRC`, `ln -s SRC`) creates added: ./basename(SRC), in the
     folder it runs from (a source ending in "/" names the folder itself)."""
-    dest = os.path.basename(pa[0].rstrip("/")) or pa[0]
+    dest = copy_destination("ln", pa)
     return words + [dest], pa + [dest]
 
 
@@ -66,16 +67,10 @@ def _literal_sources(words, cwd, how, destructive=False):
 
 
 def check_copy(cmd, args, cwd):
-    """Judges, with check_write, what cp, mv, rsync, install, ln, ditto or link (`cmd`, its raw `args`, run from
-    `cwd`) writes: the destination or its landing names (_targets), the path args read as the shell hands them on
-    (_spread: `cp {a,b}` copies a onto b, `cp *.txt d` each matching file); ln of one path writes ./basename(SRC)
-    (_one_path_ln). The sources too where the command writes
-    them: mv removes them, and a hard link (ln without -s, cp -l: hard_link) is the same file as its source, so a write
-    through the link is a write to the source. link SRC DST makes a hard link and takes no options: both are judged.
-    A word with expanding braces is also judged read with its braces kept (literal_paths), since its quotes are gone:
-    the destination's as a destination, against the spread sources (a superset of the quoted reading's), and for a
-    command that writes its sources, each source's as a source."""
-    words = path_args(args)
+    """Check lane writes to copy, move and link destinations or landing names, including the implicit name
+    of a one-path ln and explicit target directories. Check sources too for moves and hard links.
+    Consider both expanded and literal braces."""
+    words = copy_operands(cmd, args)
     pa = _spread(words, cwd)
     if cmd == "link":
         for a in pa:

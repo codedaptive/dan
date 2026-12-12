@@ -4,14 +4,16 @@ The folder and file paths read from the environment (CODETEAM_SWT, CODETEAM_HOME
 expanduser, so a `~/...` value resolves under the session's HOME."""
 import os
 import sys
+import tomllib
 from pathlib import Path
 
-# share/ holds lane_walls, the ownership rule this guard shares with codeteam push-up, and lane_own_owns.
-# Appended, so the hooks folder (sys.path[0], the entry's own folder) still wins for its own siblings.
-# This file is share/claude-hooks/zone_guard/config.py: three levels up is share/.
+from zone_guard.manifest_route import manifest_route
+
 _SHARE = str(Path(__file__).resolve().parent.parent.parent)
 if _SHARE not in sys.path:
     sys.path.append(_SHARE)
+
+from codeteam_seat_name import seat_name
 
 HOME = Path.home()
 ZONE = os.environ.get("CODETEAM_ZONE", "").strip().strip("/")
@@ -31,11 +33,12 @@ PROTECTED = [str(HOME / "devlop"), str(HOME / "dev_docs")]
 PREPARE_AT = float(os.environ.get("CT_CTX_PREPARE", "0.70"))
 # The launch-time copy of the lane's `owns` (globs allowed): only the fallback when team.json has none (lane_rule).
 ENV_OWNS = os.environ.get("CODETEAM_OWNS", "").split(":")
-PRODUCT = TEAM_ROOT.name.removeprefix("team-") if TEAM_ROOT else "moot"
-ORC = f"Orc-{PRODUCT[:1].upper()}{PRODUCT[1:]}"
-MOOT = PRODUCT == "moot"
-# The orchestrator's own session, as codeteam launches it (D587): its writes in or on a code
-# package folder are refused (git rm, mv and the worktree writes too, not merge), nothing else.
+try:
+    with open(manifest_route(CT_HOME, TEAM_ROOT), "rb") as _manifest:
+        ORC = seat_name(tomllib.load(_manifest), "orchestrator")
+except (OSError, ValueError, RuntimeError):
+    ORC = seat_name({}, "orchestrator")
+MOOT = TEAM_ROOT is None or TEAM_ROOT.name.removeprefix("team-") == "moot"
 ORC_ZONE = LANE == "orc" and not SWT and bool(os.environ.get("CODETEAM_MANIFEST"))
 
 # A test-route refusal starts with this, so mode_pretool prints it as the test guard's text.

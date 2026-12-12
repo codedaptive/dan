@@ -10,8 +10,7 @@ AGENT_ID = ""
 # The current call's refused (path, kind), or None, set by decide: mode_pretool ends the refusal with ask_orc's
 # sentence on how to get that path listed in team/guard-allow.toml.
 ASK = None
-# The inner commands of command substitutions judged so far for the current top-level command: check_command sets
-# it to 0 when its outermost call starts, and judge_substitutions counts each one against its budget.
+TOP_LEVEL_COMMAND = ""
 SUBSTITUTIONS_JUDGED = 0
 # How many inner_git re-feeds of a runner's argument are being judged now: _refeed raises it around its check_command
 # call (not for an argument holding inner_git's _GROUP) and lowers it after, so nesting counts up; while it is set,

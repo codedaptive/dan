@@ -57,6 +57,13 @@ HOOK = Path(__file__).resolve().parents[3] / "share/claude-hooks/zone-guard.py"
     ("ccwuji", "own", "ccwuji save --actor me", 2),
     ("ccwuji", "own", "ccwuji absorb --actor me", 2),
     ("ccwuji", "own", "ccwuji resolve --actor me", 2),
+    pytest.param("ccwuji", "zone-record", "ccwuji resolve --actor me", 0, id="zone-record-resolve-actor"),
+    pytest.param("ccwuji", "request-record", "ccwuji resolve --actor me", 2, id="request-record-resolve-actor"),
+    pytest.param("ccwuji", "zone-record", "ccwuji save --actor me", 2, id="zone-record-save-actor"),
+    pytest.param("ccwuji", "zone-record", "ccwuji absorb --actor me", 2, id="zone-record-absorb-actor"),
+    pytest.param("ccwuji", "zone-plain", "ccwuji resolve --actor me", 2, id="zone-no-record-resolve-actor"),
+    pytest.param("ccwuji", "zone-plain", "ccwuji resolve", 0, id="zone-no-record-resolve"),
+    pytest.param("ccwuji", "zone-plain", "ccwuji status", 0, id="zone-no-record-status"),
     ("ccwuji", "own", "ccwuji save --actor=me", 2),
     ("ccwuji", "other", "ccwuji log --actor me", 0),
     ("ccwuji", "other", "ccwuji stats --actor me", 0),
@@ -94,6 +101,15 @@ def test_pretool_ccwuji_verbs(tmp_path, history, cwd, command, expected):
     request.mkdir(parents=True)
     other = team / "wo/other/x"
     other.mkdir(parents=True)
+    zone = team / "zwt/zone"
+    zone.mkdir(parents=True)
+    folder = {"own": request, "other": other, "request-record": request,
+              "zone-record": zone, "zone-plain": zone}[cwd]
+    if cwd in ("request-record", "zone-record"):
+        gitdir = tmp_path / "gitdir"
+        gitdir.mkdir()
+        (folder / ".git").write_text(f"gitdir: {gitdir}\n")
+        (gitdir / "wuji-folder.json").write_text(json.dumps({"kind": cwd.removesuffix("-record"), "zone": "zone"}))
     (team / "team.toml").write_text('[land]\nhistory = "ccwuji"\n' if history == "ccwuji" else "")
     env = {key: value for key, value in os.environ.items()
            if not key.startswith(("CODETEAM_", "CT_", "GIT_", "PYTHON"))}
@@ -102,7 +118,7 @@ def test_pretool_ccwuji_verbs(tmp_path, history, cwd, command, expected):
                 "CODETEAM_HOME": str(home / "devlop/codeteam"),
                 "CODETEAM_MANIFEST": str(team / "team.toml")})
     payload = {"tool_name": "Bash", "tool_input": {"command": command},
-               "cwd": str(request if cwd == "own" else other)}
+               "cwd": str(folder)}
     result = subprocess.run([sys.executable, str(HOOK), "pretool"], input=json.dumps(payload),
                             text=True, capture_output=True, env=env, check=False)
     log = home / ".claude/audit/hook-events.log"

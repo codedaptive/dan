@@ -1,6 +1,7 @@
 import json
 import os
 from pathlib import Path
+import shlex
 import subprocess
 import sys
 
@@ -30,6 +31,9 @@ HOOK = Path(__file__).resolve().parents[3] / "share/claude-hooks/zone-guard.py"
     pytest.param("orc", "Bash", "mv docs old-docs", True, "", 2, "", id="orc-mv-docs"),
     pytest.param("orc", "Bash", "git restore docs/README.md", True, "", 0, "", id="orc-restore-readme"),
     pytest.param("orc", "Bash", "git rm -r .", True, "", 2, "", id="orc-git-rm-root"),
+    pytest.param("Widget", "Bash", "rm {team}/wo/Widget/stray.sh", True, "", 0, "", id="position-lane-stray"),
+    pytest.param("orc", "Bash", "rm {team}/wo/Widget/stray.sh", True, "", 0, "", id="position-orc-stray"),
+    pytest.param("Widget", "Bash", "rm -rf {team}/wo/Widget/request", True, "", 2, "", id="position-lane-real-worktree"),
     pytest.param("orc", "Bash", "git restore .", True, "", 2, "", id="orc-restore-root"),
     pytest.param("orc", "Bash", "git checkout HEAD -- .", True, "", 2, "", id="orc-checkout-root"),
     pytest.param("orc", "Bash", "mv docs/design elsewhere", True, "", 2, "", id="orc-mv-design"),
@@ -74,6 +78,18 @@ def test_pretool_workshop_files(tmp_path, session, tool, command, workshop, agen
     if session == "Widget":
         env.update({"CODETEAM_ZONE": ".", "CODETEAM_SWT": str(repo)})
     subprocess.run(["git", "init", "-q", str(repo)], env=env, check=True, capture_output=True)
+    if "{team}" in command:
+        lane = team / "wo/Widget"
+        lane.mkdir(parents=True)
+        if command.endswith("/request"):
+            subprocess.run(["git", "-C", str(repo), "add", "docs/design/x.md"], env=env, check=True, capture_output=True)
+            subprocess.run(["git", "-C", str(repo), "-c", "user.name=Test", "-c", "user.email=test@example.invalid",
+                            "commit", "-qm", "fixture"], env=env, check=True, capture_output=True)
+            subprocess.run(["git", "-C", str(repo), "worktree", "add", "--detach", str(lane / "request")],
+                           env=env, check=True, capture_output=True)
+        else:
+            (lane / "stray.sh").touch()
+        command = command.replace("{team}", shlex.quote(str(team)))
     tool_input = {"command": command} if tool == "Bash" else {"file_path": str(repo / command)}
     payload = {"tool_name": tool, "tool_input": tool_input, "cwd": str(repo)}
     if agent_id:
@@ -85,6 +101,8 @@ def test_pretool_workshop_files(tmp_path, session, tool, command, workshop, agen
     assert result.returncode == expected
     if expected == 2:
         assert "designer" in result.stderr.lower()
+        if command.endswith("/wo/Widget/request"):
+            assert "workshop" in result.stderr.lower()
         assert len(result.stderr.splitlines()) == 1
         if path_in_stderr:
             path = command.split()[-1]

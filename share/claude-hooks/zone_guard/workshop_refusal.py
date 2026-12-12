@@ -3,6 +3,8 @@ v5.5 §23). Every floor seat is refused it, whatever orchestrator_owns or lane_s
 session (designer_seat) and the docs seat (docs_seat, §23 step 2), and their subagents with the same environment,
 write there. No key, nothing is refused.
 """
+from pathlib import Path
+
 import zone_guard.config  # noqa: F401  (before lane_path_matches: importing config puts share/ on sys.path)
 from lane_path_matches import path_matches
 from zone_guard.designer_seat import designer_seat
@@ -11,8 +13,8 @@ from zone_guard.manifest_table import manifest_table
 from zone_guard.repo_rel import repo_rel
 
 
-def _matches(rel, entry, destructive):
-    return path_matches(rel, entry) or (destructive and (not rel or path_matches(entry, rel)))
+def _matches(rel, entry, destructive, repo_root):
+    return path_matches(rel, entry) or (destructive and (repo_root or path_matches(entry, rel)))
 
 
 def workshop_refusal(p: str, destructive: bool = False) -> str | None:
@@ -26,7 +28,9 @@ def workshop_refusal(p: str, destructive: bool = False) -> str | None:
         return None
     raw = manifest_table().get("workshop_files")
     entries = [e for e in (str(x).strip().strip("/") for x in raw) if e] if isinstance(raw, list) else []
-    if not any(_matches(rel, e, destructive) or _matches(rel.casefold(), e.casefold(), destructive)
+    repo_root = destructive and rel == "" and (Path(p) / ".git").exists()
+    if not any(_matches(rel, e, destructive, repo_root)
+               or _matches(rel.casefold(), e.casefold(), destructive, repo_root)
                for e in entries):
         return None
     if designer_seat() or docs_seat():

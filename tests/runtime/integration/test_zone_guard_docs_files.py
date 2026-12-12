@@ -22,8 +22,13 @@ HOOK = Path(__file__).resolve().parents[3] / "share/claude-hooks/zone-guard.py"
     pytest.param("Widget", "Bash", "zone/docs", "rm -r zone/docs", "request", "", 2, False, id="lane-rm-docs-dir"),
     pytest.param("Widget", "Bash", "docs/reference", "rm -r docs/reference", "request", "", 2, False, id="lane-rm-spec-folder"),
     pytest.param("Docs", "Bash", "docs/reference", "rm -r docs/reference", "request", "Docs", 0, False, id="docs-rm-spec-folder"),
-    pytest.param("Docs", "Bash", "zone/docs/INTERFACE.md", "git restore --source HEAD~1 zone/docs/INTERFACE.md", "request", "Docs", 0, False, id="docs-restore-interface"),
-    pytest.param("Docs", "Bash", "zone/docs", "rm -r zone/docs", "request", "Docs", 0, False, id="docs-rm-docs-dir"),
+    pytest.param("Docs", "Bash", "zone/docs/INTERFACE.md", "git restore --source HEAD~1 zone/docs/INTERFACE.md", "request", "Docs", 2, False, id="docs-restore-interface"),
+    pytest.param("Docs", "Bash", "zone/docs", "rm -r zone/docs", "request", "Docs", 2, False, id="docs-rm-docs-dir"),
+    pytest.param("Docs", "Bash", "zone/docs/INTERFACE.md", "tee", "request", "Docs", 2, False, id="rework-docs-tee-interface"),
+    pytest.param("Docs", "Bash", "zone/docs/INTERFACE.md", "patch zone/docs/INTERFACE.md /tmp/nonexistent-staff-workshop.diff", "request", "Docs", 2, False, id="r3-docs-patch-interface"),
+    pytest.param("Docs", "Bash", "zone/docs/SPEC.md", "patch zone/docs/SPEC.md /tmp/nonexistent-staff-workshop.diff", "request", "Docs", 0, False, id="r3-docs-patch-spec"),
+    pytest.param("Kong", "Bash", "zone/docs/SPEC.md", "patch zone/docs/SPEC.md /tmp/nonexistent-staff-workshop.diff", "request", "Docs", 2, False, id="r3-kong-patch-spec-no-workshop"),
+    pytest.param("Kong", "Bash", "zone/docs/SPEC.md", 'echo "x > zone/docs/SPEC.md', "request", "", 2, False, id="rework-kong-unclosed-spec"),
     pytest.param("Designer-Dan", "Bash", "zone/docs/INTERFACE.md", "git restore --source HEAD~1 zone/docs/INTERFACE.md", "request", "", 0, False, id="designer-restore-interface"),
     pytest.param("Designer-Dan", "Bash", "zone/docs", "rm -r zone/docs", "request", "", 0, False, id="designer-rm-docs-dir"),
     pytest.param("Widget", "Bash", "zone/docs/x.py", "git restore zone/docs/x.py", "request", "", 0, False, id="lane-restore-code"),
@@ -35,6 +40,7 @@ HOOK = Path(__file__).resolve().parents[3] / "share/claude-hooks/zone-guard.py"
     pytest.param("Scribe", "Edit", "docs/reference/SPEC.md", "", "request", "Scribe", 0, False, id="scribe-spec"),
     pytest.param("Widget", "Edit", "docs/reference/SPEC.md", "", "request", "none", 2, False, id="no-docs-entry"),
     pytest.param("Kong", "Edit", "docs/reference/SPEC.md", "", "request", "", 2, False, id="non-lane-spec"),
+    pytest.param("Kong", "Bash", "docs/reference/SPEC.md", "echo x > docs/reference/SPEC.md", "request", "", 2, False, id="kong-redirect-spec"),
     pytest.param("Docs", "Edit", "docs/design/SPEC-x.md", "", "request", "Docs", 0, True, id="docs-workshop"),
     pytest.param("Widget", "Edit", "docs/design/SPEC-x.md", "", "request", "Docs", 2, True, id="lane-workshop"),
     pytest.param("Docs", "Edit", "docs/reference/SPEC.md", "", "request", "uppercase", 0, False, id="docs-agent-case"),
@@ -75,7 +81,7 @@ def test_pretool_docs_files(tmp_path, session, tool, path, command, kind, docs, 
                               capture_output=True, text=True).stdout.strip()
 
     git(repo, "init", "-q")
-    for name in ("docs/reference/SPEC.md", "zone/docs/INTERFACE.md", "README.md", "docs/design/SPEC-x.md",
+    for name in ("docs/reference/SPEC.md", "zone/docs/INTERFACE.md", "zone/docs/SPEC.md", "README.md", "docs/design/SPEC-x.md",
                  "SPEC.md", "zone/docs/x.py"):
         target = repo / name
         target.parent.mkdir(parents=True, exist_ok=True)

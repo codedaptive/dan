@@ -51,20 +51,57 @@ def _apply_args(args):
     return files, p, root
 
 
-def _strip(p):
+def _strip(p, strict):
     """The strip count git apply takes from the -p value `p`, read as git's atoi does (the leading number, else 0;
     a negative one is taken as 0); 1 with no -p. A value holding `$` or a backtick is refused: git would take a
     number the guard cannot know, which decides every name it writes."""
     if p is None:
         return 1
     if "$" in p or "`" in p:
-        deny(f"git apply -p `{p}`: a strip count the guard cannot know")
+        if strict:
+            deny(f"git apply -p `{p}`: a strip count the guard cannot know")
+        return None
     m = re.match(r"\s*([+-]?\d+)", p)
     return max(int(m.group(1)), 0) if m else 0
 
 
-def check_git_apply(args, cwd, stdin=None, process=False):
-    """Judges, with check_write, each file `git apply` writes or deletes, when the git command line `args` (run from
+def _known(path, folder):
+    return not any(c in path for c in "\0$`") and (folder is not None or os.path.isabs(path))
+
+
+def _sources(paths, folder, stdin, read_stdin, strict):
+    sources = [resolve(f, folder) for f in paths if strict or _known(f, folder)]
+    if read_stdin:
+        if strict and stdin is PIPED:
+            deny("git apply reading a pipe the guard cannot read: use git apply FILE")
+        sources.append(stdin)
+    return sources
+
+
+def _writes(files, folder, stdin, root, strip, strict):
+    paths = [f for f in files if f != "-"]
+    sources = _sources(paths, folder, stdin, not paths or "-" in files, strict)
+    found = [git_diff_names(s, strip) if s else None for s in sources]
+    if strict:
+        refuse_nul_names("git apply", sources, found)
+    unread = any(names is None and (s is not None or not paths) for s, names in zip(sources, found))
+    writes = [as_file(os.path.join(root, n)) for names in found if names for n in names]
+    if unread:
+        writes.append(as_file(root or "."))
+    return writes
+
+
+def _targets(writes, folder, strict):
+    if not strict:
+        return [w for w in writes if _known(w, folder)]
+    hidden = next((w for w in writes if "$" in w or "`" in w), None)
+    if hidden is not None:
+        deny(f"git apply writing `{hidden}`: a name holding `$` or a backtick, which git takes as written")
+    return writes
+
+
+def check_git_apply(args, cwd, stdin=None, process=False, *, judge=check_write, strict: bool = True):
+    """Pass to `judge` (default check_write) each file `git apply` writes or deletes when `args` (run from
     `cwd`, `stdin` its stdin as stdin_file gives it) runs apply; any other subcommand is left to check_git. git runs
     in the folder its -C options give (_git_folder). A process substitution in its segment (`process`) hides what it
     reads and is refused. So is a git folder the guard cannot know (a -C value holding `$`, or `cwd` None), as
@@ -72,32 +109,22 @@ def check_git_apply(args, cwd, stdin=None, process=False):
     patch file, resolved from the git folder, and stdin when there is none or one is "-"; a stdin that is stdin_file's
     PIPED (a pipe from anything but `cat FILE...`) is refused, since git would write what the guard cannot read. Each
     name git_diff_names reads from them under -p (_strip) is joined under the --directory root and judged from the
-    git folder; a name holding `$` or a backtick is refused, since git takes a name as written (check_write judges
-    those names as written, `literal`) and the guard will not read it as a shell word. A source giving a name that
+    git folder; a name holding `$` or a backtick is refused, since git takes a name as written (the judge receives
+    `literal=True`) and the guard will not read it as a shell word. A source giving a name that
     holds a NUL byte (raw or quoted) is refused, naming the source. When a source cannot be read (stdin_file's
     UNREAD, a missing file, or stdin None with no patch file), the git folder joined with the root is judged, after
     the names, as check_patch judges patch's."""
     folder, i, hidden_c = _git_folder(args, cwd)
     if i >= len(args) or args[i] != "apply":
         return
-    if process:
+    if strict and process:
         deny("git apply with a process substitution: the guard cannot see what it reads or writes")
-    if folder is None:
+    if strict and folder is None:
         deny("git apply in an unknown folder" + (f" `{hidden_c}`" if hidden_c else ""))
     files, p, root = _apply_args(args[i + 1:])
-    strip, paths = _strip(p), [f for f in files if f != "-"]
-    sources = [resolve(f, folder) for f in paths]
-    if not paths or "-" in files:
-        if stdin is PIPED:
-            deny("git apply reading a pipe the guard cannot read: use git apply FILE")
-        sources.append(stdin)
-    found = [git_diff_names(s, strip) if s else None for s in sources]      # s: a path, UNREAD or None
-    refuse_nul_names("git apply", sources, found)
-    unread = any(names is None and (s is not None or not paths) for s, names in zip(sources, found))
-    writes = [as_file(os.path.join(root, n)) for names in found if names for n in names] + (
-        [as_file(root or ".")] if unread else [])
-    hidden = next((w for w in writes if "$" in w or "`" in w), None)
-    if hidden is not None:
-        deny(f"git apply writing `{hidden}`: a name holding `$` or a backtick, which git takes as written")
-    for w in writes:
-        check_write(w, folder, "git apply", literal=True)   # a diff's name: no shell expands it
+    strip = _strip(p, strict)
+    if strip is None:
+        return
+    writes = _writes(files, folder, stdin, root, strip, strict)
+    for w in _targets(writes, folder, strict):
+        judge(w, folder, "git apply", literal=True)

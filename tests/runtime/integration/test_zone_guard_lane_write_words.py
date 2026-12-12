@@ -49,10 +49,18 @@ def guard(monkeypatch, request):
 @pytest.mark.parametrize("command,expected", [
     pytest.param('touch "$(echo x)/f"', 2, id="r1fs-lane-substitution-write"),
     pytest.param("touch f", 0, id="r1fs-lane-plain-write"),
+    pytest.param("echo x >&../../BKit/app/out.txt", 2, id="rework-lane-redirect-dup"),
+    pytest.param("cp -t ../../BKit/app source.txt", 2, id="rework-lane-cp-target"),
+    pytest.param("install -gstaff source.txt ../../BKit/app/out.txt", 2, id="r3-lane-install-group"),
+    pytest.param("sed -i --expression=s/a/b/ ../../BKit/app/out.txt", 2, id="rework-lane-sed-expression"),
 ])
 def test_pretool_lane_write_words(guard, command, expected):
     _, mode_pretool, _, allow_file, cwd, _, _ = guard
     allow_file.write_text('[AKit]\nwrite = []\n')
+    (cwd / "source.txt").write_text("a\n")
+    other = cwd.parents[1] / "BKit/app"
+    other.mkdir(parents=True)
+    (other / "out.txt").write_text("a\n")
     if expected == 0:
         assert mode_pretool({"tool_name": "Bash", "tool_input": {"command": command}, "cwd": str(cwd)}) is None
         return

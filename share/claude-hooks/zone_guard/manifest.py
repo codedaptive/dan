@@ -1,11 +1,6 @@
-import os
-
 from zone_guard.config import CT_HOME, TEAM_ROOT
+from zone_guard.manifest_route import manifest_route
 
 
-def manifest():
-    m = os.environ.get("CODETEAM_MANIFEST")
-    if m:
-        return os.path.expanduser(m)
-    name = TEAM_ROOT.name if TEAM_ROOT else ""
-    return str(CT_HOME / "teams" / f"{name.removeprefix('team-')}.toml")
+def manifest() -> str:
+    return manifest_route(CT_HOME, TEAM_ROOT)

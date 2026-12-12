@@ -5,7 +5,7 @@
 # unwalled. zone-guard.py's main runs the full pretool for such a lane when the manifest's orchestrator_owns is non-empty (else the package-manager check alone).
 # Refused (exit 2): an Edit to teams/x.toml; shell writes to it (echo >, tee, cp into the owned folder, rm); and
 # git add, git rm and git mv of an owned path (teams/x.toml, teams, bin/foo to teams/y.toml, teams/x.toml to bin/z).
-# The refusal's stderr names Orc-X and the orchestrator and not "outside zone". Allowed: an Edit to bin/foo and to
+# The refusal's stderr names Boss-Q and the orchestrator and not "outside zone". Allowed: an Edit to bin/foo and to
 # docs/x.md; a shell write to bin/foo (echo > bin/foo); git add bin/foo, git restore and git checkout of an owned
 # path, and git commit; and make build, which a zoned lane is refused. For this lane
 # the guard checks writes to orchestrator_owns paths and direct test runners only: of git it checks the three staging subcommands (add, rm,
@@ -59,6 +59,9 @@ orchestrator_owns = ["teams"]
 [[lanes]]
 name = "Widget"
 path = "."
+
+[seats]
+orchestrator = "Boss-Q"
 TOML
 cat > "$T/no-key.toml" <<'TOML'
 product = "codeteam"
@@ -77,11 +80,11 @@ run() { echo "{\"tool_name\":\"$1\",\"tool_input\":$2,\"cwd\":\"$W\"}" | /opt/ho
 expect() { got=$(run "$2" "$3"); if [ "$got" = "$1" ]; then PASS=$((PASS+1)); echo "  PASS $4"; else FAIL=$((FAIL+1)); echo "  FAIL $4 (exit $got, wanted $1)"; fi; }
 # 1. Refused: an Edit to teams/x.toml, which orchestrator_owns names (the lane is unwalled, zone '.').
 CODETEAM_MANIFEST="$T/orc.toml" expect 2 Edit "{\"file_path\":\"$W/teams/x.toml\"}" "unwalled: an edit to teams/x.toml, which orchestrator_owns names, is refused (exit 2)"
-# 2. The refusal (check 1's run, its stderr) names the orchestrator Orc-X and is not the zoned "outside zone" text.
-if grep -q "Orc-X" "$ERR" && grep -q "orchestrator" "$ERR" && ! grep -q "outside zone" "$ERR"; then
-  PASS=$((PASS+1)); echo "  PASS unwalled: the refusal's stderr names Orc-X and the orchestrator, and not 'outside zone'"
+# 2. The refusal (check 1's run, its stderr) names the orchestrator Boss-Q and is not the zoned "outside zone" text.
+if grep -q "Boss-Q" "$ERR" && grep -q "orchestrator" "$ERR" && ! grep -q "outside zone" "$ERR"; then
+  PASS=$((PASS+1)); echo "  PASS unwalled: the refusal's stderr names Boss-Q and the orchestrator, and not 'outside zone'"
 else
-  FAIL=$((FAIL+1)); echo "  FAIL unwalled: the refusal's stderr names Orc-X and the orchestrator, and not 'outside zone' (stderr: $(head -c 200 "$ERR" | tr '\n' ' '))"
+  FAIL=$((FAIL+1)); echo "  FAIL unwalled: the refusal's stderr names Boss-Q and the orchestrator, and not 'outside zone' (stderr: $(head -c 200 "$ERR" | tr '\n' ' '))"
 fi
 # 3. Refused: a shell write to the same path, a redirect.
 CODETEAM_MANIFEST="$T/orc.toml" expect 2 Bash '{"command":"echo x > teams/x.toml"}' "unwalled: a shell write, echo x > teams/x.toml, is refused (exit 2)"
@@ -93,11 +96,11 @@ CODETEAM_MANIFEST="$T/orc.toml" expect 2 Bash '{"command":"cp bin/foo teams/"}' 
 CODETEAM_MANIFEST="$T/orc.toml" expect 2 Bash '{"command":"echo x | tee teams/x.toml"}' "unwalled: echo x | tee teams/x.toml is refused (exit 2)"
 # 7. Refused: git add of an owned file, the staging branch of git.
 CODETEAM_MANIFEST="$T/orc.toml" expect 2 Bash '{"command":"git add teams/x.toml"}' "unwalled: git add teams/x.toml, an orchestrator_owns path, is refused (exit 2)"
-# 8. The git refusal (check 7's run, its stderr) names Orc-X and the orchestrator and not "outside zone".
-if grep -q "Orc-X" "$ERR" && grep -q "orchestrator" "$ERR" && ! grep -q "outside zone" "$ERR"; then
-  PASS=$((PASS+1)); echo "  PASS unwalled: the git refusal's stderr names Orc-X and the orchestrator, and not 'outside zone'"
+# 8. The git refusal (check 7's run, its stderr) names Boss-Q and the orchestrator and not "outside zone".
+if grep -q "Boss-Q" "$ERR" && grep -q "orchestrator" "$ERR" && ! grep -q "outside zone" "$ERR"; then
+  PASS=$((PASS+1)); echo "  PASS unwalled: the git refusal's stderr names Boss-Q and the orchestrator, and not 'outside zone'"
 else
-  FAIL=$((FAIL+1)); echo "  FAIL unwalled: the git refusal's stderr names Orc-X and the orchestrator, and not 'outside zone' (stderr: $(head -c 200 "$ERR" | tr '\n' ' '))"
+  FAIL=$((FAIL+1)); echo "  FAIL unwalled: the git refusal's stderr names Boss-Q and the orchestrator, and not 'outside zone' (stderr: $(head -c 200 "$ERR" | tr '\n' ' '))"
 fi
 # 9. Refused: git add of the owned folder itself.
 CODETEAM_MANIFEST="$T/orc.toml" expect 2 Bash '{"command":"git add teams"}' "unwalled: git add teams (the owned folder) is refused (exit 2)"

@@ -208,8 +208,8 @@ def test_mode_pretool_allow_list(guard, capsys, case):
     elif case in ("other-lane", "allow-file"):
         assert "to team/guard-allow.toml; it takes effect on your next call." not in stderr
     else:
-        assert "Orc-X" in stderr
+        assert "Orchestrator" in stderr
         assert str(path) in stderr
         assert f"({kind})" in stderr
-        assert "ask Orc-X to add" in stderr
+        assert "ask Orchestrator to add" in stderr
         assert "to team/guard-allow.toml" in stderr

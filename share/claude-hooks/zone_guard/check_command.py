@@ -4,17 +4,11 @@ import re
 from joined_line import joined_line
 from strip_prefix import strip_prefix
 from zone_guard import state
-from zone_guard.active import active
 from zone_guard.cd_folder import cd_folder
-from zone_guard.cd_move import cd_move
-from zone_guard.check_ccwuji_landing import check_ccwuji_landing
-from zone_guard.check_disk_space import check_disk_space
-from zone_guard.check_package_manager import check_package_manager
-from zone_guard.check_test_route import check_test_route
-from zone_guard.check_tool import check_tool
-from zone_guard.check_workshop_command import check_workshop_command
+from zone_guard.check_program import check_program
+from zone_guard.check_staff_write import check_staff_write
 from zone_guard.check_write import check_write
-from zone_guard.config import LANE, PACKAGE_MANAGERS, SWT
+from zone_guard.config import PKG_ROUTE, SWT
 from zone_guard.deny import deny
 from zone_guard.handed_prefix import handed_prefix
 from zone_guard.judge_segments import judge_segments
@@ -22,9 +16,9 @@ from zone_guard.judge_substitutions import judge_substitutions
 from zone_guard.log import log
 from zone_guard.split_redirects import split_redirects
 from zone_guard.stdin_file import stdin_file
-from zone_guard.tests_via_jin_refusal import tests_via_jin_refusal
 from zone_guard.tokens import tokens
 from zone_guard.trailing_comment import trailing_comment
+from zone_guard.unreadable_staff_line import unreadable_staff_line
 
 
 def _shell_vars(envs):
@@ -33,16 +27,14 @@ def _shell_vars(envs):
     return {k: v for k, v in envs.items() if not k.startswith(" ")}
 
 
-# How many check_command calls are open: 0 when the next one is a top-level command.
 _depth = 0
 
 
 def _check_segment(seg, cwd, packages_only, outer, stdin=None, process=False, handed=None):
     stdin, process = stdin_file(seg, cwd, stdin), process or any(re.fullmatch(r"[<>]\(", t) for t in seg)
     raw, redirs = split_redirects(seg)
-    if not packages_only:
-        for r in redirs:
-            check_write(r, cwd, "writing")
+    for r in redirs:
+        (check_staff_write if packages_only else check_write)(r, cwd, "writing")
     own, words = strip_prefix(raw)
     prefix = raw[:len(raw) - len(words)]
     envs, passed = {**outer, **own}, {**(handed or {}), **handed_prefix(own)}
@@ -59,26 +51,8 @@ def _check_segment(seg, cwd, packages_only, outer, stdin=None, process=False, ha
         _check_segment(words, _folder(envs[" cwd"], cwd, prefix), packages_only, _shell_vars(envs), stdin, process,
                        passed)
         return cwd
-    cmd = os.path.basename(words[0])
-    check_disk_space(cmd)
-    args = words[1:]
-    if cmd in ("cd", "pushd"):
-        return cd_move(args, prefix, cwd)
-    if cmd == "ccwuji":
-        check_ccwuji_landing(args)
-    if LANE:
-        tests_via_jin_refusal(words, cwd, _shell_vars(envs), packages_only)
-    if active() and not packages_only:
-        check_test_route(words)
-    if cmd in PACKAGE_MANAGERS:
-        check_package_manager(words, cwd, envs)
-    elif cmd == "eval":
-        check_command(" ".join(args), cwd, packages_only, _shell_vars(envs), stdin, process, passed)
-    elif packages_only:
-        check_workshop_command(cmd, args, cwd)
-    else:
-        check_tool(cmd, words, cwd, {**(handed or {}), **own}, stdin, process)
-    return cwd
+    return check_program(words, cwd, packages_only, prefix, envs, _shell_vars(envs), passed, stdin, process,
+                         {**(handed or {}), **own})
 
 
 def _folder(d, cwd, prefix):
@@ -92,11 +66,8 @@ def _folder(d, cwd, prefix):
 
 def check_command(cmd, cwd, packages_only=False, envs=None, stdin=None, process=False, handed=None):
     """Raises Denied for the first part of the shell command `cmd`, run from `cwd`, that the guard refuses. With
-    packages_only (a session pretool otherwise leaves alone: mode_packages) only workshop writes
-    (check_workshop_command), the package managers, du and df, and ccwuji's landing verbs (check_ccwuji_landing) and a
-    direct test runner (tests_via_jin_refusal), both judged in both modes, are judged, still followed through cd, pushd,
-    bash/sh/zsh -c, env -C and -S, sudo/doas -s, sudo -i and -D, eval and the VAR= and wrapper prefix; without it every
-    other command is judged by check_tool. envs is the VAR=value environment `cmd` inherits from the segment that runs
+    packages_only, judge writes against workshop and request docs protections instead of lane rules.
+    envs is the VAR=value environment `cmd` inherits from the segment that runs
     it: it reaches the package-manager check, under each segment's own prefix (which wins). handed is the prefix that
     segment hands `cmd`'s commands (handed_prefix: the VAR= and unknown wrapper option of an env -C or sudo -D, a line
     it runs through env -S, sudo/doas -s, sudo -i, a shell's -c or a runner, or an eval): every other check sees it
@@ -113,9 +84,11 @@ def check_command(cmd, cwd, packages_only=False, envs=None, stdin=None, process=
     A line tokens() cannot read (an unclosed quote, or a `$'...'` holding an escaped quote) is refused outside
     packages_only: with a hint to drop the comment when it holds a `#` that may start one (trailing_comment), else
     after its substitutions are judged under `cwd` and `stdin`, so a refusal of one of them names it. Under
-    packages_only its substitutions are judged under `cwd` and `stdin` and the rest of the line passes."""
+    packages_only, judge substitutions first, then refuse lines naming workshop entries or request docs
+    protected from this seat."""
     global _depth
     if not _depth:
+        state.TOP_LEVEL_COMMAND = cmd
         state.SUBSTITUTIONS_JUDGED = 0
     _depth += 1
     try:
@@ -134,6 +107,8 @@ def _check_line(cmd, cwd, packages_only, envs, stdin, process, handed):
                  "or quote it")
         judge_substitutions(cmd, [(cwd, stdin)], packages_only, envs, process)
         if packages_only:
+            if reason := unreadable_staff_line(cmd, cwd):
+                deny(PKG_ROUTE + reason)
             log("parse_fail_open", cmd[:200].replace("\n", " "))
             return
         log("parse_refused", cmd[:200].replace("\n", " "))

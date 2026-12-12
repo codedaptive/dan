@@ -1,6 +1,5 @@
-"""The refusal of a write to a SPEC or INTERFACE file in a request folder (SPEC v5.5 §26 step 6): only the docs seat
-(docs_seat) and the designer (designer_seat), and their subagents with the same environment, write them there. A
-request folder is one whose Wuji record (wuji_kind) has kind "request", for any zone.
+"""In a Wuji request folder the designer may write SPEC* and INTERFACE* files.
+The docs seat may write SPEC* only (SPEC v5.5 §26 steps 2 and 6).
 """
 from pathlib import Path
 
@@ -12,10 +11,11 @@ from zone_guard.wuji_kind import wuji_kind
 
 
 _PREFIXES = ("SPEC", "INTERFACE")
+_WRITERS = "the designer writes SPEC and INTERFACE files; the docs seat writes SPEC files only"
 
 
-def _contains_docs(folder: Path) -> bool:
-    for prefix in _PREFIXES:
+def _contains_docs(folder: Path, prefixes: tuple[str, ...]) -> bool:
+    for prefix in prefixes:
         matches = glob_matches(f"**/{prefix}*", folder)
         if isinstance(matches, str) or any((folder / name).is_file() for name in matches):
             return True
@@ -23,19 +23,17 @@ def _contains_docs(folder: Path) -> bool:
 
 
 def docs_files_refusal(p: str, destructive: bool = False) -> str | None:
-    """Refuse a request's docs file or a destructive operation on a folder containing one."""
+    """Refuse a protected request file or a destructive operation on a folder containing one."""
     path = Path(p)
     folder = destructive and path.is_dir()
-    if not folder and not path.name.startswith(_PREFIXES):
+    prefixes = ("INTERFACE",) if docs_seat() else _PREFIXES
+    if not folder and not path.name.startswith(prefixes):
         return None
     root = worktree_root(p)
-    if root is None or (wuji_kind(root) or ("",))[0] != "request":
-        return None
-    if designer_seat() or docs_seat():
+    if root is None or (wuji_kind(root) or ("",))[0] != "request" or designer_seat():
         return None
     if not folder:
-        return f"`{p}` is a SPEC or INTERFACE file in a request folder: the docs seat writes it after the squash publishes"
-    if not _contains_docs(path):
+        return f"`{p}` is a protected request file: {_WRITERS}"
+    if not _contains_docs(path, prefixes):
         return None
-    return (f"`{p}` holds a SPEC or INTERFACE file in a request folder (or more than the guard reads): "
-            "the docs seat writes them after the squash publishes")
+    return f"`{p}` holds protected request files (or more than the guard reads): {_WRITERS}"

@@ -1,6 +1,7 @@
 import json
 import os
 from pathlib import Path
+import shlex
 import subprocess
 import sys
 
@@ -11,7 +12,28 @@ HOOK = Path(__file__).resolve().parents[3] / "share/claude-hooks/zone-guard.py"
 
 
 @pytest.mark.parametrize("session,command,workshop,expected", [
+    pytest.param("Kong", "echo x >&docs/design/x.md", True, 2, id="rework-redirect-dup-design"),
+    pytest.param("Kong", "echo x >& docs/adr/0001.md", True, 2, id="rework-redirect-dup-adr"),
+    pytest.param("Kong", "echo x <> docs/design/x.md", True, 2, id="rework-redirect-readwrite"),
+    pytest.param("Kong", "echo x 2>&1", True, 0, id="rework-redirect-fd"),
+    pytest.param("Kong", "install -gstaff /tmp/a docs/design/x.md", True, 2, id="r3-kong-install-group"),
+    pytest.param("Kong", "cp -St.bak /tmp/a docs/design/x.md", True, 2, id="r3-kong-cp-suffix"),
+    pytest.param("Kong", "cp -t docs/design /tmp/a", True, 2, id="rework-cp-target-short"),
+    pytest.param("Kong", "cp --target-directory=docs/design /tmp/a", True, 2, id="rework-cp-target-long"),
+    pytest.param("Kong", "rsync -t /tmp/a /tmp/b", True, 0, id="rework-rsync-times"),
+    pytest.param("Kong", "sed -i --expression=s/a/b/ docs/design/x.md", True, 2, id="rework-sed-expression-long"),
+    pytest.param("Kong", "sed -i -es/a/b/ docs/design/x.md", True, 2, id="rework-sed-expression-short"),
+    pytest.param("Kong", "sed --in-place=.bak -e s/a/b/ docs/design/x.md", True, 2, id="rework-sed-inplace-long"),
+    pytest.param("Kong", "rsync -a /tmp/stage/ docs/", True, 2, id="rework-rsync-ancestor"),
+    pytest.param("Kong", "rsync -a /tmp/stage/ /tmp/out/", True, 0, id="rework-rsync-outside"),
+    pytest.param("Kong", "sudoedit docs/design/x.md", True, 2, id="rework-sudoedit"),
+    pytest.param("Kong", "patch docs/design/x.md $TMPDIR/fix.diff", True, 2, id="rework-patch-file"),
+    pytest.param("Kong", "git apply $TMPDIR/fix.diff", True, 2, id="rework-git-apply"),
+    pytest.param("Kong", "echo docs/design/x.md | xargs rm", True, 2, id="rework-xargs-rm"),
+    pytest.param("Designer-Dan", "patch docs/design/x.md $TMPDIR/fix.diff", True, 0, id="rework-designer-patch-file"),
+    pytest.param("Designer-Dan", "cat $TMPDIR/missing.diff | patch -p1", True, 0, id="rework-designer-patch-unreadable"),
     pytest.param("Kong", "rm docs/design/x.md", True, 2, id="kong-rm-design"),
+    pytest.param("Kong", "rm {team}/wo/Widget/stray.sh", True, 0, id="position-kong-stray"),
     pytest.param("Kong", "git restore docs/adr/0001.md", True, 2, id="kong-restore-adr"),
     pytest.param("Kong", "git restore -- docs/{design,adr}/x.md", True, 2, id="kong-restore-braces"),
     pytest.param("Kong", "rm -rf docs/{design,adr}/x.md", True, 2, id="kong-rm-braces"),
@@ -20,6 +42,12 @@ HOOK = Path(__file__).resolve().parents[3] / "share/claude-hooks/zone-guard.py"
     pytest.param("Designer-Dan", "rm -rf $UNSET_X/docs/design", True, 0, id="designer-rm-unresolved"),
     pytest.param("Kong", "rm -rf docs", True, 2, id="kong-rm-docs"),
     pytest.param("Kong", "rm -rf $UNSET_X/docs/design", True, 2, id="kong-rm-unresolved-workshop"),
+    pytest.param("Kong", "rm -rf $TMPDIR/x", True, 0, id="kong-rm-set-tmpdir"),
+    pytest.param("Kong", "echo x > $TMPDIR/y", True, 0, id="kong-redirect-set-tmpdir"),
+    pytest.param("Kong", "TMPDIR=docs/design; rm -rf $TMPDIR/x", True, 2, id="kong-rm-assigned-tmpdir"),
+    pytest.param("Kong", 'rm -rf docs/design "x', True, 2, id="kong-unclosed-design-folder"),
+    pytest.param("Kong", 'echo "x > docs/design/x.md', True, 2, id="kong-unclosed-design"),
+    pytest.param("Kong", 'echo "x > /tmp/z', True, 0, id="kong-unclosed-outside"),
     pytest.param("Kong", "rm -rf $UNSET_X/docs/design", False, 0, id="kong-rm-unresolved-no-workshop"),
     pytest.param("Kong", "mv docs/design/x.md /tmp/elsewhere.md", True, 2, id="kong-mv-source"),
     pytest.param("Kong", "rm docs/*/x.md", True, 2, id="kong-rm-glob"),
@@ -27,6 +55,23 @@ HOOK = Path(__file__).resolve().parents[3] / "share/claude-hooks/zone-guard.py"
     pytest.param("Kong", "bash -c 'rm -rf docs'", True, 2, id="kong-bash-rm-docs"),
     pytest.param("Kong", "ls docs/design", True, 0, id="kong-ls-design"),
     pytest.param("Kong", "touch /tmp/x", True, 0, id="kong-touch-outside"),
+    pytest.param("Kong", "echo x > docs/design/x.md", True, 2, id="kong-redirect-design"),
+    pytest.param("Kong", "echo x >> docs/adr/0001.md", True, 2, id="kong-append-adr"),
+    pytest.param("Kong", "echo x | tee docs/design/x.md", True, 2, id="kong-tee-design"),
+    pytest.param("Kong", "cp /tmp/a docs/design/x.md", True, 2, id="kong-cp-destination"),
+    pytest.param("Kong", "ln -s /tmp/a docs/design/x.md", True, 2, id="kong-ln-destination"),
+    pytest.param("Kong", "truncate -s0 docs/design/x.md", True, 2, id="kong-truncate-design"),
+    pytest.param("Kong", "sed -i s/a/b/ docs/design/x.md", True, 2, id="kong-sed-inplace"),
+    pytest.param("Kong", "perl -i -pe 1 docs/design/x.md", True, 2, id="kong-perl-inplace"),
+    pytest.param("Kong", "mv /tmp/a docs/design/x.md", True, 2, id="kong-mv-destination"),
+    pytest.param("Kong", "touch docs/design/x.md", True, 2, id="kong-touch-design"),
+    pytest.param("Kong", "echo x > $UNSET_X/docs/design/x.md", True, 2, id="kong-redirect-unresolved"),
+    pytest.param("Nagatha", "echo x > docs/design/x.md", True, 2, id="nagatha-redirect-design"),
+    pytest.param("Kong", "echo x > /tmp/x", True, 0, id="kong-redirect-outside"),
+    pytest.param("Kong", "cp docs/design/x.md /tmp/y", True, 0, id="kong-cp-source"),
+    pytest.param("Kong", "sed -n p docs/design/x.md", True, 0, id="kong-sed-read"),
+    pytest.param("Designer-Dan", "echo x > docs/design/x.md", True, 0, id="designer-redirect-design"),
+    pytest.param("Kong", "echo x > docs/design/x.md", False, 0, id="kong-redirect-no-workshop"),
     pytest.param("Kong", "rm build/out", True, 0, id="kong-rm-outside"),
     pytest.param("Nagatha", "rm docs/design/x.md", True, 2, id="nagatha-rm-design"),
     pytest.param("Designer-Dan", "rm docs/design/x.md", True, 0, id="designer-rm-design"),
@@ -54,9 +99,20 @@ def test_pretool_workshop_staff(tmp_path, session, command, workshop, expected):
     )
     env = {key: value for key, value in os.environ.items()
            if not key.startswith(("CODETEAM_", "CT_", "GIT_", "PYTHON", "HERDR_"))}
-    env.update({"HOME": str(home), "CODETEAM_HOME": str(home / "devlop/codeteam"),
+    (tmp_path / "outside").mkdir()
+    (tmp_path / "outside/fix.diff").write_text(
+        "--- a/docs/design/x.md\n+++ b/docs/design/x.md\n@@ -1 +1 @@\n-old\n+new\n"
+    )
+    env.pop("UNSET_X", None)
+    env.update({"HOME": str(home), "TMPDIR": str(tmp_path / "outside"),
+                "CODETEAM_HOME": str(home / "devlop/codeteam"),
                 "CODETEAM_MANIFEST": str(manifest), "CODETEAM_SESSION": session})
     subprocess.run(["git", "init", "-q", str(repo)], env=env, check=True, capture_output=True)
+    if "{team}" in command:
+        lane = team / "wo/Widget"
+        lane.mkdir(parents=True)
+        (lane / "stray.sh").touch()
+        command = command.replace("{team}", shlex.quote(str(team)))
     payload = {"tool_name": "Bash", "tool_input": {"command": command}, "cwd": str(repo)}
     result = subprocess.run([sys.executable, str(HOOK), "pretool"], input=json.dumps(payload),
                             text=True, capture_output=True, env=env, cwd=repo, check=False)

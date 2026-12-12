@@ -5,19 +5,21 @@ from zone_guard.denied import Denied
 from zone_guard.foreign_folder import foreign_folder
 from zone_guard.lane_session import lane_session
 from zone_guard.resolve import resolve
+from zone_guard.worktree_root import worktree_root
+from zone_guard.wuji_kind import wuji_kind
+
+
+def _refuse_actor(verb, args, cwd) -> bool:
+    if verb not in WRITE_VERBS or not any(a == "--actor" or a.startswith("--actor=") for a in args):
+        return False
+    if verb != "resolve" or cwd is None:
+        return True
+    root = worktree_root(resolve(cwd, cwd))
+    record = wuji_kind(root) if root is not None else None
+    return record is None or record[0] != "zone"
 
 
 def check_ccwuji(args, cwd, folders):
-    """In a lane session, judge a `ccwuji` command's words `args` run from `cwd` (SPEC-branch-flow-v5.5 §11, "What an
-    agent runs"; ccwuji_verbs has the tables). Refused: a harness verb (anything not a read or agent verb), which runs through the
-    seat's commands (codeteam-land) and the landing script; --actor on a verb that writes (save, absorb, resolve); and,
-    when `folders` (zoned and walled lanes), an agent verb in a folder that is not one of the lane's own. ccwuji takes
-    no folder argument and acts on the worktree holding cwd, so the folder is cwd; with no cwd the folder rule is
-    skipped (the verb and --actor checks still apply). A help flag, a read verb, or no verb at all (usage) passes
-    anywhere, with any flags, --actor included. The landing verbs (land, publish, publish-hotfix) are refused before
-    this check, in every session but the integrator's (check_ccwuji_landing).
-    Not judged: ccwuji run from a script file (the inner_git limit: a file's contents are not judged), and git's
-    hooks, which run `ccwuji guard-hook` from git, not as an agent command, so it never reaches this check."""
     if not lane_session():
         return
     if any(a in HELP_FLAGS for a in args):
@@ -28,7 +30,7 @@ def check_ccwuji(args, cwd, folders):
     if verb not in AGENT_VERBS:
         raise Denied(CCWUJI_ROUTE + f"ccwuji {verb} is a harness verb: it runs through the seat's commands (codeteam-land) "
                      "and the landing script, not as an agent command")
-    if verb in WRITE_VERBS and any(a == "--actor" or a.startswith("--actor=") for a in args):
+    if _refuse_actor(verb, args, cwd):
         raise Denied(CCWUJI_ROUTE + f"ccwuji --actor is refused on a verb that writes ({verb}): Wuji names the request "
                      "as the actor: drop --actor")
     if not folders or cwd is None:

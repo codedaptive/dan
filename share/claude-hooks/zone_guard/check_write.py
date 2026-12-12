@@ -28,7 +28,7 @@ def check_write(path, cwd, how, literal=False, destructive=False):
     it for a path it reads; decide refuses it (unreadable_input). A known path that is, or destructively contains, a
     workshop file (the manifest's workshop_files) is refused first, to every session but the designer's and the docs
     seat's, the orchestrator's zone included, whatever else would let it through (workshop_refusal, SPEC v5.5 §23); so
-    is a SPEC or INTERFACE file in a request folder, to every session but the docs seat's and the designer's
+    is a request's SPEC or INTERFACE file, except for the designer and, for SPEC only, the docs seat
     (docs_files_refusal, SPEC v5.5 §26). A lane (the orchestrator's zone,
     ORC_ZONE, aside) is refused the team's allow list file wherever a path the guard reads lies, a hard link in a free path or its own zone included (is_allow_file, Orc #14673).
     Otherwise a path refuses_write refuses, except a generated file its v5.5 request may carry (generated_write, SPEC

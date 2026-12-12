@@ -22,6 +22,7 @@ for v in $(compgen -e); do case "$v" in CODETEAM_*|CT_*) unset "$v";; esac; done
 export CODETEAM_ZONE=packages/kits/AKit CODETEAM_SESSION=AKit CODETEAM_SWT="$W"
 PASS=0; FAIL=0
 run() { echo "{\"tool_name\":\"$1\",\"tool_input\":$2,\"cwd\":\"$W\"}" | /opt/homebrew/bin/python3 "$G" pretool >/dev/null 2>&1; echo $?; }
+run_stderr() { echo "{\"tool_name\":\"$1\",\"tool_input\":$2,\"cwd\":\"$W\"}" | /opt/homebrew/bin/python3 "$G" pretool 2>&1 >/dev/null; }
 expect() { got=$(run "$2" "$3"); if [ "$got" = "$1" ]; then PASS=$((PASS+1)); echo "  PASS $4"; else FAIL=$((FAIL+1)); echo "  FAIL $4 (exit $got, wanted $1)"; fi; }
 expect 2 Bash '{"command":"make test-one DIR=packages/kits/BKit/rust"}' "another zone's tests are refused"
 expect 2 Bash '{"command":"make test-one DIR=packages/kits/AKit/rust CARGO_TEST_ARGS=\"--test x\""}' "make test-one on the zone is refused: zone-test-one is the one route (2026-11-01)"
@@ -92,6 +93,21 @@ echo '{"type":"assistant","message":{"usage":{"input_tokens":10,"cache_read_inpu
 rm -f "$T/team-x/workcrews/AKit/ledger/ctx-state.json"
 C3=$(echo "{\"session_id\":\"s9\",\"transcript_path\":\"$T/t2.jsonl\"}" | CODETEAM_ZONE=. CODETEAM_CTX_WINDOW=200000 /opt/homebrew/bin/python3 "$G" context)
 check "a whole-repo lane is still prompted to prepare for compaction" "echo \"\$C3\" | grep -q '/recover-from-compact'"
+printf '[land]\nroot_files = []\n' > "$T/non-jin.toml"
+printf '[land]\nroot_files = ["jin.toml"]\n' > "$T/jin.toml"
+while IFS='^' read -r command jin_advice; do
+  for team in non-jin jin; do
+    advice=$jin_advice
+    [ "$team" = jin ] || advice='make zone-test-one DIR=<package> [SWIFT_TEST_ARGS=...|CARGO_TEST_ARGS=...]'
+    output=$(CODETEAM_MANIFEST="$T/$team.toml" run_stderr Bash "{\"command\":\"$command\"}"); status=$?
+    check "$team advice for $command" '[ "$status" = 2 ] && printf "%s" "$output" | grep -Fq -- "$advice\`" && if [ "$team" = jin ]; then ! printf "%s" "$output" | grep -Fq -e SWIFT_TEST_ARGS -e CARGO_TEST_ARGS -e narrowed && { [ "$command" != moot-test ] || ! printf "%s" "$output" | grep -Fq -- "ccjin run --"; }; else ! printf "%s" "$output" | grep -Fq -- "ccjin run --"; fi'
+  done
+done <<'ROWS'
+cargo bench^ccjin run -- cargo test --manifest-path <package>/Cargo.toml
+python3 ~/devlop/codeteam/bin/swift-test-xcode packages/kits/AKit^ccjin run -- swift test --package-path <package>
+python3 scripts/moot-test-xcode.py packages/kits/AKit^ccjin run -- swift test --package-path <package>
+moot-test^make zone-test-one DIR=<package>
+ROWS
 echo "== zone-guard: $PASS passed, $FAIL failed"
 rm -rf "$T"
 [ "$FAIL" = 0 ]

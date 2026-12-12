@@ -34,16 +34,11 @@ def _why(name, inp, cwd):
 
 
 def mode_packages(d):
-    """pretool for a codeteam session the full check leaves alone (a designer, Kong, an unwalled whole-repo lane
-    without orchestrator_owns): a Bash command's package managers, du and df, ccwuji's landing verbs and a direct test runner are judged
-    (check_package_manager, check_disk_space, tests_via_jin_refusal, check_ccwuji_landing, which reads state.AGENT_ID, set here from the
-    input as mode_pretool sets it), and an Edit, Write, MultiEdit or NotebookEdit under a ccjin team's
-    validation/jin/ is refused (jin_write), and one to a workshop file (the manifest's workshop_files) in every
-    session but the designer's and the docs seat's (workshop_refusal), and one to a SPEC or INTERFACE file in a request
-    folder in every session but the docs seat's and the designer's (docs_files_refusal). A refusal, or an input the
-    checks cannot read (unreadable_input), is printed and exits 2 as mode_pretool prints one, with its PKG_ROUTE or
-    CCWUJI_ROUTE stripped. Other tools pass. Every call first beats the lead record of the request folder it works in,
-    refused or not (lead_beat; it needs a team root)."""
+    """Pretool for sessions outside the full lane check. Bash writes (including redirects) and editor writes
+    respect workshop and request docs protections. The designer is exempt; the docs seat is exempt for workshop
+    files and request SPEC files, not request INTERFACE files. Bash also checks package
+    managers, du, df, landing verbs and direct test runners; editors also protect Jin receipts. Beat the lead
+    record first and exit 2 with the reason on refusal or unreadable input."""
     lead_beat(d)
     state.AGENT_ID = d.get("agent_id") or ""
     try:
