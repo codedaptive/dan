@@ -83,6 +83,48 @@ class Clock:
         self.t += s
 
 
+@pytest.fixture
+def docs_dispatch(tmp_path: Path):
+    from codeteam2.scheduler import Runtime
+
+    def build(mode=None, *, missing_seat=False):
+        team = FakeTeam(tmp_path, [] if missing_seat else ["writer"])
+        team.t.m = {"seats": {"docs": "writer"}}
+        store, clock = FakeStore(), Clock()
+        logs, starts, deliveries = [], [], []
+        rt = Runtime(team, log=logs.append, herdr=FakeHerdr({}), store=store, transport=object())
+
+        def start(s, st, resume=False):
+            starts.append(s.key)
+            mids = [row["id"] for row in store.pending(s.key)]
+            for mid in mids:
+                store.mark(mid, "delivered")
+            st.setdefault(s.key, {}).update(starting_at=clock.now(), first_turn_seen=False, awaiting_turn=False,
+                                           last_mids=[], startup_mids=mids)
+            return True
+
+        rt.start = start
+
+        def deliver(s, mids, st):
+            mids = [mids] if isinstance(mids, int) else list(mids)
+            if mode == "claim-skip" and not deliveries and store.rows[1]["state"] == "queued":
+                return
+            deliveries.append((s.key, mids))
+            if mode == "raise-first" and len(deliveries) == 1:
+                raise RuntimeError("delivery broken")
+            if mode == "defer-second" and len(deliveries) == 2:
+                return
+            for mid in mids:
+                store.mark(mid, "delivered")
+            st[s.key].update(last_mids=mids, awaiting_turn=True)
+
+        rt.deliver = deliver
+        return SimpleNamespace(team=team, store=store, rt=rt, clock=clock, logs=logs,
+                               starts=starts, deliveries=deliveries)
+
+    return build
+
+
 class FakeHerdr:
     """A herdr stand-in with one workspace, labelled agents and a readable, interactive screen."""
 

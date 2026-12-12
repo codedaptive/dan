@@ -23,7 +23,7 @@ def test_cmd_say_link_delivers_and_logs(tmp_path, monkeypatch):
     hosts.write_text(json.dumps({"machines": {}, "teams": {}}))
     teams = tmp_path / "teams"
     teams.mkdir()
-    monkeypatch.setattr(importlib.import_module("codeteam2.cli.team_manifest"), "TEAMS", teams)
+    monkeypatch.setattr(importlib.import_module("codeteam2.cli.peers"), "TEAMS", teams)
     for product in ("alpha", "beta"):
         (teams / f"{product}.toml").write_text(
             f'product = "{product}"\nrepo = {json.dumps(str(tmp_path / "repo"))}\n'

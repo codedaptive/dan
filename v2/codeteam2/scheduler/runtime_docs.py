@@ -27,7 +27,8 @@ def _ready(status: dict, st: dict, key: str, now: float) -> bool:
 
 
 def _hand(self, meta: dict, s, job: dict, st: dict) -> None:
-    body = (f"docs job {job['id']}: squash {', '.join(job['squash'])}; requests {', '.join(job['requests'])}; "
+    body = (f"docs fix job {job['id']}: commit {job['commit']}; report {job['report']}" if job.get("kind") == "fix"
+            else f"docs job {job['id']}: squash {', '.join(job['squash'])}; requests {', '.join(job['requests'])}; "
             f"files {', '.join(job['files'])}")
     mid = self.store.add("general", "codeteam", "REQUEST", s.display, s.key, body)
     meta.update(job=job, mid=mid, key=s.key, seen=False, stale=None, away=False)

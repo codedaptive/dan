@@ -7,7 +7,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from codeteam2 import cli  # noqa: E402
-from test_say import no_live_teams  # noqa: E402,F401 (autouse fixture: no test reads the live teams/)
+from test_say import no_live_teams  # noqa: E402,F401
 
 
 @pytest.fixture

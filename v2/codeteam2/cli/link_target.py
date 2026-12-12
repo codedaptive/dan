@@ -1,7 +1,8 @@
 import tomllib
 from pathlib import Path
 
-from .team_manifest import peers, team_manifest
+from .peers import peers
+from .team_manifest import team_manifest
 
 
 def link_target(team, name: str) -> tuple[Path, str] | None:

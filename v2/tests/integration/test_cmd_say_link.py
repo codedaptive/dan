@@ -4,7 +4,7 @@ from unittest.mock import patch
 
 import pytest
 
-from test_say import FakeStore, FakeTeam, no_live_teams, say_env  # noqa: F401 (no_live_teams: autouse fixture)
+from test_say import FakeStore, FakeTeam, no_live_teams, say_env  # noqa: F401
 from codeteam2 import cli
 from codeteam2.team import CODETEAM2, v1
 from conftest import integration_module

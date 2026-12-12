@@ -8,60 +8,32 @@ from codeteam2.scheduler.constants import START_GRACE_S
 from conftest import FakeHerdr, FakeStore, FakeTeam, owned
 
 
-@pytest.mark.parametrize("case", [
-    pytest.param("empty", id="empty-queue"),
-    pytest.param("absent", id="start-before-delivery"),
-    pytest.param("idle", id="deliver-idle"),
-    pytest.param("done", id="deliver-done"),
-    pytest.param("working", id="in-flight-working"),
-    pytest.param("awaiting", id="in-flight-awaiting-turn"),
-    pytest.param("finish", id="finish-and-next"),
-    pytest.param("coalesced", id="coalesced"),
-    pytest.param("later-mail", id="later-mail"),
-    pytest.param("deliver-raises", id="deliver-raises"),
-    pytest.param("seat-exits", id="seat-exits"),
-    pytest.param("start-claims", id="start-claims"),
-    pytest.param("redeliver-deferred", id="redeliver-deferred"),
-    pytest.param("error", id="reader-error-recovery"),
-    pytest.param("missing-reader", id="missing-reader-recovery"),
-    pytest.param("missing-seat", id="missing-seat"),
-    pytest.param("cold-start", id="cold-start"),
-    pytest.param("put-back", id="put-back"),
-    pytest.param("dispatcher-start-claims", id="dispatcher-start-claims"),
-    pytest.param("awaiting-other", id="awaiting-other-prompt"),
+@pytest.mark.parametrize("case,mode", [
+    pytest.param("empty", None, id="empty-queue"),
+    pytest.param("absent", None, id="start-before-delivery"),
+    pytest.param("idle", None, id="deliver-idle"),
+    pytest.param("done", None, id="deliver-done"),
+    pytest.param("working", None, id="in-flight-working"),
+    pytest.param("awaiting", None, id="in-flight-awaiting-turn"),
+    pytest.param("finish", None, id="finish-and-next"),
+    pytest.param("coalesced", None, id="coalesced"),
+    pytest.param("later-mail", None, id="later-mail"),
+    pytest.param("deliver-raises", "raise-first", id="deliver-raises"),
+    pytest.param("seat-exits", None, id="seat-exits"),
+    pytest.param("start-claims", "claim-skip", id="start-claims"),
+    pytest.param("redeliver-deferred", "defer-second", id="redeliver-deferred"),
+    pytest.param("error", None, id="reader-error-recovery"),
+    pytest.param("missing-reader", None, id="missing-reader-recovery"),
+    pytest.param("missing-seat", None, id="missing-seat"),
+    pytest.param("cold-start", None, id="cold-start"),
+    pytest.param("put-back", None, id="put-back"),
+    pytest.param("dispatcher-start-claims", "claim-skip", id="dispatcher-start-claims"),
+    pytest.param("awaiting-other", None, id="awaiting-other-prompt"),
 ])
-def test_docs_dispatch(tmp_path, monkeypatch, case):
-    team = FakeTeam(tmp_path, [] if case == "missing-seat" else ["writer"])
-    team.t.m = {"seats": {"docs": "writer"}}
-    store, herdr, logs, starts, deliveries = FakeStore(), FakeHerdr({}), [], [], []
-    rt = Runtime(team, log=logs.append, herdr=herdr, store=store, transport=object())
-    now = 1000.0
-
-    def start(s, st, resume=False):
-        starts.append(s.key)
-        mids = [row["id"] for row in store.pending(s.key)]
-        for mid in mids:
-            store.mark(mid, "delivered")
-        st.setdefault(s.key, {}).update(starting_at=now, first_turn_seen=False, awaiting_turn=False,
-                                       last_mids=[], startup_mids=mids)
-        return True
-
-    rt.start = start
-
-    def deliver(s, mids, st):
-        mids = [mids] if isinstance(mids, int) else list(mids)
-        if case in ("start-claims", "dispatcher-start-claims") and not deliveries and store.rows[1]["state"] == "queued":
-            return
-        deliveries.append((s.key, mids))
-        if case == "deliver-raises" and len(deliveries) == 1:
-            raise RuntimeError("delivery broken")
-        if case == "redeliver-deferred" and len(deliveries) == 2:
-            return
-        for mid in mids:
-            store.mark(mid, "delivered")
-        st[s.key].update(last_mids=mids, awaiting_turn=True)
-
-    rt.deliver = deliver
+def test_docs_dispatch(docs_dispatch, monkeypatch, case, mode):
+    dispatch = docs_dispatch(mode, missing_seat=case == "missing-seat")
+    team, store, rt = dispatch.team, dispatch.store, dispatch.rt
+    logs, starts, deliveries = dispatch.logs, dispatch.starts, dispatch.deliveries
     first_row = {"id": 1, "squash": "abc123", "requests": ["alpha", "beta"], "files": ["a.py", "b.py"]}
     second_row = {"id": 2, "squash": "def456", "requests": ["gamma"], "files": ["c.py"]}
     first = {**first_row, "squash": ["abc123"], "jobs": [first_row]}
@@ -121,9 +93,9 @@ def test_docs_dispatch(tmp_path, monkeypatch, case):
             assert len(store.rows) == 1 and deliveries == [("writer", [1])]
         elif case == "dispatcher-start-claims":
             assert store.rows[1]["state"] == "queued" and deliveries == []
-            now = 1001.0
+            dispatch.clock.t = 1001.0
             status["writer"] = "absent"
-            rt.docs(status, st, now)
+            rt.docs(status, st, dispatch.clock.now())
             assert starts == ["writer"] and st["writer"]["startup_mids"] == [1]
             assert store.rows[1]["state"] == "delivered"
             status["writer"] = "working"
@@ -205,8 +177,8 @@ def test_docs_dispatch(tmp_path, monkeypatch, case):
                 assert "job 2" in store.rows[2]["body"]
             if case in ("seat-exits", "redeliver-deferred"):
                 status["writer"] = "absent"
-                now = 1001.0
-                rt.docs(status, st, now)
+                dispatch.clock.t = 1001.0
+                rt.docs(status, st, dispatch.clock.now())
                 assert starts == ["writer"] and len(store.rows) == 1
                 done.assert_not_called()
                 status["writer"] = "idle"
@@ -238,7 +210,6 @@ def test_docs_dispatch(tmp_path, monkeypatch, case):
                 else:
                     done.assert_not_called()
                     assert len(store.rows) == 1 and deliveries == [("writer", [1])]
-
 
 
 @pytest.mark.parametrize("mode", [

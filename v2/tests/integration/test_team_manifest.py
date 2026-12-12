@@ -2,7 +2,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from test_say import no_live_teams  # noqa: F401 (autouse fixture: no test reads the live teams/)
+from test_say import no_live_teams  # noqa: F401
 from codeteam2.cli.team_manifest import team_manifest
 from conftest import integration_module
 

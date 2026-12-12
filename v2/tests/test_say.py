@@ -18,14 +18,14 @@ from codeteam2 import cli  # noqa: E402
 from codeteam2.store import FLAG_NO_WAKE  # noqa: E402
 from codeteam2.team import CODETEAM2, v1  # noqa: E402
 
-team_manifest_module = importlib.import_module("codeteam2.cli.team_manifest")
+peers_module = importlib.import_module("codeteam2.cli.peers")
 
 
 @pytest.fixture(autouse=True)
 def no_live_teams(tmp_path, monkeypatch):
     """No test reads the live teams/ folder: the checkout's teams/ is an empty tmp folder unless a test fills it."""
     teams = tmp_path / "teams"
-    monkeypatch.setattr(team_manifest_module, "TEAMS", teams)
+    monkeypatch.setattr(peers_module, "TEAMS", teams)
     return teams
 
 
