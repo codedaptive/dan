@@ -220,22 +220,26 @@ def test_ccjin_all_proven_integration_level(zone_exit, integration_exit, expecte
         assert any(words[1:3] == ["--level", "integration"] for words in calls)
 
 
-@pytest.mark.parametrize("scope,narrow,expected_words,exit_code,status_checks,expected_rc", [
-    pytest.param("pkg/tests", {}, [], 0, True, 0, id="subfolder-pass"),
-    pytest.param("pkg/tests", {}, [], 1, True, 1, id="subfolder-fail"),
-    pytest.param("pkg/tests", {}, [], 5, True, 2, id="subfolder-broken"),
-    pytest.param("pkg/tests", {}, [], 0, False, 0, id="subfolder-no-status-checks"),
-    pytest.param("pkg", {"SWIFT_TEST_ARGS": "-filter Foo"}, ["SWIFT_TEST_ARGS=-filter Foo"], 0, True, 0, id="swift-filter"),
-    pytest.param("pkg", {"CARGO_TEST_ARGS": "-filter Foo"}, ["CARGO_TEST_ARGS=-filter Foo"], 0, True, 0, id="cargo-filter"),
-    pytest.param("pkg", {"PYTEST_ARGS": "-filter Foo"}, ["PYTEST_ARGS=-filter Foo"], 0, True, 0, id="pytest-filter"),
+@pytest.mark.parametrize("scope,narrow,expected_words,exit_code,status_checks,expected_rc,cmd", [
+    pytest.param("pkg/tests", {}, [], 0, True, 0, None, id="subfolder-pass"),
+    pytest.param("pkg/tests", {}, [], 1, True, 1, None, id="subfolder-fail"),
+    pytest.param("pkg/tests", {}, [], 5, True, 2, None, id="subfolder-broken"),
+    pytest.param("pkg/tests", {}, [], 0, False, 0, None, id="subfolder-no-status-checks"),
+    pytest.param("pkg", {"SWIFT_TEST_ARGS": "-filter Foo"}, ["SWIFT_TEST_ARGS=-filter Foo"], 0, True, 0, None, id="swift-filter"),
+    pytest.param("pkg", {"CARGO_TEST_ARGS": "-filter Foo"}, ["CARGO_TEST_ARGS=-filter Foo"], 0, True, 0, None, id="cargo-filter"),
+    pytest.param("pkg", {"PYTEST_ARGS": "-filter Foo"}, ["PYTEST_ARGS=-filter Foo"], 0, True, 0, None, id="pytest-filter"),
     pytest.param("pkg", {"CARGO_TEST_ARGS": "  cargo  ", "SWIFT_TEST_ARGS": " swift ", "PYTEST_ARGS": " pytest "},
-                 ["PYTEST_ARGS=pytest", "SWIFT_TEST_ARGS=swift", "CARGO_TEST_ARGS=cargo"], 0, True, 0, id="all-filters-trimmed-in-order"),
+                 ["PYTEST_ARGS=pytest", "SWIFT_TEST_ARGS=swift", "CARGO_TEST_ARGS=cargo"], 0, True, 0, None, id="all-filters-trimmed-in-order"),
     pytest.param("pkg/tests", {"PYTEST_ARGS": "  ", "CARGO_TEST_ARGS": " cargo "},
-                 ["CARGO_TEST_ARGS=cargo"], 0, True, 0, id="blank-filter-omitted"),
-    pytest.param("pkg", {}, [], 0, True, 0, id="zone-declared-checks"),
+                 ["CARGO_TEST_ARGS=cargo"], 0, True, 0, None, id="blank-filter-omitted"),
+    pytest.param("pkg", {}, [], 0, True, 0, None, id="zone-declared-checks"),
+    pytest.param("pkg/tests", {}, [], 0, True, 0, ["pytest", "-q", "-k", "ccjin"], id="ccjin-pytest-argument"),
+    pytest.param("pkg/tests", {}, [], 0, True, 0, ["sh", "-c", "/x/bin/zone-tool test-one tools/ccjin"], id="ccjin-path-argument"),
+    pytest.param("pkg", {"PYTEST_ARGS": "-k example"}, [], 0, True, 2,
+                 ["sh", "-c", "ccjin run pkg-test; touch {marker}"], id="ccjin-narrowed-refused"),
 ])
-def test_ccjin_zone_test_command(scope, narrow, expected_words, exit_code, status_checks, expected_rc,
-                                 tmp_path, monkeypatch):
+def test_ccjin_zone_test_command(scope, narrow, expected_words, exit_code, status_checks, expected_rc, cmd,
+                                 tmp_path, monkeypatch, capsys):
     from zone_tool.ccjin_zone_run import ccjin_zone_test
 
     (tmp_path / "pkg" / "tests").mkdir(parents=True)
@@ -260,10 +264,23 @@ def test_ccjin_zone_test_command(scope, narrow, expected_words, exit_code, statu
         return {"verb": words[0], "checks": checks, "problems": [], "exit": exit_code, "next": ""}
 
     monkeypatch.setattr("zone_tool.ccjin_zone_run.ccjin_run_log", call)
-    cmd = ["sh", "-c", f"make --no-print-directory test-one DIR={scope}"]
-    result = ccjin_zone_test(tmp_path, scope, cmd)
+    marker = tmp_path / "marker"
+    if cmd is None:
+        cmd = ["sh", "-c", f"make --no-print-directory test-one DIR={scope}"]
+    else:
+        monkeypatch.setenv("PATH", str(tmp_path / "no-executables"))
+        cmd = [word.replace("{marker}", str(marker)) for word in cmd]
+    try:
+        result = ccjin_zone_test(tmp_path, scope, cmd)
+    except FileNotFoundError:
+        result = None
     if scope == "pkg" and not narrow:
         assert calls[0] == (tmp_path, ["status", "--level", "unit", "pkg-test"])
+    elif expected_rc == 2 and narrow:
+        assert calls == []
+        assert not marker.exists()
+        assert result == expected_rc
+        assert len(capsys.readouterr().err.splitlines()) == 1
     else:
         assert calls == [(tmp_path, ["run", "--", "env", "CODETEAM_CCJIN_INNER=1",
                                       "PYTHONDONTWRITEBYTECODE=1", *expected_words, *cmd])]

@@ -4,30 +4,36 @@ import os
 from pathlib import Path
 from typing import Callable
 
+from zone_tool.cargo_test_file_command import cargo_test_file_command
 from zone_tool.ccjin_exit import NO_VERDICT
 from zone_tool.ccjin_run_printed import ccjin_run_printed
 from zone_tool.zone_python import zone_python
+
+
+def _file_command(root: Path, target: str, python: str) -> list[str] | None:
+    name = Path(target).name
+    if name.endswith(".py"):
+        if name.startswith("test_") or name.endswith("_test.py"):
+            return [python, "-m", "pytest", "-q", "-p", "no:cacheprovider", "--rootdir=.", target]
+        return [python, target]
+    if name.endswith(".sh"):
+        return ["bash", target]
+    return cargo_test_file_command(root, Path(target))
 
 
 def ccjin_file_run(root: Path, target: str, group: str, call: Callable[[Path, list[str]], dict],
                    environ: Mapping[str, str]) -> int:
     """The rc for the existing file target, run alone, so no check whose covers reach it runs whole. The command
     by its name: a test_*.py or *_test.py file through pytest, another .py file by the interpreter (zone_python), a
-    .sh file by bash; any other file prints one line and gives NO_VERDICT with no call.
+    .sh file by bash, and a crate's tests/<name>.rs by the queued cargo test --test <name>. Any other file prints
+    one line and gives NO_VERDICT with no call.
     CODETEAM_TEST_GROUP (group) and PYTHONDONTWRITEBYTECODE=1 reach the command through this process's environment,
     set for the call only and restored after (unset again when they were unset): the command starts with its
     interpreter, since ccjin files a command that starts with `env` as kind command with no tests.
     ccjin_run_printed prints and makes the one `ccjin run -- <command>` call. rc: exit 0 is 0, 1 is 1, any other
     exit NO_VERDICT."""
-    name = Path(target).name
-    python = zone_python(environ)
-    if name.endswith(".py") and (name.startswith("test_") or name.endswith("_test.py")):
-        command = [python, "-m", "pytest", "-q", "-p", "no:cacheprovider", "--rootdir=.", target]
-    elif name.endswith(".py"):
-        command = [python, target]
-    elif name.endswith(".sh"):
-        command = ["bash", target]
-    else:
+    command = _file_command(root, target, zone_python(environ))
+    if command is None:
         print(f"test-one: {target}: a by-file run takes a .py or .sh file", flush=True)
         return NO_VERDICT
     values = {"CODETEAM_TEST_GROUP": group, "PYTHONDONTWRITEBYTECODE": "1"}

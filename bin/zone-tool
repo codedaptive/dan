@@ -39,6 +39,7 @@ from zone_tool.cmd_commit_record import cmd_commit_record
 from zone_tool.cmd_covered import cmd_covered
 from zone_tool.cmd_grant import cmd_grant
 from zone_tool.cmd_init_docs import cmd_init_docs
+from zone_tool.cmd_jin_team import cmd_jin_team
 from zone_tool.cmd_job_cancel import cmd_job_cancel
 from zone_tool.cmd_job_status import cmd_job_status
 from zone_tool.cmd_job_submit import cmd_job_submit
@@ -72,6 +73,7 @@ def cmd_job(args):
 COMMANDS = {
     "test": cmd_test,
     "test-one": cmd_test_one,
+    "jin-team": cmd_jin_team,
     "job": cmd_job,
     "grant": cmd_grant,
     "check": cmd_check,

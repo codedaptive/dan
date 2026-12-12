@@ -133,30 +133,22 @@ ZONE_TEST_GROUP_KEY = $(if $(ZONE_TEST_FILE_KIND),$(if $(filter-out unit,$(ZONE_
 ZONE_TEST_ARGS_KEY = $(if $(strip $(PYTEST_ARGS)), pytest=$(strip $(PYTEST_ARGS)))$(if $(strip $(PYTEST_ADDOPTS)), pytest-addopts=$(strip $(PYTEST_ADDOPTS)))
 ZONE_TEST_ONE_KEY = $(if $(ZONE_ROOT_MAKEFILE),one $(DIR) $(SWIFT_TEST_ARGS) $(CARGO_TEST_ARGS),$(strip one $(DIR) $(SWIFT_TEST_ARGS) $(CARGO_TEST_ARGS) owns=$(CODETEAM_OWNS)))$(ZONE_TEST_ARGS_KEY)$(ZONE_TEST_GROUP_KEY)$(ZONE_TEST_CMD_KEY)$(if $(ZONE_TEST_ENV_WORDS), $(ZONE_TEST_ENV_WORDS))
 ZONE_TEST_ONE_FLAGS ?= --cached --single
-# The command that tests one DIR: the repo's own `make test-one` by default. A team whose repo has no test-one (a Makefile without one, or a different way to test) sets
-# ZONE_TEST_ONE_CMD in its manifest's [env] (e.g. fulcrum: codeteam's swift-test-xcode on the package), so the
-# zone-test-one target, its record and its cache work the same everywhere (2026-10-31).
 ZONE_TEST_ONE_DEFAULT_CMD = $(MAKE) --no-print-directory test-one DIR=$(DIR)
 ZONE_TEST_ONE_CMD ?= $(ZONE_TEST_ONE_DEFAULT_CMD)
+ZONE_TEST_ONE_RUN = if [ -n "$${CODETEAM_MANIFEST:-}" ] && [ "$$($(ZONE_TOOL) jin-team 2>/dev/null)" = jin-team ]; then \
+	zone_run='$(ZONE_TOOL) test-one $(DIR)'; else zone_run='$(ZONE_TEST_ONE_CMD)'; fi
 # Another command than the default keys its own record, log and lock: one word, cmd=<12 hex of the command's sha256>,
 # so its spaces and quotes add no filter words. Exact equality (two findstrings), since filter-out compares word by word
 # and would take `$(MAKE) test-one DIR=$(DIR)` (the default `$(MAKE) --no-print-directory test-one DIR=$(DIR)` less
 # a word) for the default; the default adds nothing, keeping the key byte for byte.
 # Recursive, so only the key pays the shell call. The command holds no single quote (the recipe wraps it in sh -c '...').
 ZONE_TEST_CMD_KEY = $(if $(and $(findstring $(ZONE_TEST_ONE_DEFAULT_CMD),$(ZONE_TEST_ONE_CMD)),$(findstring $(ZONE_TEST_ONE_CMD),$(ZONE_TEST_ONE_DEFAULT_CMD))),, cmd=$(shell printf '%s' '$(ZONE_TEST_ONE_CMD)' | shasum -a 256 | cut -c1-12))
-# Single-quote the key, escaping embedded quotes: quotes, backticks and $(...) in values
-# must reach zone-tool literally rather than be interpreted by the shell.
-# DIR is one path: zone-tool test-one and --scope take one, so a DIR of more than one word is refused (exit 2) before
-# anything is submitted. zone-tool test-one itself refuses a DIR holding a comma that is not an existing path (exit 2,
-# which zone-tool test records as FAIL).
-# On a ccjin team zone-tool's exit 8 (no check at this level) ends its output with `zone-test: SKIPPED (no check at
-# this level)`, printed by zone-tool, not by this recipe, for a reader of make's output: make reports Error 8 and
-# exits 2. An exit 8 on a team that is not ccjin prints no such line.
 zone-test-one:
 	@test -n "$(DIR)" || { echo "zone-test-one: set DIR"; exit 2; }
 	@test $(words $(DIR)) -eq 1 || { echo 'zone-test-one: DIR takes one path; got: $(subst ','\'',$(DIR))' >&2; exit 2; }
 	@$(if $(and $(ZONE_TEST_FILE_KIND),$(filter command line,$(origin CODETEAM_TEST_GROUP))),echo 'zone-test-one: a CODETEAM_TEST_GROUP on the command line would override the file'\''s kind in the job; run CODETEAM_TEST_GROUP=$(ZONE_TEST_FILE_KIND) make zone-test-one DIR=$(subst ','\'',$(DIR))' >&2; exit 2,:)
-	@$(zone_skip_no_exec) cd $(ZONE_ROOT) && $(if $(ZONE_TEST_FILE_KIND),CODETEAM_TEST_GROUP=$(ZONE_TEST_FILE_KIND) )$(ZONE_TOOL) job submit --class $(or $(CLASS),dev) --wait $(ZONE_JOB_WAIT) --key '$(subst ','\'',$(ZONE_TEST_ONE_KEY))' --scope "$(DIR)" $(ZONE_TEST_ONE_FLAGS) -- sh -c '$(ZONE_TEST_ONE_CMD)'
+	@$(zone_skip_no_exec) cd $(ZONE_ROOT) && $(ZONE_TEST_ONE_RUN) && \
+	$(if $(ZONE_TEST_FILE_KIND),CODETEAM_TEST_GROUP=$(ZONE_TEST_FILE_KIND) )$(ZONE_TOOL) job submit --class $(or $(CLASS),dev) --wait $(ZONE_JOB_WAIT) --key '$(subst ','\'',$(ZONE_TEST_ONE_KEY))' --scope "$(DIR)" $(ZONE_TEST_ONE_FLAGS) -- sh -c "$$zone_run"
 
 # zone-check: the type-check zone-tool runs before every test run (the product's `make check`, or the manifest's
 # ZONE_CHECK_CMD); a test run on code that fails it is refused (Bob, 2026-11-06). Run it after each batch of edits.
