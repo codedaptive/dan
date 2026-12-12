@@ -1,20 +1,20 @@
 """manifest: the smoke team's manifest text (lab mode, or the factory flow with the reviewer and lander seats)."""
 import textwrap
 
-from .constants import V2
+from .constants import LANDER, REVIEWER, V2
 
-FACTORY_TOP = 'builder = "Lander"\nguard = "Reviewer"\nguard_per = "feature"\n'
-FACTORY = textwrap.dedent("""\
+FACTORY_TOP = f'builder = "{LANDER}"\nguard = "{REVIEWER}"\nguard_per = "feature"\n'
+FACTORY = textwrap.dedent(f"""\
 
     [[assistants]]
-    name = "Reviewer"
+    name = "{REVIEWER}"
     agent = "kong-opus-5-5-medium"
     job = "Guard and auditor: reviews each feature pushed to exchange against the specs"
     tier = "exchange"
     permission_mode = "bypassPermissions"
 
     [[assistants]]
-    name = "Lander"
+    name = "{LANDER}"
     agent = "nagatha-opus-5-5-medium"
     job = "Builder: puts integration in order, runs the whole suite, promotes to main"
     tier = "integration"

@@ -43,27 +43,22 @@ def backup(self, st, now):
     coordinator's commits are off the machine within the hour even when no codeteam command moved them.
     The remote is the manifest's mirror_remote (origin when absent); none under local_only, mirror_remote = "",
     mirror_min 0 or a name the repo has no remote for. Force: the machine is the source of truth.
-    Under [land] v55 every branch goes to refs/backup/<branch> on the remote, never refs/heads: a remote's
+    Every branch goes to refs/backup/<branch> on the remote, never refs/heads: a remote's
     fetch refspec maps refs/heads/* only, so the push writes no remote-tracking ref into the team's
     folders (S-23). Restore with `git fetch <remote> 'refs/backup/*:refs/heads/restored/*'`.
     After the push, the same job runs v1's `sweep-branches`, which deletes landed branches here and on the remote.
     The loop sweeps for a v2 team in place of cron's `sweep`, so the job sweeps whether or not it pushes, hourly
-    when the push is off. It sweeps only when the manifest sits in the teams/ folder of the checkout running the
-    loop (CT_HOME/teams, decided by the file's location); a loop run from another checkout leaves that team's
-    branches to its own checkout's sweep."""
+    when the push is off."""
     every = getattr(self.team, "mirror_min", 0)
     t = getattr(self.team, "t", None)
     try:
-        from pathlib import Path
-        from ..team import v1, CT_HOME
+        from ..team import CT_HOME
         manifest = getattr(self.team, "manifest", None)
-        sweep = bool(t and manifest) and Path(manifest).parent == CT_HOME / "teams"
+        sweep = bool(t and manifest)
         remote = _mirror_remote(t) if t else ""
         push = bool(t and every and remote)
         if not sweep and not push:
             return
-        # S-23; a team record with no manifest (the job tests' fakes) is not v5.5.
-        target = "refs/backup" if getattr(t, "m", None) and v1.land_v55(t) else "refs/heads"
         meta = st.setdefault("_backup", {})
         if now - (meta.get("at") or 0) < (every or 60) * 60:
             return
@@ -81,9 +76,9 @@ def backup(self, st, now):
                "CT_V1": str(CT_HOME / "bin" / "codeteam"),
                "CT_MANIFEST": str(self.team.manifest) if sweep else ""}
         subprocess.Popen(["/bin/sh", "-c", self.PUSH_THEN_SWEEP, "backup",
-                          *[f"refs/heads/{b}:{target}/{b}" for b in branches]], env=env,
+                          *[f"refs/heads/{b}:refs/backup/{b}" for b in branches]], env=env,
                          stdout=logf, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, start_new_session=True)
         self.log(f"mirror: pushing {len(branches)} branch(es) to {remote}{then}, in the background "
                  f"(team/v2/backup.log)")
-    except Exception as e:      # a backup must never stop the loop
+    except Exception as e:
         self.log(f"backup skipped: {type(e).__name__}: {e}")

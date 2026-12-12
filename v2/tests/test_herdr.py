@@ -142,15 +142,15 @@ class TestHerdrLaunchd(unittest.TestCase):
         self.assertEqual(config["ProgramArguments"], [herdr.HERDR_BIN, "server", "--session", "a_b"])
         env = config["EnvironmentVariables"]
         self.assertEqual(env["HERDR_SESSION"], "a_b")
-        self.assertNotIn("HERDR_SOCKET_PATH", env)
+        self.assertFalse("HERDR_SOCKET_PATH" in env, "HERDR_SOCKET_PATH set")
         self.assertTrue(env["PATH"].startswith(f"/opt/homebrew/bin:{os.path.expanduser('~/.local/bin')}:"))
         self.assertEqual(config["StandardInPath"], "/dev/null")
         self.assertEqual(config["StandardOutPath"], logfile or "/dev/null")
         self.assertEqual(config["StandardErrorPath"], logfile or "/dev/null")
         self.assertEqual(config["WorkingDirectory"], str(Path.home()))
         self.assertIs(config["RunAtLoad"], True)
-        self.assertEqual(config["ProcessType"], "Interactive")     # never launchd's default class (2026-11-09)
-        self.assertNotIn("KeepAlive", config)
+        self.assertEqual(config["ProcessType"], "Interactive")
+        self.assertFalse("KeepAlive" in config, "KeepAlive set")
         self.sleep.assert_called_once_with(0.2)
 
     def test_plist_permissions_ignore_umask(self):

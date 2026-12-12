@@ -14,7 +14,8 @@ from .wait_rows_parked import wait_rows_parked
 READY = ("idle", "done")
 
 
-def lane_lines(t, n, r, status, st, pending, now, idle_min, records=(), wake_mail=None) -> list[str]:
+def lane_lines(t, n, r, status, st, pending, now, idle_min, records=(), wake_mail=None,
+               *, retired: frozenset[str] = frozenset()) -> list[str]:
     """Lane n's patrol lines, in order: IDLE WITH WORK, a line for the lead of each judged row, SERIAL, parked rows,
     ASLEEP WITH WORK, ABSENT WITH MAIL. t: v1's team; r: the lane's manifest entry; status: key -> herdr state; st: the
     loop's state per session; pending: key -> the count of its waiting mail that wakes (neither ride-along nor no-wake);
@@ -37,9 +38,10 @@ def lane_lines(t, n, r, status, st, pending, now, idle_min, records=(), wake_mai
     WITH MAIL (an absent lane whose oldest such mail has waited over idle_min) is the one line here a lane with no
     ledger rows can get. v1.lane_states splits the rows by the leads of the lane's current session transcript
     (st[n]["transcript"], the record lead_state reads); with no transcript it gets "", so v1 reads no registry and each
-    judged row reads LEAD NOT FOUND."""
+    judged row reads LEAD NOT FOUND. The queue excludes retired names."""
     from .team import v1
     rows, active, dead, parked, queued, states = v1.lane_states(t, n, r, now, lane_session(st, n))
+    queued = [name for name in queued if name not in retired]
     stuck = _absent_with_mail(n, status, (wake_mail or {}).get(n), now, idle_min)
     if not rows:
         return stuck

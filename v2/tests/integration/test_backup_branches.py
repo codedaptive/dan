@@ -53,10 +53,7 @@ def test_backup_branches(repo, branches, lab, manifest, expected):
     assert runtime(repo, lab=lab, manifest=manifest).backup_branches() == expected
 
 
-# The hourly mirror's one background job: push, then v1's branch sweep (D452). Cron has not reached the remote since
-# 2026-11-13 14:10, and the loop has, so the remote half of the sweep runs here.
-
-PRODUCTION_MANIFEST = str(CT_HOME / "teams" / "fake.toml")       # a team cron's sweep covered
+PRODUCTION_MANIFEST = str(CT_HOME / "teams" / "fake.toml")
 
 
 @pytest.mark.parametrize("setting, expected", [
@@ -78,13 +75,14 @@ def test_team_mirror_min(repo, tmp_path, monkeypatch, setting, expected):
         def popen(argv, **kw):
             if argv[:1] != ["/bin/sh"]:
                 return real(argv, **kw)
-            started.append((argv, kw))
+            started.append((argv, kw["env"].get("CT_REMOTE")))
 
         monkeypatch.setattr(subprocess, "Popen", popen)
         Runtime(team, herdr=object(), store=object(), transport=object()).backup({}, 10 ** 6)
         assert len(started) == 1
-        assert "refs/heads/lane/a:refs/heads/lane/a" in started[0][0]
-        assert started[0][1]["env"].get("CT_REMOTE") == "origin"
+        argv, remote = started[0]
+        assert "refs/heads/lane/a:refs/backup/lane/a" in argv
+        assert remote == "origin"
 
 
 def backup_runtime(repo, monkeypatch, branches, manifest=PRODUCTION_MANIFEST):
@@ -94,10 +92,11 @@ def backup_runtime(repo, monkeypatch, branches, manifest=PRODUCTION_MANIFEST):
     rt.backup_branches = lambda: branches
     started, real = [], subprocess.Popen
 
-    def popen(argv, **kw):          # only the backup's job is caught; v1's git calls run for real
+    def popen(argv, **kw):
         if argv[:1] != ["/bin/sh"]:
             return real(argv, **kw)
-        started.append((argv, kw))
+        fields = {key: kw["env"].get(key) for key in ("CT_REPO", "CT_MANIFEST", "CT_REMOTE", "CT_V1")}
+        started.append((argv, fields, kw.get("start_new_session"), kw.get("stdin") is subprocess.DEVNULL))
     monkeypatch.setattr(subprocess, "Popen", popen)
     return rt, started
 
@@ -111,23 +110,24 @@ def backup_runtime(repo, monkeypatch, branches, manifest=PRODUCTION_MANIFEST):
 def test_backup_job(repo, monkeypatch, branches, manifest, case):
     rt, started = backup_runtime(repo, monkeypatch, branches, manifest=manifest)
     rt.backup({}, 10 ** 6)
+    count = len(started)
+    assert count == 1
+    argv, fields, new_session, stdin_devnull = started[0]
     if case == "push-sweep":
-        assert len(started) == 1, started
-        argv, kw = started[0]
         assert argv == ["/bin/sh", "-c", Runtime.PUSH_THEN_SWEEP, "backup",
-                        "refs/heads/lane/a:refs/heads/lane/a", "refs/heads/exchange:refs/heads/exchange"]
-        env = kw["env"]
-        assert env["CT_REPO"] == str(repo) and env["CT_MANIFEST"] == PRODUCTION_MANIFEST
-        assert env.get("CT_REMOTE") == "origin"
-        assert env["CT_V1"].endswith("/bin/codeteam") and Path(env["CT_V1"]).is_file(), env["CT_V1"]
-        assert kw["start_new_session"] and kw["stdin"] == subprocess.DEVNULL
+                        "refs/heads/lane/a:refs/backup/lane/a", "refs/heads/exchange:refs/backup/exchange"]
+        assert fields["CT_REPO"] == str(repo)
+        assert fields["CT_MANIFEST"] == PRODUCTION_MANIFEST
+        assert fields["CT_REMOTE"] == "origin"
+        v1 = fields["CT_V1"]
+        assert v1 and v1.endswith("/bin/codeteam") and Path(v1).is_file()
+        assert new_session is True
+        assert stdin_devnull
     elif case == "empty-sweep":
-        assert [argv[4:] for argv, _ in started] == [[]], started
-    elif case == "outside-push":
-        assert [(argv[4:], kw["env"]["CT_MANIFEST"]) for argv, kw in started] == [
-            (["refs/heads/lane/a:refs/heads/lane/a"], "")], started
+        assert argv[4:] == []
     else:
-        assert started == []
+        assert fields["CT_MANIFEST"] == "/elsewhere/teams/jj.toml"
+        assert argv[4:] == (["refs/heads/lane/a:refs/backup/lane/a"] if case == "outside-push" else [])
 
 
 def fake_tools(tmp_path, push_rc):

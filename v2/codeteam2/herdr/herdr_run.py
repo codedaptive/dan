@@ -3,10 +3,9 @@ import json
 import subprocess
 import time
 
-from .constants import HERDR_BIN
+from .constants import HERDR_BIN, HERDR_RUN_TIMEOUT_S
 from .herdr_error import HerdrError
 
-# Display-only commands join reads here because they change no list a loop reads.
 _NON_ACTIONS = frozenset({
     ("pane", "list"), ("agent", "list"), ("workspace", "list"), ("tab", "list"),
     ("pane", "read"), ("agent", "read"), ("agent", "get"), ("pane", "process-info"),
@@ -14,11 +13,13 @@ _NON_ACTIONS = frozenset({
 })
 
 
-def run(self, *args, timeout=None, raw=False):
+def run(self, *args, timeout: float | None = HERDR_RUN_TIMEOUT_S, raw=False):
     """Run one herdr command. JSON commands return their `result`; raw ones their text."""
     try:
         r = subprocess.run([HERDR_BIN, *map(str, args)], capture_output=True, text=True,
                            env=self._env(), timeout=timeout)
+    except subprocess.TimeoutExpired as exc:
+        raise HerdrError("timeout", f"herdr {' '.join(map(str, args[:2]))} timed out after {timeout}s") from exc
     finally:
         if args[:1] != ("status",) and args[:2] not in _NON_ACTIONS:
             self.last_action = time.monotonic()

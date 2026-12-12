@@ -75,7 +75,6 @@ def test_backup_v55_selection(manifest, options, expected, calls_mode):
 
 def push_args(tmp_path, monkeypatch, manifest):
     rt = object.__new__(scheduler.Runtime)
-    # A manifest outside CT_HOME/teams: the job pushes and runs no sweep (D454), so only the refspecs differ.
     rt.team = SimpleNamespace(mirror_min=60, dir=tmp_path, manifest=tmp_path / "teams" / "t.toml",
                               t=SimpleNamespace(repo=Path("/repo"), m=manifest))
     rt.log = lambda *args: None
@@ -98,8 +97,8 @@ def push_args(tmp_path, monkeypatch, manifest):
         "refs/heads/integration:refs/backup/integration", "refs/heads/landing:refs/backup/landing",
     ], id="v55"),
     *[pytest.param(manifest, [
-        "refs/heads/lane/v2:refs/heads/lane/v2", "refs/heads/zone/v2:refs/heads/zone/v2",
-        "refs/heads/integration:refs/heads/integration", "refs/heads/landing:refs/heads/landing",
+        "refs/heads/lane/v2:refs/backup/lane/v2", "refs/heads/zone/v2:refs/backup/zone/v2",
+        "refs/heads/integration:refs/backup/integration", "refs/heads/landing:refs/backup/landing",
     ], id=f"legacy-{i}") for i, manifest in enumerate(LEGACY_MANIFESTS)],
 ])
 def test_backup_v55_push_refs(tmp_path, monkeypatch, manifest, refs):

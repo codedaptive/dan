@@ -15,21 +15,20 @@ herdr_run = importlib.import_module("codeteam2.herdr.herdr_run")
 
 
 @pytest.mark.parametrize("method,args,options,expected_timeout,wait", [
-    pytest.param("run", ("pane", "list"), {}, None, False, id="run-no-limit"),
+    pytest.param("run", ("pane", "list"), {}, 30, False, id="run-default"),
     pytest.param("run", ("pane", "list"), {"timeout": 10}, 10, False, id="run-explicit-timeout"),
-    pytest.param("agent_screen", ("p",), {}, None, False, id="screen-no-limit"),
-    pytest.param("agent_prompt", ("p", "hi"), {}, None, False, id="prompt-no-limit"),
-    pytest.param("agent_prompt", ("p", "hi"), {"wait": True}, None, True, id="prompt-wait-no-limit"),
+    pytest.param("agent_screen", ("p",), {}, 30, False, id="screen-default"),
+    pytest.param("agent_prompt", ("p", "hi"), {}, 30, False, id="prompt-default"),
+    pytest.param("agent_prompt", ("p", "hi"), {"wait": True}, 30, True, id="prompt-wait-default"),
 ])
 def test_herdr_command_timeouts(method, args, options, expected_timeout, wait):
     response = subprocess.CompletedProcess([], 0, '{"result": {}}', "")
     with patch.object(herdr_run.subprocess, "run", return_value=response) as run:
         getattr(herdr.Herdr("scratch"), method)(*args, **options)
-    assert ("--wait" in run.call_args.args[0]) is wait
-    if expected_timeout is None:
-        assert run.call_args.kwargs.get("timeout") is None
-    else:
-        assert run.call_args.kwargs.get("timeout") == expected_timeout
+    argv = run.call_args.args[0]
+    assert ("--wait" in argv) is wait
+    timeout = run.call_args.kwargs.get("timeout")
+    assert timeout == expected_timeout
 
 
 class TestHerdrActionTracking(unittest.TestCase):
@@ -75,9 +74,11 @@ class TestHerdrActionTracking(unittest.TestCase):
             clock[0] = 12.0
             raise subprocess.TimeoutExpired(argv, 60)
         with patch.object(herdr_run.subprocess, "run", side_effect=timeout), patch.object(herdr_run.time, "monotonic", lambda: clock[0]):
-            with self.assertRaises(subprocess.TimeoutExpired):
+            with self.assertRaises(Exception) as raised:
                 client.run("pane", "close", "p")
             self.assertEqual(client.last_action, 12.0)
+            self.assertIsInstance(raised.exception, herdr.HerdrError)
+            self.assertEqual(raised.exception.code, "timeout")
 
 
 class TestLaunchdLabel(unittest.TestCase):
