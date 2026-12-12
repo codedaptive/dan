@@ -15,9 +15,6 @@ import { h } from "./h.js";
 // started 74 h and 65 h ago pressed every other lane into the axis's last twelfth. A start before the axis draws
 // from its left edge; elapsed stays the agent's whole time.
 const AXIS_S = 6 * 3600;
-// A finished agent shows for FINISHED_S after its last write (Bob, 2026-11-16: "I was trying to make the list
-// shorter ... try 3 hours"; the collector sends 6 h, and keeps finished agents for the waits-on-a-finished-child
-// flag). A running agent shows for the collector's whole window, so a silent one keeps its stalled badge.
 const FINISHED_S = 3 * 3600;
 
 // Running, or finished within FINISHED_S (or with no last write to tell by).
@@ -30,16 +27,20 @@ function badges(a, now) {
   const f = a.flags || {};
   const last = fmt.num(a.last_write);
   return [
+    f.superseded_by && ["abandoned, superseded by " + f.superseded_by, "dim chipped"],
     f.stalled && [`stalled ${last === null ? "?" : fmt.dur(now - last)}`, "salmon chipped"],
     f.waiting_on_finished_child && ["waits on finished child", "salmon chipped"],
     f.orphan && ["orphan", "amber chipped"],
-    f.waiting_on_lock && ["waiting on " + f.waiting_on_lock, "amber chipped"],
+    f.waiting_on_lock && [
+      `waiting on ${f.waiting_on_lock}` + (f.lock_holder ? ` held by ${f.lock_holder.pid}` : ""),
+      "amber chipped", f.lock_holder?.command,
+    ],
   ].filter(Boolean);
 }
 
-// The one tags cell: every badge, cut by its track, with all their text on hover.
 function tags(list) {
-  const title = list.length ? ` title="${h.esc(list.map(([text]) => text).join(" · "))}"` : "";
+  const title = list.length ? ` title="${h.esc(list.map(([text, , command]) =>
+    command ? `${text} ${command}` : text).join(" · "))}"` : "";
   return `<span class="tags"${title}>${list.map(([text, words]) => h.span(text, words)).join(" ")}</span>`;
 }
 
@@ -54,9 +55,14 @@ function lane(a, t0, now, colour, flow) {
     + `width:${(x1 - x0).toFixed(2)}%"></i></span>`;
 }
 
+function agentGlyph(a) {
+  if (a.finished) return ["✓", "green"];
+  if (a.flags?.superseded_by) return ["○", "dim"];
+  return a.flags?.stalled ? ["■", "salmon"] : ["●", "blue"];
+}
+
 function agentRow(s, a, i, t0, now, owners, motion) {
-  const f = a.flags || {};
-  const [glyph, colour] = a.finished ? ["✓", "green"] : f.stalled ? ["■", "salmon"] : ["●", "blue"];
+  const [glyph, colour] = agentGlyph(a);
   const indent = "  ".repeat(Math.max(0, Math.trunc(fmt.num(a.depth) || 1) - 1));
   const start = fmt.num(a.started);
   const end = a.finished ? fmt.num(a.last_write) : now;

@@ -1,9 +1,13 @@
 """_builds: the snapshot's builds: the queues, warms and build processes."""
 from pathlib import Path
 
-from .build_procs import JOIN, LAND, TOOL, build_procs
+from .build_procs import build_procs
+from .join import JOIN
+from .land import LAND
+from .read_lock_holder import read_lock_holder
 from .read_queue import read_queue
 from .read_warm import read_warm
+from .tool import TOOL
 
 
 def _builds(ctx, teams, ps):
@@ -33,7 +37,7 @@ def _queues(ctx):
 
 
 def _procs(cache, ps, watched):
-    """Match worktrees once per ps snapshot and watched set; refresh lock data even for unchanged commands."""
+    """Match worktrees and read joins' zit lock files once per ps snapshot and watched set."""
     if ps is None:
         return {"procs": None, "zit_waits": None}
     if cache.procs is not None and cache.procs[0] is ps and cache.procs[1] == watched:
@@ -47,14 +51,26 @@ def _procs(cache, ps, watched):
             continue
         key = (pid, args, p.get("cwd"))
         known = matches[key] = cache.proc_matches.get(key, {})
-        zone = p.get("zit") if LAND.search(args) and JOIN.search(args) else None
+        wait = _join_wait(pid, p, ps.keys())
         for wt in _line_matches(known, pid, p, watched):
             procs[wt].append(pid)
-            if zone:
-                waits[wt] = zone
+            if wait is not None:
+                waits[wt] = wait
     cache.proc_matches = matches
     cache.procs = (ps, watched, {"procs": procs, "zit_waits": waits})
     return cache.procs[2]
+
+
+def _join_wait(pid, p, alive):
+    if not p.get("zit") or not LAND.search(p["args"]) or not JOIN.search(p["args"]):
+        return None
+    try:
+        holder = read_lock_holder(Path(p["zit_lock"]).read_text(encoding="utf-8"), alive)
+    except (OSError, UnicodeDecodeError):
+        holder = None
+    if holder is not None and holder["pid"] == pid:
+        return None
+    return {"zone": p["zit"], "holder": holder}
 
 
 def _line_matches(known, pid, p, watched):

@@ -44,17 +44,27 @@ class RenderAgentsTests(RenderCase):
         cases = (("stalled", True, "stalled", "salmon"),
                  ("waiting_on_finished_child", True, "child", "salmon"),
                  ("orphan", True, "orphan", "amber"),
-                 ("waiting_on_lock", "zone/deck", "waiting on zone/deck", "amber"))
+                 ("waiting_on_lock", "zone/deck", "waiting on zone/deck", "amber"),
+                 ("superseded_by", "a7c5f6a", "abandoned, superseded by a7c5f6a", "dim"))
         for flag, value, badge, colour in cases:
             with self.subTest(flag):
                 snap = copy.deepcopy(self.snap)
                 a_session(snap, "Coord-a")["agents"][0]["flags"][flag] = value
-                rows, right = self.right(snap=snap, cursor=1)
+                if flag == "superseded_by":
+                    rows = self.rows(snap=snap, cursor=1, width=100)
+                    right = [row_text(row) for row in rows]
+                    start = 0
+                else:
+                    rows, right = self.right(snap=snap, cursor=1)
+                    start = LEFT_120 + 1
                 n = self.one(right, "2: port")
                 self.assertIn(badge, right[n])
-                self.assertWord(colour_of(rows[n], badge, LEFT_120 + 1 + right[n].index("2: port")), colour, badge)
+                self.assertWord(colour_of(rows[n], badge, start + right[n].index("2: port")), colour, badge)
                 if flag == "stalled":
-                    self.assertWord(colour_of(rows[n], "■", LEFT_120 + 1), "salmon", "stalled mark")
+                    self.assertWord(colour_of(rows[n], "■", start), "salmon", "stalled mark")
+                if flag == "superseded_by":
+                    self.assertWord(colour_of(rows[n], "○", start), "dim", "superseded mark")
+                    self.assertNotIn("stalled", right[n])
 
     def test_expanded_adds_type_tokens_and_last_write(self):
         rows, right = self.right(cursor=1, expanded={"alpha/a"})
@@ -64,6 +74,27 @@ class RenderAgentsTests(RenderCase):
         self.assertTrue("12345" in detail[0] or "12.3k" in detail[0], detail[0])
         self.assertIn("last write 16m ago", "\n".join(right))
         self.assertNotIn("last write", self.screen(cursor=1))
+        command = "python3 /x/bin/codeteam-land /x/teams/t.toml join wo-b"
+        cases = (("full", 119, command, f"held by 6001 {command}"),
+                 ("cut", 119, command + "-" + "x" * 200, "held by 6001 python3"),
+                 ("dock", 120, command + "-" + "x" * 200, "held by 6001"))
+        for name, width, holder_command, expected in cases:
+            with self.subTest(name=name):
+                snap = copy.deepcopy(self.snap)
+                flags = a_session(snap, "Coord-a")["agents"][0]["flags"]
+                flags.update(waiting_on_lock="zone/deck", lock_holder=None)
+                baseline = self.texts(snap, width, cursor=1, expanded={"alpha/a"})
+                flags["lock_holder"] = {"pid": 6001, "command": holder_command}
+                actual = self.texts(snap, width, cursor=1, expanded={"alpha/a"})
+                for needle in ("1: baseli", "2: port"):
+                    self.assertEqual(actual[self.one(actual, needle)], baseline[self.one(baseline, needle)])
+                n = self.one(actual, "2: port")
+                self.assertIn(" waiting on zone/deck ", actual[n])
+                self.assertNotIn("held by", actual[n])
+                self.assertLessEqual(len(actual[n + 1]), width)
+                self.assertIn(expected, actual[n + 1])
+                if name != "full":
+                    self.assertNotIn(holder_command, actual[n + 1])
 
     def lane_columns(self, right, needle):
         """(first track cell, first ━, last ━) of the one agent row holding needle, in right-column columns."""

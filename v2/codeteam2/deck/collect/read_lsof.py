@@ -4,7 +4,7 @@ from urllib.parse import unquote
 
 
 def read_lsof(text: str) -> dict[int, dict[str, str | None]]:
-    """Read each process's cwd and open zit lock zone from lsof -Fpfn fields."""
+    """Read each process's cwd and open zit lock zone and path from lsof -Fpfn fields."""
     out = {}
     entry = None
     cwd = False
@@ -14,7 +14,7 @@ def read_lsof(text: str) -> dict[int, dict[str, str | None]]:
             cwd = False
             entry = None
             if value.isdecimal():
-                entry = out[int(value)] = {"cwd": None, "zit": None}
+                entry = out[int(value)] = {"cwd": None, "zit": None, "zit_lock": None}
         elif field == "f":
             cwd = value == "cwd"
         elif field == "n" and entry is not None:
@@ -22,4 +22,5 @@ def read_lsof(text: str) -> dict[int, dict[str, str | None]]:
                 entry["cwd"] = value
             elif lock := re.fullmatch(r"codeteam-zit-(.+)\.lock", Path(value).name):
                 entry["zit"] = unquote(lock[1])
+                entry["zit_lock"] = value
     return out

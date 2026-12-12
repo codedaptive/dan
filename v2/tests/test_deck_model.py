@@ -1,6 +1,6 @@
 """Tests for the codeteam2.deck.model package: the flags and alerts derived from plain session, team and snapshot
-dicts, and the alert log. The flags between_turns, blocked,
-held, stalled, orphan and waiting_on_finished_child each have a row that raises them and one that does not.
+dicts, and the alert log. The flags between_turns, blocked, held, stalled, orphan and waiting_on_finished_child each
+have a row that raises them and one that does not; superseded_by has rows that name a successor and rows that do not.
 """
 import unittest
 
@@ -33,9 +33,10 @@ class ModelTests(unittest.TestCase):
         sess.update(extra)
         return sess
 
-    def _agent(self, agent_id="a1", finished=False, last_write=NOW - 60, parent=None, last_state="in-turn"):
-        return {"id": agent_id, "type": "coder", "description": "", "depth": 2, "parent": parent,
-                "finished": finished, "worktree": "/t/wt-a", "started": NOW - HOUR, "last_write": last_write,
+    def _agent(self, agent_id="a1", finished=False, last_write=NOW - 60, parent=None, last_state="in-turn",
+               description="", started=NOW - HOUR):
+        return {"id": agent_id, "type": "coder", "description": description, "depth": 2, "parent": parent,
+                "finished": finished, "worktree": "/t/wt-a", "started": started, "last_write": last_write,
                 "last_state": last_state, "tokens": None}
 
     def _team(self, sessions=(), state="up", heartbeat_age_s=5, cap=None, lanes_running=0):
@@ -76,7 +77,6 @@ class ModelTests(unittest.TestCase):
 
     def test_agent_flags(self):
         stale, recent = NOW - 13 * MIN, NOW - 60
-        # (case, the agent, its child or None, session status, builds by worktree, flag, expected)
         rows = [
             ("no write 13 min, no build", {"last_write": stale}, None, "working", {}, "stalled", True),
             ("a build in its worktree", {"last_write": stale}, None, "working", {"/t/wt-a": [4242]}, "stalled",
@@ -98,17 +98,32 @@ class ModelTests(unittest.TestCase):
              "working", {}, "waiting_on_finished_child", False),
             ("session exited, recent agent", {"last_write": recent}, None, "absent", {}, "orphan", True),
             ("session working", {"last_write": recent}, None, "working", {}, "orphan", False),
+            ("superseded", {"agent_id": "a1ce00592d20e86a5", "description": "Lead cli-rename-delete",
+                            "last_write": stale},
+             {"agent_id": "a7c5f6af559dc0bb9", "description": "Lead cli-rename-delete (resume)",
+              "started": stale + 31, "last_write": stale + 31, "finished": True},
+             "working", {}, None, {"superseded_by": "a7c5f6a", "stalled": False}),
+            ("no successor", {"description": "Lead cli-rename-delete", "last_write": stale}, None,
+             "working", {}, None, {"superseded_by": None, "stalled": True}),
+            ("successor started earlier", {"description": "Lead cli-rename-delete", "last_write": stale},
+             {"agent_id": "a7c5f6af559dc0bb9", "description": "Lead cli-rename-delete (resume)",
+              "started": stale - 1, "finished": True},
+             "working", {}, None, {"superseded_by": None, "stalled": True}),
+            ("resume chain", {"description": "X (resume)", "last_write": stale},
+             {"agent_id": "a7c5f6af559dc0bb9", "description": "X (resume) (resume)",
+              "started": stale + 31, "finished": True},
+             "working", {}, None, {"superseded_by": "a7c5f6a", "stalled": False}),
         ]
-        for case, agent_args, child_args, status, builds, flag, expected in rows:
+        for case, agent_args, other_args, status, builds, flag, expected in rows:
             with self.subTest(case):
                 agent = self._agent(**agent_args)
-                agents = [agent] + ([self._agent(**child_args)] if child_args else [])
+                agents = [agent] + ([self._agent(**other_args)] if other_args else [])
                 flags = agent_flags(agent, agents, self._sess(status), builds, NOW, self.th)
-                self.assertIs(flags[flag], expected)
+                expected = {flag: expected} if flag is not None else expected
+                self.assertEqual({key: flags[key] for key in expected}, expected)
 
     def test_derive_raises_alerts(self):
         child = self._agent("c1", finished=True, last_write=NOW - 100)
-        # (case, snapshot, threshold overrides, alert kind, raised, expected text or None)
         rows = [
             ("turn ended, child finished", self._snap([self._team([self._sess(
                 "working", transcript="ended", transcript_mtime=NOW - 600, agents=[child])])]),
@@ -126,6 +141,11 @@ class ModelTests(unittest.TestCase):
              False, None),
             ("silent subagent", self._snap([self._team([self._sess(agents=[self._agent(last_write=NOW - 13 * MIN)])])]),
              {}, "stalled", True, None),
+            ("superseded silent lead", self._snap([self._team([self._sess(agents=[
+                self._agent("a1ce00592d20e86a5", description="Lead cli-rename-delete", last_write=NOW - 13 * MIN),
+                self._agent("a7c5f6af559dc0bb9", description="Lead cli-rename-delete (resume)",
+                            started=NOW - 13 * MIN + 31, last_write=NOW - 13 * MIN + 31, finished=True),
+            ])])]), {}, "stalled", False, None),
             ("recent subagent", self._snap([self._team([self._sess(agents=[self._agent(last_write=NOW - 60)])])]),
              {}, "stalled", False, None),
             ("30 GiB free", self._snap(free_gb=30.0), {}, "disk_low", True, "free disk 30 GiB"),

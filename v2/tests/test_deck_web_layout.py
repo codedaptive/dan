@@ -55,24 +55,34 @@ def test_each_agent_has_one_tags_cell_after_elapsed_including_empty():
 
 @integration_only
 @needs_node
-@pytest.mark.parametrize(("sessions", "has_tags", "badge", "colour"), [
+@pytest.mark.parametrize(("sessions", "has_tags", "badge", "colour", "title"), [
     ([{"name": "first", "agents": [{"description": "clean"}, {"description": "flagged", "flags": {flag: value}}]}],
-     True, badge, colour) for flag, value, badge, colour in (
+     True, badge, colour, None) for flag, value, badge, colour in (
         ("stalled", True, "stalled ?", "salmon"),
         ("waiting_on_finished_child", True, "waits on finished child", "salmon"),
         ("orphan", True, "orphan", "amber"),
         ("waiting_on_lock", "zone/deck", "waiting on zone/deck", "amber"),
+        ("superseded_by", "a7c5f6a", "abandoned, superseded by a7c5f6a", "dim"),
     )
 ] + [
     ([{"name": "shown", "agents": [{"description": "clean"}]},
-      {"name": "hidden", "agents": [{"description": "flagged", "flags": {"orphan": True}}]}], False, None, None),
-], ids=["stalled", "waiting_on_finished_child", "orphan", "waiting_on_lock", "flag on an unshown session"])
-def test_agents_section_has_tags_when_a_shown_agent_has_a_flag(sessions, has_tags, badge, colour):
+      {"name": "hidden", "agents": [{"description": "flagged", "flags": {"orphan": True}}]}], False, None, None, None),
+    ([{"name": "first", "agents": [{"description": "flagged", "flags": {
+        "waiting_on_lock": "zone/deck", "lock_holder": {"pid": 6001,
+        "command": "python3 /x/bin/codeteam-land /x/teams/t.toml join wo-b"}}}]}],
+     True, "waiting on zone/deck held by 6001", "amber",
+     "held by 6001 python3 /x/bin/codeteam-land /x/teams/t.toml join wo-b"),
+], ids=["stalled", "waiting_on_finished_child", "orphan", "waiting_on_lock", "superseded_by",
+        "flag on an unshown session", "lock holder"])
+def test_agents_section_has_tags_when_a_shown_agent_has_a_flag(sessions, has_tags, badge, colour, title):
     elements = render_agents(sessions)
     section = next(el for el in elements if el["tag"] == "section" and "agents" in classes(el))
     assert ("has-tags" in classes(section)) is has_tags
     if badge is not None:
         assert any(el["text"] == badge and f"c-{colour}" in classes(el) for el in elements)
+    if title is not None:
+        tags = next(el for el in elements if "tags" in classes(el))
+        assert title in tags["attrs"]["title"]
 
 
 @integration_only

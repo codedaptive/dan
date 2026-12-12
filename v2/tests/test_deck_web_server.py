@@ -152,12 +152,13 @@ class FakeCollect:
     def __init__(self):
         self.calls = 0
         self.fail = False
+        self.at = 100.0
 
     def collect(self, names, *, cache, thresholds):
         self.calls += 1
         if self.fail:
             raise ValueError("fake collect failed")
-        return {"at": 100.0, "teams": [{"name": "alpha", "root": "/fake/root", "home": "/fake/home"}],
+        return {"at": self.at, "teams": [{"name": "alpha", "root": "/fake/root", "home": "/fake/home"}],
                 "alerts": []}
 
 
@@ -180,19 +181,25 @@ class CollectorTests(unittest.TestCase):
         self.assertEqual(self.collect_mod.calls, 1)
         self.assertEqual(self.collector.latest(100.0)[0]["teams"][0]["name"], "alpha")
 
-    def test_latest_never_collects(self):
+    def test_latest_while_active_never_collects(self):
         self.assertEqual(self.collector.latest(100.0), ({}, []))
         self.assertEqual(self.collect_mod.calls, 0)
         self.collector.latest(101.0)
         self.assertEqual(self.collect_mod.calls, 0)
 
-    def test_latest_after_idle_reactivates_next_tick(self):
-        self.collector.tick(100.0)
-        self.collector.tick(130.0)
-        self.collector.latest(130.0)
-        self.assertEqual(self.collect_mod.calls, 1)
-        self.assertTrue(self.collector.tick(130.0))
-        self.assertEqual(self.collect_mod.calls, 2)
+    def test_latest_after_idle_returns_fresh_snapshot(self):
+        from codeteam2.deck.server.collector import Collector
+
+        for case, idle_tick in (("idle seen by a tick", True), ("idle by the clock, no tick since", False)):
+            with self.subTest(case=case):
+                collect_mod = FakeCollect()
+                collector = Collector(["alpha"], 2.0, None, collect_mod=collect_mod, clock=lambda: self.now)
+                self.assertTrue(collector.tick(100.0))
+                if idle_tick:
+                    self.assertFalse(collector.tick(130.0))
+                collect_mod.at = 131.0
+                self.assertEqual(collector.latest(131.0)[0]["at"], 131.0)
+                self.assertEqual(collect_mod.calls, 2)
 
     def test_request_stamped_before_idle_but_arriving_after_idle_tick_wakes_collector(self):
         self.collector.tick(100.0)

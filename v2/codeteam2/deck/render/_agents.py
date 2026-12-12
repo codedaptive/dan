@@ -1,5 +1,6 @@
 """The agents list: a header, then one row per agent on a shared time axis."""
 from ._c import _c
+from ._cut import _cut
 from ._dicts import _dicts
 from ._dur import _dur
 from ._len import _len
@@ -26,6 +27,8 @@ def _lane(a, t0, now, cells, colour, tag):
 def _agent_badges(a, now):
     flags = a.get("flags") or {}
     row = []
+    if successor := flags.get("superseded_by"):
+        row += _c(f" abandoned, superseded by {successor} ", "dim")
     if flags.get("stalled"):
         last = _num(a.get("last_write"))
         row += _c(f" stalled {_dur(now - last) if last is not None else '?'} ", "salmon")
@@ -48,11 +51,24 @@ def _agent_tail(s, a, now, all_agents):
 
 def _agent_row(a, i, t0, now, label_width, lane_width, tail, motion):
     flags = a.get("flags") or {}
-    glyph, colour = ("✓", "green") if a.get("finished") else ("■", "salmon") if flags.get("stalled") else ("●", "blue")
+    glyph, colour = (("✓", "green") if a.get("finished") else
+                     ("○", "dim") if flags.get("superseded_by") else
+                     ("■", "salmon") if flags.get("stalled") else ("●", "blue"))
     indent = "  " * max(0, int(_num(a.get("depth")) or 1) - 1)
     label = _pad(_c(f"{indent}{i}: {a.get('description') or a.get('type') or '?'}"), label_width)
     flow = "~flow" if motion and glyph == "●" else None
     return _c(glyph + " ", colour) + label + _c(" ") + _lane(a, t0, now, lane_width, colour, flow) + tail
+
+
+def _agent_detail(a, now, width):
+    last = _num(a.get("last_write"))
+    detail = _c(f"  {a.get('type') or '?'} · {_count(a.get('tokens'))} tokens · last write "
+                f"{_dur(now - last) if last is not None else '?'} ago", "dim")
+    if holder := (a.get("flags") or {}).get("lock_holder"):
+        held = _c(f" · held by {holder['pid']}", "dim")
+        detail = _cut(detail, width - _len(held) - 1) + held + _c(f" {holder['command']}", "dim")
+        return _cut(detail, width)
+    return detail
 
 
 def _agents(vis, now, cursor, all_agents, width, expanded, motion):
@@ -67,14 +83,10 @@ def _agents(vis, now, cursor, all_agents, width, expanded, motion):
     t0 = min((_num(a.get("started")) for _, a in pairs if _num(a.get("started")) is not None), default=now)
     tails = [_agent_tail(s, a, now, all_agents) for s, a in pairs]
     widest = max(_len(tail) for tail in tails)
-    # One group-wide geometry preserves the time axis. Badges take description space down to 10 cells,
-    # then track space down to 8; the end of a row is cut only after both floors are reached.
     label_width = max(10, min(22, width - widest - 19))
     lane_width = max(8, min(16, width - label_width - widest - 3))
     for i, ((_, a), tail) in enumerate(zip(pairs, tails), 1):
         rows.append(_agent_row(a, i, t0, now, label_width, lane_width, tail, motion))
         if expanded:
-            last = _num(a.get("last_write"))
-            rows.append(_c(f"  {a.get('type') or '?'} · {_count(a.get('tokens'))} tokens · last write "
-                           f"{_dur(now - last) if last is not None else '?'} ago", "dim"))
+            rows.append(_agent_detail(a, now, width))
     return rows

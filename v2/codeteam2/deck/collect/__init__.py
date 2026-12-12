@@ -29,12 +29,12 @@ from ._load_team import _load_team
 from ._start_herdr import _start_herdr
 from ._team_row import _team_row
 from .add_landing import add_landing
-from .build_procs import TOOL
 from .cache import Cache
 from .queue_dirs import queue_dirs
 from .read_lsof import read_lsof
 from .read_ps import read_ps
 from .team_manifests import team_manifests
+from .tool import TOOL
 
 # The herdr session codeteam teams run in unless their manifest says otherwise (herdr.Herdr's default); its
 # pane and agent lists are fetched while the manifests load.

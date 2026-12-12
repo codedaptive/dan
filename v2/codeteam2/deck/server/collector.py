@@ -5,14 +5,12 @@ import traceback
 
 from .. import app, collect, model
 
-# Seconds without a request after which the collector stops collecting until the next one.
 IDLE_S = 30.0
 
 
 class Collector:
-    """Runs app._refresh every `interval` seconds, as the terminal deck's loop does, while a tab has asked for the
-    snapshot in the last IDLE_S seconds. Tabs only read the latest pair, so any number of them costs one collect per
-    interval."""
+    """Refresh once per interval while watched. The first request after IDLE_S without a request
+    refreshes the shared snapshot even if the thread has not yet gone to sleep."""
 
     def __init__(self, names, interval, thresholds, *, collect_mod=None, clock=time.time):
         collect_mod = collect if collect_mod is None else collect_mod
@@ -21,14 +19,11 @@ class Collector:
         self.cache = collect_mod.Cache()
         self.alert_log = model.AlertLog()
         self.pair = ({}, [])
-        # Starts "just asked", so the server collects right after it starts.
         self.last_request = clock()
         self._stopped = False
         self._wake = threading.Event()
-        # The idle decision and a request's wake are one handshake under _lock: tick() marks _sleeping when it goes
-        # idle, and the next request clears it and wakes the thread. Deciding "idle" from timestamps on both sides
-        # could leave the thread waiting forever while every request saw "active".
         self._lock = threading.Lock()
+        self._collect_lock = threading.Lock()
         self._sleeping = False
 
     def active(self, now: float) -> bool:
@@ -40,36 +35,46 @@ class Collector:
             if not self.active(now):
                 self._sleeping = True
                 return False
-        self.pair = app._refresh(self.collect_mod, self.names, self.cache, self.thresholds, self.alert_log,
-                                 self.pair)
+        self._collect()
         return True
 
+    def _collect(self) -> None:
+        with self._collect_lock:
+            self.pair = app._refresh(self.collect_mod, self.names, self.cache, self.thresholds,
+                                     self.alert_log, self.pair)
+
     def latest(self, now: float | None = None) -> tuple:
-        """The latest (snapshot, alerts). Records the request; wakes an idle collector, never collects itself."""
-        self._request(self.clock() if now is None else now)
+        """Return the latest (snapshot, alerts), refreshing first if the collector was idle or asleep."""
+        if self._request(self.clock() if now is None else now):
+            self._collect()
         return self.pair
 
-    def _request(self, now: float) -> None:
-        """Stamp a request; wake the thread only when tick() has put it to sleep, so polls never add collects."""
+    def _request(self, now: float) -> bool:
+        """Record the request and return whether it followed an idle interval or woke the thread."""
         with self._lock:
+            idle = not self.active(now)
             self.last_request = now
-            if self._sleeping:
+            woke = self._sleeping
+            if woke:
                 self._sleeping = False
                 self._wake.set()
+            return idle or woke
 
     def run(self) -> None:
-        """Tick until stop(): wait `interval` after a collect (or a tick that raised), and until the next request
-        or stop() when idle. A tick that raises is logged and the loop goes on."""
+        """Tick until stopped, logging failed ticks. Wait one interval after each active tick or
+        after a request wakes the idle thread and takes over that refresh."""
         while not self._stopped:
-            self._wake.clear()
             try:
                 collected = self.tick(self.clock())
-            except Exception:  # the server outlives any one bad tick
+            except Exception:
                 app._log(traceback.format_exc())
                 collected = True
+            if not collected:
+                self._wake.wait()
+                self._wake.clear()
             if self._stopped:
                 return
-            self._wake.wait(self.interval if collected else None)
+            self._wake.wait(self.interval)
 
     def stop(self) -> None:
         self._stopped = True

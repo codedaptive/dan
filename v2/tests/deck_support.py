@@ -107,7 +107,8 @@ def render_agent(agent_id="a1", **fields):
             "description": "port the parser to the new store API, then fix the three failing tests in the lane",
             "depth": 2, "parent": None, "finished": False, "worktree": "/t/alpha/wt", "started": NOW - 900,
             "last_write": NOW - 40, "last_state": "in-turn", "tokens": 12345,
-            "flags": {"stalled": False, "waiting_on_finished_child": False, "orphan": False}, **fields}
+            "flags": {"stalled": False, "waiting_on_finished_child": False, "orphan": False,
+                      "superseded_by": None}, **fields}
 
 
 def render_messages():

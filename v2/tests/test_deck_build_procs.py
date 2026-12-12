@@ -25,6 +25,41 @@ class CollectTests(unittest.TestCase):
              " 3003 02:00 cargo build --manifest-path /a/wt/Cargo.toml\n"
              " 3004 02:00 make -C /a/wt\n",
              {3003: 120, 3004: 120}),
+            ("swift-test-xcode counts as a build",
+             "  PID ELAPSED ARGS\n"
+             " 5001 03:00 /a/wt/bin/swift-test-xcode test\n",
+             {5001: 180}),
+            ("cargo-built ccting serve is not work",
+             "  PID ELAPSED ARGS\n"
+             " 5002 04:00 /a/wt/cargo-target/release/ccting serve --mcp\n",
+             {}),
+            ("ccting serve naming worktree is not work",
+             "  PID ELAPSED ARGS\n"
+             " 5003 05:00 /Users/x/.local/bin/ccting serve --mcp /a/wt\n",
+             {}),
+            ("ccting builder naming worktree is not work",
+             "  PID ELAPSED ARGS\n"
+             " 5004 06:00 ccting builder /a/wt\n",
+             {}),
+            ("ccting naming a server form in its args is work",
+             " 5005 01:00 ccting grep ccting serve /a/wt\n", {5005: 60}),
+            ("git fsmonitor daemon is not work",
+             " 5006 01:00 /usr/bin/git fsmonitor--daemon run /a/wt\n", {}),
+            ("cargo watch is not work",
+             " 5007 01:00 cargo watch -x test --manifest-path /a/wt/Cargo.toml\n", {}),
+            ("ccting grep after -- naming a server form is work",
+             " 5008 01:00 ccting grep -- ccting serve /a/wt\n", {5008: 60}),
+            ("git grep after -- naming a server form is work",
+             " 5009 01:00 git grep -- ccting serve /a/wt\n", {5009: 60}),
+            ("pytest after -- naming a server form is work",
+             " 5010 01:00 pytest -q -- ccting serve /a/wt\n", {5010: 60}),
+            ("cargo test after -- naming a server form is work",
+             " 5011 01:00 cargo test -- ccting serve /a/wt\n", {5011: 60}),
+            ("ccting serve behind the disclaimer wrapper is not work",
+             " 5012 01:00 /Applications/Claude.app/Contents/Helpers/disclaimer --pgroup -- "
+             "/Users/bob/.local/bin/ccting serve --mcp /a/wt\n", {}),
+            ("cargo-watch as cargo runs it is not work",
+             " 5013 01:00 /Users/bob/.cargo/bin/cargo-watch watch -x check --manifest-path /a/wt/Cargo.toml\n", {}),
         ]
         for name, text, want in rows:
             with self.subTest(name):

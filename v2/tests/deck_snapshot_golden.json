@@ -101,8 +101,10 @@
               "description": "port the parser",
               "finished": false,
               "flags": {
+                "lock_holder": null,
                 "orphan": false,
                 "stalled": false,
+                "superseded_by": null,
                 "waiting_on_finished_child": false,
                 "waiting_on_lock": null
               },
