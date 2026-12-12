@@ -46,10 +46,10 @@
     "level": "validation"
   },
   "code": {
-    "after": "0d536e5293711f753a446855255818aea50ac2ca16c845c04fb57594dee39100",
-    "before": "0d536e5293711f753a446855255818aea50ac2ca16c845c04fb57594dee39100",
+    "after": "984c9c8e27d9a54c05e9dfc43f00a0e3492130034a0eddf1a4a9d375295e248e",
+    "before": "984c9c8e27d9a54c05e9dfc43f00a0e3492130034a0eddf1a4a9d375295e248e",
     "clean": true,
-    "commit": "4afeedd42536f6198d6916e6aa436f51336dc980",
+    "commit": "1b3c341c9629f80235b36036eb8e16a9046f5254",
     "cover": "declared",
     "files": {
       "bin/buildq/__init__.py": "485a1d749d50e010c9bcf9417b2da9eb4f8d58124ce0cb73618b1c35c6dcb9be",
@@ -2390,7 +2390,7 @@
       "v2/codeteam2/patrol/__init__.py": "fc92d8601644422677e8ed6761179dc62a66e6b48ee5d25bd0f712f328465134",
       "v2/codeteam2/patrol/constants.py": "f27f9097135d35b1090f18d5224f4c06f5f3f8dcfef4bb4621267597f166e23c",
       "v2/codeteam2/patrol/disk_warning.py": "607bab9b597b1ce803054c38a0c9ce54368aa8c79e85eb918461af69bcf7b260",
-      "v2/codeteam2/patrol/findings.py": "14a38a9113a23fe44df1266ee78acfe8de464391eee3f314aec9156fbeff4967",
+      "v2/codeteam2/patrol/findings.py": "0d94f081aa29781ea57b3b11a62a5572517240131568fddb783fe7f0243d924b",
       "v2/codeteam2/patrol/landing_work_orders.py": "ef224bb4f9c831a1e500eebe9094a10bd291155f66bb8cffcd9f51bd96feef39",
       "v2/codeteam2/patrol/latest.py": "26589a619723c938c9690d96f5193804edc164c7f8e51d13941a9ad2a9d9bcf2",
       "v2/codeteam2/patrol/record.py": "e93d21ba4730b3f36511baf32beff944a13d1afa3c809b842b23b1bd02c4035f",
@@ -2481,7 +2481,7 @@
       "v2/codeteam2/scheduler/refresh_in_progress.py": "9c42919b6a6662f1228624a930ea587e095dc4556993b923d7fd0c0612371d73",
       "v2/codeteam2/scheduler/restart_marked.py": "d2eb905f674644726b5905c65d72544410f414d446b2c66aaf7973b2570ab6e8",
       "v2/codeteam2/scheduler/ride.py": "20e2e716a437e505d8b17b2e6ddd74f073c257f4ca1b38634f1333d10794a619",
-      "v2/codeteam2/scheduler/runtime.py": "a26510febdaced6777ea5ef1f3ae06c8d9924a6f0dab3e430fe6472695197090",
+      "v2/codeteam2/scheduler/runtime.py": "7f83bbd72b43ddc5896c89f9e217f9176ffe5c67b0c1538779b44abe78040db5",
       "v2/codeteam2/scheduler/runtime_alert.py": "65df039994b82d533c40a9b2f19bef69c9f5e3864e0911df42c089488279c840",
       "v2/codeteam2/scheduler/runtime_api_retry.py": "9bdded7e010f40b89ffd2b0f397803e18a4f064995578ecda90ec7e2512fc100",
       "v2/codeteam2/scheduler/runtime_api_stall.py": "06b9ab41836e57949e798d80ac19463386ffbf195f6b33dbd2bd3870d71d29e1",
@@ -2494,6 +2494,7 @@
       "v2/codeteam2/scheduler/runtime_deliver.py": "bfcf4dd83c41bbb07008e69697ca40a155560baa813d223ab72c7489b63847bf",
       "v2/codeteam2/scheduler/runtime_disk_watch.py": "dd51ab0378a1c4fafb30028738e6e79b86265172c95db3f3ad575716e69d47e4",
       "v2/codeteam2/scheduler/runtime_docs.py": "120b9e54a5793a9ae90da9178c59660cf4228992b3215093cd999df3e71dcedc",
+      "v2/codeteam2/scheduler/runtime_docs_review.py": "fa66b71aeea33fbe14988dc2b719300a3ff3834e2f8db08927c72fa6c340cf87",
       "v2/codeteam2/scheduler/runtime_ensure_daemon_pane.py": "7453f9748d7d73eafeb5429f976d0a60d2b6859ffbf1acdd7e9b2bcb03eefc87",
       "v2/codeteam2/scheduler/runtime_ensure_lane_rendered.py": "6f4fdb9fb618e92a105803b6c1496963a375d458eeab59550070c8118d92ca3e",
       "v2/codeteam2/scheduler/runtime_ensure_pane.py": "bcf6e1daf6aed10da0665cc392fb1e2a39a1cfaef9387e93a6dea3a670d7e431",
@@ -2525,7 +2526,7 @@
       "v2/codeteam2/scheduler/runtime_stop.py": "dbbc3d099d25814e74bff76c07efd15df56e06d2e84e50b960d4d1a18f53e806",
       "v2/codeteam2/scheduler/runtime_tab_id.py": "4494669a6641853e147f44f00a2d62728f05c42b4973db5efd07c18b31b2b8e2",
       "v2/codeteam2/scheduler/runtime_tab_of.py": "af06caefa90d9da632b17a225e2020c982713715e8b7e6ca251772d2b679bc01",
-      "v2/codeteam2/scheduler/runtime_tick.py": "ca07c3db5a0bb2acd489327a04df99c09e49d945d89414b5d6d02d0022d6069e",
+      "v2/codeteam2/scheduler/runtime_tick.py": "8836aa4d614353c4645ac6463bab8c1e9ee44c0e4e1452ec4fdd5d72ea9d48df",
       "v2/codeteam2/scheduler/runtime_transcript.py": "4f80726203dfb23aeeb320acf81038afaf74206301e838dfcbb9c83be12c8cf7",
       "v2/codeteam2/scheduler/runtime_waits.py": "bdf4f41b3fa9798d11bf44c512d10624f77a547e8b08eec543b26358a2000233",
       "v2/codeteam2/scheduler/runtime_workspace.py": "0ac4227807551b60aa8e1d2d87a00c71a4f0a7e66f713252ce2bed35693594da",
@@ -2589,6 +2590,7 @@
       "v2/codeteam2/team/append_channel_line.py": "ce07c846cb06b3b80a5e7f1ba97c44c4facade5bd792f947c57f57b2e929f0dc",
       "v2/codeteam2/team/constants.py": "f602c3583b97571b77a2c0c2dac12fdabfe72427a8ef819dc0bb0a00145545d4",
       "v2/codeteam2/team/default_warm_s.py": "82c39dde3a283f870df6cf06e2369430e63c1a03ba510115af845ca54dfe06dd",
+      "v2/codeteam2/team/docs_review_seat_name.py": "68cb210722da7a9681835e173c7aaa09b5290638ca9503e15e9e30b59d89f705",
       "v2/codeteam2/team/docs_seat_name.py": "42bd44fa4bea47c239ece4a23b727f862b551aef081d4de5d51619c91b3e5057",
       "v2/codeteam2/team/keep_disk_writes.py": "f362f4d4d5aaa5e2674521f10ffdc9d338b722f67646cc62daf80b7d943a54ff",
       "v2/codeteam2/team/load_v1.py": "172f7c8e4b5c02dac8c4d5e670bcaae89a1dd83c97cdbeb1156380ae236f58ac",
@@ -2670,7 +2672,7 @@
       "v2/teams/smokefab.toml": "e7f1709c6ce7f276dc9acc7bbc81153f456f5e41fa37e13302c8e365234d0c8e",
       "v2/teams/smokefab2.toml": "5c85002bcbe5eba215bbd5bc1f5b846db76d53104f3e96d98c2ba3e77e7525ea",
       "v2/teams/smokerun.toml": "03734445e87b6f0f9e2287f97e85edbe986f5791b8ffd2494b6fb700e18370e6",
-      "v2/tests/conftest.py": "c2b311874f6e3cdeac80cb5c0176d175f098a94ce0d3e208a459a802ef9ce731",
+      "v2/tests/conftest.py": "c3cf608def5962b5ed6c504527711c118275f55e395a338650093c45dd1c58a7",
       "v2/tests/deck_golden_120.txt": "b0723b357858436a931e0c79b5316756ffec01406fdcde1650afb89356040555",
       "v2/tests/deck_golden_milestones_120.txt": "133ada63190a5adbd97038ea23701a8bee34327ea1dc6124ef7b5c5d5afb3bdf",
       "v2/tests/deck_golden_savings_120.txt": "3f058a882c666ec222048cb58c000edf151f6a2ec7ce63ec4b6a284940b77af4",
@@ -2679,6 +2681,7 @@
       "v2/tests/integration/test_api_retry_wait.py": "1a933ddd556ad6a867a83583dcf34b576bb1684277587d9d763bbfe27d3787ee",
       "v2/tests/integration/test_api_retry_wait_helpers.py": "5cc79f270cdac968c1c4371b98c29a751586b41e2301ee7a47058e77b6fb4f10",
       "v2/tests/integration/test_background_tasks.py": "53179e47a5b8f84373154522c1334413e7f8f9125c1722efcd902d9f48646a9d",
+      "v2/tests/integration/test_backup_branches.py": "b314c025ae55ed1a6f2c472569b3422a80becb2acfd591bece1a338f44be180e",
       "v2/tests/integration/test_check_agents_resume.py": "78baa743a0f6734b7d6898339c1bc5d2696e38511d85544ab1a0e3d39ad1d92e",
       "v2/tests/integration/test_cmd_say_link.py": "736d63fced50357bf031ee252b40c5c986460c028ff096ac758e91f1db1b6e92",
       "v2/tests/integration/test_cmd_say_link_delivers.py": "83d0dab8345ae2b19608cdf100964aac7df254a2fa4f6ce8a04cfb50539ad3d3",
@@ -2705,7 +2708,9 @@
       "v2/tests/integration/test_savings_huge_count.py": "a604aafddace9ff00488cdd89818c0ca05faf8c8957975384d6d58b33b93e819",
       "v2/tests/integration/test_savings_panel_web.py": "6e92b3c3be8401bf604c518ca8873c7a072e637a438c2e666e68de5334f4e3bb",
       "v2/tests/integration/test_say_bare_name.py": "44dd20aded8a075c5803893a29d98271fad2f9a3ef50c3d76767c5922cce7519",
-      "v2/tests/integration/test_say_no_wake.py": "6d084d78e736985e81b62b798001155c1277127ec345ab4167f8a8622967be21",
+      "v2/tests/integration/test_say_no_wake.py": "14369dddffa5cf8188b97bba26e01d600d62a0207c1634646e1d073564a6e85d",
+      "v2/tests/integration/test_scheduler_docs_fix_job.py": "0b7cd7376e8911686e25901f673fdc4142a8639ee8e47ee8c3ac4e33ab553963",
+      "v2/tests/integration/test_scheduler_docs_review.py": "445e8b0ee34794d1bbb3029fb4a3e4bea666744e47708385b9e115d93fc73de4",
       "v2/tests/integration/test_seat_env_shape.py": "2292669f4ca4eba4cd609fc245dc789fc258b2f4ad451ae15eea163dae459725",
       "v2/tests/integration/test_seat_sid_lookup.py": "9f29cd5e17130de232e03384ef4222dad66edf84a1607dc3bba554845e8dac50",
       "v2/tests/integration/test_seat_sid_start.py": "d7ba30b04f0ea5bddb6bb6d4ec1345bb784b9c5600a730d1e251a95c7dc3a705",
@@ -2722,7 +2727,6 @@
       "v2/tests/integration/test_wake_run_launch.py": "80c4415d3bed0c47123474f4970defcf52fed9bb7534d2327c46e078b69d3400",
       "v2/tests/test_agent_check_action.py": "df7a68817a1450a5281f57b03dccd726b5fe15d134b71211c106f8b36b564029",
       "v2/tests/test_allowed_agents.py": "83e6dcaf7bc7c27091b15dd2deaf16f148bfbd8009999f3146dc576262cc0ab8",
-      "v2/tests/test_backup_branches.py": "b314c025ae55ed1a6f2c472569b3422a80becb2acfd591bece1a338f44be180e",
       "v2/tests/test_backup_sweep.py": "34d9e1ea8c91b827f28743325629ef8da853af5107da3f13cf75a83d364fd9cf",
       "v2/tests/test_backup_v55.py": "09e37f614363401495a277737ee70ebfa603df4620c5ecac20d626069acd89e2",
       "v2/tests/test_build_shown.py": "67f93b022f6f3f09d23efb402bcef954ccfdcd4be00e064d925a9a44d82abc10",
@@ -2825,6 +2829,7 @@
       "v2/tests/test_own_paste.py": "6a4738fb1b28de36340328d543d219fc4cab0f7abc01b4b5372a8b94434de5b1",
       "v2/tests/test_own_since.py": "770353522ac53a82dcce0ddaee23f4ca1ad93401ff8d9448f324b79aad9b969a",
       "v2/tests/test_own_work_time.py": "add6697b910aa08e38e5f09d1a3ba2d9f61d66a6c992a7d5e5c9be27a5203dff",
+      "v2/tests/test_patrol_branch_audit.py": "88a03bd3985735a6573e29bde73f5a4364985fe41fea10bdb9fa7224e9bea5e1",
       "v2/tests/test_patrol_landing.py": "508edf3708f88bea27004199969825505350521f962c4d1c5d8485ea66e1b486",
       "v2/tests/test_patrol_review_requests.py": "f7b6e4b12f321292b4fafb13f76db97b72fdea6c8953a87263a49d44f04fb710",
       "v2/tests/test_patrol_squash_held.py": "9e69edd023efd78e392be60aacb49d9ca127bba668ea4d49798a8332d7fdcc44",
@@ -2852,8 +2857,7 @@
       "v2/tests/test_scheduler_api_transcript.py": "62f3e55043af14725f22d5b10ae6a0bf1f109162c6486889ef4c3502dc7ebc7f",
       "v2/tests/test_scheduler_background.py": "5924c60b1590066f7f243da43128bb44c7d30db75c4c39aad45eb56a2ea90167",
       "v2/tests/test_scheduler_between_turns.py": "c09ff81852a56fdf6022e2aa1cf3e322c6c8736b0af5fd00c56fa83179f65887",
-      "v2/tests/test_scheduler_docs_dispatch.py": "9cdcfb7bbdcc08dc5b2731890b6902ba23aae15652d8f523589fb97b2ee46fb8",
-      "v2/tests/test_scheduler_docs_fix_job.py": "fb4ca3d75304f787e34f38a29859ad33b60380f3778bc74bccbf23e85d7174f4",
+      "v2/tests/test_scheduler_docs_dispatch.py": "e921281ff7bd1420c6bdc30b0fd04e87f1c5ecdc2ba48796936f39041b675263",
       "v2/tests/test_scheduler_ensure_lane_rendered.py": "53567f772a2de3e6944d67265a9b4bd1f8937a4cc1b93f4daa001e000392ac02",
       "v2/tests/test_scheduler_kill_by_identity.py": "d3d64ec000c18db8afd9820518eb8059dbd0fda6c0e17ac203721e13a5eb68e3",
       "v2/tests/test_scheduler_killed_start.py": "214a9275f5ba43169067531566d278023812f306f29aa18ab94f8ee9dab4a423",
@@ -3154,10 +3158,10 @@
     "cpu": "measured",
     "wall": "measured"
   },
-  "id": "bfa2bd26872a02d2",
+  "id": "a38dfd1d3edc6b0c",
   "log": {
     "chars": 8905,
-    "hash": "2c6f0ff018b0268364f195473d3fe6a24d260d60a1206e42487585226400fb4f"
+    "hash": "f7e9c772bfa4392c0d00174627bf03532b84846fccc61739d7a35d66eb04d65b"
   },
   "machine": "33874ca7ef37",
   "outcome": {
@@ -3167,7 +3171,7 @@
   },
   "platform": "macos-arm64",
   "selection": "all",
-  "signature": "ed9840aad9aed56abddee14a94422b46d32279f88b5be2b53bc817e0737e4a23",
+  "signature": "63cbb466f93b3cf81ad8db39fb3c86600df2796b0cbe4cc76a67308623a1abea",
   "tests": {
     "earlier_list": "e3b0c44298fc1c14",
     "failures": [],
@@ -3177,10 +3181,10 @@
   },
   "time": {
     "build_seconds": null,
-    "cpu_seconds": 157.54,
+    "cpu_seconds": 143.24,
     "load": null,
-    "started_ms": 1797066908039,
-    "wall_seconds": 805.870390167
+    "started_ms": 1797071270401,
+    "wall_seconds": 675.738242041
   },
   "tools": {}
 }
