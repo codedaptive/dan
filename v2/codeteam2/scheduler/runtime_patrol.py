@@ -7,6 +7,7 @@ from ..milestones_list_id import milestones_list_id
 from ..patrol.review_requests import review_requests
 from ..patrol.review_waits import review_waits
 from ..patrol_text import patrol_text
+from ..team.seat_name import seat_name
 from .patrol_notify import patrol_notify
 from .patrol_wakes import patrol_wakes
 
@@ -80,17 +81,15 @@ def patrol(self, status, st, now):
     _milestones(self, meta, now)
     if not new:
         return
-    # Work that has stopped wakes the orchestrator (Bob, 2026-11-09: "yes wake it"); the rest still rides along
-    # with its next prompt (decision 44).
     wake, rest = patrol_wakes(new)
     if wake:
-        self.store.add("general", "codeteam", "REQUEST", self.team.t.orc_name(), "orc",
+        self.store.add("general", "codeteam", "REQUEST", seat_name(self.team.t.m, "orchestrator"), "orc",
                        "PATROL (codeteam): work has stopped and nothing is waking it. Act on each line now. "
                        + " | ".join(wake[:12])
                        + (f" | and {len(wake) - 12} more: {self.team.dir / 'patrol.json'}" if len(wake) > 12 else ""))
         self.log(f"patrol: {len(wake)} finding(s) of stopped work sent to the orchestrator now")
     if rest:
-        self.store.add("general", "codeteam", "REQUEST", self.team.t.orc_name(), "orc",
+        self.store.add("general", "codeteam", "REQUEST", seat_name(self.team.t.m, "orchestrator"), "orc",
                        patrol_text(self.team.t) + " | ".join(rest), ride=True)
         self.log(f"patrol: {len(rest)} new finding(s), riding along with the orchestrator's next prompt")
     patrol_notify(self, new)

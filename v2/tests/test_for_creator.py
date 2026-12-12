@@ -1,7 +1,5 @@
-"""`for_creator` takes mail to the creator, including codeteam's, and leaves the patrol's answers and codeteam's
-messages to itself out. Its inbox is a file in a temp folder."""
+"""Coverage for messages routed to the creator's inbox."""
 import sys
-import tempfile
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -12,41 +10,29 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from codeteam2 import cli  # noqa: E402
 
 
-def test_mail_for_the_creator_reaches_its_inbox():
-    with tempfile.TemporaryDirectory() as d, patch.object(cli.constants, "CREATOR_INBOX", Path(d) / "creator-inbox.log"):
-        a = SimpleNamespace(sender="Orc-Codeteam")
-        assert cli.for_creator(a, "NOTE", "codeteam", "a gap in your fix"), "a NOTE to codeteam is for the creator"
-        assert not cli.for_creator(a, "ANSWER", "codeteam", "BRANCHES: all mirrored"), \
-            "a patrol ANSWER to codeteam is not"
-        assert cli.for_creator(SimpleNamespace(sender="Designer-Codeteam"), "ANSWER", "codeteam",
-                               "#1878: one still bites"), "a designer's ANSWER to codeteam is"
-        assert len(cli.constants.CREATOR_INBOX.read_text().splitlines()) == 2, "the inbox holds the two"
-
-
-@pytest.mark.parametrize("sender, recipient, taken", [
-    ("codeteam", "creator", True),
-    ("Codeteam", "creator", True),
-    ("codeteam", "codeteam", False),
-    ("Codeteam", "codeteam", False),
+@pytest.mark.parametrize("sender,assistants,kind,recipient,text,taken", [
+    pytest.param("Orc-Codeteam", {}, "NOTE", "codeteam", "a gap in your fix", True, id="note-codeteam"),
+    pytest.param("Orc-Codeteam", {}, "ANSWER", "codeteam", "BRANCHES: all mirrored", False, id="patrol-answer"),
+    pytest.param("Designer-Codeteam", {"Designer-Codeteam": {"role": "designer"}}, "ANSWER", "codeteam",
+                 "#1878: one still bites", True, id="designer-answer"),
+    pytest.param("Hal", {"Hal": {"role": "designer"}}, "ANSWER", "codeteam", "a reply", True, id="named-designer"),
+    pytest.param("hal", {"Hal": {"role": "designer"}}, "ANSWER", "codeteam", "a reply", True, id="designer-case"),
+    pytest.param("Designer-Codeteam", {}, "ANSWER", "codeteam", "a reply", False, id="name-is-not-role"),
+    pytest.param("codeteam", {}, "NOTE", "creator", "a gap in your fix", True, id="codeteam-to-creator"),
+    pytest.param("Codeteam", {}, "NOTE", "creator", "a gap in your fix", True, id="codeteam-case-to-creator"),
+    pytest.param("codeteam", {}, "NOTE", "codeteam", "a gap in your fix", False, id="codeteam-to-self"),
+    pytest.param("Codeteam", {}, "NOTE", "codeteam", "a gap in your fix", False, id="codeteam-case-to-self"),
+    pytest.param("Orc-Codeteam", {}, "ANSWER", "creator", "#4371: confirmed", True, id="answer-creator"),
+    pytest.param("Orc-Codeteam", {}, "ANSWER", "Creator", "#4299, since 08:30", True, id="answer-creator-case"),
 ])
-def test_codeteams_own_mail_to_the_creator_is_taken(sender, recipient, taken):
-    with tempfile.TemporaryDirectory() as d, patch.object(cli.constants, "CREATOR_INBOX", Path(d) / "creator-inbox.log"):
-        cli.constants.CREATOR_INBOX.write_text("existing mail\n")
-        assert cli.for_creator(SimpleNamespace(sender=sender), "NOTE", recipient, "a gap in your fix") is taken
-        lines = cli.constants.CREATOR_INBOX.read_text().splitlines()
-        assert lines[0] == "existing mail"
-        assert len(lines) == 1 + taken
-        if taken:
-            fields = lines[1].split(" | ")
-            assert fields[1].lower() == "codeteam"
-            assert fields[2:] == ["NOTE", "a gap in your fix"]
-
-
-def test_an_answer_addressed_to_the_creator_is_the_creators():
-    # D496: the patrol-reply exception is for ANSWERs to `codeteam`; one to `creator` is the creator's mail.
-    with tempfile.TemporaryDirectory() as d, patch.object(cli.constants, "CREATOR_INBOX", Path(d) / "creator-inbox.log"):
-        a = SimpleNamespace(sender="Orc-Codeteam")
-        assert cli.for_creator(a, "ANSWER", "creator", "#4371: confirmed"), "an ANSWER to creator is for the creator"
-        assert cli.for_creator(a, "ANSWER", "Creator", "#4299, since 08:30"), "whatever the name's case"
-        assert not cli.for_creator(a, "ANSWER", "codeteam", "#4371: confirmed"), "an ANSWER to codeteam is still not"
-        assert len(cli.constants.CREATOR_INBOX.read_text().splitlines()) == 2, "the inbox holds the two"
+def test_for_creator(tmp_path, sender, assistants, kind, recipient, text, taken):
+    inbox = tmp_path / "creator-inbox.log"
+    inbox.write_text("existing mail\n")
+    team = SimpleNamespace(t=SimpleNamespace(assistants=assistants))
+    with patch.object(cli.constants, "CREATOR_INBOX", inbox):
+        assert cli.for_creator(team, SimpleNamespace(sender=sender), kind, recipient, text) is taken
+    lines = inbox.read_text().splitlines()
+    assert lines[0] == "existing mail"
+    assert len(lines) == 1 + taken
+    if taken:
+        assert lines[1].split(" | ")[1:] == [sender, kind, text]

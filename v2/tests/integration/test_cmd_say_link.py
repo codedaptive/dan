@@ -12,45 +12,45 @@ from conftest import integration_module
 pytestmark = integration_module
 
 
-@pytest.mark.parametrize("name,links,filename,contents,recipient,no_wake,returncode,outcome,sender,assistant", [
-    pytest.param("other", ["other"], "other.toml", 'product = "other"\n', "orc", False, 0, "sent", "Orc-Codeteam", False,
+@pytest.mark.parametrize("name,links,filename,contents,recipient,no_wake,returncode,outcome,sender,assistant,hint", [
+    pytest.param("other", ["other"], "other.toml", 'product = "other"\n', "orc", False, 0, "sent", "Orc-Codeteam", False, None,
                  id="team-by-filename"),
-    pytest.param("jin", ["jin"], "ccjin.toml", 'product = "JIN"\n', "orc", False, 0, "sent", "Orc-Codeteam", False,
+    pytest.param("jin", ["jin"], "ccjin.toml", 'product = "JIN"\n', "orc", False, 0, "sent", "Orc-Codeteam", False, None,
                  id="team-by-product"),
-    pytest.param("jin", ["jin"], "jin-team.toml", 'product = "jin"\n', "orc", False, 0, "sent", "Orc-Codeteam", False,
+    pytest.param("jin", ["jin"], "jin-team.toml", 'product = "jin"\n', "orc", False, 0, "sent", "Orc-Codeteam", False, None,
                  id="team-symlink-resolved"),
     pytest.param("backporter", ["backporter"], "moot.toml",
-                 'product = "moot"\n[[assistants]]\nname = "Backporter"\n', "Backporter", False, 0, "sent", "Orc-Codeteam", False,
+                 'product = "moot"\n[[assistants]]\nname = "Backporter"\n', "Backporter", False, 0, "sent", "Orc-Codeteam", False, None,
                  id="assistant-of-other-team"),
-    pytest.param("missing", ["missing"], None, None, None, False, 0, "refused", "Orc-Codeteam", False, id="no-manifest-refused"),
-    pytest.param("other", [], "other.toml", 'product = "other"\n', None, False, 0, "refused", "Orc-Codeteam", False,
+    pytest.param("missing", ["missing"], None, None, None, False, 0, "refused", "Orc-Codeteam", False, "<its orchestrator>", id="no-manifest-refused"),
+    pytest.param("other", [], "other.toml", 'product = "other"\n[seats]\norchestrator = "Boss"\n', None, False, 0, "refused", "Orc-Codeteam", False, "Boss",
                  id="not-a-link-refused"),
-    pytest.param("other", ["other"], "other.toml", 'product = "other"\n', "orc", False, 1, "failed", "Orc-Codeteam", False,
+    pytest.param("other", ["other"], "other.toml", 'product = "other"\n', "orc", False, 1, "failed", "Orc-Codeteam", False, None,
                  id="forward-failed"),
-    pytest.param("other", ["other"], "other.toml", 'product = "other"\n', "orc", True, 0, "sent", "Orc-Codeteam", False,
+    pytest.param("other", ["other"], "other.toml", 'product = "other"\n', "orc", True, 0, "sent", "Orc-Codeteam", False, None,
                  id="team-no-wake"),
-    pytest.param("jin", ["jin"], "teams/jin-team.toml", 'product = "jin"\n', "orc", False, 0, "sent", "Orc-Codeteam", False,
+    pytest.param("jin", ["jin"], "teams/jin-team.toml", 'product = "jin"\n', "orc", False, 0, "sent", "Orc-Codeteam", False, None,
                  id="checkout-team"),
     pytest.param("backporter", ["backporter"], "teams/moot.toml",
-                 'product = "moot"\n[[assistants]]\nname = "Backporter"\n', "Backporter", False, 0, "sent", "Orc-Codeteam", False,
+                 'product = "moot"\n[[assistants]]\nname = "Backporter"\n', "Backporter", False, 0, "sent", "Orc-Codeteam", False, None,
                  id="checkout-assistant"),
     pytest.param("backporter", ["backporter"], "z-linked.toml",
                  'product = "moot"\n[[assistants]]\nname = "Backporter"\nlinks = ["CoDeTeAm"]\n',
-                 "Backporter", False, 0, "sent", "Orc-Codeteam", False, id="assistant-linked-preferred"),
+                 "Backporter", False, 0, "sent", "Orc-Codeteam", False, None, id="assistant-linked-preferred"),
     pytest.param("backporter", ["backporter"], "a-unlinked.toml",
                  'product = "moot"\n[[assistants]]\nname = "Backporter"\n',
-                 "Backporter", False, 0, "sent", "Orc-Codeteam", False, id="assistant-sorted-first"),
-    pytest.param("other", [], "other.toml", 'product = "other"\n', "orc", False, 0, "sent", "Kong", True,
+                 "Backporter", False, 0, "sent", "Orc-Codeteam", False, None, id="assistant-sorted-first"),
+    pytest.param("other", [], "other.toml", 'product = "other"\n', "orc", False, 0, "sent", "Kong", True, None,
                  id="assistant-link"),
-    pytest.param("other", [], "other.toml", 'product = "other"\n', "orc", False, 0, "sent", "kong", True,
+    pytest.param("other", [], "other.toml", 'product = "other"\n', "orc", False, 0, "sent", "kong", True, None,
                  id="assistant-link-lowercase-sender"),
-    pytest.param("other", [], "other.toml", 'product = "other"\n', "orc", True, 0, "sent", "Kong", True,
+    pytest.param("other", [], "other.toml", 'product = "other"\n', "orc", True, 0, "sent", "Kong", True, None,
                  id="assistant-link-no-wake"),
-    pytest.param("other", [], None, None, None, False, 0, "refused", "Kong", True,
+    pytest.param("other", [], None, None, None, False, 0, "refused", "Kong", True, "<its orchestrator>",
                  id="assistant-link-no-manifest-refused"),
 ])
 def test_cmd_say_link(tmp_path, no_live_teams, name, links, filename, contents, recipient, no_wake, returncode, outcome,
-                      sender, assistant):
+                      sender, assistant, hint):
     team, store = FakeTeam(), FakeStore()
     team.manifest = str(tmp_path / "codeteam.toml")
     team.t.links = links
@@ -90,7 +90,7 @@ def test_cmd_say_link(tmp_path, no_live_teams, name, links, filename, contents, 
 
     if outcome == "refused":
         assert error is not None and error.code not in (None, 0)
-        assert f'codeteam2 say <its manifest> general {sender} NOTE Orc-{name} "hello"' in str(error.code)
+        assert f'codeteam2 say <its manifest> general {sender} NOTE {hint} "hello"' in str(error.code)
         assert store.rows == []
         assert store.marks == []
         run.assert_not_called()

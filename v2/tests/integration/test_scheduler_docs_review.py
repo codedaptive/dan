@@ -19,6 +19,8 @@ pytestmark = integration_module
     pytest.param("second-waits", {"docs_review": True}, id="second-waits"),
     pytest.param("custom-seat", {"docs_review": True}, id="custom-seat"),
     pytest.param("history-skipped", {"docs_review": True}, id="history-skipped"),
+    pytest.param("fix-then-docs", {"docs_review": True}, id="fix-then-docs"),
+    pytest.param("fix-last", {"docs_review": True}, id="fix-last"),
     pytest.param("reader-missing", {"docs_review": True}, id="reader-missing"),
 ])
 def test_docs_review(tmp_path, monkeypatch, case, land):
@@ -84,7 +86,15 @@ def test_docs_review(tmp_path, monkeypatch, case, land):
         return
 
     assert herdr.runs == [] and herdr.prompts == [] and store.rows == {}
-    rows.append({"id": 1, "commit": "c0ffee1", "squash": "sq1", "time": "2026-12-01T00:00:00Z"})
+    if case == "fix-then-docs":
+        rows.append({"id": 1, "commit": "f1", "squash": "fix-sq", "time": "2026-12-01T00:00:00Z", "kind": "fix"})
+        rt.docs_review(status, st, clock.now())
+        assert herdr.runs == [] and herdr.prompts == [] and store.rows == {}
+        record.assert_not_called()
+        assert st["_docs_review"]["high_water"] == 1
+    rows.append({"id": 2 if case == "fix-then-docs" else 1, "commit": "c0ffee1", "squash": "sq1", "time": "2026-12-01T00:00:00Z"})
+    if case in ("fix-then-docs", "fix-last"):
+        rows[-1]["kind"] = "docs"
     if case == "second-waits":
         rows.append({"id": 2, "commit": "c0ffee2", "squash": "sq2", "time": "2026-12-02T00:00:00Z"})
     for _ in range(2):
@@ -124,12 +134,16 @@ def test_docs_review(tmp_path, monkeypatch, case, land):
         assert len(store.rows) == 1
     root_arg, commit_arg, report_arg = record.call_args.args
     assert root_arg == tmp_path and commit_arg == "c0ffee1" and Path(report_arg) == report
+    if case == "fix-last":
+        rows.append({"id": 2, "commit": "f2", "squash": "fix-sq", "time": "2026-12-02T00:00:00Z", "kind": "fix"})
     clock.t += 1
     rt.docs_review(status, st, clock.now())
     assert len(herdr.runs) == 1
     assert st["_docs"] == {"sentinel": "untouched"}
     record.assert_called_once()
-    if case in ("one-commit", "custom-seat"):
+    if case == "fix-last":
+        assert st["_docs_review"]["high_water"] == 2
+    if case in ("one-commit", "custom-seat", "fix-then-docs", "fix-last"):
         assert len(store.rows) == 1 and len(herdr.prompts) == 1
     else:
         assert len(store.rows) == 2 and len(herdr.prompts) == 2

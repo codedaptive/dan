@@ -4,6 +4,7 @@ import sqlite3
 import subprocess
 import sys
 import time
+import tomllib
 
 from .constants import CT, ENV, SANDBOX, V2
 from .files import FILES
@@ -54,19 +55,20 @@ def run_smoke(a):
     print(sh(c2, "up", str(mpath)).strip().splitlines()[-1])
     db = root / "team" / "v2" / "messages.db"
 
-    # 3. The task.
+    sys.path.insert(0, str(V2))
+    from codeteam2.team.seat_name import seat_name
+    orc = seat_name(tomllib.loads(mpath.read_text()), "orchestrator")
     task = TASK + (" This team runs the full flow: lanes push up to exchange, Kong reviews each feature, you integrate "
                    "exchange with READY from every decider, and Nagatha promotes integration to main. Report DONE "
                    "to Bob only once the work is on main." if a.factory else "")
-    sh(c2, "say", str(mpath), "general", "Bob", "REQUEST", f"Orc-{name.capitalize()}", task)
+    sh(c2, "say", str(mpath), "general", "Bob", "REQUEST", orc, task)
     print(f"task sent; waiting up to {a.timeout}s for the orchestrator's report to Bob ...", flush=True)
     done = None
     while time.time() - t0 < a.timeout:
         time.sleep(10)
         con = sqlite3.connect(str(db))
-        # The orchestrator's own report: another session's answer to Bob (Kong's review verdict) is not it.
         row = con.execute("SELECT id, kind, body FROM messages WHERE target='user' AND kind IN ('DONE','ANSWER') "
-                          "AND sender LIKE 'Orc-%' ORDER BY id DESC LIMIT 1").fetchone()
+                          "AND sender = ? ORDER BY id DESC LIMIT 1", (orc,)).fetchone()
         con.close()
         if row:
             done = row

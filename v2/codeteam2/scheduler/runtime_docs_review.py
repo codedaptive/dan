@@ -12,8 +12,11 @@ def _next(queue, root, meta) -> dict | None:
         meta["high_water"] = rows[-1]["id"] if rows else 0
         return None
     for row in rows:
-        if row["id"] > meta["high_water"]:
+        if row["id"] <= meta["high_water"]:
+            continue
+        if row.get("kind") != "fix":
             return row
+        meta["high_water"] = row["id"]
     return None
 
 

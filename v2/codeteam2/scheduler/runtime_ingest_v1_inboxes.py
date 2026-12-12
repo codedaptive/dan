@@ -1,5 +1,6 @@
 """Runtime.ingest_v1_inboxes: v1's inbox files brought into the store."""
 from ..store import FLAG_NO_WAKE
+from ..team.seat_name import seat_name
 
 
 def ingest_v1_inboxes(self):
@@ -19,18 +20,10 @@ def ingest_v1_inboxes(self):
                 continue
             mid = self.store.add(msg.get("chan", "general"), msg.get("from", "codeteam"), msg.get("type", "NOTE"),
                                  msg.get("to", ""), s.key, msg.get("text", ""))
-            # v1: General always reaches the orchestrator; `all` reaches the other staff held, unwoken.
-            # So a broadcast is prompted to the orchestrator (it acts on READY) and only recorded for
-            # everyone else (found in the factory smoke run: Kong's READY never reached Orc).
             if str(msg.get("to", "")).strip() == "all" and s.key != "orc" \
-                    and msg.get("from") not in (self.team.t.orc_name(), "orc"):
-                # Only the orchestrator messages everyone (Bob, 2026-10-30). A v1 command run by a lane (push-up's
-                # "PUSHED all") reaches the orchestrator alone; it routes the news to whoever needs it.
+                    and msg.get("from") not in (seat_name(self.team.t.m, "orchestrator"), "orc"):
                 self.store.mark(mid, "delivered", "to all from a lane: the orchestrator's copy is the one")
             elif str(msg.get("to", "")).strip() == "all" and s.key != "orc":
-                # Prompted to an awake session, never a reason to start one (v1 holds it unwoken; an
-                # awake v1 session sees it through its watcher). Factory smoke run: Nagatha waited
-                # for a READY that had been only recorded, and the promote deadlocked.
                 self.store.mark(mid, "queued", "broadcast", flags=FLAG_NO_WAKE)
             read = box / "read"
             read.mkdir(exist_ok=True)

@@ -62,7 +62,7 @@ class BackgroundWorkTests(unittest.TestCase):
         notes, logs = [], []
         names = {"a": "Coord-a", "b": "Coord-b"}
         team = SimpleNamespace(cap=4, session=lambda k: SimpleNamespace(display=names[k]),
-                               t=SimpleNamespace(orc_name=lambda: "Orc-Test"))
+                               t=SimpleNamespace(m={"seats": {"orchestrator": "Orc-Test"}}))
         rt = SimpleNamespace(team=team, log=logs.append,
                              store=SimpleNamespace(add=lambda *a: notes.append(a)))
         st = {}

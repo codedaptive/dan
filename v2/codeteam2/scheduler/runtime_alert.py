@@ -1,5 +1,6 @@
 """Runtime.alert: Bob told of an agent blocked in its pane; the orchestrator too unless it is the blocked session."""
 from ..team import Session
+from ..team.seat_name import seat_name
 
 
 def alert(self, s: Session, mins, st):
@@ -7,6 +8,6 @@ def alert(self, s: Session, mins, st):
     text = f"{s.display} has been blocked for {mins} min (a question or permission dialog in its pane)."
     self.herdr.notify(f"codeteam {self.team.product}: {s.display} blocked", text)
     if s.key != "orc":
-        self.store.add("general", "codeteam", "NOTE", self.team.t.orc_name(), "orc",
+        self.store.add("general", "codeteam", "NOTE", seat_name(self.team.t.m, "orchestrator"), "orc",
                        text + f" Look at it with: herdr agent read {s.agent} (HERDR_SESSION={self.team.herdr_session}).")
     self.log(f"alert: {text}")

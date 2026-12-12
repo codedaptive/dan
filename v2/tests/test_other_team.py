@@ -15,12 +15,16 @@ def teams(tmp_path):
     for name in ("tessera", "codeteam", "codeteam-jj", "moot"):
         (tmp_path / f"{name}.toml").write_text(f'product = "{name}"\n')
     (tmp_path / "ccjin.toml").write_text('product = "jin"\n')
-    # A malformed sibling must not stop the manifest scan.
     (tmp_path / "aaa.toml").write_bytes(b"\xff\xfe")
+    (tmp_path / "moot.toml").write_text('product = "moot"\n[seats]\norchestrator = "Boss"\n')
+    (tmp_path / "tessera.toml").write_text('product = "tessera"\n[seats]\norchestrator = "Chief"\n')
     return {
-        "tessera": SimpleNamespace(product="tessera", manifest=str(tmp_path / "tessera.toml")),
-        "codeteam": SimpleNamespace(product="codeteam", manifest=str(tmp_path / "codeteam.toml")),
-        "codeteam-jj": SimpleNamespace(product="codeteam-jj", manifest=str(tmp_path / "codeteam-jj.toml")),
+        "tessera": SimpleNamespace(product="tessera", manifest=str(tmp_path / "tessera.toml"),
+                                   t=SimpleNamespace(m={"seats": {"orchestrator": "Chief"}})),
+        "codeteam": SimpleNamespace(product="codeteam", manifest=str(tmp_path / "codeteam.toml"),
+                                    t=SimpleNamespace(m={})),
+        "codeteam-jj": SimpleNamespace(product="codeteam-jj", manifest=str(tmp_path / "codeteam-jj.toml"),
+                                       t=SimpleNamespace(m={})),
     }
 
 
@@ -38,6 +42,10 @@ def teams(tmp_path):
     pytest.param("codeteam-jj", "Orc-Jin", "ANSWER", "ccjin.toml", id="answer-jin-orc"),
     pytest.param("codeteam-jj", "Orc-Codeteam-jj", "ANSWER", None, id="own-codeteam-jj-orc"),
     pytest.param("tessera", "Orc-Ting", "NOTE", "teams/ting-team.toml", id="checkout-peer"),
+    pytest.param("tessera", "Boss", "NOTE", "moot.toml", id="peer-seat"),
+    pytest.param("tessera", "boss", "NOTE", "moot.toml", id="peer-seat-case-insensitive"),
+    pytest.param("tessera", "Orchestrator", "NOTE", None, id="peer-default-is-not-address"),
+    pytest.param("tessera", "Chief", "NOTE", None, id="own-seat"),
 ])
 def test_other_team(teams, tmp_path, no_live_teams, source, recipient, kind, expected):
     no_live_teams.mkdir()

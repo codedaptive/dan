@@ -45,7 +45,8 @@ def test_approve_dirs_claude_json_expands_home(tilde_home, monkeypatch):
     (tilde_home / "c.json").write_text('{"marker": "home"}')
     Path("~").mkdir()
     Path("~/c.json").write_text('{"marker": "wrong"}')
-    Team.approve_dirs(SimpleNamespace(sessions=lambda: [SimpleNamespace(cwd=tilde_home / "session")]))
+    Team.approve_dirs(SimpleNamespace(t=SimpleNamespace(m={}),
+                                      sessions=lambda: [SimpleNamespace(cwd=tilde_home / "session")]))
     config = json.loads((tilde_home / "c.json").read_text())
     assert config["marker"] == "home"
     assert config["projects"][str(tilde_home / "session")]["hasTrustDialogAccepted"] is True

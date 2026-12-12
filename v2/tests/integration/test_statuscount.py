@@ -37,7 +37,8 @@ def _fixture(tmp_path):
     repo = home / "devlop" / "repo"
     projects = home / ".claude" / "projects"
     manifest = tmp_path / "demo.toml"
-    manifest.write_text(f'product = "demo"\nrepo = "{repo}"\n[[assistants]]\nname = "Designer-Demo"\nrole = "designer"\n')
+    manifest.write_text(f'product = "demo"\nrepo = "{repo}"\n[seats]\norchestrator = "Orc-Demo"\n'
+                        '[[assistants]]\nname = "Designer-Demo"\nrole = "designer"\n')
     (root / "workcrews" / "v2").mkdir(parents=True)
     folder = projects / project_folder(str(root / "workcrews" / "v2"))
     repo_folder = projects / project_folder(str(repo))

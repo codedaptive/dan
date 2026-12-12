@@ -1,6 +1,7 @@
 import sys
 import time
 
+from ..team.seat_name import seat_name
 from .constants import V2_DIR
 from .ct2 import ct2
 from .focused_team import focused_team
@@ -18,7 +19,7 @@ def cmd_say(_):
     team = Team(mf)
     names = [s.display for s in team.sessions()]
     print(f"Message to team {team.product}. Sessions: {', '.join(names)}")
-    to = input("To (Enter: the orchestrator): ").strip() or team.t.orc_name()
+    to = input("To (Enter: the orchestrator): ").strip() or seat_name(team.t.m, "orchestrator")
     kind = (input("Type [REQUEST]: ").strip() or "REQUEST").upper()
     text = input("Message: ").strip()
     if not text:

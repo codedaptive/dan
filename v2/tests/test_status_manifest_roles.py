@@ -8,18 +8,17 @@ from status_counts.manifest_roles import manifest_roles
 
 
 @pytest.mark.parametrize(
-    ("config_with_orc_name", "expected"),
+    ("config", "expected_orcs"),
     [
-        (
-            {"product": "demo", "orc_name": "Demo-Orc"},
-            ({"orc", "Orc-Demo", "Demo-Orc"}, set(), [Path("team-root/team/general.log")]),
-        ),
+        ({"product": "demo"}, {"orc", "Orchestrator"}),
+        ({"product": "demo", "seats": {"orchestrator": "Orc-Demo"}}, {"orc", "Orc-Demo"}),
+        ({"product": "demo", "orc_name": "Demo-Orc"}, {"orc", "Orchestrator"}),
     ],
 )
-def test_manifest_roles_selects_designers_and_orders_channel_logs(config_with_orc_name, expected):
+def test_manifest_roles_selects_designers_and_orders_channel_logs(config, expected_orcs):
     root = Path("team-root")
-    config = {
-        "product": "demo",
+    config_with_designers = {
+        **config,
         "assistants": [
             {"name": "Zeta", "role": "designer", "tier": "design"},
             {"name": "Other", "role": "reviewer", "tier": "review"},
@@ -27,8 +26,8 @@ def test_manifest_roles_selects_designers_and_orders_channel_logs(config_with_or
             {"name": "Middle", "role": "designer"},
         ],
     }
-    assert manifest_roles(config, root) == (
-        {"orc", "Orc-Demo"},
+    assert manifest_roles(config_with_designers, root) == (
+        expected_orcs,
         {"Alpha", "Middle", "Zeta"},
         [
             Path("team-root/team/general.log"),
@@ -37,7 +36,6 @@ def test_manifest_roles_selects_designers_and_orders_channel_logs(config_with_or
             Path("team-root/design/Zeta/ledger/channel.log"),
         ],
     )
-    assert manifest_roles({"product": "demo"}, root) == (
-        {"orc", "Orc-Demo"}, set(), [Path("team-root/team/general.log")]
+    assert manifest_roles(config, root) == (
+        expected_orcs, set(), [Path("team-root/team/general.log")]
     )
-    assert manifest_roles(config_with_orc_name, root) == expected

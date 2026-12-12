@@ -2,6 +2,7 @@
 from .. import screen as screen_mod
 from ..herdr import HerdrError
 from ..team import Session
+from ..team.seat_name import seat_name
 from .constants import WALK_KEY_CAP
 
 
@@ -34,12 +35,11 @@ def leave_view(self, s: Session, text: str, st) -> None:
 
 
 def _raise_stuck(self, s: Session, view) -> None:
-    # The orchestrator's own NOTE would wait behind the same view, so its stuck walk goes to Bob instead.
     text = (f"{s.display}'s pane still shows {view}'s view after {WALK_KEY_CAP} keys toward its main "
             f"conversation. codeteam sends it no more keys until the view goes, and its mail waits. Look at it "
             f"with: herdr agent read {s.agent} (HERDR_SESSION={self.team.herdr_session}).")
     if s.key == "orc":
         self.herdr.notify(f"codeteam {self.team.product}: {s.display} stuck in {view}'s view", text)
     else:
-        self.store.add("general", "codeteam", "NOTE", self.team.t.orc_name(), "orc", text)
+        self.store.add("general", "codeteam", "NOTE", seat_name(self.team.t.m, "orchestrator"), "orc", text)
     self.log(f"walk capped: {text}")

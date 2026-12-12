@@ -60,7 +60,8 @@ def test_check_agents_resume(tmp_path, key, resumed, initial, base, added, remov
         rec["agents_listed"] = base
     state = {key: rec}
     session = SimpleNamespace(key=key, display=key, kind="staff", agent=key, cwd=tmp_path)
-    t = SimpleNamespace(home=tmp_path, repo=tmp_path, orc_name=lambda: "Orc-Fake", orc_agent="seat",
+    t = SimpleNamespace(home=tmp_path, repo=tmp_path, m={"seats": {"orchestrator": "Orc-Fake"}},
+                        orc_name=lambda: "Orc-V1", orc_agent="seat",
                         orc_permission_mode="", orc_model="", assistants={"a": {"agent": "seat"}},
                         assistant_cwd=lambda _: tmp_path, lane_permission_mode="", model="")
     notes, logs, stops = [], [], []
@@ -114,7 +115,7 @@ def test_check_agents_resume_chain(tmp_path, count, listed, allowed, next_count,
            "agents_resumed": s0, "agents_resume": True, "agents_resumes": count}
     state = {"a": rec}
     session = SimpleNamespace(key="a", display="a", kind="staff", agent="a", cwd=tmp_path)
-    team = SimpleNamespace(t=SimpleNamespace(home=tmp_path, repo=tmp_path, orc_name=lambda: "Orc-Fake",
+    team = SimpleNamespace(t=SimpleNamespace(home=tmp_path, repo=tmp_path, m={"seats": {"orchestrator": "Orc-Fake"}},
                            orc_agent="seat", orc_permission_mode="", orc_model="",
                            assistants={"a": {"agent": "seat"}}, assistant_cwd=lambda _: tmp_path,
                            lane_permission_mode="", model=""), cfg={}, team_json=lambda: {})
@@ -173,7 +174,8 @@ def test_check_agents_resume_one_at_a_time(tmp_path, case, first_b, waits):
         team.cfg = {}
         team.team_json = lambda: {}
         team.t = SimpleNamespace(manifest=team.manifest, home=tmp_path, repo=tmp_path,
-                                 orc_name=lambda: "Orc-Fake", orc_agent="seat", orc_permission_mode="",
+                                 m={"seats": {"orchestrator": "Orc-Fake"}},
+                                 orc_agent="seat", orc_permission_mode="",
                                  orc_model="", assistants={key: {"agent": "seat"}},
                                  assistant_cwd=lambda _: tmp_path, lane_permission_mode="", model="")
         def stop(session, state, reason, key=key):

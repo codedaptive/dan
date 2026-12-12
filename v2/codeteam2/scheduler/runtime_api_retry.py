@@ -2,12 +2,11 @@
 answers again (SPEC-api-retry-wait-2026-12-02 §1-§2)."""
 import time
 
-# ts is read on the package at call time, so one patch of codeteam2.scheduler.ts sets the clock for
-# every caller and for up_start (integration/test_loop.py, test_cmd_up_stagger.py).
 from .. import scheduler as _pkg
 from ..screen.insert_mode import insert_mode
 from ..screen.retry_line import retry_line
 from ..team import Session
+from ..team.seat_name import seat_name
 from .identity_refused import identity_refused
 from .model_family import model_family
 from .model_turn_at import model_turn_at
@@ -79,7 +78,7 @@ def _note(self, s: Session, ep: dict, done: str | None) -> None:
             "refused": "the identity check refused codeteam's Esc, so it stays in the wait"}.get(
         done, f"codeteam waits for a seat of the {ep['family']} family to finish a turn before it interrupts the wait")
     msg = f"{s.display} has been in Claude Code's API retry wait since {_hhmm(ep['since'])} ({ep['line']}); {what}."
-    self.store.add("general", "codeteam", "NOTE", self.team.t.orc_name(), "orc", msg, ride=True)
+    self.store.add("general", "codeteam", "NOTE", seat_name(self.team.t.m, "orchestrator"), "orc", msg, ride=True)
     self.log(f"{s.display}: API retry: NOTE to the orchestrator: {msg}")
 
 

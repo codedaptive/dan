@@ -45,7 +45,7 @@ SESSIONS = [("designer", "staff")]
 
 class FakeRuntime:
     def __init__(self):
-        self.team = SimpleNamespace(cfg={}, t=SimpleNamespace(orc_name=lambda: "Orc-Fake"))
+        self.team = SimpleNamespace(cfg={}, t=SimpleNamespace(m={"seats": {"orchestrator": "Orc-Fake"}}))
         self.notes = []
         self.notified = []
         self.logs = []

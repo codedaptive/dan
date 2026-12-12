@@ -2,13 +2,12 @@
 (SPEC-permission-prompt-2026-11-30, section 1)."""
 import re
 
-# ts is read on the package at call time, so one patch of codeteam2.scheduler.ts sets the clock for
-# every caller and for up_start (integration/test_loop.py, test_cmd_up_stagger.py).
 from .. import scheduler as _pkg
 from ..herdr import HerdrError
 from ..screen import permission_prompt, plain
 from ..screen.permission_prompt import QUESTION
 from ..team import Session
+from ..team.seat_name import seat_name
 from .identity_refused import identity_refused
 
 # The spec's 2 minutes from when the loop first saw the question: long enough for a person at the pane to answer
@@ -65,7 +64,7 @@ def permission_no(self, s: Session, st, prompt: dict | None):
     cmd = prompt["command"] or "could not be read from its screen"
     self.log(f"{s.display}: answered No to a permission prompt (command: {cmd})")
     self.store.add("general", "codeteam", "NOTE", s.display, s.key, REFUSED)
-    self.store.add("general", "codeteam", "NOTE", self.team.t.orc_name(), "orc",
+    self.store.add("general", "codeteam", "NOTE", seat_name(self.team.t.m, "orchestrator"), "orc",
                    f"{s.display} stopped at a permission prompt; codeteam answered No. Command: {cmd}")
 
 

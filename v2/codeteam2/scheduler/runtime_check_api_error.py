@@ -1,9 +1,8 @@
 """Runtime.check_api_error: a turn that ended on an API error opens a stall, reported once
 (SPEC-api-retry-wait-2026-12-02 §3)."""
-# ts is read on the package at call time, so one patch of codeteam2.scheduler.ts sets the clock for
-# every caller and for up_start (integration/test_loop.py, test_cmd_up_stagger.py).
 from .. import scheduler as _pkg
 from .. import screen as screen_mod
+from ..team.seat_name import seat_name
 from .ended_on_api_error import ended_on_api_error
 from .last_request_model import last_request_model
 from .model_family import model_family
@@ -51,4 +50,4 @@ def check_api_error(self, key, rec):
 
 def _note(self, key, msg):
     if key != "orc":
-        self.store.add("general", "codeteam", "NOTE", self.team.t.orc_name(), "orc", msg, ride=True)
+        self.store.add("general", "codeteam", "NOTE", seat_name(self.team.t.m, "orchestrator"), "orc", msg, ride=True)

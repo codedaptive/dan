@@ -1,9 +1,8 @@
 """Runtime.redeliver: a prompt that started no turn, put back or held."""
-# ts is read on the package at call time, so one patch of codeteam2.scheduler.ts sets the clock for
-# every caller and for up_start (integration/test_loop.py, test_cmd_up_stagger.py).
 from .. import scheduler as _pkg
 from ..store import FLAG_NO_TURN_NOTED
 from ..team import Session
+from ..team.seat_name import seat_name
 from .transcript_state import transcript_state
 
 
@@ -36,8 +35,6 @@ def redeliver(self, s: Session, mids, st):
             self.log(f"#{mid} to {s.display}: prompt started no turn; put back")
     if not held:
         return
-    # The episode is recorded before anything is posted: a post that raises leaves the mail waiting, not
-    # prompted again next tick.
     p = self.transcript(rec)
     rec["no_turn"] = {"seq": rec.get("seq"), "prompt": transcript_state(p)[1] if p else None, "since": _pkg.ts()}
     self.log(f"{s.display}: no turn after 3 prompts; held {', '.join('#%d' % m for m in held)} until something "
@@ -47,7 +44,7 @@ def redeliver(self, s: Session, mids, st):
     what = (f"three prompts started no turn; its mail waits until something changes for it. "
             f"Look at its pane: herdr agent read {s.agent}.")
     if s.key != "orc":
-        self.store.add("general", "codeteam", "NOTE", self.team.t.orc_name(), "orc",
+        self.store.add("general", "codeteam", "NOTE", seat_name(self.team.t.m, "orchestrator"), "orc",
                        f"codeteam could not get {', '.join(named)} to {s.display}: {what}")
     self.herdr.notify(f"codeteam {self.team.product}: {s.display} takes no turn",
                       f"{s.display}: {what} Held: {', '.join(named)}.")

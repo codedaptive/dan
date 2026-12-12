@@ -52,7 +52,7 @@ def test_approve_dirs(tmp_path, monkeypatch, initial, has_sessions, expected_cou
     if initial is not None and not config.exists():
         config.write_bytes(initial)
     monkeypatch.setenv("CODETEAM_CLAUDE_JSON", str(config))
-    team = SimpleNamespace(sessions=lambda: [SimpleNamespace(cwd=d) for d in dirs])
+    team = SimpleNamespace(t=SimpleNamespace(m={}), sessions=lambda: [SimpleNamespace(cwd=d) for d in dirs])
     lines = []
     try:
         count = Team.approve_dirs(team, warn=lines.append)
@@ -89,7 +89,7 @@ def test_approve_dirs_config_is_directory(tmp_path, monkeypatch):
     config = tmp_path / "claude.json"
     config.mkdir()
     monkeypatch.setenv("CODETEAM_CLAUDE_JSON", str(config))
-    team = SimpleNamespace(sessions=lambda: [SimpleNamespace(cwd=tmp_path / "first")])
+    team = SimpleNamespace(t=SimpleNamespace(m={}), sessions=lambda: [SimpleNamespace(cwd=tmp_path / "first")])
     lines = []
     assert Team.approve_dirs(team, warn=lines.append) == 0
     assert config.is_dir()
@@ -100,18 +100,19 @@ def test_approve_dirs_config_is_directory(tmp_path, monkeypatch):
 
 
 @pytest.mark.parametrize(
-    "record, token",
+    "record, manifest, token",
     [
-        pytest.param({**INSTALL_YES, "exists": False, "harness": {"claude_code": False}},
+        pytest.param({**INSTALL_YES, "exists": False, "harness": {"claude_code": False}}, {},
                      "codeteam install", id="not-run"),
-        pytest.param({**INSTALL_YES, "exists": False}, "codeteam install", id="not-run-claude-code-true"),
-        pytest.param({**INSTALL_YES, "harness": {"claude_code": False}}, "claude_code", id="claude-code-false"),
-        pytest.param({**INSTALL_YES, "harness": {}}, "claude_code", id="key-missing"),
-        pytest.param("raise", "/tmp/home/.codeteam/install.toml", id="reader-value-error"),
-        pytest.param("missing", "codeteam_install_record.py", id="reader-file-missing"),
+        pytest.param({**INSTALL_YES, "exists": False}, {}, "codeteam install", id="not-run-claude-code-true"),
+        pytest.param({**INSTALL_YES, "harness": {"claude_code": False}}, {}, "claude_code", id="claude-code-false"),
+        pytest.param({**INSTALL_YES, "harness": {}}, {}, "claude_code", id="key-missing"),
+        pytest.param("raise", {}, "/tmp/home/.codeteam/install.toml", id="reader-value-error"),
+        pytest.param("missing", {}, "codeteam_install_record.py", id="reader-file-missing"),
+        pytest.param(INSTALL_YES, {"trust": False}, "trust = false", id="manifest-trust-false"),
     ],
 )
-def test_approve_dirs_needs_installer_yes(tmp_path, monkeypatch, record, token):
+def test_approve_dirs_needs_installer_yes(tmp_path, monkeypatch, record, manifest, token):
     if record == "missing":
         monkeypatch.setattr(team_approve_dirs, "CT_HOME", tmp_path / "empty")
     elif record == "raise":
@@ -123,7 +124,8 @@ def test_approve_dirs_needs_installer_yes(tmp_path, monkeypatch, record, token):
     config = tmp_path / "claude.json"
     config.write_bytes(b'{"marker": "keep"}')
     monkeypatch.setenv("CODETEAM_CLAUDE_JSON", str(config))
-    team = SimpleNamespace(sessions=lambda: [SimpleNamespace(cwd=tmp_path / "first"),
+    team = SimpleNamespace(t=SimpleNamespace(m=manifest),
+                           sessions=lambda: [SimpleNamespace(cwd=tmp_path / "first"),
                                              SimpleNamespace(cwd=tmp_path / "second")])
     lines = []
     assert Team.approve_dirs(team, warn=lines.append) == 0

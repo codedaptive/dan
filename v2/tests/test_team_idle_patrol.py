@@ -27,7 +27,7 @@ def run_patrol(lines, fake_record):
     sent, told = [], []
     rt = object.__new__(scheduler.Runtime)
     rt.team = SimpleNamespace(patrol_min=30, dir=Path(tempfile.mkdtemp()), product="mortar",
-                              t=SimpleNamespace(orc_name=lambda: "Orc-Mortar"))
+                              t=SimpleNamespace(m={"seats": {"orchestrator": "Orc-Mortar"}}))
     rt.store = SimpleNamespace(add=lambda *a, **k: sent.append((a[5], k.get("ride", False))))
     rt.log = lambda *a: None
     rt.herdr = SimpleNamespace(notify=lambda *a: told.append(a))

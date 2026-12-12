@@ -52,7 +52,8 @@ class FakeTeam:
     manifest = "/nonexistent/teams/codeteam.toml"
 
     def __init__(self):
-        self.t = SimpleNamespace(assistants={}, managed=lambda ch: False, orc_name=lambda: "Orc-Codeteam")
+        self.t = SimpleNamespace(assistants={}, managed=lambda ch: False, orc_name=lambda: "Orc-Codeteam",
+                                 m={"seats": {"orchestrator": "Orc-Codeteam"}})
         self.logged = []
 
     def sessions(self):

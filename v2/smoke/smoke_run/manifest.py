@@ -33,7 +33,6 @@ def manifest(name, project, root, factory=False, session="codeteam"):
         worktree_root = "{root}"
         claude_source = "{V2 / 'smoke' / ('claude-fab' if factory else 'claude')}"
         """)
-    # TOML: every top-level key before the first table; the assistants' tables go last.
     return head + (FACTORY_TOP if factory else "") + _rest(name, session) + (FACTORY if factory else "")
 
 
@@ -50,6 +49,9 @@ def _rest(name, session="codeteam"):
         orc_permission_mode = "bypassPermissions"
         compact_window = 200000
         orc_compact_window = 200000
+
+        [seats]
+        orchestrator = "Orc-{name.capitalize()}"
 
         [env]
         ZONE_TEST = "make --no-print-directory test-one DIR=$(ZONE)"

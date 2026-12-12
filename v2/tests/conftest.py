@@ -341,6 +341,7 @@ class FakeTeam:
         self.cap, self.swap_idle_min, self.blocked_alert_min, self.poll_s, self.gather_s = 16, 20, 2, 2, 0
         self.disk_check_s = 0       # 0 turns the loop's disk check off; test_disk_watch covers it
         self.t = SimpleNamespace(manifest="/m.toml", inbox=lambda k: self.dir / "no-inbox" / k,
+                                 m={"seats": {"orchestrator": "Orc-Fake"}},
                                  orc_name=lambda: "Orc-Fake", root=self.dir)
         self._sessions = [SimpleNamespace(key=k, display=f"Coord-{k}", kind="lane", agent=k, cwd=self.dir)
                           for k in keys]

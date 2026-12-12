@@ -75,7 +75,8 @@ def test_integration_team_counts_designer_channel(tmp_path, external):
     home = tmp_path / "home"
     root = home / "devlop" / "team-demo"
     manifest = tmp_path / "demo.toml"
-    manifest.write_text(f'product = "demo"\nrepo = "{home / "devlop" / "repo"}"\n[[assistants]]\n'
+    manifest.write_text(f'product = "demo"\nrepo = "{home / "devlop" / "repo"}"\n'
+                        '[seats]\norchestrator = "Orc-Demo"\n[[assistants]]\n'
                         f'name = "Designer-Demo"\nrole = "designer"\ntier = "design"\n'
                         + ('external = true\n' if external else ''))
     tiered = root / "design" / "Designer-Demo" / "ledger" / "channel.log"

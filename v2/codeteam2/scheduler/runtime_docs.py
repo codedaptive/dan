@@ -1,5 +1,5 @@
 """Runtime.docs: the docs seat started and handed the team's docs queue, one job at a time."""
-from ..team.docs_seat_name import docs_seat_name
+from ..team.seat_name import seat_name
 from ..start_or_hold import start_or_hold
 from .constants import READY, READY_STABLE_S, START_GRACE_S
 from .load_docs_queue import load_docs_queue
@@ -88,7 +88,7 @@ def _in_flight(self, status: dict, st: dict, now: float, meta: dict, s, queue, r
 def _pass(self, status: dict, st: dict, now: float, meta: dict) -> str | None:
     queue = load_docs_queue()
     root = self.team.t.root
-    name = docs_seat_name(getattr(self.team.t, "m", None))
+    name = seat_name(self.team.t.m or {}, "docs")
     s = self.team.session(name)
     if meta.get("job"):
         if s is None:

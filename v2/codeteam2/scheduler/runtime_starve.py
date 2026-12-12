@@ -1,5 +1,6 @@
 """Runtime.starve: the orchestrator told, once per wait, of a lane starved of a slot by cancelled exits."""
 from ..team import Session
+from ..team.seat_name import seat_name
 
 
 def starve(self, s: Session, mins, holders, st):
@@ -11,5 +12,5 @@ def starve(self, s: Session, mins, holders, st):
             f"one: each /exit of {names} was cancelled or withheld for background work still running in its session. If that "
             f"work is stale (a stuck command, a finished lead's shell), have the lane stop it; {s.display} then "
             f"takes the next slot the swap frees.")
-    self.store.add("general", "codeteam", "NOTE", self.team.t.orc_name(), "orc", text)
+    self.store.add("general", "codeteam", "NOTE", seat_name(self.team.t.m, "orchestrator"), "orc", text)
     self.log(f"starve: {text}")

@@ -30,7 +30,9 @@ def run_restart_test(a):
     db = tdir / "messages.db"
     sys.path.insert(0, str(V2))
     from codeteam2.team import Team
+    from codeteam2.team.seat_name import seat_name
     from codeteam2.scheduler import Runtime
+    orc = seat_name(m, "orchestrator")
     team = Team(str(mpath))
     rt = Runtime(team, log=lambda *_: None)
     status = lambda: run(C2, "status", mpath).stdout
@@ -41,12 +43,11 @@ def run_restart_test(a):
     last_id = lambda: int(sqlite3.connect(str(db)).execute("SELECT COALESCE(MAX(id),0) FROM messages").fetchone()[0])
 
     say("step 0: typing guard")
-    # 0. Someone is typing into the orchestrator: its mail waits until the input box is empty.
     draft = "half a thought for the orchestrator"
     run(HERDR, "pane", "send-text", orc_pane, draft, env=env)
     time.sleep(2)
     mid_mark = last_id()
-    run(C2, "say", mpath, "general", "Bob", "NOTE", f"Orc-{a.name.capitalize()}",
+    run(C2, "say", mpath, "general", "Bob", "NOTE", orc,
         "Typing-guard check: when this reaches you, reply to Bob with one line saying you got it. Nothing else.")
     time.sleep(team.gather_s + 15)
     state = sqlite3.connect(str(db)).execute("SELECT state FROM messages WHERE id > ? AND target='orc'",
@@ -54,7 +55,7 @@ def run_restart_test(a):
     held_ok = state is not None and state[0] == "queued" and "TYPING" in status()
     run(HERDR, "pane", "send-keys", orc_pane, *(["backspace"] * len(draft)), env=env)
     got, secs = wait("delivered once the box is empty", lambda: sqlite3.connect(str(db)).execute(
-        "SELECT 1 FROM messages WHERE id > ? AND target='user' AND sender LIKE 'Orc-%'", (mid_mark,)).fetchone(), a.timeout)
+        "SELECT 1 FROM messages WHERE id > ? AND target='user' AND sender = ?", (mid_mark, orc)).fetchone(), a.timeout)
     checks.append(("typing guard: held while text sits in the input box, delivered once it is cleared",
                    held_ok and bool(got), f"held={held_ok}, answered after {secs}s"))
 
@@ -68,7 +69,6 @@ def run_restart_test(a):
     checks.append(("ensure-loop restarts a dead loop", ok and ok2, f"{secs}s"))
 
     say("step 2: herdr's server stops")
-    # 2. The server stops (a reboot, for herdr); cron's ensure-loop and the plugin bring it back.
     cfg_before = PLUGIN_CFG.read_text() if PLUGIN_CFG.exists() else None
     PLUGIN_CFG.parent.mkdir(parents=True, exist_ok=True)
     PLUGIN_CFG.write_text((cfg_before or "") + f'\n[[team]]\nmanifest = "{mpath}"\nautostart = true   # restart_test\n')
@@ -79,14 +79,14 @@ def run_restart_test(a):
         up, secs = wait("server, loop and orchestrator back",
                         lambda: "loop alive" in status() and any(
                             ln.split()[1] in ("idle", "done", "working") for ln in status().splitlines()
-                            if ln.strip().startswith(f"Orc-")), a.timeout)
+                            if ln.strip().startswith(orc)), a.timeout)
         checks.append(("after a server stop: server, loop and orchestrator back (ensure-loop + plugin autostart)",
                        down and up, f"{secs}s"))
         mark = int(sqlite3.connect(str(db)).execute("SELECT COALESCE(MAX(id),0) FROM messages").fetchone()[0])
-        run(C2, "say", mpath, "general", "Bob", "REQUEST", f"Orc-{a.name.capitalize()}",
+        run(C2, "say", mpath, "general", "Bob", "REQUEST", orc,
             "Restart check: reply to Bob with one line saying you are back. Nothing else.")
         got, secs = wait("an answer", lambda: sqlite3.connect(str(db)).execute(
-            "SELECT 1 FROM messages WHERE id > ? AND target='user' AND sender LIKE 'Orc-%'", (mark,)).fetchone(), a.timeout)
+            "SELECT 1 FROM messages WHERE id > ? AND target='user' AND sender = ?", (mark, orc)).fetchone(), a.timeout)
         checks.append(("a message after the restart gets an answer", bool(got), f"{secs}s"))
     finally:
         if cfg_before is None:

@@ -54,7 +54,7 @@ def test_patrol_text_runtime_rides_with_versioned_instructions(tmp_path, monkeyp
     sent = []
     rt = object.__new__(scheduler.Runtime)
     rt.team = SimpleNamespace(patrol_min=30, dir=tmp_path, product="test",
-                              t=SimpleNamespace(m=manifest, orc_name=lambda: "Orc-Test"))
+                              t=SimpleNamespace(m={**manifest, "seats": {"orchestrator": "Orc-Test"}}))
     rt.store = SimpleNamespace(add=lambda *args, **kwargs: sent.append((args, kwargs)))
     rt.log = lambda *args: None
     monkeypatch.setattr(scheduler.runtime_patrol.patrol_mod, "findings", lambda *args: ["BRANCHES: 1 here"])

@@ -2,7 +2,7 @@
 import json
 import os
 
-from .docs_seat_name import docs_seat_name
+from .seat_name import seat_name
 from ..launch_agent import launch_agent
 from ..task_list_env import task_list_env
 from ..task_list_unset import task_list_unset
@@ -37,7 +37,9 @@ def seat_env(self, s: Session) -> dict:
 
 
 def _is_docs(self, s: Session) -> bool:
-    return s.kind == "staff" and docs_seat_name(self.t.m) in (s.key, s.display, s.agent)
+    return s.kind == "staff" and seat_name(self.t.m or {}, "docs").lower() in (
+        s.key.lower(), s.display.lower(), s.agent.lower()
+    )
 
 
 def _model(self, s: Session, model: str) -> str | None:

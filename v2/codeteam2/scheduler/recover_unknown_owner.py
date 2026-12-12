@@ -6,6 +6,7 @@ from types import SimpleNamespace
 
 from ..herdr import HerdrError
 from ..team import Session
+from ..team.seat_name import seat_name
 
 # Identity refusals lasting 10 minutes are not a start still settling (capture_identity reads a start's process
 # within START_GRACE_S), so the process in the pane is looked at once, by its command line.
@@ -64,6 +65,6 @@ def _tell(rt, s: Session, rec: dict, mins: int) -> None:
             f"so the loop leaves it alone. Look at it with: herdr agent read {s.agent} "
             f"(HERDR_SESSION={rt.team.herdr_session}).")
     if s.key != "orc":
-        rt.store.add("general", "codeteam", "NOTE", rt.team.t.orc_name(), "orc", text)
-    rt.creator_sender(SimpleNamespace(sender="codeteam"), "NOTE", "creator", text)
+        rt.store.add("general", "codeteam", "NOTE", seat_name(rt.team.t.m, "orchestrator"), "orc", text)
+    rt.creator_sender(rt.team, SimpleNamespace(sender="codeteam"), "NOTE", "creator", text)
     rt.log(f"unknown owner: {text}")

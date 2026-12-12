@@ -1,12 +1,14 @@
 import datetime as dt
 import os
 import sys
+import tomllib
 
 from ..say_unknown import unknown_names
 from ..sender_refusal import sender_refusal
 from ..store import FLAG_NO_WAKE, RUNTIME
 from ..team import v1
 from ..team.append_channel_line import append_channel_line
+from ..team.seat_name import seat_name
 from . import constants
 from .for_creator import for_creator
 from .forward import forward
@@ -40,17 +42,12 @@ def cmd_say(team, rt, a):
         print(f"{dt.datetime.now().strftime('%Y-%m-%d %H:%M')} | #{mid} | {a.sender} | {kind} {a.to} (for you) | {text}")
         return
     sender = team.session(a.sender)
-    # Only the orchestrator messages everyone (Bob, 2026-10-30: sessions broadcast instead of talking to the one
-    # they meant, and every broadcast cost every awake session a turn). From anyone else, `all` goes to the
-    # orchestrator alone, who forwards it if it should go further.
     if any(n.strip().lower() == "all" for n in a.to.split(",")) and not (sender and sender.key == "orc"):
-        orc = team.t.orc_name()
+        orc = seat_name(team.t.m, "orchestrator")
         print(f"codeteam: only {orc} messages everyone; this goes to {orc} alone. "
               f"To reach a session, name it: say ... <TYPE> <its name> \"<text>\"", file=sys.stderr)
         a.to = orc
     if a.to.strip().lower() == "all" and sender and sender.key == "orc":
-        # The orchestrator's `all`: every other session that is awake gets it; it starts no one (a broadcast
-        # waits for its session to be awake). Before 2026-10-30 v2 recorded it and delivered it to nobody.
         ids = []
         for s in team.sessions():
             if s.key == "orc":
@@ -77,9 +74,9 @@ def cmd_say(team, rt, a):
             names.remove(n)
     if not names:
         return
-    taken = []                  # recorded already, as mail for the creator
+    taken = []
     for n in names:
-        if for_creator(a, kind, n, text):
+        if for_creator(team, a, kind, n, text):
             taken.append(n)
             mid = rt.store.add(a.channel, a.sender, kind, n, "codeteam", text)
             rt.store.mark(mid, "delivered", f"for the creator: {constants.CREATOR_INBOX}")
@@ -125,8 +122,7 @@ def _say_link(team, rt, a, kind, text, ext, no_wake):
         print(v1.post(t, t.assistant_channel(a.channel), a.sender, kind, a.to, " ".join(text.split())), end="")
         return
     other = a.channel[5:]
-    say = f'codeteam2 say <its manifest> general {a.sender} {kind} Orc-{other} "{text}"'
-    # assistant_links is keyed by the manifest's name, so `kong` is looked up as `Kong`.
+    target = link_target(team, other)
     s = team.session(a.sender)
     name = s.display if s else a.sender
     if other in t.assistant_links(name):
@@ -135,13 +131,21 @@ def _say_link(team, rt, a, kind, text, ext, no_wake):
         log = t.link_channel(other)
     else:
         sys.exit(f"{a.channel}: no such link for {a.sender} (links: {', '.join(t.links) or 'none'}). "
-                 f"For another team, send it with: {say}")
-    target = link_target(team, other)
+                 f"For another team, send it with: {_say_hint(target, a.sender, kind, text)}")
     if not target:
         sys.exit(f"{a.channel}: no manifest beside {team.manifest} or in the checkout's teams/ folder holds "
-                 f"team or assistant {other}; nothing was sent. Send it to that team with: {say}")
-    # forward resolves the manifest itself, so the other team is named from the real manifest's stem.
+                 f"team or assistant {other}; nothing was sent. Send it to that team with: "
+                 f"{_say_hint(target, a.sender, kind, text)}")
     if not forward(team, rt, a, kind, a.to, target[0], text, to=target[1]):
-        sys.exit(1)             # forward printed the FAILED line and recorded the failure
-    # The link's log gets the line only, not v1's post: the other team's own say already delivered it.
+        sys.exit(1)
     append_channel_line(log, a.sender, kind, a.to, text)
+
+
+def _say_hint(target, sender, kind, text):
+    recipient = "<its orchestrator>"
+    if target and target[1] == "orc":
+        try:
+            recipient = seat_name(tomllib.loads(target[0].read_text()), "orchestrator")
+        except (OSError, UnicodeDecodeError, tomllib.TOMLDecodeError):
+            pass
+    return f'codeteam2 say <its manifest> general {sender} {kind} {recipient} "{text}"'

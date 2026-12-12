@@ -15,8 +15,8 @@ def approve_dirs(self, warn=None) -> int:
     """Every session folder trusted, and its .claude links (outside the folder) approved as
     imports, so no session starts on a dialog (codeteam v1 trusts only). Returns the number of
     session folders; with no sessions nothing is written and 0 is returned. The write needs the
-    installer record's yes for Claude Code ([harness] claude_code); without it (no record, not
-    yes, or the record cannot be read) nothing is written, 0 is returned and one line saying why
+    installer record's yes for Claude Code ([harness] claude_code) and a manifest that does not
+    set trust = false. Otherwise nothing is written, 0 is returned and one line saying why
     goes to warn. A missing file is created only when its folder exists. When the file cannot be
     read or written, or it, its "projects" or a session folder's entry is not a JSON object,
     nothing more is written (an earlier retry pass may already have written), 0 is returned and
@@ -25,6 +25,10 @@ def approve_dirs(self, warn=None) -> int:
     if not dirs:
         return 0
     say = warn or (lambda line: print(line, file=sys.stderr))
+    manifest = getattr(getattr(self, "t", None), "m", None)
+    if isinstance(manifest, dict) and not manifest.get("trust", True):
+        say("trust: trust = false in the manifest, no trust entries written")
+        return 0
     cfg_path = Path(os.environ.get("CODETEAM_CLAUDE_JSON", Path.home() / ".claude.json")).expanduser()
     try:
         refusal = _refusal()
@@ -32,7 +36,7 @@ def approve_dirs(self, warn=None) -> int:
             say(f"trust: {refusal}")
             return 0
         return _approve(cfg_path, dirs)
-    except (OSError, ValueError) as e:  # ValueError: bad JSON, bytes not UTF-8, or not an object
+    except (OSError, ValueError) as e:
         say(f"trust: {cfg_path}: {e}")
         return 0
 
