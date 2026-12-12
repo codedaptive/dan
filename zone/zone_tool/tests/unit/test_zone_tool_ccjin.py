@@ -248,6 +248,16 @@ def test_ccjin_all_proven_integration_level(zone_exit, integration_exit, expecte
     pytest.param("pkg/tests", {"CODETEAM_RIT_SELECTOR": "  "}, [], 0, True, 0, None, id="rit-blank-omitted"),
     pytest.param("pkg/tests", {"PYTEST_ARGS": " -k example ", "ZONE_TEST_KEY_VARS": "KEY_A", "KEY_A": " alpha "},
                  ["PYTEST_ARGS=-k example", "KEY_A=alpha"], 0, True, 0, None, id="narrow-before-key"),
+    pytest.param("pkg/tests", {"PYTEST_ARGS": "-k example", "CODETEAM_TEST_GROUP": "integration"},
+                 ["PYTEST_ARGS=-k example", "CODETEAM_TEST_GROUP=integration"], 0, True, 0, None,
+                 id="integration-group"),
+    pytest.param("pkg/tests", {"PYTEST_ARGS": "-k example", "CODETEAM_TEST_GROUP": "", "GROUP": "integration"},
+                 ["PYTEST_ARGS=-k example", "CODETEAM_TEST_GROUP=integration"], 0, True, 0, None,
+                 id="integration-group-fallback"),
+    pytest.param("pkg/tests", {"PYTEST_ARGS": "-k example", "CODETEAM_TEST_GROUP": "integration",
+                               "ZONE_TEST_KEY_VARS": "KEY_A", "KEY_A": "alpha"},
+                 ["PYTEST_ARGS=-k example", "CODETEAM_TEST_GROUP=integration", "KEY_A=alpha"], 0, True, 0, None,
+                 id="integration-group-before-key"),
     pytest.param("pkg", {}, [], 0, True, 0, None, id="zone-declared-checks"),
     pytest.param("pkg/tests", {}, [], 0, True, 0, ["pytest", "-q", "-k", "ccjin"], id="ccjin-pytest-argument"),
     pytest.param("pkg/tests", {}, [], 0, True, 0, ["sh", "-c", "/x/bin/zone-tool test-one tools/ccjin"], id="ccjin-path-argument"),
@@ -271,7 +281,7 @@ def test_ccjin_zone_test_command(scope, narrow, expected_words, exit_code, statu
     monkeypatch.setenv("CODETEAM_MANIFEST", str(manifest))
     monkeypatch.setenv("CODETEAM_OWNS", "pkg")
     monkeypatch.setenv("CODETEAM_TEST_GROUP", "unit")
-    for name in ("SWIFT_TEST_ARGS", "CARGO_TEST_ARGS", "PYTEST_ARGS", "ZONE_TEST_KEY_VARS",
+    for name in ("SWIFT_TEST_ARGS", "CARGO_TEST_ARGS", "PYTEST_ARGS", "ZONE_TEST_KEY_VARS", "GROUP",
                  "CODETEAM_KINDS_BY_NAME", "CODETEAM_RIT_SELECTOR", "KEY_A", "KEY_B", "KEY_BLANK"):
         monkeypatch.delenv(name, raising=False)
     for name, value in narrow.items():

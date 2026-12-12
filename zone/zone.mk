@@ -151,11 +151,13 @@ ZONE_JIN_TEAM = $(eval ZONE_JIN_TEAM := $(if $(CODETEAM_MANIFEST),$(call zone_ji
 override ZONE_TEST_ONE_CMD = $(if $(filter jin-team,$(ZONE_JIN_TEAM)),$(ZONE_TOOL) test-one $(DIR),$(ZONE_TEST_ONE_TEAM_CMD))
 unexport ZONE_TEST_ONE_CMD
 ZONE_TEST_CMD_KEY = $(if $(and $(findstring $(ZONE_TEST_ONE_DEFAULT_CMD),$(ZONE_TEST_ONE_CMD)),$(findstring $(ZONE_TEST_ONE_CMD),$(ZONE_TEST_ONE_DEFAULT_CMD))),, cmd=$(shell printf '%s' '$(ZONE_TEST_ONE_CMD)' | shasum -a 256 | cut -c1-12))
+ZONE_TEST_SUBMIT_ENV = $(if $(strip $(ZONE_TEST_KEY_VARS)),ZONE_TEST_KEY_VARS='$(strip $(ZONE_TEST_KEY_VARS))' $(foreach v,$(ZONE_TEST_KEY_VARS),$(if \
+	$(or $(findstring ',$($(v))),$(findstring $$,$($(v)))),,$(if $(strip $($(v))),$(v)='$(strip $($(v)))' ))))
 zone-test-one:
 	@test -n "$(DIR)" || { echo "zone-test-one: set DIR"; exit 2; }
 	@test $(words $(DIR)) -eq 1 || { echo 'zone-test-one: DIR takes one path; got: $(subst ','\'',$(DIR))' >&2; exit 2; }
 	@$(if $(and $(ZONE_TEST_FILE_KIND),$(filter command line,$(origin CODETEAM_TEST_GROUP))),echo 'zone-test-one: a CODETEAM_TEST_GROUP on the command line would override the file'\''s kind in the job; run CODETEAM_TEST_GROUP=$(ZONE_TEST_FILE_KIND) make zone-test-one DIR=$(subst ','\'',$(DIR))' >&2; exit 2,:)
-	@$(zone_skip_no_exec) cd $(ZONE_ROOT) && $(if $(ZONE_TEST_FILE_KIND),CODETEAM_TEST_GROUP=$(ZONE_TEST_FILE_KIND) )$(ZONE_TOOL) job submit --class $(or $(CLASS),dev) --wait $(ZONE_JOB_WAIT) --key '$(subst ','\'',$(ZONE_TEST_ONE_KEY))' --scope "$(DIR)" $(ZONE_TEST_ONE_FLAGS) -- sh -c '$(ZONE_TEST_ONE_CMD)'
+	@$(zone_skip_no_exec) cd $(ZONE_ROOT) && $(if $(ZONE_TEST_FILE_KIND),CODETEAM_TEST_GROUP=$(ZONE_TEST_FILE_KIND) )$(ZONE_TEST_SUBMIT_ENV)$(ZONE_TOOL) job submit --class $(or $(CLASS),dev) --wait $(ZONE_JOB_WAIT) --key '$(subst ','\'',$(ZONE_TEST_ONE_KEY))' --scope "$(DIR)" $(ZONE_TEST_ONE_FLAGS) -- sh -c '$(ZONE_TEST_ONE_CMD)'
 
 # zone-check: the type-check zone-tool runs before every test run (the product's `make check`, or the manifest's
 # ZONE_CHECK_CMD); a test run on code that fails it is refused (Bob, 2026-11-06). Run it after each batch of edits.

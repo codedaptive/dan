@@ -5,9 +5,11 @@ import sys
 from pathlib import Path
 from typing import Callable
 
+from codeteam_kinds_mode import kinds_mode
 from zone_tool.ccjin_exit import NO_VERDICT
 from zone_tool.ccjin_run_printed import ccjin_run_printed
 from zone_tool.invokes_ccjin import invokes_ccjin
+from zone_tool.run_group import test_group
 
 NARROWING = ("PYTEST_ARGS", "SWIFT_TEST_ARGS", "CARGO_TEST_ARGS")
 
@@ -23,10 +25,12 @@ def ccjin_command_run(root: Path, cmd: list[str], call: Callable[[Path, list[str
             return NO_VERDICT
         rc = subprocess.run(cmd, cwd=root).returncode
     else:
+        group = test_group()
         rc = ccjin_run_printed(
             root,
             ["--", "env", "CODETEAM_CCJIN_INNER=1", "PYTHONDONTWRITEBYTECODE=1",
-             *narrowing, *_key_words(), *cmd],
+             *narrowing, *([f"CODETEAM_TEST_GROUP={group}"] if group != "unit" else []),
+             *_key_words(), *cmd],
             call,
         ).get("exit")
     return rc if rc in (0, 1) else NO_VERDICT
@@ -39,7 +43,7 @@ def _key_words() -> list[str]:
             continue
         if value := os.environ.get(name, "").strip():
             words.append(f"{name}={value}")
-    if os.environ.get("CODETEAM_KINDS_BY_NAME", "").strip() == "1":
+    if kinds_mode(os.environ):
         words.append("CODETEAM_KINDS_BY_NAME=1")
     if selector := os.environ.get("CODETEAM_RIT_SELECTOR", "").strip():
         words.append(f"CODETEAM_RIT_SELECTOR={selector}")
