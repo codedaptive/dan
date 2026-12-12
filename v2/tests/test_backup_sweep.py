@@ -31,18 +31,18 @@ def job(tmp_path, monkeypatch, *, manifest_keys, mirror_min, remote_exists):
 
 
 @pytest.mark.parametrize("manifest_keys, mirror_min, remote_exists, times, remote, refs, git_remote, missing", [
-    pytest.param({}, 60, True, (10 ** 6,), "origin", ["refs/heads/lane/a:refs/heads/lane/a"], "origin", False,
+    pytest.param({}, 60, True, (10 ** 6,), "origin", ["refs/heads/lane/a:refs/backup/lane/a"], "origin", False,
                  id="absent-origin"),
     pytest.param({"mirror_remote": "mirror"}, 60, True, (10 ** 6,), "mirror",
-                 ["refs/heads/lane/a:refs/heads/lane/a"], "mirror", False, id="named-remote"),
+                 ["refs/heads/lane/a:refs/backup/lane/a"], "mirror", False, id="named-remote"),
     pytest.param({"mirror_remote": "git@host:team/x.git"}, 60, False, (10 ** 6,), "git@host:team/x.git",
-                 ["refs/heads/lane/a:refs/heads/lane/a"], "git@host:team/x.git", False, id="url"),
+                 ["refs/heads/lane/a:refs/backup/lane/a"], "git@host:team/x.git", False, id="url"),
     pytest.param({"mirror_remote": ""}, 60, True, (10 ** 6,), None, [], None, False, id="empty-sweep"),
     pytest.param({"local_only": True}, 60, True, (10 ** 6,), None, [], None, False, id="local-only-sweep"),
     pytest.param({}, 0, True, (10 ** 6, 10 ** 6 + HOUR - 1, 10 ** 6 + HOUR), None, [], None, False,
                  id="mirror-off-hourly-sweep"),
     pytest.param({}, 30, True, (10 ** 6, 10 ** 6 + 1799, 10 ** 6 + 1800), "origin",
-                 ["refs/heads/lane/a:refs/heads/lane/a"], "origin", False, id="mirror-interval"),
+                 ["refs/heads/lane/a:refs/backup/lane/a"], "origin", False, id="mirror-interval"),
     pytest.param({"mirror_remote": "missing"}, 60, False, (10 ** 6,), None, [], "missing", True,
                  id="missing-named-remote"),
 ])

@@ -13,6 +13,7 @@ from status_counts.manifest_roles import manifest_roles
         ({"product": "demo"}, {"orc", "Orchestrator"}),
         ({"product": "demo", "seats": {"orchestrator": "Orc-Demo"}}, {"orc", "Orc-Demo"}),
         ({"product": "demo", "orc_name": "Demo-Orc"}, {"orc", "Orchestrator"}),
+        ({"product": "demo", "seats": {"orchestrator": ""}}, {"orc", "Orchestrator"}),
     ],
 )
 def test_manifest_roles_selects_designers_and_orders_channel_logs(config, expected_orcs):

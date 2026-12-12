@@ -1,4 +1,4 @@
-"""Patrol instructions follow the team's branch-flow version."""
+"""Patrol instructions use the same backup wording for every team."""
 import sys
 from pathlib import Path
 from types import SimpleNamespace
@@ -10,13 +10,6 @@ from codeteam2 import patrol, scheduler  # noqa: E402
 
 
 LEGACY_MANIFESTS = [{}, {"land": {}}, {"land": {"v55": False}}, {"land": {"v55": "true"}}]
-
-
-@pytest.mark.parametrize("manifest", LEGACY_MANIFESTS)
-def test_patrol_text_v54_returns_original_constant(manifest):
-    from codeteam2.patrol_text import patrol_text
-
-    assert patrol_text(SimpleNamespace(m=manifest)) is patrol.TEXT
 
 
 @pytest.mark.parametrize("manifest", [{}, {"land": {"v55": True}}], ids=["v54", "v55"])
@@ -46,11 +39,8 @@ def test_patrol_text_finding_routing_tokens(manifest, label, action):
         assert any(w in label for w in patrol.WAKES) == (label == "DEAD LEAD")
 
 
-@pytest.mark.parametrize("manifest,present,absent", [
-    ({"land": {"v55": True}}, "refs/backup/*", "get pushed"),
-    *[(m, "get pushed", "refs/backup/*") for m in LEGACY_MANIFESTS],
-])
-def test_patrol_text_runtime_rides_with_versioned_instructions(tmp_path, monkeypatch, manifest, present, absent):
+@pytest.mark.parametrize("manifest", [{"land": {"v55": True}}, *LEGACY_MANIFESTS])
+def test_patrol_text_runtime_rides_with_backup_instructions(tmp_path, monkeypatch, manifest):
     sent = []
     rt = object.__new__(scheduler.Runtime)
     rt.team = SimpleNamespace(patrol_min=30, dir=tmp_path, product="test",
@@ -67,9 +57,8 @@ def test_patrol_text_runtime_rides_with_versioned_instructions(tmp_path, monkeyp
     assert len(args) == 6
     assert args[:5] == ('general', 'codeteam', 'REQUEST', 'Orc-Test', 'orc')
     assert kwargs == {'ride': True}
-    assert present in args[5]
-    assert absent not in args[5]
-    if manifest == {"land": {"v55": True}}:
-        assert "never pushed to its branches" in args[5]
-        assert "pushed to its branches" not in args[5].replace("never pushed to its branches", "")
+    assert "refs/backup/*" in args[5]
+    assert "get pushed" not in args[5]
+    assert "never pushed to its branches" in args[5]
+    assert "pushed to its branches" not in args[5].replace("never pushed to its branches", "")
     assert 'BRANCHES: 1 here' in args[5]

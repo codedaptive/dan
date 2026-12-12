@@ -3,7 +3,7 @@ import importlib.util
 from pathlib import Path
 
 _spec = importlib.util.spec_from_file_location(
-    "codeteam_seat_name", Path(__file__).resolve().parents[3] / "share" / "codeteam_seat_name.py"
+    "team_seat_name", Path(__file__).resolve().parents[2] / "codeteam2" / "team" / "seat_name.py"
 )
 _seat_names = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(_seat_names)
@@ -14,9 +14,8 @@ def manifest_roles(config: dict, team_root: Path) -> tuple[set[str], set[str], l
     The logs are team/general.log, then each designer's channel log in name order."""
     designers = sorted((entry for entry in config.get("assistants", []) if entry.get("role") == "designer"),
                        key=lambda entry: entry["name"])
-    seats = {key: name for key, name in config.get("seats", {}).items() if name}
     return (
-        {"orc", _seat_names.seat_name({**config, "seats": seats}, "orchestrator")},
+        {"orc", _seat_names.seat_name(config, "orchestrator")},
         {entry["name"] for entry in designers},
         [team_root / "team" / "general.log", *(_channel_log(team_root, entry) for entry in designers)],
     )

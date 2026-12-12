@@ -1,7 +1,8 @@
 import importlib.util
 from collections.abc import Mapping
+from pathlib import Path
 
-from .constants import CT_HOME
+CT_HOME = Path(__file__).resolve().parents[3]
 
 
 def seat_name(m: Mapping, seat: str, zone: str | None = None) -> str:

@@ -13,6 +13,7 @@ from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import codeteam2.patrol as patrol  # noqa: E402
 from codeteam2.lane_lines import lane_lines  # noqa: E402
+from codeteam2.retired_work_orders import retired_work_orders
 from codeteam2.team import v1  # noqa: E402
 
 NOW = 1_000_000.0
@@ -93,6 +94,31 @@ class LaneLinesTests(unittest.TestCase):
                           'them (a row that waits on purpose: stage it "waits for <what>"; a running lead\'s row '
                           'names its tree)',
                           "alpha: ASLEEP WITH WORK, 1 queued and no mail to wake it"])
+
+
+@pytest.mark.parametrize("files,expected", [
+    pytest.param(["q1.retired.json"], [], id="retired"),
+    pytest.param(["q1.retired.json", "q1.json"],
+                 ["alpha: SERIAL, 0 lead running and 1 queued (q1); start a lead now for each of the 1 queued"],
+                 id="live-record"),
+    pytest.param([".scratch-docs-seat-agent-test-save.sh.lead"],
+                 ["alpha: SERIAL, 0 lead running and 1 queued (q1); start a lead now for each of the 1 queued"],
+                 id="non-work-order"),
+])
+def test_lane_lines_serial_ignores_retired_work_orders(tmp_path, files, expected):
+    wo = tmp_path / "wo"
+    wo.mkdir()
+    for name in files:
+        (wo / name).touch()
+    work = ([["q1", "queued", "-"]], [], [], 0, ["q1"], {})
+    with patch.object(v1, "lane_states", return_value=work), \
+            patch.object(v1, "awaited", return_value=set()), \
+            patch.object(v1, "_lead_paths", return_value=[]), \
+            patch.object(v1, "landing", return_value=False), \
+            patch.object(v1, "PATROL_DEAD_MIN", 45):
+        assert lane_lines(T, "alpha", {"r": 1}, {"alpha": "working"},
+                          {"alpha": {"state_since": NOW - 180}}, {}, NOW, 20,
+                          retired=retired_work_orders(tmp_path)) == expected
 
 
 @pytest.mark.parametrize("verdict,status,expected", [

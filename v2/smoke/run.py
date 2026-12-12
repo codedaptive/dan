@@ -26,7 +26,7 @@ def main():
     ap.add_argument("--herdr-session", default="codeteam",
                     help="the herdr session the team runs in (a separate one keeps a test away from real teams)")
     ap.add_argument("--factory", action="store_true",
-                    help="exchange -> integration -> main, with Kong reviewing and Nagatha promoting")
+                    help="exchange -> integration -> main, with review on exchange and promotion from integration")
     run_smoke(ap.parse_args())
 
 

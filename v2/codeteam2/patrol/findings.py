@@ -44,17 +44,19 @@ def findings(team, status, st, store, now=None, log=None):
     held = frozenset(n for n in tj["lanes"] if team.held(n))
     flags = []
     records = []
+    retired = frozenset()
     try:
         if (t.root / "land" / "wo").is_dir():
             records = _patrol.work_order_records(t.root / "land")
-    except Exception:      # a patrol never fails on one check
+            retired = _patrol.retired_work_orders(t.root / "land")
+    except Exception:
         pass
     landing = patrol_landing(t, team.manifest)
     for n, r in sorted(tj["lanes"].items()):
         if n in held:
             continue
         flags += _patrol.lane_lines(t, n, r, status, st, pending, now, idle_min, records=records,
-                                    wake_mail=wake_mail)
+                                    wake_mail=wake_mail, retired=retired)
     orc = _orchestrator(team, store)
     commits = _commits(t, now)
     for n, r in sorted(tj["lanes"].items()):

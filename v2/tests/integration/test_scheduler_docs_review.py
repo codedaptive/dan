@@ -3,6 +3,7 @@ from pathlib import Path
 import pytest
 
 from conftest import integration_module
+from test_scheduler_docs_review_scenario import docs_review_scenario  # noqa: F401
 
 
 pytestmark = integration_module
