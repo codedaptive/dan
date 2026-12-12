@@ -1,15 +1,8 @@
-// The page's only DOM and network module. It polls /snapshot.json every data-interval seconds (never while the tab
-// is hidden, so a hidden tab lets the server go idle), keeps the ui state, morphs #deck in place, routes keys
-// through handleKey and clicks on a session row to the cursor, and keeps arriving mail lit for FLASH_MS. Each middle
-// column keeps its scroll position across every redraw; after a key that moves the cursor or changes the list, and
-// after a click select, the cursor row is scrolled just into view. A poll's redraw
-// never scrolls to the cursor, so it does not fight the user's wheel. ui.width is the measured width of a middle
-// column (clientWidth of `.middle > .col`), which decides whether focus and BUILDS draw two columns: after each draw
-// that finds it changed (the first draw, a window resize), the deck is drawn once more with the measured width.
 import { arrived } from "./arrived.js";
 import { renderDeck } from "./deck.js";
 import { handleKey } from "./keys.js";
 import { morph } from "./morph.js";
+import { poll } from "./poll.js";
 import { visible } from "./visible.js";
 
 // SPEC-deck-motion A3: arriving mail shows for about 2 s.
@@ -36,10 +29,9 @@ function paint() {
   });
 }
 
-// reveal: scroll the cursor row into view after the redraw, as far as needed and no further. The second paint uses
-// the width the first one measured, so a draw paints at most twice.
 function draw(reveal = false) {
   if (!snap) return;
+  ui = { ...ui, now: Date.now() / 1000 };
   paint();
   const width = columns()[0]?.clientWidth || 0;
   if (width !== (ui.width || 0)) {
@@ -57,23 +49,6 @@ function relight(next) {
   }
   lit = new Map([...lit].filter(([, v]) => v.until > now));
   return [...lit.values()].map((v) => v.pair);
-}
-
-async function poll() {
-  if (!document.hidden) {
-    try {
-      const response = await fetch("/snapshot.json", { cache: "no-store" });
-      if (response.ok) {
-        const next = await response.json();
-        ui = { ...ui, flash: relight(next), motion: motionOn() };
-        snap = next;
-        draw();
-      }
-    } catch {
-      // The server is gone or restarting: the page keeps its last frame and the next poll tries again.
-    }
-  }
-  setTimeout(poll, interval);
 }
 
 const KEYS = new Set(["ArrowUp", "ArrowDown", "j", "k", "Enter", "a", "t", "f"]);
@@ -105,4 +80,18 @@ reduced.addEventListener("change", () => {
   draw();
 });
 
-poll();
+setInterval(() => draw(), 5000);
+poll({
+  fetch: (...a) => fetch(...a),
+  setTimeout: (f, ms) => setTimeout(f, ms),
+  clearTimeout: (id) => clearTimeout(id),
+  AbortController,
+  hidden: () => document.hidden,
+  interval,
+  timeout: Math.max(5 * interval, 10000),
+  onSnapshot: (next) => {
+    ui = { ...ui, flash: relight(next), motion: motionOn() };
+    snap = next;
+    draw();
+  },
+});

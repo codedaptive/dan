@@ -191,6 +191,21 @@ class RenderDeckTests(DeckCase):
 class RenderDeckChangesTests(DeckCase):
     """renderDeck over the golden fixture changed, or with another ui."""
 
+    def test_snapshot_age(self):
+        for offset, text, salmon in ((45, "age 45s", False), (121, "age 2m", True), (None, None, False)):
+            with self.subTest(offset=offset):
+                snap = snapshot()
+                ui = {} if offset is None else {"now": snap["at"] + offset}
+                _, els = self.render(snap, **ui)
+                header = self.panel(els, "header")
+                spans = [el for el in self.inside(els, header)
+                         if el["tag"] == "span" and re.search(r"\bage\b", el["text"])]
+                if text is None:
+                    self.assertNotRegex(header["text"], r"\bage\b")
+                else:
+                    self.assertEqual([el["text"] for el in spans], [text])
+                    self.assertEqual("c-salmon" in classes(spans[0]), salmon)
+
     def test_agents_panel(self):
         kong = render_agent("k1", description="guard the review", finished=True)
         # (case, an agent for beta's Kong or None, ui, facts of the agents panel or None for no panel, text it lacks)

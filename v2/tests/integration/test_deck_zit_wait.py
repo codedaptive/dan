@@ -1,8 +1,10 @@
 import json
 
+from conftest import integration_only
 from deck_support import CollectReaderCase, lane_agent, silent_lane_snapshot
 
 
+@integration_only
 class ZitWaitTests(CollectReaderCase):
     def test_collect_flags_join_with_zit_lock_open(self):
         wt = self.root / "wt"
@@ -21,7 +23,7 @@ class ZitWaitTests(CollectReaderCase):
             ("join with no zit lock open", "", waiter_ps, waiter_cwd, None, None, None),
             ("other live holder", other, waiter_ps + holder_ps, waiter_cwd + lock, "zone/deck", holder, False),
             ("join holds its own lock", own, waiter_ps, waiter_cwd + lock, None, None, False),
-            ("empty lock file", "", waiter_ps, waiter_cwd + lock, "zone/deck", None, False),
+            ("unreadable lock record", None, waiter_ps, waiter_cwd + lock, "zone/deck", None, False),
             ("bad JSON", "{bad", waiter_ps, waiter_cwd + lock, "zone/deck", None, False),
             ("stale holder", stale, waiter_ps, waiter_cwd + lock, "zone/deck", None, False),
             ("holder and waiter in worktree", other, waiter_ps + holder_ps,
@@ -31,7 +33,13 @@ class ZitWaitTests(CollectReaderCase):
         ]
         for i, (name, record, ps, lsof, waiting, expected_holder, stalled) in enumerate(rows):
             with self.subTest(name=name):
-                path.write_text(record)
+                if record is None:
+                    path.unlink(missing_ok=True)
+                    path.mkdir()
+                else:
+                    if path.is_dir():
+                        path.rmdir()
+                    path.write_text(record)
                 snap = silent_lane_snapshot(
                     self.c, self.root / f"row-{i}", wt, "  PID ELAPSED ARGS\n" + ps, lsof_text=lsof)
                 flags = lane_agent(snap)["flags"]

@@ -201,6 +201,14 @@ class CollectorTests(unittest.TestCase):
                 self.assertEqual(collector.latest(131.0)[0]["at"], 131.0)
                 self.assertEqual(collect_mod.calls, 2)
 
+    def test_latest_returns_previous_pair_when_collect_lock_is_held(self):
+        self.collector.tick(100.0)
+        previous = self.collector.latest(100.0)
+        self.collector._collect_lock.acquire()
+        self.addCleanup(self.collector._collect_lock.release)
+        self.assertIs(self.collector.latest(131.0, timeout=0), previous)
+        self.assertEqual(self.collect_mod.calls, 1)
+
     def test_request_stamped_before_idle_but_arriving_after_idle_tick_wakes_collector(self):
         self.collector.tick(100.0)
         self.assertFalse(self.collector.tick(130.0))

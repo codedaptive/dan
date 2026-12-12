@@ -1,9 +1,3 @@
-// The whole deck as one HTML string (render.render's panels in the page's layout): header and legend; FLEET; the
-// middle in two columns, the team boxes, the halted box, the milestones panel and the tokens saved box on the left,
-// the detail panels (focus, agents, log, BUILDS, DISK) on the right, and whatever one list has left over spilling into
-// whichever column is shorter; ALERTS and the keys pinned at the foot. ui.width, the px width of a middle column, goes to focus and
-// BUILDS, which draw two columns when it is wide enough (missing or 0: one). Pure: no DOM, no fetch, no clock; every
-// age is taken against snap.at. Runs in node.
 import { agents } from "./agents.js";
 import { alerts } from "./alerts.js";
 import { builds } from "./builds.js";
@@ -48,8 +42,6 @@ export function renderDeck(snap, ui) {
   const current = vis[cursor] || null;
   const expanded = current !== null && ui.expanded.includes(current.id);
   const alertList = fmt.dicts(Array.isArray(snap.alert_log) ? snap.alert_log : snap.alerts);
-  // A team box for each team that is up or has sessions (HALTED teams keep no box: their halted line and
-  // milestones block stand alone), the cursor's first.
   const boxed = teams.filter((t) => t.state !== "HALTED" && (t.state === "up" || (t.sessions || []).length))
     .sort((a, b) => (b === current?.team) - (a === current?.team));
   const teamList = boxed.map((t) => teamBox(t, now, current?.id, flash, ui.motion))
@@ -61,7 +53,7 @@ export function renderDeck(snap, ui) {
     builds(snap.builds, ui.motion, ui.width),
     disk(snap),
   ];
-  return `<div class="deck">${header(snap, teams, alertList, ui.teamFilter)}${fleet(teams, snap)}`
+  return `<div class="deck">${header(snap, teams, alertList, ui.teamFilter, ui.now)}${fleet(teams, snap)}`
     + middle(teamList.filter(Boolean), detailList.filter(Boolean))
     + `${alerts(alertList)}${keyLine()}</div>`;
 }
