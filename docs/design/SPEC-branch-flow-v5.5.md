@@ -48,7 +48,7 @@ The zone coordinator's session starts in its ZWT, where Stage 3 has it work, so 
 - It resumes its earlier conversation only when that conversation's transcript is stored under the real path of its launch folder, since Claude Code finds a transcript by the folder the session runs in. A session whose launch folder has moved starts fresh, from its handoff.
 - The check that its role files are rendered (a `.claude` folder) before it starts is made in its launch folder.
 
-Every ZWT and RWT is made in this order: the manifest's `[root_links]`, then `[land] prepare` (when its key file changed), then its CodeGraph index seed (lazily for an RWT). Prepare comes after the links because it can need them: FulcrumKit's `Package.swift` reads `../../moot-pin`. v5.1's order, prepare before the links (v5.1 §2), is for v5.4's git trees (Orc #10487, Coord-land #10484).
+Every ZWT and RWT is made in this order: the manifest's `[root_links]`, then `[land] prepare` (when its key file changed), then its Ting index seed (§14 item 3). Prepare comes after the links because it can need them: FulcrumKit's `Package.swift` reads `../../moot-pin`. v5.1's order, prepare before the links (v5.1 §2), is for v5.4's git trees (Orc #10487, Coord-land #10484).
 
 alphaLLM keeps its own plain git clone and does not use jj.
 
@@ -72,7 +72,7 @@ Measured 2026-11-10 (moot): the full checkout is 0.88 GB, of which about 650 MB 
    - **Who:** the zone coordinator owns it from start to join. One comment-integrity run makes the edit in the RWT, and the coordinator commits it there (creator #6460); it goes up by Stage 2 and the zone's squash. No lead, preflight, test-writer, coder or change reviewer is started, and the lead's Kong check (`spec-guard-check`) does not run. G1 and G2 do not run, nor G1 again at Stage 2 step 2. The coordinator joins it to the zone as Stage 2 says, in the lead's place.
    - **Not settled this way:** a comment-integrity FAIL, a join conflict, or a G4 failure the change is traced to makes it an ordinary request: the coordinator starts a lead with the record, in the same RWT (for a G4 failure, in a new one: Stage 3 step 3), and this stage runs whole.
    - **What still runs:** Kong's approval of the zone's squash (G5) reads it like any other change (§8 step 5), and G9 tests it with the rest whenever Stage 7 starts a run (Stage 7 step 1 starts none for landings that changed neither product code nor a validation test).
-6. **Docs are written once per zone, at squash time** (Bob, 2026-11-24, STEP1-creator-2026-11-24 B.3). §26 replaces this step for the SPEC, INTERFACE and README files and the examples: the docs seat writes them from what landed, and a request folder may not write a `SPEC*` or `INTERFACE*` file (Bob, 2026-12-11, creator #31380). For any other doc file: a request does not edit doc files; its lead puts the doc wording in its hand-back. The zone coordinator applies every hand-back's wording in one pass, then makes the zone's squash. It applies the wording in a request folder of its own (`wo-cut`, commit it there, join), never in the zone folder: the squash takes only the commits under the zone's bookmark (§7 step 1), so an edit left in the zone folder's working copy does not go up. INTERFACE.md wording owed to another lane goes in the hand-back to that lane's coordinator, who applies everything owed in its next squash. A comment-only request (step 5) is not held to this: its change is the wording itself, so it edits the comments and docs in its own folder, as step 5 says (S-109).
+6. **Docs are written once per zone, at squash time** (Bob, 2026-11-24, STEP1-creator-2026-11-24 B.3). §26 replaces this step for the SPEC and README files and the examples: the docs seat writes them from what landed, and a request folder may not write a `SPEC*` or `INTERFACE*` file (Bob, 2026-12-11, creator #31380). A zone's interface promises are sections of its SPEC, and there are no hand-written INTERFACE files (§26 step 2). For any other doc file: a request does not edit doc files; its lead puts the doc wording in its hand-back. The zone coordinator applies every hand-back's wording in one pass, then makes the zone's squash. It applies the wording in a request folder of its own (`wo-cut`, commit it there, join), never in the zone folder: the squash takes only the commits under the zone's bookmark (§7 step 1), so an edit left in the zone folder's working copy does not go up. A comment-only request (step 5) is not held to this: its change is the wording itself, so it edits the comments and docs in its own folder, as step 5 says (S-109).
 7. **Withdrawn by §26 step 6** (Bob, 2026-12-11, creator #31380): a lane's request writes no SPEC file, and the docs seat writes it after the code lands. This replaces the earlier rule that a lane's SPEC commit rode in its own request (creator #20142).
 
 ## 5. Stage 2: Join the zone
@@ -80,7 +80,7 @@ Measured 2026-11-10 (moot): the full checkout is 0.88 GB, of which about 650 MB 
 **Who:** the request lead (the zone coordinator, for a comment-only request: §4 step 5). **Where:** from the RWT onto the zone.
 
 1. **G3.** If the ZWT is running ZITs, wait.
-   - **The Tao check comes first** (Bob, 2026-12-10, via creator #30157, on the Dan charter's "what it does" 3: in the request's folder the change is checked with `cctao check`). The join refuses, before anything moves, a request whose last commit has no passing record of `codeteam-land <manifest> tool-check` (the team's `cctao check`, or its `[land] check_command`) run in the request folder on that commit's tree. Passing is tool-check's exit 0: clean, security findings only, or rules that cover nothing; a security finding never refuses (rule 12). So tool-check records each run's result with the tree it checked, a clean run too; before this it recorded findings only. The refusal names the command to run. A move onto a moved zone (step 2) keeps the record when the rebase is clean and the request's own diff is byte-identical to the one checked, as G1's records stand. It holds for every join: a comment-only request's (§4 step 5), whose coordinator runs the check before joining, and the tool's own join of a folder whose lead ended (step 5), which runs the check first and leaves a folder that fails it for the coordinator.
+   - **The Tao check comes first** (Bob, 2026-12-10, via creator #30157, on the Dan charter's "what it does" 3: in the request's folder the change is checked with `cctao check`). The join refuses, before anything moves, a request whose last commit has no passing record of `codeteam-land <manifest> tool-check` (the team's `cctao check`, or its `[land] check_command`) run in the request folder on that commit's tree. Passing is tool-check's exit 0: clean, security findings only, or rules that cover nothing; a security finding never refuses (rule 12). So tool-check records each run's result with the tree it checked, a clean run too; before this it recorded findings only. A run limited to paths, as in a `wo-cut --paths` folder, is recorded only when its paths cover every file the request's own diff adds or changes; one that does not cover them records nothing, and the join refuses (land's cut-paths-tool-check, f86db287c; Orc-Dan #32271). A covering path run is enough here even though a rule that reads across files sees only its paths: it has seen every line the join guards, and widening every `--paths` cut to the whole tree for a whole-tree check would make each such cut whole (the commit's `Chose:` line). The refusal names the command to run. A move onto a moved zone (step 2) keeps the record when the rebase is clean and the request's own diff is byte-identical to the one checked, as G1's records stand. It holds for every join: a comment-only request's (§4 step 5), whose coordinator runs the check before joining, and the tool's own join of a folder whose lead ended (step 5), which runs the check first and leaves a folder that fails it for the coordinator.
 2. If the zone has moved since the RWT was made, move the request's own commits onto the zone's newest commit, and G1 answers through ccjin on the rebased code (the first bullet below). Originals that any of the zone's squashes since the folder was cut already carries are dropped, never replayed, whether that squash is out, published or withdrawn (a withdrawn squash's content stays on the zone, §7 step 6); the tool records which originals each squash carries, at the squash and at each rework, and no publish or withdraw clears that record (a withdraw's `jj metaedit --update-change-id` keeps the squash's evolog link, so the walk below still finds its originals; the record is what the join reads besides the walk). A request commit whose exact version the zone already holds rewritten is dropped the same way: one that is a predecessor, in the evolog, of a commit in `::<zone> ~ ::<request>` (a squash copy, a land merge or an earlier join's rebase copy). A pure rebase of such a version, with no change of content or message (evolog steps with an empty inter-diff and the same description, as an earlier conflicted join leaves), counts as that version. An amend made in the folder after that, a new commit of the same change with any change of content or message, is the request's own and is rebased. Only the request's own commits are rebased (`jj rebase -s <first own commit> -o <zone>`), and the dropped originals are abandoned. With no squash past the folder this is the plain move (`jj rebase -b <request> -o <zone>`). A folder left behind by an earlier conflicted join is moved first (exit 3), then joined.
    - **G1 after the rebase is ccjin's answer** (Bob, 2026-12-11, creator #31538; §1 principle 8). The request's checks stand when `ccjin status` says `proven` for them on the rebased code. `ccjin run` runs again only a check whose covered inputs the rebase changed, and answers every other one from its receipt. No rule asks for G1 to be fresh on the exact commit, and no G1 result is keyed on a commit or a whole tree. This replaces the earlier rule that G1's records stood only when the request's own diff was byte-identical (creator #20142).
    - A conflict is recorded in the commit and listed, and the join goes back to the request's lead. The lead resolves it, then runs G1 again. A resolution made on top leaves the older commits that hold the conflict marked conflicted, and the join refuses them. So when the folder's last commit is clean, the lead folds them with `codeteam-land <manifest> fold <zone> --wo <request>` (§9 step 3, "Conflicts a later commit already resolves"), then joins again. The fold leaves the folder's tree as it is, so G1's records stand.
@@ -589,6 +589,12 @@ replaced mr, with no second name: every call is `ccwuji <verb>`, and `mr` and `[
   - `comments-only`;
   - `g7-no-new-failure` (Bob, 2026-12-07, creator #26182; What a publish runs, below).
 
+  The rule the script writes is the same on every team, and names all four: `ccjin-proven|g7-passed|comments-only|g7-no-new-failure`
+  (shared's setup-publish-rule-both, e40de12fe; Orc #32165, Kong #32284, Orc-Dan #32286). Which proof a team gives is
+  decided where it is recorded (the evidence it records, below), not by the rule. So a team that adds `jin.toml`
+  after its setup publishes on `ccjin-proven` with no rewrite of its rule, which `ccwuji init` could not make without
+  `--replace`.
+
   A hotfix publishes through Wuji's own hotfix rule (`ccwuji publish-hotfix`; Wuji SPEC-land 11, ADR 0048 there), so
   the script writes it with `--require-hotfix hotfix-tested`.
 - **The evidence it records** (`ccwuji evidence add <name> <commit>`, with an empty detail, so a second record for the
@@ -879,6 +885,25 @@ A security finding never holds a gate (G1 to G9): it is recorded and fixed forwa
 
      It publishes these as a GitHub pre-release, tagged with the version on the candidate commit. That pre-release is
      what our machines install and test.
+   - **The version** (Bob, 2026-12-11, global rule 17, creator #32242). The version on the candidate commit follows
+     rule 17:
+     - A tool still building its spec releases `0.x.y`.
+     - A tool whose spec is built, and that now works on found work, releases `1.0.0`.
+     - After that, a release with a new feature moves the second number and sets the third to 0 (`1.1.0`). A release
+       with only bug fixes moves the third (`1.1.1`). The first number stays 1.
+     - Dan itself keeps its `0.x` numbers until the Dan charter gap list (creator #30157) is built. That release is
+       `1.0.0`.
+     - While a tool is at `0.x`, the numbers move the same way: a feature moves the second number and sets the third
+       to 0 (`0.2.0`), and only fixes move the third (`0.1.1`). The first number stays 0 until `1.0.0`.
+     - A tool with no release under this scheme yet starts at `0.1.0`. Its tag is `v<version>`, as `v0.1.0`, and
+       replaces any date tag (`v<YYYY.MM.DD>`) it used before (Backporter #32247). So Dan's first CE release under
+       rule 17 is `v0.1.0`, and each later CE cut moves the second number when it carries a feature and the third when
+       it carries only fixes.
+
+     The publisher picks the number from what `main..candidate` carries: any new feature moves the second number,
+     and only fixes move the third. `codeteam promote` refuses a candidate commit whose version is not one of the
+     next numbers after the last release, and names that release and the numbers it allows. `codeteam publish`
+     names the version it makes the release.
    - **The gate, when a team wants one: `[land] release_gate`.** Creator sets it, as team setup.
      - `"none"` is the default. The publisher runs `codeteam publish` once the candidate's pre-release has built and
        tested clean, and asks no one.
@@ -913,7 +938,16 @@ publishes it alone, and it is reviewed after it publishes, every finding fix-for
 
 1. **The guard.** Settled (Bob, 2026-11-11). The landing script is the only thing that moves integration or origin. Before each landing it checks both are where it last put them; anything else stops landings and goes to the orchestrator. The git hook stays for plain git.
 2. **Git attributes.** jj ignores them. codeteam's `DECISIONS.md`, `CHANGELOG.md` and `*_CHANGELOG.md` files, and moot's `CHANGELOG.md` files, merge without conflict only because of `merge=union` rules; codeteam's are in `.git/info/attributes`, not `.gitattributes`. Settled (Bob, 2026-11-11): the landing script and the Stage 6 move run a jj merge tool `union` (`git merge-file -p --union`) on each conflicted path that `git check-attr merge` reports as `union`, and only those; any other conflict goes back to the zone. Still open: moot's audio and video use LFS, and its scripts use `eol=lf`.
-3. **CodeGraph server spec** (`team-codegraph/SPEC-codegraph-server-2026-10-30.md`):
+3. **The code index in a folder: Ting** (Bob's throughput pass, creator #32170; Orc-Ting #32163, Ting's spec rule
+   11; ADR 0145). CodeGraph is gone from every team (Bob, 2026-12-10), and Code Chi Ting is the code index. A ZWT or
+   RWT with no `.ccting/ccting.db` gets the team checkout's whole Ting index, by an SQLite backup copy, in about
+   0.1 s, against 5 to 10 minutes for a `ccting init`. It runs `ccting init` only when the team checkout has no
+   index; a failed copy from an indexed checkout leaves the folder unseeded and starts no init (land's
+   seed-folder-ting). The copy covers paths outside the folder's sparse set, and that is allowed: a wider index
+   answers no worse in a sparse folder. The CodeGraph rules below are history; their "stops happening once Tessera
+   lands" does not apply to Ting.
+
+   Earlier, the **CodeGraph server spec** (`team-codegraph/SPEC-codegraph-server-2026-10-30.md`):
    - rule 3: an index always covers the whole repo of its worktree. v5.5 departs from it for zone folders, whose indexes cover the zone's sparse paths only; integration's folder is full, so its index follows rule 3;
    - rule 7: the hook sends a folder's queries to its own git root, so an RWT queries its own index, never its ZWT's;
    - rule 11: an RWT's first query copies in an index from a sibling (the nearest complete one, which may be the full integration index), and that copy is kept. That copy is a sibling's whole index, so it may cover paths outside the RWT's sparse set; that is allowed while CodeGraph is the code index, as our CodeGraph server build needs, and stops happening once Tessera lands (Bob, 2026-11-19, Q-rwt-seed-scope). The index is unregistered and deleted when the folder goes (Bob, 2026-11-19, creator #4873: each tree keeps its own seeded index; creator #5970: lazy seeding works).
@@ -1416,8 +1450,15 @@ at promote or publish (step 5).
    first come, first served. The loop starts the seat for each job that waits, one job at a time.
    - **Coalescing.** Consecutive jobs whose squashes touch the same files are taken as one job.
    - **What a job does.** It reads the squash's diff and its request orders, and makes the docs match what landed:
-     the SPEC files, the INTERFACE files, the README and the examples. It changes nothing else, and it decides
-     nothing about the product.
+     the whole docs set: the SPEC files, the README, the examples, the ADR status lines (step 4), `llms.txt`,
+     `AI_START_HERE` and every other doc file it writes. It writes no hand-written INTERFACE file (Bob, 2026-12-11,
+     creator #32343: "SPEC and README" was his shorthand for the whole docs set). It changes nothing else, and it
+     decides nothing about the product.
+   - **One written document per zone: the SPEC** (Bob, 2026-12-11, creator #32263). A zone's interface promises are
+     sections of its SPEC: what a call guarantees, what it refuses, and what other zones may rely on. There are no
+     hand-written INTERFACE files. The public surface, the names and signatures, is generated from the code: by Ting's
+     `ccting interface` once it ships (step 9), and until then by `scripts/interface_extract.py` into
+     `docs/interfaces/<lane>.md`, which nobody edits by hand.
    - **Its commit message.** `docs: follow squash <id> (request <name>)`, one line per squash in a coalesced job. A
      squash that carries several requests names each, separated by commas.
    - **Its model.** The docs agent's front matter carries the default, until a bake-off picks one (§24.1). The
@@ -1427,8 +1468,9 @@ at promote or publish (step 5).
      - On our teams, the docs seat runs on `gpt-6.1-terra` at medium effort, and the review in step 8 checks it (Bob,
        2026-12-11, creator #31867). A `gpt-*` model runs as any `gpt-*` seat does, under the manifest's
        `gpt_context_tokens`.
-   - **Its walls.** Creator writes the docs agent's file, on the catalog side. Its walls are the files a job may change: `SPEC*` and `INTERFACE*` files anywhere,
-     the `README*` files, the examples, and the status lines of the ADRs under `docs/adr/` (step 4). For the
+   - **Its walls.** Creator writes the docs agent's file, on the catalog side. Its walls are the files a job may change: `SPEC*` files anywhere,
+     the `README*` files, the examples, the status lines of the ADRs under `docs/adr/` (step 4), and the other doc
+     files of the docs set, such as `llms.txt` and `AI_START_HERE`; never an `INTERFACE*` file. For the
      spec under `docs/design/`, the zone guard lets it write a workshop file (§23 step 2).
 3. **How docs commits land.** A job commits in a request folder the landing tool cuts for it from the base. The tool
    cuts it with `--staff-as-orc`, with no goal and no done (§4 step 1). The landing tool approves the commit itself,
@@ -1459,9 +1501,10 @@ at promote or publish (step 5).
    - `publish`: `codeteam publish` (§12) waits the same way before it moves `main`.
 
    The hold only waits for the queue. It adds no review and no check.
-6. **Code squashes no longer edit the SPEC or INTERFACE files.** In a request folder, the zone guard refuses any
-   write to a `SPEC*` or `INTERFACE*` file, with an error that names the docs seat. Only the docs seat and the designer
-   may write them. This replaces the coordinator's docs pass for those files and the lane SPEC that rode with its code
+6. **Code squashes no longer edit the SPEC files.** In a request folder, the zone guard refuses any write to a
+   `SPEC*` or `INTERFACE*` file, with an error that names the docs seat. Only the docs seat and the designer may write
+   a SPEC file. The guard keeps `INTERFACE*` in its refusal, so no hand-written INTERFACE file comes back (step 2).
+   This replaces the coordinator's docs pass for those files and the lane SPEC that rode with its code
    (§4 steps 6 and 7). A lead's hand-back no longer carries doc wording for them: the job reads the request order and
    the diff instead.
 7. **A comment finding never sends work back,** at any gate: G2's change review, Kong's review (§7 step 3) and the
@@ -1477,17 +1520,32 @@ at promote or publish (step 5).
      The agent's model is in its front matter: `gpt-6.1-sol` at medium effort. It reads the docs commit's diff, and
      the squashes and request orders the commit follows. Its report's last line is `GOOD` or `FIX`.
    - **A FIX report.** The report becomes the docs seat's next job, ahead of the queue. The job names the docs commit
-     and the report. The commit that job makes is not reviewed again: the trial measures each docs commit once.
+     and the report. The loop hands it to the docs seat as `docs fix job <id>: commit <commit>; report <path>`.
+     The commit that job makes is not reviewed again: the trial measures each docs commit once.
    - **It never holds anything.** No landing, promote or publish waits for a review. `docs_hold` (step 5) does not
      wait for a FIX job.
    - **The count.** Each review adds one row to `<team root>/land/docs-review.jsonl`: the docs commit, the verdict
      (its last line) and the report's path. The landing tool prints each team's `GOOD` and `FIX` totals from that file,
      so creator can show Bob Terra's record.
-9. **Done when:**
+9. **The interface diff, once `ccting interface` ships** (Bob, 2026-12-11, creator #32263; ADR 0144, accepted, not
+   built). Ting generates each zone's public surface from the code (step 2). From then on, the landing tool runs
+   Ting's interface diff for each squash, against the squash's parent.
+   - **An empty diff:** the squash changed no name or signature another zone can use. The landing skips the zone's
+     interface tests (the RITs of rule 11) and Kong's interface check for that squash.
+   - **A diff that is not empty:** the landing passes the changed items to Jin, which picks the interface tests that
+     reach them, and to the docs seat, whose job for that squash brings the SPEC's interface sections in line with them.
+
+   Until `ccting interface` ships, the landing runs the zone's interface tests and Kong's interface check as it does
+   today.
+10. **Done when:**
    - a landed squash adds a job, and the docs seat's commit for it lands with no review and no G7;
    - two consecutive jobs on the same files make one commit;
    - a job that builds a pending ADR marks it built;
    - a request folder's write to a `SPEC*` file is refused;
+   - no hand-written INTERFACE file is left in the repository, and each zone's interface promises are sections of its
+     SPEC;
+   - once `ccting interface` ships, a squash with an empty interface diff lands with no interface tests and no
+     interface check from Kong, and a squash with a non-empty diff hands its changed items to Jin and the docs seat;
    - `docs_hold = "promote"` holds `codeteam promote` until the queue reaches the commit, and `never` holds nothing;
    - with `docs_review = true`, a landed docs commit gets one review and one row in `docs-review.jsonl`, a FIX report
      becomes the docs seat's next job, and the count prints each team's `GOOD` and `FIX` totals.

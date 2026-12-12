@@ -1,9 +1,13 @@
-# INTERFACE
+# SPEC
+
+What the deck must do. Changes come from the user and the repo-orchestrator.
+
+## Interface: what other zones may rely on
 
 The deck's public surface: `collect`, which reads every source the dashboard shows into one snapshot dict, and the
 snapshot it returns.
 
-## codeteam2.deck.collect.collect: one snapshot
+### codeteam2.deck.collect.collect: one snapshot
 
 Import it by path: put `<CODETEAM_HOME>/v2` on `sys.path` and `from codeteam2.deck import collect`, then call
 `collect.collect(...)`. The result is plain JSON data (str paths, epoch floats, ints, bools, None).
@@ -46,7 +50,7 @@ and `worktree_root`. No default names a fixed user's folder: each home default i
   (`<tasks_dir>/<product>-milestones/*.json`), not for `task_lists` (loop's functions find their own folder). Default: `~/.claude/tasks`.
 - `state_dir`: the folder holding the tools' `savings.jsonl` folders (`tessera`, `cctao`, `ccwuji`). Default: `~/.local/state` for `tessera` and `cctao`; for `ccwuji`, `$XDG_STATE_HOME` when it is set to an absolute path, else `~/.local/state`. A given `state_dir` is the root for all three.
 
-### What it reads, and what it never writes
+#### What it reads, and what it never writes
 
 It reads the manifests, each team's `team.json`, `v2/state.json`, `v2/messages.db` (read-only; immutable when there is
 no `-wal` file), the `HALTED`, `v2/up`, `v2/down` and `v2/heartbeat` markers; transcripts,
@@ -64,7 +68,7 @@ it makes no v2 folder. `collect` itself writes no file. The one file the live de
 `~/Library/Logs/codeteam-deck.log`). A source that fails gives
 None, an empty value or `"?"`, so one broken source never stops a refresh.
 
-### Cadences
+#### Cadences
 
 Per `Cache`, a source is read again only when its interval has passed:
 
@@ -75,7 +79,7 @@ Per `Cache`, a source is read again only when its interval has passed:
 - Landing records: at most every 5 s, for each team. The build queues' stage records are read at every refresh.
 - Savings: at most every 30 s, for the whole deck.
 
-## The snapshot
+### The snapshot
 
 `collect` returns this dict, after `model.derive` has added the flags and the alerts.
 
@@ -90,7 +94,7 @@ Per `Cache`, a source is read again only when its interval has passed:
 - `alerts`: from `model.derive` (below).
 - `savings`: only when a line the deck reads falls in the last seven days (below).
 
-### A team row
+#### A team row
 
 A manifest that loads as a v2 team (its `v2/launch` folder exists) gives:
 `name`, `manifest` (the manifest's path), `home`, `root` (the manifest's `worktree_root`, else `~/devlop/<product>-team`),
@@ -133,7 +137,7 @@ A manifest that loads as a v1 team (no `v2/launch` folder) gives: `name`, `manif
 A manifest or team that will not load gives an error row: `name` (the manifest's file stem), `manifest`, `state` (`"?"`),
 `error` (the message) and `sessions` (`[]`).
 
-### A session row
+#### A session row
 
 In `sessions`, one for each session herdr shows, or that ended within the last hour and has a session id. When herdr does not answer, every session of the team is listed, with `herdr.status` `"?"`:
 
@@ -161,7 +165,7 @@ In `sessions`, one for each session herdr shows, or that ended within the last h
   applies of: child done, ` prompt <dur>` (amber), blocked, held, typing, api error, mail, exit. The focus box lists,
   in order: child done, `permission prompt <dur>` (amber), blocked, typing, api error, exit.
 
-### builds
+#### builds
 
 - `queues`: a list, in queue folder order, of `{"label", "unknown", "runner", "classes"}`, one per folder that holds
   a readable job of any state or has a `"live"` runner; a folder that is missing or cannot be listed, or is empty
@@ -180,12 +184,12 @@ In `sessions`, one for each session herdr shows, or that ended within the last h
   while `ps` answers gives no warm).
 - `procs`: worktree path -> pids of its build processes; None when `ps` did not answer, so no agent is called stalled.
 
-### alerts (added by `model.derive`)
+#### alerts (added by `model.derive`)
 
 A list, newest `since` first, of every condition that holds now: `{key, kind, team, session, text, since}`. `kind` is
 `disk_low`, `heartbeat`, `over_cap`, `blocked`, `held`, `child_finished` or `stalled`.
 
-### savings
+#### savings
 
 A list of 7 `{"day", "teams"}` entries, today first (`day` is an ISO date in the deck machine's local time zone). Each team
 entry is `{"team", "total", "tools"}`: `total` is the team's saving that day, `tools` maps `ts`, `cctao` and `ccwuji` to that
@@ -214,7 +218,7 @@ ccwuji. A line is one JSON object with the keys `time`, `folder`, `verb`, `outpu
 - A line whose `time` has no local date is skipped.
 - Files are read whole, never written, truncated or locked.
 
-### Files
+#### Files
 
 One public symbol per file, each file named after its symbol. The package `collect/` builds the snapshot: `collect`
 itself is in its `__init__.py`, `Cache` in `cache.py`, each reader in the file
