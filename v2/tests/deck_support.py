@@ -763,7 +763,8 @@ class ReadOnlyHerdr:
 
 def write_manifest(path, product, worktree_root, repo):
     path.write_text(f'product = "{product}"\nrepo = {json.dumps(str(repo))}\nbase = "main"\n'
-                    f'repo_name = "{product}"\nworktree_root = {json.dumps(str(worktree_root))}\n')
+                    f'repo_name = "{product}"\nworktree_root = {json.dumps(str(worktree_root))}\n'
+                    '[seats]\ncoordinator = "Coord"\n')
 
 
 USER_TURN = {"type": "user", "message": {"content": "work"}}

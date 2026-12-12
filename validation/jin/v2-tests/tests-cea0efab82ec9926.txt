@@ -77,7 +77,6 @@ secret-2bd5f7566f83a2a7
 secret-2c04920822d55710
 secret-2c916f84bc8163d6
 secret-2ce7e3677105fc20
-secret-2d343247bbb5276e
 secret-2d6d26df066896f2
 secret-2d70dc4c86d4dcfe
 secret-2d77d42fba78abff
@@ -104,7 +103,6 @@ secret-38b79eb7e387c3c6
 secret-39bab784a0287d84
 secret-3a5a5bc9f69da49b
 secret-3bffe95ada8e561e
-secret-3c81de220affe602
 secret-3ddbb053c412d108
 secret-3dff92a177657e93
 secret-3e5e766f8639c8c1
@@ -113,6 +111,7 @@ secret-3e8fa04e50019d45
 secret-3ea30cda66dc29d2
 secret-3fd672aed9d8ab22
 secret-401208c93431d96c
+secret-401c7546a260d9e3
 secret-42360925561df615
 secret-42871c4413317bb6
 secret-447cd4820cd5eae0
@@ -216,7 +215,6 @@ secret-79cf5b75a4fda92a
 secret-7b29c03bd6e2c3d4
 secret-7b54a47146652658
 secret-7c7332bb9cbb5ddc
-secret-7d3960f9e321a9d7
 secret-7d3e531ca17bb7a4
 secret-7db6b31350447953
 secret-7dd8f1fe4f32128a
@@ -343,7 +341,6 @@ secret-bf7010d3fb244549
 secret-bfcda73a624acfe6
 secret-c004d31fba5498fa
 secret-c04eeaa8f480de29
-secret-c051d9c5a9a8bf4e
 secret-c0d25021854c82aa
 secret-c21d4f5832899a1e
 secret-c22f7c8dbebced59
@@ -461,7 +458,6 @@ secret-f78ed2937eba14b8
 secret-f8125214f97b1272
 secret-f8636779d0b35a83
 secret-f9d80253e152a94b
-secret-fad6c6ad38aeb6a0
 secret-faf9075661ece61f
 secret-fb2eb578ecb1db5c
 secret-fbf1ec2937611861
@@ -631,6 +627,10 @@ v2/tests/test_deck_collect.py::QueueCollectTests::test_collect_volume_free_space
 v2/tests/test_deck_collect.py::QueueCollectTests::test_the_deck_never_writes_under_run
 v2/tests/test_deck_collect.py::QueueCollectTests::test_the_queue_view_and_the_runner_state_are_recomputed_every_5_seconds
 v2/tests/test_deck_collect.py::SilentAgentTests::test_collect_flags_a_silent_agent
+v2/tests/test_deck_collect.py::SilentAgentTests::test_collect_ps_timeout
+v2/tests/test_deck_collect.py::test_collect_blocked_sources[herdr]
+v2/tests/test_deck_collect.py::test_collect_blocked_sources[inflight]
+v2/tests/test_deck_collect.py::test_collect_blocked_sources[volume]
 v2/tests/test_deck_collect.py::test_collect_multiple_queues[discovery]
 v2/tests/test_deck_collect.py::test_collect_multiple_queues[environment-conf]
 v2/tests/test_deck_collect.py::test_collect_multiple_queues[environment]
@@ -801,6 +801,7 @@ v2/tests/test_deck_web_page.py::RenderDeckChangesTests::test_lanes_pips_round_ha
 v2/tests/test_deck_web_page.py::RenderDeckChangesTests::test_long_row_wraps_or_carries_its_text
 v2/tests/test_deck_web_page.py::RenderDeckChangesTests::test_motion
 v2/tests/test_deck_web_page.py::RenderDeckChangesTests::test_names_are_escaped
+v2/tests/test_deck_web_page.py::RenderDeckChangesTests::test_snapshot_age
 v2/tests/test_deck_web_page.py::RenderDeckTests::test_alerts_newest_first
 v2/tests/test_deck_web_page.py::RenderDeckTests::test_builds_strip_is_three_running_then_three_queued
 v2/tests/test_deck_web_page.py::RenderDeckTests::test_no_terminal_box_or_block_characters
@@ -812,9 +813,11 @@ v2/tests/test_deck_web_place.py::PlaceTests::test_each_index_once_and_in_column_
 v2/tests/test_deck_web_place.py::PlaceTests::test_input_arrays_are_not_mutated
 v2/tests/test_deck_web_place.py::PlaceTests::test_place
 v2/tests/test_deck_web_place.py::RowsOfTests::test_rows_of
+v2/tests/test_deck_web_poll.py::PollTests::test_poll
 v2/tests/test_deck_web_server.py::CollectorTests::test_failed_collect_keeps_previous_pair_and_logs
 v2/tests/test_deck_web_server.py::CollectorTests::test_first_tick_collects
 v2/tests/test_deck_web_server.py::CollectorTests::test_latest_after_idle_returns_fresh_snapshot
+v2/tests/test_deck_web_server.py::CollectorTests::test_latest_returns_previous_pair_when_collect_lock_is_held
 v2/tests/test_deck_web_server.py::CollectorTests::test_latest_while_active_never_collects
 v2/tests/test_deck_web_server.py::CollectorTests::test_request_stamped_before_idle_but_arriving_after_idle_tick_wakes_collector
 v2/tests/test_deck_web_server.py::CollectorTests::test_run_logs_tick_exception
@@ -827,7 +830,6 @@ v2/tests/test_deck_web_server.py::RouteTests::test_route_table
 v2/tests/test_deck_web_teams.py::TeamslotWebTests::test_teamslot_web_row_is_after_runner_and_busiest_first
 v2/tests/test_deck_web_teams.py::TeamslotWebTests::test_teamslot_web_row_needs_a_live_runner_with_teams
 v2/tests/test_deck_web_visible.py::VisibleTests::test_visible_matches_render_visible
-v2/tests/test_deck_zit_wait.py::ZitWaitTests::test_collect_flags_join_with_zit_lock_open
 v2/tests/test_disk_watch.py::DiskWatchTest::test_an_unreadable_volume_is_logged_and_skipped
 v2/tests/test_disk_watch.py::DiskWatchTest::test_checked_once_a_minute_and_logged_once
 v2/tests/test_disk_watch.py::DiskWatchTest::test_hourly_swing_logs_once_per_level_without_messages
@@ -970,6 +972,7 @@ v2/tests/test_other_team.py::test_other_team[own-orc]
 v2/tests/test_other_team.py::test_other_team[own-seat]
 v2/tests/test_other_team.py::test_other_team[own-suffix-orc]
 v2/tests/test_other_team.py::test_other_team[peer-default-is-not-address]
+v2/tests/test_other_team.py::test_other_team[peer-explicit-default-seat]
 v2/tests/test_other_team.py::test_other_team[peer-seat-case-insensitive]
 v2/tests/test_other_team.py::test_other_team[peer-seat]
 v2/tests/test_other_team.py::test_other_team[request-codeteam]
@@ -1478,6 +1481,7 @@ v2/tests/test_team_approve_dirs.py::test_approve_dirs_needs_installer_yes[claude
 v2/tests/test_team_approve_dirs.py::test_approve_dirs_needs_installer_yes[key-missing]
 v2/tests/test_team_approve_dirs.py::test_approve_dirs_needs_installer_yes[manifest-trust-false]
 v2/tests/test_team_approve_dirs.py::test_approve_dirs_needs_installer_yes[not-run-claude-code-true]
+v2/tests/test_team_approve_dirs.py::test_approve_dirs_needs_installer_yes[not-run-manifest-trust-false]
 v2/tests/test_team_approve_dirs.py::test_approve_dirs_needs_installer_yes[not-run]
 v2/tests/test_team_approve_dirs.py::test_approve_dirs_needs_installer_yes[reader-file-missing]
 v2/tests/test_team_approve_dirs.py::test_approve_dirs_needs_installer_yes[reader-value-error]
@@ -1535,9 +1539,6 @@ v2/tests/test_team_milestones.py::test_team_milestones[enabled_gives_tasks]
 v2/tests/test_team_milestones.py::test_team_milestones[enabled_missing_list_is_empty]
 v2/tests/test_team_milestones.py::test_team_milestones[the_product_list_not_another]
 v2/tests/test_team_roles.py::test_render_roles_preserves_owner_role
-v2/tests/test_team_seat_name.py::test_seat_name[manifest2-docs-None-Docs]
-v2/tests/test_team_seat_name.py::test_seat_name[manifest3-docs-None-Docs]
-v2/tests/test_team_seat_name.py::test_seat_name[manifest7-nope-None-None]
 v2/tests/test_team_warm.py::WarmTests::test_warm_follows_cache_lifetime
 v2/tests/test_teams_chips.py::TeamsChipsTests::test_a_live_runner_with_teams_lists_them_busiest_first
 v2/tests/test_tick_stagger.py::TickStartTests::test_no_agent_check_while_the_team_is_halted
