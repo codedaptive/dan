@@ -232,11 +232,31 @@ def test_ccjin_all_proven_integration_level(zone_exit, integration_exit, expecte
                  ["PYTEST_ARGS=pytest", "SWIFT_TEST_ARGS=swift", "CARGO_TEST_ARGS=cargo"], 0, True, 0, None, id="all-filters-trimmed-in-order"),
     pytest.param("pkg/tests", {"PYTEST_ARGS": "  ", "CARGO_TEST_ARGS": " cargo "},
                  ["CARGO_TEST_ARGS=cargo"], 0, True, 0, None, id="blank-filter-omitted"),
+    pytest.param("pkg/tests", {"ZONE_TEST_KEY_VARS": "KEY_B KEY_A KEY_BLANK", "KEY_A": " alpha ",
+                               "KEY_B": " beta ", "KEY_BLANK": "  "},
+                 ["KEY_B=beta", "KEY_A=alpha"], 0, True, 0, None, id="key-vars-ordered-trimmed-blank"),
+    pytest.param("pkg/tests", {"CODETEAM_KINDS_BY_NAME": " 1 "},
+                 ["CODETEAM_KINDS_BY_NAME=1"], 0, True, 0, None, id="kinds-unlisted"),
+    pytest.param("pkg/tests", {"ZONE_TEST_KEY_VARS": "CODETEAM_KINDS_BY_NAME", "CODETEAM_KINDS_BY_NAME": " 1 "},
+                 ["CODETEAM_KINDS_BY_NAME=1"], 0, True, 0, None, id="kinds-listed-once"),
+    pytest.param("pkg/tests", {"CODETEAM_KINDS_BY_NAME": "2"}, [], 0, True, 0, None, id="kinds-two-unlisted"),
+    pytest.param("pkg/tests", {"ZONE_TEST_KEY_VARS": "CODETEAM_RIT_SELECTOR KEY_A", "KEY_A": " alpha ",
+                               "CODETEAM_RIT_SELECTOR": " chosen "},
+                 ["KEY_A=alpha", "CODETEAM_RIT_SELECTOR=chosen"], 0, True, 0, None, id="rit-listed-last-once"),
+    pytest.param("pkg/tests", {"CODETEAM_RIT_SELECTOR": " chosen "},
+                 ["CODETEAM_RIT_SELECTOR=chosen"], 0, True, 0, None, id="rit-unlisted"),
+    pytest.param("pkg/tests", {"CODETEAM_RIT_SELECTOR": "  "}, [], 0, True, 0, None, id="rit-blank-omitted"),
+    pytest.param("pkg/tests", {"PYTEST_ARGS": " -k example ", "ZONE_TEST_KEY_VARS": "KEY_A", "KEY_A": " alpha "},
+                 ["PYTEST_ARGS=-k example", "KEY_A=alpha"], 0, True, 0, None, id="narrow-before-key"),
     pytest.param("pkg", {}, [], 0, True, 0, None, id="zone-declared-checks"),
     pytest.param("pkg/tests", {}, [], 0, True, 0, ["pytest", "-q", "-k", "ccjin"], id="ccjin-pytest-argument"),
     pytest.param("pkg/tests", {}, [], 0, True, 0, ["sh", "-c", "/x/bin/zone-tool test-one tools/ccjin"], id="ccjin-path-argument"),
     pytest.param("pkg", {"PYTEST_ARGS": "-k example"}, [], 0, True, 2,
                  ["sh", "-c", "ccjin run pkg-test; touch {marker}"], id="ccjin-narrowed-refused"),
+    pytest.param("pkg", {"PYTEST_ARGS": "-k example"}, [], 0, True, 2,
+                 ["sh", "-c", "true\nccjin run pkg-test; touch {marker}"], id="ccjin-narrowed-newline-refused"),
+    pytest.param("pkg", {"PYTEST_ARGS": "-k example"}, [], 0, True, 2,
+                 ["sh", "-c", "true & ccjin run pkg-test; touch {marker}"], id="ccjin-narrowed-background-refused"),
 ])
 def test_ccjin_zone_test_command(scope, narrow, expected_words, exit_code, status_checks, expected_rc, cmd,
                                  tmp_path, monkeypatch, capsys):
@@ -251,7 +271,8 @@ def test_ccjin_zone_test_command(scope, narrow, expected_words, exit_code, statu
     monkeypatch.setenv("CODETEAM_MANIFEST", str(manifest))
     monkeypatch.setenv("CODETEAM_OWNS", "pkg")
     monkeypatch.setenv("CODETEAM_TEST_GROUP", "unit")
-    for name in ("SWIFT_TEST_ARGS", "CARGO_TEST_ARGS", "PYTEST_ARGS"):
+    for name in ("SWIFT_TEST_ARGS", "CARGO_TEST_ARGS", "PYTEST_ARGS", "ZONE_TEST_KEY_VARS",
+                 "CODETEAM_KINDS_BY_NAME", "CODETEAM_RIT_SELECTOR", "KEY_A", "KEY_B", "KEY_BLANK"):
         monkeypatch.delenv(name, raising=False)
     for name, value in narrow.items():
         monkeypatch.setenv(name, value)
@@ -370,8 +391,11 @@ def test_ccjin_test_folder_own_checks(target, level, expected_ids, tmp_path, cap
         assert f"test-one: {target}: no {level} checks" in capsys.readouterr().out
 
 
-@pytest.mark.parametrize("target", [pytest.param("pkg/tests", id="non-zone-folder")])
-def test_cmd_test_one_ccjin_folder(target, tmp_path, monkeypatch):
+@pytest.mark.parametrize("target,swift_args,expected_rc", [
+    pytest.param("pkg/tests", None, 0, id="non-zone-folder"),
+    pytest.param("pkg", "--filter X", 2, id="narrowed-zone"),
+])
+def test_cmd_test_one_ccjin_folder(target, swift_args, expected_rc, tmp_path, monkeypatch):
     import importlib
 
     module = importlib.import_module("zone_tool.cmd_test_one")
@@ -383,6 +407,10 @@ def test_cmd_test_one_ccjin_folder(target, tmp_path, monkeypatch):
     monkeypatch.setenv("CODETEAM_ZONE", "pkg")
     monkeypatch.setenv("CODETEAM_TEST_GROUP", "unit")
     monkeypatch.delenv("CODETEAM_CCJIN_INNER", raising=False)
+    for name in ("PYTEST_ARGS", "SWIFT_TEST_ARGS", "CARGO_TEST_ARGS"):
+        monkeypatch.delenv(name, raising=False)
+    if swift_args:
+        monkeypatch.setenv("SWIFT_TEST_ARGS", swift_args)
     monkeypatch.chdir(tmp_path)
     monkeypatch.setattr(module, "top", lambda: tmp_path)
     calls = []
@@ -392,11 +420,14 @@ def test_cmd_test_one_ccjin_folder(target, tmp_path, monkeypatch):
         return {"verb": words[0], "checks": [], "problems": [], "exit": 0}
 
     monkeypatch.setattr(module, "ccjin_run_log", call)
-    assert module.cmd_test_one([target]) == 0
-    assert len(calls) == 1
-    assert calls[0][0] == tmp_path
-    assert calls[0][1][:5] == ["run", "--", "env", "CODETEAM_CCJIN_INNER=1", "PYTHONDONTWRITEBYTECODE=1"]
-    assert calls[0][1][-2:] == ["test-one", "pkg/tests"]
+    assert module.cmd_test_one([target]) == expected_rc
+    if expected_rc:
+        assert calls == []
+    else:
+        assert len(calls) == 1
+        assert calls[0][0] == tmp_path
+        assert calls[0][1][:5] == ["run", "--", "env", "CODETEAM_CCJIN_INNER=1", "PYTHONDONTWRITEBYTECODE=1"]
+        assert calls[0][1][-2:] == ["test-one", "pkg/tests"]
 
 
 @pytest.mark.parametrize("level", [pytest.param("zone", id="no-own-unit-checks")])

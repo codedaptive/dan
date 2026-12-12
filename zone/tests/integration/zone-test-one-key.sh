@@ -19,6 +19,14 @@ include $zone_mk
 MAKE
 cat > "$tmp/zone-tool" <<'STUB'
 #!/bin/bash
+if [ "${1:-}" = jin-team ]; then
+  printf 'jin-team\n' >> "$PROBE_MARK"
+  if [ -f "${CODETEAM_MANIFEST:-}.fail" ]; then
+    echo 'jin-team probe failed' >&2
+    exit 3
+  fi
+  exit 1
+fi
 if [ -n "${RECORD_MARK:-}" ]; then
   while [ "$1" != -- ]; do shift; done
   shift
@@ -30,6 +38,9 @@ while [ "$#" -gt 0 ]; do
     shift
     printf '[%s]\n' "$1" > "$KEY_MARK"
     printf '%s' "${CODETEAM_TEST_GROUP-unset}" > "$KEY_MARK.group"
+    while [ "$#" -gt 0 ] && [ "$1" != -- ]; do shift; done
+    shift
+    printf '[%s]\n' "$@" > "$KEY_MARK.command"
     exit 0
   fi
   shift
@@ -37,9 +48,10 @@ done
 exit 1
 STUB
 chmod +x "$tmp/zone-tool"
+printf '[land]\nroot_files = ["tao.toml"]\n' > "$tmp/non-jin.toml"
 fail=0
-run_key() { # branch, label, expected (bracketed), environment assignment, optional expected group, make arguments
-  local branch=$1 label=$2 expected=$3 assignment=$4 out rc got group expected_group= skip_group=1
+run_key() {
+  local branch=$1 label=$2 expected=$3 assignment=$4 out rc got group expected_group= skip_group=1 command_ok=1
   shift 4
   case "${1-}" in
     --expect-group=*) expected_group=${1#--expect-group=}; skip_group=0; shift ;;
@@ -47,27 +59,36 @@ run_key() { # branch, label, expected (bracketed), environment assignment, optio
   local makefile="$tmp/$branch/Makefile"
   if [ "$branch" = no-make ]; then makefile="$zone_mk"; fi
   out="$(env -i PATH="$PATH" HOME="$HOME" TMPDIR="${TMPDIR:-/tmp}" \
-    KEY_MARK="$tmp/$label.key" ZONE_CHECK=0 "$assignment" \
+    KEY_MARK="$tmp/$label.key" PROBE_MARK="$tmp/$label.probe" ZONE_CHECK=0 "$assignment" \
     make -C "$tmp/$branch" -f "$makefile" --no-print-directory zone-test-one \
     DIR=pkg ZONE_TOOL="$tmp/zone-tool" ZONE_ROOT="$tmp/$branch" ZONE=z "$@" 2>&1)"; rc=$?
   got="$(cat "$tmp/$label.key" 2>/dev/null)"
   group="$(cat "$tmp/$label.key.group" 2>/dev/null)"
-  if [ "$rc" -eq 0 ] && [ "$got" = "$expected" ] && { [ "$skip_group" = 1 ] || [ "$group" = "$expected_group" ]; }; then
+  if [[ $label = custom-hash-* ]] && [ "$(cat "$tmp/$label.key.command" 2>/dev/null)" != "$(printf '[%s]\n' sh -c 'echo a # b')" ]; then command_ok=0; fi
+  if [ "$rc" -eq 0 ] && [ "$got" = "$expected" ] && [ "$command_ok" = 1 ] && [ ! -s "$tmp/$label.probe" ] && { [ "$skip_group" = 1 ] || [ "$group" = "$expected_group" ]; }; then
     echo "ok   $label"
   else
-    echo "FAIL $label: exit $rc, got $got, expected $expected; group $group, expected $expected_group; output: $out"
+    echo "FAIL $label: exit $rc, got $got, expected $expected; command $(cat "$tmp/$label.key.command" 2>/dev/null), expected $(printf '[%s] ' sh -c 'echo a # b') for hash cases; group $group, expected $expected_group; probe $(cat "$tmp/$label.probe" 2>/dev/null); output: $out"
     fail=1
   fi
 }
 run_key repo a-repo-unset '[one pkg  ]' UNUSED=1
 run_key repo b-repo-empty '[one pkg  ]' UNUSED=1 PYTEST_ARGS=
 run_key repo c-repo-pytest '[one pkg   pytest=-k foo]' UNUSED=1 'PYTEST_ARGS=-k foo'
+run_key repo repo-manifest-unset '[one pkg  ]' "CODETEAM_MANIFEST=$tmp/non-jin.toml"
+run_key repo repo-manifest-pytest '[one pkg   pytest=-k foo]' "CODETEAM_MANIFEST=$tmp/non-jin.toml" 'PYTEST_ARGS=-k foo'
 run_key repo d-repo-addopts-env '[one pkg   pytest-addopts=-k bar]' 'PYTEST_ADDOPTS=-k bar'
 run_key repo e-repo-both-group '[one pkg   pytest=-k foo pytest-addopts=-k bar group=integration]' UNUSED=1 'PYTEST_ARGS=-k foo' 'PYTEST_ADDOPTS=-k bar' GROUP=integration
 run_key repo f-repo-cargo '[one pkg  x]' UNUSED=1 CARGO_TEST_ARGS=x
 run_key repo custom-command '[one pkg   cmd=c423f3e16ca5]' 'ZONE_TEST_ONE_CMD=echo $(DIR)'
+hash_command='echo a # b'
+hash_key="$(printf '%s' "$hash_command" | shasum -a 256 | cut -c1-12)"
+run_key repo custom-hash-env "[one pkg   cmd=$hash_key]" "ZONE_TEST_ONE_CMD=$hash_command"
+run_key repo custom-hash-command-line "[one pkg   cmd=$hash_key]" UNUSED=1 "ZONE_TEST_ONE_CMD=$hash_command"
 run_key no-make g-no-make-unset '[one pkg owns=]' UNUSED=1
 run_key no-make h-no-make-pytest '[one pkg owns= pytest=-k foo]' UNUSED=1 'PYTEST_ARGS=-k foo'
+run_key no-make no-make-manifest-unset '[one pkg owns=]' "CODETEAM_MANIFEST=$tmp/non-jin.toml"
+run_key no-make no-make-manifest-pytest '[one pkg owns= pytest=-k foo]' "CODETEAM_MANIFEST=$tmp/non-jin.toml" 'PYTEST_ARGS=-k foo'
 run_key no-make i-no-make-whitespace '[one pkg owns= pytest=-k foo]' UNUSED=1 'PYTEST_ARGS=  -k   foo '
 run_key no-make j-no-make-test-group '[one pkg owns= pytest=-k foo test-group=integration]' UNUSED=1 'PYTEST_ARGS=-k foo' CODETEAM_TEST_GROUP=integration
 run_key no-make j2-no-make-unit-group-env '[one pkg owns=]' CODETEAM_TEST_GROUP=unit
@@ -150,4 +171,19 @@ else
   echo "FAIL command-line-group-refused: exit $rc, want 2, no key and CODETEAM_TEST_GROUP=integration; output: $out"
   fail=1
 fi
+printf '[land]\nroot_files = ["jin.toml"]\n' > "$tmp/jin.toml"
+touch "$tmp/jin.toml.fail"
+for label in jin-probe-failure; do
+  out="$(env -i PATH="$PATH" HOME="$HOME" TMPDIR="${TMPDIR:-/tmp}" \
+    CODETEAM_MANIFEST="$tmp/jin.toml" PROBE_MARK="$tmp/$label.probe" KEY_MARK="$tmp/$label.key" \
+    ZONE_CHECK=0 ZONE_TEST_ONE_CMD=true \
+    make -C "$tmp/repo" --no-print-directory zone-test-one DIR=pkg \
+    ZONE_TOOL="$tmp/zone-tool" ZONE_ROOT="$tmp/repo" ZONE=z 2>&1)"; rc=$?
+  if [ "$rc" -ne 0 ] && [[ $out == *'jin-team probe failed'* ]] && [ ! -e "$tmp/$label.key" ]; then
+    echo "ok   $label"
+  else
+    echo "FAIL $label: exit $rc, want nonzero, probe error, and no key; key $(cat "$tmp/$label.key" 2>/dev/null); output: $out"
+    fail=1
+  fi
+done
 exit "$fail"

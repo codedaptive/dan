@@ -41,8 +41,10 @@ def cmd_commit_record(args: list[str]) -> int:
 
 
 def _jin_record(root, commit: str, key: str | None) -> int:
-    """`ccjin proven <commit>`'s level-unit checks: exit 1 when any failed, 0 when at least one is proven, else 2 with
-    the `none:` line. ccjin selects no checks by key, so --key prints one line saying so and narrows nothing.
+    """Read unit checks from `ccjin status` at a clean HEAD, otherwise from `ccjin proven <commit>`.
+    A failure exits 1. Next, caller environment differences at a clean HEAD exit 2 and name the variables.
+    Otherwise any proven check exits 0, or no proof exits 2 with the `none:` line.
+    ccjin selects no checks by key, so --key prints one line saying so and narrows nothing.
     On a lane listing jin_checks, or the orc zone listing orchestrator_jin_checks (lane_jin_checks), the checks whose
     id is in its unit list count instead; one listing none exits 2 with one line saying so. On a nameless lane
     (nameless_lane: jin_checks but no name) it exits 2 without calling ccjin and with no further line:
@@ -56,11 +58,29 @@ def _jin_record(root, commit: str, key: str | None) -> int:
     if found and not ids:
         print(no_checks_line(found[0], "unit"))
         return 2
-    unit = [c for c in ccjin_json(root, ["proven", commit]).get("checks", [])
-            if (c["id"] in ids if found else c.get("level") == "unit")]
+    clean_head = (commit == git("rev-parse", "HEAD", cwd=root).strip()
+                  and not git("status", "--porcelain", cwd=root).strip())
+    return _unit_verdict(commit, _unit_checks(root, commit, ids, clean_head), clean_head)
+
+
+def _unit_checks(root, commit: str, ids: list[str] | None, clean_head: bool) -> list[dict]:
+    if clean_head:
+        answer = ccjin_json(root, ["status", *ids] if ids else ["status", "--level", "unit"])
+        if answer.get("exit") not in (0, 1, 6):
+            return []
+    else:
+        answer = ccjin_json(root, ["proven", commit])
+    return [c for c in answer.get("checks", []) if (c["id"] in ids if ids else c.get("level") == "unit")]
+
+
+def _unit_verdict(commit: str, unit: list[dict], clean_head: bool) -> int:
     if failed := [c for c in unit if c["verdict"] == "failed"]:
         print("failed " + "; ".join(f"{c['id']} receipt={c['receipt']}" for c in failed) + f" commit={commit}")
         return 1
+    if clean_head and (changed := [c for c in unit if c.get("caller_env")]):
+        print("unproven " + "; ".join(f"{c['id']} caller_env differs: {', '.join(c['caller_env'])}"
+                                      for c in changed) + f" commit={commit}")
+        return 2
     if proven := [c for c in unit if c["verdict"] == "proven"]:
         print("proven " + "; ".join(f"{c['id']} receipt={c['receipt']}" for c in proven) + f" commit={commit}")
         return 0

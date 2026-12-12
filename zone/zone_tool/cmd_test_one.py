@@ -16,11 +16,14 @@ from zone_tool._pytest_files import _pytest_files
 from zone_tool._test_one_plan import _test_one_plan
 from zone_tool.ccjin_checks import ccjin_test
 from zone_tool.ccjin_command_run import ccjin_command_run
+from zone_tool.ccjin_exit import NO_VERDICT
 from zone_tool.ccjin_run_log import ccjin_run_log
 from zone_tool.ccjin_widen_call import ccjin_widen_call
 from zone_tool.comma_dir_refused import comma_dir_refused
 from zone_tool.is_zone_target import is_zone_target
 from zone_tool.jin_team import jin_team
+from zone_tool.narrowed_no_run import narrowed_no_run
+from zone_tool.narrowed_zone_refused import narrowed_zone_refused
 from zone_tool.run_group import test_group
 from zone_tool.top import top
 from zone_tool.whole_set_refused import whole_set_refused
@@ -59,6 +62,8 @@ def cmd_test_one(args):
     Next, a request folder's non-unit-group run of a folder or the repo root is refused (whole_set_refused): REFUSED on
     stderr, exit 5, nothing run, ccjin team or not; a file DIR and any run in a landing (CODETEAM_LANDING=1) are not.
     A missing path, or one with no tests (or whose runs all skipped every test), prints "no tests" and exits 0.
+    An empty plan instead exits 6 when narrowed ("the filter selected no test") or, without a filter, inside
+    Jin (CODETEAM_CCJIN_INNER=1, "no test, and the folder is no zone").
     A DIR that resolves to the repo root (., ./, zone/.., the root's absolute path) means
     the lane's owned paths: each colon-separated entry of CODETEAM_OWNS, glob-expanded from
     the root; an owned file runs only if it is a test by name or a script in a repo test
@@ -103,8 +108,9 @@ def cmd_test_one(args):
     files, scripts and .sh files alike.
     Every pytest command carries --durations=0 --durations-min=0 --rootdir=. (DURATIONS): its record gives seconds per
     file, and its nodeids are repo-relative.
-    Exit 1 if any leg failed otherwise, else 6 when such a file leg ran no test (make turns it into 2; zone-tool
-    test records FAIL, exit 1, reason "ran no test"), else 0; exit 5 is the whole_set_refused refusal above.
+    Exit 1 if any leg failed otherwise, else 6 for an empty narrowed or inner plan or when such a file leg ran
+    no test (make turns it into 2; zone-tool test records FAIL, exit 1, reason "ran no test"), else 0;
+    exit 5 is the whole_set_refused refusal above.
     The paths, the children's command and environment, and
     the run and its report are share/codeteam_dir_paths.py, codeteam_child_command.py and codeteam_run_planned.py (D526).
     The children run with their own TMPDIR, a fresh folder under the caller's (the system's when the caller's names
@@ -121,6 +127,7 @@ def cmd_test_one(args):
     (folder_zone_checks), a file DIR runs alone (ccjin_file_run), an existing folder that is no zone
     (is_zone_target) runs `<ZONE_PYTHON or python3> <this tree's bin/zone-tool> test-one <DIR>` as one command check
     (ccjin_command_run), and a missing DIR is the folder form, `--level <level> <DIR>`.
+    A narrowed zone DIR (is_zone_target, not a file) is refused before any check runs: exit 2 (NO_VERDICT).
     A ccjin run in a request folder that names check ids is first widened to the files those
     checks cover (and to the paths ccjin answers "not checked out" for), and narrowed back after (ccjin_widen_call)."""
     if len(args) != 1 or not args[0]:
@@ -132,6 +139,8 @@ def cmd_test_one(args):
     if whole_set_refused(root, target):
         return 5
     if jin_team(os.environ) and os.environ.get("CODETEAM_CCJIN_INNER") != "1":
+        if narrowed_zone_refused(root, target):
+            return NO_VERDICT
         call = ccjin_widen_call(ccjin_run_log, root)
         if (root / target).is_dir() and not is_zone_target(os.environ, root, target):
             return ccjin_command_run(root, [zone_python(os.environ), str(_ZONE_TOOL), "test-one", target], call)
@@ -146,13 +155,14 @@ def cmd_test_one(args):
     if narrowed is None:
         runs, kind_words = _planned(paths, root, group, kinds)
         runs, environ, words = _pytest_args(runs, os.environ)
+        if (rc := narrowed_no_run(runs, target)) is not None:
+            return rc
     else:
         runs, words = narrowed
         kind_words = []
     py = os.environ.get("ZONE_PYTHON") or "/opt/homebrew/bin/python3"
     pytest, env = child_command({**environ, "CODETEAM_TEST_GROUP": group}, py, group, kinds)
     with lane_run_tmpdir(env) as run_env:
-        # child_command's first six words are `<py> -m pytest -q -p no:cacheprovider`; DURATIONS go right after them.
         return run_planned(runs, pytest[:6] + DURATIONS + pytest[6:] + kind_words + words, py, root, run_env, target)
 
 

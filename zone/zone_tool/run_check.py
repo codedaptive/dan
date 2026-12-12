@@ -3,73 +3,29 @@ import os
 import subprocess
 
 from zone_tool._check_scope import _check_scope
-from zone_tool._target_check_command import _target_check_command
+from zone_tool.check_command import check_command
 from zone_tool.checker_identity import checker_identity
 from zone_tool.check_could_not_run import CHECK_COULD_NOT_RUN
+from zone_tool.commit_state import commit_state
 from zone_tool.git_dir import git_dir
 from zone_tool.now import now
 from zone_tool.run_group import test_group
+from zone_tool.wuji_request_dir import wuji_request_dir
 
 
-def _check_paths(root, d):
-    """DIR's paths, expanding root forms to sorted matches per non-empty CODETEAM_OWNS entry.
+def _cache_match(hit, tree_hash, shown, checker, wo, head):
+    if not hit:
+        return False
+    if wo is not None and hit.get("head") != head:
+        return False
+    return hit.get("hash") == tree_hash and hit.get("cmd") == shown and hit.get("checker") == checker and hit.get("ok")
 
-    None means empty owns at the root: pass no arguments to the command. An empty
-    list means owns entries matched nothing: skip ZONE_CHECK_CMD rather than check everything.
-    Non-root DIRs are returned as given.
-    """
-    import glob
-    if (root / (d or ".")).resolve() != root.resolve():
-        return [d]
-    owns = [e for e in os.environ.get("CODETEAM_OWNS", "").split(":") if e]
-    if not owns:
+
+def _clean_head(root, wo):
+    if wo is None:
         return None
-    return [m for e in owns for m in sorted(glob.glob(e, root_dir=root))]
-
-
-def _check_command(root, d=None):
-    """(argv, shown, text) for ZONE_CHECK_CMD with DIR's paths as shell positional arguments, else
-    the product's `make check` with no arguments. Empty argv skips unmatched owns; None means
-    no gate, including when ZONE_CHECK=0. text is the shell text the checker identity is taken from:
-    ZONE_CHECK_CMD itself, or what `make -n` says `make check` would run.
-    """
-    import shlex
-    if os.environ.get("ZONE_CHECK", "1") == "0":
-        return None
-    if os.environ.get("ZONE_CHECK_CMD"):
-        paths = _check_paths(root, d)
-        shown = os.environ["ZONE_CHECK_CMD"]
-        if paths:
-            shown += " " + shlex.join(paths)
-        if paths == []:
-            return [], shown, os.environ["ZONE_CHECK_CMD"]
-        return (["sh", "-c", os.environ["ZONE_CHECK_CMD"] + ' "$@"', "zone-check", *(paths or [])], shown,
-                os.environ["ZONE_CHECK_CMD"])
-    r = subprocess.run(["make", "-n", "--no-print-directory", "check"], cwd=root, capture_output=True, text=True)
-    if r.returncode == 0 or "No rule to make target" not in r.stderr:
-        return ["make", "--no-print-directory", "check"], "make --no-print-directory check", r.stdout
-    return None
-
-
-def _run_command(root, d, base, target):
-    """_check_command's answer with no target; with one, the cross check of base (the normalized DIR), or None
-    (no gate) when ZONE_CHECK=0. A cross check's text is its shell-quoted argv and the toolchain `rustc -vV` reports
-    in root."""
-    if target is None:
-        return _check_command(root, d)
-    if os.environ.get("ZONE_CHECK", "1") == "0":
-        return None
-    argv, shown = _target_check_command(base, target)
-    return argv, shown, shown + "\n" + _toolchain(root)
-
-
-def _toolchain(root):
-    """`rustc -vV` in root, or a placeholder when rustc is missing or fails."""
-    try:
-        r = subprocess.run(["rustc", "-vV"], cwd=root, capture_output=True, text=True)
-    except FileNotFoundError:
-        return "# rustc: none"
-    return r.stdout if r.returncode == 0 else "# rustc: none"
+    commit, clean = commit_state(root)
+    return commit if clean else None
 
 
 def _verdict(root, r):
@@ -79,6 +35,20 @@ def _verdict(root, r):
     full.write_text(r.stdout + r.stderr)
     lines = [next((l for l in reversed(out.splitlines()) if l.strip()), None) for out in (r.stdout, r.stderr)]
     return [l for l in lines if l is not None] + [f"zone-check: full output: {full}"]
+
+
+def _execute(root, d, cmd, shown, every_group):
+    if not cmd:
+        return True, ["zone-check: DIR=. matches none of CODETEAM_OWNS; nothing to check"]
+    print(f"zone-test: type-check first: {shown}", flush=True)
+    env = dict(os.environ, DIR=d or ".")
+    if every_group:
+        env.pop("GROUP", None)
+    else:
+        env.setdefault("GROUP", test_group())
+    r = subprocess.run(cmd, cwd=root, capture_output=True, text=True, env=env)
+    ok = CHECK_COULD_NOT_RUN if r.returncode == 5 else r.returncode == 0
+    return ok, _verdict(root, r)
 
 
 def run_check(root, d, tree_hash, g, target=None, all_groups=False):
@@ -99,38 +69,24 @@ def run_check(root, d, tree_hash, g, target=None, all_groups=False):
     path of its full output (codeteam-check-output.txt in the worktree's git dir, rewritten on each run of the command).
     """
     base = "." if (root / (d or ".")).resolve() == root.resolve() else d.rstrip("/")
-    command = _run_command(root, d, base, target)
+    wo = root.name if wuji_request_dir(root) is not None else None
+    command = check_command(root, d, base, target, wo)
     if command is None:
         return None, [], None
     cmd, shown, text = command
     every_group = all_groups and target is None
     scope = _check_scope(base, target, every_group)
-    # One result per scope for this tree, command and checker: a lane that moves between DIRs, or between a DIR and
-    # its zone, does not re-run a check it already passed on the same code with the same checker. Results for
-    # other trees are dropped when one is saved.
     checker = checker_identity(root, text)
     checks = g.setdefault("checks", {})
-    hit = checks.get(scope) or {}
-    if hit.get("hash") == tree_hash and hit.get("cmd") == shown and hit.get("checker") == checker and hit.get("ok"):
+    head = _clean_head(root, wo)
+    if _cache_match(checks.get(scope), tree_hash, shown, checker, wo, head):
         return True, [], shown
-    if cmd:
-        print(f"zone-test: type-check first: {shown}", flush=True)
-        # With GROUP unset, moot's make check builds every group the package has a test folder for, up to three Xcode
-        # builds where a unit run needs one (D617): so the check gets the run's group, unless it is a check of every
-        # group, which drops any GROUP.
-        env = dict(os.environ, DIR=d or ".")
-        if every_group:
-            env.pop("GROUP", None)
-        else:
-            env.setdefault("GROUP", test_group())
-        r = subprocess.run(cmd, cwd=root, capture_output=True, text=True, env=env)
-        tail = _verdict(root, r)
-        if r.returncode == 5:
-            return CHECK_COULD_NOT_RUN, tail, shown
-        ok = r.returncode == 0
-    else:
-        ok, tail = True, ["zone-check: DIR=. matches none of CODETEAM_OWNS; nothing to check"]
+    ok, tail = _execute(root, d, cmd, shown, every_group)
+    if ok is CHECK_COULD_NOT_RUN:
+        return ok, tail, shown
     g["checks"] = {s: c for s, c in checks.items() if c.get("hash") == tree_hash}
     g["checks"][scope] = {"hash": tree_hash, "ok": ok, "time": now().isoformat(timespec="seconds"), "cmd": shown,
                          "checker": checker}
+    if wo is not None:
+        g["checks"][scope]["head"] = head
     return ok, tail, shown

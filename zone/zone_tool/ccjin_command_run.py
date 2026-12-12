@@ -24,9 +24,26 @@ def ccjin_command_run(root: Path, cmd: list[str], call: Callable[[Path, list[str
         rc = subprocess.run(cmd, cwd=root).returncode
     else:
         rc = ccjin_run_printed(
-            root, ["--", "env", "CODETEAM_CCJIN_INNER=1", "PYTHONDONTWRITEBYTECODE=1", *narrowing, *cmd], call
+            root,
+            ["--", "env", "CODETEAM_CCJIN_INNER=1", "PYTHONDONTWRITEBYTECODE=1",
+             *narrowing, *_key_words(), *cmd],
+            call,
         ).get("exit")
     return rc if rc in (0, 1) else NO_VERDICT
+
+
+def _key_words() -> list[str]:
+    words = []
+    for name in os.environ.get("ZONE_TEST_KEY_VARS", "").split():
+        if name in ("CODETEAM_KINDS_BY_NAME", "CODETEAM_RIT_SELECTOR"):
+            continue
+        if value := os.environ.get(name, "").strip():
+            words.append(f"{name}={value}")
+    if os.environ.get("CODETEAM_KINDS_BY_NAME", "").strip() == "1":
+        words.append("CODETEAM_KINDS_BY_NAME=1")
+    if selector := os.environ.get("CODETEAM_RIT_SELECTOR", "").strip():
+        words.append(f"CODETEAM_RIT_SELECTOR={selector}")
+    return words
 
 
 def narrowing_words() -> list[str]:
