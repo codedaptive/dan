@@ -83,3 +83,7 @@
     whose role is `designer`, as with §8's integrator.
   - §26 step 6 says the same of the docs seat (Coord-hooks #33079): the guard's test is the assistant whose agent is
     `docs`, and the `[seats]` docs name only addresses it.
+- **Clarified 2026-12-12** (runtime #33148, Orc-Dan #33151). No decision changed.
+  - §24.3's old-keys line had left out `builder`, the key moot, forge and fulcrum use to name the integrator. Runtime's
+    seat-name-switch retires it with `orc_name` and `guard`. The line now names all three and the `[seats]` key that
+    replaces each.

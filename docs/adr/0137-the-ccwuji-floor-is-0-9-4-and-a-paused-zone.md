@@ -17,3 +17,11 @@
     This replaces the text that said Wuji 0.9.3 would settle them.
 - **Why:** the spec named a floor the code no longer accepts. A paused zone was a case no line of the spec covered,
   so each lane wrote a `Chose:` line for it, and this records them.
+
+## Clarified 2026-12-12 (Coord-hooks #33204, from Kong, boundary severity 2)
+- No decision changed. This ADR's floor needs `ccwuji resolve --actor` in a zone folder, but §8's agent-verbs line
+  (and ADR 0091) still said the guard refuses `--actor` on every verb that writes.
+- Hooks built the exception for creator #32839 (`e9d1154b5`, resolve-actor-zone-folder). It replaces creator's
+  earlier hotfix, which matched `/zwt/` in the path. Resolve keeps `--actor` only where the folder's Wuji record is of
+  kind zone. `save`, `absorb`, and `resolve` in any other folder still refuse it.
+- §8 now names that exception, and §9 step 3's paused-zone REQUEST names `ccwuji resolve --actor <coordinator>`.

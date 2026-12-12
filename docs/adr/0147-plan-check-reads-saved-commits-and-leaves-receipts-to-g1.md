@@ -33,3 +33,9 @@
   (`share/codeteam_jin_receipts_passing.py`). Only plan-check, the early check against the plan, stops repeating it.
 - **The audit had raised false alarms.** It flagged backups that a forced hourly push repairs, and branches the
   mirror never copies. A failed git read was taken as an empty answer, so a real gap could look clean.
+
+- **Clarified 2026-12-12** (land #33253, Orc-Dan #33256). No decision changed.
+  - "From the cut point to `HEAD`" was written for a request that had not been rebased. After a join rebases it, the
+    first cut point lies before other requests' commits, so the range would list their files as this request's.
+  - §18 step 3 now names the base: the cut point, or, once rebased, the point it was last rebased onto. Land's
+    join-sets-record-base records that point at each rebase.

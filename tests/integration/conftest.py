@@ -980,7 +980,7 @@ def lab_roles():
             lab=lab,
             base="main",
             integration="integration",
-            m={"land": {"enabled": True}},
+            m={"land": {"enabled": True, "v55": False}},
             guard="Kong",
             orc_name=lambda: "Orc",
             ledger=lambda name: Path("ledgers") / name,
@@ -1006,6 +1006,7 @@ def lab_roles():
             target="main",
             guard_per="land",
             backup=False,
+            mirror_remote="",
         )
 
     def render(lab, template, v55=False):
@@ -1265,7 +1266,8 @@ def branch_sweep():
         def __init__(self, repo, root):
             self.base, self.exchange, self.integration = "main", "integration", "integration"
             self.lab, self.prefix, self.product, self.target, self.backup = False, "lane/", "p", "integration", True
-            self.m = {"land": {"enabled": True}}
+            self.mirror_remote = "origin"
+            self.m = {"land": {"enabled": True, "v55": False}}
             self.repo, self.root = repo, root
 
     def git(repo, *a):

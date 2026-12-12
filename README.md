@@ -225,3 +225,8 @@ index.
 | One runtime test | `ccjin run -- python3 -m pytest -q v2/tests/test_v2.py -k <name>` |
 | `bin/codeteam` still parses | `python3 -m py_compile bin/codeteam` |
 | `bin/codeteam`'s shell tests (slow; makes git worktrees in a scratch folder) | `ccjin run tests-run-sh` |
+
+The repository's `tests/unit` checks are split into `tests-unit-land`, `tests-unit-land-files`,
+`tests-unit-land-zonetool`, `tests-unit-hooks`, `tests-unit-session`, `tests-unit-runtime`, `tests-unit-scripts`,
+`tests-unit-share` and `tests-unit-rest`. The land integration `*-real.py` tests run in
+`zone-tests-integration-land-slow`, not in the other land integration checks.
