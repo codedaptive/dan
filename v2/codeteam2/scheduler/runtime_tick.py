@@ -306,6 +306,7 @@ def tick(self):
     self.disk_watch(st, now)
     self.backup(st, now)
     self.docs(status, st, now)
+    self.docs_review(status, st, now)
     self.show_in_herdr(obs, waiting_n, st)
     self.team.save_state(st, base)
     return acts, status

@@ -3,35 +3,34 @@ from unittest.mock import Mock
 
 import pytest
 
-from codeteam2.scheduler import Runtime, runtime_docs, runtime_tick
+from codeteam2.scheduler import runtime_docs, runtime_tick
 from codeteam2.scheduler.constants import START_GRACE_S
-from conftest import FakeHerdr, FakeStore, FakeTeam, owned
 
 
-@pytest.mark.parametrize("case,mode", [
-    pytest.param("empty", None, id="empty-queue"),
-    pytest.param("absent", None, id="start-before-delivery"),
-    pytest.param("idle", None, id="deliver-idle"),
-    pytest.param("done", None, id="deliver-done"),
-    pytest.param("working", None, id="in-flight-working"),
-    pytest.param("awaiting", None, id="in-flight-awaiting-turn"),
-    pytest.param("finish", None, id="finish-and-next"),
-    pytest.param("coalesced", None, id="coalesced"),
-    pytest.param("later-mail", None, id="later-mail"),
-    pytest.param("deliver-raises", "raise-first", id="deliver-raises"),
-    pytest.param("seat-exits", None, id="seat-exits"),
-    pytest.param("start-claims", "claim-skip", id="start-claims"),
-    pytest.param("redeliver-deferred", "defer-second", id="redeliver-deferred"),
-    pytest.param("error", None, id="reader-error-recovery"),
-    pytest.param("missing-reader", None, id="missing-reader-recovery"),
-    pytest.param("missing-seat", None, id="missing-seat"),
-    pytest.param("cold-start", None, id="cold-start"),
-    pytest.param("put-back", None, id="put-back"),
-    pytest.param("dispatcher-start-claims", "claim-skip", id="dispatcher-start-claims"),
-    pytest.param("awaiting-other", None, id="awaiting-other-prompt"),
+@pytest.mark.parametrize("case,mode,missing_seat", [
+    pytest.param("empty", None, False, id="empty-queue"),
+    pytest.param("absent", None, False, id="start-before-delivery"),
+    pytest.param("idle", None, False, id="deliver-idle"),
+    pytest.param("done", None, False, id="deliver-done"),
+    pytest.param("working", None, False, id="in-flight-working"),
+    pytest.param("awaiting", None, False, id="in-flight-awaiting-turn"),
+    pytest.param("finish", None, False, id="finish-and-next"),
+    pytest.param("coalesced", None, False, id="coalesced"),
+    pytest.param("later-mail", None, False, id="later-mail"),
+    pytest.param("deliver-raises", "raise-first", False, id="deliver-raises"),
+    pytest.param("seat-exits", None, False, id="seat-exits"),
+    pytest.param("start-claims", "claim-skip", False, id="start-claims"),
+    pytest.param("redeliver-deferred", "defer-second", False, id="redeliver-deferred"),
+    pytest.param("error", None, False, id="reader-error-recovery"),
+    pytest.param("missing-reader", None, False, id="missing-reader-recovery"),
+    pytest.param("missing-seat", None, True, id="missing-seat"),
+    pytest.param("cold-start", None, False, id="cold-start"),
+    pytest.param("put-back", None, False, id="put-back"),
+    pytest.param("dispatcher-start-claims", "claim-skip", False, id="dispatcher-start-claims"),
+    pytest.param("awaiting-other", None, False, id="awaiting-other-prompt"),
 ])
-def test_docs_dispatch(docs_dispatch, monkeypatch, case, mode):
-    dispatch = docs_dispatch(mode, missing_seat=case == "missing-seat")
+def test_docs_dispatch(docs_dispatch, monkeypatch, case, mode, missing_seat):
+    dispatch = docs_dispatch(mode, missing_seat=missing_seat)
     team, store, rt = dispatch.team, dispatch.store, dispatch.rt
     logs, starts, deliveries = dispatch.logs, dispatch.starts, dispatch.deliveries
     first_row = {"id": 1, "squash": "abc123", "requests": ["alpha", "beta"], "files": ["a.py", "b.py"]}
@@ -212,31 +211,23 @@ def test_docs_dispatch(docs_dispatch, monkeypatch, case, mode):
                     assert len(store.rows) == 1 and deliveries == [("writer", [1])]
 
 
-@pytest.mark.parametrize("mode", [
-    pytest.param("up", id="dispatch"),
-    pytest.param("down", id="team-down"),
-    pytest.param("halted", id="team-halted"),
+@pytest.mark.parametrize("mode,halted", [
+    pytest.param("up", False, id="dispatch"),
+    pytest.param("down", False, id="team-down"),
+    pytest.param("halted", True, id="team-halted"),
 ])
-def test_tick_docs_dispatch(tmp_path, monkeypatch, mode):
-    team = FakeTeam(tmp_path, ["writer"])
-    team.t.m = {"seats": {"docs": "writer"}}
-    team.halted = lambda: mode == "halted"
+def test_tick_docs_dispatch(docs_dispatch, tmp_path, monkeypatch, mode, halted):
+    dispatch = docs_dispatch(real=True, halted=halted)
+    team, store, herdr = dispatch.team, dispatch.store, dispatch.herdr
     if mode == "down":
         (tmp_path / "down").touch()
-    herdr, store = FakeHerdr({"writer": "idle"}), FakeStore()
-    herdr.screen = "❯ "
-    herdr.births["writer"] = 1000.0
-    team.state = {"writer": {"first_turn_seen": True}}
-    owned(herdr, team.state, "writer")
-    rt = Runtime(team, log=[].append, herdr=herdr, store=store)
-    rt.workspace = lambda create=True: "w1"
     monkeypatch.setattr(runtime_tick, "plan", lambda *a, **kw: [])
     job_row = {"id": 1, "squash": "abc123", "requests": ["alpha"], "files": ["a.py"]}
     job = {**job_row, "squash": ["abc123"], "jobs": [job_row]}
     reader = Mock(return_value=job)
     with monkeypatch.context() as mp:
         mp.setattr(runtime_docs, "load_docs_queue", Mock(return_value=SimpleNamespace(docs_next=reader, docs_done=Mock())))
-        rt.tick()
+        dispatch.rt.tick()
         if mode == "up":
             reader.assert_called_with(team.t.root)
             assert len(store.rows) == 1

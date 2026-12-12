@@ -24,7 +24,7 @@ def test_say_and_tick_no_wake(tmp_path, monkeypatch, case):
         f'product = "fake"\nrepo = {json.dumps(str(tmp_path))}\nrepo_name = "fake"\nbase = "main"\n'
         f'worktree_root = {json.dumps(str(tmp_path / "team"))}\n'
         '[[assistants]]\nname = "designer"\nrole = "designer"\ntier = "design"\n'
-        '[v2]\ngather_s = 0\npatrol_min = 0\nbackup_min = 0\n'
+        '[v2]\ngather_s = 0\npatrol_min = 0\nmirror_min = 0\n'
     )
     team = Team(manifest)
     team.t.team_file.write_text(json.dumps({"lanes": {}}))
