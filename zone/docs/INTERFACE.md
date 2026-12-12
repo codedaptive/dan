@@ -617,13 +617,10 @@ missing git gives `"/opt/homebrew/bin/git not found"`; a missing `cwd` folder gi
   not keep <commit> as <ref>: <git stderr>; nothing is withdrawn: <change ID> is still out and its review stands;
   withdraw again`, removing the withdrawal record and leaving the squash out and its approval; a rerun finishes.
 
-## bin/land_v55/seed_folder.py: a CodeGraph index for v5.5's folders (S-59)
+## bin/land_v55/seed_folder.py: a Ting index for v5.5's folders (S-59)
 
-- `seed_folder(team, folder, wait=True) -> None`: best effort, never raises. It does nothing when `[land] seed_index`
-  is off (default true), when `<folder>/.codegraph/codegraph.db` exists, or when `bin/codeteam-seed-index` is
-  missing. Otherwise it starts `codeteam-seed-index <folder>` in a new session with `close_fds` (so the child holds
-  none of the caller's lock files) and stdout and stderr discarded. With `wait` it waits until the seed has finished;
-  without it the seed goes on in the background. A start failure (`OSError`) is not an error.
+- `seed_folder(team, folder, wait=True) -> None`: gives a folder a Ting index where `ccting` is installed, and does
+  nothing otherwise. Best effort, never raises.
 - `integration_folder` (`bin/land_v55/integration_folder.py`) seeds `<root>/jj-integration` on every call, without
   waiting: all three of its callers hold the landing lock (`team.dir/lock`) and no ZIT lock. Every
   call first runs `ensure_ccwuji_repo` (`bin/land_v55/ensure_ccwuji_repo.py`; a no-op once `ccwuji-setup.json` is written). The folder is made on first use as a git worktree on the integration branch.
