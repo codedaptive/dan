@@ -66,7 +66,7 @@ def test_branch_leftovers_counts_an_open_work_orders_detached_tree_as_checked_ou
                 "aaa main\nbbb wo/z/w1\nccc wo/z/w2\n",
             ("ls-remote", "--heads", "origin"): "aaa\trefs/heads/main\nbbb\trefs/heads/wo/z/w1\n",
         }
-        return SimpleNamespace(stdout=outputs[tuple(args[3:])])
+        return SimpleNamespace(returncode=0, stdout=outputs[tuple(args[3:])])
 
     monkeypatch.setattr(codeteam.subprocess, "run", fake_run)
 
