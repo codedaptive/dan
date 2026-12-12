@@ -1,5 +1,5 @@
 {
-  "build": "d123a7feefa20d8da623bf046d20f83c36f427f2",
+  "build": "009091143db90d9e999e44d589e2db0d01ddcbb0",
   "check": {
     "definition": {
       "also": [],
@@ -43,10 +43,10 @@
     "level": "unit"
   },
   "code": {
-    "after": "e8031845d725fb4111b3164be04eebb11b7b929e53fd87539a7ad31903f74ce1",
-    "before": "e8031845d725fb4111b3164be04eebb11b7b929e53fd87539a7ad31903f74ce1",
+    "after": "713fcd2dc915b4cd5f1fd9d86eef3ac61f104ad38e9fbe45d303604198dcf847",
+    "before": "713fcd2dc915b4cd5f1fd9d86eef3ac61f104ad38e9fbe45d303604198dcf847",
     "clean": true,
-    "commit": "cbe4dfe9677f389fc407ba6659d2b6fc1d5b6946",
+    "commit": "b1bbd38dd51b82143efcad777a3f7e5bd0891f58",
     "cover": "declared",
     "files": {
       "bin/buildq/__init__.py": "485a1d749d50e010c9bcf9417b2da9eb4f8d58124ce0cb73618b1c35c6dcb9be",
@@ -133,6 +133,7 @@
       "bin/buildq/slot/tests/integration/conftest.py": "1604c0acc2c01bad1f03c29e9728dcdd584958eef01befd6c78f0716407435ba",
       "bin/buildq/slot/tests/integration/test_record_exit_waits.py": "e4ad7f4e1eea0421b2dc91a094256734eb0fc5ec7b8b5abc9da592b0ccffd271",
       "bin/buildq/slot/tests/integration/test_slot_incremental.py": "d293a9d6b95beb081d6273fcb2ec8c1d7e034328347df10432adb872cfcad608",
+      "bin/buildq/slot/tests/integration/test_slot_nesting.py": "e715d5b11eab1bf2c36e71c6ac5bd09268f1a8c10e41daf38d7baf328b7943e3",
       "bin/buildq/slot/tests/integration/test_slot_slow_git.py": "38cc3c772e28e1127c727317b8aa4af305d02c7d989dcb4e936e7acc8f4463ba",
       "bin/buildq/slot/tests/integration/test_xcodebuild_silence.py": "d074e549f108ce2673010e38ccc3115f3edd3aa9574d9cafe880bd13517628d0",
       "bin/buildq/slot/tests/test_record_exit.py": "f0d168a5310d43ffaf54dd2b8f6427a83c848f54eca476ebd50b3dd740ed5164",
@@ -209,10 +210,10 @@
     "cpu": "measured",
     "wall": "measured"
   },
-  "id": "a1a65ef6bebcadd8",
+  "id": "df2403573eb3ebfd",
   "log": {
-    "chars": 552,
-    "hash": "4cac448a64a86b8199aa734f5f0fa3bafcc48e6670a9ae19c253e06bb92882dd"
+    "chars": 545,
+    "hash": "c68d4ddccc898288a0a55033ad7468e2427c41effda5fc0c8906c75197fa6e17"
   },
   "machine": "33874ca7ef37",
   "outcome": {
@@ -222,7 +223,7 @@
   },
   "platform": "macos-arm64",
   "selection": "all",
-  "signature": "1a650e6805a926140be729ec740411704c169446e8cffa8c187ccf1bfb0a8528",
+  "signature": "1a0e0162f9f36f1bc0f2028e0819a736c036002ee0cdb22bc7a949ebb6388f22",
   "tests": {
     "earlier_list": "400c12a11dbd583f",
     "failed": 0,
@@ -234,10 +235,10 @@
   },
   "time": {
     "build_seconds": null,
-    "cpu_seconds": 0.0,
+    "cpu_seconds": 0.36,
     "load": null,
-    "started_ms": 1796856456679,
-    "wall_seconds": 1.183634333
+    "started_ms": 1797069468259,
+    "wall_seconds": 7.960093041
   },
   "tools": {
     "pytest": "9.1.1"
