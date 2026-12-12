@@ -23,7 +23,8 @@ class NoGitTests(CollectReaderCase):
         teams = root / "teams"
         teams.mkdir()
         (teams / "tessa.toml").write_text(f'product = "tessa"\nrepo = {json.dumps(str(repo))}\nbase = "main"\n'
-                                          f'worktree_root = {json.dumps(str(team_root))}\n')
+                                          f'worktree_root = {json.dumps(str(team_root))}\n'
+                                          '[seats]\ncoordinator = "Coord"\n')
         home = team_root / "team"
         (home / "v2" / "launch").mkdir(parents=True)
         (home / "team.json").write_text(json.dumps({"product": "tessa", "lanes": {"a": {"path": "."}}}))

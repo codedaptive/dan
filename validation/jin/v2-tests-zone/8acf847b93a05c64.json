@@ -55,10 +55,10 @@
     "level": "zone"
   },
   "code": {
-    "after": "001095c3f6277db65061595a98c80f06f4c08061e733917f1e438ca9abc5cb69",
-    "before": "001095c3f6277db65061595a98c80f06f4c08061e733917f1e438ca9abc5cb69",
+    "after": "687eedcc111d271ef8e3f5492deda6cd775cd5220e669dd9e8d992a3658dce70",
+    "before": "687eedcc111d271ef8e3f5492deda6cd775cd5220e669dd9e8d992a3658dce70",
     "clean": true,
-    "commit": "fa19f3677d383f14cbd0b315fdb1868debe55859",
+    "commit": "10bb16aff8e3a44afd255f291b4f908f1893541f",
     "cover": "declared",
     "files": {
       "bin/buildq/__init__.py": "485a1d749d50e010c9bcf9417b2da9eb4f8d58124ce0cb73618b1c35c6dcb9be",
@@ -2099,7 +2099,7 @@
       "v2/codeteam2/cli/resolve_and_route_away.py": "4c61dddd96d14b9677f3aaa86b11c4340e625cfd43a2da33feb2292197606b27",
       "v2/codeteam2/cli/say_hint.py": "735c034d694c8d5c042b457bf50cee74f84a3ade4e9ca81b36efdf62d1942393",
       "v2/codeteam2/cli/team_manifest.py": "d84d2f726ce31aaf00ed9a5a1740399c5eeaa9dadf7b69a6c7780bbc38e81a5c",
-      "v2/codeteam2/deck/SPEC.md": "fa1044cbed9bf06953e81d4c06aeb2bf265dff7e327c2bef8d12bb5726e42828",
+      "v2/codeteam2/deck/SPEC.md": "23e97ef489bd79faf2e60c4111a0e445325fd52b7a7af19cfbc60691f3d902fc",
       "v2/codeteam2/deck/__init__.py": "a1dcd57273521f1814885f7a4df21a01e8fce3121f41c997b99430c647de5658",
       "v2/codeteam2/deck/_live.py": "75595ab4e61d96c40e236a47194e65d8f1759b2281f6f6e59f8ab89612a49c7d",
       "v2/codeteam2/deck/_log.py": "13dbf96c740cc246d7597f71e0bcb80dbc53546a2edc20b3661ee1210dbfd5c6",
@@ -2642,7 +2642,7 @@
       "v2/tests/deck_golden_milestones_120.txt": "133ada63190a5adbd97038ea23701a8bee34327ea1dc6124ef7b5c5d5afb3bdf",
       "v2/tests/deck_golden_savings_120.txt": "3f058a882c666ec222048cb58c000edf151f6a2ec7ce63ec4b6a284940b77af4",
       "v2/tests/deck_snapshot_golden.json": "54abcba4425c825f4e4cc9c403ff0f0b7f1684b2f86b80f7f7a4bff29e3d8769",
-      "v2/tests/deck_support.py": "43a850b5e2e69ed5e06cc8e6192f93e74452ea8471bd15e42ecc2d1c88a23127",
+      "v2/tests/deck_support.py": "e8351a6051afa141da63270539b8e81375a8b83713438416420d2832f510427a",
       "v2/tests/test_agent_check_action.py": "df7a68817a1450a5281f57b03dccd726b5fe15d134b71211c106f8b36b564029",
       "v2/tests/test_allowed_agents.py": "83e6dcaf7bc7c27091b15dd2deaf16f148bfbd8009999f3146dc576262cc0ab8",
       "v2/tests/test_backup_sweep.py": "34d9e1ea8c91b827f28743325629ef8da853af5107da3f13cf75a83d364fd9cf",
@@ -2686,7 +2686,7 @@
       "v2/tests/test_deck_model.py": "a867e1ed597ccb509483627b0a1b5966bb35d4ca352eba39bc3f9f8b193c1922",
       "v2/tests/test_deck_motion.py": "43ca004d9607f8a1a9b4d20a4fb9301a19ab40bceaf40bcee118ae53429cacfc",
       "v2/tests/test_deck_motion_render.py": "e5a3703ec208239cd47f079084cea961a5d370127a08cacadbcfc2e213d05228",
-      "v2/tests/test_deck_no_git.py": "1d5fa5fcf6d9014a4880471a8e731db10d21b848760106275c9551d84ecc12b3",
+      "v2/tests/test_deck_no_git.py": "06254c68a6e6b13c7a13afaf1893cab457191b0a3763060108eb3a0865a50d6f",
       "v2/tests/test_deck_pinned.py": "505a5f8d67d2264eb67b65bebd97b0d1b27296b320259e27de81bf20bd97040f",
       "v2/tests/test_deck_read_holder.py": "bcce7c5f212abb74d98a08b92e0917251e97b426e520581228623e57b2aeffe2",
       "v2/tests/test_deck_read_job.py": "9bfa3e1f807a581048b1329e31b33c07bdba7260160f9c729fb0c979b127a0ca",
@@ -2868,10 +2868,10 @@
     "cpu": "measured",
     "wall": "measured"
   },
-  "id": "43e0dd73af7a78d6",
+  "id": "8acf847b93a05c64",
   "log": {
     "chars": 38645,
-    "hash": "4f310cd7524a01e25f8593bcf08a7edfb2574f8928c28f3189f1fbb58839dc75"
+    "hash": "e43b3828dd3a852b0d6d32f45bdd61008f10e8ea44e17616ccf4bd76d56c0d59"
   },
   "machine": "33874ca7ef37",
   "outcome": {
@@ -2881,9 +2881,9 @@
   },
   "platform": "macos-arm64",
   "selection": "all",
-  "signature": "db31386c4492cc1ebe66d6b7f7e141d3c5192629d7ddfeced487dbaec7360067",
+  "signature": "328a686a134652f9fa2e3f98eed2bab546f2c5ce7f8e50c9ba984a02377f0b37",
   "tests": {
-    "earlier_list": "99929fe69139fb41",
+    "earlier_list": "624872c77f4483d7",
     "failed": 0,
     "failures": [],
     "list": "624872c77f4483d7",
@@ -2893,10 +2893,10 @@
   },
   "time": {
     "build_seconds": null,
-    "cpu_seconds": 24.79,
+    "cpu_seconds": 24.9,
     "load": null,
-    "started_ms": 1797091813620,
-    "wall_seconds": 425.299056041
+    "started_ms": 1797106060589,
+    "wall_seconds": 378.972833542
   },
   "tools": {
     "pytest": "9.1.1"
