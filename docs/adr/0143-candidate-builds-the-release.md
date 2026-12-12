@@ -43,6 +43,8 @@ that ships. A second build at publish would ship binaries that no one installed 
 add is a question to Bob, not a GitHub environment that waits on a person.
 
 ## Not settled
+(2026-12-12, ADR 0146: the interim for "tested clean" is now in the spec, §12 step 8; the version promoted twice is
+§14 item 4.)
 - **What records "tested clean".** It is not yet settled what records that our install-and-test of the pre-release
   passed. G9 has already passed on the commit, because promote requires it (§12 step 1), and publish checks that the
   release build passed. Until Bob says more, those two are the record. The install test of the pre-release is the

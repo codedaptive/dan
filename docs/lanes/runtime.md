@@ -35,5 +35,11 @@ Under [land] v55, `branch-audit` and the patrol (`branch_leftovers`, bin/land_v5
 - First published: the earliest "time" of the rows of its zone in land/v55-published.jsonl that name the request (`published_times`).
 - The loop's hourly backup job runs `sweep-branches` after its push, and that deletes a finished request's backup from GitHub. The loop does this only for a team whose manifest is under CT_HOME/teams (v2/codeteam2/scheduler/runtime_backup.py); for a team whose manifest is elsewhere, nothing deletes the backup and it falls out of sweep due after the hour.
 - A sweep-due backup is not "on GitHub, not allowed": it makes no exit 1 in `branch-audit` and raises no BRANCHES patrol line. `branch-audit` prints it under "sweep due".
-- A backup with no publish time, a time without a UTC offset or not an ISO time, a time in the future, or one published an hour or more ago stays "on GitHub, not allowed".
+- A finished request backup outside that time window, including one with a missing or invalid publish time, is not listed as a remote leftover.
 - Without v55 the list is empty.
+- Zone branches are compared with their `refs/backup/zone/*` mirrors even when a keep or allow rule matches. An existing mirror at a different commit is reported as "backup behind", including after a rewrite. Main and candidate are not reported as unmirrored.
+- If a Git inventory read fails, `branch-audit` reports the failed command and exits 2. A failed merge-base query leaves ancestry unavailable.
+
+## Plan check
+
+`plan-check` checks changed paths in saved commits from the selected cut base to HEAD. Unsaved changes to tracked files and untracked files are not included.
