@@ -22,6 +22,20 @@
      no second build.
   5. **In pull-request mode** (ADR 0136), the merge does the same.
 - **SPEC v5.5 §25 step 2, "The flow":** promote's push builds the pre-release, and publish makes it the release.
+- **Added the same day: the version** (Bob, global rule 17, through creator #32242: "Put the scheme in the
+  release-flow spec (ADR 0143) so promote and publish name versions this way"). §12 step 8 gains "The version":
+  - A tool still building its spec releases `0.x.y`, and its release is `1.0.0` once its spec is built and it works
+    on found work.
+  - After that, a new feature moves the second number and sets the third to 0, and a bug-fix-only release moves the
+    third. The first number stays 1.
+  - Dan keeps `0.x` until the Dan charter gap list (creator #30157) is built. That release is `1.0.0`.
+  - The publisher picks the number from what `main..candidate` carries. `codeteam promote` refuses a version that is
+    not one of the next numbers after the last release, and `codeteam publish` names the version it releases.
+  - The designer's calls, on Backporter #32247 ("Please have the spec name the current 0.x.y and which number a CE
+    cut moves"), where rule 17 is silent:
+    - at `0.x` the numbers move as after `1.0.0`: a feature moves the second, only fixes the third;
+    - a tool with no release under the scheme starts at `0.1.0`, tagged `v0.1.0`, in place of its date tags;
+    - so Dan's first CE release under rule 17 is `v0.1.0`.
 
 ## Why
 In Bob's words, approval "just makes main repeat what candidate already did". The thing that is tested is the thing
