@@ -61,8 +61,8 @@ def check_tool(cmd, words, cwd, envs, stdin=None, process=False):
     elif cmd in ("cp", "mv", "rsync", "install", "ln", "ditto", "link"):
         check_copy(cmd, args, cwd)
     elif cmd in ("rm", "rmdir", "touch", "truncate", "unlink", "sudoedit"):
-        for a in path_args(args):   # sudoedit: strip_prefix gives it "--" and then only files
-            check_write(a, cwd, cmd)
+        for a in path_args(args):
+            check_write(a, cwd, cmd, destructive=cmd in ("rm", "rmdir", "unlink"))
     elif cmd == "patch":
         check_patch(args, cwd, stdin, process)
     elif cmd == "git":

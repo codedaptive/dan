@@ -1,7 +1,6 @@
 import json
 import os
 from pathlib import Path
-import shlex
 import subprocess
 import sys
 
@@ -11,27 +10,51 @@ import pytest
 HOOK = Path(__file__).resolve().parents[3] / "share/claude-hooks/zone-guard.py"
 
 
-@pytest.mark.parametrize("session,tool,path,command,workshop,agent_id,expected", [
-    pytest.param("orc", "Edit", "docs/design/x.md", "", True, "", 2, id="orc-edit-design"),
-    pytest.param("orc", "Write", "docs/adr/0001-x.md", "", True, "", 2, id="orc-write-adr"),
-    pytest.param("orc", "Bash", "docs/design/x.md", "tee", True, "", 2, id="orc-tee-design"),
-    pytest.param("orc", "Bash", "docs/design/x.md", "git-add", True, "", 2, id="orc-git-add-design"),
-    pytest.param("Widget", "Edit", "docs/design/x.md", "", True, "", 2, id="lane-edit-design"),
-    pytest.param("Kong", "Edit", "docs/design/x.md", "", True, "", 2, id="kong-edit-design"),
-    pytest.param("Nagatha", "Edit", "docs/design/x.md", "", True, "", 2, id="nagatha-edit-design"),
-    pytest.param("Designer-Dan", "Edit", "docs/design/x.md", "", True, "", 0, id="designer-edit-design"),
-    pytest.param("Designer-Dan", "Edit", "docs/design/x.md", "", True, "a1", 0, id="designer-subagent"),
-    pytest.param("orc", "Edit", "docs/other.md", "", True, "", 0, id="orc-edit-other"),
-    pytest.param("orc", "Edit", "docs/design/x.md", "", False, "", 0, id="orc-no-workshop"),
-    pytest.param("Kong", "Edit", "docs/design/x.md", "", False, "", 0, id="kong-no-workshop"),
+@pytest.mark.parametrize("session,tool,command,workshop,agent_id,expected,path_in_stderr", [
+    pytest.param("orc", "Edit", "docs/design/x.md", True, "", 2, "absolute", id="orc-edit-design"),
+    pytest.param("orc", "Write", "docs/adr/0001-x.md", True, "", 2, "absolute", id="orc-write-adr"),
+    pytest.param("orc", "Bash", "tee docs/design/x.md", True, "", 2, "absolute", id="orc-tee-design"),
+    pytest.param("orc", "Bash", "git add docs/design/x.md", True, "", 2, "relative", id="orc-git-add-design"),
+    pytest.param("Widget", "Edit", "docs/design/x.md", True, "", 2, "absolute", id="lane-edit-design"),
+    pytest.param("Kong", "Edit", "docs/design/x.md", True, "", 2, "absolute", id="kong-edit-design"),
+    pytest.param("Nagatha", "Edit", "docs/design/x.md", True, "", 2, "absolute", id="nagatha-edit-design"),
+    pytest.param("Designer-Dan", "Edit", "docs/design/x.md", True, "", 0, "", id="designer-edit-design"),
+    pytest.param("Designer-Dan", "Edit", "docs/design/x.md", True, "a1", 0, "", id="designer-subagent"),
+    pytest.param("orc", "Edit", "docs/other.md", True, "", 0, "", id="orc-edit-other"),
+    pytest.param("orc", "Edit", "docs/design/x.md", False, "", 0, "", id="orc-no-workshop"),
+    pytest.param("Kong", "Edit", "docs/design/x.md", False, "", 0, "", id="kong-no-workshop"),
+    pytest.param("orc", "Bash", "git restore docs/design/x.md", True, "", 2, "", id="orc-restore-design"),
+    pytest.param("Widget", "Bash", "git checkout HEAD -- docs/adr/0001.md", True, "", 2, "", id="lane-checkout-adr"),
+    pytest.param("orc", "Bash", "rm -rf docs", True, "", 2, "", id="orc-rm-docs"),
+    pytest.param("orc", "Bash", "git rm -r docs", True, "", 2, "", id="orc-git-rm-docs"),
+    pytest.param("orc", "Bash", "mv docs old-docs", True, "", 2, "", id="orc-mv-docs"),
+    pytest.param("orc", "Bash", "git restore docs/README.md", True, "", 0, "", id="orc-restore-readme"),
+    pytest.param("orc", "Bash", "git rm -r .", True, "", 2, "", id="orc-git-rm-root"),
+    pytest.param("orc", "Bash", "git restore .", True, "", 2, "", id="orc-restore-root"),
+    pytest.param("orc", "Bash", "git checkout HEAD -- .", True, "", 2, "", id="orc-checkout-root"),
+    pytest.param("orc", "Bash", "mv docs/design elsewhere", True, "", 2, "", id="orc-mv-design"),
+    pytest.param("orc", "Bash", "mv x docs/", True, "", 0, "", id="orc-mv-to-docs"),
+    pytest.param("orc", "Bash", "rm -rf docs/*", True, "", 2, "", id="orc-rm-docs-glob"),
+    pytest.param("orc", "Bash", "rm -rf .", True, "", 2, "", id="orc-rm-root"),
+    pytest.param("Designer-Dan", "Bash", "git restore docs/design/x.md", True, "", 0, "", id="designer-restore-design"),
+    pytest.param("Designer-Dan", "Bash", "rm -rf docs", True, "", 0, "", id="designer-rm-docs"),
+    pytest.param("Designer-Dan", "Bash", "git rm -r docs", True, "", 0, "", id="designer-git-rm-docs"),
+    pytest.param("Designer-Dan", "Bash", "mv docs old-docs", True, "", 0, "", id="designer-mv-docs"),
+    pytest.param("orc", "Bash", "rm -rf docs", False, "", 0, "", id="orc-rm-docs-no-workshop"),
+    pytest.param("orc", "Bash", "git restore docs/design/x.md", False, "", 0, "", id="orc-restore-no-workshop"),
+    pytest.param("Widget", "Bash", "git checkout HEAD -- docs/adr/0001.md", False, "", 0, "", id="lane-checkout-no-workshop"),
+    pytest.param("orc", "Bash", "rm -rf .", False, "", 0, "", id="orc-rm-root-no-workshop"),
 ])
-def test_pretool_workshop_files(tmp_path, session, tool, path, command, workshop, agent_id, expected):
+def test_pretool_workshop_files(tmp_path, session, tool, command, workshop, agent_id, expected, path_in_stderr):
     home = tmp_path.resolve() / "home"
     team = home / "devlop/team-example"
     repo = team / "workcrews/Widget/repo-Widget"
     (repo / "docs/design").mkdir(parents=True)
     (repo / "docs/adr").mkdir()
+    (repo / "docs/design/x.md").touch()
+    (repo / "docs/adr/0001.md").touch()
     (repo / "docs/other.md").touch()
+    (repo / "x").touch()
     (team / "team").mkdir()
     (team / "team/team.json").write_text(json.dumps({"lanes": {"Widget": {"path": "."}}}))
     manifest = team / "team.toml"
@@ -51,16 +74,10 @@ def test_pretool_workshop_files(tmp_path, session, tool, path, command, workshop
     if session == "Widget":
         env.update({"CODETEAM_ZONE": ".", "CODETEAM_SWT": str(repo)})
     subprocess.run(["git", "init", "-q", str(repo)], env=env, check=True, capture_output=True)
-    target = str(repo / path)
-    if command == "tee":
-        tool_input = {"command": f"tee {shlex.quote(target)}"}
-    elif command == "git-add":
-        tool_input = {"command": f"git add {shlex.quote(path)}"}
-    else:
-        tool_input = {"file_path": target}
+    tool_input = {"command": command} if tool == "Bash" else {"file_path": str(repo / command)}
     payload = {"tool_name": tool, "tool_input": tool_input, "cwd": str(repo)}
     if agent_id:
-        payload["agent_id"] = agent_id
+        payload.update({"agent_id": agent_id, "agent_type": "general-purpose"})
     result = subprocess.run([sys.executable, str(HOOK), "pretool"], input=json.dumps(payload),
                             text=True, capture_output=True, env=env, cwd=repo, check=False)
     log = home / ".claude/audit/hook-events.log"
@@ -68,7 +85,9 @@ def test_pretool_workshop_files(tmp_path, session, tool, path, command, workshop
     assert result.returncode == expected
     if expected == 2:
         assert "designer" in result.stderr.lower()
-        assert (path if command == "git-add" else target) in result.stderr
         assert len(result.stderr.splitlines()) == 1
+        if path_in_stderr:
+            path = command.split()[-1]
+            assert (str(repo / path) if path_in_stderr == "absolute" else path) in result.stderr
     else:
         assert result.stderr == ""

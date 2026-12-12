@@ -12,6 +12,7 @@ from zone_guard.check_disk_space import check_disk_space
 from zone_guard.check_package_manager import check_package_manager
 from zone_guard.check_test_route import check_test_route
 from zone_guard.check_tool import check_tool
+from zone_guard.check_workshop_command import check_workshop_command
 from zone_guard.check_write import check_write
 from zone_guard.config import LANE, PACKAGE_MANAGERS, SWT
 from zone_guard.deny import deny
@@ -73,7 +74,9 @@ def _check_segment(seg, cwd, packages_only, outer, stdin=None, process=False, ha
         check_package_manager(words, cwd, envs)
     elif cmd == "eval":
         check_command(" ".join(args), cwd, packages_only, _shell_vars(envs), stdin, process, passed)
-    elif not packages_only:
+    elif packages_only:
+        check_workshop_command(cmd, args, cwd)
+    else:
         check_tool(cmd, words, cwd, {**(handed or {}), **own}, stdin, process)
     return cwd
 
@@ -89,8 +92,9 @@ def _folder(d, cwd, prefix):
 
 def check_command(cmd, cwd, packages_only=False, envs=None, stdin=None, process=False, handed=None):
     """Raises Denied for the first part of the shell command `cmd`, run from `cwd`, that the guard refuses. With
-    packages_only (a session pretool otherwise leaves alone: mode_packages) only the package managers, du and df, and
-    ccwuji's landing verbs (check_ccwuji_landing) and a direct test runner (tests_via_jin_refusal), both judged in both modes, are judged, still followed through cd, pushd,
+    packages_only (a session pretool otherwise leaves alone: mode_packages) only workshop writes
+    (check_workshop_command), the package managers, du and df, and ccwuji's landing verbs (check_ccwuji_landing) and a
+    direct test runner (tests_via_jin_refusal), both judged in both modes, are judged, still followed through cd, pushd,
     bash/sh/zsh -c, env -C and -S, sudo/doas -s, sudo -i and -D, eval and the VAR= and wrapper prefix; without it every
     other command is judged by check_tool. envs is the VAR=value environment `cmd` inherits from the segment that runs
     it: it reaches the package-manager check, under each segment's own prefix (which wins). handed is the prefix that
@@ -124,7 +128,7 @@ def _check_line(cmd, cwd, packages_only, envs, stdin, process, handed):
     try:
         toks = tokens(cmd)
     except ValueError:
-        if trailing_comment(cmd) and not packages_only:     # packages_only judges no writes, so nothing to refuse
+        if trailing_comment(cmd) and not packages_only:
             log("parse_refused_comment", cmd[:200].replace("\n", " "))
             deny("the guard could not read this command line because of its trailing `#` comment; drop the comment "
                  "or quote it")
