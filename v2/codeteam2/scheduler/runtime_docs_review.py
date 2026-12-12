@@ -2,8 +2,8 @@ from pathlib import Path
 from types import SimpleNamespace
 
 from ..team.docs_review_seat_name import docs_review_seat_name
+from .docs_turn import check_seen, in_flight, ready, start
 from .load_docs_queue import load_docs_queue
-from .runtime_docs import _check_seen, _in_flight, _ready, _start
 
 
 def _next(queue, root, meta) -> dict | None:
@@ -39,16 +39,16 @@ def _dispatch(self, status, st, now, meta, queue, manifest) -> str | None:
             except Exception as e:
                 self.log(f"docs review {commit}: {type(e).__name__}: {e}")
 
-        return _in_flight(self, status, st, now, meta, s, SimpleNamespace(docs_done=done), root)[1]
+        return in_flight(self, status, st, now, meta, s, SimpleNamespace(docs_done=done), root)[1]
     if status.get(s.key, "absent") == "absent":
-        return _start(self, s, st, now, job["id"])
-    if _ready(status, st, s.key, now):
+        return start(self, s, st, now, job["id"])
+    if ready(status, st, s.key, now):
         body = (f"docs review {job['id']}: commit {commit}; squash {job['squash']}; "
                 f"write your report to {report}; its last line is GOOD or FIX")
         mid = self.store.add("general", "codeteam", "REQUEST", s.display, s.key, body)
         meta.update(job=job, mid=mid, key=s.key, seen=False, stale=None, away=False)
         self.deliver(s, mid, st)
-        _check_seen(self, meta, st)
+        check_seen(self, meta, st)
     return None
 
 
@@ -58,12 +58,14 @@ def docs_review(self, status: dict, st: dict, now: float) -> None:
         if (self.team.dir / "down").exists() or getattr(self.team, "halted", lambda: False)():
             return
         queue = load_docs_queue()
-        for method in ("docs_review_on", "docs_landed", "record_docs_review"):
-            if not hasattr(queue, method):
-                raise AttributeError(f"docs queue lacks {method}")
+        if not hasattr(queue, "docs_review_on"):
+            raise AttributeError("docs queue lacks docs_review_on")
         manifest = getattr(self.team.t, "m", None) or {}
         if not queue.docs_review_on(manifest):
             return
+        for method in ("docs_landed", "record_docs_review"):
+            if not hasattr(queue, method):
+                raise AttributeError(f"docs queue lacks {method}")
         meta = st.setdefault("_docs_review", {})
         text = _dispatch(self, status, st, now, meta, queue, manifest)
     except Exception as e:

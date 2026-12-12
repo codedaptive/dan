@@ -1,5 +1,5 @@
-"""Runtime: a team's sessions in herdr, and the loop that runs them. Each public method lives in its own
-runtime_<method>.py file (a private helper shares its method's file) and is bound here, so Runtime.<method>, patch.object(Runtime, ...) and subclasses see one class."""
+"""Runtime binds the team's herdr loop methods from runtime_<method>.py.
+Shared helpers may live in their own scheduler module."""
 from . import (runtime_alert, runtime_api_retry, runtime_api_stall, runtime_backup, runtime_backup_branches,
                runtime_between_turns, runtime_check_api_error,
                runtime_close_exited_pane, runtime_confirm_exit, runtime_deliver, runtime_disk_watch, runtime_docs,

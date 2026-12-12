@@ -105,6 +105,8 @@ def test_approve_dirs_config_is_directory(tmp_path, monkeypatch):
         pytest.param({**INSTALL_YES, "exists": False, "harness": {"claude_code": False}}, {},
                      "codeteam install", id="not-run"),
         pytest.param({**INSTALL_YES, "exists": False}, {}, "codeteam install", id="not-run-claude-code-true"),
+        pytest.param({**INSTALL_YES, "exists": False}, {"trust": False}, "codeteam install",
+                     id="not-run-manifest-trust-false"),
         pytest.param({**INSTALL_YES, "harness": {"claude_code": False}}, {}, "claude_code", id="claude-code-false"),
         pytest.param({**INSTALL_YES, "harness": {}}, {}, "claude_code", id="key-missing"),
         pytest.param("raise", {}, "/tmp/home/.codeteam/install.toml", id="reader-value-error"),

@@ -1,20 +1,20 @@
-"""manifest: the smoke team's manifest text (lab mode, or the factory flow with Kong and Nagatha)."""
+"""manifest: the smoke team's manifest text (lab mode, or the factory flow with the reviewer and lander seats)."""
 import textwrap
 
 from .constants import V2
 
-FACTORY_TOP = 'builder = "Nagatha"\nguard = "Kong"\nguard_per = "feature"\n'
+FACTORY_TOP = 'builder = "Lander"\nguard = "Reviewer"\nguard_per = "feature"\n'
 FACTORY = textwrap.dedent("""\
 
     [[assistants]]
-    name = "Kong"
+    name = "Reviewer"
     agent = "kong-opus-5-5-medium"
     job = "Guard and auditor: reviews each feature pushed to exchange against the specs"
     tier = "exchange"
     permission_mode = "bypassPermissions"
 
     [[assistants]]
-    name = "Nagatha"
+    name = "Lander"
     agent = "nagatha-opus-5-5-medium"
     job = "Builder: puts integration in order, runs the whole suite, promotes to main"
     tier = "integration"

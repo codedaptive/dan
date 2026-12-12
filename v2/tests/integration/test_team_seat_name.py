@@ -6,6 +6,9 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from codeteam2.team.seat_name import seat_name
+from conftest import integration_module
+
+pytestmark = integration_module
 
 
 @pytest.mark.parametrize(

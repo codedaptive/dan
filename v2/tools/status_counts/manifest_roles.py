@@ -1,9 +1,12 @@
 """A team's Orc and Designer names from its manifest, and the logs their messages are written to."""
-import sys
+import importlib.util
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from codeteam2.team.seat_name import seat_name
+_spec = importlib.util.spec_from_file_location(
+    "codeteam_seat_name", Path(__file__).resolve().parents[3] / "share" / "codeteam_seat_name.py"
+)
+_seat_names = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(_seat_names)
 
 
 def manifest_roles(config: dict, team_root: Path) -> tuple[set[str], set[str], list[Path]]:
@@ -11,8 +14,9 @@ def manifest_roles(config: dict, team_root: Path) -> tuple[set[str], set[str], l
     The logs are team/general.log, then each designer's channel log in name order."""
     designers = sorted((entry for entry in config.get("assistants", []) if entry.get("role") == "designer"),
                        key=lambda entry: entry["name"])
+    seats = {key: name for key, name in config.get("seats", {}).items() if name}
     return (
-        {"orc", seat_name(config, "orchestrator")},
+        {"orc", _seat_names.seat_name({**config, "seats": seats}, "orchestrator")},
         {entry["name"] for entry in designers},
         [team_root / "team" / "general.log", *(_channel_log(team_root, entry) for entry in designers)],
     )

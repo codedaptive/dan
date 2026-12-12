@@ -45,11 +45,16 @@ def teams(tmp_path):
     pytest.param("tessera", "Boss", "NOTE", "moot.toml", id="peer-seat"),
     pytest.param("tessera", "boss", "NOTE", "moot.toml", id="peer-seat-case-insensitive"),
     pytest.param("tessera", "Orchestrator", "NOTE", None, id="peer-default-is-not-address"),
+    pytest.param("tessera", "Orchestrator", "NOTE", "explicit-default.toml", id="peer-explicit-default-seat"),
     pytest.param("tessera", "Chief", "NOTE", None, id="own-seat"),
 ])
 def test_other_team(teams, tmp_path, no_live_teams, source, recipient, kind, expected):
     no_live_teams.mkdir()
     (no_live_teams / "ting-team.toml").write_text('product = "ting"\n')
+    if expected == "explicit-default.toml":
+        (tmp_path / "explicit-default.toml").write_text(
+            'product = "explicit-default"\n[seats]\norchestrator = "Orchestrator"\n'
+        )
     actual = cli.other_team(teams[source], recipient, kind)
     if expected is None:
         assert actual is None

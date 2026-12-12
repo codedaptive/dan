@@ -26,14 +26,14 @@ def approve_dirs(self, warn=None) -> int:
         return 0
     say = warn or (lambda line: print(line, file=sys.stderr))
     manifest = getattr(getattr(self, "t", None), "m", None)
-    if isinstance(manifest, dict) and not manifest.get("trust", True):
-        say("trust: trust = false in the manifest, no trust entries written")
-        return 0
     cfg_path = Path(os.environ.get("CODETEAM_CLAUDE_JSON", Path.home() / ".claude.json")).expanduser()
     try:
         refusal = _refusal()
         if refusal:
             say(f"trust: {refusal}")
+            return 0
+        if isinstance(manifest, dict) and not manifest.get("trust", True):
+            say("trust: trust = false in the manifest, no trust entries written")
             return 0
         return _approve(cfg_path, dirs)
     except (OSError, ValueError) as e:

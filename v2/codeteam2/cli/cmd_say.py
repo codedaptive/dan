@@ -1,7 +1,6 @@
 import datetime as dt
 import os
 import sys
-import tomllib
 
 from ..say_unknown import unknown_names
 from ..sender_refusal import sender_refusal
@@ -14,6 +13,7 @@ from .for_creator import for_creator
 from .forward import forward
 from .link_target import link_target
 from .other_team import other_team
+from .say_hint import say_hint
 
 
 TYPES = ("REQUEST", "ANSWER", "NOTE", "STATUS", "BUG", "PUSHED", "DONE", "READY")
@@ -131,21 +131,11 @@ def _say_link(team, rt, a, kind, text, ext, no_wake):
         log = t.link_channel(other)
     else:
         sys.exit(f"{a.channel}: no such link for {a.sender} (links: {', '.join(t.links) or 'none'}). "
-                 f"For another team, send it with: {_say_hint(target, a.sender, kind, text)}")
+                 f"For another team, send it with: {say_hint(target, a.sender, kind, text)}")
     if not target:
         sys.exit(f"{a.channel}: no manifest beside {team.manifest} or in the checkout's teams/ folder holds "
                  f"team or assistant {other}; nothing was sent. Send it to that team with: "
-                 f"{_say_hint(target, a.sender, kind, text)}")
+                 f"{say_hint(target, a.sender, kind, text)}")
     if not forward(team, rt, a, kind, a.to, target[0], text, to=target[1]):
         sys.exit(1)
     append_channel_line(log, a.sender, kind, a.to, text)
-
-
-def _say_hint(target, sender, kind, text):
-    recipient = "<its orchestrator>"
-    if target and target[1] == "orc":
-        try:
-            recipient = seat_name(tomllib.loads(target[0].read_text()), "orchestrator")
-        except (OSError, UnicodeDecodeError, tomllib.TOMLDecodeError):
-            pass
-    return f'codeteam2 say <its manifest> general {sender} {kind} {recipient} "{text}"'

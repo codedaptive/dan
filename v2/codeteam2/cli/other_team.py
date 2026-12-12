@@ -1,13 +1,14 @@
 import tomllib
 from pathlib import Path
 
-from ..team.seat_name import seat_name
+from ..team.seat_name import seat_is_set, seat_name
 from .peers import peers
 from .team_manifest import team_manifest
 
 
 def other_team(team, name: str, kind: str) -> Path | None:
-    """Find a peer by product address or by its explicitly named orchestrator."""
+    """Find a peer by product address or by its orchestrator seat name when the name
+    differs from the default or the peer sets the seat explicitly."""
     low = name.strip().lower()
     if low == "codeteam":
         prod = "codeteam" if kind == "REQUEST" else None
@@ -30,6 +31,8 @@ def _by_orchestrator(team, low: str) -> Path | None:
             except (OSError, UnicodeDecodeError, tomllib.TOMLDecodeError):
                 continue
             name = seat_name(m, "orchestrator")
-            if name != seat_name({}, "orchestrator") and name.lower() == low:
+            if name.lower() == low and (
+                name != seat_name({}, "orchestrator") or seat_is_set(m, "orchestrator")
+            ):
                 return path
     return None

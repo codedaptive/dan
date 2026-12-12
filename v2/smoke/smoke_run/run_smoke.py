@@ -50,16 +50,17 @@ def run_smoke(a):
     base_commit = sh("git", "rev-parse", "HEAD", cwd=project).strip()
     mpath.write_text(manifest(name, project, root, a.factory, a.herdr_session))
 
-    # 2. The team.
     sh(str(CT / "bin" / "codeteam"), "init", str(mpath), "--all-lanes")
     print(sh(c2, "up", str(mpath)).strip().splitlines()[-1])
     db = root / "team" / "v2" / "messages.db"
 
     sys.path.insert(0, str(V2))
     from codeteam2.team.seat_name import seat_name
-    orc = seat_name(tomllib.loads(mpath.read_text()), "orchestrator")
-    task = TASK + (" This team runs the full flow: lanes push up to exchange, Kong reviews each feature, you integrate "
-                   "exchange with READY from every decider, and Nagatha promotes integration to main. Report DONE "
+    team = tomllib.loads(mpath.read_text())
+    orc = seat_name(team, "orchestrator")
+    task = TASK + (" This team runs the full flow: lanes push up to exchange, "
+                   f"{seat_name(team, 'reviewer')} reviews each feature, you integrate exchange with READY from every "
+                   f"decider, and {seat_name(team, 'lander')} promotes integration to main. Report DONE "
                    "to Bob only once the work is on main." if a.factory else "")
     sh(c2, "say", str(mpath), "general", "Bob", "REQUEST", orc, task)
     print(f"task sent; waiting up to {a.timeout}s for the orchestrator's report to Bob ...", flush=True)
