@@ -87,11 +87,21 @@ class Clock:
 def docs_dispatch(tmp_path: Path):
     from codeteam2.scheduler import Runtime
 
-    def build(mode=None, *, missing_seat=False):
+    def build(mode=None, *, missing_seat=False, real=False, halted=False):
         team = FakeTeam(tmp_path, [] if missing_seat else ["writer"])
         team.t.m = {"seats": {"docs": "writer"}}
-        store, clock = FakeStore(), Clock()
-        logs, starts, deliveries = [], [], []
+        store, logs = FakeStore(), []
+        if real:
+            team.halted = lambda: halted
+            herdr = FakeHerdr({"writer": "idle"})
+            herdr.screen = "❯ "
+            herdr.births["writer"] = 1000.0
+            team.state = {"writer": {"first_turn_seen": True}}
+            owned(herdr, team.state, "writer")
+            rt = Runtime(team, log=logs.append, herdr=herdr, store=store)
+            return SimpleNamespace(team=team, store=store, rt=rt, logs=logs, herdr=herdr)
+
+        clock, starts, deliveries = Clock(), [], []
         rt = Runtime(team, log=logs.append, herdr=FakeHerdr({}), store=store, transport=object())
 
         def start(s, st, resume=False):

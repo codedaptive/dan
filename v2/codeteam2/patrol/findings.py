@@ -99,8 +99,8 @@ def findings(team, status, st, store, now=None, log=None):
         if el or er or um:
             flags.append(f"BRANCHES: {len(el)} here and {len(er)} on GitHub outside the rule, {len(um)} not mirrored "
                          f"(codeteam branch-audit lists them): " + ", ".join((el + er + um)[:6]))
-    except Exception:      # the branch audit needs git and the network; a patrol never fails on it
-        pass
+    except Exception as e:
+        flags.append(f"branch audit skipped ({type(e).__name__}: {e})")
     return flags
 
 
