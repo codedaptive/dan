@@ -6,6 +6,7 @@ import traceback
 from .. import app, collect, model
 
 IDLE_S = 30.0
+COLLECT_WAIT_S = 5.0
 
 
 class Collector:
@@ -40,13 +41,23 @@ class Collector:
 
     def _collect(self) -> None:
         with self._collect_lock:
-            self.pair = app._refresh(self.collect_mod, self.names, self.cache, self.thresholds,
-                                     self.alert_log, self.pair)
+            self._refresh_locked()
 
-    def latest(self, now: float | None = None) -> tuple:
-        """Return the latest (snapshot, alerts), refreshing first if the collector was idle or asleep."""
-        if self._request(self.clock() if now is None else now):
-            self._collect()
+    def _refresh_locked(self) -> None:
+        self.pair = app._refresh(self.collect_mod, self.names, self.cache, self.thresholds,
+                                 self.alert_log, self.pair)
+
+    def latest(self, now: float | None = None, *, timeout: float = COLLECT_WAIT_S) -> tuple:
+        """Wait up to timeout seconds for an ongoing refresh, returning the current pair on timeout.
+        Otherwise refresh after idle or sleep and return the latest (snapshot, alerts)."""
+        refresh = self._request(self.clock() if now is None else now)
+        if not self._collect_lock.acquire(timeout=timeout):
+            return self.pair
+        try:
+            if refresh:
+                self._refresh_locked()
+        finally:
+            self._collect_lock.release()
         return self.pair
 
     def _request(self, now: float) -> bool:

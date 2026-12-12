@@ -1,6 +1,8 @@
 """Cache: what the deck keeps between refreshes, and the _Kept dict that lets it prune unused keys."""
 
-# A session that exited stays listed as "recently ended" for an hour.
+from collections.abc import Callable, Hashable
+from concurrent.futures import Future
+
 RECENT_END_S = 3600
 
 
@@ -47,24 +49,27 @@ class Cache:
     and tail bytes for unfinished lines and the append-only rewrite check."""
 
     def __init__(self):
-        self.clock = 0.0            # the `now` of the refresh in progress: when a _Kept key was last used
-        # follow is never pruned: its totals (compactions, every session's last status-line record) cover the
-        # log since the deck first read it, and a rebuild reads only the last TAIL bytes, so a dropped entry
-        # would come back as a smaller, partial count. It holds a few numbers per transcript and one record per
-        # session id per status-line log.
-        self.follow = {}            # (kind, path) -> offset of the next unread byte, "partial", the reader's totals
-        self.transcripts = _Kept(self)       # path -> ((inode, mtime_ns, size), _transcript_info's dict, window)
-        self.subagents = _Kept(self)         # agent jsonl -> ((inode, mtime_ns, size), last_state, tokens, window)
-        self.metas = _Kept(self)             # agent meta.json path -> ((mtime_ns, size), parsed object)
-        self.listings = _Kept(self)          # subagents folder -> (folder mtime_ns, its agent-*.meta.json names)
-        self.teams = _Kept(self)             # manifest path -> {"mtime", "v1", "t2", "sessions"}
-        self.mail = _Kept(self)              # messages.db path -> (db/wal/minute key, value, window/waiting row indexes)
-        self.states = _Kept(self)            # state.json path -> ((mtime_ns, size), read_state's value)
-        self.runs = _Kept(self)              # source key -> (time of its last run, its value)
-        self.transcript_paths = _Kept(self)  # session id -> its transcript path
-        self.worktree_roots = _Kept(self)    # session folder -> its worktree root
+        self.clock = 0.0
+        self.follow = {}
+        self.jobs = {}
+        self.transcripts = _Kept(self)
+        self.subagents = _Kept(self)
+        self.metas = _Kept(self)
+        self.listings = _Kept(self)
+        self.teams = _Kept(self)
+        self.mail = _Kept(self)
+        self.states = _Kept(self)
+        self.runs = _Kept(self)
+        self.transcript_paths = _Kept(self)
+        self.worktree_roots = _Kept(self)
         self.procs: tuple[dict, list[str], dict] | None = None
         self.proc_matches: dict[tuple[int, str, str | None], dict[str, bool]] = {}
+
+    def job(self, key: Hashable, submit: Callable[[], Future]) -> Future:
+        """Reuse the in-flight job for this key or submit a new one."""
+        if key not in self.jobs or self.jobs[key].done():
+            self.jobs[key] = submit()
+        return self.jobs[key]
 
     def prune(self, now):
         """Drop every _Kept entry unused for RECENT_END_S: a session that ended within the hour is still listed,

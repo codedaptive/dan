@@ -2,8 +2,8 @@
 
 The deck only reads: nothing here writes a file. Nothing here takes, tests or releases a flock (the build queue runner's lock
 included) or runs any git command. It runs one targeted `lsof` per `ps` run for the tool pids, if any,
-plus herdr's list commands and shared's disk_free_gib
-(osascript) once per pass for the free space of the volume holding the home folder. Each build queue is read from
+plus herdr's list commands and shared's disk_free_gib (osascript) for the free space of the volume holding the
+home folder, reusing any list or volume job still in flight from an earlier pass. Each build queue is read from
 its job files, queue.toml, queue-runner.json and restart/stages records; each team's landing from land's record
 files. Every reader returns None, an empty value or "?" when its source fails, so one broken source never stops a
 refresh. The snapshot is plain JSON
@@ -23,6 +23,7 @@ from .. import model
 from ..read_savings import read_savings
 from ..savings_by_day import savings_by_day
 from ..savings_teams import savings_teams
+from ._bounded import _bounded
 from ._builds import _builds
 from ._free_gb import _free_gb
 from ._load_team import _load_team
@@ -36,9 +37,10 @@ from .read_ps import read_ps
 from .team_manifests import team_manifests
 from .tool import TOOL
 
-# The herdr session codeteam teams run in unless their manifest says otherwise (herdr.Herdr's default); its
-# pane and agent lists are fetched while the manifests load.
 DEFAULT_HERDR_SESSION = "codeteam"
+PS_TIMEOUT_S = 10
+PS_WAIT_S = 15
+VOLUME_WAIT_S = 15
 
 
 def _read_ps(text, lsof_text=None):
@@ -47,7 +49,7 @@ def _read_ps(text, lsof_text=None):
     if live:
         try:
             text = subprocess.run(["ps", "-axo", "pid,etime,args"], capture_output=True, text=True,
-                                  check=True).stdout
+                                  check=True, timeout=PS_TIMEOUT_S).stdout
         except (OSError, subprocess.SubprocessError) as e:
             return None, f"ps: {e}"
     ps = read_ps(text)
@@ -89,7 +91,8 @@ def collect(names=(), *, teams_dir=None, now=None, herdr=None, ps_text=None, lso
     cache.clock = now
     errors = []
     manifests = team_manifests(teams_dir)
-    with ThreadPoolExecutor(max_workers=6) as pool:
+    pool = ThreadPoolExecutor(max_workers=6)
+    try:
         ctx = SimpleNamespace(
             now=now, cache=cache, herdr=herdr, views={}, errors=errors, pool=pool, alive=None,
             projects=Path(projects_dir or Path.home() / ".claude" / "projects").expanduser(), project_dirs=None,
@@ -100,21 +103,24 @@ def collect(names=(), *, teams_dir=None, now=None, herdr=None, ps_text=None, lso
             queue_conf=queue_conf or os.environ.get("CODETEAM_QUEUE_CONF"))
         ps_job = pool.submit(_read_ps, ps_text, lsof_text) if ps_text is not None else \
             ctx.cache.every("ps", now, 5, lambda: pool.submit(_read_ps, None))
+        volume_job = cache.job("volume", lambda: pool.submit(_free_gb, Path.home()))
         _start_herdr(ctx, DEFAULT_HERDR_SESSION)
         teams = [_team_row(ctx, p) for p in manifests if not names or p.stem in names]
         state = Path(state_dir).expanduser() if state_dir else None
         days = ctx.cache.every("savings", now, 30, lambda: savings_by_day(read_savings(state), savings_teams(
             manifests, teams, lambda p: _load_team(ctx.cache, p)[0]), now))
-        ps, ps_error = ps_job.result()
+        ps, ps_error = _bounded(ps_job, PS_WAIT_S, "ps", errors) or (None, None)
         if ps_error:
             errors.append(ps_error)
         ctx.alive = None if ps is None else set(ps)
         add_landing(ctx, teams, ps, now)
         snap = {"version": 1, "at": now, "took_s": 0.0, "errors": errors,
-                "volume": {"free_gb": _free_gb(Path.home())},
+                "volume": {"free_gb": _bounded(volume_job, VOLUME_WAIT_S, "volume", errors)},
                 "teams": teams, "builds": _builds(ctx, teams, ps), "alerts": []}
         if days:
             snap["savings"] = days
+    finally:
+        pool.shutdown(wait=False)
     cache.prune(now)
     snap["took_s"] = round(time.monotonic() - started, 3)
     return model.derive(snap, now, thresholds)

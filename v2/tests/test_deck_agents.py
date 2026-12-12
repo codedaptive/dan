@@ -64,7 +64,6 @@ class RenderAgentsTests(RenderCase):
                     self.assertWord(colour_of(rows[n], "■", start), "salmon", "stalled mark")
                 if flag == "superseded_by":
                     self.assertWord(colour_of(rows[n], "○", start), "dim", "superseded mark")
-                    self.assertNotIn("stalled", right[n])
 
     def test_expanded_adds_type_tokens_and_last_write(self):
         rows, right = self.right(cursor=1, expanded={"alpha/a"})

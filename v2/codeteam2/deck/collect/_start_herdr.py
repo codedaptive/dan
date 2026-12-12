@@ -8,6 +8,8 @@ def _start_herdr(ctx, session):
     key = None if ctx.herdr else session
     if key not in ctx.views:
         client = ctx.herdr or Herdr(session)
-        ctx.views[key] = [ctx.pool.submit(client.run, "pane", "list"),
-                          ctx.pool.submit(client.run, "agent", "list")]
+        ctx.views[key] = [
+            ctx.cache.job(("herdr", session, "pane"), lambda: ctx.pool.submit(client.run, "pane", "list")),
+            ctx.cache.job(("herdr", session, "agent"), lambda: ctx.pool.submit(client.run, "agent", "list")),
+        ]
     return key

@@ -9,9 +9,10 @@ def agent_flags(agent: dict, agents: list[dict], sess: dict, ps_by_worktree: dic
     and no join waiting on a zit lock there, and never when ps_by_worktree is None (with no process list the deck
     cannot tell, so it assumes the agent is alive) or when it is superseded. superseded_by: for a live agent with a
     description, the first 7 characters of the id of an agent described '<description> (resume)' that started after
-    its last write; else None. waiting_on_lock: for a live, silent agent, the zone whose zit lock a join in its
-    worktree waits on (zit_waits[worktree]["zone"]); else None. lock_holder: beside it, that lock's live holder
-    {pid, command} from the lock file's record (zit_waits[worktree]["holder"]), else None. waiting on a finished
+    its last write; else None. waiting_on_lock and lock_holder: only when live, silent and not superseded;
+    otherwise both None. waiting_on_lock: the zone whose zit lock a join in the agent's worktree waits on
+    (zit_waits[worktree]["zone"]); else None. lock_holder: that lock's live holder {pid, command} from the
+    lock file's record (zit_waits[worktree]["holder"]), else None. waiting on a finished
     child: its turn ended and a child finished more than child_grace_s after the agent's last write. orphan: still
     writing while its session has exited."""
     superseded_by = _superseded_by(agent, agents)
@@ -19,8 +20,8 @@ def agent_flags(agent: dict, agents: list[dict], sess: dict, ps_by_worktree: dic
     silent = now - agent["last_write"] >= th["stall_s"]
     worktree = agent.get("worktree") or sess.get("worktree") or sess.get("cwd")
     children = [a for a in agents if a.get("parent") == agent["id"]]
-    stalled, waiting = _work_flags(worktree, live and silent, ps_by_worktree, zit_waits)
-    return {"stalled": stalled and superseded_by is None, "superseded_by": superseded_by,
+    stalled, waiting = _work_flags(worktree, live and silent and superseded_by is None, ps_by_worktree, zit_waits)
+    return {"stalled": stalled, "superseded_by": superseded_by,
             "waiting_on_lock": waiting["zone"] if waiting else None,
             "lock_holder": waiting["holder"] if waiting else None,
             "waiting_on_finished_child": live and agent.get("last_state") == "ended"

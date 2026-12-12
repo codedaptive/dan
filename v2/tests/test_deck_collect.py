@@ -5,14 +5,18 @@ live team, no herdr, no git, no network. Each reader has its own test file (test
 import contextlib
 import json
 import os
+import subprocess
+import threading
+from concurrent.futures import ThreadPoolExecutor, wait
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import patch
 
 import pytest
 
 from deck_support import (NOW, QUEUE_TOML, RUNNER_KEYS, CollectEndToEndCase, CollectReaderCase, QueueReadCase,
                           ReadOnlyHerdr, assert_same, job, lane_agent, put_file, put_job, queue_class, quiet_disk_free,
-                          silent_lane_snapshot, tickets, write_manifest, write_runner)
+                          silent_lane_fixture, silent_lane_snapshot, tickets, write_manifest, write_runner)
 
 # A ps listing in which the build queue's runner (pid 111) is alive.
 PS_RUNNER = "  111 00:10 codeteam-buildq\n"
@@ -245,9 +249,81 @@ class IntegrationTests(CollectEndToEndCase):
                 assert_same(self, got, want)
 
 
+@pytest.mark.parametrize("row", ["volume", "herdr", "inflight"])
+def test_collect_blocked_sources(tmp_path, request, row):
+    from codeteam2.deck.collect import Cache, collect
+
+    release = threading.Event()
+    request.addfinalizer(release.set)
+    calls, futures = [], []
+
+    def volume(*args):
+        calls.append("volume")
+        release.wait()
+
+    def herdr(*args):
+        calls.append(args)
+        release.wait()
+
+    class RecordingPool(ThreadPoolExecutor):
+        def submit(self, *args, **kwargs):
+            future = super().submit(*args, **kwargs)
+            futures.append(future)
+            return future
+
+    folders = silent_lane_fixture(tmp_path, tmp_path / "wt-a")
+    cache = Cache()
+    with patch("codeteam2.deck.collect._free_gb.disk_free_gib", side_effect=volume), \
+            patch("codeteam2.deck.collect.VOLUME_WAIT_S", 0), \
+            patch("codeteam2.deck.collect._v2_team.HERDR_WAIT_S", 0), \
+            patch("codeteam2.deck.collect.ThreadPoolExecutor", RecordingPool):
+        snap = collect(now=NOW, herdr=SimpleNamespace(run=herdr), ps_text="", cache=cache, **folders)
+        if row == "inflight":
+            collect(now=NOW, herdr=SimpleNamespace(run=herdr), ps_text="", cache=cache, **folders)
+        release.set()
+        wait(futures)
+
+    if row == "volume":
+        assert snap["volume"]["free_gb"] is None
+        assert "volume: no answer in 0 s" in snap["errors"]
+    elif row == "herdr":
+        assert "herdr codeteam: no answer in 0 s" in snap["errors"]
+    else:
+        assert (calls.count("volume"), calls.count(("pane", "list")), calls.count(("agent", "list"))) == (1, 1, 1)
+
+
 class SilentAgentTests(CollectReaderCase):
     """A silent subagent is stalled unless a build tool runs in its worktree; when ps did not answer it is not
     stalled (no process list says it has no build), and the snapshot's errors name ps."""
+
+    def test_collect_ps_timeout(self):
+        from codeteam2.deck.collect import PS_TIMEOUT_S
+
+        release = threading.Event()
+        self.addCleanup(release.set)
+        rows = [
+            ("ps outlives its timeout", False, "ps:"),
+            ("ps never returns", True, "ps: no answer"),
+        ]
+        for i, (name, hangs, error) in enumerate(rows):
+            with self.subTest(name):
+                timeouts = []
+
+                def refuse(argv, *args, **kwargs):
+                    if argv == ["ps", "-axo", "pid,etime,args"]:
+                        timeout = kwargs.get("timeout")
+                        timeouts.append(timeout)
+                        if hangs:
+                            release.wait()
+                        raise subprocess.TimeoutExpired(argv, timeout)
+                    raise FileNotFoundError(2, "not run in a test", argv[0])
+
+                wait = patch("codeteam2.deck.collect.PS_WAIT_S", 0) if hangs else contextlib.nullcontext()
+                with patch("codeteam2.deck.collect.subprocess.run", side_effect=refuse), wait:
+                    snap = silent_lane_snapshot(self.c, self.root / f"timeout-{i}", self.root / "wt-a", None)
+                if not hangs:
+                    self.assertEqual(timeouts, [PS_TIMEOUT_S])
+                self.assertTrue(any(e.startswith(error) for e in snap["errors"]), snap["errors"])
 
     def test_collect_flags_a_silent_agent(self):
         wt = self.root / "wt-a"

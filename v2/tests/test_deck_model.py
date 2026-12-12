@@ -103,22 +103,37 @@ class ModelTests(unittest.TestCase):
              {"agent_id": "a7c5f6af559dc0bb9", "description": "Lead cli-rename-delete (resume)",
               "started": stale + 31, "last_write": stale + 31, "finished": True},
              "working", {}, None, {"superseded_by": "a7c5f6a", "stalled": False}),
+            ("superseded agent with a zit wait", {"agent_id": "a1ce00592d20e86a5",
+                                                   "description": "Lead cli-rename-delete", "last_write": stale},
+             {"agent_id": "a7c5f6af559dc0bb9", "description": "Lead cli-rename-delete (resume)",
+              "started": stale + 31, "last_write": stale + 31, "finished": True},
+             "working", {}, None, {"superseded_by": "a7c5f6a", "waiting_on_lock": None,
+                                   "lock_holder": None, "stalled": False},
+             {"/t/wt-a": {"zone": "zone/deck", "holder": {"pid": 6001,
+                                                               "command": "codeteam-land t.toml join wo-b"}}}),
+            ("agent with a zit wait", {"last_write": stale}, None, "working", {}, None,
+             {"waiting_on_lock": "zone/deck", "lock_holder": {"pid": 6001,
+                                                                "command": "codeteam-land t.toml join wo-b"},
+              "stalled": False},
+             {"/t/wt-a": {"zone": "zone/deck", "holder": {"pid": 6001,
+                                                               "command": "codeteam-land t.toml join wo-b"}}}),
             ("no successor", {"description": "Lead cli-rename-delete", "last_write": stale}, None,
              "working", {}, None, {"superseded_by": None, "stalled": True}),
             ("successor started earlier", {"description": "Lead cli-rename-delete", "last_write": stale},
              {"agent_id": "a7c5f6af559dc0bb9", "description": "Lead cli-rename-delete (resume)",
               "started": stale - 1, "finished": True},
              "working", {}, None, {"superseded_by": None, "stalled": True}),
-            ("resume chain", {"description": "X (resume)", "last_write": stale},
+            ("resumed agent superseded by its own resume", {"description": "X (resume)", "last_write": stale},
              {"agent_id": "a7c5f6af559dc0bb9", "description": "X (resume) (resume)",
               "started": stale + 31, "finished": True},
              "working", {}, None, {"superseded_by": "a7c5f6a", "stalled": False}),
         ]
-        for case, agent_args, other_args, status, builds, flag, expected in rows:
+        for case, agent_args, other_args, status, builds, flag, expected, *waits in rows:
             with self.subTest(case):
                 agent = self._agent(**agent_args)
                 agents = [agent] + ([self._agent(**other_args)] if other_args else [])
-                flags = agent_flags(agent, agents, self._sess(status), builds, NOW, self.th)
+                flags = agent_flags(agent, agents, self._sess(status), builds, NOW, self.th,
+                                    zit_waits=waits[0] if waits else None)
                 expected = {flag: expected} if flag is not None else expected
                 self.assertEqual({key: flags[key] for key in expected}, expected)
 
