@@ -66,16 +66,20 @@ def test_branch_leftovers_zone_bookmarks(runtime_codeteam, tmp_path, fake_branch
     assert result[2] == unmirrored
 
 
-@pytest.mark.parametrize("heads,backup,merge_base,expected", [
-    ("", "a\trefs/backup/zone/cli\n", {}, []),
-    ("a\trefs/heads/zone/cli\n", "", {}, ["zone/cli"]),
+@pytest.mark.parametrize("heads,backup,merge_base,expected,expected_behind", [
+    ("", "a\trefs/backup/zone/cli\n", {}, [], []),
+    ("a\trefs/heads/zone/cli\n", "", {}, ["zone/cli"], []),
     ("a\trefs/heads/zone/cli\n", "b\trefs/backup/zone/cli\n",
-     {("merge-base", "b", "a"): "c\n"}, ["zone/cli"]),
-], ids=["matching-backup", "heads-without-backup", "nonancestor-backup"])
-def test_branch_leftovers_v55_backup_match(runtime_codeteam, tmp_path, branch_git, heads, backup, merge_base, expected):
+     {("merge-base", "b", "a"): "c\n"}, [], ["zone/cli"]),
+    ("a\trefs/heads/zone/cli\n", "b\trefs/backup/zone/cli\n",
+     {("merge-base", "b", "a"): ""}, [], ["zone/cli"]),
+], ids=["matching-backup", "heads-without-backup", "nonancestor-backup", "backup-object-not-local"])
+def test_branch_leftovers_v55_backup_match(runtime_codeteam, tmp_path, branch_git, heads, backup, merge_base,
+                                           expected, expected_behind):
     branch_git("a zone/cli\n", heads, backup, merge_base=merge_base)
     result = runtime_codeteam.branch_leftovers(team({"land": {"v55": True}}, tmp_path), {"lanes": {"cli": {}}})
     assert result[2] == expected
+    assert result[6] == expected_behind
 
 
 def test_branch_leftovers_v55_behind_is_sorted(runtime_codeteam, branch_git):
@@ -103,6 +107,27 @@ def test_branch_leftovers_v55_heads_names_use_heads(runtime_codeteam, tmp_path, 
     branch_git(f"a {branch}\n", f"a\trefs/heads/{branch}\n")
     manifest = {"land": {"v55": True}, "branch_keep": ["stable/1.0.x"], "branch_allow": ["release/*"]}
     result = runtime_codeteam.branch_leftovers(team(manifest, tmp_path), {"lanes": {"cli": {}}})
+    assert result[2] == []
+
+
+@pytest.mark.parametrize("base,branch,heads", [
+    ("main", "main", ""),
+    ("main", "main", "b\trefs/heads/main\n"),
+    ("main", "candidate", ""),
+    ("main", "candidate", "b\trefs/heads/candidate\n"),
+    ("develop", "main", ""),
+    ("develop", "main", "b\trefs/heads/main\n"),
+    ("develop", "candidate", ""),
+    ("develop", "candidate", "b\trefs/heads/candidate\n"),
+], ids=["main-base-main-missing", "main-base-main-different", "main-base-candidate-missing",
+        "main-base-candidate-different", "develop-base-main-missing", "develop-base-main-different",
+        "develop-base-candidate-missing", "develop-base-candidate-different"])
+def test_branch_leftovers_v55_main_and_candidate(runtime_codeteam, tmp_path, branch_git, base, branch, heads):
+    branch_git(f"a {branch}\n", heads)
+    t = team({"land": {"v55": True}, "branch_keep": ["main", "candidate"]}, tmp_path)
+    t.base = base
+    result = runtime_codeteam.branch_leftovers(t, {"lanes": {}})
+    assert result[0] == []
     assert result[2] == []
 
 

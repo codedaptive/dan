@@ -4,10 +4,6 @@ from collections.abc import Callable
 
 host: object  # bin/codeteam's namespace, set by bind in this folder's __init__.py before this file runs
 
-# The lock, file name and row store are codeteam-land's, reached through its append_findings
-# (bin/land_v55/append_findings.py, the convention record_tool_findings.py also follows), so both tools take one lock
-# on land/findings/<wo>.json and keep one schema. The request record is read under bin/codeteam's Team root and filed
-# under codeteam-land's, which default worktree_root differently; the manifest must set it, as every one in teams/ does.
 BY = "plan-check"
 # Severity 1|2|3, as roles/assistants/perkins-land.md:9 files it; 1 there is "exploitable now, or secrets exposed" (line
 # 11), and a gap in the plan is not that.
@@ -18,10 +14,10 @@ COMMIT = r"[0-9a-f]{40}"
 
 
 def plan_check(t: Team, wo: str) -> int:
-    """`codeteam plan-check`: compare the files request wo's folder changed (committed, uncommitted and untracked since
-    cut_base's pick, the newer of its merge-bases with zone/<zone> and with the record's base, by git) with
-    preflight-lookup's plan for it and with the zone's walls (plan_walls), print one line per finding and file each
-    new one in land/findings/<wo>.json as refused. A changed file the plan does not name is a finding, except a path
+    """`codeteam plan-check`: compare the files request wo's folder changed in its saved commits (from cut_base's pick
+    to HEAD, never the working copy; the pick is the newer of its merge-bases with zone/<zone> and with the record's
+    base, by git) with preflight-lookup's plan for it and with the zone's walls (plan_walls), print one line per
+    finding and file each new one in land/findings/<wo>.json as refused. A changed file the plan does not name is a finding, except a path
     under validation/jin/ or .jin/ at the repository top (receipt_path); a changed file land's G1 walls verdict
     refuses as outside the zone's walls is a finding too, judged on the changed files less the ccjin receipts land
     accepts (plan_walls).
@@ -75,22 +71,19 @@ def _record(path: Path, wo: str) -> dict | str:
 
 
 def _git_diff(tree: str, zone: str, base: str) -> list[str] | None:
-    """The files tree changed since cut_base's pick, the newer of its merge-bases with zone/<zone> and with base, the
-    commit the request was cut at: git diff --name-only against the pick (committed and uncommitted tracked changes),
-    then the untracked files git does not ignore, in order and once each; None when cut_base finds no pick or after
-    _git prints why a git command fails. Both lists are read with -z, NUL-separated, so a non-ASCII name comes back as
-    written, not quoted. The diff lists a rename as its old and its new path, repo-relative whatever the user's config
-    says, as the zone guard's does."""
+    """The files tree's saved commits changed since cut_base's pick, the newer of its merge-bases with zone/<zone> and
+    with base, the commit the request was cut at: git diff --name-only from the pick to HEAD, never the working copy or
+    untracked files, in order and once each; None when cut_base finds no pick or after _git prints why a git command
+    fails. The list is read with -z, NUL-separated, so a non-ASCII name comes back as written, not quoted. The diff
+    lists a rename as its old and its new path, repo-relative whatever the user's config says, as the zone guard's
+    does."""
     pick = host.cut_base(tree, zone, base, _git)
     if pick is None:
         return None
-    diff = _git(tree, "diff", "--name-only", "-z", "--no-renames", "--no-relative", "--no-ext-diff", pick)
+    diff = _git(tree, "diff", "--name-only", "-z", "--no-renames", "--no-relative", "--no-ext-diff", pick, "HEAD")
     if diff is None:
         return None
-    untracked = _git(tree, "ls-files", "--others", "--exclude-standard", "-z")
-    if untracked is None:
-        return None
-    return list(dict.fromkeys(name for name in [*diff.split("\0"), *untracked.split("\0")] if name))
+    return list(dict.fromkeys(name for name in diff.split("\0") if name))
 
 
 def _git(tree: str, verb: str, *args: str) -> str | None:

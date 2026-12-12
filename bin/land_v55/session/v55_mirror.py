@@ -4,25 +4,26 @@ host: object  # bin/codeteam's namespace, set by bind in this folder's __init__.
 
 
 def v55_mirror(t, remote, local, allow, lines):
-    """(mirror, extra_remote, behind) for branch_leftovers under [land] v55: the base, branch_keep and allow-glob names
-    are compared on refs/heads, every other branch on its refs/backup/<branch> copy. remote and local map each
-    refs/heads branch, on the remote and here, to its tip. extra_remote, sorted, lists the leftovers on the remote:
-    each refs/heads branch outside those names, and, as refs/backup/<branch>, each backup of a branch outside them
-    that has no local branch. branch_leftovers then drops from it a non-lab team's integration and landing branches and
-    the wo/* and req/* ones whose work order or request is not finished.
-    behind(branch, local_sha) is True when the branch is compared on refs/backup, its backup differs from local_sha,
-    and the backup is an ancestor of local_sha in the local repository (`git merge-base <backup> <local>` prints the
-    backup): the next push catches it up. A backup git does not have locally prints nothing, so it counts as
-    differing. Heads names, missing backups and equal tips make no git call."""
+    """Return the mirror lookup, sorted remote leftover candidates and backup lag predicate.
+    Compare zone/* on refs/backup even after a rewrite. Other branches use refs/heads
+    for the base, branch_keep and allow globs, otherwise refs/backup. A differing backup
+    counts as behind for any zone branch, but only for ancestors on other branches.
+    branch_leftovers filters the candidates for team, work order and request refs."""
     backup = {ref.replace("refs/backup/", "", 1): sha
               for sha, ref in (l.split() for l in lines("ls-remote", "origin", "refs/backup/*"))}
     heads_name = lambda b: (b == t.base or b in t.m.get("branch_keep", [])
                             or any(host.fnmatch.fnmatch(b, g) for g in allow))
-    mirror = lambda b: remote.get(b) if heads_name(b) else backup.get(b)
+    def mirror(b):
+        return backup.get(b) if b.startswith("zone/") or not heads_name(b) else remote.get(b)
+
     extra_remote = sorted([*(b for b in remote if not heads_name(b)),
                            *(f"refs/backup/{b}" for b in backup if b not in local and not heads_name(b))])
 
     def behind(b, local_sha):
-        s = None if heads_name(b) else backup.get(b)
-        return s is not None and s != local_sha and lines("merge-base", s, local_sha) == [s]
+        sha = backup.get(b)
+        if sha is None or sha == local_sha:
+            return False
+        if b.startswith("zone/"):
+            return True
+        return not heads_name(b) and lines("merge-base", sha, local_sha) == [sha]
     return mirror, extra_remote, behind

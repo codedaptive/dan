@@ -147,7 +147,7 @@ def test_git_failure_reports_first_stderr_line_without_filing(env):
     assert env.err.getvalue() == "plan-check: git diff exited 7: oops\n"
     env.host.cut_base.assert_called_once_with(env.tree, "cli", BASE, env.module._git)
     env.host.git.assert_called_once_with(env.tree, "diff", "--name-only", "-z", "--no-renames", "--no-relative",
-                                                  "--no-ext-diff", PICK, check=False)
+                                                  "--no-ext-diff", PICK, "HEAD", check=False)
     env.host.plan_findings.assert_not_called()
     env.host.land_module.assert_not_called()
 
@@ -195,8 +195,9 @@ def test_rerun_dedupes_but_still_reports(env):
 
 def test_all_planned_reports_count_without_filing(env):
     env.files[PLAN] = '{"files": ["x", "y"]}\n'
-    env.stdout.update({"diff": "x\0", "ls-files": "y\0x\0"})
+    env.stdout.update({"diff": "x\0y\0", "ls-files": ""})
     assert env.module.plan_check(env.t, "job") == 0
+    assert all(call.args[1] == "diff" for call in env.host.git.call_args_list)
     env.host.plan_findings.assert_called_once_with(["x", "y"], {"x", "y"}, env.tree)
     assert env.out.getvalue() == "plan-check job: every changed file is in the plan (2 files)\n"
     env.host.land_module.assert_not_called()

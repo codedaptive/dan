@@ -7,16 +7,17 @@ import pytest
 @pytest.mark.parametrize(
     "history,scenario,committed_planned,untracked_planned,expected_exit,expected_unplanned",
     [
-        ("ccwuji", "normal", [], [], 1, {"committed.txt", "working.txt", "new.txt"}),
-        (None, "normal", [], [], 1, {"committed.txt", "working.txt", "new.txt"}),
-        ("ccwuji", "normal", ["café.txt"], ["naïve.txt"], 1, {"committed.txt", "working.txt", "new.txt"}),
+        ("ccwuji", "normal", [], [], 1, {"committed.txt"}),
+        (None, "normal", [], [], 1, {"committed.txt"}),
+        ("ccwuji", "normal", ["café.txt"], ["naïve.txt"], 1, {"committed.txt"}),
+        ("ccwuji", "normal", ["committed.txt"], ["naïve.txt"], 0, set()),
         ("git", "normal", [], [], 2, None),
         ("jj", "normal", [], [], 2, None),
         ("ccwuji", "rewritten", ["committed.txt"], [], 0, set()),
         ("ccwuji", "missing-base", [], [], 2, None),
         ("ccwuji", "invalid-base", [], [], 2, None),
     ],
-    ids=["ccwuji", "absent", "ccwuji-non-ascii", "invalid-history", "jj-history", "rewritten-zone", "missing-base", "invalid-base"],
+    ids=["ccwuji", "absent", "ccwuji-non-ascii", "untracked-planned", "invalid-history", "jj-history", "rewritten-zone", "missing-base", "invalid-base"],
 )
 def test_plan_check_history(plan_check_sandbox, history, scenario, committed_planned, untracked_planned, expected_exit,
                             expected_unplanned):
@@ -77,14 +78,17 @@ def test_plan_check_history(plan_check_sandbox, history, scenario, committed_pla
                        for item in items)
         else:
             assert not findings.exists()
+            if untracked_planned:
+                assert "(2 files)" in result.stdout
 
 
-@pytest.mark.parametrize("changed, renamed_from, expected_exit, outside", [
-    pytest.param("cli/x.txt", None, 0, False, id="inside"),
-    pytest.param("other/x.txt", None, 1, True, id="outside"),
-    pytest.param("cli/renamed.txt", "other/x.txt", 1, True, id="rename-inside"),
+@pytest.mark.parametrize("changed, renamed_from, saved, expected_exit, outside", [
+    pytest.param("cli/x.txt", None, True, 0, False, id="inside"),
+    pytest.param("other/x.txt", None, True, 1, True, id="outside"),
+    pytest.param("cli/renamed.txt", "other/x.txt", True, 1, True, id="rename-inside"),
+    pytest.param("other/x.txt", None, False, 0, False, id="outside-unsaved"),
 ])
-def test_plan_check_walls(plan_check_sandbox, changed, renamed_from, expected_exit, outside):
+def test_plan_check_walls(plan_check_sandbox, changed, renamed_from, saved, expected_exit, outside):
     tree, run = plan_check_sandbox.tree, plan_check_sandbox.run
     run("git", "init", "-b", "zone/cli")
     (tree / ".gitignore").write_text(".test-record-preflight-plan.jsonl\n")
@@ -101,6 +105,9 @@ def test_plan_check_walls(plan_check_sandbox, changed, renamed_from, expected_ex
         run("git", "commit", "-m", "rename into lane")
     else:
         (tree / changed).write_text("changed\n")
+        if saved:
+            run("git", "add", changed)
+            run("git", "commit", "-m", "request change")
     result, team = plan_check_sandbox.plan_check(
         [changed, *([renamed_from] if renamed_from else [])], {"zone": "cli", "base": base},
         'history = "ccwuji"\n[[lanes]]\nname = "cli"\npath = "cli"\n')
@@ -118,8 +125,8 @@ def test_plan_check_walls(plan_check_sandbox, changed, renamed_from, expected_ex
         assert not (team / "land/findings/job.json").exists()
 
 
-@pytest.mark.parametrize("handwritten", [False, True], ids=["receipt-only", "handwritten-notes"])
-def test_plan_check_jin_walls(plan_check_sandbox, handwritten):
+@pytest.mark.parametrize("scenario", ["receipt-only", "handwritten-notes", "unsaved-replacement"])
+def test_plan_check_jin_walls(plan_check_sandbox, scenario):
     if shutil.which("ccjin") is None:
         pytest.skip("ccjin not installed")
     tree, run = plan_check_sandbox.tree, plan_check_sandbox.run
@@ -143,14 +150,23 @@ def test_plan_check_jin_walls(plan_check_sandbox, handwritten):
     receipt = str(next(receipt_dir.glob("*.json")).relative_to(tree))
     tests = str(next(receipt_dir.glob("tests-*.txt")).relative_to(tree))
     notes = "validation/jin/a-check/notes.txt"
-    if handwritten:
+    if scenario == "handwritten-notes":
         (tree / notes).write_text("not a receipt\n")
+    run("git", "add", "cli/x.txt", "validation/jin")
+    run("git", "commit", "-m", "request change and receipts")
+    if scenario == "unsaved-replacement":
+        (tree / tests).unlink()
+        replacement = "validation/jin/a-check/tests-0000000000000000.txt"
+        (tree / replacement).write_text("replacement tests list\n")
+        status = run("git", "status", "--porcelain", "--untracked-files=all").splitlines()
+        assert any(line.lstrip() == f"D {tests}" for line in status)
+        assert any(line == f"?? {replacement}" for line in status)
     result, team = plan_check_sandbox.plan_check(
         ["cli/x.txt"], {"zone": "cli", "base": base},
         'history = "ccwuji"\nroot_files = ["jin.toml"]\n[[lanes]]\nname = "cli"\npath = "cli"\n')
-    assert result.returncode == (1 if handwritten else 0), (result.stdout, result.stderr)
+    assert result.returncode == (1 if scenario == "handwritten-notes" else 0), (result.stdout, result.stderr)
     findings = team / "land/findings/job.json"
-    if handwritten:
+    if scenario == "handwritten-notes":
         assert any(line.startswith("outside-walls validation/jin/a-check/notes.txt:")
                    for line in result.stdout.splitlines())
         items = json.loads(findings.read_text())

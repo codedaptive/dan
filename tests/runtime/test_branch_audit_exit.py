@@ -53,6 +53,40 @@ def test_branch_audit_behind_and_unmirrored_exits_one(runtime_codeteam, monkeypa
     assert "clean:" not in output
 
 
+@pytest.mark.parametrize("failed_args", [
+    ("ls-remote", "--heads", "origin"),
+    ("ls-remote", "origin", "refs/backup/*"),
+], ids=["heads", "backups"])
+def test_branch_audit_failed_remote_read(runtime_codeteam, tmp_path, monkeypatch, capsys, failed_args):
+    manifest = tmp_path / "team.toml"
+    manifest.write_text(f'product = "fixture"\nrepo = {json.dumps(str(tmp_path))}\nbase = "main"\n'
+                        f'worktree_root = {json.dumps(str(tmp_path))}\n[land]\nv55 = true\n')
+    (tmp_path / "team").mkdir()
+    (tmp_path / "team" / "team.json").write_text(json.dumps({"lanes": {"x": {}}}))
+    error = "fatal: unable to access 'https://x/': Could not resolve host: x"
+
+    def run(argv, **kwargs):
+        failed = tuple(argv[3:]) == failed_args
+        return SimpleNamespace(returncode=1 if failed else 0, stdout="", stderr=error + "\n" if failed else "")
+
+    monkeypatch.setattr(runtime_codeteam, "subprocess", SimpleNamespace(run=run))
+    monkeypatch.setattr(sys, "argv", ["codeteam", "branch-audit", str(manifest)])
+    with pytest.raises(SystemExit) as exc:
+        runtime_codeteam.main()
+    captured = capsys.readouterr()
+    output = captured.out + captured.err
+    assert exc.value.code == 2
+    assert "ls-remote" in output
+    assert error in output
+    assert "branches:" not in output
+    assert "here, not allowed" not in output
+    assert "on GitHub, not allowed" not in output
+    assert "allowed but GitHub differs" not in output
+    assert "backup behind" not in output
+    assert "sweep due" not in output
+    assert "clean:" not in output
+
+
 @pytest.mark.parametrize("extra,behind,expected_status", [
     ("", False, 0),
     ("b refs/backup/stray\n", True, 1),

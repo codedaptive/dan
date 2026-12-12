@@ -56,7 +56,7 @@ def test_branch_leftovers_excludes_landing_but_reports_stray(runtime_codeteam, m
         command = tuple(args[3:])
         if command not in outputs:
             pytest.fail(f"unexpected git command: {command}")
-        return SimpleNamespace(stdout=outputs[command])
+        return SimpleNamespace(returncode=0, stdout=outputs[command])
 
     monkeypatch.setattr(runtime_codeteam.subprocess, "run", fake_run)
 
@@ -80,7 +80,7 @@ def test_branch_leftovers_leaves_a_v55_teams_zone_branches_here_and_reports_them
             ("ls-remote", "--heads", "origin"): "aaa\trefs/heads/main\nbbb\trefs/heads/zone/gitio\n",
             ("ls-remote", "origin", "refs/backup/*"): "ccc\trefs/backup/zone/orc\n",
         }
-        return SimpleNamespace(stdout=outputs[tuple(args[3:])])
+        return SimpleNamespace(returncode=0, stdout=outputs[tuple(args[3:])])
 
     monkeypatch.setattr(runtime_codeteam.subprocess, "run", fake_run)
 
@@ -110,7 +110,7 @@ def test_branch_leftovers_counts_what_detached_wo_branches_gives_as_checked_out(
                 "aaa main\nbbb wo/z/w1\nccc wo/z/w2\n",
             ("ls-remote", "--heads", "origin"): "aaa\trefs/heads/main\nbbb\trefs/heads/wo/z/w1\n",
         }
-        return SimpleNamespace(stdout=outputs[tuple(args[3:])])
+        return SimpleNamespace(returncode=0, stdout=outputs[tuple(args[3:])])
 
     monkeypatch.setattr(runtime_codeteam.subprocess, "run", fake_run)
 

@@ -4,6 +4,7 @@
 # defines ok, bad, check, step, G and run_end. CT and T come from this file's place (tests/runtime/), so each runner
 # gets the same paths.
 export PATH="/opt/homebrew/bin:$HOME/.local/bin:$PATH"
+export LC_ALL=C
 CT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)/bin/codeteam"
 T="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)/scratchpad/tests-$$"
 # CODETEAM_RIT_SELECTOR runs the cases it names plus every setup step before the last of them (see step below), and
