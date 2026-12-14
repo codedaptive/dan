@@ -106,6 +106,7 @@ def publish_landing(team: Team, change: str, rec: dict, folder: Path, step: str 
     _end_published_set(team, rec["zone"])
     host.close_published_fixes(team, rec["change_id"], target)
     host.file_held_findings(team, rec["zone"], row)
+    host.file_squash_fix_forwards(team, folder, rec, row)
     try:
         zones = host.reach(team, folder, rec["changed"], base=rec["base"])
     except Exception as e:

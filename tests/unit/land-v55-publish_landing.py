@@ -19,6 +19,8 @@ def unit(tmp_path, monkeypatch):
     jj = SimpleNamespace(publish=Mock(return_value="target"),
                          PublishRefused=cl.codeteam_jj.PublishRefused, JjError=cl.codeteam_jj.JjError)
     monkeypatch.setattr(cl, "codeteam_jj", jj)
+    monkeypatch.setattr(cl, "file_squash_fix_forwards", Mock(), raising=False)
+    monkeypatch.setattr(cl, "pack_refs", Mock(), raising=False)
     monkeypatch.setattr(cl, "recorded_positions", Mock(return_value={"refs/heads/main": "base"}))
     monkeypatch.setattr(cl, "record_positions", Mock())
     monkeypatch.setattr(cl, "now", lambda: "now")

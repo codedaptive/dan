@@ -20,6 +20,7 @@ ORDER = (
     "hold_security_findings",
     "raise_security_findings",
     "file_held_findings",
+    "file_squash_fix_forwards",
     "team",
     "v54_unmoved",
     "runner_unmoved",
